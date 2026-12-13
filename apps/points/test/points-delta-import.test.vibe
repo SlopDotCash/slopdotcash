@@ -1,0 +1,213 @@
+import { assert, layer } from "@effect/vitest"
+import * as NodeServices from "@effect/platform-node/NodeServices"
+import type { D1Database } from "@repo/platform/bindings"
+import { webCrypto } from "@repo/platform/crypto"
+import { D1, type Statement, classified, d1, first, rows, sql } from "@repo/platform/d1"
+import { database, migrate, startWorker } from "@repo/platform/testing"
+import { migrationsDir } from "@repo/platform/testing/paths"
+import type { CollectionMode } from "../src/collect/base/base.vibe"
+import { type Journal, type Revision, type RevisionBody } from "../src/kernels/records/canonical.ts"
+import { batchDigest, pointKey, pointRevisionId } from "../src/kernels/records/ids.vibe"
+import { extendingStatements, importJournal, importStatements } from "../src/publication/import.vibe"
+import { userNodeId } from "./support/u10/actors.ts"
+
+service Bench { readonly suffix: D1Database; readonly full: D1Database; readonly unmigrated: D1Database; readonly retried: D1Database; readonly suffixWorker: ReturnType<typeof startWorker> }
+const Started = Layer.effect(Bench, effect {
+  const worker = try acquireRelease(sync(() => startWorker({ d1: { SUFFIX_DB: "delta-import-suffix", FULL_DB: "delta-import-full", UNMIGRATED_DB: "delta-import-unmigrated", RETRIED_DB: "delta-import-retried" } })), (started) => promise(() => started.dispose()))
+  for (const name of ["SUFFIX_DB", "UNMIGRATED_DB"]) {
+    const before = (try promise(() => migrate(worker, name, migrationsDir, (file) => file < "0255"))).find((applied) => applied.error !== undefined)
+    if (before !== undefined) return try die(new Error(`migration ${before.file}: ${before.error}`))
+  }
+  for (const name of ["FULL_DB", "RETRIED_DB"]) {
+    const full = (try promise(() => migrate(worker, name, migrationsDir))).find((applied) => applied.error !== undefined)
+    if (full !== undefined) return try die(new Error(`migration ${full.file}: ${full.error}`))
+  }
+  return { suffix: try promise(() => database(worker, "SUFFIX_DB")), full: try promise(() => database(worker, "FULL_DB")), unmigrated: try promise(() => database(worker, "UNMIGRATED_DB")), retried: try promise(() => database(worker, "RETRIED_DB")), suffixWorker: worker }
+})
+
+schema RevisionRow { readonly rowid: number; readonly id: string; readonly source_key: string; readonly previous: string | null; readonly recorded_at: string; readonly payload: string }
+schema BatchRow { readonly digest: string; readonly generated_at: string; readonly coverage: string; readonly revision_count: number; readonly collection_mode: string; readonly extends_digest: string | null }
+schema StagedRow { readonly batch_id: string; readonly sequence: number }
+
+const projectId = "widgets"
+const repository = "acme/widgets"
+const category = "merged-pull-request"
+const coverage = [{ repository, from: "2026-11-01T00:00:00.000Z", to: "2026-12-01T00:00:00.000Z", digest: "c".repeat(64) }]
+
+effect function revision(user: number, sourceId: string, amount: number, recordedAt: string, previous: string | null = null) {
+  const actorId = userNodeId(user)
+  const body = {
+    previous, recordedAt, sourceDigest: "b".repeat(64), sourceRule: "slop-score-v2",
+    award: { key: try pointKey({ projectId, actorId, category, sourceId }), actor: { id: actorId, login: `dev${user}` }, projectId,
+      category, amount, occurredAt: "2026-11-20T00:00:00.000Z", sourceId, sourceUrl: `https://github.com/acme/widgets/pull/${sourceId}`, workUnitId: sourceId, provisional: false },
+  } satisfies RevisionBody
+  return { id: try pointRevisionId(body), ...body } satisfies Revision
+}
+
+effect function revisions(count: number, from = 0) {
+  const made: Revision[] = []
+  for (let index = from; index < from + count; index++) made.push(try revision(2000 + index, String(100 + index), 10 + index, "2026-11-21T00:00:00.000Z"))
+  return made
+}
+
+function journalOf(generatedAt: string, list: ReadonlyArray<Revision>): Journal {
+  return { schemaVersion: "1", ruleVersion: "slop-points-v1", generatedAt, coverage, revisions: list }
+}
+
+interface Counted { readonly statements: number; readonly stagedRevisions: number; readonly log: ReadonlyArray<string> }
+
+effect function counted(db: D1Database, journal: Journal, options: { readonly full?: boolean; readonly mode?: CollectionMode; readonly failRead?: number } = {}) {
+  const seen: Statement[] = []
+  const log: string[] = []
+  let reads = 0
+  const counting = Layer.effect(D1, effect {
+    const inner = try D1
+    const all: typeof inner.all = (statement) => {
+      if (statement.text.startsWith("SELECT revision_count")) reads += 1
+      return reads === options.failRead && statement.text.startsWith("SELECT revision_count") ? Effect.fail(classified("all", "D1 HTTP API answered 429")) : inner.all(statement)
+    }
+    return { all, batch: inner.batch, run: (statement: Statement) => Effect.flatMap(sync(() => { seen.push(statement) }), () => inner.run(statement)) }
+  })
+  provide Layer.provide(counting, d1(db)) {
+    const outcome = try Effect.result(importJournal(journal, { wait: () => Effect.void, log: (line) => sync(() => { log.push(line) }), ...options }))
+    const staging = seen.filter((statement) => statement.text.startsWith("INSERT INTO points_staging("))
+    const tally: Counted = { statements: seen.length, stagedRevisions: staging.reduce((total, statement) => total + statement.params.length / 3, 0), log }
+    return { outcome, tally }
+  }
+}
+
+effect function ledger(db: D1Database) {
+  provide d1(db) {
+    return try rows(RevisionRow, sql`SELECT rowid, id, source_key, previous, recorded_at, payload FROM points_revisions ORDER BY rowid`)
+  }
+}
+
+effect function batches(db: D1Database) {
+  provide d1(db) {
+    return try rows(BatchRow, sql`SELECT digest, generated_at, coverage, revision_count, collection_mode, extends_digest FROM points_batches ORDER BY revision_count, generated_at`)
+  }
+}
+
+effect function refusal(db: D1Database, statement: Statement) {
+  provide d1(db) {
+    return Effect.as((try D1).run(statement), "applied") catch (error) => error.message
+  }
+}
+
+layer(Layer.mergeAll(Started, webCrypto, NodeServices.layer), { excludeTestServices: true, timeout: "300 seconds" })((it) => {
+  it.effect(`A journal import stages only the revisions after the stored batch whose revisions are an exact prefix, leaves the ledger a full import leaves, falls back to staging everything when the prefix differs, ignores leftover staging rows and refuses a batch already recorded under another mode (spec/points/journal.md, "An import stages only the revisions after a stored batch whose revisions are an exact prefix of the journal"; spec/points/journal.md, "History is append-only, chained and never moves an occurrence time"; spec/points/journal.md, "A batch records the collection mode that produced it, and payout readers take only strict batches")`, () => effect {
+    const { suffix, full, suffixWorker } = try Bench
+    const first100 = try revisions(100)
+    const changed = try revision(2003, "103", 99, "2026-12-01T01:00:00.000Z", first100[3]?.id ?? null)
+    const five = [...(try revisions(4, 100)), changed]
+    const a = journalOf("2026-12-01T00:00:00.000Z", first100)
+    const b = journalOf("2026-12-01T01:00:00.000Z", [...first100, ...five])
+
+    const old = try counted(suffix, a)
+    assert.isTrue(old.outcome._tag === "Success")
+    assert.equal(old.tally.stagedRevisions, 100)
+    const upgraded = (try promise(() => migrate(suffixWorker, "SUFFIX_DB", migrationsDir, (file) => file >= "0255"))).map((applied) => [applied.file, applied.error ?? "ok"])
+    assert.deepStrictEqual(upgraded, [["0255_points_batch_suffix.sql", "ok"]])
+    const digestA = try batchDigest(a)
+    assert.deepStrictEqual((try batches(suffix)).map((row) => [row.digest, row.revision_count, row.extends_digest]), [[digestA, 100, null]])
+
+    const extended = try counted(suffix, b)
+    assert.isTrue(extended.outcome._tag === "Success")
+    assert.equal(extended.tally.stagedRevisions, 5)
+    const digestB = try batchDigest(b)
+    assert.deepStrictEqual(extended.tally.log, [`[points] import staged 5 new revisions on top of batch ${digestA}`])
+    const fullB = try counted(full, b, { full: true })
+    assert.isTrue(fullB.outcome._tag === "Success")
+    assert.equal(fullB.tally.stagedRevisions, 105)
+    assert.deepStrictEqual({ suffix: extended.tally.statements, full: fullB.tally.statements }, { suffix: 5, full: 8 })
+    assert.deepStrictEqual(try ledger(suffix), try ledger(full))
+    const [suffixB] = (try batches(suffix)).filter((row) => row.digest === digestB)
+    const [fullBatch] = try batches(full)
+    assert.deepStrictEqual(suffixB, { ...fullBatch, extends_digest: digestA })
+
+    provide d1(suffix) {
+      assert.include(try refusal(suffix, sql`UPDATE points_revisions SET recorded_at='2026-12-02T00:00:00.000Z' WHERE rowid=1`), "append-only points")
+      const stored = first100[0]
+      assert.include(try refusal(suffix, sql`INSERT OR REPLACE INTO points_revisions(id,source_key,previous,recorded_at,payload) VALUES (${stored?.id ?? ""}, ${stored?.award.key ?? ""}, NULL, '2026-12-02T00:00:00.000Z', '{}')`), "points revision is immutable")
+      assert.include(try refusal(suffix, sql`UPDATE points_batches SET extends_digest=NULL WHERE digest=${digestB}`), "completed points batch is immutable")
+      assert.include(try refusal(suffix, sql`INSERT OR REPLACE INTO points_batches(digest,generated_at,coverage,revision_count,collection_mode,extends_digest) SELECT digest,generated_at,coverage,revision_count,collection_mode,NULL FROM points_batches WHERE digest=${digestB}`), "completed points batch is immutable")
+    }
+
+    const rewritten = [...first100.slice(0, 50), try revision(2050, "150", 77, "2026-11-21T00:00:00.000Z"), ...first100.slice(51), ...five, ...(try revisions(1, 200))]
+    const forged = journalOf("2026-12-01T02:00:00.000Z", rewritten)
+    const forgedDigest = try batchDigest(forged)
+    const before = { ledger: try ledger(suffix), batches: try batches(suffix) }
+    provide d1(suffix) {
+      const forced = extendingStatements(forgedDigest, forged, { digest: digestB, revisions: 105 })
+      const activation = forced.findIndex((statement) => statement.text.startsWith("INSERT INTO points_batches("))
+      for (const statement of forced.slice(0, activation)) try (try D1).run(statement)
+      assert.include(try refusal(suffix, forced[activation] ?? sql`SELECT 1`), "NOT NULL constraint failed: points_batches.coverage")
+      try (try D1).run(sql`DELETE FROM points_staging WHERE batch_id=${forgedDigest}`)
+      try (try D1).run(sql`DELETE FROM points_coverage_staging WHERE batch_id=${forgedDigest}`)
+      const stale = journalOf("2026-12-01T02:30:00.000Z", [...b.revisions, ...(try revisions(1, 250))])
+      const staleDigest = try batchDigest(stale)
+      const behind = extendingStatements(staleDigest, stale, { digest: digestA, revisions: 100 })
+      const staleActivation = behind.findIndex((statement) => statement.text.startsWith("INSERT INTO points_batches("))
+      for (const statement of behind.slice(0, staleActivation)) try (try D1).run(statement)
+      assert.include(try refusal(suffix, behind[staleActivation] ?? sql`SELECT 1`), "points batch extends no complete batch")
+      try (try D1).run(sql`DELETE FROM points_staging WHERE batch_id=${staleDigest}`)
+      try (try D1).run(sql`DELETE FROM points_coverage_staging WHERE batch_id=${staleDigest}`)
+    }
+    const fallback = try counted(suffix, forged)
+    assert.isTrue(fallback.outcome._tag === "Failure" && fallback.outcome.failure._tag === "ImportFailed" && fallback.outcome.failure.message.includes("divergent points batch"))
+    assert.equal(fallback.tally.log[0], `[points] import cannot extend batch ${digestB}: its revisions are not a prefix of this journal; staging every revision`)
+    assert.equal(fallback.tally.log.filter((line) => line.startsWith("[points] import attempt ")).length, 5)
+    assert.equal(fallback.tally.stagedRevisions, 1 + 5 * rewritten.length)
+    assert.deepStrictEqual({ ledger: try ledger(suffix), batches: try batches(suffix) }, before)
+
+    const three = try revisions(3, 300)
+    const c = journalOf("2026-12-01T03:00:00.000Z", [...first100, ...five, ...three])
+    const digestC = try batchDigest(c)
+    provide d1(suffix) {
+      for (const statement of importStatements(digestC, c).slice(0, 2)) try (try D1).run(statement)
+      try (try D1).run(sql`INSERT INTO points_staging(batch_id, sequence, payload) VALUES ('other', 105, '{"id":"x"}'), ('other', 106, '{"id":"y"}'), ('other', 107, '{"id":"z"}')`)
+    }
+    const leftover = try counted(suffix, c)
+    assert.isTrue(leftover.outcome._tag === "Success")
+    assert.equal(leftover.tally.stagedRevisions, 3)
+    assert.deepStrictEqual((try ledger(suffix)).map((row) => row.id), c.revisions.map((row) => row.id))
+    provide d1(suffix) {
+      assert.deepStrictEqual(try rows(StagedRow, sql`SELECT batch_id, sequence FROM points_staging WHERE batch_id IN ('other', ${digestC}) ORDER BY batch_id, sequence`), [{ batch_id: "other", sequence: 105 }, { batch_id: "other", sequence: 106 }, { batch_id: "other", sequence: 107 }])
+    }
+
+    const again = try counted(suffix, c, { mode: "delta" })
+    assert.isTrue(again.outcome._tag === "Failure" && again.outcome.failure.message === `Points batch ${digestC} is already recorded as strict`)
+
+    const d = journalOf("2026-12-01T04:00:00.000Z", [...c.revisions, ...(try revisions(1, 400))])
+    const forcedFull = try counted(suffix, d, { full: true, mode: "full" })
+    assert.isTrue(forcedFull.outcome._tag === "Success")
+    assert.equal(forcedFull.tally.stagedRevisions, d.revisions.length)
+    assert.deepStrictEqual(forcedFull.tally.log, [])
+    const digestD = try batchDigest(d)
+    assert.deepStrictEqual((try batches(suffix)).map((row) => [row.digest, row.revision_count, row.collection_mode, row.extends_digest]), [
+      [digestA, 100, "strict", null], [digestB, 105, "strict", digestA], [digestC, 108, "strict", digestB], [digestD, 109, "full", null],
+    ])
+    provide d1(suffix) {
+      assert.equal((try first(StagedRow, sql`SELECT batch_id, sequence FROM points_staging WHERE batch_id NOT IN ('other', ${forgedDigest}) LIMIT 1`)), undefined)
+    }
+  })
+  it.effect(`A retried import first reads whether its batch is recorded and stages nothing again, and a database without the extends_digest column stages every revision instead of failing (spec/points/journal.md, "An import stages only the revisions after a stored batch whose revisions are an exact prefix of the journal")`, () => effect {
+    const { unmigrated, retried } = try Bench
+    const first100 = try revisions(100)
+    const a = journalOf("2026-12-01T00:00:00.000Z", first100)
+    const b = journalOf("2026-12-01T01:00:00.000Z", [...first100, ...(try revisions(5, 100))])
+
+    const readBackLost = try counted(retried, b, { full: true, failRead: 2 })
+    assert.isTrue(readBackLost.outcome._tag === "Success" && readBackLost.outcome.success.attempt === 2 && readBackLost.outcome.success.recordedAfterError)
+    assert.equal(readBackLost.tally.stagedRevisions, 105)
+    assert.equal(readBackLost.tally.log.filter((line) => line.startsWith("[points] import attempt 1 of 5 failed")).length, 1)
+    assert.deepStrictEqual((try ledger(retried)).map((row) => row.id), b.revisions.map((row) => row.id))
+
+    assert.isTrue((try counted(unmigrated, a)).outcome._tag === "Success")
+    const noColumn = try counted(unmigrated, b)
+    assert.isTrue(noColumn.outcome._tag === "Success" && noColumn.outcome.success.attempt === 1)
+    assert.deepStrictEqual(noColumn.tally.log, [`[points] import cannot extend batch ${try batchDigest(a)}: points_batches has no extends_digest column yet; staging every revision`])
+    assert.equal(noColumn.tally.stagedRevisions, 5 + 105)
+    assert.deepStrictEqual((try ledger(unmigrated)).map((row) => row.id), b.revisions.map((row) => row.id))
+  })
+})

@@ -1,4 +1,4 @@
-// spec/settlement/prizeSigner.md, "Anyone reads the latest signed list of a prize vault"; spec/settlement/prizePots.md, "Standings are labelled not final, and a written list is shown as it is"; spec/settlement/prizePots.md, "Story: Register the vault of a prize pot"; spec/settlement/prizePots.md, "Story: Create a prize pot"; spec/settlement/prizePots.md, "Story: List funded prize pots"; spec/settlement/prizePots.md, "Story: Sponsor picks name their source"
+// spec/settlement/prizeSigner.md, "Anyone reads the latest signed list of a prize vault"; spec/settlement/prizePots.md, "Standings are labelled not final, and a written list is shown as it is"; spec/settlement/prizePots.md, "Story: Register the vault of a prize pot"; spec/settlement/prizePots.md, "Story: Create a prize pot"; spec/settlement/prizePots.md, "Story: List funded prize pots"; spec/settlement/prizePots.md, "Story: Sponsor picks name their source"; spec/settlement/prizePots.md, "Slop prepares one unsigned step and the page signs it only when its own rebuild is identical"
 import { route } from "@repo/platform/route"
 
 export schema PrizeAward {
@@ -233,6 +233,67 @@ export const prizePicksList = route({
   cache: "private",
 })
 
+export schema PrizeSolanaStepBody {
+  readonly wallet: string
+  readonly action: "create" | "deposit" | "object" | "withdraw" | "picks"
+  readonly amount?: string
+  readonly batch?: number
+}
+
+export schema PrizeSolanaStepEntry {
+  readonly actorId: string
+  readonly gross: string
+  readonly sourceDigest: string
+}
+
+export schema PrizeSolanaStepAttestation {
+  readonly signature: string
+  readonly root: string
+  readonly signer: string
+  readonly total: string
+  readonly count: string
+  readonly networkDomain: string
+}
+
+export schema PrizeSolanaStepFacts {
+  readonly program: string
+  readonly prize: string
+  readonly owner: string
+  readonly mint: string
+  readonly tokenProgram: string
+  readonly prizeId: string
+  readonly windowStart: string
+  readonly windowEnd: string
+  readonly payoutDeadline: string
+  readonly rule: "split" | "picks"
+  readonly statedAmount: string
+  readonly amount?: string
+  readonly batch?: string
+  readonly offset?: string
+  readonly entries?: ReadonlyArray<PrizeSolanaStepEntry>
+  readonly attestation?: PrizeSolanaStepAttestation
+}
+
+export schema PrizeSolanaStep {
+  readonly payer: string
+  readonly blockhash: string
+  readonly transaction: string
+  readonly step: "create" | "deposit" | "object" | "withdraw" | "picks-open" | "picks-stage" | "picks-commit" | "picks-restart"
+  readonly plan: PrizeSolanaStepFacts
+}
+
+export const prizeSolanaStep = route({
+  method: "POST",
+  path: "/api/v1/prizes/:id/solana/step",
+  access: "public",
+  limitKib: 4,
+  request: PrizeSolanaStepBody,
+  answer: PrizeSolanaStep,
+  rejected: "invalid_step",
+  cache: "no-store",
+  invalid: { status: 422, code: "invalid_step", message: "This Solana prize step is not valid." },
+})
+
 export schema PrizeStanding {
   readonly login: string
   readonly points: number
@@ -260,4 +321,4 @@ export const prizeStandings = route({
   cache: { browserSeconds: 0, edgeSeconds: 300 },
 })
 
-export const prizeApi = [prizeAttestation, createPrizePot, prizePots, prizePot, registerPrizeVault, submitPrizePicks, prizePicksList, prizeStandings]
+export const prizeApi = [prizeAttestation, createPrizePot, prizePots, prizePot, registerPrizeVault, submitPrizePicks, prizePicksList, prizeSolanaStep, prizeStandings]

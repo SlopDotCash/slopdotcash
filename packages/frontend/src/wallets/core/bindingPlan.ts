@@ -1,13 +1,16 @@
 // spec/frontend/walletConsent.md, "The prepared and signed bytes must equal the server's message before posting"; spec/backend/bindingConsent.md, "EVM consent names one registered deployment, the authorized claim and an expected version"; spec/backend/bindingConsent.md, "A Solana binding is one half-signed transaction per generation that only the wallet slot completes"
+import { reviewedSolanaPrizeProgram } from "@repo/platform/chain/reviewed";
 import { type Address, base58Encode, isAddress, isBlockhash } from "@repo/platform/chain/solana";
-import { bytes32, evmAddress } from "@repo/settlement/chain/evm/abi";
+import { type Bytes32, bytes32, evmAddress } from "@repo/settlement/chain/evm/abi";
 import { NETWORKS, isNetworkKey } from "@repo/settlement/kernels/networks";
 import { PRIZE_DOMAIN_NAME } from "@repo/settlement/chain/evm/prizeTypedData";
 import { bindingTypedData } from "@repo/settlement/chain/evm/typedData";
 import { digest, i64, u64 } from "@repo/settlement/chain/solana/bytes";
 import { bindWallet, bindingInstructions } from "@repo/settlement/chain/solana/instructions";
+import { prizeAddresses } from "@repo/settlement/chain/solana/prize/addresses";
+import { prizeBindingInstructions } from "@repo/settlement/chain/solana/prize/instructions";
 import { compileLegacy } from "@repo/settlement/chain/solana/transactions";
-import { destinationAt, payloadLength, preparedBindingShape, signaturesEnd } from "./solanaWire.ts";
+import { destinationAt, payloadLength, preparedBindingShape, preparedPrizeBindingShape, prizePayloadLength, signaturesEnd } from "./solanaWire.ts";
 
 export interface EvmBindingTerms {
   readonly chainId: bigint;
@@ -25,6 +28,7 @@ export interface SolanaBindingContext {
   readonly programId: string;
   readonly projectPda: string;
   readonly networkDomain: string;
+  readonly kind: "escrow" | "prize";
   readonly githubUserId: string;
   readonly destination: string;
   readonly claimDigest: string;
@@ -106,7 +110,7 @@ export function destinationKeyMatches(prepared: Uint8Array, destination: Uint8Ar
 }
 
 /** @throws {never} */
-export function expectedSolanaMessage(prepared: Uint8Array, context: SolanaBindingContext): Uint8Array | undefined {
+function escrowMessage(prepared: Uint8Array, context: SolanaBindingContext): Uint8Array | undefined {
   if (!preparedBindingShape(prepared) || !hexDigest.test(context.networkDomain) || !hexDigest.test(context.claimDigest)) return undefined;
   const message = preparedMessage(prepared);
   const count = message[3] ?? 0;
@@ -138,4 +142,43 @@ export function expectedSolanaMessage(prepared: Uint8Array, context: SolanaBindi
   if (built.kind !== "built") return undefined;
   const compiled = compileLegacy({ payer, blockhash, instructions: bindingInstructions(built.value) });
   return compiled.kind === "compiled" ? compiled.bytes : undefined;
+}
+
+/** @throws {never} */
+function prizeMessage(prepared: Uint8Array, context: SolanaBindingContext): Uint8Array | undefined {
+  const reviewed = reviewedSolanaPrizeProgram("solana-mainnet");
+  if (reviewed === undefined || reviewed.programId !== context.programId || context.projectPda !== context.vault) return undefined;
+  if (!preparedPrizeBindingShape(prepared) || !hexDigest.test(context.networkDomain) || !hexDigest.test(context.claimDigest)) return undefined;
+  const message = preparedMessage(prepared);
+  const count = message[3] ?? 0;
+  const attester = base58Encode(message.slice(4, 36));
+  const blockhash = base58Encode(message.slice(4 + count * 32, 36 + count * 32));
+  const payload = message.slice(message.length - prizePayloadLength);
+  const view = new DataView(payload.buffer, payload.byteOffset, payload.byteLength);
+  const actor = whole(context.githubUserId);
+  const prize = context.projectPda;
+  if (!isAddress(attester) || !isBlockhash(blockhash) || !isAddress(context.programId) || !isAddress(prize) || !isAddress(context.destination) || actor === undefined) return undefined;
+  const made = prizeBindingInstructions(prizeAddresses(context.programId), {
+    identityAuthority: attester,
+    destination: context.destination,
+    prize,
+    actorId: actor,
+    expectedVersion: view.getBigUint64(16, true),
+    claimDigest: `0x${context.claimDigest}` as Bytes32,
+    expiresAt: view.getBigInt64(56, true),
+  });
+  if (made.kind !== "built") return undefined;
+  const compiled = compileLegacy({ payer: attester, blockhash, instructions: made.value });
+  return compiled.kind === "compiled" ? compiled.bytes : undefined;
+}
+
+/** @throws {never} */
+function sameBytes(left: Uint8Array, right: Uint8Array): boolean {
+  return left.length === right.length && left.every((byte, index) => byte === right[index]);
+}
+
+/** @throws {never} */
+export function expectedSolanaMessage(prepared: Uint8Array, context: SolanaBindingContext): Uint8Array | undefined {
+  const rebuilt = context.kind === "prize" ? prizeMessage(prepared, context) : context.kind === "escrow" ? escrowMessage(prepared, context) : undefined;
+  return rebuilt !== undefined && sameBytes(rebuilt, preparedMessage(prepared)) ? rebuilt : undefined;
 }

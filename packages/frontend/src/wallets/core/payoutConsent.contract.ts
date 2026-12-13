@@ -1,6 +1,6 @@
 // spec/frontend/walletConsent.md, "The prepared and signed bytes must equal the server's message before posting"; spec/frontend/solanaBountyPrompt.md, "The wallet sends only a saved, unexpired plan"
 import { vectors } from "../../kernels/vectors.ts";
-import { preparedBindingShape, signedCompletesPrepared, unsignedWireOf } from "./solanaWire.ts";
+import { preparedBindingShape, preparedPrizeBindingShape, signedCompletesPrepared, unsignedWireOf } from "./solanaWire.ts";
 
 const message = Uint8Array.from({ length: 40 }, (_, index) => index + 1);
 const unsigned = Uint8Array.from([1, ...new Array<number>(64).fill(0), ...message]);
@@ -15,6 +15,8 @@ const signed = Uint8Array.from([2, ...new Array<number>(64).fill(7), ...new Arra
 const reSigned = Uint8Array.from([2, ...new Array<number>(64).fill(8), ...new Array<number>(64).fill(5), ...messageBytes]);
 const otherDestination = Uint8Array.from(destination, (byte) => byte ^ 1);
 const prefilled = Uint8Array.from([2, ...new Array<number>(64).fill(7), 1, ...new Array<number>(63).fill(0), ...messageBytes]);
+const prizeMessageBytes = [2, 1, 3, count, ...new Array<number>(32).fill(11), ...destination, ...new Array<number>(32 * (count - 2) + 32 + 8 + 64).fill(13)];
+const preparedPrize = Uint8Array.from([2, ...new Array<number>(64).fill(7), ...new Array<number>(64).fill(0), ...prizeMessageBytes]);
 
 export const anUnsignedWireIsExactlyTheReviewedMessage = vectors<readonly [Uint8Array, Uint8Array], boolean>([
   [[unsigned, message], true],
@@ -30,6 +32,14 @@ export const aPreparedBindingHasOneAttesterSignatureAndAnEmptyWalletSlot = vecto
   [prepared.slice(0, 200), false],
   [Uint8Array.from([1, ...prepared.slice(1)]), false],
 ], preparedBindingShape);
+
+export const aPreparedPrizeBindingHasOneAttesterSignatureAndAnEmptyWalletSlot = vectors<Uint8Array, boolean>([
+  [preparedPrize, true],
+  [Uint8Array.from([2, ...new Array<number>(64).fill(7), 1, ...new Array<number>(63).fill(0), ...prizeMessageBytes]), false],
+  [preparedPrize.slice(0, 165 + 32 * count + 64), true],
+  [preparedPrize.slice(0, 165 + 32 * count + 63), false],
+  [Uint8Array.from([1, ...preparedPrize.slice(1)]), false],
+], preparedPrizeBindingShape);
 
 export const onlyTheWalletSlotChangesWhenTheDestinationSigns = vectors<readonly [Uint8Array, Uint8Array, Uint8Array], boolean>([
   [[prepared, signed, destination], true],

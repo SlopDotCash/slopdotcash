@@ -1,7 +1,8 @@
-// spec/points/census.md, "Story: Collect a complete inventory and a decision for every item"; spec/points/census.md, "Pages follow the cursor chain and a changed count stops the pass"
+// spec/points/census.md, "Story: Collect a complete inventory and a decision for every item"; spec/points/census.md, "Pages follow the cursor chain and a changed count stops the pass"; spec/points/census.md, "A delta replaces every item it read again by node id, carries the rest of the base and drops what left the window"
 import type { GitHubFacts, Hydrated, OpenReference } from "../../census/collect.vibe"
 import type { Comment } from "../../kernels/scoring/selection.ts"
 import type { Actor } from "../../score/facts.vibe"
+import type { Rereads } from "../delta/dirty.vibe"
 import type { FileTarget } from "../merged/files.vibe"
 import { type IssueRecord, type PullRequestRecord, hydrateIssues, hydratePullRequests } from "../merged/hydrate.vibe"
 import type { Label, NodeReference, TextSource } from "../merged/wire.vibe"
@@ -60,16 +61,27 @@ export function openRecords(): OpenRecords {
   return { issues: new Map(), pullRequests: new Map() }
 }
 
-export function openHydration(target: FileTarget, repositoryId: string, records: OpenRecords) {
+export function openHydration(target: FileTarget, repositoryId: string, records: OpenRecords, rereads?: Rereads) {
   return (references: ReadonlyArray<OpenReference>) => effect {
-    const issues = try hydrateIssues(references.filter((reference) => reference.kind === "IssueItem").map(nodeReference), "open")
-    const pulls = try hydratePullRequests(references.filter((reference) => reference.kind === "PullRequestItem").map(nodeReference), "open", target, repositoryId)
+    const issues = try hydrateIssues(references.filter((reference) => reference.kind === "IssueItem").map(nodeReference), "open", rereads)
+    const pulls = try hydratePullRequests(references.filter((reference) => reference.kind === "PullRequestItem").map(nodeReference), "open", target, repositoryId, rereads)
     for (const issue of issues) records.issues.set(issue.id, issue)
     for (const pull of pulls) records.pullRequests.set(pull.id, pull)
     const facts = new Map<string, GitHubFacts>([...issues.map((issue) => [issue.id, issueFacts(issue)] as const), ...pulls.map((pull) => [pull.id, pullRequestFacts(pull)] as const)])
     return references.flatMap((reference) => {
       const found = facts.get(reference.nodeId)
       return found === undefined ? [] : [{ nodeId: reference.nodeId, facts: found } satisfies Hydrated]
+    })
+  }
+}
+
+export function recordedHydration(records: OpenRecords) {
+  return (references: ReadonlyArray<OpenReference>) => effect {
+    return references.flatMap((reference) => {
+      const issue = reference.kind === "IssueItem" ? records.issues.get(reference.nodeId) : undefined
+      const pull = reference.kind === "PullRequestItem" ? records.pullRequests.get(reference.nodeId) : undefined
+      const facts = issue !== undefined ? issueFacts(issue) : pull !== undefined ? pullRequestFacts(pull) : undefined
+      return facts === undefined ? [] : [{ nodeId: reference.nodeId, facts } satisfies Hydrated]
     })
   }
 }

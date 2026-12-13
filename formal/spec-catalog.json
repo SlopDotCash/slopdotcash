@@ -7131,7 +7131,7 @@
     },
     {
       "path": "spec/contributor/agentKey.md",
-      "sha256": "32710bb143efbf3c5b9b950cecc781bc4f90904f225c091a52e7724037374735",
+      "sha256": "069f6f40756e7b56a9abcee99974cc781b18682e81c4aa3a8a4c41fecfe4d79f",
       "module": "contributor__agentKey",
       "stories": [
         {
@@ -18445,7 +18445,7 @@
     },
     {
       "path": "spec/frontend/walletConsent.md",
-      "sha256": "3d5db08d5d9c863f52d664fa8c18f4b0806559a45686978cfa9adc2c24fdebff",
+      "sha256": "cc535161a2ed97ec113cbfeb79a65812a5c5d27ebc499b63134675c78befab37",
       "module": "frontend__walletConsent",
       "stories": [
         {
@@ -18458,7 +18458,7 @@
         },
         {
           "heading": "Story: Claim a reserved award from one link",
-          "line": 303
+          "line": 308
         }
       ],
       "rules": [
@@ -18519,7 +18519,7 @@
         },
         {
           "heading": "Story: Sign exactly the binding the server prepared / Posting names the expected account; a 401 asks to sign in again, and closing discards late replies",
-          "line": 183,
+          "line": 188,
           "definitions": [
             "PostResult",
             "canPost",
@@ -18532,7 +18532,7 @@
         },
         {
           "heading": "Story: Sign exactly the binding the server prepared / Rules",
-          "line": 208,
+          "line": 213,
           "definitions": [
             "signedPhase",
             "alwaysSignatureMatchesPrepared",
@@ -18581,7 +18581,7 @@
         },
         {
           "heading": "Story: Claim a reserved award from one link / Payouts offers Claim on a reserved vault award while its network has no confirmed wallet",
-          "line": 325,
+          "line": 330,
           "definitions": [
             "ClaimableWallet",
             "sameFamily",
@@ -18595,7 +18595,7 @@
         },
         {
           "heading": "Story: Claim a reserved award from one link / A claim connects one wallet of the award's family and never replaces a confirmed address",
-          "line": 349,
+          "line": 354,
           "definitions": [
             "claimAccepts",
             "lawClaimKeepsConfirmedAddress",
@@ -18604,7 +18604,7 @@
         },
         {
           "heading": "Story: Claim a reserved award from one link / A claim signs the binding only for the address confirmed on the award's network",
-          "line": 370,
+          "line": 375,
           "definitions": [
             "claimReview",
             "lawClaimReviewsOnlyTheConfirmedAddress",
@@ -18613,7 +18613,7 @@
         },
         {
           "heading": "Story: Claim a reserved award from one link / Each claim attempt starts from the registry, so a retry never registers a network that confirmed the address",
-          "line": 388,
+          "line": 393,
           "definitions": [
             "claimRegisters",
             "lawRetryRegistersNoConfirmedNetwork"
@@ -18639,17 +18639,17 @@
         },
         {
           "target": "../backend/bindingConsent.md",
-          "line": 145
+          "line": 150
         },
         {
           "target": "../backend/wallets.md",
-          "line": 314
+          "line": 319
         }
       ]
     },
     {
       "path": "spec/frontend/wallets.md",
-      "sha256": "d717f6ba3a9bcd5c5b4733732e41c5f50313c716baaf2e8a5f1798203dd1f4e8",
+      "sha256": "be63d40ad43c70f7d8f7aa72cfcf7d09d462c301228bd6dc22822ba44cf83c58",
       "module": "frontend__wallets",
       "stories": [
         {
@@ -18685,6 +18685,18 @@
             "lawBlockedProviderRefuses",
             "selectedValues",
             "walletNowValues"
+          ]
+        },
+        {
+          "heading": "Story: Choose a wallet without a lookalike taking its place / A prize offers only wallets of its network's family",
+          "line": 77,
+          "definitions": [
+            "prizeOffersWallet",
+            "lawPrizeOffersOneFamily",
+            "lawSolanaPrizeWalletSends",
+            "networkFamilyValues",
+            "walletFamilyValues",
+            "canSendValues"
           ]
         }
       ],
@@ -22332,7 +22344,7 @@
     },
     {
       "path": "spec/points/census.md",
-      "sha256": "95dc404b925b10681568381d3390b506d6ddae37dcf530d08815853b7325d3cb",
+      "sha256": "41237f4650b6bf99028bbf1a8a1f7d4887ef99d9322bb03215a97cccb8538d72",
       "module": "points__census",
       "stories": [
         {
@@ -22341,7 +22353,11 @@
         },
         {
           "heading": "Story: Reapply the current bands to eligible unpaid September and October work only",
-          "line": 539
+          "line": 590
+        },
+        {
+          "heading": "Story: Delta collection",
+          "line": 626
         }
       ],
       "rules": [
@@ -22369,6 +22385,15 @@
           "line": 61,
           "definitions": [
             "canRecordPage",
+            "ChurnVerdict",
+            "churnVerdict",
+            "lawOnlyStrictChurnStopsTheRun",
+            "itemRereads",
+            "ItemReadOutcome",
+            "itemReadOutcome",
+            "lawItemReadAtMostTwiceMore",
+            "lawFullNeverKeepsAnInconsistentItem",
+            "rereadsValues",
             "addItem",
             "recordPage",
             "canRecordCountChange",
@@ -22393,7 +22418,7 @@
         },
         {
           "heading": "Story: Collect a complete inventory and a decision for every item / Every retained item has a deterministic, fail-closed selection decision with all its reasons",
-          "line": 137,
+          "line": 165,
           "definitions": [
             "Reason",
             "Status",
@@ -22418,7 +22443,7 @@
         },
         {
           "heading": "Story: Collect a complete inventory and a decision for every item / Only a complete census is ready for publication",
-          "line": 204,
+          "line": 232,
           "definitions": [
             "alwaysItemsDistinct",
             "alwaysCursorsDistinct",
@@ -22431,7 +22456,7 @@
         },
         {
           "heading": "Story: Collect a complete inventory and a decision for every item / A maintainer claim counts only from a trusted association or a claim label, and a claim comment lapses after seven days",
-          "line": 218,
+          "line": 252,
           "definitions": [
             "claimMaxAgeMs",
             "ClaimSource",
@@ -22454,7 +22479,7 @@
         },
         {
           "heading": "Story: Collect a complete inventory and a decision for every item / A live collection spends at most 9,900 GraphQL cost points per rate-limit window, keeps a 100-point reserve and recollects a changed review census once within the same budget",
-          "line": 280,
+          "line": 314,
           "definitions": [
             "maxGenerationCost",
             "rateLimitReserve",
@@ -22491,7 +22516,7 @@
         },
         {
           "heading": "Story: Collect a complete inventory and a decision for every item / A split Search range whose children disagree with the parent count is repeated once",
-          "line": 379,
+          "line": 421,
           "definitions": [
             "searchSafeResultLimit",
             "minimumSearchSliceMs",
@@ -22524,7 +22549,7 @@
         },
         {
           "heading": "Story: Collect a complete inventory and a decision for every item / An optional discussion probe starts only with two available points and never waits for quota to probe",
-          "line": 452,
+          "line": 503,
           "definitions": [
             "probeCost",
             "ProbeAnswer",
@@ -22543,7 +22568,7 @@
         },
         {
           "heading": "Story: Collect a complete inventory and a decision for every item / Simulation samples include repeated cursors, count changes and blocked items",
-          "line": 492,
+          "line": 543,
           "definitions": [
             "human",
             "emptyPage",
@@ -22561,7 +22586,7 @@
         },
         {
           "heading": "Story: Reapply the current bands to eligible unpaid September and October work only / The band reapplication touches only eligible unpaid work from 1 September through 31 October 2026",
-          "line": 545,
+          "line": 596,
           "definitions": [
             "AwardStage",
             "BandedWork",
@@ -22574,6 +22599,114 @@
             "workSample",
             "wValues",
             "currentBandPointsValues"
+          ]
+        },
+        {
+          "heading": "Story: Delta collection / A base is used only when its digests match and its last full read is under 8 days old",
+          "line": 628,
+          "definitions": [
+            "baseMaxAgeMs",
+            "BaseVerdict",
+            "baseVerdict",
+            "lawBaseUsableOnlyWhenEverythingMatches",
+            "lawMatchingFreshBaseIsUsable",
+            "lawOldBaseIsNeverUsable",
+            "ageMsValues"
+          ]
+        },
+        {
+          "heading": "Story: Delta collection / A delta reads every item that search, the event log, the open list or the dirty list names as changed since the base, and every item a base record relates to one",
+          "line": 661,
+          "definitions": [
+            "deltaLookbackMs",
+            "changedSinceMs",
+            "ListingOutcome",
+            "listingOutcome",
+            "lawLookbackPrecedesTheBase",
+            "lawLookbackPrecedesTheCutoff",
+            "lawListingRepeatsOnlyOnce",
+            "lawUnchangedCountCompletes",
+            "producedAtMsValues",
+            "cutoffAtMsValues"
+          ]
+        },
+        {
+          "heading": "Story: Delta collection / A delta replaces every item it read again by node id, carries the rest of the base and drops what left the window",
+          "line": 719,
+          "definitions": [
+            "inDeltaWindow",
+            "baseKept",
+            "presentAfterMerge",
+            "lawReadAgainNeverKeepsTheBase",
+            "lawUntouchedInWindowIsCarried",
+            "lawLeftTheWindowIsDropped",
+            "deltaMaxRounds",
+            "deltaMaxItems",
+            "DeltaRound",
+            "deltaRound",
+            "lawDeltaReadsAtMostSixRounds",
+            "lawDeltaReadsAtMostFiveThousandItems",
+            "deltaRoundNumberValues",
+            "rereadCountValues",
+            "lawMergeIsIdempotent"
+          ]
+        },
+        {
+          "heading": "Story: Delta collection / A delta reuses an unchanged item's saved answers and reads its journals, registry and feeds fresh",
+          "line": 774,
+          "definitions": [
+            "reusesSaved",
+            "lawStrictAndFullNeverReuse",
+            "lawReadAgainIsNeverReused",
+            "decisionReused",
+            "lawChangedRowsRecompute",
+            "lawMemberReadAgainRecomputes"
+          ]
+        },
+        {
+          "heading": "Story: Delta collection / A collection reads a base only for a delta, reads everything when the base cannot serve it, and saves a base only after it succeeded",
+          "line": 830,
+          "definitions": [
+            "RequestedMode",
+            "BaseStatus",
+            "CollectionPlan",
+            "collectionPlan",
+            "baseSaved",
+            "lawOnlyDeltaOrVerifyUsesABase",
+            "lawUnusableBaseReadsEverything",
+            "lawFailedRunSavesNoBase"
+          ]
+        },
+        {
+          "heading": "Story: Delta collection / A verify run compares a delta with a full read at the same cutoff and publishes the full read",
+          "line": 891,
+          "definitions": [
+            "DifferenceVerdict",
+            "differenceVerdict",
+            "lawExcusedNeverCountsAsADifference",
+            "lawUnexcusedDifferenceCounts",
+            "VerifyBase",
+            "verifyBase",
+            "lawOnlyACleanComparisonChainsTheDelta"
+          ]
+        },
+        {
+          "heading": "Story: Delta collection / A delta reads one in fifty unchanged merged pull requests live and saves no base when one scores differently",
+          "line": 930,
+          "definitions": [
+            "deltaAuditOneIn",
+            "auditSampled",
+            "lawAuditMismatchSavesNoBase",
+            "lawUpdatedItemIsExcused",
+            "sampleValues",
+            "AuditOutcome",
+            "BaseAfterRun",
+            "baseAfterAudit",
+            "lawUnfinishedAuditKeepsTheOldBase",
+            "auditOutcome",
+            "lawMismatchFoundBeforeAFailureDiscards",
+            "lawFailureWithoutAMismatchKeepsTheOldBase",
+            "lawMismatchDiscardsTheOldBase"
           ]
         }
       ],
@@ -22599,7 +22732,7 @@
         },
         {
           "target": "./ingestion.md",
-          "line": 318
+          "line": 360
         }
       ]
     },
@@ -23647,7 +23780,7 @@
     },
     {
       "path": "spec/points/journal.md",
-      "sha256": "e374b9e7268195f7f496d15a7679d8c697f65bb15bf7a7882a41064449a59590",
+      "sha256": "f7a933aefeebd0f89ab6557c01479c3d62bcc5216666c666c3d62f6bbace952d",
       "module": "points__journal",
       "stories": [
         {
@@ -23985,8 +24118,52 @@
           ]
         },
         {
-          "heading": "Story: Preserve accepted work and correct unpaid attribution / Public totals are views of the latest revisions, with penalties bounded by the month's credit",
+          "heading": "Story: Preserve accepted work and correct unpaid attribution / A batch records the collection mode that produced it, and payout readers take only strict batches",
           "line": 1059,
+          "definitions": [
+            "BatchMode",
+            "payoutReadable",
+            "lawOnlyStrictBatchesFeedPayouts",
+            "lawDeltaBatchNeverFeedsAPayout",
+            "importAccepted",
+            "lawNamedModeMustMatchTheLabel",
+            "lawUnnamedImportTakesTheLabel"
+          ]
+        },
+        {
+          "heading": "Story: Preserve accepted work and correct unpaid attribution / Only a strict snapshot records repository coverage; a full or delta snapshot records one marker",
+          "line": 1098,
+          "definitions": [
+            "rangeCounts",
+            "lawRangeBeforeAnOverlappingMarkerNeverCounts",
+            "lawNoOverlappingMarkerCountsEveryRange",
+            "rangeAtValues",
+            "markerAtValues",
+            "fullCollectionMarker",
+            "deltaCollectionMarker",
+            "collectionMarker",
+            "coverageRepositories",
+            "coverageCounts",
+            "coverageSample",
+            "lawStrictSnapshotCoversItsRepositories",
+            "lawNonStrictSnapshotCoversNoRepository"
+          ]
+        },
+        {
+          "heading": "Story: Preserve accepted work and correct unpaid attribution / An import stages only the revisions after a stored batch whose revisions are an exact prefix of the journal",
+          "line": 1162,
+          "definitions": [
+            "extendsBy",
+            "stagedRevisions",
+            "importedLedger",
+            "lawSuffixImportLeavesTheJournal",
+            "lawNoPrefixStagesEveryRevision",
+            "lawNoPrefixLeavesTheStoredLedger"
+          ]
+        },
+        {
+          "heading": "Story: Preserve accepted work and correct unpaid attribution / Public totals are views of the latest revisions, with penalties bounded by the month's credit",
+          "line": 1200,
           "definitions": [
             "isLatest",
             "shareOf",
@@ -24014,7 +24191,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / Credited, corrected, penalized, recognized and frozen states are reachable",
-          "line": 1125,
+          "line": 1266,
           "definitions": [
             "sometimesUnitCredited",
             "sometimesRescored",
@@ -24038,7 +24215,7 @@
         },
         {
           "heading": "Story: Preserve accepted work and correct unpaid attribution / Simulation samples bind matching and mismatched evidence",
-          "line": 1151,
+          "line": 1292,
           "definitions": [
             "gValues",
             "unitValues",
@@ -25507,7 +25684,7 @@
     },
     {
       "path": "spec/points/referenceDiscussion.md",
-      "sha256": "eb2ed332a1b07ccd16555bb015da444c646ef89f6d8dadbf930609a3e19ebbc9",
+      "sha256": "502463ff3b989c30c5e9e0427eadd1b7911ac3f87f1a9dd529052ba80397b71d",
       "module": "points__referenceDiscussion",
       "stories": [
         {
@@ -26677,7 +26854,7 @@
     },
     {
       "path": "spec/points/window.md",
-      "sha256": "6cd2e4bfe34e2705d07a93d454186e2e21948f95ec23ca99c61e70559b330613",
+      "sha256": "927ececf632ec62b1fad18aa07e9f474e8bcc96024e39c2f65a231dcf74c5ec7",
       "module": "points__window",
       "stories": [
         {
@@ -26686,7 +26863,7 @@
         },
         {
           "heading": "Story: Keep a prize event's standing after the ledger moves on",
-          "line": 253
+          "line": 258
         }
       ],
       "rules": [
@@ -26748,7 +26925,7 @@
         },
         {
           "heading": "Story: Publish one complete window with exact counts / A hosted feed outage is read again on the configured delays; any other failure stops at once",
-          "line": 112,
+          "line": 117,
           "definitions": [
             "maxFeedDelays",
             "feedDelaysValid",
@@ -26766,7 +26943,7 @@
         },
         {
           "heading": "Story: Publish one complete window with exact counts / A pull request that stops assembly is held for the run, at most twenty of them",
-          "line": 153,
+          "line": 158,
           "definitions": [
             "maxAssemblyHolds",
             "assemblyRetried",
@@ -26779,7 +26956,7 @@
         },
         {
           "heading": "Story: Publish one complete window with exact counts / The snapshot lists every pull request held at assembly with the month it counts in, and the import stores the list with its batch",
-          "line": 200,
+          "line": 205,
           "definitions": [
             "assemblyHoldInMonth",
             "lawUnheldNeverReported",
@@ -26792,7 +26969,7 @@
         },
         {
           "heading": "Story: Publish one complete window with exact counts / Simulation samples include duplicates and every exclusion",
-          "line": 236,
+          "line": 241,
           "definitions": [
             "base",
             "eValues",
@@ -26805,7 +26982,7 @@
         },
         {
           "heading": "Story: Keep a prize event's standing after the ledger moves on / An external prize's event standing is stored once, after its deadline and on complete data, and never changes",
-          "line": 259,
+          "line": 264,
           "definitions": [
             "StandingStep",
             "standingRatingWait",
@@ -26834,12 +27011,16 @@
           "line": 19
         },
         {
+          "target": "./census.md",
+          "line": 79
+        },
+        {
           "target": "../backend/projects.md",
-          "line": 263
+          "line": 268
         },
         {
           "target": "../settlement/prizePots.md",
-          "line": 265
+          "line": 270
         }
       ]
     },
@@ -33282,7 +33463,7 @@
     },
     {
       "path": "spec/settlement/keeperScan.md",
-      "sha256": "7154009df09b7d5e9ac692b2670ea11463d655980e08abb765e1a3c95469b635",
+      "sha256": "abb06b9be34eda749d0aed516f95f51601a6a7cd10964316d6e7e73c363fe107",
       "module": "settlement__keeperScan",
       "stories": [
         {
@@ -33991,7 +34172,7 @@
     },
     {
       "path": "spec/settlement/monthly.md",
-      "sha256": "e7e664c98dffbe1abacebd3405928d8a967291a3b9cc6de957daa8a4f14c28ff",
+      "sha256": "e40a1b0a5fcab9726b06a28b5edb6543993c847355acc8f5c25612aeca7e0921",
       "module": "settlement__monthly",
       "stories": [
         {
@@ -34000,23 +34181,23 @@
         },
         {
           "heading": "Story: Owners change amounts before the freeze, and cuts are public",
-          "line": 368
+          "line": 409
         },
         {
           "heading": "Story: Freeze exactly one execution snapshot",
-          "line": 489
+          "line": 530
         },
         {
           "heading": "Story: Create obligations only when the whole month is covered",
-          "line": 572
+          "line": 613
         },
         {
           "heading": "Story: Know when a month is due to be paid",
-          "line": 658
+          "line": 699
         },
         {
           "heading": "Story: Amounts, recipients and history stay exact",
-          "line": 693
+          "line": 734
         }
       ],
       "rules": [
@@ -34124,8 +34305,20 @@
           ]
         },
         {
-          "heading": "Story: Propose one month once from accepted work / A month proposed neither in its window nor late gets no proposal",
+          "heading": "Story: Propose one month once from accepted work / A month is proposed only from a batch a strict collection produced",
           "line": 339,
+          "definitions": [
+            "strictLedgerComplete",
+            "lawNonStrictBatchNeverCompletesALedger",
+            "monthCovered",
+            "lawNonStrictRangesNeverCoverAMonth",
+            "lawStrictRangeBeforeANonStrictReadNeverCoversAMonth",
+            "lawStrictRangesAfterEveryNonStrictReadCoverTheMonth"
+          ]
+        },
+        {
+          "heading": "Story: Propose one month once from accepted work / A month proposed neither in its window nor late gets no proposal",
+          "line": 380,
           "definitions": [
             "skipReason",
             "proposalClosesAt",
@@ -34136,7 +34329,7 @@
         },
         {
           "heading": "Story: Owners change amounts before the freeze, and cuts are public / Only a current owner, steward or repository administrator changes another recipient's amount",
-          "line": 370,
+          "line": 411,
           "definitions": [
             "manages",
             "replaceShare",
@@ -34153,7 +34346,7 @@
         },
         {
           "heading": "Story: Owners change amounts before the freeze, and cuts are public / A change below the proposed amount is a public cut with a reason and one Inbox notice",
-          "line": 432,
+          "line": 473,
           "definitions": [
             "proposedFor",
             "cutWindowOpen",
@@ -34164,7 +34357,7 @@
         },
         {
           "heading": "Story: Owners change amounts before the freeze, and cuts are public / Turning the automatic default on never locks a cut with less than 24 hours of notice",
-          "line": 467,
+          "line": 508,
           "definitions": [
             "lateCutNoticeAt",
             "cutNoticeOutlastsCutoff",
@@ -34174,7 +34367,7 @@
         },
         {
           "heading": "Story: Freeze exactly one execution snapshot / The owner may finalize early; the coordinator freezes at the cutoff unless the default is off",
-          "line": 491,
+          "line": 532,
           "definitions": [
             "financialTermsSame",
             "cutNoticeElapsed",
@@ -34191,7 +34384,7 @@
         },
         {
           "heading": "Story: Freeze exactly one execution snapshot / A stored pledge in the vault that pays the month freezes it at the cutoff, never for a retired project",
-          "line": 539,
+          "line": 580,
           "definitions": [
             "canObservePledge",
             "observePledge",
@@ -34203,7 +34396,7 @@
         },
         {
           "heading": "Story: Create obligations only when the whole month is covered / Fresh finalized free funds must cover this month and every earlier unreserved obligation",
-          "line": 574,
+          "line": 615,
           "definitions": [
             "VaultObservation",
             "banFor",
@@ -34221,7 +34414,7 @@
         },
         {
           "heading": "Story: Create obligations only when the whole month is covered / A finalized award reserves an obligation and a ledger payment pays it",
-          "line": 615,
+          "line": 656,
           "definitions": [
             "AwardFact",
             "obligationFor",
@@ -34241,7 +34434,7 @@
         },
         {
           "heading": "Story: Know when a month is due to be paid / A month's pay day is one fixed day of the following UTC month, after its cutoff and on a day every month has",
-          "line": 663,
+          "line": 704,
           "definitions": [
             "payDayOfMonth",
             "shortestMonthDays",
@@ -34251,7 +34444,7 @@
         },
         {
           "heading": "Story: Amounts, recipients and history stay exact / The allocation is conserved within the month's pool",
-          "line": 695,
+          "line": 736,
           "definitions": [
             "alwaysAllocationConserved",
             "proposedPhase",
@@ -34262,21 +34455,21 @@
         },
         {
           "heading": "Story: Amounts, recipients and history stay exact / Every cut keeps its reason bounds, its change and exactly one Inbox notice",
-          "line": 735,
+          "line": 776,
           "definitions": [
             "alwaysCutsRecorded"
           ]
         },
         {
           "heading": "Story: Amounts, recipients and history stay exact / The public cut list is exactly each contributor's latest change when that change is a cut",
-          "line": 750,
+          "line": 791,
           "definitions": [
             "alwaysPublicCutsCurrent"
           ]
         },
         {
           "heading": "Story: Amounts, recipients and history stay exact / A month with a cut freezes no earlier than 24 hours after the latest cut, unless its pledge freezes it at the cutoff",
-          "line": 760,
+          "line": 801,
           "definitions": [
             "alwaysAutomaticHonoursCutNotice",
             "alwaysFreezeAfterCutNotice",
@@ -34285,7 +34478,7 @@
         },
         {
           "heading": "Story: Amounts, recipients and history stay exact / Obligations follow the frozen shares exactly, excluding only banned accounts",
-          "line": 779,
+          "line": 820,
           "definitions": [
             "alwaysObligationsMatchShares",
             "alwaysEveryPayableShareAccounted",
@@ -34296,7 +34489,7 @@
         },
         {
           "heading": "Story: Amounts, recipients and history stay exact / Frozen amounts, recorded triggers and obligation progress never move backwards",
-          "line": 794,
+          "line": 835,
           "definitions": [
             "frozenPhase",
             "stepFrozenStable",
@@ -34311,7 +34504,7 @@
         },
         {
           "heading": "Story: Amounts, recipients and history stay exact / Proposals, changes, cuts, freezes, exclusions and payments are reachable",
-          "line": 831,
+          "line": 872,
           "definitions": [
             "sometimesWalletlessReserve",
             "sometimesCompleted",
@@ -34428,23 +34621,23 @@
         },
         {
           "target": "./monthlySettings.md",
-          "line": 474
+          "line": 515
         },
         {
           "target": "./monthPledges.md",
-          "line": 543
+          "line": 584
         },
         {
           "target": "./monthPledges.md",
-          "line": 582
+          "line": 623
         },
         {
           "target": "./monthlyCommitment.md",
-          "line": 671
+          "line": 712
         },
         {
           "target": "./octoberImport.md",
-          "line": 697
+          "line": 738
         }
       ]
     },
@@ -36562,7 +36755,7 @@
     },
     {
       "path": "spec/settlement/prizePots.md",
-      "sha256": "462180d1289b332a5ddd98a6ae7b6159e41c50696afa0a0dc5f245a000d6d78d",
+      "sha256": "ad869d841b287bb72c97c4b6460961d8f66a56f0c8ef107b9ff6c748501d66cb",
       "module": "settlement__prizePots",
       "stories": [
         {
@@ -36588,6 +36781,10 @@
         {
           "heading": "Story: Anyone sees a split pot's standings and its proposed split",
           "line": 468
+        },
+        {
+          "heading": "Story: A Solana prize step is prepared by the server and checked by the page",
+          "line": 495
         }
       ],
       "rules": [
@@ -36750,6 +36947,39 @@
           "definitions": [
             "StandingsView",
             "standingsView"
+          ]
+        },
+        {
+          "heading": "Story: A Solana prize step is prepared by the server and checked by the page / Slop prepares one unsigned step and the page signs it only when its own rebuild is identical",
+          "line": 501,
+          "definitions": [
+            "StepRefusal",
+            "withdrawableNow",
+            "preparedRefusal",
+            "lawClosedPreparesNothing",
+            "lawOnlyTheOwnerWithdraws"
+          ]
+        },
+        {
+          "heading": "Story: A Solana prize step is prepared by the server and checked by the page / Deposit steps are limited for each caller address",
+          "line": 558,
+          "definitions": [
+            "depositPrepareLimit",
+            "depositPrepareWindowSeconds",
+            "depositPrepareAdmitted",
+            "lawDepositLimitHolds"
+          ]
+        },
+        {
+          "heading": "Story: A Solana prize step is prepared by the server and checked by the page / Picks resume from the sponsor's staging account",
+          "line": 577,
+          "definitions": [
+            "PicksStep",
+            "stagedPerStep",
+            "picksStep",
+            "stagedUntil",
+            "lawStagingNeverPassesTheList",
+            "lawWholeListCommits"
           ]
         }
       ],
@@ -45418,7 +45648,7 @@
     },
     {
       "path": "spec/slopbot/webhookDelivery.md",
-      "sha256": "fc366f8d0685a36a27ec5c1b9f23817fdd683461029b9977dfcf56ceb254fe02",
+      "sha256": "120bff79eadcf133eb5a7458480b81f54c1221e1780831d0c10c090a630269a3",
       "module": "slopbot__webhookDelivery",
       "stories": [
         {
@@ -45431,7 +45661,7 @@
         },
         {
           "heading": "Story: Recover an uncertain queue submission without changing source authority",
-          "line": 239
+          "line": 244
         }
       ],
       "rules": [
@@ -45500,7 +45730,7 @@
         },
         {
           "heading": "Story: Record the delivery and make independent routing decisions / An opened pull request carrying the participation footer waits 60 seconds for its receipt while the evidence switch is on",
-          "line": 212,
+          "line": 217,
           "definitions": [
             "receiptDelaySeconds",
             "queueDelaySeconds",
@@ -45510,7 +45740,7 @@
         },
         {
           "heading": "Story: Recover an uncertain queue submission without changing source authority / An accepted reopen pins exact source before sending",
-          "line": 241,
+          "line": 246,
           "definitions": [
             "validReopen",
             "canBindReopen",
@@ -45526,7 +45756,7 @@
         },
         {
           "heading": "Story: Recover an uncertain queue submission without changing source authority / A downstream reopen decision rechecks the exact retained source",
-          "line": 291,
+          "line": 296,
           "definitions": [
             "reopenDecision",
             "canConfirmReopen",
@@ -45590,7 +45820,7 @@
         },
         {
           "target": "./jobQueue.md",
-          "line": 402
+          "line": 407
         }
       ]
     },

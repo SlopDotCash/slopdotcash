@@ -1,8 +1,11 @@
+import { REVIEWED_SOLANA_PRIZE_PROGRAMS, type ReviewedSolanaPrizeProgram } from "@repo/platform/chain/reviewed";
 import { webCrypto } from "@repo/platform/crypto";
 import { SYSTEM_PROGRAM, address, base58Decode, base58Encode, base64Decode, base64Encode, decodeMessage, encodeMessage, verifyMessageSignature, type Blockhash, type Message } from "@repo/platform/chain/solana";
 import { bindingTypedData } from "@repo/settlement/chain/evm/typedData";
 import { type Digest, type I64, type U64, digest, i64, u64 } from "@repo/settlement/chain/solana/bytes";
 import { COMPUTE_BUDGET_PROGRAM, bindWallet, bindingInstructions, computeUnitLimit } from "@repo/settlement/chain/solana/instructions";
+import { prizeAddresses } from "@repo/settlement/chain/solana/prize/addresses";
+import { prizeBindingInstructions } from "@repo/settlement/chain/solana/prize/instructions";
 import { compileLegacy } from "@repo/settlement/chain/solana/transactions";
 import { getWallets } from "@wallet-standard/app";
 import type { Wallet, WalletAccount } from "@wallet-standard/base";
@@ -105,13 +108,13 @@ type Pair = Awaited<ReturnType<typeof ed25519Pair>>;
 
 const signedFirst: boolean[] = [];
 
-function solanaWallet(owner: Pair, tamper: boolean): Wallet {
-  const account: WalletAccount = { address: owner.address, publicKey: base58Decoded(owner.address), chains: ["solana:devnet"], features: ["solana:signMessage", "solana:signTransaction"] };
+function solanaWallet(owner: Pair, tamper: boolean, chain: `${string}:${string}` = "solana:devnet"): Wallet {
+  const account: WalletAccount = { address: owner.address, publicKey: base58Decoded(owner.address), chains: [chain], features: ["solana:signMessage", "solana:signTransaction"] };
   return {
     version: "1.0.0",
     name: tamper ? "Lookalike" : "Test Solana",
     icon: "data:image/svg+xml,<svg/>",
-    chains: ["solana:devnet"],
+    chains: [chain],
     accounts: [account],
     features: {
       "standard:connect": { version: "1.0.0", connect: () => Promise.resolve({ accounts: [account] }) },
@@ -251,7 +254,7 @@ function fakeBackend(attester: Pair | undefined, alter: (path: string, body: Rec
     }
     return { status: 404, body: { error: "not_found", message: "" } };
   };
-  const solanaContext = { vault: "", programId: "", projectPda: "", networkDomain: hex64("d"), githubUserId: actor, destination: "", claimDigest: hex64("e") };
+  const solanaContext = { vault: "", programId: "", projectPda: "", networkDomain: hex64("d"), kind: "escrow", githubUserId: actor, destination: "", claimDigest: hex64("e") };
   const fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
     const request = new Request(input, init);
     const path = new URL(request.url).pathname;
@@ -261,11 +264,32 @@ function fakeBackend(attester: Pair | undefined, alter: (path: string, body: Rec
     const result = await answer(path, alter(path, body));
     return new Response(JSON.stringify(result.body), { status: result.status, headers: { "content-type": "application/json" } });
   };
-  async function prepare(obligationId: string, wallet: string, vault: string) {
+  async function prepare(obligationId: string, wallet: string, vault: string, prizeProgram?: string) {
     if (attester === undefined) return;
+    if (prizeProgram !== undefined) {
+      Object.assign(solanaContext, { vault, programId: prizeProgram, projectPda: vault, destination: wallet, kind: "prize" });
+      const made = prizeBindingInstructions(prizeAddresses(prizeProgram as never), {
+        identityAuthority: attester.address as never,
+        destination: wallet as never,
+        prize: vault as never,
+        actorId: BigInt(actor),
+        expectedVersion: 0n,
+        claimDigest: `0x${solanaContext.claimDigest}` as never,
+        expiresAt: 1_800_000_000n,
+      });
+      if (made.kind !== "built") throw new Error("prize binding instruction refused");
+      const message = compileLegacy({ payer: attester.address as never, blockhash: base58Encode(new Uint8Array(32).fill(7)) as never, instructions: made.value });
+      if (message.kind !== "compiled") throw new Error("prize binding message refused");
+      const wire = new Uint8Array(129 + message.bytes.length);
+      wire[0] = 2;
+      wire.set(await attester.sign(message.bytes), 1);
+      wire.set(message.bytes, 129);
+      prepared.set(obligationId, wire);
+      return;
+    }
     const programId = (await ed25519Pair()).address;
     const projectPda = (await ed25519Pair()).address;
-    Object.assign(solanaContext, { vault, programId, projectPda, destination: wallet });
+    Object.assign(solanaContext, { vault, programId, projectPda, destination: wallet, kind: "escrow" });
     const built = bindWallet({
       program: programId as never,
       project: projectPda as never,
@@ -587,12 +611,12 @@ describe("Sign exactly the binding the server prepared", () => {
 
   it("a Solana wallet signs the binding before the attester, and a wallet that changes the transaction is refused before anything is submitted", async () => {
     const attester = await ed25519Pair();
-    const run = async (tamper: boolean) => {
+    const run = async (tamper: boolean, prizeProgram?: string) => {
       const owner = await ed25519Pair();
       const vault = (await ed25519Pair()).address;
       const backend = fakeBackend(attester);
-      await backend.prepare("obligation-sol", owner.address, vault);
-      const unregister = getWallets().register(solanaWallet(owner, tamper));
+      await backend.prepare("obligation-sol", owner.address, vault, prizeProgram);
+      const unregister = getWallets().register(solanaWallet(owner, tamper, prizeProgram === undefined ? "solana:devnet" : "solana:mainnet"));
       cleanups.push(unregister);
       const runtime = started(backend.fetch);
       const outcome = await runtime.runPromise(Effect.gen(function* () {
@@ -600,7 +624,7 @@ describe("Sign exactly the binding the server prepared", () => {
         const id = (yield* choice.current()).find((offer) => offer.family === "solana" && offer.solanaBinding)?.id ?? 0;
         const binding = yield* PayoutBinding;
         yield* binding.follow(Number(actor), owner.address);
-        yield* binding.open({ paymentId: "obligation-sol", chain: "solana", network: "solana-devnet", vault, claimId: "claim-solana-1", claimAddress: owner.address }, actor);
+        yield* binding.open({ paymentId: "obligation-sol", chain: "solana", network: prizeProgram === undefined ? "solana-devnet" : "solana-mainnet", vault, claimId: "claim-solana-1", claimAddress: owner.address }, actor);
         const phases = [(yield* binding.choose(id)).consent.phase, (yield* binding.prepare()).consent.phase, (yield* binding.sign()).consent.phase];
         const posted = yield* binding.post();
         return { phases, phase: posted.consent.phase, explained: posted.problem !== "" };
@@ -608,7 +632,15 @@ describe("Sign exactly the binding the server prepared", () => {
       unregister();
       return { ...outcome, completed: backend.seen.some((call) => call.path.endsWith("/solana-bind/complete")) };
     };
-    expect({ honest: await run(false), altered: await run(true), signedFirst }).toStrictEqual({
+    const prizeProgram = (await ed25519Pair()).address;
+    const review = { network: "solana-mainnet", sourceCommit: "0".repeat(40), programId: prizeProgram, codeSha256: "0".repeat(64), registrar: attester.address, identityAuthority: attester.address, splitSigner: attester.address, feeRecipient: attester.address, networkDomain: hex64("d"), bindingDelaySeconds: 0n } as ReviewedSolanaPrizeProgram;
+    const reviewed = REVIEWED_SOLANA_PRIZE_PROGRAMS as ReviewedSolanaPrizeProgram[];
+    const honest = await run(false);
+    const altered = await run(true);
+    const unreviewedPrize = await run(false, prizeProgram);
+    reviewed.unshift(review);
+    const prize = await run(false, prizeProgram).finally(() => reviewed.splice(reviewed.indexOf(review), 1));
+    expect({ honest, altered, unreviewedPrize, prize, signedFirst }).toStrictEqual({
       honest: {
         phases: ["Connected", "Prepared", "Signed"],
         phase: "Accepted",
@@ -621,7 +653,19 @@ describe("Sign exactly the binding the server prepared", () => {
         explained: true,
         completed: false,
       },
-      signedFirst: [true, true],
+      unreviewedPrize: {
+        phases: ["Connected", "Refused", "Refused"],
+        phase: "Refused",
+        explained: true,
+        completed: false,
+      },
+      prize: {
+        phases: ["Connected", "Prepared", "Signed"],
+        phase: "Accepted",
+        explained: false,
+        completed: true,
+      },
+      signedFirst: [true, true, true],
     });
   });
 });

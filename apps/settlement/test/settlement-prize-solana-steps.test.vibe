@@ -1,0 +1,403 @@
+// spec/settlement/prizePots.md, "Story: A Solana prize step is prepared by the server and checked by the page"
+import { assert, layer } from "@effect/vitest"
+import { ed25519 } from "@noble/curves/ed25519.js"
+import { bytesToHex } from "@noble/hashes/utils.js"
+import type { ReviewedSolanaPrizeProgram } from "@repo/platform/chain/reviewed"
+import { type Address, TOKEN_PROGRAM, base64Decode, base64Encode } from "@repo/platform/chain/solana"
+import { sha256Hex, webCrypto } from "@repo/platform/crypto"
+import { D1, d1, sql } from "@repo/platform/d1"
+import { GitHub, NotFound } from "@repo/platform/github"
+import { Caller, Refused, Unauthenticated } from "@repo/platform/http"
+import type { D1Database, ExecutionContext } from "@repo/platform/bindings"
+import { worker } from "@repo/platform/worker"
+import { Request as WebRequest } from "miniflare"
+import { database, migrate, startWorker } from "@repo/platform/testing"
+import { settableClock } from "@repo/platform/testing/clock"
+import { migrationsDir } from "@repo/platform/testing/paths"
+import type { Bytes32 } from "../src/chain/evm/abi.ts"
+import { ed25519Verification } from "../src/chain/solana/instructions.ts"
+import { tokenAccountAddress } from "../src/chain/solana/pda.ts"
+import { decodePrize } from "../src/chain/solana/prize/accounts.ts"
+import { openStaging, proposeSplit, stageEntries } from "../src/chain/solana/prize/instructions.ts"
+import { prizePicksMessage, prizeSplitMessage } from "../src/chain/solana/prize/messages.ts"
+import { type PrizeEntry, pickSourceDigestSolana, prizeRoot, splitSourceDigestSolana } from "../src/chain/solana/prize/tree.ts"
+import { compileLegacy, unsignedTransaction, withSignature } from "../src/chain/solana/transactions.ts"
+import { NETWORKS } from "../src/kernels/networks.ts"
+import { PaymentNetworks } from "../src/owner/networks.vibe"
+import { PrizeChain, PrizeChainLive } from "../src/prizes/chainView.vibe"
+import type { PrizeDraftBody, PrizeSolanaStep, PrizeSolanaStepBody } from "../src/prizes/client.vibe"
+import { PrizeFactories, type SolanaPrizePrograms, createPrizePotFor, registerPrizeVaultFor } from "../src/prizes/pots.vibe"
+import { prizeIdOf } from "../src/prizes/record.ts"
+import { prepareSolanaStep, prizeSolanaStepRoutes } from "../src/prizes/solanaSteps.vibe"
+import { stepInstructions } from "../src/prizes/solanaStepPlan.ts"
+import { type PrizeChain as PrizeValidator, accountData, deposit, prizeChain, removeUpgradeAuthority, untilTime } from "./support/solana/prize.ts"
+import { type Keypair, finalizedTime, keypair, submit, submitWire, tokenAccount } from "./support/solana/program.ts"
+
+const DAY = 86_400
+const SPONSOR = { githubId: "501", login: "sponsor" }
+const USDC = NETWORKS["solana-mainnet"].assets[0].address as Address
+const STATED = 500_000_000n
+
+service Bench {
+  readonly chain: PrizeValidator
+  readonly funder: Keypair
+  readonly review: ReviewedSolanaPrizeProgram
+  readonly open: { solana: SolanaPrizePrograms | undefined }
+  readonly clock: ReturnType<typeof settableClock>
+  readonly layer: Layer.Layer<D1 | Experimental.Crypto.Crypto | GitHub | PrizeFactories | PrizeChain | PaymentNetworks | HttpClient.HttpClient>
+}
+
+effect function same(actual: unknown, expected: unknown) {
+  try sync(() => assert.deepStrictEqual(actual, expected))
+}
+
+function started(rehearsal: boolean, name: string) {
+  return Layer.effect(Bench, effect {
+    const funder = try Effect.try(() => keypair())
+    const chain = try prizeChain({
+      mint: USDC,
+      rehearsal,
+      preload: ({ mint }) => [{ address: tokenAccountAddress(funder.address, mint, TOKEN_PROGRAM), owner: TOKEN_PROGRAM, executable: false, bytes: tokenAccount(mint, funder.address, undefined) }],
+    })
+    const { addresses, keys } = chain
+    try promise(() => submit(chain, keys.authority, [removeUpgradeAuthority(addresses, { authority: keys.authority.address })]))
+    try promise(() => chain.validator.airdrop(funder.address, 10_000_000_000n))
+    const programData = try promise(() => accountData(chain, addresses.programData()))
+    if (programData === undefined) return try die(new Error("No program data"))
+    const review = {
+      network: "solana-mainnet",
+      sourceCommit: "0".repeat(40),
+      programId: chain.programId,
+      codeSha256: try sha256Hex(programData.slice(45)),
+      registrar: keys.registrar.address,
+      identityAuthority: keys.identityAuthority.address,
+      splitSigner: keys.splitSigner.address,
+      feeRecipient: keys.feeRecipient.address,
+      networkDomain: chain.config.network.slice(2),
+      bindingDelaySeconds: chain.config.bindingDelay,
+    } satisfies ReviewedSolanaPrizeProgram
+    const start = (try promise(() => finalizedTime(chain))).time
+    const mf = try acquireRelease(sync(() => startWorker({ d1: { SLOP_DB: name } })), (made) => promise(() => made.dispose()))
+    const applied = try promise(() => migrate(mf, "SLOP_DB", migrationsDir))
+    const broken = applied.find((file) => file.error !== undefined)
+    if (broken !== undefined) return try die(new Error(`migration ${broken.file} failed: ${broken.error}`))
+    const db = try promise(() => database(mf, "SLOP_DB"))
+    const open: { solana: SolanaPrizePrograms | undefined } = { solana: { programs: [review], genesis: chain.validator.genesis } }
+    const networks = Layer.succeed(PaymentNetworks, { served: [], urls: () => Effect.succeed(Redacted.make([chain.validator.url] as ReadonlyArray<string>)) })
+    const services = Layer.mergeAll(
+      Layer.succeed(GitHub, { json: (path: string) => effect { throw new NotFound({ path }) } } as unknown as GitHub.Shape),
+      Layer.succeed(PrizeFactories, { factories: [], get solana() { return open.solana } }),
+      Layer.provide(PrizeChainLive, Layer.mergeAll(networks, FetchHttpClient.layer)),
+      networks,
+      FetchHttpClient.layer,
+    )
+    const bench = { chain, funder, review, open, clock: settableClock(start * 1000), layer: Layer.mergeAll(services, d1(db), webCrypto) }
+    provide bench.layer {
+      try seedSponsor(chain)
+    }
+    return bench
+  })
+}
+
+effect function seedSponsor(chain: PrizeValidator) {
+  const db = try D1
+  const text = JSON.stringify({ id: "acme", status: "active", listingTier: "community", authority: { repositoryId: 101 }, repositories: [{ id: "acme/widget" }] })
+  try db.run(sql`INSERT INTO project_revisions (project_id, revision, manifest, manifest_sha256, reason, created_at) VALUES ('acme', 1, ${text}, ${"a".repeat(64)}, 'Registered', '2026-11-01T00:00:00.000Z')`)
+  try db.run(sql`INSERT INTO projects (id, status, revision, manifest, manifest_sha256, created_at, updated_at) VALUES ('acme', 'active', 1, ${text}, ${"a".repeat(64)}, '2026-11-01T00:00:00.000Z', '2026-11-01T00:00:00.000Z')`)
+  try db.run(sql`INSERT INTO project_repositories (repository_key, project_id) VALUES ('acme/widget', 'acme')`)
+  try db.run(sql`INSERT INTO wallet_claims (id, github_user_id, github_login, wallet_address, source, source_body_sha256, observed_at, record_sha256, created_at, chain) VALUES ('claim-sponsor', ${SPONSOR.githubId}, ${SPONSOR.login}, ${chain.keys.sponsor.address}, 'd1_registry', ${"1".repeat(64)}, '2026-11-01T00:00:00.000Z', ${"2".repeat(64)}, '2026-11-01T00:00:00.000Z', 'solana')`)
+}
+
+effect function chainNow() {
+  const { chain } = try Bench
+  return (try promise(() => finalizedTime(chain))).time
+}
+
+effect function rebuilt(answer: PrizeSolanaStep) {
+  const instructions = stepInstructions(answer.step, answer.plan, answer.payer)
+  if (instructions === undefined) return try die(new Error(`The plan of ${answer.step} did not rebuild`))
+  const compiled = compileLegacy({ payer: answer.payer as Address, blockhash: answer.blockhash as Parameters<typeof compileLegacy>[0]["blockhash"], instructions })
+  if (compiled.kind !== "compiled") return try die(new Error(`The rebuilt ${answer.step} did not compile`))
+  const wire = unsignedTransaction(compiled.message)
+  if (wire === undefined) return try die(new Error("No wire"))
+  try same(base64Encode(wire), answer.transaction)
+  return compiled.bytes
+}
+
+effect function ask(viewer: { readonly githubId: string } | undefined, id: string, body: PrizeSolanaStepBody) {
+  const bench = try Bench
+  const now = try chainNow()
+  try sync(() => bench.clock.set(now * 1000))
+  const answer = try prepareSolanaStep(viewer, id, body)
+  try rebuilt(answer)
+  return answer
+}
+
+effect function refusalOf(viewer: { readonly githubId: string } | undefined, id: string, body: PrizeSolanaStepBody) {
+  const answer = ask(viewer, id, body) catch (error) => error instanceof Refused ? `${error.status} ${error.code}` : String(error)
+  return typeof answer === "string" ? answer : answer.step
+}
+
+effect function sent(answer: PrizeSolanaStep, key: Keypair) {
+  const { chain } = try Bench
+  const message = try rebuilt(answer)
+  const wire = base64Decode(answer.transaction)
+  const signature = try Effect.try(() => ed25519.sign(message, key.seed))
+  const signed = wire === undefined ? undefined : withSignature(wire, key.address, signature)
+  if (signed === undefined) return try die(new Error("The prepared wire did not take the signature"))
+  return try promise(() => submitWire(chain, signed))
+}
+
+effect function routed(id: string, body: unknown, origin: string, client = "198.51.100.1") {
+  const bench = try Bench
+  const site = worker({ services: (_env: { readonly DB: D1Database }) => Layer.mergeAll(bench.layer, bench.clock.layer, Layer.succeed(Caller, { current: () => effect { throw new Unauthenticated() } })), routes: prizeSolanaStepRoutes })
+  const context: ExecutionContext = { waitUntil: () => undefined }
+  const request = try orDie(Effect.try(() => new WebRequest(`https://slop.test/api/v1/prizes/${id}/solana/step`, { method: "POST", headers: { origin, "content-type": "application/json", "cf-connecting-ip": client }, body: JSON.stringify(body) })))
+  const response = try promise(() => site.fetch(request as unknown as globalThis.Request, { DB: undefined as unknown as D1Database }, context))
+  const text = try promise(() => response.text())
+  const parsed = try orDie(Effect.try(() => JSON.parse(text) as { readonly step?: string; readonly error?: string }))
+  return `${response.status} ${parsed.step ?? parsed.error ?? ""}`
+}
+
+effect function draftRow(key: string, rule: "split" | "picks", windowEnd: number, payoutDeadline: number) {
+  const id = `p_${key}`
+  const now = try chainNow()
+  try (try D1).run(sql`INSERT INTO prize_pots (id, request_key, sponsor_github_id, sponsor_login, excluded_logins, excluded_actor_ids, title, description, repositories, network, token, rule, stated_amount, window_start, window_end, payout_deadline, prize_id, status, created_at) VALUES (${id}, ${key}, ${Number(SPONSOR.githubId)}, ${SPONSOR.login}, '[]', ${JSON.stringify([SPONSOR.githubId])}, 'Steps cup', 'A pot for the step journey.', '[]', 'solana-mainnet', ${USDC}, ${rule}, ${String(STATED)}, ${now - 60}, ${windowEnd}, ${payoutDeadline}, ${prizeIdOf(id)}, 'draft', '2026-12-01T00:00:00.000Z')`)
+  return id
+}
+
+effect function registeredPot(key: string, rule: "split" | "picks", windowEnd: number, payoutDeadline: number) {
+  const { chain } = try Bench
+  const id = try draftRow(key, rule, windowEnd, payoutDeadline)
+  const signature = try sent(try ask(SPONSOR, id, { wallet: chain.keys.sponsor.address, action: "create" }), chain.keys.sponsor)
+  const registered = try registerPrizeVaultFor(SPONSOR, id, signature)
+  if (registered.kind !== "pot" || registered.pot.vault === undefined) return try die(new Error("not registered"))
+  const prize = registered.pot.vault as Address
+  try promise(() => submit(chain, chain.keys.sponsor, [deposit(chain.addresses, { depositor: chain.keys.sponsor.address, prize, mint: chain.mint, source: chain.sponsorTokens, amount: STATED })]))
+  return { id, prize }
+}
+
+effect function prizeState(prize: Address) {
+  const { chain } = try Bench
+  const data = try promise(() => accountData(chain, prize))
+  const decoded = data === undefined ? undefined : decodePrize(data)
+  if (decoded === undefined) return try die(new Error("No prize account"))
+  return decoded
+}
+
+effect function signedList(prize: Address, batch: number, entries: ReadonlyArray<PrizeEntry>, count = entries.length) {
+  const { chain, review } = try Bench
+  const root = entries.length === 0 ? `0x${"0".repeat(64)}` as Bytes32 : try Effect.try(() => prizeRoot(entries))
+  const total = entries.reduce((sum, entry) => sum + entry.gross, 0n)
+  const message = try Effect.try(() => prizePicksMessage({ programId: chain.programId, prize, networkDomain: chain.config.network, root, total, count: entries.length, batch }))
+  const signature = try Effect.try(() => bytesToHex(ed25519.sign(message, chain.keys.splitSigner.seed)))
+  const attestation = JSON.stringify({ signature, root, signer: review.splitSigner })
+  const stored = entries.map((entry) => ({ actorId: String(entry.actorId), gross: String(entry.gross), sourceDigest: entry.sourceDigest, login: `member${entry.actorId}`, reason: "A careful fix of the widget module, merged." }))
+  try (try D1).run(sql`INSERT INTO prize_award_lists (id, network, vault, kind, sequence, entries, total, count, status, attestation, signer, signed_at, created_at) VALUES (${`pl_${prize}_${batch}`}, 'solana-mainnet', ${prize}, 'picks', ${batch}, ${JSON.stringify(stored)}, ${String(total)}, ${count}, 'signed', ${attestation}, ${review.splitSigner}, '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z')`)
+}
+
+effect function picks(prize: Address, batch: number, count: number, first: number) {
+  return try Effect.try((): ReadonlyArray<PrizeEntry> => Array.from({ length: count }, (_, at) => BigInt(first + at))
+    .map((actorId) => ({ actorId, gross: 1_000_000n, sourceDigest: pickSourceDigestSolana(prize, batch, actorId) }))
+    .sort((left, right) => left.sourceDigest < right.sourceDigest ? -1 : 1))
+}
+
+layer(Layer.provideMerge(started(false, "settlement-prize-solana-steps"), webCrypto), { excludeTestServices: true, timeout: "900 seconds" })((it) => {
+  it.effect('a create step is prepared, rebuilt byte for byte, signed by the sponsor and registered, and nothing is prepared while prizes are closed (spec/settlement/prizePots.md, "Slop prepares one unsigned step and the page signs it only when its own rebuild is identical")', () => effect {
+    const bench = try Bench
+    const { chain } = bench
+    provide bench.clock.layer, bench.layer {
+      const start = try chainNow()
+      const draft = {
+        title: "Solana steps cup", description: "A prize for contributors whose work the maintainers merged in the window.", repositories: ["acme/widget"],
+        network: "solana-mainnet", rule: "split", statedAmount: String(STATED), windowStart: start, windowEnd: start + 30 * DAY, payoutDays: 14, excludedLogins: [], requestKey: "steps-key-0001",
+      } satisfies PrizeDraftBody
+      const pot = (try createPrizePotFor(SPONSOR, draft)).pot
+      bench.open.solana = undefined
+      const closed = try refusalOf(SPONSOR, pot.id, { wallet: chain.keys.sponsor.address, action: "create" })
+      bench.open.solana = { programs: [bench.review], genesis: chain.validator.genesis }
+      const unregistered = try refusalOf(SPONSOR, pot.id, { wallet: bench.funder.address, action: "create" })
+      const answer = try ask(SPONSOR, pot.id, { wallet: chain.keys.sponsor.address, action: "create" })
+      const signature = try sent(answer, chain.keys.sponsor)
+      const registered = try registerPrizeVaultFor(SPONSOR, pot.id, signature)
+      try same({
+        closed,
+        unregistered,
+        step: answer.step,
+        payer: answer.payer,
+        plan: { program: answer.plan.program, prize: answer.plan.prize, owner: answer.plan.owner, mint: answer.plan.mint, rule: answer.plan.rule },
+        registered: registered.kind === "pot" ? registered.pot.status : registered.kind,
+        again: try refusalOf(SPONSOR, pot.id, { wallet: chain.keys.sponsor.address, action: "create" }),
+        stranger: try refusalOf(undefined, pot.id, { wallet: chain.keys.sponsor.address, action: "create" }),
+        badWallet: try refusalOf(SPONSOR, pot.id, { wallet: "not-a-wallet", action: "deposit", amount: "5" }),
+      }, {
+        closed: "409 prizes_not_open",
+        unregistered: "409 creation_wallet",
+        step: "create",
+        payer: chain.keys.sponsor.address,
+        plan: { program: chain.programId, prize: chain.addresses.prize(chain.keys.sponsor.address, pot.prizeId as Bytes32), owner: chain.keys.sponsor.address, mint: USDC, rule: "split" },
+        registered: "registered",
+        again: "409 already_created",
+        stranger: "403 not_sponsor",
+        badWallet: "422 invalid_step",
+      })
+    }
+  }, 300_000)
+
+  it.effect('anyone deposits without a session, a deposit waits for a registered vault and ends with the window (spec/settlement/prizePots.md, "Slop prepares one unsigned step and the page signs it only when its own rebuild is identical")', () => effect {
+    const bench = try Bench
+    const { funder } = bench
+    provide bench.clock.layer, bench.layer {
+      const now = try chainNow()
+      const draft = try draftRow("steps-key-0002", "split", now + 30 * DAY, now + 44 * DAY)
+      const early = try refusalOf(SPONSOR, draft, { wallet: funder.address, action: "deposit", amount: "1000000" })
+      const pot = try registeredPot("steps-key-0003", "split", now + 30 * DAY, now + 44 * DAY)
+      const answer = try ask(undefined, pot.id, { wallet: funder.address, action: "deposit", amount: "2500000" })
+      try sent(answer, funder)
+      const state = try prizeState(pot.prize)
+      const site = "https://slop.test"
+      const viaRoute = {
+        anonymousOwnerStep: try routed(pot.id, { wallet: bench.chain.keys.sponsor.address, action: "withdraw" }, site),
+        crossSiteOwnerStep: try routed(pot.id, { wallet: bench.chain.keys.sponsor.address, action: "withdraw" }, "https://evil.test"),
+        invalidBody: try routed(pot.id, { wallet: funder.address, action: "steal" }, site),
+        anonymousDeposit: try routed(pot.id, { wallet: funder.address, action: "deposit", amount: "1000000" }, "https://evil.test"),
+      }
+      try same({ early, step: answer.step, payer: answer.payer, amount: answer.plan.amount, deposited: state.totalDeposited, viaRoute }, {
+        early: "409 not_registered", step: "deposit", payer: funder.address, amount: "2500000", deposited: STATED + 2_500_000n,
+        viaRoute: { anonymousOwnerStep: "401 unauthorized", crossSiteOwnerStep: "403 origin_forbidden", invalidBody: "422 invalid_step", anonymousDeposit: "200 deposit" },
+      })
+    }
+  }, 300_000)
+
+  it.effect('a caller address is prepared at most 20 deposit steps in 10 minutes, apart from other addresses and from sponsor steps (spec/settlement/prizePots.md, "Deposit steps are limited for each caller address")', () => effect {
+    const bench = try Bench
+    provide bench.clock.layer, bench.layer {
+      const now = try chainNow()
+      try sync(() => bench.clock.set(now * 1000))
+      const site = "https://slop.test"
+      const deposit = { wallet: bench.funder.address, action: "deposit", amount: "1000000" }
+      const allowed: string[] = []
+      for (let attempt = 0; attempt < 20; attempt += 1) allowed.push(try routed("p_missing", deposit, site, "203.0.113.7"))
+      const over = try routed("p_missing", deposit, site, "203.0.113.7")
+      const other = try routed("p_missing", deposit, site, "203.0.113.8")
+      const sponsorStep = try routed("p_missing", { wallet: bench.funder.address, action: "withdraw" }, site, "203.0.113.7")
+      try sync(() => bench.clock.set((now + 600) * 1000))
+      const later = try routed("p_missing", deposit, site, "203.0.113.7")
+      try same({ allowed: [...new Set(allowed)], over, other, sponsorStep, later }, {
+        allowed: ["404 not_found"], over: "429 too_many_requests", other: "404 not_found", sponsorStep: "401 unauthorized", later: "404 not_found",
+      })
+    }
+  }, 300_000)
+
+  it.effect('only the owner wallet objects, and only to a split still in its review (spec/settlement/prizePots.md, "Slop prepares one unsigned step and the page signs it only when its own rebuild is identical")', () => effect {
+    const bench = try Bench
+    const { chain, funder } = bench
+    provide bench.clock.layer, bench.layer {
+      const now = try chainNow()
+      const windowEnd = now + 20
+      const pot = try registeredPot("steps-key-0004", "split", windowEnd, windowEnd + 14 * DAY)
+      const before = try refusalOf(SPONSOR, pot.id, { wallet: chain.keys.sponsor.address, action: "object" })
+      try untilTime(chain, try Effect.try(() => BigInt(windowEnd + 1)))
+      const proposer = chain.keys.identityAuthority
+      const entries = try Effect.try(() => [{ actorId: 901n, gross: 3_000_000n, sourceDigest: splitSourceDigestSolana(pot.prize, 901n) }])
+      const message = try Effect.try(() => prizeSplitMessage({ programId: chain.programId, prize: pot.prize, networkDomain: chain.config.network, root: prizeRoot(entries), total: 3_000_000n, count: 1, round: 1 }))
+      const at = chain.addresses
+      const open = openStaging(at, { stager: proposer.address, prize: pot.prize })
+      const stage = stageEntries(at, { stager: proposer.address, prize: pot.prize, entries })
+      const propose = proposeSplit(at, { proposer: proposer.address, prize: pot.prize })
+      if (open.kind !== "built" || stage.kind !== "built" || propose.kind !== "built") return try die(new Error("split builders refused"))
+      try promise(() => submit(chain, proposer, [open.value, stage.value]))
+      try promise(() => submit(chain, proposer, [ed25519Verification(chain.keys.splitSigner.address, ed25519.sign(message, chain.keys.splitSigner.seed), message), propose.value]))
+      const stranger = try refusalOf(SPONSOR, pot.id, { wallet: funder.address, action: "object" })
+      const answer = try ask(SPONSOR, pot.id, { wallet: chain.keys.sponsor.address, action: "object" })
+      try sent(answer, chain.keys.sponsor)
+      const state = try prizeState(pot.prize)
+      try same({ before, stranger, step: answer.step, used: state.objectionUsed, after: try refusalOf(SPONSOR, pot.id, { wallet: chain.keys.sponsor.address, action: "object" }), lockedSplit: try refusalOf(SPONSOR, pot.id, { wallet: chain.keys.sponsor.address, action: "withdraw" }) }, {
+        before: "409 nothing_to_object", stranger: "409 not_owner", step: "object", used: true, after: "409 nothing_to_object", lockedSplit: "409 locked",
+      })
+    }
+  }, 300_000)
+
+  it.effect(`picks resume from the staging account (spec/settlement/prizePots.md, "Picks resume from the sponsor's staging account")`, () => effect {
+    const bench = try Bench
+    const { chain } = bench
+    provide bench.clock.layer, bench.layer {
+      const now = try chainNow()
+      const windowEnd = now + 20
+      const pot = try registeredPot("steps-key-0005", "picks", windowEnd, windowEnd + 14 * DAY)
+      const sponsor = chain.keys.sponsor
+      const body = { wallet: sponsor.address, action: "picks" } as const
+      try untilTime(chain, try Effect.try(() => BigInt(windowEnd + 1)))
+      const unsigned = try refusalOf(SPONSOR, pot.id, body)
+      const ended = try refusalOf(undefined, pot.id, { wallet: bench.funder.address, action: "deposit", amount: "1000000" })
+      try signedList(pot.prize, 1, [], 1)
+      const emptyList = try refusalOf(SPONSOR, pot.id, body)
+      try (try D1).run(sql`DELETE FROM prize_award_lists WHERE vault = ${pot.prize}`)
+      const first = try picks(pot.prize, 1, 20, 1000)
+      try signedList(pot.prize, 1, first)
+      const otherBatch = try refusalOf(SPONSOR, pot.id, { ...body, batch: 5 })
+      const steps: Array<string> = []
+      const opened = try ask(SPONSOR, pot.id, body)
+      steps.push(opened.step)
+      try sent(opened, sponsor)
+      const stagedFirst = try ask(SPONSOR, pot.id, body)
+      steps.push(`${stagedFirst.step}@${stagedFirst.plan.offset}+${stagedFirst.plan.entries?.length}`)
+      const stagePlan = stagedFirst.plan
+      const oversized = [...(stagePlan.entries ?? []), ...(stagePlan.entries ?? []).slice(0, 1)]
+      const unbuilt = [stepInstructions("picks-stage", { ...stagePlan, entries: oversized }, sponsor.address), stepInstructions("picks-stage", { ...stagePlan, entries: [] }, sponsor.address)]
+      try sent(stagedFirst, sponsor)
+      const stagedRest = try ask(SPONSOR, pot.id, body)
+      steps.push(`${stagedRest.step}@${stagedRest.plan.offset}+${stagedRest.plan.entries?.length}`)
+      try sent(stagedRest, sponsor)
+      const commit = try ask(SPONSOR, pot.id, body)
+      steps.push(commit.step)
+      try sent(commit, sponsor)
+      const committed = try prizeState(pot.prize)
+      const second = try picks(pot.prize, 2, 2, 2000)
+      try signedList(pot.prize, 2, second)
+      const other = try picks(pot.prize, 2, 2, 3000)
+      const at = chain.addresses
+      const open = openStaging(at, { stager: sponsor.address, prize: pot.prize })
+      const stage = stageEntries(at, { stager: sponsor.address, prize: pot.prize, entries: other })
+      if (open.kind !== "built" || stage.kind !== "built") return try die(new Error("staging builders refused"))
+      try promise(() => submit(chain, sponsor, [open.value, stage.value]))
+      const restart = try ask(SPONSOR, pot.id, body)
+      steps.push(restart.step)
+      try sent(restart, sponsor)
+      steps.push(try refusalOf(SPONSOR, pot.id, body))
+      try same({ unsigned, emptyList, otherBatch, unbuilt, ended, steps, batches: committed.picksBatches, reserved: committed.reservedLists }, {
+        unsigned: "409 no_signed_list",
+        emptyList: "409 no_signed_list",
+        otherBatch: "422 invalid_step",
+        unbuilt: [undefined, undefined],
+        ended: "409 window_ended",
+        steps: ["picks-open", "picks-stage@0+15", "picks-stage@15+5", "picks-commit", "picks-restart", "picks-open"],
+        batches: 1,
+        reserved: 20_000_000n,
+      })
+    }
+  }, 300_000)
+})
+
+layer(Layer.provideMerge(started(true, "settlement-prize-solana-steps-rehearsal"), webCrypto), { excludeTestServices: true, timeout: "900 seconds" })((it) => {
+  it.effect('a withdrawal is refused while the program would lock it and prepared once the payout deadline passes (spec/settlement/prizePots.md, "Slop prepares one unsigned step and the page signs it only when its own rebuild is identical")', () => effect {
+    const bench = try Bench
+    const { chain } = bench
+    provide bench.clock.layer, bench.layer {
+      const now = try chainNow()
+      const windowEnd = now + 10
+      const deadline = windowEnd + 60
+      const pot = try registeredPot("steps-key-0101", "picks", windowEnd, deadline)
+      const body = { wallet: chain.keys.sponsor.address, action: "withdraw" } as const
+      const locked = try refusalOf(SPONSOR, pot.id, body)
+      try untilTime(chain, try Effect.try(() => BigInt(deadline + 1)))
+      const tooMuch = try refusalOf(SPONSOR, pot.id, { ...body, amount: String(STATED + 1n) })
+      const answer = try ask(SPONSOR, pot.id, body)
+      try sent(answer, chain.keys.sponsor)
+      const state = try prizeState(pot.prize)
+      try same({ locked, tooMuch, step: answer.step, amount: answer.plan.amount, withdrawn: state.totalWithdrawn, free: state.free }, {
+        locked: "409 locked", tooMuch: "422 invalid_step", step: "withdraw", amount: String(STATED), withdrawn: STATED, free: 0n,
+      })
+    }
+  }, 300_000)
+})

@@ -1,0 +1,219 @@
+// spec/settlement/prizePots.md, "Slop prepares one unsigned step and the page signs it only when its own rebuild is identical"; spec/settlement/prizePots.md, "Picks resume from the sponsor's staging account"; spec/settlement/prizePots.md, "Deposit steps are limited for each caller address"
+import { type Account, type Address, SolanaRpc, TOKEN_PROGRAM, address, base64Encode, solanaRpc } from "@repo/platform/chain/solana"
+import { nowSeconds } from "@repo/platform/clock"
+import { first, sql } from "@repo/platform/d1"
+import { Caller, Refused, admission, handle, sameOriginWrite } from "@repo/platform/http"
+import type { Bytes32 } from "../chain/evm/abi.ts"
+import { U64_MAX } from "../chain/solana/bytes.ts"
+import { decodePrize, decodeSplit, decodeStaging } from "../chain/solana/prize/accounts.ts"
+import { prizeAddresses } from "../chain/solana/prize/addresses.ts"
+import { compileLegacy, unsignedTransaction } from "../chain/solana/transactions.ts"
+import { parseBaseUnits } from "../kernels/amounts.ts"
+import { PaymentNetworks } from "../owner/networks.vibe"
+import { depositPrepareAdmitted, depositPrepareWindowSeconds, picksStep, preparedRefusal, stagedUntil, withdrawableNow } from "../../gen/settlement__prizePots.effect.vibe"
+import { PrizeAward, type PrizeSolanaStepBody, type PrizeSolanaStepFacts, prizeSolanaStep } from "./client.vibe"
+import { prizeReviewOf, sponsorSolanaWallets } from "./pots.vibe"
+import { type PrizeSolanaStepName, stagedPrefix, stepInstructions } from "./solanaStepPlan.ts"
+
+schema StepPot {
+  readonly sponsor_github_id: number
+  readonly network: string
+  readonly token: string
+  readonly rule: "split" | "picks"
+  readonly stated_amount: string
+  readonly window_start: number
+  readonly window_end: number
+  readonly payout_deadline: number
+  readonly prize_id: string
+  readonly vault: string | null
+  readonly owner: string | null
+  readonly status: "draft" | "sent" | "registered"
+}
+
+schema SignedPicks {
+  readonly entries: string
+  readonly total: string
+  readonly count: number
+  readonly attestation: string
+}
+
+schema StoredAttestation {
+  readonly signature: string
+  readonly root: string
+  readonly signer: string
+}
+
+const StoredAwards = Schema.fromJsonString(Schema.Array(PrizeAward))
+const StoredSignature = Schema.fromJsonString(StoredAttestation)
+const SPLIT_REVIEW_SECONDS = 72 * 3600
+const U32_MAX = 4_294_967_295
+
+const refusalOf = {
+  StepNotOpen: [409, "prizes_not_open", "Prize pots are not open on this network yet."],
+  AlreadyCreated: [409, "already_created", "This prize has already been created."],
+  NotRegistered: [409, "not_registered", "This prize pot has no registered vault yet."],
+  WindowEnded: [409, "window_ended", "The prize window has ended."],
+  NotOwner: [409, "not_owner", "Only the prize owner's wallet can take this step."],
+  Locked: [409, "locked", "The prize's free funds are still locked."],
+  NothingToObject: [409, "nothing_to_object", "There is no proposed split to object to."],
+  NoSignedList: [409, "no_signed_list", "This batch has no signed picks list yet."],
+} as const
+
+const strangerWallet = refusal(409, "creation_wallet", "A prize is created only from a Solana wallet registered to the sponsor.")
+
+function refusal(status: number, code: string, message: string) {
+  return new Refused({ status, code, message })
+}
+
+const invalidStep = refusal(422, "invalid_step", "This Solana prize step is not valid.")
+const unavailable = refusal(503, "chain_unavailable", "The chain could not be read. Retry.")
+
+effect function stepPot(id: string) {
+  return try first(StepPot, sql`SELECT sponsor_github_id, network, token, rule, stated_amount, window_start, window_end, payout_deadline, prize_id, vault, owner, status FROM prize_pots WHERE id = ${id}`)
+}
+
+effect function signedPicks(vault: string, batch: number) {
+  return try first(SignedPicks, sql`SELECT entries, total, count, attestation FROM prize_award_lists WHERE network = 'solana-mainnet' AND vault = ${vault} AND kind = 'picks' AND sequence = ${batch} AND status = 'signed'`)
+}
+
+function amountOf(text: string | undefined) {
+  const parsed = text === undefined ? undefined : parseBaseUnits(text, U64_MAX)
+  return parsed === undefined || parsed === 0n ? undefined : parsed
+}
+
+function owned(account: Account | undefined, program: Address) {
+  return account !== undefined && account.owner === program ? account.data : undefined
+}
+
+effect function picksFacts(vault: Address, program: Address, networkDomain: string, wallet: Address, batch: number, list: SignedPicks, staging: Account | undefined) {
+  const stored = try Schema.decodeUnknownEffect(StoredAwards)(list.entries)
+  const signed = try Schema.decodeUnknownEffect(StoredSignature)(list.attestation)
+  if (stored.length === 0 || stored.length !== list.count) {
+    const [code, name, message] = refusalOf.NoSignedList
+    throw refusal(code, name, message)
+  }
+  const entries = try Effect.try(() => stored.map((entry) => ({ actorId: BigInt(entry.actorId), gross: BigInt(entry.gross), sourceDigest: entry.sourceDigest as Bytes32 })))
+  const data = owned(staging, program)
+  const decoded = data === undefined ? undefined : decodeStaging(data)
+  const prefix = decoded !== undefined && decoded.prize === vault && decoded.stager === wallet && stagedPrefix(entries, decoded)
+  const step = picksStep(staging !== undefined, prefix, decoded?.count ?? 0, entries.length)
+  const offset = decoded?.count ?? 0
+  const name = step === "PicksOpen" ? "picks-open" as const : step === "PicksStage" ? "picks-stage" as const : step === "PicksCommit" ? "picks-commit" as const : "picks-restart" as const
+  return {
+    step: name,
+    facts: {
+      batch: String(batch),
+      ...name === "picks-stage" ? { offset: String(offset), entries: stored.slice(offset, stagedUntil(offset, entries.length)).map((entry) => ({ actorId: entry.actorId, gross: entry.gross, sourceDigest: entry.sourceDigest })) } : {},
+      ...name === "picks-commit" ? { attestation: { signature: signed.signature, root: signed.root, signer: signed.signer, total: list.total, count: String(list.count), networkDomain: `0x${networkDomain}` } } : {},
+    },
+  }
+}
+
+effect function chainStep(pot: StepPot, program: Address, networkDomain: string, input: PrizeSolanaStepBody, wallet: Address) {
+  const rpc = try SolanaRpc
+  const at = try Effect.try(() => prizeAddresses(program))
+  const now = try nowSeconds()
+  const created = input.action === "create"
+  const owner = created ? wallet : pot.owner
+  if (owner === null || (!created && (pot.status !== "registered" || pot.vault === null))) {
+    const [code, name, message] = refusalOf.NotRegistered
+    throw refusal(code, name, message)
+  }
+  const prize = created ? try Effect.try(() => at.prize(wallet, pot.prize_id as Bytes32)) : (pot.vault ?? "") as Address
+  const keys = try Effect.try(() => [prize, at.split(prize), at.staging(prize, wallet)])
+  const read = try rpc.accounts(keys, "confirmed")
+  const [prizeAccount, splitAccount, stagingAccount] = read.value
+  const prizeData = owned(prizeAccount, program)
+  const onChain = prizeData === undefined ? undefined : decodePrize(prizeData)
+  const registered = !created && pot.status === "registered"
+  if (registered && onChain === undefined) throw unavailable
+  const splitData = owned(splitAccount, program)
+  const split = splitData === undefined ? undefined : decodeSplit(splitData)
+  const status = created && prizeAccount !== undefined ? "Sent" as const : pot.status === "draft" ? "Draft" as const : pot.status === "sent" ? "Sent" as const : "Registered" as const
+  const objectable = pot.rule === "split" && split !== undefined && split.round !== 0 && !split.objected && !split.committed && !split.voided
+    && onChain?.objectionUsed === false && now < Number(split.proposedAt) + SPLIT_REVIEW_SECONDS
+  const withdrawable = withdrawableNow(now, pot.window_end, pot.payout_deadline, pot.rule === "picks", split?.committed === true)
+  const batch = (onChain?.picksBatches ?? 0) + 1
+  if (input.action === "picks" && input.batch !== undefined && input.batch !== batch) throw invalidStep
+  const found = input.action === "picks" && registered ? try signedPicks(prize, batch) : undefined
+  const list = found !== undefined && found.count > 0 ? found : undefined
+  const refused = preparedRefusal(input.action, true, status, now, pot.window_end, wallet === owner, withdrawable, objectable, list !== undefined)
+  if (refused !== "StepOk") {
+    const [code, name, message] = refusalOf[refused]
+    throw refusal(code, name, message)
+  }
+  if (created && !(try sponsorSolanaWallets(pot.sponsor_github_id)).has(wallet)) throw strangerWallet
+  const base = {
+    program, prize, owner, mint: pot.token, tokenProgram: TOKEN_PROGRAM, prizeId: pot.prize_id,
+    windowStart: String(pot.window_start), windowEnd: String(pot.window_end), payoutDeadline: String(pot.payout_deadline), rule: pot.rule, statedAmount: pot.stated_amount,
+  }
+  if (input.action === "deposit" || input.action === "withdraw") {
+    const amount = input.action === "withdraw" && input.amount === undefined ? onChain?.free : amountOf(input.amount)
+    if (amount === undefined || amount === 0n || (input.action === "withdraw" && amount > (onChain?.free ?? 0n))) throw invalidStep
+    return { step: input.action, plan: { ...base, amount: String(amount) } }
+  }
+  if (input.action === "picks" && list !== undefined) {
+    const picks = try picksFacts(prize, program, networkDomain, wallet, batch, list, stagingAccount)
+    return { step: picks.step, plan: { ...base, ...picks.facts } }
+  }
+  return { step: input.action === "object" ? "object" as const : "create" as const, plan: base }
+}
+
+effect function prepared(wallet: Address, step: PrizeSolanaStepName, plan: PrizeSolanaStepFacts) {
+  const instructions = stepInstructions(step, plan, wallet)
+  if (instructions === undefined) throw invalidStep
+  const latest = try (try SolanaRpc).blockhash("confirmed")
+  const compiled = compileLegacy({ payer: wallet, blockhash: latest.blockhash, instructions })
+  const wire = compiled.kind === "compiled" ? unsignedTransaction(compiled.message) : undefined
+  if (wire === undefined) throw invalidStep
+  return { payer: wallet, blockhash: latest.blockhash, transaction: base64Encode(wire), step, plan }
+}
+
+export effect function prepareSolanaStep(viewer: { readonly githubId: string } | undefined, id: string, input: PrizeSolanaStepBody) {
+  const pot = try stepPot(id)
+  if (pot === undefined || (pot.status !== "registered" && viewer?.githubId !== String(pot.sponsor_github_id))) throw refusal(404, "not_found", "No prize pot has this id.")
+  const review = try prizeReviewOf(pot.network)
+  if (review?.kind !== "solana") {
+    const [code, name, message] = refusalOf.StepNotOpen
+    throw refusal(code, name, message)
+  }
+  if (input.action !== "deposit" && viewer?.githubId !== String(pot.sponsor_github_id)) throw refusal(403, "not_sponsor", "Only the sponsor of this prize pot can take this step.")
+  const wallet = address(input.wallet)
+  const batchOk = input.batch === undefined || (Number.isInteger(input.batch) && input.batch >= 1 && input.batch <= U32_MAX)
+  if (wallet === undefined || wallet !== input.wallet || !batchOk || (input.action === "deposit" && amountOf(input.amount) === undefined) || (input.action === "withdraw" && input.amount !== undefined && amountOf(input.amount) === undefined)) throw invalidStep
+  const urls = try (try PaymentNetworks).urls("solana-mainnet")
+  if (urls === undefined) throw unavailable
+  const program = review.program.programId as Address
+  const work = effect {
+    provide solanaRpc({ urls, genesis: review.genesis }) {
+      const chosen = try chainStep(pot, program, review.program.networkDomain, input, wallet)
+      return try prepared(wallet, chosen.step, chosen.plan)
+    }
+  }
+  return work catch effect (error) => {
+    if (error instanceof Refused) throw error
+    throw unavailable
+  }
+}
+
+const tooMany = refusal(429, "too_many_requests", "Too many deposit steps from this address. Try again in a few minutes.")
+const depositPrepares = new Map<string, ReadonlyArray<number>>()
+const TRACKED_CALLERS = 10_000
+
+effect function admitDeposit() {
+  const client = (try HttpServerRequest.HttpServerRequest).headers["cf-connecting-ip"] ?? ""
+  const now = try nowSeconds()
+  const recent = (depositPrepares.get(client) ?? []).filter((at) => at > now - depositPrepareWindowSeconds)
+  if (!depositPrepareAdmitted(recent.length)) throw tooMany
+  if (depositPrepares.size >= TRACKED_CALLERS) depositPrepares.clear()
+  depositPrepares.set(client, [...recent, now])
+}
+
+export const prizeSolanaStepRoutes = handle(prizeSolanaStep, (input) => effect {
+  const caller = try Caller
+  const anyone = input.body.action === "deposit"
+  if (anyone) try admitDeposit()
+  if (!anyone && !(try sameOriginWrite())) throw new Refused(admission.origin)
+  const viewer = anyone ? caller.current() catch () => undefined : try caller.current()
+  return try prepareSolanaStep(viewer === undefined ? undefined : { githubId: viewer.githubId }, input.params.id ?? "", input.body)
+})

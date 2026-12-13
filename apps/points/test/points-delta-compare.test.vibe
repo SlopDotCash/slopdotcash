@@ -1,0 +1,48 @@
+// spec/points/census.md, "A verify run compares a delta with a full read at the same cutoff and publishes the full read"
+import { assert, describe, it } from "@effect/vitest"
+import { compareScored, scoredComparison } from "../src/collect/delta/compare.vibe"
+
+const rule = 'spec/points/census.md, "A verify run compares a delta with a full read at the same cutoff and publishes the full read"'
+
+function snapshot(points: number, extra: Readonly<Record<string, unknown>> = {}) {
+  return {
+    generatedAt: "2026-12-12T00:00:00.000Z",
+    source: { requestCount: 3 },
+    opportunities: [{ id: "noise" }],
+    workQueue: { items: [] },
+    leaders: [{ rank: 1, actor: { id: "U_ada", login: "ada" }, score: points }],
+    ledger: [
+      { id: "e1", actor: { id: "U_ada", login: "ada" }, points, source: { id: "PR_one", kind: "pull-request" } },
+      { id: "e2", actor: { id: "U_ada", login: "ada" }, points: 1, source: { id: "PR_two", kind: "pull-request" } },
+    ],
+    attributions: [],
+    attributionCoverage: { status: "complete", eligibleSourceCount: 2 },
+    valueAssessmentCoverage: [{ pullRequestId: "PR_one", status: "assessed" }],
+    reviewExclusions: [],
+    penalties: [],
+    ...extra,
+  }
+}
+
+describe(`Scored sections are compared item by item (${rule})`, () => {
+  it(`equal scored sections give no difference whatever the times, queue, opportunities and source say, and key order does not matter (${rule})`, () => {
+    const left = snapshot(3)
+    const right = { ...snapshot(3, { generatedAt: "2026-12-13T00:00:00.000Z", source: { requestCount: 9 }, opportunities: [], workQueue: { items: [1] } }), ledger: [...left.ledger].reverse().map((event) => ({ source: event.source, points: event.points, actor: event.actor, id: event.id })) }
+    assert.deepStrictEqual(compareScored(left, right, new Set()), [])
+  })
+
+  it(`a changed item is named by section and node id, and a difference on an excused item is counted apart (${rule})`, () => {
+    const left = snapshot(3)
+    const right = snapshot(4, { valueAssessmentCoverage: [{ pullRequestId: "PR_one", status: "missing" }] })
+    assert.deepStrictEqual(compareScored(left, right, new Set()), [
+      { section: "leaders", nodeId: "U_ada" },
+      { section: "ledger", nodeId: "PR_one" },
+      { section: "valueAssessmentCoverage", nodeId: "PR_one" },
+    ])
+    assert.deepStrictEqual(scoredComparison(left, right, new Set(["PR_one"])), {
+      differences: [{ section: "leaders", nodeId: "U_ada" }],
+      excused: [{ section: "ledger", nodeId: "PR_one" }, { section: "valueAssessmentCoverage", nodeId: "PR_one" }],
+    })
+    assert.deepStrictEqual(compareScored(left, snapshot(3, { attributionCoverage: { status: "partial", eligibleSourceCount: 2 } }), new Set()), [{ section: "attributionCoverage", nodeId: "attributionCoverage" }])
+  })
+})

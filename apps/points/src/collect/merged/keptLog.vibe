@@ -1,4 +1,4 @@
-// spec/points/keptNodeAnswers.md, "A kept answer is reused only when GitHub's updatedAt is unchanged, no logged event names its item since five minutes before it was read, the log covers that time, it is under six days old, its repository still has the name it was read under, and the event log was read to its end"; spec/points/keptNodeAnswers.md, "A verifying collection reads every node live, counts each reusable answer that differs from GitHub's, and uses only the live answer"
+// spec/points/keptNodeAnswers.md, "A kept answer is reused only when GitHub's updatedAt is unchanged, no logged event names its item since five minutes before it was read, the log covers that time, it is under six days old, its repository still has the name it was read under, and the event log was read to its end"; spec/points/keptNodeAnswers.md, "A verifying collection reads every node live, counts each reusable answer that differs from GitHub's, and uses only the live answer"; spec/points/census.md, "A collection reads a base only for a delta, reads everything when the base cannot serve it, and saves a base only after it succeeded"
 import { boundedBytes } from "@repo/platform/browser"
 import { type Logged, verifies } from "../../../gen/points__keptNodeAnswers.effect.vibe"
 import { type KeptNodeOptions, type KeptNodeStats, keptNodeStats } from "./kept.vibe"
@@ -6,7 +6,7 @@ import { type KeptNodeOptions, type KeptNodeStats, keptNodeStats } from "./kept.
 export const eventLogOrigin = "https://slopbot.slop.cash"
 export const keptEventsMs = 7 * 24 * 60 * 60 * 1000
 const eventPageLimit = 1000
-const maxEventPages = 2000
+export const maxEventPages = 2000
 const maxEventPageBytes = 4 * 1024 * 1024
 const eventTimeoutMs = 30_000
 
@@ -15,6 +15,8 @@ schema LoggedPageEvent {
   readonly repository: string
   readonly itemNumber: number
   readonly receivedAt: string
+  readonly repositoryNodeId?: string
+  readonly nodeIds?: ReadonlyArray<string>
 }
 
 schema LoggedPage {
@@ -67,7 +69,7 @@ effect function writeJson(path: string, value: unknown) {
   if (!placed) fs.remove(temporary, { force: true }) catch () => undefined
 }
 
-effect function eventPage(origin: string, after: number) {
+export effect function eventPage(origin: string, after: number) {
   const client = try HttpClient.HttpClient
   const url = `${origin}/v1/github-events?after=${after}&limit=${eventPageLimit}`
   const read = effect {
@@ -79,6 +81,11 @@ effect function eventPage(origin: string, after: number) {
     return Schema.decodeUnknownEffect(LoggedPage)(value) catch () => undefined
   }
   return timeout(provideService(read, FetchHttpClient.RequestInit, { redirect: "error" }), Duration.millis(eventTimeoutMs)) catch () => undefined
+}
+
+export effect function newestEventSeq(origin: string = eventLogOrigin) {
+  const answer = try eventPage(origin, 999_999_999_999_999)
+  return answer?.newest
 }
 
 effect function readLog(directory: string, origin: string, now: number) {
