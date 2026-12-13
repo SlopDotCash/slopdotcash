@@ -487,7 +487,7 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "60
     })
   })
 
-  it.effect('setup list names every owned project and application, not stop at 100 or 50 (spec/backend/projects.md, "Creation and stored-application publication record a paused revision 1")', effect {
+  it.effect('setup list names every owned project and application, not stop at 100 or 50 (spec/backend/projects.md, "Creation and stored-application publication record a paused revision 1")', () => effect {
     const steward = try member(stewardId)
     for (let i = 0; i < 101; i++) {
       const id = `bulk-${i}`
