@@ -4,6 +4,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { IncompleteAssessments } from "../src/screens/admin/IncompleteAssessments.tsx";
+import { clearanceStateLabel } from "../src/screens/admin/vetting.ts";
 import { queue, queueReadAt } from "../src/screens/inbox/fixtures.ts";
 
 const environment = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
@@ -48,5 +49,14 @@ describe("incomplete assessments paging", () => {
   it("shows no Back when the first page fails to load (spec/slopbot/assessmentInbox.md, \"A continuation cursor visits each remaining pull request exactly once\")", async () => {
     const { el } = await render({ queue: undefined, failed: true });
     expect([...el.querySelectorAll("button")].map((button) => button.textContent)).toEqual(["Retry"]);
+  });
+});
+
+describe("clearance state labels (spec/security/enforcement.md, \"Each repository clears on its own admission, exemption or retained clean scan\") (run275)", () => {
+  it("an unknown state named like an Object.prototype member reads as itself", () => {
+    expect(clearanceStateLabel("toString")).toBe("toString");
+    expect(clearanceStateLabel("constructor")).toBe("constructor");
+    expect(clearanceStateLabel("cleared")).toBe("Cleared");
+    expect(clearanceStateLabel("mystery")).toBe("mystery");
   });
 });
