@@ -57,6 +57,6 @@ export effect function scanWith<E, R>(request: ScanRequest, read: (filter: LogFi
   const to = end < request.finalizedHead ? end : request.finalizedHead
   const logs = try read({ address: request.address, topics: request.topics, fromBlock: from, toBlock: to })
   const stray = strayIn(logs, request.address, request.topics, from, to)
-  if (stray !== undefined) throw new RpcMalformed({ method: "eth_getLogs", issue: `log ${stray.logIndex} of block ${stray.blockNumber} is outside the page, removed, from another address or repeated` })
+  if (stray !== undefined) throw new RpcMalformed({ method: "eth_getLogs", issue: `log ${stray.logIndex} of block ${stray.blockNumber} is outside the page, removed, from another address, outside the topic filter or repeated` })
   return { from, to, logs }
 }
