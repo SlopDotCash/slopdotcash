@@ -24,7 +24,7 @@ export effect function jsonVar<S extends Schema.Constraint>(name: string, text: 
 }
 
 export effect function secret(name: string, text: string | undefined) {
-  if (text === undefined || text === "") throw new ConfigInvalid({ name, issue: "missing" })
+  if (text === undefined || text.trim() === "") throw new ConfigInvalid({ name, issue: "missing" })
   return Redacted.make(text)
 }
 
