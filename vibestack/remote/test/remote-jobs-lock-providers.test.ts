@@ -392,3 +392,13 @@ esac`);
     expect(normalizeOrigin("ssh://git@github.com/a/b")).toEqual({ key: "github.com/a/b", https: "https://github.com/a/b" });
   });
 });
+
+describe("providerFor unconfigured names (run273)", () => {
+  it("does not resolve Object.prototype members as providers", () => {
+    for (const name of ["toString", "constructor", "hasOwnProperty"]) {
+      expect(() =>
+        providerFor({ defaultProvider: name, providers: {}, homeFiles: [], onUnavailable: "fail" }, null),
+      ).toThrow(/no remote provider is configured/);
+    }
+  });
+});
