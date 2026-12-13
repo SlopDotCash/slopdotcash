@@ -1,4 +1,4 @@
-// spec/points/payoutRecognition.md, "A finalized ordinary monthly vault payment earns recognition once per recipient, project and month"; spec/points/recovery.md, "Recovery requires both verified public copies from the requested environment"; spec/points/recovery.md, "Bootstrap starts an empty journal only when no public copy exists"; spec/points/publication.md, "A publisher stages a candidate without changing what readers see"; spec/points/publication.md, "Refusal and interruption leave the public history untouched"; spec/points/historicalImport.md, "Each import has its own hold and published rules stay prior until a release"; spec/points/publication.md, "An admissible candidate preserves every public record in exact order"; spec/points/protectedMonths.md, "A candidate holds every new revision that would change a protected project month"; spec/points/window.md, "The snapshot lists every pull request held at assembly with the month it counts in, and the import stores the list with its batch"; spec/points/reverts.md, "A revert never rewrites a frozen month; it flags the reverted merge for its owner"; spec/points/window.md, "An external prize's event standing is stored once, after its deadline and on complete data, and never changes"; spec/points/journal.md, "A batch records the collection mode that produced it, and payout readers take only strict batches"
+// spec/points/payoutRecognition.md, "A finalized ordinary monthly vault payment earns recognition once per recipient, project and month"; spec/points/recovery.md, "Recovery requires both verified public copies from the requested environment"; spec/points/recovery.md, "Bootstrap starts an empty journal only when no public copy exists"; spec/points/publication.md, "A publisher stages a candidate without changing what readers see"; spec/points/publication.md, "Refusal and interruption leave the public history untouched"; spec/points/historicalImport.md, "Each import has its own hold and published rules stay prior until a release"; spec/points/publication.md, "An admissible candidate preserves every public record in exact order"; spec/points/protectedMonths.md, "A candidate holds every new revision that would change a protected project month"; spec/points/window.md, "The snapshot lists every pull request held at assembly with the month it counts in, and the import stores the list with its batch"; spec/points/reverts.md, "A revert never rewrites a frozen month; it flags the reverted merge for its owner"; spec/points/window.md, "An external prize's event standing is stored once, after its deadline and on complete data, and never changes"; spec/points/journal.md, "A batch records the collection mode that produced it, and payout readers take only strict batches"; spec/points/journal.md, "An import stages only the revisions after a stored batch whose revisions are an exact prefix of the journal"
 import { isoNow } from "@repo/platform/clock"
 import { RegistryManifestsLive } from "@repo/backend/ports"
 import { d1Http, registryDatabases } from "@repo/platform/d1Http"
@@ -41,7 +41,7 @@ schema CapturedRepository { readonly id: string; readonly countsFrom?: string }
 schema CapturedProject { readonly repositories: ReadonlyArray<CapturedRepository> }
 schema CapturedRegistry { readonly schemaVersion: number; readonly projects: ReadonlyArray<CapturedProject> }
 
-const usage = "journal build <registry.json> <public data directory> <registry snapshot.json> [--online] [--bootstrap] [--environment production|staging] [--fresh-snapshot <sha256>] | journal retain <registry.json> <public data directory> | journal verify-retained <public data directory> | journal import <public data directory> <registry.json> --current-origin https://slop.cash [--mode strict|full|delta] | journal repair-recognitions <preview|apply> <checkpoint sha256> <projection sha256>"
+const usage = "journal build <registry.json> <public data directory> <registry snapshot.json> [--online] [--bootstrap] [--environment production|staging] [--fresh-snapshot <sha256>] | journal retain <registry.json> <public data directory> | journal verify-retained <public data directory> | journal import <public data directory> <registry.json> --current-origin https://slop.cash [--mode strict|full|delta] [--full] | journal repair-recognitions <preview|apply> <checkpoint sha256> <projection sha256>"
 const historyPath = "data/points/history.json"
 schema SnapshotHolds { readonly assemblyHolds?: ReadonlyArray<AssemblyHold> }
 const reviewHistoryPath = "data/accepted-review-history.json"
@@ -252,9 +252,11 @@ effect function publishedSnapshot(directory: string, registryPath: string) {
 }
 
 effect function importInto(args: ReadonlyArray<string>) {
-  const [directory, registry, flag, origin, ...extra] = args
+  const [directory, registry, flag, origin, ...flags] = args
+  const full = flags.includes("--full")
+  const extra = flags.filter((each) => each !== "--full")
   const modeNamed = extra.length === 2 && extra[0] === "--mode"
-  if (directory === undefined || registry === undefined || flag !== "--current-origin" || origin === undefined || (extra.length > 0 && !modeNamed)) throw refused(`Usage: ${usage}`)
+  if (directory === undefined || registry === undefined || flag !== "--current-origin" || origin === undefined || (extra.length > 0 && !modeNamed) || flags.length - extra.length > 1) throw refused(`Usage: ${usage}`)
   if (origin !== origins.Production) throw refused("Only the production Points origin is supported")
   const mode = collectionModeOf(modeNamed ? extra[1] : undefined, (try Config.withDefault(Config.String("SLOP_COLLECTION_MODE"), "")).trim())
   if (mode === undefined) throw refused("The collection mode must be strict, full or delta")
@@ -266,7 +268,7 @@ effect function importInto(args: ReadonlyArray<string>) {
   const accountId = try Config.String("CLOUDFLARE_ACCOUNT_ID")
   const token = try Config.Redacted("CLOUDFLARE_API_TOKEN")
   provide d1Http({ accountId, databaseId: registryDatabases.production, token }) {
-    const imported = try importJournal(candidate, { wait: waitFor, holds: snapshot.holds, log: (line) => Console.error(line), mode })
+    const imported = try importJournal(candidate, { wait: waitFor, holds: snapshot.holds, log: (line) => Console.error(line), mode, full })
     try Console.log(`[points] imported ${imported.revisions} revisions as batch ${imported.digest} on attempt ${imported.attempt}`)
     if (snapshot.holds.length > 0) try Console.log(`[points] batch ${imported.digest} records ${snapshot.holds.length} pull request${snapshot.holds.length === 1 ? "" : "s"} held at assembly: ${snapshot.holds.map((hold) => hold.pullRequestId).join(", ")}`)
     provide RegistryManifestsLive {

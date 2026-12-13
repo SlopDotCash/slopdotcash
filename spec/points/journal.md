@@ -1079,6 +1079,38 @@ pure def lawOnlyStrictBatchesFeedPayouts(mode: BatchMode): bool = payoutReadable
 pure def lawDeltaBatchNeverFeedsAPayout(mode: BatchMode): bool = (mode == DeltaBatch or mode == FullBatch) implies not(payoutReadable(mode))
 ```
 
+### An import stages only the revisions after a stored batch whose revisions are an exact prefix of the journal
+
+Operator decision, 12 December 2026: a journal import may stage only the
+revisions after the newest stored batch, naming that batch
+(`points_batches.extends_digest`), when the stored revisions are an exact
+prefix of the journal. The database proves the prefix itself, in the
+statement that activates the batch: the batch it extends holds every stored
+revision, and a fingerprint of the stored revision ids, by position, equals
+the fingerprint of the journal's first revisions. Otherwise, or when
+`journal import --full` asks for it, the import stages every revision as
+before, and that path is unchanged; a journal whose first revisions differ
+from the stored ones is refused on both paths and the stored ledger stays as
+it was. Staging rows left by an earlier attempt
+never change what is applied. The ledger is identical either way: the
+stored revisions followed by the journal's later revisions are the journal.
+After either path the import reads back the batch, and a batch already
+recorded under another collection mode refuses the import.
+
+```quint
+pure def extendsBy(stored: List[str], journal: List[str], added: List[str]): bool = stored.concat(added) == journal
+pure def stagedRevisions(stored: List[str], journal: List[str], added: List[str]): List[str] =
+  if (extendsBy(stored, journal, added)) added else journal
+pure def importedLedger(stored: List[str], journal: List[str], added: List[str]): List[str] =
+  if (extendsBy(stored, journal, added)) stored.concat(stagedRevisions(stored, journal, added)) else stored
+pure def lawSuffixImportLeavesTheJournal(stored: List[str], journal: List[str], added: List[str]): bool =
+  extendsBy(stored, journal, added) implies importedLedger(stored, journal, added) == journal
+pure def lawNoPrefixStagesEveryRevision(stored: List[str], journal: List[str], added: List[str]): bool =
+  not(extendsBy(stored, journal, added)) implies stagedRevisions(stored, journal, added) == journal
+pure def lawNoPrefixLeavesTheStoredLedger(stored: List[str], journal: List[str], added: List[str]): bool =
+  not(extendsBy(stored, journal, added)) implies importedLedger(stored, journal, added) == stored
+```
+
 ### Public totals are views of the latest revisions, with penalties bounded by the month's credit
 
 A merged-work revision credits each recipient its share. The earned awards
