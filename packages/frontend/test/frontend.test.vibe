@@ -4053,8 +4053,8 @@ describe('report body fields (spec/security/privacy.md, "Read authorization come
       { summary: "s", description: "d", cweIds: ["CWE-79", "CWE-89"] },
     )
     assert.deepStrictEqual(
-      reportBody({ summary: "s", description: "d", severity: "high", cvss: "", cwe: "CWE-79", proofName: "p.patch", proofText: "x" }),
-      { summary: "s", description: "d", severity: "high", cweIds: ["CWE-79"], proofOfConcept: { fileName: "p.patch", patch: "x" } },
+      reportBody({ summary: "s", description: "d", severity: "high", cvss: "", cwe: "CWE-79", proofName: " p.patch ", proofText: " x\n" }),
+      { summary: "s", description: "d", severity: "high", cweIds: ["CWE-79"], proofOfConcept: { fileName: "p.patch", patch: " x\n" } },
     )
   })
 })
