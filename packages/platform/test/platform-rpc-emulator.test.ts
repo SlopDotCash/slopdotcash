@@ -59,5 +59,7 @@ describe("GitHub fake GraphQL string escapes", () => {
     expect(shortUnicode.errors?.[0]?.message).toContain("Parse error");
     const escaped = await ask('query { user(login: "a\\"b") { login } }');
     expect(escaped.errors?.[0]?.message).toContain("Could not resolve to a User");
+    const block = await ask('query { user(login: """a\\"""b""") { login } }');
+    expect(block.errors?.[0]?.message).toContain("login of 'a\"\"\"b'");
   });
 });
