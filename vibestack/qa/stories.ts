@@ -43,7 +43,7 @@ export interface QaStory {
 
 const STORY_HEADING = /^Story:\s*/i;
 const QA_FILE_PATTERN = /(?:^|\/)(?:qa|e2e|capture)\/|(?:\.qa(?:\.test)?|\.flow)\.[^/.]+$/;
-const JS_TEST_FILE_PATTERN = /\.(?:test|spec)\.(?:[cm]?[jt]sx?|vibex?)$/;
+const JS_TEST_FILE_PATTERN = /\.(?:test|spec)\.(?:[cm]?[jt]sx?|vibex?)$/i;
 const RUST_TEST_FILE_PATTERN = /(?:^|\/)tests\/.*\.rs$|_test\.rs$/;
 const RUST_DRIVER_FILE_PATTERN = /(?:^|\/)driver_[^/]+\.rs$/;
 const PYTHON_TEST_FILE_PATTERN = /(?:^|\/)(?:test_[^/]+|[^/]+_test)\.py$/;
