@@ -1,0 +1,42 @@
+// spec/security/reportingReadiness.md, "A refresh writes only a newer attempt and keeps the repository identity"
+import { assert, it } from "@effect/vitest"
+import { targetOf } from "../src/readiness/targets.vibe"
+
+const row = { id: "ready-project", revision: 3, manifest: "{}" }
+const authority = { repositoryId: "111", repositoryNodeId: "R_111" }
+const primary = { id: "ada/primary", githubUrl: "https://github.com/ada/primary" }
+
+it.effect('a selected secondary repository keeps its registered identity in readiness (spec/security/reportingReadiness.md, "A refresh writes only a newer attempt and keeps the repository identity")', () => effect {
+  const secondary = try targetOf(row, {
+    status: "active",
+    listingTier: "community",
+    authority,
+    repositories: [primary, { id: "ada/second", githubUrl: "https://github.com/ada/second", githubId: "222", nodeId: "R_222" }],
+    securityBounty: { intake: { repository: "ada/second" } },
+  })
+  assert.deepStrictEqual(
+    [secondary.repository, secondary.expectedRepositoryId, secondary.expectedNodeId],
+    ["ada/second", 222, "R_222"],
+  )
+  const first = try targetOf(row, {
+    status: "active",
+    listingTier: "community",
+    authority,
+    repositories: [primary, { id: "ada/second", githubUrl: "https://github.com/ada/second", githubId: "222", nodeId: "R_222" }],
+  })
+  assert.deepStrictEqual(
+    [first.repository, first.expectedRepositoryId, first.expectedNodeId],
+    ["ada/primary", 111, "R_111"],
+  )
+  const unregistered = try targetOf(row, {
+    status: "active",
+    listingTier: "community",
+    authority,
+    repositories: [primary, { id: "ada/second", githubUrl: "https://github.com/ada/second" }],
+    securityBounty: { intake: { repository: "ada/second" } },
+  })
+  assert.deepStrictEqual(
+    [unregistered.repository, unregistered.expectedRepositoryId, unregistered.expectedNodeId],
+    ["ada/second", 0, ""],
+  )
+})

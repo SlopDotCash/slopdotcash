@@ -5,7 +5,7 @@ import { noObservation, written } from "../../gen/security__reportingReadiness.e
 
 schema Intake { repository?: string }
 schema SecurityBounty { intake?: Intake | null }
-schema ManifestRepository { id: string; aliases?: ReadonlyArray<string> | null; githubUrl?: string | null }
+schema ManifestRepository { id: string; aliases?: ReadonlyArray<string> | null; githubUrl?: string | null; githubId?: string; nodeId?: string }
 schema ManifestAuthority { repositoryId: string | number; repositoryNodeId: string }
 schema ReportingManifest {
   status: "active" | "paused"
@@ -80,7 +80,7 @@ function listingOf(manifest: ReportingManifest): ProjectListing {
   return manifest.status === "paused" ? "Paused" : "Active"
 }
 
-effect function targetOf(row: ProjectRow, manifest: ReportingManifest) {
+export effect function targetOf(row: ProjectRow, manifest: ReportingManifest) {
   const label = `project ${row.id}`
   const selected = (manifest.securityBounty?.intake?.repository ?? manifest.repositories[0]?.id)?.toLowerCase()
   const index = manifest.repositories.findIndex((repository) => [repository.id, ...repository.aliases ?? []].some((name) => name.toLowerCase() === selected))
@@ -90,7 +90,8 @@ effect function targetOf(row: ProjectRow, manifest: ReportingManifest) {
   const parts = repositoryPath.exec(path)
   if (parts === null || path.length > 201) throw new RowMismatch({ text: label, issue: "Invalid reporting repository" })
   const authorityId = String(manifest.authority.repositoryId)
-  if (index === 0 && !repositoryId.test(authorityId)) throw new RowMismatch({ text: label, issue: "Registered repository ID is invalid" })
+  const registeredId = index === 0 ? authorityId : repository.githubId
+  if (registeredId !== undefined && !repositoryId.test(registeredId)) throw new RowMismatch({ text: label, issue: "Registered repository ID is invalid" })
   return {
     projectId: row.id,
     revision: row.revision,
@@ -99,8 +100,8 @@ effect function targetOf(row: ProjectRow, manifest: ReportingManifest) {
     repository: path,
     repositoryKey: path.toLowerCase(),
     listing: listingOf(manifest),
-    expectedRepositoryId: index === 0 ? Number(authorityId) : 0,
-    expectedNodeId: index === 0 ? manifest.authority.repositoryNodeId : "",
+    expectedRepositoryId: registeredId === undefined ? 0 : Number(registeredId),
+    expectedNodeId: index === 0 ? manifest.authority.repositoryNodeId : repository.nodeId ?? "",
   } satisfies Target
 }
 
