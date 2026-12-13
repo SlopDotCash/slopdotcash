@@ -24,6 +24,7 @@ function record(patch: Patch, id: string): SecurityCase {
     projectId: "slopdotcash",
     revision: 1,
     view: "restricted",
+    reporter: { githubLogin: "octocat" },
     viewerRoles: patch.viewerRoles,
     allowedActions: patch.allowedActions,
     nextStep: patch.nextStep,
