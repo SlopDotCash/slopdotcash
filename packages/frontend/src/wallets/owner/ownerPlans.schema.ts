@@ -73,7 +73,7 @@ export const SolanaSettingPlan = Schema.Struct({
 export const VaultCreationPlan = Schema.Struct({
   kind: Schema.Literal("vaultCreation"),
   network: Schema.String,
-  claimId: Schema.String,
+  claimId: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(150)),
   automatic: Schema.Boolean,
   payoutPolicy: Schema.Literals(["ordinary", "security-bounty"]),
   feeMode: Schema.optional(Schema.Literals(["deduct-from-gross", "charged-on-top"])),
