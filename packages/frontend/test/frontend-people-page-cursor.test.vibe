@@ -1,0 +1,62 @@
+// spec/frontend/requests.md, "Only the current request may publish its validated result"; spec/backend/accounts.md, "Public reads show only public open members and never publish anything"
+import { assert, describe, it } from "@effect/vitest"
+import { type Handler } from "@repo/platform/testing"
+import { asFetch } from "@repo/platform/testing/quotes"
+import { Response as MiniflareResponse } from "miniflare"
+import { SITE_ORIGIN } from "../src/platform/site.ts"
+import { loadPeople } from "../src/reads/points.vibe"
+
+function jsonResponse(body: unknown, status = 200): MiniflareResponse {
+  return new MiniflareResponse(JSON.stringify(body), {
+    status,
+    headers: { "content-type": "application/json" },
+  })
+}
+
+const onSite = Layer.effect(HttpClient.HttpClient, effect {
+  const client = try HttpClient.HttpClient
+  return HttpClient.mapRequest(client, (request) => (request.url.startsWith("/") ? HttpClientRequest.prependUrl(request, SITE_ORIGIN) : request))
+})
+
+function provideFetch(handler: Handler) {
+  return Layer.provide(onSite, Layer.provide(FetchHttpClient.layer, Layer.succeed(FetchHttpClient.Fetch, asFetch(handler))))
+}
+
+function person(id: string) {
+  return { actor: { id, login: "ada" }, welcome: 0, socialPoints: 0, x: null }
+}
+
+describe("community people pages", () => {
+  it.effect('loadPeople refuses an empty page that claims another page and a page repeating a member, and reads honest pages whole (spec/frontend/requests.md, "Only the current request may publish its validated result"; spec/backend/accounts.md, "Public reads show only public open members and never publish anything")', () => effect {
+    const emptyRequests: string[] = []
+    const empty = try Effect.exit(Effect.provide(loadPeople(), provideFetch((request) => {
+      const url = new URL(request.url)
+      const after = url.searchParams.get("after") ?? ""
+      emptyRequests.push(after)
+      if (emptyRequests.length > 3) return jsonResponse({ people: [], next: null })
+      return jsonResponse({ people: [], next: after === "" ? "aaaa" : `${after}a` })
+    })))
+    assert.isTrue(Exit.isFailure(empty))
+    assert.deepStrictEqual(emptyRequests, [""])
+
+    const repeatedRequests: string[] = []
+    const repeated = try Effect.exit(Effect.provide(loadPeople(), provideFetch((request) => {
+      const url = new URL(request.url)
+      const after = url.searchParams.get("after") ?? ""
+      repeatedRequests.push(after)
+      if (after === "") return jsonResponse({ people: [person("actor-1")], next: "actor-1" })
+      if (after === "actor-1") return jsonResponse({ people: [person("actor-1"), person("actor-2")], next: "actor-2" })
+      return jsonResponse({ people: [], next: null })
+    })))
+    assert.isTrue(Exit.isFailure(repeated))
+    assert.deepStrictEqual(repeatedRequests, ["", "actor-1"])
+
+    const honest = try Effect.provide(loadPeople(), provideFetch((request) => {
+      const url = new URL(request.url)
+      const after = url.searchParams.get("after") ?? ""
+      if (after === "") return jsonResponse({ people: [person("actor-1"), person("actor-2")], next: "actor-2" })
+      return jsonResponse({ people: [person("actor-3")], next: null })
+    }))
+    assert.deepStrictEqual(honest.map((entry) => entry.actor.id), ["actor-1", "actor-2", "actor-3"])
+  })
+})

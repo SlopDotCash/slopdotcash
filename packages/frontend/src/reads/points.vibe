@@ -119,13 +119,21 @@ function personValid(person: Person): boolean {
 
 export effect function loadPeople() {
   const people: Person[] = []
+  const ids = new Set<string>()
   let cursor = ""
+  let previous = ""
   while (true) {
     const page = try call(pointsPeople, { query: { after: cursor, limit: String(peoplePageSize) } }, { limitBytes: peopleLimitBytes })
-    if (page.people.length > peoplePageSize || (page.next !== null && (!actorId.test(page.next) || page.next <= cursor)) || !page.people.every(personValid)) {
+    const last = page.people[page.people.length - 1]
+    if (page.people.length > peoplePageSize || (page.next !== null && (!actorId.test(page.next) || page.next <= cursor || last === undefined || page.next !== last.actor.id)) || !page.people.every(personValid)) {
       throw new Unreadable({ message: pointsMessages.peopleInvalid })
     }
-    people.push(...page.people)
+    for (const person of page.people) {
+      if (ids.has(person.actor.id) || person.actor.id <= previous) throw new Unreadable({ message: pointsMessages.peopleInvalid })
+      ids.add(person.actor.id)
+      previous = person.actor.id
+      people.push(person)
+    }
     if (page.next === null) return people
     cursor = page.next
   }
