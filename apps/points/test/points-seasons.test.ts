@@ -105,7 +105,7 @@ describe(`seasonOutcomes (spec/points/seasons.md, "A season is a span of whole U
 });
 
 describe("parseArchivePatch file headers", () => {
-  it("refuses --- and +++ headers naming another file, and accepts the patched file or /dev/null", () => {
+  test("refuses --- and +++ headers naming another file, and accepts the patched file or /dev/null", () => {
     const patch = (before: string, after: string) => [
       "diff --git a/src/a.ts b/src/a.ts",
       `index ${"1".repeat(40)}..${"2".repeat(40)} 100644`,
@@ -116,8 +116,31 @@ describe("parseArchivePatch file headers", () => {
       "+new",
       "",
     ].join("\n");
+    const created = [
+      "diff --git a/src/a.ts b/src/a.ts",
+      "new file mode 100644",
+      `index ${"0".repeat(40)}..${"2".repeat(40)}`,
+      "--- /dev/null",
+      "+++ b/src/a.ts",
+      "@@ -0,0 +1 @@",
+      "+new",
+      "",
+    ].join("\n");
+    const deleted = [
+      "diff --git a/src/a.ts b/src/a.ts",
+      "deleted file mode 100644",
+      `index ${"1".repeat(40)}..${"0".repeat(40)}`,
+      "--- a/src/a.ts",
+      "+++ /dev/null",
+      "@@ -1 +0,0 @@",
+      "-old",
+      "",
+    ].join("\n");
     expect(parseArchivePatch(patch("--- a/src/a.ts", "+++ b/src/a.ts")).get("src/a.ts")?.supported).toBe(true);
-    expect(parseArchivePatch(patch("--- /dev/null", "+++ b/src/a.ts")).get("src/a.ts")?.supported).toBe(true);
+    expect(parseArchivePatch(created).get("src/a.ts")?.supported).toBe(true);
+    expect(parseArchivePatch(deleted).get("src/a.ts")?.supported).toBe(true);
+    expect(() => parseArchivePatch(patch("--- /dev/null", "+++ b/src/a.ts"))).toThrow();
+    expect(() => parseArchivePatch(patch("--- a/src/a.ts", "+++ /dev/null"))).toThrow();
     expect(() => parseArchivePatch(patch("--- a/src/other.ts", "+++ b/src/a.ts"))).toThrow();
     expect(() => parseArchivePatch(patch("--- a/src/a.ts", "+++ b/src/other.ts"))).toThrow();
   });

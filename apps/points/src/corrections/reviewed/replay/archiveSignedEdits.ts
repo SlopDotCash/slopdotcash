@@ -52,7 +52,7 @@ function blocks(lines: string[], oldStart: number, newStart: number): Edit[] {
 export function parseArchivePatch(raw: string): ReadonlyMap<string, AcceptedPath> {
   const sections = raw.split("\n");
   requirePatch(sections.pop() === "");
-  type File = AcceptedPath & { blobs: string; oldMode: string; newMode: string };
+  type File = AcceptedPath & { blobs: string; oldMode: string; newMode: string; oldHeader: string; newHeader: string };
   const files = new Map<string, File>();
   let file: File | undefined;
   let region: { old: number; oldCount: number; next: number; nextCount: number; lines: string[] } | undefined;
@@ -68,7 +68,7 @@ export function parseArchivePatch(raw: string): ReadonlyMap<string, AcceptedPath
       ended();
       const found = fileHeader.exec(line)?.[1];
       requirePatch(found !== undefined && !files.has(found));
-      file = { path: found, identity: "", blobs: "", oldMode: "", newMode: "", supported: true, edits: [] };
+      file = { path: found, identity: "", blobs: "", oldMode: "", newMode: "", oldHeader: "", newHeader: "", supported: true, edits: [] };
       files.set(found, file);
       continue;
     }
@@ -97,12 +97,22 @@ export function parseArchivePatch(raw: string): ReadonlyMap<string, AcceptedPath
       requirePatch(match !== null);
       file.blobs = (match[1] ?? "") + ":" + (match[2] ?? "");
       if (match[3] !== undefined) file.oldMode = file.newMode = match[3];
-    } else if (line.startsWith("--- ")) requirePatch(line === `--- a/${file.path}` || line === "--- /dev/null");
-    else if (line.startsWith("+++ ")) requirePatch(line === `+++ b/${file.path}` || line === "+++ /dev/null");
+    } else if (line.startsWith("--- ")) {
+      requirePatch(line === `--- a/${file.path}` || line === "--- /dev/null");
+      file.oldHeader = line;
+    } else if (line.startsWith("+++ ")) {
+      requirePatch(line === `+++ b/${file.path}` || line === "+++ /dev/null");
+      file.newHeader = line;
+    }
     else requirePatch(false);
   }
   ended();
   for (const row of files.values()) {
+    const [oldBlob = "", newBlob = ""] = row.blobs.split(":");
+    const zero = "0".repeat(40);
+    requirePatch((row.oldHeader !== "--- /dev/null" || oldBlob === zero) && (row.newHeader !== "+++ /dev/null" || newBlob === zero) &&
+      (oldBlob !== zero || row.oldHeader === "" || row.oldHeader === "--- /dev/null") &&
+      (newBlob !== zero || row.newHeader === "" || row.newHeader === "+++ /dev/null"));
     row.identity = row.blobs + ":" + row.oldMode + ":" + row.newMode;
     row.supported &&= row.blobs !== "" && (row.oldMode === "" || relevantMode.test(row.oldMode)) &&
       (row.newMode === "" || relevantMode.test(row.newMode)) && row.edits.length > 0;
