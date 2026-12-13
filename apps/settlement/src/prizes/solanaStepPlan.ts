@@ -77,6 +77,12 @@ function small(text: string | undefined): number {
   return value;
 }
 
+function positiveTotal(text: string | undefined): bigint {
+  const value = whole(text);
+  if (value === 0n) throw new Unbuildable();
+  return value;
+}
+
 function word(text: string): Bytes32 {
   if (!bytes32Pattern.test(text)) throw new Unbuildable();
   return text as Bytes32;
@@ -96,7 +102,7 @@ function picksCommit(plan: PrizeSolanaStepFacts, program: Address, prize: Addres
     prize,
     networkDomain: word(attestation.networkDomain),
     root: word(attestation.root),
-    total: whole(attestation.total),
+    total: positiveTotal(attestation.total),
     count: small(attestation.count),
     batch,
   });
