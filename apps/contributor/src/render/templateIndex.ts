@@ -135,7 +135,7 @@ function casefoldPath(path: string): string {
 function windowsUnusableSegment(segment: string): boolean {
   const stem = segment.split(".")[0] ?? "";
   return /[. ]$/.test(segment)
-    || /^(?:con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])$/iu.test(stem)
+    || /^(?:con|prn|aux|nul|conin\$|conout\$|com[1-9¹²³]|lpt[1-9¹²³])$/iu.test(stem)
     || [...segment].some((char) => { const code = char.codePointAt(0) ?? 0; return code < 32 || code === 127 || '<>:"|?*'.includes(char); })
     || encoder.encode(segment).byteLength > 255;
 }
