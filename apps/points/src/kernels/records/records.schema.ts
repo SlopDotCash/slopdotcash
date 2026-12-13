@@ -55,7 +55,7 @@ export const Penalty = Schema.Struct({
 export const Decision = Schema.Struct({
   sourceId: Schema.String.check(Schema.isPattern(/^(?:[A-Za-z0-9_=-]{4,256}|value:[a-f0-9]{64})$/u)),
   effectiveAt: timestamp,
-  reason: Schema.String.check(Schema.isPattern(/\S/u)),
+  reason: Schema.String.check(Schema.isPattern(/[^\s\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u206f\ufeff]/u)),
   delta: amount,
 });
 
