@@ -56,7 +56,7 @@ describe("program manifest canonical comparison", () => {
 });
 
 describe("securityExclusions", () => {
-  it("lists each exclusion once when a programme restates a default or repeats its own line", () => {
+  it('lists each exclusion once when a programme restates a default or repeats its own line (spec/security/program.md, "A program revision needs current owner authority and exact split rules")', () => {
     const listed = securityExclusions({ excludedFindings: [SECURITY_DEFAULT_EXCLUSIONS[0] ?? "", "Custom line", "Custom line"] });
     assert.strictEqual(listed.length, SECURITY_DEFAULT_EXCLUSIONS.length + 1);
     assert.strictEqual(listed.at(-1), "Custom line");
