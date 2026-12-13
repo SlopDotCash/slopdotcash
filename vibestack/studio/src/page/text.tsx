@@ -147,6 +147,14 @@ export const Dot = ({ mark, label }: { mark: Mark; label: string }) => (
   <span role="img" aria-label={label || "in step"} title={label} className={cn("size-2 flex-none rounded-full", DOT[mark])} />
 );
 
+export function localSpecName(pathname: string): string {
+  try {
+    return decodeURIComponent(pathname).slice(1).replace(/\/$/, "");
+  } catch {
+    return pathname.slice(1).replace(/\/$/, "");
+  }
+}
+
 /** Inline Markdown: code, links (to another spec, or out), strong and emphasis. */
 function inline(s: string, file: string): ReactNode[] {
   const out: ReactNode[] = [];
@@ -159,7 +167,7 @@ function inline(s: string, file: string): ReactNode[] {
       let link: URL | undefined;
       try { link = new URL(m[3], new URL(file, "https://spec.invalid/")); } catch { link = undefined; }
       const local = link?.origin === "https://spec.invalid";
-      const name = local ? decodeURIComponent(link!.pathname).slice(1).replace(/\/$/, "") : "";
+      const name = local ? localSpecName(link!.pathname) : "";
       const target = local && S.specs.find((spec) => !spec.deleted && [name, `${name}.md`, `${name}/index.md`].includes(spec.file));
       out.push(target ? <a key={k} href={`#${encodeURIComponent(target.file)}`} className="text-primary" onClick={(e) => { e.preventDefault(); select(target.file); }}>{m[2]}</a>
         : link && !local && /^https?:$/.test(link.protocol) ? <a key={k} href={link.href} target="_blank" rel="noreferrer" className="text-primary">{m[2]}</a> : m[0]);

@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { candidatePortsFor, deviceView, parseAppDirResponse } from "../src/device.ts";
 import { closeSimWorker, holdSimWorker, locateGenModule, simulateModule } from "../src/graph.ts";
 import { formatAppCommand, markComponentsUnavailable, shouldFetchComponents } from "../src/page/projectView.ts";
+import { localSpecName } from "../src/page/text.tsx";
 import { ensurePreview } from "../src/preview.ts";
 import {
   appScript,
@@ -436,5 +437,13 @@ describe('polyglot Studio model simulation (spec/index.md, "Story: Preview the a
       await leaving();
       await staying();
     }
+  });
+});
+
+describe("studio markdown local links (run277)", () => {
+  it("a malformed percent escape in a local link name does not throw", () => {
+    expect(localSpecName("/spec/%zz.md")).toBe("spec/%zz.md");
+    expect(localSpecName("/my%20spec.md")).toBe("my spec.md");
+    expect(localSpecName("/a/b/")).toBe("a/b");
   });
 });
