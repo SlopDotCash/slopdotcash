@@ -27,13 +27,13 @@ const caseRecordOf = (fields: Record<string, unknown> = {}) => ({
   ...fields,
 });
 
-it('reads a security case whose recognition is a published state (spec/security/remediation.md, "Remediation acts under the case's current roles")', () => {
+it('reads a security case whose recognition is a published state (spec/security/remediation.md, "Remediation acts under the current case roles")', () => {
   expect(caseOf(caseRecordOf())).toBeDefined();
   expect(caseOf(caseRecordOf({ recognition: "private" }))).toBeDefined();
   expect(caseOf(caseRecordOf({ recognition: "opt-in" }))).toBeDefined();
 });
 
-it('refuses a security case whose recognition is no published state (spec/security/remediation.md, "Remediation acts under the case's current roles")', () => {
+it('refuses a security case whose recognition is no published state (spec/security/remediation.md, "Remediation acts under the current case roles")', () => {
   expect(caseOf(caseRecordOf({ recognition: "public" }))).toBeUndefined();
   expect(caseOf(caseRecordOf({ recognition: "Private" }))).toBeUndefined();
   expect(caseOf(caseRecordOf({ recognition: "" }))).toBeUndefined();
