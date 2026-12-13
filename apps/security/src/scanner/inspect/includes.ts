@@ -643,6 +643,9 @@ function decodeXmlAttribute(value: string): string {
 /** @throws {never} */
 function antIncludeSpecifiers(text: string): string[] {
   const specifiers: string[] = [];
+  const rawSpecifiers: string[] = [];
+  const properties = new Map<string, string>();
+  const entities = new Map<string, string>();
   let i = 0;
   while (i < text.length) {
     const open = text.indexOf("<", i);
@@ -677,6 +680,16 @@ function antIncludeSpecifiers(text: string): string[] {
         else if (char === ">" && depth === 0) break;
         cursor += 1;
       }
+      if (text.startsWith("<!DOCTYPE", open)) {
+        const declaration = text.slice(open, cursor).replace(/<!--[\s\S]*?-->/gu, "");
+        const entityPattern = /<!ENTITY\s+([A-Za-z_][\w.:-]*)\s+(?:"([^"]*)"|'([^']*)')\s*>/gu;
+        for (const match of declaration.matchAll(entityPattern)) {
+          const entityName = match[1] ?? "";
+          if (entityName !== "" && !entities.has(entityName)) {
+            entities.set(entityName, match[2] ?? match[3] ?? "");
+          }
+        }
+      }
       i = cursor + 1;
       continue;
     }
@@ -684,7 +697,7 @@ function antIncludeSpecifiers(text: string): string[] {
     const nameStart = cursor;
     while (cursor < text.length && /[A-Za-z0-9_.:-]/u.test(text[cursor] ?? "")) cursor += 1;
     const name = text.slice(nameStart, cursor);
-    let file: string | null = null;
+    const attributes = new Map<string, string>();
     while (cursor < text.length) {
       while (cursor < text.length && /\s/u.test(text[cursor] ?? "")) cursor += 1;
       if (text[cursor] === ">" || (text[cursor] === "/" && text[cursor + 1] === ">")) {
@@ -709,14 +722,50 @@ function antIncludeSpecifiers(text: string): string[] {
         cursor = text.length;
         break;
       }
-      if (attr === "file" && file === null) file = decodeXmlAttribute(text.slice(valueStart, valueEnd));
+      if (!attributes.has(attr)) attributes.set(attr, text.slice(valueStart, valueEnd));
       cursor = valueEnd + 1;
     }
-    if ((name === "import" || name === "include") && file !== null) {
-      const specifier = file.trim().replace(/^\$\{basedir\}[\\/]/u, "");
-      if (specifier !== "" && !specifier.includes("${")) specifiers.push(specifier);
+    if (name === "property") {
+      const propertyName = attributes.get("name");
+      const propertyValue = attributes.get("location") ?? attributes.get("value");
+      if (propertyName !== undefined && propertyValue !== undefined) {
+        const decodedName = decodeXmlAttribute(propertyName);
+        if (!properties.has(decodedName)) properties.set(decodedName, propertyValue);
+      }
+    }
+    if (name === "import" || name === "include") {
+      const file = attributes.get("file");
+      if (file !== undefined) rawSpecifiers.push(file);
     }
     i = Math.max(cursor, open + 1);
+  }
+  const expandEntities = (value: string): string => {
+    let expanded = value;
+    for (let round = 0; round < 10; round += 1) {
+      const next = expanded.replace(/&([A-Za-z_][\w.:-]*);/gu, (whole, entityName: string) =>
+        entities.get(entityName) ?? whole,
+      );
+      if (next === expanded || next.length > 8192) break;
+      expanded = next;
+    }
+    return expanded;
+  };
+  const expandProperties = (value: string, seen: ReadonlySet<string>): string => {
+    if (value.length > 8192) return value;
+    return value.replace(/\$\{([^}]+)\}/gu, (whole, propertyName: string) => {
+      if (propertyName === "basedir" || seen.has(propertyName)) return whole;
+      const propertyValue = properties.get(propertyName);
+      if (propertyValue === undefined) return whole;
+      const decoded = decodeXmlAttribute(expandEntities(propertyValue));
+      return expandProperties(decoded, new Set([...seen, propertyName]));
+    });
+  };
+  for (const rawSpecifier of rawSpecifiers) {
+    const decoded = decodeXmlAttribute(expandEntities(rawSpecifier));
+    const specifier = expandProperties(decoded, new Set())
+      .trim()
+      .replace(/^\$\{basedir\}[/\\]/u, "");
+    if (specifier !== "" && !specifier.includes("${")) specifiers.push(specifier);
   }
   return specifiers;
 }

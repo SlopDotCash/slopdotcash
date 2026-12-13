@@ -156,4 +156,46 @@ describe('build include scanners (spec/security/admission.md, "Every reviewed ba
     ]);
     expect([...included]).toEqual([]);
   });
+  it("resolves Ant imports through literal property and internal-entity definitions", () => {
+    const build =
+      `<?xml version="1.0"?>` +
+      `<!DOCTYPE project [<!ENTITY root "tasks"><!ENTITY dir "&root;"><!ENTITY extdir SYSTEM "ext">]>` +
+      `<project>` +
+      `<!-- <property name="comment.dir" value="comment"/> -->` +
+      `<property name="tasks.dir" value="tasks"/>` +
+      `<property name="tasks.dir" value="other"/>` +
+      `<property name="nested.dir" value="\${tasks.dir}/deep"/>` +
+      `<property name="entity.dir" value="&root;/deep"/>` +
+      `<property name="located.dir" location="located"/>` +
+      `<property name="based.dir" value="\${basedir}/based"/>` +
+      `<import file="\${tasks.dir}/extra.xml"/>` +
+      `<include file="\${nested.dir}/nested.xml"/>` +
+      `<import file="\${entity.dir}/nested.xml"/>` +
+      `<import file="\${located.dir}/located.xml"/>` +
+      `<import file="\${based.dir}/based.xml"/>` +
+      `<import file="&dir;/entity.xml"/>` +
+      `<import file="\${comment.dir}/comment.xml"/>` +
+      `<import file="&extdir;/external.xml"/>` +
+      `<import file="\${undefined.dir}/missing.xml"/>` +
+      `</project>`;
+    const files = [
+      { path: "build.xml", bytes: bytes(build) },
+      { path: "tasks/extra.xml", bytes: bytes("<project/>") },
+      { path: "other/extra.xml", bytes: bytes("<project/>") },
+      { path: "tasks/deep/nested.xml", bytes: bytes("<project/>") },
+      { path: "located/located.xml", bytes: bytes("<project/>") },
+      { path: "based/based.xml", bytes: bytes("<project/>") },
+      { path: "tasks/entity.xml", bytes: bytes("<project/>") },
+      { path: "comment/comment.xml", bytes: bytes("<project/>") },
+      { path: "ext/external.xml", bytes: bytes("<project/>") },
+      { path: "undefined.dir/missing.xml", bytes: bytes("<project/>") },
+    ];
+    expect([...antIncludedPaths(files)].sort()).toEqual([
+      "based/based.xml",
+      "located/located.xml",
+      "tasks/deep/nested.xml",
+      "tasks/entity.xml",
+      "tasks/extra.xml",
+    ]);
+  });
 });
