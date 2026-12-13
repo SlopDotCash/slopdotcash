@@ -1168,7 +1168,7 @@
     },
     {
       "path": "spec/backend/blog.md",
-      "sha256": "c87efb70e6eb4baf60146a6def5060e192a3b410c58c7b3c30016e62cdd69771",
+      "sha256": "9aee9960a20d43e56e824cc28bf7c9d6d1a1b8df644c9ee6ff162ff3c2cd2ff0",
       "module": "backend__blog",
       "stories": [
         {
