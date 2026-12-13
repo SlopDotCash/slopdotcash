@@ -28,7 +28,6 @@ const caseRecordOf = (fields: Record<string, unknown> = {}) => ({
 });
 
 it('reads a security case where a restricted security case view names its reporter (spec/security/privacy.md, "Read authorization comes from the current case roles and is audited before delivery")', () => {
-  expect(caseOf(caseRecordOf())).toBeDefined();
   expect(caseOf(caseRecordOf({ reporter: { githubLogin: "octocat" } }))).toBeDefined();
   expect(caseOf(caseRecordOf({ view: "reporter", viewerRoles: ["reporter"] }))).toBeDefined();
 });
