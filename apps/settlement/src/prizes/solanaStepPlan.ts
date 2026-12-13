@@ -66,6 +66,12 @@ function whole(text: string | undefined): bigint {
   return BigInt(text);
 }
 
+function positive(text: string | undefined): bigint {
+  const value = whole(text);
+  if (value === 0n) throw new Unbuildable();
+  return value;
+}
+
 function signed(text: string): bigint {
   if (!signedPattern.test(text)) throw new Unbuildable();
   return BigInt(text);
@@ -120,11 +126,11 @@ function stepBody(step: PrizeSolanaStepName, plan: PrizeSolanaStepFacts, payer: 
       }))];
     }
     case "deposit":
-      return [value(depositPrize({ program, prize, depositor: payer, mint, tokenProgram, amount: whole(plan.amount) }))];
+      return [value(depositPrize({ program, prize, depositor: payer, mint, tokenProgram, amount: positive(plan.amount) }))];
     case "object":
       return [value(objectSplit({ program, prize, owner: payer }))];
     case "withdraw":
-      return [value(withdrawUnused({ program, prize, owner: payer, mint, tokenProgram, split: plan.rule === "split", gross: whole(plan.amount) }))];
+      return [value(withdrawUnused({ program, prize, owner: payer, mint, tokenProgram, split: plan.rule === "split", gross: positive(plan.amount) }))];
     case "picks-open":
       return [value(openStaging(at, { stager: payer, prize }))];
     case "picks-stage": {
