@@ -27,7 +27,10 @@ asked after it.
 ### Submission fee settings are exact, bounded and off unless enabled with a valid amount
 
 When present, `submissionFee` is exactly `{ enabled }` or
-`{ enabled, amountMinor }` ("has unexpected or missing fields"); `enabled` is
+`{ enabled, amountMinor }`, each optionally with `standingDeposits`, a boolean
+whose absence means the project accepts standing deposits (operator decision,
+24 November 2026; [standing deposits](../fees/submissionFeeStandingDeposits.md))
+("has unexpected or missing fields"); `enabled` is
 a boolean ("must be a boolean") and `amountMinor` a base-unit decimal string
 of the six-decimal stablecoin amount, `[1-9][0-9]{0,15}`, from 1,000,000 to
 10,000,000 ("project.slopbot.submissionFee.amountMinor must be a base-unit

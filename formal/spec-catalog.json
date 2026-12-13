@@ -4201,7 +4201,7 @@
     },
     {
       "path": "spec/backend/submissionFeeSettings.md",
-      "sha256": "1d50ed2e087ee2ab4a15c94830978cba47109792dc35b3f5f824edf5c341df7d",
+      "sha256": "95dd341845ab6359f8663dc78a70e0ca369b4fa156e2a41bcbb37d600772996f",
       "module": "backend__submissionFeeSettings",
       "stories": [
         {
@@ -4244,12 +4244,16 @@
         {
           "target": "./projects.md",
           "line": 17
+        },
+        {
+          "target": "../fees/submissionFeeStandingDeposits.md",
+          "line": 32
         }
       ]
     },
     {
       "path": "spec/backend/submissionFeeTerms.md",
-      "sha256": "ffbee38419c7eac60f74c3724b8f5f196b009cec8ae7e8b61d6d13860452db25",
+      "sha256": "946a44a1bf764e0cb040bafbf06345f833b08942852452853c7ef993315bf0c9",
       "module": "backend__submissionFeeTerms",
       "stories": [
         {
@@ -4303,7 +4307,7 @@
         },
         {
           "heading": "Story: Every part reads the same published fee terms / A SLOP rate is in force from its own hour, and the previous one still counts for 48 hours",
-          "line": 109,
+          "line": 113,
           "definitions": [
             "FeeRate",
             "RatesInForce",
@@ -12526,7 +12530,7 @@
     },
     {
       "path": "spec/fees/submissionFeeSends.md",
-      "sha256": "39bd0236d6fb95184eda4568eda001d35fe1bf918db14ddbbcdbc65b37980832",
+      "sha256": "8004610a89d3aeace500825d216f2e7d1a2e9d5ad67ea37d7de338e0988df6a3",
       "module": "fees__submissionFeeSends",
       "stories": [
         {
@@ -12698,7 +12702,7 @@
         },
         {
           "heading": "Story: Isolate Solana failed sends and configuration errors / A Solana configuration error fails only the Solana ledger and never stops the EVM ledgers",
-          "line": 397,
+          "line": 400,
           "definitions": [
             "WorkerLedgerResult",
             "WorkerOutcomes",
@@ -13494,7 +13498,7 @@
     },
     {
       "path": "spec/frontend/feePages.md",
-      "sha256": "aaa81a4161f89c5daa04b89260fec888058fb31057a9b3411d35180f3b69fedf",
+      "sha256": "bcbf55f4ceb315543286f33c28a5c5c4f958d3484e81696f2b5a5e7616573907",
       "module": "frontend__feePages",
       "stories": [
         {
@@ -13533,7 +13537,7 @@
         },
         {
           "heading": "Story: Pay a refundable deposit for a pull request or a private report from any wallet / Nothing is offered while the deposit is switched off, and a recorded deposit is still shown",
-          "line": 132,
+          "line": 137,
           "definitions": [
             "PayPage",
             "FreshRead",
@@ -13569,7 +13573,7 @@
         },
         {
           "heading": "Story: Pay a refundable deposit for a pull request or a private report from any wallet / The wallet is asked only after a fresh read shows the same amount due, from one saved attempt per item",
-          "line": 198,
+          "line": 203,
           "definitions": [
             "recordWaitSeconds",
             "depositedWithinHour",
@@ -13597,7 +13601,7 @@
         },
         {
           "heading": "Story: Pay a refundable deposit for a pull request or a private report from any wallet / A deposit is received at canonical inclusion and finished only at finality, and a deposit from the tab blocks another for an hour",
-          "line": 276,
+          "line": 281,
           "definitions": [
             "autoAskLimit",
             "autoFastAsks",
@@ -13616,7 +13620,7 @@
         },
         {
           "heading": "Story: Pay a refundable deposit for a pull request or a private report from any wallet / Rules",
-          "line": 336,
+          "line": 341,
           "definitions": [
             "alwaysAttemptSaved",
             "alwaysOnlyDueOffersWays",
@@ -13687,11 +13691,11 @@
         },
         {
           "target": "./batchedDeposit.md",
-          "line": 286
+          "line": 291
         },
         {
           "target": "./ownerVault.md",
-          "line": 301
+          "line": 306
         }
       ]
     },
@@ -34884,7 +34888,7 @@
     },
     {
       "path": "spec/settlement/payment.md",
-      "sha256": "8c07f62d8bd27009929d352b978ef3ed7dbced44beaf5de576cf172a8228d2d5",
+      "sha256": "a59b57d13f2939ad57410f293033479c588bda63e05bbbcbd8b807ed14851d5e",
       "module": "settlement__payment",
       "stories": [
         {
@@ -35843,7 +35847,7 @@
     },
     {
       "path": "spec/settlement/prizePots.md",
-      "sha256": "ad869d841b287bb72c97c4b6460961d8f66a56f0c8ef107b9ff6c748501d66cb",
+      "sha256": "13764a98d4f631e4f2291e496c0718d921f3352403a5a0e552ea8b0b498566dc",
       "module": "settlement__prizePots",
       "stories": [
         {
@@ -35856,23 +35860,23 @@
         },
         {
           "heading": "Story: List funded prize pots",
-          "line": 242
+          "line": 246
         },
         {
           "heading": "Story: Sponsor picks name their source",
-          "line": 270
+          "line": 274
         },
         {
           "heading": "Story: Score a split pot's window into a ready award list",
-          "line": 353
+          "line": 362
         },
         {
           "heading": "Story: Anyone sees a split pot's standings and its proposed split",
-          "line": 468
+          "line": 481
         },
         {
           "heading": "Story: A Solana prize step is prepared by the server and checked by the page",
-          "line": 495
+          "line": 508
         }
       ],
       "rules": [
@@ -35946,14 +35950,14 @@
         },
         {
           "heading": "Story: Register the vault of a prize pot / Registered deployments reach the attesters, binding consent and the keeper",
-          "line": 223,
+          "line": 225,
           "definitions": [
             "servedPrize"
           ]
         },
         {
           "heading": "Story: List funded prize pots / A pot is funded when it holds its stated amount",
-          "line": 247,
+          "line": 251,
           "definitions": [
             "listLimit",
             "funded",
@@ -35962,14 +35966,14 @@
         },
         {
           "heading": "Story: Sponsor picks name their source / A pick's source digest binds the vault, the batch and the winner",
-          "line": 275,
+          "line": 279,
           "definitions": [
             "pickBatchOk"
           ]
         },
         {
           "heading": "Story: Sponsor picks name their source / A picks batch is refused with one fixed code",
-          "line": 288,
+          "line": 297,
           "definitions": [
             "PicksCheck",
             "picksCheck",
@@ -35980,7 +35984,7 @@
         },
         {
           "heading": "Story: Sponsor picks name their source / The sponsor follows a picks list to its signature or its refusal",
-          "line": 337,
+          "line": 346,
           "definitions": [
             "PicksWait",
             "picksWait"
@@ -35988,7 +35992,7 @@
         },
         {
           "heading": "Story: Score a split pot's window into a ready award list / A window's weight sums the monthly weights of each project and month it touches",
-          "line": 365,
+          "line": 374,
           "definitions": [
             "counted",
             "windowWeight",
@@ -35997,7 +36001,7 @@
         },
         {
           "heading": "Story: Score a split pot's window into a ready award list / At most the 500 highest weights share the free balance",
-          "line": 386,
+          "line": 395,
           "definitions": [
             "maxRecipients",
             "kept",
@@ -36008,7 +36012,7 @@
         },
         {
           "heading": "Story: Score a split pot's window into a ready award list / A list is written only once the window is over and its data is complete",
-          "line": 404,
+          "line": 415,
           "definitions": [
             "SplitStep",
             "ratingWaitSeconds",
@@ -36024,14 +36028,14 @@
         },
         {
           "heading": "Story: Score a split pot's window into a ready award list / An objected or voided round is scored again as the next round, and a missed pot waits for the backstop",
-          "line": 455,
+          "line": 468,
           "definitions": [
             "lawMissedIsFinal"
           ]
         },
         {
           "heading": "Story: Anyone sees a split pot's standings and its proposed split / Standings are labelled not final, and a written list is shown as it is",
-          "line": 474,
+          "line": 487,
           "definitions": [
             "StandingsView",
             "standingsView"
@@ -36039,7 +36043,7 @@
         },
         {
           "heading": "Story: A Solana prize step is prepared by the server and checked by the page / Slop prepares one unsigned step and the page signs it only when its own rebuild is identical",
-          "line": 501,
+          "line": 514,
           "definitions": [
             "StepRefusal",
             "withdrawableNow",
@@ -36050,7 +36054,7 @@
         },
         {
           "heading": "Story: A Solana prize step is prepared by the server and checked by the page / Deposit steps are limited for each caller address",
-          "line": 558,
+          "line": 571,
           "definitions": [
             "depositPrepareLimit",
             "depositPrepareWindowSeconds",
@@ -36060,7 +36064,7 @@
         },
         {
           "heading": "Story: A Solana prize step is prepared by the server and checked by the page / Picks resume from the sponsor's staging account",
-          "line": 577,
+          "line": 590,
           "definitions": [
             "PicksStep",
             "stagedPerStep",
@@ -36097,18 +36101,18 @@
     },
     {
       "path": "spec/settlement/prizeSigner.md",
-      "sha256": "471926d571b6844be716586d1afbfa89d6a2581404bb99c6ea158be25ec17cb2",
+      "sha256": "bcd23d4581821691dbe9ab3f3929c4e8c1105947c96f08e0d59dc4b3a604a435",
       "module": "settlement__prizeSigner",
       "stories": [
         {
           "heading": "Story: Sign a ready prize award list once",
-          "line": 17
+          "line": 18
         }
       ],
       "rules": [
         {
           "heading": "Story: Sign a ready prize award list once / Only the live split signer signs, and never with the identity authority's key",
-          "line": 23,
+          "line": 24,
           "definitions": [
             "SignerCheck",
             "signerCheck"
@@ -36116,14 +36120,14 @@
         },
         {
           "heading": "Story: Sign a ready prize award list once / A frozen factory leaves every list ready",
-          "line": 45,
+          "line": 46,
           "definitions": [
             "mayDecide"
           ]
         },
         {
           "heading": "Story: Sign a ready prize award list once / A list is signed only after the window ends, for the next round or batch, while the contract can still take it",
-          "line": 55,
+          "line": 56,
           "definitions": [
             "Timing",
             "splitReview",
@@ -36135,7 +36139,7 @@
         },
         {
           "heading": "Story: Sign a ready prize award list once / Every entry names a positive actor and amount, no team or excluded account and no used source, within the free balance",
-          "line": 97,
+          "line": 98,
           "definitions": [
             "EntryCheck",
             "entryCheck"
@@ -36143,7 +36147,7 @@
         },
         {
           "heading": "Story: Sign a ready prize award list once / A round or batch is signed at most once",
-          "line": 121,
+          "line": 122,
           "definitions": [
             "Journaled",
             "signAgain"
@@ -36151,28 +36155,28 @@
         },
         {
           "heading": "Story: Sign a ready prize award list once / A list signed by a rotated-out split signer is signed again before it reaches the chain",
-          "line": 136,
+          "line": 137,
           "definitions": [
             "reopens"
           ]
         },
         {
           "heading": "Story: Sign a ready prize award list once / A refused list its writer corrects is decided again",
-          "line": 151,
+          "line": 152,
           "definitions": [
             "rewritable"
           ]
         },
         {
           "heading": "Story: Sign a ready prize award list once / Anyone reads the latest signed list of a prize vault",
-          "line": 162,
+          "line": 163,
           "definitions": [
             "answered"
           ]
         },
         {
           "heading": "Story: Sign a ready prize award list once / A prize vault is never a project's monthly vault",
-          "line": 178,
+          "line": 179,
           "definitions": [
             "escrowReader"
           ]
