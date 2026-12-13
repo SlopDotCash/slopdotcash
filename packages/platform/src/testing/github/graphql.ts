@@ -119,7 +119,7 @@ class Parser {
         const name = this.#name();
         this.#take("on");
         const on = this.#name();
-        this.#directives();
+        this.#definitionDirectives("fragment");
         fragments.set(name, { on, selections: this.#selections() });
       } else operations.push(this.#operation());
     }
@@ -142,12 +142,12 @@ class Parser {
           this.#take("=");
           fallback = this.#value();
         }
-        this.#directives();
+        this.#definitionDirectives("variable");
         variables.push({ name: variable, fallback });
       }
       this.#take(")");
     }
-    this.#directives();
+    this.#definitionDirectives(type);
     return { name, type, variables, selections: this.#selections() };
   }
 
@@ -204,6 +204,10 @@ class Parser {
       directives.push({ name: this.#name(), args: this.#arguments() });
     }
     return directives;
+  }
+
+  #definitionDirectives(on: string): void {
+    for (const directive of this.#directives()) throw new Syntax(`Directive "@${directive.name}" may not be used on ${on} definition`);
   }
 
   #selections(): Selection[] {
