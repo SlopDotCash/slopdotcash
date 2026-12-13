@@ -1059,6 +1059,8 @@ class Execution {
   readonly variables: Readonly<Record<string, unknown>>;
   readonly document: Document;
   readonly ctx: GraphQLContext;
+  readonly #declared: ReadonlySet<string>;
+  readonly #reportedVariables = new Set<string>();
 
   constructor(document: Document, ctx: GraphQLContext, variables: Readonly<Record<string, unknown>>, operation: Operation) {
     this.document = document;
@@ -1066,6 +1068,7 @@ class Execution {
     const values: Record<string, unknown> = {};
     for (const declared of operation.variables) values[declared.name] = declared.name in variables ? variables[declared.name] : declared.fallback === undefined ? null : this.#evaluate(declared.fallback, {});
     this.variables = values;
+    this.#declared = new Set(operation.variables.map((declared) => declared.name));
   }
 
   #evaluate(value: Value, variables: Readonly<Record<string, unknown>> = this.variables): unknown {
@@ -1088,9 +1091,38 @@ class Execution {
     });
   }
 
+  #checkValue(value: Value, at: Location, path: ReadonlyArray<string>): void {
+    if (value.kind === "variable") {
+      if (!this.#declared.has(value.name) && !this.#reportedVariables.has(value.name)) {
+        this.#reportedVariables.add(value.name);
+        this.errors.push({ message: `Variable $${value.name} is not defined by the operation`, locations: [at], path: [...path] });
+      }
+    } else if (value.kind === "list") {
+      for (const entry of value.values) this.#checkValue(entry, at, path);
+    } else if (value.kind === "object") {
+      for (const [, entry] of value.fields) this.#checkValue(entry, at, path);
+    }
+  }
+
+  #checkDirectives(directives: ReadonlyArray<Directive>, at: Location, path: ReadonlyArray<string>): void {
+    for (const directive of directives) {
+      for (const [, value] of directive.args) this.#checkValue(value, at, path);
+      if (directive.name !== "skip" && directive.name !== "include") {
+        this.errors.push({ message: `Directive "@${directive.name}" is not defined`, locations: [at], path: [...path] });
+        continue;
+      }
+      const condition = directive.args.find(([name]) => name === "if")?.[1];
+      if (condition === undefined) this.errors.push({ message: `Directive "@${directive.name}" argument "if" is required`, locations: [at], path: [...path] });
+      else if (condition.kind === "literal" && typeof condition.value !== "boolean") this.errors.push({ message: `Directive "@${directive.name}" argument "if" must be a boolean`, locations: [at], path: [...path] });
+      for (const [name] of directive.args) if (name !== "if") this.errors.push({ message: `Directive "@${directive.name}" argument "${name}" is unknown`, locations: [at], path: [...path] });
+    }
+  }
+
   validate(selections: ReadonlyArray<Selection>, type: string, path: ReadonlyArray<string>, seen: ReadonlySet<string> = new Set()): void {
     for (const selection of selections) {
       if (selection.kind === "field") {
+        for (const [, value] of selection.args) this.#checkValue(value, selection.at, [...path, selection.alias ?? selection.name]);
+        this.#checkDirectives(selection.directives, selection.at, [...path, selection.alias ?? selection.name]);
         if (selection.name === "__typename") continue;
         const declared = fieldType(type, selection.name);
         if (declared === undefined) {
@@ -1102,6 +1134,7 @@ class Execution {
         else if (selection.selections !== undefined) this.validate(selection.selections, declared, [...path, selection.alias ?? selection.name], seen);
         continue;
       }
+      this.#checkDirectives(selection.directives, selection.at, path);
       const fragment = selection.kind === "spread" ? this.document.fragments.get(selection.name) : { on: selection.on ?? type, selections: selection.selections };
       if (fragment === undefined) {
         this.errors.push({ message: `Fragment ${selection.kind === "spread" ? selection.name : ""} was used, but not defined`, locations: [selection.at], path: [...path] });

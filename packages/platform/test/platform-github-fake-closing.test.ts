@@ -48,3 +48,26 @@ describe("GitHub fake closing keywords", () => {
     expect(answer.data.repository.issue.closedByPullRequestsReferences.nodes.map((node) => node.number).sort((a, b) => a - b)).toEqual([2, 3, 4, 5]);
   });
 });
+
+describe("GitHub fake GraphQL variable and directive validation", () => {
+  it('answers an undefined variable or an unknown or malformed directive with a validation error, not executed data (spec/points/ingestion.md, "A read classifies each response and waits only for a rate limit, a retried page or a gateway error")', async () => {
+    const fake = githubFake();
+    fake.world.addUser({ id: 900031, login: "maintainer" });
+    const headers = { authorization: `Bearer ${fake.tokens.user("maintainer")}`, "content-type": "application/json" };
+    const ask = async (query: string, variables?: Record<string, unknown>) => {
+      const answer = await fake.fetch(`${api}/graphql`, { method: "POST", headers, body: JSON.stringify({ query, variables }) });
+      expect(answer.status).toBe(200);
+      return (await answer.json()) as { readonly data?: { readonly viewer?: { readonly login: string } }; readonly errors?: ReadonlyArray<{ readonly message: string }> };
+    };
+    const undefinedVariable = await ask("query($owner: String!) { repository(owner: $owner, name: $name) { name } }", { owner: "maintainer" });
+    expect(undefinedVariable.data).toBeUndefined();
+    expect(undefinedVariable.errors?.[0]?.message).toContain("$name");
+    for (const query of ["{ viewer @foo { login } }", "{ viewer @skip { login } }", '{ viewer @include(if: "yes") { login } }', "{ viewer @skip(if: true, other: 1) { login } }"]) {
+      const answer = await ask(query);
+      expect(answer.data).toBeUndefined();
+      expect(answer.errors?.length).toBeGreaterThan(0);
+    }
+    expect((await ask("query($show: Boolean!) { viewer @include(if: $show) { login } }", { show: true })).data?.viewer?.login).toBe("maintainer");
+    expect((await ask("{ viewer @skip(if: false) { login } }")).data?.viewer?.login).toBe("maintainer");
+  });
+});
