@@ -9,11 +9,21 @@ const normalized = (value: string) => value.toLowerCase().replaceAll(/[^a-z0-9]/
 
 const GENERIC_WORDS: ReadonlyArray<string> = ["agent", "ai", "app", "cli", "client", "llm", "model", "provider", "version"];
 
+const MODEL_FAMILIES: ReadonlyArray<string> = ["claude", "gemini", "gpt", "grok", "llama"];
+
 const isPlaceholder = (value: string, placeholders: ReadonlyArray<string>) => {
-  const name = normalized(value);
-  return [...COMMON_PLACEHOLDERS, ...placeholders].some(
-    (placeholder) => name === placeholder || GENERIC_WORDS.some((word) => name === placeholder + word || name === word + placeholder),
-  );
+  let name = normalized(value);
+  const words = [...new Set([...COMMON_PLACEHOLDERS, ...placeholders, ...GENERIC_WORDS])].sort((a, b) => b.length - a.length);
+  let stripped = false;
+  let vague = false;
+  while (name.length > 0) {
+    const word = words.find((candidate) => name.startsWith(candidate) || name.endsWith(candidate));
+    if (word === undefined) break;
+    name = name.startsWith(word) ? name.slice(word.length) : name.slice(0, -word.length);
+    stripped = true;
+    if (!MODEL_FAMILIES.includes(word)) vague = true;
+  }
+  return name === "" ? stripped : stripped && vague && /^v?\d+$/.test(name);
 };
 
 const exactIdentity = (maximumLength: number, placeholders: ReadonlyArray<string>) =>
