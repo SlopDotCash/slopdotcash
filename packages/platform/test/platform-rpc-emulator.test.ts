@@ -1,4 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
+import { Request } from "miniflare";
+import { cloudflareApi } from "../src/testing/cloudflare.ts";
 import { createRpcEmulator, type RpcEmulator } from "../src/testing/emulate/rpc.ts";
 
 describe("createRpcEmulator eth_getCode", () => {
@@ -36,5 +38,25 @@ describe("createRpcEmulator eth_getCode", () => {
     expect(seedRes.status).toBe(200);
     const seeded = await rpc("eth_getCode", ["0x00000000000000000000000000000000000000aa", "latest"]);
     expect(seeded.result).toBe("0x600060005260206000f3");
+  });
+});
+
+describe("cloudflareApi deployments (spec/operations/release.md, \"Workers publish before the static site, each only when its own release variable is enabled\")", () => {
+  it("refuses percentages outside 0-100 and a version named twice, even when they total 100", async () => {
+    const api = cloudflareApi();
+    const headers = { authorization: "Bearer test" };
+    const form = new FormData();
+    form.set("metadata", JSON.stringify({ bindings: [] }));
+    form.set("worker.js", new File(["export default {};"], "worker.js"));
+    const uploaded = await api.handler(new Request("https://api.cloudflare.com/client/v4/accounts/account-test/workers/scripts/app/versions", { method: "POST", headers, body: form }));
+    const versionId = ((await uploaded.json()) as { result: { id: string } }).result.id;
+    const deploy = (versions: ReadonlyArray<{ version_id: string; percentage: number }>) =>
+      api.handler(new Request("https://api.cloudflare.com/client/v4/accounts/account-test/workers/scripts/app/deployments", {
+        method: "POST",
+        headers: { ...headers, "content-type": "application/json" },
+        body: JSON.stringify({ versions }),
+      }));
+    expect((await deploy([{ version_id: versionId, percentage: 150 }, { version_id: versionId, percentage: -50 }])).status).toBe(400);
+    expect((await deploy([{ version_id: versionId, percentage: 100 }])).status).toBe(200);
   });
 });

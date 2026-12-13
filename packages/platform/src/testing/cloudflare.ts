@@ -390,6 +390,8 @@ export function cloudflareApi({ accountId = "account-test" }: { readonly account
     const existing = new Set((versions[script] ?? []).map((version) => version.id));
     const unknown = chosen.find((version) => !existing.has(version.versionId));
     if (unknown !== undefined) throw new Refusal(400, 10200, `version ${unknown.versionId} does not exist for ${script}`);
+    if (chosen.some((version) => !Number.isInteger(version.percentage) || version.percentage < 0 || version.percentage > 100)) throw new Refusal(400, 10201, "deployment percentages must be whole numbers from 0 to 100");
+    if (new Set(chosen.map((version) => version.versionId)).size !== chosen.length) throw new Refusal(400, 10201, "a deployment names each version once");
     if (chosen.reduce((sum, version) => sum + version.percentage, 0) !== 100) throw new Refusal(400, 10201, "deployment percentages must total 100");
     const deployment = { id: next(), createdOn: createdOn(), versions: chosen, annotations };
     (deployments[script] ??= []).push(deployment);
