@@ -1,4 +1,5 @@
 // spec/security/terms.md, "Paid terms carry their split, funding policy, eligibility class and asset"
+import { MAX_BASE_UNITS } from "@repo/settlement/kernels/amounts";
 import { type Chain, EVM_NATIVE_ASSET, EVM_ROUTER_NATIVE_ASSET, type Network, NETWORKS, SOLANA_NATIVE_ASSET, isNativeAssetAddress } from "@repo/settlement/kernels/networks";
 import type { FundingChoice, RewardAssetKind } from "../projects/proposal.ts";
 
@@ -84,5 +85,7 @@ export function assetBaseUnits(text: string, decimals: number): BaseUnits {
   const fraction = match[2] ?? "";
   if (fraction.length > decimals) return { kind: "invalid", message: `amount has more decimal places than the asset's ${decimals}` };
   const minor = BigInt(match[1] ?? "0") * 10n ** BigInt(decimals) + BigInt(fraction.padEnd(decimals, "0") || "0");
+  if (minor === 0n) return { kind: "invalid", message: "amount must be a positive decimal number" };
+  if (minor > MAX_BASE_UNITS) return { kind: "invalid", message: "amount exceeds the maximum base units" };
   return { kind: "units", minor: minor.toString() };
 }
