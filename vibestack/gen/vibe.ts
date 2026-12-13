@@ -20,8 +20,11 @@ const STANDARD_SCHEMAS = "StandardSchemas";
 const STANDARD_JSON_SCHEMAS = "StandardJsonSchemas";
 const OWN = ["Rejected", "NotAnEvent", "NotAState", "NotASender", "Machine", "machine", "machineOver", "stored", "apply", "decodeEvent", "decodeState", "decodeSender"];
 // Names the generated machine section itself binds or reads (the Effect runtime surface it is
-// written against): a definition or type with one of these names would shadow it.
+// written against): a definition with one of these names would shadow it. A type only collides
+// where the section reads the runtime as a type (`Stream.Stream`); a type named e.g. `Ref` sits in
+// the type space beside the `Ref.make` value (spec/security/scanController.md already has one).
 const RUNTIME_NAMES = ["Context", "Data", "Effect", "Layer", "Ref", "Stream", "SubscriptionRef", "KeyValueStore", "PreventSchedulerYield"];
+const RUNTIME_TYPE_NAMES = ["Stream"];
 
 interface CachedTemplate { readonly beforeKey: string; readonly afterKey?: string }
 
