@@ -1,4 +1,4 @@
-// spec/fees/conversion.md, "A token is converted from the wallet's observed balance; native fees only from finalized receipts, and gas top-ups never are"
+// spec/fees/conversion.md, "Only a finalized receipt of one of the row's own attempts settles it"
 import { assert, describe, it } from "@effect/vitest";
 import { withoutOwnClaims } from "../src/claims/accrual.vibe";
 
