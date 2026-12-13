@@ -35,7 +35,7 @@ export function ListItem({ title, leading, detail, trailing, actions, unread = f
         {detail !== undefined && detail !== null && detail !== false && detail !== "" ? <div className="min-w-0 text-sm wrap-anywhere text-muted-foreground">{detail}</div> : null}
       </div>
       {trailing !== undefined && trailing !== null && trailing !== false && trailing !== "" ? <div className="max-w-full shrink-0 text-right">{trailing}</div> : null}
-      {actions !== undefined && actions !== null ? <div className="flex max-w-full shrink-0 flex-wrap items-center gap-2">{actions}</div> : null}
+      {actions !== undefined && actions !== null && actions !== false && actions !== "" ? <div className="flex max-w-full shrink-0 flex-wrap items-center gap-2">{actions}</div> : null}
     </li>
   );
 }
