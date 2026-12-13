@@ -271,6 +271,13 @@ test("a build rewrites only what changed and returns those files, and the ESLint
   const multilineBad = await lint("multiline-bad.tsx", eslint, '/* eslint-disable-next-line\n   design-system/no-literal-colors\n */\nexport const C = () => <svg fill="#4f46e5" />\n')
   expect(multilineBad.map(({ ruleId, message }: { ruleId: string; message: string }) => [ruleId, message])).toEqual([[literal, expect.stringContaining("-- <reason>")]])
 
+  const bareDisable = await lint("bare-disable.tsx", eslint, '/* eslint-disable-next-line */\nexport const D = () => <svg fill="#4f46e5" />\n')
+  expect(bareDisable.map(({ ruleId, message }: { ruleId: string; message: string }) => [ruleId, message])).toEqual([[literal, expect.stringContaining("-- <reason>")]])
+  const bareDisableReason = await lint("bare-disable-reason.tsx", eslint, '/* eslint-disable-next-line -- brand SVG color */\nexport const E = () => <svg fill="#4f46e5" />\n')
+  expect(bareDisableReason).toEqual([])
+  const otherDisable = await lint("other-disable.tsx", eslint, '/* eslint-disable-next-line no-console */\nexport const F = () => <svg fill="#4f46e5" />\n')
+  expect(otherDisable.map(({ ruleId }: { ruleId: string }) => ruleId)).toEqual([literal])
+
   const radiusMsg = await lint("radius.tsx", eslint, 'export const R = () => <p className="rounded-2xl">r</p>\n')
   expect(radiusMsg[0]?.message).toContain("Use a radius token: rounded-sm")
 
