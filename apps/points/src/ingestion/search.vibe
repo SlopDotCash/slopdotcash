@@ -1,6 +1,6 @@
 // spec/points/census.md, "Pages follow the cursor chain and a changed count stops the pass"; spec/points/census.md, "A split Search range whose children disagree with the parent count is repeated once"
 import { isoAt } from "@repo/platform/clock"
-import { searchSafeResultLimit, splitAllowed, splitNeeded, splitOutcome } from "../../gen/points__census.effect.vibe"
+import { listingOutcome, searchSafeResultLimit, splitAllowed, splitNeeded, splitOutcome } from "../../gen/points__census.effect.vibe"
 
 export error SearchIncomplete { message: string }
 export error SearchCountChanged { message: string; from: number; to: number; range: string }
@@ -21,6 +21,7 @@ export interface SearchSlicing<R, E, Q> {
   readonly read: (range: string, after: string | null) => SearchPage<R>!E!Q
   readonly id: (node: R) => string
   readonly stats: SearchStats
+  readonly churn?: (ids: ReadonlyArray<string>, range: string, fromMs: number, toMs: number) => void
 }
 
 function secondAtOrAfter(millis: number) {
@@ -47,7 +48,7 @@ export effect function dedupedByNodeId<R>(records: ReadonlyArray<R>, id: (node: 
 
 export type LeafCompletion<R, E, Q> = (leaf: ReadonlyArray<R>) => ReadonlyArray<R>!E!Q
 
-effect function collectRange<R, E, Q, CE, CQ>(slicing: SearchSlicing<R, E, Q>, from: number, to: number, complete: LeafCompletion<R, CE, CQ>): ReadonlyArray<R>!(E | CE | SearchIncomplete | SearchCountChanged | SearchSplitMismatch)!(Q | CQ) {
+effect function collectRange<R, E, Q, CE, CQ>(slicing: SearchSlicing<R, E, Q>, from: number, to: number, complete: LeafCompletion<R, CE, CQ>, attempt = 1): ReadonlyArray<R>!(E | CE | SearchIncomplete | SearchCountChanged | SearchSplitMismatch)!(Q | CQ) {
   const range = try searchRange(from, to)
   slicing.stats.searchSliceCount += 1
   const first = try slicing.read(range, null)
@@ -68,6 +69,7 @@ effect function collectRange<R, E, Q, CE, CQ>(slicing: SearchSlicing<R, E, Q>, f
   const references = [...first.nodes]
   const visited = new Set<string>()
   let page: SearchPage<R> = first
+  let changed = false
   while (page.hasNextPage) {
     const cursor = page.endCursor
     if (cursor === null || cursor === "") throw new SearchIncomplete({ message: "GitHub Search reported another page without a cursor" })
@@ -75,12 +77,15 @@ effect function collectRange<R, E, Q, CE, CQ>(slicing: SearchSlicing<R, E, Q>, f
     visited.add(cursor)
     page = try slicing.read(range, cursor)
     if (page.totalCount !== first.totalCount) {
-      throw new SearchCountChanged({ message: `GitHub Search changed from ${first.totalCount} to ${page.totalCount} results while collecting ${range}; rerun for a coherent snapshot`, from: first.totalCount, to: page.totalCount, range })
+      if (slicing.churn === undefined) throw new SearchCountChanged({ message: `GitHub Search changed from ${first.totalCount} to ${page.totalCount} results while collecting ${range}; rerun for a coherent snapshot`, from: first.totalCount, to: page.totalCount, range })
+      if (listingOutcome(attempt, true) === "ListingRepeated") return try collectRange(slicing, from, to, complete, attempt + 1)
+      changed = true
     }
     references.push(...page.nodes)
   }
   const deduped = try dedupedByNodeId(references, slicing.id)
-  return splitNeeded(first.totalCount, deduped.length) ? try split() : try complete(deduped)
+  if (changed) slicing.churn?.(deduped.map(slicing.id), range, from, to)
+  return !changed && splitNeeded(first.totalCount, deduped.length) ? try split() : try complete(deduped)
 }
 
 export effect function collectSearch<R, E, Q, CE = never, CQ = never>(slicing: SearchSlicing<R, E, Q>, from: number, to: number, complete: LeafCompletion<R, CE, CQ> = (leaf) => Effect.succeed(leaf)): ReadonlyArray<R>!(E | CE | SearchIncomplete | SearchCountChanged)!(Q | CQ) {

@@ -1,4 +1,4 @@
-// spec/settlement/octoberImport.md, "An apply run writes only under the reviewed digest, current main and the production lock"; spec/settlement/octoberImport.md, "A proposal already written is never added to or replaced"
+// spec/settlement/octoberImport.md, "An apply run writes only under the reviewed digest, current main and the production lock"; spec/settlement/octoberImport.md, "A proposal already written is never added to or replaced"; spec/points/journal.md, "A batch records the collection mode that produced it, and payout readers take only strict batches"
 import { D1, type Statement, sql } from "@repo/platform/d1"
 import { protectedScope } from "@repo/points/live"
 import { type OctoberImport, initial, machineOver, october } from "../../gen/settlement__octoberImport.effect.vibe"
@@ -30,7 +30,7 @@ function octoberFreshness(scope: OctoberScope, manifest: string, eligibility: Re
   const { id, period, revision, manifestSha256, pointsBatch, enforcementGeneration } = scope
   return [
     exists(sql`SELECT 1 FROM projects WHERE id = ${id} AND status = 'active' AND revision = ${revision} AND manifest_sha256 = ${manifestSha256} AND manifest = ${manifest}`),
-    sql`(SELECT digest FROM points_batches ORDER BY revision_count DESC, generated_at DESC, digest DESC LIMIT 1) = ${pointsBatch}`,
+    sql`(SELECT digest FROM points_batches WHERE collection_mode = 'strict' ORDER BY revision_count DESC, generated_at DESC, digest DESC LIMIT 1) = ${pointsBatch}`,
     sql`(SELECT COALESCE(MAX(rowid), 0) FROM project_enforcements) = ${enforcementGeneration}`,
     sql`NOT ${protectedScope(sql`${id}`, sql`${period}`)}`,
     sql`NOT ${exists(sql`SELECT 1 FROM monthly_reward_base_rows WHERE project_id = ${id} AND period = ${period}`)}`,
