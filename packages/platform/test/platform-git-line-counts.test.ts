@@ -1,5 +1,6 @@
 // spec/slopbot/workUnits.md, "A claim is one changed path in one commit and belongs to its first accepted carrier"
 import { assert, describe, it } from "@effect/vitest";
+import { Request } from "miniflare";
 import { sha256Of } from "../src/git/bytes.ts";
 import { mergeResolutionLineCounts } from "../src/git/lineCounts.ts";
 import { providerFake } from "../src/testing/providers.ts";
