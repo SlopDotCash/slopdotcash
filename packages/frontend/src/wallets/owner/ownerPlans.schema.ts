@@ -59,7 +59,8 @@ export const SolanaCommitmentPlan = Schema.Struct({
   blockhash,
 });
 
-export const EvmReleasePlan = Schema.Struct({ kind: Schema.Literal("evmRelease"), planId: Schema.String.check(Schema.isPattern(/^[a-f0-9]{64}$/u)), call: Schema.optional(EvmCallPlan) });
+export const EvmReleasePlan = Schema.Struct({ kind: Schema.Literal("evmRelease"), planId: Schema.String.check(Schema.isPattern(/^[a-f0-9]{64}$/u)), call: Schema.optional(EvmCallPlan) })
+  .check(Schema.makeFilter((plan) => plan.call === undefined || plan.call.value === "0x0", { expected: "a reserve release call carrying no value" }));
 
 export const EvmSettingPlan = Schema.Struct({ kind: Schema.Literal("evmSetting"), from: address, cap: Schema.String.check(Schema.isPattern(/^(0|[1-9][0-9]{0,38})$/u)), enabled: Schema.Boolean });
 
