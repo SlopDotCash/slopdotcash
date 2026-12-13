@@ -43,6 +43,7 @@ function record(v: Variant, id: string): SecurityCase {
     projectId: "slopdotcash",
     revision: 1,
     view: "restricted",
+    reporter: { githubLogin: "octocat" },
     viewerRoles: ["security-maintainer"],
     allowedActions: ["assign-triager", "revoke-triager"],
     nextStep: "No action needed.",
