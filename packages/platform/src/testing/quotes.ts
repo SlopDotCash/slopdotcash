@@ -98,17 +98,30 @@ export interface DrippingSite {
 
 /** @throws {never} */
 export function drippingSite(silentPath: string): DrippingSite {
-  const bodies = new Map<string, ReadableStreamDefaultController<Uint8Array>>();
+  const bodies = new Map<string, Set<ReadableStreamDefaultController<Uint8Array>>>();
   return {
     fetch: (input, init) => {
       const path = new URL(input instanceof globalThis.Request ? input.url : String(input)).pathname;
       if (path === silentPath) return new Promise((_resolve, reject) => init?.signal?.addEventListener("abort", () => reject(new DOMException("The operation was aborted.", "AbortError")), { once: true }));
-      const body = new ReadableStream<Uint8Array>({ start: (controller) => void bodies.set(path, controller), cancel: () => void bodies.delete(path) });
+      let controller: ReadableStreamDefaultController<Uint8Array> | undefined;
+      const body = new ReadableStream<Uint8Array>({
+        start: (started) => {
+          controller = started;
+          const waiting = bodies.get(path) ?? new Set();
+          waiting.add(started);
+          bodies.set(path, waiting);
+        },
+        cancel: () => {
+          if (controller !== undefined) bodies.get(path)?.delete(controller);
+        },
+      });
       return Promise.resolve(new globalThis.Response(body, { status: 200 }));
     },
-    push: (path) => bodies.get(path)?.enqueue(new Uint8Array([120])),
+    push: (path) => {
+      for (const controller of bodies.get(path) ?? []) controller.enqueue(new Uint8Array([120]));
+    },
     close: (path) => {
-      bodies.get(path)?.close();
+      for (const controller of bodies.get(path) ?? []) controller.close();
       bodies.delete(path);
     },
   };

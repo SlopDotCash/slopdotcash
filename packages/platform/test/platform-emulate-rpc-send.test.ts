@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { EvmRpc, evmRpc } from "../src/chain/evm.vibe";
 import { outbound } from "../src/http.vibe";
 import { createRpcEmulator, type RpcEmulator } from "../src/testing/emulate/rpc.ts";
+import { drippingSite } from "../src/testing/quotes.ts";
 
 const signer = privateKeyToAccount("0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80");
 
@@ -34,5 +35,17 @@ describe("RPC emulator eth_sendRawTransaction", () => {
     });
     expect(((await empty.json()) as { readonly error?: { readonly code: number } }).error?.code).toBe(-32602);
     expect(emulator.getState().evm.base.sentTransactions).toEqual([raw]);
+  });
+});
+
+describe("drippingSite (spec/fees/conversion.md, \"Story: Sign only a reserved, inspected, same-wallet send\")", () => {
+  it("delivers pushed bytes and the close to every fetch waiting on one path", async () => {
+    const site = drippingSite("/silent");
+    const first = await site.fetch("https://example.test/drip");
+    const second = await site.fetch("https://example.test/drip");
+    site.push("/drip");
+    site.close("/drip");
+    expect(await first.text()).toBe("x");
+    expect(await second.text()).toBe("x");
   });
 });
