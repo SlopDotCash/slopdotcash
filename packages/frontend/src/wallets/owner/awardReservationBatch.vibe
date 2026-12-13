@@ -27,7 +27,7 @@ type Scope = EvmAwardBatchPlan["scope"]
 export interface ReviewedAwardBatch {
   readonly scope: Scope
   readonly plan: AwardReservationPlan
-  readonly calls: ReadonlyArray<Call>
+  readonly calls: EvmAwardBatchPlan["calls"]
   readonly limit: number
   readonly logins: ReadonlyArray<string>
   readonly gross: string
