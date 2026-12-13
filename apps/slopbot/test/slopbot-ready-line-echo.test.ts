@@ -43,3 +43,11 @@ describe("the ready line echoes a protected path neutralized and on one line", (
     expect(/[\p{Cc}\u2028\u2029]/u.test(line)).toBe(false);
   });
 });
+
+describe("withReadyLine placement", () => {
+  it("puts the ready line before review details that open the comment, without a leading blank line", () => {
+    const body = "<details><summary>Review details</summary>\nsecret\n</details>";
+    expect(withReadyLine(body, "<!-- slopbot:ready --> LINE")).toBe("<!-- slopbot:ready --> LINE\n\n<details><summary>Review details</summary>\nsecret\n</details>");
+    expect(withReadyLine("intro\n\n<details><summary>Review details</summary>\nx", "<!-- slopbot:ready --> LINE")).toBe("intro\n\n<!-- slopbot:ready --> LINE\n\n<details><summary>Review details</summary>\nx");
+  });
+});
