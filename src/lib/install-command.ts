@@ -137,7 +137,11 @@ export function createInstallCommand(
     ? "Python 3 with a usable HTTPS CA trust store is required for authenticated skill installation."
     : "Python 3 is required for authenticated skill installation.";
   const { skillName, skillRepositoryPath } = options;
-  if (!/^[a-z0-9][a-z0-9-]{0,63}$/u.test(skillName)) {
+  if (
+    !/^[a-z0-9][a-z0-9-]{0,63}$/u.test(skillName) &&
+    !/^contribute-to-[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$/u.test(skillName) &&
+    !/^review-[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?-contributions$/u.test(skillName)
+  ) {
     throw new TypeError("[Slop] skill name must be canonical kebab-case");
   }
   // A generated project skill names its canonical template (PRD SKL-03).
