@@ -58,6 +58,19 @@ function nonPublicIpv4(hostname: string): boolean {
   );
 }
 
+function nonPublicIpv6(hostname: string): boolean {
+  const inner = hostname.slice(1, -1).toLowerCase();
+  if (inner === "::" || inner === "::1") return true;
+  const mapped = /^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/u.exec(inner);
+  if (mapped) {
+    const high = Number.parseInt(mapped[1] ?? "0", 16);
+    const low = Number.parseInt(mapped[2] ?? "0", 16);
+    return nonPublicIpv4(`${high >> 8}.${high & 255}.${low >> 8}.${low & 255}`);
+  }
+  const head = Number.parseInt(inner.split(":")[0] || "0", 16);
+  return (head & 0xffc0) === 0xfe80 || (head & 0xfe00) === 0xfc00 || (head & 0xff00) === 0xff00 || inner.startsWith("2001:db8:");
+}
+
 const withScheme = (text: string) => (hostPortPattern.test(text) || !schemePattern.test(text) ? `https://${text}` : text);
 
 /** @throws {never} */
@@ -90,7 +103,8 @@ export function normalizeWebsiteInput(input: string): LinkInput {
   if (parsed === null) return { ok: false, error: "Enter a website address." };
   if (parsed.protocol !== "https:") return { ok: false, error: "Use an https:// address." };
   const hostname = parsed.hostname.replace(/\.$/u, "");
-  const refused = !httpsAddressPattern.test(value) || value.length > maxLinkLength || parsed.username !== "" || parsed.password !== "" || parsed.hash !== "" || !hostname.includes(".") || hostname.split(".").some((label) => label === "") || nonPublicIpv4(hostname) || /\s/u.test(value);
+  const ipv6 = hostname.startsWith("[") && hostname.endsWith("]");
+  const refused = !httpsAddressPattern.test(value) || value.length > maxLinkLength || parsed.username !== "" || parsed.password !== "" || parsed.hash !== "" || (ipv6 ? nonPublicIpv6(hostname) : !hostname.includes(".") || hostname.split(".").some((label) => label === "") || nonPublicIpv4(hostname)) || /\s/u.test(value);
   return refused ? { ok: false, error: `Enter an https:// address of at most ${maxLinkLength} characters, without a #section.` } : { ok: true, value };
 }
 

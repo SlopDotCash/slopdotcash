@@ -1,6 +1,7 @@
 // spec/settlement/monthly.md, "Story: Propose one month once from accepted work"
 import { parsePeriod } from "@repo/settlement/kernels/calendar";
 import { describe, expect, it } from "vitest";
+import { normalizeWebsiteInput } from "../src/kernels/projectLinks.ts";
 import { paidCycle } from "../src/screens/cycles/fixtures.ts";
 import { contributionWindowText, stagesOf } from "../src/screens/cycles/stages.ts";
 
@@ -20,5 +21,18 @@ describe("cycle contribution window display", () => {
     const { stages } = stagesOf({ record, view: undefined, period, capMinor: 0n, from, to, nowMs: Date.parse("2026-12-08T00:00:00.000Z") });
     expect(contributionWindowText(from, to)).toBe(expected);
     expect(stages[0]?.description).toBe(expected);
+  });
+});
+
+describe("project website IPv6 host (spec/frontend/projectLinks.md, \"The project page names each vault network once, with its asset only when every vault on it agrees, and shows the website and X account only when present\")", () => {
+  it("accepts a public IPv6 literal website", () => {
+    expect(normalizeWebsiteInput("https://[2606:4700:4700::1111]/")).toEqual({ ok: true, value: "https://[2606:4700:4700::1111]/" });
+    expect(normalizeWebsiteInput("https://example.com/")).toEqual({ ok: true, value: "https://example.com/" });
+  });
+
+  it("still refuses non-public IPv6 and IPv4 hosts", () => {
+    for (const value of ["https://[::1]/", "https://[fe80::1]/", "https://[fd00::1]/", "https://[ff02::1]/", "https://[::ffff:127.0.0.1]/", "https://127.0.0.1/"]) {
+      expect(normalizeWebsiteInput(value).ok).toBe(false);
+    }
   });
 });
