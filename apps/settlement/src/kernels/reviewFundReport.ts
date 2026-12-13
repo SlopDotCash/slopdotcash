@@ -417,6 +417,15 @@ export function verifyGivingReport(
     conservation = false;
   }
 
+  if (fee !== undefined && cap !== undefined && fee > 0n && cap < fee) {
+    maintainerCap = false;
+    violations.push(`Maintainer cap ${cap.toString()} is below the flat fee ${fee.toString()}`);
+  }
+  if (fee !== undefined && budget !== undefined && fee > 0n && budget < fee) {
+    monthlyBudget = false;
+    violations.push(`Monthly budget ${budget.toString()} is below the flat fee ${fee.toString()}`);
+  }
+
   if (report.nextAfter !== null) {
     violations.push("Report is incomplete (nextAfter is non-null)");
     sequenceAndUniqueness = false;
