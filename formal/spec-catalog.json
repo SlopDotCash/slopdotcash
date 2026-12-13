@@ -35650,7 +35650,7 @@
     },
     {
       "path": "spec/settlement/prizePots.md",
-      "sha256": "462180d1289b332a5ddd98a6ae7b6159e41c50696afa0a0dc5f245a000d6d78d",
+      "sha256": "91821e8faf8852651d4c876b31c477c21247bf5c7ebf3550d2cc63eb006f2769",
       "module": "settlement__prizePots",
       "stories": [
         {
@@ -35676,6 +35676,10 @@
         {
           "heading": "Story: Anyone sees a split pot's standings and its proposed split",
           "line": 468
+        },
+        {
+          "heading": "Story: A Solana prize step is prepared by the server and checked by the page",
+          "line": 495
         }
       ],
       "rules": [
@@ -35838,6 +35842,29 @@
           "definitions": [
             "StandingsView",
             "standingsView"
+          ]
+        },
+        {
+          "heading": "Story: A Solana prize step is prepared by the server and checked by the page / Slop prepares one unsigned step and the page signs it only when its own rebuild is identical",
+          "line": 501,
+          "definitions": [
+            "StepRefusal",
+            "withdrawableNow",
+            "preparedRefusal",
+            "lawClosedPreparesNothing",
+            "lawOnlyTheOwnerWithdraws"
+          ]
+        },
+        {
+          "heading": "Story: A Solana prize step is prepared by the server and checked by the page / Picks resume from the sponsor's staging account",
+          "line": 554,
+          "definitions": [
+            "PicksStep",
+            "stagedPerStep",
+            "picksStep",
+            "stagedUntil",
+            "lawStagingNeverPassesTheList",
+            "lawWholeListCommits"
           ]
         }
       ],
