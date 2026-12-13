@@ -41,14 +41,14 @@ describe("buildDelegatedArgs", () => {
 describe("runDelegatedTool output line endings", () => {
   test("reads CRLF output as lines without carriage returns", async () => {
     const ctx = { rootDir: "/tmp", cwd: "/tmp", json: false, io: { writeOut: () => undefined, writeErr: () => undefined } };
-    const result = await runDelegatedTool("qa", ["status"], ["status"], ctx, async (_argv, _rootDir, io) => {
+    const result = await runDelegatedTool("qa", ["status"], ["status"], ctx, (_argv, _rootDir, io) => {
       io.stdout("one\r\ntwo\r\n");
-      return 0;
+      return Promise.resolve(0);
     });
     expect(result).toEqual({ ok: true, data: { exitCode: 0, output: "one\ntwo" }, lines: ["one", "two"] });
-    const plain = await runDelegatedTool("qa", ["status"], ["status"], ctx, async (_argv, _rootDir, io) => {
+    const plain = await runDelegatedTool("qa", ["status"], ["status"], ctx, (_argv, _rootDir, io) => {
       io.stdout("one\ntwo\n");
-      return 0;
+      return Promise.resolve(0);
     });
     expect(plain).toEqual(result);
   });
