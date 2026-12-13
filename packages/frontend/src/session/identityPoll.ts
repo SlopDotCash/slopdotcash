@@ -7,6 +7,7 @@ export function identityPollDelay(intervalSeconds: number, remaining: number): n
   //@ ensures remaining >= 0 ==> \result >= 0
   //@ ensures remaining <= intervalSeconds * 1000 ==> \result === remaining
   //@ ensures intervalSeconds * 1000 <= remaining ==> \result === intervalSeconds * 1000
-  const wait = intervalSeconds * 1000;
-  return wait <= remaining ? wait : remaining;
+  const bounded = intervalSeconds >= 1 ? (intervalSeconds <= 10 ? intervalSeconds : 10) : 1;
+  const wait = bounded * 1000;
+  return remaining >= 0 ? (wait <= remaining ? wait : remaining) : remaining < 0 ? remaining : wait;
 }
