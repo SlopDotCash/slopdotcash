@@ -17,10 +17,11 @@ const awardWithLogin = (login: string) => ({
 
 it('reads a journal award naming a GitHub login (spec/points/journal.md, "Revisions bind a key, a recorded rule and a reconciling decision")', () => {
   expect(Schema.is(Award)(awardWithLogin("demo-42"))).toBe(true);
+  expect(Schema.is(Award)(awardWithLogin("a".repeat(39)))).toBe(true);
 });
 
 it('refuses a journal award whose actor login is not a GitHub login (spec/points/journal.md, "Revisions bind a key, a recorded rule and a reconciling decision")', () => {
-  for (const login of ["demo-", "de--mo"]) {
+  for (const login of ["demo-", "de--mo", "a".repeat(40)]) {
     expect(Schema.is(Award)(awardWithLogin(login))).toBe(false);
   }
 });

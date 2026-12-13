@@ -33,7 +33,7 @@ export const Award = Schema.Struct({
   key: digest,
   actor: Schema.Struct({
     id: Schema.String.check(Schema.isPattern(/^[A-Za-z0-9_=-]{4,256}$/u)),
-    login: Schema.String.check(Schema.isPattern(/^[A-Za-z0-9](?:-(?=[A-Za-z0-9])|[A-Za-z0-9]){0,38}$/u)),
+    login: Schema.String.check(Schema.isPattern(/^[A-Za-z0-9](?:-?[A-Za-z0-9]){0,38}$/u), Schema.isMaxLength(39)),
   }),
   projectId: Schema.String.check(Schema.isPattern(/^[a-z0-9](?:[a-z0-9-]{0,41}[a-z0-9])?$/u)),
   category: Category,
