@@ -113,7 +113,7 @@ export const SecurityCase = Schema.Struct({
   triagers: Schema.optional(Schema.Array(Triager)),
   events: Schema.optional(Schema.Array(CaseEvent)),
   deposit: Schema.optional(Schema.NullOr(Schema.Unknown)),
-});
+}).check(Schema.makeFilter((record: { readonly view: string; readonly viewerRoles: ReadonlyArray<string> }) => record.view !== "reporter" || (record.viewerRoles.includes("reporter") && !record.viewerRoles.some((role) => role === "security-maintainer" || role === "triager" || role === "dispute")), { expected: "a reporter view holding only the reporter role" }));
 
 export const CaseList = Schema.Struct({
   viewer: Schema.Struct({ githubId: Schema.String, githubLogin: Schema.String }),
