@@ -184,12 +184,12 @@ const luminance = (color: string, mapped: boolean) => {
   const [r, g, b] = shown(color, mapped)
   return 0.2126 * r + 0.7152 * g + 0.0722 * b
 }
-/** WCAG 2 contrast ratio of two oklch colors on an sRGB display: the worse of the clipped and the gamut-mapped reading, so a pair passes only if it passes however an out-of-gamut color is brought into sRGB. */
+/** WCAG 2 contrast ratio of two oklch colors on an sRGB display: the worse of the four readings that clip or gamut-map each color, so a pair passes only if it passes however either out-of-gamut color is brought into sRGB. */
 export const contrast = (one: string, other: string) =>
-  Math.min(...[false, true].map((mapped) => {
-    const [dark, light] = [luminance(one, mapped), luminance(other, mapped)].sort((x, y) => x - y) as [number, number]
+  Math.min(...[false, true].flatMap((oneMapped) => [false, true].map((otherMapped) => {
+    const [dark, light] = [luminance(one, oneMapped), luminance(other, otherMapped)].sort((x, y) => x - y) as [number, number]
     return (light + 0.05) / (dark + 0.05)
-  }))
+  })))
 
 /** Text color on surface: each `x-foreground` on `x`, every color used as text on the page and on a card, and `muted-foreground` on each quiet fill. */
 const contrastPairs: [ColorName, ColorName][] = [

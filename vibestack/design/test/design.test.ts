@@ -70,6 +70,9 @@ test("contrast refuses an out-of-gamut oklch color that fails clipped or gamut-m
   // other way round, 6.36 mapped and 4.27 clipped. Either reading below the gate refuses both.
   expect(contrast("oklch(0.6 0.38 270)", "oklch(1 0 0)")).toBeCloseTo(4.38, 1)
   expect(contrast("oklch(0.5 0.38 20)", "oklch(1 0 0)")).toBeCloseTo(4.27, 1)
+  // The two colors can also move in opposite directions: this pair reads 4.51 both clipped and
+  // 4.64 both mapped, but 3.25 with the first clipped and the second mapped.
+  expect(contrast("oklch(0.30 0.38 255)", "oklch(0.65 0.38 180)")).toBeCloseTo(3.25, 1)
   expect(() => applyChanges(tokens, [{ ...primary, value: "oklch(0.6 0.38 270)" }])).toThrow(/color\.light\.primary-foreground on primary: contrast .* is below 4\.5/)
   expect(() => applyChanges(tokens, [{ ...primary, value: "oklch(0.5 0.38 20)" }])).toThrow(/color\.light\.primary-foreground on primary: contrast .* is below 4\.5/)
 })
