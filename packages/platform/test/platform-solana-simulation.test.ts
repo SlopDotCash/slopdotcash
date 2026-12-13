@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { SYSTEM_PROGRAM, SolanaRpc, address, base64Encode, solanaRpc } from "../src/chain/solana.vibe";
 import { blockFromRpc, simulationFromRpc, statusesFromRpc } from "../src/chain/solanaWire.ts";
 import { outbound } from "../src/http.vibe";
+import { statements } from "../src/testing.ts";
 
 const mainnetGenesis = "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d";
 
@@ -278,5 +279,14 @@ describe("optional Solana RPC counts", () => {
         0,
       ).kind,
     ).toBe("decoded");
+  });
+});
+
+describe("statements trigger keyword columns", () => {
+  it("keeps a trigger assigning columns named end and begin in one statement, and the next statement separate", () => {
+    const trigger = "CREATE TRIGGER t AFTER INSERT ON x BEGIN UPDATE y SET end = 1, begin = 2; END";
+    expect(statements(`${trigger}; INSERT INTO x VALUES (1);`)).toEqual([trigger, "INSERT INTO x VALUES (1)"]);
+    const cased = "CREATE TRIGGER t AFTER INSERT ON x BEGIN UPDATE y SET v = CASE WHEN end = 1 THEN 2 ELSE 3 END; END";
+    expect(statements(`${cased}; SELECT 1;`)).toEqual([cased, "SELECT 1"]);
   });
 });
