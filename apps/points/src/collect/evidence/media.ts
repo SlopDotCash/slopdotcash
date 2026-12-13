@@ -281,6 +281,28 @@ export function jpegMedia(bytes: Uint8Array, complete: boolean): Media {
         width = frameWidth;
         height = frameHeight;
       }
+      if (marker === 196) {
+        const segmentEnd = segmentAt + segmentLength;
+        let table = segmentAt + 2;
+        if (table === segmentEnd) return none();
+        while (table < segmentEnd) {
+          //@ invariant segmentAt + 2 <= table
+          //@ decreases segmentEnd - table
+          if (table + 17 > segmentEnd) return none();
+          const classAndId = byteAt(bytes, table);
+          if (!((classAndId >= 0 && classAndId <= 3) || (classAndId >= 16 && classAndId <= 19))) return none();
+          let symbols = 0;
+          let index = 1;
+          while (index <= 16) {
+            //@ invariant 1 <= index
+            //@ decreases 17 - index
+            symbols = symbols + byteAt(bytes, table + index);
+            index = index + 1;
+          }
+          if (symbols > 256 || table + 17 + symbols > segmentEnd) return none();
+          table = table + 17 + symbols;
+        }
+      }
       if (marker === 218) {
         const scanStart = segmentAt + segmentLength;
         const hasEoi = byteAt(bytes, bytes.length - 2) === 255 && byteAt(bytes, bytes.length - 1) === 217;
