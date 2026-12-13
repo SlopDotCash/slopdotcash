@@ -812,7 +812,7 @@ const repoRoutes: ReadonlyArray<RepoRoute> = [
   {
     method: "GET", path: "/git/blobs/:sha", need: read("contents"),
     run: (ctx, repo, { sha = "" }) => {
-      const bytes = [...repo.commits.values()].flatMap((commit) => [...commit.files.values()]).find((candidate) => blobSha(candidate) === sha);
+      const bytes = [...repo.commits.values()].flatMap((commit) => [...commit.files.values(), ...[...commit.symlinks.values()].map(bytesOf)]).find((candidate) => blobSha(candidate) === sha);
       if (bytes === undefined) return notFound();
       if (/vnd\.github(\.v3)?\.raw/u.test(ctx.accept)) return new Response(Buffer.from(bytes), { headers: { "content-type": "application/vnd.github.raw" } });
       return reply(200, { sha, node_id: `B_${sha.slice(0, 12)}`, size: bytes.length, url: `${ctx.authority}/repos/${fullName(repo)}/git/blobs/${sha}`, content: Buffer.from(bytes).toString("base64"), encoding: "base64" });

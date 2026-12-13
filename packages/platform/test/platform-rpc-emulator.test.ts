@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { createRpcEmulator, type RpcEmulator } from "../src/testing/emulate/rpc.ts";
+import { githubFake } from "../src/testing/github.ts";
 
 describe("createRpcEmulator eth_getCode", () => {
   let emulator: RpcEmulator | undefined;
@@ -36,5 +37,20 @@ describe("createRpcEmulator eth_getCode", () => {
     expect(seedRes.status).toBe(200);
     const seeded = await rpc("eth_getCode", ["0x00000000000000000000000000000000000000aa", "latest"]);
     expect(seeded.result).toBe("0x600060005260206000f3");
+  });
+});
+
+describe("GitHub fake symlink blob", () => {
+  it('reads a symlink target back through the git blob route by the sha the contents route reported (spec/points/ingestion.md, "A read classifies each response and waits only for a rate limit, a retried page or a gateway error")', async () => {
+    const fake = githubFake();
+    fake.world.addUser({ id: 900012, login: "maintainer" });
+    fake.world.addRepo({ id: 4012, owner: "maintainer", name: "app", files: { "target.txt": "hi" }, symlinks: { link: "target.txt" } });
+    const headers = { authorization: `Bearer ${fake.tokens.user("maintainer")}` };
+    const contents = await fake.fetch("https://api.github.com/repos/maintainer/app/contents/link", { headers });
+    expect(contents.status).toBe(200);
+    const { sha } = (await contents.json()) as { readonly sha: string };
+    const blob = await fake.fetch(`https://api.github.com/repos/maintainer/app/git/blobs/${sha}`, { headers });
+    expect(blob.status).toBe(200);
+    expect(await blob.json()).toMatchObject({ sha, size: 10, encoding: "base64", content: Buffer.from("target.txt").toString("base64") });
   });
 });
