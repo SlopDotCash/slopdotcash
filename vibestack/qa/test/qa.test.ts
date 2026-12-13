@@ -1404,7 +1404,7 @@ describe("qa imported specs", () => {
       rules: [],
     });
     const stories = extractStoriesFromSpecs(root, [spec("alpha", ["beta"]), spec("beta", ["alpha"])] as never);
-    expect(stories.find((s) => s.specFile === "spec/alpha.md")?.importedSpecs).toEqual(["spec/beta.md"]);
-    expect(stories.find((s) => s.specFile === "spec/beta.md")?.importedSpecs).toEqual(["spec/alpha.md"]);
+    expect(stories.find((s) => s.spec === "spec/alpha.md")?.importedSpecs).toEqual(["spec/beta.md"]);
+    expect(stories.find((s) => s.spec === "spec/beta.md")?.importedSpecs).toEqual(["spec/alpha.md"]);
   });
 });
