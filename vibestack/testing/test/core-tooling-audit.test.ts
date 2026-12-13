@@ -672,6 +672,10 @@ describe("redact incoming webhook URLs", () => {
       [hook("discordapp.com/api/webhooks", "123456789012345678", "ABCDEFGHIJKLMNOPQRSTUVWXYZ"), "ABCDEFGHIJKLMNOPQRSTUVWXYZ"],
       [hook("hooks.zapier.com/hooks/catch", "123456", "abcdef"), "abcdef"],
       [hook("api.telegram.org", "bot123456789:AAabcdefghijklmnopqrstuvwxyz0123456789", "sendMessage"), "AAabcdefghijklmnopqrstuvwxyz0123456789"],
+      [hook("hooks.slack.com./services", "T0123456789", "B0123456789", "abcdefghijklmnopqrstuvwx"), "abcdefghijklmnopqrstuvwx"],
+      [hook("hooks.slack.com:443/services", "T0123456789", "B0123456789", "abcdefghijklmnopqrstuvwx"), "abcdefghijklmnopqrstuvwx"],
+      [hook("discord.com./api/webhooks", "123456789012345678", "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_abcd"), "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_abcd"],
+      [hook("hooks.zapier.com./hooks/catch", "123456", "abcdef"), "abcdef"],
     ];
     for (const [url, secret] of cases) {
       const redacted = redactUrl(url);
