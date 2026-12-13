@@ -22,7 +22,7 @@ export type ListItemProps = Omit<ComponentProps<"li">, "title" | "children"> & {
 export function ListItem({ title, leading, detail, trailing, actions, unread = false, unreadLabel = "Unread", className, ...props }: ListItemProps) {
   return (
     <li className={cn("flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-border py-3 last:border-0", className)} {...props}>
-      {leading !== undefined && leading !== null ? <div className="shrink-0">{leading}</div> : null}
+      {leading !== undefined && leading !== null && leading !== false && leading !== "" ? <div className="shrink-0">{leading}</div> : null}
       <div className="flex min-w-44 flex-1 flex-col gap-0.5">
         <div className={cn("flex min-w-0 items-center gap-2", unread ? "font-semibold text-foreground" : "font-medium")}>
           {unread ? (
