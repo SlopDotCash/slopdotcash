@@ -21,6 +21,6 @@ describe("local validator stage arguments", () => {
   it(`only starts a new stage after a full header and command (${citation})`, () => {
     expect(parsedStages("shell", [...head, "--stage", "--account", "22222222222222222222222222222222=/tmp/account.json", "--stage", ...stage.slice(1), "run-tests"], "/tmp")).toBeUndefined();
     const parsed = parsedStages("shell", [...head, ...stage, "run-tests", ...stage, "run-more"], "/tmp");
-    expect(parsed?.stages).toHaveLength(2);
+    expect(parsed?.stages).toHaveLength(2); expect(parsedStages("shell", [...head, "--stage", "--", "first", "--stage", "--", "second"], "/tmp")?.stages).toHaveLength(2); expect(parsedStages("acceptance", [...head, ...stage, "run-tests", ...stage, "child"], "/tmp")?.stages).toHaveLength(1);
   });
 });
