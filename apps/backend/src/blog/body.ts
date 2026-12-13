@@ -15,7 +15,7 @@ export function validSlug(slug: string): boolean {
 
 /** @throws {never} */
 function textOf(text: string): BlogText {
-  return { units: text.length, blank: text.trim() === "", nul: text.includes("\u0000") };
+  return { units: text.length, blank: text.trim() === "", nul: text.includes("\0") };
 }
 
 /** @throws {never} */
