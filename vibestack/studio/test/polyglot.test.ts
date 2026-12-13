@@ -5,6 +5,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { candidatePortsFor, deviceView, parseAppDirResponse } from "../src/device.ts";
 import { closeSimWorker, holdSimWorker, locateGenModule, simulateModule } from "../src/graph.ts";
+import { numberPropValue } from "../src/page/Components.tsx";
 import { formatAppCommand, markComponentsUnavailable, shouldFetchComponents } from "../src/page/projectView.ts";
 import { ensurePreview } from "../src/preview.ts";
 import {
@@ -436,5 +437,15 @@ describe('polyglot Studio model simulation (spec/index.md, "Story: Preview the a
       await leaving();
       await staying();
     }
+  });
+});
+
+describe('studio number prop control (spec/index.md, "Story: Preview the app")', () => {
+  it("clearing a number prop does not set it to zero (run278)", () => {
+    expect(numberPropValue("")).toBeUndefined();
+    expect(numberPropValue("1e999")).toBeUndefined();
+    expect(numberPropValue("-")).toBeUndefined();
+    expect(numberPropValue("0")).toBe(0);
+    expect(numberPropValue("-2.5")).toBe(-2.5);
   });
 });

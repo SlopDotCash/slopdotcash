@@ -35,7 +35,12 @@ function previewUrl(storybook: string, story: string, args: Record<string, Arg> 
 }
 
 const typeOf = (p: Prop) => (p.options ? p.options.map((o) => JSON.stringify(o)).join(" | ") : p.kind);
-const isArg = (v: unknown): v is Arg => typeof v === "string" || typeof v === "number" || typeof v === "boolean";
+const isArg = (v: unknown): v is Arg => typeof v === "string" || typeof v === "boolean" || (typeof v === "number" && Number.isFinite(v));
+
+export function numberPropValue(text: string): number | undefined {
+  const value = text.trim() === "" ? Number.NaN : Number(text);
+  return Number.isFinite(value) ? value : undefined;
+}
 
 function stateEntries(state: unknown): { key: string; value: unknown; text: string }[] {
   if (!state || typeof state !== "object" || Array.isArray(state)) return [];
@@ -472,7 +477,11 @@ function PropControl({
         type={prop.kind === "number" ? "number" : "text"}
         aria-label={prop.name}
         defaultValue={isArg(current) ? String(current) : ""}
-        onChange={(e) => onChange(prop.kind === "number" ? Number(e.target.value) : e.target.value)}
+        onChange={(e) => {
+          if (prop.kind !== "number") return onChange(e.target.value);
+          const value = numberPropValue(e.target.value);
+          if (value !== undefined) onChange(value);
+        }}
       />
     );
   }
