@@ -120,6 +120,10 @@ function handleTangledApi(state: TangledState, req: ParsedRequest, res: ServerRe
     }
     const listed = state.tickets.filter((entry) => entry.state === status);
     const cursorRaw = ownGet(req.query, "cursor");
+    if (cursorRaw !== undefined && !/^\d+$/u.test(cursorRaw)) {
+      sendJson(res, 400, { error: "InvalidRequest" });
+      return;
+    }
     const start = cursorRaw === undefined ? 0 : Number(cursorRaw);
     const items = listed.slice(start, start + 3).map((entry) => ticketRecord(state, entry));
     const next = start + 3 < listed.length ? { cursor: String(start + 3) } : {};

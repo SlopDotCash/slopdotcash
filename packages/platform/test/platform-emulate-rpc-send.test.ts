@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { EvmRpc, evmRpc } from "../src/chain/evm.vibe";
 import { outbound } from "../src/http.vibe";
 import { createRpcEmulator, type RpcEmulator } from "../src/testing/emulate/rpc.ts";
+import { createTangledEmulator, tangledDefaults } from "../src/testing/emulate/tangled.ts";
 
 const signer = privateKeyToAccount("0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80");
 
@@ -34,5 +35,22 @@ describe("RPC emulator eth_sendRawTransaction", () => {
     });
     expect(((await empty.json()) as { readonly error?: { readonly code: number } }).error?.code).toBe(-32602);
     expect(emulator.getState().evm.base.sentTransactions).toEqual([raw]);
+  });
+});
+
+describe("Tangled emulator list cursor", () => {
+  it('refuses a cursor that is not a whole offset instead of answering an empty page with a total (spec/points/tangledAwards.md, "Story: Credit a merge on Charter\'s Tangled copy through a reviewed award")', async () => {
+    const emulator = await createTangledEmulator();
+    try {
+      const list = (cursor: string) => fetch(`${emulator.origin}/xrpc/org.tangled.repo.listPulls?subject=${encodeURIComponent(tangledDefaults.repoDid)}&status=completed&cursor=${encodeURIComponent(cursor)}`);
+      expect((await list("abc")).status).toBe(400);
+      expect((await list("-1")).status).toBe(400);
+      expect((await list("1.5")).status).toBe(400);
+      const first = await list("0");
+      expect(first.status).toBe(200);
+      expect(((await first.json()) as { readonly items: ReadonlyArray<unknown> }).items).toHaveLength(1);
+    } finally {
+      await emulator.stop();
+    }
   });
 });
