@@ -35,10 +35,11 @@ describe('Scanner input imports (spec/security/scanController.md, "A deployed re
 describe('bulk json classification (spec/security/admission.md, "Every reviewed batch covers the next unreviewed inventory entries")', () => {
   it("does not bulk-classify json under a nested .github directory as data", () => {
     const nested = "packages/x/.github/data.json";
+    const root = ".github/data.json";
     const plain = "packages/x/data.json";
     assert.deepStrictEqual(
-      [bulkClass(nested, surfacesOf(nested)), bulkClass(plain, surfacesOf(plain))],
-      [null, "data"],
+      [bulkClass(nested, surfacesOf(nested)), bulkClass(root, surfacesOf(root)), bulkClass(plain, surfacesOf(plain))],
+      [null, null, "data"],
     );
   });
 });
