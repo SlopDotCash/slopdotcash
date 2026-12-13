@@ -94,7 +94,7 @@ export const SecurityCase = Schema.Struct({
   paymentRail: Schema.String,
   settlement: Schema.NullOr(Settlement),
   paymentNetworks: Schema.Array(Schema.String),
-  paymentDeadline: Schema.NullOr(Schema.String),
+  paymentDeadline: Schema.NullOr(Schema.String.check(Schema.isPattern(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/u), Schema.makeFilter((value: string) => Number.isFinite(Date.parse(value)) && new Date(value).toISOString() === value, { expected: "an exact UTC time" }))),
   awardFunds: Schema.optional(Schema.NullOr(Schema.Struct({ currency: Schema.String, decimals: Schema.Number, availableMinor: Schema.String }))),
   advisory: Schema.optional(Schema.NullOr(Schema.Struct({ repository: Schema.String, ghsa: Schema.String, url: Schema.String, githubState: Schema.optional(Schema.NullOr(Schema.String)) }))),
   receiptState: Schema.optional(Schema.String),
