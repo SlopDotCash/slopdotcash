@@ -288,5 +288,9 @@ describe("statements trigger keyword columns", () => {
     expect(statements(`${trigger}; INSERT INTO x VALUES (1);`)).toEqual([trigger, "INSERT INTO x VALUES (1)"]);
     const cased = "CREATE TRIGGER t AFTER INSERT ON x BEGIN UPDATE y SET v = CASE WHEN end = 1 THEN 2 ELSE 3 END; END";
     expect(statements(`${cased}; SELECT 1;`)).toEqual([cased, "SELECT 1"]);
+    const compared = "CREATE TRIGGER t AFTER INSERT ON x BEGIN UPDATE y SET v = CASE WHEN NEW.a THEN 1 ELSE 0 END = 1; END";
+    expect(statements(`${compared}; INSERT INTO x VALUES (1);`)).toEqual([compared, "INSERT INTO x VALUES (1)"]);
+    const operands = "CREATE TRIGGER t AFTER INSERT ON x BEGIN UPDATE y SET v = begin + 1 WHERE end > 1; END";
+    expect(statements(`${operands}; SELECT 1;`)).toEqual([operands, "SELECT 1"]);
   });
 });
