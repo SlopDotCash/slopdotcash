@@ -36,13 +36,23 @@ export function Inline({ text }: { text: string }) {
     const at = match.index;
     if (at > last) parts.push(text.slice(last, at));
     const [, bold, italic, code, label, href] = match;
-    if (bold !== undefined) parts.push(<strong key={at}>{bold}</strong>);
-    else if (italic !== undefined) parts.push(<em key={at}>{italic}</em>);
+    if (bold !== undefined)
+      parts.push(
+        <strong key={at}>
+          <Inline text={bold} />
+        </strong>,
+      );
+    else if (italic !== undefined)
+      parts.push(
+        <em key={at}>
+          <Inline text={italic} />
+        </em>,
+      );
     else if (code !== undefined) parts.push(<code key={at} className="rounded bg-muted px-1 py-0.5 font-mono text-sm">{code}</code>);
     else if (label !== undefined && href !== undefined)
       parts.push(
         <ExternalLink key={at} href={href} className={link}>
-          {label}
+          <Inline text={label} />
         </ExternalLink>,
       );
     last = at + match[0].length;
