@@ -63,7 +63,7 @@ const Settlement = Schema.Struct({
 
 const CaseEvent = Schema.Struct({
   revision: Schema.Number,
-  kind: Schema.String,
+  kind: Schema.String.check(Schema.makeFilter((kind: string) => kind.length >= 3 && kind.length <= 40, { expected: "a bounded event kind" })),
   at: Schema.String,
   reason: Schema.NullOr(Schema.String),
   evidenceReference: Schema.optional(Schema.NullOr(Schema.String)),
