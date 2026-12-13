@@ -293,6 +293,11 @@ describe("mailCapture reject count", () => {
     expect(capture.binding(mail)).toBeUndefined();
     capture.reject(-2);
     expect(capture.binding(mail)).toBeUndefined();
-    expect(capture.messages()).toHaveLength(3);
+    capture.reject(0.5);
+    expect(capture.binding(mail)).toBeUndefined();
+    capture.reject(Number.POSITIVE_INFINITY);
+    expect(capture.binding(mail)).toContain("refused by the provider");
+    expect(capture.binding(mail)).toContain("refused by the provider");
+    expect(capture.messages()).toHaveLength(4);
   });
 });
