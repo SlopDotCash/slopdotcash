@@ -1,6 +1,6 @@
 // spec/security/admission.md, "Every reviewed batch covers the next unreviewed inventory entries"
 import type { ScanInputFile } from "./model.ts";
-import { CMAKE_SOURCE, GYP_SOURCE } from "./surfaces.ts";
+import { CMAKE_SOURCE, GYP_SOURCE, SCONS_SOURCE } from "./surfaces.ts";
 
 type GypLiteral =
   | { readonly kind: "string"; readonly value: string }
@@ -618,6 +618,183 @@ export function cmakeIncludedPaths(files: ReadonlyArray<ScanInputFile>): Readonl
       if (resolved === null || !byPath.has(resolved) || seen.has(resolved)) continue;
       included.add(resolved);
       queue.push(resolved);
+    }
+  }
+  return included;
+}
+
+/** @throws {never} */
+function readPythonString(text: string, start: number): { readonly value: string; readonly next: number; readonly interpolated: boolean } | null {
+  let i = start;
+  let prefix = "";
+  while (i < text.length && /[rRbBfFuU]/u.test(text[i] ?? "")) {
+    prefix += text[i];
+    i += 1;
+  }
+  const quote = text[i];
+  if (quote !== "'" && quote !== '"') return null;
+  if (prefix.length > 0 && start > 0 && /[A-Za-z0-9_]/u.test(text[start - 1] ?? "")) return null;
+  const triple = text.startsWith(quote.repeat(3), i);
+  const delimiter = triple ? quote.repeat(3) : quote;
+  const raw = /r/iu.test(prefix);
+  i += delimiter.length;
+  let value = "";
+  while (i < text.length) {
+    const c = text[i] ?? "";
+    if (c === "\\" && i + 1 < text.length) {
+      const next = text[i + 1] ?? "";
+      value += raw ? `\\${next}` : next === "\\" || next === "'" || next === '"' ? next : `\\${next}`;
+      i += 2;
+      continue;
+    }
+    if (text.startsWith(delimiter, i)) {
+      return { value, next: i + delimiter.length, interpolated: /f/iu.test(prefix) && value.includes("{") };
+    }
+    if (!triple && (c === "\n" || c === "\r")) return null;
+    value += c;
+    i += 1;
+  }
+  return null;
+}
+
+/** @throws {never} */
+function pythonStrings(value: string): string[] {
+  const strings: string[] = [];
+  let i = 0;
+  while (i < value.length) {
+    const c = value[i] ?? "";
+    if (c === "#") break;
+    if (/[rRbBfFuU'"]/u.test(c)) {
+      const literal = readPythonString(value, i);
+      if (literal !== null) {
+        if (!literal.interpolated) strings.push(literal.value);
+        i = literal.next;
+        continue;
+      }
+    }
+    i += 1;
+  }
+  return strings;
+}
+
+/** @throws {never} */
+function sconsArgumentPaths(value: string): string[] {
+  const trimmed = value.trim();
+  if (/^Split\s*\(/u.test(trimmed)) return pythonStrings(trimmed).flatMap((entry) => entry.split(/\s+/u).filter(Boolean));
+  const strings = pythonStrings(trimmed);
+  if (trimmed.startsWith("[") || trimmed.startsWith("(")) return strings;
+  return strings.length === 0 ? [] : [strings.join("")];
+}
+
+/** @throws {never} */
+function sconsCallArguments(text: string, open: number): { readonly args: string[]; readonly next: number } {
+  const args: string[] = [];
+  let depth = 0;
+  let start = open + 1;
+  let i = start;
+  while (i < text.length) {
+    const c = text[i] ?? "";
+    if (c === "#") {
+      const newline = text.indexOf("\n", i);
+      i = newline < 0 ? text.length : newline;
+      continue;
+    }
+    if (/[rRbBfFuU'"]/u.test(c)) {
+      const literal = readPythonString(text, i);
+      if (literal !== null) {
+        i = literal.next;
+        continue;
+      }
+    }
+    if (c === "(" || c === "[" || c === "{") depth += 1;
+    else if (c === ")" && depth === 0) {
+      args.push(text.slice(start, i));
+      return { args, next: i + 1 };
+    } else if (c === ")" || c === "]" || c === "}") depth -= 1;
+    else if (c === "," && depth === 0) {
+      args.push(text.slice(start, i));
+      start = i + 1;
+    }
+    i += 1;
+  }
+  return { args, next: text.length };
+}
+
+/** @throws {never} */
+function sconsIncludeSpecifiers(text: string): string[] {
+  const specifiers: string[] = [];
+  let i = 0;
+  let previous = "";
+  while (i < text.length) {
+    const c = text[i] ?? "";
+    if (c === "#") {
+      const newline = text.indexOf("\n", i);
+      i = newline < 0 ? text.length : newline + 1;
+      continue;
+    }
+    if (/[rRbBfFuU'"]/u.test(c)) {
+      const literal = readPythonString(text, i);
+      if (literal !== null) {
+        i = literal.next;
+        previous = "";
+        continue;
+      }
+    }
+    if (/[A-Za-z_]/u.test(c)) {
+      const start = i;
+      while (i < text.length && /[A-Za-z0-9_]/u.test(text[i] ?? "")) i += 1;
+      const word = text.slice(start, i);
+      if (word === "SConscript" && previous !== "def") {
+        let open = i;
+        while (open < text.length && /\s/u.test(text[open] ?? "")) open += 1;
+        if (text[open] === "(") {
+          const call = sconsCallArguments(text, open);
+          let dirs: string[] = [];
+          let name = "SConscript";
+          let positional = true;
+          for (const arg of call.args) {
+            const keyword = /^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=(?!=)([\s\S]*)$/u.exec(arg);
+            if (keyword?.[1] === "dirs") dirs = sconsArgumentPaths(keyword[2] ?? "");
+            else if (keyword?.[1] === "name") name = pythonStrings(keyword[2] ?? "").join("");
+            else if (keyword === null && positional) specifiers.push(...sconsArgumentPaths(arg));
+            if (keyword === null) positional = false;
+          }
+          if (name !== "") for (const dir of dirs) specifiers.push(dir === "." || dir === "" ? name : `${dir.replace(/\/+$/u, "")}/${name}`);
+          i = call.next;
+          previous = "";
+          continue;
+        }
+      }
+      previous = word;
+      continue;
+    }
+    if (!/\s/u.test(c)) previous = "";
+    i += 1;
+  }
+  return specifiers;
+}
+
+/** @throws {never} */
+export function sconsIncludedPaths(files: ReadonlyArray<ScanInputFile>): ReadonlySet<string> {
+  const byPath = new Map(files.map((file) => [file.path, file]));
+  const included = new Set<string>();
+  const seen = new Set<string>();
+  const queue = files.filter((file) => SCONS_SOURCE.test(file.path)).map((file) => file.path);
+  while (queue.length > 0) {
+    const path = queue.pop();
+    if (path === undefined || seen.has(path)) continue;
+    seen.add(path);
+    const file = byPath.get(path);
+    if (!file) continue;
+    const text = decodeText(file.bytes);
+    if (text === null) continue;
+    for (const specifier of sconsIncludeSpecifiers(text)) {
+      if (/[{}]/u.test(specifier)) continue;
+      const topRelative = specifier.startsWith("#");
+      const resolved = resolveBuildInclude(topRelative ? "" : path, topRelative ? specifier.slice(1).replace(/^\/+/u, "") : specifier);
+      if (resolved === null || !byPath.has(resolved)) continue;
+      included.add(resolved);
+      if (!seen.has(resolved)) queue.push(resolved);
     }
   }
   return included;

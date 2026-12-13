@@ -1,6 +1,6 @@
 // spec/security/admission.md, "Every reviewed batch covers the next unreviewed inventory entries"
 import { describe, expect, it } from "vitest";
-import { cmakeIncludedPaths, gypIncludedPaths } from "../src/scanner/inspect/includes.ts";
+import { cmakeIncludedPaths, gypIncludedPaths, sconsIncludedPaths } from "../src/scanner/inspect/includes.ts";
 
 const bytes = (text: string) => new TextEncoder().encode(text);
 
@@ -127,4 +127,72 @@ describe('build include scanners (spec/security/admission.md, "Every reviewed ba
     ]);
     expect([...included]).toEqual([]);
   });
+
+  it("follows SConscript() script paths transitively, ignoring comments, strings and SConscriptChdir", () => {
+    const included = sconsIncludedPaths([
+      {
+        path: "SConstruct",
+        bytes: bytes(
+          [
+            "# SConscript('commented.py')",
+            'DOC = "SConscript(\'in-string.py\')"',
+            "SConscript('tools/build.py')",
+            "env.SConscript(['lib/one.py', \"lib/two.py\"], exports='env')",
+            "SConscript(Split('a/first.py b/second.py'))",
+            "SConscript('#top/root.py')",
+            "SConscriptChdir(1)",
+          ].join("\n"),
+        ),
+      },
+      { path: "tools/build.py", bytes: bytes("SConscript('nested/deep.py')\n") },
+      { path: "tools/nested/deep.py", bytes: bytes("") },
+      { path: "lib/one.py", bytes: bytes("") },
+      { path: "lib/two.py", bytes: bytes("") },
+      { path: "a/first.py", bytes: bytes("") },
+      { path: "b/second.py", bytes: bytes("") },
+      { path: "top/root.py", bytes: bytes("") },
+      { path: "commented.py", bytes: bytes("") },
+      { path: "in-string.py", bytes: bytes("") },
+    ]);
+    expect([...included].sort()).toEqual([
+      "a/first.py",
+      "b/second.py",
+      "lib/one.py",
+      "lib/two.py",
+      "tools/build.py",
+      "tools/nested/deep.py",
+      "top/root.py",
+    ]);
+  });
+
+  it("resolves SConscript(dirs=..., name=...) and leaves unresolved paths out", () => {
+    const included = sconsIncludedPaths([
+      {
+        path: "SConstruct",
+        bytes: bytes(
+          [
+            "SConscript(dirs=['src', 'doc'])",
+            "SConscript(dirs='sub', name='MyBuild.py')",
+            "SConscript(dirs=['x', 'y'], name='alt.py', exports=['env'])",
+            "SConscript(some_var)",
+            "SConscript(f'gen/{variant}.py')",
+            "SConscript('/abs/path.py')",
+            "SConscript('../escape.py')",
+            "SConscript('missing.py')",
+            "other(dirs='nope', name='no.py')",
+          ].join("\n"),
+        ),
+      },
+      { path: "src/SConscript", bytes: bytes("") },
+      { path: "doc/SConscript", bytes: bytes("") },
+      { path: "sub/MyBuild.py", bytes: bytes("") },
+      { path: "x/alt.py", bytes: bytes("") },
+      { path: "y/alt.py", bytes: bytes("") },
+      { path: "abs/path.py", bytes: bytes("") },
+      { path: "escape.py", bytes: bytes("") },
+      { path: "nope/no.py", bytes: bytes("") },
+    ]);
+    expect([...included].sort()).toEqual(["doc/SConscript", "src/SConscript", "sub/MyBuild.py", "x/alt.py", "y/alt.py"]);
+  });
+
 });
