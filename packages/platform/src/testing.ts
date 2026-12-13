@@ -399,6 +399,11 @@ export function workerOptions(options: WorkerOptions, outboundErrors: string[]):
   const compatibility = options.compatibilityDate ?? compatibilityDate;
   const namespaces = { next: 1001 };
   const extras = Object.entries(options.workers ?? {});
+  const workerNames = new Set(["worker", "migrator"]);
+  for (const [, extra] of extras) {
+    if (workerNames.has(extra.name)) throw new Error(`extra worker name ${extra.name} is already used by another worker`);
+    workerNames.add(extra.name);
+  }
   const services = Object.fromEntries(extras.map(([binding, extra]) => [binding, { type: "worker" as const, worker: extra.name }]));
   const main = workerConfig("worker", sourceOf(options), options, compatibility, namespaces, options.outbound, outboundErrors).map((config, index) =>
     index === 0 ? { ...config, config: { ...config.config, env: { ...config.config.env, ...services } } } : config);
