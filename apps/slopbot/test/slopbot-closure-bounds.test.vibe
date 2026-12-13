@@ -307,7 +307,9 @@ it.effect('closeRecheck and decideFinding preserve suspended vs unknown installa
   })
 
   let activeProjectRegistered = true
+  let activeProjectRepoId = repoId
   let securityProjectRegistered = true
+  let securityProjectRepoId = secRepoId
   const viewFor = (projectId: string, id: number, path: string, status: "Active" | "Paused", hasRepo: boolean): ProjectView => ({
     projectId,
     revision: 3,
@@ -345,8 +347,8 @@ it.effect('closeRecheck and decideFinding preserve suspended vs unknown installa
     webCrypto,
     Layer.succeed(Registry, {
       project: (projectId) => Effect.sync(() => {
-        if (projectId === "recheck-project") return viewFor("recheck-project", repoId, repoPath, "Active", activeProjectRegistered)
-        if (projectId === "sec-project") return securityProjectRegistered ? viewFor("sec-project", secRepoId, secPath, "Paused", true) : undefined
+        if (projectId === "recheck-project") return viewFor("recheck-project", activeProjectRepoId, repoPath, "Active", activeProjectRegistered)
+        if (projectId === "sec-project") return securityProjectRegistered ? viewFor("sec-project", securityProjectRepoId, secPath, "Paused", true) : undefined
         return undefined
       }),
       byRepository: () => Effect.succeed(undefined),
@@ -414,11 +416,17 @@ it.effect('closeRecheck and decideFinding preserve suspended vs unknown installa
         try promise(() => db.prepare("DELETE FROM slopbot_installations WHERE installation_id = ?").bind(installationId).run())
         const unknownRecheck = try closeRecheck(decided.request)
         try promise(() => db.prepare("INSERT INTO slopbot_installations (installation_id, account_id, account_login, account_type, created_at, source_updated_at) VALUES (?, 100, 'ada', 'User', ?, 2)").bind(installationId, at).run())
+        activeProjectRepoId = repoId + 999
+        const sameNameDifferentIdRecheck = try closeRecheck(decided.request)
+        activeProjectRepoId = repoId
         activeProjectRegistered = false
         const unregisteredRecheck = try closeRecheck(decided.request)
 
         const secReviewed = try reviewItem({ kind: "review", deliveryId: "del-sec-1", installationId, repositoryId: secRepoId, owner: "ada", repo: "secrecheck", itemKind: "pull_request", number: seeded.secPr }, settings, hooks)
         if (secReviewed.kind !== "finding") return try die(new Error(`expected security finding, got ${secReviewed.kind}`))
+        securityProjectRepoId = secRepoId + 999
+        const secSameNameDifferentIdDecided = try decideFinding(secReviewed.finding, { reopened: () => Effect.succeed(false) })
+        securityProjectRepoId = secRepoId
         securityProjectRegistered = false
         const secDecided = try decideFinding(secReviewed.finding, { reopened: () => Effect.succeed(false) })
         const secItem = try Effect.try(() => seeded.fake.world.item(secPath, seeded.secPr))
@@ -442,7 +450,14 @@ it.effect('closeRecheck and decideFinding preserve suspended vs unknown installa
           activeScope: activeRecheck?.source.scope,
           suspendedInstall: suspendedRecheck?.source.installation,
           unknownInstall: unknownRecheck?.source.installation,
+          sameNameDifferentId: [
+            sameNameDifferentIdRecheck?.source.scope,
+            sameNameDifferentIdRecheck?.source.consent,
+            sameNameDifferentIdRecheck?.source.closureScope,
+            sameNameDifferentIdRecheck?.source.projectRevision,
+          ],
           unregisteredScope: unregisteredRecheck?.source.scope,
+          secSameNameDifferentIdDecided,
           secDecided,
           secComments: secItem.comments.length,
           secLabels: secItem.labels.map((label) => label.name),
@@ -452,7 +467,9 @@ it.effect('closeRecheck and decideFinding preserve suspended vs unknown installa
           activeScope: "Active",
           suspendedInstall: "InstallationSuspended",
           unknownInstall: "InstallationUnknown",
+          sameNameDifferentId: ["Unregistered", "Absent", "SlopOnly", 0],
           unregisteredScope: "Unregistered",
+          secSameNameDifferentIdDecided: { kind: "settled", result: "review source or authorization changed before action" },
           secDecided: { kind: "settled", result: "review source or authorization changed before action" },
           secComments: 0,
           secLabels: [],

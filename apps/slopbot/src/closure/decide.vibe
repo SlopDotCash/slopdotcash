@@ -136,10 +136,11 @@ function validSourceBounds(target: ReviewTarget, context: ReviewContext): boolea
     && (target.itemKind !== "pull_request" || context.pull !== undefined)
 }
 
-function repositoryListedIn(project: ProjectView | undefined, projectId: string | undefined, fullName: string): project is ProjectView {
-  if (project === undefined || projectId === undefined || project.projectId !== projectId) return false
+function repositoryListedIn(project: ProjectView | undefined, projectId: string | undefined, repositoryId: number, fullName: string): project is ProjectView {
+  if (project === undefined || projectId === undefined || project.projectId !== projectId || !positiveSafeInt(repositoryId)) return false
   const expected = fullName.toLowerCase()
-  return project.repositories.some((repository) => repository.fullName.toLowerCase() === expected)
+  const expectedId = String(repositoryId)
+  return project.repositories.some((repository) => repository.id === expectedId && repository.fullName.toLowerCase() === expected)
 }
 
 function boundedDailyCap(raw: number): number {
@@ -180,7 +181,7 @@ effect function sourceOf(session: Session, context: ReviewContext, observed: Obs
   const validBounds = validSourceBounds(target, context)
   const projectId = validBounds && observed.projectId === target.projectId && observed.observation.observedId === target.repositoryId ? target.projectId : undefined
   const rawProject = projectId === undefined ? undefined : try (try Registry).project(projectId)
-  const project = repositoryListedIn(rawProject, projectId, context.repository.full_name) ? rawProject : undefined
+  const project = repositoryListedIn(rawProject, projectId, target.repositoryId, context.repository.full_name) ? rawProject : undefined
   const consent = project?.closureConsent === true ? "Enabled" : "Absent"
   const closureScope = project?.closureConsent === true && project?.closureScope === "all_prs" ? "AllPullRequests" : "SlopOnly"
   const base: SourceObservation = {
