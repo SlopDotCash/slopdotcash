@@ -4,7 +4,7 @@ import { EvmRpc, evmRpc } from "@repo/platform/chain/evm"
 import { type Address, type Signature, SolanaRpc, base58Decode, solanaRpc } from "@repo/platform/chain/solana"
 import { nowSeconds } from "@repo/platform/clock"
 import { randomId } from "@repo/platform/crypto"
-import { D1, first, list, rows, sql } from "@repo/platform/d1"
+import { D1, allChunked, first, list, rows, sql } from "@repo/platform/d1"
 import { GitHub } from "@repo/platform/github"
 import { Caller, Refused, body, handle, handleRaw, json } from "@repo/platform/http"
 import { TEAM_GITHUB_IDS } from "@repo/platform/team"
@@ -172,9 +172,7 @@ effect function actorIdOf(login: string) {
 }
 
 effect function statusesOf(projectIds: ReadonlyArray<string>) {
-  const [head, ...rest] = [...new Set(projectIds)]
-  if (head === undefined) return new Map<string, string>()
-  const found = try rows(ProjectStatusRow, sql`SELECT id, status FROM projects WHERE id IN ${list([head, ...rest])}`)
+  const found = try allChunked(ProjectStatusRow, [...new Set(projectIds)], (chunk) => sql`SELECT id, status FROM projects WHERE id IN ${list(chunk)}`)
   return new Map(found.map((row) => [row.id, row.status]))
 }
 
