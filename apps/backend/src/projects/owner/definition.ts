@@ -84,7 +84,7 @@ interface Bounds {
 }
 
 function text(value: unknown, field: string, { min = 1, max = 500, pattern }: Bounds = {}): string {
-  if (typeof value !== "string" || value.length < min || value.length > max || (pattern !== undefined && !pattern.test(value))) fail(`${field} is invalid`);
+  if (typeof value !== "string" || value.trim().length < min || value.length > max || (pattern !== undefined && !pattern.test(value))) fail(`${field} is invalid`);
   return value;
 }
 
