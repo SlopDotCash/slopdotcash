@@ -159,7 +159,8 @@ function isWhy(line: Buffer, stage: string): boolean {
  * shown it was not cut short.
  */
 export function entryFormat(name: string, bytes: Uint8Array): EntryFormat | null {
-  const match = name.length <= NAME_BYTES ? ENTRY_FILE.exec(name) : null;
+  // A backslash is a path separator where the pool is seeded on Windows; no entry name holds one.
+  const match = name.length <= NAME_BYTES && !name.includes("\\") ? ENTRY_FILE.exec(name) : null;
   if (!match) return null;
   try {
     const text = match[2] === "zst" ? zstdDecompressSync(bytes, { maxOutputLength: MAX_ENTRY_TEXT }) : gunzipSync(bytes, { maxOutputLength: MAX_ENTRY_TEXT });
@@ -204,7 +205,7 @@ export const specPathPart = (part: string): boolean => part === SPEC_CACHE || (p
  */
 export function poolPath(item: string): { slug: string; name: string } | null {
   const [slug, name, extra] = item.split("/");
-  if (slug === undefined || name === undefined || extra !== undefined || slug.length > SLUG_BYTES || name.length > NAME_BYTES || !ENTRY_FILE.test(name)) return null;
+  if (slug === undefined || name === undefined || extra !== undefined || slug.length > SLUG_BYTES || name.length > NAME_BYTES || name.includes("\\") || !ENTRY_FILE.test(name)) return null;
   const parts = slug.split("~");
   return parts.length <= SLUG_PARTS && parts.includes(SPEC_CACHE) && parts.every((part) => slugPart.test(part) && specPathPart(part)) ? { slug, name } : null;
 }

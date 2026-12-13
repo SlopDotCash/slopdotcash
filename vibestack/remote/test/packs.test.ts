@@ -539,3 +539,11 @@ describe("packs", () => {
     expect(await refused({ apiUrl: "http://127.0.0.1:9", token: TOKENS.box })).toBe(false);
   });
 });
+
+describe("poolPath entry names (run272)", () => {
+  it("an entry name holding a backslash does not belong in a pool", () => {
+    const hex = "a".repeat(24);
+    expect(poolPath(`.spec-cache/prove-..\\..\\evil-${hex}.json.zst`)).toBeNull();
+    expect(poolPath(`.spec-cache/prove-subject-${hex}.json.zst`)).toEqual({ slug: ".spec-cache", name: `prove-subject-${hex}.json.zst` });
+  });
+});
