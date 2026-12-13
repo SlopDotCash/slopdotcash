@@ -36,8 +36,12 @@ describe("publish-skill padded flag values", () => {
       expect(fs.existsSync(path.join(scratch, "packaged", "index.json"))).toBe(true);
       expect(fs.existsSync(path.join(scratch, " packaged "))).toBe(false);
 
+      const blankOut = createRecorder();
+      expect(await runCli({ argv: ["publish-skill", "package", "--skill", "slop-contributor", "--out", "   ", "--json"], commands, rootDir: scratch, cwd: scratch, io: blankOut.io })).toBe(2);
+      expect(fs.existsSync(path.join(scratch, "index.json"))).toBe(false);
+
       const publish = createRecorder();
-      expect(await runCli({ argv: ["publish-skill", "publish", "--dry-run", "--registry", "clawhub", "--token-env", " SLOP_TEST_PADDED_TOKEN ", "--json"], commands, rootDir: scratch, cwd: scratch, io: publish.io })).toBe(0);
+      expect(await runCli({ argv: ["publish-skill", "publish", "--dry-run", "--registry", " clawhub ", "--token-env", " SLOP_TEST_PADDED_TOKEN ", "--json"], commands, rootDir: scratch, cwd: scratch, io: publish.io })).toBe(0);
       expect(JSON.parse(publish.out()) as unknown).toMatchObject({ ok: true, data: { tokenEnv: "SLOP_TEST_PADDED_TOKEN" } });
     } finally {
       fs.rmSync(scratch, { recursive: true, force: true });
