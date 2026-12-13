@@ -315,6 +315,7 @@ export effect function openEvidenceCurrent(repository: Repository, repositoryId:
   let expectedCount: number | undefined = undefined
   let identity: string | undefined = undefined
   let after: string | null = null
+  let seenBefore: ReadonlySet<string> = new Set()
   while (true) {
     const page = try listedPage("PullRequestItem", "pullRequests", try graphql.execute(openPullRequestsQuery, { owner: repository.owner, name: repository.name, after, pageSize }))
     identity = identity ?? page.repositoryId
@@ -326,6 +327,8 @@ export effect function openEvidenceCurrent(repository: Repository, repositoryId:
     if (!page.hasNextPage || page.endCursor === null) break
     if (visited.has(page.endCursor)) throw new CensusBroken({ message: "Open pullRequests cursor did not advance" })
     visited.add(page.endCursor)
+    if (page.references.every((reference) => seenBefore.has(reference.nodeId))) throw new CensusBroken({ message: "Open pullRequests page added no new references but claims another page" })
+    seenBefore = new Set(live.keys())
     after = page.endCursor
   }
   if (live.size !== expectedCount) throw new OpenSetChanged({ message: `Open pullRequests changed during listing: expected ${expectedCount ?? 0}, received ${live.size} unique references` })

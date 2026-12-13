@@ -1,0 +1,56 @@
+// spec/points/census.md, "Pages follow the cursor chain and a changed count stops the pass"
+import { assert, it } from "@effect/vitest"
+import { openEvidenceCurrent } from "../src/census/collect.vibe"
+import { Graphql } from "../src/ingestion/graphql.vibe"
+
+const updatedAt = "2026-12-01T00:00:00Z"
+const headRefOid = "a".repeat(40)
+const secondHeadRefOid = "b".repeat(40)
+const node = (id: string, head: string) => ({ id, updatedAt, headRefOid: head })
+
+function graphOf(read: (after: string | null, reads: number) => unknown) {
+  const unsupported = () => die("Unexpected GraphQL provider method")
+  let reads = 0
+  return Layer.succeed(Graphql, {
+    compareCommitPage: unsupported, ensureBudget: () => Effect.void, availableBudget: () => succeed(1000),
+    tryReferenceDiscussion: unsupported, requestCount: () => succeed(reads), rateLimit: unsupported,
+    execute: (_query, variables) => effect {
+      reads += 1
+      const after = typeof variables?.after === "string" ? variables.after : null
+      return { repository: { id: "R_1", pullRequests: read(after, reads) } }
+    },
+  })
+}
+
+effect function checked(read: (after: string | null, reads: number) => unknown) {
+  provide graphOf(read) {
+    const result = openEvidenceCurrent({ owner: "owner", name: "repo" }, "R_1", [{ id: "PR_1", updatedAt, headRefOid }]) catch (error) => `${error._tag}: ${error.message}`
+    return result ?? "ok"
+  }
+}
+
+it.effect('Open evidence verification refuses a page with no new references that claims another page instead of paging on fresh cursors (spec/points/census.md, "Pages follow the cursor chain and a changed count stops the pass")', () => effect {
+  let emptyReads = 0
+  const empty = try checked((_after, reads) => {
+    emptyReads = reads
+    return { totalCount: 1, pageInfo: { hasNextPage: reads < 8, endCursor: `empty-${reads}` }, nodes: [] }
+  })
+  let duplicateReads = 0
+  const duplicate = try checked((_after, reads) => {
+    duplicateReads = reads
+    return { totalCount: 2, pageInfo: { hasNextPage: reads < 8, endCursor: `duplicate-${reads}` }, nodes: [node("PR_1", headRefOid)] }
+  })
+  const honest = try checked((after) => after === null
+    ? { totalCount: 2, pageInfo: { hasNextPage: true, endCursor: "first" }, nodes: [node("PR_1", headRefOid)] }
+    : { totalCount: 2, pageInfo: { hasNextPage: false, endCursor: null }, nodes: [node("PR_1", headRefOid), node("PR_2", secondHeadRefOid)] })
+  try Effect.try(() => assert.deepStrictEqual(
+    { empty, emptyReads, duplicate, duplicateReads, honest },
+    {
+      empty: "CensusBroken: Open pullRequests page added no new references but claims another page",
+      emptyReads: 1,
+      duplicate: "CensusBroken: Open pullRequests page added no new references but claims another page",
+      duplicateReads: 2,
+      honest: "ok",
+    },
+  ))
+})
