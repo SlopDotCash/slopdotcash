@@ -215,8 +215,8 @@ approval time), a review window still open. A pool with none of these was
 never approved, and whether it is paid or closed is the owner's decision,
 which no record holds yet: it reads "Proposal never approved, awaiting the
 owner's close-out" unless its cap is known to be zero, which reads "Closed,
-no funds committed, nothing owed" because its proposal owed nobody
-anything. A cap missing from the file is unknown, never zero. A month whose
+no funds committed, nothing due" because its proposal committed nothing to
+anyone. A cap missing from the file is unknown, never zero. A month whose
 pools share one state shows it once.
 
 ```quint
