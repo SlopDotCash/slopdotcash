@@ -37,6 +37,7 @@ export function u64Bytes(value: bigint): Uint8Array | undefined {
 
 /** @throws {never} */
 export function shortVec(value: number): Uint8Array {
+  if (!Number.isSafeInteger(value) || value < 0) return new Uint8Array([0]);
   const bytes: number[] = [];
   let rest = value;
   do {
