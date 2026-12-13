@@ -131,3 +131,25 @@ describe("publish-skill refusal side effects", () => {
   });
 
 });
+
+describe("publish-skill inapplicable flags (run279)", () => {
+  test("refuses flags that do not apply to validate or package instead of ignoring them", async () => {
+    const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "slop-cli-publish-inapplicable-"));
+    try {
+      const cases: ReadonlyArray<readonly [ReadonlyArray<string>, string]> = [
+        [["publish-skill", "validate", "--registry", "clawhub", "--json"], "--registry does not apply to validate."],
+        [["publish-skill", "validate", "--out", "", "--json"], "--out does not apply to validate."],
+        [["publish-skill", "validate", "--dry-run", "--json"], "--dry-run does not apply to validate."],
+        [["publish-skill", "package", "--token-env", "SLOP_TEST_TOKEN", "--json"], "--token-env does not apply to package."],
+        [["publish-skill", "package", "--allow-working-tree", "--json"], "--allow-working-tree does not apply to package."],
+      ];
+      for (const [argv, message] of cases) {
+        const recorder = createRecorder();
+        expect(await runCli({ argv: [...argv], commands, rootDir: scratch, cwd: scratch, io: recorder.io })).toBe(2);
+        expect(recorder.out() + recorder.err()).toContain(message);
+      }
+    } finally {
+      fs.rmSync(scratch, { recursive: true, force: true });
+    }
+  });
+});
