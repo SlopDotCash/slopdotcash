@@ -86,7 +86,7 @@ export function isRefusal(status: number): status is RefusalStatus {
 
 export function classify(status: number, headers: ResponseHeaders): Classification {
   if (status >= 200 && status < 300) return "ok"
-  if (status === 429 || (status === 403 && (headers["x-ratelimit-remaining"] === "0" || headers["retry-after"] !== undefined))) return "rateLimited"
+  if (status === 429 || (status === 403 && (headers["x-ratelimit-remaining"] === "0" || (headers["retry-after"]?.trim() ?? "") !== ""))) return "rateLimited"
   if (status === 404) return "notFound"
   if (isRefusal(status)) return "refused"
   return "unavailable"

@@ -1,0 +1,24 @@
+// spec/points/ingestion.md, "A read classifies each response and waits only for a rate limit, a retried page or a gateway error"
+import { assert, it } from "@effect/vitest"
+import { classify } from "../src/github/errors.vibe"
+
+it('a 403 with a blank Retry-After header is a refusal, and a stated one is a rate limit (spec/points/ingestion.md, "A read classifies each response and waits only for a rate limit, a retried page or a gateway error")', () => {
+  assert.deepStrictEqual(
+    {
+      blank: classify(403, { "retry-after": "" }),
+      spaces: classify(403, { "retry-after": "  " }),
+      stated: classify(403, { "retry-after": "30" }),
+      exhausted: classify(403, { "x-ratelimit-remaining": "0" }),
+      plain: classify(403, {}),
+      limited: classify(429, {}),
+    },
+    {
+      blank: "refused",
+      spaces: "refused",
+      stated: "rateLimited",
+      exhausted: "rateLimited",
+      plain: "refused",
+      limited: "rateLimited",
+    },
+  )
+})
