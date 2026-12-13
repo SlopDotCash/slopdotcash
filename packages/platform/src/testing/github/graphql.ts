@@ -19,7 +19,7 @@ type Selection =
   | { readonly kind: "inline"; readonly on: string | undefined; readonly directives: ReadonlyArray<Directive>; readonly selections: ReadonlyArray<Selection>; readonly at: Location }
   | { readonly kind: "spread"; readonly name: string; readonly directives: ReadonlyArray<Directive>; readonly at: Location };
 
-interface Operation { readonly name: string | undefined; readonly type: string; readonly variables: ReadonlyArray<{ readonly name: string; readonly fallback: Value | undefined }>; readonly selections: ReadonlyArray<Selection> }
+interface Operation { readonly name: string | undefined; readonly type: string; readonly variables: ReadonlyArray<{ readonly name: string; readonly fallback: Value | undefined; readonly required: boolean }>; readonly selections: ReadonlyArray<Selection> }
 interface Fragment { readonly on: string; readonly selections: ReadonlyArray<Selection> }
 interface Document { readonly operations: ReadonlyArray<Operation>; readonly fragments: ReadonlyMap<string, Fragment> }
 
@@ -129,21 +129,21 @@ class Parser {
   #operation(): Operation {
     const type = this.#name();
     const name = this.#peek()?.kind === "name" ? this.#name() : undefined;
-    const variables: Array<{ name: string; fallback: Value | undefined }> = [];
+    const variables: Array<{ name: string; fallback: Value | undefined; required: boolean }> = [];
     if (this.#is("(")) {
       this.#take("(");
       while (!this.#is(")")) {
         this.#take("$");
         const variable = this.#name();
         this.#take(":");
-        this.#type();
+        const required = this.#type();
         let fallback: Value | undefined;
         if (this.#is("=")) {
           this.#take("=");
           fallback = this.#value();
         }
         this.#directives();
-        variables.push({ name: variable, fallback });
+        variables.push({ name: variable, fallback, required });
       }
       this.#take(")");
     }
@@ -151,13 +151,15 @@ class Parser {
     return { name, type, variables, selections: this.#selections() };
   }
 
-  #type(): void {
+  #type(): boolean {
     if (this.#is("[")) {
       this.#take("[");
       this.#type();
       this.#take("]");
     } else this.#name();
-    if (this.#is("!")) this.#take("!");
+    if (!this.#is("!")) return false;
+    this.#take("!");
+    return true;
   }
 
   #value(): Value {
@@ -1187,6 +1189,8 @@ export function graphql(request: unknown, ctx: GraphQLContext): { readonly data?
   if (operation === undefined || (name === undefined && document.operations.length > 1)) return { errors: [{ message: "An operation name is required" }] };
   if (operation.type !== "query") return { errors: [{ message: `The GitHub fake answers queries only, not ${operation.type}.`, extensions: { code: "unsupportedOperation" } }] };
   const variables = typeof body.variables === "object" && body.variables !== null ? body.variables as Record<string, unknown> : {};
+  const unprovided = operation.variables.filter((declared) => declared.required && (declared.name in variables ? variables[declared.name] === null : declared.fallback === undefined));
+  if (unprovided.length > 0) return { errors: unprovided.map((declared) => ({ message: declared.name in variables ? `Variable $${declared.name} must not be null.` : `Variable $${declared.name} was not provided.` })) };
   const execution = new Execution(document, ctx, variables, operation);
   execution.validate(operation.selections, "Query", ["query"]);
   if (execution.errors.length > 0) return { errors: execution.errors };
