@@ -1,0 +1,259 @@
+import { it } from "@effect/vitest"
+import { Response as WebResponse } from "miniflare"
+import { JsonRpcSchedule } from "@repo/platform/chain/rpc"
+import { type Handler, internet } from "@repo/platform/testing/internet"
+import { asFetch } from "@repo/platform/testing/quotes"
+import { type RecoveryCounts, initial as readinessInitial } from "../gen/fees__buybackRpc.effect.vibe"
+import { blockOf, diagnosticLine, finalizedEvidence, observationWire, readinessModel, recoveryDiagnostic, zeroOrderProbe } from "../src/rpcProbe/probe.vibe"
+import { signedIn } from "../src/sender.auth.vibe"
+import { same } from "./support/checks.vibe"
+
+const robinhoodHost = "rpc.robinhood.probe.test"
+const robinhoodUrl = `https://${robinhoodHost}`
+const validHash = `0x${"ab".repeat(32)}`
+const validAnswer = `0x${"0".repeat(62)}01${"0".repeat(24)}${"11".repeat(20)}${"0".repeat(56)}00002105${"0".repeat(62)}09`
+const liveScope = { robinhood: true, live: true, recovery: true } as const
+const counts: RecoveryCounts = { bridgeRecords: 1, purchaseRecords: 2, burnRecords: 3, arrivals: 1, refunds: 0, inTransit: 0, errors: 0 }
+
+interface WireCall {
+  readonly id: unknown
+  readonly method: string
+  readonly params: ReadonlyArray<unknown>
+}
+
+function mockRpc(respond: (call: WireCall, index: number) => { readonly status?: number; readonly body: unknown }) {
+  const calls: Array<string> = []
+  const handler: Handler = async (request) => {
+    const body = (await request.json()) as WireCall
+    const index = calls.length
+    calls.push(body.method)
+    const next = respond(body, index)
+    return new WebResponse(JSON.stringify(next.body), {
+      status: next.status ?? 200,
+      headers: { "content-type": "application/json" },
+    })
+  }
+  const net = internet({ hosts: { [robinhoodHost]: handler } })
+  return { calls, fetch: asFetch(net.handler) }
+}
+
+effect function runDiagnosed(fetch: typeof globalThis.fetch, endpoint: string | undefined) {
+  provide FetchHttpClient.layer, FetchHttpClient.Fetch = fetch {
+    return try recoveryDiagnostic(liveScope, endpoint === undefined ? undefined : Redacted.make(endpoint), counts)
+  }
+}
+
+effect function runEvidence(fetch: typeof globalThis.fetch, endpoint: string) {
+  provide FetchHttpClient.layer, FetchHttpClient.Fetch = fetch {
+    return try finalizedEvidence(Redacted.make(endpoint))
+  }
+}
+
+it.effect('blockOf and recoveryDiagnostic preserve uint256 block heights and refuse >64-hex overflow quantities without fabricating height "0" (spec/fees/buybackRpc.md, "A verified observation binds the exact chain, block and contract read")', () => effect {
+  const largeHex = "0x20000000000001"
+  const maxUint256Hex = `0x${"f".repeat(64)}`
+  const maxUint256Decimal = "115792089237316195423570985008687907853269984665640564039457584007913129639935"
+  const overflowHex = `0x1${"0".repeat(64)}`
+  const largeBlock = blockOf({ number: largeHex, hash: validHash })
+  const maxBlock = blockOf({ number: maxUint256Hex, hash: validHash })
+  const overflowBlock = blockOf({ number: overflowHex, hash: validHash })
+  const leadingZeroBlock = blockOf({ number: "0x01", hash: validHash })
+  const rpcOverflow = mockRpc((call) => {
+    if (call.method === "eth_chainId") return { body: { jsonrpc: "2.0", id: call.id, result: "0x1237" } }
+    if (call.method === "eth_getBlockByNumber") {
+      const tag = call.params[0]
+      const number = tag === "finalized" ? overflowHex : "0x0"
+      return { body: { jsonrpc: "2.0", id: call.id, result: { number, hash: validHash } } }
+    }
+    return { body: { jsonrpc: "2.0", id: call.id, result: validAnswer } }
+  })
+  const overflowDiagnosed = try runDiagnosed(rpcOverflow.fetch, robinhoodUrl)
+  try same(
+    {
+      largeBlock,
+      maxBlock,
+      overflowBlock,
+      leadingZeroBlock,
+      overflowObservation: overflowDiagnosed.observation,
+      overflowCalls: rpcOverflow.calls,
+    },
+    {
+      largeBlock: { height: "9007199254740993", hash: validHash, exactHeight: true, canonicalHash: true },
+      maxBlock: { height: maxUint256Decimal, hash: validHash, exactHeight: true, canonicalHash: true },
+      overflowBlock: { height: "", hash: validHash, exactHeight: false, canonicalHash: true },
+      leadingZeroBlock: { height: "", hash: validHash, exactHeight: false, canonicalHash: true },
+      overflowObservation: { tag: "Unavailable" },
+      overflowCalls: ["eth_chainId", "eth_getBlockByNumber"],
+    },
+  )
+})
+
+it.effect('finalizedEvidence rejects non-canonical eth_chainId, short-circuits wrong-chain and invalid-hash blocks before eth_call, ignores ambient retry schedules, and refuses malformed endpoints without HTTP traffic (spec/fees/buybackRpc.md, "A verified observation binds the exact chain, block and contract read"; spec/fees/buybackRpc.md, "Only a live Robinhood buyback recovery tick can report the diagnostic")', () => effect {
+  const paddedChain = mockRpc((call) => ({
+    body: {
+      jsonrpc: "2.0",
+      id: call.id,
+      result: call.method === "eth_chainId" ? "0x001237" : call.method === "eth_call" ? validAnswer : { number: "0x10", hash: validHash },
+    },
+  }))
+  const paddedSummary = try runDiagnosed(paddedChain.fetch, robinhoodUrl)
+
+  const wrongChain = mockRpc((call) => ({
+    body: {
+      jsonrpc: "2.0",
+      id: call.id,
+      result: call.method === "eth_chainId" ? "0x2105" : call.method === "eth_call" ? validAnswer : { number: "0x10", hash: validHash },
+    },
+  }))
+  const wrongEvidence = try runEvidence(wrongChain.fetch, robinhoodUrl)
+
+  const badHash = mockRpc((call) => ({
+    body: {
+      jsonrpc: "2.0",
+      id: call.id,
+      result: call.method === "eth_chainId" ? "0x1237" : call.method === "eth_call" ? validAnswer : { number: "0x10", hash: "0x1234" },
+    },
+  }))
+  const badHashSummary = try runDiagnosed(badHash.fetch, robinhoodUrl)
+
+  const rateLimited = mockRpc((call, index) =>
+    index === 0
+      ? { status: 429, body: { error: "rate limited" } }
+      : { body: { jsonrpc: "2.0", id: call.id, result: call.method === "eth_chainId" ? "0x1237" : call.method === "eth_call" ? validAnswer : { number: "0x10", hash: validHash } } },
+  )
+  let scheduleRuns = 0
+  const retryingSchedule: JsonRpcSchedule = {
+    run: (_request, exchange) => effect {
+      scheduleRuns += 1
+      return exchange catch effect () => try exchange
+    },
+  }
+  const retriedSummary = try effect {
+    provide JsonRpcSchedule = retryingSchedule {
+      return try runDiagnosed(rateLimited.fetch, robinhoodUrl)
+    }
+  }
+
+  const untouched = mockRpc((call) => ({ body: { jsonrpc: "2.0", id: call.id, result: "0x1237" } }))
+  const untrimmed = try runDiagnosed(untouched.fetch, ` ${robinhoodUrl} `)
+  const withFragment = try runDiagnosed(untouched.fetch, `${robinhoodUrl}#fragment`)
+  const wrongScheme = try runDiagnosed(untouched.fetch, `ws://${robinhoodHost}`)
+  const blank = try runDiagnosed(untouched.fetch, "")
+
+  try same(
+    {
+      paddedObservation: paddedSummary.observation,
+      paddedCalls: paddedChain.calls,
+      wrongChainId: wrongEvidence.observedChainId,
+      wrongFinalized: wrongEvidence.finalized,
+      wrongCalls: wrongChain.calls,
+      badHashObservation: badHashSummary.observation,
+      badHashCalls: badHash.calls,
+      retriedObservation: retriedSummary.observation,
+      rateLimitedCalls: rateLimited.calls,
+      scheduleRuns,
+      malformedObservations: [untrimmed.observation, withFragment.observation, wrongScheme.observation, blank.observation],
+      malformedCalls: untouched.calls,
+    },
+    {
+      paddedObservation: { tag: "Unavailable" },
+      paddedCalls: ["eth_chainId"],
+      wrongChainId: 8453,
+      wrongFinalized: false,
+      wrongCalls: ["eth_chainId"],
+      badHashObservation: { tag: "Unavailable" },
+      badHashCalls: ["eth_chainId", "eth_getBlockByNumber"],
+      retriedObservation: { tag: "Unavailable" },
+      rateLimitedCalls: ["eth_chainId"],
+      scheduleRuns: 0,
+      malformedObservations: [{ tag: "Unavailable" }, { tag: "Unavailable" }, { tag: "Unavailable" }, { tag: "Unavailable" }],
+      malformedCalls: [],
+    },
+  )
+})
+
+it.effect('zeroOrderProbe enforces canonical lowercase ABI tuple padding and observationWire refuses unverified facts (spec/fees/buybackRpc.md, "A verified observation binds the exact chain, block and contract read")', () => effect {
+  const dirtyUint8 = `0x${"0100".padStart(64, "0")}${"0".repeat(192)}`
+  const dirtyAddress = `0x${"0".repeat(64)}${"ff".repeat(12)}${"11".repeat(20)}${"0".repeat(128)}`
+  const dirtyUint32 = `0x${"0".repeat(128)}${"100000000".padStart(64, "0")}${"0".repeat(64)}`
+  const uppercaseData = `0x${"0".repeat(192)}${"AB".repeat(32)}`
+
+  const dirtyRpc = mockRpc((call) => ({
+    body: {
+      jsonrpc: "2.0",
+      id: call.id,
+      result: call.method === "eth_chainId" ? "0x1237" : call.method === "eth_call" ? dirtyAddress : { number: "0x10", hash: validHash },
+    },
+  }))
+  const dirtyDiagnosed = try runDiagnosed(dirtyRpc.fetch, robinhoodUrl)
+
+  const exactWire = observationWire({ tag: "Verified", chainId: 4663, height: "9007199254740993", hash: validHash })
+  const wrongChainWire = observationWire({ tag: "Verified", chainId: 8453, height: "16", hash: validHash })
+  const paddedHeightWire = observationWire({ tag: "Verified", chainId: 4663, height: "016", hash: validHash })
+  const emptyHeightWire = observationWire({ tag: "Verified", chainId: 4663, height: "", hash: validHash })
+  const badHashWire = diagnosticLine({ counts, observation: { tag: "Verified", chainId: 4663, height: "16", hash: "0x1234" } })?.finalizedRpc
+
+  try same(
+    {
+      valid: zeroOrderProbe.answers(validAnswer),
+      dirtyUint8: zeroOrderProbe.answers(dirtyUint8),
+      dirtyAddress: zeroOrderProbe.answers(dirtyAddress),
+      dirtyUint32: zeroOrderProbe.answers(dirtyUint32),
+      uppercaseData: zeroOrderProbe.answers(uppercaseData),
+      dirtyObservation: dirtyDiagnosed.observation,
+      exactWire,
+      wrongChainWire,
+      paddedHeightWire,
+      emptyHeightWire,
+      badHashWire,
+    },
+    {
+      valid: true,
+      dirtyUint8: false,
+      dirtyAddress: false,
+      dirtyUint32: false,
+      uppercaseData: false,
+      dirtyObservation: { tag: "Unavailable" },
+      exactWire: { status: "verified", chainId: 4663, blockNumber: "9007199254740993", blockHash: validHash },
+      wrongChainWire: { status: "unavailable" },
+      paddedHeightWire: { status: "unavailable" },
+      emptyHeightWire: { status: "unavailable" },
+      badHashWire: { status: "unavailable" },
+    },
+  )
+})
+
+it.effect('readinessModel snapshots caller start state and rejects initial states that violate readiness invariants (spec/fees/buybackRpc.md, "Story: Qualify the production buyback from finalized receipts")', () => effect {
+  const mutableStart = { ...readinessInitial, fill: 11 }
+  const machine = try readinessModel(mutableStart)
+  mutableStart.fill = 999
+  const current = try machine.get()
+  const afterPurchase = try machine.send({ type: "recordPurchase", receipt: { tx: 12, height: 20, finalized: true, succeeded: true } }, signedIn("worker"))
+
+  const purchaseWithoutFill = Exit.isFailure(try exit(readinessModel({ ...readinessInitial, purchase: 2, fill: 0 })))
+  const publishedWithoutBurn = Exit.isFailure(try exit(readinessModel({ ...readinessInitial, burnPublished: true, burn: 0 })))
+  const wrongObservedAt = Exit.isFailure(try exit(readinessModel({ ...readinessInitial, observedAt: 0 })))
+  const unverifiedConfig = Exit.isFailure(try exit(readinessModel({ ...readinessInitial, configurationVerified: false })))
+  const fractionalReceipt = Exit.isFailure(try exit(readinessModel({ ...readinessInitial, fill: 1.5 })))
+
+  try same(
+    {
+      isolatedFill: current.fill,
+      progressedPurchase: afterPurchase.purchase,
+      purchaseWithoutFill,
+      publishedWithoutBurn,
+      wrongObservedAt,
+      unverifiedConfig,
+      fractionalReceipt,
+    },
+    {
+      isolatedFill: 11,
+      progressedPurchase: 12,
+      purchaseWithoutFill: true,
+      publishedWithoutBurn: true,
+      wrongObservedAt: true,
+      unverifiedConfig: true,
+      fractionalReceipt: true,
+    },
+  )
+})

@@ -1,15 +1,16 @@
 // spec/fees/buybackRpc.md, "Only a live Robinhood buyback recovery tick can report the diagnostic"; spec/fees/buybackRpc.md, "A verified observation binds the exact chain, block and contract read"; spec/fees/buybackRpc.md, "Story: Qualify the production buyback from finalized receipts"
-import { type JsonRpc, jsonRpc } from "@repo/platform/chain/rpc"
-import { type BuybackRpcScope, type DiagnosticSummary, type FinalizedBlock, type FinalizedRpcEvidence, type Readiness, type RecoveryCounts, type RpcObservation, initial as readinessInitial, machineOver as readinessMachineOver, recoverySummary, runProbe } from "../../gen/fees__buybackRpc.effect.vibe"
+import { type JsonRpc, JsonRpcSchedule, jsonRpc } from "@repo/platform/chain/rpc"
+import { type BuybackRpcScope, type DiagnosticSummary, type FinalizedBlock, type FinalizedRpcEvidence, type Readiness, type RecoveryCounts, type RpcObservation, decodeState, initial as readinessInitial, machineOver as readinessMachineOver, recoverySummary, robinhoodChainId, runProbe } from "../../gen/fees__buybackRpc.effect.vibe"
 import { dln } from "../runtime/pins.ts"
 
 module verified {
   import { takeOrdersCalldata, takeStatusOf } from "../dln/evmCalldata.ts"
   import { quantity } from "../evm/abi.ts"
+  const canonicalTakeOrdersTuple = /^0x0{62}[0-9a-f]{2}0{24}[0-9a-f]{40}0{56}[0-9a-f]{8}[0-9a-f]{64}$/u
   /** @throws {never} */
   export function zeroOrderCalldata(): string { return takeOrdersCalldata(`0x${"0".repeat(64)}`) }
   /** @throws {never} */
-  export function takeOrdersAnswer(data: string): boolean { return /^0x[0-9a-fA-F]*$/u.test(data) && takeStatusOf(data as `0x${string}`) !== undefined }
+  export function takeOrdersAnswer(data: string): boolean { return canonicalTakeOrdersTuple.test(data) && takeStatusOf(data as `0x${string}`) !== undefined }
   /** @throws {never} */
   export function quantityOf(value: unknown): bigint | undefined { return quantity(value) }
 }
@@ -18,7 +19,9 @@ import { quantityOf, takeOrdersAnswer, zeroOrderCalldata } from verified
 export const probeTimeoutMs = 5_000
 const probeBytes = 1024 * 1024
 const blockHash = /^0x[0-9a-f]{64}$/u
-const canonicalQuantity = /^0x(?:0|[1-9a-f][0-9a-f]*)$/u
+const canonicalQuantity = /^0x(?:0|[1-9a-f][0-9a-f]{0,63})$/u
+const decimalHeight = /^(?:0|[1-9][0-9]*)$/u
+const noRetries: JsonRpcSchedule = { run: (_request, exchange) => exchange }
 
 const WireBlock = Schema.NullOr(Schema.Struct({ number: Schema.String, hash: Schema.String }))
 
@@ -44,10 +47,15 @@ export const unobserved: FinalizedRpcEvidence = {
   canonical: noBlock,
 }
 
+function canonicalQuantityOf(value: string): bigint | undefined {
+  return canonicalQuantity.test(value) ? quantityOf(value) : undefined
+}
+
 export function blockOf(wire: { readonly number: string; readonly hash: string } | null): FinalizedBlock {
   if (wire === null) return noBlock
-  const exactHeight = canonicalQuantity.test(wire.number)
-  const height = exactHeight ? (quantityOf(wire.number) ?? 0n).toString() : ""
+  const parsed = canonicalQuantityOf(wire.number)
+  const exactHeight = parsed !== undefined
+  const height = parsed === undefined ? "" : parsed.toString()
   return { height, hash: wire.hash, exactHeight, canonicalHash: blockHash.test(wire.hash) }
 }
 
@@ -55,15 +63,25 @@ function probeRpc(endpoint: Redacted.Redacted<string>) {
   return jsonRpc({ urls: Redacted.make([Redacted.value(endpoint)] as ReadonlyArray<string>), timeoutMs: probeTimeoutMs, maxBytes: probeBytes })
 }
 
+function validEndpoint(endpoint: Redacted.Redacted<string>) {
+  const raw = Redacted.value(endpoint)
+  if (raw !== raw.trim()) return false
+  const parsed = URL.parse(raw)
+  return parsed !== null && (parsed.protocol === "https:" || parsed.protocol === "http:") && parsed.hash === ""
+}
+
 function chainNumber(chain: bigint | undefined) {
   return chain === undefined || chain > 9007199254740991n ? 0 : Number(chain)
 }
 
-effect function reads(rpc: JsonRpc) {
-  const observedChainId = chainNumber(quantityOf(try rpc.call("eth_chainId", [], Schema.String)))
+effect function reads(endpoint: Redacted.Redacted<string>) {
+  if (!validEndpoint(endpoint)) return { ...unobserved, observedChainId: 0, finalized: false, block: noBlock }
+  const rpc: JsonRpc = try probeRpc(endpoint)
+  const observedChainId = chainNumber(canonicalQuantityOf(try rpc.call("eth_chainId", [], Schema.String)))
+  if (observedChainId !== robinhoodChainId) return { ...unobserved, observedChainId, finalized: false, block: noBlock }
   const finalized = try rpc.call("eth_getBlockByNumber", ["finalized", false], WireBlock)
   const block = blockOf(finalized)
-  if (finalized === null || !block.exactHeight) return { ...unobserved, observedChainId, finalized: finalized !== null, block }
+  if (finalized === null || !block.exactHeight || !block.canonicalHash) return { ...unobserved, observedChainId, finalized: finalized !== null, block }
   const answer = try rpc.call("eth_call", [{ to: zeroOrderProbe.to, data: zeroOrderProbe.data }, finalized.number], Schema.String)
   const canonical = blockOf(try rpc.call("eth_getBlockByNumber", [finalized.number, false], WireBlock))
   return {
@@ -76,8 +94,8 @@ effect function reads(rpc: JsonRpc) {
 }
 
 export effect function finalizedEvidence(endpoint: Redacted.Redacted<string>) {
-  provide FetchHttpClient.RequestInit = { redirect: "manual" } {
-    return reads(try probeRpc(endpoint)) catch () => unobserved
+  provide FetchHttpClient.RequestInit = { redirect: "manual" }, JsonRpcSchedule = noRetries {
+    return reads(endpoint) catch () => unobserved
   }
 }
 
@@ -88,7 +106,7 @@ export effect function recoveryDiagnostic(scope: Omit<BuybackRpcScope, "probeAva
 }
 
 export effect function readinessModel(start: Readiness = readinessInitial) {
-  const held = try Ref.make(start)
+  const held = try Ref.make(try orDie(decodeState(start)))
   return try readinessMachineOver(() => Ref.get(held), (next) => Ref.set(held, next))
 }
 
@@ -96,7 +114,10 @@ export function observationWire(observation: RpcObservation): FinalizedRpcWire |
   switch (observation.tag) {
     case "Omitted": return undefined
     case "Unavailable": return { status: "unavailable" }
-    case "Verified": return { status: "verified", chainId: observation.chainId, blockNumber: observation.height, blockHash: observation.hash }
+    case "Verified":
+      return observation.chainId === robinhoodChainId && decimalHeight.test(observation.height) && blockHash.test(observation.hash)
+        ? { status: "verified", chainId: observation.chainId, blockNumber: observation.height, blockHash: observation.hash }
+        : { status: "unavailable" }
     default: {
       const _exhaustive: never = observation
       return _exhaustive
