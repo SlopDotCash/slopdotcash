@@ -68,10 +68,9 @@ describe("perKey concurrent starts (run272)", () => {
     expect(await per.get("k")).not.toBe(a);
     expect(starts).toBe(2);
     let attempts = 0;
-    const flaky = perKey(async () => {
+    const flaky = perKey(() => {
       attempts++;
-      if (attempts === 1) throw new Error("no");
-      return attempts;
+      return attempts === 1 ? Promise.reject(new Error("no")) : Promise.resolve(attempts);
     });
     await expect(flaky.get("k")).rejects.toThrow("no");
     await expect(flaky.get("k")).resolves.toBe(2);
