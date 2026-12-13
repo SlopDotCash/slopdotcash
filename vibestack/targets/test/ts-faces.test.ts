@@ -684,5 +684,15 @@ describe("plainStoreTs internal names (run270)", () => {
       "export function enabled(current: State, event: Event): boolean { return true; }",
     ].join("\n");
     expect(() => plainStoreTs("counter", "spec/counter.md", text)).toThrow(/`capture` is a name of the generated plain store/);
+    expect(() => plainStoreTs("counter", "spec/counter.md", text.replace("function capture", "function freeze"))).toThrow(/`freeze` is a name of the generated plain store/);
+    const withSender = [
+      "export type State = { n: number };",
+      'export type Event = { type: "inc" };',
+      "export type Sender = string;",
+      "export const initial: State = { n: 0 };",
+      "export function step(current: State, event: Event, by: Sender): State { return current; }",
+      "export function enabled(current: State, event: Event, by: Sender): boolean { return true; }",
+    ].join("\n");
+    expect(() => plainStoreTs("counter", "spec/counter.md", withSender)).toThrow(/`Sender` is a name of the generated plain store/);
   });
 });
