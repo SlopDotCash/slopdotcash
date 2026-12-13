@@ -53,7 +53,7 @@ describe("toQuantity", () => {
 
 describe("rpcFaults wrongChain", () => {
   it('passes a malformed chain answer through unchanged instead of throwing while rewriting it (spec/settlement/evmScan.md, "A run first authenticates the RPC chain, including for an empty page")', async () => {
-    const upstream = (result: string) => async () => Response.json({ jsonrpc: "2.0", id: 1, result });
+    const upstream = (result: string) => () => Response.json({ jsonrpc: "2.0", id: 1, result });
     const call = (method: string, result: string) => rpcFaults(upstream(result), [{ fault: "wrongChain" }])(
       new Request("http://127.0.0.1/rpc", { method: "POST", body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params: [] }) }),
     );
