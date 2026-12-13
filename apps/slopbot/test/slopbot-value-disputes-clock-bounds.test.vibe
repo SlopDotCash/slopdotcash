@@ -3,7 +3,7 @@ import { assert, layer } from "@effect/vitest"
 import { noticePorts } from "@repo/operations/live"
 import type { D1Database } from "@repo/platform/bindings"
 import { webCrypto } from "@repo/platform/crypto"
-import { d1, rows, sql } from "@repo/platform/d1"
+import { D1, d1, rows, sql } from "@repo/platform/d1"
 import { github } from "@repo/platform/github"
 import { githubApp } from "@repo/platform/github/app"
 import { outbound } from "@repo/platform/http"
@@ -33,6 +33,7 @@ const POLICY_SHA = "3".repeat(40)
 const DIGEST_A = "a".repeat(64)
 const DIGEST_B = "b".repeat(64)
 const DIGEST_C = "c".repeat(64)
+const DIGEST_D = "d".repeat(64)
 
 const settings: AppealSettings = {
   appUserId: "999999",
@@ -296,5 +297,49 @@ layer(Started)("slopbot value dispute clock bounds and sub-second deadlines", (i
     try world.setTime("2026-12-09T12:00:10.920Z")
     const atRequeue = try loadDispute(keyC)
     try same(canDispatchDue(atRequeue.dispute), true)
+  })
+
+  it.effect("withholds overdue escalation before due_at even when queued_at was recorded before due_at, then escalates at due_at", () => effect {
+    const world = try ValueDisputeClockWorld
+    const store = try D1
+    const itemD = "PR_kwDOValuePrematureQueue4"
+    const keyD = valueKeyOf("single", DIGEST_D, DISPUTER_ID, REPOSITORY_ID, PR_NUMBER)
+    const jobD = dueJobOf(keyD, {
+      installationId: 9800,
+      repositoryId: REPOSITORY_ID,
+      owner: "ada",
+      repo: "values",
+      itemKind: "pull_request",
+      number: PR_NUMBER,
+    })
+
+    try world.setTime("2026-12-01T12:00:10.900Z")
+    try commitDispute(keyD, { opening: { job: jobD } }, () => [{
+      event: {
+        type: "open",
+        binding: bindingFor(DIGEST_D, itemD),
+        read: readFor(DIGEST_D, itemD),
+        check: { actor: DISPUTER_ID, item: itemD, role: "PrAuthor" },
+        view: activeProjectView,
+      },
+      by: DISPUTER_ID,
+    }])
+
+    try store.run(sql`UPDATE slopbot_appeals SET queued_at = '2026-12-08T12:00:10.100Z' WHERE appeal_key = ${keyD}`)
+
+    try world.setTime("2026-12-08T12:00:10.400Z")
+    const beforeDueLoaded = try loadDispute(keyD)
+    try same(due(beforeDueLoaded.dispute), false)
+
+    const beforeDueEscalate = try escalateDueAppeal(jobD, settings, valueDisputeHooks(settings))
+    try same(beforeDueEscalate, "appeal not due")
+
+    try world.setTime("2026-12-08T12:00:10.900Z")
+    const atDueEscalate = try escalateDueAppeal(jobD, settings, valueDisputeHooks(settings))
+    try same(atDueEscalate, `appeal escalated; ${unregisteredRepository}`)
+
+    const [storedD] = try rows(StoredAppealRow, sql`SELECT opened_at, due_at, drafted_at, escalated_at, escalation, queued_at, resolved_at, resolution FROM slopbot_appeals WHERE appeal_key = ${keyD}`)
+    try same(storedD?.due_at, "2026-12-08T12:00:10.900Z")
+    try same(storedD?.escalated_at, "2026-12-08T12:00:10.900Z")
   })
 })
