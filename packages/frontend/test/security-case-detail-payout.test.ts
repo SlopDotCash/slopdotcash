@@ -54,7 +54,7 @@ function record(v: Variant, id: string): SecurityCase {
     terms: { currency: "USD", decimals: 2 },
     awardState: v.awardState,
     award: v.award,
-    relatedParty: "not-applicable",
+    relatedParty: "not-assessed",
     relatedPartyReview: v.relatedPartyReview ?? "not-applicable",
     paymentState: v.paymentState,
     paymentRail: v.paymentRail,
