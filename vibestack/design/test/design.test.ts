@@ -274,6 +274,11 @@ test("a build rewrites only what changed and returns those files, and the ESLint
   const radiusMsg = await lint("radius.tsx", eslint, 'export const R = () => <p className="rounded-2xl">r</p>\n')
   expect(radiusMsg[0]?.message).toContain("Use a radius token: rounded-sm")
 
+  const gradientMsg = await lint("gradient.tsx", eslint, 'export const G = () => <p className="bg-[linear-gradient(red,blue)]">g</p>\n')
+  expect(gradientMsg.map(({ ruleId }: { ruleId: string }) => ruleId)).toEqual([restricted])
+  const gradientVars = await lint("gradient-vars.tsx", eslint, 'export const H = () => <p className="bg-[linear-gradient(var(--primary),var(--card))]">h</p>\n')
+  expect(gradientVars.map(({ ruleId }: { ruleId: string }) => ruleId)).toEqual([restricted])
+
   const special = parseTokens({
     ...tokens,
     font: { ...tokens.font, sans: "Inter | sans-serif" },
