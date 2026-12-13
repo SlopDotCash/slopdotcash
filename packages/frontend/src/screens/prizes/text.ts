@@ -1,8 +1,10 @@
-// spec/settlement/prizePots.md, "A pot is funded when it holds its stated amount"; spec/settlement/prizePots.md, "Standings are labelled not final, and a written list is shown as it is"; spec/contracts/evmPrize.md, "The sponsor withdraws nothing while the pot is locked"; spec/contracts/evmPrize.md, "The sponsor objects to one split proposal per vault, during its 72-hour review, and an objection never releases the pot early"
+// spec/settlement/prizePots.md, "A pot is funded when it holds its stated amount"; spec/settlement/prizePots.md, "Slop prepares one unsigned step and the page signs it only when its own rebuild is identical"; spec/settlement/prizePots.md, "Standings are labelled not final, and a written list is shown as it is"; spec/contracts/evmPrize.md, "The sponsor withdraws nothing while the pot is locked"; spec/contracts/evmPrize.md, "The sponsor objects to one split proposal per vault, during its 72-hour review, and an objection never releases the pot early"
 import type { PrizePot } from "@repo/settlement/client";
 import { formatBaseUnits } from "@repo/settlement/kernels/amounts";
 import { prizeTokenOf } from "@repo/settlement/kernels/prizeTokens";
+import { base58Decode } from "@repo/platform/chain/solanaWire";
 import { formatAssetAmount, networkLabel } from "../../kernels/assetText.ts";
+import { evmExplorerOrigin, transactionUrl } from "../../kernels/explorers.ts";
 import { formatDate } from "../projects/summary.ts";
 
 export const decimalsOf = (pot: Pick<PrizePot, "network" | "token">) => prizeTokenOf(pot.network, pot.token)?.decimals ?? 6;
@@ -83,3 +85,28 @@ export const withdrawable = (pot: PrizePot, now: number) =>
 export const missedText = (backstopAt: number) => `No split was proposed in time. The money stays locked until ${dateOf(backstopAt)}, then returns to the sponsor less 2%.`;
 
 export const cutText = (cut: number) => `${cut} more ${cut === 1 ? "account" : "accounts"} with merged work fell outside the 500 paid.`;
+
+const stepRefusals: Readonly<Record<string, string>> = {
+  prizes_not_open: "Prizes are not open on this network yet.",
+  already_created: "This prize has already been created. Reload the page.",
+  window_ended: "The prize window has ended.",
+  not_registered: "This prize has no vault yet.",
+  not_owner: "Connect the wallet that created this prize.",
+  locked: "The prize's money is still locked. Unused money can be withdrawn only after the payout deadline.",
+  nothing_to_object: "There is no proposed split to object to.",
+  no_signed_list: "Slop has not signed this batch of picks yet.",
+  not_sponsor: "Only the sponsor of this prize can take this step.",
+  invalid_step: "This prize step is not valid. Reload the page and try again.",
+  chain_unavailable: "The chain could not be read. Try again.",
+};
+
+/** @throws {never} */
+export function stepRefusedText(code: string, message: string): string {
+  return (Object.hasOwn(stepRefusals, code) ? stepRefusals[code] : undefined) ?? (message === "" ? "This prize step could not be prepared. Try again." : message);
+}
+
+export function prizeExplorer(network: string, id: string): string {
+  if (network === "solana-mainnet") return `https://explorer.solana.com/${base58Decode(id)?.length === 64 ? "tx" : "address"}/${encodeURIComponent(id)}`;
+  if (/^0x[0-9a-fA-F]{64}$/u.test(id)) return transactionUrl(network, id) ?? `${evmExplorerOrigin("ethereum")}/tx/${id}`;
+  return `${evmExplorerOrigin(network === "base-mainnet" ? "base" : network === "robinhood-mainnet" ? "robinhood" : "ethereum")}/address/${id}`;
+}

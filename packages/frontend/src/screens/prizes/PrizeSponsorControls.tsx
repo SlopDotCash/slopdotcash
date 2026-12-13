@@ -1,11 +1,12 @@
 // spec/settlement/prizePots.md, "Story: Register the vault of a prize pot"; spec/settlement/prizePots.md, "A record moves from draft to sent to registered, and only while prizes are open"; spec/settlement/prizePots.md, "Story: Sponsor picks name their source"; spec/contracts/evmPrize.md, "The sponsor commits attested picks only between the window end and the payout deadline"; spec/contracts/evmPrize.md, "The sponsor objects to one split proposal per vault, during its 72-hour review, and an objection never releases the pot early"; spec/contracts/evmPrize.md, "The sponsor withdraws nothing while the pot is locked"; spec/settlement/prizePots.md, "The sponsor follows a picks list to its signature or its refusal"
-import { reviewedPrizeFactory } from "@repo/settlement/chain/evm/prizeFactory";
-import type { PrizeListedPick, PrizePick, PrizePot } from "@repo/settlement/client";
+import type { PrizeAttestation, PrizeListedPick, PrizePick, PrizePot, PrizeSolanaAttestation } from "@repo/settlement/client";
 import { parseDecimalAmount } from "@repo/settlement/kernels/amounts";
 import { Alert, Button, Field, Input } from "@repo/ui";
 import type { Effect } from "effect";
 import { type ReactNode, useState } from "react";
 import { useMounted } from "../../app/hooks.ts";
+import { prizeReviewed } from "./gate.ts";
+import { onSolana } from "./solanaReads.vibe";
 import { commitPicks, createVault, followRegistration, objectSplit, type PrizeRuntime, type PrizeServices, registerVault, submitPicks, waitPicks, withdrawUnused } from "./reads.vibe";
 import { amountOf, decimalsOf, inReview, prizeText, refusedText, withdrawable } from "./text.ts";
 
@@ -38,6 +39,7 @@ interface Row {
 
 const emptyRow = (key: number): Row => ({ key, login: "", amount: "", reason: "" });
 const heading = "text-xl font-semibold text-foreground";
+const awardsOf = (attestation: PrizeAttestation | PrizeSolanaAttestation) => ("entries" in attestation ? attestation.entries : attestation.chunks.flat());
 
 function RegistrationWait({ section, actor, pot, followMs, reload }: Pick<Controls, "section" | "actor" | "pot" | "followMs" | "reload">) {
   useMounted(section, () => followRegistration(actor, pot.id, followMs, reload));
@@ -60,6 +62,7 @@ function CreationHash({ pot, actor, busy, act, reload }: Pick<Controls, "pot" | 
 
 function SignatureWait({ section, pot, actor, batch, followMs, wallet, busy, act, reload, onDone, form }: Pick<Controls, "section" | "pot" | "actor" | "followMs" | "wallet" | "busy" | "act" | "reload"> & { batch: number; onDone: () => void; form: (refusal: string) => ReactNode }) {
   const outcome = useMounted(section, () => waitPicks(actor, pot, batch, followMs));
+  const [prompt, setPrompt] = useState<number>();
   if (outcome.status !== "done") return <p role="status">{prizeText.waitingSignature}</p>;
   if (outcome.value.kind === "refused") return form(outcome.value.refusal);
   const { attestation, picks } = outcome.value;
@@ -67,7 +70,7 @@ function SignatureWait({ section, pot, actor, batch, followMs, wallet, busy, act
   return (
     <div className="flex flex-col gap-3">
       <ul aria-label="Picks to commit" className="flex flex-col gap-2">
-        {attestation.chunks.flat().map((award) => (
+        {awardsOf(attestation).map((award) => (
           <li key={award.sourceDigest} className="flex flex-wrap gap-x-3 break-words">
             <span className="font-semibold">{loginOf.has(award.actorId) ? `@${loginOf.get(award.actorId) ?? ""}` : `GitHub id ${award.actorId}`}</span>
             <span>{amountOf(pot, award.gross)}</span>
@@ -76,13 +79,18 @@ function SignatureWait({ section, pot, actor, batch, followMs, wallet, busy, act
         ))}
       </ul>
       <div>
-        <Button loading={busy} disabled={wallet === undefined} onClick={() => wallet !== undefined && act(commitPicks(wallet.id, pot, attestation), () => {
-          onDone();
-          reload();
-        })}>
+        <Button loading={busy} disabled={wallet === undefined} onClick={() => {
+          if (wallet === undefined) return;
+          setPrompt(1);
+          act(commitPicks(wallet.id, pot, attestation, picks, followMs, () => setPrompt((shown) => (shown ?? 0) + 1)), () => {
+            onDone();
+            reload();
+          });
+        }}>
           Commit picks in wallet
         </Button>
       </div>
+      {busy && prompt !== undefined && "entries" in attestation ? <p role="status">{`Step ${prompt}: approve in your wallet`}</p> : null}
     </div>
   );
 }
@@ -139,7 +147,8 @@ function PicksForm(props: Controls) {
 
 export function PrizeSponsorControls(props: Controls) {
   const { section, pot, now, actor, wallet, busy, act, reload, followMs } = props;
-  const reviewed = reviewedPrizeFactory(pot.network);
+  const solana = onSolana(pot);
+  const creatable = prizeReviewed(pot.network) && (solana || pot.createCall !== undefined);
   const send = <A, E>(work: (walletId: number) => Effect.Effect<A, E, PrizeServices>) => () => wallet !== undefined && act(work(wallet.id), reload);
   const picksOpen = pot.rule === "picks" && pot.status === "registered" && now >= pot.windowEnd && now < pot.payoutDeadline;
   return (
@@ -149,8 +158,9 @@ export function PrizeSponsorControls(props: Controls) {
       {pot.status === "draft" ? (
         now >= pot.windowEnd ? (
           <p><a className="text-primary underline underline-offset-4" href="/prizes/new">{prizeText.endedDraft}</a></p>
-        ) : reviewed !== undefined && pot.createCall !== undefined ? (
+        ) : creatable ? (
           <>
+            {solana ? <p className="text-sm text-muted-foreground">Use the Solana wallet registered to your account in Settings.</p> : null}
             <div>
               <Button loading={busy} disabled={wallet === undefined} onClick={() => wallet !== undefined && act(createVault(wallet.id, actor, pot), reload)}>Create the vault</Button>
             </div>

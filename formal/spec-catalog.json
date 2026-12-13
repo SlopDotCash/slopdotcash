@@ -17768,7 +17768,7 @@
     },
     {
       "path": "spec/frontend/wallets.md",
-      "sha256": "d717f6ba3a9bcd5c5b4733732e41c5f50313c716baaf2e8a5f1798203dd1f4e8",
+      "sha256": "be63d40ad43c70f7d8f7aa72cfcf7d09d462c301228bd6dc22822ba44cf83c58",
       "module": "frontend__wallets",
       "stories": [
         {
@@ -17804,6 +17804,18 @@
             "lawBlockedProviderRefuses",
             "selectedValues",
             "walletNowValues"
+          ]
+        },
+        {
+          "heading": "Story: Choose a wallet without a lookalike taking its place / A prize offers only wallets of its network's family",
+          "line": 77,
+          "definitions": [
+            "prizeOffersWallet",
+            "lawPrizeOffersOneFamily",
+            "lawSolanaPrizeWalletSends",
+            "networkFamilyValues",
+            "walletFamilyValues",
+            "canSendValues"
           ]
         }
       ],
