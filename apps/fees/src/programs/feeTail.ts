@@ -204,12 +204,12 @@ export function publicAddress(network: TailNetwork | undefined, value: unknown):
 
 /** @throws {never} */
 export function runResults(value: unknown): ReadonlyArray<RunResult> {
-  return listOf(value).slice(0, runResultItems).flatMap((result) => {
+  return listOf(value).flatMap((result) => {
     const network = tailNetwork(fieldOf(result, "network"));
     if (network === undefined) return [];
     const status = fieldOf(result, "status");
     return [{ network, status: isOneOf(attemptStates, status) ? status : "unknown", claimed: countOf(fieldOf(result, "claimed")), reconciled: countOf(fieldOf(result, "reconciled")) }];
-  });
+  }).slice(0, runResultItems);
 }
 
 function buybackLeg(name: TailEvent, leg: unknown) {

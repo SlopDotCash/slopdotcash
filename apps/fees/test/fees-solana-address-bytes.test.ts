@@ -1,6 +1,6 @@
 // spec/fees/runtime.md, "The preflight refuses an incomplete live configuration"; spec/fees/feeReport.md, "Only an administrator reads the fee report, and it never contains a signed transaction or secret"
 import { describe, expect, it } from "vitest";
-import { publicAddress } from "../src/programs/feeTail.ts";
+import { publicAddress, runResults } from "../src/programs/feeTail.ts";
 import { isTokenAddress } from "../src/runtime/networks.vibe";
 
 const runtimeCitation = 'spec/fees/runtime.md, "The preflight refuses an incomplete live configuration"';
@@ -37,5 +37,13 @@ describe("fees Solana address validation requires exact 32-byte public keys", ()
     }
     expect(publicAddress("base", `0x${"aB".repeat(20)}`)).toBe(true);
     expect(publicAddress(undefined, "9EyxVhhnCJH4QL5bDsRyukrkHFyitFMuf45UDdLxm4BY")).toBe(false);
+  });
+});
+
+describe('fee tail run results (spec/fees/feeReport.md, "Only an administrator reads the fee report, and it never contains a signed transaction or secret")', () => {
+  it("keeps readable results that follow unreadable entries", () => {
+    const entry = (network: string) => ({ network, status: "ran", claimed: 1, reconciled: 0 });
+    const results = runResults([entry("bogus"), entry("also-bogus"), entry("base"), entry("solana"), entry("ethereum")]);
+    expect(results.map((result) => result.network)).toEqual(["base", "solana", "ethereum"]);
   });
 });
