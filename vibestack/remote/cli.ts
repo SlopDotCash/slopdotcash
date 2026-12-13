@@ -19,15 +19,14 @@ import type { RunRecord } from "./wire.ts";
 
 const dim = (text: string) => (process.stderr.isTTY ? `\u001b[2m${text}\u001b[0m` : text);
 const note = (text: string): void => { process.stderr.write(dim(`[remote] ${text}`) + "\n"); };
-function probePnpmInLoginShell(): string {
-  const loginShell = process.env.SHELL?.trim() || "sh";
-  const primary = spawnSync(loginShell, ["-lc", "command -v pnpm"], { encoding: "utf8" });
-  if (primary.status === 0 && primary.stdout.trim()) return primary.stdout.trim();
-  if (loginShell !== "sh") {
-    const fallback = spawnSync("sh", ["-lc", "command -v pnpm"], { encoding: "utf8" });
-    if (fallback.status === 0) return fallback.stdout.trim();
-  }
-  return "";
+export function probePnpmInLoginShell(loginShell = process.env.SHELL?.trim() || "sh", env: NodeJS.ProcessEnv = process.env): string {
+  const script = "functions -e pnpm 2>/dev/null; unset -f pnpm 2>/dev/null; unalias pnpm 2>/dev/null; hash -r 2>/dev/null; command -v pnpm";
+  const resolved = (shell: string) => {
+    const probe = spawnSync(shell, ["-lc", script], { encoding: "utf8", env });
+    const lines = (probe.stdout ?? "").split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+    return probe.status === 0 ? lines.at(-1) ?? "" : "";
+  };
+  return resolved(loginShell) || (loginShell !== "sh" ? resolved("sh") : "");
 }
 
 const HERE = import.meta.dirname;
