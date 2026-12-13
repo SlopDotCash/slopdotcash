@@ -1,0 +1,16 @@
+// spec/operations/releaseCoverage.md, "Pull requests select affected work and nightly verification always runs in full"
+import { assert, it } from "@effect/vitest"
+import { affectedOf } from "../src/release/coverage/scope.vibe"
+
+it('a sandbox asset or workflow change selects the sandbox check (spec/operations/releaseCoverage.md, "Pull requests select affected work and nightly verification always runs in full")', () => {
+  assert.deepStrictEqual(
+    [
+      "apps/security/sandbox/Dockerfile",
+      "apps/security/sandbox/supervise.py",
+      ".github/workflows/vetting-sandbox.yml",
+      "apps/security/src/scanner/inspect/inspection.ts",
+      "README.md",
+    ].map((file) => affectedOf([file]).sandbox),
+    [true, true, true, true, false],
+  )
+})
