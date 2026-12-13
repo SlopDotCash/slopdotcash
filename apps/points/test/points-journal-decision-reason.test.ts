@@ -14,7 +14,7 @@ it('reads a journal decision naming its reason (spec/points/journal.md, "Revisio
 });
 
 it('refuses a journal decision whose reason is only invisible characters (spec/points/journal.md, "Revisions bind a key, a recorded rule and a reconciling decision")', () => {
-  for (const reason of ["", "   ", "\u200b", "\u2060\ufeff", "\u00ad\u061c", "\u202e\u2066"]) {
+  for (const reason of ["", "   ", "\u200b", "\u2060\ufeff", "\u00ad\u061c", "\u202e\u2066", "\u0000", "\u000e", "\u007f", "\u0085", "\u034f", "\ufe0f", "\u{e0100}"]) {
     expect(Schema.is(Decision)(decisionWithReason(reason))).toBe(false);
   }
 });
