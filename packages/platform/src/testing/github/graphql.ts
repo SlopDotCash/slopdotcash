@@ -1112,7 +1112,10 @@ class Execution {
         continue;
       }
       const key = selection.kind === "spread" ? `${selection.name}@${type}` : "";
-      if (key !== "" && seen.has(key)) continue;
+      if (key !== "" && seen.has(key)) {
+        this.errors.push({ message: `Fragment cycle detected via ${selection.name}`, locations: [selection.at], path: [...path] });
+        continue;
+      }
       this.validate(fragment.selections, fragment.on, path, key === "" ? seen : new Set([...seen, key]));
     }
   }

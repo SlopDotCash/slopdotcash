@@ -48,3 +48,24 @@ describe("GitHub fake closing keywords", () => {
     expect(answer.data.repository.issue.closedByPullRequestsReferences.nodes.map((node) => node.number).sort((a, b) => a - b)).toEqual([2, 3, 4, 5]);
   });
 });
+
+describe("GitHub fake GraphQL fragment cycles", () => {
+  it('reports a fragment that spreads itself as a validation error instead of recursing until the stack gives out (spec/points/ingestion.md, "A read classifies each response and waits only for a rate limit, a retried page or a gateway error")', async () => {
+    const fake = githubFake();
+    fake.world.addUser({ id: 900013, login: "maintainer" });
+    const ask = async (query: string) => {
+      const response = await fake.fetch(`${api}/graphql`, {
+        method: "POST",
+        headers: { authorization: `Bearer ${fake.tokens.user("maintainer")}`, "content-type": "application/json" },
+        body: JSON.stringify({ query }),
+      });
+      expect(response.status).toBe(200);
+      return (await response.json()) as { readonly data?: unknown; readonly errors?: ReadonlyArray<{ readonly message: string }> };
+    };
+    const cyclic = await ask("query { ...A } fragment A on Query { ...A }");
+    expect(cyclic.errors?.[0]?.message).toContain("Fragment cycle detected via A");
+    const reused = await ask("query { ...A ...A } fragment A on Query { rateLimit { limit } }");
+    expect(reused.errors).toBeUndefined();
+    expect(reused.data).toBeDefined();
+  });
+});
