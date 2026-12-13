@@ -49,7 +49,7 @@ export function frozenCopy(paths: ReadonlyArray<string>): FrozenCopy {
   const root = mkdtempSync(join(tmpdir(), "slop-frozen-"));
   const files: Record<string, string> = {};
   for (const path of paths) {
-    const digest = source.files[path];
+    const digest = Object.hasOwn(source.files, path) ? source.files[path] : undefined;
     if (digest === undefined) throw new Error(`${path} is not a frozen file`);
     files[path] = digest;
     mkdirSync(dirname(join(root, path)), { recursive: true });
