@@ -17,11 +17,11 @@ const planOf = (fields: Partial<PrizeSolanaStepFacts> = {}): PrizeSolanaStepFact
   ...fields,
 });
 
-it('builds a Solana prize picks open carrying no staged entries (spec/settlement/prizePots.md, \"Slop prepares one unsigned step and the page signs it only when its own rebuild is identical\")', () => {
+it('builds a Solana prize picks open carrying no staged entries (spec/settlement/prizePots.md, "Slop prepares one unsigned step and the page signs it only when its own rebuild is identical")', () => {
   expect(stepInstructions("picks-open", planOf({ batch: "1" }), payer)).toBeDefined();
 });
 
-it('refuses a Solana prize step carrying staged entries it does not stage (spec/settlement/prizePots.md, \"Slop prepares one unsigned step and the page signs it only when its own rebuild is identical\")', () => {
+it('refuses a Solana prize step carrying staged entries it does not stage (spec/settlement/prizePots.md, "Slop prepares one unsigned step and the page signs it only when its own rebuild is identical")', () => {
   const entries = [{ actorId: "42", gross: "100", sourceDigest: `0x${"8".repeat(64)}` }];
   expect(stepInstructions("picks-open", planOf({ batch: "1", entries }), payer)).toBeUndefined();
   expect(stepInstructions("picks-open", planOf({ batch: "1", offset: "0" }), payer)).toBeUndefined();
