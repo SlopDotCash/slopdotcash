@@ -1,6 +1,6 @@
 import { Schema } from "effect";
 import { expect, it } from "vitest";
-import { PointRevision, PointsJournal } from "../src/kernels/records/records.schema.ts";
+import { PointsJournal } from "../src/kernels/records/records.schema.ts";
 
 const digest = "a".repeat(64);
 const revisionOf = (overrides: Record<string, unknown>) => ({
