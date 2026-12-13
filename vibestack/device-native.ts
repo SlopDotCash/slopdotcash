@@ -201,7 +201,7 @@ export function findUniffiCrateDir(appDir: string): string | undefined {
 
 function readJsonObject(filePath: string): Record<string, unknown> | undefined {
   try {
-    const parsed: unknown = JSON.parse(fs.readFileSync(filePath, "utf8"));
+    const parsed: unknown = JSON.parse(fs.readFileSync(filePath, "utf8").replace(/^\uFEFF/, ""));
     return typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)
       ? (parsed as Record<string, unknown>)
       : undefined;
