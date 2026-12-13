@@ -20790,7 +20790,7 @@
     },
     {
       "path": "spec/points/census.md",
-      "sha256": "8580f297ebacc3c9e14902a2b4456e8f66b430d6389c297df6247cc8b3e1d4ac",
+      "sha256": "85021669399b8b2bbe3f111d5709a86bf51b47de7cb26db7a3cfb94eed15f194",
       "module": "points__census",
       "stories": [
         {
@@ -21063,6 +21063,19 @@
             "lawListingRepeatsOnlyOnce",
             "lawUnchangedCountCompletes",
             "producedAtMsValues"
+          ]
+        },
+        {
+          "heading": "Story: Delta collection / A delta replaces every item it read again by node id, carries the rest of the base and drops what left the window",
+          "line": 657,
+          "definitions": [
+            "inDeltaWindow",
+            "baseKept",
+            "presentAfterMerge",
+            "lawReadAgainNeverKeepsTheBase",
+            "lawUntouchedInWindowIsCarried",
+            "lawLeftTheWindowIsDropped",
+            "lawMergeIsIdempotent"
           ]
         }
       ],

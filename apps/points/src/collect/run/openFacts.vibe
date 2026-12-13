@@ -1,4 +1,4 @@
-// spec/points/census.md, "Story: Collect a complete inventory and a decision for every item"; spec/points/census.md, "Pages follow the cursor chain and a changed count stops the pass"
+// spec/points/census.md, "Story: Collect a complete inventory and a decision for every item"; spec/points/census.md, "Pages follow the cursor chain and a changed count stops the pass"; spec/points/census.md, "A delta replaces every item it read again by node id, carries the rest of the base and drops what left the window"
 import type { GitHubFacts, Hydrated, OpenReference } from "../../census/collect.vibe"
 import type { Comment } from "../../kernels/scoring/selection.ts"
 import type { Actor } from "../../score/facts.vibe"
@@ -70,6 +70,17 @@ export function openHydration(target: FileTarget, repositoryId: string, records:
     return references.flatMap((reference) => {
       const found = facts.get(reference.nodeId)
       return found === undefined ? [] : [{ nodeId: reference.nodeId, facts: found } satisfies Hydrated]
+    })
+  }
+}
+
+export function recordedHydration(records: OpenRecords) {
+  return (references: ReadonlyArray<OpenReference>) => effect {
+    return references.flatMap((reference) => {
+      const issue = reference.kind === "IssueItem" ? records.issues.get(reference.nodeId) : undefined
+      const pull = reference.kind === "PullRequestItem" ? records.pullRequests.get(reference.nodeId) : undefined
+      const facts = issue !== undefined ? issueFacts(issue) : pull !== undefined ? pullRequestFacts(pull) : undefined
+      return facts === undefined ? [] : [{ nodeId: reference.nodeId, facts } satisfies Hydrated]
     })
   }
 }

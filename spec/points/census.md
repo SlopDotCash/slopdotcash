@@ -653,3 +653,39 @@ pure def lawListingRepeatsOnlyOnce(attempt: int, countChanged: bool): bool =
 pure def lawUnchangedCountCompletes(attempt: int): bool = listingOutcome(attempt, false) == ListingComplete
 pure val producedAtMsValues = Set(0, 900000, 1765519200000)
 ```
+
+### A delta replaces every item it read again by node id, carries the rest of the base and drops what left the window
+
+Operator decision, 12 December 2026. A delta reads its changed set again with
+the hydration code a full read uses and merges the result into the base. An
+item read again replaces the base's record of the same node id; if the read
+finds it no longer merged, closed or open within the window, it is dropped.
+Every base item not read again is carried unchanged. A merged pull request,
+closed pull request or closed issue whose merge or close time is now before
+the window's start, or not before its end, leaves the merge, exactly as a
+full read at the same cutoff would leave it out. Which merged pull requests
+get full detail and which get a review-only record is decided again over the
+merged set, with the base's review counts for carried pull requests and new
+counts for those read again; a carried pull request whose kind of record
+changes is read again, and so is a closed issue a merged pull request newly
+closes. The relation closure is applied again to the merged records, and
+every item it newly reaches is read too, until nothing new is reached. The
+open list read this run decides which items are open. Merging the same
+records read again a second time gives the same result. Implementation
+evidence, run evidence, value inputs and the feeds are then gathered over the
+merged window as a full read gathers them, and assembly, scoring, attribution
+and value rules are unchanged.
+
+```quint
+pure def inDeltaWindow(atMs: int, fromMs: int, toMs: int): bool = atMs >= fromMs and atMs < toMs
+pure def baseKept(reread: bool, inWindow: bool): bool = inWindow and not(reread)
+pure def presentAfterMerge(baseHas: bool, reread: bool, freshHas: bool, inWindow: bool): bool =
+  (baseHas and baseKept(reread, inWindow)) or (reread and freshHas and inWindow)
+pure def lawReadAgainNeverKeepsTheBase(inWindow: bool): bool = not(baseKept(true, inWindow))
+pure def lawUntouchedInWindowIsCarried(baseHas: bool): bool = presentAfterMerge(baseHas, false, false, true) == baseHas
+pure def lawLeftTheWindowIsDropped(baseHas: bool, reread: bool, freshHas: bool): bool =
+  not(presentAfterMerge(baseHas, reread, freshHas, false))
+pure def lawMergeIsIdempotent(baseHas: bool, reread: bool, freshHas: bool, inWindow: bool): bool =
+  presentAfterMerge(presentAfterMerge(baseHas, reread, freshHas, inWindow), reread, freshHas, inWindow) ==
+    presentAfterMerge(baseHas, reread, freshHas, inWindow)
+```
