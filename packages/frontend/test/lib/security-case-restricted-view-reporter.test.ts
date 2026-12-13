@@ -34,4 +34,6 @@ it('reads a security case where a restricted security case view names its report
 
 it('refuses a security case where a restricted security case view names its reporter does not hold (spec/security/privacy.md, "Read authorization comes from the current case roles and is audited before delivery")', () => {
   expect(caseOf(caseRecordOf({}))).toBeUndefined();
+  expect(caseOf(caseRecordOf({ reporter: { githubLogin: "" } }))).toBeUndefined();
+  expect(caseOf(caseRecordOf({ reporter: { githubLogin: "   " } }))).toBeUndefined();
 });
