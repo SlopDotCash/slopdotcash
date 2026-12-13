@@ -59,7 +59,7 @@ const Settlement = Schema.Struct({
   recovery: Schema.optional(Schema.NullOr(Recovery)),
   privacyNotice: Schema.optional(Schema.String),
   ownerRequest: Schema.optional(Schema.NullOr(Schema.Unknown)),
-});
+}).check(Schema.makeFilter((settlement: { readonly state: string; readonly remainingTransfers?: ReadonlyArray<unknown> }) => settlement.state !== "paid" || settlement.remainingTransfers === undefined || settlement.remainingTransfers.length === 0, { expected: "a paid settlement with no remaining transfer" }));
 
 const CaseEvent = Schema.Struct({
   revision: Schema.Number,
