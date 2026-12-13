@@ -29,7 +29,7 @@ const caseRecordOf = (fields: Record<string, unknown> = {}) => ({
 
 it('reads a security case where security case payment network is a published network (spec/security/cases.md, "An award commits only under paid terms, eligibility and project clearance")', () => {
   expect(caseOf(caseRecordOf())).toBeDefined();
-  expect(caseOf(caseRecordOf({ paymentNetworks: ["ethereum", "base-mainnet", "solana-mainnet"] }))).toBeDefined();
+  expect(caseOf(caseRecordOf({ paymentNetworks: ["base-sepolia", "base-mainnet", "solana-devnet", "solana-testnet", "solana-mainnet", "robinhood-testnet", "robinhood-mainnet", "ethereum-sepolia", "ethereum"] }))).toBeDefined();
 });
 
 it('refuses a security case where security case payment network is a published network does not hold (spec/security/cases.md, "An award commits only under paid terms, eligibility and project clearance")', () => {
