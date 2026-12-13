@@ -167,5 +167,7 @@ describe('receipt amount text (spec/operations/recordPublication.md, "Every rele
     expect(amount(-1n, 2)).toBe("-0.01");
     expect(amount(1_500_000n, 6)).toBe("1.50");
     expect(amount(0n, 6)).toBe("0");
+    expect(amount(-1n, 6)).toBe("0");
+    expect(amount(-4999n, 6)).toBe("0");
   });
 });
