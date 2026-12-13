@@ -35,4 +35,6 @@ it('reads a security case where a security case duplicate names another case (sp
 
 it('refuses a security case where a security case duplicate names another case does not hold (spec/security/cases.md, "A technical decision records the finding, duplicate identity and relatedness")', () => {
   expect(caseOf(caseRecordOf({ duplicateOf: "sc_probe0001" }))).toBeUndefined();
+  expect(caseOf(caseRecordOf({ duplicateOf: "" }))).toBeUndefined();
+  expect(caseOf(caseRecordOf({ duplicateOf: " " }))).toBeUndefined();
 });
