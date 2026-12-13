@@ -282,6 +282,8 @@ describe("project", () => {
     expect(route("npx", ["-y", "quint", "verify"], needs)).toEqual({ where: "remote", argv: ["npx", "-y", "quint", "verify"], script: "quint" });
     expect(route("vsr", ["node", "vibestack/spec.ts", "check"], needs)).toEqual({ where: "remote", argv: ["node", "vibestack/spec.ts", "check"], script: "node" });
     expect(scriptOf("pnpm", ["--filter", "web", "build"])).toBe("build");
+    expect(scriptOf("vsr", ["env", "-S", 'FOO="a b" pnpm check'])).toBe("check");
+    expect(scriptOf("vsr", ["env", "--split-string=FOO='a b' pnpm check"])).toBe("check");
     expect(route("pnpm", ["exec", "vibestack", "remote", "enable"], needs)).toEqual({ where: "local" });
     expect(route("vsr", ["node", "vibestack/spec.ts", "remote", "status"], needs)).toEqual({ where: "local" });
     expect(route("pnpm", ["exec", "vibestack", "worktrees", "add", "fix", "--purpose", "x"], needs)).toEqual({ where: "local" });

@@ -329,12 +329,48 @@ function pnpmScript(args: readonly string[]): { name: string | null; index: numb
 /** `env` options that take a value. */
 const ENV_VALUE_FLAGS = new Set(["-u", "--unset", "-C", "--chdir", "-P", "-a", "--argv0"]);
 
+/** The words of an `env -S` value, honouring the quoting `env` itself applies: quotes group, a backslash escapes. */
+function splitString(value: string): string[] {
+  const words: string[] = [];
+  let word = "";
+  let quote: string | null = null;
+  let started = false;
+  for (let i = 0; i < value.length; i++) {
+    const ch = value[i]!;
+    if (quote === "'") {
+      if (ch === "'") quote = null;
+      else word += ch;
+    } else if (quote === '"') {
+      if (ch === '"') quote = null;
+      else if (ch === "\\" && i + 1 < value.length && '"\\$`'.includes(value[i + 1]!)) word += value[++i];
+      else word += ch;
+    } else if (ch === "'" || ch === '"') {
+      quote = ch;
+      started = true;
+    } else if (ch === "\\" && i + 1 < value.length) {
+      word += value[++i];
+      started = true;
+    } else if (/\s/.test(ch)) {
+      if (started || word !== "") {
+        words.push(word);
+        word = "";
+        started = false;
+      }
+    } else {
+      word += ch;
+      started = true;
+    }
+  }
+  if (started || word !== "") words.push(word);
+  return words;
+}
+
 /** The command line `env [options] [NAME=value]... command...` runs; `-S "a b"` splits its value into words of it. */
 function afterEnv(args: readonly string[]): readonly string[] {
   for (let i = 0; i < args.length; i++) {
     const arg = args[i]!;
-    if (arg === "-S" || arg === "--split-string") return afterEnv([...(args[i + 1] ?? "").split(/\s+/).filter(Boolean), ...args.slice(i + 2)]);
-    if (arg.startsWith("--split-string=")) return afterEnv([...arg.slice(15).split(/\s+/).filter(Boolean), ...args.slice(i + 1)]);
+    if (arg === "-S" || arg === "--split-string") return afterEnv([...splitString(args[i + 1] ?? ""), ...args.slice(i + 2)]);
+    if (arg.startsWith("--split-string=")) return afterEnv([...splitString(arg.slice(15)), ...args.slice(i + 1)]);
     if (ENV_VALUE_FLAGS.has(arg)) i++;
     else if (arg === "--") return args.slice(i + 1);
     else if (!arg.startsWith("-") && !/^[A-Za-z_][A-Za-z0-9_]*=/.test(arg)) return args.slice(i);
