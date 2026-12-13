@@ -106,7 +106,7 @@ function parseFlags(args: readonly string[]): ParsedFlags {
       continue;
     }
 
-    const valueKey = VALUE_FLAG_KEYS[arg];
+    const valueKey = Object.hasOwn(VALUE_FLAG_KEYS, arg) ? VALUE_FLAG_KEYS[arg] : undefined;
     if (valueKey) {
       const value = args[i + 1];
       if (value === undefined) throw new Error(`${arg} requires a value`);

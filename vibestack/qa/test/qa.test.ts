@@ -569,6 +569,13 @@ async function invoke(args: string[], root: string) {
 
 describe("qa CLI commands", () => {
 
+  it("reads a target directory named like an Object.prototype member as a positional, not a flag", async () => {
+    const root = makeProject({});
+    const res = await invoke(["plan", "toString", "extra"], root);
+    expect(res.code).toBe(1);
+    expect(res.stderr).toContain("unexpected positional argument: extra");
+  });
+
   it("supports plan, status, record, clean, and cached run with --json", async () => {
     const root = makeTwoStoryProject();
 
