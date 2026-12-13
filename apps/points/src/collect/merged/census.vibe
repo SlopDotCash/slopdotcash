@@ -1,4 +1,4 @@
-// spec/points/census.md, "Pages follow the cursor chain and a changed count stops the pass"; spec/points/workUnits.md, "Story: Value one logical work unit once"
+// spec/points/census.md, "Pages follow the cursor chain and a changed count stops the pass"; spec/points/workUnits.md, "Story: Value one logical work unit once"; spec/points/census.md, "A delta replaces every item it read again by node id, carries the rest of the base and drops what left the window"
 import { Graphql, ensureStartingBudget, executeNodeBatch, graphqlPageSize, reviewDetailBatchSize } from "../../ingestion/graphql.vibe"
 import { type SearchStats, collectSearch, searchRange } from "../../ingestion/search.vibe"
 import { collectReviewCensus, type ReviewCensus } from "../../census/reviews.vibe"
@@ -199,6 +199,24 @@ export effect function completeReviewedMergedReferences<E, R>(searched: Readonly
   return [...searched, ...(try completedReferences(added, census))]
 }
 
+export effect function mergedReferencesByIds<E, R>(ids: ReadonlyArray<string>, census: SearchCensus<E, R>) {
+  const read: NodeReference[] = []
+  for (const group of chunks(ids, reviewDetailBatchSize)) {
+    const nodes = try arrayAt((try executeNodeBatch(reviewedMergedNodesQuery, group)).nodes, "merged nodes")
+    if (group.length !== nodes.length) throw new MergedRecordInvalid({ message: "Merged nodes read by id are incomplete" })
+    for (const [index, node] of nodes.entries()) {
+      const path = `merged nodes[${index}]`
+      const source = try decoded(ReviewedNodeRepository, node, path)
+      const reference = try searchReference(node, path, "PullRequest", true)
+      if (census.repositoryNodeId === null || source.repository.id !== census.repositoryNodeId || reference.id !== group[index]) {
+        throw new MergedRecordInvalid({ message: "A merged pull request read by id is not the one requested in its repository" })
+      }
+      read.push(reference)
+    }
+  }
+  return try completedReferences(read, census)
+}
+
 export effect function countSearchResults(target: SearchTarget, fromMs: number, toMs: number, qualifier: SearchQualifier, kindQualifier: KindQualifier, expectedKind: ReferenceKind, stats: SearchStats) {
   stats.searchSliceCount += 1
   const page = try searchPage(target, qualifier, kindQualifier, expectedKind, try searchRange(fromMs, toMs), null, 1)
@@ -238,10 +256,12 @@ export function selectDetailedMergedPullRequestIds(candidates: ReadonlyArray<Hyd
   return new Set(ordered.flatMap(({ outcome }, index) => selected[index] === true ? [outcome.id] : []))
 }
 
+export function hydrationPlanOf(candidates: ReadonlyArray<HydrationCandidate>, verificationFromMs: number, reviewCounts: ReviewCensus): HydrationPlan {
+  const reviewed = new Set([...reviewCounts].flatMap(([id, entry]) => entry.reviewCount > 0 ? [id] : []))
+  return { detailEligibleIds: selectDetailedMergedPullRequestIds(candidates, verificationFromMs), hydratedIds: selectDetailedMergedPullRequestIds(candidates, verificationFromMs, reviewed), reviewCounts }
+}
+
 export effect function planMergedPullRequestHydration(candidates: ReadonlyArray<HydrationCandidate>, verificationFromMs: number) {
   if (!Number.isFinite(verificationFromMs)) throw new MergedRecordInvalid({ message: "verificationWindowFrom must be a valid date" })
-  const detailEligibleIds = selectDetailedMergedPullRequestIds(candidates, verificationFromMs)
-  const reviewCounts = try collectReviewCensus(candidates.map(({ outcome }) => ({ id: outcome.id })), 2)
-  const reviewed = new Set([...reviewCounts].flatMap(([id, entry]) => entry.reviewCount > 0 ? [id] : []))
-  return { detailEligibleIds, hydratedIds: selectDetailedMergedPullRequestIds(candidates, verificationFromMs, reviewed), reviewCounts } satisfies HydrationPlan
+  return hydrationPlanOf(candidates, verificationFromMs, try collectReviewCensus(candidates.map(({ outcome }) => ({ id: outcome.id })), 2))
 }

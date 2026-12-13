@@ -1,4 +1,4 @@
-// spec/points/window.md, "Publication needs a verified complete census; a failure keeps the previous window"; spec/points/collectionMemo.md, "Commit statistics are reused only for the same repository node, commit node and object id"; spec/points/census.md, "Only a complete census is ready for publication"; spec/points/census.md, "A live collection spends at most 9,900 GraphQL cost points per rate-limit window, keeps a 100-point reserve and recollects a changed review census once within the same budget"; spec/points/authorship.md, "A fresh unassessed implementation is held when its acceptance repeats rewarded work or has no commit census"; spec/points/workUnits.md, "An evaluation pull request earns no accepted-work credit"
+// spec/points/window.md, "Publication needs a verified complete census; a failure keeps the previous window"; spec/points/collectionMemo.md, "Commit statistics are reused only for the same repository node, commit node and object id"; spec/points/census.md, "Only a complete census is ready for publication"; spec/points/census.md, "A live collection spends at most 9,900 GraphQL cost points per rate-limit window, keeps a 100-point reserve and recollects a changed review census once within the same budget"; spec/points/authorship.md, "A fresh unassessed implementation is held when its acceptance repeats rewarded work or has no commit census"; spec/points/workUnits.md, "An evaluation pull request earns no accepted-work credit"; spec/points/census.md, "A delta replaces every item it read again by node id, carries the rest of the base and drops what left the window"
 import { isoAt, millisOf } from "@repo/platform/clock"
 import { utf8 } from "@repo/platform/crypto"
 import { failureText, refusalDuring } from "@repo/platform/refusal"
@@ -31,6 +31,10 @@ import { commitLineLoader } from "../merged/commits.vibe"
 import { type ImplementationCollected, type ImplementationRequest, implementationFacts } from "../implementation/facts.vibe"
 import type { MemoSession } from "../memo/memo.vibe"
 import { type IssueRecord, type PullRequestRecord, type ReviewRecord, maxTransientAttempts } from "../merged/hydrate.vibe"
+import type { CollectionMode, DecodedBase } from "../base/base.vibe"
+import { type ChangedSet, changedSince } from "../delta/changed.vibe"
+import { type DirtyList, dirtyList } from "../delta/dirty.vibe"
+import { deltaWindowOf, deltaWork } from "../delta/merge.vibe"
 import { ActorNode, type MergedOutcome, actorFragment, actorOf, arrayAt, chunks, decoded, dedupedById } from "../merged/wire.vibe"
 import { valueContextPullRequests } from "./contexts.vibe"
 import { type OpenRecords, openHydration, openRecords } from "./openFacts.vibe"
@@ -58,6 +62,9 @@ export interface CollectRequest extends CollectOptions {
   readonly implementation?: ImplementationRequest
   readonly evidenceToken?: Redacted.Redacted<string>
   readonly onPhase?: (phase: string) => void!!
+  readonly mode?: CollectionMode
+  readonly base?: DecodedBase
+  readonly dirty?: DirtyList
 }
 
 export interface OpenCollection {
@@ -389,7 +396,15 @@ effect function collectDirectCommitInputs(work: MergedWork<OpenCollection>, valu
   return { records: [...byDigest.values()], actors: hydratedActors, timestamps }
 }
 
-effect function generation(request: CollectRequest, bounds: WindowBounds, registry: RepositoryRegistry, recollection: Recollection) {
+interface GenerationSetup {
+  readonly origin: string
+  readonly historyProjects: ReadonlySet<string> | undefined
+  readonly targets: ReadonlyArray<CollectedTarget>
+  readonly views: ReadonlyMap<string, ProjectView>
+  readonly verificationFromMs: number
+}
+
+effect function generationSetup(request: CollectRequest, bounds: WindowBounds) {
   const origin = request.registryOrigin ?? defaultRegistryOrigin
   const registered = try fetchRegistry(origin)
   const historyProjects = URL.parse(origin)?.origin === defaultRegistryOrigin
@@ -397,21 +412,46 @@ effect function generation(request: CollectRequest, bounds: WindowBounds, regist
     : new Set((try fetchRegistry(defaultRegistryOrigin)).map((project) => project.projectId))
   const targets = try collectedTargets(registered)
   const views = new Map(registered.map((project) => [project.projectId, project.view] as const))
-  const ids = identities()
   if (request.memo !== undefined) try request.memo.beginPass()
   request.implementation?.memo?.beginPass()
-  const verificationFromMs = bounds.toMs - verificationWindowDays * dayMs
+  return { origin, historyProjects, targets, views, verificationFromMs: bounds.toMs - verificationWindowDays * dayMs } satisfies GenerationSetup
+}
+
+effect function generation(request: CollectRequest, bounds: WindowBounds, registry: RepositoryRegistry, recollection: Recollection) {
+  const setup = try generationSetup(request, bounds)
+  const ids = identities()
   if (request.onPhase !== undefined) try request.onPhase("listing merged pull requests, issues and reviews")
   const collected = try collectMergedWork({
-    targets,
+    targets: setup.targets,
     nowMs: bounds.toMs,
     windowFromMs: bounds.fromMs,
-    verificationFromMs,
+    verificationFromMs: setup.verificationFromMs,
     valuePolicyFromMs: valuePolicyAt,
     evaluatedReviewKeys: new Set(),
     recollection,
-  }, (repository, reservedCost) => openCollection(repository, reservedCost, bounds, ids, views), commitLineLoader(undefined, request.memo?.commitLines))
+  }, (repository, reservedCost) => openCollection(repository, reservedCost, bounds, ids, setup.views), commitLineLoader(undefined, request.memo?.commitLines))
   try confirmReviewCensus(collected)
+  return try completedGeneration(request, bounds, registry, recollection, setup, ids, collected)
+}
+
+effect function deltaGeneration(request: CollectRequest, bounds: WindowBounds, registry: RepositoryRegistry, recollection: Recollection, base: DecodedBase, changed: ChangedSet) {
+  const setup = try generationSetup(request, bounds)
+  if (request.onPhase !== undefined) try request.onPhase("reading changed pull requests, issues and reviews")
+  const delta = try deltaWork({
+    base: base.collection,
+    changed,
+    targets: setup.targets,
+    views: setup.views,
+    bounds,
+    window: deltaWindowOf(bounds, setup.verificationFromMs),
+    recollection,
+    commitLines: commitLineLoader(undefined, request.memo?.commitLines),
+  })
+  return try completedGeneration(request, bounds, registry, recollection, setup, delta.ids, delta.work)
+}
+
+effect function completedGeneration(request: CollectRequest, bounds: WindowBounds, registry: RepositoryRegistry, recollection: Recollection, setup: GenerationSetup, ids: Identities, collected: MergedWork<OpenCollection>) {
+  const { origin, historyProjects, targets, views, verificationFromMs } = setup
   if (request.onPhase !== undefined) try request.onPhase("reading accepted implementation evidence")
   const implementation = request.implementation === undefined ? undefined : try implementationFacts({ repositories: collected.collections, windowFrom: bounds.from, recordedThrough: bounds.to, request: request.implementation })
   if (request.onPhase !== undefined) try request.onPhase("verifying run evidence")
@@ -483,10 +523,16 @@ export effect function collectSnapshot(request: CollectRequest) {
   const nowMs = request.cutoffMs ?? clockMs
   const bounds = try windowBounds(nowMs)
   const registry = try readRegistry(request.registryPath)
+  const base = (request.mode ?? "strict") === "delta" ? request.base : undefined
+  if (request.mode === "delta" && base === undefined) throw new CollectUsage({ message: "A delta collection needs a base" })
   const window = try windowRun()
   try startWindow(window, bounds)
   const output = request.output ?? defaultSnapshotPath
-  const refresh = recollectedOnce((recollection) => generation(request, bounds, registry, recollection))
+  const refresh = effect {
+    if (base === undefined) return try recollectedOnce((recollection) => generation(request, bounds, registry, recollection))
+    const changed = try changedSince(base, bounds, registry, request.dirty ?? dirtyList())
+    return try recollectedOnce((recollection) => deltaGeneration(request, bounds, registry, recollection, base, changed))
+  }
   const snapshot = try publishRefresh(window, refresh, (refreshed) => written(output, refreshed.raw, registry))
   const { source } = snapshot
   try Console.log(`[slop.cash] wrote ${output} (${snapshot.leaders.length} leaders, ${snapshot.ledger.length} score events, ${source.requestCount} GitHub requests, ${source.rateLimit.remaining}/${source.rateLimit.limit} GraphQL points remaining)`)

@@ -84,3 +84,10 @@ export function mergedPull(world: Seeded, title: string, mergedAt: string): numb
 export function nodeIdOf(world: Seeded, number: number): string {
   return world.fake.world.findRepo(repository)?.items.get(number)?.nodeId ?? "";
 }
+
+/** @throws {Error} */
+export function editBody(world: Seeded, number: number, body: string, at: string): void {
+  const item = world.fake.world.item(repository, number) as { body: string };
+  item.body = body;
+  world.fake.world.touch(world.fake.world.item(repository, number), at);
+}

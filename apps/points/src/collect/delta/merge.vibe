@@ -1,0 +1,397 @@
+// spec/points/census.md, "A delta replaces every item it read again by node id, carries the rest of the base and drops what left the window"
+import { millisOf } from "@repo/platform/clock"
+import { type ProjectView, inDeltaWindow, presentAfterMerge, secondAtOrAfter } from "../../../gen/points__census.effect.vibe"
+import { type CensusSource, type Identities, type ListedPage, NotCollected, type OpenCensus, type OpenReference, censusPass, identities } from "../../census/collect.vibe"
+import type { CollectedTarget } from "../../census/projects.vibe"
+import { type Recollection, type ReviewCensus, type ReviewCensusEntry, collectReviewCensus, reconcileReviewCensus } from "../../census/reviews.vibe"
+import { ensureEstimatedBudget, estimateFirstPageDetailCost, estimateReviewFirstPageDetailCost, executeNodeBatch, graphqlPageSize, reviewDetailBatchSize } from "../../ingestion/graphql.vibe"
+import type { SearchStats } from "../../ingestion/search.vibe"
+import { valuePolicyAt } from "../../kernels/scoring/legacyV2.ts"
+import type { WindowBounds } from "../../window/window.vibe"
+import { type HydrationCandidate, type Preflight, countSearchResults, hydrationPlanOf, mergedReferencesByIds, preflightRepository } from "../merged/census.vibe"
+import { type MergedWork, type RepositoryCollection, confirmReviewCensus } from "../merged/collection.vibe"
+import type { CommitLineLoader } from "../merged/commits.vibe"
+import { type IssueRecord, type PullRequestRecord, type ReviewRecord, hydrateIssues, hydratePullRequests, hydrateReviewedPullRequests } from "../merged/hydrate.vibe"
+import { MergedRecordInvalid, type MergedOutcome, type NodeReference, arrayAt, chunks, decoded, dedupedById } from "../merged/wire.vibe"
+import { type OpenRecords, openRecords, recordedHydration } from "../run/openFacts.vibe"
+import type { Collection, OpenCollection } from "../run/pipeline.vibe"
+import { type ChangedSet, type OpenListing, relatedClosure } from "./changed.vibe"
+
+export error DeltaRefused { message: string }
+
+export interface DeltaWindow {
+  readonly fromMs: number
+  readonly toMs: number
+  readonly verificationFromMs: number
+  readonly valuePolicyFromMs: number
+}
+
+export interface DeltaInput<E, R> {
+  readonly base: Collection
+  readonly changed: ChangedSet
+  readonly targets: ReadonlyArray<CollectedTarget>
+  readonly views: ReadonlyMap<string, ProjectView>
+  readonly bounds: WindowBounds
+  readonly window: DeltaWindow
+  readonly recollection: Recollection
+  readonly commitLines: CommitLineLoader<E, R>
+}
+
+type RecordKind = "detailed" | "valueReviewed" | "legacyReviewed" | "none"
+
+const deltaNodeStatesQuery = `
+  query LeaderboardDeltaNodeStates($ids: [ID!]!) {
+    nodes(ids: $ids) {
+      __typename
+      ... on PullRequest { id state mergedAt closedAt repository { id } }
+      ... on Issue { id state closedAt repository { id } }
+    }
+    rateLimit { cost limit remaining resetAt }
+  }
+`
+
+schema DeltaNodeState {
+  readonly __typename: string
+  readonly id?: string
+  readonly state?: string
+  readonly mergedAt?: string | null
+  readonly closedAt?: string | null
+  readonly repository?: { readonly id: string }
+}
+
+export function deltaWindowOf(bounds: WindowBounds, verificationFromMs: number): DeltaWindow {
+  return { fromMs: bounds.fromMs, toMs: bounds.toMs, verificationFromMs, valuePolicyFromMs: valuePolicyAt }
+}
+
+function within(at: string | null | undefined, fromMs: number, toMs: number) {
+  return typeof at === "string" && inDeltaWindow(millisOf(at), secondAtOrAfter(fromMs), secondAtOrAfter(toMs))
+}
+
+function mergedIn(window: DeltaWindow, at: string | null | undefined) {
+  return within(at, window.fromMs, window.toMs)
+}
+
+function closedPullIn(window: DeltaWindow, at: string | null | undefined) {
+  const fromMs = Math.max(window.valuePolicyFromMs, window.fromMs)
+  return fromMs < window.toMs && within(at, fromMs, window.toMs)
+}
+
+function closedIssueIn(window: DeltaWindow, at: string | null | undefined) {
+  return within(at, window.verificationFromMs, window.toMs)
+}
+
+function mergedById<T extends { readonly id: string }>(base: ReadonlyArray<T>, fresh: ReadonlyArray<T>, reread: ReadonlySet<string>, inWindow: (item: T) => boolean) {
+  const freshById = new Map(fresh.map((item) => [item.id, item] as const))
+  const merged: T[] = []
+  const placed = new Set<string>()
+  for (const item of base) {
+    const again = reread.has(item.id)
+    const replacement = freshById.get(item.id)
+    const kept = again ? replacement : item
+    if (kept === undefined || placed.has(kept.id) || !presentAfterMerge(true, again, replacement !== undefined, inWindow(kept))) continue
+    merged.push(kept)
+    placed.add(kept.id)
+  }
+  for (const item of fresh) {
+    if (placed.has(item.id) || !presentAfterMerge(false, reread.has(item.id), true, inWindow(item))) continue
+    merged.push(item)
+    placed.add(item.id)
+  }
+  return merged
+}
+
+function recordKind(outcome: MergedOutcome, plan: { readonly detailEligibleIds: ReadonlySet<string>; readonly hydratedIds: ReadonlySet<string> }, window: DeltaWindow): RecordKind {
+  if (plan.detailEligibleIds.has(outcome.id)) return "detailed"
+  if (Date.parse(outcome.mergedAt) >= window.valuePolicyFromMs) return "valueReviewed"
+  return plan.hydratedIds.has(outcome.id) ? "legacyReviewed" : "none"
+}
+
+interface FreshOutcomes {
+  readonly preflightId: string
+  readonly projectId: string
+  readonly outcomes: ReadonlyArray<MergedOutcome>
+}
+
+function mergedPlan(base: MergedWork<OpenCollection>, fresh: ReadonlyArray<FreshOutcomes>, freshCounts: ReviewCensus, reread: ReadonlySet<string>, window: DeltaWindow) {
+  const baseRepositories = new Map(base.collections.map((collection) => [collection.preflight.id, collection] as const))
+  const outcomes = fresh.map((repository) => mergedById(baseRepositories.get(repository.preflightId)?.outcomes ?? [], repository.outcomes, reread, (outcome) => mergedIn(window, outcome.mergedAt)))
+  const candidates = fresh.flatMap((repository, index) => (outcomes[index] ?? []).map((outcome) => ({ outcome, projectId: repository.projectId }) satisfies HydrationCandidate))
+  const counts = new Map<string, ReviewCensusEntry>()
+  for (const { outcome } of candidates) {
+    const entry = reread.has(outcome.id) ? freshCounts.get(outcome.id) : base.plan.reviewCounts.get(outcome.id)
+    if (entry !== undefined) counts.set(outcome.id, entry)
+  }
+  return { outcomes, candidates, plan: hydrationPlanOf(candidates, window.verificationFromMs, counts) }
+}
+
+export function mergeWork(base: MergedWork<OpenCollection>, fresh: MergedWork<OpenCollection>, reread: ReadonlySet<string>, window: DeltaWindow) {
+  const baseRepositories = new Map(base.collections.map((collection) => [collection.preflight.id, collection] as const))
+  const merged = mergedPlan(base, fresh.collections.map((collection) => ({ preflightId: collection.preflight.id, projectId: collection.target.projectId, outcomes: collection.outcomes })), fresh.plan.reviewCounts, reread, window)
+  const stale = new Set<string>()
+  const collections = fresh.collections.map((collection, index) => {
+    const prior = baseRepositories.get(collection.preflight.id)
+    const outcomes = merged.outcomes[index] ?? []
+    const kinds = new Map(outcomes.map((outcome) => [outcome.id, recordKind(outcome, merged.plan, window)] as const))
+    const detailed = mergedById(prior?.detailed ?? [], collection.detailed, reread, () => true).filter((record) => kinds.get(record.id) === "detailed")
+    const reviewed = mergedById(prior?.reviewed ?? [], collection.reviewed, reread, () => true).filter((record) => kinds.get(record.id) === "valueReviewed" || kinds.get(record.id) === "legacyReviewed")
+    const recorded = new Set([...detailed, ...reviewed].map((record) => record.id))
+    for (const [id, kind] of kinds) if (kind !== "none" && !recorded.has(id)) stale.add(id)
+    const linked = new Set(detailed.flatMap((pull) => pull.closingIssueIds))
+    const closedIssues = mergedById(prior?.closedIssues ?? [], collection.closedIssues, reread, (issue) => closedIssueIn(window, issue.closedAt)).filter((issue) => linked.has(issue.id))
+    const issued = new Set(closedIssues.map((issue) => issue.id))
+    for (const id of linked) if (!issued.has(id) && !reread.has(id)) stale.add(id)
+    return {
+      target: collection.target,
+      preflight: collection.preflight,
+      outcomes,
+      detailed,
+      reviewed,
+      closedUnmerged: mergedById(prior?.closedUnmerged ?? [], collection.closedUnmerged, reread, (pull) => closedPullIn(window, pull.closedAt)),
+      closedIssues,
+      open: collection.open,
+    } satisfies RepositoryCollection<OpenCollection>
+  })
+  const work: MergedWork<OpenCollection> = {
+    collections,
+    outcomes: dedupedById(collections.flatMap((collection) => collection.outcomes)),
+    mergedPullRequests: dedupedById(collections.flatMap((collection) => collection.detailed)),
+    reviewedMergedPullRequests: dedupedById(collections.flatMap((collection) => collection.reviewed)),
+    closedUnmergedPullRequests: collections.flatMap((collection) => collection.closedUnmerged),
+    closedIssues: dedupedById(collections.flatMap((collection) => collection.closedIssues)),
+    closedIssueCount: fresh.closedIssueCount,
+    candidates: merged.candidates,
+    plan: merged.plan,
+    unavailableSources: fresh.unavailableSources,
+    searchSliceCount: fresh.searchSliceCount,
+  }
+  return { work, stale: stale as ReadonlySet<string> }
+}
+
+function openOf(work: MergedWork<OpenCollection>) {
+  return {
+    openIssues: dedupedById(work.collections.flatMap((collection) => [...collection.open.records.issues.values()])),
+    openPullRequests: dedupedById(work.collections.flatMap((collection) => [...collection.open.records.pullRequests.values()])),
+  }
+}
+
+export function mergeCollection(base: Collection, fresh: Collection, reread: ReadonlySet<string>, bounds: WindowBounds): Collection {
+  const { work } = mergeWork(base.work, fresh.work, reread, deltaWindowOf(bounds, millisOf(fresh.verificationWindowFrom)))
+  return { ...fresh, work, ...openOf(work) }
+}
+
+effect function stateNodes(batch: ReadonlyArray<string>) {
+  return try arrayAt((try executeNodeBatch(deltaNodeStatesQuery, batch)).nodes, "delta node states")
+}
+
+effect function nodeStates(ids: ReadonlyArray<string>) {
+  const states = new Map<string, DeltaNodeState>()
+  for (const group of chunks(ids, reviewDetailBatchSize)) {
+    let pending: ReadonlyArray<string> = group
+    while (pending.length > 0) {
+      const batch = pending
+      const answer: ReadonlyArray<unknown> | ReadonlySet<string> = stateNodes(batch) catch effect (error) => {
+        if (error._tag !== "SourceNodeUnavailable") throw error
+        const missing = new Set(error.sources.map((source) => source.nodeId))
+        if (!batch.some((id) => missing.has(id))) throw error
+        return missing
+      }
+      if (answer instanceof Set) {
+        pending = batch.filter((id) => !answer.has(id))
+        continue
+      }
+      const nodes = answer as ReadonlyArray<unknown>
+      if (nodes.length !== batch.length) throw new MergedRecordInvalid({ message: "Delta node states did not match the requested identities" })
+      for (const [index, value] of nodes.entries()) {
+        if (value === null) continue
+        const node = try decoded(DeltaNodeState, value, `delta node states[${index}]`)
+        if (node.id !== undefined && node.id === batch[index]) states.set(node.id, node)
+      }
+      pending = []
+    }
+  }
+  return states
+}
+
+interface Sorted {
+  readonly merged: string[]
+  readonly closedPulls: string[]
+  readonly closedIssues: string[]
+  readonly openPulls: string[]
+  readonly openIssues: string[]
+}
+
+function sortedStates(states: ReadonlyMap<string, DeltaNodeState>, window: DeltaWindow) {
+  const byRepository = new Map<string, Sorted>()
+  for (const [id, node] of states) {
+    const repository = node.repository?.id
+    if (repository === undefined) continue
+    const sorted = byRepository.get(repository) ?? { merged: [], closedPulls: [], closedIssues: [], openPulls: [], openIssues: [] }
+    byRepository.set(repository, sorted)
+    if (node.__typename === "PullRequest") {
+      if (node.state === "MERGED" && mergedIn(window, node.mergedAt)) sorted.merged.push(id)
+      else if (node.state === "CLOSED" && closedPullIn(window, node.closedAt)) sorted.closedPulls.push(id)
+      else if (node.state === "OPEN") sorted.openPulls.push(id)
+    } else if (node.__typename === "Issue") {
+      if (node.state === "CLOSED" && closedIssueIn(window, node.closedAt)) sorted.closedIssues.push(id)
+      else if (node.state === "OPEN") sorted.openIssues.push(id)
+    }
+  }
+  return byRepository
+}
+
+function references(ids: ReadonlyArray<string>, kind: "Issue" | "PullRequest"): ReadonlyArray<NodeReference> {
+  return ids.map((id) => ({ id, kind, outcome: null, commitPage: null }) satisfies NodeReference)
+}
+
+function openSourceOf(repositoryId: string, kind: "IssueItem" | "PullRequestItem", listed: ReadonlyArray<OpenReference>, records: OpenRecords): CensusSource<never, never> {
+  return {
+    label: kind === "IssueItem" ? "issues" : "pullRequests",
+    kind,
+    read: (after) => effect {
+      const start = after === null ? 0 : Number(after)
+      const end = start + graphqlPageSize
+      const more = end < listed.length
+      return { repositoryId, totalCount: listed.length, hasNextPage: more, endCursor: more ? String(end) : null, references: listed.slice(start, end) } satisfies ListedPage
+    },
+    hydrate: recordedHydration(records),
+  }
+}
+
+interface OpenRead {
+  readonly records: OpenRecords
+  readonly missing: ReadonlyArray<string>
+}
+
+function openRecordsOf(listing: OpenListing, prior: OpenRecords | undefined, fresh: OpenRecords, reread: ReadonlySet<string>): OpenRead {
+  const records = openRecords()
+  const missing: string[] = []
+  for (const id of listing.issues.keys()) {
+    const record = reread.has(id) ? fresh.issues.get(id) : prior?.issues.get(id)
+    if (record !== undefined) records.issues.set(id, record)
+    else if (!reread.has(id)) missing.push(id)
+  }
+  for (const id of listing.pullRequests.keys()) {
+    const record = reread.has(id) ? fresh.pullRequests.get(id) : prior?.pullRequests.get(id)
+    if (record !== undefined) records.pullRequests.set(id, record)
+    else if (!reread.has(id)) missing.push(id)
+  }
+  for (const issue of records.issues.values()) {
+    for (const id of issue.referencedPullRequestIds ?? []) if (!records.pullRequests.has(id) && !reread.has(id)) missing.push(id)
+  }
+  return { records, missing }
+}
+
+effect function openCensus(target: CollectedTarget, preflight: Preflight, view: ProjectView, listing: OpenListing, records: OpenRecords, bounds: WindowBounds, ids: Identities) {
+  const census = { lowerDay: bounds.lowerDay, publishedLower: 0, referenceTime: bounds.toMs, repositoryId: preflight.id, identities: ids, projectId: target.projectId, view }
+  const listed = (kind: "IssueItem" | "PullRequestItem", versions: ReadonlyMap<string, string>, present: ReadonlyMap<string, unknown>) =>
+    [...present.keys()].map((nodeId) => ({ nodeId, kind, openVersion: versions.get(nodeId) ?? "" }) satisfies OpenReference)
+  const issues = try censusPass(census, openSourceOf(preflight.id, "IssueItem", listed("IssueItem", listing.issues, records.issues), records))
+  const pullRequests = try censusPass(census, openSourceOf(preflight.id, "PullRequestItem", listed("PullRequestItem", listing.pullRequests, records.pullRequests), records))
+  return { issues, pullRequests } satisfies OpenCensus
+}
+
+interface Repository {
+  readonly target: CollectedTarget
+  readonly preflight: Preflight
+}
+
+effect function freshRead<E, R>(input: DeltaInput<E, R>, repositories: ReadonlyArray<Repository>, reread: ReadonlySet<string>) {
+  const { window } = input
+  const stats: SearchStats = { searchSliceCount: 0 }
+  const sorted = sortedStates(try nodeStates([...reread]), window)
+  const empty: Sorted = { merged: [], closedPulls: [], closedIssues: [], openPulls: [], openIssues: [] }
+  const mergedReferences: ReadonlyArray<NodeReference>[] = []
+  for (const { target, preflight } of repositories) {
+    const ids = (sorted.get(preflight.id) ?? empty).merged
+    const census = { target, fromMs: window.fromMs, toMs: window.toMs, qualifier: "merged", kindQualifier: "is:pr is:merged", expectedKind: "PullRequest", stats, commitLines: input.commitLines, repositoryNodeId: preflight.id } as const
+    mergedReferences.push(ids.length === 0 ? [] : try mergedReferencesByIds(ids, census))
+  }
+  const freshOutcomes = repositories.map(({ target, preflight }, index) => ({
+    preflightId: preflight.id,
+    projectId: target.projectId,
+    outcomes: (mergedReferences[index] ?? []).flatMap((reference) => reference.outcome === null ? [] : [reference.outcome]),
+  }) satisfies FreshOutcomes)
+  const freshIds = freshOutcomes.flatMap((repository) => repository.outcomes.map(({ id }) => ({ id })))
+  let counts: ReviewCensus = freshIds.length === 0 ? new Map() : try collectReviewCensus(freshIds, 2)
+  const { plan } = mergedPlan(input.base.work, freshOutcomes, counts, reread, window)
+  const ids = identities()
+  const missing: string[] = []
+  const collections: RepositoryCollection<OpenCollection>[] = []
+  let closedIssueCount = 0
+  for (const [index, { target, preflight }] of repositories.entries()) {
+    const view = input.views.get(target.projectId)
+    if (view === undefined) throw new NotCollected({ projectId: target.projectId })
+    const listing = input.changed.open.find((entry) => entry.repositoryNodeId === preflight.id)
+    if (listing === undefined) throw new DeltaRefused({ message: `No open listing was read for ${target.id}` })
+    const states = sorted.get(preflight.id) ?? empty
+    const merged = mergedReferences[index] ?? []
+    const kindOf = (reference: NodeReference) => reference.outcome === null ? "none" : recordKind(reference.outcome, plan, window)
+    const detailedReferences = merged.filter((reference) => kindOf(reference) === "detailed")
+    const valueReviewed = merged.filter((reference) => kindOf(reference) === "valueReviewed")
+    const legacyReviewed = merged.filter((reference) => kindOf(reference) === "legacyReviewed")
+    try ensureEstimatedBudget((try estimateFirstPageDetailCost(detailedReferences.length, states.closedIssues.length)) + (try estimateReviewFirstPageDetailCost(valueReviewed.length + legacyReviewed.length)))
+    const detailed: ReadonlyArray<PullRequestRecord> = try hydratePullRequests(detailedReferences, "merged", target, preflight.id)
+    const reviewed: ReadonlyArray<ReviewRecord> = [...try hydrateReviewedPullRequests(valueReviewed, true), ...try hydrateReviewedPullRequests(legacyReviewed)]
+    counts = try reconcileReviewCensus(counts, [...detailed, ...reviewed])
+    const closedUnmerged = try hydratePullRequests(references(states.closedPulls, "PullRequest"), "closed", target, preflight.id)
+    if (closedUnmerged.some((pull) => pull.mergedAt !== null || pull.closedAt === null)) throw new MergedRecordInvalid({ message: "Closed unmerged pull requests changed during hydration" })
+    const closedIssues: ReadonlyArray<IssueRecord> = try hydrateIssues(references(states.closedIssues, "Issue"), "closed")
+    const fresh = openRecords()
+    for (const issue of try hydrateIssues(references(states.openIssues, "Issue"), "open")) fresh.issues.set(issue.id, issue)
+    for (const pull of try hydratePullRequests(references(states.openPulls, "PullRequest"), "open", target, preflight.id)) fresh.pullRequests.set(pull.id, pull)
+    const prior = input.base.work.collections.find((collection) => collection.preflight.id === preflight.id)
+    const open = openRecordsOf(listing, prior?.open.records, fresh, reread)
+    missing.push(...open.missing)
+    closedIssueCount += try countSearchResults(target, window.fromMs, window.toMs, "closed", "is:issue is:closed", "Issue", stats)
+    collections.push({
+      target,
+      preflight,
+      outcomes: freshOutcomes[index]?.outcomes ?? [],
+      detailed,
+      reviewed,
+      closedUnmerged,
+      closedIssues,
+      open: { census: try openCensus(target, preflight, view, listing, open.records, input.bounds, ids), records: open.records },
+    })
+  }
+  const work: MergedWork<OpenCollection> = {
+    collections,
+    outcomes: dedupedById(collections.flatMap((collection) => collection.outcomes)),
+    mergedPullRequests: dedupedById(collections.flatMap((collection) => collection.detailed)),
+    reviewedMergedPullRequests: dedupedById(collections.flatMap((collection) => collection.reviewed)),
+    closedUnmergedPullRequests: collections.flatMap((collection) => collection.closedUnmerged),
+    closedIssues: dedupedById(collections.flatMap((collection) => collection.closedIssues)),
+    closedIssueCount,
+    candidates: freshOutcomes.flatMap((repository) => repository.outcomes.map((outcome) => ({ outcome, projectId: repository.projectId }) satisfies HydrationCandidate)),
+    plan: { ...plan, reviewCounts: counts },
+    unavailableSources: [...input.recollection.unavailableSources, ...input.base.work.unavailableSources.filter((source) => !reread.has(source.nodeId))],
+    searchSliceCount: stats.searchSliceCount,
+  }
+  return { work, ids, missing }
+}
+
+export effect function deltaWork<E, R>(input: DeltaInput<E, R>) {
+  const repositories: Repository[] = []
+  for (const [index, target] of input.targets.entries()) {
+    const preflight = try preflightRepository(target, index === 0)
+    if (!input.base.work.collections.some((collection) => collection.preflight.id === preflight.id)) throw new DeltaRefused({ message: `The base holds no records for ${target.id}; read everything instead` })
+    repositories.push({ target, preflight })
+  }
+  const { changed } = input
+  const seeds = new Set([...changed.nodeIds, ...changed.newMerged.map(({ id }) => id), ...changed.newClosed.map(({ id }) => id)])
+  const reread = new Set(seeds)
+  for (let round = 1; ; round += 1) {
+    const fresh = try freshRead(input, repositories, reread)
+    const merged = mergeWork(input.base.work, fresh.work, reread, input.window)
+    const unrecorded = [...merged.stale].filter((id) => reread.has(id))
+    if (unrecorded.length > 0) throw new DeltaRefused({ message: `Pull request ${unrecorded[0] ?? ""} was read again and still has no record of the kind its merge needs` })
+    const reached = relatedClosure({ ...input.base, work: merged.work, ...openOf(merged.work) }, seeds)
+    const extra = [...merged.stale, ...fresh.missing, ...reached].filter((id) => !reread.has(id))
+    if (extra.length === 0) {
+      try confirmReviewCensus(fresh.work)
+      try Console.log(`[slop.cash] delta read ${reread.size} items again in ${round} round${round === 1 ? "" : "s"}`)
+      return { work: merged.work, ids: fresh.ids, reread: reread as ReadonlySet<string> }
+    }
+    for (const id of extra) reread.add(id)
+  }
+}
