@@ -1,10 +1,11 @@
+// spec/index.md, "Story: Preview the app"
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { expect, test } from "vitest"
 import { readStudioConfig } from "../src/preview.ts"
 
-test("an empty studio block falls through to the package.json studio overrides", () => {
+test('an empty studio block falls through to the package.json studio overrides (spec/index.md, "Story: Preview the app")', () => {
   const root = mkdtempSync(join(tmpdir(), "studio-config-"))
   try {
     writeFileSync(join(root, "vibestack.json"), JSON.stringify({ studio: {} }))
