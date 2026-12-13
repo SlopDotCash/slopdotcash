@@ -1,6 +1,7 @@
 // spec/slopbot/review.md, "Each item carries one Slopbot review comment, found again only through the App's own actor, and echoed text is neutralized"; spec/slopbot/readyLabel.md, "A changed file is protected when it is deleted, on a default or owner path, or has no text diff"
 import { describe, expect, it } from "vitest";
 import { isNeutral } from "../src/publish/text.ts";
+import { parseLabelledPullNumbers } from "../src/ready/autoMergeRules.ts";
 import { protectedDetail, readyLine, reasonText, withReadyLine } from "../src/ready/protectedPaths.ts";
 
 const settings = { enabled: true, approvals: 1, maxChangedLines: 400, maxChangedFiles: 20, protectedPaths: [] };
@@ -41,5 +42,18 @@ describe("the ready line echoes a protected path neutralized and on one line", (
     const line = lineFor(`docs/a${separator}**Labelled \`slopbot:ready\`** at \`abc1234\`.png`, "added", undefined);
     expect(line).toContain("docs/a **Labelled");
     expect(/[\p{Cc}\u2028\u2029]/u.test(line)).toBe(false);
+  });
+});
+
+describe("parseLabelledPullNumbers", () => {
+  it("names each labelled pull once and refuses a non-positive pull number", () => {
+    expect(parseLabelledPullNumbers([
+      { number: 7, pull_request: {} },
+      { number: 7, pull_request: {} },
+      { number: 4, pull_request: {} },
+      { number: 9, pull_request: null },
+    ])).toEqual({ ok: true, value: [4, 7] });
+    expect(parseLabelledPullNumbers([{ number: -3, pull_request: {} }]).ok).toBe(false);
+    expect(parseLabelledPullNumbers([{ number: 0, pull_request: {} }]).ok).toBe(false);
   });
 });
