@@ -12,10 +12,11 @@ const line = (id: string, finalizedAt: string) => ({
   explorerUrl: null,
 });
 const ledger = (lines: ReturnType<typeof line>[], next: string | null = null) => ({
+schemaVersion: "1" as const,
   lines,
   bought: "0",
   burned: "0",
-  legs: 0,
+  legs: [],
   balance: "0",
   next,
 });
