@@ -363,7 +363,7 @@ function stagingViolation(entry: ReviewedConfig): string | undefined {
     .find((token) => MAINNET_NETWORKS.has(token));
   if (mainnetNetwork) return `${entry.path} references mainnet marker "${mainnetNetwork}"`;
   const mainnetChain = Object.entries(vars).find(
-    ([key, value]) => key.endsWith("_CHAIN_ID") && MAINNET_CHAIN_IDS.has(String(Number(value.trim()))),
+    ([key, value]) => (key === "CHAIN_ID" || key.endsWith("_CHAIN_ID")) && MAINNET_CHAIN_IDS.has(String(Number(value.trim()))),
   );
   return mainnetChain ? `${entry.path} references mainnet chain ${mainnetChain[1]}` : undefined;
 }

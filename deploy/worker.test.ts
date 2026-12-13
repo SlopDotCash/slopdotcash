@@ -1030,3 +1030,21 @@ test(
     });
   }),
 );
+
+describe("staging mainnet chain id under a bare CHAIN_ID key", () => {
+  it("refuses a staging CHAIN_ID naming a mainnet chain, not only prefixed keys", () => {
+    const reviewed = loadReviewedConfigs(rootDir);
+    const stagingVars = (vars: Record<string, string>) =>
+      reviewed.map((entry) =>
+        entry.app === "settlement" && entry.worker === "attester" && entry.environment === "Staging"
+          ? { ...entry, file: { ...entry.file, vars: { ...entry.file.vars, ...vars } } }
+          : entry,
+      );
+    expect(findConfigIsolationIssue(stagingVars({ CHAIN_ID: "8453" }))).toContain(
+      "references mainnet chain 8453",
+    );
+    expect(findConfigIsolationIssue(stagingVars({ CHAIN_ID: "84532" })) ?? "").not.toContain(
+      "mainnet chain",
+    );
+  });
+});
