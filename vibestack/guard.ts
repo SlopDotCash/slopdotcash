@@ -152,8 +152,38 @@ export function simple(words: string[]): string[] {
   return rest;
 }
 
+function wrapperRun(words: string[], dir: string): { dir: string; wrapped: boolean } {
+  let at = 0;
+  let current = dir;
+  let wrapped = false;
+  for (;;) {
+    if (/^[A-Za-z_]\w*=/.test(words[at] ?? "")) { at++; continue; }
+    const name = path.basename(words[at] ?? "");
+    const wrapper = Object.hasOwn(WRAPPERS, name) ? WRAPPERS[name]! : undefined;
+    if (!wrapper) break;
+    if (wrapper.options) wrapped = true;
+    const chdirLetter = name === "env" ? "C" : name === "sudo" ? "D" : undefined;
+    for (at++; at < words.length; at++) {
+      const word = words[at]!;
+      if (/^[A-Za-z_]\w*=/.test(word)) continue;
+      if (!wrapper.options || !word.startsWith("-")) break;
+      if (word === "--") { at++; break; }
+      let value: string | undefined;
+      if (chdirLetter && word.startsWith("--chdir=")) value = word.slice("--chdir=".length);
+      else if (chdirLetter && word === "--chdir") value = words[at + 1];
+      else if (chdirLetter && /^-[^-]/.test(word)) {
+        const first = [...word.slice(1)].findIndex((letter) => wrapper.letters.includes(letter));
+        if (first !== -1 && word[1 + first] === chdirLetter) value = word.slice(2 + first) || words[at + 1];
+      }
+      if (value && !/[$`]/.test(value)) current = path.resolve(current, value.replace(/^~(?=$|\/)/, os.homedir()));
+      if (takesValue(word, wrapper)) at++;
+    }
+  }
+  return { dir: current, wrapped };
+}
+
 /** One simple command of a shell line: its words with quotes taken off, where it runs, and the files its redirections write. */
-export interface Segment { words: string[]; dir: string; writes: string[] }
+export interface Segment { words: string[]; dir: string; writes: string[]; writeDir?: string }
 
 /**
  * The simple commands of a shell line, split only on operators outside quotes, with heredoc bodies left out, `$(…)`
@@ -171,9 +201,10 @@ export function segments(command: string, cwd: string): Segment[] {
   };
   const endSegment = () => {
     endWord();
+    const run = wrapperRun(words, dir);
     words = simple(words);
-    if (words.length || writes.length) out.push({ words, dir, writes });
-    if (words[0] === "cd") {
+    if (words.length || writes.length) out.push({ words, dir: run.dir, writes, ...(run.dir !== dir ? { writeDir: dir } : {}) });
+    if (words[0] === "cd" && !run.wrapped) {
       let operand: string | undefined;
       for (let at = 1; at < words.length; at++) {
         if (words[at] === "--") { operand = words[at + 1]; break; }
@@ -275,9 +306,12 @@ const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe]
 
 /** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes, writeDir }) => {
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [
+      ...writes.filter(Boolean).map((target) => path.resolve(writeDir ?? dir, target)),
+      ...(edits ? rest.filter((word) => !word.startsWith("-")).map((target) => path.resolve(dir, target)) : []),
+    ];
   });
 }
 
