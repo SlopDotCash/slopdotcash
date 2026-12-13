@@ -1,10 +1,10 @@
 // spec/points/journal.md, "A doubling that no longer equals its author's unit share is zeroed in the same batch"; spec/points/journal.md, "A qualifying trace doubles its author's own share of a credited unit once, from December 2026"; spec/points/journal.md, "A complete newer snapshot zeroes superseded credit inside its window"; spec/points/journal.md, "A later assessment that reaches an October-protected source holds the overlapping work and records each hold"; spec/points/protectedMonths.md, "A candidate holds every new revision that would change a protected project month"
 import { assert, layer } from "@effect/vitest"
 import { webCrypto } from "@repo/platform/crypto"
-import { decodeSnapshot, validateSnapshot } from "../src/client/snapshot/validate.vibe"
+import { decodeSnapshot, validatePaymentSnapshot, validateSnapshot } from "../src/client/snapshot/validate.vibe"
 import { type Award, type Revision, type RevisionBody, journalText } from "../src/kernels/records/canonical.ts"
 import { pointKey, pointRevisionId } from "../src/kernels/records/ids.vibe"
-import { repositoriesOf } from "../src/journal/build.vibe"
+import { readSnapshots, repositoriesOf } from "../src/journal/build.vibe"
 import { reviewedMergeGroups, holdProtected } from "../src/journal/hold.vibe"
 import { instant, openStore, ownUnit, storeOf } from "../src/journal/ledger.vibe"
 import { applySnapshot, applySnapshots, jointHoldReasons, verifiedHistoricalAllocationDecision } from "../src/journal/snapshot.vibe"
@@ -308,5 +308,93 @@ layer(webCrypto, { excludeTestServices: true, timeout: "900 seconds" })((it) => 
     const groups = reviewedMergeGroups([{ snapshot: { ...base, reviewedImplementationUnits: units }, digest: snapshotDigest }], repositoriesOf(registry, {}))
     const result = try heldOf([prior], [prior, replacement, retirement, independent], groups)
     try same(result, { count: 2, kept: [prior.id, independent.id] })
+  })
+
+  it.effect(`Snapshot validation accepts one doubling per qualifying trace and refuses a second doubling backed by the same trace run (spec/points/journal.md, "A qualifying trace doubles its author's own share of a credited unit once, from December 2026"; spec/contributor/traceServer.md, "A trace doubles accepted work only through its own single opened pull request, finalized by the merge, with a passing structural check")`, () => effect {
+    const fixture = try promise(() => legacyHeldReview())
+    const targets = fixture.before.repositories.map((target) => ({
+      ...target, nodeId: fixture.before.source.repositories.find((row) => row.id === target.id)?.repositoryId ?? "",
+      aliases: target.id === `${target.owner}/${target.name}` ? [] : [`${target.owner}/${target.name}`],
+    }))
+    const compatible = { registered: targets, targets, projects: targets.map((target) => ({ id: target.projectId, skillSourcePath: "SKILL.md" })) }
+    const author = fixture.held.ledger[0]?.actor ?? carrier
+    const from = "2026-11-05T00:00:00.000Z"
+    const to = "2026-12-10T00:00:00.000Z"
+    const mergedAt = "2026-12-06T10:00:00.000Z"
+    const assessedAt = "2026-12-07T00:00:00.000Z"
+    const wuFirst = `wu_${"1".repeat(64)}`
+    const wuSecond = `wu_${"2".repeat(64)}`
+    const completionSource = { id: "PR_completion", kind: "pull-request" as const, number: 2, title: "Reviewed completion", url: `https://github.com/${repository}/pull/2` }
+    const mergedUnit = (workUnitId: string) => ({
+      id: `PR_completion:joint:${workUnitId}:merged:${author.id}`, actor: author, category: "merged-pull-request" as const, points: 1, scoreThirds: 3, workUnitId,
+      scoreDecisionSourceId: `value:${recordDigest}`, scoreDecisionAt: assessedAt, occurredAt: mergedAt, repository, source: completionSource, reason: "Reviewed implementation",
+    })
+    const doubledUnit = (merged: ReturnType<typeof mergedUnit>, traceRunId: string) => ({
+      id: `${merged.id}:trace`, actor: author, category: "trace-doubling" as const, points: 1, scoreThirds: 3, workUnitId: merged.workUnitId,
+      occurredAt: mergedAt, repository, source: completionSource, traceRunId,
+      reason: "A qualifying uploaded trace doubles the author's own accepted-work share of this work unit.",
+    })
+    const qualification = (runId: string, pullRequestNodeId: string, sha: string) => ({
+      runId, githubUserId: "42", projectId: "eliza", repository, pullRequestNodeId, traceSha256: sha.repeat(64), finalizedAt: "2026-12-05T09:00:00.000Z",
+    })
+    const first = mergedUnit(wuFirst)
+    const second = mergedUnit(wuSecond)
+    const buildSnapshot = (doublings: ReadonlyArray<ReturnType<typeof doubledUnit>>, qualifications: ReadonlyArray<ReturnType<typeof qualification>>) => {
+      const mergedPoints = 2 + doublings.length
+      const mergedThirds = mergedPoints * 3
+      return {
+        ...fixture.held,
+        generatedAt: to,
+        sourceUpdatedAt: "2026-12-09T00:00:00.000Z",
+        window: { days: 35, from, to },
+        source: {
+          ...fixture.held.source,
+          fetchedAt: to,
+          cutoffAt: to,
+          verificationWindow: { days: 35, from, to },
+          counts: { mergedPullRequests: 2, closedUnmergedPullRequests: 0, detailedMergedPullRequests: 0, closedIssues: 0, detailedClosedIssues: 0, resolvedIssues: 0, openIssues: 0, openPullRequests: 0 },
+        },
+        leaders: [{
+          rank: 1, actor: author, score: mergedPoints, scoreThirds: mergedThirds,
+          points: { mergedPullRequests: mergedPoints, resolvedIssues: 0, materialTestChanges: 0, evidence: 0, substantiveReviews: 0, evaluatedContributions: 0 },
+          pointThirds: { mergedPullRequests: mergedThirds, resolvedIssues: 0, materialTestChanges: 0, evidence: 0, substantiveReviews: 0, evaluatedContributions: 0 },
+          acceptedOutcomes: { mergedPullRequests: 2, resolvedIssues: 0, materialTestChanges: 0, evidenceCategories: 0, substantiveReviews: 0, evaluatedContributions: 0 },
+          rawActivity: { comments: 0, reviews: 0, commits: 2, additions: 20, deletions: 0 },
+          reportedModels: [],
+        }],
+        ledger: [first, doubledUnit(first, doublings[0]?.traceRunId ?? "run_once"), second, ...doublings.slice(1)],
+        valueAssessmentCoverage: [
+          { pullRequestId: "PR_completion", repository, pullRequestNumber: 2, status: "assessed", recordDigest },
+          { pullRequestId: "PR_traced", repository, pullRequestNumber: 1, status: "assessed", recordDigest },
+        ],
+        reviewExclusions: [],
+        penalties: [],
+        opportunities: [],
+        attributions: [],
+        invalidAttributionMarkers: [],
+        attributionCoverage: { status: "missing", eligibleSourceCount: 2, validSourceCount: 0, missingSourceCount: 2, invalidSourceCount: 0, humanOnlySourceCount: 0 },
+        workQueue: { issues: [], pullRequests: [] },
+        traceQualifications: qualifications,
+      }
+    }
+    const oneDoubling = buildSnapshot([doubledUnit(first, "run_once")], [qualification("run_once", "PR_traced", "a")])
+    const twoDistinctRuns = buildSnapshot(
+      [doubledUnit(first, "run_once"), doubledUnit(second, "run_second")],
+      [qualification("run_once", "PR_traced", "a"), qualification("run_second", "PR_completion", "c")],
+    )
+    const reusedRun = buildSnapshot([doubledUnit(first, "run_once"), doubledUnit(second, "run_once")], [qualification("run_once", "PR_traced", "a")])
+    const singleOk = Effect.as(validateSnapshot(oneDoubling, compatible), "ok") catch (error) => error.message
+    const distinctOk = Effect.as(validateSnapshot(twoDistinctRuns, compatible), "ok") catch (error) => error.message
+    const reusedSnapshot = Effect.as(validateSnapshot(reusedRun, compatible), "accepted") catch (error) => error.message
+    const reusedPayment = Effect.as(validatePaymentSnapshot(reusedRun, compatible), "accepted") catch (error) => error.message
+    const reusedJournalRead = Effect.as(readSnapshots([JSON.stringify(reusedRun)], compatible), "accepted") catch (error) => error._tag === "SnapshotInvalid" ? error.message : error._tag
+    const expectedRefusal = `snapshot.ledger trace doubling ${second.id}:trace repeats a qualifying trace`
+    try same({ singleOk, distinctOk, reusedSnapshot, reusedPayment, reusedJournalRead }, {
+      singleOk: "ok",
+      distinctOk: "ok",
+      reusedSnapshot: expectedRefusal,
+      reusedPayment: expectedRefusal,
+      reusedJournalRead: expectedRefusal,
+    })
   })
 })

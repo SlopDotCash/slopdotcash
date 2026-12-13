@@ -848,6 +848,7 @@ function traceDoublingProblem(registry: Registry, snapshot: LeaderboardSnapshot)
       findRepository(registry, run.repository)?.projectId !== findRepository(registry, event.repository)?.projectId || (!event.id.includes(":joint:") && run.pullRequestNodeId !== event.source.id)) {
       return `snapshot.ledger trace doubling ${event.id} is not bound to its qualifying trace`
     }
+    if (used.has(run.runId)) return `snapshot.ledger trace doubling ${event.id} repeats a qualifying trace`
     units.add(unit)
     used.add(run.runId)
   }
