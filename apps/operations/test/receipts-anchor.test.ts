@@ -2,6 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { keepPublished } from "../src/release/record/build.vibe";
 import { feeOn, receiptsFrom, type ReceiptItem, type VaultPayment } from "../src/release/record/receipts.ts";
+import { aggregateMonths } from "../src/release/record/agg.ts";
 
 const citation = 'spec/operations/recordPublication.md, "Every release rebuilds /data/record.json without failing the release and never drops a published receipt"';
 
@@ -158,5 +159,19 @@ describe("receipt anchors", () => {
     const items = build(months.map((month, index) => ({ ...payment(String(index), assets.reward, 1), month })), [], assets.reward);
     expect(new Map(items.map((item) => [item.month, [item.total, item.fee]]))).toEqual(new Map([["2026-12", ["100", "2.04"]], ["2027-01", ["100", "11.11"]]]));
     expect([null, ...months].map((month) => feeOn(90n, month))).toEqual([2n, 2n, 10n]);
+  });
+});
+
+describe("aggregateMonths snapshot keys", () => {
+  it("treats a prototype-member snapshot key as a missing snapshot, not NaN counts", () => {
+    const cycle = {
+      projectId: "feed", month: "2026-10", files: [], kind: "reward-allocation", status: "settled",
+      generatedAt: "", approvedAt: null, reviewEndsAt: null, capUsdc: null,
+      sourceSnapshotSha256: "constructor", contributors: 0, actors: [], settlement: null,
+    };
+    expect(aggregateMonths([cycle], {})[0]?.counts).toBeNull();
+    const snap = { merged: 3, reviews: 2, calendarMerged: 3, calendarReviews: 2 };
+    expect(aggregateMonths([{ ...cycle, sourceSnapshotSha256: "abc" }], { abc: snap })[0]?.counts)
+      .toEqual({ merged: 3, reviews: 2, calendarMerged: 3, calendarReviews: 2 });
   });
 });
