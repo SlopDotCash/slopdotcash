@@ -1,6 +1,6 @@
 // spec/security/admission.md, "Every reviewed batch covers the next unreviewed inventory entries"
 import type { ScanInputFile } from "./model.ts";
-import { CMAKE_SOURCE, GYP_SOURCE } from "./surfaces.ts";
+import { CMAKE_SOURCE, GYP_SOURCE, NINJA_SOURCE } from "./surfaces.ts";
 
 type GypLiteral =
   | { readonly kind: "string"; readonly value: string }
@@ -614,6 +614,63 @@ export function cmakeIncludedPaths(files: ReadonlyArray<ScanInputFile>): Readonl
     const text = decodeText(file.bytes);
     if (text === null) continue;
     for (const specifier of cmakeIncludeSpecifiers(text)) {
+      const resolved = resolveBuildInclude(path, specifier);
+      if (resolved === null || !byPath.has(resolved) || seen.has(resolved)) continue;
+      included.add(resolved);
+      queue.push(resolved);
+    }
+  }
+  return included;
+}
+
+/** @throws {never} */
+function ninjaIncludeSpecifiers(text: string): string[] {
+  const specifiers: string[] = [];
+  const logical = text.replace(/(\$+)(?:\r\n|\n)([ \t]*)/gu, (_match, dollars: string, indent: string) =>
+    dollars.length % 2 === 1 ? dollars.slice(0, -1) : `${dollars}\n${indent}`,
+  );
+  for (const line of logical.split(/\r\n|\r|\n/u)) {
+    const match = /^(?:include|subninja)[ \t]+(.+)$/u.exec(line);
+    if (match === null) continue;
+    const rest = match[1] ?? "";
+    let value = "";
+    let unresolved = false;
+    for (let i = 0; i < rest.length; i += 1) {
+      const char = rest[i] ?? "";
+      if (char === " " || char === "\t") break;
+      if (char !== "$") {
+        value += char;
+        continue;
+      }
+      const next = rest[i + 1];
+      if (next === "$" || next === " " || next === ":") {
+        value += next;
+        i += 1;
+        continue;
+      }
+      unresolved = true;
+      break;
+    }
+    if (!unresolved && value !== "") specifiers.push(value);
+  }
+  return specifiers;
+}
+
+/** @throws {never} */
+export function ninjaIncludedPaths(files: ReadonlyArray<ScanInputFile>): ReadonlySet<string> {
+  const byPath = new Map(files.map((file) => [file.path, file]));
+  const included = new Set<string>();
+  const seen = new Set<string>();
+  const queue = files.filter((file) => NINJA_SOURCE.test(file.path)).map((file) => file.path);
+  while (queue.length > 0) {
+    const path = queue.pop();
+    if (path === undefined || seen.has(path)) continue;
+    seen.add(path);
+    const file = byPath.get(path);
+    if (!file) continue;
+    const text = decodeText(file.bytes);
+    if (text === null) continue;
+    for (const specifier of ninjaIncludeSpecifiers(text)) {
       const resolved = resolveBuildInclude(path, specifier);
       if (resolved === null || !byPath.has(resolved) || seen.has(resolved)) continue;
       included.add(resolved);

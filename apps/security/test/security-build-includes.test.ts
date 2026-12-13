@@ -1,6 +1,6 @@
 // spec/security/admission.md, "Every reviewed batch covers the next unreviewed inventory entries"
 import { describe, expect, it } from "vitest";
-import { cmakeIncludedPaths, gypIncludedPaths } from "../src/scanner/inspect/includes.ts";
+import { cmakeIncludedPaths, gypIncludedPaths, ninjaIncludedPaths } from "../src/scanner/inspect/includes.ts";
 
 const bytes = (text: string) => new TextEncoder().encode(text);
 
@@ -127,4 +127,44 @@ describe('build include scanners (spec/security/admission.md, "Every reviewed ba
     ]);
     expect([...included]).toEqual([]);
   });
+  it("follows Ninja include and subninja directives transitively", () => {
+    const included = ninjaIncludedPaths([
+      {
+        path: "build.ninja",
+        bytes: bytes("include rules.inc\nsubninja sub/extra.inc\nrule cc\n  command = cc -c $in\n"),
+      },
+      { path: "rules.inc", bytes: bytes("include deeper.inc\n") },
+      { path: "deeper.inc", bytes: bytes("rule link\n  command = ld $in\n") },
+      { path: "sub/extra.inc", bytes: bytes("include ../shared.inc\n") },
+      { path: "shared.inc", bytes: bytes("") },
+      { path: "unrelated.inc", bytes: bytes("") },
+    ]);
+    expect([...included].sort()).toEqual(["deeper.inc", "rules.inc", "shared.inc", "sub/extra.inc"]);
+  });
+
+  it("unescapes Ninja include paths and ignores comments, bindings and variable paths", () => {
+    const included = ninjaIncludedPaths([
+      {
+        path: "build.ninja",
+        bytes: bytes(
+          [
+            "# include commented.inc",
+            "include dir$ with$ space/rules.inc # trailing comment",
+            "include $builddir/generated.inc",
+            "include ${builddir}/also-generated.inc",
+            "rule cc",
+            "  include binding.inc",
+            "include long/$",
+            "  continued.inc",
+          ].join("\n"),
+        ),
+      },
+      { path: "commented.inc", bytes: bytes("") },
+      { path: "dir with space/rules.inc", bytes: bytes("") },
+      { path: "binding.inc", bytes: bytes("") },
+      { path: "long/continued.inc", bytes: bytes("") },
+    ]);
+    expect([...included].sort()).toEqual(["dir with space/rules.inc", "long/continued.inc"]);
+  });
+
 });
