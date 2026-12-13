@@ -96,7 +96,7 @@ export const SecurityCase = Schema.Struct({
   paymentNetworks: Schema.Array(Schema.String),
   paymentDeadline: Schema.NullOr(Schema.String),
   awardFunds: Schema.optional(Schema.NullOr(Schema.Struct({ currency: Schema.String, decimals: Schema.Number, availableMinor: Schema.String }))),
-  advisory: Schema.optional(Schema.NullOr(Schema.Struct({ repository: Schema.String, ghsa: Schema.String, url: Schema.String, githubState: Schema.optional(Schema.NullOr(Schema.String)) }))),
+  advisory: Schema.optional(Schema.NullOr(Schema.Struct({ repository: Schema.String.check(Schema.isPattern(/^[A-Za-z0-9](?:-(?=[A-Za-z0-9])|[A-Za-z0-9]){0,38}\/(?!\.{1,2}$)[A-Za-z0-9_.-]{1,100}$/u)), ghsa: Schema.String, url: Schema.String, githubState: Schema.optional(Schema.NullOr(Schema.String)) }))),
   receiptState: Schema.optional(Schema.String),
   remediationState: Schema.optional(Schema.String),
   disclosureState: Schema.optional(Schema.String),
