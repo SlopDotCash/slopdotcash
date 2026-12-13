@@ -33,7 +33,23 @@ function boardReceipt(receipt: Receipt, consent: ReadonlyMap<string, string>): B
   if (totalCents === undefined) return undefined
   const counted = recipients.flatMap((recipient) => recipient.cents === undefined ? [] : [{ ...recipient, cents: recipient.cents }])
   if (counted.length !== recipients.length) return undefined
+  if (new Set(counted.map((recipient) => recipient.key)).size !== counted.length) return undefined
   return { projectId: receipt.projectId, project: receipt.project, month: receipt.month, asset: receipt.asset, totalCents, recipients: counted }
+}
+
+export function earningsBoardNamesValid(names: { members: ReadonlyArray<{ actor: string; login: string }> }): boolean {
+  if (names.members.length > 10000) return false
+  const actors = new Set<string>()
+  const logins = new Set<string>()
+  for (const member of names.members) {
+    if (!/^[1-9][0-9]*$/.test(member.actor)) return false
+    if (!/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$/.test(member.login) || member.login.includes("--")) return false
+    const login = member.login.toLowerCase()
+    if (actors.has(member.actor) || logins.has(login)) return false
+    actors.add(member.actor)
+    logins.add(login)
+  }
+  return true
 }
 
 export effect function loadEarningsBoard() {
@@ -41,10 +57,12 @@ export effect function loadEarningsBoard() {
   const names = call(earningsBoardNames, {}, { limitBytes: namesLimitBytes }) catch effect () => {
     throw new Unreadable({ message: "The list of named members could not be read." })
   }
+  if (!earningsBoardNamesValid(names)) throw new Unreadable({ message: "The list of named members is not consistent." })
   const consent = new Map(names.members.map((member) => [`github:${member.actor}`, member.login]))
   const published = (record.receipts?.items ?? []).map((receipt) => boardReceipt(receipt, consent))
   const receipts = published.flatMap((receipt) => receipt === undefined ? [] : [receipt])
   if (receipts.length !== published.length) throw new Unreadable({ message: "A receipt amount is not in the expected form." })
+  if (new Set((record.receipts?.items ?? []).map((receipt) => receipt.anchor)).size !== (record.receipts?.items ?? []).length) throw new Unreadable({ message: "A receipt is listed more than once." })
   const named = [...consent.keys()]
   const months = boardMonths(receipts).sort().reverse()
   return { builtAt: record.receipts?.builtAt ?? record.builtAt, months: months.map((month) => boardMonth(receipts, month, named)) } satisfies EarningsBoard
