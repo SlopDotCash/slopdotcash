@@ -81,6 +81,13 @@ effect function readEvaluationFeed() {
   return { rows, truncated: true }
 }
 
+export function paymentTermsValid(answer: { readonly projectId: string; readonly funds: ReadonlyArray<{ readonly fund: { readonly fundId: string; readonly projectId: string } }> }, projectId: string): boolean {
+  const fundIds = answer.funds.map((entry) => entry.fund.fundId)
+  return answer.projectId === projectId
+    && answer.funds.every((entry) => entry.fund.projectId === projectId && entry.fund.fundId.trim() !== "")
+    && new Set(fundIds).size === fundIds.length
+}
+
 effect function readProjectPaymentTerms(projectId: string) {
   const url = projectReviewFunds.path.replace(":id", encodeURIComponent(projectId))
   const body = fetchBounded(url, reviewFundLimitBytes, "The project review fund terms") catch effect (failure) => {
@@ -90,7 +97,7 @@ effect function readProjectPaymentTerms(projectId: string) {
   if (body === null) return { kind: "none" } satisfies ProvingGroundPaymentTerms
   if (body === undefined) return { kind: "unavailable" } satisfies ProvingGroundPaymentTerms
   const answer = Schema.decodeUnknownEffect(ProjectReviewFunds)(body) catch effect () => undefined
-  if (answer === undefined) return { kind: "unavailable" } satisfies ProvingGroundPaymentTerms
+  if (answer === undefined || !paymentTermsValid(answer, projectId)) return { kind: "unavailable" } satisfies ProvingGroundPaymentTerms
   const funds: PublishedReviewFundTerms[] = []
   for (const entry of answer.funds) {
     const terms = entry.currentTerms
