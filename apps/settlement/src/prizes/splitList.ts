@@ -31,11 +31,21 @@ export interface SplitList {
 
 /** @throws {never} */
 export function rankedWeights(weights: ReadonlyArray<SplitWeight>, excluded: ReadonlySet<string>): ReadonlyArray<SplitWeight> {
-  return weights
-    .filter((weight) => weight.points > 0 && Number.isSafeInteger(weight.points) && /^[1-9][0-9]{0,19}$/u.test(weight.githubId) && Number.isSafeInteger(Number(weight.githubId)) && !excluded.has(weight.githubId))
+  const eligible = weights.filter((weight) => weight.points > 0 && Number.isSafeInteger(weight.points) && /^[1-9][0-9]{0,19}$/u.test(weight.githubId) && Number.isSafeInteger(Number(weight.githubId)) && !excluded.has(weight.githubId));
+  // One account has one award per pot (spec/settlement/prizePots.md): two
+  // weight rows naming the same account must merge into one ranked weight
+  // before allocation, or the account is paid twice under one source
+  // digest. Points sum, so the account keeps its total weight; the first
+  // login seen names it.
+  const byAccount = new Map<string, SplitWeight>();
+  for (const weight of eligible) {
+    const prior = byAccount.get(weight.githubId);
+    byAccount.set(weight.githubId, prior === undefined ? weight : { ...prior, points: prior.points + weight.points });
+  }
+  return [...byAccount.values()]
+    .filter((weight) => Number.isSafeInteger(weight.points))
     .sort((left, right) => right.points - left.points || (BigInt(left.githubId) < BigInt(right.githubId) ? -1 : BigInt(left.githubId) > BigInt(right.githubId) ? 1 : 0));
 }
-
 /** @throws {RangeError} */
 export function splitList(at: SplitVault, freeBalance: bigint, weights: ReadonlyArray<SplitWeight>, excluded: ReadonlySet<string>): SplitList | undefined {
   const ranked = rankedWeights(weights, excluded);
