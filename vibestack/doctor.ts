@@ -285,11 +285,13 @@ export function highestMajor(range: string): number | undefined {
     const bounds = branch.trim();
     const hyphen = /^v?\d[^\s]*\s+-\s+v?(\d+)/.exec(bounds);
     if (hyphen) return Number(hyphen[1]);
-    if (/(?:^|\s)>=?\s*v?\d/.test(bounds) && !/</.test(bounds)) return Infinity;
-    const upper = /<(=?)\s*v?(\d+)(?:\.(\d+))?(?:\.(\d+))?/.exec(bounds);
-    if (upper) return Number(upper[2]) - (upper[1] === "" && !Number(upper[3] ?? 0) && !Number(upper[4] ?? 0) ? 1 : 0);
-    const major = /^[\^~=v\s<]*(\d+)/.exec(bounds.replace(/^>=?\s*v?\d[^\s]*\s*/, ""))?.[1];
-    return major === undefined ? Infinity : Number(major);
+    const comparators = bounds.replace(/([<>]=?|[=^~])\s+/g, "$1").split(/\s+/);
+    return comparators.reduce((ceiling, comparator) => {
+      const match = /^(<=?|>=?|[=^~])?v?(\d+)(?:\.(\d+))?(?:\.(\d+))?/.exec(comparator);
+      if (!match || match[1]?.startsWith(">")) return ceiling;
+      const excludesMajor = match[1] === "<" && !Number(match[3] ?? 0) && !Number(match[4] ?? 0);
+      return Math.min(ceiling, Number(match[2]) - (excludesMajor ? 1 : 0));
+    }, Infinity);
   });
   const highest = Math.max(...majors);
   return Number.isFinite(highest) ? highest : undefined;
