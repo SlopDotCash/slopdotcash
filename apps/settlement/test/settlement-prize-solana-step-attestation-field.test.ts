@@ -25,11 +25,11 @@ const attestation = {
   networkDomain: `0x${"7".repeat(64)}`,
 };
 
-it('builds a Solana prize picks open carrying no attestation (spec/settlement/prizePots.md, \"Slop prepares one unsigned step and the page signs it only when its own rebuild is identical\")', () => {
+it('builds a Solana prize picks open carrying no attestation (spec/settlement/prizePots.md, "Slop prepares one unsigned step and the page signs it only when its own rebuild is identical")', () => {
   expect(stepInstructions("picks-open", planOf({ batch: "1" }), payer)).toBeDefined();
 });
 
-it('refuses a Solana prize step carrying an attestation it does not commit (spec/settlement/prizePots.md, \"Slop prepares one unsigned step and the page signs it only when its own rebuild is identical\")', () => {
+it('refuses a Solana prize step carrying an attestation it does not commit (spec/settlement/prizePots.md, "Slop prepares one unsigned step and the page signs it only when its own rebuild is identical")', () => {
   expect(stepInstructions("picks-open", planOf({ batch: "1", attestation }), payer)).toBeUndefined();
   expect(stepInstructions("deposit", planOf({ amount: "5000000", attestation }), payer)).toBeUndefined();
 });
