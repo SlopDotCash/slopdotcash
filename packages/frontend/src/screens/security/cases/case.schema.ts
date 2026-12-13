@@ -83,7 +83,7 @@ export const SecurityCase = Schema.Struct({
   nextStepDueAt: Schema.NullOr(Schema.String),
   submissionState: Schema.String,
   receivedAt: Schema.NullOr(Schema.String),
-  receivedAtSource: Schema.NullOr(Schema.String),
+  receivedAtSource: Schema.NullOr(Schema.Literals(["slop-received", "github-verified", "maintainer-attested"])),
   policyRevision: Schema.NullOr(Schema.Number),
   terms: Schema.NullOr(CaseTerms),
   awardState: Schema.String,
