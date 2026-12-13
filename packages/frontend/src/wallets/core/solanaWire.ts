@@ -4,6 +4,7 @@
 export const signaturesEnd = 129;
 export const destinationAt = 165;
 export const payloadLength = 96;
+export const prizePayloadLength = 64;
 
 //@ pure
 export function zeroBetween(bytes: Uint8Array, from: number, to: number): boolean {
@@ -48,6 +49,15 @@ export function preparedBindingShape(prepared: Uint8Array): boolean {
   if (prepared.length < 133 || prepared[0] !== 2 || prepared[129] !== 2 || prepared[130] !== 1) return false;
   const count = prepared[132];
   if (count < 2 || count > 32 || prepared.length < 165 + 32 * count + 96) return false;
+  return zeroBetween(prepared, 65, 129);
+}
+
+export function preparedPrizeBindingShape(prepared: Uint8Array): boolean {
+  //@ type prepared number[]
+  //@ ensures \result <==> (prepared.length >= 133 && prepared[0] == 2 && prepared[129] == 2 && prepared[130] == 1 && 2 <= prepared[132] && prepared[132] <= 32 && prepared.length >= 165 + 32 * prepared[132] + 64 && zeroBetween(prepared, 65, 129))
+  if (prepared.length < 133 || prepared[0] !== 2 || prepared[129] !== 2 || prepared[130] !== 1) return false;
+  const count = prepared[132];
+  if (count < 2 || count > 32 || prepared.length < 165 + 32 * count + 64) return false;
   return zeroBetween(prepared, 65, 129);
 }
 

@@ -1,6 +1,6 @@
 // spec/frontend/routes.md, "Each route has one title, canonical and index policy, and private routes never name a private identifier"; spec/contracts/evmPrize.md, "The sponsor withdraws nothing while the pot is locked"
 import { buttonVariants } from "@repo/ui";
-import { prizesOpen } from "./gate.ts";
+import { prizesOpen, solanaPrizesOpen } from "./gate.ts";
 
 export const prizesContact = "mailto:hello@slop.cash?subject=Prize";
 
@@ -61,7 +61,7 @@ export function PrizesExplainer() {
           listed on Slop Cash, so its maintainers have agreed to take part.
         </li>
         <li>
-          You fund the prize in USDC on Base or USDG on Robinhood Chain, or in a
+          You fund the prize in {solanaPrizesOpen() ? "USDC on Base or Solana, or USDG on Robinhood Chain" : "USDC on Base or USDG on Robinhood Chain"}, or in a
           project token Slop has reviewed for that network. The
           prize is shown to contributors only once the full amount is in.
         </li>
