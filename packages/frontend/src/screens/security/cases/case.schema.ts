@@ -80,7 +80,7 @@ export const SecurityCase = Schema.Struct({
   viewerRoles: Schema.Array(Schema.String),
   allowedActions: Schema.Array(Schema.String),
   nextStep: Schema.String,
-  nextStepDueAt: Schema.NullOr(Schema.String),
+  nextStepDueAt: Schema.NullOr(Schema.String.check(Schema.isPattern(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/u), Schema.makeFilter((value: string) => Number.isFinite(Date.parse(value)) && new Date(value).toISOString() === value, { expected: "an exact UTC time" }))),
   submissionState: Schema.String,
   receivedAt: Schema.NullOr(Schema.String),
   receivedAtSource: Schema.NullOr(Schema.String),
