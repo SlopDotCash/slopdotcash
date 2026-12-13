@@ -1,5 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
 import { canonicalSignature, countQuantity, quantity, toQuantity } from "../src/chain/evmCodec.ts";
+import { treeSha } from "../src/testing/github/world.ts";
 
 const curveOrderHex = "fffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141";
 const halfOrderHex = "7fffffffffffffffffffffffffffffff5d576e7357a4501ddfe92f46681b20a0";
@@ -46,5 +47,16 @@ describe("toQuantity", () => {
     assert.strictEqual(countQuantity(-1), undefined);
     assert.strictEqual(countQuantity(1.5), undefined);
     assert.strictEqual(countQuantity(9007199254740992), undefined);
+  });
+});
+
+describe("treeSha entry order", () => {
+  it('hashes a tree whose names order differently by UTF-16 unit and by byte the way git does (spec/points/ingestion.md, "A read classifies each response and waits only for a rate limit, a retried page or a gateway error")', () => {
+    const encoder = new TextEncoder();
+    const files = new Map([
+      ["\u{10000}", encoder.encode("\u{10000}")],
+      ["\uE000", encoder.encode("\uE000")],
+    ]);
+    assert.strictEqual(treeSha(files), "85fb8167ac15df7dfe8cce9742deeef91fb28e80");
   });
 });

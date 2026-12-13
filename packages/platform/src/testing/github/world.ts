@@ -272,7 +272,7 @@ export function treeSha(files: ReadonlyMap<string, Uint8Array>, symlinks: Readon
   }
   const sorted = [...entries].sort(([a, x], [b, y]) => {
     const left = x.mode === "40000" ? `${a}/` : a, right = y.mode === "40000" ? `${b}/` : b;
-    return left < right ? -1 : left > right ? 1 : 0;
+    return Buffer.compare(Buffer.from(left), Buffer.from(right));
   });
   const body = Buffer.concat(sorted.map(([name, entry]) => Buffer.concat([Buffer.from(`${entry.mode} ${name}\0`), Buffer.from(entry.sha, "hex")])));
   return createHash("sha1").update(`tree ${body.length}\0`).update(body).digest("hex");
