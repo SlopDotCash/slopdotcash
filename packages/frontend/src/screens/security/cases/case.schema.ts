@@ -91,7 +91,7 @@ export const SecurityCase = Schema.Struct({
   relatedParty: Schema.String,
   relatedPartyReview: Schema.String,
   paymentState: Schema.String,
-  paymentRail: Schema.String,
+  paymentRail: Schema.Literals(["direct", "escrow", "unavailable"]),
   settlement: Schema.NullOr(Settlement),
   paymentNetworks: Schema.Array(Schema.String),
   paymentDeadline: Schema.NullOr(Schema.String),
