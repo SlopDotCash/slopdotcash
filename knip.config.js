@@ -172,14 +172,15 @@ function compileVibe(text, filePath) {
 }
 
 function compileTs(text, filePath) {
-  if (!text.includes("//@")) return text
+  const proofPath = filePath.endsWith(".ts") ? `${filePath.slice(0, -3)}.proof.dfy` : ""
+  const hasProof = proofPath !== "" && existsSync(proofPath)
+  if (!text.includes("//@") && !hasProof) return text
   const contractLines = []
   for (const line of text.split("\n")) {
     const at = line.indexOf("//@")
     if (at >= 0) contractLines.push(line.slice(at + 3))
   }
-  const proofPath = filePath.endsWith(".ts") ? `${filePath.slice(0, -3)}.proof.dfy` : ""
-  if (proofPath && existsSync(proofPath)) contractLines.push(readFileSync(proofPath, "utf8"))
+  if (hasProof) contractLines.push(readFileSync(proofPath, "utf8"))
   if (contractLines.length === 0) return text
   const contractTokens = new Set(contractLines.join("\n").match(/[A-Za-z_$][\w$]*/gu) ?? [])
   const extra = []
