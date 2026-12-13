@@ -52,7 +52,7 @@ const evidencePath = /^([a-zA-Z0-9_.@+\-()[\]{}~%#,=!$&']+(?:\/[a-zA-Z0-9_.@+\-(
 function pathOf(evidence: string): string | null {
   const trimmed = evidence.trim();
   const located = /^(.*):\d+(?::\d+)?$/u.exec(trimmed)?.[1];
-  if (located !== undefined && (located.includes("/") || located.includes(".")) && !/[\u0000-\u001f\u007f]/u.test(located) && located.split("/").every((segment) => segment !== "")) return located;
+  if (located !== undefined && (located.includes("/") || located.includes(".")) && ![...located].some((character) => { const code = character.charCodeAt(0); return code <= 0x1f || code === 0x7f; }) && located.split("/").every((segment) => segment !== "")) return located;
   return evidencePath.exec(trimmed)?.[1] ?? null;
 }
 
