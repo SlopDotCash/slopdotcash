@@ -155,15 +155,15 @@ const deltaE = (rgb: [number, number, number], L: number, C: number, H: number) 
   const [lightness, a, b] = oklab(rgb)
   return Math.hypot(lightness - L, a - C * Math.cos((H * Math.PI) / 180), b - C * Math.sin((H * Math.PI) / 180))
 }
-/** The sRGB color a browser shows for an oklch color, gamut-mapped as CSS Color 4 prescribes: chroma is reduced at the same lightness and hue until the clipped color is within a just-noticeable difference, instead of clipping each channel, which can move the luminance far from the displayed color. */
-const shown = (color: string) => {
+/** The sRGB color an oklch color becomes in gamut: clipped channel by channel, or gamut-mapped as CSS Color 4 prescribes, reducing chroma at the same lightness and hue until the clipped color is within a just-noticeable difference. The two can move the luminance far apart, and renderers differ on which they show, so the gate below reads both. */
+const shown = (color: string, mapped: boolean) => {
   const [L, C, H] = color.slice(6, -1).split(" ").map(Number) as [number, number, number]
   if (L >= 1) return [1, 1, 1] as [number, number, number]
   if (L <= 0) return [0, 0, 0] as [number, number, number]
   const rgb = linear(L, C, H)
   if (rgb.every((channel) => 0 <= channel && channel <= 1)) return rgb
   const clip = clipped(rgb)
-  if (deltaE(clip, L, C, H) < 0.02) return clip
+  if (!mapped || deltaE(clip, L, C, H) < 0.02) return clip
   let least = 0, most = C, leastInGamut = true
   while (most - least > 0.0001) {
     const chroma = (least + most) / 2, candidate = linear(L, chroma, H)
@@ -180,15 +180,16 @@ const shown = (color: string) => {
   }
   return clipped(linear(L, least, H))
 }
-const luminance = (color: string) => {
-  const [r, g, b] = shown(color)
+const luminance = (color: string, mapped: boolean) => {
+  const [r, g, b] = shown(color, mapped)
   return 0.2126 * r + 0.7152 * g + 0.0722 * b
 }
-/** WCAG 2 contrast ratio of two oklch colors, as shown on an sRGB display. */
-export const contrast = (one: string, other: string) => {
-  const [dark, light] = [luminance(one), luminance(other)].sort((x, y) => x - y) as [number, number]
-  return (light + 0.05) / (dark + 0.05)
-}
+/** WCAG 2 contrast ratio of two oklch colors on an sRGB display: the worse of the clipped and the gamut-mapped reading, so a pair passes only if it passes however an out-of-gamut color is brought into sRGB. */
+export const contrast = (one: string, other: string) =>
+  Math.min(...[false, true].map((mapped) => {
+    const [dark, light] = [luminance(one, mapped), luminance(other, mapped)].sort((x, y) => x - y) as [number, number]
+    return (light + 0.05) / (dark + 0.05)
+  }))
 
 /** Text color on surface: each `x-foreground` on `x`, every color used as text on the page and on a card, and `muted-foreground` on each quiet fill. */
 const contrastPairs: [ColorName, ColorName][] = [
