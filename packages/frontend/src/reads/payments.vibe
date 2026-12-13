@@ -21,6 +21,10 @@ export type PaymentScope =
 
 export type DirectScope = Exclude<PaymentScope, { readonly kind: "all" }>
 
+export function directInScope(row: DirectTransfer, scope: DirectScope): boolean { return scope.kind === "project" ? row.projectId === scope.projectId : row.githubUserId === scope.githubUserId }
+
+export function vaultInScope(row: PublicVaultPayment, scope: PaymentScope): boolean { return scope.kind !== "project" || row.projectId === scope.projectId }
+
 export interface HistoryTexts {
   readonly unavailable: string
   readonly records: string
@@ -225,8 +229,8 @@ export effect function completeHistory<T, R>(mode: Mode, fetchPage: (query: stri
   }
 }
 
-export function directValid(row: DirectTransfer): boolean {
-  return month.test(row.contributionMonth) && githubUser.test(row.githubUserId) && baseUnits.test(row.amountMicro) && Number.isFinite(millisOf(row.blockTime))
+export function directValid(row: DirectTransfer, scope: DirectScope): boolean {
+  return directInScope(row, scope) && month.test(row.contributionMonth) && githubUser.test(row.githubUserId) && baseUnits.test(row.amountMicro) && Number.isFinite(millisOf(row.blockTime))
 }
 
 function amount(text: string): bigint | undefined {
@@ -244,9 +248,9 @@ function unpaged(raw: unknown): boolean {
   return typeof raw === "object" && raw !== null && !["through", "next", "total"].some((key) => Object.hasOwn(raw, key))
 }
 
-effect function directAnswer(raw: unknown, first: boolean) {
+effect function directAnswer(raw: unknown, first: boolean, scope: DirectScope) {
   const list = Schema.decodeUnknownEffect(DirectTransferList)(raw) catch () => undefined
-  if (list === undefined || !list.transfers.every(directValid) || !baseUnits.test(list.totalMicro)) return { kind: "invalid", message: directTexts.records } satisfies HistoryAnswer<DirectTransfer>
+  if (list === undefined || !list.transfers.every((row) => directValid(row, scope)) || !baseUnits.test(list.totalMicro)) return { kind: "invalid", message: directTexts.records } satisfies HistoryAnswer<DirectTransfer>
   const amountMatches = sameMicro(list.transfers, list.totalMicro)
   if (first && unpaged(raw)) return { kind: "legacy", rows: list.transfers, amountMatches } satisfies HistoryAnswer<DirectTransfer>
   const page = Schema.decodeUnknownEffect(DirectTransferPage)(raw) catch () => undefined
@@ -262,14 +266,14 @@ export effect function loadDirectTransfers(scope: DirectScope) {
   const path = `/api/v1/payments/${scopePath(scope)}direct-transfers`
   const read = try completeHistory("DirectTransfers", (query: string) => effect {
     const answered = try fetchedValue(`${path}${query}`, { [directHistoryHeader]: "paged" }, paymentsLimitBytes)
-    const answer: HistoryAnswer<DirectTransfer> = try directAnswer(answered.value, query === "")
+    const answer: HistoryAnswer<DirectTransfer> = try directAnswer(answered.value, query === "", scope)
     return answer
   }, (row: DirectTransfer) => `${row.network}:${row.transactionId}`, directTexts)
   return read.legacy ? read.rows : [...read.rows].sort(byBlockTime)
 }
 
-function vaultValid(row: PublicVaultPayment): boolean {
-  return Number.isSafeInteger(row.assetDecimals) && row.assetDecimals >= 0 && row.assetDecimals <= 36 && parseBaseUnits(row.netBase) !== undefined
+function vaultValid(row: PublicVaultPayment, scope: PaymentScope): boolean {
+  return vaultInScope(row, scope) && Number.isSafeInteger(row.assetDecimals) && row.assetDecimals >= 0 && row.assetDecimals <= 36 && parseBaseUnits(row.netBase) !== undefined
     && (row.contributionMonth === null || month.test(row.contributionMonth)) && transactionUrl(row.network, row.transactionId) !== undefined && Number.isFinite(millisOf(row.indexedAt))
 }
 
@@ -277,7 +281,7 @@ export effect function loadVaultPayments(scope: PaymentScope) {
   const path = `/api/v1/payments/${scopePath(scope)}vault-payments`
   const read = try completeHistory("VaultPayments", (query: string) => effect {
     const value = try fetchedJson(PublicVaultPaymentPage, `${path}${query}`, {}, paymentsLimitBytes)
-    if (!value.payments.every(vaultValid)) return { kind: "invalid", message: vaultTexts.records } satisfies HistoryAnswer<PublicVaultPayment>
+    if (!value.payments.every((row) => vaultValid(row, scope))) return { kind: "invalid", message: vaultTexts.records } satisfies HistoryAnswer<PublicVaultPayment>
     return { kind: "page", page: { rows: value.payments, through: value.through, total: value.total, next: value.next, amountMatches: true } } satisfies HistoryAnswer<PublicVaultPayment>
   }, (row: PublicVaultPayment) => row.id, vaultTexts)
   return [...read.rows].reverse()
