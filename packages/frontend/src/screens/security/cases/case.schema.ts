@@ -78,7 +78,7 @@ export const SecurityCase = Schema.Struct({
   revision: Schema.Number,
   view: Schema.Literals(["restricted", "reporter", "financial"]),
   viewerRoles: Schema.Array(Schema.String),
-  allowedActions: Schema.Array(Schema.String),
+  allowedActions: Schema.Array(Schema.String).check(Schema.makeFilter((actions: ReadonlyArray<string>) => new Set(actions).size === actions.length, { expected: "each allowed action once" })),
   nextStep: Schema.String,
   nextStepDueAt: Schema.NullOr(Schema.String),
   submissionState: Schema.String,
