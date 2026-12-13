@@ -13,6 +13,7 @@ import { compileSpecMarkdown } from "../../targets/test/_helpers.ts";
 import { upgradeProject } from "../../upgrade.ts";
 import {
   classifyVersionDrift,
+  defaultVersionCachePath,
   compareSemver,
   detectProjectVibestack,
   parseSemver,
@@ -433,5 +434,16 @@ pure def hasKey(s: State, k: str): bool = s.items.keys().contains(k)
 
     expect(model.ts).toContain("k: NoInfer<K>, v: NoInfer<V>");
     expect(model.ts).toContain("k: NoInfer<K>");
+  });
+});
+
+describe("defaultVersionCachePath XDG handling (run269)", () => {
+  it("ignores a relative XDG_CACHE_HOME, as the XDG spec requires", () => {
+    expect(defaultVersionCachePath({ XDG_CACHE_HOME: "relative/cache" })).toBe(
+      path.join(os.homedir(), ".cache", "vibestack", "latest-release.json"),
+    );
+    expect(defaultVersionCachePath({ XDG_CACHE_HOME: "/var/cache/x" })).toBe(
+      path.join("/var/cache/x", "vibestack", "latest-release.json"),
+    );
   });
 });
