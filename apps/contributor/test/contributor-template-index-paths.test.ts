@@ -110,3 +110,31 @@ describe("templateIndex path validation", () => {
     expect(decoded.kind).toBe("decoded");
   });
 });
+
+describe("templateIndex accepted revisions", () => {
+  it('refuses an index whose accepted revisions are not the published list, even with a matching template digest (spec/contributor/publication.md, "The template index binds templateSha256 to the template, renderer and accepted-revision digests")', () => {
+    const contributor = {
+      sourcePath: "skills/project-contributor-template",
+      files: [{ path: "SKILL.md", sha256: sha256Hex(bytes("skill")) }],
+    };
+    const reviewer = {
+      sourcePath: "skills/project-reviewer-template",
+      files: [{ path: "SKILL.md", sha256: sha256Hex(bytes("review")) }],
+    };
+    const rendererSources = rendererSourcePaths.map((path) => ({ path, sha256: sha256Hex(bytes(path)) }));
+    const altered = ["any revision at all"];
+    const raw = JSON.stringify({
+      schemaVersion: "1",
+      repository: sourceRepository,
+      commit: "a".repeat(40),
+      templateSha256: templateSha256({ contributor, reviewer, rendererSources, acceptedRevisions: altered }),
+      revisionStatus: "committed",
+      contributor,
+      reviewer,
+      renderer: { paths: [...rendererSourcePaths], sources: rendererSources, revisionStatus: "committed" },
+      acceptedRevisions: altered,
+    });
+    expect(decodeTemplateIndex(raw)).toEqual({ kind: "invalidShape" });
+    expect(decodeTemplateIndex(buildRawIndex(["SKILL.md"])).kind).toBe("decoded");
+  });
+});

@@ -183,6 +183,8 @@ export function decodeTemplateIndex(text: string): DecodedIndex {
     if (index[role].sourcePath !== templatePaths[role]) return { kind: "wrongTemplatePath", role };
     if (!boundedTree(index[role].files.map((file) => file.path))) return { kind: "unboundedTree", role };
   }
+  if (index.acceptedRevisions.length !== acceptedRevisions.length || index.acceptedRevisions.some((revision, n) => revision !== acceptedRevisions[n]))
+    return { kind: "invalidShape" };
   const sourcePaths = index.renderer.sources.map((source) => source.path);
   if (sourcePaths.length !== rendererSourcePaths.length || sourcePaths.some((path, n) => path !== rendererSourcePaths[n]))
     return { kind: "wrongRendererSources" };
