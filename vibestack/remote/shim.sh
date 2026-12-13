@@ -33,14 +33,14 @@ if [ "$remote" = 1 ]; then
     dir=${dir%/*}
   done
   if [ -n "$common" ] && [ -f "$common/vibestack-remote.json" ]; then
-    node="__NODE__"; [ -x "$node" ] || node=$(command -v node || true)
+    node=__NODE__; [ -x "$node" ] || node=$(command -v node || true)
     if [ -z "$node" ]; then
       echo "node: not found on PATH (vibestack remote shim)" >&2
       exit 127
     fi
     export VIBESTACK_REMOTE_COMMON="$common"
     export NODE_COMPILE_CACHE="${NODE_COMPILE_CACHE:-$HOME/.cache/vibestack/node-compile-cache}"
-    exec "$node" "__CLI__" exec "$tool" "$@"
+    exec "$node" __CLI__ exec "$tool" "$@"
   fi
 fi
 if [ "$tool" = vsr ]; then

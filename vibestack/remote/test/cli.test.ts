@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { AGENT_GUIDANCE, largestBoat, main, stoppedToDelete, suggestLimit, turboPassesChrome, withAgentBlock, withShellBlock } from "../cli.ts";
+import { AGENT_GUIDANCE, largestBoat, main, shimScript, stoppedToDelete, suggestLimit, turboPassesChrome, withAgentBlock, withShellBlock } from "../cli.ts";
 import type { RunRecord } from "../wire.ts";
 
 const GB = 1024 ** 3;
@@ -60,6 +60,28 @@ describe("the shim", () => {
       const marked = { PATH: `/vibestack-remote-off:${shims}:${real}:/usr/bin:/bin` };
       expect([pnpm({ VIBESTACK_REMOTE: "off" }), pnpm({}), pnpm(marked), pnpm({ ...marked, VIBESTACK_REMOTE: "on" })])
         .toEqual(["here inner", "remote exec pnpm outer", "here inner", "remote exec pnpm outer"]);
+    } finally {
+      fs.rmSync(home, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("shimScript", () => {
+  it("fills in node and CLI paths holding a dollar sign as themselves", () => {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), "vsr-shim-dollar-"));
+    try {
+      const shims = path.join(home, "shims");
+      const repo = path.join(home, "repo");
+      const dollar = path.join(home, "a$b&c'd");
+      for (const dir of [shims, dollar, path.join(repo, ".git")]) fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(path.join(repo, ".git", "vibestack-remote.json"), "{}");
+      fs.writeFileSync(path.join(dollar, "cli.sh"), "echo remote \"$@\"\n");
+      fs.copyFileSync("/bin/sh", path.join(dollar, "sh"));
+      fs.chmodSync(path.join(dollar, "sh"), 0o755);
+      const template = fs.readFileSync(path.join(import.meta.dirname, "..", "shim.sh"), "utf8");
+      fs.writeFileSync(path.join(shims, "pnpm"), shimScript(template, path.join(dollar, "sh"), path.join(dollar, "cli.sh")), { mode: 0o755 });
+      const run = spawnSync(path.join(shims, "pnpm"), ["outer"], { cwd: repo, env: { HOME: home, PATH: `${shims}:/usr/bin:/bin` }, encoding: "utf8" });
+      expect(run.stdout.trim()).toBe("remote exec pnpm outer");
     } finally {
       fs.rmSync(home, { recursive: true, force: true });
     }
