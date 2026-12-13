@@ -341,7 +341,7 @@ layer(Layer.empty, { excludeTestServices: true, timeout: "180 seconds" })((it) =
     const contributor = "9500000011"
     const tokenOf = (githubId: string) => `fees-standing-session-${githubId}`.padEnd(48, "s")
     try Effect.provide(signedUp([contributor], { joinedAt: "2026-11-01T00:00:00.000Z", tokenOf }), Layer.mergeAll(d1(world.db), webCrypto))
-    effect function standingRequest(path: string, options: { readonly method?: string; readonly as?: string } = {}) {
+    effect function standingRequest(path: string, options: { readonly method?: string; readonly as?: string; readonly crossOrigin?: boolean } = {}) {
       const site = pages({
         areas: [area({ name: "standing", api: standingDepositApi, routes: StandingDepositRoutes, provides: Layer.empty })],
         services: (env: Env) => Layer.mergeAll(
