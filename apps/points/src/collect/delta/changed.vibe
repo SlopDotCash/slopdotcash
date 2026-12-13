@@ -1,0 +1,383 @@
+// spec/points/census.md, "A delta reads every item that search, the event log, the open list or the dirty list names as changed since the base, and every item a base record relates to one"
+import { isoAt, millisOf } from "@repo/platform/clock"
+import { changedSinceMs, listingOutcome } from "../../../gen/points__census.effect.vibe"
+import { CensusBroken, type Hydrated, type Repository, openSource } from "../../census/collect.vibe"
+import type { RepositoryRegistry } from "../../client/snapshot/schema.vibe"
+import type { SearchStats } from "../../ingestion/search.vibe"
+import type { WindowBounds } from "../../window/window.vibe"
+import type { DecodedBase } from "../base/base.vibe"
+import { type KindQualifier, type SearchQualifier, type SearchTarget, collectSearchReferences, preflightRepository } from "../merged/census.vibe"
+import { commitLineLoader } from "../merged/commits.vibe"
+import { eventLogOrigin, eventPage, maxEventPages } from "../merged/keptLog.vibe"
+import type { NodeReference, ReferenceKind } from "../merged/wire.vibe"
+import type { Collection } from "../run/pipeline.vibe"
+import { type DirtyList, type SearchRange, isSearchRangeMarker, searchRangeMarker, searchRangeOf } from "./dirty.vibe"
+
+export error DeltaRefused { message: string }
+
+export interface OpenListing {
+  readonly repository: string
+  readonly repositoryNodeId: string
+  readonly pullRequests: ReadonlyMap<string, string>
+  readonly issues: ReadonlyMap<string, string>
+  readonly complete: boolean
+}
+
+export interface ChangedSources {
+  readonly search: number
+  readonly log: number
+  readonly open: number
+  readonly dirty: number
+  readonly units: number
+  readonly logRead: boolean
+}
+
+export interface ChangedSet {
+  readonly nodeIds: ReadonlySet<string>
+  readonly newMerged: ReadonlyArray<NodeReference>
+  readonly newClosed: ReadonlyArray<NodeReference>
+  readonly leftWindow: ReadonlySet<string>
+  readonly open: ReadonlyArray<OpenListing>
+  readonly logSeq: number
+  readonly sources: ChangedSources
+}
+
+export interface ChangedOptions {
+  readonly eventLogOrigin?: string
+}
+
+interface Listed {
+  readonly versions: ReadonlyMap<string, string>
+  readonly complete: boolean
+}
+
+interface Searched {
+  readonly references: ReadonlyArray<NodeReference>
+  readonly seen: ReadonlySet<string>
+  readonly complete: boolean
+  readonly range: SearchRange
+}
+
+interface BaseItem {
+  readonly id: string
+  readonly number?: number
+  readonly url?: string
+  readonly title?: string
+  readonly body?: string
+  readonly updatedAt?: string
+  readonly comments?: ReadonlyArray<{ readonly id: string; readonly body: string }>
+  readonly reviews?: ReadonlyArray<{ readonly id: string; readonly body: string }>
+  readonly closingIssueIds?: ReadonlyArray<string>
+  readonly referencedPullRequestIds?: ReadonlyArray<string>
+  readonly closedByPullRequests?: ReadonlyArray<{ readonly id: string }>
+  readonly commits?: ReadonlyArray<{ readonly oid: string }> | null
+}
+
+const hub = "\u0000"
+const reference = /(?:https:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/(?:pull|issues)\/(\d+)|([\w.-]+)\/([\w.-]+)#(\d+)|#(\d+))(?!\w)/giu
+const token = /[A-Za-z0-9_-]{3,}/gu
+
+function repositoryOfUrl(url: string | undefined) {
+  const path = url === undefined ? [] : URL.parse(url)?.pathname.split("/") ?? []
+  return path[1] === undefined || path[2] === undefined ? undefined : `${path[1]}/${path[2]}`.toLowerCase()
+}
+
+function baseItems(collection: Collection): ReadonlyArray<BaseItem> {
+  const { work } = collection
+  const open = work.collections.flatMap((repository) => [...repository.open.records.issues.values(), ...repository.open.records.pullRequests.values()])
+  return [
+    ...work.outcomes,
+    ...work.mergedPullRequests,
+    ...work.reviewedMergedPullRequests,
+    ...work.closedUnmergedPullRequests,
+    ...work.closedIssues,
+    ...collection.valueContextPullRequests,
+    ...collection.openIssues,
+    ...collection.openPullRequests,
+    ...open,
+  ]
+}
+
+type Graph = Map<string, Set<string>>
+
+function link(graph: Graph, left: string, right: string) {
+  if (left === "" || right === "" || left === right) return
+  for (const [from, to] of [[left, right], [right, left]] as const) {
+    const set = graph.get(from) ?? new Set<string>()
+    set.add(to)
+    graph.set(from, set)
+  }
+}
+
+function group(graph: Graph, name: string, members: Iterable<string>) {
+  for (const member of members) link(graph, `${hub}${name}`, member)
+}
+
+function textOf(item: BaseItem) {
+  return [item.title ?? "", item.body ?? "", ...(item.comments ?? []).map((comment) => comment.body), ...(item.reviews ?? []).map((review) => review.body)].join("\n")
+}
+
+function referencedKeys(text: string, own: string | undefined) {
+  const keys: string[] = []
+  for (const match of text.matchAll(reference)) {
+    if (match[1] !== undefined) keys.push(`${match[1]}/${match[2] ?? ""}#${match[3] ?? ""}`.toLowerCase())
+    else if (match[4] !== undefined) keys.push(`${match[4]}/${match[5] ?? ""}#${match[6] ?? ""}`.toLowerCase())
+    else if (own !== undefined) keys.push(`${own}#${match[7] ?? ""}`)
+  }
+  return keys
+}
+
+function mentionedIds(value: unknown, known: ReadonlySet<string>) {
+  const text = JSON.stringify(value) ?? ""
+  return new Set([...text.matchAll(token)].map((match) => match[0]).filter((candidate) => known.has(candidate)))
+}
+
+function relations(collection: Collection) {
+  const items = baseItems(collection)
+  const known = new Set(items.map((item) => item.id))
+  const owners = new Map<string, string>()
+  const byKey = new Map<string, string>()
+  const references: Graph = new Map()
+  const units: Graph = new Map()
+  for (const item of items) {
+    const own = repositoryOfUrl(item.url)
+    if (own !== undefined && item.number !== undefined) byKey.set(`${own}#${item.number}`, item.id)
+    for (const part of [...(item.comments ?? []), ...(item.reviews ?? [])]) owners.set(part.id, item.id)
+  }
+  for (const item of items) {
+    const own = repositoryOfUrl(item.url)
+    for (const key of referencedKeys(textOf(item), own)) link(references, item.id, byKey.get(key) ?? "")
+    for (const id of [...(item.closingIssueIds ?? []), ...(item.referencedPullRequestIds ?? []), ...(item.closedByPullRequests ?? []).map((pull) => pull.id)]) link(references, item.id, id)
+    for (const commit of item.commits ?? []) group(units, `oid:${commit.oid}`, [item.id])
+  }
+  const { value } = collection
+  for (const [index, row] of value.jointValueDecisions.entries()) group(units, `joint:${index}`, [row.sourceId, ...mentionedIds(row.decision, known)])
+  for (const [index, unit] of value.heldWorkUnits.entries()) group(units, `held:${index}`, unit.sourceNodeIds)
+  for (const credit of value.retainedCommitCredits) link(units, credit.pullRequestId, credit.originalPullRequestId)
+  const history = collection.implementation?.history
+  for (const [id, digest] of history?.acceptedImplementationDigests ?? []) group(units, `digest:${digest}`, [id])
+  for (const [key, owner] of history?.previousAcceptedOrdinaryOwners ?? []) group(units, `oid:${key.split("\u0000").at(-1) ?? ""}`, [owner])
+  for (const [id, markers] of collection.implementation?.markers ?? []) {
+    if (markers.acceptedOrdinaryCommitOid !== undefined) group(units, `oid:${markers.acceptedOrdinaryCommitOid}`, [id])
+  }
+  return { owners, references, units }
+}
+
+export function relatedClosure(collection: Collection, seeds: ReadonlySet<string>): ReadonlySet<string> {
+  const { owners, references, units } = relations(collection)
+  const result = new Set<string>()
+  const referenced = new Set<string>()
+  const grouped = new Set<string>()
+  const hubs = new Set<string>()
+  const pending: Array<readonly [string, boolean]> = []
+  for (const id of seeds) {
+    pending.push([id, false])
+    const owner = owners.get(id)
+    if (owner !== undefined) pending.push([owner, false])
+  }
+  while (pending.length > 0) {
+    const [id, byReference] = pending.pop() ?? ["", true]
+    if (id.startsWith(hub)) {
+      for (const next of units.get(id) ?? []) if (!next.startsWith(hub)) pending.push([next, false])
+      continue
+    }
+    result.add(id)
+    if (!byReference && !referenced.has(id)) {
+      referenced.add(id)
+      for (const next of references.get(id) ?? []) pending.push([next, true])
+    }
+    if (!grouped.has(id)) {
+      grouped.add(id)
+      for (const next of units.get(id) ?? []) {
+        if (next.startsWith(hub)) {
+          if (hubs.has(next)) continue
+          hubs.add(next)
+        }
+        pending.push([next, false])
+      }
+    }
+  }
+  return result
+}
+
+effect function listedOpen(repository: Repository, kind: "IssueItem" | "PullRequestItem", repositoryId: string) {
+  const source = openSource(repository, kind, () => Effect.succeed([] as ReadonlyArray<Hydrated>))
+  for (let attempt = 1; ; attempt += 1) {
+    const versions = new Map<string, string>()
+    const visited = new Set<string>()
+    let total: number | undefined = undefined
+    let changed = false
+    let after: string | null = null
+    while (true) {
+      const page = try source.read(after)
+      if (page.repositoryId !== repositoryId) throw new CensusBroken({ message: "GitHub repository identity changed during collection" })
+      total = total ?? page.totalCount
+      if (page.totalCount !== total) changed = true
+      for (const listed of page.references) if (!versions.has(listed.nodeId)) versions.set(listed.nodeId, listed.openVersion)
+      if (!page.hasNextPage || page.endCursor === null) break
+      if (visited.has(page.endCursor)) throw new CensusBroken({ message: `Open ${source.label} cursor did not advance` })
+      visited.add(page.endCursor)
+      after = page.endCursor
+    }
+    if (versions.size !== total) changed = true
+    const outcome = listingOutcome(attempt, changed)
+    if (outcome !== "ListingRepeated") return { versions, complete: outcome === "ListingComplete" } satisfies Listed
+  }
+}
+
+effect function searchedTwice(target: SearchTarget, repositoryNodeId: string, stats: SearchStats, fromMs: number, toMs: number, qualifier: SearchQualifier, kindQualifier: KindQualifier, expectedKind: ReferenceKind) {
+  for (let attempt = 1; ; attempt += 1) {
+    const seen = new Set<string>()
+    const references: ReadonlyArray<NodeReference> | undefined = collectSearchReferences({ target, fromMs, toMs, qualifier, kindQualifier, expectedKind, stats, commitLines: commitLineLoader(), repositoryNodeId, seen }) catch effect (error) => {
+      if (error._tag !== "SearchCountChanged") throw error
+      return undefined
+    }
+    const range: SearchRange = { repositoryNodeId, qualifier, kindQualifier, fromMs, toMs }
+    if (references !== undefined) return { references, seen, complete: true, range } satisfies Searched
+    if (listingOutcome(attempt, true) === "ListingDirty") return { references: [], seen, complete: false, range } satisfies Searched
+  }
+}
+
+function baseOpen(collection: Collection, repositoryNodeId: string) {
+  const found = collection.work.collections.find((repository) => repository.preflight.id === repositoryNodeId)
+  const pullRequests = new Map<string, string>()
+  const issues = new Map<string, string>()
+  for (const pull of found?.open.records.pullRequests.values() ?? []) pullRequests.set(pull.id, `${pull.updatedAt}:${pull.headRefOid.toLowerCase()}`)
+  for (const issue of found?.open.records.issues.values() ?? []) issues.set(issue.id, `${issue.updatedAt}:`)
+  return { pullRequests, issues }
+}
+
+function differing(base: ReadonlyMap<string, string>, now: ReadonlyMap<string, string>) {
+  const ids = new Set<string>()
+  for (const [id, version] of now) if (base.get(id) !== version) ids.add(id)
+  for (const id of base.keys()) if (!now.has(id)) ids.add(id)
+  return ids
+}
+
+function numberIndex(collection: Collection) {
+  const index = new Map<string, string>()
+  for (const repository of collection.work.collections) {
+    const items: ReadonlyArray<BaseItem> = [...repository.outcomes, ...repository.detailed, ...repository.reviewed, ...repository.closedUnmerged, ...repository.closedIssues, ...repository.open.records.issues.values(), ...repository.open.records.pullRequests.values()]
+    for (const item of items) if (item.number !== undefined) index.set(`${repository.preflight.id}#${item.number}`, item.id)
+  }
+  return index
+}
+
+effect function loggedChanges(base: DecodedBase, origin: string, repositories: ReadonlyMap<string, string>, names: ReadonlyMap<string, string>) {
+  const index = numberIndex(base.collection)
+  const ids = new Set<string>()
+  let seq = base.eventLogSeq
+  let read = false
+  for (let page = 0; page < maxEventPages; page += 1) {
+    const answer = try eventPage(origin, seq)
+    if (answer === undefined) break
+    for (const event of answer.events) {
+      if (event.seq <= seq) continue
+      seq = event.seq
+      const repositoryNodeId = event.repositoryNodeId === undefined ? names.get(event.repository.toLowerCase()) : repositories.has(event.repositoryNodeId) ? event.repositoryNodeId : undefined
+      if (repositoryNodeId === undefined) continue
+      for (const id of event.nodeIds ?? []) ids.add(id)
+      const id = event.itemNumber > 0 ? index.get(`${repositoryNodeId}#${event.itemNumber}`) : undefined
+      if (id !== undefined) ids.add(id)
+    }
+    if (answer.events.length === 0 || seq >= answer.newest) {
+      read = seq >= answer.newest
+      break
+    }
+  }
+  return { ids, seq, read }
+}
+
+function leavingWindow(collection: Collection, fromMs: number) {
+  const left = new Set<string>()
+  for (const outcome of collection.work.outcomes) if (millisOf(outcome.mergedAt) < fromMs) left.add(outcome.id)
+  for (const item of [...collection.work.closedUnmergedPullRequests, ...collection.work.closedIssues]) {
+    if (item.closedAt !== null && millisOf(item.closedAt) < fromMs) left.add(item.id)
+  }
+  return left
+}
+
+function dirtySearch(dirty: DirtyList, searched: Searched, repository: string) {
+  const reason = `search of ${repository} changed while listing`
+  for (const id of searched.seen) dirty.add(id, reason)
+  dirty.add(searchRangeMarker(searched.range), reason)
+}
+
+function heldIds(collection: Collection) {
+  const held = new Set<string>()
+  for (const repository of collection.work.collections) {
+    const items: ReadonlyArray<BaseItem> = [...repository.outcomes, ...repository.detailed, ...repository.reviewed, ...repository.closedUnmerged, ...repository.closedIssues, ...repository.open.records.issues.values(), ...repository.open.records.pullRequests.values()]
+    for (const item of items) held.add(item.id)
+  }
+  return held
+}
+
+export effect function changedSince(base: DecodedBase, bounds: WindowBounds, registry: RepositoryRegistry, dirty: DirtyList, options: ChangedOptions = {}) {
+  const sinceMs = changedSinceMs(millisOf(base.producedAt), millisOf(base.cutoffAt))
+  const updatedToMs = Math.max(bounds.toMs, (try Clock.currentTimeMillis) + 1_000)
+  const stats: SearchStats = { searchSliceCount: 0 }
+  const searchIds = new Set<string>()
+  const edgeIds = new Set<string>()
+  const openIds = new Set<string>()
+  const newMerged = new Map<string, NodeReference>()
+  const newClosed = new Map<string, NodeReference>()
+  const open: OpenListing[] = []
+  const repositories = new Map<string, string>()
+  const names = new Map<string, string>()
+  const markers = base.dirty.flatMap((id) => {
+    const range = searchRangeOf(id)
+    return range === undefined ? [] : [range]
+  })
+  const held = markers.length === 0 ? new Set<string>() : heldIds(base.collection)
+  const markedIds = new Set<string>()
+  for (const registered of registry.targets) {
+    const target: SearchTarget = { owner: registered.owner, name: registered.name, expectedNodeId: null }
+    const preflight = try preflightRepository(target, false)
+    if (registered.nodeId !== "" && preflight.id !== registered.nodeId) throw new DeltaRefused({ message: `The registry records node ${registered.nodeId} for ${registered.id} and GitHub answers ${preflight.id}; read everything instead` })
+    for (const range of markers.filter((marked) => marked.repositoryNodeId === preflight.id)) {
+      const relisted = try searchedTwice(target, preflight.id, stats, range.fromMs, range.toMs, range.qualifier, range.kindQualifier, range.kindQualifier.startsWith("is:issue") ? "Issue" : "PullRequest")
+      for (const id of [...relisted.seen, ...relisted.references.map((reference) => reference.id)]) if (!held.has(id)) markedIds.add(id)
+      if (!relisted.complete) dirtySearch(dirty, relisted, registered.id)
+    }
+    repositories.set(preflight.id, registered.id)
+    for (const name of [registered.id, `${registered.owner}/${registered.name}`, ...registered.aliases]) names.set(name.toLowerCase(), preflight.id)
+    const baseListed = baseOpen(base.collection, preflight.id)
+    const repository = { owner: registered.owner, name: registered.name }
+    const pullRequests = try listedOpen(repository, "PullRequestItem", preflight.id)
+    const issues = try listedOpen(repository, "IssueItem", preflight.id)
+    for (const id of [...differing(baseListed.pullRequests, pullRequests.versions), ...differing(baseListed.issues, issues.versions)]) openIds.add(id)
+    const searches: Searched[] = [
+      try searchedTwice(target, preflight.id, stats, sinceMs, updatedToMs, "updated", "is:pr", "PullRequest"),
+      try searchedTwice(target, preflight.id, stats, sinceMs, updatedToMs, "updated", "is:issue", "Issue"),
+    ]
+    const edge = sinceMs < bounds.toMs
+    const merged = edge ? try searchedTwice(target, preflight.id, stats, sinceMs, bounds.toMs, "merged", "is:pr is:merged", "PullRequest") : undefined
+    const closedPulls = edge ? try searchedTwice(target, preflight.id, stats, sinceMs, bounds.toMs, "closed", "is:pr is:closed is:unmerged", "PullRequest") : undefined
+    const closedIssues = edge ? try searchedTwice(target, preflight.id, stats, sinceMs, bounds.toMs, "closed", "is:issue is:closed", "Issue") : undefined
+    for (const reference of merged?.references ?? []) newMerged.set(reference.id, reference)
+    for (const reference of [...(closedPulls?.references ?? []), ...(closedIssues?.references ?? [])]) newClosed.set(reference.id, reference)
+    const edges = [...(merged === undefined ? [] : [merged]), ...(closedPulls === undefined ? [] : [closedPulls]), ...(closedIssues === undefined ? [] : [closedIssues])]
+    const all = [...searches, ...edges]
+    for (const searched of searches) for (const id of searched.seen) searchIds.add(id)
+    for (const searched of edges) for (const id of searched.seen) edgeIds.add(id)
+    const complete = pullRequests.complete && issues.complete && all.every((searched) => searched.complete)
+    if (!complete) {
+      for (const id of [...baseListed.pullRequests.keys(), ...baseListed.issues.keys(), ...pullRequests.versions.keys(), ...issues.versions.keys()]) dirty.add(id, `open set of ${registered.id} changed while listing`)
+      for (const searched of all) if (!searched.complete) dirtySearch(dirty, searched, registered.id)
+    }
+    open.push({ repository: registered.id, repositoryNodeId: preflight.id, pullRequests: pullRequests.versions, issues: issues.versions, complete })
+  }
+  const logged = try loggedChanges(base, options.eventLogOrigin ?? eventLogOrigin, repositories, names)
+  const seeds = new Set<string>([...searchIds, ...edgeIds, ...logged.ids, ...openIds, ...markedIds, ...base.dirty.filter((id) => !isSearchRangeMarker(id))])
+  const nodeIds = relatedClosure(base.collection, seeds)
+  try Console.log(`[slop.cash] delta since ${try isoAt(sinceMs)}: ${nodeIds.size} changed (search ${searchIds.size}, log ${logged.ids.size}${logged.read ? "" : " unread"}, open ${openIds.size}, dirty ${new Set(base.dirty).size}, related ${nodeIds.size - seeds.size})`)
+  return {
+    nodeIds,
+    newMerged: [...newMerged.values()],
+    newClosed: [...newClosed.values()],
+    leftWindow: leavingWindow(base.collection, bounds.fromMs),
+    open,
+    logSeq: logged.seq,
+    sources: { search: searchIds.size, log: logged.ids.size, open: openIds.size, dirty: new Set(base.dirty).size, units: nodeIds.size - seeds.size, logRead: logged.read },
+  } satisfies ChangedSet
+}

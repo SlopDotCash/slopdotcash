@@ -192,7 +192,13 @@ payments still go on. Operator decision, 8 December 2026 (Drew). On Solana a
 proposal still neither committed, objected nor voided 24 hours after its
 review ended is reported `unavailable` with reason `split_uncommitted` once the
 run has tried to commit it, and fails the run; other prizes in the run are
-still served.
+still served. On Solana a signed list for the next round that the live split
+signer signed and that is still not proposed 24 hours after the window ended,
+or 24 hours after the review of an objected or voided proposal ended, is
+reported `unavailable` with reason `split_unproposed` once the run has taken
+its next step toward proposing it, and fails the run until the proposal is on
+chain; a list that can no longer be proposed before the backstop keeps
+waiting. Operator decision, 13 December 2026 (Drew).
 
 On Solana the keeper retries a prize transaction that finalized as failed once,
 with the same instructions. When that retry also finalizes as failed, the key
@@ -202,7 +208,7 @@ again only when chain state changes the message it would send. Other prizes in
 the run are still served.
 
 ```quint
-type SplitFault = NoSignedList | OtherRound | InReview | WrongSigner | OtherDeclaredSigner | NoMatchingList | Unreadable | Uncommitted | SendFailedTwice
+type SplitFault = NoSignedList | OtherRound | InReview | WrongSigner | OtherDeclaredSigner | NoMatchingList | Unreadable | Uncommitted | Unproposed | SendFailedTwice
 pure def splitFaultFails(fault: SplitFault): bool =
   match fault {
     | NoSignedList => false
@@ -213,6 +219,7 @@ pure def splitFaultFails(fault: SplitFault): bool =
     | NoMatchingList => false
     | Unreadable => true
     | Uncommitted => true
+    | Unproposed => true
     | SendFailedTwice => true
   }
 ```

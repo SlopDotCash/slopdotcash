@@ -1,4 +1,4 @@
-// spec/settlement/octoberImport.md, "Planning computes the packet and writes nothing"; spec/settlement/octoberImport.md, "An apply run writes only under the reviewed digest, current main and the production lock"; spec/settlement/octoberImport.md, "A proposal already written is never added to or replaced"
+// spec/settlement/octoberImport.md, "Planning computes the packet and writes nothing"; spec/settlement/octoberImport.md, "An apply run writes only under the reviewed digest, current main and the production lock"; spec/settlement/octoberImport.md, "A proposal already written is never added to or replaced"; spec/points/journal.md, "A batch records the collection mode that produced it, and payout readers take only strict batches"
 import { RegistryLive, RestrictionsLive } from "@repo/backend/ports"
 import { isoNow } from "@repo/platform/clock"
 import { type D1, type Statement, first, sql } from "@repo/platform/d1"
@@ -6,7 +6,7 @@ import { gitText } from "@repo/platform/git"
 import { github } from "@repo/platform/github"
 import { githubApp } from "@repo/platform/github/app"
 import { type HistoricalReplayReceipt, readTrustedSlopOctoberReplay } from "@repo/points/corrections"
-import { type SlopOctoberArchiveScope, type SlopOctoberAssessmentCounts, checkedSnapshot, currentPointsBatch, publishedOctoberWeights, repositoryRegistry, slopOctoberCensus, slopOctoberEvidence } from "@repo/points/live"
+import { type SlopOctoberArchiveScope, type SlopOctoberAssessmentCounts, checkedSnapshot, currentStrictPointsBatch, publishedOctoberWeights, repositoryRegistry, slopOctoberCensus, slopOctoberEvidence } from "@repo/points/live"
 import { Registry, Restrictions } from "@repo/ports/backend"
 import { EnforcementRowsLive } from "@repo/security/live"
 import { checkCurrentOwner, holdsAll, verifyCurrentOwner } from "../closeout/run.vibe"
@@ -162,7 +162,7 @@ export effect function octoberRewards<E>(args: ReadonlyArray<string>, seams: Oct
           throw new OctoberStopped({ message: "The project is unavailable for a first review." })
         const terms = try Effect.try(() => registryTerms(projectId, row.manifest))
         const weights = try publishedOctoberWeights(projectId, terms.from, repositories)
-        const batch = try currentPointsBatch()
+        const batch = try currentStrictPointsBatch()
         if (weights.digest !== expectedPoints || batch?.digest !== expectedPoints || batch.revision_count !== weights.revisionCount)
           throw new OctoberStopped({ message: "The public and private Points checkpoints must match the expected batch." })
         const { eligible, guards } = try eligibleAccounts(manifest, weights.weights.keys())
@@ -215,7 +215,7 @@ export effect function octoberRewards<E>(args: ReadonlyArray<string>, seams: Oct
       if (!(try holdsAll(replay.readback))) {
         stage = "current public Points and private eligibility"
         const weights = try publishedOctoberWeights(projectId, compiled.project.from, repositories)
-        const batch = try currentPointsBatch()
+        const batch = try currentStrictPointsBatch()
         const { eligible, guards: eligibility } = try eligibleAccounts(manifest, compiled.project.weights.map(({ githubUserId }) => githubUserId))
         const cut = compiled.slopCut
         if (projectId === "slopdotcash") stage = "complete Slop paying-source census and protected assessment cut"

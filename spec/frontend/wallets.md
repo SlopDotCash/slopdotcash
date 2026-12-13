@@ -73,3 +73,22 @@ pure val walletNowValues = Set(
   { provider: 1, account: "0xb", chain: "eip155:8453", registered: true, blocked: false, hasFeature: true },
   { provider: 1, account: "0xa", chain: "eip155:1", registered: true, blocked: true, hasFeature: true })
 ```
+
+### A prize offers only wallets of its network's family
+
+A prize page offers only the wallets of its network's family: EVM wallets for
+a prize on Base or Robinhood Chain, and for a prize on Solana only Solana
+wallets that can sign and send a transaction. A wallet of the other family is
+never listed for that prize, so no prize step is ever asked of it.
+
+```quint
+pure def prizeOffersWallet(networkFamily: str, walletFamily: str, canSend: bool): bool =
+  networkFamily == walletFamily and (walletFamily != "solana" or canSend)
+pure def lawPrizeOffersOneFamily(networkFamily: str, walletFamily: str, canSend: bool): bool =
+  prizeOffersWallet(networkFamily, walletFamily, canSend) implies networkFamily == walletFamily
+pure def lawSolanaPrizeWalletSends(networkFamily: str, walletFamily: str, canSend: bool): bool =
+  (prizeOffersWallet(networkFamily, walletFamily, canSend) and walletFamily == "solana") implies canSend
+pure val networkFamilyValues = Set("evm", "solana")
+pure val walletFamilyValues = Set("evm", "solana")
+pure val canSendValues = Set(true, false)
+```
