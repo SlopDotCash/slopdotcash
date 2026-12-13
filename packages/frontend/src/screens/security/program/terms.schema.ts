@@ -8,13 +8,22 @@ export const ProgramFunding = Schema.Union([
   Schema.Struct({ state: Schema.Literal("verified-available"), evidence: Schema.String, verifiedAt: Schema.String }),
 ]);
 
-export const ProgramAmount = Schema.Struct({
-  currency: Schema.String,
-  decimals: Schema.Number,
-  grossMinor: Schema.String,
-  network: Schema.NullOr(Schema.String),
-  asset: Schema.optional(Schema.Struct({ kind: Schema.optional(Schema.String), symbol: Schema.String })),
-}).check(Schema.makeFilter((amount: { readonly grossMinor: string; readonly asset?: unknown }) => amount.asset !== undefined || (/^[0-9]+$/u.test(amount.grossMinor) && BigInt(amount.grossMinor) <= 1000000000000000n), { expected: "a legacy gross within its maximum" }));
+export const ProgramAmount = Schema.Union([
+  Schema.Struct({
+    currency: Schema.String,
+    decimals: Schema.Number,
+    grossMinor: Schema.String.check(Schema.isPattern(/^(?:0*[0-9]{1,15}|0*1000000000000000)$/u)),
+    network: Schema.NullOr(Schema.String),
+    asset: Schema.optional(Schema.Undefined),
+  }),
+  Schema.Struct({
+    currency: Schema.String,
+    decimals: Schema.Number,
+    grossMinor: Schema.String,
+    network: Schema.NullOr(Schema.String),
+    asset: Schema.Struct({ kind: Schema.optional(Schema.String), symbol: Schema.String }),
+  }),
+]);
 
 export const ProgramScope = Schema.Struct({
   sourceRevisions: Schema.Array(Schema.Struct({ repository: Schema.String, commit: Schema.String })),
