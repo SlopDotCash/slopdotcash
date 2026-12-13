@@ -11,7 +11,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { type SolanaBindingContext, attesterKey, expectedSolanaMessage, preparedMessage } from "../src/wallets/core/bindingPlan.ts";
 import { payloadLength, preparedBindingShape, preparedPrizeBindingShape, prizePayloadLength } from "../src/wallets/core/solanaWire.ts";
 
-const bytesEqual = 'spec/frontend/walletConsent.md, "The prepared and signed bytes must equal the server\'s message before posting"';
+const bytesEqual = `spec/frontend/walletConsent.md, "The prepared and signed bytes must equal the server's message before posting"`;
 
 const key = (fill: number) => base58Encode(new Uint8Array(32).fill(fill)) as Address;
 const program = key(7);
