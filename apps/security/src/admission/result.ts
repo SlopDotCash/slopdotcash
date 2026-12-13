@@ -40,7 +40,8 @@ const labelPattern = /^[A-Za-z0-9][A-Za-z0-9._:@/+-]{0,127}$/u;
 const digestPattern = /^[a-f0-9]{64}$/u;
 const commitPattern = /^[0-9a-f]{40}$/u;
 const instantPattern = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/u;
-const repositoryPattern = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/u;
+const ownerPattern = /^[A-Za-z0-9](?:-(?=[A-Za-z0-9])|[A-Za-z0-9]){0,38}$/u;
+const repositoryNamePattern = /^[A-Za-z0-9._-]{1,100}$/u;
 
 export interface Artifact {
   readonly sha256: string;
@@ -197,8 +198,8 @@ function text(value: unknown, name: string, max: number): string {
 
 function repositoryPath(value: unknown, name: string): string {
   const path = text(value, name, 201);
-  const [owner, repository] = path.split("/");
-  if (!repositoryPattern.test(path) || owner === "." || owner === ".." || repository === "." || repository === "..") reject(`${name} must name an owner/repository path`);
+  const [owner, repository, ...rest] = path.split("/");
+  if (rest.length > 0 || owner === undefined || repository === undefined || !ownerPattern.test(owner) || !repositoryNamePattern.test(repository) || !/[A-Za-z0-9]/u.test(repository)) reject(`${name} must name an owner/repository path`);
   return path;
 }
 
