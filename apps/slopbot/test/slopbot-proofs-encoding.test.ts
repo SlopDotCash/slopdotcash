@@ -2,6 +2,7 @@
 import { gzipSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import { contentsPath, gunzipped, responseSignature } from "../src/value/proofs/encoding.ts";
+import { jsonDigest } from "../src/value/proofs/jsonDigest.ts";
 
 describe("slopbot proof encoding helpers", () => {
   it("percent-encodes special characters in ref and rejects lone surrogates in contentsPath", () => {
@@ -27,5 +28,15 @@ describe("slopbot proof encoding helpers", () => {
     expect(await gunzipped(emptyGz, -1)).toBeUndefined();
     expect(await gunzipped(payloadGz, 5.5)).toBeUndefined();
     expect(await gunzipped(emptyGz, Number.POSITIVE_INFINITY)).toBeUndefined();
+  });
+});
+
+describe("jsonDigest non-finite numbers", () => {
+  it('refuses NaN and infinities instead of digesting them as null, and keeps finite and null values distinct (spec/slopbot/valueEvidence.md, "A blob, tree or binary claim counts only when its git object hash matches the bytes read")', () => {
+    expect(() => jsonDigest({ value: Number.NaN })).toThrow(TypeError);
+    expect(() => jsonDigest({ value: Number.POSITIVE_INFINITY })).toThrow(TypeError);
+    expect(() => jsonDigest([Number.NEGATIVE_INFINITY])).toThrow(TypeError);
+    expect(jsonDigest({ value: 1.5 })).toBe(jsonDigest({ value: 1.5 }));
+    expect(jsonDigest({ value: null })).not.toBe(jsonDigest({ value: 0 }));
   });
 });
