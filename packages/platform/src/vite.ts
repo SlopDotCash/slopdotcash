@@ -60,10 +60,12 @@ function environment(target: Target, outDir: string, emptyOutDir: boolean, minif
   };
 }
 
-/** @throws {never} */
+/** @throws {Error} */
 export function workerBuild(entry: string | Deployables): UserConfig {
   if (typeof entry === "string") return single(entry);
   const { workers = {}, programs = {}, nodeCompat = [], localPrograms = [], outDir = "dist", emptyOutDir = true, minify = false } = entry;
+  for (const name of nodeCompat) if (!Object.hasOwn(workers, name)) throw new Error(`workerBuild nodeCompat names no worker: ${name}`);
+  for (const name of localPrograms) if (!Object.hasOwn(programs, name)) throw new Error(`workerBuild localPrograms names no program: ${name}`);
   const targets: ReadonlyArray<readonly [string, Target]> = [
     ...Object.entries(workers).map(([name, input]) => [`worker_${name}`, { input, file: `${name}.js`, conditions: workerConditions, external: nodeCompat.includes(name) ? nodeCompatExternal : workerExternal }] as const),
     ...Object.entries(programs).map(([name, input]) => [`program_${name}`, { input, file: `programs/${name}.js`, conditions: nodeConditions, external: localPrograms.includes(name) ? localNodeExternal : nodeExternal }] as const),
