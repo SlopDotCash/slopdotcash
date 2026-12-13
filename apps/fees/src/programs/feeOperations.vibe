@@ -25,7 +25,7 @@ const tailMessageLimit = 1024 * 1024
 const tailItems = 100
 const dayMs = 86_400_000
 const account = /^[a-f0-9]{32}$/u
-const diagnosticBinding = /^[a-f0-9-]{36}$/u
+const diagnosticBinding = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u
 
 const Network = Schema.Literals(tailNetworks)
 const Unsigned = Schema.String.check(Schema.isPattern(/^(0|[1-9][0-9]*)$/u))
