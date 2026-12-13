@@ -1,5 +1,6 @@
 // spec/points/seasons.md, "Story: Split a shared season pool with a per-project cap"; spec/points/seasons.md, "Each project's share is capped in basis points and excess redistributes to uncapped projects by Points"; spec/points/seasons.md, "A season is a span of whole UTC months with a theme and the projects that opted in"
 import { describe, expect, test } from "vitest";
+import { parseArchivePatch } from "../src/corrections/reviewed/replay/archiveSignedEdits.ts";
 import { cappedSeasonShares, defaultSeasonCapBasisPoints, seasonOutcomes } from "../src/kernels/seasons.ts";
 
 describe(`cappedSeasonShares (spec/points/seasons.md, "Each project's share is capped in basis points and excess redistributes to uncapped projects by Points")`, () => {
@@ -100,5 +101,24 @@ describe(`seasonOutcomes (spec/points/seasons.md, "A season is a span of whole U
 
   test("refuses an outcome instant that is not an instant", () => {
     expect(() => seasonOutcomes(snapshot("2026-12garbage"), keys)).toThrow(RangeError);
+  });
+});
+
+describe("parseArchivePatch file headers", () => {
+  it("refuses --- and +++ headers naming another file, and accepts the patched file or /dev/null", () => {
+    const patch = (before: string, after: string) => [
+      "diff --git a/src/a.ts b/src/a.ts",
+      `index ${"1".repeat(40)}..${"2".repeat(40)} 100644`,
+      before,
+      after,
+      "@@ -1 +1 @@",
+      "-old",
+      "+new",
+      "",
+    ].join("\n");
+    expect(parseArchivePatch(patch("--- a/src/a.ts", "+++ b/src/a.ts")).get("src/a.ts")?.supported).toBe(true);
+    expect(parseArchivePatch(patch("--- /dev/null", "+++ b/src/a.ts")).get("src/a.ts")?.supported).toBe(true);
+    expect(() => parseArchivePatch(patch("--- a/src/other.ts", "+++ b/src/a.ts"))).toThrow();
+    expect(() => parseArchivePatch(patch("--- a/src/a.ts", "+++ b/src/other.ts"))).toThrow();
   });
 });
