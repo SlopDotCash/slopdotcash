@@ -280,6 +280,9 @@ export function seasonOutcomes(raw: unknown, keys: ToolKeys): SeasonOutcomes {
   const pulls = snapshot.pullRequestOutcomes?.flatMap((pull) => {
     const project = projectOf.get(pull.repository);
     if (project === undefined) return [];
+    if (pull.outcomeAt !== null && instantMs(pull.outcomeAt, `pull ${pull.id} outcomeAt`) < instantMs(pull.openedAt, `pull ${pull.id} openedAt`)) {
+      throw new RangeError(`pull ${pull.id} has an outcome before it opened`);
+    }
     return [{ id: pull.id, project, month: monthOfInstant(pull.outcomeAt ?? pull.openedAt), state: pullStates[pull.state], models: toolsOf(pull.models, keys.model), clients: toolsOf(pull.clients, keys.client) }];
   });
   return { generatedAt: snapshot.generatedAt, from: snapshot.window.from, to: snapshot.window.to, pulls: pulls ?? null };

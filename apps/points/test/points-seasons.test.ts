@@ -102,3 +102,20 @@ describe(`seasonOutcomes (spec/points/seasons.md, "A season is a span of whole U
     expect(() => seasonOutcomes(snapshot("2026-12garbage"), keys)).toThrow(RangeError);
   });
 });
+
+describe(`season outcome timing (spec/points/seasons.md, "The model and client table counts the season's pull requests of counted projects with the merge-rate rules and credits merged Points to the declared models and clients")`, () => {
+  const snapshot = (outcomeAt: string) => ({
+    generatedAt: "2027-01-02T00:00:00.000Z",
+    window: { from: "2026-12-01T00:00:00.000Z", to: "2027-01-02T00:00:00.000Z" },
+    repositories: [{ id: "repo-1", projectId: "alpha" }],
+    pullRequestOutcomes: [
+      { id: "pull-1", repository: "repo-1", state: "merged", openedAt: "2026-12-20T00:00:00.000Z", outcomeAt, models: [], clients: [] },
+    ],
+  });
+  const keys = { model: (identifier: string) => identifier, client: (value: string) => value };
+
+  test("refuses an outcome instant earlier than the opening instant", () => {
+    expect(() => seasonOutcomes(snapshot("2026-12-01T00:00:00.000Z"), keys)).toThrow(RangeError);
+    expect(seasonOutcomes(snapshot("2026-12-20T00:00:00.000Z"), keys).pulls?.[0]?.month).toBe(202612);
+  });
+});
