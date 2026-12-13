@@ -72,7 +72,7 @@ export const ProjectRunReceipt = Schema.Struct({
   devicePublicKey: DevicePublicKey,
   deviceKeyId: Sha256,
   deviceSignature: DeviceSignature,
-});
+}).check(Schema.makeFilter((receipt) => receipt.policyAcknowledgement === undefined || (receipt.startedAt <= receipt.policyAcknowledgement.acknowledgedAt && receipt.policyAcknowledgement.acknowledgedAt <= receipt.completedAt), { expected: "a receipt whose policy acknowledgement falls within the run" }));
 
 export type ProjectRunReceipt = typeof ProjectRunReceipt.Type;
 
@@ -118,7 +118,7 @@ export const RunMarker = Schema.Struct({
     device_public_key: DevicePublicKey,
     device_key_id: Sha256,
     device_signature: DeviceSignature,
-  }),
+  }).check(Schema.makeFilter((run) => run.policy_acknowledgement === undefined || (run.started_at <= run.policy_acknowledgement.acknowledged_at && run.policy_acknowledgement.acknowledged_at <= run.completed_at), { expected: "a run marker whose policy acknowledgement falls within the run" })),
 });
 
 export type RunMarker = typeof RunMarker.Type;
