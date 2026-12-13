@@ -204,3 +204,41 @@ describe("device host binding, loopback classification, and IPv6 probeAppDir", (
     }
   });
 });
+
+describe("device target flag validation (run273)", () => {
+  test("refuses --target without --ios or --android before starting a server", async () => {
+    const ws = makeWorkspace();
+    let started = false;
+    try {
+      const result = await runDeviceWith(
+        {
+          flags: {
+            app: undefined,
+            host: undefined,
+            port: "5173",
+            https: false,
+            ios: false,
+            android: false,
+            target: "emulator-5554",
+            "dry-run": false,
+          },
+        },
+        makeCtx(ws.rootDir),
+        makeOps({
+          startServer: ({ port }) => {
+            started = true;
+            return Promise.resolve({ ok: true, port });
+          },
+        }),
+      );
+      expect(result).toMatchObject({
+        ok: false,
+        exitCode: 2,
+        message: "--target only takes effect with --ios or --android.",
+      });
+      expect(started).toBe(false);
+    } finally {
+      ws.cleanup();
+    }
+  });
+});
