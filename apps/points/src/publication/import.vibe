@@ -2,7 +2,7 @@
 import { D1, type NonEmpty, type Statement, first, maxParameters, rows, sql } from "@repo/platform/d1"
 import { type Journal, coverageText, revisionText } from "../kernels/records/canonical.ts"
 import { batchDigest } from "../kernels/records/ids.vibe"
-import { octoberOriginalContributorReason, octoberReviewedAcceptedLinesReason, verifiedAllocationReason } from "../../gen/points__journal.effect.vibe"
+import { importAccepted, octoberOriginalContributorReason, octoberReviewedAcceptedLinesReason, verifiedAllocationReason } from "../../gen/points__journal.effect.vibe"
 import { recognitionPoints } from "../../gen/points__payoutRecognition.effect.vibe"
 import { protectedAward } from "./protection.vibe"
 import type { AssemblyHold } from "../client/snapshot/schema.vibe"
@@ -43,9 +43,20 @@ const latestBatch = sql`SELECT digest, revision_count FROM points_batches ORDER 
 
 const collectionModes: ReadonlyArray<CollectionMode> = ["strict", "full", "delta"]
 
-export function collectionModeOf(flag: string | undefined, environment: string): CollectionMode | undefined {
-  const named = flag ?? (environment === "" ? "strict" : environment)
-  return collectionModes.find((mode) => mode === named)
+const batchModes = { strict: "StrictBatch", full: "FullBatch", delta: "DeltaBatch" } as const
+
+export function snapshotModeOf(snapshot: unknown): CollectionMode | undefined {
+  const source = snapshot !== null && typeof snapshot === "object" ? (snapshot as Readonly<Record<string, unknown>>)["source"] : undefined
+  const label = source !== null && typeof source === "object" ? (source as Readonly<Record<string, unknown>>)["collectionMode"] : undefined
+  if (label === undefined) return "strict"
+  return collectionModes.find((mode) => mode === label)
+}
+
+export function collectionModeOf(label: CollectionMode, flag: string | undefined, environment: string): CollectionMode | undefined {
+  const named = flag ?? (environment === "" ? undefined : environment)
+  const namedMode = collectionModes.find((mode) => mode === named)
+  if (named !== undefined && named !== "verify" && namedMode === undefined) return undefined
+  return importAccepted(batchModes[label], named !== undefined, named === "verify", batchModes[namedMode ?? label]) ? label : undefined
 }
 
 function joined(parts: NonEmpty<Statement>) {

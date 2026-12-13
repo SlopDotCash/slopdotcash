@@ -1,4 +1,4 @@
-// spec/points/census.md, "A delta reuses an unchanged item's saved answers and reads its journals, registry and feeds fresh"; spec/points/window.md, "Publication needs a verified complete census; a failure keeps the previous window"; spec/points/census.md, "Only a complete census is ready for publication"; spec/points/referenceDiscussion.md, "A counted discussion read binds the census source and never replaces the retained-copy proof"; spec/slopbot/valueEvidence.md, "Evidence is complete only when every listed page was read; a page cap never implies coverage"; spec/points/collectionMemo.md, "A collection reuses an earlier answer only while every input it was derived from is unchanged"; spec/points/collectionMemo.md, "The next memo records exactly the live version of every fenced answer and is written only after the snapshot"; spec/slopbot/historyReadAhead.md, "The in-order reader takes each empty warmed page once and reads every other page itself"; spec/slopbot/historyReadAhead.md, "A collection answers every history page from one copy of each repository's journals when the feed serves them"; spec/slopbot/valueHistory.md, "A successor consumes every affected predecessor and its complete source set"; spec/points/census.md, "A live collection spends at most 9,900 GraphQL cost points per rate-limit window, keeps a 100-point reserve and recollects a changed review census once within the same budget"; spec/slopbot/valueHistory.md, "The publisher and the collector read a record's source digest the same way"
+// spec/points/census.md, "A delta reuses an unchanged item's saved answers and reads its journals, registry and feeds fresh"; spec/points/window.md, "Publication needs a verified complete census; a failure keeps the previous window"; spec/points/census.md, "Only a complete census is ready for publication"; spec/points/referenceDiscussion.md, "A counted discussion read binds the census source and never replaces the retained-copy proof"; spec/slopbot/valueEvidence.md, "Evidence is complete only when every listed page was read; a page cap never implies coverage"; spec/points/collectionMemo.md, "A collection reuses an earlier answer only while every input it was derived from is unchanged"; spec/points/collectionMemo.md, "The next memo records exactly the live version of every fenced answer and is written only after the snapshot"; spec/slopbot/historyReadAhead.md, "The in-order reader takes each empty warmed page once and reads every other page itself"; spec/slopbot/historyReadAhead.md, "A collection answers every history page from one copy of each repository's journals when the feed serves them"; spec/slopbot/valueHistory.md, "A successor consumes every affected predecessor and its complete source set"; spec/points/census.md, "A live collection spends at most 9,900 GraphQL cost points per rate-limit window, keeps a 100-point reserve and recollects a changed review census once within the same budget"; spec/slopbot/valueHistory.md, "The publisher and the collector read a record's source digest the same way"; spec/points/census.md, "A delta reads one in fifty unchanged merged pull requests live and saves no base when one scores differently"
 import { ChildProcessSpawner } from "effect/process"
 import { sha256Hex } from "@repo/platform/crypto"
 import { Git } from "@repo/platform/git"
@@ -118,6 +118,7 @@ interface Run {
   readonly reused: { attributionsTrusted: number; decisionsReused: number; jointDecisionsReused: number }
   recorder: AttributionRecorder | undefined
   readonly dirty: ValueCensus["dirty"]
+  readonly live: ReadonlySet<string>
 }
 
 interface SavedValue {
@@ -474,7 +475,7 @@ effect function reusableEntries(run: Run, memo: AttributionMemo, outcomes: Reado
   if (session.prior.size === 0) return reusable
   const candidates: AttributionMemoEntry[] = []
   for (const outcome of outcomes) {
-    const entry = session.prior.get(outcome.id)
+    const entry = run.live.has(outcome.id) ? undefined : session.prior.get(outcome.id)
     const shas = eligible.get(outcome.id) ?? new Set<string>()
     const { mergedAt, headRefOid } = outcome
     if (entry === undefined || shas.size === 0 || !present(mergedAt) || !present(headRefOid)) continue
@@ -702,13 +703,15 @@ effect function singleRows(run: Run, history: HistorySource, number: number, rep
 function savedValueOf(prior: ValuePrior | undefined): SavedValue | undefined {
   if (prior === undefined) return undefined
   const legacy = new Map<string, { readonly members: ReadonlyMap<string, string | null>; readonly dependsOn: ReadonlyArray<string> }>()
-  for (const entry of prior.read.jointLegacy ?? []) legacy.set(entry.recordDigest, { members: new Map(entry.members.map((member) => [member.sourceId, member.legacyDigest] as const)), dependsOn: entry.dependsOn })
+  for (const entry of prior.read.jointLegacy ?? []) {
+    if (Array.isArray(entry.members) && Array.isArray(entry.dependsOn)) legacy.set(entry.recordDigest, { members: new Map(entry.members.map((member) => [member.sourceId, member.legacyDigest] as const)), dependsOn: entry.dependsOn })
+  }
   return {
     unchanged: prior.unchanged,
     decisions: new Map(prior.read.valueDecisions.map((row) => [row.sourceId, row.decision] as const)),
     joint: new Map(prior.read.jointValueDecisions.map((row) => [row.sourceId, row.decision] as const)),
     legacy,
-    sources: new Map((prior.read.decisionSources ?? []).map((row) => [row.sourceId, row.dependsOn] as const)),
+    sources: new Map((prior.read.decisionSources ?? []).flatMap((row) => (Array.isArray(row.dependsOn) ? [[row.sourceId, row.dependsOn] as const] : []))),
   }
 }
 
@@ -904,6 +907,7 @@ effect function loaded(options: ValueInputsOptions, input: ValueCensus) {
     reused: { attributionsTrusted: 0, decisionsReused: 0, jointDecisionsReused: 0 },
     recorder: undefined,
     dirty: input.dirty,
+    live: input.live ?? new Set(),
   }
   const github = try GitHub
   const graph = try Graphql
@@ -994,11 +998,15 @@ effect function answered<E extends { readonly _tag: string }>(read: ValueInputsR
   }
 }
 
+export effect function valueLoad(options: ValueInputsOptions, memoFor?: () => (AttributionMemo | undefined)!ValueEvidenceRefused!Experimental.Crypto.Crypto) {
+  const services = try Effect.context<GitHub | Graphql | Acceptance | HttpClient.HttpClient | Experimental.Crypto.Crypto | Git | ChildProcessSpawner.ChildProcessSpawner | FileSystem.FileSystem>()
+  return (census: ValueCensus) => answered(Effect.provideContext(effect {
+    const memo = memoFor === undefined ? options.memo : try memoFor()
+    const { memo: _memo, ...rest } = options
+    return try loaded(memo === undefined ? rest : { ...rest, memo }, census)
+  }, services))
+}
+
 export function collectValueInputs(options: ValueInputsOptions) {
-  return Layer.effect(ValueInputs, effect {
-    const services = try Effect.context<GitHub | Graphql | Acceptance | HttpClient.HttpClient | Experimental.Crypto.Crypto | Git | ChildProcessSpawner.ChildProcessSpawner | FileSystem.FileSystem>()
-    return {
-      load: (census: ValueCensus) => answered(Effect.provideContext(loaded(options, census), services)),
-    }
-  })
+  return Layer.effect(ValueInputs, Effect.map(valueLoad(options), (load) => ({ load })))
 }

@@ -804,3 +804,103 @@ pure def lawChangedRowsRecompute(unchangedItem: bool, memberReadAgain: bool): bo
 pure def lawMemberReadAgainRecomputes(unchangedItem: bool, sameRows: bool): bool =
   not(decisionReused(unchangedItem, sameRows, true))
 ```
+
+### A collection reads a base only for a delta, reads everything when the base cannot serve it, and saves a base only after it succeeded
+
+Operator decision, 12 December 2026. `SLOP_COLLECTION_MODE` names what a
+collection run is asked to do: `strict` (the default when unset), `full`,
+`delta` or `verify`; any other value stops the run before it reads anything.
+A `strict` or `full` run never reads a base. A `delta` or `verify` run reads
+the base named by `SLOP_COLLECTION_BASE` and reads everything instead, in
+`full` mode, saying why in one line, when there is no base file, when the
+base cannot be decoded, when the base is not usable (older than 8 days, a
+last full read in the future, or another code, rules or registry digest),
+when the base lacks a section the delta needs (its saved acceptance answers,
+or a saved decision in an older shape, which is then simply not reused), and
+when the delta stops itself (more than six rounds or 5,000 items read again).
+A run that read everything records `full` everywhere it records a mode. The
+code digest of a base is the collection memo's code digest, and its rules
+digest covers the pinned attribution and accepted-implementation rule
+digests. The run writes a base only after its snapshot was written, and only
+to `SLOP_COLLECTION_BASE_OUT`, which may not name the base it read: the runner
+makes it the current base after the batch is imported and published, so a
+base saved by a run that never published is never used. The new base records
+the mode actually used, the time the run started (its `producedAt`, from which
+the next delta's search looks back), the event-log sequence read up to before
+the listing began, the time of its last full read (this run's start for a
+`strict` or `full` run, carried from the base for a delta) and the run's own
+dirty list: every item and every search-range marker that changed while it
+was read, which the next run reads first. A `strict` run behaves exactly as
+before and also saves a base when `SLOP_COLLECTION_BASE_OUT` is set. The
+published snapshot of a `full` or `delta` collection records that mode as
+`source.collectionMode`; a `strict` snapshot carries no label, which the import
+reads as `strict`, so strict output is unchanged.
+
+```quint
+type RequestedMode = AskStrict | AskFull | AskDelta | AskVerify
+type BaseStatus = BaseMissing | BaseCannotServe | BaseServes
+type CollectionPlan = PlanStrict | PlanFull | PlanDelta | PlanVerify
+pure def collectionPlan(requested: RequestedMode, base: BaseStatus): CollectionPlan =
+  if (requested == AskStrict) PlanStrict
+  else if (requested == AskFull) PlanFull
+  else if (base != BaseServes) PlanFull
+  else if (requested == AskDelta) PlanDelta
+  else PlanVerify
+pure def baseSaved(succeeded: bool, auditMismatch: bool): bool = succeeded and not(auditMismatch)
+pure def lawOnlyDeltaOrVerifyUsesABase(requested: RequestedMode, base: BaseStatus): bool =
+  (collectionPlan(requested, base) == PlanDelta or collectionPlan(requested, base) == PlanVerify) implies
+    ((requested == AskDelta or requested == AskVerify) and base == BaseServes)
+pure def lawUnusableBaseReadsEverything(requested: RequestedMode, base: BaseStatus): bool =
+  (base != BaseServes and requested != AskStrict) implies collectionPlan(requested, base) == PlanFull
+pure def lawFailedRunSavesNoBase(auditMismatch: bool): bool = not(baseSaved(false, auditMismatch))
+```
+
+### A verify run compares a delta with a full read at the same cutoff and publishes the full read
+
+Operator decision, 12 December 2026. A `verify` run first collects a delta
+from the base to a side file that is never published, then a full read at
+the same cutoff. The delta half opens its own copies of the collection and
+accepted-implementation memos from their files and never writes them, and
+reads no kept GitHub answers, so nothing it records changes what the full
+half reads. The run compares the two snapshots' scored sections (leaders,
+ledger, attributions, attribution coverage, value-assessment coverage,
+review exclusions and penalties; never opportunities, the work queue, times
+or source metadata) item by item, prints `delta compare: N differences` with
+the first 20 differing sections and node ids, and counts separately the
+differences on items either half put on its dirty list, which are excused.
+It publishes the full read, labelled `full`, and saves its base from the full
+read. A verify run without a usable base reads everything and compares
+nothing.
+
+```quint
+type DifferenceVerdict = Agrees | ExcusedDifference | Differs
+pure def differenceVerdict(differs: bool, excused: bool): DifferenceVerdict =
+  if (not(differs)) Agrees else if (excused) ExcusedDifference else Differs
+pure def lawExcusedNeverCountsAsADifference(differs: bool): bool = differenceVerdict(differs, true) != Differs
+pure def lawUnexcusedDifferenceCounts(excused: bool): bool = (not(excused)) implies differenceVerdict(true, excused) == Differs
+```
+
+### A delta reads one in fifty unchanged merged pull requests live and saves no base when one scores differently
+
+Operator decision, 12 December 2026. A delta samples one in fifty of the
+unchanged merged pull requests it carries, by a hash of the node id and the
+cutoff, so the sample moves from run to run. After the delta's own answers
+are gathered it gathers them a second time, taking every answer from the
+first pass except the sample's, which it reads live through every path that
+reuses a saved answer: the saved acceptance answer, the attribution memo
+entry, the single and joint value decisions and the saved line proof. It
+assembles both and compares each sampled item's scored result. A difference
+on an item GitHub reports updated since the time the delta looked back to is
+excused; any other difference is an audit mismatch: the run logs the node id
+and the paths whose answers differ, publishes the first pass as usual and
+saves no base, so the next run reads everything. The run logs one line,
+`delta audit: sampled N, mismatches M, excused K`. The memos' own one-in-fifty
+audits are unchanged.
+
+```quint
+pure val deltaAuditOneIn = 50
+pure def auditSampled(sample: int): bool = sample % deltaAuditOneIn == 0
+pure def lawAuditMismatchSavesNoBase(succeeded: bool): bool = not(baseSaved(succeeded, true))
+pure def lawUpdatedItemIsExcused(differs: bool): bool = differenceVerdict(differs, true) != Differs
+pure val sampleValues = Set(0, 1, 49, 50, 100)
+```
