@@ -1,7 +1,7 @@
 // spec/security/terms.md, "Paid terms carry their split, funding policy, eligibility class and asset"; spec/security/terms.md, "Exclusions are frozen with the terms and stay advice"; spec/security/program.md, "Receipt terms come only from the open published revision"
 import { Result, Schema } from "effect";
 
-const Person = Schema.Struct({ githubLogin: Schema.String });
+const Person = Schema.Struct({ githubLogin: Schema.String.check(Schema.isPattern(/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$/u)) });
 
 export const ProgramFunding = Schema.Union([
   Schema.Struct({ state: Schema.Literal("pledged") }),
