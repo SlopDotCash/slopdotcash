@@ -151,11 +151,19 @@ export interface SolanaPayRateLimiter {
   readonly tracked: () => number
 }
 
+const maxRateBuckets = 10_000
+
 export function solanaPayRateLimiter(): SolanaPayRateLimiter {
   const buckets = new Map<string, { count: number; resetAt: number }>()
   const consume = (key: string, limit: number, now: number): number => {
     const existing = buckets.get(key)
     if (existing === undefined || existing.resetAt <= now) {
+      if (existing === undefined && buckets.size >= maxRateBuckets) {
+        for (const [name, bucket] of buckets) {
+          if (bucket.resetAt <= now) buckets.delete(name)
+        }
+        if (buckets.size >= maxRateBuckets) buckets.clear()
+      }
       buckets.set(key, { count: 1, resetAt: now + 60_000 })
       return 0
     }
