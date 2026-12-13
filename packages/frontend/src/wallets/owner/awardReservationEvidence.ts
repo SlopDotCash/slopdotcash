@@ -5,7 +5,7 @@ import type { CommitmentPlan } from "@repo/settlement/client";
 import { ordinaryFeeBase } from "@repo/settlement/kernels/fees";
 import { type AwardReservation, type AwardReservationPlan, type AwardReservationScope, octoberBaseAwardScope, uniqueAwardReservations } from "../../../gen/frontend__ownerMonthly.ts";
 import { baseUnits, commitmentCall, deploymentOf } from "./commitmentCalls.ts";
-import type { Call } from "./evmCalls.ts";
+import type { EvmAwardBatchPlan } from "./ownerPlans.schema.ts";
 import { type WalletReceipt, vaultEvents } from "./evmEvidence.ts";
 
 const digest = /^[a-f0-9]{64}$/u;
