@@ -1,6 +1,7 @@
 // spec/operations/escrowQualification.md, "Each new attempt passes current checks, fits the remaining budget, and binds the exact scoped operation"
 import { describe, expect, it } from "vitest";
 import { bytesHex, decodeSignedEvm } from "../src/qualification/escrow/envelope.ts";
+import { approvalKeys, type Registry } from "../src/qualification/escrow/registry.ts";
 
 const SECP256K1_ORDER = BigInt("0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141");
 
@@ -104,5 +105,21 @@ describe("decodeSignedEvm secp256k1 and EIP-1559 bounds", () => {
     const leadingZero = encBytes(Uint8Array.of(0x00, 0x01));
     const res = decodeSignedEvm(type2Tx({ priorityFee: 1n, maxFee: 2n, r: 1n, rawPriorityItem: leadingZero }));
     expect(res.kind).toBe("malformed");
+  });
+});
+
+describe("approvalKeys", () => {
+  it("names each approval authority once, however many networks share it", () => {
+    const evm = (network: Registry["evm"][number]["network"], authority: string): Registry["evm"][number] => ({
+      network, sourceCommit: "abc", factory: "0x1", proxyCodeSha256: "a", vaultImplementation: "0x2",
+      vaultImplementationCodeSha256: "b", factoryImplementation: "0x3", factoryImplementationCodeSha256: "c", authority,
+    });
+    const solana = (authority: string): Registry["solana"][number] => ({
+      network: "Solana", program: "prog", programSha256: "d", programLength: 1, authority,
+    });
+    expect(approvalKeys({
+      evm: [evm("Base", "0xABC"), evm("Ethereum", "0xabc"), evm("Robinhood", "0xDEF")],
+      solana: [solana("Sol1"), solana("Sol1")],
+    })).toEqual({ evm: ["0xabc", "0xdef"], solana: ["Sol1"] });
   });
 });
