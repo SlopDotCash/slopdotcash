@@ -46,7 +46,7 @@ export const Award = Schema.Struct({
 });
 
 export const Penalty = Schema.Struct({
-  category: Schema.String.check(Schema.isPattern(/^[a-z_]{1,40}$/u)),
+  category: Schema.Literals(["spam", "scam", "empty", "duplicate", "out_of_scope", "busywork", "missing_evidence", "gaming", "low_quality"]),
   debit: Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)),
   reversedAt: Schema.NullOr(timestamp),
   reversal: Schema.NullOr(Schema.Literals(["appeal_upheld", "maintainer_reopen"])),
