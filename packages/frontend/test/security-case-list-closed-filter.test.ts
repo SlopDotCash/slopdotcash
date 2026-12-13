@@ -230,7 +230,7 @@ describe("security case list Closed filter", () => {
   }
 
   it("counts the link-rejected case in the Closed option", () => {
-    const list = cases.map(([, patch], index) => record(patch, `sc_probe${index}`));
+    const list = cases.map(([, patch], index) => record(patch, `sc_probe${String(index).padStart(4, "0")}`));
     expect(filterOption("all", "All", list)).toBe("All");
     expect(filterOption("review", "Review", list)).toBe("Review 3");
     expect(filterOption("waiting", "Waiting", list)).toBe("Waiting 1");
