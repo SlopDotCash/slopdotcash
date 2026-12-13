@@ -353,7 +353,7 @@ layer(Layer.empty, { excludeTestServices: true, timeout: "180 seconds" })((it) =
       const method = options.method ?? "GET"
       const headers: Record<string, string> = {
         ...options.as === undefined ? {} : { cookie: `__Host-slop_points=${tokenOf(options.as)}` },
-        ...method === "POST" ? { "content-type": "application/json", origin } : {},
+        ...method === "POST" ? { "content-type": "application/json", origin: options.crossOrigin ? "https://evil.test" : origin } : {},
       }
       const request = try orDie(Effect.try(() => new WebRequest(`${origin}${path}`, { method, headers, ...method === "POST" ? { body: "{}" } : {} })))
       const response = try promise(() => site.fetch(request as unknown as globalThis.Request, { SLOP_DB: world.db, ASSETS: assets }, context))
