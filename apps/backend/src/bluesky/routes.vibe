@@ -123,7 +123,7 @@ effect function callback(query: URLSearchParams) {
     key: flow.key,
     accessToken: tokens.accessToken,
     refreshToken: tokens.refreshToken,
-    accessEndsAt: now + tokens.expiresIn,
+    accessEndsAt: nowSeconds() + tokens.expiresIn,
     authNonce: tokens.nonce,
   }, now)
   return finished(flow.returnTo, "connected", cookie(sessionCookie, token, sessionSeconds))
@@ -172,7 +172,7 @@ effect function fresh(reply: ReplyClient, found: Signed, now: number, forced: bo
     return tokens.refused ? "ended" : "busy"
   }
   if (tokens.did !== session.did) return "ended"
-  const stored = try storeRefreshed(reply.storeKey, tokenHash, session, { accessToken: tokens.accessToken, refreshToken: tokens.refreshToken, accessEndsAt: now + tokens.expiresIn, authNonce: tokens.nonce }, now)
+  const stored = try storeRefreshed(reply.storeKey, tokenHash, session, { accessToken: tokens.accessToken, refreshToken: tokens.refreshToken, accessEndsAt: nowSeconds() + tokens.expiresIn, authNonce: tokens.nonce }, nowSeconds())
   return stored ?? "ended"
 }
 
