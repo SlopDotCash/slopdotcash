@@ -402,8 +402,15 @@ export function workerOptions(options: WorkerOptions, outboundErrors: string[]):
   const services = Object.fromEntries(extras.map(([binding, extra]) => [binding, { type: "worker" as const, worker: extra.name }]));
   const main = workerConfig("worker", sourceOf(options), options, compatibility, namespaces, options.outbound, outboundErrors).map((config, index) =>
     index === 0 ? { ...config, config: { ...config.config, env: { ...config.config.env, ...services } } } : config);
-  const databases = Object.fromEntries([options, ...extras.map(([, extra]) => extra)].flatMap((worker) => Object.entries(worker.d1 ?? {}))
-    .map(([binding, name]) => [binding, { type: "d1" as const, id: name, name }]));
+  const databaseNames = new Map<string, string>();
+  for (const worker of [options, ...extras.map(([, extra]) => extra)]) {
+    for (const [binding, name] of Object.entries(worker.d1 ?? {})) {
+      const held = databaseNames.get(binding);
+      if (held !== undefined && held !== name) throw new Error(`D1 binding ${binding} names both ${held} and ${name}`);
+      databaseNames.set(binding, name);
+    }
+  }
+  const databases = Object.fromEntries([...databaseNames].map(([binding, name]) => [binding, { type: "d1" as const, id: name, name }]));
   return {
     telemetry: { enabled: false },
     cf: false,

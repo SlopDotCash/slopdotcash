@@ -2,6 +2,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import { sha256Of } from "../src/git/bytes.ts";
 import { mergeResolutionLineCounts } from "../src/git/lineCounts.ts";
+import { workerOptions } from "../src/testing.ts";
 
 const oid = (character: string) => character.repeat(40);
 const commit = { sha: oid("a"), parents: [{ sha: oid("b") }, { sha: oid("c") }] };
@@ -38,5 +39,16 @@ describe("mergeResolutionLineCounts", () => {
         changed: [{ path: "witness.txt", additions: 1, deletions: 1 }],
       },
     );
+  });
+});
+
+describe("workerOptions D1 binding names", () => {
+  it("refuses one binding name naming two databases across the main and extra workers instead of migrating only the last", () => {
+    assert.throws(
+      () => workerOptions({ module: "export default {};", d1: { DB: "db-one" }, workers: { SVC: { name: "extra", module: "export default {};", d1: { DB: "db-two" } } } }, []),
+      /D1 binding DB names both db-one and db-two/u,
+    );
+    const shared = workerOptions({ module: "export default {};", d1: { DB: "db-one" }, workers: { SVC: { name: "extra", module: "export default {};", d1: { DB: "db-one" } } } }, []);
+    assert.strictEqual(shared.workers.length, 3);
   });
 });
