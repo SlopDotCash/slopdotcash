@@ -432,6 +432,9 @@ export function defineStoryFlow<TContext = unknown>(flow: StoryFlow<TContext>): 
   if (!Array.isArray(flow.stories) || flow.stories.length === 0 || flow.stories.some((s) => typeof s !== "string" || !s.trim())) {
     throw new Error("defineStoryFlow: flow.stories must contain at least one non-empty story citation");
   }
+  if (new Set(flow.stories.map((s) => s.trim())).size !== flow.stories.length) {
+    throw new Error("defineStoryFlow: flow.stories must not repeat a story citation");
+  }
   if (typeof flow.run !== "function") throw new Error("defineStoryFlow: flow.run must be a function");
   return flow;
 }

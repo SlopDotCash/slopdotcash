@@ -554,6 +554,13 @@ describe("qa evidence probes, redaction, and story flow descriptors", () => {
       stories: [cite("spec/index.md", "Story: Create item")],
       run: () => {},
     })).toThrow(/flow\.id/);
+
+    expect(() => defineStoryFlow({
+      id: "create-item-again",
+      title: "Create item twice",
+      stories: [cite("spec/index.md", "Story: Create item"), ` ${cite("spec/index.md", "Story: Create item")} `],
+      run: () => {},
+    })).toThrow(/flow\.stories/);
   });
 });
 
