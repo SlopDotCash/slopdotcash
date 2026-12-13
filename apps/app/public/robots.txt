@@ -3,3 +3,4 @@ Allow: /
 Disallow: /admin
 
 Sitemap: https://slop.cash/sitemap.xml
+Sitemap: https://slop.cash/blog/sitemap.xml

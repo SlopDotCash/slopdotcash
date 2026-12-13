@@ -1,0 +1,78 @@
+// spec/frontend/navigation.md, "A signed-out private destination keeps its URL and shows sign-in in place with private reads disabled"; spec/frontend/blog.md, "A page read keeps a ready page on screen, settles only with its latest read, and a failed one offers Try again"; spec/frontend/blog.md, "One save is in flight at a time, a success reloads the post and a refusal keeps the form"
+import type { BlogPostAction, BlogPostFields } from "@repo/backend/client"
+import type { PageRuntime } from "../../app/runtime.vibe"
+import { BrowserSession } from "../../session/browserSession.vibe"
+import { BlogSection, type BlogScreen, type MediaUse, type Publishing, blogSection } from "./flow.vibe"
+import { type BlogTarget, blogTargetKey } from "./target.ts"
+
+effect function opened() {
+  const blog = try BlogSection
+  const browser = try BrowserSession
+  const services = try Effect.context<HttpClient.HttpClient>()
+  const scope = try Scope.Scope
+  const { target } = try blog.view()
+  const signedInOnly = target.view === "BlogManage" || target.view === "BlogEditor"
+  let running: Fiber.Fiber<void> | undefined = undefined
+
+  effect function open(actorId: number) {
+    try blog.mount()
+    if (signedInOnly && actorId === 0) return
+    try blog.load()
+  }
+
+  effect function follow(actorId: number) {
+    const previous = running
+    running = undefined
+    if (previous !== undefined) try Fiber.interrupt(previous)
+    running = fork.in(scope) Effect.provideContext(open(actorId), services)
+  }
+
+  try browser.onAccountChange((actorId) => follow(actorId))
+  try follow((try browser.lifetime()).actorId)
+}
+
+function makeBlogRuntime(page: PageRuntime, target: BlogTarget) {
+  return ManagedRuntime.make(Layer.provideMerge(blogSection(target), Layer.effectContext(page.contextEffect)))
+}
+
+export type BlogRuntime = ReturnType<typeof makeBlogRuntime>
+
+const sections = new WeakMap<PageRuntime, Map<string, BlogRuntime>>()
+
+export function blogRuntime(page: PageRuntime, target: BlogTarget): BlogRuntime {
+  const byKey = sections.get(page) ?? new Map<string, BlogRuntime>()
+  sections.set(page, byKey)
+  const key = blogTargetKey(target)
+  const known = byKey.get(key)
+  if (known !== undefined) return known
+  const made = makeBlogRuntime(page, target)
+  byKey.set(key, made)
+  return made
+}
+
+export effect function watchBlog(show: (view: BlogScreen) => void!!) {
+  try scoped(effect {
+    try opened()
+    try Stream.runForEach((try BlogSection).changes, show)
+  })
+}
+
+export effect function announceBlog(done: string) {
+  try (try BlogSection).announce(done)
+}
+
+export effect function retryBlog() {
+  try (try BlogSection).retry()
+}
+
+export effect function saveBlog(fields: BlogPostFields, publishing: Publishing | undefined) {
+  return try (try BlogSection).save(fields, publishing)
+}
+
+export effect function actOnBlog(action: BlogPostAction) {
+  try (try BlogSection).act(action)
+}
+
+export effect function uploadBlogMedia(file: File, use: MediaUse) {
+  return try (try BlogSection).upload(file, use)
+}

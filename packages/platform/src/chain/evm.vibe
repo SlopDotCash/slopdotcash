@@ -18,7 +18,7 @@ import {
 
 export { type Abi, type Address, type DecodedEvent, type EventLog, type Hex, type TypedDataDefinition, canonicalSignature, checksum, decodeEvents, keccak, personalMessageDigest, recoverDigest, recoverPersonalSign, recoverTypedData } from "./evmCodec.ts"
 import { type ScanRequest, scanWith } from "./evmScan.vibe"
-export { ScanInvalid, maxPageBlocks, type ScanPage, type ScanRequest } from "./evmScan.vibe"
+export { ScanInvalid, maxPageBlocks, scanWith, type ScanPage, type ScanRequest } from "./evmScan.vibe"
 
 export type BlockTag = "latest" | "finalized" | "safe"
 export type BlockRef = BlockTag | "pending" | bigint | { readonly blockHash: Hex; readonly requireCanonical: true }
@@ -119,6 +119,12 @@ export service EvmRpc {
   maxPriorityFee(): bigint!RpcFailure
   sendRaw(bytes: Hex): Hex!RpcFailure
 }
+
+export type EvmReadRpc = Omit<EvmRpc.Shape, "sendRaw">
+
+export type SelectedEvmRpc =
+  | { readonly kind: "Authenticated"; readonly chainId: bigint; readonly rpc: EvmRpc.Shape }
+  | { readonly kind: "WrongChain"; readonly chainId: bigint }
 
 export interface EvmRpcOptions {
   readonly urls: Redacted.Redacted<ReadonlyArray<string>>
@@ -436,6 +442,18 @@ export function evmRpc(options: EvmRpcOptions) {
     try evm.chainId()
     return evm
   })
+}
+
+export effect function selectedEvmRpc(url: Redacted.Redacted<string>, expectedChainId: bigint) {
+  const transport = try jsonRpc({ urls: Redacted.make([Redacted.value(url)]), timeoutMs: 15_000, maxBytes: 16 * 1024 * 1024 })
+  effect function call<A>(method: string, params: ReadonlyArray<unknown>, schema: Schema.Decoder<A>) {
+    const bounds = method === "eth_chainId" ? { timeoutMs: 20_000, maxBytes: 1_024 } : undefined
+    return try transport.call(method, params, schema, bounds)
+  }
+  const rpc = reader({ endpoints: transport.endpoints, call })
+  const chainId = try rpc.chainId()
+  if (chainId !== expectedChainId) return { kind: "WrongChain", chainId } satisfies SelectedEvmRpc
+  return { kind: "Authenticated", chainId, rpc: { ...rpc, chainId: () => Effect.succeed(chainId) } } satisfies SelectedEvmRpc
 }
 
 export effect function scanPage(request: ScanRequest) {
