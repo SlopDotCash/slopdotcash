@@ -60,7 +60,11 @@ export interface ProviderErrorLog {
 }
 
 function fieldOf(value: object, key: string): unknown {
-  return Object.hasOwn(value, key) ? (value as Readonly<Record<string, unknown>>)[key] : undefined;
+  try {
+    return Object.hasOwn(value, key) ? (value as Readonly<Record<string, unknown>>)[key] : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 function isProvider(value: unknown): value is Provider {

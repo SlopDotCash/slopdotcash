@@ -1,6 +1,6 @@
 // spec/fees/diagnostics.md, "A fee diagnostic starts only on protected main, reads the exact active Worker before and after, and writes nothing"
 import { describe, expect, it } from "vitest";
-import { httpFailureStatus, providerFailureOf, rpcProviderOf } from "../src/kernels/providerFailure.ts";
+import { httpFailureStatus, providerFailureOf, rpcProviderOf, sanitizeProviderFailure } from "../src/kernels/providerFailure.ts";
 
 describe("providerFailure network normalization and HTTP status bounds", () => {
   it("classifies Solana case-insensitively in rpcProviderOf", () => {
@@ -68,5 +68,16 @@ describe("providerFailure network normalization and HTTP status bounds", () => {
       method: "getSlot",
       httpStatus: 429,
     });
+  });
+});
+
+describe("provider failure hostile objects", () => {
+  it("reads a throwing getter as an absent field instead of throwing", () => {
+    const hostile: Record<string, unknown> = {};
+    Object.defineProperty(hostile, "provider", { enumerable: true, get() { throw new Error("boom"); } });
+    expect(sanitizeProviderFailure(hostile)).toBeUndefined();
+    const tagged: Record<string, unknown> = { _tag: "RpcUnavailable", message: "RPC HTTP failure: 429" };
+    Object.defineProperty(tagged, "method", { enumerable: true, get() { throw new Error("boom"); } });
+    expect(providerFailureOf(tagged, "solana-rpc")).toEqual({ provider: "solana-rpc", stage: "rpc-response", httpStatus: 429 });
   });
 });
