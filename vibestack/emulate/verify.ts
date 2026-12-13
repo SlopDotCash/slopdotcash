@@ -526,8 +526,8 @@ export function validateCapturedExchange(raw: unknown, source = "capture"): Capt
     typeof value === "object" && value !== null && !Array.isArray(value);
   const isStringRecord = (value: unknown): boolean =>
     isRecord(value) && Object.values(value).every((entry) => typeof entry === "string");
-  if (typeof rec.capturedAt !== "string" || !rec.capturedAt.trim()) {
-    throw new Error(`Invalid capture file (${source}): capturedAt must be a non-empty string`);
+  if (typeof rec.capturedAt !== "string" || !rec.capturedAt.trim() || Number.isNaN(Date.parse(rec.capturedAt))) {
+    throw new Error(`Invalid capture file (${source}): capturedAt must be a parseable timestamp string`);
   }
   if (!isStringRecord(reqRec.headers)) {
     throw new Error(`Invalid capture file (${source}): request.headers must be a record of strings`);
