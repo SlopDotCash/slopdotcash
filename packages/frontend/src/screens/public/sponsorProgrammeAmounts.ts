@@ -30,6 +30,7 @@ export function parseStableDisplayToMinor(raw: string): string | undefined {
 }
 
 export function defaultStartMonth(nowMs: number): string {
-  const date = new Date(nowMs);
-  return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, "0")}`;
+  const parsed = new Date(nowMs);
+  const date = Number.isFinite(parsed.getTime()) ? parsed : new Date();
+  return `${String(date.getUTCFullYear()).padStart(4, "0")}-${String(date.getUTCMonth() + 1).padStart(2, "0")}`;
 }
