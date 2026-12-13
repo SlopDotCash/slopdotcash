@@ -37,7 +37,9 @@ export function plainStoreTs(name: string, source: string, text: string): string
     ].join("\n");
   }
 
-  const reserved = STORE_OWN.find((n) => names.includes(n) || types.includes(n));
+  const reserved = STORE_OWN.find((n) => names.includes(n) || types.includes(n))
+    ?? ["frozen", "capture", "parseStored", "standardWrapper", "M", "T", "prove"].find((n) => names.includes(n))
+    ?? ["StandardSchemaV1", "Proven"].find((n) => types.includes(n));
   if (reserved) fail(`${source}: \`${reserved}\` is a name of the generated plain store (gen/${name}.store.ts); name the definition otherwise`);
 
   const typed = (typeText: string, otherwise: string) => (types.includes(typeText) ? `T.${typeText}` : otherwise);

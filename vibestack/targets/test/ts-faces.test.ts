@@ -672,3 +672,17 @@ export const meta = {
     }
   }, 30_000);
 });
+
+describe("plainStoreTs internal names (run270)", () => {
+  it("refuses a definition named like the store's own helpers and imports", () => {
+    const text = [
+      "export type State = { n: number };",
+      'export type Event = { type: "inc" };',
+      "export const initial: State = { n: 0 };",
+      "export function capture(current: State): State { return current; }",
+      "export function step(current: State, event: Event): State { return current; }",
+      "export function enabled(current: State, event: Event): boolean { return true; }",
+    ].join("\n");
+    expect(() => plainStoreTs("counter", "spec/counter.md", text)).toThrow(/`capture` is a name of the generated plain store/);
+  });
+});
