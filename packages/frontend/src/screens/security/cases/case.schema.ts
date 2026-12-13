@@ -28,7 +28,7 @@ const Analysis = Schema.Struct({
 
 const AppealTriage = Schema.Struct({
   state: Schema.Literals(["running", "complete", "failed", "unavailable"]),
-  proposedOutcome: Schema.NullOr(Schema.String),
+  proposedOutcome: Schema.NullOr(Schema.Literals(["uphold", "return"])),
   rationale: Schema.NullOr(Schema.String),
   confidence: Schema.NullOr(Schema.Number),
   escalationReasons: Schema.Array(Schema.String),
