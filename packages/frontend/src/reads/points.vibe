@@ -103,10 +103,24 @@ function exactMillis(value: string | null): number | undefined {
   return Number.isFinite(parsed) && new Date(parsed).toISOString() === value ? parsed : undefined
 }
 
+export function summaryValid(summary: PointsSummary): boolean {
+const ids = new Set<string>();
+const logins = new Set<string>();
+let points = 0;
+for (const entry of summary.contributors) {
+const loginKey = entry.actor.login.toLowerCase();
+if (ids.has(entry.actor.id) || logins.has(loginKey)) return false;
+ids.add(entry.actor.id);
+logins.add(loginKey);
+points += entry.total;
+}
+return summary.totals.contributors === summary.contributors.length && summary.totals.points === points;
+}
+
 export effect function loadPointsSummary() {
   const body = try revalidatedJson(summaryPath, summaryLimitBytes, "points summary")
   const summary = Schema.decodeUnknownEffect(PointsSummary)(body) catch effect () => { throw new Unreadable({ message: pointsMessages.summaryInvalid }) }
-  if (!summary.contributors.every((entry) => actorId.test(entry.actor.id) && login.test(entry.actor.login) && Number.isSafeInteger(entry.total) && entry.total > 0)) {
+  if (!summaryValid(summary) || !summary.contributors.every((entry) => actorId.test(entry.actor.id) && login.test(entry.actor.login) && Number.isSafeInteger(entry.total) && entry.total > 0)) {
     throw new Unreadable({ message: pointsMessages.summaryInvalid })
   }
   return { contributors: summary.contributors, collectedThroughMs: exactMillis(summary.collectedThrough) } satisfies StandingsSummary
