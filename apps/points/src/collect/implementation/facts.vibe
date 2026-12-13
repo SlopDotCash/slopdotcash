@@ -1,4 +1,4 @@
-// spec/points/authorship.md, "A fresh unassessed implementation is held when its acceptance repeats rewarded work or has no commit census"; spec/points/authorship.md, "Earlier accepted work owns its commits across windows, and a standalone assessment that overlaps it waits for joint review"; spec/points/authorship.md, "Only accepted unique commits contribute line weight, a merge only through its one merge resolution"
+// spec/points/census.md, "A delta reuses an unchanged item's saved answers and reads its journals, registry and feeds fresh"; spec/points/authorship.md, "A fresh unassessed implementation is held when its acceptance repeats rewarded work or has no commit census"; spec/points/authorship.md, "Earlier accepted work owns its commits across windows, and a standalone assessment that overlaps it waits for joint review"; spec/points/authorship.md, "Only accepted unique commits contribute line weight, a merge only through its one merge resolution"
 import { millisOf } from "@repo/platform/clock"
 import type { PointsJournal } from "../../kernels/records/records.schema.ts"
 import { recoverPublished } from "../../recovery/published.vibe"
@@ -7,9 +7,9 @@ import { type AcceptedImplementationPredecessor, previousPositiveImplementationS
 import type { MergedRepository } from "../merged/collection.vibe"
 import type { MergedOutcome } from "../merged/wire.vibe"
 import type { ImplementationMemo, ImplementationMemoStats } from "./memo.vibe"
-import { type AcceptedImplementationProofs, ImplementationEvidenceUnavailable, type LineProofReader, type ProofReader, type ProofRepository, emptyChangeDigest } from "./native.vibe"
+import { type AcceptedImplementationProofs, type AcceptedLineProof, ImplementationEvidenceUnavailable, type LineProofReader, type ProofReader, type ProofRepository, emptyChangeDigest } from "./native.vibe"
 import { earlierImplementationPredecessor, implementationNodes, readPreviousImplementationSources } from "./previous.vibe"
-import { type AcceptedImplementationSource, type CurrentAcceptance, currentAcceptance, dedupedSources, implementationDigestCandidates, implementationSourcesByShape } from "./sources.vibe"
+import { type AcceptedImplementationSource, type AcceptedLineSource, type CurrentAcceptance, currentAcceptance, dedupedSources, implementationDigestCandidates, implementationSourcesByShape } from "./sources.vibe"
 
 export type JournalReader = () => (PointsJournal | null)!ImplementationEvidenceUnavailable
 
@@ -27,6 +27,12 @@ export type ImplementationEvidence = Pick<ImplementationHistory, "acceptedImplem
 export interface ImplementationCollected {
   readonly history: ImplementationEvidence
   readonly markers: ReadonlyMap<string, AcceptanceMarkers>
+  readonly acceptanceNodes?: ReadonlyMap<string, unknown>
+}
+
+export interface SavedAcceptance {
+  readonly nodes: ReadonlyMap<string, unknown>
+  readonly unchanged: (id: string) => boolean
 }
 
 export interface ImplementationInput {
@@ -35,6 +41,7 @@ export interface ImplementationInput {
   readonly recordedThrough: string
   readonly request: ImplementationRequest
   readonly historical?: true
+  readonly saved?: SavedAcceptance
 }
 
 function compare(left: string, right: string) {
@@ -113,6 +120,33 @@ function messageOf(error: { readonly _tag: string }) {
   return "message" in error && typeof error.message === "string" && error.message !== "" ? error.message : error._tag
 }
 
+function usableLineProof(proof: AcceptedLineProof, source: AcceptedLineSource) {
+  return proof.head === source.headSha && proof.digest !== emptyChangeDigest && /^[0-9a-f]{64}$/u.test(proof.digest) &&
+    proof.byCommit.size === source.submittedOids.length && source.submittedOids.every((oid) => proof.byCommit.has(oid))
+}
+
+effect function lineProof(read: LineProofReader, repository: ProofRepository, source: AcceptedLineSource, request: ImplementationRequest) {
+  const memo = request.memo
+  const saved = memo?.lineProof(repository.node_id, source)
+  const auditing = saved !== undefined && memo !== undefined && (try memo.audits(repository.node_id, `${source.id}:lines`))
+  if (saved !== undefined && !auditing) {
+    if (memo !== undefined) memo.stats.linesReused += 1
+    return saved
+  }
+  if (memo !== undefined) memo.stats.linesRead += 1
+  const live = try read(repository, source)
+  if (saved !== undefined && memo !== undefined) {
+    const differed = memo.auditLineProof(saved, live === undefined || !usableLineProof(live, source) ? undefined : live) catch effect () => {
+      if (request.onAuditMismatch !== undefined) try request.onAuditMismatch()
+      else try Console.error("[slop.cash] accepted implementation memo: a saved line proof differed from its live read; every saved entry discarded, reading evidence live")
+      return "differed" as const
+    }
+    if (differed === "differed") return live
+  }
+  if (memo !== undefined && live !== undefined && usableLineProof(live, source)) try memo.rememberLineProof(repository.node_id, source, live)
+  return live
+}
+
 export effect function publishedJournalReader() {
   const services = try Effect.context<HttpClient.HttpClient | Experimental.Crypto.Crypto>()
   const bootstrap = (try settingOf("SLOP_POINTS_BOOTSTRAP")) === "1"
@@ -130,10 +164,26 @@ export effect function publishedJournalReader() {
   return reader
 }
 
+export effect function acceptanceAnswers(ids: ReadonlyArray<string>, saved: SavedAcceptance | undefined) {
+  const reused = new Map<string, unknown>()
+  const asked: string[] = []
+  for (const id of ids) {
+    if (saved !== undefined && saved.unchanged(id) && saved.nodes.has(id)) reused.set(id, saved.nodes.get(id))
+    else asked.push(id)
+  }
+  const read = asked.length === 0 ? new Map<string, unknown>() : try implementationNodes(asked)
+  const nodes = new Map<string, unknown>()
+  for (const id of ids) {
+    if (reused.has(id)) nodes.set(id, reused.get(id))
+    else if (read.has(id)) nodes.set(id, read.get(id))
+  }
+  return nodes
+}
+
 export effect function implementationFacts(input: ImplementationInput) {
   const { request } = input
   const outcomes = input.repositories.flatMap((repository) => repository.outcomes)
-  const nodes = try implementationNodes([...new Set(outcomes.map((outcome) => outcome.id))])
+  const nodes = try acceptanceAnswers([...new Set(outcomes.map((outcome) => outcome.id))], input.saved)
   const acceptances = new Map<string, CurrentAcceptance>()
   for (const [index, outcome] of outcomes.entries()) {
     if (!acceptances.has(outcome.id)) acceptances.set(outcome.id, try currentAcceptance(nodes.get(outcome.id), outcome, `implementation sources[${index}]`))
@@ -209,11 +259,6 @@ export effect function implementationFacts(input: ImplementationInput) {
     }
     if (failed !== "retry") break
   }
-  if (request.memo !== undefined) {
-    const { stats } = request.memo
-    if (request.onMemoRead !== undefined) try request.onMemoRead(stats)
-    else try Console.error(`[slop.cash] accepted implementation memo: native digests ${stats.digestsReused} reused, ${stats.digestsRead} read; earlier pull requests ${stats.previousReused} reused, ${stats.previousRead} read; ${stats.audited} audited, ${stats.auditMismatches} audit mismatches`)
-  }
   const markers = new Map([...acceptances].map(([id, acceptance]) => [id, acceptance.markers] as const))
   const acceptedTextAttribution = new Map<string, AcceptedTextAttribution | null>()
   const readLines = request.readLines
@@ -224,10 +269,8 @@ export effect function implementationFacts(input: ImplementationInput) {
         if ((outcome.commits?.length ?? 0) < 2) continue
         const source = acceptances.get(outcome.id)?.lineSource
         const datedSource = source === undefined ? undefined : { ...source, filterNoise: millisOf(outcome.mergedAt) >= traceDoublingFromMs }
-        const proof = datedSource === undefined ? undefined : (try readLines(name, datedSource))
-        if (source === undefined || proof === undefined || proof.head !== source.headSha ||
-          proof.digest === emptyChangeDigest || !/^[0-9a-f]{64}$/u.test(proof.digest) ||
-          proof.byCommit.size !== source.submittedOids.length || source.submittedOids.some((oid) => !proof.byCommit.has(oid))) {
+        const proof = datedSource === undefined ? undefined : (try lineProof(readLines, name, datedSource, request))
+        if (source === undefined || proof === undefined || !usableLineProof(proof, source)) {
           acceptedTextAttribution.set(outcome.id, null)
           continue
         }
@@ -236,8 +279,14 @@ export effect function implementationFacts(input: ImplementationInput) {
       }
     }
   }
+  if (request.memo !== undefined) {
+    const { stats } = request.memo
+    if (request.onMemoRead !== undefined) try request.onMemoRead(stats)
+    else try Console.error(`[slop.cash] accepted implementation memo: native digests ${stats.digestsReused} reused, ${stats.digestsRead} read; earlier pull requests ${stats.previousReused} reused, ${stats.previousRead} read; line proofs ${stats.linesReused} reused, ${stats.linesRead} read; ${stats.audited} audited, ${stats.auditMismatches} audit mismatches`)
+  }
   return {
     history: { acceptedImplementationDigests, acceptedTextAttribution, previousImplementationDigests, previousAcceptedOrdinaryOwners, unresolvedImplementationSources },
     markers,
+    acceptanceNodes: nodes,
   } satisfies ImplementationCollected
 }

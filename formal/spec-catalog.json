@@ -20790,7 +20790,7 @@
     },
     {
       "path": "spec/points/census.md",
-      "sha256": "ba2552cda8a3f8feadde68fc631a91e41ec6b070ca52a90cb2692767a23eed14",
+      "sha256": "592c3eb5144a54ff20728ccce630fc480092a7166e90ec659576998279edfee0",
       "module": "points__census",
       "stories": [
         {
@@ -21084,6 +21084,18 @@
             "deltaRoundNumberValues",
             "rereadCountValues",
             "lawMergeIsIdempotent"
+          ]
+        },
+        {
+          "heading": "Story: Delta collection / A delta reuses an unchanged item's saved answers and reads its journals, registry and feeds fresh",
+          "line": 712,
+          "definitions": [
+            "reusesSaved",
+            "lawStrictAndFullNeverReuse",
+            "lawReadAgainIsNeverReused",
+            "decisionReused",
+            "lawChangedRowsRecompute",
+            "lawMemberReadAgainRecomputes"
           ]
         }
       ],

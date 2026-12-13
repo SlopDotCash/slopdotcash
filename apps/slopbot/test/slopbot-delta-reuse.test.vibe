@@ -1,0 +1,268 @@
+// spec/points/census.md, "A delta reuses an unchanged item's saved answers and reads its journals, registry and feeds fresh"
+import * as NodeServices from "@effect/platform-node/NodeServices"
+import { assert, describe, it } from "@effect/vitest"
+import { Response as WebResponse } from "miniflare"
+import { sha256Hex, webCrypto } from "@repo/platform/crypto"
+import { github } from "@repo/platform/github"
+import { systemGit } from "@repo/platform/git"
+import { outboundVia } from "@repo/platform/http"
+import { type Handler, internet } from "@repo/platform/testing/internet"
+import { asFetch } from "@repo/platform/testing/quotes"
+import { type OpenedMemo, auditSample, audited, graphqlClient, openMemoFromEnv, writeMemo } from "@repo/points/collect"
+import { type CensusOutcome, type ValueCensus, ValueInputs, type ValueInputsRead } from "@repo/ports/points"
+import { historyOrigin, workUnitHistoryPath } from "@repo/ports/slopbot"
+import { type AttributionMemo, collectValueInputs } from "../src/value/collect/inputs.vibe"
+import { valueRubricVersion } from "../src/value/inference/assessment.vibe"
+import type { WorkUnitRecord } from "../src/value/workUnits/record.vibe"
+import { historyIdentity } from "./support/collectWorld.vibe"
+import { type Seeded, acceptanceRecorder, bindingOf, mergedAt, outcomeOf, patchCommitPages, policyOf, producer, recordOf, repository, seeded } from "./support/evidenceWorker.vibe"
+
+const rule = 'spec/points/census.md, "A delta reuses an unchanged item\'s saved answers and reads its journals, registry and feeds fresh"'
+const feedHost = new URL(historyOrigin).host
+const codeDigest = "a".repeat(64)
+const trustedMain = { GITHUB_ACTIONS: "true", GITHUB_REF: "refs/heads/main", GITHUB_EVENT_NAME: "push" }
+
+interface FeedRow {
+  readonly sequence: number
+  readonly record_digest: string
+  readonly record_json: string
+  readonly recorded_at: string
+}
+
+interface Feed {
+  readonly joint: Map<number, ReadonlyArray<FeedRow>>
+  readonly single: Map<number, ReadonlyArray<FeedRow>>
+}
+
+type Loaded = { readonly kind: "loaded"; readonly inputs: ValueInputsRead } | { readonly kind: string; readonly message: string }
+
+effect function same(actual: unknown, expected: unknown) {
+  try Effect.try(() => assert.deepStrictEqual(actual, expected))
+}
+
+function journalOf(histories: Map<number, ReadonlyArray<FeedRow>>) {
+  const rows = new Map([...histories.values()].flat().map((row) => [row.record_digest, row] as const))
+  return [...rows.values()].sort((left, right) => left.sequence - right.sequence)
+}
+
+function feedHandler(feed: Feed): Handler {
+  return async (request) => {
+    const url = new URL(request.url)
+    const joint = url.pathname === workUnitHistoryPath
+    if (url.searchParams.has("journal")) {
+      const rows = journalOf(joint ? feed.joint : feed.single)
+      return WebResponse.json({
+        schemaVersion: joint ? "slop-work-unit-journal:v1" : "slop-value-journal:v1",
+        ...historyIdentity(url),
+        records: url.searchParams.get("after") === "0" ? rows : [],
+        nextAfter: null,
+        throughSequence: Number(url.searchParams.get("through") ?? rows[rows.length - 1]?.sequence ?? 0),
+        totalRecords: rows.length,
+      })
+    }
+    const pull = Number(url.searchParams.get("pull"))
+    const records = (joint ? feed.joint : feed.single).get(pull) ?? []
+    return WebResponse.json({
+      schemaVersion: joint ? "slop-work-unit-history:v1" : "slop-value-history:v1",
+      ...historyIdentity(url),
+      pullRequestNumber: pull,
+      records: url.searchParams.get("after") === "0" ? records : [],
+      nextAfter: null,
+      ...(joint ? { throughSequence: records.length, totalRecords: records.length } : {}),
+    })
+  }
+}
+
+function counting(world: Seeded, asked: string[]): Handler {
+  return async (request) => {
+    const url = new URL(request.url)
+    if (request.method === "POST" && url.pathname.endsWith("/graphql")) {
+      const body = await request.clone().json() as { readonly query: string }
+      asked.push(`graphql ${/query\s+(\w+)/u.exec(body.query)?.[1] ?? "anonymous"}`)
+    } else asked.push(`${request.method} ${url.pathname}`)
+    return world.fake.handler(request)
+  }
+}
+
+effect function loaded(census: ValueCensus) {
+  const read: Loaded = Effect.map((try ValueInputs).load(census), (inputs) => ({ kind: "loaded" as const, inputs })) catch (error) => ({ kind: error._tag, message: error.message })
+  return read
+}
+
+effect function collected(world: Seeded, feed: Feed, census: ValueCensus, asked: string[], memo?: AttributionMemo) {
+  const handler = counting(world, asked)
+  const net = internet({ github: handler, hosts: { [feedHost]: feedHandler(feed) } })
+  const outbound = outboundVia({ fetch: async (request) => asFetch(net.handler)(request) })
+  const rest = Layer.provide(github({ token: Redacted.make(world.token), userAgent: "slopbot-evidence" }), outbound)
+  const services = Layer.mergeAll(rest, Layer.provide(graphqlClient({ token: Redacted.make(world.token) }), outbound), acceptanceRecorder().layer)
+  provide Layer.provide(collectValueInputs({ repositories: [policyOf(world)], ...(memo === undefined ? {} : { memo }) }), Layer.mergeAll(services, outbound, webCrypto, systemGit, NodeServices.layer)) {
+    return try loaded(census)
+  }
+}
+
+effect function inputsOf(result: Loaded) {
+  if (!("inputs" in result)) return try Effect.die(new Error(`the value inputs were not loaded: ${result.kind} ${"message" in result ? result.message : ""}`))
+  return result.inputs
+}
+
+function itemReads(asked: ReadonlyArray<string>, numbers: ReadonlyArray<number>) {
+  return asked.filter((line) => numbers.some((number) => new RegExp(`/pulls/${number}(?:/|$)`, "u").test(line))).length
+}
+
+function comparable(inputs: ValueInputsRead) {
+  const { reused: _reused, ...rest } = inputs
+  return JSON.stringify(rest)
+}
+
+effect function valueRow(world: Seeded, outcome: CensusOutcome, sequence: number, supersedes: string | null, assessedAt: string) {
+  const record = {
+    schemaVersion: "slop-value-record:v1", projectId: policyOf(world).projectId, repository, repositoryNodeId: world.repositoryNodeId, repositoryDatabaseId: 7397,
+    pullRequestNodeId: outcome.id, pullRequestNumber: outcome.number, headSha: world.head, mergeSha: world.merge, occurredAt: mergedAt, policySha: world.base,
+    sourceDigest: "f".repeat(64), rubricVersion: valueRubricVersion, assessedAt, ...producer, supersedes, revisionReason: supersedes === null ? null : "revised",
+    assessment: { status: "unresolved", tier: null, rationale: "No separate value evidence", dimensions: { alignment: "unknown", impact: "unknown", complexity: "unknown", verification: "unknown", maintenance: "unknown", overlap: "unknown" }, evidenceUrls: [], relatedPullRequests: [], limitations: ["Value not established"], reviews: [] },
+  }
+  const json = JSON.stringify(record)
+  return { sequence, record_digest: try sha256Hex(json), record_json: json, recorded_at: assessedAt } satisfies FeedRow
+}
+
+effect function jointRows(records: ReadonlyArray<WorkUnitRecord>) {
+  const rows: FeedRow[] = []
+  for (const [index, record] of records.entries()) {
+    const json = JSON.stringify(record)
+    rows.push({ sequence: index + 1, record_digest: try sha256Hex(json), record_json: json, recorded_at: "2026-11-12T00:00:00.000Z" })
+  }
+  return rows
+}
+
+effect function secondMerged(world: Seeded) {
+  try Effect.try(() => world.fake.world.addPull({ repo: repository, number: 6, author: "grace", title: "More widgets", createdAt: "2026-11-09T11:00:00Z", headSha: world.head, commits: [world.head], mergedAt, mergeCommit: world.merge, files: [] }))
+  return try outcomeOf(world, 6)
+}
+
+effect function memoFrom(input: string, output: string) {
+  provide ConfigProvider.layer(ConfigProvider.fromUnknown({ ...trustedMain, SLOP_COLLECTION_MEMO: input, SLOP_COLLECTION_MEMO_OUT: output })) {
+    const opened: OpenedMemo | undefined = try openMemoFromEnv(codeDigest)
+    if (opened === undefined) return try Effect.die(new Error("collection memo settings were not read"))
+    return opened
+  }
+}
+
+effect function unsampledCutoff(outcomeId: string) {
+  for (let second = 0; second < 10_000; second += 1) {
+    const cutoffAt = new Date(Date.UTC(2026, 10, 20, 0, 0, second)).toISOString()
+    if (!audited(try auditSample(outcomeId, cutoffAt))) return cutoffAt
+  }
+  return try Effect.die(new Error("no cutoff that spares the outcome"))
+}
+
+describe(`Reuse an unchanged item's value inputs (${rule})`, () => {
+  it.live("an unchanged pull request's value decision is taken from the base with no GitHub read, and a journal row that changed is decided again as a full read decides it", () => effect {
+    provide webCrypto {
+      const world = try seeded()
+      const outcome = try outcomeOf(world, 1)
+      const first = try valueRow(world, outcome, 1, null, "2026-11-11T00:00:00.000Z")
+      const feed: Feed = { joint: new Map(), single: new Map([[1, [first]]]) }
+      const census = { value: [outcome], attribution: [] } satisfies ValueCensus
+      const fullAsked: string[] = []
+      const full = try inputsOf(try collected(world, feed, census, fullAsked))
+      const reusedAsked: string[] = []
+      const reused = try inputsOf(try collected(world, feed, { ...census, prior: { read: full, unchanged: () => true } }, reusedAsked))
+      const readAgainAsked: string[] = []
+      const readAgain = try inputsOf(try collected(world, feed, { ...census, prior: { read: full, unchanged: () => false } }, readAgainAsked))
+      feed.single.set(1, [first, try valueRow(world, outcome, 2, first.record_digest, "2026-11-12T00:00:00.000Z")])
+      const revisedFull = try inputsOf(try collected(world, feed, census, []))
+      const revisedAsked: string[] = []
+      const revised = try inputsOf(try collected(world, feed, { ...census, prior: { read: full, unchanged: () => true } }, revisedAsked))
+      try same({
+        reads: [itemReads(fullAsked, [1]) > 0, itemReads(reusedAsked, [1]), itemReads(readAgainAsked, [1]) > 0, itemReads(revisedAsked, [1]) > 0],
+        reusedCounts: [reused.reused?.decisionsReused, readAgain.reused?.decisionsReused, revised.reused?.decisionsReused],
+        reusedSame: comparable(reused),
+        readAgainSame: comparable(readAgain),
+        revisedSame: comparable(revised),
+        revisedHistory: (revised.valueDecisions[0]?.decision as { readonly history: ReadonlyArray<unknown> }).history.length,
+      }, {
+        reads: [true, 0, true, true],
+        reusedCounts: [1, 0, 0],
+        reusedSame: comparable(full),
+        readAgainSame: comparable(full),
+        revisedSame: comparable(revisedFull),
+        revisedHistory: 2,
+      })
+    }
+  }, 90_000)
+
+  it.live("a joint decision is reused only while no member is read again and every member's value history is the base's", () => effect {
+    provide webCrypto {
+      const world = try seeded()
+      try patchCommitPages(world, world.head)
+      try patchCommitPages(world, world.merge)
+      const one = try outcomeOf(world, 1)
+      const six = try secondMerged(world)
+      const rows = try jointRows([recordOf(world, [bindingOf(world, one.id, 1), bindingOf(world, six.id, 6)])])
+      const feed: Feed = { joint: new Map([[1, rows], [6, rows]]), single: new Map() }
+      const census = { value: [one, six], attribution: [] } satisfies ValueCensus
+      const full = try inputsOf(try collected(world, feed, census, []))
+      const reusedAsked: string[] = []
+      const reused = try inputsOf(try collected(world, feed, { ...census, prior: { read: full, unchanged: () => true } }, reusedAsked))
+      const memberAsked: string[] = []
+      const memberReadAgain = try inputsOf(try collected(world, feed, { ...census, prior: { read: full, unchanged: (id) => id !== six.id } }, memberAsked))
+      feed.single.set(6, [try valueRow(world, six, 2, null, "2026-11-12T00:00:00.000Z")])
+      const legacyFull = try inputsOf(try collected(world, feed, census, []))
+      const legacyAsked: string[] = []
+      const legacy = try inputsOf(try collected(world, feed, { ...census, prior: { read: full, unchanged: () => true } }, legacyAsked))
+      try same({
+        members: full.jointValueDecisions.map((row) => row.sourceId).sort(),
+        legacyRecorded: (full.jointLegacy ?? []).map((entry) => entry.members.length),
+        reads: [itemReads(reusedAsked, [1, 6]), itemReads(memberAsked, [1, 6]) > 0, itemReads(legacyAsked, [1, 6]) > 0],
+        counts: [reused.reused?.jointDecisionsReused, memberReadAgain.reused?.jointDecisionsReused, legacy.reused?.jointDecisionsReused],
+        reusedSame: comparable(reused),
+        memberSame: comparable(memberReadAgain),
+        legacySame: comparable(legacy),
+      }, {
+        members: [one.id, six.id].sort(),
+        legacyRecorded: [2],
+        reads: [0, true, true],
+        counts: [1, 0, 0],
+        reusedSame: comparable(full),
+        memberSame: comparable(full),
+        legacySame: comparable(legacyFull),
+      })
+    }
+  }, 90_000)
+
+  it.live("a saved attribution of an unchanged pull request is reused without re-reading its fences, and a read-again one is checked as before", () => effect {
+    provide NodeServices.layer, webCrypto {
+      const fs = try FileSystem.FileSystem
+      const directory = try fs.makeTempDirectory()
+      const world = try seeded()
+      const pull = try Effect.try(() => world.fake.world.pull(repository, 1))
+      const outcome = { id: pull.nodeId, url: `https://github.com/${repository}/pull/1`, number: 1, headRefOid: world.head, updatedAt: pull.updatedAt, mergedAt, closedAt: null, commits: [{ oid: world.head, author: null, parentCount: 1 }] } satisfies CensusOutcome
+      const census = { value: [], attribution: [outcome] } satisfies ValueCensus
+      const feed: Feed = { joint: new Map(), single: new Map() }
+      const cutoffAt = try unsampledCutoff(outcome.id)
+      const firstMemo = try memoFrom("", `${directory}/first.json`)
+      const first = try inputsOf(try collected(world, feed, census, [], { session: firstMemo.session, cutoffAt }))
+      try writeMemo(firstMemo, cutoffAt)
+      const fences = (asked: ReadonlyArray<string>) => asked.filter((line) => line.includes("SlopAttribution")).length
+      const trustedAsked: string[] = []
+      const trustedMemo = try memoFrom(`${directory}/first.json`, `${directory}/trusted.json`)
+      const trusted = try inputsOf(try collected(world, feed, { ...census, prior: { read: first, unchanged: () => true } }, trustedAsked, { session: trustedMemo.session, cutoffAt }))
+      const checkedAsked: string[] = []
+      const checkedMemo = try memoFrom(`${directory}/first.json`, `${directory}/checked.json`)
+      const checked = try inputsOf(try collected(world, feed, { ...census, prior: { read: first, unchanged: () => false } }, checkedAsked, { session: checkedMemo.session, cutoffAt }))
+      try same({
+        fences: [fences(trustedAsked), fences(checkedAsked) > 0],
+        trusted: trusted.reused?.attributionsTrusted,
+        checked: checked.reused?.attributionsTrusted,
+        reusedFromMemo: [trustedMemo.session.stats.reused, checkedMemo.session.stats.reused],
+        sameAnswer: [comparable(trusted), comparable(checked)],
+      }, {
+        fences: [0, true],
+        trusted: 1,
+        checked: 0,
+        reusedFromMemo: [1, 1],
+        sameAnswer: [comparable(first), comparable(first)],
+      })
+    }
+  }, 90_000)
+})
