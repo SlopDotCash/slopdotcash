@@ -115,17 +115,29 @@ function listingOf(manifest: ReportingManifest): ProjectListing {
   return manifest.status === "paused" ? "Paused" : "Active"
 }
 
-function selectedIndex(manifest: ReportingManifest): number {
+function matchingIndices(repositories: ReadonlyArray<ManifestRepository>, predicate: (repository: ManifestRepository) => boolean): ReadonlyArray<number> {
+  const matches: number[] = []
+  for (let index = 0; index < repositories.length; index++) {
+    const repository = repositories[index]
+    if (repository !== undefined && predicate(repository)) matches.push(index)
+  }
+  return matches
+}
+
+effect function selectedIndex(manifest: ReportingManifest, label: string) {
   const selected = (manifest.securityBounty?.intake?.repository ?? manifest.repositories[0]?.id)?.toLowerCase()
   if (selected === undefined || selected === "") return -1
-  const byId = manifest.repositories.findIndex((repository) => repository.id.toLowerCase() === selected)
-  if (byId >= 0) return byId
-  const byCurrentPath = manifest.repositories.findIndex((repository) => {
+  const byId = matchingIndices(manifest.repositories, (repository) => repository.id.toLowerCase() === selected)
+  const byCurrentPath = matchingIndices(manifest.repositories, (repository) => {
     const githubUrl = repository.githubUrl ?? ""
     return githubUrl !== "" && parsedGithubUrlPath(githubUrl)?.toLowerCase() === selected
   })
-  if (byCurrentPath >= 0) return byCurrentPath
-  return manifest.repositories.findIndex((repository) => (repository.aliases ?? []).some((name) => name.toLowerCase() === selected))
+  const canonical = [...new Set([...byId, ...byCurrentPath])]
+  if (canonical.length > 1) throw new RowMismatch({ text: label, issue: "Reporting repository selection is ambiguous" })
+  if (canonical[0] !== undefined) return canonical[0]
+  const byAlias = matchingIndices(manifest.repositories, (repository) => (repository.aliases ?? []).some((name) => name.toLowerCase() === selected))
+  if (byAlias.length > 1) throw new RowMismatch({ text: label, issue: "Reporting repository selection is ambiguous" })
+  return byAlias[0] ?? -1
 }
 
 effect function expectedIdentityOf(index: number, repository: ManifestRepository, authority: ManifestAuthority, label: string) {
@@ -135,17 +147,20 @@ effect function expectedIdentityOf(index: number, repository: ManifestRepository
     if (!nodeIdPattern.test(authority.repositoryNodeId)) throw new RowMismatch({ text: label, issue: "Registered repository node ID is invalid" })
     return { expectedRepositoryId, expectedNodeId: authority.repositoryNodeId }
   }
-  const rawId = repository.githubId === undefined || repository.githubId === null ? "" : String(repository.githubId)
-  const expectedRepositoryId = rawId === "" ? 0 : positiveSafeId(rawId)
-  if (rawId !== "" && expectedRepositoryId === 0) throw new RowMismatch({ text: label, issue: "Registered repository ID is invalid" })
-  const rawNodeId = repository.nodeId ?? ""
-  if (rawNodeId !== "" && !nodeIdPattern.test(rawNodeId)) throw new RowMismatch({ text: label, issue: "Registered repository node ID is invalid" })
-  return { expectedRepositoryId, expectedNodeId: rawNodeId }
+  const hasId = repository.githubId !== undefined && repository.githubId !== null
+  const hasNodeId = repository.nodeId !== undefined && repository.nodeId !== null
+  if (hasId !== hasNodeId) throw new RowMismatch({ text: label, issue: "Registered repository identity is incomplete" })
+  if (!hasId || !hasNodeId) return { expectedRepositoryId: 0, expectedNodeId: "" }
+  const expectedRepositoryId = positiveSafeId(String(repository.githubId))
+  if (expectedRepositoryId === 0) throw new RowMismatch({ text: label, issue: "Registered repository ID is invalid" })
+  const expectedNodeId = repository.nodeId ?? ""
+  if (!nodeIdPattern.test(expectedNodeId)) throw new RowMismatch({ text: label, issue: "Registered repository node ID is invalid" })
+  return { expectedRepositoryId, expectedNodeId }
 }
 
 effect function targetOf(row: ProjectRow, manifest: ReportingManifest) {
   const label = `project ${row.id}`
-  const index = selectedIndex(manifest)
+  const index = try selectedIndex(manifest, label)
   const repository = index >= 0 ? manifest.repositories[index] : undefined
   if (repository === undefined || !Number.isSafeInteger(row.revision) || row.revision < 1) throw new RowMismatch({ text: label, issue: "Reporting repository is not registered" })
   const path = try pathOf(repository, label)

@@ -139,6 +139,27 @@ layer(WorldLive, { excludeTestServices: true, timeout: "120 seconds" })((it) => 
       securityBounty: { intake: { repository: "ada/new-security" } },
     })
 
+    try seedProject(world.db, "legacy-appended", "active", {
+      listingTier: "community",
+      authority: { repositoryId: "7101", repositoryNodeId: "R_core7101" },
+      repositories: [
+        { id: "ada/core" },
+        { id: "ada/legacy-docs" },
+      ],
+      securityBounty: { intake: { repository: "ada/legacy-docs" } },
+    })
+
+    const legacy = try currentTarget("legacy-appended")
+    assert.deepStrictEqual(legacy === undefined ? undefined : {
+      repository: legacy.repository,
+      expectedRepositoryId: legacy.expectedRepositoryId,
+      expectedNodeId: legacy.expectedNodeId,
+    }, {
+      repository: "ada/legacy-docs",
+      expectedRepositoryId: 0,
+      expectedNodeId: "",
+    })
+
     const appended = try currentTarget("appended-intake")
     assert.notStrictEqual(appended, undefined)
     if (appended === undefined) return
@@ -172,7 +193,7 @@ layer(WorldLive, { excludeTestServices: true, timeout: "120 seconds" })((it) => 
       expectedRepositoryId: 7103,
       expectedNodeId: "R_sec7103",
     })
-    assert.strictEqual(allTargets.length, 2)
+    assert.strictEqual(allTargets.length, 3)
 
     const impostorFailure = try recordObservation(appended, { kind: "Verified", repositoryId: 9999, nodeId: "R_impostor9", enabled: true }, 1_700_000_005_000)
     assert.strictEqual(impostorFailure, "IdentityMismatch")
@@ -231,13 +252,52 @@ layer(WorldLive, { excludeTestServices: true, timeout: "120 seconds" })((it) => 
         ],
         securityBounty: { intake: { repository: "ada/docs" } },
       }],
+      ["partial-appended-github-id", {
+        listingTier: "community",
+        authority: { repositoryId: "7118", repositoryNodeId: "R_valid7118" },
+        repositories: [
+          { id: "ada/core" },
+          { id: "ada/docs", githubId: "7118" },
+        ],
+        securityBounty: { intake: { repository: "ada/docs" } },
+      }],
+      ["partial-appended-node-id", {
+        listingTier: "community",
+        authority: { repositoryId: "7119", repositoryNodeId: "R_valid7119" },
+        repositories: [
+          { id: "ada/core" },
+          { id: "ada/docs", nodeId: "R_docs7119" },
+        ],
+        securityBounty: { intake: { repository: "ada/docs" } },
+      }],
+      ["duplicate-repository-id", {
+        listingTier: "community",
+        authority: { repositoryId: "7120", repositoryNodeId: "R_valid7120" },
+        repositories: [
+          { id: "ada/core" },
+          { id: "ada/docs", githubId: "7120", nodeId: "R_docs7120" },
+          { id: "ADA/docs", githubId: "7121", nodeId: "R_docs7121" },
+        ],
+        securityBounty: { intake: { repository: "ada/docs" } },
+      }],
+      ["duplicate-current-path", {
+        listingTier: "community",
+        authority: { repositoryId: "7122", repositoryNodeId: "R_valid7122" },
+        repositories: [
+          { id: "ada/core" },
+          { id: "ada/old-a", githubUrl: "https://github.com/ada/shared", githubId: "7122", nodeId: "R_docs7122" },
+          { id: "ada/old-b", githubUrl: "https://github.com/ada/SHARED/", githubId: "7123", nodeId: "R_docs7123" },
+        ],
+        securityBounty: { intake: { repository: "ada/shared" } },
+      }],
     ]
 
+    const outcomes: Array<readonly [string, string]> = []
     for (const [id, manifest] of invalidManifests) {
       try seedProject(world.db, id, "active", manifest)
-      const outcome = try expectRowMismatch(currentTarget(id))
-      assert.strictEqual(outcome, "RowMismatch", `expected RowMismatch for ${id}`)
+      outcomes.push([id, try expectRowMismatch(currentTarget(id))])
     }
+    assert.deepStrictEqual(outcomes, invalidManifests.map(([id]) => [id, "RowMismatch"] as const))
   })
 
   it.effect("Observation storage normalizes sub-millisecond and out-of-range clocks, guards conflict updates across ISO formats, and fails closed with RowMismatch on corrupt rows", () => effect {
