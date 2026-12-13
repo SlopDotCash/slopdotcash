@@ -57,7 +57,10 @@ export const SlopbotFailureNotice = Schema.Struct({
   kind: Schema.Literals(["budget-exhausted", "request-failed"]),
   occurredAt: ExactInstant,
   failure: Schema.optionalKey(ProviderFailure),
-})
+}).check(Schema.makeFilter(
+  (notice) => (notice.kind === "budget-exhausted") === (notice.failure === "provider budget exhausted"),
+  { expected: "a failure notice kind agreeing with its failure" },
+))
 
 export function stripHeaderControls(value: string): string {
   let clean = ""
