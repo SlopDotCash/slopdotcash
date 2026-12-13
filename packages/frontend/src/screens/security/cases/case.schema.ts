@@ -14,7 +14,7 @@ export const CaseTerms = Schema.Struct({
   asset: Schema.optional(Schema.NullOr(Schema.Struct({ kind: Schema.optional(Schema.String), symbol: Schema.String }))),
 });
 
-const Shares = Schema.Struct({ grossMinor: Schema.String, researcherMinor: Schema.String, slopMinor: Schema.String });
+const Shares = Schema.Struct({ grossMinor: Schema.String.check(Schema.isPattern(/^[1-9][0-9]*$/u)), researcherMinor: Schema.String, slopMinor: Schema.String });
 
 const Analysis = Schema.Struct({
   state: Schema.Literals(["running", "complete", "failed", "unavailable"]),
