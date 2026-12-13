@@ -43,7 +43,7 @@ export const ProgramTerms = Schema.Struct({
   dispute: Schema.Struct({ process: Schema.String }),
   responseTargets: Schema.Struct({ acknowledgeHours: Schema.Number, triageBusinessDays: Schema.Number, updateIntervalDays: Schema.Number }),
   disclosure: Schema.String,
-  safeHarbor: Schema.String,
+  safeHarbor: Schema.String.check(Schema.makeFilter((text: string) => text.trim() === text, { expected: "unpadded text" })),
 });
 
 export const ProgramProject = Schema.Struct({
