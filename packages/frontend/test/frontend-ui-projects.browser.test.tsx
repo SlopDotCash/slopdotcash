@@ -2,6 +2,7 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { formatDateTime } from "../src/app/format.ts";
 import { paidCycle } from "../src/screens/cycles/fixtures.ts";
+import { safeWebsite } from "../src/screens/projects/ProjectLinks.tsx";
 import { at, named, shown, signIn, signOut, site } from "./support/ui/browser.ts";
 import type { Target } from "./support/ui/protocol.ts";
 
@@ -1261,5 +1262,15 @@ describe("Resume an authorized destination after signing in", () => {
     await at(path);
     await signIn(users.sam.login, path);
     await shown(settings).toMatchObject({ visible: true });
+  });
+});
+
+describe("project website links (run277)", () => {
+  it("a website address carrying embedded credentials is not shown as a link", () => {
+    expect(safeWebsite("https://user:pass@example.com/")).toBe("");
+    expect(safeWebsite("https://user@example.com/")).toBe("");
+    expect(safeWebsite("https://example.com/docs?x=1")).toBe("https://example.com/docs?x=1");
+    expect(safeWebsite("http://example.com/")).toBe("");
+    expect(safeWebsite(null)).toBe("");
   });
 });

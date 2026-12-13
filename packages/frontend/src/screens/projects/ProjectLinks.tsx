@@ -26,9 +26,10 @@ function deploymentsOf(entries: ReadonlyArray<{ readonly network: string; readon
   return entries.filter(({ kind }) => kind !== "prize").map(({ network, asset }) => (typeof asset === "string" ? { network, asset } : { network }));
 }
 
-function safeWebsite(url: string | null | undefined): string {
+export function safeWebsite(url: string | null | undefined): string {
   if (!url) return "";
-  return URL.parse(url)?.protocol === "https:" ? url : "";
+  const parsed = URL.parse(url);
+  return parsed?.protocol === "https:" && parsed.username === "" && parsed.password === "" ? url : "";
 }
 
 export interface ProjectLinksProps {
@@ -77,7 +78,7 @@ function linkParts(record: unknown): ReadonlyArray<{ key: string; node: ReactNod
             node: (
               <>
                 X:{" "}
-                <ExternalLink className={linkClass} href={x}>
+                <ExternalLink className={linkClass} href={`https://x.com/${handle}`}>
                   @{handle}
                 </ExternalLink>
               </>
