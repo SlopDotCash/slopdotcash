@@ -83,6 +83,10 @@ function createInitialState(): TangledState {
   };
 }
 
+function escapeHtml(text: string): string {
+  return text.replace(/&/gu, "&amp;").replace(/</gu, "&lt;").replace(/>/gu, "&gt;").replace(/"/gu, "&quot;");
+}
+
 function ticketRecord(state: TangledState, ticket: TangledTicket) {
   return {
     author: ticket.author,
@@ -177,7 +181,7 @@ function handleWayback(state: TangledState, req: ParsedRequest, res: ServerRespo
       sendRedirect(res, `/web/${state.captureStamp}id_/${target}0`, undefined, 302);
       return;
     }
-    const html = `<html><title>${target}</title></html>`;
+    const html = `<html><title>${escapeHtml(target)}</title></html>`;
     sendBytes(res, 200, gzipSync(Buffer.from(html, "utf8")), "text/html; charset=utf-8");
     return;
   }
@@ -248,7 +252,7 @@ function handleRequest(req: ParsedRequest, res: ServerResponse, ctx: EmulatorCon
       sendHtml(res, 404, "<html><body>Not Found</body></html>");
       return;
     }
-    sendHtml(res, 200, `<html><title>PR #${found.ticket}: ${found.title}</title><body>${found.title}</body></html>`);
+    sendHtml(res, 200, `<html><title>PR #${found.ticket}: ${escapeHtml(found.title)}</title><body>${escapeHtml(found.title)}</body></html>`);
     return;
   }
   sendJson(res, 404, { error: "not_found" });

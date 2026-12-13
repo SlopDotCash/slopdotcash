@@ -1,5 +1,6 @@
 // spec/backend/identity.md, "The callback claims a pending flow once and clears its verifier before contacting GitHub"
 import { describe, expect, it } from "vitest";
+import { createTangledEmulator } from "../src/testing/emulate/tangled.ts";
 import { pkcs8FromPem } from "../src/webcrypto.ts";
 
 describe("pkcs8FromPem armor and base64 validation", () => {
@@ -26,5 +27,21 @@ describe("pkcs8FromPem armor and base64 validation", () => {
     expect(() => pkcs8FromPem("-----BEGIN PRIVATE KEY-----\n\n-----END PRIVATE KEY-----")).toThrow("The private key is not PEM text");
     expect(() => pkcs8FromPem("-----BEGIN PRIVATE KEY-----\nA\n-----END PRIVATE KEY-----")).toThrow("The private key is not PEM text");
     expect(() => pkcs8FromPem("-----BEGIN PRIVATE KEY-----\nAAA\n-----END PRIVATE KEY-----")).toThrow("The private key is not PEM text");
+  });
+});
+
+describe("Tangled emulator ticket page", () => {
+  it('shows a seeded title containing markup as text (spec/points/tangledAwards.md, "Story: Credit a merge on Charter\'s Tangled copy through a reviewed award")', async () => {
+    const emulator = await createTangledEmulator();
+    try {
+      emulator.seedTicket({ ticket: 7, author: "did:plc:author", title: "</title><script>alert(1)</script>", targetBranch: "main", state: "completed", createdAt: "2026-12-04T00:00:00Z", heads: [] });
+      const page = await fetch(`${emulator.origin}/owner/repo/pulls/7`);
+      expect(page.status).toBe(200);
+      const html = await page.text();
+      expect(html).toContain("&lt;script&gt;alert(1)&lt;/script&gt;");
+      expect(html).not.toContain("<script>alert(1)</script>");
+    } finally {
+      await emulator.stop();
+    }
   });
 });
