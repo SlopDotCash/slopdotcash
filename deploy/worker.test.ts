@@ -336,19 +336,24 @@ describe("staging route isolation", () => {
       ["identity.slop.cash/api/*", "identity.slop.cash"],
       ["identity.slop.cash/api/*", "identity.slop.cash/api/v1/*"],
       ["identity.slop.cash/api/*", "identity.slop.cash/api/health"],
+      ["identity.slop.cash", "*.slop.cash/*"],
+      ["*.slop.cash/api/*", "identity.slop.cash/api/*"],
     ];
     for (const [production, staging] of overlapping) {
       const issue = findConfigIsolationIssue([
         config("Production", "prod", production),
         config("Staging", "stag", staging),
       ]);
-      expect(issue).toContain("share route:identity.slop.cash");
+      expect(issue).toContain("share route:");
     }
     const separate: readonly (readonly [string, string])[] = [
       ["identity.slop.cash", "identity-staging.slop.cash/api/*"],
       ["identity.slop.cash/api/*", "identity.slop.cash/web/*"],
       ["identity.slop.cash/api/*", "identity.slop.cash/apix/*"],
       ["identity.slop.cash/API/*", "identity.slop.cash/api/*"],
+      ["slop.cash", "*.slop.cash/*"],
+      ["a.b.slop.cash", "*.slop.cash/*"],
+      ["identity.slop.cash/api/*", "*.slop.cash/web/*"],
     ];
     for (const [production, staging] of separate) {
       const issue = findConfigIsolationIssue([

@@ -336,8 +336,20 @@ function routePathsOverlap(left: RoutePattern, right: RoutePattern): boolean {
   return right.prefix && left.path.startsWith(`${right.path}/`);
 }
 
+function wildcardCoversHost(wildcard: string, host: string): boolean {
+  if (!wildcard.startsWith("*.")) return false;
+  const suffix = wildcard.slice(2);
+  if (!host.endsWith(`.${suffix}`)) return false;
+  const label = host.slice(0, -(suffix.length + 1));
+  return label !== "" && !label.includes(".");
+}
+
+function routeHostsOverlap(left: string, right: string): boolean {
+  return left === right || wildcardCoversHost(left, right) || wildcardCoversHost(right, left);
+}
+
 function routesOverlap(left: RoutePattern, right: RoutePattern): boolean {
-  return left.host === right.host && routePathsOverlap(left, right);
+  return routeHostsOverlap(left.host, right.host) && routePathsOverlap(left, right);
 }
 
 function resourceKeys(file: ReviewedWorkerFile): readonly string[] {
