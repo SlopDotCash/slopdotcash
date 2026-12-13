@@ -38,7 +38,7 @@ async function seed() {
   const fake = githubFake()
   const world = fake.world
   world.addUser({ id: 100, login: "ada" })
-  const authors = ["quiet", "stale", "binary", "large", "wide", "spammer", "offtopic", "blank", "copycat", "terra", "backstop", "blocked", "capped", "admitted", "restarted", "lapsed", "held", "earlier", "triplicate"]
+  const authors = ["quiet", "stale", "binary", "large", "wide", "spammer", "offtopic", "blank", "copycat", "terra", "backstop", "blocked", "capped", "admitted", "restarted", "lapsed", "held", "earlier", "triplicate", "manycopy"]
   authors.forEach((login, index) => world.addUser({ id: 300 + index, login }))
   world.addRepo({ id: repositoryId, owner: "ada", name: "widgets", files: policy })
   const items = {
@@ -63,6 +63,7 @@ async function seed() {
     firstCopy: world.addIssue({ repo, author: "triplicate", title: "COPY-TOKEN export loses rows", body: "Exporting a sheet drops the last row." }),
     secondCopy: world.addIssue({ repo, author: "triplicate", title: "COPY-TOKEN export loses rows", body: "Exporting a sheet drops the last row." }),
     thirdCopy: world.addIssue({ repo, author: "triplicate", title: "COPY-TOKEN export loses rows", body: "Exporting a sheet drops the last row." }),
+    manyCopies: Array.from({ length: 27 }, () => world.addIssue({ repo, author: "manycopy", title: "MANYCOPY-TOKEN export loses rows", body: "Exporting a sheet drops the last row." })),
   }
   world.addComment(repo, items.quiet, { author: "copycat", body: `${marker}\nCopied marker from someone else.` })
   world.addInstallation({ id: installationId, account: "ada", repositories: "all", permissions: { metadata: "read", contents: "read", issues: "write", pull_requests: "write" } })
@@ -365,6 +366,31 @@ layer(reviewArea(bothKeys), { excludeTestServices: true, timeout: "240 seconds" 
       second: { kind: "finding", category: "duplicate", deterministic: true, grounded: true, related: true, uncertain: false, mode: "close", scope: "contributor", triage: null },
       third: { kind: "finding", category: "duplicate", deterministic: true, grounded: true, related: true, uncertain: false, mode: "close", scope: "contributor", triage: null },
       modelCalls: 1,
+      unanswered: 0,
+    })
+  })
+
+  it.effect('More than a page of closed identical copies does not hide the still-open original from the duplicate lookup (spec/slopbot/closure.md, "Grounding and the duplicate relation are checked by the service, never taken from the model")', () => effect {
+    const area = try Area
+    const { fake, providers, items } = try World
+    try installed(area)
+    for (let index = 0; index < 26; index += 1) providers.reply(about("MANYCOPY-TOKEN"), useful)
+    const start = providers.calls.length
+    for (const copy of items.manyCopies.slice(0, 25)) {
+      try reviewed(area, copy)
+      try Effect.try(() => { fake.world.item(repo, copy).state = "closed" })
+    }
+    const original = try reviewed(area, items.manyCopies[25] ?? 0)
+    const latest = try reviewed(area, items.manyCopies[26] ?? 0)
+    try same({
+      original,
+      latest,
+      modelCalls: providers.calls.length - start,
+      unanswered: providers.unanswered.length,
+    }, {
+      original: { kind: "settled", result: "review published (no finding)" },
+      latest: { kind: "finding", category: "duplicate", deterministic: true, grounded: true, related: true, uncertain: false, mode: "close", scope: "contributor", triage: null },
+      modelCalls: 26,
       unanswered: 0,
     })
   })
