@@ -1,5 +1,7 @@
 // spec/backend/identity.md, "The callback claims a pending flow once and clears its verifier before contacting GitHub"
 import { describe, expect, it } from "vitest";
+import { Cause } from "effect";
+import { failureLine } from "../src/programExit.ts";
 import { pkcs8FromPem } from "../src/webcrypto.ts";
 
 describe("pkcs8FromPem armor and base64 validation", () => {
@@ -26,5 +28,12 @@ describe("pkcs8FromPem armor and base64 validation", () => {
     expect(() => pkcs8FromPem("-----BEGIN PRIVATE KEY-----\n\n-----END PRIVATE KEY-----")).toThrow("The private key is not PEM text");
     expect(() => pkcs8FromPem("-----BEGIN PRIVATE KEY-----\nA\n-----END PRIVATE KEY-----")).toThrow("The private key is not PEM text");
     expect(() => pkcs8FromPem("-----BEGIN PRIVATE KEY-----\nAAA\n-----END PRIVATE KEY-----")).toThrow("The private key is not PEM text");
+  });
+});
+
+describe("failureLine (spec/operations/paymentRun.md, \"Each step of a payments run fails alone and the run reports every failure at its end\")", () => {
+  it("keeps the tag and message on one line when the error carries line breaks", () => {
+    const error = Object.assign(new Error("first\nsecond"), { _tag: "Boom\r\nForged" });
+    expect(failureLine(Cause.fail(error))).toBe("Boom Forged: first second");
   });
 });

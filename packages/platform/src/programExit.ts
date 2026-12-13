@@ -32,8 +32,9 @@ function messageOf(tag: string, error: unknown): string {
 /** @throws {never} */
 export function failureLine(cause: Cause.Cause<unknown>): string {
   const error = Cause.squash(cause);
-  const tag = tagOf(error);
-  const capped = (messageOf(tag, error) || (stepRefusal(error) ?? "")).slice(0, messageLimit);
+  const oneLine = (text: string) => text.replace(/[\u0000-\u001f\u007f]+/gu, " ");
+  const tag = oneLine(tagOf(error)).trim() || "Defect";
+  const capped = oneLine(messageOf(tagOf(error), error) || (stepRefusal(error) ?? "")).slice(0, messageLimit);
   const last = capped.charCodeAt(capped.length - 1);
   const message = last >= 0xd800 && last <= 0xdbff ? capped.slice(0, -1) : capped;
   return message === "" ? tag : `${tag}: ${message}`;
