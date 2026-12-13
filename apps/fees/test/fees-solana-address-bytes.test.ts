@@ -45,5 +45,7 @@ describe('fee tail run results (spec/fees/feeReport.md, "Only an administrator r
     const entry = (network: string) => ({ network, status: "ran", claimed: 1, reconciled: 0 });
     const results = runResults([entry("bogus"), entry("also-bogus"), entry("base"), entry("solana"), entry("ethereum")]);
     expect(results.map((result) => result.network)).toEqual(["base", "solana", "ethereum"]);
+    const many = runResults([entry("bogus"), entry("base"), entry("solana"), entry("ethereum"), entry("base"), entry("solana"), entry("ethereum")]);
+    expect(many).toHaveLength(4);
   });
 });
