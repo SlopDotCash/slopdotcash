@@ -121,10 +121,11 @@ function solanaIdlPaths(ownerDir: string): string[] {
     }
   }
   const targetIdl = path.join(ownerDir, "target", "idl");
-  if (fs.existsSync(targetIdl)) {
+  try {
     for (const entry of fs.readdirSync(targetIdl).sort()) {
       if (entry.endsWith(".json")) paths.add(path.join(targetIdl, entry));
     }
+  } catch {
   }
   const rootIdl = path.join(ownerDir, "idl.json");
   if (fs.existsSync(rootIdl)) paths.add(rootIdl);

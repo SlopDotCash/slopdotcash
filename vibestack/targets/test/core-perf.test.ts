@@ -22,6 +22,7 @@ import {
   probeToolVersion,
   resolveCargoTargetExecutable,
 } from "../shared.ts";
+import { collectTargetFastStamps } from "../stamps.ts";
 import { createTempTracker, writeTestFiles } from "./_helpers.ts";
 
 const temps = createTempTracker();
@@ -1009,5 +1010,19 @@ describe("runtime lazy-loading, manifest scoping, and zero-oracle TS debloat", (
     const parsed = JSON.parse(doctorRes.stdout) as { ok: boolean; checks: unknown[] };
     expect(typeof parsed.ok).toBe("boolean");
     expect(Array.isArray(parsed.checks)).toBe(true);
+  });
+});
+
+describe("solana fast stamps (run277)", () => {
+  it("a target/idl that is not a directory does not stop stamp collection", () => {
+    const root = makeProject({
+      "Anchor.toml": "[features]\n",
+      "target/idl": "not a directory\n",
+      "idl.json": "{}\n",
+    });
+    const stamps = collectTargetFastStamps("solana", root, root);
+    const paths = stamps.map(([rel]) => rel);
+    expect(paths).toContain("Anchor.toml");
+    expect(paths).toContain("idl.json");
   });
 });
