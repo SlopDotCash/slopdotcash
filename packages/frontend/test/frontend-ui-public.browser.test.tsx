@@ -20,6 +20,7 @@ import { pointsText } from "../src/screens/cycles/labels.ts";
 import { STANDING_DEPOSIT_API, STANDING_DEPOSIT_CONTRACT, loadStandingDeposit, standingDepositItem } from "../src/flows/account/standingDeposit.vibe";
 import { FeeSetup, type FeePay, type PayAddress, openPayPage, standingTerms } from "../src/screens/fee/payFlow.vibe";
 import { formatMonth } from "../src/screens/projects/summary.ts";
+import { editStore } from "../src/screens/setup/update/editStore.ts";
 import { WalletChoice, walletChoiceServices } from "../src/wallets/core/discovery.vibe";
 import { sessionSlots } from "../src/wallets/core/slots.ts";
 import { depositedKey, feeDepositKey, publishedSolanaTerms, publishedSolanaWay, publishedTerms } from "../src/wallets/fee/feeCalls.ts";
@@ -2282,5 +2283,32 @@ describe("Pay from a wallet and follow the deposit to final", () => {
       sends: 0,
       calls: 2,
     });
+  });
+});
+
+describe("project update draft saving (run279)", () => {
+  it('a failed draft save can be retried by writing the same edit again (spec/frontend/projectDrafts.md, "Each saved setup draft has a strictly greater revision than the record it replaces")', async () => {
+    const calls: Array<string | null> = [];
+    let failures = 1;
+    const saver = {
+      save: (payload: string | null) => Effect.sync(() => {
+        calls.push(payload);
+        const failed = failures > 0;
+        failures -= 1;
+        return { payload, saving: false, failed };
+      }),
+    };
+    const store = editStore(null, saver as never);
+    const write = () => store.update(() => ({ fields: { headline: "Same" }, baseRevision: 1 }));
+    write();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(store.get().saveFailed).toBe(true);
+    write();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(calls).toHaveLength(2);
+    expect(store.get().saveFailed).toBe(false);
+    write();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(calls).toHaveLength(2);
   });
 });
