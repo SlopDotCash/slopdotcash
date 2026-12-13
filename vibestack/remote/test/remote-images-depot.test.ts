@@ -628,5 +628,9 @@ describe("toolFingerprint symlinked tool homes (run270)", () => {
     const held = toolFingerprint(path.join(home, "cache"), home).map((tool) => path.relative(home, tool));
     expect(held).toContain(path.join("cache", "vibestack", "linked-tool"));
     expect(held).toContain(path.join("cache", "vibestack", "linked-tool", "v1"));
+    fs.symlinkSync(path.join(home, "cache", "vibestack", "loop"), path.join(home, "cache", "vibestack", "loop"), "dir");
+    const afterLoop = toolFingerprint(path.join(home, "cache"), home).map((tool) => path.relative(home, tool));
+    expect(afterLoop).toContain(path.join("cache", "vibestack", "linked-tool"));
+    expect(afterLoop).toContain(path.join("cache", "vibestack", "linked-tool", "v1"));
   });
 });
