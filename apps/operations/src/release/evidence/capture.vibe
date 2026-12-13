@@ -85,11 +85,24 @@ export function contentTypeOf(path: string) {
   return undefined
 }
 
+export function headerPolicyPresent(value: string, policy: string) {
+  const text = value.toLowerCase()
+  const required = policy.toLowerCase()
+  let at = text.indexOf(required)
+  while (at >= 0) {
+    const before = at === 0 ? "" : text.charAt(at - 1)
+    const after = text.charAt(at + required.length)
+    if (!/[a-z0-9-]/u.test(before) && !/[a-z0-9-]/u.test(after)) return true
+    at = text.indexOf(required, at + 1)
+  }
+  return false
+}
+
 export function securityHeaderIssue(headers: Readonly<Record<string, string | undefined>>) {
   for (const [name, required] of requiredSecurityHeaders) {
     const value = headers[name]
     if (value === undefined || value === "") return `the production response omitted ${name}`
-    const missing = required.find((policy) => !value.toLowerCase().includes(policy.toLowerCase()))
+    const missing = required.find((policy) => !headerPolicyPresent(value, policy))
     if (missing !== undefined) return `the production ${name} omitted the required policy ${missing}`
   }
   return undefined
@@ -190,7 +203,7 @@ export effect function productionNetwork(cacheKey: string, assetPath: string, in
   const asset = try answered(assetUrl, pagesBounds.fileBytes, "the production asset")
   if (asset.status !== 200) throw refused(`the production asset returned HTTP ${asset.status}`)
   const cacheControl = asset.headers["cache-control"] ?? ""
-  const omitted = ["public", "max-age=31536000", "immutable"].find((directive) => !cacheControl.toLowerCase().includes(directive))
+  const omitted = ["public", "max-age=31536000", "immutable"].find((directive) => !headerPolicyPresent(cacheControl, directive))
   if (omitted !== undefined) throw refused(`the production asset cache-control omitted ${omitted}`)
   return {
     dns: { hostname: productionHostname, addresses },

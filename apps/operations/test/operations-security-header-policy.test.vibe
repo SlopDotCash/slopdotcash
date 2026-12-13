@@ -1,0 +1,40 @@
+// spec/operations/release.md, "Served bytes are verified against the deployment's own source"
+import { assert, it } from "@effect/vitest"
+import { headerPolicyPresent, securityHeaderIssue } from "../src/release/evidence/capture.vibe"
+
+const valid = {
+  "content-security-policy": "default-src 'self'; object-src 'none'; frame-ancestors 'none'; upgrade-insecure-requests",
+  "cross-origin-opener-policy": "same-origin",
+  "permissions-policy": "camera=(), microphone=(), geolocation=(), payment=()",
+  "referrer-policy": "strict-origin-when-cross-origin",
+  "strict-transport-security": "max-age=31536000; includeSubDomains",
+  "x-content-type-options": "nosniff",
+}
+
+it('a longer header value must not contain the required policy as a substring (spec/operations/release.md, "Served bytes are verified against the deployment's own source")', () => {
+  assert.deepStrictEqual(
+    [
+      valid,
+      { ...valid, "cross-origin-opener-policy": "same-origin-allow-popups" },
+      { ...valid, "strict-transport-security": "max-age=315360000; includeSubDomains" },
+      { ...valid, "content-security-policy": valid["content-security-policy"].replace("upgrade-insecure-requests", "upgrade-insecure-requests-foo") },
+      { ...valid, "permissions-policy": valid["permissions-policy"].replace("payment=()", "payment=()x") },
+    ].map((headers) => securityHeaderIssue(headers)),
+    [
+      undefined,
+      "the production cross-origin-opener-policy omitted the required policy same-origin",
+      "the production strict-transport-security omitted the required policy max-age=31536000",
+      "the production content-security-policy omitted the required policy upgrade-insecure-requests",
+      "the production permissions-policy omitted the required policy payment=()",
+    ],
+  )
+  assert.deepStrictEqual(
+    [
+      "public, max-age=31536000, immutable",
+      "publicity, max-age=315360000, immutablex",
+      "not-public, max-age=31536000, immutable",
+    ].map((value) => ["public", "max-age=31536000", "immutable"].every((directive) => headerPolicyPresent(value, directive))),
+    [true, false, false],
+  )
+  assert.deepStrictEqual(headerPolicyPresent("same-origin-allow-popups, same-origin", "same-origin"), true)
+})
