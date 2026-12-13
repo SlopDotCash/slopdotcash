@@ -74,7 +74,7 @@ function revertingCalls(url: string, error: Readonly<Record<string, unknown>>): 
   }
 }
 
-type ReceiptLogFault = "none" | "removed" | "repeated" | "otherBlock" | "otherTransaction" | "otherHash"
+type ReceiptLogFault = "none" | "removed" | "repeated" | "otherBlock" | "otherTransaction" | "otherHash" | "reverted"
 
 function receiptLogFaults(url: string, fault: { current: ReceiptLogFault }): Handler {
   return async (request) => {
@@ -90,12 +90,13 @@ function receiptLogFaults(url: string, fault: { current: ReceiptLogFault }): Han
         ? [...result.logs, first]
         : result.logs.map((log) => {
             if (!isRecord(log)) return log
+            if (fault.current === "reverted") return log
             if (fault.current === "removed") return { ...log, removed: true }
             if (fault.current === "otherBlock") return { ...log, blockNumber: "0x1" }
             if (fault.current === "otherTransaction") return { ...log, transactionIndex: "0x9" }
             return { ...log, blockHash: `0x${"cd".repeat(32)}` }
           })
-      return { ...result, logs }
+      return fault.current === "reverted" ? { ...result, status: "0x0", logs } : { ...result, logs }
     })
   }
 }
@@ -192,7 +193,7 @@ layer(Started, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
     const read = () => provided(effect { return (try (try EvmRpc).finalizedReceipt(paused.transactionHash))?.status }, [url]) catch (error) => described(error)
     const clean = try read()
     const refused: unknown[] = []
-    for (const current of ["removed", "repeated", "otherBlock", "otherTransaction", "otherHash"] as const) {
+    for (const current of ["removed", "repeated", "otherBlock", "otherTransaction", "otherHash", "reverted"] as const) {
       fault.current = current
       refused.push(try read())
     }
@@ -204,6 +205,7 @@ layer(Started, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
         { tag: "RpcMalformed", method: "eth_getTransactionReceipt", issue: "log 0 is removed, repeated or outside this receipt" },
         { tag: "RpcMalformed", method: "eth_getTransactionReceipt", issue: "log 0 is removed, repeated or outside this receipt" },
         { tag: "RpcMalformed", method: "eth_getTransactionReceipt", issue: "log 0 is removed, repeated or outside this receipt" },
+        { tag: "RpcMalformed", method: "eth_getTransactionReceipt", issue: "a reverted receipt carries logs" },
       ],
     }))
   })

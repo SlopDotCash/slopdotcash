@@ -264,6 +264,7 @@ effect function logOf(method: string, wire: WireLog) {
 
 effect function receiptOf(method: string, wire: WireReceipt) {
   if (wire.status !== "0x1" && wire.status !== "0x0") throw new RpcMalformed({ method, issue: "status is neither 0x1 nor 0x0" })
+  if (wire.status === "0x0" && wire.logs.length > 0) throw new RpcMalformed({ method, issue: "a reverted receipt carries logs" })
   const transactionHash = try hashOf(method, "transactionHash", wire.transactionHash)
   const blockHash = try hashOf(method, "blockHash", wire.blockHash)
   const blockNumber = try big(method, "blockNumber", wire.blockNumber)
