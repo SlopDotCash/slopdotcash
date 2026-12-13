@@ -111,3 +111,20 @@ describe("checkPolyglotTestFiles on Cargo workspaces", () => {
     expect(result.citations.some((c) => c.at.startsWith("crates/vaultbound/tests/gameplay.rs:"))).toBe(true);
   });
 });
+
+describe("checkPolyglotTestFiles same-line test attributes (run270)", () => {
+  it("counts a test whose attribute and function share a line", () => {
+    const root = makeProject({
+      "vibestack.json": JSON.stringify({ defaults: { lang: "rust" } }),
+      "spec/index.md": SPEC_INDEX,
+      "tests/same_line.rs": ["use std::any::type_name;", "", "#[test] fn test_same_line() { type_name::<u8>(); }"].join("\n"),
+      "Tests/SameLineTests.swift": ["import XCTest", "", "@Test func sameLine() {}"].join("\n"),
+      "src/test/SameLineTest.kt": ["import org.junit.Test", "", "@Test fun sameLine() {}"].join("\n"),
+    });
+    const result = checkPolyglotTestFiles(root, "", readSpecs(root), ownerConfigFor(root, ""));
+    const details = result.problems.map((p) => p[3]).join("\n");
+    expect(details).toContain("tests/same_line.rs:3");
+    expect(details).toContain("Tests/SameLineTests.swift:3");
+    expect(details).toContain("src/test/SameLineTest.kt:3");
+  });
+});
