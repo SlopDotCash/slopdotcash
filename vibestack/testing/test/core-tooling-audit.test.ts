@@ -661,7 +661,8 @@ describe("vite.ts, conformance.ts, conform.ts, machine.ts, util.ts, remote-cache
 
 describe("fileCitations hyphenated spec names (run269)", () => {
   it("reads a citation of a spec file whose name carries a hyphen or underscore", () => {
-    const found = fileCitations("src/x.ts", '// spec/my-spec.md, "Story: X"\n// spec/under_score.md, "Story: Y"');
+    const cite = (name: string, heading: string) => `// spec/${name}.md, "${heading}"`;
+    const found = fileCitations("src/x.ts", `${cite("my-spec", "Story: X")}\n${cite("under_score", "Story: Y")}`);
     expect(found.map((c) => c.spec)).toEqual(["spec/my-spec.md", "spec/under_score.md"]);
   });
 });
