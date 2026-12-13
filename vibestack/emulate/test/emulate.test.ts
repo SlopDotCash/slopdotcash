@@ -698,7 +698,24 @@ describe("emulate/verify", () => {
     expect(kinds).toContain("extra-key");
   });
 
-  it("captures redacted real-API exchange and verifies emulator parity end-to-end", async () => {
+    it("reports an empty array against a filled one in both directions", () => {
+    const filledToEmpty = diffShapes({ items: [{ id: 1 }] }, { items: [] });
+    expect(filledToEmpty.ok).toBe(false);
+    expect(filledToEmpty.issues).toContainEqual(
+      expect.objectContaining({ path: "$.items", kind: "type-mismatch", expected: "array<object{id}>", actual: "array<empty>" }),
+    );
+
+    const emptyToFilled = diffShapes({ items: [] }, { items: [{ id: 1 }] });
+    expect(emptyToFilled.ok).toBe(false);
+    expect(emptyToFilled.issues).toContainEqual(
+      expect.objectContaining({ path: "$.items", kind: "type-mismatch", expected: "array<empty>", actual: "array<object{id}>" }),
+    );
+
+    expect(diffShapes({ items: [] }, { items: [] }).ok).toBe(true);
+    expect(diffShapes({ items: [{ id: 1 }] }, { items: [{ id: 2 }] }).ok).toBe(true);
+  });
+
+it("captures redacted real-API exchange and verifies emulator parity end-to-end", async () => {
     const realServer = await createEmulatorServer<Record<string, never>>({
       createInitial: () => ({}),
       onRequest: (_req, res) => {
