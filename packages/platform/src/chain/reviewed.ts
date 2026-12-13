@@ -219,7 +219,20 @@ export const MAINNET_EXECUTION: Readonly<Record<MainnetNetwork, boolean>> = Obje
   "solana-mainnet": true,
 });
 
-export const REVIEWED_SOLANA_PRIZE_PROGRAMS: ReadonlyArray<ReviewedSolanaPrizeProgram> = [];
+export const REVIEWED_SOLANA_PRIZE_PROGRAMS: ReadonlyArray<ReviewedSolanaPrizeProgram> = [
+  {
+    network: "solana-mainnet",
+    sourceCommit: "f7a4a2e8f36fc4af936db758a1972065091be7f9",
+    programId: "5wBYk7hCGgrba6rePE3JaFT32AXJPYKKF5TkKrzyPdYK",
+    codeSha256: "5c3d7b2e5837cc642441b3afb45ee2c19b50f6e3fa88843ca00d7262ef6b1aec",
+    registrar: "AciUoYYGpQvWh12ECkZrqoLE8ATV7FJiKeuLnfvL6xcK",
+    identityAuthority: "B4uX7xY7v5CJc79HJdoj7GGS81Vaa6VcJCQhrKQz9YzL",
+    splitSigner: "8tEiUw5CUTJCXz396m6jFq4hb9mEbmT8LMhip3wgpBzy",
+    feeRecipient: "9G6ipHDLRPXpNWnBog6poarvZLjucXfwTBNtd1BGerAG",
+    networkDomain: "9153d7c5242e94d5db756dc24bb60b5eca792c7bc7b9e847c05c9ce004b66a8f",
+    bindingDelaySeconds: 0n,
+  },
+];
 
 /** @throws {never} */
 export function reviewedSolanaPrizeProgram(network: string): ReviewedSolanaPrizeProgram | undefined {
