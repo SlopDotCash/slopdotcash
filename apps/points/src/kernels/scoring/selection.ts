@@ -159,7 +159,7 @@ export function isBlockedLabel(normalized: string): boolean {
 
 /** @throws {never} */
 export function isSecuritySeparator(code: number): boolean {
-  return code === 45 || code === 95 || code === 32;
+  return code === 45 || code === 95 || code === 32 || code === 58 || code === 47;
 }
 
 /** @throws {never} */
@@ -173,13 +173,25 @@ export function leakWordEnd(label: string, start: number, stem: string): number 
   if (afterStem < label.length && isSecuritySeparator(label.charCodeAt(afterStem))) {
     return phraseAt(label, afterStem + 1, "leak");
   }
+  if (afterStem < label.length && foldCode(label.charCodeAt(afterStem)) === 115) {
+    const afterPlural = afterStem + 1;
+    const pluralDirect = phraseAt(label, afterPlural, "leak");
+    if (pluralDirect >= 0) return pluralDirect;
+    if (afterPlural < label.length && isSecuritySeparator(label.charCodeAt(afterPlural))) {
+      return phraseAt(label, afterPlural + 1, "leak");
+    }
+  }
   return -1;
 }
 
 /** @throws {never} */
 export function securityWordEndsAt(label: string, start: number, end: number): boolean {
   //@ requires 0 <= start && start <= label.length
-  return end >= 0 && end <= label.length && (end === label.length || isSecuritySeparator(label.charCodeAt(end)));
+  if (end < 0 || end > label.length) return false;
+  if (end === label.length || isSecuritySeparator(label.charCodeAt(end))) return true;
+  if (foldCode(label.charCodeAt(end)) !== 115) return false;
+  const afterPlural = end + 1;
+  return afterPlural === label.length || isSecuritySeparator(label.charCodeAt(afterPlural));
 }
 
 /** @throws {never} */
@@ -190,6 +202,7 @@ export function isSecuritySensitiveLabel(label: string): boolean {
     if (start === 0 || isSecuritySeparator(label.charCodeAt(start - 1))) {
       if (securityWordEndsAt(label, start, phraseAt(label, start, "security"))
         || securityWordEndsAt(label, start, phraseAt(label, start, "vulnerability"))
+        || securityWordEndsAt(label, start, phraseAt(label, start, "vulnerabilities"))
         || securityWordEndsAt(label, start, phraseAt(label, start, "cve"))
         || securityWordEndsAt(label, start, leakWordEnd(label, start, "credential"))
         || securityWordEndsAt(label, start, leakWordEnd(label, start, "secret"))) {
