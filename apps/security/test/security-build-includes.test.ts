@@ -1,6 +1,6 @@
 // spec/security/admission.md, "Every reviewed batch covers the next unreviewed inventory entries"
 import { describe, expect, it } from "vitest";
-import { cmakeIncludedPaths, gypIncludedPaths } from "../src/scanner/inspect/includes.ts";
+import { antIncludedPaths, cmakeIncludedPaths, gypIncludedPaths } from "../src/scanner/inspect/includes.ts";
 
 const bytes = (text: string) => new TextEncoder().encode(text);
 
@@ -124,6 +124,35 @@ describe('build include scanners (spec/security/admission.md, "Every reviewed ba
         bytes: bytes("if(DEFINED X)\n  set(dirs include\n    (other))\nendif()\n"),
       },
       { path: "other", bytes: bytes("") },
+    ]);
+    expect([...included]).toEqual([]);
+  });
+  it("resolves Ant import and include files transitively from build.xml", () => {
+    const included = antIncludedPaths([
+      { path: "build.xml", bytes: bytes(['<project name="demo" default="build">','  <import file="common/macros.xml"/>',"  <include file='${basedir}/tasks/extra.xml' as='extra'/>",'  <import file="dir&#47;entity.xml" optional="true"/>','  <import file="a&amp;b.xml"/>',"</project>"].join("\n")) },
+      { path: "common/macros.xml", bytes: bytes('<project><import file="../shared/base.xml"/></project>') },
+      { path: "shared/base.xml", bytes: bytes("<project/>") },
+      { path: "tasks/extra.xml", bytes: bytes('<project><include file="deep/nested.xml"/></project>') },
+      { path: "tasks/deep/nested.xml", bytes: bytes("<project/>") },
+      { path: "dir/entity.xml", bytes: bytes("<project/>") },
+      { path: "a&b.xml", bytes: bytes("<project/>") },
+      { path: "sub/build.xml", bytes: bytes('<project><import file="sibling.xml"/></project>') },
+      { path: "sub/sibling.xml", bytes: bytes("<project/>") },
+    ]);
+    expect([...included].sort()).toEqual(["a&b.xml","common/macros.xml","dir/entity.xml","shared/base.xml","sub/sibling.xml","tasks/deep/nested.xml","tasks/extra.xml"]);
+  });
+  it("does not resolve Ant imports in comments, CDATA, attributes, or with unresolved properties", () => {
+    const included = antIncludedPaths([
+      { path: "build.xml", bytes: bytes(['<project name="demo">','  <!-- <import file="commented.xml"/> -->','  <![CDATA[<import file="cdata.xml"/>]]>','  <?pi <import file="pi.xml"?>','  <echo message="<import file=&quot;attr.xml&quot;/>"/>','  <importfoo file="other.xml"/>','  <IMPORT file="upper.xml"/>','  <import file="${custom.dir}/prop.xml"/>','  <import file="/absolute.xml"/>','  <import file="../escape.xml"/>','  <import file="missing.xml"/>','  <import as="nofile"/>',"</project>"].join("\n")) },
+      { path: "commented.xml", bytes: bytes("<project/>") },
+      { path: "cdata.xml", bytes: bytes("<project/>") },
+      { path: "pi.xml", bytes: bytes("<project/>") },
+      { path: "attr.xml", bytes: bytes("<project/>") },
+      { path: "other.xml", bytes: bytes("<project/>") },
+      { path: "upper.xml", bytes: bytes("<project/>") },
+      { path: "prop.xml", bytes: bytes("<project/>") },
+      { path: "absolute.xml", bytes: bytes("<project/>") },
+      { path: "escape.xml", bytes: bytes("<project/>") },
     ]);
     expect([...included]).toEqual([]);
   });

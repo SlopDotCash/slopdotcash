@@ -1,6 +1,6 @@
 // spec/security/admission.md, "Every reviewed batch covers the next unreviewed inventory entries"
 import type { ScanInputFile } from "./model.ts";
-import { CMAKE_SOURCE, GYP_SOURCE } from "./surfaces.ts";
+import { ANT_BUILD_XML, CMAKE_SOURCE, GYP_SOURCE } from "./surfaces.ts";
 
 type GypLiteral =
   | { readonly kind: "string"; readonly value: string }
@@ -618,6 +618,128 @@ export function cmakeIncludedPaths(files: ReadonlyArray<ScanInputFile>): Readonl
       if (resolved === null || !byPath.has(resolved) || seen.has(resolved)) continue;
       included.add(resolved);
       queue.push(resolved);
+    }
+  }
+  return included;
+}
+
+/** @throws {never} */
+function decodeXmlAttribute(value: string): string {
+  return value
+    .replace(/[\t\r\n]/gu, " ")
+    .replace(/&(#x[0-9A-Fa-f]+|#\d+|amp|lt|gt|quot|apos);/gu, (whole, body: string) => {
+      if (body.startsWith("#x") || body.startsWith("#X")) {
+        const code = Number.parseInt(body.slice(2), 16);
+        return code <= 0x10ffff ? String.fromCodePoint(code) : whole;
+      }
+      if (body.startsWith("#")) {
+        const code = Number.parseInt(body.slice(1), 10);
+        return code <= 0x10ffff ? String.fromCodePoint(code) : whole;
+      }
+      return { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" }[body] ?? whole;
+    });
+}
+
+/** @throws {never} */
+function antIncludeSpecifiers(text: string): string[] {
+  const specifiers: string[] = [];
+  let i = 0;
+  while (i < text.length) {
+    const open = text.indexOf("<", i);
+    if (open < 0) break;
+    if (text.startsWith("<!--", open)) {
+      const end = text.indexOf("-->", open + 4);
+      i = end < 0 ? text.length : end + 3;
+      continue;
+    }
+    if (text.startsWith("<![CDATA[", open)) {
+      const end = text.indexOf("]]>", open + 9);
+      i = end < 0 ? text.length : end + 3;
+      continue;
+    }
+    if (text.startsWith("<?", open)) {
+      const end = text.indexOf("?>", open + 2);
+      i = end < 0 ? text.length : end + 2;
+      continue;
+    }
+    if (text.startsWith("<!", open) || text.startsWith("</", open)) {
+      let depth = 0;
+      let cursor = open + 2;
+      while (cursor < text.length) {
+        const char = text[cursor] ?? "";
+        if (char === '"' || char === "'") {
+          const close = text.indexOf(char, cursor + 1);
+          cursor = close < 0 ? text.length : close + 1;
+          continue;
+        }
+        if (char === "[") depth += 1;
+        else if (char === "]") depth = Math.max(0, depth - 1);
+        else if (char === ">" && depth === 0) break;
+        cursor += 1;
+      }
+      i = cursor + 1;
+      continue;
+    }
+    let cursor = open + 1;
+    const nameStart = cursor;
+    while (cursor < text.length && /[A-Za-z0-9_.:-]/u.test(text[cursor] ?? "")) cursor += 1;
+    const name = text.slice(nameStart, cursor);
+    let file: string | null = null;
+    while (cursor < text.length) {
+      while (cursor < text.length && /\s/u.test(text[cursor] ?? "")) cursor += 1;
+      if (text[cursor] === ">" || (text[cursor] === "/" && text[cursor + 1] === ">")) {
+        cursor += text[cursor] === "/" ? 2 : 1;
+        break;
+      }
+      const attrStart = cursor;
+      while (cursor < text.length && /[^\s=\/>]/u.test(text[cursor] ?? "")) cursor += 1;
+      const attr = text.slice(attrStart, cursor);
+      while (cursor < text.length && /\s/u.test(text[cursor] ?? "")) cursor += 1;
+      if (text[cursor] !== "=") {
+        if (attr === "") cursor += 1;
+        continue;
+      }
+      cursor += 1;
+      while (cursor < text.length && /\s/u.test(text[cursor] ?? "")) cursor += 1;
+      const quote = text[cursor];
+      if (quote !== '"' && quote !== "'") continue;
+      const valueStart = cursor + 1;
+      const valueEnd = text.indexOf(quote, valueStart);
+      if (valueEnd < 0) {
+        cursor = text.length;
+        break;
+      }
+      if (attr === "file" && file === null) file = decodeXmlAttribute(text.slice(valueStart, valueEnd));
+      cursor = valueEnd + 1;
+    }
+    if ((name === "import" || name === "include") && file !== null) {
+      const specifier = file.trim().replace(/^\$\{basedir\}[\\/]/u, "");
+      if (specifier !== "" && !specifier.includes("${")) specifiers.push(specifier);
+    }
+    i = Math.max(cursor, open + 1);
+  }
+  return specifiers;
+}
+
+/** @throws {never} */
+export function antIncludedPaths(files: ReadonlyArray<ScanInputFile>): ReadonlySet<string> {
+  const byPath = new Map(files.map((file) => [file.path, file]));
+  const included = new Set<string>();
+  const seen = new Set<string>();
+  const queue = files.filter((file) => ANT_BUILD_XML.test(file.path)).map((file) => file.path);
+  while (queue.length > 0) {
+    const path = queue.pop();
+    if (path === undefined || seen.has(path)) continue;
+    seen.add(path);
+    const file = byPath.get(path);
+    if (!file) continue;
+    const text = decodeText(file.bytes);
+    if (text === null) continue;
+    for (const specifier of antIncludeSpecifiers(text)) {
+      const resolved = resolveBuildInclude(path, specifier);
+      if (resolved === null || !byPath.has(resolved)) continue;
+      included.add(resolved);
+      if (!seen.has(resolved)) queue.push(resolved);
     }
   }
   return included;
