@@ -52,6 +52,8 @@ const gama = pngChunk("gAMA", Uint8Array.from([0, 0, 0xb1, 0x8f]));
 const plte = pngChunk("PLTE", Uint8Array.from([0, 0, 0, 255, 255, 255]));
 const phys = pngChunk("pHYs", Uint8Array.from([0, 0, 0x0e, 0xc4, 0, 0, 0x0e, 0xc4, 1]));
 const text = pngChunk("tEXt", Uint8Array.from([0x6b, 0, 0x76]));
+const bkgd = pngChunk("bKGD", Uint8Array.from([0, 0, 0, 0, 0, 0]));
+const trns = pngChunk("tRNS", Uint8Array.from([0]));
 
 describe('PNG chunk order (spec/points/scoringPolicy.md, "A scored source records its provenance and keeps the 10-Point minimum")', () => {
   it("refuses a header chunk that follows the first IDAT, and keeps it before IDAT", () => {
@@ -59,6 +61,11 @@ describe('PNG chunk order (spec/points/scoringPolicy.md, "A scored source record
     expect(pngMedia(png([idat, text]), true).kind).toBe(imageKind);
     expect(pngMedia(png([idat, gama]), true).kind).toBe(noKind);
     expect(pngMedia(png([idat, plte]), true).kind).toBe(noKind);
+    expect(pngMedia(png([plte, trns, idat]), true).kind).toBe(imageKind);
+    expect(pngMedia(png([idat, trns]), true).kind).toBe(noKind);
+    expect(pngMedia(png([plte, gama, idat]), true).kind).toBe(noKind);
+    expect(pngMedia(png([bkgd, plte, idat]), true).kind).toBe(noKind);
+    expect(pngMedia(png([gama, plte, bkgd, idat]), true).kind).toBe(imageKind);
     expect(pngMedia(png([idat, phys]), true).kind).toBe(noKind);
   });
 });

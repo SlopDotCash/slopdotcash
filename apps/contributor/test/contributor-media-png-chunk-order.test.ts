@@ -52,6 +52,8 @@ const gama = pngChunk("gAMA", Uint8Array.from([0, 0, 0xb1, 0x8f]));
 const plte = pngChunk("PLTE", Uint8Array.from([0, 0, 0, 255, 255, 255]));
 const phys = pngChunk("pHYs", Uint8Array.from([0, 0, 0x0e, 0xc4, 0, 0, 0x0e, 0xc4, 1]));
 const text = pngChunk("tEXt", Uint8Array.from([0x6b, 0, 0x76]));
+const bkgd = pngChunk("bKGD", Uint8Array.from([0, 0, 0, 0, 0, 0]));
+const trns = pngChunk("tRNS", Uint8Array.from([0]));
 
 describe('PNG chunk order (spec/contributor/artifactTransport.md, "Each request carries a credential only at the GitHub authority")', () => {
   it("refuses a header chunk that follows the first IDAT, and keeps it before IDAT", () => {
@@ -59,6 +61,11 @@ describe('PNG chunk order (spec/contributor/artifactTransport.md, "Each request 
     expect(mediaKind(png([idat, text]), true)).toBe("image");
     expect(mediaKind(png([idat, gama]), true)).toBe(null);
     expect(mediaKind(png([idat, plte]), true)).toBe(null);
+    expect(mediaKind(png([plte, trns, idat]), true)).toBe("image");
+    expect(mediaKind(png([idat, trns]), true)).toBe(null);
+    expect(mediaKind(png([plte, gama, idat]), true)).toBe(null);
+    expect(mediaKind(png([bkgd, plte, idat]), true)).toBe(null);
+    expect(mediaKind(png([gama, plte, bkgd, idat]), true)).toBe("image");
     expect(mediaKind(png([idat, phys]), true)).toBe(null);
   });
 });

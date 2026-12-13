@@ -178,7 +178,11 @@ function validPngDepth(colorType: number, bitDepth: number): boolean {
 }
 
 function pngHeaderTag(tag: number): boolean {
-  return tag === 1347179589 || tag === 1665684045 || tag === 1732332865 || tag === 1766015824 || tag === 1933723988 || tag === 1934772034 || tag === 1649100612 || tag === 1749635924 || tag === 1883789683 || tag === 1934642260;
+  return tag === 1347179589 || tag === 1665684045 || tag === 1732332865 || tag === 1766015824 || tag === 1933723988 || tag === 1934772034 || tag === 1649100612 || tag === 1749635924 || tag === 1883789683 || tag === 1934642260 || tag === 1951551059;
+}
+
+function pngBeforePlteTag(tag: number): boolean {
+  return tag === 1665684045 || tag === 1732332865 || tag === 1766015824 || tag === 1933723988 || tag === 1934772034;
 }
 
 function pngSignature(bytes: Uint8Array): boolean {
@@ -199,6 +203,8 @@ export function pngMedia(bytes: Uint8Array, complete: boolean): Media {
   let height = 0;
   let hasIdat = false;
   let seenIdat = false;
+  let seenPlte = false;
+  let seenBkgdOrHist = false;
   while (offset + 8 <= bytes.length) {
     //@ invariant 8 <= offset
     //@ invariant forall(k, 0 <= k && k < checks.length ==> 0 <= checks[k].start && checks[k].start <= checks[k].end && checks[k].end == checks[k].crcAt && checks[k].crcAt + 4 <= bytes.length)
@@ -226,6 +232,13 @@ export function pngMedia(bytes: Uint8Array, complete: boolean): Media {
       return none();
     } else if (seenIdat && pngHeaderTag(tag)) {
       return none();
+    } else if (tag === 1347179589) {
+      if (seenBkgdOrHist) return none();
+      seenPlte = true;
+    } else if (seenPlte && pngBeforePlteTag(tag)) {
+      return none();
+    } else if (tag === 1649100612 || tag === 1749635924) {
+      if (!seenPlte) seenBkgdOrHist = true;
     } else if (tag === idat) {
       seenIdat = true;
       if (length > 0) hasIdat = true;

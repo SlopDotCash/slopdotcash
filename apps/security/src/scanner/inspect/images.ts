@@ -16,7 +16,8 @@ const at = (bytes: Uint8Array, index: number): number => bytes[index] ?? 0;
 const uint32 = (bytes: Uint8Array, index: number) => ((at(bytes, index) << 24) | (at(bytes, index + 1) << 16) | (at(bytes, index + 2) << 8) | at(bytes, index + 3)) >>> 0;
 const ascii = (bytes: Uint8Array, start: number, length: number) => String.fromCharCode(...bytes.subarray(start, start + length));
 
-const PNG_BEFORE_IDAT = new Set(["PLTE", "cHRM", "gAMA", "iCCP", "sBIT", "sRGB", "bKGD", "hIST", "pHYs", "sPLT"]);
+const PNG_BEFORE_IDAT = new Set(["PLTE", "cHRM", "gAMA", "iCCP", "sBIT", "sRGB", "bKGD", "hIST", "pHYs", "sPLT", "tRNS"])
+const PNG_BEFORE_PLTE = new Set(["cHRM", "gAMA", "iCCP", "sBIT", "sRGB"]);
 
 function wellFormedPng(bytes: Uint8Array): boolean {
   const signature = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
@@ -24,6 +25,8 @@ function wellFormedPng(bytes: Uint8Array): boolean {
   let offset = 8;
   let first = true;
   let data = false;
+  let seenPlte = false;
+  let seenBkgdOrHist = false;
   while (offset + 12 <= bytes.length) {
     const length = uint32(bytes, offset);
     const end = offset + 12 + length;
@@ -35,6 +38,9 @@ function wellFormedPng(bytes: Uint8Array): boolean {
     if (crc32(bytes.subarray(offset + 4, offset + 8 + length)) !== uint32(bytes, offset + 8 + length)) return false;
     if (data && PNG_BEFORE_IDAT.has(type)) return false;
     offset = end;
+    if (type === "PLTE") { if (seenBkgdOrHist) return false; seenPlte = true; }
+    else if (seenPlte && PNG_BEFORE_PLTE.has(type)) return false;
+    else if ((type === "bKGD" || type === "hIST") && !seenPlte) seenBkgdOrHist = true;
     if (type === "IDAT") data = true;
     if (type === "IEND") return data && length === 0 && offset === bytes.length;
   }

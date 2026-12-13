@@ -52,6 +52,8 @@ const gama = pngChunk("gAMA", Uint8Array.from([0, 0, 0xb1, 0x8f]));
 const plte = pngChunk("PLTE", Uint8Array.from([0, 0, 0, 255, 255, 255]));
 const phys = pngChunk("pHYs", Uint8Array.from([0, 0, 0x0e, 0xc4, 0, 0, 0x0e, 0xc4, 1]));
 const text = pngChunk("tEXt", Uint8Array.from([0x6b, 0, 0x76]));
+const bkgd = pngChunk("bKGD", Uint8Array.from([0, 0, 0, 0, 0, 0]));
+const trns = pngChunk("tRNS", Uint8Array.from([0]));
 
 describe('PNG chunk order (spec/security/admission.md, "Every reviewed batch covers the next unreviewed inventory entries")', () => {
   it("refuses a header chunk that follows the first IDAT, and keeps it before IDAT", () => {
@@ -59,6 +61,11 @@ describe('PNG chunk order (spec/security/admission.md, "Every reviewed batch cov
     expect(wellFormedImage("evidence.png", png([idat, text]))).toBe("png");
     expect(wellFormedImage("evidence.png", png([idat, gama]))).toBe(null);
     expect(wellFormedImage("evidence.png", png([idat, plte]))).toBe(null);
+    expect(wellFormedImage("evidence.png", png([plte, trns, idat]))).toBe("png");
+    expect(wellFormedImage("evidence.png", png([idat, trns]))).toBe(null);
+    expect(wellFormedImage("evidence.png", png([plte, gama, idat]))).toBe(null);
+    expect(wellFormedImage("evidence.png", png([bkgd, plte, idat]))).toBe(null);
+    expect(wellFormedImage("evidence.png", png([gama, plte, bkgd, idat]))).toBe("png");
     expect(wellFormedImage("evidence.png", png([idat, phys]))).toBe(null);
   });
 });
