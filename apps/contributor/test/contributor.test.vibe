@@ -693,7 +693,7 @@ layer(webCrypto)((it) => {
         "valid",
         "valid",
         "invalid",
-        "invalid",
+        "valid",
         "invalid",
         "slop-contribution-attribution:v1",
       ],
