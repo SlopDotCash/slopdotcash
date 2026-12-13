@@ -96,6 +96,7 @@ export function feeWays(options: ReadonlyArray<FeeOptionTerms>): FeeWay[] {
 /** @throws {SyntaxError | RangeError} */
 export function unitsText(amount: string, decimals: number): string {
   const value = BigInt(amount);
+  if (value < 0n) return `-${unitsText((-value).toString(), decimals)}`;
   const unit = 10n ** BigInt(decimals);
   const fraction = (value % unit).toString().padStart(decimals, "0").replace(/0+$/u, "");
   return fraction === "" ? `${value / unit}` : `${value / unit}.${fraction}`;
