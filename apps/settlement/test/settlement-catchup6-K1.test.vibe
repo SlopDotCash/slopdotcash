@@ -214,9 +214,9 @@ effect function worldOf(db: D1Database, seedAsiPoints = true) {
   try seed(db, "INSERT OR IGNORE INTO project_revisions (project_id, revision, manifest, manifest_sha256, reason, created_at) VALUES ('asi', 1, ?, ?, 'Activated automatically', ?)", asiManifest, manifestSha256, generatedAt)
   try seed(db, "INSERT OR IGNORE INTO projects (id, status, revision, manifest, manifest_sha256, created_at, updated_at) VALUES ('asi', 'active', 1, ?, ?, ?, ?)", asiManifest, manifestSha256, generatedAt, generatedAt)
   if (seedAsiPoints) {
-    try retain(db, "fixture-recipient-1", 7101, 1, "2026-11-18T23:59:59.999Z")
-    try retain(db, "fixture-recipient-2", 7102, 2, "2026-11-10T12:00:00.000Z")
-    try retain(db, "fixture-recipient-3", 7103, 3, cutoff)
+    try retain(db, "fixture-recipient-1", 7101, 30, "2026-11-18T23:59:59.999Z")
+    try retain(db, "fixture-recipient-2", 7102, 60, "2026-11-10T12:00:00.000Z")
+    try retain(db, "fixture-recipient-3", 7103, 90, cutoff)
   }
   const hub = try Effect.try(() => githubFake({ now: () => clock.now() }))
   try Effect.try(() => hub.world.addUser({ id: owner.id, login: owner.login, nodeId: owner.nodeId }))
