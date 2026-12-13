@@ -438,3 +438,15 @@ describe('polyglot Studio model simulation (spec/index.md, "Story: Preview the a
     }
   });
 });
+
+describe("shouldFetchComponents command spellings", () => {
+  it("skips the components catalog for non-React commands however they are spelled, and still fetches for web commands", () => {
+    const snap = (script: string): Snapshot => ({ project: { id: script, name: script, root: "/tmp/p" }, graphs: {}, app: { script, log: [], buildable: true } }) as unknown as Snapshot;
+    for (const script of ["foo=bar cargo run", "/usr/bin/cargo run", "env FOO=1 cargo run", "gradlew assemble", "./gradlew assemble", "PYTHONPATH=.:src uv run uvicorn app:app"]) {
+      expect(shouldFetchComponents(snap(script))).toBe(false);
+    }
+    for (const script of ["dev", "vite --port 5173", "node server.js", "next dev"]) {
+      expect(shouldFetchComponents(snap(script))).toBe(true);
+    }
+  });
+});

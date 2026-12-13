@@ -1,6 +1,6 @@
 import type { Snapshot } from "../project.ts";
 
-const NON_REACT_APP_COMMAND = /^(?:[A-Z_][A-Z0-9_]*=\S+\s+)*(?:cargo|uv|python3?|forge|anchor|swift|gradle|\.\/gradlew)\b/;
+const NON_REACT_APP_COMMAND = /^(?:env\s+(?:-\S+\s+)*)?(?:[A-Za-z_][A-Za-z0-9_]*=\S+\s+)*(?:[^\s]*\/)?(?:cargo|uv|python3?|forge|anchor|swift|gradle|gradlew(?:\.bat)?)(?=\s|$)/;
 const missingComponentsProjects = new Set<string>();
 
 /** Display a package.json script with `pnpm ` and a full configured `studio.dev` command as-is. */
