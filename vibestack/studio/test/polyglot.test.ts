@@ -5,6 +5,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { candidatePortsFor, deviceView, parseAppDirResponse } from "../src/device.ts";
 import { closeSimWorker, holdSimWorker, locateGenModule, simulateModule } from "../src/graph.ts";
+import { outlineOf, textOf } from "../src/markdown.ts";
 import { formatAppCommand, markComponentsUnavailable, shouldFetchComponents } from "../src/page/projectView.ts";
 import { ensurePreview } from "../src/preview.ts";
 import {
@@ -436,5 +437,13 @@ describe('polyglot Studio model simulation (spec/index.md, "Story: Preview the a
       await leaving();
       await staying();
     }
+  });
+});
+
+describe("spec outline tidy text (spec/outline.md, \"A story and its rules\")", () => {
+  it("ends a tidied outline with exactly one newline, even when the last body had none", () => {
+    expect(textOf(outlineOf("spec/x.md", "# Title\n\n## Story: One\nbody"), true)).toBe("# Title\n\n## Story: One\nbody\n");
+    expect(textOf(outlineOf("spec/x.md", "# Title\n\n## Story: One\nbody\n\n\n"), true)).toBe("# Title\n\n## Story: One\nbody\n");
+    expect(textOf(outlineOf("spec/x.md", ""), true)).toBe("");
   });
 });
