@@ -3,7 +3,7 @@ import { isoAt, millisOf } from "@repo/platform/clock"
 import { RowMismatch, type Statement, decoded, first, sql } from "@repo/platform/d1"
 import { type Aggregate, type Decision, type Rows, load, update } from "@repo/platform/stored"
 import { type GateObservation, type ReviewIdentity, unobserved } from "../../gen/slopbot__closure.effect.vibe"
-import { type Event, type HeldFinding, type Hold, type HoldStatus, NotAState, apply, decodeState, holdSeconds, initial } from "../../gen/slopbot__maintainerHold.effect.vibe"
+import { type Event, type HeldFinding, type Hold, type HoldStatus, NotAState, apply, decodeState, holdSeconds, initial, requeueSeconds } from "../../gen/slopbot__maintainerHold.effect.vibe"
 import type { MaintainerHoldJob } from "../jobs/job.vibe"
 import { actionStatement } from "../publish/actions.vibe"
 import { type CategoryName, categories, findingOf } from "../review/verdict.vibe"
@@ -21,7 +21,12 @@ export schema HoldRow {
   readonly outcome: "labeled" | "maintainer_acted" | "superseded" | null
 }
 schema ReviewedRow { readonly repository_id: number; readonly item_kind: string; readonly author_id: number; readonly content_digest: string }
-schema FlagsRow { readonly reopened: number; readonly upheld: number }
+schema FlagsRow {
+  readonly reopened: number
+  readonly reopened_at: string | null
+  readonly upheld: number
+  readonly upheld_at: string | null
+}
 
 export error HoldClockBehind { reviewKey: string }
 
@@ -51,6 +56,28 @@ function seconds(iso: string) {
   return Math.floor(millisOf(iso) / 1000)
 }
 
+function recordedMillisOf(iso: string | null) {
+  if (iso === null) return 0
+  const parsed = millisOf(iso)
+  return Number.isFinite(parsed) && parsed >= 0 ? parsed : 0
+}
+
+function reversalFloorMillisOf(flags: typeof FlagsRow.Type | undefined) {
+  return Math.max(
+    recordedMillisOf(flags?.reopened_at ?? null),
+    recordedMillisOf(flags?.upheld_at ?? null),
+  )
+}
+
+function floorMillisOf(row: typeof HoldRow.Type, flags: typeof FlagsRow.Type | undefined) {
+  return Math.max(
+    recordedMillisOf(row.held_at),
+    recordedMillisOf(row.queued_at),
+    recordedMillisOf(row.resolved_at),
+    reversalFloorMillisOf(flags),
+  )
+}
+
 function categoryOf(text: string): CategoryName | undefined {
   return categories.find((category) => category === text)
 }
@@ -59,7 +86,10 @@ export function flagsRead(identity: ReviewIdentity) {
   return sql`SELECT
       (SELECT count(*) FROM slopbot_deliveries WHERE reopen_confirmed_at IS NOT NULL AND json_extract(reopen_source, '$.itemNodeId') = ${identity.itemNode}
         AND json_extract(reopen_source, '$.revision') = ${identity.revision}) AS reopened,
-      (SELECT count(*) FROM slopbot_appeals WHERE appeal_key = ${`appeal:${identity.itemNode}:${identity.revision}`} AND resolution = 'upheld') AS upheld`
+      (SELECT max(reopen_confirmed_at) FROM slopbot_deliveries WHERE reopen_confirmed_at IS NOT NULL AND json_extract(reopen_source, '$.itemNodeId') = ${identity.itemNode}
+        AND json_extract(reopen_source, '$.revision') = ${identity.revision}) AS reopened_at,
+      (SELECT count(*) FROM slopbot_appeals WHERE appeal_key = ${`appeal:${identity.itemNode}:${identity.revision}`} AND resolution = 'upheld') AS upheld,
+      (SELECT resolved_at FROM slopbot_appeals WHERE appeal_key = ${`appeal:${identity.itemNode}:${identity.revision}`} AND resolution = 'upheld') AS upheld_at`
 }
 
 function holdRead(reviewKey: string) {
@@ -70,12 +100,38 @@ effect function holdOf(scope: HoldScope, rows: ReadonlyArray<Rows>) {
   const [holdRows, flagRows] = rows
   const [row] = try decoded(HoldRow, holdRows ?? [], "maintainer hold")
   const [flags] = try decoded(FlagsRow, flagRows ?? [], "maintainer hold reversals")
-  const millis = try Clock.currentTimeMillis
-  const now = Math.floor(millis / 1000)
-  const heldAt = row === undefined ? 0 : seconds(row.held_at)
-  const queuedAt = row?.queued_at == null ? 0 : seconds(row.queued_at)
-  if (heldAt > now || queuedAt > now) throw new HoldClockBehind({ reviewKey: scope.reviewKey })
-  const status: HoldStatus = row === undefined ? "NoHold" : row.outcome === null ? "WaitingForMaintainer" : statuses[row.outcome]
+  const rawMillis = try Clock.currentTimeMillis
+  const maintainerReopened = (flags?.reopened ?? 0) > 0
+  const appealUpheld = (flags?.upheld ?? 0) > 0
+  if (row === undefined) {
+    const millis = Math.max(rawMillis, reversalFloorMillisOf(flags))
+    const now = Math.floor(millis / 1000)
+    const hold = try decodeState({
+      finding: scope.finding,
+      gate: scope.gate,
+      now,
+      heldAt: 0,
+      queuedAt: 0,
+      hold: "NoHold",
+      uncertainLabel: false,
+      maintainerReopened,
+      appealUpheld,
+    } satisfies Hold)
+    return { hold, row, iso: try isoAt(millis) } satisfies HoldLoaded
+  }
+  const millis = Math.max(rawMillis, floorMillisOf(row, flags))
+  const heldAt = seconds(row.held_at)
+  const status: HoldStatus = row.outcome === null ? "WaitingForMaintainer" : statuses[row.outcome]
+  const beforeDue = status === "WaitingForMaintainer" && millis < recordedMillisOf(row.due_at)
+  const queuedMillis = row.queued_at === null || beforeDue ? null : recordedMillisOf(row.queued_at)
+  const queuedAt = queuedMillis === null ? 0 : Math.max(Math.floor(queuedMillis / 1000), heldAt + holdSeconds)
+  const rawNow = Math.max(Math.floor(millis / 1000), heldAt, queuedAt)
+  let now = beforeDue
+    ? Math.min(rawNow, heldAt + holdSeconds - 1)
+    : rawNow
+  if (queuedMillis !== null && millis < queuedMillis + requeueSeconds * 1000) {
+    now = Math.min(now, queuedAt + requeueSeconds - 1)
+  }
   const hold = try decodeState({
     finding: scope.finding,
     gate: scope.gate,
@@ -84,8 +140,8 @@ effect function holdOf(scope: HoldScope, rows: ReadonlyArray<Rows>) {
     queuedAt,
     hold: status,
     uncertainLabel: status === "HoldLabeled",
-    maintainerReopened: (flags?.reopened ?? 0) > 0,
-    appealUpheld: (flags?.upheld ?? 0) > 0,
+    maintainerReopened,
+    appealUpheld,
   } satisfies Hold)
   return { hold, row, iso: try isoAt(millis) } satisfies HoldLoaded
 }
@@ -94,8 +150,8 @@ function holdAggregate(scope: HoldScope): Aggregate<HoldLoaded, NotAState | RowM
   const flags = flagsRead(scope.finding.identity)
   return {
     name: `maintainer hold ${scope.reviewKey}`,
-    version: sql`SELECT coalesce((SELECT held_at || ':' || coalesce(queued_at, '-') || ':' || coalesce(resolved_at, '-') FROM slopbot_maintainer_holds WHERE review_key = ${scope.reviewKey}), 'none')
-      || '|' || (SELECT reopened || ':' || upheld FROM (${flags})) AS version`,
+    version: sql`SELECT coalesce((SELECT held_at || ':' || due_at || ':' || coalesce(queued_at, '-') || ':' || coalesce(resolved_at, '-') || ':' || coalesce(outcome, '-') FROM slopbot_maintainer_holds WHERE review_key = ${scope.reviewKey}), 'none')
+      || '|' || (SELECT reopened || ':' || coalesce(reopened_at, '-') || ':' || upheld || ':' || coalesce(upheld_at, '-') FROM (${flags})) AS version`,
     reads: [holdRead(scope.reviewKey), flags],
     decode: (rows) => holdOf(scope, rows),
   }

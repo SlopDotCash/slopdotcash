@@ -1,0 +1,275 @@
+// spec/slopbot/maintainerHold.md, "Story: Give the maintainer seven days to decide an uncertain finding"; spec/slopbot/maintainerHold.md, "The first durable maintainer notice starts the window once"; spec/slopbot/maintainerHold.md, "The scheduled dispatcher queues each due hold and requeues a lost message after a day"; spec/slopbot/maintainerHold.md, "The due hold resolves on every known source: the maintainer acted, it is superseded, or it is labeled"; spec/slopbot/maintainerHold.md, "A confirmed maintainer reopen or an upheld appeal removes the uncertain label"
+import { assert, layer } from "@effect/vitest"
+import { Response as WebResponse } from "miniflare"
+import type { D1Database, Fetcher } from "@repo/platform/bindings"
+import { webCrypto } from "@repo/platform/crypto"
+import { D1, d1, rows, sql } from "@repo/platform/d1"
+import { github } from "@repo/platform/github"
+import { outboundVia } from "@repo/platform/http"
+import { database, migrate, startWorker } from "@repo/platform/testing"
+import { settableClock } from "@repo/platform/testing/clock"
+import { migrationsDir } from "@repo/platform/testing/paths"
+import { Registry, Restrictions } from "@repo/ports/backend"
+import { Enforcement } from "@repo/ports/security"
+import { eligibleGate } from "../gen/slopbot__closure.effect.vibe"
+import { canDispatchHold, holdDue } from "../gen/slopbot__maintainerHold.effect.vibe"
+import { dispatchMaintainerHolds } from "../src/holds/record.vibe"
+import { type HoldScope, commitHold, holdJobOf, loadHold } from "../src/holds/store.vibe"
+import { applyMaintainerHold } from "../src/holds/timeline.vibe"
+import { JobQueue, type MaintainerHoldJob } from "../src/jobs/job.vibe"
+import type { ReviewSettings } from "../src/review/run.vibe"
+
+const AUTHOR_ID = 801
+const REPOSITORY_ID = 8701
+const PR_NUMBER = 44
+const REV_A = "a".repeat(40)
+const REV_R = "e".repeat(40)
+const REV_B = "b".repeat(40)
+const REV_C = "c".repeat(40)
+const REV_D = "d".repeat(40)
+
+const settings: ReviewSettings = {
+  appUserId: "999999",
+  verifierKey: "",
+}
+
+schema StoredMaintainerHoldRow {
+  readonly held_at: string
+  readonly due_at: string
+  readonly queued_at: string | null
+  readonly resolved_at: string | null
+  readonly outcome: string | null
+}
+
+schema StoredActionRow {
+  readonly created_at: string
+}
+
+service HoldClockWorld {
+  readonly db: D1Database
+  readonly queuedJobs: Array<{ readonly kind: string; readonly reviewKey?: string }>
+  setTime(iso: string): void!!
+}
+
+const notFoundFetcher: Fetcher = {
+  fetch: () => Promise.resolve(new WebResponse('{"message":"Not Found"}', { status: 404, headers: { "content-type": "application/json" } }) as unknown as globalThis.Response),
+}
+
+const Started = Layer.unwrap(effect {
+  const mf = try acquireRelease(
+    sync(() => startWorker({ d1: { SLOPBOT_DB: "slopbot-holds-clock-bounds" } })),
+    (started) => promise(() => started.dispose()),
+  )
+  const failed = (try promise(() => migrate(mf, "SLOPBOT_DB", migrationsDir))).find((applied) => applied.error !== undefined)
+  if (failed !== undefined) return try die(new Error(`migration ${failed.file} failed: ${failed.error}`))
+  const db = try promise(() => database(mf, "SLOPBOT_DB"))
+  const clock = settableClock(Date.parse("2026-12-01T12:00:10.900Z"))
+  const queuedJobs: Array<{ readonly kind: string; readonly reviewKey?: string }> = []
+
+  return Layer.mergeAll(
+    Layer.succeed(HoldClockWorld, {
+      db,
+      queuedJobs,
+      setTime: (iso) => sync(() => { clock.set(Date.parse(iso)) }),
+    }),
+    d1(db),
+    webCrypto,
+    clock.layer,
+    Layer.succeed(Restrictions, {
+      account: () => Effect.succeed({ banned: false }),
+      project: () => Effect.succeed({ restricted: false }),
+      fence: () => Effect.succeed(sql`1`),
+      unbanned: () => Effect.succeed(sql`1`),
+    }),
+    Layer.succeed(Registry, {
+      project: () => Effect.succeed(undefined),
+      byRepository: () => Effect.succeed(undefined),
+      byPath: () => Effect.succeed(undefined),
+      active: () => Effect.succeed([]),
+      pausedProjects: () => Effect.succeed([]),
+      appendVaultRegistration: () => Effect.die(new Error("unused in hold clock test")),
+      fence: () => Effect.succeed(sql`1`),
+    }),
+    Layer.succeed(Enforcement, {
+      project: () => Effect.succeed({ restriction: "Clear" as const, enforcementGeneration: 0, clearanceGeneration: "0" }),
+      fence: () => Effect.succeed(sql`1`),
+    }),
+    Layer.succeed(JobQueue, {
+      send: (job) => sync(() => { queuedJobs.push(job) }),
+    }),
+    Layer.provide(github({ authority: "https://api.github.test", token: Redacted.make("test-token"), userAgent: "slopbot-test" }), outboundVia(notFoundFetcher)),
+  )
+})
+
+function scopeFor(reviewKey: string, itemNode: string, revision: string): { readonly scope: HoldScope; readonly job: MaintainerHoldJob } {
+  const job = holdJobOf(reviewKey, {
+    installationId: 9802,
+    repositoryId: REPOSITORY_ID,
+    owner: "ada",
+    repo: "holds",
+    itemKind: "pull_request",
+    number: PR_NUMBER,
+  })
+  const identity = {
+    project: 1,
+    repository: REPOSITORY_ID,
+    kind: "PullRequest" as const,
+    itemNode,
+    revision,
+    contentDigest: `digest-${itemNode}`,
+    author: AUTHOR_ID,
+  }
+  const gate = {
+    ...eligibleGate,
+    source: { ...eligibleGate.source, identity },
+  }
+  const scope: HoldScope = {
+    reviewKey,
+    finding: { identity, category: "Spam", decidedSeq: 1 },
+    category: "spam",
+    gate,
+    job,
+  }
+  return { scope, job }
+}
+
+effect function seedReviewedItem(scope: HoldScope, at: string) {
+  const store = try D1
+  const { identity } = scope.finding
+  try store.run(sql`INSERT OR IGNORE INTO slopbot_installations (installation_id, account_id, account_login, account_type, created_at, source_updated_at)
+    VALUES (${scope.job.installationId}, 101, 'ada', 'User', '2026-12-01T00:00:00.000Z', 1)`)
+  try store.run(sql`INSERT INTO slopbot_reviews (review_key, installation_id, repository_id, item_kind, item_number, item_node_id, author_id, revision, content_digest, policy_digest, status, created_at, completed_at)
+    VALUES (${scope.reviewKey}, ${scope.job.installationId}, ${scope.job.repositoryId}, 'pull_request', ${scope.job.number}, ${identity.itemNode}, ${identity.author}, ${identity.revision}, ${identity.contentDigest}, 'policy', 'completed', ${at}, ${at})`)
+}
+
+effect function same(actual: unknown, expected: unknown) {
+  try Effect.try(() => assert.deepStrictEqual(actual, expected))
+}
+
+layer(Started)("slopbot maintainer hold clock bounds and sub-second deadlines", (it) => {
+  it.effect("clamps whole-second and sub-second clock skew across loadHold, commitHold, and reversal superseding without throwing HoldClockBehind or persisting regressed timestamps", () => effect {
+    const world = try HoldClockWorld
+    const store = try D1
+    const { scope: scopeA } = scopeFor("hold-clock-a", "PR_kwDOHoldSkew1", REV_A)
+    const { scope: scopeR } = scopeFor("hold-clock-r", "PR_kwDOHoldRev1", REV_R)
+
+    try world.setTime("2026-12-01T12:00:10.900Z")
+    try seedReviewedItem(scopeA, "2026-12-01T12:00:05.000Z")
+    try seedReviewedItem(scopeR, "2026-12-01T12:00:05.000Z")
+    const openedA = try commitHold(scopeA, () => [{ type: "notifyMaintainer" }])
+    try same(openedA.hold, "WaitingForMaintainer")
+    const openedR = try commitHold(scopeR, () => [{ type: "notifyMaintainer" }])
+    try same(openedR.hold, "WaitingForMaintainer")
+
+    try world.setTime("2026-12-01T12:00:09.850Z")
+    const skewedLoad = try loadHold(scopeA)
+    try same(skewedLoad.hold.hold, "WaitingForMaintainer")
+
+    try world.setTime("2026-12-08T12:00:10.920Z")
+    try commitHold(scopeA, () => [{ type: "dispatchHold" }])
+    try commitHold(scopeR, () => [{ type: "dispatchHold" }])
+
+    try world.setTime("2026-12-08T12:00:09.950Z")
+    const labeledA = try commitHold(scopeA, (loaded) => [{
+      type: "labelUncertain",
+      timeline: {
+        itemNode: scopeA.finding.identity.itemNode,
+        revision: scopeA.finding.identity.revision,
+        heldAt: loaded.hold.heldAt,
+        checkedAt: loaded.hold.now,
+        timeline: "NoMaintainerAction",
+      },
+    }])
+    try same(labeledA.hold, "HoldLabeled")
+
+    try store.run(sql`INSERT INTO slopbot_appeals (appeal_key, repository_id, item_node_id, appellant_github_id, job_json, opened_at, due_at, resolved_at, resolution, resolved_by)
+      VALUES (${`appeal:${scopeR.finding.identity.itemNode}:${scopeR.finding.identity.revision}`}, ${REPOSITORY_ID}, ${scopeR.finding.identity.itemNode}, ${String(AUTHOR_ID)}, '{}', '2026-12-02T12:00:00.000Z', '2026-12-09T12:00:00.000Z', '2026-12-08T12:00:15.900Z', 'upheld', 'moderator')`)
+
+    try world.setTime("2026-12-08T12:00:14.950Z")
+    const supersededR = try commitHold(scopeR, () => [{ type: "supersedeHold" }])
+    try same(supersededR.hold, "HoldSuperseded")
+
+    const [storedA] = try rows(StoredMaintainerHoldRow, sql`SELECT held_at, due_at, queued_at, resolved_at, outcome FROM slopbot_maintainer_holds WHERE review_key = ${scopeA.reviewKey}`)
+    const [actionA] = try rows(StoredActionRow, sql`SELECT created_at FROM slopbot_actions WHERE review_key = ${scopeA.reviewKey} AND action = 'label'`)
+    const [storedR] = try rows(StoredMaintainerHoldRow, sql`SELECT held_at, due_at, queued_at, resolved_at, outcome FROM slopbot_maintainer_holds WHERE review_key = ${scopeR.reviewKey}`)
+
+    try same(storedA?.held_at, "2026-12-01T12:00:10.900Z")
+    try same(storedA?.queued_at, "2026-12-08T12:00:10.920Z")
+    try same(actionA?.created_at, "2026-12-08T12:00:10.920Z")
+    try same(storedA?.resolved_at, "2026-12-08T12:00:10.920Z")
+    try same(storedA?.outcome, "labeled")
+    try same(storedR?.resolved_at, "2026-12-08T12:00:15.900Z")
+    try same(storedR?.outcome, "superseded")
+  })
+
+  it.effect("enforces full millisecond seven-day due_at and twenty-four-hour requeue bounds and resolves due holds cleanly on skewed consumer clocks", () => effect {
+    const world = try HoldClockWorld
+    const { scope: scopeB, job: jobB } = scopeFor("hold-clock-b", "PR_kwDOHoldDue2", REV_B)
+    const { scope: scopeC } = scopeFor("hold-clock-c", "PR_kwDOHoldRequeue3", REV_C)
+
+    try world.setTime("2026-12-01T12:00:10.900Z")
+    try seedReviewedItem(scopeB, "2026-12-01T12:00:05.000Z")
+    try seedReviewedItem(scopeC, "2026-12-01T12:00:05.000Z")
+    try commitHold(scopeB, () => [{ type: "notifyMaintainer" }])
+    try commitHold(scopeC, () => [{ type: "notifyMaintainer" }])
+
+    try world.setTime("2026-12-08T12:00:10.100Z")
+    const earlyLoaded = try loadHold(scopeB)
+    try same(holdDue(earlyLoaded.hold), false)
+
+    const earlyApply = try applyMaintainerHold(jobB, settings)
+    try same(earlyApply, "hold not due")
+
+    try world.setTime("2026-12-08T12:00:10.920Z")
+    const dispatchedCount = try dispatchMaintainerHolds()
+    try same(dispatchedCount, 2)
+    const queuedB = world.queuedJobs.find((queued) => queued.kind === "maintainer_hold" && queued.reviewKey === scopeB.reviewKey)
+    try same(queuedB !== undefined, true)
+
+    try world.setTime("2026-12-08T12:00:09.950Z")
+    const consumerResult = try applyMaintainerHold(jobB, settings)
+    try same(consumerResult, "hold superseded: repository is not registered in the Slop registry")
+
+    const [storedB] = try rows(StoredMaintainerHoldRow, sql`SELECT held_at, due_at, queued_at, resolved_at, outcome FROM slopbot_maintainer_holds WHERE review_key = ${scopeB.reviewKey}`)
+    try same(storedB?.due_at, "2026-12-08T12:00:10.900Z")
+    try same(storedB?.queued_at, "2026-12-08T12:00:10.920Z")
+    try same(storedB?.resolved_at, "2026-12-08T12:00:10.920Z")
+    try same(storedB?.outcome, "superseded")
+
+    try world.setTime("2026-12-09T12:00:10.100Z")
+    const beforeRequeue = try loadHold(scopeC)
+    try same(canDispatchHold(beforeRequeue.hold), false)
+
+    try world.setTime("2026-12-09T12:00:10.920Z")
+    const atRequeue = try loadHold(scopeC)
+    try same(canDispatchHold(atRequeue.hold), true)
+  })
+
+  it.effect("withholds due resolution before due_at even when queued_at was recorded before due_at, then resolves at due_at", () => effect {
+    const world = try HoldClockWorld
+    const store = try D1
+    const { scope: scopeD, job: jobD } = scopeFor("hold-clock-d", "PR_kwDOHoldPrematureQueue4", REV_D)
+
+    try world.setTime("2026-12-01T12:00:10.900Z")
+    try seedReviewedItem(scopeD, "2026-12-01T12:00:05.000Z")
+    try commitHold(scopeD, () => [{ type: "notifyMaintainer" }])
+
+    try store.run(sql`UPDATE slopbot_maintainer_holds SET queued_at = '2026-12-08T12:00:10.100Z' WHERE review_key = ${scopeD.reviewKey}`)
+
+    try world.setTime("2026-12-08T12:00:10.400Z")
+    const beforeDueLoaded = try loadHold(scopeD)
+    try same(holdDue(beforeDueLoaded.hold), false)
+
+    const beforeDueApply = try applyMaintainerHold(jobD, settings)
+    try same(beforeDueApply, "hold not due")
+
+    try world.setTime("2026-12-08T12:00:10.900Z")
+    const atDueApply = try applyMaintainerHold(jobD, settings)
+    try same(atDueApply, "hold superseded: repository is not registered in the Slop registry")
+
+    const [storedD] = try rows(StoredMaintainerHoldRow, sql`SELECT held_at, due_at, queued_at, resolved_at, outcome FROM slopbot_maintainer_holds WHERE review_key = ${scopeD.reviewKey}`)
+    try same(storedD?.due_at, "2026-12-08T12:00:10.900Z")
+    try same(storedD?.resolved_at, "2026-12-08T12:00:10.900Z")
+    try same(storedD?.outcome, "superseded")
+  })
+})
