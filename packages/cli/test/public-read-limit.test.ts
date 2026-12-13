@@ -60,3 +60,20 @@ describe("publicRead byte limit enforcement", () => {
     await expect(readText("https://slop.cash", "/ok.json", exactBytes)).resolves.toBe(body);
   });
 });
+
+describe("publicRead invalid byte limits (run273)", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  test("refuses NaN, infinite and negative limits before fetching", async () => {
+    const fetchMock = vi.fn(() => Promise.resolve(new Response("ok", { status: 200 })));
+    vi.stubGlobal("fetch", fetchMock);
+    for (const maxBytes of [Number.NaN, Number.POSITIVE_INFINITY, -1]) {
+      await expect(readText("https://slop.cash", "/test.json", maxBytes)).rejects.toThrow(
+        "/test.json byte limit must be finite and non-negative",
+      );
+    }
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});

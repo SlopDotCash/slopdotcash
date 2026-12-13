@@ -18,6 +18,9 @@ function declaredByteLength(response: Response): number | undefined {
 }
 
 export async function readText(origin: string, pathname: string, maxBytes: number): Promise<string> {
+  if (!Number.isFinite(maxBytes) || maxBytes < 0) {
+    throw new Error(`${pathname} byte limit must be finite and non-negative`);
+  }
   const baseOrigin = new URL(origin).origin;
   let target = new URL(pathname, baseOrigin);
   if (target.origin !== baseOrigin) {
