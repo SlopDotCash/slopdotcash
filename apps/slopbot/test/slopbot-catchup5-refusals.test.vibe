@@ -73,11 +73,13 @@ layer(Spend, { excludeTestServices: true, timeout: "480 seconds" })((it) => {
       merged: valueOutcomeRules({ pull: { state: "closed", merged_at: "2026-11-20T10:00:00Z", closed_at: "2026-11-20T10:00:00Z" } }).split("\n").filter((line) => line.startsWith("- ")).length,
       refused: rejectionDetail(tiered, valueAssessmentSchema, explain),
       untiered: valueAssessmentProblem({ ...tiered, status: "unresolved", tier: null, limitations: ["The pull request is still open."] }, openContext),
+      collapsed: valueAssessmentProblem({ ...tiered, status: "unresolved", tier: null, limitations: ["The pull request is still open."], dimensions: { "alignment,complexity,impact,maintenance,overlap,verification": "one explanation" } }, openContext),
     }, {
       rules: 3,
       merged: 2,
       refused: "an unmerged pull request was given a tier",
       untiered: undefined,
+      collapsed: "field dimensions does not name exactly the rubric dimensions",
     })
   })
 
