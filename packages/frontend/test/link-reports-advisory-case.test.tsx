@@ -35,12 +35,12 @@ describe("verify form advisory ID", () => {
             automatic
             fallback={false}
             claim={null}
-            onVerify={async (_projectId, advisory) => {
+            onVerify={(_projectId, advisory) => {
               verified.push(advisory);
-              return { key: null, error: null, unavailable: false };
+              return Promise.resolve({ key: null, error: null, unavailable: false });
             }}
-            onRecord={async () => ({ key: null, error: null })}
-            onImport={async () => ({ note: null, error: null })}
+            onRecord={() => Promise.resolve({ key: null, error: null })}
+            onImport={() => Promise.resolve({ note: null, error: null })}
           />,
         ),
       ),
@@ -52,9 +52,11 @@ describe("verify form advisory ID", () => {
     expect(input.checkValidity()).toBe(true);
     const form = container.querySelector("form");
     if (form === null) throw new Error("verify form not rendered");
-    await act(async () => {
-      form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
-    });
+    await act(() =>
+      Promise.resolve().then(() => {
+        form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+      }),
+    );
     expect(verified).toEqual(["ghsa-4r5h-2r3x-9p8q"]);
   });
 });
