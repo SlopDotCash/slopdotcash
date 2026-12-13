@@ -938,8 +938,11 @@ function unquoteYamlScalar(raw: string): string {
     }
     if (trimmed.startsWith('"') && trimmed.endsWith('"')) {
       // YAML double-quoted scalars carry backslash escapes; decode them like the single-quoted '' above.
-      return trimmed.slice(1, -1).replace(/\\(x[0-9a-fA-F]{2}|u[0-9a-fA-F]{4}|U[0-9a-fA-F]{8}|.)/g, (_match, esc: string) => {
-        if (esc[0] === "x" || esc[0] === "u" || esc[0] === "U") return String.fromCodePoint(Number.parseInt(esc.slice(1), 16));
+      return trimmed.slice(1, -1).replace(/\\(x[0-9a-fA-F]{2}|u[0-9a-fA-F]{4}|U[0-9a-fA-F]{8}|.)/g, (match, esc: string) => {
+        if (esc.length > 1 && (esc[0] === "x" || esc[0] === "u" || esc[0] === "U")) {
+          const codePoint = Number.parseInt(esc.slice(1), 16);
+          return codePoint <= 0x10ffff ? String.fromCodePoint(codePoint) : match;
+        }
         const named: Record<string, string> = {
           "0": "\0", a: "\x07", b: "\b", t: "\t", "\t": "\t", n: "\n", v: "\v", f: "\f", r: "\r", e: "\x1b",
           '"': '"', "/": "/", "\\": "\\", " ": " ", N: "\x85", _: "\xa0", L: "\u2028", P: "\u2029",
