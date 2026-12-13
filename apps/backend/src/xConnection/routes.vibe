@@ -1,8 +1,7 @@
-// spec/backend/xConnection.md, "A start replaces the member's earlier flows and binds the originating session"; spec/backend/xConnection.md, "The callback claims one live pending flow whose originating session is still live"; spec/backend/xConnection.md, "The verified X ID is reserved forever to the first GitHub identity that links it"; spec/backend/accounts.md, "The X flow is started by a live session and committed only while that session lives"
-import { isoNow } from "@repo/platform/clock"
+// spec/backend/xConnection.md, "A start replaces the member's earlier flows and binds the originating session"; spec/backend/xConnection.md, "The callback claims one live pending flow whose originating session is still live"; spec/backend/xConnection.md, "The verified X ID is reserved forever to the first GitHub identity that links it"; spec/backend/accounts.md, "The X flow is started by a live session and committed only while that session lives"; spec/backend/accounts.md, "Members are keyed by an immutable actor and numeric GitHub ID, and sessions by server-issued IDs"; spec/backend/accounts.md, "Confirmed closure ends every session, hides the membership, disconnects X and withdraws both email consents"
 import { sha256Hex } from "@repo/platform/crypto"
 import { first, sql } from "@repo/platform/d1"
-import { handleRaw, json } from "@repo/platform/http"
+import { ActorChanged, Caller, Refused, SessionExpired, Unauthenticated, admission, handleRaw, json } from "@repo/platform/http"
 import { Rejected, xCallback } from "../../gen/backend__accounts.effect.vibe"
 import { AccountSettings, type XClient, pointsAnswer } from "../accounts/routes/admission.vibe"
 import { boundedObject, keysOf } from "../accounts/routes/membership.vibe"
@@ -12,15 +11,17 @@ import { type Intent, type Sender, send } from "../accounts/store/store.vibe"
 import { xCallbackRoute, xDisconnect, xMe, xProfile, xStart, xVisibility } from "../client/accounts.vibe"
 import { getPointsXProfile, postPointsXStart, postPointsXVisibility } from "../client/refusals.vibe"
 import { challengeOf, openVerifier, randomText, sealVerifier } from "../identity/pkce.vibe"
-import { presentedToken } from "../session.vibe"
+import { presentedTokenHash } from "../session.vibe"
 import { authorizationUrl, currentXUser, exchangeCode, revokeToken } from "./oauth.vibe"
 
-schema SessionRow { actor_id: string }
 schema SealedRow { verifier: string; iv: string }
 schema LinkRow { id: string; username: string; verifiedAt: string }
 schema AccountRow { id: string; username: string; verifiedAt: string; public: number }
 
 type Finish = "connected" | "cancelled" | "failed"
+type SignedSession =
+  | { readonly kind: "actor"; readonly actor: string; readonly sender: Sender }
+  | { readonly kind: "refused"; readonly response: HttpServerResponse.HttpServerResponse }
 
 interface Progress {
   stage: string
@@ -62,18 +63,41 @@ effect function sent(intent: Intent, sender: Sender) {
   return settled !== undefined
 }
 
-effect function xSession() {
-  const token = presentedToken((try HttpServerRequest.HttpServerRequest).cookies)
-  if (token === undefined) return undefined
-  const hash = try sha256Hex(token)
-  const row = try first(SessionRow, sql`SELECT actor_id FROM points_sessions WHERE token_hash = ${hash} AND expires_at > ${try isoNow()}`)
-  return row === undefined ? undefined : { actor: row.actor_id, sender: { kind: "session", hash } satisfies Sender }
-}
-
 const plainJson = { "content-type": "application/json" }
 
-function xBare(row: Row) {
-  return bare(row, {}, plainJson)
+const xExpectedActorRefusals = {
+  invalidExpectedActor: { status: 400, error: "invalid_expected_actor" },
+  actorChanged: { status: 403, error: "actor_changed" },
+} satisfies Readonly<Record<string, Row>>
+
+function xBare(row: Row, fields: Readonly<Record<string, unknown>> = {}) {
+  return bare(row, fields, plainJson)
+}
+
+function xRefusal(row: Row, message?: string): SignedSession {
+  return { kind: "refused", response: xBare(row, message === undefined || message === "" ? {} : { message }) }
+}
+
+effect function expectedActorRefusal(error: Refused) {
+  if (error.code !== xExpectedActorRefusals.invalidExpectedActor.error) throw error
+  return xRefusal(xExpectedActorRefusals.invalidExpectedActor, error.message)
+}
+
+effect function signedActor() {
+  const actor = try (try Caller).current()
+  const hash = try presentedTokenHash()
+  if (hash === "") throw new Unauthenticated()
+  return { kind: "actor", actor: actor.actorId, sender: { kind: "session", hash } satisfies Sender } satisfies SignedSession
+}
+
+effect function xSession() {
+  return signedActor() catch effect (error) => match (error) {
+    when Unauthenticated: xRefusal(postPointsXStart.notSignedInNoStore);
+    when SessionExpired: xRefusal(postPointsXStart.notSignedInNoStore);
+    when ActorChanged: xRefusal(xExpectedActorRefusals.actorChanged, admission.actorChanged.message);
+    when Refused: try expectedActorRefusal(error);
+    default: throw error;
+  }
 }
 
 function xJson(body: unknown, cookie?: string) {
@@ -97,14 +121,14 @@ effect function profile(query: URLSearchParams) {
 
 effect function account() {
   const session = try xSession()
-  if (session === undefined) return signedOut()
+  if (session.kind === "refused") return session.response
   const linked = try first(AccountRow, sql`SELECT x_id AS id, username, verified_at AS verifiedAt, public FROM points_x_links WHERE actor_id = ${session.actor}`)
   return xJson({ configured: (try AccountSettings).x !== undefined, account: linked ?? null })
 }
 
 effect function start() {
   const session = try xSession()
-  if (session === undefined) return signedOut()
+  if (session.kind === "refused") return session.response
   const settings = try AccountSettings
   const client = settings.x
   if (client === undefined) return xBare(postPointsXStart.xNotConfigured)
@@ -175,7 +199,7 @@ effect function callback(query: URLSearchParams) {
 
 effect function disconnect() {
   const session = try xSession()
-  if (session === undefined) return signedOut()
+  if (session.kind === "refused") return session.response
   const disconnected = try sent({ kind: "disconnectX" }, session.sender)
   if (!disconnected) return signedOut()
   return xJson({ disconnected: true })
@@ -183,7 +207,7 @@ effect function disconnect() {
 
 effect function publishLink() {
   const session = try xSession()
-  if (session === undefined) return signedOut()
+  if (session.kind === "refused") return session.response
   const value = try boundedObject(256)
   if (value === undefined || keysOf(value) !== "public" || typeof value.public !== "boolean") return invalidBody()
   if (!value.public) return xBare(postPointsXVisibility.publicVisibilityRequired)
