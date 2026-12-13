@@ -52,7 +52,7 @@ export function DataState({ status, children, onRetry, retryLabel = "Retry", ske
       <p className="inline-flex flex-wrap items-center gap-2 text-ui font-semibold text-muted-foreground">
         <StatusIcon icon={presentation.icon} className={cn("size-3.5", tones[presentation.tone].text)} />
         {presentation.label}
-        {updatedAt ? <> · {updatedAt}</> : null}
+        {updatedAt !== undefined && updatedAt !== null && updatedAt !== false && updatedAt !== "" ? <> · {updatedAt}</> : null}
         {retry}
       </p>
     ) : (
@@ -64,7 +64,7 @@ export function DataState({ status, children, onRetry, retryLabel = "Retry", ske
     <div className={cn("flex flex-col gap-4", className)} {...props}>
       <div aria-live={politeness[readAnnouncement(status)]} className={notice && status !== "Loading" ? undefined : "sr-only"}>{notice}</div>
       {status === "Loading" && (skeleton ?? <Skeleton shape="lines" />)}
-      {readShowsRows(status) && children ? <div data-ui-reveal="" className="flex min-w-0 flex-col gap-4">{children}</div> : null}
+      {readShowsRows(status) && children !== undefined && children !== null && children !== false && children !== "" ? <div data-ui-reveal="" className="flex min-w-0 flex-col gap-4">{children}</div> : null}
     </div>
   );
 }
