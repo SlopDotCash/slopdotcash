@@ -18,12 +18,14 @@ export type IncompleteAssessmentsProps = {
   onRetry: () => void;
 };
 
-function untilRetry(retryAt: string, now: number): string {
+export function untilRetry(retryAt: string, now: number): string {
   const minutes = Math.round((Date.parse(retryAt) - now) / 60_000);
+  if (!Number.isFinite(minutes)) return "unknown";
   if (minutes <= 0) return "due";
   if (minutes < 60) return `in ${minutes}m`;
-  if (minutes < 1440) return `in ${Math.round(minutes / 60)}h`;
-  return `in ${Math.round(minutes / 1440)}d`;
+  const hours = Math.round(minutes / 60);
+  if (hours < 24) return `in ${hours}h`;
+  return `in ${Math.round(hours / 24)}d`;
 }
 
 function Progress({ item, now }: { item: Queue["items"][number]; now: number }) {
