@@ -40,7 +40,7 @@ import { decideDispute, listDisputes, openDispute, readDispute } from "../src/fl
 import { emailLayer, emailMessages, EmailPreferences } from "../src/flows/account/email.vibe"
 import { Inbox, inboxLayer, inboxMessages, type InboxView } from "../src/flows/account/inbox.vibe"
 import { referralLayer, referralMessages, ReferralName } from "../src/flows/account/referral.vibe"
-import { discardManifestDraft, restoredManifestDraft, saveManifestDraft, submitManifest } from "../src/flows/projects/admin.vibe"
+import { discardManifestDraft, enforcementRequest, restoredManifestDraft, saveManifestDraft, submitManifest } from "../src/flows/projects/admin.vibe"
 import { cancelProjectApplication, checkProjectSetup, createProject, publishRevision, requireEditorActor, setupList } from "../src/flows/projects/api.vibe"
 import { draftSaver, legacyProposalDraft, ProjectDrafts, projectDrafts, proposalDraftKey } from "../src/flows/projects/draftStore.vibe"
 import { lookupRepository, ownedRepositories } from "../src/flows/projects/github.vibe"
@@ -4045,3 +4045,11 @@ function routedTo(world: { readonly fetch: typeof globalThis.fetch }) {
     })
   })
 }
+
+describe('enforcement responsible accounts (spec/security/enforcement.md, "A moderator quarantines a clear project or bans it, and decides a service ban")', () => {
+  it("names each responsible account once, without the @", () => {
+    const request = enforcementRequest({ action: "ban", reason: " r ", evidence: " e ", revision: 3, nextSequence: 4, decisionRequired: true, responsible: "@alice, alice ALICE @bob" })
+    assert.deepStrictEqual(request.responsibleAccounts, [{ githubLogin: "alice" }, { githubLogin: "bob" }])
+    assert.strictEqual(request.reason, "r")
+  })
+})

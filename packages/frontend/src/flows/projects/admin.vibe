@@ -147,13 +147,17 @@ export effect function delistProject(project: ListedProject, actorGithubId: stri
 
 export function enforcementRequest(input: EnforcementInput): EnforcementRequest {
   const named = (input.action === "ban" && input.decisionRequired) || input.action === "reinstate_accounts"
+  const seen = new Set<string>()
+  const responsibleAccounts = input.responsible.split(/[\s,]+/u).map((name) => name.replace(/^@/u, ""))
+    .filter((name) => name !== "" && !seen.has(name.toLowerCase()) && seen.add(name.toLowerCase()))
+    .map((githubLogin) => ({ githubLogin }))
   return {
     action: input.action,
     reason: input.reason.trim(),
     evidenceReference: input.evidence.trim(),
     expectedRevision: input.revision,
     expectedSequence: input.nextSequence,
-    ...(named ? { responsibleAccounts: input.responsible.split(/[\s,]+/u).filter(Boolean).map((githubLogin) => ({ githubLogin })) } : {}),
+    ...(named ? { responsibleAccounts } : {}),
   }
 }
 
