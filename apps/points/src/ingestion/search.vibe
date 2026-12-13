@@ -21,6 +21,7 @@ export interface SearchSlicing<R, E, Q> {
   readonly read: (range: string, after: string | null) => SearchPage<R>!E!Q
   readonly id: (node: R) => string
   readonly stats: SearchStats
+  readonly churn?: (ids: ReadonlyArray<string>, range: string) => void
 }
 
 function secondAtOrAfter(millis: number) {
@@ -68,6 +69,7 @@ effect function collectRange<R, E, Q, CE, CQ>(slicing: SearchSlicing<R, E, Q>, f
   const references = [...first.nodes]
   const visited = new Set<string>()
   let page: SearchPage<R> = first
+  let changed = false
   while (page.hasNextPage) {
     const cursor = page.endCursor
     if (cursor === null || cursor === "") throw new SearchIncomplete({ message: "GitHub Search reported another page without a cursor" })
@@ -75,12 +77,14 @@ effect function collectRange<R, E, Q, CE, CQ>(slicing: SearchSlicing<R, E, Q>, f
     visited.add(cursor)
     page = try slicing.read(range, cursor)
     if (page.totalCount !== first.totalCount) {
-      throw new SearchCountChanged({ message: `GitHub Search changed from ${first.totalCount} to ${page.totalCount} results while collecting ${range}; rerun for a coherent snapshot`, from: first.totalCount, to: page.totalCount, range })
+      if (slicing.churn === undefined) throw new SearchCountChanged({ message: `GitHub Search changed from ${first.totalCount} to ${page.totalCount} results while collecting ${range}; rerun for a coherent snapshot`, from: first.totalCount, to: page.totalCount, range })
+      changed = true
     }
     references.push(...page.nodes)
   }
   const deduped = try dedupedByNodeId(references, slicing.id)
-  return splitNeeded(first.totalCount, deduped.length) ? try split() : try complete(deduped)
+  if (changed) slicing.churn?.(deduped.map(slicing.id), range)
+  return !changed && splitNeeded(first.totalCount, deduped.length) ? try split() : try complete(deduped)
 }
 
 export effect function collectSearch<R, E, Q, CE = never, CQ = never>(slicing: SearchSlicing<R, E, Q>, from: number, to: number, complete: LeafCompletion<R, CE, CQ> = (leaf) => Effect.succeed(leaf)): ReadonlyArray<R>!(E | CE | SearchIncomplete | SearchCountChanged)!(Q | CQ) {

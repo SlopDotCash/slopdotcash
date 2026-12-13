@@ -1,4 +1,4 @@
-// spec/points/census.md, "A delta replaces every item it read again by node id, carries the rest of the base and drops what left the window"
+// spec/points/census.md, "A delta replaces every item it read again by node id, carries the rest of the base and drops what left the window"; spec/points/census.md, "A live collection spends at most 9,900 GraphQL cost points per rate-limit window, keeps a 100-point reserve and recollects a changed review census once within the same budget"
 import { millisOf } from "@repo/platform/clock"
 import { type ProjectView, deltaMaxItems, deltaMaxRounds, deltaRound, inDeltaWindow, presentAfterMerge, secondAtOrAfter } from "../../../gen/points__census.effect.vibe"
 import { type CensusSource, type Identities, type ListedPage, NotCollected, type OpenCensus, type OpenReference, censusPass, identities } from "../../census/collect.vibe"
@@ -9,13 +9,14 @@ import type { SearchStats } from "../../ingestion/search.vibe"
 import { valuePolicyAt } from "../../kernels/scoring/legacyV2.ts"
 import type { WindowBounds } from "../../window/window.vibe"
 import { type HydrationCandidate, type Preflight, countSearchResults, hydrationPlanOf, mergedReferencesByIds, preflightRepository } from "../merged/census.vibe"
-import { type MergedWork, type RepositoryCollection, confirmReviewCensus } from "../merged/collection.vibe"
+import { type MergedWork, type RepositoryCollection, confirmReviewCensus, stillClosedUnmerged } from "../merged/collection.vibe"
 import type { CommitLineLoader } from "../merged/commits.vibe"
 import { type IssueRecord, type PullRequestRecord, type ReviewRecord, hydrateIssues, hydratePullRequests, hydrateReviewedPullRequests } from "../merged/hydrate.vibe"
 import { MergedRecordInvalid, type MergedOutcome, type NodeReference, arrayAt, chunks, decoded, dedupedById } from "../merged/wire.vibe"
 import { type OpenRecords, openRecords, recordedHydration } from "../run/openFacts.vibe"
 import type { Collection, OpenCollection } from "../run/pipeline.vibe"
 import { type ChangedSet, type OpenListing, relatedClosure } from "./changed.vibe"
+import type { DirtyList } from "./dirty.vibe"
 
 export error DeltaRefused { message: string }
 
@@ -36,6 +37,7 @@ export interface DeltaInput<E, R> {
   readonly recollection: Recollection
   readonly commitLines: CommitLineLoader<E, R>
   readonly limits?: { readonly rounds: number; readonly items: number }
+  readonly dirty?: DirtyList
 }
 
 type RecordKind = "detailed" | "valueReviewed" | "legacyReviewed" | "none"
@@ -366,9 +368,9 @@ effect function readRound<E, R>(input: DeltaInput<E, R>, state: FreshState, newI
     const reviewed: ReadonlyArray<ReviewRecord> = [...try hydrateReviewedPullRequests(valueReviewed, true), ...try hydrateReviewedPullRequests(legacyReviewed)]
     for (const record of detailed) fresh.detailed.set(record.id, record)
     for (const record of reviewed) fresh.reviewed.set(record.id, record)
-    state.counts = try reconcileReviewCensus(state.counts, [...detailed, ...reviewed])
-    const closedUnmerged = try hydratePullRequests(references(states.closedPulls, "PullRequest"), "closed", target, preflight.id)
-    if (closedUnmerged.some((pull) => pull.mergedAt !== null || pull.closedAt === null)) throw new MergedRecordInvalid({ message: "Closed unmerged pull requests changed during hydration" })
+    state.counts = try reconcileReviewCensus(state.counts, [...detailed, ...reviewed], input.dirty)
+    const closedUnmerged = stillClosedUnmerged(try hydratePullRequests(references(states.closedPulls, "PullRequest"), "closed", target, preflight.id), input.dirty)
+    if (closedUnmerged === undefined) throw new MergedRecordInvalid({ message: "Closed unmerged pull requests changed during hydration" })
     for (const pull of closedUnmerged) fresh.closedUnmerged.set(pull.id, pull)
     for (const issue of try hydrateIssues(references(states.closedIssues, "Issue"), "closed")) fresh.closedIssues.set(issue.id, issue)
     for (const issue of try hydrateIssues(references(states.openIssues, "Issue"), "open")) fresh.open.issues.set(issue.id, issue)
@@ -446,7 +448,7 @@ export effect function deltaWork<E, R>(input: DeltaInput<E, R>) {
     const extra = [...new Set([...merged.stale, ...fresh.missing, ...reached])].filter((id) => !reread.has(id))
     const kindChanged = [...merged.stale].some((id) => reread.has(id))
     if (extra.length === 0 && !kindChanged) {
-      try confirmReviewCensus(fresh.work)
+      try confirmReviewCensus(fresh.work, input.dirty)
       try Console.log(`[slop.cash] delta read ${reread.size} items again in ${round} round${round === 1 ? "" : "s"}`)
       return { work: merged.work, ids: fresh.ids, reread: reread as ReadonlySet<string> }
     }

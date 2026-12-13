@@ -68,7 +68,11 @@ cursor is neither its own cursor nor one already followed, or the pass stops
 (development `collectOpenReferences`, "cursor did not advance"). The first
 changed `totalCount` restarts collection once; a second change leaves the
 census incomplete. The terminal page is required even when the count already
-matches.
+matches. This is `strict` mode, the mode of a month-end collection. In `full` and `delta` modes the changed item keeps the version read and is put on the dirty list; the run continues. Operator decision, 12 December 2026. There an open listing whose count changes
+a second time, or whose last page leaves fewer unique items than its count, is
+listed once more through to its last page whatever the counts say, each item
+it names is hydrated once, the census holds exactly those items, and every
+item listed goes on the dirty list.
 
 For the exact Slop historical replay, GitHub Search can omit a merged
 pull request that still belongs to the repository. The canonical census
@@ -90,6 +94,9 @@ pure def canRecordPage(c: Census, page: Page): bool =
   not(c.cursorsSeen.includes(page.cursor)) and
   (page.next == 0 or (page.next != page.cursor and not(c.cursorsSeen.includes(page.next)))) and page.totalCount >= 0 and
   (c.totalCount == -1 or page.totalCount == c.totalCount) and page.items.every(i => i.id > 0)
+type ChurnVerdict = ChurnStopsRun | ChurnGoesDirty
+pure def churnVerdict(strictMode: bool): ChurnVerdict = if (strictMode) ChurnStopsRun else ChurnGoesDirty
+pure def lawOnlyStrictChurnStopsTheRun(strictMode: bool): bool = (churnVerdict(strictMode) == ChurnStopsRun) == strictMode
 pure def addItem(items: List[Item], i: Item): List[Item] = if (items.some(o => o.id == i.id)) items else items.append(i)
 pure def recordPage(c: Census, page: Page): Census =
   { ...c, cursorsSeen: c.cursorsSeen.append(page.cursor), expectedCursor: page.next, totalCount: page.totalCount,
@@ -203,6 +210,11 @@ pure def lawEveryReasonListed(i: Item): bool =
 
 ### Only a complete census is ready for publication
 
+A census is complete only when its last page is seen and it holds as many
+items as its count. In `full` and `delta` modes the changed item keeps the version read and is put on the dirty list; the run continues. Operator decision, 12 December 2026. A census listed again after a
+changed count is complete by the count of the listing that was read, and the
+items it held are on the dirty list for the next run.
+
 ```quint
 pure def alwaysItemsDistinct(c: Census): bool = c.items.every(i => i.id > 0 and c.items.select(o => o.id == i.id).length() == 1)
 pure def alwaysCursorsDistinct(c: Census): bool = c.cursorsSeen.every(k => c.cursorsSeen.select(o => o == k).length() == 1)
@@ -295,6 +307,13 @@ enumerated node that became unavailable (`SourceNodeUnavailableError`)
 discards the first attempt and recollects every source once, with the same
 client: the cost spent, the reserve and the reset already waited for carry
 over. Any other failure, or a second such failure, stops the collection.
+This is `strict` mode. In `full` and `delta` modes the changed item keeps the version read and is put on the dirty list; the run continues. Operator decision, 12 December 2026. A changed review census then
+does not recollect: each pull request whose count changed keeps the record
+and the count it was hydrated with. A count that still differs from the
+hydrated record after the reconciling read keeps the record's own count.
+A pull request that search listed as closed without a merge but whose
+hydration finds it merged or open is left out of the run's closed pull
+requests.
 One exception (operator decision, 20 November 2026; main 2ffedc0c6,
 development 7f71c6ce9, `JOINT_SOURCE_CONFIRMATION_PROBES`,
 `JOINT_SOURCE_CONFIRMATION_DELAY_MS`): a joint value-record member outside
@@ -399,7 +418,10 @@ collection asked for once, with the same client (its request accounting,
 cutoff and completeness checks carry over). A mismatch in the repeat refuses
 the snapshot (`Split GitHub Search returned <n> unique references but parent
 reported <m> for <range>`). Any other failure is not repeated, and a count
-that changes between the cursor pages of one range refuses the snapshot.
+that changes between the cursor pages of one range refuses the snapshot in
+`strict` mode. In `full` and `delta` modes the changed item keeps the version read and is put on the dirty list; the run continues. Operator decision, 12 December 2026. There the range keeps the unique
+references its cursor pages read, is not split for the count change, and
+every reference read goes on the dirty list.
 
 ```quint
 pure val searchSafeResultLimit = 950

@@ -1,4 +1,7 @@
-// spec/points/census.md, "A delta reads every item that search, the event log, the open list or the dirty list names as changed since the base, and every item a base record relates to one"
+// spec/points/census.md, "A delta reads every item that search, the event log, the open list or the dirty list names as changed since the base, and every item a base record relates to one"; spec/points/census.md, "Pages follow the cursor chain and a changed count stops the pass"
+import { churnVerdict } from "../../../gen/points__census.effect.vibe"
+import type { CollectionMode } from "../base/base.vibe"
+
 export interface DirtyList {
   add(nodeId: string, reason: string): void
   ids(): ReadonlyArray<string>
@@ -12,4 +15,8 @@ export function dirtyList(): DirtyList {
     },
     ids: () => [...reasons.keys()].sort(),
   }
+}
+
+export function churnList(mode: CollectionMode | undefined, dirty: DirtyList | undefined): DirtyList | undefined {
+  return churnVerdict((mode ?? "strict") === "strict") === "ChurnGoesDirty" ? dirty ?? dirtyList() : undefined
 }

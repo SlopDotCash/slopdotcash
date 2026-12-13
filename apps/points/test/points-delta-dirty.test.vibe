@@ -1,0 +1,262 @@
+import { assert, describe, it } from "@effect/vitest"
+import * as NodeServices from "@effect/platform-node/NodeServices"
+import { webCrypto } from "@repo/platform/crypto"
+import { systemGit } from "@repo/platform/git"
+import { github } from "@repo/platform/github"
+import { outboundVia } from "@repo/platform/http"
+import type { Fetcher } from "@repo/platform/bindings"
+import { type ValueCensus, ValueInputs } from "@repo/ports/points"
+import { decodeBase, encodeBase } from "../src/collect/base/base.vibe"
+import type { DirtyList } from "../src/collect/delta/dirty.vibe"
+import { type Collection, type CollectRequest, SnapshotAssembly, collectSnapshot } from "../src/collect/run/pipeline.vibe"
+import { graphqlClient } from "../src/ingestion/graphql.vibe"
+import { snapshotAssembly } from "../src/score/assemble/assemble.vibe"
+import { acceptedReviewHistoryJson, repositoryRegistry } from "./support/catchup3-e1/world.ts"
+import { scoringInputs } from "./support/catchup3-e1/scoring.vibe"
+import { mergedWhileHydrating, openCountDrift, replayingFeeds, reviewCountDrift, searchCountDrift } from "./support/delta/churn.ts"
+import { deltaWorld, nodeIdOf, openItems, touch } from "./support/delta/world.ts"
+import { type Seeded, seeded, start } from "./support/u5/github.ts"
+
+error NoCollection { message: string }
+
+const pages = 'spec/points/census.md, "Pages follow the cursor chain and a changed count stops the pass"'
+const reviews = 'spec/points/census.md, "A live collection spends at most 9,900 GraphQL cost points per rate-limit window, keeps a 100-point reserve and recollects a changed review census once within the same budget"'
+const search = 'spec/points/census.md, "A split Search range whose children disagree with the parent count is repeated once"'
+const attribution = 'spec/points/referenceDiscussion.md, "A counted discussion read binds the census source and never replaces the retained-copy proof"'
+const missing = { status: "missing", history: [], latestDigest: null, implementationActorNodeIds: [] }
+const minute = 60_000
+const iso = (millis: number) => new Date(millis).toISOString()
+const after = (minutes: number) => iso(start + minutes * minute)
+const cutoff = start + 60 * minute
+
+interface Run {
+  readonly collection: Collection
+  readonly raw: unknown
+  readonly valueDirty: boolean
+}
+
+interface Recording extends DirtyList {
+  readonly reasons: Map<string, string>
+}
+
+function recording(): Recording {
+  const reasons = new Map<string, string>()
+  return {
+    reasons,
+    add: (nodeId, reason) => {
+      if (nodeId !== "" && !reasons.has(nodeId)) reasons.set(nodeId, reason)
+    },
+    ids: () => [...reasons.keys()].sort(),
+  }
+}
+
+function collectionLayers(world: Seeded, fetcher: Fetcher, runs: Array<Run>, sawDirty: { value: boolean }) {
+  const via = outboundVia(fetcher)
+  return Layer.mergeAll(
+    via,
+    Layer.provide(graphqlClient({ token: Redacted.make(world.token), sleep: () => Effect.void }), via),
+    Layer.provide(github({ token: Redacted.make(world.token), userAgent: "slopbot" }), via),
+    Layer.succeed(ValueInputs, {
+      load: (census: ValueCensus) => effect {
+        if (census.dirty !== undefined) sawDirty.value = true
+        return {
+          valueDecisions: census.value.map((outcome) => ({ sourceId: outcome.id, decision: missing })),
+          jointValueDecisions: [],
+          valueActors: [],
+          retainedCommitCredits: [],
+          attributionHolds: [],
+          heldWorkUnits: [],
+        }
+      },
+    }),
+    Layer.provide(Layer.effect(SnapshotAssembly, effect {
+      const real = try SnapshotAssembly
+      return { assemble: (collection: Collection) => effect {
+        const raw = try real.assemble(collection)
+        runs.push({ collection, raw, valueDirty: sawDirty.value })
+        return raw
+      } }
+    }), snapshotAssembly),
+  )
+}
+
+effect function collected(world: Seeded, cutoffMs: number, extra: Partial<CollectRequest> = {}, wrap: (fetcher: Fetcher) => Fetcher = (fetcher) => fetcher) {
+  const fs = try FileSystem.FileSystem
+  const directory = try fs.makeTempDirectoryScoped()
+  try fs.makeDirectory(`${directory}/data`, { recursive: true })
+  try fs.writeFileString(`${directory}/data/accepted-review-history.json`, acceptedReviewHistoryJson)
+  try fs.writeFileString(`${directory}/registry.json`, JSON.stringify(repositoryRegistry(world)))
+  const runs: Run[] = []
+  const request: CollectRequest = { registryPath: `${directory}/registry.json`, cutoffMs, dataRoot: directory, output: `${directory}/leaderboard.json`, ...extra }
+  provide collectionLayers(world, wrap(replayingFeeds(deltaWorld(world).fetcher)), runs, { value: false }) {
+    try collectSnapshot(request)
+  }
+  const run = runs.at(-1)
+  if (run === undefined) throw new NoCollection({ message: "the run assembled no collection" })
+  return run
+}
+
+effect function savedBase(collection: Collection) {
+  return try decodeBase(try encodeBase(collection, {
+    producedAt: iso(start),
+    cutoffAt: iso(start),
+    lastFullAt: iso(start),
+    mode: "full",
+    codeDigest: "code",
+    rulesDigest: "rules",
+    registryDigest: "registry",
+    eventLogSeq: 0,
+    dirty: [],
+  }))
+}
+
+function scored(raw: unknown) {
+  const snapshot = raw as { readonly leaders: unknown; readonly ledger: unknown; readonly attributions: unknown }
+  return { leaders: snapshot.leaders, ledger: snapshot.ledger, attributions: snapshot.attributions }
+}
+
+function tagOf(error: unknown) {
+  return typeof error === "object" && error !== null && "_tag" in error && typeof error._tag === "string" ? error._tag : ""
+}
+
+function messageOf(error: unknown) {
+  return typeof error === "object" && error !== null && "message" in error && typeof error.message === "string" ? error.message : ""
+}
+
+function layers(world: Seeded) {
+  return Layer.mergeAll(NodeServices.layer, Layer.provide(systemGit, NodeServices.layer), webCrypto, scoringInputs(world))
+}
+
+effect function check(assertions: () => void) {
+  try Effect.try(assertions)
+}
+
+effect function deltaBase(world: Seeded) {
+  const base = try savedBase((try collected(world, start)).collection)
+  try Effect.try(() => touch(world, world.pulls.stacked, after(10)))
+  return base
+}
+
+describe(`A changed count while reading stops only a strict run (${pages})`, () => {
+  it.live("an open listing whose count never settles stops a strict run; a full run keeps the items it listed and puts them on the dirty list", () => effect {
+    const world = try Effect.try(() => seeded())
+    provide layers(world) {
+      try scoped(effect {
+        const open = try Effect.try(() => openItems(world))
+        const clean = try collected(world, cutoff)
+        const strict = try Effect.flip(collected(world, cutoff, {}, openCountDrift))
+        const dirty = recording()
+        const full = try collected(world, cutoff, { mode: "full", dirty }, openCountDrift)
+        try check(() => {
+          assert.strictEqual(tagOf(strict), "OpenSetChanged")
+          assert.deepStrictEqual(full.collection.openPullRequests, clean.collection.openPullRequests)
+          assert.deepStrictEqual(scored(full.raw), scored(clean.raw))
+          assert.match(dirty.reasons.get(nodeIdOf(world, open.pull)) ?? "", /open pullRequests .* changed while listing/u)
+        })
+      })
+    }
+  })
+
+  it.live("in a delta an open count that never settles is listed as read and its items go on the dirty list", () => effect {
+    const world = try Effect.try(() => seeded())
+    provide layers(world) {
+      try scoped(effect {
+        const open = try Effect.try(() => openItems(world))
+        const base = try deltaBase(world)
+        const dirty = recording()
+        const delta = try collected(world, cutoff, { mode: "delta", base, dirty }, openCountDrift)
+        try check(() => {
+          assert.isTrue(delta.collection.openPullRequests.some((pull) => pull.id === nodeIdOf(world, open.pull)))
+          assert.isTrue(dirty.reasons.has(nodeIdOf(world, open.pull)))
+        })
+      })
+    }
+  })
+})
+
+describe(`A search count that changes between cursor pages stops only a strict run (${search})`, () => {
+  it.live("a strict run stops; full and delta runs keep the references read and put them on the dirty list", () => effect {
+    const world = try Effect.try(() => seeded())
+    provide layers(world) {
+      try scoped(effect {
+        const clean = try collected(world, cutoff)
+        const strict = try Effect.flip(collected(world, cutoff, {}, searchCountDrift))
+        const fullDirty = recording()
+        const full = try collected(world, cutoff, { mode: "full", dirty: fullDirty }, searchCountDrift)
+        const base = try deltaBase(world)
+        try Effect.try(() => touch(world, world.pulls.bulk, after(11)))
+        const deltaDirty = recording()
+        const delta = try collected(world, cutoff, { mode: "delta", base, dirty: deltaDirty }, searchCountDrift)
+        try check(() => {
+          assert.strictEqual(tagOf(strict), "SearchCountChanged")
+          assert.deepStrictEqual(new Set(full.collection.work.outcomes.map(({ id }) => id)), new Set(clean.collection.work.outcomes.map(({ id }) => id)))
+          assert.deepStrictEqual(scored(full.raw), scored(clean.raw))
+          assert.match(fullDirty.reasons.get(world.ids.stacked) ?? "", /search .* changed while listing/u)
+          assert.isTrue(delta.collection.work.outcomes.some((outcome) => outcome.id === world.ids.stacked))
+          assert.match(deltaDirty.reasons.get(world.ids.stacked) ?? "", /search .* changed while listing/u)
+        })
+      })
+    }
+  })
+})
+
+describe(`A review census that changes before assembly stops only a strict run (${reviews})`, () => {
+  it.live("a strict run stops; full and delta runs keep the reviews they hydrated and put the pull requests on the dirty list", () => effect {
+    const world = try Effect.try(() => seeded())
+    provide layers(world) {
+      try scoped(effect {
+        const clean = try collected(world, cutoff)
+        const strict = try Effect.flip(collected(world, cutoff, {}, reviewCountDrift))
+        const fullDirty = recording()
+        const full = try collected(world, cutoff, { mode: "full", dirty: fullDirty }, reviewCountDrift)
+        const base = try deltaBase(world)
+        const deltaDirty = recording()
+        try collected(world, cutoff, { mode: "delta", base, dirty: deltaDirty }, reviewCountDrift)
+        try check(() => {
+          assert.match(messageOf(strict), /Review census changed/u)
+          assert.deepStrictEqual(scored(full.raw), scored(clean.raw))
+          assert.match(fullDirty.reasons.get(world.ids.stacked) ?? "", /review census changed/u)
+          assert.match(deltaDirty.reasons.get(world.ids.stacked) ?? "", /review census changed/u)
+        })
+      })
+    }
+  })
+
+  it.live("a pull request search listed as closed without a merge but hydrated as merged stops a strict run and is left out of a full or delta run's closed pull requests", () => effect {
+    const world = try Effect.try(() => seeded())
+    provide layers(world) {
+      try scoped(effect {
+        const merging = (fetcher: Fetcher) => mergedWhileHydrating(fetcher, world.ids.closed)
+        const strict = try Effect.flip(collected(world, cutoff, {}, merging))
+        const fullDirty = recording()
+        const full = try collected(world, cutoff, { mode: "full", dirty: fullDirty }, merging)
+        const base = try savedBase((try collected(world, start)).collection)
+        try Effect.try(() => touch(world, world.pulls.closed, after(10)))
+        const deltaDirty = recording()
+        const delta = try collected(world, cutoff, { mode: "delta", base, dirty: deltaDirty }, merging)
+        try check(() => {
+          assert.strictEqual(tagOf(strict), "MergedRecordInvalid")
+          assert.isFalse(full.collection.work.closedUnmergedPullRequests.some((pull) => pull.id === world.ids.closed))
+          assert.match(fullDirty.reasons.get(world.ids.closed) ?? "", /changed during hydration/u)
+          assert.isFalse(delta.collection.work.closedUnmergedPullRequests.some((pull) => pull.id === world.ids.closed))
+          assert.match(deltaDirty.reasons.get(world.ids.closed) ?? "", /changed during hydration/u)
+        })
+      })
+    }
+  })
+})
+
+describe(`Value inputs learn the dirty list only outside strict mode (${attribution})`, () => {
+  it.live("a strict run gives value inputs no dirty list; full and delta runs do", () => effect {
+    const world = try Effect.try(() => seeded())
+    provide layers(world) {
+      try scoped(effect {
+        const strict = try collected(world, cutoff)
+        const full = try collected(world, cutoff, { mode: "full", dirty: recording() })
+        const base = try deltaBase(world)
+        const delta = try collected(world, cutoff, { mode: "delta", base, dirty: recording() })
+        try check(() => assert.deepStrictEqual([strict.valueDirty, full.valueDirty, delta.valueDirty], [false, true, true]))
+      })
+    }
+  })
+})

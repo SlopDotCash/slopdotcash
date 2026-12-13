@@ -1,9 +1,10 @@
-// spec/points/census.md, "Pages follow the cursor chain and a changed count stops the pass"; spec/points/workUnits.md, "Story: Value one logical work unit once"; spec/points/census.md, "A delta replaces every item it read again by node id, carries the rest of the base and drops what left the window"
+// spec/points/census.md, "Pages follow the cursor chain and a changed count stops the pass"; spec/points/workUnits.md, "Story: Value one logical work unit once"; spec/points/census.md, "A delta replaces every item it read again by node id, carries the rest of the base and drops what left the window"; spec/points/census.md, "A split Search range whose children disagree with the parent count is repeated once"
 import { Graphql, ensureStartingBudget, executeNodeBatch, graphqlPageSize, reviewDetailBatchSize } from "../../ingestion/graphql.vibe"
 import { type SearchStats, collectSearch, searchRange } from "../../ingestion/search.vibe"
 import { collectReviewCensus, type ReviewCensus } from "../../census/reviews.vibe"
 import type { AuditedSource } from "../../corrections/reviewed/packet.vibe"
 import { type CommitLineLoader, completeOutcomeCommits } from "./commits.vibe"
+import type { DirtyList } from "../delta/dirty.vibe"
 import { selectDetailed } from "./detailSelection.ts"
 import { ActorNode, MergedRecordInvalid, type MergedOutcome, type NodeReference, type OutcomeCommitIdentity, OutcomeCommitConnection, type ReferenceKind, actorOf, arrayAt, chunks, commitSha, decoded, outcomeCommitsOf, preflightQuery, reviewedMergedNodesQuery, searchReferencesQuery } from "./wire.vibe"
 
@@ -130,6 +131,7 @@ export interface SearchCensus<E, R> {
   readonly repositoryNodeId: string | null
   readonly pageSize?: number
   readonly seen?: Set<string>
+  readonly dirty?: DirtyList
 }
 
 effect function completedReferences<E, R>(references: ReadonlyArray<NodeReference>, census: SearchCensus<E, R>) {
@@ -161,6 +163,7 @@ export effect function collectSearchReferences<E, R>(census: SearchCensus<E, R>)
     },
     id: (reference: NodeReference) => reference.id,
     stats: census.stats,
+    ...(census.dirty === undefined ? {} : { churn: (ids: ReadonlyArray<string>, range: string) => { for (const id of ids) census.dirty?.add(id, `search ${census.qualifier}:${range} of ${census.target.owner}/${census.target.name} changed while listing`) } }),
   }, census.fromMs, census.toMs, (leaf) => completedReferences(leaf, census))
 }
 

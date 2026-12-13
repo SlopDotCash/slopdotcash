@@ -72,6 +72,9 @@ cover the window's first day, no item may appear in two of them, and their
 union must contain the source of every event already recorded. Without it the
 window never publishes, even an empty one; an empty window publishes only
 when a complete census proves the inventory empty.
+In `strict` mode a census whose count changes while it is read is not
+complete and the window keeps the previous publication. In `full` and `delta` modes the changed item keeps the version read and is put on the dirty list; the run continues. Operator decision, 12 December 2026. The census listed again after the change is complete by the
+count of that listing, as the [source census](./census.md) describes.
 
 ```quint
 pure def censusVerified(c: C::Census): bool =
