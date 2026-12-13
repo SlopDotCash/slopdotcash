@@ -266,7 +266,8 @@ export function owningSpecDomains(paths: ReadonlyArray<string>): ReadonlyArray<s
 
 export function promptBoundary(seed: string, provided?: string): string {
   if (provided !== undefined && /^[a-f0-9-]{8,64}$/iu.test(provided)) {
-    return provided.replaceAll("-", "").slice(0, 16).toLowerCase()
+    const hex = provided.replaceAll("-", "")
+    if (hex.length >= 8) return hex.slice(0, 16).toLowerCase()
   }
   let high = 0x811c9dc5
   let low = 0x9e3779b9

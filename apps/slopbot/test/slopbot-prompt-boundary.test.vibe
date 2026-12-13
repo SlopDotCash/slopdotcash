@@ -1,0 +1,14 @@
+// spec/slopbot/review.md, "Coverage is complete only when the whole compared diff fits in 120,000 characters and under 300 files, and guidance only when every policy file found is within 64 KiB"
+import { assert, it } from "@effect/vitest"
+import { promptBoundary } from "../src/context/vibestack.vibe"
+
+it('a provided prompt boundary needs real hex digits, not only dashes (spec/slopbot/review.md, "Coverage is complete only when the whole compared diff fits in 120,000 characters and under 300 files, and guidance only when every policy file found is within 64 KiB")', () => {
+  const seed = "pull_request\nitem text"
+  const fallback = promptBoundary(seed)
+  assert.deepStrictEqual(
+    ["--------", "a-------", "ab-cd-ef"].map((provided) => promptBoundary(seed, provided)),
+    [fallback, fallback, fallback],
+  )
+  assert.deepStrictEqual(promptBoundary(seed, "01234567-89ab-cdef-0123-456789abcdef"), "0123456789abcdef")
+  assert.deepStrictEqual(promptBoundary(seed, "ABCDEF0123456789"), "abcdef0123456789")
+})
