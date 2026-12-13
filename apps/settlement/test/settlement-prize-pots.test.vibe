@@ -372,6 +372,34 @@ layer(Layer.provide(Started, webCrypto), { excludeTestServices: true, timeout: "
     }
   })
 
+  it.effect('the list answers when its pots name more projects than one D1 query binds (spec/settlement/prizePots.md, "Story: List funded prize pots")', () => effect {
+    const world = try World
+    provide world.clock.layer, world.layer {
+      const db = try D1
+      for (let index = 0; index < 120; index++) {
+        const id = `wide-${index}`
+        try db.run(sql`INSERT INTO projects (id, status, revision, manifest, manifest_sha256, created_at, updated_at) VALUES (${id}, ${index % 2 === 0 ? "active" : "paused"}, 1, '{}', ${"a".repeat(64)}, '2026-11-01T00:00:00.000Z', '2026-11-01T00:00:00.000Z') ON CONFLICT (id) DO NOTHING`)
+      }
+      for (let pot = 0; pot < 6; pot++) {
+        const id = `p_wide_${pot}`
+        const vault = `0x${(0xa000 + pot).toString(16).padStart(40, "0")}`
+        const repositories = JSON.stringify(Array.from({ length: 20 }, (_, at) => {
+          const index = pot * 20 + at
+          return { projectId: `wide-${index}`, fullName: `wide-${index}/thing`, githubId: String(10000 + index) }
+        }))
+        try db.run(sql`INSERT INTO prize_pots (id, request_key, sponsor_github_id, sponsor_login, title, description, repositories, network, token, rule, stated_amount, window_start, window_end, payout_deadline, prize_id, vault, owner, deployment, status, created_at, registered_at)
+          VALUES (${id}, ${`wide-request-key-${pot}`}, 501, 'sponsor', 'Wide cup', 'A prize for contributors in the window.', ${repositories}, 'base-mainnet', ${USDC}, 'split', '500000000', ${now}, ${now + DAY}, ${now + 15 * DAY}, ${prizeIdOf(id)}, ${vault}, ${"0x00000000000000000000000000000000000000aa"}, ${JSON.stringify({ network: "base-mainnet", vault, kind: "prize" })}, 'registered', '2026-12-07T00:00:00.000Z', '2026-12-07T00:00:00.000Z') ON CONFLICT (id) DO NOTHING`)
+      }
+      const listed = try prizePotList(true)
+      const wide = listed.pots.filter((pot) => pot.id.startsWith("p_wide_"))
+      try same({ pots: wide.length, repositories: wide.map((pot) => pot.repositories.length), statuses: wide[0]?.repositories.map((repository) => repository.projectStatus) }, {
+        pots: 6,
+        repositories: [20, 20, 20, 20, 20, 20],
+        statuses: Array.from({ length: 20 }, (_, at) => at % 2 === 0 ? "active" : "paused"),
+      })
+    }
+  })
+
   it.effect(`an external prize's founder is excluded whoever sponsors the pot, and only a funded split pot over its repos and its event is its contributor pool (spec/settlement/prizePots.md, "A pot's repositories are all listed projects when it is created"; spec/settlement/prizePots.md, "A pot is an external prize's contributor pool when it splits that project's work over its event")`, () => effect {
     const world = try World
     provide world.clock.layer, world.layer {
