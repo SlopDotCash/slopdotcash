@@ -103,7 +103,7 @@ export const SecurityCase = Schema.Struct({
   recognition: Schema.optional(Schema.String),
   severity: Schema.optional(Schema.NullOr(Schema.String)),
   lossFinding: Schema.optional(Schema.NullOr(Schema.String)),
-  appealState: Schema.optional(Schema.String),
+  appealState: Schema.optional(Schema.Literals(["none", "open", "upheld", "returned"])),
   reporter: Schema.optional(Login),
   payee: Schema.optional(Login),
   analysis: Schema.optional(Schema.NullOr(Analysis)),
