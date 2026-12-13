@@ -10,8 +10,8 @@ import { claimsTimely, partsShaped, roleKept, tokenBounded } from "./bearer.ts"
 export const traceAudience = "private-trace-api"
 
 const secretShape = /^[\x21-\x7e]{32,128}$/u
-const numericId = /^\d+$/u
-const loginShape = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/u
+const canonicalGithubIdShape = /^[1-9]\d{0,15}$/u
+const loginShape = /^[A-Za-z0-9](?:[A-Za-z0-9]|-[A-Za-z0-9])*$/u
 const tokenIdShape = /^[A-Za-z0-9_-]{16,128}$/u
 const tokenShape = /^v1\.([A-Za-z0-9_-]+)\.([A-Za-z0-9_-]+)$/u
 
@@ -59,13 +59,19 @@ export effect function traceKey() {
   return secret
 }
 
+function canonicalGithubId(value: string) {
+  return canonicalGithubIdShape.test(value) && Number.isSafeInteger(Number(value))
+}
+
 function wellFormed(claims: TokenClaims) {
   return claims.sub === `github:${claims.githubId}`
-    && numericId.test(claims.githubId)
+    && canonicalGithubId(claims.githubId)
+    && claims.githubLogin.length <= 39
     && loginShape.test(claims.githubLogin)
     && claims.roles.length > 0
     && new Set(claims.roles).size === claims.roles.length
     && Number.isSafeInteger(claims.iat)
+    && claims.iat > 0
     && Number.isSafeInteger(claims.exp)
     && tokenIdShape.test(claims.jti)
 }
@@ -95,7 +101,7 @@ export effect function signToken(issued: IssuedClaims) {
 effect function claimsOf(payload: string) {
   const bytes = fromBase64url(payload)
   if (bytes === undefined) return undefined
-  const value: unknown = Effect.try(() => JSON.parse(new TextDecoder().decode(bytes)) as unknown) catch () => undefined
+  const value: unknown = Effect.try(() => JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)) as unknown) catch () => undefined
   const claims = Schema.decodeUnknownEffect(TokenClaims)(value, { onExcessProperty: "error" }) catch () => undefined
   return claims !== undefined && wellFormed(claims) ? claims : undefined
 }

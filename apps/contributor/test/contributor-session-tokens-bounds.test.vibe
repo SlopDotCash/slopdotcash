@@ -1,0 +1,301 @@
+// spec/contributor/sessionExchange.md, "The provider callback is claimed once and either completes or fails terminally"; spec/contributor/sessionExchange.md, "Assertion consumption survives signing errors and a lost session reply"; spec/contributor/traceServer.md, "Run creation is keyed by the authenticated actor and idempotency key"
+import { assert, it } from "@effect/vitest"
+import { RestrictionsLive } from "@repo/backend/ports"
+import type { D1Database, Fetcher } from "@repo/platform/bindings"
+import { base64url, hmacSha256, utf8, webCrypto } from "@repo/platform/crypto"
+import { d1, sql } from "@repo/platform/d1"
+import { Bearers } from "@repo/platform/http"
+import { rolesFrom } from "@repo/platform/roles"
+import { openMemoryD1 } from "@repo/platform/sqliteD1"
+import { settableClock } from "@repo/platform/testing/clock"
+import { readMigrations } from "@repo/platform/testing/paths"
+import { Restrictions } from "@repo/ports/backend"
+import { EnforcementRows } from "@repo/ports/security"
+import { contributorLifetimeSeconds } from "../src/session/bearer.ts"
+import { type IssuedClaims, signToken, traceAudience, traceServices } from "../src/session/tokens.vibe"
+
+const testSecret = "trace-auth-secret-for-session-tokens-bounds-01"
+const baseNowSeconds = 1_765_655_000
+
+const unusedIdentity: Fetcher = {
+  fetch: () => Promise.reject(new Error("identity fetcher should not be invoked")),
+}
+
+const emptyEnforcementRows = Layer.succeed(EnforcementRows, {
+  scope: () => Effect.succeed({ version: sql`'0'`, reads: [] }),
+  decode: () => Effect.die("unused"),
+  writes: () => Effect.succeed([]),
+  generation: () => Effect.succeed(sql`0`),
+  restrictions: () => Effect.succeed([]),
+  recordedAt: () => Effect.succeed(undefined),
+  reinstatement: () => Effect.succeed({ pins: [], evidence: [] }),
+})
+
+effect function withMemoryD1<A, E, R>(use: (db: D1Database) => A!E!R) {
+  const memory = try Effect.try(() => openMemoryD1(readMigrations()))
+  return try Effect.ensuring(use(memory.database), Effect.sync(() => { memory.close() }))
+}
+
+function authLayer(nowSec = baseNowSeconds, operators = "") {
+  const clock = settableClock(nowSec * 1_000)
+  const roles = rolesFrom({
+    ADMIN_GITHUB_IDS: "",
+    PROJECT_MODERATOR_GITHUB_IDS: "",
+    OPERATOR_GITHUB_IDS: operators,
+  })
+  return Layer.mergeAll(
+    clock.layer,
+    webCrypto,
+    roles,
+    Layer.provideMerge(
+      traceServices({ TRACE_AUTH_SECRET: testSecret, SLOP_IDENTITY: unusedIdentity }),
+      Layer.mergeAll(roles, webCrypto),
+    ),
+  )
+}
+
+effect function forgeSignedPayload(payloadBytes: Uint8Array) {
+  const payload = base64url(payloadBytes)
+  const sig = base64url(try hmacSha256(Redacted.make(testSecret), `v1.${payload}`))
+  return `v1.${payload}.${sig}`
+}
+
+effect function forgeSignedClaims(claims: Record<string, unknown>) {
+  return try forgeSignedPayload(utf8(JSON.stringify(claims)))
+}
+
+effect function signOutcome(issued: IssuedClaims) {
+  const exit = try Effect.exit(signToken(issued))
+  return Exit.isSuccess(exit) ? "signed" : "rejected"
+}
+
+effect function verifyOutcome(token: string) {
+  const bearers = try Bearers
+  return Effect.as(bearers.verify(Redacted.make(token)), "verified") catch (error) => error._tag
+}
+
+function validIssued(overrides: Partial<IssuedClaims> = {}): IssuedClaims {
+  return {
+    githubId: "42",
+    githubLogin: "alice-dev",
+    roles: ["contributor"],
+    issuedAt: baseNowSeconds,
+    expiresAt: baseNowSeconds + contributorLifetimeSeconds,
+    tokenId: "tok_valid_0000000001",
+    ...overrides,
+  }
+}
+
+function validRawClaims(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+  const githubId = typeof overrides.githubId === "string" ? overrides.githubId : "42"
+  return {
+    iss: "slop.cash",
+    aud: traceAudience,
+    sub: `github:${githubId}`,
+    githubId,
+    githubLogin: "alice-dev",
+    roles: ["contributor"],
+    iat: baseNowSeconds,
+    exp: baseNowSeconds + contributorLifetimeSeconds,
+    jti: "tok_valid_0000000001",
+    ...overrides,
+  }
+}
+
+effect function seedBannedAccount(db: D1Database, githubId: string, githubLogin: string) {
+  const banAt = "2026-12-07T00:00:00.000Z"
+  const banManifest = JSON.stringify({ id: "session-tokens-ban-ledger", status: "active" })
+  const banSha = "d".repeat(64)
+  const banIssuer = JSON.stringify({
+    kind: "vetting-service",
+    keySha256: "c".repeat(64),
+    assessmentId: "session-tokens-assessment-1",
+    policyVersion: "1",
+    rule: "confirmed-malice",
+  })
+  const columns =
+    "id, project_id, sequence, action, state_after, appeal_after, reason, evidence_reference, repository_github_id, repository_keys, actor_github_id, actor_github_login, system_issuer, actor_role, decision_source, before_revision, before_manifest_sha256, after_revision, after_manifest_sha256, result, created_at"
+  try promise(() =>
+    db
+      .prepare(
+        "INSERT INTO project_revisions (project_id, revision, manifest, manifest_sha256, reason, created_at) VALUES ('session-tokens-ban-ledger', 1, ?, ?, 'Activated automatically', ?)",
+      )
+      .bind(banManifest, banSha, banAt)
+      .run(),
+  )
+  try promise(() =>
+    db
+      .prepare(
+        "INSERT INTO projects (id, status, revision, manifest, manifest_sha256, created_at, updated_at) VALUES ('session-tokens-ban-ledger', 'active', 1, ?, ?, ?, ?)",
+      )
+      .bind(banManifest, banSha, banAt, banAt)
+      .run(),
+  )
+  try promise(() =>
+    db
+      .prepare(
+        `INSERT INTO project_enforcements (${columns}) VALUES ('enf_session_tokens_vet', 'session-tokens-ban-ledger', 1, 'ban', 'banned', 'none', 'confirmed malice', 'session-scan-1', '9001', '["github:9001"]', NULL, NULL, ?, 'vetting-service', 'standing-rule', 1, ?, NULL, NULL, 'no_revision_needed', ?)`,
+      )
+      .bind(banIssuer, banSha, banAt)
+      .run(),
+  )
+  try promise(() =>
+    db
+      .prepare(
+        `INSERT INTO project_enforcements (${columns}) VALUES ('enf_session_tokens_ban', 'session-tokens-ban-ledger', 2, 'ban', 'banned', 'none', 'moderator decision', 'session-scan-1', '9001', '["github:9001"]', '7', 'moderator', NULL, 'project-moderator', 'admin-panel', 1, ?, NULL, NULL, 'no_revision_needed', ?)`,
+      )
+      .bind(banSha, banAt)
+      .run(),
+  )
+  try promise(() =>
+    db
+      .prepare("INSERT INTO project_maintainer_bans (enforcement_id, github_id, github_login) VALUES ('enf_session_tokens_ban', ?, ?)")
+      .bind(githubId, githubLogin)
+      .run(),
+  )
+}
+
+it.effect(
+  `signToken and Bearers.verify reject zero, leading-zero, and unsafe-integer githubId values so non-canonical IDs cannot bypass D1 account restrictions (spec/contributor/sessionExchange.md, "The provider callback is claimed once and either completes or fails terminally"; spec/contributor/traceServer.md, "Run creation is keyed by the authenticated actor and idempotency key")`,
+  () => effect {
+    try withMemoryD1((db) => effect {
+      try seedBannedAccount(db, "42", "alice-dev")
+
+      const restrictionsLayer = Layer.provide(RestrictionsLive, Layer.mergeAll(d1(db), emptyEnforcementRows))
+      provide Layer.mergeAll(authLayer(baseNowSeconds, "42"), restrictionsLayer) {
+        const canonicalStanding = try (try Restrictions).account("42")
+        const paddedStanding = try (try Restrictions).account("0042")
+
+        const signCanonical = try signToken(validIssued({ githubId: "42" }))
+        const verifyCanonical = try (try Bearers).verify(Redacted.make(signCanonical))
+
+        const signMin = try signOutcome(validIssued({ githubId: "1" }))
+        const signMaxSafe = try signOutcome(validIssued({ githubId: "9007199254740991" }))
+        const signZero = try signOutcome(validIssued({ githubId: "0" }))
+        const signLeadingZero = try signOutcome(validIssued({ githubId: "0042" }))
+        const signUnsafeBoundary = try signOutcome(validIssued({ githubId: "9007199254740992" }))
+        const signUnsafeRounded = try signOutcome(validIssued({ githubId: "9007199254740993" }))
+        const signOverflowDigits = try signOutcome(validIssued({ githubId: "10000000000000000" }))
+
+        const forgedZero = try forgeSignedClaims(validRawClaims({ githubId: "0" }))
+        const forgedLeadingZero = try forgeSignedClaims(validRawClaims({ githubId: "0042" }))
+        const forgedUnsafeBoundary = try forgeSignedClaims(validRawClaims({ githubId: "9007199254740992" }))
+        const forgedUnsafeRounded = try forgeSignedClaims(validRawClaims({ githubId: "9007199254740993" }))
+
+        const verifyZero = try verifyOutcome(forgedZero)
+        const verifyLeadingZero = try verifyOutcome(forgedLeadingZero)
+        const verifyUnsafeBoundary = try verifyOutcome(forgedUnsafeBoundary)
+        const verifyUnsafeRounded = try verifyOutcome(forgedUnsafeRounded)
+
+        try Effect.try(() => {
+          assert.strictEqual(canonicalStanding.banned, true)
+          assert.strictEqual(paddedStanding.banned, false)
+          assert.strictEqual(verifyCanonical.githubId, "42")
+          assert.strictEqual(signMin, "signed")
+          assert.strictEqual(signMaxSafe, "signed")
+          assert.strictEqual(signZero, "rejected")
+          assert.strictEqual(signLeadingZero, "rejected")
+          assert.strictEqual(signUnsafeBoundary, "rejected")
+          assert.strictEqual(signUnsafeRounded, "rejected")
+          assert.strictEqual(signOverflowDigits, "rejected")
+          assert.strictEqual(verifyZero, "Unauthenticated")
+          assert.strictEqual(verifyLeadingZero, "Unauthenticated")
+          assert.strictEqual(verifyUnsafeBoundary, "Unauthenticated")
+          assert.strictEqual(verifyUnsafeRounded, "Unauthenticated")
+        })
+      }
+    })
+  },
+)
+
+it.effect(
+  `signToken and Bearers.verify enforce GitHub login syntax by rejecting trailing and consecutive hyphens while admitting valid single-character and hyphenated handles (spec/contributor/sessionExchange.md, "Assertion consumption survives signing errors and a lost session reply")`,
+  () => effect {
+    provide authLayer() {
+      const signSingleChar = try signOutcome(validIssued({ githubLogin: "a" }))
+      const signMaxLen = try signOutcome(validIssued({ githubLogin: `${"a".repeat(19)}-${"b".repeat(19)}` }))
+      const signTrailingHyphen = try signOutcome(validIssued({ githubLogin: "alice-" }))
+      const signConsecutiveHyphens = try signOutcome(validIssued({ githubLogin: "alice--bob" }))
+      const signLeadingHyphen = try signOutcome(validIssued({ githubLogin: "-alice" }))
+      const signTooLong = try signOutcome(validIssued({ githubLogin: "a".repeat(40) }))
+
+      const forgedTrailingHyphen = try forgeSignedClaims(validRawClaims({ githubLogin: "alice-" }))
+      const forgedConsecutiveHyphens = try forgeSignedClaims(validRawClaims({ githubLogin: "alice--bob" }))
+
+      const verifyTrailingHyphen = try verifyOutcome(forgedTrailingHyphen)
+      const verifyConsecutiveHyphens = try verifyOutcome(forgedConsecutiveHyphens)
+
+      try Effect.try(() => {
+        assert.strictEqual(signSingleChar, "signed")
+        assert.strictEqual(signMaxLen, "signed")
+        assert.strictEqual(signTrailingHyphen, "rejected")
+        assert.strictEqual(signConsecutiveHyphens, "rejected")
+        assert.strictEqual(signLeadingHyphen, "rejected")
+        assert.strictEqual(signTooLong, "rejected")
+        assert.strictEqual(verifyTrailingHyphen, "Unauthenticated")
+        assert.strictEqual(verifyConsecutiveHyphens, "Unauthenticated")
+      })
+    }
+  },
+)
+
+it.effect(
+  `signToken and Bearers.verify reject zero and negative iat timestamps while admitting positive issuedAt claims (spec/contributor/sessionExchange.md, "Assertion consumption survives signing errors and a lost session reply")`,
+  () => effect {
+    provide authLayer(100) {
+      const signPositive = try signOutcome(validIssued({ issuedAt: 1, expiresAt: 301 }))
+      const signZeroIat = try signOutcome(validIssued({ issuedAt: 0, expiresAt: 300 }))
+      const signNegativeIat = try signOutcome(validIssued({ issuedAt: -10, expiresAt: 290 }))
+
+      const forgedZeroIat = try forgeSignedClaims(validRawClaims({ iat: 0, exp: 300 }))
+      const forgedNegativeIat = try forgeSignedClaims(validRawClaims({ iat: -10, exp: 290 }))
+
+      const verifyZeroIat = try verifyOutcome(forgedZeroIat)
+      const verifyNegativeIat = try verifyOutcome(forgedNegativeIat)
+
+      try Effect.try(() => {
+        assert.strictEqual(signPositive, "signed")
+        assert.strictEqual(signZeroIat, "rejected")
+        assert.strictEqual(signNegativeIat, "rejected")
+        assert.strictEqual(verifyZeroIat, "Unauthenticated")
+        assert.strictEqual(verifyNegativeIat, "Unauthenticated")
+      })
+    }
+  },
+)
+
+it.effect(
+  `Bearers.verify decodes token payloads with fatal UTF-8 validation and rejects malformed byte sequences before JSON parsing (spec/contributor/sessionExchange.md, "Assertion consumption survives signing errors and a lost session reply")`,
+  () => effect {
+    provide authLayer() {
+      const prefix = utf8(
+        `{"iss":"slop.cash","aud":"private-trace-api","sub":"github:42","githubId":"42","githubLogin":"alice-dev","roles":["contributor"],"iat":${baseNowSeconds},"exp":${baseNowSeconds + contributorLifetimeSeconds},"jti":"`,
+      )
+      const suffix = utf8(`","jti":"tok_valid_0000000001"}`)
+
+      const overlongUtf8 = new Uint8Array(prefix.length + 2 + suffix.length)
+      overlongUtf8.set(prefix, 0)
+      overlongUtf8.set([0xc0, 0xaf], prefix.length)
+      overlongUtf8.set(suffix, prefix.length + 2)
+
+      const loneByteUtf8 = new Uint8Array(prefix.length + 1 + suffix.length)
+      loneByteUtf8.set(prefix, 0)
+      loneByteUtf8.set([0xff], prefix.length)
+      loneByteUtf8.set(suffix, prefix.length + 1)
+
+      const forgedOverlong = try forgeSignedPayload(overlongUtf8)
+      const forgedLoneByte = try forgeSignedPayload(loneByteUtf8)
+      const validUtf8Token = try signToken(validIssued())
+
+      const verifyOverlong = try verifyOutcome(forgedOverlong)
+      const verifyLoneByte = try verifyOutcome(forgedLoneByte)
+      const verifyValid = try verifyOutcome(validUtf8Token)
+
+      try Effect.try(() => {
+        assert.strictEqual(verifyOverlong, "Unauthenticated")
+        assert.strictEqual(verifyLoneByte, "Unauthenticated")
+        assert.strictEqual(verifyValid, "verified")
+      })
+    }
+  },
+)
