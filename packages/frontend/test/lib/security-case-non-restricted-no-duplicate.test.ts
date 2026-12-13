@@ -36,4 +36,5 @@ it('reads a security case where a non-restricted security case view names no dup
 it('refuses a security case where a non-restricted security case view names no duplicate does not hold (spec/security/privacy.md, "Read authorization comes from the current case roles and is audited before delivery")', () => {
   expect(caseOf(caseRecordOf({ view: "reporter", viewerRoles: ["reporter"], duplicateOf: "sc_probe0002" }))).toBeUndefined();
   expect(caseOf(caseRecordOf({ view: "financial", viewerRoles: ["financial"], payee: { githubLogin: "octocat" }, duplicateOf: "sc_probe0002" }))).toBeUndefined();
+  expect(caseOf(caseRecordOf({ view: "reporter", viewerRoles: ["reporter"], analysis: { state: "complete", summary: null, proposedSeverity: null, potentialLoss: null, duplicateCaseIds: ["sc_probe0002"], rootCauseKey: null, remediation: null } }))).toBeUndefined();
 });
