@@ -36,7 +36,14 @@ describe("profile avatar fallback (spec/frontend/views.md, \"A profile login res
     expect(actor?.avatarUrl).toBe("https://avatars.githubusercontent.com/alice?size=160");
   });
 
-  it("keeps a real avatar address", () => {
+  it("shows the generated avatar when a source carries a whitespace-only avatar address", () => {
+    const actor = resolveProfileActor({ login: "alice", actors: [], people: [], member: { id: "7", login: "alice", avatarUrl: "   " }, journal: null });
+    expect(actor?.avatarUrl).toBe("https://avatars.githubusercontent.com/alice?size=160");
+  });
+
+  it("keeps a real avatar address, trimmed of surrounding space", () => {
+    const padded = resolveProfileActor({ login: "alice", actors: [], people: [], member: { id: "7", login: "alice", avatarUrl: "  https://avatars.githubusercontent.com/u/7?size=160  " }, journal: null });
+    expect(padded?.avatarUrl).toBe("https://avatars.githubusercontent.com/u/7?size=160");
     const actor = resolveProfileActor({ login: "alice", actors: [], people: [], member: { id: "7", login: "alice", avatarUrl: "https://avatars.githubusercontent.com/u/7?size=160" }, journal: null });
     expect(actor?.avatarUrl).toBe("https://avatars.githubusercontent.com/u/7?size=160");
   });
