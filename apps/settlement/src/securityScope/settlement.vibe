@@ -17,7 +17,7 @@ import { bountyFeeBase, securityFeeOnTopBase, sponsoredReservedBase } from "../k
 import { NETWORKS, type NetworkKey, chainFamily, isChain, maxBaseUnitsForChain } from "../kernels/networks.ts"
 import type { Alongside } from "../direct/journal.vibe"
 import { type ReviewedDeployment, reviewedPolicy } from "../vault/policy.vibe"
-import { ReservationsUnreadable, awardAsset, outstandingReservations, sameAssetAddress, snapshotMaxAgeMillis } from "./programFunds.vibe"
+import { ReservationsUnreadable, awardAsset, freshSnapshotAt, outstandingReservations, sameAssetAddress } from "./programFunds.vibe"
 
 module limbs {
   import type { Json } from "@repo/ports/backend"
@@ -242,7 +242,7 @@ export effect function prepareEscrow(context: CaseContext, network: string, awar
   if (existing !== undefined) return try refuse("settlementExists")
   const snapshot = try first(SnapshotRow, sql`SELECT asset_address, asset_decimals, observed_at, free_balance FROM security_vault_snapshots WHERE project_id = ${program.projectId} AND network = ${reviewed.network} AND vault = ${reviewed.vault}`)
   const at = try isoNow()
-  if (snapshot === undefined || snapshot.asset_address !== reviewed.asset || snapshot.asset_decimals !== terms.decimals || !(millisOf(at) - millisOf(snapshot.observed_at) <= snapshotMaxAgeMillis))
+  if (snapshot === undefined || snapshot.asset_address !== reviewed.asset || snapshot.asset_decimals !== terms.decimals || !(try freshSnapshotAt(snapshot.observed_at, millisOf(at))))
     return try refuse("paymentVaultUnverified")
   if (reserved <= 0n || (!onTop && reserved % 4n !== 0n)) return try die(new Error(onTop ? "Sponsored bounty award must be positive" : "Bounty split must be exact"))
   const fee = onTop ? securityFeeOnTopBase(reserved) : bountyFeeBase(reserved)

@@ -1,5 +1,5 @@
 // spec/security/bounty.md, "A vault reservation needs a fresh finalized snapshot that still covers the award"; spec/security/program.md, "Funding state comes only from a fresh finalized bounty-vault snapshot"
-import { millisOf } from "@repo/platform/clock"
+import { isoAt, millisOf } from "@repo/platform/clock"
 import { type D1, RowMismatch, first, rows, sql } from "@repo/platform/d1"
 import { type AwardAssetTerms, type ProgramDeployment, type ProgramFundsRead, type ProgramTerms, SecurityProgramFunds } from "@repo/ports/security"
 import { securityFeeOnTopBasisPoints } from "../../gen/settlement__money.ts"
@@ -15,6 +15,20 @@ module limbs {
 import { baseUnits } from limbs
 
 export const snapshotMaxAgeMillis = 30 * 60_000
+const canonicalUtcMillis = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/u
+
+export effect function observedSnapshotMillis(observedAt: string) {
+  if (!canonicalUtcMillis.test(observedAt)) return undefined
+  const parsed = millisOf(observedAt)
+  if (!Number.isFinite(parsed) || parsed <= 0) return undefined
+  return (try isoAt(parsed)) === observedAt ? parsed : undefined
+}
+
+export effect function freshSnapshotAt(observedAt: string, nowMillis: number) {
+  if (!Number.isFinite(nowMillis)) return false
+  const observed = try observedSnapshotMillis(observedAt)
+  return observed !== undefined && observed <= nowMillis && nowMillis - observed <= snapshotMaxAgeMillis
+}
 
 export function sameAssetAddress(network: string, left: string, right: string) {
   return isNetworkKey(network) && NETWORKS[network].family === "solana" ? left === right : left.toLowerCase() === right.toLowerCase()
@@ -77,6 +91,9 @@ schema ReservedAsset {
 export error ReservationsUnreadable { reason: string }
 
 export effect function outstandingReservations(projectId: string, award: AwardAssetTerms, network: string, snapshot: { readonly asset_address: string; readonly observed_at: string }, excludeCaseId = "") {
+  if ((try observedSnapshotMillis(snapshot.observed_at)) === undefined) {
+    throw new ReservationsUnreadable({ reason: "Vault snapshot observation timestamp is malformed" })
+  }
   const reservations = try rows(ReservationRow, sql`SELECT r.gross_minor, c.terms FROM security_award_reservations r JOIN security_cases c ON c.id = r.case_id WHERE r.project_id = ${projectId} AND r.case_id != ${excludeCaseId} AND NOT EXISTS (SELECT 1 FROM security_settlements s JOIN security_payment_obligations o ON o.id = s.obligation_id WHERE s.case_id = r.case_id AND o.created_at <= ${snapshot.observed_at})`)
   let outstanding = 0n
   for (const row of reservations) {
@@ -105,7 +122,7 @@ export effect function readSecurityProgramFunds(projectId: string, program: Prog
     const snapshot = try first(SnapshotRow, sql`SELECT asset_address, asset_decimals, observed_at, free_balance FROM security_vault_snapshots WHERE project_id = ${projectId} AND network = ${deployment.network} AND vault = ${deployment.vault}`)
     const free = snapshot === undefined ? undefined : baseUnits(snapshot.free_balance)
     if (snapshot === undefined || free === undefined || snapshot.asset_address !== deployment.asset || snapshot.asset_decimals !== program.amount.decimals
-      || !(nowMillis - millisOf(snapshot.observed_at) <= snapshotMaxAgeMillis)) continue
+      || !(try freshSnapshotAt(snapshot.observed_at, nowMillis))) continue
     if (best === undefined || free > best.free) best = { deployment, snapshot, free }
   }
   if (best === undefined) return { funds: undefined, guards: [] } satisfies ProgramFundsRead
