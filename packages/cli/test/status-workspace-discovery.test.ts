@@ -238,6 +238,8 @@ describe("status blank package names (run272)", () => {
       fs.writeFileSync(path.join(scratch, "package.json"), JSON.stringify({ name: "   " }));
       fs.mkdirSync(path.join(scratch, "apps", "app"), { recursive: true });
       fs.writeFileSync(path.join(scratch, "apps", "app", "package.json"), JSON.stringify({ name: "  " }));
+      fs.mkdirSync(path.join(scratch, "apps", "padded"), { recursive: true });
+      fs.writeFileSync(path.join(scratch, "apps", "padded", "package.json"), JSON.stringify({ name: "  padded  " }));
       const rec = createRecorder();
       expect(await runCli({ argv: ["status", "--json"], commands, rootDir: scratch, cwd: scratch, io: rec.io })).toBe(0);
       const payload = JSON.parse(rec.out()) as StatusPayload;
