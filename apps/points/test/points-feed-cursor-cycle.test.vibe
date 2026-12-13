@@ -29,7 +29,7 @@ function qualification(runId: string) {
   return { runId, githubUserId: "42", projectId: "eliza", repository: "ada/widgets", pullRequestNodeId: `PR_${runId}`, traceSha256: "a".repeat(64), finalizedAt: "2026-12-01T00:00:00.000Z", qualifiedAt: "2026-12-01T00:00:00.000Z", termsVersion: "private-trace-v1", doubling: "eligible", endCommit: null, sessionStartedAt: null, sessionEndedAt: null, runCreatedAt: "2026-12-01T00:00:00.000Z" }
 }
 
-it.live('Evaluation and trace feeds refuse cycling cursors and empty pages that claim another page (spec/contributor/evaluationRun.md, "The public evaluation feed lists every author-opened pull request on a marked run"; spec/points/window.md, "A hosted feed outage is read again on the configured delays; any other failure stops at once")', () => effect {
+it.live('Evaluation and trace feeds refuse cycling cursors, empty pages, and repeated pages that claim another page (spec/contributor/evaluationRun.md, "The public evaluation feed lists every author-opened pull request on a marked run"; spec/points/window.md, "A hosted feed outage is read again on the configured delays; any other failure stops at once")', () => effect {
   const cycling = scripted()
   cycling.reply(evaluationUrl(), { json: { evaluations: [evaluation("run-1")], nextCursor: "a" } })
   cycling.reply(evaluationUrl("a"), { json: { evaluations: [evaluation("run-2")], nextCursor: "b" } }, { json: { evaluations: [evaluation("run-4")], nextCursor: "b" } }, { json: { evaluations: [evaluation("run-6")], nextCursor: "b" } }, { json: { evaluations: [evaluation("run-8")], nextCursor: "b" } })
@@ -61,6 +61,30 @@ it.live('Evaluation and trace feeds refuse cycling cursors and empty pages that 
       evaluations: "FeedRefused: The evaluation pull request feed returned an empty page that claims another page",
       traces: "FeedRefused: The trace qualification feed returned an empty page that claims another page",
       requests: [evaluationUrl(), traceUrl()],
+      unexpected: [],
+    })
+  }
+  const repeated = scripted()
+  repeated.reply(evaluationUrl(), { json: { evaluations: [evaluation("run-1")], nextCursor: "c1" } })
+  repeated.reply(evaluationUrl("c1"), { json: { evaluations: [evaluation("run-1")], nextCursor: "c2" } })
+  repeated.reply(evaluationUrl("c2"), { json: { evaluations: [evaluation("run-1")], nextCursor: "c3" } })
+  repeated.reply(evaluationUrl("c3"), { json: { evaluations: [evaluation("run-1")], nextCursor: null } })
+  provide outboundVia(repeated.fetcher) {
+    const evaluations = try outcome(evaluationPulls())
+    try same({ evaluations, requests: repeated.seen.map((seen) => seen.url), unexpected: repeated.unexpected }, {
+      evaluations: "FeedRefused: The evaluation pull request feed returned a page with no new records that claims another page",
+      requests: [evaluationUrl(), evaluationUrl("c1")],
+      unexpected: [],
+    })
+  }
+  const sameRun = scripted()
+  sameRun.reply(evaluationUrl(), { json: { evaluations: [evaluation("run-1")], nextCursor: "a" } })
+  sameRun.reply(evaluationUrl("a"), { json: { evaluations: [{ ...evaluation("run-1"), pullRequestNodeId: "PR_other", openedRecordedAt: "2026-12-02T00:00:00.000Z" }], nextCursor: "b" } })
+  sameRun.reply(evaluationUrl("b"), { json: { evaluations: [evaluation("run-2")], nextCursor: null } })
+  provide outboundVia(sameRun.fetcher) {
+    const evaluations = try evaluationPulls()
+    try same({ evaluations: evaluations.map((row) => row.runId), unexpected: sameRun.unexpected }, {
+      evaluations: ["run-1", "run-1", "run-2"],
       unexpected: [],
     })
   }
