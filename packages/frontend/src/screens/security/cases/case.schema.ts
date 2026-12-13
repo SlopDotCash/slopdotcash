@@ -102,7 +102,7 @@ export const SecurityCase = Schema.Struct({
   disclosureState: Schema.optional(Schema.String),
   recognition: Schema.optional(Schema.String),
   severity: Schema.optional(Schema.NullOr(Schema.String)),
-  lossFinding: Schema.optional(Schema.NullOr(Schema.String)),
+  lossFinding: Schema.optional(Schema.NullOr(Schema.Literals(["verified-potential", "verified-actual", "not-verified", "unresolved"]))),
   appealState: Schema.optional(Schema.String),
   reporter: Schema.optional(Login),
   payee: Schema.optional(Login),
