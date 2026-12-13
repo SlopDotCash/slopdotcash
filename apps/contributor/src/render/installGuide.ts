@@ -29,6 +29,8 @@ export type InstallGuide = { readonly kind: "guide"; readonly text: string } | {
 
 const originPattern = /^https:\/\/slop\.cash\/projects\/[a-z0-9-]+$/u;
 const skillPattern = /^[a-z0-9][a-z0-9-]{0,63}$/u;
+const contributorSkillPattern = /^contribute-to-[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$/u;
+const reviewerSkillPattern = /^review-[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?-contributions$/u;
 const templateSourcePattern = /^skills\/project-(contributor|reviewer)-template$/u;
 
 /** @throws {never} */
@@ -39,7 +41,8 @@ export function isInstallClient(value: string): value is InstallClient {
 /** @throws {never} */
 export function renderInstallGuide({ artifactOrigin, client, skillName, skillRepositoryPath }: GuideRequest): InstallGuide {
   if (!isInstallClient(client)) return { kind: "refused", message: "client must be codex, claude-code, cursor, hermes, or manual" };
-  if (!skillPattern.test(skillName)) return { kind: "refused", message: "skill name is invalid" };
+  if (!skillPattern.test(skillName) && !contributorSkillPattern.test(skillName) && !reviewerSkillPattern.test(skillName))
+    return { kind: "refused", message: "skill name is invalid" };
   if (skillRepositoryPath !== `skills/${skillName}` && !templateSourcePattern.test(skillRepositoryPath))
     return { kind: "refused", message: "skill source path must match its name" };
   if (!originPattern.test(artifactOrigin)) return { kind: "refused", message: "artifact origin must be a canonical slop.cash project URL" };

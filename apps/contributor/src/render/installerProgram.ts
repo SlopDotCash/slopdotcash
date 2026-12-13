@@ -1464,7 +1464,8 @@ export function createInstallCommand({ artifactOrigin: origin, skillsRoot, skill
   const pythonRequirement = requiresHttpsTrust
     ? "Python 3 with a usable HTTPS CA trust store is required for authenticated skill installation."
     : "Python 3 is required for authenticated skill installation.";
-  if (!skillNamePattern.test(skillName)) return refused("[Slop] skill name must be canonical kebab-case");
+  if (!skillNamePattern.test(skillName) && !contributorSkillPattern.test(skillName) && !reviewerSkillPattern.test(skillName))
+    return refused("[Slop] skill name must be canonical kebab-case");
   if (!skillPathMatches(skillName, skillRepositoryPath)) return refused("[Slop] skill repository path must match the canonical skill name");
   return {
     kind: "text",
