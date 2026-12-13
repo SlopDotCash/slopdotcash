@@ -17,7 +17,7 @@ export const BountyFunding = Schema.Struct({
   symbol: Schema.String,
   awardAmountMinor: Schema.String,
   decimals: Schema.Number,
-  state: Schema.String,
+  state: Schema.Literals(["pledged", "verified"]),
 });
 
 export const SetupFunding = Schema.Union([NoFunding, MonthlyFunding, BountyFunding]);
