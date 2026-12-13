@@ -1,0 +1,26 @@
+// spec/operations/release.md, "Served bytes are verified against the deployment's own source"
+import { assert, it } from "@effect/vitest"
+import { shapeIssue } from "../src/release/manifest/pages.vibe"
+
+const digest = "a".repeat(64)
+const manifest = (paths: ReadonlyArray<string>) => ({
+  schemaVersion: 1 as const,
+  files: paths.map((path) => ({ path, bytes: 1, sha256: digest })),
+})
+
+it('a Pages bundle must contain the required paths in their exact case (spec/operations/release.md, "Served bytes are verified against the deployment's own source")', () => {
+  assert.deepStrictEqual(
+    [
+      ["INDEX.HTML", "SKILL-MANIFEST.JSON"],
+      ["index.html", "skill-manifest.json"],
+      ["SKILL-MANIFEST.JSON", "index.html"],
+      ["docs/index.html", "skill-manifest.json"],
+    ].map((paths) => shapeIssue(manifest(paths))),
+    [
+      "deployment manifest is missing index.html",
+      undefined,
+      "deployment manifest is missing skill-manifest.json",
+      "deployment manifest is missing index.html",
+    ],
+  )
+})

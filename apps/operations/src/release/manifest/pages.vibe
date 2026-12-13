@@ -15,10 +15,10 @@ export schema PagesManifest {
   readonly files: ReadonlyArray<FileRecord>
 }
 
-function shapeIssue(manifest: PagesManifest) {
+export function shapeIssue(manifest: PagesManifest) {
   const issue = checkedRecords(manifest.files, pagesBounds, reserved, "deployment manifest")
   if (issue !== undefined) return issue
-  const paths = new Set(manifest.files.map((record) => record.path.toLowerCase()))
+  const paths = new Set(manifest.files.map((record) => record.path))
   const missing = requiredPaths.find((path) => !paths.has(path))
   return missing === undefined ? undefined : `deployment manifest is missing ${missing}`
 }
