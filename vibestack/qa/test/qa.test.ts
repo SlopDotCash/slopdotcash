@@ -12,6 +12,7 @@ import {
   defineStoryFlow,
   discoverStories,
   findStories,
+  isRunnableTestPath,
   getChangedFiles,
   getCurrentBranch,
   getDefaultBranch,
@@ -1388,5 +1389,18 @@ describe("qa audit hardening regressions", () => {
     expect(warmPayload.ok).toBe(true);
     expect(warmPayload.skipped).toBe(true);
     expect(warmPayload.ranTestFiles).toEqual([]);
+  });
+});
+
+describe("isRunnableTestPath extensions (run271)", () => {
+  it("a spec or snapshot file citing a story is not a runnable test", () => {
+    expect(isRunnableTestPath("src/foo.spec.md")).toBe(false);
+    expect(isRunnableTestPath("test/foo.test.md")).toBe(false);
+    expect(isRunnableTestPath("src/foo.test.json")).toBe(false);
+    expect(isRunnableTestPath("src/foo.test.snap")).toBe(false);
+    expect(isRunnableTestPath("src/foo.test.ts")).toBe(true);
+    expect(isRunnableTestPath("src/foo.spec.tsx")).toBe(true);
+    expect(isRunnableTestPath("src/foo.test.mjs")).toBe(true);
+    expect(isRunnableTestPath("tests/foo.test.rs")).toBe(true);
   });
 });

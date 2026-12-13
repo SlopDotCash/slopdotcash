@@ -43,7 +43,7 @@ export interface QaStory {
 
 const STORY_HEADING = /^Story:\s*/i;
 const QA_FILE_PATTERN = /(?:^|\/)(?:qa|e2e|capture)\/|(?:\.qa(?:\.test)?|\.flow)\.[^/.]+$/;
-const JS_TEST_FILE_PATTERN = /\.(?:test|spec)\.[^/.]+$/;
+const JS_TEST_FILE_PATTERN = /\.(?:test|spec)\.(?:[cm]?[jt]sx?|vibex?)$/;
 const RUST_TEST_FILE_PATTERN = /(?:^|\/)tests\/.*\.rs$|_test\.rs$/;
 const RUST_DRIVER_FILE_PATTERN = /(?:^|\/)driver_[^/]+\.rs$/;
 const PYTHON_TEST_FILE_PATTERN = /(?:^|\/)(?:test_[^/]+|[^/]+_test)\.py$/;
@@ -110,6 +110,10 @@ export function isRunnableTestPath(file: string, dirs?: readonly string[], root?
   if (SOLIDITY_GENERATED_BASE_PATTERN.test(normalized)) return false;
 
   const local = stripLeadingCodeDir(normalized, dirs);
+  // A `.test.`/`.spec.` file in a non-code extension (`.md`, `.json`, a snapshot) is not a
+  // runnable test, whatever directory it sits in; other languages' patterns below still apply.
+  const testExt = /\.(?:test|spec)\.([^/.]+)$/.exec(local)?.[1];
+  if (testExt && !["rs", "py", "sol", "swift", "kt"].includes(testExt)) return JS_TEST_FILE_PATTERN.test(local);
   if (isTestFile(local)) return true;
   if (JS_TEST_FILE_PATTERN.test(local)) return true;
   if (RUST_TEST_FILE_PATTERN.test(local)) return true;
