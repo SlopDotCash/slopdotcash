@@ -490,14 +490,19 @@ runs:
         RESTORED_EVALUATORS: ${{ steps.install-workspace.outputs.evaluators }}
       run: |
         evaluator_dir="$HOME/.quint/rust-evaluator-$EVALUATOR_VERSION"
+        [[ $EVALUATOR_VERSION == v0.7.1 ]] || { echo "::error::The pinned Quint evaluator is '$EVALUATOR_VERSION'; this action verifies only the v0.7.1 release archive and executable. Update both checksums with the pin."; exit 1; }
         if [ ! -x "$evaluator_dir/quint_evaluator" ]; then
           mkdir -p "$evaluator_dir"
-          curl --fail --location --retry 3 "https://github.com/quint-co/quint/releases/download/evaluator/$EVALUATOR_VERSION/quint_evaluator-x86_64-unknown-linux-gnu.tar.gz" | tar -xz -C "$evaluator_dir"
+          archive="$RUNNER_TEMP/quint-evaluator-$EVALUATOR_VERSION.tar.gz"
+          curl --fail --location --retry 3 -o "$archive" "https://github.com/quint-co/quint/releases/download/evaluator/$EVALUATOR_VERSION/quint_evaluator-x86_64-unknown-linux-gnu.tar.gz"
+          echo "ce0502bdef65dc26c242a9e56379a9bb26de6f3db38f0e3989339d46a542f5eb  $archive" | sha256sum --check --strict
+          tar -xzf "$archive" -C "$evaluator_dir" --no-same-owner
         elif [[ -n $RESTORED_EVALUATORS ]] &&
           stamp=$(stat -c '%d:%i:%s:%y:%z' -- "$evaluator_dir/quint_evaluator") &&
           grep -Fxq -- "$stamp" <<< "$RESTORED_EVALUATORS"; then
           echo 'spec-evaluator-restored=true' >> "$GITHUB_OUTPUT"
         fi
+        echo "1764f11e8c1a9f644af5c934e9a71645b313f82f8db1284965866a2f417da9aa  $evaluator_dir/quint_evaluator" | sha256sum --check --strict
         "$evaluator_dir/quint_evaluator" --help
       shell: bash
     - if: inputs.job == 'verify' && steps.quint-cache.outputs.cache-primary-key != '' && steps.quint-cache.outputs.cache-hit != 'true'
