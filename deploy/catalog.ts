@@ -461,11 +461,16 @@ export function selectAttesterConfigs(
 
 export function attesterLogicalId(config: ReviewedConfig): string {
   const network = config.file.vars?.PAYMENT_NETWORK?.trim() || config.file.name;
-  const suffix = network
-    .split(/[^a-zA-Z0-9]+/u)
-    .filter((part) => part.length > 0)
-    .map((part) => part[0]!.toUpperCase() + part.slice(1))
-    .join("");
+  const suffixOf = (value: string) =>
+    value
+      .split(/[^a-zA-Z0-9]+/u)
+      .filter((part) => part.length > 0)
+      .map((part) => part[0]!.toUpperCase() + part.slice(1))
+      .join("");
+  const suffix = suffixOf(network) || suffixOf(config.file.name);
+  if (suffix === "") {
+    throw new Error(`Attester config ${config.path} names no network or worker for its logical id`);
+  }
   return `PaymentAttester${suffix}`;
 }
 

@@ -1030,3 +1030,24 @@ test(
     });
   }),
 );
+
+describe("attester logical id with an unnameable network", () => {
+  it("falls back to the worker name instead of a bare shared id", () => {
+    const reviewed = loadReviewedConfigs(rootDir);
+    const attester = reviewed.find(
+      (entry) => entry.app === "settlement" && entry.worker === "attester" && entry.environment === "Staging",
+    );
+    expect(attester).toBeDefined();
+    const renamed = {
+      ...attester!,
+      file: {
+        ...attester!.file,
+        name: "attester-base",
+        vars: { ...attester!.file.vars, PAYMENT_NETWORK: "---" },
+      },
+    };
+    expect(attesterLogicalId(renamed)).toBe("PaymentAttesterAttesterBase");
+    const unnameable = { ...renamed, file: { ...renamed.file, name: "---" } };
+    expect(() => attesterLogicalId(unnameable)).toThrow(/logical id/);
+  });
+});
