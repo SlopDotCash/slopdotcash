@@ -4,6 +4,7 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { afterAll, expect, it } from "vitest";
+import { packageOf } from "../analyze.ts";
 import { type Component, generator, listener, watched } from "../emit.ts";
 
 const root = mkdtempSync(join(realpathSync(tmpdir()), "stories-fixtures-"));
@@ -497,4 +498,26 @@ it("resolves per-component @model tags, single boolean literals, meta onClick in
   const fnTextStory = readFileSync(join(workspace, "generated/stories/audit-fn-text.stories.tsx"), "utf8");
   expect(fnTextStory).toContain('const base = { sample: "x: fn()" };');
   expect(fnTextStory).not.toContain("storybook/test");
+});
+
+it("names a package from its folder when package.json cannot name it (run279)", () => {
+  const scratch = mkdtempSync(join(realpathSync(tmpdir()), "stories-packageof-"));
+  try {
+    const make = (name: string, manifest?: string) => {
+      const dir = join(scratch, name);
+      mkdirSync(dir, { recursive: true });
+      if (manifest !== undefined) writeFileSync(join(dir, "package.json"), manifest);
+      return dir;
+    };
+    expect(packageOf(make("malformed", "{"))).toEqual({ name: "malformed", dir: join(scratch, "malformed") });
+    expect(packageOf(make("numeric", '{"name":42}')).name).toBe("numeric");
+    expect(packageOf(make("blank", '{"name":"  "}')).name).toBe("blank");
+    expect(packageOf(make("bom", "\uFEFF" + '{"name":"@fixture/bom"}')).name).toBe("@fixture/bom");
+    const directory = make("directory");
+    mkdirSync(join(directory, "package.json"));
+    expect(packageOf(directory).name).toBe("directory");
+    expect(packageOf(make("named", '{"name":"@fixture/named"}')).name).toBe("@fixture/named");
+  } finally {
+    rmSync(scratch, { recursive: true, force: true });
+  }
 });
