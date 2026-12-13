@@ -63,7 +63,8 @@ export function frozenCopy(paths: ReadonlyArray<string>): FrozenCopy {
 /** @throws {Error} */
 export function flipByte(file: string, offset: number): void {
   const bytes = readFileSync(file);
-  const at = offset % bytes.length;
+  if (bytes.length === 0) throw new Error(`cannot flip a byte in the empty file ${file}`);
+  const at = ((offset % bytes.length) + bytes.length) % bytes.length;
   bytes[at] = (bytes[at] ?? 0) ^ 1;
   writeFileSync(file, bytes);
 }

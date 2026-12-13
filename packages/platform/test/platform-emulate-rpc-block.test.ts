@@ -3,6 +3,10 @@ import { afterEach, describe, expect, it } from "vitest";
 import { EvmRpc, evmRpc } from "../src/chain/evm.vibe";
 import { outbound } from "../src/http.vibe";
 import { createRpcEmulator, type RpcEmulator } from "../src/testing/emulate/rpc.ts";
+import { flipByte } from "../src/testing/frozen.ts";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 describe("RPC emulator eth_getBlockByNumber", () => {
   let emulator: RpcEmulator | undefined;
@@ -56,5 +60,24 @@ describe("RPC emulator eth_getBlockByNumber", () => {
     const hydrated = await read(["0xfff", true]);
     expect(brief.result).toMatchObject({ number: "0xfff", transactions: [] });
     expect(hydrated.result).toEqual(brief.result);
+  });
+});
+
+describe("flipByte offsets (spec/operations/release.md, \"Every required check binds the same source and built artifact\") (run275)", () => {
+  it("a negative offset flips from the end, and an empty file is refused", () => {
+    const dir = mkdtempSync(join(tmpdir(), "slop-flip-byte-"));
+    try {
+      const file = join(dir, "bytes.bin");
+      writeFileSync(file, Buffer.from([1, 2, 3]));
+      flipByte(file, -1);
+      expect([...readFileSync(file)]).toEqual([1, 2, 2]);
+      flipByte(file, 4);
+      expect([...readFileSync(file)]).toEqual([1, 3, 2]);
+      const empty = join(dir, "empty.bin");
+      writeFileSync(empty, Buffer.alloc(0));
+      expect(() => flipByte(empty, 0)).toThrow(/empty/);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
