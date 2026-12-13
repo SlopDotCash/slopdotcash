@@ -48,7 +48,13 @@ describe("workerOptions D1 binding names", () => {
       () => workerOptions({ module: "export default {};", d1: { DB: "db-one" }, workers: { SVC: { name: "extra", module: "export default {};", d1: { DB: "db-two" } } } }, []),
       /D1 binding DB names both db-one and db-two/u,
     );
+    assert.throws(
+      () => workerOptions({ module: "export default {};", workers: { SVC: { name: "svc", module: "export default {};", d1: { DB: "db-two" } }, API: { name: "api", module: "export default {};", d1: { DB: "db-three" } } } }, []),
+      /D1 binding DB names both db-two and db-three/u,
+    );
     const shared = workerOptions({ module: "export default {};", d1: { DB: "db-one" }, workers: { SVC: { name: "extra", module: "export default {};", d1: { DB: "db-one" } } } }, []);
     assert.strictEqual(shared.workers.length, 3);
+    const migrator = shared.workers[shared.workers.length - 1] as unknown as { readonly config: { readonly env: unknown } };
+    assert.deepStrictEqual(migrator.config.env, { DB: { type: "d1", id: "db-one", name: "db-one" } });
   });
 });
