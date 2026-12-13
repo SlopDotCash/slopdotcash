@@ -736,6 +736,12 @@ describe("Show a member's own SLOP distribution on Payouts", () => {
   // spec/settlement/slopDistribution.md, "A member's row says computed, claimable or claimed, and never claimable before live"; spec/settlement/slopDistribution.md, "A tree pins only finalized payable wallets, provisionally in dry run and for the distributor's lifetime once live"
   it("a live tree shows the pinned wallet and no claimable amount until the claims are known", async () => {
     const wallet = `0x${hex("c", 40)}`;
+    const binding = JSON.stringify({ distributor: `0x${hex("1", 40)}`, network: "robinhood-mainnet", deployBlock: 3, codeHash: `0x${hex("2", 64)}`, codeHashBlock: 3, token: "0xfeb4e36fa4a2a494ff25ae4a63491e4c584a67ae", tokenDecimals: 18, owner: `0x${hex("3", 40)}`, poster: `0x${hex("4", 40)}`, feeWallet: `0x${hex("5", 40)}`, referralPoster: `0x${hex("6", 40)}`, attester: "0x31b87d13f9091bc3b8a5cb6f45c8b3cb99ed6d70" });
+    const watcher = JSON.stringify({ operator: `0x${hex("7", 40)}`, host: "ScheduledWorkflow", holdsSigningKey: false, heartbeatBlock: 4 });
+    for (const [event, value] of [["set_mode", "dry_run"], ["record_binding", binding], ["record_watcher", watcher], ["record_activation", "{}"], ["set_mode", "live"]]) {
+      await site.sql("INSERT INTO slop_distribution_config(event,value,recorded_at) VALUES(?,?,?)", event, value, "2027-01-05T00:00:00.000Z");
+    }
+    await site.sql("INSERT INTO slop_distribution_observations(kind,block,recorded_at) VALUES('finalized',7,?)", "2027-01-05T00:00:00.000Z");
     await close("2026-12");
     await filing("2026-12", "original", "d", [[users.ada.id, "contributor", "slop", "1250"]]);
     const root = `0x${hex("e", 64)}`;
