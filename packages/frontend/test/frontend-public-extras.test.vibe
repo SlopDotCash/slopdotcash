@@ -338,3 +338,12 @@ describe("public extra reads", () => {
     return jsonResponse({ error: "not_found" }, 404)
   })))
 })
+
+describe("extra route duplicate slashes (spec/frontend/routes.md, \"Each route has one title, canonical and index policy, and private routes never name a private identifier\")", () => {
+  it("names the same route when the address repeats a slash", () => {
+    assert.deepStrictEqual(extraRouteOf("//record"), { kind: "Record" })
+    assert.deepStrictEqual(extraRouteOf("/sponsor-programmes//alpha-1"), { kind: "SponsorProgrammes", programmeId: "alpha-1" })
+    assert.deepStrictEqual(extraRouteOf("/record"), { kind: "Record" })
+    assert.strictEqual(extraRouteOf("//nope"), undefined)
+  })
+})
