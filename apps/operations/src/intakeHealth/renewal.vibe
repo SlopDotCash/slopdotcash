@@ -2,7 +2,7 @@
 import { deploymentOrigins, tierOf } from "@repo/platform/config"
 import type { TokenRefusal } from "@repo/platform/github"
 import type { Job } from "@repo/platform/worker"
-import { type GitHubAnswer, type Health, Machine, type Observation, Rejected, type RenewalResult, type Renewer, type Skip, canRenew, initial, machine, observedAt, renew, renewerAllowed } from "../../gen/operations__intakeHealth.effect.vibe"
+import { type GitHubAnswer, type Health, Machine, type Observation, Rejected, type RenewalResult, type Renewer, type Skip, canRenew, initial, machineOver, observedAt, renew, renewerAllowed } from "../../gen/operations__intakeHealth.effect.vibe"
 import { intakeVerdict } from "./facts.vibe"
 import { recordObservation, storedObservation } from "./store.vibe"
 import { signedIn } from "../sender.auth.vibe"
@@ -37,8 +37,27 @@ export interface Renewal {
   readonly httpStatus?: number
 }
 
+const maxTimestampMs = 253_402_300_799_999
+const syncedStates = new WeakMap<Machine.Shape, Ref.Ref<Health>>()
+
+function clonedHealth(state: Health): Health {
+  const observation: Observation = state.observation.tag === "Observed"
+    ? { tag: "Observed", enabled: state.observation.enabled, verifiedAt: state.observation.verifiedAt }
+    : { tag: "NoObservation" }
+  const last: RenewalResult = state.last.tag === "Skipped"
+    ? { tag: "Skipped", reason: state.last.reason }
+    : { tag: state.last.tag }
+  return { ...state, observation, last }
+}
+
 export function healthState(start: Health = initial) {
-  return machine(start)
+  const initialHealth = clonedHealth(start)
+  return Layer.effect(Machine, effect {
+    const kept = try Ref.make(initialHealth)
+    const shape = try machineOver(() => Ref.get(kept), (next) => Ref.set(kept, next))
+    syncedStates.set(shape, kept)
+    return shape
+  })
 }
 
 export effect function observedHealth() {
@@ -48,7 +67,7 @@ export effect function observedHealth() {
 export effect function advanceClock(now: number, by: Renewer) {
   const health = try Machine
   const event = { type: "advanceClock", now } as const
-  if (by !== "PlatformClock") throw new Rejected({ event, state: try health.get(), by })
+  if (by !== "PlatformClock" || !Number.isSafeInteger(now)) throw new Rejected({ event, state: try health.get(), by })
   return try health.send(event, signedIn(by))
 }
 
@@ -84,7 +103,7 @@ export effect function settleRenewal(answer: GitHubAnswer, readAt: number, by: R
   const health = try Machine
   const current = try health.get()
   const event = { type: "renew", answer, readAt } as const
-  if (!renewerAllowed(by)) throw new Rejected({ event, state: current, by })
+  if (!renewerAllowed(by) || !Number.isSafeInteger(readAt)) throw new Rejected({ event, state: current, by })
   if (!canRenew(current, answer, readAt, by)) return try health.send(event, signedIn(by))
   const next = renew(current, answer, readAt, by)
   const observation = next.observation
@@ -93,7 +112,12 @@ export effect function settleRenewal(answer: GitHubAnswer, readAt: number, by: R
     if (changes < 0) return try failWrite(by)
     if (changes === 0) {
       const stored = storedObservation() catch () => initial.observation
-      if (stored.tag !== "Observed") return try failWrite(by)
+      if (stored.tag !== "Observed" || stored.verifiedAt < observation.verifiedAt) return try failWrite(by)
+      const kept = syncedStates.get(health)
+      if (kept !== undefined) {
+        try Ref.update(kept, (state) => ({ ...state, clock: Math.max(state.clock, stored.verifiedAt), observation: stored }))
+        return try health.send(event, signedIn(by))
+      }
       provide healthState({ ...current, clock: Math.max(current.clock, stored.verifiedAt), observation: stored }) {
         return try (try Machine).send(event, signedIn(by))
       }
@@ -104,7 +128,8 @@ export effect function settleRenewal(answer: GitHubAnswer, readAt: number, by: R
 
 effect function seeded() {
   const observation = try storedObservation()
-  const now = try Clock.currentTimeMillis
+  const rawNow = Math.trunc(try Clock.currentTimeMillis)
+  const now = Number.isSafeInteger(rawNow) && rawNow > 0 ? Math.min(rawNow, maxTimestampMs) : initial.clock
   const clock = Math.max(now, observation.tag === "Observed" ? observation.verifiedAt : 0, initial.clock)
   return { now, start: { ...initial, clock, observation } satisfies Health }
 }

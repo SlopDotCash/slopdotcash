@@ -1,0 +1,277 @@
+// spec/operations/intakeHealth.md, "Story: Renew the observation only from a usable GitHub answer"; spec/operations/intakeHealth.md, "A usable answer replaces the observation; anything else leaves it to expire"; spec/operations/intakeHealth.md, "Optional trace collection needs an enabled observation no older than 24 hours"
+import { assert, layer } from "@effect/vitest"
+import type { Fetcher } from "@repo/platform/bindings"
+import { D1, d1, first, sql } from "@repo/platform/d1"
+import { outboundVia } from "@repo/platform/http"
+import { database, migrate, startWorker } from "@repo/platform/testing"
+import { settableClock } from "@repo/platform/testing/clock"
+import { migrationsDir } from "@repo/platform/testing/paths"
+import { IntakeHealth } from "@repo/ports/operations"
+import { Response as WebResponse } from "miniflare"
+import { decodeState, initial } from "../gen/operations__intakeHealth.effect.vibe"
+import { advanceClock, healthState, observedHealth, rejectToken, renewIntake, settleRenewal, startRead } from "../src/intakeHealth/renewal.vibe"
+import { IntakeHealthLive, recordObservation, storedObservation } from "../src/intakeHealth/store.vibe"
+
+schema RawRow {
+  readonly enabled: number
+  readonly verified_at: string
+}
+
+const Started = Layer.unwrap(effect {
+  const mf = try acquireRelease(sync(() => startWorker({ d1: { SLOP_DB: "intake-health-bounds" } })), (started) => promise(() => started.dispose()))
+  const applied = try promise(() => migrate(mf, "SLOP_DB", migrationsDir))
+  const broken = applied.find((file) => file.error !== undefined)
+  if (broken !== undefined) return try die(new Error(`migration ${broken.file} failed: ${broken.error}`))
+  const storage = d1(try promise(() => database(mf, "SLOP_DB")))
+  return Layer.mergeAll(storage, Layer.provide(IntakeHealthLive, storage))
+})
+
+const githubEnabled: Fetcher = {
+  fetch: () => Promise.resolve(new WebResponse(JSON.stringify({ enabled: true }), { status: 200, headers: { "content-type": "application/json" } }) as unknown as globalThis.Response),
+}
+
+effect function same(actual: unknown, expected: unknown) {
+  try Effect.try(() => assert.deepStrictEqual(actual, expected))
+}
+
+effect function clearStatus() {
+  try (try D1).run(sql`DELETE FROM private_intake_status`)
+}
+
+effect function seedRaw(enabled: number, verifiedAt: string) {
+  try (try D1).run(sql`INSERT INTO private_intake_status(singleton, enabled, verified_at) VALUES (1, ${enabled}, ${verifiedAt}) ON CONFLICT(singleton) DO UPDATE SET enabled = excluded.enabled, verified_at = excluded.verified_at`)
+}
+
+layer(Started, { excludeTestServices: true, timeout: "120 seconds" })((it) => {
+  it.effect('recordObservation orders stored timestamps by canonical UTC instant and recovers malformed rows (spec/operations/intakeHealth.md, "A usable answer replaces the observation; anything else leaves it to expire")', () => effect {
+    const baseMs = Date.parse("2026-12-13T12:00:00.000Z")
+    const newerMs = baseMs + 500
+
+    try clearStatus()
+    try seedRaw(1, "2026-12-13T12:00:00Z")
+    const afterSecondPrecision = try recordObservation(false, newerMs)
+    const storedAfterSecond = try storedObservation()
+
+    try clearStatus()
+    try seedRaw(1, "2026-12-13T14:00:00+02:00")
+    const afterPositiveOffset = try recordObservation(false, newerMs)
+    const storedAfterOffset = try storedObservation()
+
+    try clearStatus()
+    try seedRaw(0, "2026-12-13T10:00:00-03:00")
+    const lateAgainstNegativeOffset = try recordObservation(true, Date.parse("2026-12-13T12:30:00.000Z"))
+    const storedAfterLate = try storedObservation()
+
+    try clearStatus()
+    try seedRaw(1, "zzz-not-a-timestamp")
+    const corruptBefore = try storedObservation()
+    const recoveredCorrupt = try recordObservation(true, baseMs)
+    const corruptAfter = try storedObservation()
+
+    try clearStatus()
+    try seedRaw(1, "2026-02-30T00:00:00.000Z")
+    const rolledBefore = try storedObservation()
+    const marchFirstMs = Date.parse("2026-03-01T00:00:00.000Z")
+    const recoveredRolled = try recordObservation(false, marchFirstMs)
+    const rolledAfter = try storedObservation()
+
+    try same({
+      afterSecondPrecision,
+      storedAfterSecond,
+      afterPositiveOffset,
+      storedAfterOffset,
+      lateAgainstNegativeOffset,
+      storedAfterLate,
+      corruptBefore,
+      recoveredCorrupt,
+      corruptAfter,
+      rolledBefore,
+      recoveredRolled,
+      rolledAfter,
+    }, {
+      afterSecondPrecision: 1,
+      storedAfterSecond: { tag: "Observed", enabled: false, verifiedAt: newerMs },
+      afterPositiveOffset: 1,
+      storedAfterOffset: { tag: "Observed", enabled: false, verifiedAt: newerMs },
+      lateAgainstNegativeOffset: 0,
+      storedAfterLate: { tag: "Observed", enabled: false, verifiedAt: Date.parse("2026-12-13T13:00:00.000Z") },
+      corruptBefore: { tag: "NoObservation" },
+      recoveredCorrupt: 1,
+      corruptAfter: { tag: "Observed", enabled: true, verifiedAt: baseMs },
+      rolledBefore: { tag: "NoObservation" },
+      recoveredRolled: 1,
+      rolledAfter: { tag: "Observed", enabled: false, verifiedAt: marchFirstMs },
+    })
+  })
+
+  it.effect('recordObservation and storedObservation require positive UTC instants while IntakeHealthLive validates and canonicalizes status reads (spec/operations/intakeHealth.md, "A usable answer replaces the observation; anything else leaves it to expire"; spec/operations/intakeHealth.md, "Optional trace collection needs an enabled observation no older than 24 hours")', () => effect {
+    try clearStatus()
+    const zeroWrite = recordObservation(true, 0) catch (error) => error._tag
+    const negativeWrite = recordObservation(true, -1_000) catch (error) => error._tag
+    const fractionalWrite = recordObservation(true, 1_000.5) catch (error) => error._tag
+    const overflowWrite = recordObservation(true, 253_402_300_800_000) catch (error) => error._tag
+    const rowAfterRejectedWrites = try first(RawRow, sql`SELECT enabled, verified_at FROM private_intake_status WHERE singleton = 1`)
+
+    const health = try IntakeHealth
+    try seedRaw(1, "1970-01-01T00:00:00.000Z")
+    const epochZeroStored = try storedObservation()
+    const epochZeroPort = try health.status()
+
+    try seedRaw(0, "2026-12-13T14:00:00.25+02:00")
+    const offsetPort = try health.status()
+
+    try seedRaw(1, "2026-12-13T12:00:00Z")
+    const secondPrecisionPort = try health.status()
+
+    const rejectedStatuses: Array<unknown> = []
+    for (const bad of ["1969-12-31T23:59:59.999Z", "2026-12-13T12:00:00", "2026-02-30T00:00:00.000Z", "12/13/2026", "not-a-date"]) {
+      try seedRaw(1, bad)
+      rejectedStatuses.push(try health.status())
+    }
+
+    const malformedEnabledD1 = Layer.succeed(D1, {
+      all: () => Effect.succeed([{ enabled: 2, verified_at: "2026-12-13T12:00:00.000Z" }]),
+      run: () => Effect.succeed(0),
+      batch: () => Effect.succeed([]),
+    })
+    const malformedEnabledPort = try effect {
+      provide Layer.provide(IntakeHealthLive, malformedEnabledD1) {
+        return try (try IntakeHealth).status()
+      }
+    }
+
+    try same({
+      zeroWrite,
+      negativeWrite,
+      fractionalWrite,
+      overflowWrite,
+      rowAfterRejectedWrites,
+      epochZeroStored,
+      epochZeroPort,
+      offsetPort,
+      secondPrecisionPort,
+      rejectedStatuses,
+      malformedEnabledPort,
+    }, {
+      zeroWrite: "ConstraintViolation",
+      negativeWrite: "ConstraintViolation",
+      fractionalWrite: "ConstraintViolation",
+      overflowWrite: "ConstraintViolation",
+      rowAfterRejectedWrites: undefined,
+      epochZeroStored: { tag: "NoObservation" },
+      epochZeroPort: { enabled: true, verifiedAt: "1970-01-01T00:00:00.000Z" },
+      offsetPort: { enabled: false, verifiedAt: "2026-12-13T12:00:00.250Z" },
+      secondPrecisionPort: { enabled: true, verifiedAt: "2026-12-13T12:00:00.000Z" },
+      rejectedStatuses: [undefined, undefined, undefined, undefined, undefined],
+      malformedEnabledPort: undefined,
+    })
+  })
+
+  it.effect('settleRenewal synchronizes the outer Machine when a concurrent writer records a newer or equal D1 observation (spec/operations/intakeHealth.md, "A usable answer replaces the observation; anything else leaves it to expire")', () => effect {
+    try clearStatus()
+    provide healthState({ ...initial, clock: 5_000 }) {
+      try startRead(true, "IdentityCron")
+      try rejectToken("IdentityCron")
+      try recordObservation(false, 8_000)
+      const settled = try settleRenewal({ tag: "ReportingEnabled" }, 4_000, "IdentityCron")
+      const outerAfterConcurrent = try observedHealth()
+      const decodedAfterConcurrent = try decodeState(outerAfterConcurrent)
+
+      try startRead(false, "OperatorScript")
+      try advanceClock(9_000, "PlatformClock")
+      const nextSettled = try settleRenewal({ tag: "ReportingEnabled" }, 9_000, "OperatorScript")
+      const outerAfterFollowUp = try observedHealth()
+
+      try same({
+        settledLast: settled.last,
+        settledObservation: settled.observation,
+        settledRead: settled.read,
+        settledClock: settled.clock,
+        settledTokenRejected: settled.tokenRejected,
+        outerMatchesSettled: JSON.stringify(outerAfterConcurrent) === JSON.stringify(settled),
+        decodedClock: decodedAfterConcurrent.clock,
+        nextLast: nextSettled.last,
+        nextObservation: nextSettled.observation,
+        outerFollowUpRead: outerAfterFollowUp.read,
+      }, {
+        settledLast: { tag: "OlderThanStored" },
+        settledObservation: { tag: "Observed", enabled: false, verifiedAt: 8_000 },
+        settledRead: "NoRead",
+        settledClock: 8_000,
+        settledTokenRejected: true,
+        outerMatchesSettled: true,
+        decodedClock: 8_000,
+        nextLast: { tag: "Renewed" },
+        nextObservation: { tag: "Observed", enabled: true, verifiedAt: 9_000 },
+        outerFollowUpRead: "NoRead",
+      })
+    }
+  })
+
+  it.effect('settleRenewal fails closed with WriteFailed when zero rows change without a newer stored observation and rejects non-integer timestamps (spec/operations/intakeHealth.md, "A usable answer replaces the observation; anything else leaves it to expire")', () => effect {
+    const staleIso = "2026-12-13T12:00:00.000Z"
+    const staleMs = Date.parse(staleIso)
+    const noopWriteD1 = Layer.succeed(D1, {
+      all: () => Effect.succeed([{ enabled: 0, verified_at: staleIso }]),
+      run: () => Effect.succeed(0),
+      batch: () => Effect.succeed([]),
+    })
+
+    const failedNoop = try effect {
+      provide noopWriteD1, healthState({ ...initial, clock: staleMs + 1_000 }) {
+        try startRead(false, "ReleaseJob")
+        const settled = try settleRenewal({ tag: "ReportingEnabled" }, staleMs + 500, "ReleaseJob")
+        const outer = try observedHealth()
+        return { settled, outer }
+      }
+    }
+
+    try clearStatus()
+    const nonIntegerChecks = try effect {
+      provide healthState({ ...initial, clock: 10 }) {
+        const badClock = advanceClock(10.5, "PlatformClock") catch (error) => error._tag
+        try startRead(false, "IdentityCron")
+        const badReadAt = settleRenewal({ tag: "ReportingEnabled" }, 5.25, "IdentityCron") catch (error) => error._tag
+        const outer = try observedHealth()
+        return { badClock, badReadAt, outerClock: outer.clock, outerRead: outer.read, stored: try storedObservation() }
+      }
+    }
+
+    try clearStatus()
+    const zeroClock = settableClock(0)
+    const zeroClockRenewal = try effect {
+      provide Layer.mergeAll(outboundVia(githubEnabled), zeroClock.layer) {
+        return try renewIntake("IdentityCron", undefined)
+      }
+    }
+
+    try same({
+      failedNoopLast: failedNoop.settled.last,
+      failedNoopRead: failedNoop.outer.read,
+      failedNoopFailures: failedNoop.outer.failures,
+      failedNoopFailedInvocations: failedNoop.outer.failedInvocations,
+      failedNoopMatchesOuter: JSON.stringify(failedNoop.settled) === JSON.stringify(failedNoop.outer),
+      nonIntegerChecks,
+      zeroClockRenewal,
+    }, {
+      failedNoopLast: { tag: "WriteFailed" },
+      failedNoopRead: "NoRead",
+      failedNoopFailures: 1,
+      failedNoopFailedInvocations: 1,
+      failedNoopMatchesOuter: true,
+      nonIntegerChecks: {
+        badClock: "Rejected",
+        badReadAt: "Rejected",
+        outerClock: 10,
+        outerRead: "AnonymousRead",
+        stored: { tag: "NoObservation" },
+      },
+      zeroClockRenewal: {
+        result: { tag: "Renewed" },
+        observation: { tag: "Observed", enabled: true, verifiedAt: 1 },
+        tokenRejected: false,
+        failed: false,
+      },
+    })
+  })
+})
