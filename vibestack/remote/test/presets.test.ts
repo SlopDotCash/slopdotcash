@@ -263,6 +263,14 @@ describe("detectTargetPresets & remote layering", () => {
     expect(mergePresetLayers([])).toEqual({});
   });
 
+  it("merges env by variable name so a later layer overrides an earlier value or bare name", () => {
+    expect(mergePresetLayers([
+      { env: ["RUSTC_WRAPPER=sccache", "CARGO_INCREMENTAL=0"] },
+      { env: ["RUSTC_WRAPPER", "EXTRA=1"] },
+    ]).env).toEqual(["CARGO_INCREMENTAL=0", "RUSTC_WRAPPER", "EXTRA=1"]);
+    expect(mergePresetLayers([{ env: ["A=1"] }, { env: ["A=2"] }]).env).toEqual(["A=2"]);
+  });
+
   it("keeps every file under src/remote/ self-contained with zero parent imports", () => {
     const remoteDir = path.resolve(import.meta.dirname, "..");
     const files = fs.readdirSync(remoteDir).filter((name) => name.endsWith(".ts")).sort();
