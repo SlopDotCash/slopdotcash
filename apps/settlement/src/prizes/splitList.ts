@@ -46,6 +46,7 @@ export function rankedWeights(weights: ReadonlyArray<SplitWeight>, excluded: Rea
     .filter((weight) => Number.isSafeInteger(weight.points))
     .sort((left, right) => right.points - left.points || (BigInt(left.githubId) < BigInt(right.githubId) ? -1 : BigInt(left.githubId) > BigInt(right.githubId) ? 1 : 0));
 }
+
 /** @throws {RangeError} */
 export function splitList(at: SplitVault, freeBalance: bigint, weights: ReadonlyArray<SplitWeight>, excluded: ReadonlySet<string>): SplitList | undefined {
   const ranked = rankedWeights(weights, excluded);
