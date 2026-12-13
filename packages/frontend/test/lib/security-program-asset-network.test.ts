@@ -43,4 +43,7 @@ it('refuses a security program where a security program asset amount names its n
   expect(programProjectOf(termsOf({ amount: { currency: "USDC", decimals: 6, grossMinor: "10000000000", network: null, asset: { kind: "stablecoin", symbol: "USDC" } } }))).toBeUndefined();
   expect(programProjectOf(termsOf({ amount: { currency: "USDC", decimals: 6, grossMinor: "10000000000", network: "", asset: { kind: "stablecoin", symbol: "USDC" } } }))).toBeUndefined();
   expect(programProjectOf(termsOf({ amount: { currency: "USDC", decimals: 6, grossMinor: "10000000000", network: " ", asset: { kind: "stablecoin", symbol: "USDC" } } }))).toBeUndefined();
+  expect(programProjectOf(termsOf({ amount: { currency: "USDC", decimals: 6, grossMinor: "10000000000", network: "\u200b", asset: { kind: "stablecoin", symbol: "USDC" } } }))).toBeUndefined();
+  expect(programProjectOf(termsOf({ amount: { currency: "USDC", decimals: 6, grossMinor: "10000000000", network: " base ", asset: { kind: "stablecoin", symbol: "USDC" } } }))).toBeUndefined();
+  expect(programProjectOf(termsOf({ amount: { currency: "USDC", decimals: 6, grossMinor: "10000000000", network: "Base", asset: { kind: "stablecoin", symbol: "USDC" } } }))).toBeUndefined();
 });
