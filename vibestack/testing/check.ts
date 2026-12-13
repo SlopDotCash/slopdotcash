@@ -704,14 +704,47 @@ function stripLineCommentsByExt(lines: readonly string[], ext: string): string[]
   return out;
 }
 
-function findBraceBlockEnd(lines: readonly string[], startIdx: number): number {
+function findBraceBlockEnd(lines: readonly string[], startIdx: number, ext: string): number {
   let depth = 0;
   let opened = false;
+  let blockComment = 0;
+  let rawString: string | undefined;
+  let tripleString = false;
   for (let i = startIdx; i < lines.length; i += 1) {
     const line = lines[i]!;
     for (let k = 0; k < line.length; k += 1) {
-      if (line[k] === "{") { depth += 1; opened = true; }
-      else if (line[k] === "}") {
+      const rest = line.slice(k);
+      if (blockComment > 0) {
+        if (rest.startsWith("/*")) { blockComment += 1; k += 1; }
+        else if (rest.startsWith("*/")) { blockComment -= 1; k += 1; }
+        continue;
+      }
+      if (rawString !== undefined) {
+        if (rest.startsWith(rawString)) { k += rawString.length - 1; rawString = undefined; }
+        continue;
+      }
+      if (tripleString) {
+        if (rest.startsWith('"""')) { k += 2; tripleString = false; }
+        continue;
+      }
+      if (rest.startsWith("//")) break;
+      if (rest.startsWith("/*")) { blockComment = 1; k += 1; continue; }
+      const raw = /^r(#+)"/.exec(rest);
+      if (raw) { rawString = '"' + raw[1]; k += raw[0].length - 1; continue; }
+      if (rest.startsWith('r"')) { rawString = '"'; k += 1; continue; }
+      if (rest.startsWith('"""')) { tripleString = true; k += 2; continue; }
+      const quote = line[k]!;
+      if (quote === '"' || (quote === "'" && ext === ".sol")) {
+        k += 1;
+        while (k < line.length && line[k] !== quote) { if (line[k] === "\\") k += 1; k += 1; }
+        continue;
+      }
+      if (quote === "'") {
+        const charLiteral = /^'(?:\\.|[^'\\])'/.exec(rest);
+        if (charLiteral) { k += charLiteral[0].length - 1; continue; }
+      }
+      if (quote === "{") { depth += 1; opened = true; }
+      else if (quote === "}") {
         depth -= 1;
         if (opened && depth <= 0) return i + 1;
       }
@@ -733,7 +766,7 @@ function parsePolyglotTestFunctions(lines: readonly string[], ext: string): Poly
       if (sawTestAttr) {
         const m = /^(?:pub(?:\([^)]*\))?\s+)?(?:async\s+)?fn\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(/.exec(trimmed);
         if (m) {
-          fns.push({ name: m[1]!, line: i + 1, endLine: findBraceBlockEnd(lines, i) });
+          fns.push({ name: m[1]!, line: i + 1, endLine: findBraceBlockEnd(lines, i, ext) });
           sawTestAttr = false;
           continue;
         }
@@ -750,7 +783,7 @@ function parsePolyglotTestFunctions(lines: readonly string[], ext: string): Poly
   if (ext === ".sol") {
     for (let i = 0; i < lines.length; i += 1) {
       const m = /^\s*function\s+((?:test|invariant)[A-Za-z0-9_]*)\s*\(/.exec(lines[i]!);
-      if (m) fns.push({ name: m[1]!, line: i + 1, endLine: findBraceBlockEnd(lines, i) });
+      if (m) fns.push({ name: m[1]!, line: i + 1, endLine: findBraceBlockEnd(lines, i, ext) });
     }
     return fns;
   }
@@ -767,7 +800,7 @@ function parsePolyglotTestFunctions(lines: readonly string[], ext: string): Poly
       if (/^@Test\b/.test(trimmed)) { sawTestAttr = true; continue; }
       const m = sawTestAttr ? annotatedRe.exec(trimmed) : unannotatedRe?.exec(trimmed);
       if (m) {
-        fns.push({ name: m[1]!, line: i + 1, endLine: findBraceBlockEnd(lines, i) });
+        fns.push({ name: m[1]!, line: i + 1, endLine: findBraceBlockEnd(lines, i, ext) });
         sawTestAttr = false;
       } else if (trimmed && !trimmed.startsWith("@") && !trimmed.startsWith("//")) {
         sawTestAttr = false;
