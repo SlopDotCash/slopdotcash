@@ -43,7 +43,18 @@ export const Award = Schema.Struct({
   sourceUrl: Schema.String.check(Schema.isPattern(/^https:\/\//u), Schema.isMaxLength(2048)),
   workUnitId: text(300),
   provisional: Schema.Boolean,
-});
+}).check(Schema.makeFilter(
+  (award) => {
+    if (award.category !== "payout-received") return true;
+    const cycle = award.sourceId.slice(7, 14);
+    return (award.amount === 0 || award.amount === 25)
+      && /^\d{4}-(?:0[1-9]|1[0-2])$/u.test(cycle)
+      && award.sourceId === "payout:" + cycle + ":" + award.actor.id
+      && award.workUnitId === award.sourceId
+      && award.sourceUrl === "https://slop.cash/cycles/" + award.projectId + "/" + cycle;
+  },
+  { expected: "a payout award naming its cycle, recipient and project" },
+));
 
 export const Penalty = Schema.Struct({
   category: Schema.String.check(Schema.isPattern(/^[a-z_]{1,40}$/u)),
