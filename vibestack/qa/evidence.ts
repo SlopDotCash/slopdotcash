@@ -144,6 +144,50 @@ export const OVERFLOW_CHECK_SCRIPT = `(() => {
       : "";
     return tag + id + cls;
   };
+  const styleCache = new WeakMap();
+  const styleOf = (node) => {
+    let style = styleCache.get(node);
+    if (!style) {
+      style = window.getComputedStyle(node);
+      styleCache.set(node, style);
+    }
+    return style;
+  };
+  const clipHidden = (style) => {
+    const inset = /^inset\\(\\s*([\\d.]+)%(?:\\s+([\\d.]+)%(?:\\s+([\\d.]+)%(?:\\s+([\\d.]+)%(?:\\s+round\\b[^)]*)?)?)?)?\\s*\\)$/.exec(style.clipPath || "");
+    if (inset) {
+      const values = inset.slice(1).filter((value) => value !== undefined).map(Number);
+      const top = values[0];
+      const right = values.length > 1 ? values[1] : top;
+      const bottom = values.length > 2 ? values[2] : top;
+      const left = values.length > 3 ? values[3] : right;
+      if (top + bottom >= 100 || left + right >= 100) return true;
+    }
+    return /^rect\\(\\s*0(?:px)?[ ,]+0(?:px)?[ ,]+0(?:px)?[ ,]+0(?:px)?\\s*\\)$/.test(style.clip || "");
+  };
+  const createsContainingBlock = (style) =>
+    (style.transform && style.transform !== "none") ||
+    (style.filter && style.filter !== "none") ||
+    (style.perspective && style.perspective !== "none") ||
+    /(?:^|\\s)(?:paint|layout|strict|content)(?:\\s|$)/.test(style.contain || "");
+  const ancestorState = (el, style) => {
+    let invisible = false;
+    let clipped = false;
+    let passedContainingBlock = style.position !== "absolute" && style.position !== "fixed";
+    let cur = el.parentElement;
+    while (cur) {
+      const ancestorStyle = styleOf(cur);
+      if (ancestorStyle.opacity === "0" || clipHidden(ancestorStyle)) invisible = true;
+      const isContainingBlock = style.position === "fixed"
+        ? createsContainingBlock(ancestorStyle)
+        : ancestorStyle.position !== "static" || createsContainingBlock(ancestorStyle);
+      if ((passedContainingBlock || isContainingBlock) &&
+          (ancestorStyle.overflowX === "hidden" || ancestorStyle.overflowX === "clip")) clipped = true;
+      if (isContainingBlock) passedContainingBlock = true;
+      cur = cur.parentElement;
+    }
+    return { invisible, clipped };
+  };
   const scrollerCache = new WeakMap();
   const insideHorizontalScroller = (el) => {
     const chain = [];
@@ -155,7 +199,7 @@ export const OVERFLOW_CHECK_SCRIPT = `(() => {
         found = cached;
         break;
       }
-      const style = window.getComputedStyle(cur);
+      const style = styleOf(cur);
       if ((style.overflowX === "auto" || style.overflowX === "scroll") && cur.scrollWidth > cur.clientWidth + 1) {
         scrollerCache.set(cur, true);
         found = true;
@@ -172,12 +216,18 @@ export const OVERFLOW_CHECK_SCRIPT = `(() => {
   for (const el of elements) {
     if (findings.length >= 50) break;
     if (skipTags.has(el.tagName)) continue;
-    const style = window.getComputedStyle(el);
-    if (style.display === "none" || style.visibility === "hidden" || style.opacity === "0") continue;
+    const style = styleOf(el);
+    if (style.display === "none" || style.visibility === "hidden" || style.opacity === "0" || clipHidden(style)) continue;
     const rect = el.getBoundingClientRect();
     if (rect.width <= 0 || rect.height <= 0) continue;
+    if (rect.width <= 1 && rect.height <= 1 &&
+        (style.position === "absolute" || style.position === "fixed") &&
+        (style.overflowX === "hidden" || style.overflowX === "clip") &&
+        (style.overflowY === "hidden" || style.overflowY === "clip")) continue;
+    const ancestors = ancestorState(el, style);
+    if (ancestors.invisible) continue;
     const text = (el.textContent || "").replace(/\\s+/g, " ").trim().slice(0, 80);
-    if (vw > 0 && (rect.right > vw + 1 || rect.left < -1) && !insideHorizontalScroller(el)) {
+    if (vw > 0 && (rect.right > vw + 1 || rect.left < -1) && !ancestors.clipped && !insideHorizontalScroller(el)) {
       const overflowPx = Math.round(Math.max(rect.right - vw, -rect.left));
       findings.push({
         kind: "element-overflow",
