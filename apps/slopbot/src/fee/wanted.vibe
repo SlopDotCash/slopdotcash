@@ -140,8 +140,15 @@ export effect function wantedLink(pull: PullRef, projectId: string, keepMarked =
   for (const issue of read.closingIssuesReferences.nodes) {
     let nodes: ReadonlyArray<WantedEventRead> = issue.timelineItems.nodes
     let pageInfo = issue.timelineItems.pageInfo
+    const seenCursors = new Set<string>()
     while (issue.repository?.databaseId === pull.repositoryId && pageInfo?.hasNextPage === true && pageInfo.endCursor !== null && pageInfo.endCursor !== undefined && lastEventAt(nodes) <= openedAt) {
       const cursor = pageInfo.endCursor
+      // A cursor cycle longer than one step (A -> B -> A) never repeats
+      // immediately, so the same-cursor checks below cannot stop it: the
+      // read would page forever, growing nodes without bound. Fail closed
+      // exactly as a repeated cursor does.
+      if (cursor === null || cursor === undefined || seenCursors.has(cursor)) return { invited: invitedOf(false, [], [], 0), keepMarkedAt: 0 } satisfies WantedFacts
+      seenCursors.add(cursor)
       const pageAnswer: IssueAnswer | undefined = github.graphql(issueTimelineQuery, { owner: pull.owner, repo: pull.repo, number: issue.number, after: cursor }, IssueAnswer) catch () => undefined
       const page = pageAnswer?.repository?.issue?.timelineItems
       if (page === undefined) return { invited: invitedOf(false, [], [], 0), keepMarkedAt: 0 } satisfies WantedFacts
@@ -159,8 +166,11 @@ export effect function wantedLink(pull: PullRef, projectId: string, keepMarked =
   const invited = invitedOf(true, closing, items, openedAt)
   let nodes: ReadonlyArray<WantedEventRead> = read.timelineItems?.nodes ?? []
   let pageInfo = read.timelineItems?.pageInfo
+  const seenStartCursors = new Set<string>()
   while (invited === "InvitedWork" && keepMarked && labelEventsOf(nodes, keepFeeLabel).length === 0 && pageInfo?.hasPreviousPage === true && pageInfo.startCursor !== null) {
     const cursor = pageInfo.startCursor
+    if (cursor === null || seenStartCursors.has(cursor)) break
+    seenStartCursors.add(cursor)
     const older = try readPage(cursor)
     if (older === undefined) return { invited: invitedOf(false, [], [], 0), keepMarkedAt: 0 } satisfies WantedFacts
     const olderPull = older.repository?.pullRequest

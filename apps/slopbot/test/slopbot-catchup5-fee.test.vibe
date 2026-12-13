@@ -91,8 +91,29 @@ module host {
       return new globalThis.Response(JSON.stringify({ data: { repository: { issue: { timelineItems: { pageInfo: { hasNextPage: false, endCursor: sameCursor }, nodes } } } } }), { status: 200, headers: { "content-type": "application/json" } })
     })
   }
+  export function cyclingIssueTimelinePages(fake: GitHubFake): void {
+    let served = 0
+    let wantedNodes: ReadonlyArray<unknown> = []
+    const serve = (): void => {
+      fake.alterNext(/^POST \/graphql$/u, async (response) => {
+        const body = await response.clone().json() as IssueTimelineAnswer
+        const timeline = body.data?.repository?.issue?.timelineItems
+        if (timeline === undefined) { serve(); return response }
+        served += 1
+        if ((timeline.nodes ?? []).length > 0) wantedNodes = timeline.nodes ?? []
+        // Cap the cycle so a missing guard fails the assertion instead of
+        // hanging the suite: without the guard the wanted events read over
+        // the cycle still invite; with it the read fails closed early.
+        const endCursor = Buffer.from(served % 2 === 1 ? "cursor:100" : "cursor:99").toString("base64")
+        const pageInfo = served >= 8 ? { hasNextPage: false, endCursor } : { hasNextPage: true, endCursor }
+        if (served < 8) serve()
+        return new globalThis.Response(JSON.stringify({ data: { repository: { issue: { timelineItems: { pageInfo, nodes: wantedNodes } } } } }), { status: 200, headers: { "content-type": "application/json" } })
+      })
+    }
+    serve()
+  }
 }
-import { type Wire, handlerOf, keepLabelCreatedOnce, emptyIssueTimelinePageOnce, sameCursorIssueTimelinePageOnce } from host
+import { type Wire, handlerOf, keepLabelCreatedOnce, emptyIssueTimelinePageOnce, sameCursorIssueTimelinePageOnce, cyclingIssueTimelinePages } from host
 
 interface Fees extends Wire {
   readonly db: D1Database
@@ -694,21 +715,26 @@ layer(World, { timeout: "240 seconds" })((it) => {
     const busy = try busyIssue([...filler, { event: "labeled", label: "slop-wanted", at: wantedAt }])
     const empty = try opened("Wanted link with an empty trailing label page", t0 - 1000, `Closes #${busy}`)
     const repeated = try opened("Wanted link with a final label page repeating the cursor", t0 - 1000, `Closes #${busy}`)
-    for (const number of [empty, repeated]) try gated(number, t0)
-    for (const number of [empty, repeated]) try paidBy(number, t0 + 1000)
-    for (const number of [empty, repeated]) try refreshed(number, t0 + 3000)
-    for (const number of [empty, repeated]) try closed(number, t0 + 4000, false)
+    const cycling = try opened("Wanted link with label pages cycling between two cursors", t0 - 1000, `Closes #${busy}`)
+    for (const number of [empty, repeated, cycling]) try gated(number, t0)
+    for (const number of [empty, repeated, cycling]) try paidBy(number, t0 + 1000)
+    for (const number of [empty, repeated, cycling]) try refreshed(number, t0 + 3000)
+    for (const number of [empty, repeated, cycling]) try closed(number, t0 + 4000, false)
     const { fees } = try FeeWorld
     try Effect.try(() => emptyIssueTimelinePageOnce(fees.fake))
     try refreshed(empty, t0 + 4000 + 7 * day)
     try Effect.try(() => sameCursorIssueTimelinePageOnce(fees.fake))
     try refreshed(repeated, t0 + 4000 + 7 * day)
+    try Effect.try(() => cyclingIssueTimelinePages(fees.fake))
+    try refreshed(cycling, t0 + 4000 + 7 * day)
     try same({
       empty: { item: (try seen(empty)).item?.outcome ?? null, gate: (try gateOf(empty))?.reason ?? null },
       repeated: { item: (try seen(repeated)).item?.outcome ?? null, gate: (try gateOf(repeated))?.reason ?? null },
+      cycling: { item: (try seen(cycling)).item?.outcome ?? null, gate: (try gateOf(cycling))?.reason ?? null },
     }, {
       empty: { item: "kept_due", gate: "kept_due: closed" },
       repeated: { item: "refund_due", gate: "refund_due: wanted" },
+      cycling: { item: "kept_due", gate: "kept_due: closed" },
     })
   })
   it.effect('A pull request whose closing keyword is followed by a colon, as GitHub reads it, links its wanted issue and is invited work (spec/slopbot/submissionFeeGate.md, "A paid fee runs the held review, and Slopbot sets only a due outcome on a paid row")', () => effect {
