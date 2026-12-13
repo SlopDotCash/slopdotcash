@@ -25,7 +25,7 @@ import { type PenaltyFeedRecord, projectPenaltyState } from "../feeds/penalties.
 import { type EvaluationPull, evaluationExclusions } from "../feeds/evaluationRuns.vibe"
 import { type Qualification, doublingQualifications } from "../feeds/traces.vibe"
 import { workUnitJournal } from "../feeds/value.vibe"
-import { type PullRequestEvidence, type SavedEvidence, evidenceVerificationCandidates, verifyPullRequestEvidence } from "../evidence/artifacts.vibe"
+import { type PullRequestEvidence, evidenceVerificationCandidates, verifyPullRequestEvidence } from "../evidence/artifacts.vibe"
 import { type MergedRepository, type MergedWork, type RepositoryCollection, collectMergedWork, confirmReviewCensus, probeUnavailableSources } from "../merged/collection.vibe"
 import { commitLineLoader } from "../merged/commits.vibe"
 import { type ImplementationCollected, type ImplementationRequest, implementationFacts } from "../implementation/facts.vibe"
@@ -200,13 +200,13 @@ effect function reopenedPullRequests(collection: RepositoryCollection<OpenCollec
   return { ...collection, open: { census: { issues: collection.open.census.issues, pullRequests }, records } satisfies OpenCollection }
 }
 
-effect function evidenceAttempt(collected: MergedWork<OpenCollection>, open: OpenContext, repositories: ReadonlyArray<string>, token: Redacted.Redacted<string> | undefined, attempt: number, saved: SavedEvidence | undefined) {
+effect function evidenceAttempt(collected: MergedWork<OpenCollection>, open: OpenContext, repositories: ReadonlyArray<string>, token: Redacted.Redacted<string> | undefined, attempt: number) {
   const reopened: RepositoryCollection<OpenCollection>[] = []
   if (attempt > 1) for (const collection of collected.collections) reopened.push(try reopenedPullRequests(collection, open))
   const work = attempt > 1 ? { ...collected, collections: reopened } : collected
   const detailed = work.mergedPullRequests.filter((pull) => work.plan.detailEligibleIds.has(pull.id))
   const pulls = dedupedById(work.collections.flatMap(openPullRequestsOf))
-  const evidence = try verifyPullRequestEvidence([...detailed, ...pulls], { repositories, ...(token === undefined ? {} : { token }), ...(saved === undefined ? {} : { saved }) })
+  const evidence = try verifyPullRequestEvidence([...detailed, ...pulls], { repositories, ...(token === undefined ? {} : { token }) })
   for (const collection of work.collections) {
     const listed = openPullRequestsOf(collection)
     const candidates = new Set(evidenceVerificationCandidates(listed, repositories).map(({ pullRequest }) => pullRequest.id))
@@ -215,9 +215,9 @@ effect function evidenceAttempt(collected: MergedWork<OpenCollection>, open: Ope
   return { work, evidence }
 }
 
-export effect function verifiedEvidence(collected: MergedWork<OpenCollection>, open: OpenContext, repositories: ReadonlyArray<string>, token: Redacted.Redacted<string> | undefined, saved?: SavedEvidence) {
+export effect function verifiedEvidence(collected: MergedWork<OpenCollection>, open: OpenContext, repositories: ReadonlyArray<string>, token: Redacted.Redacted<string> | undefined) {
   for (let attempt = 1; attempt <= maxTransientAttempts; attempt += 1) {
-    const verified: { readonly work: MergedWork<OpenCollection>; readonly evidence: PullRequestEvidence } | undefined = evidenceAttempt(collected, open, repositories, token, attempt, saved) catch effect (error) => {
+    const verified: { readonly work: MergedWork<OpenCollection>; readonly evidence: PullRequestEvidence } | undefined = evidenceAttempt(collected, open, repositories, token, attempt) catch effect (error) => {
       if (error._tag !== "OpenSetChanged") throw error
       return undefined
     }
@@ -459,8 +459,7 @@ effect function completedGeneration(request: CollectRequest, bounds: WindowBound
   const saved = reuse === undefined || acceptance === undefined ? {} : { saved: { nodes: acceptance, unchanged: reuse.unchanged } }
   const implementation = request.implementation === undefined ? undefined : try implementationFacts({ repositories: collected.collections, windowFrom: bounds.from, recordedThrough: bounds.to, request: request.implementation, ...saved })
   if (request.onPhase !== undefined) try request.onPhase("verifying run evidence")
-  const savedEvidence = reuse === undefined ? undefined : { verdicts: reuse.base.evidence.verdicts ?? [], unchanged: reuse.unchanged }
-  const { work, evidence } = try verifiedEvidence(collected, { bounds, ids, views }, registry.targets.map((target) => target.id), request.evidenceToken, savedEvidence)
+  const { work, evidence } = try verifiedEvidence(collected, { bounds, ids, views }, registry.targets.map((target) => target.id), request.evidenceToken)
   if (request.onPhase !== undefined) try request.onPhase("commit attributions and value histories")
   const { value, held } = try valueInputs(work, recollection, undefined, reuse)
   const contexts = try valueContextPullRequests(value.jointValueDecisions, censusSourceIds(work))

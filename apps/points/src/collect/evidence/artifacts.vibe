@@ -1,4 +1,4 @@
-// spec/points/scoringPolicy.md, "A scored source records its provenance and keeps the 10-Point minimum"; spec/points/census.md, "A delta reuses an unchanged item's saved answers and reads its journals, registry and feeds fresh"
+// spec/points/scoringPolicy.md, "A scored source records its provenance and keeps the 10-Point minimum"
 import { millisOf } from "@repo/platform/clock"
 import { sha256Hex } from "@repo/platform/crypto"
 import { type EvidenceCategory, type VerifiedArtifact, assessEvidence } from "../../kernels/scoring/evidence.ts"
@@ -464,29 +464,11 @@ export interface VerifiedEvidence extends VerifiedArtifact {
   readonly pullRequestUpdatedAt: string
 }
 
-export interface EvidenceVerdict {
-  readonly pullRequestId: string
-  readonly sourceId: string
-  readonly sourceBody: string
-  readonly sourceUpdatedAt: string
-  readonly pullRequestMergedAt: string | null
-  readonly pullRequestHeadOid: string
-  readonly pullRequestUpdatedAt: string
-  readonly artifacts: ReadonlyArray<VerifiedEvidence>
-  readonly failedCategories: ReadonlyArray<EvidenceCategory>
-}
-
 export interface PullRequestEvidence {
   readonly artifacts: ReadonlyArray<VerifiedEvidence>
   readonly status: "complete" | "suppressed-limit"
   readonly sourceCount: number
   readonly artifactCount: number
-  readonly verdicts?: ReadonlyArray<EvidenceVerdict>
-}
-
-export interface SavedEvidence {
-  readonly verdicts: ReadonlyArray<EvidenceVerdict>
-  readonly unchanged: (id: string) => boolean
 }
 
 export interface EvidenceCandidate {
@@ -498,7 +480,6 @@ export interface EvidenceCandidate {
 export interface PullRequestEvidenceOptions {
   readonly repositories: ReadonlyArray<string>
   readonly token?: Redacted.Redacted<string>
-  readonly saved?: SavedEvidence
 }
 
 interface UnavailableEvidenceArtifact {
@@ -604,13 +585,7 @@ export effect function verifyPullRequestEvidence(pullRequests: ReadonlyArray<Pul
     selectedArtifactCount += candidate.artifactCount
   }
   const status = selected.length === candidates.length ? "complete" as const : "suppressed-limit" as const
-  const kept = new Map((options.saved?.verdicts ?? []).map((verdict) => [`${verdict.pullRequestId}\u0000${verdict.sourceId}`, verdict] as const))
   const verdicts = try Effect.forEach(selected, ({ pullRequest, source }) => effect {
-    const saved = options.saved !== undefined && options.saved.unchanged(pullRequest.id) ? kept.get(`${pullRequest.id}\u0000${source.id}`) : undefined
-    if (saved !== undefined && saved.sourceBody === source.body && saved.sourceUpdatedAt === source.updatedAt && saved.pullRequestMergedAt === pullRequest.mergedAt &&
-      saved.pullRequestHeadOid === pullRequest.headRefOid && saved.pullRequestUpdatedAt === pullRequest.updatedAt) {
-      return { pullRequestId: pullRequest.id, artifacts: saved.artifacts, failedCategories: saved.failedCategories, unavailable: [] as ReadonlyArray<UnavailableEvidenceArtifact>, verdict: saved }
-    }
     const verification = try verifyReferencedArtifacts(source.body, scoreEvidenceRows, {
       repositories: options.repositories,
       allowedArtifactKinds: scoreArtifactKinds,
@@ -647,18 +622,7 @@ export effect function verifyPullRequestEvidence(pullRequests: ReadonlyArray<Pul
         contentSha256,
       } satisfies VerifiedEvidence]
     })
-    const verdict: EvidenceVerdict = {
-      pullRequestId: pullRequest.id,
-      sourceId: source.id,
-      sourceBody: source.body,
-      sourceUpdatedAt: source.updatedAt,
-      pullRequestMergedAt: pullRequest.mergedAt,
-      pullRequestHeadOid: pullRequest.headRefOid,
-      pullRequestUpdatedAt: pullRequest.updatedAt,
-      artifacts,
-      failedCategories: [...failedCategories].sort(),
-    }
-    return { pullRequestId: pullRequest.id, artifacts, failedCategories: [...failedCategories], unavailable, verdict }
+    return { pullRequestId: pullRequest.id, artifacts, failedCategories: [...failedCategories], unavailable }
   }, { concurrency: evidenceVerificationConcurrency })
   const unavailable = verdicts.flatMap((verdict) => verdict.unavailable)
   if (unavailable.length > 0) throw new EvidenceUnavailable({ message: unavailableMessage(unavailable) })
@@ -671,5 +635,5 @@ export effect function verifyPullRequestEvidence(pullRequests: ReadonlyArray<Pul
         || left.sourceId.localeCompare(right.sourceId)
         || left.category.localeCompare(right.category)
         || left.artifactIdentity.localeCompare(right.artifactIdentity))
-  return { artifacts: uniqueVerifiedEvidence(remotelyVerified, pullRequests), status, sourceCount: candidates.length, artifactCount, verdicts: verdicts.map((entry) => entry.verdict) } satisfies PullRequestEvidence
+  return { artifacts: uniqueVerifiedEvidence(remotelyVerified, pullRequests), status, sourceCount: candidates.length, artifactCount } satisfies PullRequestEvidence
 }

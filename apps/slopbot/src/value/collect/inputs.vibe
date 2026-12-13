@@ -7,7 +7,7 @@ import { GitHub, GitHubUnavailable } from "@repo/platform/github"
 import { failureText, refusalDuring } from "@repo/platform/refusal"
 import { type AttributionMemoEntry, type AttributionMemoFence, type AttributionMemoResult, type AuthorRow, Graphql, type HistoryPage, type HistorySource, type LiveAnswer, type MemoSession, type ReplayHistory, ValueFeedUnavailable as FeedOutage, auditSample, auditedAt, canonicalJson, collectionMemoStatsLines, decisionReused, memoAccepts, sameFence } from "@repo/points/collect"
 import { isCreditEligibleCommitAuthor } from "@repo/points/client"
-import { type AttributionHold, type CensusOutcome, type HeldWorkUnit, type HistoricalClosedContext, type JointLegacy, type RetainedCommitCredit, type SourceDecision, type ValueActor, type ValueCensus, type ValuePrior, ValueEvidenceRefused, ValueFeedUnavailable, ValueInputs, type ValueInputsRead } from "@repo/ports/points"
+import { type AttributionHold, type CensusOutcome, type HeldWorkUnit, type HistoricalClosedContext, type DecisionSources, type JointLegacy, type RetainedCommitCredit, type SourceDecision, type ValueActor, type ValueCensus, type ValuePrior, ValueEvidenceRefused, ValueFeedUnavailable, ValueInputs, type ValueInputsRead } from "@repo/ports/points"
 import { WorkUnitHistoryRow } from "@repo/ports/slopbot"
 import { absentOn404 } from "../../context/load.vibe"
 import { type CommitPages, publicationCommitPages } from "../../import/commitPages.vibe"
@@ -113,6 +113,8 @@ interface Run {
   readonly histories: HistoryPages
   readonly prior: SavedValue | undefined
   readonly jointLegacy: JointLegacy[]
+  readonly decisionSources: DecisionSources[]
+  readonly dependencies: Map<string, ReadonlyArray<string> | undefined>
   readonly reused: { attributionsTrusted: number; decisionsReused: number; jointDecisionsReused: number }
   recorder: AttributionRecorder | undefined
 }
@@ -121,7 +123,14 @@ interface SavedValue {
   readonly unchanged: (id: string) => boolean
   readonly decisions: ReadonlyMap<string, unknown>
   readonly joint: ReadonlyMap<string, unknown>
-  readonly legacy: ReadonlyMap<string, ReadonlyMap<string, string | null>>
+  readonly legacy: ReadonlyMap<string, { readonly members: ReadonlyMap<string, string | null>; readonly dependsOn: ReadonlyArray<string> }>
+  readonly sources: ReadonlyMap<string, ReadonlyArray<string>>
+}
+
+function evidenceDependencies(evidence: WorkUnitSource["evidence"]): ReadonlyArray<string> | undefined {
+  if ((evidence.unavailablePublicReferences ?? []).length > 0 || evidence.indirectAcceptance !== undefined) return undefined
+  const carrier = evidence.nativeMergeAcceptance?.carrier?.pullRequestId
+  return [...new Set([...evidence.relatedPullRequests.map((related) => related.id), ...(carrier === undefined ? [] : [carrier])])].sort()
 }
 
 export interface CreditSource {
@@ -644,6 +653,7 @@ effect function valueDecision(repository: RegisteredRepository, source: WorkUnit
       evidence = try collectContext(ordinary.evidence, contextPaths)
     }
   }
+  if (run !== undefined) run.dependencies.set(source.evidence.pull.node_id, evidenceDependencies(evidence))
   const read = try recordedReading(evidence, source.policy, repository, latest)
   if (typeof read === "string") return { ...common, status: read }
   if (!read.produced) throw refused(producerInvalid)
@@ -685,13 +695,14 @@ effect function singleRows(run: Run, history: HistorySource, number: number, rep
 
 function savedValueOf(prior: ValuePrior | undefined): SavedValue | undefined {
   if (prior === undefined) return undefined
-  const legacy = new Map<string, ReadonlyMap<string, string | null>>()
-  for (const entry of prior.read.jointLegacy ?? []) legacy.set(entry.recordDigest, new Map(entry.members.map((member) => [member.sourceId, member.legacyDigest] as const)))
+  const legacy = new Map<string, { readonly members: ReadonlyMap<string, string | null>; readonly dependsOn: ReadonlyArray<string> }>()
+  for (const entry of prior.read.jointLegacy ?? []) legacy.set(entry.recordDigest, { members: new Map(entry.members.map((member) => [member.sourceId, member.legacyDigest] as const)), dependsOn: entry.dependsOn })
   return {
     unchanged: prior.unchanged,
     decisions: new Map(prior.read.valueDecisions.map((row) => [row.sourceId, row.decision] as const)),
     joint: new Map(prior.read.jointValueDecisions.map((row) => [row.sourceId, row.decision] as const)),
     legacy,
+    sources: new Map((prior.read.decisionSources ?? []).map((row) => [row.sourceId, row.dependsOn] as const)),
   }
 }
 
@@ -699,11 +710,14 @@ effect function savedDecision(run: Run, outcome: CensusOutcome, history: History
   const prior = run.prior
   const saved = prior?.decisions.get(outcome.id)
   const fields = fieldsOf(saved)
-  if (prior === undefined || fields === undefined || !prior.unchanged(outcome.id)) return undefined
+  const dependsOn = prior?.sources.get(outcome.id)
+  if (prior === undefined || fields === undefined || dependsOn === undefined || !prior.unchanged(outcome.id)) return undefined
   const rows = try singleRows(run, history, outcome.number, identity.node_id, first, reading)
-  if (rows === undefined || !decisionReused(true, sameRows(fields["history"], rows), false)) return undefined
+  const dependencyReadAgain = dependsOn.some((id) => !prior.unchanged(id))
+  if (rows === undefined || !decisionReused(true, sameRows(fields["history"], rows), dependencyReadAgain)) return undefined
   const actors = fields["implementationActorNodeIds"]
   if (fields["status"] === "assessed") try hydrateActors(run, Array.isArray(actors) ? actors.filter((id): id is string => typeof id === "string") : [])
+  run.decisionSources.push({ sourceId: outcome.id, dependsOn })
   run.reused.decisionsReused += 1
   return saved
 }
@@ -714,18 +728,21 @@ effect function savedJointDecision(run: Run, graph: JointHistory, digest: string
   const legacy = prior.legacy.get(digest)
   const [first] = bindings
   const saved = first === undefined ? undefined : prior.joint.get(first.pullRequestNodeId)
-  const fields = fieldsOf(saved)
-  const memberReadAgain = bindings.some((member) => !prior.unchanged(member.pullRequestNodeId))
-  if (legacy === undefined || fields === undefined || fields["latestDigest"] !== digest || fields["throughSequence"] !== graph.throughSequence || legacy.size !== bindings.length ||
-    bindings.some((member) => prior.joint.get(member.pullRequestNodeId) !== saved || !legacy.has(member.pullRequestNodeId))) return undefined
-  if (!decisionReused(true, sameRows(fields["history"], graph.read.rows), memberReadAgain)) return undefined
+  if (legacy === undefined || saved === undefined || legacy.members.size !== bindings.length) return undefined
+  for (const member of bindings) {
+    const fields = fieldsOf(prior.joint.get(member.pullRequestNodeId))
+    if (fields === undefined || !legacy.members.has(member.pullRequestNodeId) || fields["latestDigest"] !== digest || fields["throughSequence"] !== graph.throughSequence || fields["status"] !== fieldsOf(saved)?.["status"] ||
+      !sameRows(fields["history"], graph.read.rows)) return undefined
+  }
+  const readAgain = [...bindings.map((member) => member.pullRequestNodeId), ...legacy.dependsOn].some((id) => !prior.unchanged(id))
+  if (!decisionReused(true, true, readAgain)) return undefined
   for (const member of bindings) {
     const { identity, history } = try registered(run, member.repository)
     const page = try reading.feedRead(run.histories.single(history, member.pullRequestNumber, 0, identity.node_id))
     const rows = page.records.length === 0 && page.nextAfter === null ? [] : try singleRows(run, history, member.pullRequestNumber, identity.node_id, page, reading)
     if (rows === undefined) return undefined
     const latest = rows.length === 0 ? null : rows[rows.length - 1]?.record_digest ?? null
-    if (legacy.get(member.pullRequestNodeId) !== latest) return undefined
+    if (legacy.members.get(member.pullRequestNodeId) !== latest) return undefined
   }
   run.reused.jointDecisionsReused += 1
   return saved as JointDecision
@@ -780,7 +797,8 @@ effect function consumedGroup(run: Run, outcome: CensusOutcome, graph: JointHist
     } else {
       decision = try savedJointDecision(run, graph, digest, bindings, reading)
       if (decision !== undefined) {
-        run.jointLegacy.push({ recordDigest: digest, members: [...(run.prior?.legacy.get(digest) ?? [])].map(([sourceId, legacyDigest]) => ({ sourceId, legacyDigest })) })
+        const saved = run.prior?.legacy.get(digest)
+        run.jointLegacy.push({ recordDigest: digest, members: [...(saved?.members ?? [])].map(([sourceId, legacyDigest]) => ({ sourceId, legacyDigest })), dependsOn: saved?.dependsOn ?? [] })
         if (decision.status === "assessed") try hydrateActors(run, jointActorIds(decision.evidence, decision.assessment))
       }
     }
@@ -799,7 +817,10 @@ effect function consumedGroup(run: Run, outcome: CensusOutcome, graph: JointHist
         decision = held.decision
       } else {
         decision = try consumeJointMembers(graph, members, legacyDigests, run.closedContexts?.get(outcome.id), run.options.repositories)
-        run.jointLegacy.push({ recordDigest: digest, members: bindings.map((member) => ({ sourceId: member.pullRequestNodeId, legacyDigest: legacyDigests.get(member.pullRequestNodeId) ?? null })) })
+        const dependencies = members.map((member) => evidenceDependencies(member.evidence))
+        if (dependencies.every((ids) => ids !== undefined)) {
+          run.jointLegacy.push({ recordDigest: digest, members: bindings.map((member) => ({ sourceId: member.pullRequestNodeId, legacyDigest: legacyDigests.get(member.pullRequestNodeId) ?? null })), dependsOn: [...new Set(dependencies.flatMap((ids) => ids ?? []))].sort() })
+        }
         if (decision.status === "assessed") try hydrateActors(run, jointActorIds(decision.evidence, decision.assessment))
       }
     }
@@ -824,6 +845,8 @@ effect function outcomeDecision(run: Run, outcome: CensusOutcome, position: numb
   if (reused !== undefined) return reused
   const collected = try rawSource(run, repository, identity, outcome.number, outcome.id)
   const decision = try valueDecision(repository, collected, history, first, reading, run.histories, run)
+  const dependsOn = run.dependencies.get(outcome.id)
+  if (dependsOn !== undefined) run.decisionSources.push({ sourceId: outcome.id, dependsOn })
   if (decision.status === "assessed") try hydrateActors(run, decision.implementationActorNodeIds)
   return decision
 }
@@ -870,6 +893,8 @@ effect function loaded(options: ValueInputsOptions, input: ValueCensus) {
     histories: historyPages(options.journalCopy !== false),
     prior: savedValueOf(input.prior),
     jointLegacy: [],
+    decisionSources: [],
+    dependencies: new Map(),
     reused: { attributionsTrusted: 0, decisionsReused: 0, jointDecisionsReused: 0 },
     recorder: undefined,
   }
@@ -901,6 +926,7 @@ effect function loaded(options: ValueInputsOptions, input: ValueCensus) {
       attributionHolds: found.holds,
       heldWorkUnits: run.held,
       ...(run.jointLegacy.length === 0 ? {} : { jointLegacy: run.jointLegacy }),
+      ...(run.decisionSources.length === 0 ? {} : { decisionSources: run.decisionSources }),
       ...(input.prior === undefined ? {} : { reused: { ...run.reused } }),
     } satisfies ValueInputsRead
   }, GitHub, recordingGitHub(retryingGitHub(github), recorder)), Graphql, recordingGraphql(graph, recorder)), retention)

@@ -2,6 +2,7 @@
 import * as NodeServices from "@effect/platform-node/NodeServices"
 import { assert, describe, it } from "@effect/vitest"
 import { Response as WebResponse } from "miniflare"
+import { gitObjectId, textBytes } from "@repo/platform/git/bytes"
 import { sha256Hex, webCrypto } from "@repo/platform/crypto"
 import { github } from "@repo/platform/github"
 import { systemGit } from "@repo/platform/git"
@@ -13,7 +14,12 @@ import { type CensusOutcome, type ValueCensus, ValueInputs, type ValueInputsRead
 import { historyOrigin, workUnitHistoryPath } from "@repo/ports/slopbot"
 import { type AttributionMemo, collectValueInputs } from "../src/value/collect/inputs.vibe"
 import { valueRubricVersion } from "../src/value/inference/assessment.vibe"
-import type { WorkUnitRecord } from "../src/value/workUnits/record.vibe"
+import { collectEvidence } from "../src/value/evidence/collect.vibe"
+import type { RegisteredRepository } from "../src/value/evidence/types.vibe"
+import { loadValuePolicy } from "../src/value/inference/publish.vibe"
+import { prepareWorkUnitEvidence, workUnitDigest } from "../src/value/workUnits/prepare.vibe"
+import { type WorkUnitRecord, workUnitIdentity, workUnitSourceBindings } from "../src/value/workUnits/record.vibe"
+import { noRetainedCopies, policyText } from "./support/workUnitsWorker.vibe"
 import { historyIdentity } from "./support/collectWorld.vibe"
 import { type Seeded, acceptanceRecorder, bindingOf, mergedAt, outcomeOf, patchCommitPages, policyOf, producer, recordOf, repository, seeded } from "./support/evidenceWorker.vibe"
 
@@ -73,14 +79,14 @@ function feedHandler(feed: Feed): Handler {
   }
 }
 
-function counting(world: Seeded, asked: string[]): Handler {
+function counting(world: Seeded, asked: string[], inner: Handler = world.fake.handler): Handler {
   return async (request) => {
     const url = new URL(request.url)
     if (request.method === "POST" && url.pathname.endsWith("/graphql")) {
       const body = await request.clone().json() as { readonly query: string }
       asked.push(`graphql ${/query\s+(\w+)/u.exec(body.query)?.[1] ?? "anonymous"}`)
     } else asked.push(`${request.method} ${url.pathname}`)
-    return world.fake.handler(request)
+    return inner(request)
   }
 }
 
@@ -89,13 +95,13 @@ effect function loaded(census: ValueCensus) {
   return read
 }
 
-effect function collected(world: Seeded, feed: Feed, census: ValueCensus, asked: string[], memo?: AttributionMemo) {
-  const handler = counting(world, asked)
+effect function collected(world: Seeded, feed: Feed, census: ValueCensus, asked: string[], memo?: AttributionMemo, inner?: Handler, registration: RegisteredRepository = policyOf(world)) {
+  const handler = counting(world, asked, inner)
   const net = internet({ github: handler, hosts: { [feedHost]: feedHandler(feed) } })
   const outbound = outboundVia({ fetch: async (request) => asFetch(net.handler)(request) })
   const rest = Layer.provide(github({ token: Redacted.make(world.token), userAgent: "slopbot-evidence" }), outbound)
   const services = Layer.mergeAll(rest, Layer.provide(graphqlClient({ token: Redacted.make(world.token) }), outbound), acceptanceRecorder().layer)
-  provide Layer.provide(collectValueInputs({ repositories: [policyOf(world)], ...(memo === undefined ? {} : { memo }) }), Layer.mergeAll(services, outbound, webCrypto, systemGit, NodeServices.layer)) {
+  provide Layer.provide(collectValueInputs({ repositories: [registration], ...(memo === undefined ? {} : { memo }) }), Layer.mergeAll(services, outbound, webCrypto, systemGit, NodeServices.layer)) {
     return try loaded(census)
   }
 }
@@ -103,6 +109,10 @@ effect function collected(world: Seeded, feed: Feed, census: ValueCensus, asked:
 effect function inputsOf(result: Loaded) {
   if (!("inputs" in result)) return try Effect.die(new Error(`the value inputs were not loaded: ${result.kind} ${"message" in result ? result.message : ""}`))
   return result.inputs
+}
+
+effect function decoded(read: ValueInputsRead) {
+  return try Effect.try(() => JSON.parse(JSON.stringify(read)) as ValueInputsRead)
 }
 
 function itemReads(asked: ReadonlyArray<string>, numbers: ReadonlyArray<number>) {
@@ -139,6 +149,46 @@ effect function secondMerged(world: Seeded) {
   return try outcomeOf(world, 6)
 }
 
+const ordinaryPath = "src/ordinary-count.txt"
+const ordinaryLines = 1_600
+const ordinaryBefore = Array.from({ length: ordinaryLines }, (_, index) => `old ${index}\n`)
+const ordinaryAfter = Array.from({ length: ordinaryLines }, (_, index) => `new ${index}\n`)
+const ordinaryPatch = `@@ -1,${ordinaryLines} +1,${ordinaryLines} @@\n` + ordinaryBefore.map((line) => `-${line}`).join("") + ordinaryAfter.map((line) => `+${line}`).join("").slice(0, -1)
+
+function ordinaryCountHandler(world: Seeded, head: string, merge: string): Handler {
+  const first = gitObjectId("blob", textBytes(ordinaryBefore.join("")))
+  const second = gitObjectId("blob", textBytes(ordinaryAfter.join("")))
+  const raw = `diff --git a/${ordinaryPath} b/${ordinaryPath}\nindex ${first}..${second} 100644\n--- a/${ordinaryPath}\n+++ b/${ordinaryPath}\n${ordinaryPatch}\n`
+  return async (request) => {
+    const path = new URL(request.url).pathname
+    if (path !== `/repos/${repository}/commits/${head}` && path !== `/repos/${repository}/commits/${merge}`) return world.fake.handler(request)
+    if (request.headers.get("accept") === "application/vnd.github.diff") return new WebResponse(raw)
+    const response = await world.fake.handler(request)
+    if (response.status !== 200) return response
+    const body = await response.json() as { readonly files: ReadonlyArray<Readonly<Record<string, unknown>>> }
+    const files = body.files.map(({ patch: _patch, ...file }) => ({ ...file, sha: second, additions: ordinaryLines, deletions: ordinaryLines, patch: ordinaryPatch }))
+    return WebResponse.json({ ...body, files, stats: { additions: ordinaryLines, deletions: ordinaryLines, total: 2 * ordinaryLines } })
+  }
+}
+
+effect function assessedJointRecord(world: Seeded, handler: Handler, number: number) {
+  const outbound = outboundVia({ fetch: async (request) => asFetch(handler)(request) })
+  provide Layer.provide(github({ token: Redacted.make(world.token), userAgent: "slopbot-evidence" }), outbound), acceptanceRecorder().layer, noRetainedCopies, webCrypto {
+    const repositoryPolicy = policyOf(world)
+    const evidence = try collectEvidence({ repository, number, policy: repositoryPolicy, negotiatedDiff: true })
+    const policy = try loadValuePolicy(evidence.repositoryDatabaseId, evidence.pull.base.sha)
+    const prepared = try prepareWorkUnitEvidence([{ evidence, policy }], [repositoryPolicy])
+    const sources = (try workUnitSourceBindings(prepared, [repositoryPolicy])).map((source) => ({ ...source, sourceDigest: "f".repeat(64) }))
+    const claimIds = prepared.claims.map((claim) => claim.id).sort()
+    const assessment = { status: "assessed" as const, tier: "micro" as const, rationale: "A narrow correction", dimensions: { alignment: "stated", impact: "narrow", complexity: "one line", verification: "read", maintenance: "none", overlap: "none" }, evidenceUrls: [`https://github.com/${repository}/pull/${number}`], relatedPullRequests: [], limitations: [], reviews: [] }
+    const unit = { claimIds, assessment }
+    const sourceDigests = sources.map(({ pullRequestNodeId }) => ({ pullRequestNodeId, digest: "f".repeat(64) }))
+    return { ...recordOf(world, sources), sourceDigest: workUnitDigest({ projectId: policyOf(world).projectId, sourceDigests, claims: prepared.claims, limitations: [] }), claims: prepared.claims,
+      model: { provider: "surplus", requested: "gpt-6.1-sol", reported: "gpt-6.1-sol" },
+      units: [{ ...unit, workUnitId: workUnitIdentity(unit) }] } satisfies WorkUnitRecord
+  }
+}
+
 effect function memoFrom(input: string, output: string) {
   provide ConfigProvider.layer(ConfigProvider.fromUnknown({ ...trustedMain, SLOP_COLLECTION_MEMO: input, SLOP_COLLECTION_MEMO_OUT: output })) {
     const opened: OpenedMemo | undefined = try openMemoFromEnv(codeDigest)
@@ -165,26 +215,34 @@ describe(`Reuse an unchanged item's value inputs (${rule})`, () => {
       const census = { value: [outcome], attribution: [] } satisfies ValueCensus
       const fullAsked: string[] = []
       const full = try inputsOf(try collected(world, feed, census, fullAsked))
+      const saved = try decoded(full)
+      const related = (try Effect.try(() => world.fake.world.pull(repository, 2))).nodeId
       const reusedAsked: string[] = []
-      const reused = try inputsOf(try collected(world, feed, { ...census, prior: { read: full, unchanged: () => true } }, reusedAsked))
+      const reused = try inputsOf(try collected(world, feed, { ...census, prior: { read: saved, unchanged: () => true } }, reusedAsked))
       const readAgainAsked: string[] = []
-      const readAgain = try inputsOf(try collected(world, feed, { ...census, prior: { read: full, unchanged: () => false } }, readAgainAsked))
+      const readAgain = try inputsOf(try collected(world, feed, { ...census, prior: { read: saved, unchanged: () => false } }, readAgainAsked))
+      const relatedAsked: string[] = []
+      const relatedReadAgain = try inputsOf(try collected(world, feed, { ...census, prior: { read: saved, unchanged: (id) => id !== related } }, relatedAsked))
       feed.single.set(1, [first, try valueRow(world, outcome, 2, first.record_digest, "2026-11-12T00:00:00.000Z")])
       const revisedFull = try inputsOf(try collected(world, feed, census, []))
       const revisedAsked: string[] = []
-      const revised = try inputsOf(try collected(world, feed, { ...census, prior: { read: full, unchanged: () => true } }, revisedAsked))
+      const revised = try inputsOf(try collected(world, feed, { ...census, prior: { read: saved, unchanged: () => true } }, revisedAsked))
       try same({
-        reads: [itemReads(fullAsked, [1]) > 0, itemReads(reusedAsked, [1]), itemReads(readAgainAsked, [1]) > 0, itemReads(revisedAsked, [1]) > 0],
-        reusedCounts: [reused.reused?.decisionsReused, readAgain.reused?.decisionsReused, revised.reused?.decisionsReused],
+        dependsOnRelated: full.decisionSources?.find((row) => row.sourceId === outcome.id)?.dependsOn.includes(related),
+        reads: [itemReads(fullAsked, [1]) > 0, itemReads(reusedAsked, [1]), itemReads(readAgainAsked, [1]) > 0, itemReads(relatedAsked, [1]) > 0, itemReads(revisedAsked, [1]) > 0],
+        reusedCounts: [reused.reused?.decisionsReused, readAgain.reused?.decisionsReused, relatedReadAgain.reused?.decisionsReused, revised.reused?.decisionsReused],
         reusedSame: comparable(reused),
         readAgainSame: comparable(readAgain),
+        relatedSame: comparable(relatedReadAgain),
         revisedSame: comparable(revised),
         revisedHistory: (revised.valueDecisions[0]?.decision as { readonly history: ReadonlyArray<unknown> }).history.length,
       }, {
-        reads: [true, 0, true, true],
-        reusedCounts: [1, 0, 0],
+        dependsOnRelated: true,
+        reads: [true, 0, true, true, true],
+        reusedCounts: [1, 0, 0, 0],
         reusedSame: comparable(full),
         readAgainSame: comparable(full),
+        relatedSame: comparable(full),
         revisedSame: comparable(revisedFull),
         revisedHistory: 2,
       })
@@ -202,14 +260,15 @@ describe(`Reuse an unchanged item's value inputs (${rule})`, () => {
       const feed: Feed = { joint: new Map([[1, rows], [6, rows]]), single: new Map() }
       const census = { value: [one, six], attribution: [] } satisfies ValueCensus
       const full = try inputsOf(try collected(world, feed, census, []))
+      const saved = try decoded(full)
       const reusedAsked: string[] = []
-      const reused = try inputsOf(try collected(world, feed, { ...census, prior: { read: full, unchanged: () => true } }, reusedAsked))
+      const reused = try inputsOf(try collected(world, feed, { ...census, prior: { read: saved, unchanged: () => true } }, reusedAsked))
       const memberAsked: string[] = []
-      const memberReadAgain = try inputsOf(try collected(world, feed, { ...census, prior: { read: full, unchanged: (id) => id !== six.id } }, memberAsked))
+      const memberReadAgain = try inputsOf(try collected(world, feed, { ...census, prior: { read: saved, unchanged: (id) => id !== six.id } }, memberAsked))
       feed.single.set(6, [try valueRow(world, six, 2, null, "2026-11-12T00:00:00.000Z")])
       const legacyFull = try inputsOf(try collected(world, feed, census, []))
       const legacyAsked: string[] = []
-      const legacy = try inputsOf(try collected(world, feed, { ...census, prior: { read: full, unchanged: () => true } }, legacyAsked))
+      const legacy = try inputsOf(try collected(world, feed, { ...census, prior: { read: saved, unchanged: () => true } }, legacyAsked))
       try same({
         members: full.jointValueDecisions.map((row) => row.sourceId).sort(),
         legacyRecorded: (full.jointLegacy ?? []).map((entry) => entry.members.length),
@@ -243,13 +302,14 @@ describe(`Reuse an unchanged item's value inputs (${rule})`, () => {
       const firstMemo = try memoFrom("", `${directory}/first.json`)
       const first = try inputsOf(try collected(world, feed, census, [], { session: firstMemo.session, cutoffAt }))
       try writeMemo(firstMemo, cutoffAt)
+      const saved = try decoded(first)
       const fences = (asked: ReadonlyArray<string>) => asked.filter((line) => line.includes("SlopAttribution")).length
       const trustedAsked: string[] = []
       const trustedMemo = try memoFrom(`${directory}/first.json`, `${directory}/trusted.json`)
-      const trusted = try inputsOf(try collected(world, feed, { ...census, prior: { read: first, unchanged: () => true } }, trustedAsked, { session: trustedMemo.session, cutoffAt }))
+      const trusted = try inputsOf(try collected(world, feed, { ...census, prior: { read: saved, unchanged: () => true } }, trustedAsked, { session: trustedMemo.session, cutoffAt }))
       const checkedAsked: string[] = []
       const checkedMemo = try memoFrom(`${directory}/first.json`, `${directory}/checked.json`)
-      const checked = try inputsOf(try collected(world, feed, { ...census, prior: { read: first, unchanged: () => false } }, checkedAsked, { session: checkedMemo.session, cutoffAt }))
+      const checked = try inputsOf(try collected(world, feed, { ...census, prior: { read: saved, unchanged: () => false } }, checkedAsked, { session: checkedMemo.session, cutoffAt }))
       try same({
         fences: [fences(trustedAsked), fences(checkedAsked) > 0],
         trusted: trusted.reused?.attributionsTrusted,
@@ -262,6 +322,43 @@ describe(`Reuse an unchanged item's value inputs (${rule})`, () => {
         checked: 0,
         reusedFromMemo: [1, 1],
         sameAnswer: [comparable(first), comparable(first)],
+      })
+    }
+  }, 90_000)
+
+  it.live("an assessed joint decision is reused from a decoded base with its actors read live and no read of its member", () => effect {
+    provide webCrypto {
+      const world = try seeded()
+      const git = world.fake.world
+      const base = try Effect.try(() => git.addCommit(repository, { author: "ada", files: { "CONTRIBUTING.md": policyText, [ordinaryPath]: ordinaryBefore.join("") } }))
+      const head = try Effect.try(() => git.addCommit(repository, { branch: "ordinary-count", parents: [base], author: "ada", files: { [ordinaryPath]: ordinaryAfter.join("") } }))
+      const merge = try Effect.try(() => git.addCommit(repository, { branch: "ordinary-count-accepted", parents: [base, head], author: "ada", files: { [ordinaryPath]: ordinaryAfter.join("") } }))
+      try Effect.try(() => git.setBranch(repository, "main", base))
+      try Effect.try(() => git.addPull({ repo: repository, number: 5, author: "ada", title: "Change selected source", createdAt: "2026-11-09T10:00:00Z", headSha: head, commits: [head], mergedAt, mergeCommit: merge, files: [{ path: ordinaryPath, status: "modified", additions: ordinaryLines, deletions: ordinaryLines, patch: ordinaryPatch }] }))
+      const handler = ordinaryCountHandler(world, head, merge)
+      const record = try assessedJointRecord(world, handler, 5)
+      const rows = try jointRows([record])
+      const feed: Feed = { joint: new Map([[5, rows]]), single: new Map() }
+      const outcome = try outcomeOf(world, 5)
+      const census: ValueCensus = { value: [outcome], attribution: [] }
+      const open = { ...policyOf(world), expectedNodeId: null }
+      const full = try inputsOf(try collected(world, feed, census, [], undefined, handler, open))
+      const saved = try decoded(full)
+      const asked: string[] = []
+      const reused = try inputsOf(try collected(world, feed, { ...census, prior: { read: saved, unchanged: () => true } }, asked, undefined, handler, open))
+      const statusOf = (inputs: ValueInputsRead) => (inputs.jointValueDecisions[0]?.decision as { readonly status?: string } | undefined)?.status
+      try same({
+        status: [statusOf(full), statusOf(reused)],
+        reads: itemReads(asked, [5]),
+        actorsRead: asked.some((line) => line.startsWith("graphql")),
+        counts: reused.reused?.jointDecisionsReused,
+        same: comparable(reused),
+      }, {
+        status: ["assessed", "assessed"],
+        reads: 0,
+        actorsRead: true,
+        counts: 1,
+        same: comparable(full),
       })
     }
   }, 90_000)

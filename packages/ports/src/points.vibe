@@ -140,6 +140,12 @@ export interface SourceDecision {
 export interface JointLegacy {
   readonly recordDigest: string
   readonly members: ReadonlyArray<{ readonly sourceId: string; readonly legacyDigest: string | null }>
+  readonly dependsOn: ReadonlyArray<string>
+}
+
+export interface DecisionSources {
+  readonly sourceId: string
+  readonly dependsOn: ReadonlyArray<string>
 }
 
 export interface ValueReuseCounts {
@@ -156,6 +162,7 @@ export interface ValueInputsRead {
   readonly attributionHolds: ReadonlyArray<AttributionHold>
   readonly heldWorkUnits: ReadonlyArray<HeldWorkUnit>
   readonly jointLegacy?: ReadonlyArray<JointLegacy>
+  readonly decisionSources?: ReadonlyArray<DecisionSources>
   readonly reused?: ValueReuseCounts
 }
 
