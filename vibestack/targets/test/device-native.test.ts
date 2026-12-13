@@ -287,12 +287,19 @@ describe("planCapacitorDev and runNativeDevice (Capacitor)", () => {
     expect(runArgs("http://localhost.:5173/")).toEqual([
       "run", "android", "--no-sync", "--live-reload", "--host", "localhost.", "--port", "5173",
     ]);
+    expect(runArgs("https://127.0.0.1:5173")).toEqual([
+      "run", "android", "--no-sync", "--live-reload", "--https", "--host", "127.0.0.1", "--port", "5173",
+    ]);
+    expect(runArgs("https://127.0.0.1")).toEqual([
+      "run", "android", "--no-sync", "--live-reload", "--https", "--host", "127.0.0.1", "--port", "443",
+    ]);
   });
 
   it("refuses a dev server URL live reload cannot express instead of dropping part of it", () => {
     const { dir } = setupCapApp();
     for (const serverUrl of [
-      "https://127.0.0.1:5173",
+      "ws://127.0.0.1:5173",
+      "https://127.0.0.1:5173/app",
       "http://127.0.0.1:5173/app",
       "http://127.0.0.1:5173/?debug=1",
       "http://user:pass@127.0.0.1:5173",

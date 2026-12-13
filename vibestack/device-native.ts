@@ -293,13 +293,13 @@ export function planCapacitorDev(opts: CapacitorDevOptions): NativeDevicePlan {
   }
   // The Capacitor CLI only reads capacitor.config.{ts,js,json} in the app root;
   // the dev server reaches the device through `cap run --live-reload --host --port`,
-  // which builds an http://host:port origin. Refuse what that cannot express
-  // instead of silently dropping it.
-  if (parsedUrl.protocol !== "http:") {
-    throw new NativeDeviceError("INVALID_OPTION", `Capacitor dev serverUrl must use http for live reload, got "${opts.serverUrl}".`);
+  // which builds an http://host:port origin, or https://host:port with `--https`.
+  // Refuse what that cannot express instead of silently dropping it.
+  if (parsedUrl.protocol !== "http:" && parsedUrl.protocol !== "https:") {
+    throw new NativeDeviceError("INVALID_OPTION", `Capacitor dev serverUrl must use http or https for live reload, got "${opts.serverUrl}".`);
   }
   if (parsedUrl.username !== "" || parsedUrl.password !== "" || parsedUrl.pathname !== "/" || parsedUrl.search !== "" || parsedUrl.hash !== "") {
-    throw new NativeDeviceError("INVALID_OPTION", `Capacitor dev serverUrl must be a bare http origin for live reload, got "${opts.serverUrl}".`);
+    throw new NativeDeviceError("INVALID_OPTION", `Capacitor dev serverUrl must be a bare origin for live reload, got "${opts.serverUrl}".`);
   }
 
   const checkedHosts = [parsedUrl.hostname, ...(opts.host !== undefined ? [opts.host] : [])];
@@ -333,10 +333,11 @@ export function planCapacitorDev(opts: CapacitorDevOptions): NativeDevicePlan {
     opts.platform,
     "--no-sync",
     "--live-reload",
+    ...(parsedUrl.protocol === "https:" ? ["--https"] : []),
     "--host",
     parsedUrl.hostname,
     "--port",
-    parsedUrl.port === "" ? "80" : parsedUrl.port,
+    parsedUrl.port === "" ? (parsedUrl.protocol === "https:" ? "443" : "80") : parsedUrl.port,
     ...(opts.target ? ["--target", opts.target] : []),
   ];
   const runStep: NativeCommandStep = {
