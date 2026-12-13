@@ -38,4 +38,6 @@ it('refuses a security case where a complete security case analysis carries its 
   expect(caseOf(caseRecordOf({ analysis: { state: "complete", summary: "A rounding error.", proposedSeverity: null, potentialLoss: "likely", duplicateCaseIds: [], rootCauseKey: null, remediation: "Round down." } }))).toBeUndefined();
   expect(caseOf(caseRecordOf({ analysis: { state: "complete", summary: "A rounding error.", proposedSeverity: "critical", potentialLoss: null, duplicateCaseIds: [], rootCauseKey: null, remediation: "Round down." } }))).toBeUndefined();
   expect(caseOf(caseRecordOf({ analysis: { state: "complete", summary: "A rounding error.", proposedSeverity: "critical", potentialLoss: "likely", duplicateCaseIds: [], rootCauseKey: null, remediation: null } }))).toBeUndefined();
+  expect(caseOf(caseRecordOf({ analysis: { state: "complete", summary: "", proposedSeverity: "critical", potentialLoss: "likely", duplicateCaseIds: [], rootCauseKey: null, remediation: "Round down." } }))).toBeUndefined();
+  expect(caseOf(caseRecordOf({ analysis: { state: "complete", summary: "A rounding error.", proposedSeverity: "critical", potentialLoss: "likely", duplicateCaseIds: [], rootCauseKey: null, remediation: "   " } }))).toBeUndefined();
 });
