@@ -9,10 +9,10 @@ const evidence = Arbitrary.schema(
     Schema.Struct({
       path: Schema.String,
       text: Schema.String,
-      lines: Schema.Number,
+      lines: Schema.Finite,
       verified: Schema.Boolean,
       parents: Schema.Array(Schema.String),
-      blob: Schema.NullOr(Schema.Struct({ sha: Schema.String, size: Schema.Number })),
+      blob: Schema.NullOr(Schema.Struct({ sha: Schema.String, size: Schema.Finite })),
     }),
   ),
 );

@@ -1,4 +1,4 @@
-// spec/points/collectionMemo.md, "Story: Reach the same collection with fewer reads"; spec/points/collectionMemo.md, "Only a trusted main collection may use a collection memo, and a memo produced after now fails the collection"; spec/points/collectionMemo.md, "A collection runs in full without a usable memo, when forced or when the attribution rules changed"; spec/points/collectionMemo.md, "Commit statistics are reused only for the same repository node, commit node and object id"; spec/points/collectionMemo.md, "A collection reuses an earlier answer only while every input it was derived from is unchanged"; spec/points/collectionMemo.md, "The next memo records exactly the live version of every fenced answer and is written only after the snapshot"; spec/points/collectionMemo.md, "A collection that stops before its snapshot keeps the answers it recorded and the earlier answers it did not reach"
+// spec/points/collectionMemo.md, "Story: Reach the same collection with fewer reads"; spec/points/collectionMemo.md, "Only a trusted main collection may use a collection memo, and a memo produced after now fails the collection"; spec/points/collectionMemo.md, "A collection runs in full without a usable memo, when forced or when the attribution rules changed"; spec/points/collectionMemo.md, "Commit statistics are reused only for the same repository node, commit node and object id"; spec/points/collectionMemo.md, "A collection reuses an earlier answer only while every input it was derived from is unchanged"; spec/points/collectionMemo.md, "The next memo records exactly the live version of every fenced answer and is written only after the snapshot"; spec/points/collectionMemo.md, "A collection that stops before its snapshot keeps the answers it recorded and the earlier answers it did not reach"; spec/points/census.md, "A delta reads one in fifty unchanged merged pull requests live and saves no base when one scores differently"
 import { isoAt, millisOf } from "@repo/platform/clock"
 import { randomId, sha256Hex, utf8 } from "@repo/platform/crypto"
 import { type CommitLine, type Event, type MemoFile, type MemoRun, type ModeReason, type RunContext, Rejected, auditOneIn, auditedAt, carriedPrior, changedCodeAuditOneIn, commitLineFor, enabled, fullIntervalMs, initial, machineOver, memoWithinBounds, trustedMemoUse } from "../../../gen/points__collectionMemo.effect.vibe"
@@ -12,7 +12,7 @@ export const attributionAuditOneIn = auditOneIn
 export const attributionChangedCodeAuditOneIn = changedCodeAuditOneIn
 export const attributionRulesVersion = 2
 export const ATTRIBUTION_RULES_VERSION = attributionRulesVersion
-export const attributionRulesDigest = "6db6a63eec4f159fea1ffba4beebc7533793130d8a58afc9ae1c8c4989dbe994"
+export const attributionRulesDigest = "70b2ce0691c006930665fb47386a3de13d36c4ab283bc70884e5cf500573fb16"
 export const attributionRulesSources: ReadonlyArray<RulesSource> = [
   { path: "apps/slopbot/src/value/collect/attributionMemo.vibe" },
   { path: "apps/slopbot/src/value/collect/discussion.vibe" },
@@ -842,6 +842,14 @@ effect function kept(output: string, contents: string) {
     try fs.rename(temporary, target)
   }
   try ensuring(written, Effect.ignore(fs.remove(temporary, { force: true })))
+}
+
+export effect function chainedMemo(opened: OpenedMemo, cutoffAt: string) {
+  const nowMs = try Clock.currentTimeMillis
+  const contents = opened.session.serialize(cutoffAt, try isoAt(nowMs))
+  const memo = try parseCollectionMemo(contents, utf8(contents).length)
+  const context: RunContext = { actions: (try environment("GITHUB_ACTIONS")) === "true", gitRef: try environment("GITHUB_REF"), eventName: try environment("GITHUB_EVENT_NAME") }
+  return try openSession({ memo, forceFull: false, nowMs, codeDigest: opened.session.codeDigest, context })
 }
 
 export effect function writeMemo(opened: OpenedMemo, cutoffAt: string) {
