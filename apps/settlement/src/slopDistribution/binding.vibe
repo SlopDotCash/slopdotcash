@@ -93,21 +93,6 @@ export effect function decodeBinding(text: string | undefined) {
   } satisfies Bound
 }
 
-export const unboundNetwork: NetworkKey = "robinhood-mainnet"
-
-export function chainOf(bound: Bound | undefined, rpcUrl: string | undefined) {
-  const networkKey = bound?.networkKey ?? unboundNetwork
-  const url = (rpcUrl ?? "").trim() || rpcDefaults[networkKey]
-  return { networkKey, chainId: bound?.chainId ?? ROBINHOOD_MAINNET_CHAIN_ID, urls: Redacted.make([url]) }
-}
-
-const noAddress: Hex = "0x0000000000000000000000000000000000000000"
-
-export function unboundDeployment(): Deployment {
-  const chain = chainOf(undefined, undefined)
-  return { networkKey: chain.networkKey, network: chain.networkKey === "robinhood-mainnet" ? "RobinhoodMainnet" : "RobinhoodTestnet", chainId: chain.chainId, distributor: noAddress, token: noAddress, poster: noAddress, deploymentBlock: 0n, codeHash: `0x${"0".repeat(64)}`, urls: chain.urls }
-}
-
 export function deploymentOf(bound: Bound, rpcUrl: string | undefined): Deployment {
   const url = (rpcUrl ?? "").trim() || rpcDefaults[bound.networkKey]
   return {

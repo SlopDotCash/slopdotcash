@@ -10,7 +10,7 @@ import { settableClock } from "@repo/platform/testing/clock";
 import { migrationsDir } from "@repo/platform/testing/paths";
 import type { Driver, Options } from "../../gen/settlement__slopDistribution.conformance.ts";
 import type { Binding, Filed, Filings } from "../../gen/fees__distributionFilings.ts";
-import type { Funding, FundingSend } from "../../gen/fees__distributionFunding.ts";
+import type { Funding } from "../../gen/fees__distributionFunding.ts";
 import type { RootEntry } from "../../gen/settlement__referralAccrual.ts";
 import type { Distributor } from "../../gen/settlement__referralDistributor.ts";
 import type { Publication, Root } from "../../gen/settlement__referralPublication.ts";
@@ -20,10 +20,11 @@ import { formatPeriod, isPeriod } from "../../src/kernels/calendar.ts";
 import { dayText } from "../../src/referrals/publication.vibe";
 import { decodeBinding, decodeWatcher } from "../../src/slopDistribution/binding.vibe";
 import { recordClose } from "../../src/slopDistribution/filings.vibe";
-import { journalEvent, prepareEvent } from "../../src/slopDistribution/poster.vibe";
+import { journalEvent, prepareInSession } from "../../src/slopDistribution/poster.vibe";
 import { recordClaimSnapshot, recordDistributionClaims } from "../../src/slopDistribution/posting.vibe";
-import { type ControlEvent, type ProgramEvidence, type ProgramStep, type StoredProgram, applyProgram, correctDistributionMonth, fileDistributionMonth, openProgram, recordControl, stepProgram } from "../../src/slopDistribution/program.vibe";
+import { type ControlEvent, type DistributionSession, type ProgramEvidence, type StoredProgram, applyInSession, commitSession, correctDistributionMonth, fileDistributionMonth, openProgram, recordControl, sessionOf, stepProgram } from "../../src/slopDistribution/program.vibe";
 import { buildDistributionTree, recordFinalizedHead } from "../../src/slopDistribution/trees.vibe";
+import { journalSend, loseSend, openSends, settleSend } from "../support/distributionFunding.ts";
 
 const SLOTS = 64;
 const DAY_MILLIS = 86_400_000;
@@ -53,10 +54,9 @@ interface World {
   readonly db: D1Database;
   readonly runtime: Runtime;
   dirty: boolean;
-  pending: ProgramStep | undefined;
+  session: DistributionSession | undefined;
   refreshes: number;
   claims: number;
-  sends: number;
   registered: Map<number, Registered>;
   chain: ChainWorld;
 }
@@ -155,17 +155,27 @@ const chainTerms = (chain: Distributor): Distributor => ({ ...chain, token: addr
 
 const stored = () => run(openProgram() as Shell<StoredProgram>);
 
-async function withPending(base: StoredProgram): Promise<StoredProgram> {
-  const { pending } = live();
-  if (pending === undefined) return base;
-  const program = base.program;
-  const unpaused = { ...program, publication: { ...program.publication, postingPaused: false } };
-  const prepared = await run(applyProgram(unpaused, pending.event, pending.by) as Shell<Program>);
-  return { ...base, program: { ...prepared, publication: { ...prepared.publication, postingPaused: program.publication.postingPaused } } };
+async function rebased(session: DistributionSession): Promise<DistributionSession | "refused"> {
+  let next = sessionOf(await stored());
+  for (const given of session.steps) {
+    const verdict = await attempt(applyInSession(next, given) as Shell<DistributionSession>);
+    if (verdict === "refused") return verdict;
+    next = verdict.accepted;
+  }
+  return next;
+}
+
+async function reopen() {
+  const state = live();
+  if (state.session === undefined) return;
+  const next = await rebased(state.session);
+  if (next === "refused") throw new Error("the open distribution session no longer replays on the stored program");
+  state.session = next;
 }
 
 async function current(): Promise<Program> {
-  return (await withPending(await stored())).program;
+  const { session } = live();
+  return session === undefined ? (await stored()).program : session.program;
 }
 
 function nameStoredRoot(base: StoredProgram, name: string) {
@@ -200,30 +210,25 @@ function evidenceFor(event: Event): ProgramEvidence {
   }
 }
 
-const sendPhases: Readonly<Record<FundingSend["phase"], string | undefined>> = { NoSend: undefined, Submitted: "submitted", Unknown: "unknown", Finalized: "finalized", Failed: "failed" };
-
 async function realizeFunding(funding: Funding) {
-  const state = live();
-  const { db } = state;
+  const { db } = live();
   const now = new Date(clock.now()).toISOString();
-  const open = funding.current.phase === "Submitted" || funding.current.phase === "Unknown";
-  const rows = (await db.prepare("SELECT tx, tree_id FROM slop_distribution_funding_sends WHERE phase IN ('submitted', 'unknown')").all()).results.map((row) => ({ tx: Number(row.tx), tree_id: Number(row.tree_id) }));
-  for (const row of rows) {
-    if (open && row.tree_id === funding.current.root) continue;
-    await db.prepare("UPDATE slop_distribution_funding_sends SET phase = 'failed', reason = 'settled in the conformance world', updated_at = ? WHERE tx = ?").bind(now, row.tx).run();
+  const current = funding.current;
+  const open = current.phase === "Submitted" || current.phase === "Unknown";
+  for (const row of await openSends(db)) {
+    if (open && row.tx === current.tx) continue;
+    const settled = funding.sends.find((send) => send.tx === row.tx);
+    const outcome = settled?.phase === "Finalized" ? { transferred: fromAmount(settled.amount) } : { reason: "the funding view no longer lists this transfer as open" };
+    await settleSend(db, row.tx, outcome, now);
   }
-  if (!open || rows.some((row) => row.tree_id === funding.current.root)) return;
-  if ((await db.prepare("SELECT id FROM slop_distribution_trees WHERE id = ?").bind(funding.current.root).all()).results.length === 0) return;
-  state.sends += 1;
-  const tx = state.sends;
-  const gas = `fgas_conformance_${tx}`;
-  const txId = `0x${tx.toString(16).padStart(64, "f")}`;
-  const phase = sendPhases[funding.current.phase] ?? "submitted";
-  await db.batch([
-    db.prepare("INSERT INTO fee_native_gas (id, network, fee_wallet, nonce, intent_hash, run_id, maximum_wei, per_transaction_wei, per_day_wei, state, tx_id, created_at) VALUES (?, 'robinhood', ?, ?, ?, 'frun_conformance', '1', '1', '1', 'signed', ?, ?)").bind(gas, address(funding.binding.feeWallet === "" ? "fees" : funding.binding.feeWallet), tx, txId, txId, now),
-    db.prepare("INSERT INTO slop_distribution_funding_sends (tx, tree_id, amount_base, fee_wallet, distributor, evm_nonce, tx_id, raw_tx, native_gas_id, phase, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, '0x02', ?, 'submitted', ?, ?)").bind(tx, funding.current.root, fromAmount(funding.current.amount) > 0n ? fromAmount(funding.current.amount).toString() : "1", address(funding.binding.feeWallet === "" ? "fees" : funding.binding.feeWallet), address(funding.binding.distributor === "" ? "distributor" : funding.binding.distributor), tx, txId, gas, now, now),
-  ]);
-  if (phase === "unknown") await db.prepare("UPDATE slop_distribution_funding_sends SET phase = 'unknown', updated_at = ? WHERE tx = ?").bind(now, tx).run();
+  if (!open) return;
+  const held = (await openSends(db)).find((row) => row.tx === current.tx);
+  if (held === undefined) {
+    if ((await db.prepare("SELECT id FROM slop_distribution_trees WHERE id = ?").bind(current.root).all()).results.length === 0) return;
+    const txId = hexOf(`funding-${current.tx}`, 64);
+    await journalSend(db, { tx: current.tx, tree: current.root, amount: fromAmount(current.amount), feeWallet: address(funding.binding.feeWallet), distributor: address(funding.binding.distributor), nonce: current.tx, txId, rawTx: `0x02${current.tx.toString(16).padStart(16, "0")}`, gasId: `fgas_conformance_${current.tx}`, runId: "frun_conformance", maximumWei: 1n, intentHash: txId, now });
+  }
+  if (current.phase === "Unknown" && held?.phase !== "unknown") await loseSend(db, current.tx, "receipt not observed; nonce still free", now);
 }
 
 const accepted = (verdict: { readonly accepted: unknown } | "refused") => (verdict === "refused" ? "refused" as const : "accepted" as const);
@@ -275,13 +280,11 @@ async function register(wallet: WalletEvidence) {
 
 async function built(event: Extract<Event, { readonly type: "buildTree" }>, by: string) {
   const before = await stored();
-  const highest = before.program.trees.reduce((found, tree) => Math.max(found, tree.id), 0);
-  if (event.id !== highest + 1) return "refused" as const;
   for (const wallet of event.wallets) {
     if (wallet.wallet === "" || wallet.actor <= 0 || wallet.finalizedBlock <= 0 || wallet.finalizedBlock > before.program.finalizedBlock) continue;
     await register(wallet);
   }
-  const outcome = await attempt(buildDistributionTree(by) as Shell<{ readonly kind: string }>);
+  const outcome = await attempt(buildDistributionTree(by, event.id) as Shell<{ readonly kind: string }>);
   if (outcome === "refused" || outcome.accepted.kind !== "built") return "refused" as const;
   const after = await current();
   const tree = after.trees.find((candidate) => candidate.id === event.id);
@@ -292,26 +295,26 @@ async function built(event: Extract<Event, { readonly type: "buildTree" }>, by: 
 async function prepared(event: Extract<Event, { readonly type: "prepare" }>, by: string) {
   const state = live();
   await realizeFunding(event.funding);
-  const base = await withPending(await stored());
-  if (event.rootVerified) nameStoredRoot(base, event.merkleRoot);
-  const verdict = await attempt(prepareEvent(base, chainTerms(event.chain), address(event.signer)) as Shell<{ readonly event: Event } | undefined>);
+  const base = state.session ?? sessionOf(await stored());
+  if (event.rootVerified) nameStoredRoot(base.base, event.merkleRoot);
+  const verdict = await attempt(prepareInSession(base, chainTerms(event.chain), address(event.signer), by) as Shell<{ readonly session: DistributionSession } | undefined>);
   if (verdict === "refused" || verdict.accepted === undefined) return "refused" as const;
-  const step = { event: verdict.accepted.event, by };
-  if ((await attempt(applyProgram(base.program, step.event, by) as Shell<Program>)) === "refused") return "refused" as const;
-  state.pending = step;
+  state.session = verdict.accepted.session;
   return "accepted" as const;
 }
 
 async function journaled(event: Extract<Event, { readonly type: "journal" }>, by: string) {
   const state = live();
   await realizeFunding(event.funding);
-  const journal = journalEvent(await stored(), event.attempt, event.gas, chainTerms(event.chain), address(event.signer));
+  const reopened = state.session === undefined ? undefined : await rebased(state.session);
+  if (reopened === "refused") return reopened;
+  const base = reopened ?? sessionOf(await stored());
+  const journal = journalEvent(base.base, event.attempt, event.gas, chainTerms(event.chain), address(event.signer));
   const poster = address(event.signer);
   const signed = { id: `dpost_attempt_${event.attempt}`, runId: "drun_conformance", raw: `0x02${event.attempt.toString(16).padStart(16, "0")}`, txId: hexOf(`tx-${event.attempt}`, 64), nonce: event.attempt, poster };
-  const steps = [...(state.pending === undefined ? [] : [state.pending]), { event: journal, by, evidence: { signed } }];
-  const verdict = await attempt(stepProgram(steps) as Shell<Program>);
+  const verdict = await attempt(commitSession(base, [{ event: journal, by, evidence: { signed } }]) as Shell<Program>);
   if (verdict === "refused") return verdict;
-  state.pending = undefined;
+  state.session = undefined;
   return "accepted" as const;
 }
 
@@ -365,11 +368,36 @@ async function step(event: Event, by: string) {
   return "accepted" as const;
 }
 
+async function held(model: Extract<Event, { readonly type: "setPostingPaused" }>, sender: string, session: DistributionSession) {
+  const verdict = await attempt(applyInSession(session, { event: model, by: sender }) as Shell<DistributionSession>);
+  if (verdict === "refused") return verdict;
+  live().session = verdict.accepted;
+  return "accepted" as const;
+}
+
+async function discarded(model: Extract<Event, { readonly type: "discardPrepared" }>, sender: string, session: DistributionSession) {
+  const verdict = await attempt(applyInSession(session, { event: model, by: sender }) as Shell<DistributionSession>);
+  if (verdict === "refused") return verdict;
+  const pauses = session.steps.filter((given) => given.event.type === "setPostingPaused");
+  if (pauses.length > 0) await run(stepProgram(pauses) as Shell<Program>);
+  live().session = undefined;
+  return "accepted" as const;
+}
+
 async function send(model: Event, by: unknown) {
   const state = live();
   const sender = typeof by === "string" ? by : "";
   state.dirty = true;
   clock.advance(1);
+  const { session } = state;
+  if (session !== undefined && model.type === "setPostingPaused") return held(model, sender, session);
+  if (session !== undefined && model.type === "discardPrepared") return discarded(model, sender, session);
+  const verdict = await sent(model, sender);
+  if (model.type !== "prepare" && model.type !== "journal") await reopen();
+  return verdict;
+}
+
+async function sent(model: Event, sender: string) {
   switch (model.type) {
     case "selectStaging":
     case "setMode":
@@ -450,7 +478,7 @@ export const driver: Driver<ReturnType<typeof view>> & AsyncDisposable = {
   reset: async () => {
     clock.set(1);
     if (world !== undefined && !world.dirty) {
-      world = { ...world, pending: undefined, refreshes: 0, chain: emptyChain() };
+      world = { ...world, session: undefined, refreshes: 0, chain: emptyChain() };
       return;
     }
     slot += 1;
@@ -460,7 +488,7 @@ export const driver: Driver<ReturnType<typeof view>> & AsyncDisposable = {
     if (failed !== undefined) throw new Error(`migration ${failed.file} failed: ${failed.error}`);
     await world?.runtime.dispose();
     const db = await database(mf, binding);
-    world = { db, runtime: runtimeOver(db), dirty: false, pending: undefined, refreshes: 0, claims: 0, sends: 0, registered: new Map(), chain: emptyChain() };
+    world = { db, runtime: runtimeOver(db), dirty: false, session: undefined, refreshes: 0, claims: 0, registered: new Map(), chain: emptyChain() };
   },
   dispatch: (_key, event, by) => send(event, by),
   observe: async () => view(shown(await current())),

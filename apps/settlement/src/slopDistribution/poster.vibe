@@ -1,29 +1,19 @@
 // spec/settlement/slopDistribution.md, "The poster posts the newest live tree that fits the growth cap, only once no funding transfer for it is open"; spec/fees/distributionFunding.md, "A live funding transfer is signed only by the Worker, one at a time, and counts only from its finalized receipt"; spec/settlement/signer.md, "Each service key permits only its named operations, and only the approved exceptions move funds"
-import type { Hex } from "@repo/platform/chain/evm"
 import type { Distributor } from "../../gen/settlement__referralDistributor.ts"
 import type { Program } from "../../gen/settlement__slopDistribution.ts"
 import { type Event, Rejected, apply, postable } from "../../gen/settlement__slopDistribution.effect.vibe"
 import { permittedOperation } from "../../gen/settlement__signer.effect.vibe"
 import { fromAmount } from "../kernels/amounts.ts"
-import { type Deployment, onDistributor, postRootCalldata, readDistributor } from "../referrals/distributor.vibe"
+import type { Deployment } from "../referrals/distributor.vibe"
 import type { PosterRefused, PostRoot, SignedRoot } from "../referrals/poster.vibe"
 import { buildTree as merkleTree } from "../referrals/merkle.ts"
 import { signedIn } from "../sender.auth.vibe"
-import { deploymentOf } from "./binding.vibe"
-import { type StoredProgram, openProgram } from "./program.vibe"
+import { type DistributionSession, type StoredProgram, applyInSession } from "./program.vibe"
 
 export error PostingRefused { issue: string }
 
 export service DistributionRootPoster {
   sign(program: Program, deployment: Deployment, intent: PostRoot): SignedRoot!PosterRefused
-}
-
-export interface PreparedRoot {
-  readonly tree: number
-  readonly epoch: number
-  readonly root: Hex
-  readonly total: string
-  readonly calldata: Hex
 }
 
 function refused(issue: string) {
@@ -52,16 +42,8 @@ export function journalEvent(stored: StoredProgram, attempt: number, gas: number
   return { type: "journal", attempt, gas, chain, signer, funding: stored.funding } satisfies Event
 }
 
-export effect function prepareDistributionRoot(rpcUrl: string | undefined, signer: string) {
-  const stored = try openProgram()
-  const bound = stored.bound
-  if (stored.program.mode !== "Live" || !stored.program.activated || bound === undefined) throw refused("posting needs SLOP_DISTRIBUTION_MODE live and the owner's recorded activation evidence")
-  const deployment = deploymentOf(bound, rpcUrl)
-  const chain = try onDistributor(deployment, readDistributor(deployment))
-  const prepared = try prepareEvent(stored, chain.model, signer)
+export effect function prepareInSession(session: DistributionSession, chain: Distributor, signer: string, by: string) {
+  const prepared = try prepareEvent({ ...session.base, program: session.program }, chain, signer)
   if (prepared === undefined) return undefined
-  const total = fromAmount(prepared.tree.total)
-  const epoch = chain.epochs.length
-  const root = prepared.event.merkleRoot as Hex
-  return { tree: prepared.tree.id, epoch, root, total: total.toString(), calldata: try postRootCalldata(epoch, root, total) } satisfies PreparedRoot
+  return { session: try applyInSession(session, { event: prepared.event, by }), tree: prepared.tree }
 }

@@ -123,7 +123,7 @@ export interface Published {
 }
 
 export interface PublicationLedger {
-  readonly deployment: Deployment
+  readonly deployment: Deployment | undefined
   readonly state: Publication
   readonly posts: ReadonlyArray<PostRow>
   readonly snapshot: CachedClaims | undefined
@@ -206,7 +206,7 @@ effect function cachedClaims(row: CacheRow | undefined, text = "referral_claim_c
   return Schema.decodeUnknownEffect(Schema.fromJsonString(CachedClaims))(row.body) catch effect () => { throw new RowMismatch({ text, issue: "body is not a claim snapshot" }) }
 }
 
-export effect function decodePublication(tables: PostTables, deployment: Deployment, source: PublicationSource, day: number, postingPaused: boolean, [postRows, cacheRows]: ReadonlyArray<Rows>) {
+export effect function decodePublication(tables: PostTables, deployment: Deployment | undefined, source: PublicationSource, day: number, postingPaused: boolean, [postRows, cacheRows]: ReadonlyArray<Rows>) {
   const cacheText = tables.cacheText
   const posts = try decoded(PostRow, postRows ?? [], tables.text)
   const cache = (try decoded(CacheRow, cacheRows ?? [], cacheText))[0]
@@ -220,7 +220,7 @@ export effect function decodePublication(tables: PostTables, deployment: Deploym
   let failed: Root | undefined
   let lastFinalized = ""
   for (const row of posts) {
-    if (row.distributor !== deployment.distributor || row.token !== deployment.token) throw new RowMismatch({ text: tables.text, issue: "journal deployment differs" })
+    if (deployment === undefined || row.distributor !== deployment.distributor || row.token !== deployment.token) throw new RowMismatch({ text: tables.text, issue: "journal deployment differs" })
     const base = source.rootOf(row)
     if (base === undefined) throw new RowMismatch({ text: tables.text, issue: `${row.id} does not match its filed tree` })
     if (row.maximum_wei === null) throw new RowMismatch({ text: tables.text, issue: `${row.id} has no native fee reservation` })
@@ -239,7 +239,7 @@ export effect function decodePublication(tables: PostTables, deployment: Deploym
   }
   const bound = posts.length > 0
   const pins = bound ? [...source.pins] : []
-  const actorOf = new Map(pins.map((pin) => [pin.wallet, pin.actor]))
+  const actorOf = new Map(source.pins.map((pin) => [pin.wallet, pin.actor]))
   const claims: Claim[] = []
   for (const [wallet, cumulative] of Object.entries(snapshot?.claimed ?? {})) {
     const actor = actorOf.get(wallet)
@@ -258,7 +258,7 @@ export effect function decodePublication(tables: PostTables, deployment: Deploym
     claims,
     pins,
     receipts,
-    token: bound ? deployment.token : "",
+    token: bound && deployment !== undefined ? deployment.token : "",
     tokenUnit: bound ? source.tokenUnit : [0],
     currentAttempt: attempts.reduce((highest, attempt) => Math.max(highest, attempt.id), 0),
     day,
@@ -267,7 +267,7 @@ export effect function decodePublication(tables: PostTables, deployment: Deploym
     postingPaused,
     distributorPaused: snapshot === undefined ? false : snapshot.paused || snapshot.latestPaused,
     cacheFresh: cache !== undefined && cache.body !== null && cache.error_at === null && snapshot?.claimedEpochs !== undefined && (cache.observed_at ?? "") >= lastFinalized && observedRoots,
-    network: bound ? deployment.network : "RobinhoodTestnet",
+    network: bound && deployment !== undefined ? deployment.network : "RobinhoodTestnet",
     activated: source.activated(bound),
   } satisfies Publication)
   return { state, posts, snapshot } satisfies Published
@@ -319,7 +319,7 @@ function parsePeriodOrdinal(text: string) {
 export error EvidenceMissing { event: string }
 
 export function claimCacheWrite(body: string, observedAt: string, cache: Statement = referralTables.cache) {
-  return sql`INSERT INTO ${cache} (id, body, observed_at, error_at) VALUES ('program', ${body}, ${observedAt}, NULL) ON CONFLICT(id) DO UPDATE SET body = excluded.body, observed_at = excluded.observed_at, error_at = NULL WHERE ${cache}.observed_at IS NULL OR ${cache}.observed_at <= excluded.observed_at AND CAST(json_extract(${cache}.body, '$.block.number') AS INTEGER) <= CAST(json_extract(excluded.body, '$.block.number') AS INTEGER)`
+  return sql`INSERT INTO ${cache} (id, body, observed_at, error_at) VALUES ('program', ${body}, ${observedAt}, NULL) ON CONFLICT(id) DO UPDATE SET body = excluded.body, observed_at = excluded.observed_at, error_at = NULL WHERE ${cache}.observed_at IS NULL OR ${cache}.observed_at < excluded.observed_at AND CAST(json_extract(${cache}.body, '$.block.number') AS INTEGER) <= CAST(json_extract(excluded.body, '$.block.number') AS INTEGER)`
 }
 
 function claimWrite(cache: Statement, ledger: PublicationLedger, next: Publication, receipt: ClaimReceipt, now: string) {
@@ -333,14 +333,15 @@ function claimWrite(cache: Statement, ledger: PublicationLedger, next: Publicati
 
 export effect function publicationWrites(tables: PostTables, ledger: PublicationLedger, next: Publication, event: PublicationEvent, evidence: Evidence, keys: PostKeys) {
   const now = try isoAt(try Clock.currentTimeMillis)
-  const network = ledger.deployment.networkKey
+  const deployment = ledger.deployment
   const open = ledger.posts.find((row) => row.attempt === ledger.state.currentAttempt && (row.state === "submitted" || row.state === "unknown"))
   const { posts, gas } = tables
   if (event.type === "journal") {
     const signed = evidence.signed
     const key = keys.journalKey(next.prepared)
-    if (signed === undefined || key === undefined) throw new EvidenceMissing({ event: event.type })
-    const post = sql`INSERT INTO ${posts} (rowid, id, run_id, ${tables.key}, epoch, network, distributor, token, poster, merkle_root, total_base, tx_id, raw_tx, evm_nonce, state, reason, created_at, updated_at, submitted_at) VALUES (${event.attempt}, ${signed.id}, ${signed.runId}, ${key}, ${next.prepared.epoch}, ${network}, ${ledger.deployment.distributor}, ${ledger.deployment.token}, ${signed.poster}, ${next.prepared.merkleRoot}, ${fromAmount(next.prepared.total).toString()}, ${signed.txId}, ${signed.raw}, ${signed.nonce}, 'unknown', NULL, ${now}, ${now}, ${now})`
+    if (signed === undefined || key === undefined || deployment === undefined) throw new EvidenceMissing({ event: event.type })
+    const network = deployment.networkKey
+    const post = sql`INSERT INTO ${posts} (rowid, id, run_id, ${tables.key}, epoch, network, distributor, token, poster, merkle_root, total_base, tx_id, raw_tx, evm_nonce, state, reason, created_at, updated_at, submitted_at) VALUES (${event.attempt}, ${signed.id}, ${signed.runId}, ${key}, ${next.prepared.epoch}, ${network}, ${deployment.distributor}, ${deployment.token}, ${signed.poster}, ${next.prepared.merkleRoot}, ${fromAmount(next.prepared.total).toString()}, ${signed.txId}, ${signed.raw}, ${signed.nonce}, 'unknown', NULL, ${now}, ${now}, ${now})`
     return [post, sql`INSERT INTO ${gas} (post_id, network, maximum_wei) VALUES (${signed.id}, ${network}, ${event.gas})`]
   }
   if (event.type === "submit" || event.type === "retransmit") {

@@ -1,16 +1,16 @@
 // spec/settlement/slopDistribution.md, "A tree pins only finalized payable wallets, provisionally in dry run and for the distributor's lifetime once live"; spec/settlement/slopDistribution.md, "The mode is off, dry run or live, and live is the referral program's Posting"; spec/settlement/slopDistribution.md, "The poster posts the newest live tree that fits the growth cap, only once no funding transfer for it is open"
 import { EvmRpc, evmRpc } from "@repo/platform/chain/evm"
 import { sha256Hex } from "@repo/platform/crypto"
-import { type Statement, rows, sql } from "@repo/platform/d1"
+import { RowMismatch, type Statement, rows, sql } from "@repo/platform/d1"
 import { Wallets } from "@repo/ports/backend"
 import type { Filings } from "../../gen/fees__distributionFilings.ts"
 import { cumulativeFor } from "../../gen/fees__distributionFilings.effect.vibe"
-import { type Pin, type WalletEvidence, fundingTree, pinsFrom, postable, sameAsLatest, treeEntries } from "../../gen/settlement__slopDistribution.effect.vibe"
+import { type Pin, type WalletEvidence, fundingTree, pinsFrom, sameAsLatest, treeEntries } from "../../gen/settlement__slopDistribution.effect.vibe"
 import { fromAmount } from "../kernels/amounts.ts"
 import { formatPeriod, isPeriod } from "../kernels/calendar.ts"
-import { type ChainView, onDistributor, readDistributor } from "../referrals/distributor.vibe"
+import type { ChainView } from "../referrals/distributor.vibe"
 import { buildTree as merkleTree } from "../referrals/merkle.ts"
-import { chainOf, deploymentOf } from "./binding.vibe"
+import { deploymentOf } from "./binding.vibe"
 import { type TreeEvidence, openProgram, stepProgram } from "./program.vibe"
 
 export type TreeOutcome =
@@ -76,19 +76,20 @@ export effect function recordFinalizedHead(block: number, by: string) {
 
 export effect function observeDistributionHead(rpcUrl: string | undefined) {
   const stored = try openProgram()
-  if (stored.program.mode === "Off") return stored.program.finalizedBlock
-  const chain = chainOf(stored.bound, rpcUrl)
-  const head = try finalizedHead(chain.urls, chain.chainId)
+  const bound = stored.bound
+  if (stored.program.mode === "Off" || bound === undefined) return stored.program.finalizedBlock
+  const deployment = deploymentOf(bound, rpcUrl)
+  const head = try finalizedHead(deployment.urls, deployment.chainId)
   const block = Number(head.number)
   if (!Number.isSafeInteger(block) || block <= stored.program.finalizedBlock) return stored.program.finalizedBlock
   return try recordFinalizedHead(block, "worker")
 }
 
-export effect function buildDistributionTree(by: string) {
+export effect function buildDistributionTree(by: string, requested?: number) {
   const stored = try openProgram()
   const { program, bound } = stored
   const filings = program.filings
-  if (program.mode === "Off" || filings.effective.length === 0 || program.finalizedBlock === 0) return { kind: "off" } satisfies TreeOutcome
+  if (program.mode === "Off" || bound === undefined || filings.effective.length === 0 || program.finalizedBlock === 0) return { kind: "off" } satisfies TreeOutcome
   const block = program.finalizedBlock
   const evidence = try walletEvidence(filings, program.pins, block)
   const wallets = evidence.found
@@ -97,13 +98,12 @@ export effect function buildDistributionTree(by: string) {
   const live = program.mode === "Live"
   const last = program.trees[program.trees.length - 1]
   if (last !== undefined && sameAsLatest(program, candidate)) return { kind: "unchanged", tree: last.id } satisfies TreeOutcome
-  if (candidate.length === 0) return { kind: "off" } satisfies TreeOutcome
   const digest = try sha256Hex(JSON.stringify({ period: filings.latestPeriod, live, entries: candidate.map((entry) => [entry.actor, entry.wallet, fromAmount(entry.amount).toString()]) }))
   const merkle = try orDie(Effect.try(() => merkleTree(candidate.map((entry) => ({ address: entry.wallet, cumulativeBase: fromAmount(entry.amount) })))))
   if (merkle === null) return { kind: "off" } satisfies TreeOutcome
-  const id = (last?.id ?? 0) + 1
+  const id = requested ?? (last?.id ?? 0) + 1
   const period = filings.latestPeriod
-  if (!isPeriod(period)) return { kind: "off" } satisfies TreeOutcome
+  if (!isPeriod(period)) throw new RowMismatch({ text: "slop_distribution_filings", issue: `${period} is not a filed month` })
   const total = candidate.reduce((sum, entry) => sum + fromAmount(entry.amount), 0n).toString()
   const body = JSON.stringify({ schema: treeFileSchema, id, period: formatPeriod(period), live, merkleRoot: merkle.root, totalBase: total, entries: candidate.map((entry) => ({ wallet: entry.wallet, cumulativeBase: fromAmount(entry.amount).toString() })) })
   const registry = try Wallets
@@ -116,21 +116,13 @@ export effect function buildDistributionTree(by: string) {
       fences.set(pin.actor, { ...record, fence: try registry.fence({ githubId: String(pin.actor), network: "Robinhood", claimId: record.claimId, digest: record.digest }) })
     }
   }
-  const tree: TreeEvidence = { merkleRoot: merkle.root, network: chainOf(bound, undefined).networkKey, entries: entriesText(candidate), body, bodySha256: try sha256Hex(body), fences }
+  const tree: TreeEvidence = { merkleRoot: merkle.root, network: bound.networkKey, entries: entriesText(candidate), body, bodySha256: try sha256Hex(body), fences }
   try stepProgram([{ event: { type: "buildTree", id, wallets, digest }, by, evidence: { tree } }])
   return { kind: "built", tree: id, live, root: merkle.root, total, members: candidate.length } satisfies TreeOutcome
 }
 
 export effect function treeToFund(chain: ChainView) {
   const tree = fundingTree((try openProgram()).program, chain.model)
-  return tree.id === 0 ? undefined : tree
-}
-
-export effect function nextPostable(rpcUrl: string | undefined) {
-  const { program, bound } = try openProgram()
-  if (program.mode === "Off" || bound === undefined) return undefined
-  const chain = try onDistributor(deploymentOf(bound, rpcUrl), readDistributor(deploymentOf(bound, rpcUrl)))
-  const tree = postable(program, chain.model)
   return tree.id === 0 ? undefined : tree
 }
 

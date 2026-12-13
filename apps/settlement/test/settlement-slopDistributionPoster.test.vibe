@@ -8,12 +8,13 @@ import { migrationsDir } from "@repo/platform/testing/paths"
 import { type EffectiveWallet, Wallets } from "@repo/ports/backend"
 import { distributionPosterKey } from "../src/signer/rootPoster.vibe"
 import { decodeBinding, decodeWatcher, deploymentOf } from "../src/slopDistribution/binding.vibe"
-import { onDistributor, readDistributor } from "../src/referrals/distributor.vibe"
-import { PostingRefused, journalEvent, prepareDistributionRoot, prepareEvent } from "../src/slopDistribution/poster.vibe"
+import { type Deployment, onDistributor, readDistributor } from "../src/referrals/distributor.vibe"
+import { PostingRefused, journalEvent, prepareInSession } from "../src/slopDistribution/poster.vibe"
 import { memberView } from "../src/slopDistribution/member.vibe"
 import { postDistributionRoot, reconcileDistribution, refreshDistributionClaims } from "../src/slopDistribution/posting.vibe"
+import { fromAmount } from "../src/kernels/amounts.ts"
 import { buildTree as merkleTree } from "../src/referrals/merkle.ts"
-import { DistributionRefused, openProgram, recordControl, stepProgram } from "../src/slopDistribution/program.vibe"
+import { DistributionRefused, commitSession, openProgram, recordControl, sessionOf, stepProgram } from "../src/slopDistribution/program.vibe"
 import { buildDistributionTree, observeDistributionHead } from "../src/slopDistribution/trees.vibe"
 import { type ReferralChain, referralChain } from "./support/referralAnvil.ts"
 
@@ -28,6 +29,8 @@ service Bench: Benched {}
 
 const unit = 10n ** 18n
 const alice = "0x00000000000000000000000000000000000a11ce"
+const bob = "0x0000000000000000000000000000000000000b0b"
+const carol = "0x00000000000000000000000000000000000ca201"
 const watcher = "0x0000000000000000000000000000000000057a11"
 const wallets = new Map<string, EffectiveWallet>([["11", { address: alice, claimId: "claim-11", digest: "d".repeat(64) }]])
 
@@ -47,13 +50,19 @@ const walletPort = Layer.succeed(Wallets, {
   fence: ({ githubId }) => effect { return sql`${wallets.has(githubId) ? 1 : 0} = 1` },
 })
 
-effect function filed(placed: bigint) {
+effect function filed(entries: ReadonlyArray<readonly [string, bigint]>) {
   const share = 100n * unit
+  const placed = entries.reduce((sum, [, amount]) => sum + amount, 0n)
   try (try D1).batch([
     sql`INSERT INTO slop_distribution_closes (period, share_base, treasury_base, observed_at) VALUES ('2026-12', ${share.toString()}, '0', '2027-01-01T00:05:00.000Z')`,
     sql`INSERT INTO slop_distribution_filings (period, kind, mode, share_base, placed_before_base, total_base, placed_base, carry_base, input_digest, reason, actor_id, body, body_sha256, filed_at) VALUES ('2026-12', 'original', 'live', ${share.toString()}, '0', ${share.toString()}, ${placed.toString()}, ${(share - placed).toString()}, ${"c".repeat(64)}, NULL, NULL, '{}', ${"0".repeat(64)}, '2027-01-04T00:00:00.000Z')`,
-    sql`INSERT INTO slop_distribution_filing_entries (seq, github_id, role, project_id, amount_base) VALUES ((SELECT seq FROM slop_distribution_filings WHERE input_digest = ${"c".repeat(64)}), '11', 'contributor', 'alpha', ${placed.toString()})`,
+    ...entries.map(([githubId, amount]) => sql`INSERT INTO slop_distribution_filing_entries (seq, github_id, role, project_id, amount_base) VALUES ((SELECT seq FROM slop_distribution_filings WHERE input_digest = ${"c".repeat(64)}), ${githubId}, 'contributor', 'alpha', ${amount.toString()})`),
   ])
+}
+
+effect function prepareNow(deployment: Deployment, signer: string) {
+  const chain = try onDistributor(deployment, readDistributor(deployment))
+  return try prepareInSession(sessionOf(try openProgram()), chain.model, signer, "worker")
 }
 
 effect function refusal<A, E, R>(program: A!E!R) {
@@ -62,7 +71,7 @@ effect function refusal<A, E, R>(program: A!E!R) {
 }
 
 layer(Started, { timeout: 300_000 })("SLOP distribution root poster", (it) => {
-  it.effect(`The poster prepares the newest live tree only in live mode with the owner's activation, only for the pinned poster key, and never while a live funding transfer for that tree is open; the Worker signs with the distribution poster key, journals, broadcasts and finalizes the root on the real distributor, a funding transfer opened after the check still refuses the journal, and a member's claim reaches the cached claims and the member row (spec/settlement/slopDistribution.md, "A member claims from the pinned wallet at once; the owner voids only before the first claim, and a correction feeds the next tree"; spec/settlement/slopDistribution.md, "A member's row says computed, claimable or claimed, and never claimable before live"; spec/settlement/slopDistribution.md, "The poster posts the newest live tree that fits the growth cap, only once no funding transfer for it is open"; spec/settlement/slopDistribution.md, "A tree pins only finalized payable wallets, provisionally in dry run and for the distributor's lifetime once live"; spec/settlement/signer.md, "Each service key permits only its named operations, and only the approved exceptions move funds")`, () => effect {
+  it.effect(`The poster prepares the newest live tree only in live mode with the owner's activation, only for the pinned poster key, and never while a live funding transfer for that tree is open; the Worker signs with the distribution poster key, journals, broadcasts and finalizes the root on the real distributor, a funding transfer opened after the check still refuses the journal, a member's claim reaches the cached claims and the member row, and a newer live tree built after a root was signed refuses that journal instead of recording one tree with another tree's root (spec/settlement/slopDistribution.md, "A member claims from the pinned wallet at once; the owner voids only before the first claim, and a correction feeds the next tree"; spec/settlement/slopDistribution.md, "A member's row says computed, claimable or claimed, and never claimable before live"; spec/settlement/slopDistribution.md, "The poster posts the newest live tree that fits the growth cap, only once no funding transfer for it is open"; spec/settlement/slopDistribution.md, "A tree pins only finalized payable wallets, provisionally in dry run and for the distributor's lifetime once live"; spec/settlement/signer.md, "Each service key permits only its named operations, and only the approved exceptions move funds")`, () => effect {
     const bench = try Bench
     const { chain } = bench
     const poster = chain.poster.address.toLowerCase()
@@ -70,43 +79,43 @@ layer(Started, { timeout: 300_000 })("SLOP distribution root poster", (it) => {
     const watcherText = JSON.stringify({ operator: watcher, host: "ScheduledWorkflow", holdsSigningKey: false, heartbeatBlock: 1 })
     const bound = try decodeBinding(binding)
     const watched = try decodeWatcher(watcherText)
-    if (bound === undefined || watched === undefined) return
+    if (bound === undefined || watched === undefined) throw new SetupFailed({ message: "the binding or watcher fixture does not decode" })
+    const deployment = deploymentOf(bound, chain.chain.url)
     const clock = settableClock(Date.UTC(2027, 0, 5))
     provide d1(bench.db), webCrypto, clock.layer, walletPort, FetchHttpClient.layer, distributionPosterKey(chain.poster.privateKey) {
-      try filed(30n * unit)
+      try filed([["11", 30n * unit], ["12", 5n * unit], ["13", 5n * unit]])
       try recordControl({ event: { type: "setMode", mode: "DryRun" }, by: "owner" })
       try recordControl({ event: { type: "recordBinding", binding: bound.binding }, by: "owner", text: binding })
       try recordControl({ event: { type: "startWatcher", watcher: watched }, by: "owner", text: watcherText })
-      assert.isTrue(try refusal(prepareDistributionRoot(chain.chain.url, poster)))
+      assert.isTrue(try refusal(prepareNow(deployment, poster)))
       assert.deepStrictEqual(try postDistributionRoot(chain.chain.url), { status: "off" })
       try recordControl({ event: { type: "recordActivation" }, by: "owner", text: "{}" })
       try recordControl({ event: { type: "setMode", mode: "Live" }, by: "owner" })
       try observeDistributionHead(chain.chain.url)
       assert.deepInclude(try buildDistributionTree("worker"), { kind: "built", tree: 1, live: true })
       assert.deepStrictEqual((try openProgram()).program.pins.map((pin) => [pin.actor, pin.wallet]), [[11, alice]])
-      assert.isTrue(try refusal(prepareDistributionRoot(chain.chain.url, chain.owner.address.toLowerCase())))
-      const prepared = try prepareDistributionRoot(chain.chain.url, poster)
-      assert.deepInclude(prepared, { tree: 1, epoch: 0, total: (30n * unit).toString() })
+      assert.isTrue(try refusal(prepareNow(deployment, chain.owner.address.toLowerCase())))
+      const prepared = (try prepareNow(deployment, poster))?.session.program.publication.prepared
+      assert.deepInclude(prepared, { id: 1, epoch: 0 })
+      assert.strictEqual(prepared === undefined ? undefined : fromAmount(prepared.total), 30n * unit)
       const feeWallet = chain.funder.address.toLowerCase()
       const db = try D1
       try db.batch([
         sql`INSERT INTO fee_native_gas (id, run_id, network, fee_wallet, nonce, maximum_wei, per_transaction_wei, per_day_wei, state, purpose, created_at, intent_hash, imported) VALUES ('fee-gas-funding', 'distribution-run', 'robinhood', ${feeWallet}, 0, '1000', '1000', '10000', 'reserved', 'fees', '2027-01-05T00:00:00.000Z', ${"e".repeat(64)}, 0)`,
         sql`INSERT INTO slop_distribution_funding_sends (tx, tree_id, amount_base, fee_wallet, distributor, evm_nonce, tx_id, raw_tx, native_gas_id, phase, created_at, updated_at) VALUES (1, 1, ${(30n * unit).toString()}, ${feeWallet}, ${chain.distributor}, 0, ${`0x${"f".repeat(64)}`}, '0x02', 'fee-gas-funding', 'submitted', '2027-01-05T00:00:00.000Z', '2027-01-05T00:00:00.000Z')`,
       ])
-      assert.isTrue(try refusal(prepareDistributionRoot(chain.chain.url, poster)))
+      assert.isTrue(try refusal(prepareNow(deployment, poster)))
       assert.deepInclude(try postDistributionRoot(chain.chain.url), { status: "precheck_failed" })
       try db.batch([sql`UPDATE slop_distribution_funding_sends SET phase = 'finalized', transferred_base = amount_base, updated_at = '2027-01-05T00:01:00.000Z' WHERE tx = 1`])
-      const deployment = deploymentOf(bound, chain.chain.url)
       const distributor = try onDistributor(deployment, readDistributor(deployment))
-      const checked = try openProgram()
-      const racing = try prepareEvent(checked, distributor.model, poster)
+      const racing = try prepareNow(deployment, poster)
       if (racing === undefined) throw new SetupFailed({ message: "tree 1 is not postable" })
       try db.batch([
         sql`INSERT INTO fee_native_gas (id, run_id, network, fee_wallet, nonce, maximum_wei, per_transaction_wei, per_day_wei, state, purpose, created_at, intent_hash, imported) VALUES ('fee-gas-funding-2', 'distribution-run', 'robinhood', ${feeWallet}, 1, '1000', '1000', '10000', 'reserved', 'fees', '2027-01-05T00:02:00.000Z', ${"e".repeat(64)}, 0)`,
         sql`INSERT INTO slop_distribution_funding_sends (tx, tree_id, amount_base, fee_wallet, distributor, evm_nonce, tx_id, raw_tx, native_gas_id, phase, created_at, updated_at) VALUES (2, 1, ${(30n * unit).toString()}, ${feeWallet}, ${chain.distributor}, 1, ${`0x${"e".repeat(64)}`}, '0x02', 'fee-gas-funding-2', 'submitted', '2027-01-05T00:02:00.000Z', '2027-01-05T00:02:00.000Z')`,
       ])
       const signed = { id: "dpost_racing_check", runId: "drun_racing", raw: "0x02aa", txId: `0x${"a".repeat(64)}`, nonce: 0, poster }
-      const raced = try Effect.exit(stepProgram([{ event: racing.event, by: "worker" }, { event: journalEvent(checked, 1, 1, distributor.model, poster), by: "worker", evidence: { signed } }]))
+      const raced = try Effect.exit(commitSession(racing.session, [{ event: journalEvent(racing.session.base, 1, 1, distributor.model, poster), by: "worker", evidence: { signed } }]))
       assert.isTrue(Exit.isFailure(raced) && Cause.squash(raced.cause) instanceof DistributionRefused)
       assert.strictEqual((try openProgram()).posts.length, 0)
       try db.batch([sql`UPDATE slop_distribution_funding_sends SET phase = 'failed', reason = 'reverted', updated_at = '2027-01-05T00:03:00.000Z' WHERE tx = 2`])
@@ -129,6 +138,18 @@ layer(Started, { timeout: 300_000 })("SLOP distribution root poster", (it) => {
       const member = try memberView("11")
       assert.deepInclude(member, { state: "claimed", live: true, claimedBase: (30n * unit).toString(), wallet: alice })
       assert.deepStrictEqual((try openProgram()).program.publication.claims.map((claim) => claim.actor), [11])
+      wallets.set("12", { address: bob, claimId: "claim-12", digest: "e".repeat(64) })
+      assert.deepInclude(try buildDistributionTree("worker"), { kind: "built", tree: 2, live: true })
+      const outdated = try prepareNow(deployment, poster)
+      if (outdated === undefined) throw new SetupFailed({ message: "tree 2 is not postable" })
+      assert.strictEqual(outdated.tree.id, 2)
+      wallets.set("13", { address: carol, claimId: "claim-13", digest: "f".repeat(64) })
+      assert.deepInclude(try buildDistributionTree("worker"), { kind: "built", tree: 3, live: true })
+      const newer = try onDistributor(deployment, readDistributor(deployment))
+      const stale = { id: "dpost_outdated", runId: "drun_outdated", raw: "0x02bb", txId: `0x${"b".repeat(64)}`, nonce: 1, poster }
+      const journaledStale = try Effect.exit(commitSession(outdated.session, [{ event: journalEvent(outdated.session.base, 3, 1, newer.model, poster), by: "worker", evidence: { signed: stale } }]))
+      assert.isTrue(Exit.isFailure(journaledStale) && Cause.squash(journaledStale.cause) instanceof DistributionRefused)
+      assert.deepStrictEqual((try openProgram()).posts.map((row) => [row.period, row.merkle_root]), [["1", (try openProgram()).roots.get(1)]])
     }
   })
 })

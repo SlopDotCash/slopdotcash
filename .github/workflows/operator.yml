@@ -286,6 +286,7 @@ jobs:
           SLOP_DISTRIBUTION_CORRECTION_PACKET: ${{ inputs.operation == 'slop-distribution-correct' && secrets.SLOP_DISTRIBUTION_CORRECTION_PACKET || '' }}
           SLOP_DISTRIBUTION_CORRECTION_REASON: ${{ inputs.operation == 'slop-distribution-correct' && inputs.distribution_text || '' }}
           SLOP_DISTRIBUTION_VOID_NOTE: ${{ inputs.operation == 'slop-distribution-acknowledge-void' && inputs.distribution_text || '' }}
+          RPC_URL_SLOP_DISTRIBUTION: ${{ inputs.operation == 'slop-distribution-correct' && secrets.RPC_URL_SLOP_DISTRIBUTION || '' }}
           GITHUB_ACTOR_ID: ${{ github.actor_id }}
           OPERATION: ${{ inputs.operation }}
           DISTRIBUTION_VALUE: ${{ inputs.distribution_value }}

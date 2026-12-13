@@ -38100,7 +38100,7 @@
     },
     {
       "path": "spec/settlement/slopDistribution.md",
-      "sha256": "b1ba238440b352c2b198a552312362053715bf20c0a9a43f36cec71b59e6954a",
+      "sha256": "ded8a6e7a48a14448553b766f50511353cdaaaee2dcfa6e1f675bb535a1501ea",
       "module": "settlement__slopDistribution",
       "stories": [
         {
@@ -38109,11 +38109,11 @@
         },
         {
           "heading": "Story: File each closed month once and build claim trees from finalized wallets",
-          "line": 133
+          "line": 134
         },
         {
           "heading": "Story: Post the newest funded tree within the growth cap and let members claim it",
-          "line": 234
+          "line": 243
         }
       ],
       "rules": [
@@ -38151,7 +38151,7 @@
         },
         {
           "heading": "Story: Keep the distribution in dry run until the owner activates it / The independent watcher runs apart from every key holder",
-          "line": 107,
+          "line": 108,
           "definitions": [
             "canStartWatcher",
             "startWatcher",
@@ -38160,7 +38160,7 @@
         },
         {
           "heading": "Story: File each closed month once and build claim trees from finalized wallets / The Worker files each closed month once; the owner alone files a correction, which never lowers an account below what it claimed",
-          "line": 138,
+          "line": 139,
           "definitions": [
             "canFileMonth",
             "fileMonth",
@@ -38175,7 +38175,7 @@
         },
         {
           "heading": "Story: File each closed month once and build claim trees from finalized wallets / A tree pins only finalized payable wallets, provisionally in dry run and for the distributor's lifetime once live",
-          "line": 162,
+          "line": 167,
           "definitions": [
             "newPin",
             "pinsFrom",
@@ -38200,7 +38200,7 @@
         },
         {
           "heading": "Story: Post the newest funded tree within the growth cap and let members claim it / The poster posts the newest live tree that fits the growth cap, only once no funding transfer for it is open",
-          "line": 239,
+          "line": 248,
           "definitions": [
             "emptyTree",
             "lastRootId",
@@ -38212,6 +38212,8 @@
             "prepare",
             "canJournal",
             "journal",
+            "canDiscardPrepared",
+            "discardPrepared",
             "canSubmit",
             "submit",
             "canLoseObservation",
@@ -38232,7 +38234,7 @@
         },
         {
           "heading": "Story: Post the newest funded tree within the growth cap and let members claim it / A member claims from the pinned wallet at once; the owner voids only before the first claim, and a correction feeds the next tree",
-          "line": 327,
+          "line": 352,
           "definitions": [
             "canClaim",
             "claim",
@@ -38248,7 +38250,7 @@
         },
         {
           "heading": "Story: Post the newest funded tree within the growth cap and let members claim it / A member's row says computed, claimable or claimed, and never claimable before live",
-          "line": 354,
+          "line": 379,
           "definitions": [
             "MemberState",
             "MemberRow",
@@ -38258,7 +38260,7 @@
         },
         {
           "heading": "Story: Post the newest funded tree within the growth cap and let members claim it / Simulation samples",
-          "line": 380,
+          "line": 405,
           "definitions": [
             "bindingSample",
             "watcherSample",
@@ -38303,6 +38305,7 @@
             "eval_witness_sometimesDryRunTree",
             "eval_witness_canPrepare",
             "eval_witness_canJournal",
+            "eval_witness_canDiscardPrepared",
             "eval_witness_canSubmit",
             "eval_witness_canLoseObservation",
             "eval_witness_canRetransmit",
@@ -38344,19 +38347,19 @@
         },
         {
           "target": "./referralWatch.md",
-          "line": 113
+          "line": 114
         },
         {
           "target": "../fees/distributionFilings.md",
-          "line": 140
+          "line": 141
         },
         {
           "target": "./referralFiles.md",
-          "line": 184
+          "line": 193
         },
         {
           "target": "../fees/distributionFunding.md",
-          "line": 256
+          "line": 273
         }
       ]
     },

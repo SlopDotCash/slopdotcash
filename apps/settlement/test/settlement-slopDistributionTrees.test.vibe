@@ -58,7 +58,7 @@ schema PinCount { readonly pins: number }
 schema TreeRow { readonly id: number; readonly live: number; readonly merkle_root: string; readonly total_base: string; readonly entries: string }
 
 layer(Started, { timeout: 300_000 })("SLOP distribution claim trees", (it) => {
-  it.effect(`A dry-run tree is built once per filing from payable wallets read at the distributor's stored finalized block, keeps its pins provisional, proves against the referral Merkle format and is refused on staging (spec/settlement/slopDistribution.md, "A tree pins only finalized payable wallets, provisionally in dry run and for the distributor's lifetime once live"; spec/settlement/slopDistribution.md, "The mode is off, dry run or live, and live is the referral program's Posting"; spec/settlement/slopDistribution.md, "The Worker files each closed month once; the owner alone files a correction, which never lowers an account below what it claimed")`, () => effect {
+  it.effect(`A dry-run tree is built once per filing from payable wallets read at the distributor's stored finalized block, keeps its pins provisional, proves against the referral Merkle format and is refused on staging; nothing is observed or built before the distributor's binding is recorded (spec/settlement/slopDistribution.md, "A tree pins only finalized payable wallets, provisionally in dry run and for the distributor's lifetime once live"; spec/settlement/slopDistribution.md, "The mode is off, dry run or live, and live is the referral program's Posting"; spec/settlement/slopDistribution.md, "The Worker files each closed month once; the owner alone files a correction, which never lowers an account below what it claimed")`, () => effect {
     const bench = try Bench
     const { chain } = bench
     const binding = JSON.stringify({ distributor: chain.distributor, network: "robinhood-testnet", deployBlock: Number(chain.deploymentBlock), codeHash: chain.codeHash, codeHashBlock: Number(chain.deploymentBlock), token: chain.token, tokenDecimals: 18, owner: chain.owner.address.toLowerCase(), poster: chain.poster.address.toLowerCase(), feeWallet: chain.funder.address.toLowerCase(), referralPoster: "0x000000000000000000000000000000000000beef", attester: "0x000000000000000000000000000000000000a77e" })
@@ -70,6 +70,8 @@ layer(Started, { timeout: 300_000 })("SLOP distribution claim trees", (it) => {
       try filed("original", "c".repeat(64), [[11, 30n * unit], [12, 10n * unit]])
       assert.deepStrictEqual(try buildDistributionTree("worker"), { kind: "off" })
       try recordControl({ event: { type: "setMode", mode: "DryRun" }, by: "owner" })
+      assert.strictEqual(try observeDistributionHead(chain.chain.url), 0)
+      assert.deepStrictEqual(try buildDistributionTree("worker"), { kind: "off" })
       try recordControl({ event: { type: "recordBinding", binding: bound.binding }, by: "owner", text: binding })
       assert.deepStrictEqual(try buildDistributionTree("worker"), { kind: "off" })
       const head = try observeDistributionHead(chain.chain.url)

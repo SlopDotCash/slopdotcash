@@ -6,6 +6,7 @@ import { outbound } from "@repo/platform/http"
 import type { ProjectMonth } from "../../gen/fees__buybackDistribution.ts"
 import { parseBaseUnits, toAmount } from "../kernels/amounts.ts"
 import { parsePeriod } from "../kernels/calendar.ts"
+import { refreshDistributionClaims } from "../slopDistribution/posting.vibe"
 import { correctDistributionMonth, stepProgram } from "../slopDistribution/program.vibe"
 
 export error DistributionOwnerUsage { message: string }
@@ -15,6 +16,7 @@ const packetVar = "SLOP_DISTRIBUTION_CORRECTION_PACKET"
 const reasonVar = "SLOP_DISTRIBUTION_CORRECTION_REASON"
 const noteVar = "SLOP_DISTRIBUTION_VOID_NOTE"
 const actorVar = "GITHUB_ACTOR_ID"
+const rpcVar = "RPC_URL_SLOP_DISTRIBUTION"
 
 schema PacketWeight {
   readonly actor: number
@@ -100,8 +102,11 @@ effect function correct(args: ReadonlyArray<string>) {
   const projects: ProjectMonth[] = []
   for (const project of packet.projects) projects.push(try projectOf(project))
   const filedAt = Math.floor((try Clock.currentTimeMillis) / 1000)
+  const rpcUrl = try variable(rpcVar)
   const database = try production()
   provide database {
+    const claims = try refreshDistributionClaims(rpcUrl)
+    try Effect.logInfo("slop_distribution_correction_claims", claims)
     const filed = try correctDistributionMonth({ period, projects, inputDigest: digest, filedAt }, "owner", reason, actor, text)
     try Effect.logInfo("slop_distribution_correction_filed", { period: month, inputDigest: filed.inputDigest, entries: filed.entries.length })
   }

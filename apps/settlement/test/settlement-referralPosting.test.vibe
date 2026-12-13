@@ -312,7 +312,7 @@ layer(Layer.mergeAll(Started, webCrypto, NodeServices.layer), { excludeTestServi
     })
   })
 
-  it.effect(`The built referral Worker carries only the root-poster signer, its daily cron posts nothing in DryRun and its quarter-hour cron refreshes the claim cache from the finalized distributor (spec/settlement/signer.md, "Each service key permits only its named operations, and only the approved exceptions move funds"; spec/settlement/referralPublication.md, "The claims read answers only the signed-in account's cached view of the active root and says when it is stale"; spec/settlement/referralDistributor.md, "Configuration, retained claims and complete balance accounting never change retroactively")`, () => effect {
+  it.effect(`The built referral Worker carries only the root-poster signer, its daily cron posts nothing in DryRun and its quarter-hour cron refreshes the claim cache from the finalized distributor, and a SLOP_DISTRIBUTION_MODE other than off, dry_run or live is a configuration error that fails the distribution jobs while the referral jobs still run (spec/settlement/signer.md, "Each service key permits only its named operations, and only the approved exceptions move funds"; spec/settlement/referralPublication.md, "The claims read answers only the signed-in account's cached view of the active root and says when it is stale"; spec/settlement/referralDistributor.md, "Configuration, retained claims and complete balance accounting never change retroactively"; spec/settlement/slopDistribution.md, "The mode is off, dry run or live, and live is the referral program's Posting")`, () => effect {
     const { chain, vars } = try Bench
     const script = try promise(() => bundle(new URL("..", import.meta.url).pathname, { entry: "referralAccrual" }))
     const text = try Effect.try(() => bundleText(script))
@@ -321,27 +321,40 @@ layer(Layer.mergeAll(Started, webCrypto, NodeServices.layer), { excludeTestServi
     const mf = try acquireRelease(sync(() => startWorker({
       script,
       d1: { REFERRAL_DB: "referral-worker" },
-      vars: { ...reviewedVars, ...vars, ...ownerRoles, RPC_URL_REFERRAL: rpcHost, REFERRAL_ACCRUAL_MODE: "DryRun" },
+      vars: { ...reviewedVars, ...vars, ...ownerRoles, RPC_URL_REFERRAL: rpcHost, REFERRAL_ACCRUAL_MODE: "DryRun", SLOP_DISTRIBUTION_MODE: "off" },
       outbound: (request) => toChain(request),
     })), (started) => promise(() => started.dispose()))
+    const misconfigured = try acquireRelease(sync(() => startWorker({
+      script,
+      d1: { REFERRAL_DB: "referral-worker-misconfigured" },
+      vars: { ...reviewedVars, ...vars, ...ownerRoles, RPC_URL_REFERRAL: rpcHost, REFERRAL_ACCRUAL_MODE: "DryRun", SLOP_DISTRIBUTION_MODE: "enabled" },
+      outbound: (request) => toChain(request),
+    })), (started) => promise(() => started.dispose()))
+    const misconfiguredDb = try migrated(misconfigured, "REFERRAL_DB")
     const db = try migrated(mf, "REFERRAL_DB")
     try promise(() => chain.chain.mine(2))
+    const refused = try promise(() => scheduled(misconfigured, "*/15 * * * *"))
     const daily = try promise(() => scheduled(mf, "23 1 * * *"))
     const quarter = try promise(() => scheduled(mf, "*/15 * * * *"))
     const posts = (try promise(() => db.prepare("SELECT count(*) AS posts FROM referral_root_posts").all())).results
     const cache = (try promise(() => db.prepare("SELECT observed_at IS NOT NULL AS observed, error_at IS NULL AS clean, json_extract(body, '$.program.distributor') AS distributor, json_array_length(body, '$.epochs') AS epochs FROM referral_claim_cache WHERE id = 'program'").all())).results
+    const misconfiguredCache = (try promise(() => misconfiguredDb.prepare("SELECT observed_at IS NOT NULL AS observed, error_at IS NULL AS clean, json_extract(body, '$.program.distributor') AS distributor, json_array_length(body, '$.epochs') AS epochs FROM referral_claim_cache WHERE id = 'program'").all())).results
     try same({
       markers: [...text.matchAll(/slop-signer:[\w:-]+/gu)].map((found) => found[0]).filter((found, index, all) => all.indexOf(found) === index),
       daily: daily.outcome,
       quarter: quarter.outcome,
       posts,
       cache,
+      misconfigured: refused.outcome,
+      misconfiguredCache,
     }, {
       markers: [posterMarker],
       daily: "ok",
       quarter: "ok",
       posts: [{ posts: 0 }],
       cache: [{ observed: 1, clean: 1, distributor: chain.distributor, epochs: 0 }],
+      misconfigured: "exception",
+      misconfiguredCache: [{ observed: 1, clean: 1, distributor: chain.distributor, epochs: 0 }],
     })
   }, 180_000)
 

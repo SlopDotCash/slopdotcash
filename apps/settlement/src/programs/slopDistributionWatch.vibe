@@ -17,6 +17,7 @@ const publicInit: globalThis.RequestInit = { redirect: "error" }
 const publicTimeout = Duration.seconds(30)
 const zeroAddress = "0x0000000000000000000000000000000000000000"
 const maxUint256 = (1n << 256n) - 1n
+const distributionModes = new Set(["off", "dry_run", "live"])
 
 schema WranglerVars {
   readonly vars: Readonly<Record<string, string>>
@@ -180,7 +181,8 @@ export effect function watchDistributor(watched: WatchedBinding, mode: string, t
 
 effect function watchOnce(options: Options) {
   const vars = try varsOf(options.config)
-  const mode = (vars.SLOP_DISTRIBUTION_MODE ?? "off").trim()
+  const mode = (vars.SLOP_DISTRIBUTION_MODE ?? "").trim()
+  if (!distributionModes.has(mode)) throw new DistributionWatchUsage({ message: `SLOP_DISTRIBUTION_MODE in ${options.config} must be off, dry_run or live` })
   const bound = try decodeBinding(vars.SLOP_DISTRIBUTION_BINDING)
   if (bound === undefined) return { status: "inactive", reason: "The distributor binding is not recorded; this is not qualification." } satisfies WatchReport
   const trees = try verifiedTrees(try publishedFiles(options.origin))

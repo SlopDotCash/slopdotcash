@@ -31,7 +31,8 @@ D1 tables, keys, files and distributor address.
 ### The mode is off, dry run or live, and live is the referral program's Posting
 
 `SLOP_DISTRIBUTION_MODE` is `off`, `dry_run` or `live`: production
-`dry_run`, staging `off`. The referral program names the same three modes
+`dry_run`, staging `off`; a missing or other value is a configuration
+error, never off and never enabled. The referral program names the same three modes
 `Off`, `DryRun` and `Posting`; `postingMode` maps them one to one, so `live`
 is `Posting`, and the posting rules ask the referral activation control
 (`mayPostOn`, `alwaysActivationReady`) about this program through that
@@ -142,7 +143,10 @@ the Worker files each closed, frozen month from December 2026 once, in
 period order, in dry run and live alike. Only the owner files a
 correction, and a correction that would leave any account's cumulative
 amount below what it already claimed is refused, because paid SLOP cannot
-be clawed back.
+be clawed back. Once any root is posted, that check reads a fresh claims
+cache: the owner's correction first refreshes the claims from the
+finalized distributor, and a correction while the cache is stale is
+refused, so a claim the cache has not yet seen cannot be undercut.
 
 ```quint
 pure def canFileMonth(p: Program, request: DF::FilingRequest, by: str): bool =
@@ -150,6 +154,7 @@ pure def canFileMonth(p: Program, request: DF::FilingRequest, by: str): bool =
 pure def fileMonth(p: Program, request: DF::FilingRequest, by: str): Program = { ...p, filings: DF::fileMonth(p.filings, request) }
 pure def canCorrectMonth(p: Program, correction: DF::CorrectionRequest, by: str): bool =
   by == "owner" and p.mode != FR::Off and DF::canCorrect(p.filings, correction)
+    and (p.publication.roots.length() == 0 or p.publication.cacheFresh)
     and p.publication.claims.every(c => M::compareAmounts(DF::cumulativeFor(DF::correct(p.filings, correction), c.actor), c.cumulative) >= 0)
 pure def correctMonth(p: Program, correction: DF::CorrectionRequest, by: str): Program = { ...p, filings: DF::correct(p.filings, correction) }
 pure def alwaysFiledWithinShare(p: Program): bool = M::compareAmounts(p.filings.placedTotal, p.filings.latestShare) <= 0
@@ -171,13 +176,17 @@ audited against the registry record that justified it. When new accounts share a
 ID takes it; an address already pinned to another account is withheld; an
 account already pinned keeps its pin whatever its current wallet. In dry
 run every pin is provisional: it is rebuilt from current finalized evidence
-at each build and binds nothing, because no distributor may yet exist. Only
+at each build and binds nothing, because the distributor is not yet live. Only
 a live build adds lifetime pins, which then hold for this distributor's
 whole life, including after a void. A tree lists each pinned account once
 with its cumulative amount over every effective filing; an account without
 a pin keeps its filed amount, unrooted, and enters a later tree once it has
 one. A tree's total never exceeds what the filings place, and a live tree
-never gives an account less than it already claimed. The Worker builds a
+never gives an account less than it already claimed. The Worker
+observes finalized blocks and builds trees only once the distributor's
+binding is recorded, so every tree, dry run included, is stamped with a
+finalized block of the distributor's own chain; without a binding it does
+neither. The Worker builds a
 tree only after it has observed a finalized block, never an empty tree, and
 only when its period, mode or entries differ from the latest tree's, so a
 repeated run over the same inputs adds nothing. Trees are immutable
@@ -202,12 +211,12 @@ pure def entryPinned(pins: List[Pin], e: A::RootEntry): bool = pins.some(pin => 
 pure def sameAsLatest(p: Program, entries: List[A::RootEntry]): bool = p.trees.length() > 0
   and p.trees[p.trees.length() - 1].period == p.filings.latestPeriod and p.trees[p.trees.length() - 1].live == (p.mode == FR::Live)
   and RP::sameEntries(p.trees[p.trees.length() - 1].entries, entries)
-pure def canObserveFinalized(p: Program, block: int, by: str): bool = by == "worker" and block > p.finalizedBlock
+pure def canObserveFinalized(p: Program, block: int, by: str): bool = by == "worker" and p.bound and block > p.finalizedBlock
 pure def observeFinalized(p: Program, block: int, by: str): Program = { ...p, finalizedBlock: block }
 pure def canBuildTree(p: Program, id: int, wallets: List[WalletEvidence], digest: str, by: str): bool =
   val pins = pinsFrom(p.pins, wallets, p.finalizedBlock)
   val entries = treeEntries(p.filings, pins)
-  by == "worker" and p.mode != FR::Off and (p.mode == FR::Live implies p.activations > 0)
+  by == "worker" and p.mode != FR::Off and p.bound and (p.mode == FR::Live implies p.activations > 0)
     and p.filings.effective.length() > 0 and id > 0 and p.trees.every(t => t.id < id)
     and digest != "" and wallets.every(w => wallets.select(o => o.actor == w.actor).length() == 1)
     and p.finalizedBlock > 0 and entries.length() > 0 and not(sameAsLatest(p, entries))
@@ -253,7 +262,15 @@ refuses a tree the balance and claims do not cover. Journaling, sending,
 uncertain retransmission, finalization, failures, claims, voids, void
 acknowledgement and the claims cache are the referral publication's rules
 on this program's publication record; journaling rechecks the funding
-interlock. [Distributor funding](../fees/distributionFunding.md) funds
+interlock and that the prepared tree is still the newest postable tree, so
+a newer tree built after the root was signed refuses the journal instead
+of recording one tree's identity with another tree's root. A prepared root
+that no attempt has journaled lives only in the Worker run that prepared
+it: a run whose journal is refused, or that stops before journaling,
+discards it without a write, so before the first journaled post the
+publication returns to unposted, and the next run prepares the newest
+postable tree again. A root whose journaled post failed stays prepared from
+its journal and is not discarded. [Distributor funding](../fees/distributionFunding.md) funds
 the same tree the poster would post (`fundingTree`): in live mode exactly
 `postable`, in dry run the newest dry-run tree within the same cap, so the
 funding journal's tree identifier is the poster's. The distribution poster's gas ceilings are the referral
@@ -300,9 +317,17 @@ pure def prepare(p: Program, chain: D::Distributor, merkleRoot: str, rootVerifie
 pure def canJournal(p: Program, attempt: int, gas: int, chain: D::Distributor, signer: str, funding: F::Funding, by: str): bool =
   by == "worker" and p.mode == FR::Live and signer == p.binding.poster and funding.binding == p.binding
     and not(F::fundingOpenFor(funding, p.publication.prepared.id))
+    and postable(p, chain).id == p.publication.prepared.id
     and RP::canJournal(p.publication, asReferral(p), attempt, gas, chain, signer)
 pure def journal(p: Program, attempt: int, gas: int, chain: D::Distributor, signer: str, funding: F::Funding, by: str): Program =
   { ...p, publication: RP::journal(p.publication, asReferral(p), attempt, gas, chain, signer) }
+pure def canDiscardPrepared(p: Program, by: str): bool = by == "worker" and RP::canDiscardPrepared(p.publication)
+  and not(p.publication.attempts.some(a => a.root == p.publication.prepared.id))
+pure def discardPrepared(p: Program, by: str): Program =
+  val pub = RP::discardPrepared(p.publication)
+  { ...p, publication: if (pub.attempts.length() > 0) pub
+    else { ...pub, token: RP::initial.token, tokenUnit: RP::initial.tokenUnit, network: RP::initial.network,
+      pins: List(), activated: RP::initial.activated } }
 pure def canSubmit(p: Program, by: str): bool = by == "worker" and RP::canSubmit(p.publication, asReferral(p))
 pure def submit(p: Program, by: str): Program = { ...p, publication: RP::submit(p.publication, asReferral(p)) }
 pure def canLoseObservation(p: Program, by: str): bool = by == "worker" and RP::canLoseObservation(p.publication)
@@ -434,6 +459,7 @@ pure val eval_witness_sometimesCorrected = (
     inputDigest: "corrected", filedAt: 2, reasonLength: 40 }, "owner"))
 pure val eval_witness_sometimesDryRunTree = (
   ("setMode", FR::DryRun, "owner"),
+  ("recordBinding", bindingSample, "owner"),
   ("observeFinalized", 1, "worker"),
   ("fileMonth", DF::requestSample, "worker"),
   ("buildTree", 1, List(walletSample), "digest", "worker"))
@@ -458,6 +484,17 @@ pure val eval_witness_canJournal = (
   ("buildTree", 1, List(walletSample), "digest", "worker"),
   ("prepare", chainSample, "merkle", true, "poster", RF::RobinhoodTestnet, fundingSample, "worker"),
   ("journal", 1, 1, chainSample, "poster", fundingSample, "worker"))
+pure val eval_witness_canDiscardPrepared = (
+  ("setMode", FR::DryRun, "owner"),
+  ("recordBinding", bindingSample, "owner"),
+  ("startWatcher", watcherSample, "owner"),
+  ("recordActivation", "owner"),
+  ("setMode", FR::Live, "owner"),
+  ("observeFinalized", 1, "worker"),
+  ("fileMonth", DF::requestSample, "worker"),
+  ("buildTree", 1, List(walletSample), "digest", "worker"),
+  ("prepare", chainSample, "merkle", true, "poster", RF::RobinhoodTestnet, fundingSample, "worker"),
+  ("discardPrepared", "worker"))
 pure val eval_witness_canSubmit = (
   ("setMode", FR::DryRun, "owner"),
   ("recordBinding", bindingSample, "owner"),

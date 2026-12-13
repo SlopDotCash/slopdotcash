@@ -9,7 +9,10 @@ import { settableClock } from "@repo/platform/testing/clock"
 import { migrationsDir } from "@repo/platform/testing/paths"
 import { keccak } from "@repo/platform/chain/evm"
 import { type EffectiveWallet, Wallets } from "@repo/ports/backend"
-import { PostingRefused, prepareDistributionRoot } from "@repo/settlement/slopDistribution/poster"
+import { onDistributor, readDistributor } from "@repo/settlement/referrals/distributor"
+import { deploymentOf } from "@repo/settlement/slopDistribution/binding"
+import { PostingRefused, prepareInSession } from "@repo/settlement/slopDistribution/poster"
+import { openProgram, sessionOf } from "@repo/settlement/slopDistribution/program"
 import { buildDistributionTree, observeDistributionHead } from "@repo/settlement/slopDistribution/trees"
 import { privateKeyToAccount } from "viem/accounts"
 import { type Address, type Hex, encodeFunctionData, parseAbi } from "viem"
@@ -233,9 +236,19 @@ effect function signRefusal(amount: bigint, rootTotal: bigint, treasury: bigint)
   return signing instanceof SignRefused ? signing.step : "signed"
 }
 
+effect function preparedFor(poster: string, url: string) {
+  const stored = try openProgram()
+  const bound = stored.bound
+  if (bound === undefined) return "unbound"
+  const deployment = deploymentOf(bound, url)
+  const chain = try onDistributor(deployment, readDistributor(deployment))
+  const prepared = try prepareInSession(sessionOf(stored), chain.model, poster, "worker")
+  return prepared === undefined ? "nothing" : `tree ${prepared.tree.id}`
+}
+
 effect function posterRefusal(poster: string, url: string) {
-  const outcome = try Effect.exit(prepareDistributionRoot(url, poster))
-  if (Exit.isSuccess(outcome)) return outcome.value === undefined ? "nothing" : `tree ${outcome.value.tree}`
+  const outcome = try Effect.exit(preparedFor(poster, url))
+  if (Exit.isSuccess(outcome)) return outcome.value
   return Cause.squash(outcome.cause) instanceof PostingRefused ? "refused" : "unexpected"
 }
 

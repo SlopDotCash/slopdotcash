@@ -119,9 +119,11 @@ layer(Started, { timeout: 120_000 })("stored SLOP distribution filings", (it) =>
         const exit = try Effect.exit(decodeDistribution(vars, environment))
         return Exit.isFailure(exit) && Cause.squash(exit.cause) instanceof ConfigInvalid
       }
-      assert.strictEqual((try decodeDistribution({}, "Production")).mode, "Off")
+      assert.strictEqual((try decodeDistribution({ SLOP_DISTRIBUTION_MODE: "off" }, "Production")).mode, "Off")
+      assert.isTrue(try refused({}, "Production"))
       assert.strictEqual((try decodeDistribution({ SLOP_DISTRIBUTION_MODE: "dry_run" }, "Production")).mode, "DryRun")
-      assert.strictEqual((try decodeDistribution({}, "Staging")).mode, "Off")
+      assert.strictEqual((try decodeDistribution({ SLOP_DISTRIBUTION_MODE: "off" }, "Staging")).mode, "Off")
+      assert.isTrue(try refused({}, "Staging"))
       assert.isTrue(try refused({ SLOP_DISTRIBUTION_MODE: "dry_run" }, "Staging"))
       assert.isTrue(try refused({ SLOP_DISTRIBUTION_MODE: "live" }, "Production"))
       assert.isTrue(try refused({ SLOP_DISTRIBUTION_MODE: "live", SLOP_DISTRIBUTION_BINDING: binding }, "Production"))

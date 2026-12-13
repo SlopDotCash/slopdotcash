@@ -7,6 +7,7 @@ import { type Aggregate, type Rows, load, update } from "@repo/platform/stored"
 import type { CorrectionRequest, Filed, FilingRequest } from "../../gen/fees__distributionFilings.ts"
 import { type Funding, initial as fundingStart } from "../../gen/fees__distributionFunding.effect.vibe"
 import type { Mode } from "../../gen/fees__runtime.ts"
+import type { Root } from "../../gen/settlement__referralPublication.ts"
 import { type NotAState, emptyRoot } from "../../gen/settlement__referralPublication.effect.vibe"
 import { type Event, type Pin, type Program, type Tree, type Watcher, Rejected, apply, initial } from "../../gen/settlement__slopDistribution.effect.vibe"
 import { fromAmount, parseBaseUnits, toAmount } from "../kernels/amounts.ts"
@@ -14,7 +15,7 @@ import { formatPeriod, isPeriod, parsePeriod } from "../kernels/calendar.ts"
 import type { Deployment } from "../referrals/distributor.vibe"
 import { type CachedClaims, type Evidence, type PostRow, type PostTables, type PublicationSource, decodePublication, postReads, postsVersion, publicationWrites, utcDay } from "../referrals/publication.vibe"
 import { signedIn } from "../sender.auth.vibe"
-import { type Bound, decodeBinding, decodeWatcher, deploymentOf, unboundDeployment } from "./binding.vibe"
+import { type Bound, decodeBinding, decodeWatcher, deploymentOf } from "./binding.vibe"
 import { type FilingMode, filingReads, filingWrites, filingsOf, filingsVersion } from "./filings.vibe"
 
 export error DistributionRefused { issue: string }
@@ -58,7 +59,7 @@ export interface ProgramStep {
 export interface StoredProgram {
   readonly program: Program
   readonly bound: Bound | undefined
-  readonly deployment: Deployment
+  readonly deployment: Deployment | undefined
   readonly posts: ReadonlyArray<PostRow>
   readonly snapshot: CachedClaims | undefined
   readonly roots: ReadonlyMap<number, string>
@@ -246,7 +247,7 @@ effect function programOf(day: number, found: ReadonlyArray<Rows>) {
     else postingPaused = row.paused === 1
   }
   if ((postRows ?? []).length > 0 && bound === undefined) throw mismatch("slop_distribution_root_posts", "a root was posted without a recorded binding")
-  const deployment = bound === undefined ? unboundDeployment() : deploymentOf(bound, undefined)
+  const deployment = bound === undefined ? undefined : deploymentOf(bound, undefined)
   const through = (try decoded(ThroughRow, throughRows ?? [], "slop_distribution_root_posts"))[0]?.through ?? 0
   const rootOf = (row: PostRow) => {
     const tree = trees.find((candidate) => String(candidate.id) === row.period)
@@ -345,6 +346,7 @@ effect function writesFor(stored: StoredProgram, before: Program, next: Program,
   const { event, by } = step
   const evidence = step.evidence ?? {}
   const now = try isoAt(try Clock.currentTimeMillis)
+  if (event.type === "claim" && evidence.cache !== undefined) return [] as ReadonlyArray<Statement>
   switch (event.type) {
     case "selectStaging":
     case "setMode":
@@ -376,18 +378,53 @@ effect function writesFor(stored: StoredProgram, before: Program, next: Program,
   }
 }
 
+function fundedBy(given: ProgramStep, funding: Funding): ProgramStep {
+  return given.event.type === "prepare" || given.event.type === "journal" ? { ...given, event: { ...given.event, funding } } : given
+}
+
+effect function stepped(fresh: StoredProgram, steps: ReadonlyArray<ProgramStep>, signed: Root | undefined) {
+  let state = fresh.program
+  const writes: Statement[] = []
+  for (const given of steps) {
+    const step = fundedBy(given, fresh.funding)
+    const next = try applyProgram(state, step.event, step.by)
+    if (step.event.type === "prepare" && signed !== undefined && !samePrepared(next.publication.prepared, signed)) throw refused(`tree ${next.publication.prepared.id} is now the newest postable tree, not the signed tree ${signed.id}`)
+    writes.push(...(try writesFor(fresh, state, next, step)))
+    state = next
+  }
+  return { value: state, writes }
+}
+
 export effect function stepProgram(steps: ReadonlyArray<ProgramStep>) {
   const day = utcDay(try Clock.currentTimeMillis)
+  return try update(aggregate(day), (fresh) => stepped(fresh, steps, undefined))
+}
+
+export interface DistributionSession {
+  readonly base: StoredProgram
+  readonly program: Program
+  readonly steps: ReadonlyArray<ProgramStep>
+}
+
+export function sessionOf(stored: StoredProgram): DistributionSession {
+  return { base: stored, program: stored.program, steps: [] }
+}
+
+export effect function applyInSession(session: DistributionSession, step: ProgramStep) {
+  const program = try applyProgram(session.program, fundedBy(step, session.base.funding).event, step.by)
+  return { ...session, program, steps: [...session.steps, step] } satisfies DistributionSession
+}
+
+function samePrepared(left: Root, right: Root) {
+  return left.id === right.id && left.period === right.period && left.sourceDigest === right.sourceDigest && fromAmount(left.total) === fromAmount(right.total)
+}
+
+export effect function commitSession(session: DistributionSession, steps: ReadonlyArray<ProgramStep>) {
+  const day = utcDay(try Clock.currentTimeMillis)
+  const signed = session.program.publication.phase === "Idle" ? undefined : session.program.publication.prepared
   return try update(aggregate(day), (fresh) => effect {
-    let state = fresh.program
-    const writes: Statement[] = []
-    for (const given of steps) {
-      const step = given.event.type === "prepare" || given.event.type === "journal" ? { ...given, event: { ...given.event, funding: fresh.funding } } : given
-      const next = try applyProgram(state, step.event, step.by)
-      writes.push(...(try writesFor(fresh, state, next, step)))
-      state = next
-    }
-    return { value: state, writes }
+    if (fresh.program.publication.currentAttempt !== session.base.program.publication.currentAttempt || fresh.posts.length !== session.base.posts.length) throw mismatch("slop_distribution_root_posts", "the journal changed during this run")
+    return try stepped(fresh, [...session.steps, ...steps], signed)
   })
 }
 

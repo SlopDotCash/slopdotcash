@@ -28,9 +28,8 @@ function services(env: Env) {
   const enforcement = Layer.provideMerge(EnforcementRowsLive, Layer.mergeAll(noticePorts, contributorAudience, base))
   const ports = Layer.provide(Layer.mergeAll(ReferralAttributionsLive, RestrictionsLive, WalletsLive), enforcement)
   const poster = env.REFERRAL_ACCRUAL_MODE?.trim() === "Posting" ? rootPosterKey(env.REFERRAL_POSTER_KEY) : rootPosterKey(undefined)
-  const distribution = env.SLOP_DISTRIBUTION_MODE?.trim() ?? "off"
-  const distributionPoster = distribution === "live" ? distributionPosterKey(env.SLOP_DISTRIBUTION_POSTER_KEY) : distributionPosterKey(undefined)
-  return Layer.mergeAll(base, ports, referralProgram(env), referralDeployment(env), poster, distributionPoster, distributionRpc(env.RPC_URL_SLOP_DISTRIBUTION, distribution !== "off"))
+  const distributionPoster = env.SLOP_DISTRIBUTION_MODE?.trim() === "live" ? distributionPosterKey(env.SLOP_DISTRIBUTION_POSTER_KEY) : distributionPosterKey(undefined)
+  return Layer.mergeAll(base, ports, referralProgram(env), referralDeployment(env), poster, distributionPoster, distributionRpc(env.RPC_URL_SLOP_DISTRIBUTION, env.SLOP_DISTRIBUTION_MODE))
 }
 
 export default worker({

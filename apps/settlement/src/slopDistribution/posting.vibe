@@ -1,4 +1,5 @@
 // spec/settlement/slopDistribution.md, "The poster posts the newest live tree that fits the growth cap, only once no funding transfer for it is open"; spec/settlement/slopDistribution.md, "A member claims from the pinned wallet at once; the owner voids only before the first claim, and a correction feeds the next tree"; spec/settlement/referralPublication.md, "Every signed root reserves gas and journals its exact identity first"; spec/settlement/referralPublication.md, "Only exact finalized evidence makes a root claimable"; spec/settlement/signer.md, "Each service key permits only its named operations, and only the approved exceptions move funds"
+import { ConfigInvalid } from "@repo/platform/config"
 import type { Job } from "@repo/platform/worker"
 import { randomId } from "@repo/platform/crypto"
 import { first, sql } from "@repo/platform/d1"
@@ -6,7 +7,8 @@ import type { Hex } from "@repo/platform/chain/evm"
 import { WrongChain } from "@repo/platform/chain/rpc"
 import type { Program } from "../../gen/settlement__slopDistribution.ts"
 import { CachedClaims, type Evidence } from "../referrals/publication.vibe"
-import { activeRoot, claimedFor, priorFinalizedTotal } from "../../gen/settlement__referralPublication.effect.vibe"
+import { activeRoot, claimedFor, priorFinalizedTotal, spentGas } from "../../gen/settlement__referralPublication.effect.vibe"
+import { posterGasAllowed } from "../../gen/settlement__referrals.effect.vibe"
 import { fromAmount, parseBaseUnits, toAmount } from "../kernels/amounts.ts"
 import { type JournalJoin, encodeClaims, refreshFailed, refreshed } from "../referrals/claimCache.vibe"
 import { DistributorMismatch, type Deployment, onDistributor, postRootCalldata, readDistributor } from "../referrals/distributor.vibe"
@@ -14,8 +16,8 @@ import { type PostResult, type PostStatus, quoteRootGas } from "../referrals/pos
 import { PosterRefused } from "../referrals/poster.vibe"
 import { type ReconcileStep, reconcileWith } from "../referrals/reconcile.vibe"
 import { deploymentOf } from "./binding.vibe"
-import { DistributionRootPoster, PostingRefused, journalEvent, prepareEvent } from "./poster.vibe"
-import { DistributionRefused, type ProgramStep, type StoredProgram, applyProgram, openProgram, stepProgram } from "./program.vibe"
+import { DistributionRootPoster, PostingRefused, journalEvent, prepareInSession } from "./poster.vibe"
+import { DistributionRefused, type ProgramStep, type StoredProgram, applyInSession, commitSession, openProgram, sessionOf, stepProgram } from "./program.vibe"
 
 schema HighestRow {
   readonly highest: number
@@ -61,8 +63,9 @@ effect function nextAttempt() {
 effect function signAndSend(stored: StoredProgram, deployment: Deployment) {
   const chain = try readDistributor(deployment)
   if (chain.paused) return result("paused")
-  const prepared = prepareEvent(stored, chain.model, deployment.poster) catch effect (error) => match (error) {
+  const prepared = prepareInSession(sessionOf(stored), chain.model, deployment.poster, "worker") catch effect (error) => match (error) {
     when PostingRefused: error.issue;
+    when DistributionRefused: error.issue;
     default: throw error;
   }
   if (typeof prepared === "string") {
@@ -70,20 +73,29 @@ effect function signAndSend(stored: StoredProgram, deployment: Deployment) {
     return result("precheck_failed", prepared)
   }
   if (prepared === undefined) return result("nothing_to_post")
-  const { event: prepare, tree } = prepared
+  const { session, tree } = prepared
+  const merkleRoot = session.program.publication.prepared.merkleRoot
   const total = fromAmount(tree.total)
-  const data = try postRootCalldata(chain.epochs.length, prepare.merkleRoot as Hex, total)
+  const data = try postRootCalldata(chain.epochs.length, merkleRoot as Hex, total)
   const quote = try quoteRootGas(deployment, data, "distribution")
   if ("status" in quote) return quote
   const { nonce, gas, maxFeePerGas, priority, reserved } = quote
   const journal = journalEvent(stored, try nextAttempt(), Number(reserved), chain.model, deployment.poster)
   const program = stored.program
-  const journaled = applyProgram(try applyProgram(program, prepare, "worker"), journal, "worker") catch effect (error) => match (error) {
-    when DistributionRefused: undefined;
+  const journaled = applyInSession(session, { event: journal, by: "worker" }) catch effect (error) => match (error) {
+    when DistributionRefused: error.issue;
     default: throw error;
   }
-  if (journaled === undefined) return result("gas_budget", "the distribution native fee budget is reached or the funding interlock refuses the root; unknown sends stay reserved")
-  const signed = (try DistributionRootPoster).sign(journaled, deployment, { kind: "PostRoot", nonce: Number(nonce), gas, maxFeePerGas, maxPriorityFeePerGas: priority, previousTotal: fromAmount(priorFinalizedTotal(program.publication)), tokenUnit: chain.tokenUnit }) catch effect (error) => match (error) {
+  if (typeof journaled === "string") {
+    const publication = session.program.publication
+    if (!posterGasAllowed(Number(reserved), spentGas(publication) + publication.nativeHold + Number(reserved))) {
+      try Effect.logWarning("slop_distribution_post_gas_budget", { reservedWei: reserved.toString() })
+      return result("gas_budget", "the distribution native fee budget is reached; unknown sends stay reserved")
+    }
+    try Effect.logWarning("slop_distribution_post_precheck_failed", { reason: journaled })
+    return result("precheck_failed", journaled)
+  }
+  const signed = (try DistributionRootPoster).sign(journaled.program, deployment, { kind: "PostRoot", nonce: Number(nonce), gas, maxFeePerGas, maxPriorityFeePerGas: priority, previousTotal: fromAmount(priorFinalizedTotal(program.publication)), tokenUnit: chain.tokenUnit }) catch effect (error) => match (error) {
     when PosterRefused: error.reason;
     default: throw error;
   }
@@ -92,9 +104,16 @@ effect function signAndSend(stored: StoredProgram, deployment: Deployment) {
     return result("refused", signed)
   }
   const evidence = { signed: { id: `dpost_${try randomId()}`, runId: `drun_${try randomId()}`, raw: signed.raw, txId: signed.txId, nonce: Number(nonce), poster: signed.poster } }
-  const recorded = try committed([{ event: prepare, by: "worker" }, { event: journal, by: "worker", evidence }])
-  const after = try reconciled(recorded, deployment)
-  const sent = { tree: tree.id, epoch: chain.epochs.length, merkleRoot: prepare.merkleRoot, totalBase: total.toString(), txId: signed.txId }
+  const recorded = commitSession(session, [{ event: journal, by: "worker", evidence }]) catch effect (error) => match (error) {
+    when DistributionRefused: error.issue;
+    default: throw error;
+  }
+  if (typeof recorded === "string") {
+    try Effect.logWarning("slop_distribution_post_precheck_failed", { reason: recorded })
+    return result("precheck_failed", recorded)
+  }
+  const after = try reconciled(try openProgram(), deployment)
+  const sent = { tree: tree.id, epoch: chain.epochs.length, merkleRoot, totalBase: total.toString(), txId: signed.txId }
   if (after.program.publication.phase === "Uncertain") {
     try Effect.logWarning("slop_distribution_post_unknown", sent)
     return result("in_flight")
@@ -140,7 +159,7 @@ export effect function reconcileDistribution(rpcUrl: string | undefined) {
   return result(phase === "Idle" || phase === "Prepared" ? "nothing_to_post" : "in_flight")
 }
 
-effect function claimSteps(program: Program, claimed: Readonly<Record<string, string>>, height: number, by: string) {
+effect function claimSteps(program: Program, claimed: Readonly<Record<string, string>>, height: number, by: string, evidence?: Evidence) {
   const publication = program.publication
   const active = activeRoot(publication)
   const actorOf = new Map(publication.pins.map((pin) => [pin.wallet, pin.actor]))
@@ -152,7 +171,7 @@ effect function claimSteps(program: Program, claimed: Readonly<Record<string, st
     const prior = fromAmount(claimedFor(publication, actor))
     if (cumulative <= prior) continue
     const claimReceipt = { actor, wallet, cumulative: try orDie(Effect.try(() => toAmount(cumulative))), rootId: active.id, transferred: try orDie(Effect.try(() => toAmount(cumulative - prior))), receipt: 4 * (steps.length + 1), height, finalized: true }
-    steps.push({ event: { type: "claim", claimReceipt }, by })
+    steps.push(evidence === undefined ? { event: { type: "claim", claimReceipt }, by } : { event: { type: "claim", claimReceipt }, by, evidence })
   }
   return steps
 }
@@ -165,8 +184,8 @@ export effect function recordDistributionClaims(claimed: Readonly<Record<string,
 
 export effect function recordClaimSnapshot(body: string, height: number, by: string) {
   const snapshot: CachedClaims = cachedClaims(body) catch effect () => { throw new DistributorMismatch({ reason: "the claim snapshot is malformed" }) }
-  const claims = try claimSteps((try openProgram()).program, snapshot.claimed, height, by)
   const evidence: Evidence = { cache: body }
+  const claims = try claimSteps((try openProgram()).program, snapshot.claimed, height, by, evidence)
   return try stepProgram([...claims, { event: { type: "refreshCache", paused: snapshot.paused || snapshot.latestPaused, finalized: true }, by, evidence }])
 }
 
@@ -186,17 +205,26 @@ export effect function refreshDistributionClaims(rpcUrl: string | undefined) {
 
 export service DistributionRpc {
   readonly url: string | undefined
-  readonly enabled: boolean
+  readonly mode: string | undefined
 }
 
-export function distributionRpc(url: string | undefined, enabled: boolean) {
-  return Layer.succeed(DistributionRpc, { url: url === undefined || url.trim() === "" ? undefined : url.trim(), enabled })
+const distributionModes = new Set(["off", "dry_run", "live"])
+
+export function distributionRpc(url: string | undefined, mode: string | undefined) {
+  return Layer.succeed(DistributionRpc, { url: url === undefined || url.trim() === "" ? undefined : url.trim(), mode })
+}
+
+effect function distributionTarget() {
+  const { url, mode } = try DistributionRpc
+  const text = (mode ?? "").trim()
+  if (!distributionModes.has(text)) throw new ConfigInvalid({ name: "SLOP_DISTRIBUTION_MODE", issue: "must be off, dry_run or live" })
+  return { url, enabled: text !== "off" }
 }
 
 export const distributionPostingJob = {
   name: "slop-distribution-root-posting",
   run: () => effect {
-    const { url, enabled } = try DistributionRpc
+    const { url, enabled } = try distributionTarget()
     const posted = enabled ? try postDistributionRoot(url) : result("off")
     try Effect.logInfo("slop_distribution_post_run", posted)
   },
@@ -205,7 +233,7 @@ export const distributionPostingJob = {
 export const distributionReconcileJob = {
   name: "slop-distribution-root-reconciliation",
   run: () => effect {
-    const { url, enabled } = try DistributionRpc
+    const { url, enabled } = try distributionTarget()
     const reconciled = enabled ? try reconcileDistribution(url) : result("off")
     try Effect.logInfo("slop_distribution_reconcile_run", reconciled)
   },
@@ -214,7 +242,7 @@ export const distributionReconcileJob = {
 export const distributionClaimsJob = {
   name: "slop-distribution-claim-cache",
   run: () => effect {
-    const { url, enabled } = try DistributionRpc
+    const { url, enabled } = try distributionTarget()
     const refreshed = enabled ? try refreshDistributionClaims(url) : { status: "off" } as const
     try Effect.logInfo("slop_distribution_claim_cache_run", refreshed)
   },

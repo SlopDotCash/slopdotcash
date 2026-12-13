@@ -56,7 +56,7 @@ effect function step(state: Funding, event: Event) {
 }
 
 export effect function decodeDistribution(vars: FeeVars, environment: Environment) {
-  const mode = modes.get((vars.SLOP_DISTRIBUTION_MODE ?? "off").trim())
+  const mode = modes.get((vars.SLOP_DISTRIBUTION_MODE ?? "").trim())
   if (mode === undefined) throw new ConfigInvalid({ name: "SLOP_DISTRIBUTION_MODE", issue: "must be off, dry_run or live" })
   const bound = try decodeBinding(vars.SLOP_DISTRIBUTION_BINDING)
   const activation = (vars.SLOP_DISTRIBUTION_ACTIVATION_EVIDENCE ?? "").trim()

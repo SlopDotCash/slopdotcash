@@ -214,7 +214,7 @@ export const driver: Driver & AsyncDisposable = {
   reset: async () => {
     clock.set(Date.UTC(2027, 0, 5));
     const reused = world !== undefined && !world.dirty ? { opened: world.opened, runtime: world.runtime } : await fresh();
-    world = { ...reused, dirty: false, vars: {}, environment: "Production", trees: 0 };
+    world = { ...reused, dirty: false, vars: { SLOP_DISTRIBUTION_MODE: "off" }, environment: "Production", trees: 0 };
   },
   dispatch: (_key, event, by) => dispatch(event, by),
   observe: async () => shown((await admitted()).funding),
