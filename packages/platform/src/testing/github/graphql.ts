@@ -265,9 +265,11 @@ interface Page { readonly nodes: ReadonlyArray<unknown>; readonly start: number;
 function connection(type: string, values: ReadonlyArray<unknown>, args: Args): Obj {
   const first = typeof args.first === "number" ? args.first : undefined;
   const last = typeof args.last === "number" ? args.last : undefined;
-  const bound = first ?? last ?? 0;
-  if (!Number.isInteger(bound)) throw new FieldFailure(`Requesting ${bound} records on the \`${type}\` connection is not a whole number of records.`, "EXCESSIVE_PAGINATION");
-  if (bound > 100 || bound < 0) throw new FieldFailure(`Requesting ${bound} records on the \`${type}\` connection exceeds the \`${first === undefined ? "last" : "first"}\` limit of 100 records.`, "EXCESSIVE_PAGINATION");
+  for (const [name, value] of [["first", first], ["last", last]] as const) {
+    if (value === undefined) continue;
+    if (!Number.isInteger(value)) throw new FieldFailure(`Requesting ${value} records on the \`${type}\` connection is not a whole number of records.`, "EXCESSIVE_PAGINATION");
+    if (value > 100 || value < 0) throw new FieldFailure(`Requesting ${value} records on the \`${type}\` connection exceeds the \`${name}\` limit of 100 records.`, "EXCESSIVE_PAGINATION");
+  }
   const after = offset(args.after), before = offset(args.before);
   let start = after === undefined ? 0 : after + 1;
   let end = before === undefined ? values.length : Math.min(values.length, before);
