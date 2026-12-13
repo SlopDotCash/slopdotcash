@@ -44,7 +44,7 @@ export const EvmAwardBatchPlan = Schema.Struct({
     snapshot: snapshotDigest,
   }),
   awards: Schema.Array(Schema.Struct({ id: awardDigest, actor: units, source: awardDigest, gross: awardAmount, fee: awardAmount }))
-    .check(Schema.isMinLength(1), Schema.isMaxLength(maxAwardBatchSize)),
+    .check(Schema.isMinLength(1), Schema.isMaxLength(maxAwardBatchSize), Schema.makeFilter((rows) => rows.reduce((sum, row) => sum + BigInt(row.gross), 0n) <= 340282366920938463463374607431768211455n, { expected: "an award batch total gross inside uint128" })),
   calls: Schema.Array(PlannedCall).check(Schema.isMinLength(1), Schema.isMaxLength(maxAwardBatchSize)),
   prePromptBlock: units,
 });
