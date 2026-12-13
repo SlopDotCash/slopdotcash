@@ -91,10 +91,6 @@ export type IdentityCheck = { readonly kind: "valid"; readonly record: IdentityR
 export function validateIdentityRecord(value: unknown): IdentityCheck {
   const decoded = decodeRecord(value);
   if (Result.isFailure(decoded)) return { kind: "invalid", reason: decoded.failure.message };
-  const identifiers = (value as { readonly identifiers: unknown }).identifiers;
-  if (JSON.stringify(identifiers) !== JSON.stringify(IDENTITY_RECORD.identifiers)) {
-    return { kind: "invalid", reason: "identifiers does not match slop-identity-v1" };
-  }
   return { kind: "valid", record: decoded.success };
 }
 
