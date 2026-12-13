@@ -1883,3 +1883,32 @@ describe("project CLI", () => {
     }
   });
 });
+
+describe("CLI empty output lines", () => {
+  test("a command returning no lines prints nothing, not a blank line", async () => {
+    const quiet = defineCommand({
+      name: "quiet",
+      summary: "Print nothing",
+      run: () => ({ ok: true, data: {}, lines: [] }),
+    });
+    const recorder = createRecorder();
+    expect(
+      await runCli({ argv: ["quiet"], commands: [quiet], rootDir: templateRoot, cwd: templateRoot, io: recorder.io }),
+    ).toBe(0);
+    expect(recorder.out()).toBe("");
+    expect(recorder.err()).toBe("");
+  });
+
+  test("a command returning lines still prints them", async () => {
+    const loud = defineCommand({
+      name: "loud",
+      summary: "Print one line",
+      run: () => ({ ok: true, data: {}, lines: ["hello"] }),
+    });
+    const recorder = createRecorder();
+    expect(
+      await runCli({ argv: ["loud"], commands: [loud], rootDir: templateRoot, cwd: templateRoot, io: recorder.io }),
+    ).toBe(0);
+    expect(recorder.out()).toBe("hello\n");
+  });
+});

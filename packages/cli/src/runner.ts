@@ -326,7 +326,7 @@ export async function runCli(options: RunCliOptions): Promise<number> {
   }
   if (json) {
     emitJson(options.io, { ok: true, command: command.name, data: result.data });
-  } else if (result.lines) {
+  } else if (result.lines && result.lines.length > 0) {
     options.io.writeOut(`${result.lines.join("\n")}\n`);
   }
   return 0;
