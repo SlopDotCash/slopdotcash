@@ -1,0 +1,16 @@
+// spec/backend/blueskyReply.md, "An account is found from its handle, and only one whose data server names a single authorization server is signed in"
+import { assert, it } from "@effect/vitest"
+import { namedHandle } from "../src/bluesky/oauth.vibe"
+
+it('an invalid first Bluesky handle must not hide a later valid handle (spec/backend/blueskyReply.md, "An account is found from its handle, and only one whose data server names a single authorization server is signed in")', () => {
+  assert.deepStrictEqual(
+    [
+      ["at://handle.invalid", "at://alice.bsky.social"],
+      ["at://not a handle", "at://alice.bsky.social"],
+      ["at://alice.bsky.social", "at://bob.bsky.social"],
+      [42, "https://alice.example", "at://alice"],
+      undefined,
+    ].map((alsoKnownAs) => namedHandle(alsoKnownAs)),
+    ["alice.bsky.social", "alice.bsky.social", "alice.bsky.social", "someone", "someone"],
+  )
+})

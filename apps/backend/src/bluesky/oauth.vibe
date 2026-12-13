@@ -193,6 +193,15 @@ function documentAddress(did: string) {
   return host === undefined ? `${directory}/${did}` : `https://${host}/.well-known/did.json`
 }
 
+export function namedHandle(alsoKnownAs: ReadonlyArray<unknown> | undefined) {
+  for (const name of alsoKnownAs ?? []) {
+    if (typeof name !== "string" || !name.startsWith("at://")) continue
+    const handle = handleOf(name.slice("at://".length))
+    if (handle !== unknownHandle) return handle
+  }
+  return unknownHandle
+}
+
 export effect function identityOf(did: string) {
   if (!didAccepted(did)) return did.startsWith("did:plc:") || did.startsWith("did:web:") ? notFound : unsupported
   const answer = try read(documentAddress(did), "application/json")
@@ -209,8 +218,7 @@ export effect function identityOf(did: string) {
   const issuer = typeof first === "string" ? issuerOrigin(first) : undefined
   const found = discovery(true, dataServer !== undefined && Option.isSome(resource), servers.length, issuer !== undefined)
   if (found !== "DiscoveryFound" || dataServer === undefined || issuer === undefined) return unsupported
-  const known = (document.value.alsoKnownAs ?? []).find((name): name is string => typeof name === "string" && name.startsWith("at://"))
-  return { kind: "identity", did, dataServer, issuer, named: handleOf(known?.slice("at://".length)) } satisfies Identity
+  return { kind: "identity", did, dataServer, issuer, named: namedHandle(document.value.alsoKnownAs) } satisfies Identity
 }
 
 export effect function serverEndpoints(issuer: string) {
