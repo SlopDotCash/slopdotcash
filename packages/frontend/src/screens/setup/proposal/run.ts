@@ -19,7 +19,7 @@ const entries = new WeakMap<object, Map<string, Entry>>();
 /** @throws {never} */
 export function failureMessage(cause: Cause.Cause<unknown>, fallback: string): string {
   const error: unknown = Cause.squash(cause);
-  return typeof error === "object" && error !== null && "message" in error && typeof error.message === "string" && error.message !== "" ? error.message : fallback;
+  return typeof error === "string" && error !== "" ? error : typeof error === "object" && error !== null && "message" in error && typeof error.message === "string" && error.message !== "" ? error.message : fallback;
 }
 
 interface Outcome<A> {
