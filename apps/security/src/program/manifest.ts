@@ -560,7 +560,9 @@ export function fundsCompatible(award: unknown, funds: ProgramFundsView): boolea
 
 /** @throws {never} */
 export function reservedMinor(funds: ProgramFundsView): string {
-  if (!baseUnits.test(funds.freeMinor) || !baseUnits.test(funds.availableMinor)) return "0";
+  if (!baseUnits.test(funds.freeMinor)) return "0";
+  // Availability unreadable: the whole readable free amount is the conservative reserved bound.
+  if (!baseUnits.test(funds.availableMinor)) return funds.freeMinor;
   const free = BigInt(funds.freeMinor);
   const available = BigInt(funds.availableMinor);
   return (free > available ? free - available : 0n).toString();

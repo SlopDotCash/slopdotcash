@@ -55,14 +55,14 @@ describe("program manifest canonical comparison", () => {
 });
 
 describe("reservedMinor", () => {
-  it('reserves nothing when the fund amounts are unreadable instead of echoing the raw free amount (spec/security/program.md, "A program revision needs current owner authority and exact split rules")', () => {
+  it('reserves nothing for an unreadable free amount and the full free amount when availability is unreadable, instead of echoing a raw amount (spec/security/program.md, "A program revision needs current owner authority and exact split rules")', () => {
     const funds = (freeMinor: string, availableMinor: string) => ({
       currency: "USDC", decimals: 6, network: "base", freeMinor, snapshotAt: "2026-12-13T00:00:00.000Z",
       availableMinor, assetAddress: "0x0000000000000000000000000000000000000001", deploymentNetwork: "base-mainnet",
     });
     assert.strictEqual(reservedMinor(funds("-50", "0")), "0");
     assert.strictEqual(reservedMinor(funds("abc", "0")), "0");
-    assert.strictEqual(reservedMinor(funds("100", "x")), "0");
+    assert.strictEqual(reservedMinor(funds("100", "x")), "100");
     assert.strictEqual(reservedMinor(funds("100", "30")), "70");
     assert.strictEqual(reservedMinor(funds("30", "100")), "0");
   });
