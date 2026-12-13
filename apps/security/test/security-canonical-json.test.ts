@@ -1,6 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import { canonicalJson } from "../src/admission/binding.ts";
 import { ownerChangeOf } from "../src/program/manifest.ts";
+import { SECURITY_DEFAULT_EXCLUSIONS, securityExclusions } from "../src/program/exclusions.ts";
 
 describe("canonicalJson", () => {
   it('omits undefined object entries, maps sparse or undefined array elements to null, and orders keys by UTF-16 code units (spec/security/admission.md, "An assessment is bound to its queued revision, commit and template")', () => {
@@ -51,5 +52,14 @@ describe("program manifest canonical comparison", () => {
       canManageContacts: false, splitApprover: false, fundsAvailable: true,
     });
     assert.strictEqual(semantic.settlementChanged, true);
+  });
+});
+
+describe("securityExclusions", () => {
+  it("lists each exclusion once when a programme restates a default or repeats its own line", () => {
+    const listed = securityExclusions({ excludedFindings: [SECURITY_DEFAULT_EXCLUSIONS[0] ?? "", "Custom line", "Custom line"] });
+    assert.strictEqual(listed.length, SECURITY_DEFAULT_EXCLUSIONS.length + 1);
+    assert.strictEqual(listed.at(-1), "Custom line");
+    assert.deepStrictEqual(securityExclusions(undefined), [...SECURITY_DEFAULT_EXCLUSIONS]);
   });
 });
