@@ -58,7 +58,7 @@ export async function runDelegatedTool(
     },
   });
   const outText = outChunks.join("");
-  const rawErr = errChunks.join("");
+  const rawErr = errChunks.join("").replace(/\r\n/gu, "\n");
   const errText = rawErr.trim();
   const parsed = ctx.json ? parseJsonOrUndefined(outText) : undefined;
   const trimmedOut = outText.replace(/\r\n/gu, "\n").replace(/\n$/, "");
