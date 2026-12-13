@@ -4,7 +4,7 @@ import { prizesOpen, solanaPrizesOpen } from "./gate.ts";
 
 export const prizesContact = "mailto:hello@slop.cash?subject=Prize";
 
-export const prizesStamp = "Updated 8 December 2026.";
+export const prizesStamp = "Updated 13 December 2026.";
 
 export function PrizesLead() {
   const open = prizesOpen();
@@ -62,7 +62,8 @@ export function PrizesExplainer() {
         </li>
         <li>
           You fund the prize in {solanaPrizesOpen() ? "USDC on Base or Solana, or USDG on Robinhood Chain" : "USDC on Base or USDG on Robinhood Chain"}, or in a
-          project token Slop has reviewed for that network. The
+          project token Slop has reviewed for that network, such as SLOP on
+          Robinhood Chain. The
           prize is shown to contributors only once the full amount is in.
         </li>
         <li>
@@ -96,7 +97,8 @@ export function PrizesExplainer() {
 
       <h2>The money is locked</h2>
       <p>
-        Each prize is its own contract, and it cannot be upgraded. Once funded,
+        Each prize sits in its own contract, or its own account on Solana, and
+        that code cannot be upgraded. Once funded,
         the money stays in it until the awards are made or the payout deadline
         passes. For a split prize whose split has not been committed, leftover
         money stays locked until 90 days after the window ends, even if the

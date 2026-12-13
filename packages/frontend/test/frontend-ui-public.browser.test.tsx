@@ -1081,11 +1081,11 @@ describe("Know when a month is due to be paid", () => {
     };
 
     await index([record(null)]);
-    await stage("2026-12-08T12:00:00.000Z", "Pay day Dec 10, 2026", ["still owed"]);
-    await stage("2026-12-10T00:00:00.000Z", "Late, pay day was Dec 10, 2026, still owed", []);
+    await stage("2026-12-08T12:00:00.000Z", "Pay day Dec 10, 2026", ["still due"]);
+    await stage("2026-12-10T00:00:00.000Z", "Late, pay day was Dec 10, 2026, still due", []);
 
     await index([record("2026-12-09T00:00:00.000Z")]);
-    await stage("2026-12-11T00:00:00.000Z", "Paid Dec 9, 2026", ["still owed", "Pay day"]);
+    await stage("2026-12-11T00:00:00.000Z", "Paid Dec 9, 2026", ["still due", "Pay day"]);
     await accessible();
   });
 });
