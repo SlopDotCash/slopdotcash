@@ -79,15 +79,18 @@ it.effect('Commit credit goes to primary authors, never to a carrier PR or a ven
   const shared = implementationCreditActors(carrier, [author, author, carrier])
   const weights = mergeCreditLineWeights(carrier, [commit("a", author, 1, true, 3, 1), commit("a", author, 1, true, 3, 1), commit("c", carrier, 1, true, 0, 2), commit("d", agent, 1, true, 5, 0)])
   const missing = mergeCreditLineWeights(carrier, [commit("a", author, 1, true, -1, 1)])
+  const uncreditedMissing = mergeCreditLineWeights(bot, [commit("a", bot, 1, true, -1, 1)])
+  const uncreditedValid = mergeCreditLineWeights(bot, [commit("a", bot, 1, true, 3, 1)])
   const unknownRange = mergeCreditLineWeights(carrier, [commit("a", author, -1, true, 3, 1)])
   try Effect.try(() => assert.deepStrictEqual({
     replacement: ids(replacement), baseSync: ids(baseSync), alreadyCredited: ids(alreadyCredited), unknownParents: ids(unknownParents), syncOnly: ids(syncOnly),
-    fallback: ids(fallback), shared: ids(shared), weights, missing, unknownRange,
+    fallback: ids(fallback), shared: ids(shared), weights, missing, unknownRange, uncreditedMissing, uncreditedValid,
   }, {
     replacement: ["U_author"], baseSync: ["U_author"], alreadyCredited: [], unknownParents: ["U_carrier"], syncOnly: [],
     fallback: ["U_carrier"], shared: ["U_carrier", "U_author"],
     weights: { kind: "weights", weights: [{ actorId: "U_author", lines: 4 }, { actorId: "U_carrier", lines: 7 }] },
     missing: { kind: "incomplete" }, unknownRange: { kind: "incomplete" },
+    uncreditedMissing: { kind: "incomplete" }, uncreditedValid: { kind: "weights", weights: [] },
   }))
 })
 
