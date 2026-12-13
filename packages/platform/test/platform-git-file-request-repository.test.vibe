@@ -1,0 +1,12 @@
+// spec/slopbot/workUnits.md, "A claim is one changed path in one commit and belongs to its first accepted carrier"
+import { assert, it } from "@effect/vitest"
+import { validFileRequest } from "../src/git/model.vibe"
+
+it('a recovered-file request repository is not a dot segment (spec/slopbot/workUnits.md, "A claim is one changed path in one commit and belongs to its first accepted carrier")', () => {
+  assert.deepStrictEqual(
+    ["../..", "./widgets", "ada/..", "ada/.", "ada/widgets", "ada/.github", ".../widgets", "ada/..."].map(
+      (repository) => validFileRequest({ repository, repositoryNodeId: "R_1", ref: "a".repeat(40), path: "src/a.ts" }),
+    ),
+    [false, false, false, false, true, true, true, true],
+  )
+})
