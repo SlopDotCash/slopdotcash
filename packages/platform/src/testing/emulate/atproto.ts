@@ -282,7 +282,7 @@ function handlePublicApi(state: AtprotoState, req: ParsedRequest, res: ServerRes
   if (req.pathname === "/xrpc/app.bsky.feed.getAuthorFeed") {
     const actor = ownGet(req.query, "actor");
     const matching = actor
-      ? state.posts.filter((post) => post.authorDid === actor || post.authorHandle === actor || post.repost === true)
+      ? state.posts.filter((post) => post.authorDid === actor || post.authorHandle.toLowerCase() === actor.toLowerCase() || post.repost === true)
       : state.posts;
     const feed = (matching.length > 0 ? matching : state.posts).map((item) => ({
       post: {
@@ -305,7 +305,7 @@ function handlePublicApi(state: AtprotoState, req: ParsedRequest, res: ServerRes
     const actor = ownGet(req.query, "actor") ?? "";
     const profile =
       ownGet(state.profiles, actor) ??
-      Object.values(state.profiles).find((entry) => entry.handle === actor);
+      Object.values(state.profiles).find((entry) => entry.handle.toLowerCase() === actor.toLowerCase());
     if (!profile) {
       sendJson(res, 400, { error: "InvalidRequest", message: "Profile not found" });
       return;
