@@ -53,7 +53,13 @@ export function readLocalFile(
         if (totalBytes > maxBytes) return tooLarge;
         chunks.push(chunk.subarray(0, read));
       }
-      return { ok: true, text: Buffer.concat(chunks, totalBytes).toString("utf8") };
+      let text: string;
+      try {
+        text = new TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(chunks, totalBytes));
+      } catch {
+        return { ok: false, message: `${flag} path "${file}" is not valid UTF-8.`, exitCode: 2 };
+      }
+      return { ok: true, text };
     } finally {
       fs.closeSync(fd);
     }
