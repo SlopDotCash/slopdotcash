@@ -417,7 +417,10 @@ export function cloudflareApi({ accountId = "account-test" }: { readonly account
     return statements(sql).map((statement) => {
       if (/^\s*INSERT\s+INTO\s+"?d1_migrations\b/iu.test(statement)) {
         const names = [...statement.matchAll(/'([^']+\.sql)'/gu)].map(([, name]) => name ?? "");
-        (d1Migrations[databaseId] ??= []).push(...names);
+        const applied = d1Migrations[databaseId] ??= [];
+        const duplicate = names.find((name, index) => applied.includes(name) || names.indexOf(name) !== index);
+        if (duplicate !== undefined) throw new Refusal(400, 7500, `d1_migrations already records ${duplicate}`);
+        applied.push(...names);
         return { results: [], success: true, meta: { changes: names.length } };
       }
       if (/^\s*SELECT\b[\s\S]*\bFROM\s+"?d1_migrations\b/iu.test(statement)) {
