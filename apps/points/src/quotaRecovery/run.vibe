@@ -1,7 +1,7 @@
 // spec/points/quotaRecovery.md, "Quota waits use the strictest safe observation from the drained pass"; spec/points/quotaRecovery.md, "Each new request spends the invocation budget once and each response is retained"; spec/points/quotaRecovery.md, "Resume requires progress or a bounded number of refusals before the deadline"
 import { isoAt } from "@repo/platform/clock"
 import { secondaryLimitMessage } from "@repo/platform/github"
-import { type Admission, type Attempt, type Event, type Hint, type Output, type Reply, type Run, Machine, machineOver, newInvocation } from "../../gen/points__quotaRecovery.effect.vibe"
+import { type Admission, type Attempt, type Event, type Hint, NotAState, type Output, type Reply, type Run, Machine, decodeState, machineOver, newInvocation, parseEvent } from "../../gen/points__quotaRecovery.effect.vibe"
 
 module verified {
   import { hintTime as time, secondsLater as later } from "./hintTimes.ts"
@@ -44,40 +44,121 @@ export service QuotaRun {
 }
 
 const digits = /^\d+$/u
+const httpOws = /^[\t ]+|[\t ]+$/gu
+const rfc3339Instant = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,9}))?(Z|[+-]\d{2}:\d{2})$/u
+const latestSafeClock = 9_007_199_254_680_991
+const maxHintSeconds = 9_007_199_254_740
+const maxDateMillis = 8_640_000_000_000_000
 
 function safeTime(millis: number) {
   return Number.isSafeInteger(millis) ? hintTime(millis) : 0
+}
+
+function clockMillis(value: number): number | undefined {
+  if (!Number.isFinite(value) || value < 0) return undefined
+  const whole = Math.floor(value)
+  return Number.isSafeInteger(whole) && whole <= latestSafeClock ? whole : undefined
 }
 
 function objectOf(value: unknown): Readonly<Record<string, unknown>> | undefined {
   return typeof value === "object" && value !== null && !Array.isArray(value) ? value as Readonly<Record<string, unknown>> : undefined
 }
 
+function headerValue(headers: Readonly<Record<string, string | undefined>>, name: string): string | undefined {
+  let matched: string | undefined = undefined
+  for (const [key, raw] of Object.entries(headers)) {
+    if (raw === undefined || key.toLowerCase() !== name) continue
+    const trimmed = raw.replace(httpOws, "")
+    if (matched !== undefined && matched !== trimmed) return undefined
+    matched = trimmed
+  }
+  return matched
+}
+
 function secondsHeader(value: string | undefined) {
   return value !== undefined && digits.test(value) ? Number(value) : Number.NaN
 }
 
+function safeSecondsLater(now: number, seconds: number) {
+  if (!Number.isSafeInteger(now) || now < 0 || !Number.isSafeInteger(seconds) || seconds < 0 || seconds > maxHintSeconds) return 0
+  if (now > Number.MAX_SAFE_INTEGER - seconds * 1_000) return 0
+  return safeTime(secondsLater(now, seconds))
+}
+
+function daysInMonth(year: number, month: number) {
+  if (month === 2) return year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0) ? 29 : 28
+  return month === 4 || month === 6 || month === 9 || month === 11 ? 30 : 31
+}
+
+function parseRfc3339Millis(value: string): number {
+  const match = rfc3339Instant.exec(value)
+  if (match === null) return Number.NaN
+  const year = Number(match[1])
+  const month = Number(match[2])
+  const day = Number(match[3])
+  const hour = Number(match[4])
+  const minute = Number(match[5])
+  const second = Number(match[6])
+  if (year < 1969 || month < 1 || month > 12 || day < 1 || day > daysInMonth(year, month) || hour > 23 || minute > 59 || second > 59) {
+    return Number.NaN
+  }
+  const fraction = match[7] ?? ""
+  const millis = fraction === "" ? 0 : Number(fraction.slice(0, 3).padEnd(3, "0"))
+  const subMillisCarry = /[1-9]/u.test(fraction.slice(3)) ? 1 : 0
+  const zone = match[8] ?? "Z"
+  let offsetMillis = 0
+  if (zone !== "Z") {
+    const offsetHours = Number(zone.slice(1, 3))
+    const offsetMinutes = Number(zone.slice(4, 6))
+    if (offsetHours > 23 || offsetMinutes > 59) return Number.NaN
+    offsetMillis = (zone[0] === "+" ? 1 : -1) * (offsetHours * 60 + offsetMinutes) * 60_000
+  }
+  return Date.UTC(year, month - 1, day, hour, minute, second, millis) - offsetMillis + subMillisCarry
+}
+
+function sanitizeHint(hint: Hint): Hint {
+  return {
+    status: Number.isSafeInteger(hint.status) ? hint.status : 0,
+    graphql: hint.graphql === true,
+    graphqlLimited: hint.graphqlLimited === true,
+    remainingZero: hint.remainingZero === true,
+    secondaryMessage: hint.secondaryMessage === true,
+    retryAt: safeTime(hint.retryAt),
+    headerReset: safeTime(hint.headerReset),
+    graphReset: safeTime(hint.graphReset),
+  }
+}
+
 export function hintOf(facts: ResponseFacts, now: number): Hint {
   const payload = objectOf(facts.payload)
-  const retrySeconds = secondsHeader(facts.headers["retry-after"])
-  const resetSeconds = secondsHeader(facts.headers["x-ratelimit-reset"])
+  const retrySeconds = secondsHeader(headerValue(facts.headers, "retry-after"))
+  const resetSeconds = secondsHeader(headerValue(facts.headers, "x-ratelimit-reset"))
+  const baseNow = clockMillis(now)
   const errors = payload?.errors
   const rateLimit = objectOf(objectOf(payload?.data)?.rateLimit)
-  const graphReset = typeof rateLimit?.resetAt === "string" ? Date.parse(rateLimit.resetAt) : Number.NaN
+  const graphReset = typeof rateLimit?.resetAt === "string" ? parseRfc3339Millis(rateLimit.resetAt) : Number.NaN
   return {
-    status: facts.status,
+    status: Number.isSafeInteger(facts.status) ? facts.status : 0,
     graphql: facts.graphql,
     graphqlLimited: Array.isArray(errors) && errors.some((error) => objectOf(error)?.type === "RATE_LIMITED"),
-    remainingZero: facts.headers["x-ratelimit-remaining"] === "0",
+    remainingZero: headerValue(facts.headers, "x-ratelimit-remaining") === "0",
     secondaryMessage: secondaryLimitMessage(payload?.message),
-    retryAt: Number.isSafeInteger(retrySeconds) && Number.isSafeInteger(now) ? safeTime(secondsLater(now, retrySeconds)) : 0,
-    headerReset: Number.isSafeInteger(resetSeconds) ? safeTime(secondsLater(0, resetSeconds)) : 0,
+    retryAt: baseNow === undefined ? 0 : safeSecondsLater(baseNow, retrySeconds),
+    headerReset: safeSecondsLater(0, resetSeconds),
     graphReset: Number.isFinite(graphReset) ? safeTime(graphReset) : 0,
   }
 }
 
+function validLimits(limits: RunLimits) {
+  return Number.isSafeInteger(limits.started) && limits.started >= 0 && limits.started <= latestSafeClock
+    && Number.isSafeInteger(limits.budget) && limits.budget >= 0
+    && Number.isSafeInteger(limits.durationMs) && limits.durationMs >= 0
+    && limits.started <= Number.MAX_SAFE_INTEGER - limits.durationMs
+}
+
 export effect function invocationMachine(limits: RunLimits) {
-  const held = try Ref.make(newInvocation(limits.started, limits.budget, limits.durationMs))
+  if (!validLimits(limits)) return try Effect.die(new NotAState({ input: limits }))
+  const held = try Ref.make(try orDie(decodeState(newInvocation(limits.started, limits.budget, limits.durationMs))))
   return try machineOver(() => Ref.get(held), (next) => Ref.set(held, next))
 }
 
@@ -111,16 +192,18 @@ export effect function identityOf(text: string) {
 }
 
 export effect function advanceClock() {
-  const now = try Clock.currentTimeMillis
+  const now = clockMillis(try Clock.currentTimeMillis)
   const state = try runState()
-  if (now > state.now && (state.phase === "Collecting" || state.phase === "Draining" || state.phase === "Waiting")) return try sent({ type: "tick", time: now })
+  if (now !== undefined && now > state.now && (state.phase === "Collecting" || state.phase === "Draining" || state.phase === "Waiting")) return try sent({ type: "tick", time: now })
   return state
 }
 
 export effect function admitCampaign(entry: Admission, describe: (state: Run) => string) {
   try advanceClock()
   const state = try runState()
-  const admitted = (try QuotaRun).machine.send({ type: "admit", entry }) catch effect () => {
+  const parsed = parseEvent({ type: "admit", entry })
+  if (parsed === undefined || parsed.type !== "admit") throw new CampaignRefused({ message: describe(state) })
+  const admitted = (try QuotaRun).machine.send(parsed) catch effect () => {
     throw new CampaignRefused({ message: describe(state) })
   }
   return admitted
@@ -151,24 +234,28 @@ function observing(state: Run) {
   return state.phase === "Collecting" || state.phase === "Draining"
 }
 
+function hasOpenAttempt(state: Run, attempt: Attempt) {
+  return state.outstanding.some((open) => open.number === attempt.number && open.key === attempt.key)
+}
+
 export effect function observeReply(facts: ReplyFacts) {
   const state = try advanceClock()
-  if (!observing(state)) return state
+  if (!observing(state) || !hasOpenAttempt(state, facts.attempt)) return state
   const reply: Reply = {
-    attempt: facts.attempt,
+    attempt: { number: facts.attempt.number, key: facts.attempt.key },
     digest: try identityOf(facts.bodyDigest),
-    cost: Number.isSafeInteger(facts.cost) && facts.cost >= 0 ? facts.cost : 0,
+    cost: Number.isSafeInteger(facts.cost) && facts.cost >= 0 && facts.cost <= Number.MAX_SAFE_INTEGER - state.cost ? facts.cost : 0,
     acceptableSuccess: facts.acceptableSuccess,
     recoverableStatistics: facts.recoverableStatistics,
-    hint: facts.hint,
+    hint: sanitizeHint(facts.hint),
   }
   return try sent({ type: "observe", reply })
 }
 
 export effect function failAttempt(attempt: Attempt) {
   const state = try runState()
-  if (!observing(state) || !state.outstanding.some((open) => open.number === attempt.number && open.key === attempt.key)) return state
-  return try sent({ type: "failRead", attempt })
+  if (!observing(state) || !hasOpenAttempt(state, attempt)) return state
+  return try sent({ type: "failRead", attempt: { number: attempt.number, key: attempt.key } })
 }
 
 export effect function reuseRetained(key: string) {
@@ -180,7 +267,11 @@ export effect function reuseRetained(key: string) {
 
 export effect function finishCollection(output: Output) {
   try advanceClock()
-  return (try QuotaRun).machine.send({ type: "finish", output }) catch effect () => {
+  const parsed = parseEvent({ type: "finish", output })
+  if (parsed === undefined || parsed.type !== "finish") {
+    throw new CampaignRefused({ message: "An interrupted collection or a manifest that does not match its receipt cannot complete the campaign" })
+  }
+  return (try QuotaRun).machine.send(parsed) catch effect () => {
     throw new CampaignRefused({ message: "An interrupted collection or a manifest that does not match its receipt cannot complete the campaign" })
   }
 }
@@ -199,9 +290,13 @@ function deferred(state: Run) {
   })
 }
 
+effect function describeTime(millis: number) {
+  return millis >= -maxDateMillis && millis <= maxDateMillis ? try isoAt(millis) : `${millis}ms`
+}
+
 effect function timedOut(state: Run) {
   if (state.phase === "Checkpoint") return deferred(state)
-  return new CollectionTimedOut({ message: `Historical collection reached its deadline at ${try isoAt(state.deadline)} (${state.requests} requests)` })
+  return new CollectionTimedOut({ message: `Historical collection reached its deadline at ${try describeTime(state.deadline)} (${state.requests} requests)` })
 }
 
 export effect function resumeAcrossQuota<A, E, R>(pass: () => A!E!R, sleeping: (millis: number) => void!!, resume: boolean) {
@@ -209,7 +304,7 @@ export effect function resumeAcrossQuota<A, E, R>(pass: () => A!E!R, sleeping: (
     const outcome = try exit(pass())
     if (Exit.isSuccess(outcome)) return outcome.value
     let state = try advanceClock()
-    if (state.phase === "Unbound" || (state.phase === "Failed" && state.now < state.deadline) || (state.phase === "Collecting" && state.refusal.kind === "None" && state.now < state.deadline)) {
+    if (state.phase === "Unbound" || state.phase === "Collected" || (state.phase === "Failed" && state.now < state.deadline) || (state.phase === "Collecting" && state.refusal.kind === "None" && state.now < state.deadline)) {
       return try Effect.failCause(outcome.cause)
     }
     for (const attempt of state.outstanding) {
@@ -222,7 +317,7 @@ export effect function resumeAcrossQuota<A, E, R>(pass: () => A!E!R, sleeping: (
     }
     if (state.phase === "Draining") state = try sent({ type: "drain" })
     if (state.phase === "Checkpoint" || !resume) throw deferred(state)
-    try Console.warn(`Historical evidence checkpoint saved after ${state.requests} requests; resuming after GitHub quota at ${try isoAt(state.wakeAt)}`)
+    try Console.warn(`Historical evidence checkpoint saved after ${state.requests} requests; resuming after GitHub quota at ${try describeTime(state.wakeAt)}`)
     while (state.phase === "Waiting" && state.now < state.wakeAt && state.now < state.deadline) {
       try sleeping(Math.min(state.wakeAt, state.deadline) - state.now)
       state = try advanceClock()

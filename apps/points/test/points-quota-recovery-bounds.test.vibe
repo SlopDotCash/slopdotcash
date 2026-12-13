@@ -1,0 +1,471 @@
+import { assert, it } from "@effect/vitest"
+import { type Admission, type Attempt, type Output, decodeState, noHint, quotaRefusal, scopeSample } from "../gen/points__quotaRecovery.effect.vibe"
+import {
+  CampaignRefused,
+  CollectionTimedOut,
+  admitCampaign,
+  advanceClock,
+  beginRead,
+  failAttempt,
+  finishCollection,
+  hintOf,
+  invocationMachine,
+  observeReply,
+  quotaRun,
+  resumeAcrossQuota,
+} from "../src/quotaRecovery/run.vibe"
+
+error PostFinishFailure { reason: string }
+
+const validEntry: Admission = {
+  authority: { manual: true, onMain: true, repository: 1, head: 2 },
+  original: scopeSample,
+  restoring: false,
+  artifact: {
+    repository: 1,
+    head: 1,
+    main: true,
+    manual: true,
+    collectorWorkflow: true,
+    ancestorVerified: true,
+    exactBytesVerified: true,
+  },
+  replay: {
+    saved: scopeSample,
+    reconstructed: scopeSample,
+    verifiedBaseline: 1,
+    journalPrefix: 1,
+    cutoffSupplied: false,
+    requestedCutoff: 0,
+  },
+  retainedIndex: [],
+}
+
+const validOutput: Output = {
+  manifest: 10,
+  receipt: 20,
+  boundManifest: 10,
+  scope: scopeSample,
+  checkedExact: true,
+  ownershipComplete: true,
+  missingMonths: 0,
+}
+
+effect function same(actual: unknown, expected: unknown) {
+  try Effect.try(() => assert.deepStrictEqual(actual, expected))
+}
+
+function clockAt(read: () => number): Clock.Clock {
+  const nanos = () => 0n
+  return {
+    currentTimeMillisUnsafe: read,
+    currentTimeMillis: Effect.sync(read),
+    currentTimeNanosUnsafe: nanos,
+    currentTimeNanos: Effect.sync(nanos),
+    monotonicTimeNanosUnsafe: nanos,
+    monotonicTimeNanos: Effect.sync(nanos),
+    sleep: () => Effect.void,
+  }
+}
+
+function silentConsole(warnings: Array<string>): Console.Console {
+  const ignore = () => undefined
+  return {
+    assert: ignore,
+    clear: ignore,
+    count: ignore,
+    countReset: ignore,
+    debug: ignore,
+    dir: ignore,
+    dirxml: ignore,
+    error: ignore,
+    group: ignore,
+    groupCollapsed: ignore,
+    groupEnd: ignore,
+    info: ignore,
+    log: ignore,
+    table: ignore,
+    time: ignore,
+    timeEnd: ignore,
+    timeLog: ignore,
+    trace: ignore,
+    warn: (...args: ReadonlyArray<unknown>) => {
+      warnings.push(args.join(" "))
+    },
+  }
+}
+
+it.effect('hintOf normalizes case-insensitive HTTP rate-limit headers, rejects conflicting duplicate keys and negative clocks, and bounds secondsLater arithmetic (spec/points/quotaRecovery.md, "Quota waits use the strictest safe observation from the drained pass")', () => effect {
+  const now = 1_794_830_400_000
+  const mixedCase = hintOf(
+    {
+      status: 429,
+      headers: {
+        "Retry-After": " 45\t",
+        "X-RateLimit-Reset": " 1794834000 ",
+        "X-RateLimit-Remaining": "\t0 ",
+      },
+      graphql: false,
+      payload: null,
+    },
+    now,
+  )
+  const conflictingDuplicates = hintOf(
+    {
+      status: 403,
+      headers: {
+        "X-RateLimit-Remaining": "12",
+        "x-ratelimit-remaining": "0",
+        "Retry-After": "30",
+        "retry-after": "90",
+      },
+      graphql: false,
+      payload: null,
+    },
+    now,
+  )
+  const controlChars = hintOf(
+    {
+      status: 429,
+      headers: {
+        "retry-after": "30\n",
+        "x-ratelimit-reset": "1794834000\r",
+        "x-ratelimit-remaining": "0\n",
+      },
+      graphql: false,
+      payload: null,
+    },
+    now,
+  )
+  const fractionalNow = hintOf(
+    {
+      status: 403,
+      headers: { "Retry-After": "30" },
+      graphql: false,
+      payload: null,
+    },
+    now + 0.75,
+  )
+  const negativeNow = hintOf(
+    {
+      status: 429,
+      headers: { "retry-after": "60" },
+      graphql: false,
+      payload: null,
+    },
+    -1_000,
+  )
+  const overflowRetry = hintOf(
+    {
+      status: 429,
+      headers: { "retry-after": "9007199254740" },
+      graphql: false,
+      payload: null,
+    },
+    now,
+  )
+  const nonIntegerStatus = hintOf(
+    {
+      status: Number.NaN,
+      headers: {},
+      graphql: false,
+      payload: null,
+    },
+    now,
+  )
+
+  try same(
+    {
+      mixedCase: {
+        remainingZero: mixedCase.remainingZero,
+        retryAt: mixedCase.retryAt,
+        headerReset: mixedCase.headerReset,
+      },
+      conflictingDuplicates: {
+        remainingZero: conflictingDuplicates.remainingZero,
+        retryAt: conflictingDuplicates.retryAt,
+      },
+      controlChars: {
+        remainingZero: controlChars.remainingZero,
+        retryAt: controlChars.retryAt,
+        headerReset: controlChars.headerReset,
+      },
+      fractionalSecondaryRefusal: quotaRefusal(fractionalNow, now),
+      negativeRetryAt: negativeNow.retryAt,
+      overflowRetryAt: overflowRetry.retryAt,
+      sanitizedStatus: nonIntegerStatus.status,
+    },
+    {
+      mixedCase: {
+        remainingZero: true,
+        retryAt: now + 45_000,
+        headerReset: 1_794_834_000_000,
+      },
+      conflictingDuplicates: {
+        remainingZero: false,
+        retryAt: 0,
+      },
+      controlChars: {
+        remainingZero: false,
+        retryAt: 0,
+        headerReset: 0,
+      },
+      fractionalSecondaryRefusal: {
+        kind: "Quota",
+        retryAt: now + 32_000,
+      },
+      negativeRetryAt: 0,
+      overflowRetryAt: 0,
+      sanitizedStatus: 0,
+    },
+  )
+})
+
+it.effect('hintOf enforces strict RFC-3339 GraphQL resetAt timestamps without calendar rollover or loose Date.parse coercion (spec/points/quotaRecovery.md, "Quota waits use the strictest safe observation from the drained pass")', () => effect {
+  const now = 1_794_830_400_000
+  const graphHint = (resetAt: string) =>
+    hintOf(
+      {
+        status: 200,
+        headers: {},
+        graphql: true,
+        payload: {
+          data: { rateLimit: { resetAt } },
+          errors: [{ type: "RATE_LIMITED" }],
+        },
+      },
+      now,
+    ).graphReset
+
+  try same(
+    {
+      utcWholeSecond: graphHint("2026-11-16T13:00:00Z"),
+      withPositiveOffset: graphHint("2026-11-16T14:30:00.250+01:30"),
+      subMillisCeil: graphHint("2026-11-16T13:00:00.123400Z"),
+      validLeapDay: graphHint("2028-02-29T00:00:00Z"),
+      feb30Rollover: graphHint("2026-02-30T00:00:00Z"),
+      nonLeapFeb29: graphHint("2026-02-29T00:00:00Z"),
+      apr31Rollover: graphHint("2026-04-31T00:00:00Z"),
+      missingZone: graphHint("2026-11-16T13:00:00"),
+      spaceSeparated: graphHint("2026-11-16 13:00:00Z"),
+      looseText: graphHint("foo 2099"),
+      slashDate: graphHint("1/2/2099"),
+      badOffset: graphHint("2026-11-16T13:00:00+25:00"),
+    },
+    {
+      utcWholeSecond: 1_794_834_000_000,
+      withPositiveOffset: 1_794_834_000_250,
+      subMillisCeil: 1_794_834_000_124,
+      validLeapDay: Date.UTC(2028, 1, 29),
+      feb30Rollover: 0,
+      nonLeapFeb29: 0,
+      apr31Rollover: 0,
+      missingZone: 0,
+      spaceSeparated: 0,
+      looseText: 0,
+      slashDate: 0,
+      badOffset: 0,
+    },
+  )
+})
+
+it.effect('invocationMachine enforces RunLimits bounds, advanceClock floors fractional clocks, and admitCampaign/finishCollection reject non-integer or duplicate event payloads (spec/points/quotaRecovery.md, "Each new request spends the invocation budget once and each response is retained"; spec/points/quotaRecovery.md, "Only exact manifest and receipt from an uninterrupted pass allow reconciliation")', () => effect {
+  const negativeBudget = Exit.isFailure(try exit(invocationMachine({ started: 1_000, budget: -1, durationMs: 180_000 })))
+  const negativeStarted = Exit.isFailure(try exit(invocationMachine({ started: -500, budget: 4, durationMs: 180_000 })))
+  const negativeDuration = Exit.isFailure(try exit(invocationMachine({ started: 1_000, budget: 4, durationMs: -100 })))
+  const fractionalPair = Exit.isFailure(try exit(invocationMachine({ started: 1_000.5, budget: 4, durationMs: 0.5 })))
+  const unsafeStarted = Exit.isFailure(try exit(invocationMachine({ started: 9_007_199_254_700_000, budget: 4, durationMs: 1_000 })))
+
+  const duplicateRetainedEntry: Admission = {
+    ...validEntry,
+    original: { ...scopeSample, pageSize: 0 },
+    restoring: true,
+    replay: {
+      saved: { ...scopeSample, pageSize: 0 },
+      reconstructed: { ...scopeSample, pageSize: 0 },
+      verifiedBaseline: 1,
+      journalPrefix: 1,
+      cutoffSupplied: false,
+      requestedCutoff: 0,
+    },
+    retainedIndex: [1, 1],
+  }
+  const duplicateAdmit = try effect {
+    provide quotaRun({ started: 1_000, budget: 4, durationMs: 180_000 }), Clock.Clock = clockAt(() => 1_000) {
+      return admitCampaign(duplicateRetainedEntry, () => "duplicate retained index") catch (error) =>
+        error instanceof CampaignRefused ? error.message : "other"
+    }
+  }
+
+  let currentClock = 1_000.25
+  const progressed = try effect {
+    provide quotaRun({ started: 1_000, budget: 4, durationMs: 180_000 }), Clock.Clock = clockAt(() => currentClock) {
+      try admitCampaign(validEntry, () => "refused")
+      currentClock = 1_005.75
+      const afterFirstTick = try advanceClock()
+      const decodedAfterTick = Exit.isSuccess(try exit(decodeState(afterFirstTick)))
+      currentClock = 1_005.95
+      const afterSubMillis = try advanceClock()
+      const fractionalFinish = finishCollection({ ...validOutput, manifest: 1.5, boundManifest: 1.5 }) catch (error) =>
+        error instanceof CampaignRefused ? "refused" : "other"
+      const completed = try finishCollection(validOutput)
+      return {
+        firstNow: afterFirstTick.now,
+        decodedAfterTick,
+        secondNow: afterSubMillis.now,
+        fractionalFinish,
+        completedPhase: completed.phase,
+      }
+    }
+  }
+
+  try same(
+    {
+      negativeBudget,
+      negativeStarted,
+      negativeDuration,
+      fractionalPair,
+      unsafeStarted,
+      duplicateAdmit,
+      progressed,
+    },
+    {
+      negativeBudget: true,
+      negativeStarted: true,
+      negativeDuration: true,
+      fractionalPair: true,
+      unsafeStarted: true,
+      duplicateAdmit: "duplicate retained index",
+      progressed: {
+        firstNow: 1_005,
+        decodedAfterTick: true,
+        secondNow: 1_005,
+        fractionalFinish: "refused",
+        completedPhase: "Collected",
+      },
+    },
+  )
+})
+
+it.effect('observeReply and failAttempt handle settled or decorated attempts safely and resumeAcrossQuota preserves post-Collected errors and >Date-max safe hint waits (spec/points/quotaRecovery.md, "Each new request spends the invocation budget once and each response is retained"; spec/points/quotaRecovery.md, "Resume requires progress or a bounded number of refusals before the deadline")', () => effect {
+  const attemptSafety = try effect {
+    provide quotaRun({ started: 1_000, budget: 4, durationMs: 180_000 }), Clock.Clock = clockAt(() => 1_000) {
+      try admitCampaign(validEntry, () => "refused")
+      const first = try beginRead("req-1")
+      const second = try beginRead("req-2")
+      if (first === undefined || second === undefined) return { phase: "missing", outstanding: -1, retained: -1 }
+      const decoratedFirst = Object.assign({ label: "in-flight" }, first) as Attempt
+      const decoratedSecond = Object.assign({ label: "settled" }, second) as Attempt
+      try observeReply({
+        attempt: decoratedFirst,
+        bodyDigest: "digest-1",
+        cost: 1,
+        acceptableSuccess: false,
+        recoverableStatistics: false,
+        hint: { ...noHint, status: 429, retryAt: Number.MAX_SAFE_INTEGER },
+      })
+      try failAttempt(decoratedSecond)
+      const afterDuplicateObserve = try observeReply({
+        attempt: decoratedSecond,
+        bodyDigest: "digest-2",
+        cost: 1,
+        acceptableSuccess: true,
+        recoverableStatistics: false,
+        hint: noHint,
+      })
+      return {
+        phase: afterDuplicateObserve.phase,
+        outstanding: afterDuplicateObserve.outstanding.length,
+        retained: afterDuplicateObserve.retained.length,
+      }
+    }
+  }
+
+  let finishClock = 1_000
+  const postCollectedError = try effect {
+    provide quotaRun({ started: 1_000, budget: 4, durationMs: 5_000 }), Clock.Clock = clockAt(() => finishClock) {
+      return resumeAcrossQuota(
+        () => effect {
+          try admitCampaign(validEntry, () => "refused")
+          try finishCollection(validOutput)
+          finishClock = 9_000
+          throw new PostFinishFailure({ reason: "rename-failed" })
+        },
+        () => Effect.void,
+        true,
+      ) catch (error) => (error instanceof PostFinishFailure ? error.reason : error._tag)
+    }
+  }
+
+  let highClock = 8_640_000_000_000_000
+  const warnings: Array<string> = []
+  let passes = 0
+  const highQuotaResumed = try effect {
+    provide quotaRun({ started: highClock, budget: 4, durationMs: 120_000 }), Clock.Clock = clockAt(() => highClock), Console.Console = silentConsole(warnings) {
+      return try resumeAcrossQuota(
+        () => effect {
+          passes += 1
+          if (passes === 1) {
+            try admitCampaign(validEntry, () => "refused")
+            const attempt = try beginRead("high-clock-read")
+            if (attempt !== undefined) {
+              try observeReply({
+                attempt,
+                bodyDigest: "rate-limit-body",
+                cost: 0,
+                acceptableSuccess: false,
+                recoverableStatistics: false,
+                hint: hintOf({ status: 429, headers: { "Retry-After": "10" }, graphql: false, payload: null }, highClock),
+              })
+            }
+            throw new PostFinishFailure({ reason: "interrupted-by-quota" })
+          }
+          try finishCollection(validOutput)
+          return "completed"
+        },
+        (millis) =>
+          Effect.sync(() => {
+            highClock += millis
+          }),
+        true,
+      )
+    }
+  }
+
+  let timeoutClock = 8_640_000_000_000_000
+  const highDeadlineTimeout = try effect {
+    provide quotaRun({ started: timeoutClock, budget: 4, durationMs: 50_000 }), Clock.Clock = clockAt(() => timeoutClock) {
+      return resumeAcrossQuota(
+        () => effect {
+          try admitCampaign(validEntry, () => "refused")
+          timeoutClock += 60_000
+          try advanceClock()
+          throw new PostFinishFailure({ reason: "deadline-crossed" })
+        },
+        () => Effect.void,
+        false,
+      ) catch (error) => (error instanceof CollectionTimedOut ? error.message.includes("8640000000050000ms") : false)
+    }
+  }
+
+  try same(
+    {
+      attemptSafety,
+      postCollectedError,
+      highQuotaResumed,
+      loggedHighWake: warnings.length === 1 && warnings[0]?.includes("8640000000012000ms") === true,
+      highDeadlineTimeout,
+    },
+    {
+      attemptSafety: {
+        phase: "Draining",
+        outstanding: 0,
+        retained: 1,
+      },
+      postCollectedError: "rename-failed",
+      highQuotaResumed: "completed",
+      loggedHighWake: true,
+      highDeadlineTimeout: true,
+    },
+  )
+})
