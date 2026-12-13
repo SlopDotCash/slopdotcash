@@ -1,6 +1,6 @@
 // spec/security/admission.md, "Every reviewed batch covers the next unreviewed inventory entries"
 import { describe, expect, it } from "vitest";
-import { cmakeIncludedPaths, gypIncludedPaths } from "../src/scanner/inspect/includes.ts";
+import { cmakeIncludedPaths, gradleIncludedPaths, gypIncludedPaths } from "../src/scanner/inspect/includes.ts";
 
 const bytes = (text: string) => new TextEncoder().encode(text);
 
@@ -126,5 +126,44 @@ describe('build include scanners (spec/security/admission.md, "Every reviewed ba
       { path: "other", bytes: bytes("") },
     ]);
     expect([...included]).toEqual([]);
+  });
+
+  it("follows Gradle apply-from script plugins transitively", () => {
+    const included = gradleIncludedPaths([
+      {
+        path: "build.gradle",
+        bytes: bytes("apply from: 'gradle/publish.gradle'\napply plugin: 'java'\n"),
+      },
+      {
+        path: "gradle/publish.gradle",
+        bytes: bytes('apply(from: "../shared/signing.gradle")\n'),
+      },
+      { path: "shared/signing.gradle", bytes: bytes("") },
+      { path: "gradle/unused.gradle", bytes: bytes("") },
+    ]);
+    expect([...included].sort()).toEqual(["gradle/publish.gradle", "shared/signing.gradle"]);
+  });
+  it("follows Kotlin apply-from and ignores commented, quoted and interpolated Gradle paths", () => {
+    const included = gradleIncludedPaths([
+      {
+        path: "settings.gradle.kts",
+        bytes: bytes(
+          [
+            'apply(from = "gradle/repos.gradle.kts")',
+            "// apply from: 'commented.gradle'",
+            "/* apply from: 'blocked.gradle' */",
+            'def note = "apply from: \'quoted.gradle\'"',
+            'apply from: "$rootDir/interpolated.gradle"',
+            "apply from: 'https://example.com/remote.gradle'",
+          ].join("\n"),
+        ),
+      },
+      { path: "gradle/repos.gradle.kts", bytes: bytes("") },
+      { path: "commented.gradle", bytes: bytes("") },
+      { path: "blocked.gradle", bytes: bytes("") },
+      { path: "quoted.gradle", bytes: bytes("") },
+      { path: "interpolated.gradle", bytes: bytes("") },
+    ]);
+    expect([...included]).toEqual(["gradle/repos.gradle.kts"]);
   });
 });

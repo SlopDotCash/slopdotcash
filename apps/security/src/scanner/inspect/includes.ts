@@ -1,6 +1,6 @@
 // spec/security/admission.md, "Every reviewed batch covers the next unreviewed inventory entries"
 import type { ScanInputFile } from "./model.ts";
-import { CMAKE_SOURCE, GYP_SOURCE } from "./surfaces.ts";
+import { CMAKE_SOURCE, GRADLE_SOURCE, GYP_SOURCE } from "./surfaces.ts";
 
 type GypLiteral =
   | { readonly kind: "string"; readonly value: string }
@@ -618,6 +618,111 @@ export function cmakeIncludedPaths(files: ReadonlyArray<ScanInputFile>): Readonl
       if (resolved === null || !byPath.has(resolved) || seen.has(resolved)) continue;
       included.add(resolved);
       queue.push(resolved);
+    }
+  }
+  return included;
+}
+
+type GradleToken =
+  | { readonly kind: "word"; readonly value: string }
+  | { readonly kind: "string"; readonly value: string; readonly interpolated: boolean }
+  | { readonly kind: "punct"; readonly value: string };
+
+function gradleTokens(text: string): GradleToken[] {
+  const tokens: GradleToken[] = [];
+  let i = 0;
+  while (i < text.length) {
+    const c = text[i] ?? "";
+    if (/\s/u.test(c)) {
+      i += 1;
+      continue;
+    }
+    if (c === "/" && text[i + 1] === "/") {
+      const newline = text.indexOf("\n", i + 2);
+      i = newline < 0 ? text.length : newline + 1;
+      continue;
+    }
+    if (c === "/" && text[i + 1] === "*") {
+      let depth = 1;
+      i += 2;
+      while (i < text.length && depth > 0) {
+        if (text[i] === "/" && text[i + 1] === "*") depth += 1;
+        else if (text[i] === "*" && text[i + 1] === "/") depth -= 1;
+        i += depth > 0 && (text[i + 1] === "*" || text[i + 1] === "/") ? 2 : 1;
+      }
+      continue;
+    }
+    if (c === "'" || c === '"') {
+      const triple = text.startsWith(c.repeat(3), i);
+      const quote = triple ? c.repeat(3) : c;
+      let value = "";
+      let interpolated = false;
+      i += quote.length;
+      while (i < text.length && !text.startsWith(quote, i)) {
+        const ch = text[i] ?? "";
+        if (ch === "\\" && !triple && i + 1 < text.length) {
+          const next = text[i + 1] ?? "";
+          value += next === "n" ? "\n" : next === "t" ? "\t" : next === "r" ? "\r" : next;
+          i += 2;
+          continue;
+        }
+        if (c === '"' && ch === "$" && /[A-Za-z_{]/u.test(text[i + 1] ?? "")) interpolated = true;
+        value += ch;
+        i += 1;
+      }
+      i += quote.length;
+      tokens.push({ kind: "string", value, interpolated });
+      continue;
+    }
+    if (/[A-Za-z_$]/u.test(c)) {
+      const start = i;
+      while (i < text.length && /[A-Za-z0-9_$]/u.test(text[i] ?? "")) i += 1;
+      tokens.push({ kind: "word", value: text.slice(start, i) });
+      continue;
+    }
+    tokens.push({ kind: "punct", value: c });
+    i += 1;
+  }
+  return tokens;
+}
+
+function gradleApplySpecifiers(text: string): string[] {
+  const tokens = gradleTokens(text);
+  const specifiers: string[] = [];
+  for (let i = 0; i < tokens.length; i += 1) {
+    const token = tokens[i];
+    if (token?.kind !== "word" || token.value !== "apply") continue;
+    let j = i + 1;
+    if (tokens[j]?.kind === "punct" && tokens[j]?.value === "(") j += 1;
+    const from = tokens[j];
+    const separator = tokens[j + 1];
+    const target = tokens[j + 2];
+    if (from?.kind !== "word" || from.value !== "from") continue;
+    if (separator?.kind !== "punct" || (separator.value !== ":" && separator.value !== "=")) continue;
+    if (target?.kind === "string" && !target.interpolated && target.value !== "") specifiers.push(target.value);
+  }
+  return specifiers;
+}
+
+/** @throws {never} */
+export function gradleIncludedPaths(files: ReadonlyArray<ScanInputFile>): ReadonlySet<string> {
+  const byPath = new Map(files.map((file) => [file.path, file]));
+  const included = new Set<string>();
+  const seen = new Set<string>();
+  const queue = files.filter((file) => GRADLE_SOURCE.test(file.path)).map((file) => file.path);
+  while (queue.length > 0) {
+    const path = queue.pop();
+    if (path === undefined || seen.has(path)) continue;
+    seen.add(path);
+    const file = byPath.get(path);
+    if (!file) continue;
+    const text = decodeText(file.bytes);
+    if (text === null) continue;
+    for (const specifier of gradleApplySpecifiers(text)) {
+      const resolved = resolveBuildInclude(path, specifier);
+      if (resolved === null || !byPath.has(resolved)) continue;
+      included.add(resolved);
+      if (!seen.has(resolved)) queue.push(resolved);
     }
   }
   return included;
