@@ -64,14 +64,35 @@ const custodyRule = {
     const namespaceAliases = []
     const members = []
     const destructures = []
+    // A specifier or property written as concatenated or templated constants is still
+    // statically decidable, so fold it; a genuinely dynamic form stays unresolved.
+    const constantText = (node) => {
+      if (node?.type === "Literal" && typeof node.value === "string") return node.value
+      if (node?.type === "TemplateLiteral") {
+        let text = ""
+        for (let index = 0; index < node.quasis.length; index += 1) {
+          const cooked = node.quasis[index].value.cooked
+          if (typeof cooked !== "string") return undefined
+          text += cooked
+          if (index < node.expressions.length) {
+            const part = constantText(node.expressions[index])
+            if (part === undefined) return undefined
+            text += part
+          }
+        }
+        return text
+      }
+      if (node?.type === "BinaryExpression" && node.operator === "+") {
+        const left = constantText(node.left)
+        const right = constantText(node.right)
+        return left === undefined || right === undefined ? undefined : left + right
+      }
+      return undefined
+    }
     const propertyName = (node) => node.computed
-      ? (node.property.type === "Literal" ? node.property.value : undefined)
+      ? constantText(node.property) ?? (node.property.type === "Literal" ? node.property.value : undefined)
       : node.property.name
-    const sourceText = (node) => node?.type === "Literal" && typeof node.value === "string"
-      ? node.value
-      : node?.type === "TemplateLiteral" && node.expressions.length === 0
-        ? node.quasis[0].value.cooked
-        : undefined
+    const sourceText = constantText
     const nobleSource = (node) => {
       const expr = node?.type === "AwaitExpression" ? node.argument : node
       const source = expr?.type === "ImportExpression" ? sourceText(expr.source) : undefined
@@ -90,7 +111,7 @@ const custodyRule = {
       if (pattern.type !== "ObjectPattern") return
       for (const property of pattern.properties) {
         if (property.type !== "Property") continue
-        const key = property.computed ? undefined : property.key.name ?? property.key.value
+        const key = property.computed ? constantText(property.key) : property.key.name ?? property.key.value
         if (signingProperties.includes(key)) destructures.push({ node: property, init })
         if (curves.includes(key) && property.value.type === "Identifier") {
           if (nobleSource(init)) curveLocals.add(property.value.name)

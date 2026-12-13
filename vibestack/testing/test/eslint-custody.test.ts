@@ -44,6 +44,11 @@ const bypasses = [
   'const curve = (await import("@noble/curves/ed25519.js")).ed25519; curve.sign(message, key);',
   'import * as curves from "@noble/curves/ed25519.js"; const curve = curves.ed25519; curve.sign(message, key);',
   'const { sign } = (await import("@noble/curves/ed25519.js")).ed25519; sign(message, key);',
+  'const account = await import("viem/" + "accounts");',
+  'import { ed25519 as curve } from "@noble/curves/ed25519.js"; curve[`sign`](message, key);',
+  'import { ed25519 as curve } from "@noble/curves/ed25519.js"; curve["si" + "gn"](message, key);',
+  'const { ed25519: curve } = await import("@noble/curves/" + "ed25519.js"); curve.sign(message, key);',
+  'import { ed25519 as curve } from "@noble/curves/ed25519.js"; const { [`sign`]: sign } = curve; sign(message, key);',
 ];
 
 const allowed = [
@@ -53,6 +58,8 @@ const allowed = [
   'const other = await import("./other.js");',
   'const viem = await import("viem");',
   'import { account } from "viem/accounts";',
+  'import { ed25519 as curve } from "@noble/curves/ed25519.js"; curve[`verify`](signature, message, key);',
+  "const loaded = await import(name);",
 ];
 
 describe("signer custody lint", () => {
