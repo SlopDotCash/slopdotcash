@@ -117,6 +117,22 @@ describe('build include scanners (spec/security/admission.md, "Every reviewed ba
     ]);
     expect([...included]).toEqual([]);
   });
+  it("resolves CMake include() paths anchored at CMAKE_CURRENT_SOURCE_DIR", () => {
+    const included = cmakeIncludedPaths([
+      {
+        path: "CMakeLists.txt",
+        bytes: bytes("include(${CMAKE_CURRENT_SOURCE_DIR}/scripts/helper.inc)\n"),
+      },
+      {
+        path: "sub/CMakeLists.txt",
+        bytes: bytes('include("${CMAKE_CURRENT_SOURCE_DIR}/helper.inc")\n'),
+      },
+      { path: "scripts/helper.inc", bytes: bytes("message(STATUS ok)\n") },
+      { path: "sub/helper.inc", bytes: bytes("message(STATUS ok)\n") },
+    ]);
+    expect([...included].sort()).toEqual(["scripts/helper.inc", "sub/helper.inc"]);
+  });
+
   it("does not treat a bare include word inside another call as an include() call", () => {
     const included = cmakeIncludedPaths([
       {

@@ -409,7 +409,7 @@ function gypIncludeSpecifiers(text: string): { paths: string[]; unresolved: bool
 
 /** @throws {never} */
 function resolveBuildInclude(fromFile: string, specifier: string): string | null {
-  const include = specifier.replaceAll("\\", "/").trim();
+  const include = specifier.replaceAll("\\", "/").trim().replace(/^\$\{CMAKE_CURRENT_SOURCE_DIR\}\//u, "");
   if (include === "" || include.startsWith("/") || include.includes(":") || include.includes("\0") || /[<>|?*]/u.test(include)) return null;
   const directory = fromFile.includes("/") ? fromFile.slice(0, fromFile.lastIndexOf("/") + 1) : "";
   const normalized: string[] = [];
