@@ -3,7 +3,6 @@ import { expect, it } from "vitest";
 import { ProjectRunReceipt, RunMarker } from "../src/client/receipts/receipt.schema.ts";
 
 const digest = "a".repeat(64);
-const otherDigest = "b".repeat(64);
 
 const receiptOf = (overrides: Record<string, unknown>) => ({
   schemaVersion: "2",
