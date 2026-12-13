@@ -72,7 +72,7 @@ export const ProjectRunReceipt = Schema.Struct({
   devicePublicKey: DevicePublicKey,
   deviceKeyId: Sha256,
   deviceSignature: DeviceSignature,
-});
+}).check(Schema.makeFilter((receipt) => receipt.traceUpload === null || receipt.trajectorySha256 === receipt.traceUpload.sha256, { expected: "a receipt whose trace upload digest is its trajectory digest" }));
 
 export type ProjectRunReceipt = typeof ProjectRunReceipt.Type;
 
@@ -118,7 +118,7 @@ export const RunMarker = Schema.Struct({
     device_public_key: DevicePublicKey,
     device_key_id: Sha256,
     device_signature: DeviceSignature,
-  }),
+  }).check(Schema.makeFilter((run) => run.trace_upload === undefined || run.trajectory_sha256 === run.trace_upload.sha256, { expected: "a run marker whose trace upload digest is its trajectory digest" })),
 });
 
 export type RunMarker = typeof RunMarker.Type;
