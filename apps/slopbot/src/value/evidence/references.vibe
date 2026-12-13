@@ -115,6 +115,7 @@ export effect function relatedPullRequests(repository: string, number: number, p
       }
       try addIncoming(pull.timelineItems.nodes)
       const page = pull.timelineItems.pageInfo
+      if (pull.timelineItems.nodes.length === 0 && page.hasNextPage) throw new EvidenceRefused({ reason: "Related PR pagination returned an empty page that claims another page" })
       if (!page.hasNextPage) break
       if (page.endCursor === null || page.endCursor === "" || cursors.has(page.endCursor)) throw new EvidenceRefused({ reason: "Related PR pagination did not advance" })
       cursors.add(page.endCursor)

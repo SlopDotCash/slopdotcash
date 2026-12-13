@@ -69,6 +69,7 @@ effect function collectRange<R, E, Q, CE, CQ>(slicing: SearchSlicing<R, E, Q>, f
   const visited = new Set<string>()
   let page: SearchPage<R> = first
   while (page.hasNextPage) {
+    if (page.nodes.length === 0) throw new SearchIncomplete({ message: "GitHub Search returned an empty page that claims another page" })
     const cursor = page.endCursor
     if (cursor === null || cursor === "") throw new SearchIncomplete({ message: "GitHub Search reported another page without a cursor" })
     if (visited.has(cursor)) throw new SearchIncomplete({ message: "GitHub Search cursor did not advance" })

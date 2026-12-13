@@ -1,0 +1,49 @@
+import { assert, it } from "@effect/vitest"
+import { type SearchPage, collectSearch } from "../src/ingestion/search.vibe"
+
+interface Reference {
+  readonly id: string
+}
+
+const from = Date.parse("2026-12-01T00:00:00Z")
+const to = Date.parse("2026-12-02T00:00:00Z")
+
+effect function same(actual: unknown, expected: unknown) {
+  try Effect.try(() => assert.deepStrictEqual(actual, expected))
+}
+
+effect function searched(read: (after: string | null) => SearchPage<Reference>) {
+  const stats = { searchSliceCount: 0 }
+  const collected = collectSearch({ read: (_range, after) => Effect.sync(() => read(after)), id: (node: Reference) => node.id, stats }, from, to) catch (error) => `${error._tag}: ${error.message}`
+  return typeof collected === "string" ? collected : collected.map((node) => node.id)
+}
+
+it.effect('A Search range refuses an empty page that claims another page instead of paging on fresh cursors (spec/points/census.md, "Pages follow the cursor chain and a changed count stops the pass")', () => effect {
+  let emptyReads = 0
+  const empty = try searched(() => {
+    emptyReads += 1
+    return { totalCount: 1, nodes: [], hasNextPage: emptyReads < 8, endCursor: `empty-${emptyReads}` }
+  })
+  let laterReads = 0
+  const later = try searched((after) => {
+    laterReads += 1
+    return after === null
+      ? { totalCount: 2, nodes: [{ id: "I_1" }], hasNextPage: true, endCursor: "first" }
+      : { totalCount: 2, nodes: [], hasNextPage: laterReads < 8, endCursor: `later-${laterReads}` }
+  })
+  const honest = try searched((after) => after === null
+    ? { totalCount: 2, nodes: [{ id: "I_1" }], hasNextPage: true, endCursor: "first" }
+    : { totalCount: 2, nodes: [{ id: "I_2" }], hasNextPage: false, endCursor: null })
+  const emptyTerminal = try searched(() => ({ totalCount: 0, nodes: [], hasNextPage: false, endCursor: null }))
+  try same(
+    { empty, emptyReads, later, laterReads, honest, emptyTerminal },
+    {
+      empty: "SearchIncomplete: GitHub Search returned an empty page that claims another page",
+      emptyReads: 1,
+      later: "SearchIncomplete: GitHub Search returned an empty page that claims another page",
+      laterReads: 2,
+      honest: ["I_1", "I_2"],
+      emptyTerminal: [],
+    },
+  )
+})

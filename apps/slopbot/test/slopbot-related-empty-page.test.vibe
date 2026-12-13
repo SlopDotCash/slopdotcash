@@ -1,0 +1,63 @@
+import { assert, it } from "@effect/vitest"
+import { GitHub, NotFound } from "@repo/platform/github"
+import { relatedPullRequests } from "../src/value/evidence/references.vibe"
+
+effect function same(actual: unknown, expected: unknown) {
+  try Effect.try(() => assert.deepStrictEqual(actual, expected))
+}
+
+function githubAnswering(answer: (served: number) => unknown) {
+  let served = 0
+  const layer = Layer.succeed(GitHub, {
+    json: (path) => Effect.fail(new NotFound({ path })),
+    pages: (path) => Effect.fail(new NotFound({ path })),
+    graphql: (_query, _variables, schema) => effect {
+      served += 1
+      return try orDie(Schema.decodeUnknownEffect(schema)(answer(served)))
+    },
+    bytes: (path) => Effect.fail(new NotFound({ path })),
+    send: (_method, path) => Effect.fail(new NotFound({ path })),
+    status: () => Effect.succeed(404),
+  })
+  return { layer, served: () => served }
+}
+
+it.effect('A related pull request timeline refuses an empty page that claims another page instead of paging on fresh cursors (spec/slopbot/valueEvidence.md, "Evidence is complete only when every listed page was read; a page cap never implies coverage")', () => effect {
+  const empty = githubAnswering((served) => ({
+    repository: {
+      pullRequest: {
+        id: "PR_2",
+        timelineItems: { nodes: [], pageInfo: { hasNextPage: served < 8, endCursor: `empty-${served}` } },
+      },
+    },
+  }))
+  let emptyOutcome: unknown = undefined
+  provide empty.layer {
+    emptyOutcome = relatedPullRequests("ada/widgets", 2, "PR_2", []) catch (error) => `${error._tag}: ${error.reason}`
+  }
+  const honest = githubAnswering(() => ({
+    repository: {
+      pullRequest: {
+        id: "PR_2",
+        timelineItems: {
+          nodes: [{ source: { __typename: "PullRequest", id: "PR_9", number: 9, url: "https://github.com/ada/widgets/pull/9", repository: { nameWithOwner: "ada/widgets", isPrivate: false } } }],
+          pageInfo: { hasNextPage: false, endCursor: null },
+        },
+      },
+    },
+  }))
+  let honestOutcome: unknown = undefined
+  provide honest.layer {
+    const related = try relatedPullRequests("ada/widgets", 2, "PR_2", [])
+    honestOutcome = related.references
+  }
+  try same(
+    { emptyOutcome, emptyServed: empty.served(), honestOutcome, honestServed: honest.served() },
+    {
+      emptyOutcome: "EvidenceRefused: Related PR pagination returned an empty page that claims another page",
+      emptyServed: 1,
+      honestOutcome: [{ id: "PR_9", number: 9, url: "https://github.com/ada/widgets/pull/9", repository: "ada/widgets" }],
+      honestServed: 1,
+    },
+  )
+})
