@@ -96,9 +96,11 @@ export function feeWays(options: ReadonlyArray<FeeOptionTerms>): FeeWay[] {
 /** @throws {SyntaxError | RangeError} */
 export function unitsText(amount: string, decimals: number): string {
   const value = BigInt(amount);
+  const sign = value < 0n ? "-" : "";
+  const magnitude = value < 0n ? -value : value;
   const unit = 10n ** BigInt(decimals);
-  const fraction = (value % unit).toString().padStart(decimals, "0").replace(/0+$/u, "");
-  return fraction === "" ? `${value / unit}` : `${value / unit}.${fraction}`;
+  const fraction = (magnitude % unit).toString().padStart(decimals, "0").replace(/0+$/u, "");
+  return fraction === "" ? `${sign}${magnitude / unit}` : `${sign}${magnitude / unit}.${fraction}`;
 }
 
 function stableNames(ways: ReadonlyArray<FeeWay>): string {

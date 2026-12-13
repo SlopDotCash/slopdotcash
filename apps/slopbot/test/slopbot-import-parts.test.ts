@@ -1,6 +1,7 @@
 // spec/slopbot/historicalImport.md, "The import needs an administrator, a deployed producer and registered accepted work before the API start"
 import { describe, expect, it } from "vitest";
 import { historicalParts } from "../src/import/parts.ts";
+import { unitsText } from "../src/fee/comments.ts";
 
 describe("historicalParts", () => {
   it("returns undefined instead of throwing when contentType contains invalid header characters", async () => {
@@ -33,5 +34,15 @@ describe("historicalParts", () => {
     expect(result).toBeDefined();
     expect(result?.envelope).toBe('{"ok":true}');
     expect(new TextDecoder().decode(result?.bundle)).toBe("bundle-bytes");
+  });
+});
+
+describe("unitsText", () => {
+  it("formats negative base units with one leading sign instead of a signed fraction", () => {
+    expect(unitsText("-1", 6)).toBe("-0.000001");
+    expect(unitsText("-1500000", 6)).toBe("-1.5");
+    expect(unitsText("-1000000", 6)).toBe("-1");
+    expect(unitsText("1500000", 6)).toBe("1.5");
+    expect(unitsText("0", 6)).toBe("0");
   });
 });
