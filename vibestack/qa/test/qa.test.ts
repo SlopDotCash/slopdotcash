@@ -1397,7 +1397,7 @@ describe("attachQaProbes ignore patterns (run272)", () => {
     const page: QaPageLike = {
       on: (event, listener) => listeners.set(event, listener as (arg: never) => void),
     };
-    const probes = attachQaProbes(page, { ignoreConsolePatterns: [""], ignoreUrlPatterns: [""] });
+    const probes = attachQaProbes(page, { ignoreConsolePatterns: ["", new RegExp("")], ignoreUrlPatterns: ["", new RegExp("")] });
     (listeners.get("console") as (m: QaConsoleMessageLike) => void)({ type: () => "error", text: () => "boom" });
     (listeners.get("response") as (r: QaResponseLike) => void)({ url: () => "http://localhost:5173/api", status: () => 500 });
     const bundle = await probes.collect({ storyId: "empty-pattern" });
