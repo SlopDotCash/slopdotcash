@@ -6,6 +6,7 @@ export const malformedStandingDepositInputsHashToNothing = vectors<readonly [str
   [["", 1], ""],
   [["0x10", 1], ""],
   [[" 42", 1], ""],
+  [["042", 1], ""],
   [["18446744073709551616", 1], ""],
   [["42", -1], ""],
   [["42", 1.5], ""],
