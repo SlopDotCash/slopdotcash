@@ -39,7 +39,7 @@ export const ProgramTerms = Schema.Struct({
   scope: ProgramScope,
   sponsor: Schema.Struct({ name: Schema.String }),
   intake: Schema.Struct({ repository: Schema.String }),
-  approvers: Schema.Struct({ technical: Schema.Array(Person), financial: Schema.Array(Person), dispute: Schema.Array(Person) }),
+  approvers: Schema.Struct({ technical: Schema.Array(Person).check(Schema.isMinLength(1), Schema.isMaxLength(10)), financial: Schema.Array(Person).check(Schema.isMinLength(1), Schema.isMaxLength(10)), dispute: Schema.Array(Person).check(Schema.isMinLength(1), Schema.isMaxLength(10)) }),
   dispute: Schema.Struct({ process: Schema.String }),
   responseTargets: Schema.Struct({ acknowledgeHours: Schema.Number, triageBusinessDays: Schema.Number, updateIntervalDays: Schema.Number }),
   disclosure: Schema.String,
