@@ -14,7 +14,8 @@ export type ProjectImageFieldProps = {
 
 /** @throws {never} */
 export function ownerAvatar(login: string): string {
-  return login === "" ? "" : `https://avatars.githubusercontent.com/${encodeURIComponent(login)}?size=128`;
+  const trimmed = login.trim();
+  return trimmed === "" ? "" : `https://avatars.githubusercontent.com/${encodeURIComponent(trimmed)}?size=128`;
 }
 
 function refusal(cause: Cause.Cause<unknown>): string {
