@@ -39,6 +39,7 @@ interface Dimensions {
 }
 
 const textDecoder = new TextDecoder();
+const documentWords = new Intl.Segmenter(undefined, { granularity: "word" });
 const unreliableContentTypes: ReadonlySet<string> = new Set(["", "application/octet-stream", "binary/octet-stream"]);
 const isoBmffVideoBrands: ReadonlySet<string> = new Set([
   "3g2a", "3g2b", "3gp4", "3gp5", "3gp6", "M4V ", "M4VH", "M4VP", "MSNV", "avc1", "cmfc", "cmfv", "dash",
@@ -591,13 +592,24 @@ function utf8Text(bytes: Uint8Array): string | null {
   }
 }
 
+function hasDistinctDocumentWords(text: string, tokens: ReadonlyArray<string>): boolean {
+  if (new Set(tokens.map((token) => token.toLowerCase())).size >= 3) return true;
+  const words = new Set<string>();
+  for (const part of documentWords.segment(text)) {
+    if (!part.isWordLike) continue;
+    words.add(part.segment.toLowerCase());
+    if (words.size >= 3) return true;
+  }
+  return false;
+}
+
 function documentProblem(bytes: Uint8Array, expectation: Pick<Expectation, "rowId" | "extension">, contentType: string): string | null {
   if (bytes.length < 64) return "document is too small to be substantive evidence";
   const text = utf8Text(bytes);
   if (text === null) return "document is not valid UTF-8 text";
-  if (text.length < 64 || nonRealDocument.test(text)) return "document is too small or identifies itself as non-real evidence";
-  const tokens = text.match(/[a-z0-9][a-z0-9._:/-]*/gi) ?? [];
-  if (tokens.join("").length < 40 || new Set(tokens.map((token) => token.toLowerCase())).size < 3) {
+  if (new TextEncoder().encode(text).length < 64 || nonRealDocument.test(text)) return "document is too small or identifies itself as non-real evidence";
+  const tokens = text.match(/[\p{L}\p{N}][\p{L}\p{M}\p{N}._:/-]*/gu) ?? [];
+  if (tokens.join("").length < 40 || !hasDistinctDocumentWords(text, tokens)) {
     return "document is structurally trivial and lacks substantive records";
   }
   let json: { readonly value: unknown } | null = null;
