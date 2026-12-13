@@ -1397,6 +1397,7 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, Layer
     const staleStart = try daily({ live: stale }, ["start"])
     const unreadable = try daily({}, ["start"])
     const retriedStart = try daily({ live: fresh, unavailableOnce: "/actions/workflows/monthly-rewards.yml/runs" }, ["start"])
+    const ambiguousDispatch = try daily({ live: fresh, unavailableOnce: "/actions/workflows/deploy.yml/dispatches" }, ["start"])
     const publishedAgain = try daily({ runs: [actionRun(1, { event: "push" })], jobs: { 1: actionJobs({}) }, live: stale, outcomes: [superseded, { conclusion: "success", published: true }] }, ["follow-up", "1"])
     const withoutRunId = try daily({ runs: [actionRun(1)], jobs: { 1: actionJobs({}) }, live: stale, returnRunId: false }, ["follow-up", "1"])
     const listedLate = try daily({ runs: [actionRun(1)], jobs: { 1: actionJobs({}) }, live: stale, unlistedReads: 2 }, ["follow-up", "1"])
@@ -1425,6 +1426,7 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, Layer
       staleStart: count(staleStart),
       unreadable: count(unreadable),
       retriedStart: { ...count(retriedStart), retried: retriedStart.world.retried },
+      ambiguousDispatch: { ...count(ambiguousDispatch), retried: ambiguousDispatch.world.retried },
       publishedAgain: { code: publishedAgain.code, dispatched: publishedAgain.world.dispatched },
       withoutRunId: count(withoutRunId),
       listedLate: count(listedLate),
@@ -1482,6 +1484,7 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, Layer
       staleStart: { code: 1, dispatched: 1, reruns: [] },
       unreadable: { code: 1, dispatched: 1, reruns: [] },
       retriedStart: { code: 0, dispatched: 1, reruns: [], retried: ["/actions/workflows/monthly-rewards.yml/runs"] },
+      ambiguousDispatch: { code: 1, dispatched: 0, reruns: [], retried: ["/actions/workflows/deploy.yml/dispatches"] },
       publishedAgain: { code: 0, dispatched: [publishing, publishing] },
       withoutRunId: { code: 0, dispatched: 1, reruns: [] },
       listedLate: { code: 0, dispatched: 1, reruns: [] },
