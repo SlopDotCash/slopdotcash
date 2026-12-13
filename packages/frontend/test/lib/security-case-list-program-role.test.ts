@@ -36,5 +36,7 @@ it('reads a security case where security case list program role is a case role (
 
 it('refuses a security case where security case list program role is a case role does not hold (spec/security/cases.md, "Authority snapshots advance and triager membership is audited at the next revision")', () => {
   expect(caseListOf(listOf({ programs: [{ projectId: "slopdotcash", roles: ["owner"] }] }))).toBeUndefined();
+  expect(caseListOf(listOf({ programs: [{ projectId: "slopdotcash", roles: ["reporter"] }] }))).toBeUndefined();
+  expect(caseListOf(listOf({ programs: [{ projectId: "slopdotcash", roles: ["triager"] }] }))).toBeUndefined();
   expect(caseListOf(listOf({ programs: [{ projectId: "slopdotcash", roles: [""] }] }))).toBeUndefined();
 });
