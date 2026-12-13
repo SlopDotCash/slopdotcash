@@ -275,12 +275,30 @@ export effect function disclosureFiles(root: string) {
   return found
 }
 
-export effect function checkedDisclosures(root: string) {
+function pathEscapes(files: Path.Path, base: string, target: string) {
+  const relative = files.relative(base, target)
+  return relative === "" || relative === ".." || relative.startsWith(`..${files.sep}`) || relative.startsWith("../") || relative.startsWith("..\\") || files.isAbsolute(relative)
+}
+
+effect function preparationPath(root: string, declared: string, name: string) {
+  const fs = try FileSystem.FileSystem
   const files = try Path.Path
+  const escaped = () => refused([`${name}: preparation path ${declared} escapes the disclosure root`])
+  if (declared === "" || declared.includes("\0") || files.isAbsolute(declared)) return try escaped()
+  const base = files.resolve(root)
+  const target = files.resolve(base, declared)
+  if (pathEscapes(files, base, target)) return try escaped()
+  const realBase = fs.realPath(base) catch effect () => { return try refused([`${base} could not be read`]) }
+  const realTarget = fs.realPath(target) catch effect () => { return try refused([`${declared} could not be read`]) }
+  if (pathEscapes(files, realBase, realTarget)) return try escaped()
+  return realTarget
+}
+
+export effect function checkedDisclosures(root: string) {
   const found = try disclosureFiles(root)
   const failures: string[] = []
   for (const { name, disclosure } of found) {
-    const preparation = try readText(files.resolve(root, disclosure.preparation.path))
+    const preparation = try readText(try preparationPath(root, disclosure.preparation.path, name))
     for (const failure of try verifyDisclosure(disclosure, preparation)) failures.push(`${name}: ${failure}`)
   }
   if (failures.length > 0) return try refused(failures)
