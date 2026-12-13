@@ -1,3 +1,4 @@
+import { Request } from "miniflare";
 import { afterEach, describe, expect, it } from "vitest";
 import { cloudflareApi } from "../src/testing/cloudflare.ts";
 import { createRpcEmulator, type RpcEmulator } from "../src/testing/emulate/rpc.ts";
