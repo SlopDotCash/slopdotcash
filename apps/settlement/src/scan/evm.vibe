@@ -1,11 +1,11 @@
 // spec/settlement/evmScan.md, "A run first authenticates the RPC chain, including for an empty page"; spec/settlement/evmScan.md, "A page starts at the cursor and never passes the finalized head"; spec/settlement/evmScan.md, "Every recognized event of a page must index before the page verifies"; spec/settlement/evmScan.md, "A reviewed deployment record fixes the chain, page size and origin"
-import { EvmRpc, evmRpc, scanPage } from "@repo/platform/chain/evm"
+import { type EvmReadRpc, EvmRpc, evmRpc, scanWith } from "@repo/platform/chain/evm"
 import { type LogResult, type PageIndex, canHoldBlock } from "../../gen/settlement__evmScan.effect.vibe"
 import { evmAddress } from "../chain/evm/abi.ts"
 import { EVENT_TOPICS, decodeEscrowLogs } from "../chain/evm/events.ts"
 import type { RegisteredDeployment } from "../vault/deployments.vibe"
 import { PaymentRpc } from "../vault/rpc.vibe"
-import { type EvmScanSession, openEvmScan, storedBlock } from "./evmStore.vibe"
+import { openEvmScan, storedBlock } from "./evmStore.vibe"
 import { type IndexOutcome, PaymentIndexer, ScanRefused } from "./index.vibe"
 
 export type EvmScanDeployment = Extract<RegisteredDeployment, { family: "evm" }>
@@ -43,10 +43,10 @@ effect function pageResults(deployment: EvmScanDeployment, vault: ReturnType<typ
   return results
 }
 
-effect function scanned(deployment: EvmScanDeployment, session: EvmScanSession) {
+export effect function scanEvmPaymentsWith(deployment: EvmScanDeployment, rpc: EvmReadRpc) {
+  const session = try openEvmScan({ projectId: deployment.projectId, network: deployment.network })
   const vault = evmAddress(deployment.vault)
   if (vault === undefined) throw new ScanRefused({ message: "Reviewed deployment identity is incomplete" })
-  const rpc = try EvmRpc
   const rpcChain = Number(try rpc.chainId())
   const expected = Number(deployment.chainId)
   if (rpcChain !== expected) throw new ScanRefused({ message: "Payment scanner chain mismatch" })
@@ -70,7 +70,7 @@ effect function scanned(deployment: EvmScanDeployment, session: EvmScanSession) 
   const started = try session.send({ type: "startPage", pageId: PAGE, rpcChain })
   const planned = started.pages.find((page) => page.id === PAGE)
   if (planned === undefined) return { kind: "CaughtUp" } satisfies EvmScanOutcome
-  const page = scanPage({ address: vault, topics: TOPICS, cursor: blockOf(started.cursor), pageBlocks: deployment.scanPageBlocks, finalizedHead: blockOf(head) }) catch effect () => {
+  const page = scanWith({ address: vault, topics: TOPICS, cursor: blockOf(started.cursor), pageBlocks: deployment.scanPageBlocks, finalizedHead: blockOf(head) }, (filter) => rpc.logs(filter)) catch effect () => {
     try session.send({ type: "failPage", pageId: PAGE })
     throw new ScanRefused({ message: "Invalid finalized log page" })
   }
@@ -95,10 +95,9 @@ effect function scanned(deployment: EvmScanDeployment, session: EvmScanSession) 
 export effect function scanEvmPayments(deployment: EvmScanDeployment) {
   const urls = (try PaymentRpc).urls[deployment.network]
   if (urls === undefined) throw new ScanRefused({ message: "Private RPC configuration unavailable" })
-  const session = try openEvmScan({ projectId: deployment.projectId, network: deployment.network })
   const run = effect {
     provide evmRpc({ urls, chainId: deployment.chainId }) {
-      return try scanned(deployment, session)
+      return try scanEvmPaymentsWith(deployment, try EvmRpc)
     }
   }
   return run catch effect (error) => {
