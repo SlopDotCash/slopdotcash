@@ -1,6 +1,6 @@
 // spec/fees/conversion.md, "A token is converted from the wallet's observed balance; native fees only from finalized receipts, and gas top-ups never are"
 import { rows, sql } from "@repo/platform/d1"
-import { type Fee, apply, holding, initial } from "../../gen/fees__conversion.effect.vibe"
+import { type Fee, apply, holding, initial, openRows, validToken } from "../../gen/fees__conversion.effect.vibe"
 import type { Instance, Observed } from "../journal/codec.vibe"
 import { networkNames } from "../journal/codec.vibe"
 import type { EnabledNetwork } from "../runtime/config.vibe"
@@ -27,11 +27,37 @@ export interface Income {
 
 schema JournalToken { token: string }
 
+const evmAddress = /^0x[0-9a-fA-F]{40}$/u
+
+function canonicalText(network: EnabledNetwork, value: string) {
+  return network.definition.family === "evm" ? value.toLowerCase() : value
+}
+
+function scopedRuns(scope: string) {
+  if (scope === "") return sql`1 = 1`
+  if (scope.endsWith(":")) return sql`substr(run_id, 1, ${scope.length}) = ${scope}`
+  const prefixed = `${scope}:`
+  return sql`(run_id = ${scope} OR substr(run_id, 1, ${prefixed.length}) = ${prefixed})`
+}
+
 export effect function candidateTokens(network: EnabledNetwork, reviewed: ReadonlyArray<TokenFact>, scope: string) {
-  const found = try rows(JournalToken, sql`SELECT DISTINCT token FROM fee_conversions WHERE network = ${networkNames[network.network]} AND substr(run_id, 1, ${scope.length}) = ${scope} AND kind IN ('conversion', 'approval', 'claim') ORDER BY rowid`)
-  const known = new Set(reviewed.map((token) => token.address))
-  const journaled = found.map((row) => row.token).filter((token) => !known.has(token))
-  return [...reviewed, ...[...new Set(journaled)].map((address) => ({ address, asset: holdingKind(network, address) }) satisfies TokenFact)]
+  const found = try rows(JournalToken, sql`SELECT token FROM fee_conversions WHERE network = ${networkNames[network.network]} AND ${scopedRuns(scope)} AND kind IN ('conversion', 'approval', 'claim') ORDER BY rowid`)
+  const known = new Set<string>()
+  const result: Array<TokenFact> = []
+  for (const token of reviewed) {
+    const address = canonicalText(network, token.address)
+    if (known.has(address)) continue
+    known.add(address)
+    const derived = holdingKind(network, address)
+    result.push({ address, asset: derived === "ProjectToken" ? token.asset : derived })
+  }
+  for (const row of found) {
+    const address = canonicalText(network, row.token)
+    if (address === "" || address !== address.trim() || known.has(address)) continue
+    known.add(address)
+    result.push({ address, asset: holdingKind(network, address) })
+  }
+  return result
 }
 
 effect function exact(value: bigint, token: string, receipt: string) {
@@ -40,60 +66,139 @@ effect function exact(value: bigint, token: string, receipt: string) {
   return number
 }
 
+effect function positiveExact(value: bigint, token: string, receipt: string) {
+  const number = try exact(value, token, receipt)
+  if (number <= 0) throw new ReceiptUnrepresentable({ token, receipt })
+  return number
+}
+
 export effect function observed(network: EnabledNetwork, held: Held, tokens: ReadonlyArray<TokenFact>, income: Income) {
-  const position = new Map(tokens.map((token, index) => [token.address, index + 1]))
-  const native = new Set(tokens.filter((token) => token.asset === "NativeAsset").map((token) => token.address))
+  const uniqueTokens: Array<TokenFact> = []
+  const position = new Map<string, number>()
+  const kinds = new Map<string, TokenFact["asset"]>()
   let state: Fee = { ...initial, network: network.network, runtime: held.runtime }
-  for (const token of tokens) state = try apply(state, { type: "addToken", asset: token.asset }, signedIn("Worker"))
+  for (const entry of tokens) {
+    const address = canonicalText(network, entry.address)
+    const existingKind = kinds.get(address)
+    if (existingKind !== undefined) {
+      if (existingKind !== entry.asset) state = try apply(state, { type: "advanceClock", elapsed: 0 }, signedIn("Worker"))
+      continue
+    }
+    state = try apply(state, { type: "addToken", asset: entry.asset }, signedIn("Worker"))
+    uniqueTokens.push({ address, asset: entry.asset })
+    position.set(address, uniqueTokens.length)
+    kinds.set(address, entry.asset)
+  }
+  const native = new Set(uniqueTokens.filter((token) => token.asset === "NativeAsset").map((token) => token.address))
   const counted: Array<string> = []
+  const countedKeys: Array<string> = []
   for (const transfer of income.transfers) {
-    if (!native.has(transfer.token)) continue
-    const token = position.get(transfer.token) ?? 0
-    const receipt = counted.indexOf(transfer.receipt) + 1 || counted.length + 1
-    const fact = { receipt, token, amount: try exact(transfer.amount, transfer.token, transfer.receipt), toFeeWallet: true, sameAsset: token > 0, finalized: true }
+    if (transfer.amount < 0n) throw new ReceiptUnrepresentable({ token: transfer.token, receipt: transfer.receipt })
+    const tokenAddress = canonicalText(network, transfer.token)
+    if (!native.has(tokenAddress)) continue
+    if (transfer.receipt.trim() === "") throw new ReceiptUnrepresentable({ token: transfer.token, receipt: transfer.receipt })
+    const token = position.get(tokenAddress) ?? 0
+    const amount = try positiveExact(transfer.amount, transfer.token, transfer.receipt)
+    const receiptKey = canonicalText(network, transfer.receipt.trim())
+    const seenReceipt = countedKeys.indexOf(receiptKey)
+    const receipt = seenReceipt !== -1 ? seenReceipt + 1 : counted.length + 1
+    if (seenReceipt === -1 && token > 0) {
+      const current = holding(state, token)
+      if (!Number.isSafeInteger(current.balance + amount) || !Number.isSafeInteger(current.feeIncome + amount)) {
+        throw new ReceiptUnrepresentable({ token: transfer.token, receipt: transfer.receipt })
+      }
+    }
+    const fact = { receipt, token, amount, toFeeWallet: true, sameAsset: token > 0, finalized: true }
     const next = apply(state, { type: "receiveFee", transfer: fact }, signedIn("Worker")) catch () => undefined
     if (next === undefined) continue
     state = next
-    counted.push(transfer.receipt)
+    counted.push(transfer.receipt.trim())
+    countedKeys.push(receiptKey)
   }
   for (const topUp of income.topUps) {
-    const token = position.get(topUp.token) ?? 0
-    const next = apply(state, { type: "receiveTopUp", token, amount: try exact(topUp.amount, topUp.token, "top-up") }, signedIn("Worker")) catch () => undefined
+    const amount = try positiveExact(topUp.amount, topUp.token, "top-up")
+    const token = position.get(canonicalText(network, topUp.token)) ?? 0
+    if (token > 0 && holding(state, token).asset === "NativeAsset") {
+      const current = holding(state, token)
+      if (!Number.isSafeInteger(current.balance + amount) || !Number.isSafeInteger(current.topUps + amount)) {
+        throw new ReceiptUnrepresentable({ token: topUp.token, receipt: "top-up" })
+      }
+    }
+    const next = apply(state, { type: "receiveTopUp", token, amount }, signedIn("Worker")) catch () => undefined
     if (next !== undefined) state = next
   }
+  const countersByToken = new Map<string, { vault: string; activeVault: string | undefined; total: bigint; seenVaults: Map<string, bigint> }>()
+  const vaultTokens = new Map<string, string>()
+  for (const entry of income.counters) {
+    if (entry.vault.trim() === "") throw new ReceiptUnrepresentable({ token: entry.token, receipt: entry.vault })
+    try exact(entry.accruedTotal, entry.token, entry.vault)
+    const tokenKey = canonicalText(network, entry.token)
+    const vaultKey = canonicalText(network, entry.vault)
+    const boundToken = vaultTokens.get(vaultKey)
+    if (boundToken !== undefined && boundToken !== tokenKey) throw new ReceiptUnrepresentable({ token: entry.token, receipt: entry.vault })
+    vaultTokens.set(vaultKey, tokenKey)
+    const current = countersByToken.get(tokenKey)
+    if (current === undefined) {
+      const seenVaults = new Map<string, bigint>([[vaultKey, entry.accruedTotal]])
+      countersByToken.set(tokenKey, {
+        vault: entry.vault,
+        activeVault: entry.accruedTotal > 0n ? entry.vault : undefined,
+        total: entry.accruedTotal,
+        seenVaults,
+      })
+      continue
+    }
+    const prior = current.seenVaults.get(vaultKey)
+    if (prior !== undefined) {
+      if (prior !== entry.accruedTotal) throw new ReceiptUnrepresentable({ token: entry.token, receipt: entry.vault })
+      continue
+    }
+    current.seenVaults.set(vaultKey, entry.accruedTotal)
+    current.total += entry.accruedTotal
+    if (current.activeVault === undefined && entry.accruedTotal > 0n) current.activeVault = entry.vault
+    try exact(current.total, entry.token, entry.vault)
+  }
   const observed: Array<Observed> = []
-  for (const token of tokens) {
+  for (const token of uniqueTokens) {
     const index = position.get(token.address) ?? 0
-    const holding = state.holdings[index - 1]
-    const counter = income.counters.find((entry) => entry.token === token.address)
+    const heldToken = state.holdings[index - 1]
+    const counter = countersByToken.get(token.address)
+    const chosenVault = counter === undefined ? undefined : (counter.activeVault ?? counter.vault)
     observed.push({
       address: token.address,
       asset: token.asset,
-      received: holding?.feeIncome ?? 0,
-      topUps: holding?.topUps ?? 0,
+      received: heldToken?.feeIncome ?? 0,
+      topUps: heldToken?.topUps ?? 0,
       balance: undefined,
-      vault: counter?.vault,
-      vaultObserved: counter === undefined ? 0 : try exact(counter.accruedTotal, token.address, counter.vault),
+      vault: chosenVault,
+      vaultObserved: counter === undefined || chosenVault === undefined ? 0 : try exact(counter.total, token.address, chosenVault),
     })
   }
   return { tokens: observed, receipts: counted }
 }
 
 export effect function observeBalance(session: Session, token: number, address: string) {
-  if (holding(session.state, token).asset === "NativeAsset") return
+  if (!Number.isSafeInteger(token) || token < 1 || token > session.instance.tokens.length || !validToken(session.state, token)) {
+    throw new BalanceUnrepresentable({ token: address })
+  }
+  const current = holding(session.state, token)
+  if (current.asset === "NativeAsset" || openRows(session.state, token) > 0) return
+  const entry = session.instance.tokens[token - 1]
+  const previousScale = entry?.scale ?? 1n
+  if (previousScale < 1n) throw new BalanceUnrepresentable({ token: address })
   const read = try (try ConversionChain).balance(address)
-  const previousScale = session.instance.tokens[token - 1]?.scale ?? 1n
+  if (read < 0n) throw new BalanceUnrepresentable({ token: address })
   const needed = tokenScale(read)
   const scale = needed > previousScale ? needed : previousScale
   const balance = safeNumber(read / scale)
   if (balance === undefined) throw new BalanceUnrepresentable({ token: address })
   session.instance = {
     ...session.instance,
-    tokens: session.instance.tokens.map((entry, index) => index === token - 1 ? { ...entry, scale, rawBalance: read } : entry),
+    tokens: session.instance.tokens.map((item, index) => index === token - 1 ? { ...item, scale, rawBalance: read } : item),
   }
-  if (balance !== holding(session.state, token).balance) try step(session, { type: "observeBalance", token, balance })
+  if (balance !== current.balance) try step(session, { type: "observeBalance", token, balance })
 }
 
 export function reviewedVaults(vaults: ReadonlyArray<VaultFact>): Instance["vaults"] {
-  return vaults.map((vault) => ({ vault: vault.vault, deployment: JSON.stringify(vault.deployment), token: vault.token }))
+  return vaults.map((vault) => ({ vault: vault.vault, deployment: JSON.stringify(vault.deployment), token: evmAddress.test(vault.token) ? vault.token.toLowerCase() : vault.token }))
 }

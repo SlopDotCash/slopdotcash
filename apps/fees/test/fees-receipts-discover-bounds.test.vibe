@@ -1,0 +1,437 @@
+import { it } from "@effect/vitest"
+import { D1, d1, sql } from "@repo/platform/d1"
+import { openMemoryD1 } from "@repo/platform/sqliteD1"
+import { settableClock } from "@repo/platform/testing/clock"
+import { readMigrations } from "@repo/platform/testing/paths"
+import { webCrypto } from "@repo/platform/crypto"
+import { EVM_NATIVE_ASSET } from "@repo/settlement/kernels/networks"
+import { holding, lockMs, noRow } from "../gen/fees__conversion.effect.vibe"
+import { apply as applyRuntime, initial as runtimeInitial } from "../gen/fees__runtime.effect.vibe"
+import type { WorkerConfig } from "../gen/fees__runtime.ts"
+import { ChainUnavailable, ConversionChain } from "../src/conversion/chain.vibe"
+import type { Session } from "../src/conversion/session.vibe"
+import { type Instance, ledger } from "../src/journal/codec.vibe"
+import { send } from "../src/journal/store.vibe"
+import { BalanceUnrepresentable, type Income, ReceiptUnrepresentable, candidateTokens, observeBalance, observed } from "../src/receipts/discover.vibe"
+import type { EnabledNetwork, Held } from "../src/runtime/config.vibe"
+import { definitions } from "../src/runtime/networks.vibe"
+import type { TokenFact } from "../src/runtime/reviewed.vibe"
+import { signedIn } from "../src/sender.auth.vibe"
+import { same } from "./support/checks.vibe"
+
+const baseWallet = "0x1111111111111111111111111111111111111111"
+const solanaWallet = "7EcDhSYGxXyscszYEp35KHN8vvw3svAuLKTzXwCFLtV"
+const baseUsdcLower = "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913"
+const baseUsdcChecksum = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"
+const tokenALower = "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa1"
+const tokenAMixed = "0xAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaA1"
+const tokenBLower = "0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb2"
+const tokenBMixed = "0xBbBbBbBbBbBbBbBbBbBbBbBbBbBbBbBbBbBbBbB2"
+const tokenOtherScope = "0xccccccccccccccccccccccccccccccccccccccc3"
+const tokenHyphenScope = "0xddddddddddddddddddddddddddddddddddddddd4"
+const vaultOne = "0x9999999999999999999999999999999999999991"
+const vaultTwo = "0x9999999999999999999999999999999999999992"
+const vaultTwoUpper = "0x9999999999999999999999999999999999999992".toUpperCase().replace("0X", "0x")
+
+const baseNetwork: EnabledNetwork = {
+  network: "Base",
+  definition: definitions.Base,
+  feeWallet: baseWallet,
+  allowlist: [],
+  nativeLimits: { perTransaction: 100_000_000_000_000n, perDay: 1_000_000_000_000_000n, additionalFeeReserve: 50_000_000_000_000n },
+}
+
+const solanaNetwork: EnabledNetwork = {
+  network: "Solana",
+  definition: definitions.Solana,
+  feeWallet: solanaWallet,
+  allowlist: [],
+  nativeLimits: { perTransaction: 10_000_000n, perDay: 100_000_000n, additionalFeeReserve: 0n },
+}
+
+effect function dryHeld() {
+  const config: WorkerConfig = {
+    source: 1,
+    converterMode: "DryRun",
+    buybackMode: "Off",
+    networks: ["Base"],
+    keys: [],
+    nativeLimits: ["Base"],
+    evmWallet: 1,
+    solanaWallet: 2,
+  }
+  const enabled = try applyRuntime(runtimeInitial, { type: "setReleaseVariable", variable: true }, signedIn("Owner"))
+  const runtime = try applyRuntime(enabled, { type: "publish", config }, signedIn("ReleaseWorkflow"))
+  return { runtime, wallets: [baseWallet, solanaWallet] } satisfies Held
+}
+
+function errorTag(outcome: Exit.Exit<unknown, unknown>) {
+  if (Exit.isSuccess(outcome)) return "ok"
+  const squashed = Cause.squash(outcome.cause)
+  if (squashed instanceof ReceiptUnrepresentable) return `ReceiptUnrepresentable:${squashed.receipt}`
+  if (squashed instanceof BalanceUnrepresentable) return `BalanceUnrepresentable:${squashed.token}`
+  if (typeof squashed === "object" && squashed !== null && "_tag" in squashed) return String((squashed as { readonly _tag: unknown })._tag)
+  return "defect"
+}
+
+it.effect(`candidateTokens enforces colon-delimited scope boundaries without prefix collisions and canonicalizes/deduplicates EVM token addresses across reviewed and journaled rows (spec/fees/conversion.md, "A token is converted from the wallet's observed balance; native fees only from finalized receipts, and gas top-ups never are"; spec/fees/conversion.md, "The Worker configuration and the reviewed vaults are published components")`, () => Effect.scoped(effect {
+  const memory = try Effect.acquireRelease(Effect.try(() => openMemoryD1(readMigrations())), (opened) => Effect.sync(() => opened.close()))
+  const seed = (id: string, network: "base" | "solana", runId: string, wallet: string, token: string, target: string) =>
+    sql`INSERT INTO fee_conversions (kind, id, run_id, network, mode, fee_wallet, token, target_token, amount_in, min_amount_out, state, reason, created_at, updated_at) VALUES ('conversion', ${id}, ${runId}, ${network}, 'dry_run', ${wallet}, ${token}, ${target}, '1000', '990', 'skipped', 'below the minimum conversion value', '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z')`
+
+  const solMintLower = "So11111111111111111111111111111111111111112"
+  const solMintCaseVariant = "so11111111111111111111111111111111111111112"
+
+  provide d1(memory.database) {
+    const db = try D1
+    try db.run(seed("row-other-1", "base", "base2:run-1:recovery", baseWallet, tokenOtherScope, baseUsdcLower))
+    try db.run(seed("row-other-2", "base", "base-alt:run-1:recovery", baseWallet, tokenHyphenScope, baseUsdcLower))
+    try db.run(seed("row-own-1", "base", "base:run-1:recovery", baseWallet, tokenAMixed, baseUsdcLower))
+    try db.run(seed("row-own-2", "base", "base:run-1:recovery", baseWallet, baseUsdcChecksum, baseUsdcLower))
+    try db.run(seed("row-own-3", "base", "base:run-2:receipts", baseWallet, tokenBMixed, baseUsdcLower))
+    try db.run(seed("row-own-4", "base", "base:run-2:receipts", baseWallet, tokenBLower, baseUsdcLower))
+    try db.run(seed("row-exact-5", "base", "exactscope", baseWallet, tokenOtherScope, baseUsdcLower))
+    try db.run(seed("row-sol-1", "solana", "sol:run-1:recovery", solanaWallet, solMintCaseVariant, "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"))
+
+    const reviewed: ReadonlyArray<TokenFact> = [
+      { address: tokenAMixed, asset: "ProjectToken" },
+      { address: tokenALower, asset: "ProjectToken" },
+    ]
+
+    const bareScoped = try candidateTokens(baseNetwork, reviewed, "base")
+    const colonScoped = try candidateTokens(baseNetwork, reviewed, "base:")
+    const exactScoped = try candidateTokens(baseNetwork, [], "exactscope")
+    const solanaScoped = try candidateTokens(solanaNetwork, [{ address: solMintLower, asset: "ProjectToken" }], "sol")
+
+    try same(
+      { bareScoped, colonScoped, exactScoped, solanaScoped },
+      {
+        bareScoped: [
+          { address: tokenALower, asset: "ProjectToken" },
+          { address: baseUsdcLower, asset: "TargetStable" },
+          { address: tokenBLower, asset: "ProjectToken" },
+        ],
+        colonScoped: [
+          { address: tokenALower, asset: "ProjectToken" },
+          { address: baseUsdcLower, asset: "TargetStable" },
+          { address: tokenBLower, asset: "ProjectToken" },
+        ],
+        exactScoped: [{ address: tokenOtherScope, asset: "ProjectToken" }],
+        solanaScoped: [
+          { address: solMintLower, asset: "ProjectToken" },
+          { address: solMintCaseVariant, asset: "ProjectToken" },
+        ],
+      },
+    )
+  }
+}))
+
+it.effect(`observed canonicalizes EVM token, receipt, and counter lookups, deduplicates matching token entries while rejecting conflicting kinds, and aggregates multi-vault counters (spec/fees/conversion.md, "A token is converted from the wallet's observed balance; native fees only from finalized receipts, and gas top-ups never are")`, () => effect {
+  const held = try dryHeld()
+  const nativeMixed = "0x0000000000000000000000000000000000000000"
+  const customNativeMixed = "0xEeEeEeEeEeEeEeEeEeEeEeEeEeEeEeEeEeEeEeEe"
+  const customNativeLower = customNativeMixed.toLowerCase()
+  const tokens: ReadonlyArray<TokenFact> = [
+    { address: customNativeMixed, asset: "NativeAsset" },
+    { address: tokenAMixed, asset: "ProjectToken" },
+    { address: tokenALower, asset: "ProjectToken" },
+    { address: baseUsdcChecksum, asset: "TargetStable" },
+  ]
+  const income: Income = {
+    transfers: [
+      { receipt: "0xAbCdEf01:0", token: customNativeLower.toUpperCase().replace("0X", "0x"), amount: 700n },
+      { receipt: "0xabcdef01:0", token: customNativeLower, amount: 700n },
+    ],
+    topUps: [
+      { token: customNativeLower.toUpperCase().replace("0X", "0x"), amount: 300n },
+    ],
+    counters: [
+      { token: baseUsdcLower, vault: vaultOne, accruedTotal: 0n },
+      { token: baseUsdcChecksum, vault: vaultTwo, accruedTotal: 750n },
+      { token: baseUsdcLower, vault: vaultTwoUpper, accruedTotal: 750n },
+    ],
+  }
+
+  const seen = try observed(baseNetwork, held, tokens, income)
+
+  const conflictingTokens = errorTag(
+    try Effect.exit(
+      observed(
+        baseNetwork,
+        held,
+        [
+          { address: nativeMixed, asset: "NativeAsset" },
+          { address: nativeMixed, asset: "ProjectToken" },
+        ],
+        { transfers: [], topUps: [], counters: [] },
+      ),
+    ),
+  )
+
+  const conflictingCounters = errorTag(
+    try Effect.exit(
+      observed(
+        baseNetwork,
+        held,
+        [{ address: baseUsdcLower, asset: "TargetStable" }],
+        {
+          transfers: [],
+          topUps: [],
+          counters: [
+            { token: baseUsdcLower, vault: vaultTwo, accruedTotal: 500n },
+            { token: baseUsdcChecksum, vault: vaultTwoUpper, accruedTotal: 600n },
+          ],
+        },
+      ),
+    ),
+  )
+
+  try same(
+    {
+      seenTokens: seen.tokens,
+      receiptCount: seen.receipts.length,
+      conflictingTokens,
+      conflictingCounters,
+    },
+    {
+      seenTokens: [
+        { address: customNativeLower, asset: "NativeAsset", received: 700, topUps: 300, balance: undefined, vault: undefined, vaultObserved: 0 },
+        { address: tokenALower, asset: "ProjectToken", received: 0, topUps: 0, balance: undefined, vault: undefined, vaultObserved: 0 },
+        { address: baseUsdcLower, asset: "TargetStable", received: 0, topUps: 0, balance: undefined, vault: vaultTwo, vaultObserved: 750 },
+      ],
+      receiptCount: 1,
+      conflictingTokens: "Rejected",
+      conflictingCounters: `ReceiptUnrepresentable:${vaultTwoUpper}`,
+    },
+  )
+})
+
+it.effect(`observed rejects zero, negative, blank-receipt, out-of-range, and cumulative-overflow native receipts and counters with ReceiptUnrepresentable while skipping large non-native ERC-20 transfers (spec/fees/conversion.md, "A token is converted from the wallet's observed balance; native fees only from finalized receipts, and gas top-ups never are")`, () => effect {
+  const held = try dryHeld()
+  const tokens: ReadonlyArray<TokenFact> = [
+    { address: EVM_NATIVE_ASSET, asset: "NativeAsset" },
+    { address: tokenALower, asset: "ProjectToken" },
+  ]
+
+  const zeroTransfer = errorTag(
+    try Effect.exit(
+      observed(baseNetwork, held, tokens, {
+        transfers: [{ receipt: "tx-zero", token: EVM_NATIVE_ASSET, amount: 0n }],
+        topUps: [],
+        counters: [],
+      }),
+    ),
+  )
+  const blankReceipt = errorTag(
+    try Effect.exit(
+      observed(baseNetwork, held, tokens, {
+        transfers: [{ receipt: "   ", token: EVM_NATIVE_ASSET, amount: 100n }],
+        topUps: [],
+        counters: [],
+      }),
+    ),
+  )
+  const zeroTopUp = errorTag(
+    try Effect.exit(
+      observed(baseNetwork, held, tokens, {
+        transfers: [],
+        topUps: [{ token: EVM_NATIVE_ASSET, amount: 0n }],
+        counters: [],
+      }),
+    ),
+  )
+  const negativeNonNativeTransfer = errorTag(
+    try Effect.exit(
+      observed(baseNetwork, held, tokens, {
+        transfers: [{ receipt: "tx-neg", token: tokenALower, amount: -1n }],
+        topUps: [],
+        counters: [],
+      }),
+    ),
+  )
+  const cumulativeNativeOverflow = errorTag(
+    try Effect.exit(
+      observed(baseNetwork, held, tokens, {
+        transfers: [
+          { receipt: "tx-big-1", token: EVM_NATIVE_ASSET, amount: 6_000_000_000_000_000n },
+          { receipt: "tx-big-2", token: EVM_NATIVE_ASSET, amount: 4_000_000_000_000_000n },
+        ],
+        topUps: [],
+        counters: [],
+      }),
+    ),
+  )
+  const cumulativeTopUpOverflow = errorTag(
+    try Effect.exit(
+      observed(baseNetwork, held, tokens, {
+        transfers: [{ receipt: "tx-big-base", token: EVM_NATIVE_ASSET, amount: 6_000_000_000_000_000n }],
+        topUps: [{ token: EVM_NATIVE_ASSET, amount: 4_000_000_000_000_000n }],
+        counters: [],
+      }),
+    ),
+  )
+  const secondCounterInvalid = errorTag(
+    try Effect.exit(
+      observed(baseNetwork, held, tokens, {
+        transfers: [],
+        topUps: [],
+        counters: [
+          { token: tokenALower, vault: vaultOne, accruedTotal: 0n },
+          { token: tokenALower, vault: vaultTwo, accruedTotal: -5n },
+        ],
+      }),
+    ),
+  )
+  const largeErc20TransferOk = try observed(baseNetwork, held, tokens, {
+    transfers: [{ receipt: "tx-erc20-18dec", token: tokenALower, amount: 10_000_000_000_000_000_000n }],
+    topUps: [],
+    counters: [],
+  })
+
+  try same(
+    {
+      zeroTransfer,
+      blankReceipt,
+      zeroTopUp,
+      negativeNonNativeTransfer,
+      cumulativeNativeOverflow,
+      cumulativeTopUpOverflow,
+      secondCounterInvalid,
+      erc20Receipts: largeErc20TransferOk.receipts,
+    },
+    {
+      zeroTransfer: "ReceiptUnrepresentable:tx-zero",
+      blankReceipt: "ReceiptUnrepresentable:   ",
+      zeroTopUp: "ReceiptUnrepresentable:top-up",
+      negativeNonNativeTransfer: "ReceiptUnrepresentable:tx-neg",
+      cumulativeNativeOverflow: "ReceiptUnrepresentable:tx-big-2",
+      cumulativeTopUpOverflow: "ReceiptUnrepresentable:top-up",
+      secondCounterInvalid: `ReceiptUnrepresentable:${vaultTwo}`,
+      erc20Receipts: [],
+    },
+  )
+})
+
+it.effect(`observeBalance enforces token index, positive previousScale, non-negative chain balance, and open-send blocking before mutating session state (spec/fees/conversion.md, "A token is converted from the wallet's observed balance; native fees only from finalized receipts, and gas top-ups never are"; spec/fees/conversion.md, "A run needs the published Worker, a fresh run identity and a free or expired lease")`, () => Effect.scoped(effect {
+  const memory = try Effect.acquireRelease(Effect.try(() => openMemoryD1(readMigrations())), (opened) => Effect.sync(() => opened.close()))
+  const clock = settableClock(10 * lockMs)
+  const held = try dryHeld()
+  const names = ledger()
+  const baseInstance: Instance = {
+    network: "Base",
+    scope: "obs:",
+    epoch: 0,
+    held,
+    tokens: [
+      { address: tokenALower, asset: "ProjectToken", received: 0, topUps: 0, balance: undefined, vault: undefined, vaultObserved: 0 },
+      { address: EVM_NATIVE_ASSET, asset: "NativeAsset", received: 0, topUps: 0, balance: undefined, vault: undefined, vaultObserved: 0 },
+    ],
+    receipts: [],
+    vaults: [],
+  }
+
+  const calls: Array<string> = []
+  let nextBalance = 4_000_000_000n
+
+  const chainLayer = Layer.succeed(ConversionChain, {
+    balance: (token) => effect {
+      calls.push(token)
+      return nextBalance
+    },
+    quote: () => Effect.fail(new ChainUnavailable({ operation: "quote", detail: "unused" })),
+    reserve: () => Effect.fail(new ChainUnavailable({ operation: "reserve", detail: "unused" })),
+    sign: () => Effect.fail(new ChainUnavailable({ operation: "sign", detail: "unused" })),
+    broadcast: () => Effect.fail(new ChainUnavailable({ operation: "broadcast", detail: "unused" })),
+    status: () => Effect.fail(new ChainUnavailable({ operation: "status", detail: "unused" })),
+    replacement: () => Effect.fail(new ChainUnavailable({ operation: "replacement", detail: "unused" })),
+  })
+
+  provide Layer.mergeAll(d1(memory.database), webCrypto, clock.layer, chainLayer) {
+    const acquired = try send(baseInstance, names, { type: "acquireLease", runId: 1, trigger: "Recovery" }, "Worker")
+    const session: Session = {
+      instance: acquired.instance,
+      state: acquired.state,
+      names,
+      runId: 1,
+      renewedAt: 10 * lockMs,
+      leased: true,
+    }
+
+    const zeroIndex = errorTag(try Effect.exit(observeBalance(session, 0, tokenALower)))
+    const negativeIndex = errorTag(try Effect.exit(observeBalance(session, -1, tokenALower)))
+    const fractionalIndex = errorTag(try Effect.exit(observeBalance(session, 1.5, tokenALower)))
+    const outOfRangeIndex = errorTag(try Effect.exit(observeBalance(session, 3, tokenALower)))
+
+    const zeroScaleSession: Session = {
+      ...session,
+      instance: {
+        ...session.instance,
+        tokens: session.instance.tokens.map((entry, index) => (index === 0 ? { ...entry, scale: 0n } : entry)),
+      },
+    }
+    const zeroScale = errorTag(try Effect.exit(observeBalance(zeroScaleSession, 1, tokenALower)))
+
+    nextBalance = -5n
+    const scaledSession: Session = {
+      ...session,
+      instance: {
+        ...session.instance,
+        tokens: session.instance.tokens.map((entry, index) => (index === 0 ? { ...entry, scale: 1_000_000_000_000n, rawBalance: 100n } : entry)),
+      },
+    }
+    const negativeReadUnderScale = errorTag(try Effect.exit(observeBalance(scaledSession, 1, tokenALower)))
+    const rawBalancePreservedOnError = scaledSession.instance.tokens[0]?.rawBalance
+
+    nextBalance = 9_999n
+    const blockedSession: Session = {
+      ...session,
+      instance: {
+        ...session.instance,
+        tokens: session.instance.tokens.map((entry, index) => (index === 0 ? { ...entry, rawBalance: 777n } : entry)),
+      },
+      state: {
+        ...session.state,
+        rows: [{ ...noRow, id: 1, token: 1, kind: "Conversion", live: true, state: "Submitted", runId: 1, wallet: 1, amountIn: 100 }],
+      },
+    }
+    const callsBeforeBlocked = calls.length
+    try observeBalance(blockedSession, 1, tokenALower)
+    const callsAfterBlocked = calls.length
+    const rawBalancePreservedWhenBlocked = blockedSession.instance.tokens[0]?.rawBalance
+
+    nextBalance = 4_000_000_000n
+    try observeBalance(session, 2, EVM_NATIVE_ASSET)
+    try observeBalance(session, 1, tokenALower)
+
+    try same(
+      {
+        zeroIndex,
+        negativeIndex,
+        fractionalIndex,
+        outOfRangeIndex,
+        zeroScale,
+        negativeReadUnderScale,
+        rawBalancePreservedOnError,
+        blockedCallsDelta: callsAfterBlocked - callsBeforeBlocked,
+        rawBalancePreservedWhenBlocked,
+        observedBalance: holding(session.state, 1).balance,
+        observedRaw: session.instance.tokens[0]?.rawBalance,
+        calls,
+      },
+      {
+        zeroIndex: `BalanceUnrepresentable:${tokenALower}`,
+        negativeIndex: `BalanceUnrepresentable:${tokenALower}`,
+        fractionalIndex: `BalanceUnrepresentable:${tokenALower}`,
+        outOfRangeIndex: `BalanceUnrepresentable:${tokenALower}`,
+        zeroScale: `BalanceUnrepresentable:${tokenALower}`,
+        negativeReadUnderScale: `BalanceUnrepresentable:${tokenALower}`,
+        rawBalancePreservedOnError: 100n,
+        blockedCallsDelta: 0,
+        rawBalancePreservedWhenBlocked: 777n,
+        observedBalance: 4_000_000_000,
+        observedRaw: 4_000_000_000n,
+        calls: [tokenALower, tokenALower],
+      },
+    )
+  }
+}))
