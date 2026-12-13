@@ -54,9 +54,10 @@ interface Job extends JobView { fiber?: Fiber.Fiber<void> }
 error Refused { status: number; message: string; conflicts?: string[] }
 
 /** A line of an agent's JSON output, as a person would want to read it; undefined for bookkeeping. */
-function readable(line: string): string | undefined {
+export function readable(line: string): string | undefined {
   let e: any
   try { e = JSON.parse(line) } catch { return line }
+  if (typeof e !== "object" || e === null) return undefined
   const clip = (s: string, n = 600) => { const chars = Array.from(s); return chars.length > n ? chars.slice(0, n).join("") + " …" : s }
   // Claude Code's stream-json
   if (e.type === "assistant") return (e.message?.content ?? []).map((c: any) =>

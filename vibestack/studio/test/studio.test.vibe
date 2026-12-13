@@ -16,7 +16,7 @@ import { manifestOf, nodesOf } from "../src/doc.ts"
 import { NODE, REPO_ROOT, STUDIO_ROOT, TOOLS, type Snapshot } from "../src/project.ts"
 import type { PrototypesSnapshot } from "../src/prototype-types.ts"
 import type { ComponentIndex } from "../../stories/emit.ts"
-import { serve, servingAt, startStudio } from "../src/server.vibe"
+import { readable, serve, servingAt, startStudio } from "../src/server.vibe"
 import { agents, scratch } from "./served.vibe"
 
 const services = Layer.mergeAll(NodeServices.layer, NodeHttpClient.layerNodeHttp, ExperimentalNodeProcess.layer)
@@ -1021,4 +1021,10 @@ describe.concurrent("Studio through its server, its files and a browser", () => 
       appLogHasEnv: true,
     }))
   }) } })
+})
+
+it('a null agent log line is bookkeeping, not a crash (spec/index.md, "Story: Sync with an agent")', () => {
+  assert.strictEqual(readable("null"), undefined)
+  assert.strictEqual(readable("123"), undefined)
+  assert.strictEqual(readable("plain output"), "plain output")
 })
