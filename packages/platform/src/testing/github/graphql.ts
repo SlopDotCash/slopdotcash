@@ -1005,6 +1005,10 @@ function implementsType(concrete: string, abstract: string): boolean {
   return concrete === abstract || (types[concrete]?.implements.includes(abstract) ?? false);
 }
 
+function possibleTypes(type: string): ReadonlyArray<string> {
+  return type in abstracts ? Object.keys(types).filter((concrete) => implementsType(concrete, type)) : [type];
+}
+
 function fieldType(type: string, name: string): string | undefined {
   return types[type]?.fields[name]?.type ?? abstracts[type]?.[name];
 }
@@ -1109,6 +1113,10 @@ class Execution {
       }
       if (!isComposite(fragment.on)) {
         this.errors.push({ message: `No such type ${fragment.on}, so it can't be a fragment condition`, locations: [selection.at], path: [...path] });
+        continue;
+      }
+      if (!possibleTypes(type).some((possible) => possibleTypes(fragment.on).includes(possible))) {
+        this.errors.push({ message: `${selection.kind === "spread" ? `Fragment "${selection.name}"` : "Inline fragment"} cannot be spread here as objects of type "${type}" can never be of type "${fragment.on}".`, locations: [selection.at], path: [...path] });
         continue;
       }
       const key = selection.kind === "spread" ? `${selection.name}@${type}` : "";
