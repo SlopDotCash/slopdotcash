@@ -14,7 +14,7 @@ export const ProgramAmount = Schema.Struct({
   grossMinor: Schema.String,
   network: Schema.NullOr(Schema.String),
   asset: Schema.optional(Schema.Struct({ kind: Schema.optional(Schema.String), symbol: Schema.String })),
-});
+}).check(Schema.makeFilter((amount: { readonly currency: string; readonly network: string | null; readonly asset?: unknown }) => amount.asset !== undefined || (amount.currency === "USD" ? amount.network === null : amount.currency !== "USDC" || (amount.network !== null && ["base", "solana", "robinhood", "ethereum"].includes(amount.network))), { expected: "a legacy amount carrying its currency network" }));
 
 export const ProgramScope = Schema.Struct({
   sourceRevisions: Schema.Array(Schema.Struct({ repository: Schema.String, commit: Schema.String })),
