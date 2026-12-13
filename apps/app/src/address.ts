@@ -25,6 +25,6 @@ export function canonicalAddress(path: string, search: string, hash: string): st
   if (segments === undefined) return undefined;
   const target = canonical(segments, hash === "#security-settings");
   if (equal_app(target, segments)) return undefined;
-  const section = segments[0] === "wallet" ? "#wallets" : hash || (sections[segments[2] ?? ""] ?? "");
+  const section = segments[0] === "wallet" ? "#wallets" : hash || (Object.hasOwn(sections, segments[2] ?? "") ? sections[segments[2] ?? ""] ?? "" : "");
   return `${pathTo(target)}${search}${section}`;
 }

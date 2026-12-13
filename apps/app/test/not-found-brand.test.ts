@@ -1,7 +1,14 @@
 // spec/frontend/presentation.md, "The wordmark and footer domain follow the serving host"
 import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
+import { canonicalAddress } from "../src/address.ts";
+
+vi.mock("../gen/app.ts", () => ({
+  canonical: (segments: ReadonlyArray<string>) => segments.slice(0, 2),
+  equal_app: (left: ReadonlyArray<string>, right: ReadonlyArray<string>) =>
+    left.length === right.length && left.every((segment, index) => segment === right[index]),
+}));
 
 const publicDir = new URL("../public/", import.meta.url);
 
@@ -42,5 +49,13 @@ describe("static 404 brand", () => {
     ["evilslop.tech", "slop.cash"],
   ])('Name the serving domain on the static 404 page for host %s (spec/frontend/presentation.md, "The wordmark and footer domain follow the serving host")', (host, expected) => {
     expect(shownDomain(host)).toBe(expected);
+  });
+});
+
+describe("canonicalAddress project sections", () => {
+  test("only the named sections become a fragment, not Object.prototype members", () => {
+    expect(canonicalAddress("/projects/x/awards", "", "")).toBe("/projects/x#monthly-awards");
+    expect(canonicalAddress("/projects/x/constructor", "", "")).toBe("/projects/x");
+    expect(canonicalAddress("/projects/x/toString", "", "")).toBe("/projects/x");
   });
 });
