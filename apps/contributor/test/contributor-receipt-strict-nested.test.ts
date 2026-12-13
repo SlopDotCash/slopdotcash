@@ -1,7 +1,8 @@
 // spec/contributor/evidence.md, "A receipt verifies only under its exact published schema version, signing payload and Ed25519 device key"
 import { describe, expect, it } from "vitest";
 import { type ReceiptRegistry, parseRunReceipt } from "../src/client/receipts/receipt.ts";
-import { TRACE_AUTHORITY } from "../src/client/receipts/receipt.schema.ts";
+import { Schema } from "effect";
+import { PolicyRevision, ServerRunId, TRACE_AUTHORITY } from "../src/client/receipts/receipt.schema.ts";
 
 const SHA_A = "a".repeat(64);
 const SHA_B = "b".repeat(64);
@@ -115,5 +116,14 @@ describe("parseRunReceipt strict nested object validation", () => {
       const v1WithBadAck = parseRunReceipt(validV1Receipt({ policyAcknowledgement: bad }), REGISTRY);
       expect(v1WithBadAck.kind).toBe("invalid");
     }
+  });
+});
+
+describe(`concrete receipt identifiers (spec/contributor/evidence.md, "A signed receipt binds the exact disclosure and either no trace or the stored trace")`, () => {
+  it("refuses placeholder words as a policy revision or server run id", () => {
+    expect(Schema.is(PolicyRevision)("unknown")).toBe(false);
+    expect(Schema.is(ServerRunId)("not-applicable")).toBe(false);
+    expect(Schema.is(PolicyRevision)("rev-1")).toBe(true);
+    expect(Schema.is(ServerRunId)("srv-1")).toBe(true);
   });
 });

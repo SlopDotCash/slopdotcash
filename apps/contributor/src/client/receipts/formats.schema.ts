@@ -19,9 +19,28 @@ export const Count = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
 export const base64url = (minimumLength: number) =>
   Schema.String.check(Schema.isBetweenLength(minimumLength, 4096), Schema.isPattern(/^[A-Za-z0-9_-]+$/));
 
+const PLACEHOLDERS: ReadonlySet<string> = new Set([
+  "na",
+  "none",
+  "notapplicable",
+  "notavailable",
+  "notprovided",
+  "notspecified",
+  "null",
+  "other",
+  "placeholder",
+  "tbd",
+  "tobedetermined",
+  "todo",
+  "unknown",
+  "unspecified",
+]);
+
 export const concreteIdentifier = (maximumLength: number) =>
   Schema.String.check(
     Schema.isBetweenLength(1, maximumLength),
     Schema.isPattern(/^[a-zA-Z0-9][a-zA-Z0-9._:/+-]*$/),
-    Schema.makeFilter((value: string) => value.toLowerCase() !== "n/a", { expected: "a concrete identifier, not n/a" }),
+    Schema.makeFilter((value: string) => !PLACEHOLDERS.has(value.toLowerCase().replaceAll(/[^a-z0-9]/g, "")), {
+      expected: "a concrete identifier, not a placeholder",
+    }),
   );
