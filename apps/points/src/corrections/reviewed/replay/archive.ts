@@ -5,6 +5,17 @@ const endOfDirectory = 0x06054b50;
 const directoryEntry = 0x02014b50;
 const localEntry = 0x04034b50;
 const regularFile = 0o100000;
+const crcTable = Uint32Array.from({ length: 256 }, (_, n) => {
+  let c = n;
+  for (let k = 0; k < 8; k += 1) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+  return c >>> 0;
+});
+
+function crc32(bytes: Uint8Array): number {
+  let crc = 0xffffffff;
+  for (const byte of bytes) crc = (crcTable[(crc ^ byte) & 0xff] ?? 0) ^ (crc >>> 8);
+  return (crc ^ 0xffffffff) >>> 0;
+}
 const fileType = 0o170000;
 
 /** @throws {never} */
@@ -34,7 +45,9 @@ export function onlyZipEntry(archive: Uint8Array, name: string, limit: number): 
     const data = archive.subarray(start, start + compressed);
     if (data.length !== compressed) return null;
     const content = method === 0 ? data : method === 8 ? new Uint8Array(inflateRawSync(data, { maxOutputLength: limit + 1 })) : null;
-    return content !== null && content.length === size ? new Uint8Array(content) : null;
+    return content !== null && content.length === size && crc32(content) === view.getUint32(directory + 16, true)
+      ? new Uint8Array(content)
+      : null;
   } catch {
     return null;
   }

@@ -1,5 +1,6 @@
 // spec/points/ingestion.md, "A read classifies each response and waits only for a rate limit, a retried page or a gateway error"
 import { describe, expect, it } from "vitest";
+import { onlyZipEntry } from "../src/corrections/reviewed/replay/archive.ts";
 import { directoryRecords, endRecordAt } from "../src/ingestion/zipLayout.ts";
 
 function endRecord(commentLength: number): Uint8Array {
@@ -85,5 +86,40 @@ describe("zip central directory", () => {
     ]) {
       expect(directoryRecords(bytes, bytes.length - 22).error).toBe(3);
     }
+  });
+});
+
+describe("onlyZipEntry CRC", () => {
+  it("returns the entry only when its CRC matches the bytes read", () => {
+    const storedZip = (crc: number): Uint8Array => {
+      const name = new TextEncoder().encode("a.txt");
+      const data = new TextEncoder().encode("hello");
+      const bytes = new Uint8Array(30 + name.length + data.length + 46 + name.length + 22);
+      const view = new DataView(bytes.buffer);
+      view.setUint32(0, 0x04034b50, true);
+      view.setUint32(14, crc, true);
+      view.setUint32(18, data.length, true);
+      view.setUint32(22, data.length, true);
+      view.setUint16(26, name.length, true);
+      bytes.set(name, 30);
+      bytes.set(data, 30 + name.length);
+      const central = 30 + name.length + data.length;
+      view.setUint32(central, 0x02014b50, true);
+      view.setUint32(central + 16, crc, true);
+      view.setUint32(central + 20, data.length, true);
+      view.setUint32(central + 24, data.length, true);
+      view.setUint16(central + 28, name.length, true);
+      view.setUint32(central + 38, 0o100644 << 16, true);
+      bytes.set(name, central + 46);
+      const end = central + 46 + name.length;
+      view.setUint32(end, 0x06054b50, true);
+      view.setUint16(end + 8, 1, true);
+      view.setUint16(end + 10, 1, true);
+      view.setUint32(end + 12, 46 + name.length, true);
+      view.setUint32(end + 16, central, true);
+      return bytes;
+    };
+    expect(new TextDecoder().decode(onlyZipEntry(storedZip(0x3610a686), "a.txt", 1024) ?? new Uint8Array())).toBe("hello");
+    expect(onlyZipEntry(storedZip(0xdeadbeef), "a.txt", 1024)).toBeNull();
   });
 });
