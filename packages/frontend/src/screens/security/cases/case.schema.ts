@@ -117,7 +117,7 @@ export const SecurityCase = Schema.Struct({
 
 export const CaseList = Schema.Struct({
   viewer: Schema.Struct({ githubId: Schema.String, githubLogin: Schema.String }),
-  programs: Schema.Array(Schema.Struct({ projectId: Schema.String, roles: Schema.Array(Schema.String) })),
+  programs: Schema.Array(Schema.Struct({ projectId: Schema.String, roles: Schema.Array(Schema.String).check(Schema.makeFilter((roles: ReadonlyArray<string>) => roles.length > 0, { expected: "a held program role" })) })),
   cases: Schema.Array(SecurityCase),
   authorityUnavailable: Schema.optional(Schema.Boolean),
 });
