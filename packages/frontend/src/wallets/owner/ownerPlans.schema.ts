@@ -12,6 +12,9 @@ const units = Schema.String.check(Schema.isPattern(/^[1-9][0-9]{0,19}$/u));
 const awardAmount = Schema.String.check(Schema.isPattern(/^[1-9][0-9]{0,38}$/u));
 const blockhash = Schema.String.check(Schema.isPattern(/^[1-9A-HJ-NP-Za-km-z]{32,44}$/u)).check(Schema.makeFilter((text: string) => isBlockhash(text), { expected: "a base58 32-byte blockhash" }));
 
+const evmWallet = Schema.String.check(Schema.isPattern(/^0x[0-9a-fA-F]{40}$/u));
+const walletAddress = Schema.Union([evmWallet, blockhash]);
+
 export const PlannedCall = Schema.Struct({ to: address, data, value: quantity });
 
 export const EvmCallPlan = Schema.Struct({ kind: Schema.Literal("evmCall"), from: address, chainId: quantity, to: address, data, value: quantity });
@@ -72,16 +75,16 @@ export const SolanaSettingPlan = Schema.Struct({
 
 export const VaultCreationPlan = Schema.Struct({
   kind: Schema.Literal("vaultCreation"),
-  network: Schema.String,
+  network: Schema.String.check(Schema.isPattern(/^(?:base-sepolia|base-mainnet|solana-devnet|solana-testnet|solana-mainnet|robinhood-testnet|robinhood-mainnet|ethereum-sepolia|ethereum)$/u)),
   claimId: Schema.String,
   automatic: Schema.Boolean,
   payoutPolicy: Schema.Literals(["ordinary", "security-bounty"]),
   feeMode: Schema.optional(Schema.Literals(["deduct-from-gross", "charged-on-top"])),
   expectedRevision: Schema.Number,
-  owner: Schema.String,
-  asset: Schema.String,
+  owner: walletAddress,
+  asset: walletAddress,
   capDisplay: Schema.String,
-});
+}).check(Schema.makeFilter((plan) => plan.network.startsWith("solana-") ? !plan.owner.startsWith("0x") && !plan.asset.startsWith("0x") : plan.owner.startsWith("0x") && plan.asset.startsWith("0x"), { expected: "a vault creation whose owner and asset are addresses on its network" }));
 
 export const OwnerPlan = Schema.Union([EvmCallPlan, EvmDepositPlan, EvmBatchPlan, EvmAwardBatchPlan, SolanaFundingPlan, SolanaCommitmentPlan, EvmReleasePlan, EvmSettingPlan, SolanaSettingPlan, VaultCreationPlan]);
 
