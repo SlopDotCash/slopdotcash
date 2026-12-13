@@ -97,7 +97,7 @@ export function slopbotSettings(project: Pick<ShownProject, "status" | "record">
   const decoded = decodeSlopbot(project.record);
   const record = Result.isSuccess(decoded) ? decoded.success : undefined;
   const cap = record?.slopbot?.intakeCap;
-  return { active: project.status === "active", intakeCap: cap !== undefined && Number.isSafeInteger(cap) ? cap : 0, catchUpUntil: record?.slopbot?.catchUpUntil, wantedIssues: record?.slopbot?.wantedIssues === true };
+  return { active: project.status === "active", intakeCap: cap !== undefined && Number.isSafeInteger(cap) && cap >= 1 && cap <= 500 ? cap : 0, catchUpUntil: record?.slopbot?.catchUpUntil, wantedIssues: record?.slopbot?.wantedIssues === true };
 }
 
 /** @throws {never} */

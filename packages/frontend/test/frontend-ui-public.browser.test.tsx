@@ -19,7 +19,7 @@ import { paidCycle } from "../src/screens/cycles/fixtures.ts";
 import { pointsText } from "../src/screens/cycles/labels.ts";
 import { STANDING_DEPOSIT_API, STANDING_DEPOSIT_CONTRACT, loadStandingDeposit, standingDepositItem } from "../src/flows/account/standingDeposit.vibe";
 import { FeeSetup, type FeePay, type PayAddress, openPayPage, standingTerms } from "../src/screens/fee/payFlow.vibe";
-import { formatMonth } from "../src/screens/projects/summary.ts";
+import { formatMonth, slopbotSettings } from "../src/screens/projects/summary.ts";
 import { WalletChoice, walletChoiceServices } from "../src/wallets/core/discovery.vibe";
 import { sessionSlots } from "../src/wallets/core/slots.ts";
 import { depositedKey, feeDepositKey, publishedSolanaTerms, publishedSolanaWay, publishedTerms } from "../src/wallets/fee/feeCalls.ts";
@@ -2282,5 +2282,17 @@ describe("Pay from a wallet and follow the deposit to final", () => {
       sends: 0,
       calls: 2,
     });
+  });
+});
+
+describe("project intake cap (run278)", () => {
+  it('a stored cap outside one to five hundred reads as off, not as a pause that never lifts (spec/backend/intakeCap.md, "The lists leave a paused project out, its page says why, and a failed read lists it as before")', () => {
+    const capOf = (intakeCap: number) => slopbotSettings({ status: "active", record: { slopbot: { intakeCap } } }).intakeCap;
+    expect(capOf(-5)).toBe(0);
+    expect(capOf(0)).toBe(0);
+    expect(capOf(501)).toBe(0);
+    expect(capOf(2.5)).toBe(0);
+    expect(capOf(1)).toBe(1);
+    expect(capOf(500)).toBe(500);
   });
 });
