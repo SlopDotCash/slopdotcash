@@ -13,7 +13,7 @@ const zeroSource = "0".repeat(64);
 
 interface PreparedAwardReservationBatch {
   readonly plan: AwardReservationPlan;
-  readonly calls: ReadonlyArray<Call>;
+  readonly calls: EvmAwardBatchPlan["calls"];
 }
 
 /** @throws {RangeError} */
