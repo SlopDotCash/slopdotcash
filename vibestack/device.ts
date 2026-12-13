@@ -16,11 +16,11 @@ const MAX_APP_DIR_BYTES = 8 * 1024;
 
 /** This computer's IPv4 addresses on its networks, Wi-Fi first and virtual interfaces last. */
 export function lanAddresses(): string[] {
-  return Object.entries(os.networkInterfaces())
+  return [...new Set(Object.entries(os.networkInterfaces())
     .flatMap(([name, entries]) => (entries ?? []).map((entry) => ({ ...entry, wifi: name === WIFI_INTERFACE, virtual: VIRTUAL_INTERFACE.test(name) || entry.address.startsWith("169.254.") })))
     .filter((entry) => entry.family === "IPv4" && !entry.internal)
     .sort((a, b) => Number(a.virtual) - Number(b.virtual) || Number(b.wifi) - Number(a.wifi))
-    .map((entry) => entry.address);
+    .map((entry) => entry.address))];
 }
 
 /** Whether a server accepts a connection at `host` and `port`. */
