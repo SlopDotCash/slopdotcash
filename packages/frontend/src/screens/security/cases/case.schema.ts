@@ -93,7 +93,7 @@ export const SecurityCase = Schema.Struct({
   paymentState: Schema.String,
   paymentRail: Schema.String,
   settlement: Schema.NullOr(Settlement),
-  paymentNetworks: Schema.Array(Schema.String),
+  paymentNetworks: Schema.Array(Schema.Literals(["base-sepolia", "base-mainnet", "solana-devnet", "solana-testnet", "solana-mainnet", "robinhood-testnet", "robinhood-mainnet", "ethereum-sepolia", "ethereum"])),
   paymentDeadline: Schema.NullOr(Schema.String),
   awardFunds: Schema.optional(Schema.NullOr(Schema.Struct({ currency: Schema.String, decimals: Schema.Number, availableMinor: Schema.String }))),
   advisory: Schema.optional(Schema.NullOr(Schema.Struct({ repository: Schema.String, ghsa: Schema.String, url: Schema.String, githubState: Schema.optional(Schema.NullOr(Schema.String)) }))),
