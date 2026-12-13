@@ -17,12 +17,12 @@ const planOf = (fields: Partial<PrizeSolanaStepFacts> = {}): PrizeSolanaStepFact
   ...fields,
 });
 
-it('builds a Solana prize deposit carrying its amount (spec/settlement/prizePots.md, \"Slop prepares one unsigned step and the page signs it only when its own rebuild is identical\")', () => {
+it('builds a Solana prize deposit carrying its amount (spec/settlement/prizePots.md, "Slop prepares one unsigned step and the page signs it only when its own rebuild is identical")', () => {
   expect(stepInstructions("deposit", planOf({ amount: "5000000" }), payer)).toBeDefined();
   expect(stepInstructions("object", planOf({ rule: "split" }), payer)).toBeDefined();
 });
 
-it('refuses a Solana prize step carrying an amount it does not move (spec/settlement/prizePots.md, \"Slop prepares one unsigned step and the page signs it only when its own rebuild is identical\")', () => {
+it('refuses a Solana prize step carrying an amount it does not move (spec/settlement/prizePots.md, "Slop prepares one unsigned step and the page signs it only when its own rebuild is identical")', () => {
   expect(stepInstructions("object", planOf({ rule: "split", amount: "5000000" }), payer)).toBeUndefined();
   expect(stepInstructions("create", planOf({ amount: "5000000" }), payer)).toBeUndefined();
 });
