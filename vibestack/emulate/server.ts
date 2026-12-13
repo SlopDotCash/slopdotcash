@@ -1185,13 +1185,20 @@ function parseRawBody(rawBody: string, contentType: string): unknown {
 }
 
 /** Read and parse an incoming Node HTTP request into query, body, namespace, cookies, and merged params. */
+function requestTargetUrl(target: string): URL {
+  // An origin-form target starting "//" is a path, not a protocol-relative
+  // URL naming a new host: resolving it against the base would strip the
+  // first segment as an authority before any handler sees the path.
+  return target.startsWith("/") ? new URL(`http://127.0.0.1${target}`) : new URL(target, "http://127.0.0.1");
+}
+
 export async function parseRequest(
   req: IncomingMessage,
   options?: { readonly maxBodyBytes?: number; readonly defaultNamespace?: string },
 ): Promise<ParsedRequest> {
   const maxBodyBytes = options?.maxBodyBytes ?? DEFAULT_MAX_BODY_BYTES;
   const defaultNamespace = options?.defaultNamespace ?? DEFAULT_NAMESPACE;
-  const url = new URL(req.url ?? "/", "http://127.0.0.1");
+  const url = requestTargetUrl(req.url ?? "/");
   const query: Record<string, string> = {};
   for (const [key, value] of url.searchParams) {
     if (FORBIDDEN_KEYS.has(key)) continue;
@@ -1472,7 +1479,7 @@ function buildPreflightHeaders<S>(
   incoming: IncomingMessage,
   config: EmulatorServerConfig<S>,
 ): Readonly<Record<string, string>> {
-  const pathname = new URL(incoming.url ?? "/", "http://127.0.0.1").pathname;
+  const pathname = requestTargetUrl(incoming.url ?? "/").pathname;
   const customAllowed = config.preflightHeaders?.(pathname);
   const requested = incoming.headers["access-control-request-headers"];
   const allowHeaders =
