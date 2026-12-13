@@ -441,7 +441,7 @@ describe('polyglot Studio model simulation (spec/index.md, "Story: Preview the a
 });
 
 describe("studio markdown local links (run277)", () => {
-  it("a malformed percent escape in a local link name does not throw", () => {
+  it('a malformed percent escape in a local link name does not throw (spec/index.md, "Story: Preview the app")', () => {
     expect(localSpecName("/spec/%zz.md")).toBe("spec/%zz.md");
     expect(localSpecName("/my%20spec.md")).toBe("my spec.md");
     expect(localSpecName("/a/b/")).toBe("a/b");
