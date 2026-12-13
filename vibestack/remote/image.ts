@@ -14,7 +14,7 @@ import { spawn } from "node:child_process";
 import os from "node:os";
 import path from "node:path";
 import { isBoxFacts, type BoxFacts, type Sealed } from "./adopt.ts";
-import { loadMachine, readState, saveMachine, withLocalLock, writeState, type MachineConfig, type Worktree } from "./machine.ts";
+import { digest, loadMachine, readState, saveMachine, withLocalLock, writeState, type MachineConfig, type Worktree } from "./machine.ts";
 import type { Box, Provider } from "./ssh.ts";
 
 const HOUR_MS = 3_600_000;
@@ -128,8 +128,8 @@ export function recordImage(provider: string, repoKey: string, image: ImageFacts
 
 /** A name no earlier save of the repository has: the repository's key and the time, in what boat accepts (lowercase letters, digits and dashes) and within its length. */
 export function imageName(repoKey: string, now: number): string {
-  const stamp = Math.floor(now / 1000).toString(36);
-  return `vs-${repoKey.toLowerCase().replace(/[^a-z0-9-]+/g, "-").slice(0, NAME_LENGTH - stamp.length - 4)}-${stamp}`;
+  const tail = `${digest(repoKey, 6)}-${now.toString(36)}`;
+  return `vs-${repoKey.toLowerCase().replace(/[^a-z0-9-]+/g, "-").slice(0, NAME_LENGTH - tail.length - 4)}-${tail}`;
 }
 
 const ago = (ms: number) => {
