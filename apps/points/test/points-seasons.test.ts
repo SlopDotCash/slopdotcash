@@ -1,6 +1,6 @@
 // spec/points/seasons.md, "Story: Split a shared season pool with a per-project cap"; spec/points/seasons.md, "Each project's share is capped in basis points and excess redistributes to uncapped projects by Points"; spec/points/seasons.md, "A season is a span of whole UTC months with a theme and the projects that opted in"
 import { describe, expect, test } from "vitest";
-import { cappedSeasonShares, defaultSeasonCapBasisPoints, seasonOutcomes } from "../src/kernels/seasons.ts";
+import { cappedSeasonShares, defaultSeasonCapBasisPoints, parseSeasons, revisionsToRead, seasonOutcomes } from "../src/kernels/seasons.ts";
 
 describe(`cappedSeasonShares (spec/points/seasons.md, "Each project's share is capped in basis points and excess redistributes to uncapped projects by Points")`, () => {
   test("redistributes excess across multiple passes without any project exceeding the cap", () => {
@@ -100,5 +100,31 @@ describe(`seasonOutcomes (spec/points/seasons.md, "A season is a span of whole U
 
   test("refuses an outcome instant that is not an instant", () => {
     expect(() => seasonOutcomes(snapshot("2026-12garbage"), keys)).toThrow(RangeError);
+  });
+});
+
+describe('revisionsToRead published rows (spec/points/seasons.md, "A project counts in a season month only while its latest revision since the named one opts in")', () => {
+  it("refuses a revision list naming one revision twice and reads each named revision once", () => {
+    const season = parseSeasons({
+      schemaVersion: "1",
+      seasons: [
+        {
+          id: "december",
+          theme: "December",
+          fromMonth: "2026-12",
+          throughMonth: "2026-12",
+          projects: [{ projectId: "alpha", revision: 1 }],
+        },
+      ],
+    })[0];
+    if (season === undefined) throw new Error("season missing");
+    const row = (revision: number) => ({
+      projectId: "alpha",
+      revision,
+      manifestSha256: "a".repeat(64),
+      createdAt: "2026-12-01T00:00:00.000Z",
+    });
+    expect(revisionsToRead(season, { schemaVersion: "1", revisions: [row(1), row(2)] }).map((entry) => entry.revision)).toEqual([1, 2]);
+    expect(() => revisionsToRead(season, { schemaVersion: "1", revisions: [row(1), row(1), row(2)] })).toThrow(RangeError);
   });
 });
