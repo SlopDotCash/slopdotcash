@@ -51,4 +51,19 @@ describe("provider fake authorization recording", () => {
     expect(answer.status).toBe(200);
     expect(fake.calls[0]?.key).toBe("secret-key");
   });
+
+  it("records no key from a whitespace-only bearer value, and trims space after a real key", async () => {
+    const fake = providerFake();
+    fake.reply(() => true, { text: "ok" });
+    const send = (headers: Record<string, string>) =>
+      asFetch(fake.handler)("https://api.orbio.so/v1/messages", {
+        method: "POST",
+        headers: { ...headers, "content-type": "application/json" },
+        body: JSON.stringify({ model: "model", max_tokens: 10, messages: [{ role: "user", content: "hi" }] }),
+      });
+    await send({ authorization: "BEARER\tsecret-key" });
+    await send({ authorization: "Bearer   ", "x-api-key": "fallback-key" });
+    await send({ authorization: "Bearer secret-key  " });
+    expect(fake.calls.map((call) => call.key)).toEqual(["secret-key", "fallback-key", "secret-key"]);
+  });
 });
