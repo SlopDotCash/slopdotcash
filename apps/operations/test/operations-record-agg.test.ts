@@ -36,12 +36,14 @@ describe("record aggregation prototype-named keys", () => {
 
   it('a snapshot key named toString with no snapshot reads incomplete through loadAll, and a fetched one is used (spec/operations/recordPublication.md, "Every release rebuilds /data/record.json without failing the release and never drops a published receipt")', async () => {
     const sources = { projects: [], disclosures: [], cycles: [{ projectId: "demo", month: "2026-07", files: ["proposal.json"] }] };
-    const fetchJson = async (url: string) => {
-      if (url.endsWith("cycles/demo/2026-07/proposal.json")) return { kind: "reward-allocation", status: "paid", sourceSnapshotSha256: "toString" };
-      if (url.endsWith("cycles/demo/2026-07/source-snapshot.json")) return { ledger: [{ category: "merged-pull-request", occurredAt: "2026-07-01T00:00:00.000Z" }] };
-      return {};
-    };
-    const options = { fetchBytes: async () => new Uint8Array(), leaderboard: { ledger: [{ category: "merged-pull-request", source: { id: "pr-1" } }] } };
+    const fetchJson = (url: string) => Promise.resolve(
+      url.endsWith("cycles/demo/2026-07/proposal.json")
+        ? { kind: "reward-allocation", status: "paid", sourceSnapshotSha256: "toString" }
+        : url.endsWith("cycles/demo/2026-07/source-snapshot.json")
+          ? { ledger: [{ category: "merged-pull-request", occurredAt: "2026-07-01T00:00:00.000Z" }] }
+          : {},
+    );
+    const options = { fetchBytes: () => Promise.resolve(new Uint8Array()), leaderboard: { ledger: [{ category: "merged-pull-request", source: { id: "pr-1" } }] } };
     const missing = await loadAll(fetchJson, sources, options);
     expect(missing.months[0]?.counts).toBeNull();
     expect(Object.keys(missing.cycleSnapshots)).toEqual([]);
