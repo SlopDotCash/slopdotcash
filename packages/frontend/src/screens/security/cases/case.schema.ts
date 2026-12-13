@@ -46,7 +46,7 @@ const Recovery = Schema.Struct({
   retirementNonce: Schema.optional(Schema.String),
   role: Schema.optional(Schema.String),
   legIndex: Schema.optional(Schema.Number),
-}).check(Schema.makeFilter((recovery: { readonly role?: string; readonly legIndex?: number }) => recovery.role === undefined || recovery.legIndex === undefined || (recovery.legIndex === 0 && recovery.role === "researcher") || (recovery.legIndex === 1 && recovery.role === "fee"), { expected: "the recovery leg naming its role" }));
+}).check(Schema.makeFilter((recovery: { readonly role?: string; readonly legIndex?: number }) => (recovery.role === undefined && recovery.legIndex === undefined) || (recovery.legIndex === 0 && recovery.role === "researcher") || (recovery.legIndex === 1 && recovery.role === "fee"), { expected: "the recovery leg naming its role" }));
 
 const Settlement = Schema.Struct({
   state: Schema.String,
