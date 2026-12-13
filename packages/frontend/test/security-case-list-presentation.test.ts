@@ -20,7 +20,7 @@ function record(submissionState: string, receiptState?: string): SecurityCase {
     terms: null,
     awardState: "not-applicable",
     award: null,
-    relatedParty: "not-applicable",
+    relatedParty: "not-assessed",
     relatedPartyReview: "not-applicable",
     paymentState: "not-applicable",
     paymentRail: "direct",
