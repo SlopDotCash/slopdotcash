@@ -1,0 +1,456 @@
+// spec/points/payoutRecognition.md, "A finalized ordinary monthly vault payment earns recognition once per recipient, project and month"; spec/points/payoutRecognition.md, "A payout page the site does not answer is read again at most twice"; spec/settlement/publicRecords.md, "Public vault payments are paged at most 100 per page under a frozen upper bound"
+import { assert, layer } from "@effect/vitest"
+import type { D1Database } from "@repo/platform/bindings"
+import { sha256Hex, webCrypto } from "@repo/platform/crypto"
+import { D1, d1, rows, sql } from "@repo/platform/d1"
+import { openMemoryD1 } from "@repo/platform/sqliteD1"
+import { readMigrations } from "@repo/platform/testing/paths"
+import type { PublicVaultPayment } from "@repo/ports/settlement"
+import { journalText } from "../src/kernels/records/canonical.ts"
+import { journalFile } from "../src/kernels/records/ids.vibe"
+import { type Store, storeOf } from "../src/journal/ledger.vibe"
+import { recognizePayouts, vaultRecognitions } from "../src/payoutRecognition/awards.vibe"
+import { type ActorVaultPayments, type PayoutActor, escrowTestnets, loadVaultPayouts, numericGithubId, paymentValid } from "../src/payoutRecognition/vault.vibe"
+import { userNodeId } from "./support/u10/actors.ts"
+import { page, slopCash } from "./support/vaultPayments.ts"
+
+schema StoredVaultPaymentRow {
+  readonly sequence: number
+  readonly obligation_id: string
+  readonly project_id: string
+  readonly github_user_id: string
+  readonly network: string
+  readonly chain: "base" | "solana" | "robinhood" | "ethereum"
+  readonly asset_address: string
+  readonly asset_decimals: number
+  readonly gross_base: string
+  readonly fee_base: string
+  readonly transaction_id: string
+  readonly event_index: number
+  readonly observed_at: string
+}
+
+schema HighestSequenceRow {
+  readonly highest: number
+}
+
+const baseVaultAddress = "0x1111111111111111111111111111111111111111"
+const baseUsdcAddress = "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913"
+const baseIndexedAt = "2026-11-16T08:01:00.000Z"
+const recordedAt = "2026-11-17T06:00:00.000Z"
+const emptyCycles = JSON.stringify({ schemaVersion: "1", generatedAt: baseIndexedAt, cycles: [] })
+
+const primaryActor: PayoutActor = { id: userNodeId(123), login: "contributor-123" }
+const actorTwo: PayoutActor = { id: userNodeId(2), login: "actor-two" }
+const actorTen: PayoutActor = { id: userNodeId(10), login: "actor-ten" }
+const actorHundred: PayoutActor = { id: userNodeId(100), login: "actor-hundred" }
+
+interface SeededObligation {
+  readonly suffix: string
+  readonly githubUserId: string
+  readonly grossBase: number
+  readonly feeBase: number
+  readonly observedAt: string
+}
+
+effect function withSeededPaymentsD1<A, E, R>(entries: ReadonlyArray<SeededObligation>, use: (db: D1Database) => A!E!R) {
+  const memory = try Effect.try(() => openMemoryD1(readMigrations()))
+  const run = effect {
+    const manifestJson = JSON.stringify({ id: "asi", name: "ASI" })
+    provide Layer.mergeAll(d1(memory.database), webCrypto) {
+      const manifestDigest = try sha256Hex(manifestJson)
+      const database = try D1
+      try database.batch([
+        sql`INSERT INTO project_revisions (project_id, revision, manifest, manifest_sha256, reason, actor_github_id, actor_github_login, created_at)
+          VALUES ('asi', 1, ${manifestJson}, ${manifestDigest}, 'seed asi project', NULL, NULL, '2026-10-01T00:00:00.000Z')`,
+        sql`INSERT INTO projects (id, status, revision, manifest, manifest_sha256, created_at, updated_at, source_application_id)
+          VALUES ('asi', 'active', 1, ${manifestJson}, ${manifestDigest}, '2026-10-01T00:00:00.000Z', '2026-10-01T00:00:00.000Z', NULL)`,
+      ])
+      for (const entry of entries) {
+        const obligationId = `obl-asi-${entry.suffix}`
+        const txId = `0x${"b".repeat(64 - entry.suffix.length)}${entry.suffix}`
+        const sourceDigest = `${"a".repeat(64 - entry.suffix.length)}${entry.suffix}`
+        const blockId = `0x${"c".repeat(64 - entry.suffix.length)}${entry.suffix}`
+        const grossText = String(entry.grossBase)
+        const feeText = String(entry.feeBase)
+        const netBase = String(entry.grossBase - entry.feeBase)
+        const evidenceJson = JSON.stringify({
+          kind: "paid",
+          transactionId: txId,
+          eventIndex: 0,
+          obligationId,
+          projectId: "asi",
+          network: "base-mainnet",
+          chain: "base",
+          vault: baseVaultAddress,
+          githubUserId: entry.githubUserId,
+          sourceDigest,
+          grossMicro: grossText,
+          feeMicro: feeText,
+          netMicro: netBase,
+          assetAddress: baseUsdcAddress,
+          assetDecimals: 6,
+        })
+        try database.batch([
+          sql`INSERT INTO payment_obligations (id, project_id, github_user_id, network, chain, vault, asset_address, asset_decimals, gross_base, fee_base, source_digest, state, created_at, paid_transaction)
+            VALUES (${obligationId}, 'asi', ${entry.githubUserId}, 'base-mainnet', 'base', ${baseVaultAddress}, ${baseUsdcAddress}, 6, ${grossText}, ${feeText}, ${sourceDigest}, 'paid', '2026-11-15T00:00:00.000Z', ${txId})`,
+          sql`INSERT INTO payment_events (network, transaction_id, event_index, block_id, kind, obligation_id, evidence_json, observed_at)
+            VALUES ('base-mainnet', ${txId}, 0, ${blockId}, 'paid', ${obligationId}, ${evidenceJson}, ${entry.observedAt})`,
+        ])
+      }
+    }
+    return try use(memory.database)
+  }
+  return try Effect.ensuring(run, Effect.sync(() => { memory.close() }))
+}
+
+effect function projectedActorPayments(db: D1Database, githubUserId: string, contributionMonth: string | null = "2026-10") {
+  provide d1(db) {
+    const [bound] = try rows(HighestSequenceRow, sql`SELECT COALESCE(MAX(rowid), 0) AS highest FROM payment_events`)
+    const stored = try rows(
+      StoredVaultPaymentRow,
+      sql`SELECT e.rowid AS sequence, o.id AS obligation_id, o.project_id, o.github_user_id, o.network, o.chain, o.asset_address, o.asset_decimals, o.gross_base, o.fee_base, e.transaction_id, e.event_index, e.observed_at
+        FROM payment_obligations o
+        JOIN payment_events e ON e.obligation_id = o.id AND e.kind = 'paid' AND e.transaction_id = o.paid_transaction
+        WHERE o.state = 'paid' AND o.github_user_id = ${githubUserId}
+        ORDER BY e.rowid`,
+    )
+    const payments: ReadonlyArray<PublicVaultPayment> = stored.map((row) => ({
+      id: `${row.network}:${row.transaction_id}:${row.event_index}`,
+      projectId: row.project_id,
+      network: row.network,
+      chain: row.chain,
+      contributionMonth,
+      assetAddress: row.asset_address,
+      assetDecimals: row.asset_decimals,
+      netBase: String(Number(row.gross_base) - Number(row.fee_base)),
+      transactionId: row.transaction_id,
+      indexedAt: row.observed_at,
+    }))
+    return { through: bound?.highest ?? 0, payments }
+  }
+}
+
+effect function emptyStore() {
+  return try storeOf(recordedAt, [], [])
+}
+
+effect function readVaults(site: ReturnType<typeof slopCash>, actors: ReadonlyArray<PayoutActor>, waited: number[] = []) {
+  provide FetchHttpClient.Fetch = site.fetch {
+    return try loadVaultPayouts(actors, "https://slop.cash", (millis) => Effect.sync(() => { waited.push(millis) }))
+  }
+}
+
+effect function readVaultsFailure(site: ReturnType<typeof slopCash>, actors: ReadonlyArray<PayoutActor> = [primaryActor], waited: number[] = []) {
+  const outcome = (effect {
+    provide FetchHttpClient.Fetch = site.fetch {
+      try loadVaultPayouts(actors, "https://slop.cash", (millis) => Effect.sync(() => { waited.push(millis) }))
+      return "ok"
+    }
+  }) catch (error) => `${error._tag}: ${error.message}`
+  return outcome
+}
+
+effect function recognizeFailure(store: Store, vaults: ReadonlyArray<ActorVaultPayments>) {
+  const outcome = Effect.as(recognizePayouts(store, emptyCycles, recordedAt, vaults), "ok") catch (error) => `${error._tag}: ${error.message}`
+  return outcome
+}
+
+layer(Layer.mergeAll(webCrypto, FetchHttpClient.layer), { excludeTestServices: true, timeout: "120 seconds" })((it) => {
+  it.effect(
+    `loadVaultPayouts returns schema-decoded PublicVaultPaymentPage records so excess JSON properties and permuted key order do not mutate Points journal sourceDigest hashes (spec/points/payoutRecognition.md, "A finalized ordinary monthly vault payment earns recognition once per recipient, project and month")`,
+    () => effect {
+      try withSeededPaymentsD1(
+        [{ suffix: "1", githubUserId: "123", grossBase: 10_000, feeBase: 200, observedAt: baseIndexedAt }],
+        (db) => effect {
+          const projected = try projectedActorPayments(db, "123")
+          const cleanRow = projected.payments[0]
+          if (cleanRow === undefined) {
+            return try Effect.try(() => assert.fail("expected seeded D1 vault payment row"))
+          }
+
+          const cleanSite = slopCash(() =>
+            page({ payments: [cleanRow], through: projected.through, total: 1, next: null }),
+          )
+          const noisyRow = {
+            indexedAt: cleanRow.indexedAt,
+            transactionId: cleanRow.transactionId,
+            netBase: cleanRow.netBase,
+            assetDecimals: cleanRow.assetDecimals,
+            assetAddress: cleanRow.assetAddress,
+            contributionMonth: cleanRow.contributionMonth,
+            chain: cleanRow.chain,
+            network: cleanRow.network,
+            projectId: cleanRow.projectId,
+            id: cleanRow.id,
+            internalObligationId: "obl-asi-1",
+            debugTrace: { shard: "d1-primary" },
+          }
+          const noisyPage = {
+            payments: [noisyRow],
+            through: projected.through,
+            total: 1,
+            next: null,
+            edgeCacheTag: "payments-v1",
+          }
+          const noisySite = slopCash(() => page(noisyPage))
+
+          const cleanVaults = try readVaults(cleanSite, [primaryActor])
+          const noisyVaults = try readVaults(noisySite, [primaryActor])
+
+          const cleanStore = try emptyStore()
+          const noisyStore = try emptyStore()
+          const cleanAppended = try recognizePayouts(cleanStore, emptyCycles, recordedAt, cleanVaults)
+          const noisyAppended = try recognizePayouts(noisyStore, emptyCycles, recordedAt, noisyVaults)
+
+          const cleanRevision = cleanStore.revisions[0]
+          const noisyRevision = noisyStore.revisions[0]
+          const noisyDecodedPayment = noisyVaults[0]?.payments[0] as Readonly<Record<string, unknown>> | undefined
+          const validatedClean = try journalFile(`${journalText({ schemaVersion: "1", ruleVersion: "slop-points-v1", generatedAt: cleanStore.generatedAt, coverage: cleanStore.coverage, revisions: cleanStore.revisions })}\n`)
+          const validatedNoisy = try journalFile(`${journalText({ schemaVersion: "1", ruleVersion: "slop-points-v1", generatedAt: noisyStore.generatedAt, coverage: noisyStore.coverage, revisions: noisyStore.revisions })}\n`)
+
+          try Effect.try(() => {
+            assert.strictEqual(cleanAppended, 1)
+            assert.strictEqual(noisyAppended, 1)
+            assert.notStrictEqual(noisyDecodedPayment, undefined)
+            assert.strictEqual("internalObligationId" in (noisyDecodedPayment ?? {}), false)
+            assert.strictEqual("debugTrace" in (noisyDecodedPayment ?? {}), false)
+            assert.deepStrictEqual(Object.keys(noisyDecodedPayment ?? {}), [
+              "id",
+              "projectId",
+              "network",
+              "chain",
+              "contributionMonth",
+              "assetAddress",
+              "assetDecimals",
+              "netBase",
+              "transactionId",
+              "indexedAt",
+            ])
+            assert.strictEqual(noisyRevision?.sourceDigest, cleanRevision?.sourceDigest)
+            assert.strictEqual(noisyRevision?.id, cleanRevision?.id)
+            assert.strictEqual(validatedClean.revisions.length, 1)
+            assert.strictEqual(validatedNoisy.revisions.length, 1)
+          })
+        },
+      )
+    },
+  )
+
+  it.effect(
+    `paymentValid, loadVaultPayouts, and recognizePayouts fail closed on non-canonical or rolled-over indexedAt timestamps without retrying invalid pages while preserving zero-net payments (spec/points/payoutRecognition.md, "A finalized ordinary monthly vault payment earns recognition once per recipient, project and month"; spec/points/payoutRecognition.md, "A payout page the site does not answer is read again at most twice")`,
+    () => effect {
+      try withSeededPaymentsD1(
+        [{ suffix: "2", githubUserId: "123", grossBase: 5_000_000, feeBase: 100_000, observedAt: "2024-02-29T23:59:59.999Z" }],
+        (db) => effect {
+          const projected = try projectedActorPayments(db, "123")
+          const sample = projected.payments[0]
+          if (sample === undefined) {
+            return try Effect.try(() => assert.fail("expected seeded leap-day D1 vault payment row"))
+          }
+
+          const badTimestamps = [
+            "2026-02-30T00:00:00.000Z",
+            "2025-02-29T12:00:00.000Z",
+            "2026-04-31T00:00:00.000Z",
+            "2026-11-16T08:01:00Z",
+            "2026-11-16T10:01:00.000+02:00",
+            "2026-11-16T24:00:00.000Z",
+            "0000-01-01T00:00:00.000Z",
+          ]
+          const badChecks = badTimestamps.map((indexedAt) => paymentValid({ ...sample, indexedAt }))
+          const leapValid = paymentValid(sample)
+          const zeroNetValid = paymentValid({ ...sample, netBase: "0" })
+
+          const rolloverWaits: number[] = []
+          const rolloverSite = slopCash(() =>
+            page({ payments: [{ ...sample, indexedAt: "2026-02-30T00:00:00.000Z" }], through: 1, total: 1, next: null }),
+          )
+          const rolloverFailure = try readVaultsFailure(rolloverSite, [primaryActor], rolloverWaits)
+
+          const offsetWaits: number[] = []
+          const offsetSite = slopCash(() =>
+            page({ payments: [{ ...sample, indexedAt: "2026-11-16T10:01:00.000+02:00" }], through: 1, total: 1, next: null }),
+          )
+          const offsetFailure = try readVaultsFailure(offsetSite, [primaryActor], offsetWaits)
+
+          const directRefusal = try recognizeFailure(try emptyStore(), [
+            { actor: primaryActor, payments: [{ ...sample, indexedAt: "2026-11-16T08:01:00Z" }] },
+          ])
+
+          const zeroNetStore = try emptyStore()
+          const zeroNetAppended = try recognizePayouts(zeroNetStore, emptyCycles, recordedAt, [
+            { actor: primaryActor, payments: [{ ...sample, netBase: "0" }] },
+          ])
+
+          try Effect.try(() => {
+            assert.deepStrictEqual(badChecks, [false, false, false, false, false, false, false])
+            assert.strictEqual(leapValid, true)
+            assert.strictEqual(zeroNetValid, true)
+            assert.strictEqual(rolloverFailure, "VaultPayoutsUnreadable: Invalid published payout history")
+            assert.strictEqual(rolloverSite.urls.length, 1)
+            assert.deepStrictEqual(rolloverWaits, [])
+            assert.strictEqual(offsetFailure, "VaultPayoutsUnreadable: Invalid published payout history")
+            assert.strictEqual(offsetSite.urls.length, 1)
+            assert.deepStrictEqual(offsetWaits, [])
+            assert.strictEqual(directRefusal, "PayoutEvidenceInvalid: Invalid public payout evidence")
+            assert.strictEqual(zeroNetAppended, 0)
+          })
+        },
+      )
+    },
+  )
+
+  it.effect(
+    `paymentValid and loadVaultPayouts enforce canonical projectId, non-whitespace identifiers, escrow network-to-chain bindings, and terminal-page frozen-cursor bounds (spec/settlement/publicRecords.md, "Public vault payments are paged at most 100 per page under a frozen upper bound")`,
+    () => effect {
+      try withSeededPaymentsD1(
+        [
+          { suffix: "1", githubUserId: "2", grossBase: 4000, feeBase: 100, observedAt: baseIndexedAt },
+          { suffix: "2", githubUserId: "123", grossBase: 8000, feeBase: 200, observedAt: baseIndexedAt },
+        ],
+        (db) => effect {
+          const projected = try projectedActorPayments(db, "123")
+          const sample = projected.payments[0]
+          if (sample === undefined) {
+            return try Effect.try(() => assert.fail("expected seeded D1 vault payment row"))
+          }
+
+          const networkChainPairs: ReadonlyArray<readonly [string, PublicVaultPayment["chain"]]> = [
+            ["base-sepolia", "base"],
+            ["base-mainnet", "base"],
+            ["solana-devnet", "solana"],
+            ["solana-testnet", "solana"],
+            ["solana-mainnet", "solana"],
+            ["robinhood-testnet", "robinhood"],
+            ["robinhood-mainnet", "robinhood"],
+            ["ethereum-sepolia", "ethereum"],
+            ["ethereum", "ethereum"],
+          ]
+          const allKnownPairsValid = networkChainPairs.length === escrowTestnets.size
+            && networkChainPairs.every(([network, chain]) => paymentValid({ ...sample, network, chain }))
+
+          const invalidVariants: ReadonlyArray<PublicVaultPayment> = [
+            { ...sample, id: "" },
+            { ...sample, id: " base-mainnet:tx:0 " },
+            { ...sample, id: "base-mainnet:tx 0" },
+            { ...sample, transactionId: "   " },
+            { ...sample, transactionId: ` ${sample.transactionId}` },
+            { ...sample, assetAddress: "" },
+            { ...sample, assetAddress: `${sample.assetAddress} ` },
+            { ...sample, projectId: "" },
+            { ...sample, projectId: "ASI" },
+            { ...sample, projectId: "asi--v2" },
+            { ...sample, projectId: "-asi" },
+            { ...sample, projectId: "asi/core" },
+            { ...sample, projectId: "a".repeat(44) },
+            { ...sample, network: "base-mainnet", chain: "solana" },
+            { ...sample, network: "solana-mainnet", chain: "ethereum" },
+            { ...sample, network: "robinhood-mainnet", chain: "base" },
+            { ...sample, network: "ethereum", chain: "robinhood" },
+          ]
+          const rejectedEveryInvalid = invalidVariants.every((candidate) => !paymentValid(candidate))
+          const hyphenProjectValid = paymentValid({ ...sample, projectId: "slop-cash" })
+
+          const totalAboveThrough = try readVaultsFailure(
+            slopCash(() => page({ payments: [sample], through: 0, total: 1, next: null })),
+          )
+          const throughBelowAfter = try readVaultsFailure(
+            slopCash((url) => {
+              const second = url.searchParams.has("after")
+              return second
+                ? page({ payments: [{ ...sample, id: "second" }], through: 1, total: 2, next: null })
+                : page({ payments: [sample], through: 2, total: 2, next: 2 })
+            }),
+          )
+          const sparseValid = try readVaults(
+            slopCash(() => page({ payments: [sample], through: projected.through, total: 1, next: null })),
+            [primaryActor],
+          )
+          const emptyValid = try readVaults(
+            slopCash(() => page({ payments: [], through: 0, total: 0, next: null })),
+            [primaryActor],
+          )
+
+          try Effect.try(() => {
+            assert.strictEqual(allKnownPairsValid, true)
+            assert.strictEqual(rejectedEveryInvalid, true)
+            assert.strictEqual(hyphenProjectValid, true)
+            assert.strictEqual(totalAboveThrough, "VaultPayoutsUnreadable: Invalid payout history")
+            assert.strictEqual(throughBelowAfter, "VaultPayoutsUnreadable: Invalid payout history")
+            assert.strictEqual(projected.through, 2)
+            assert.strictEqual(sparseValid[0]?.payments.length, 1)
+            assert.strictEqual(emptyValid[0]?.payments.length, 0)
+          })
+        },
+      )
+    },
+  )
+
+  it.effect(
+    `loadVaultPayouts orders multi-digit GitHub numeric user IDs numerically rather than lexicographically across D1-backed actor payout pages (spec/points/payoutRecognition.md, "A finalized ordinary monthly vault payment earns recognition once per recipient, project and month")`,
+    () => effect {
+      try withSeededPaymentsD1(
+        [
+          { suffix: "100", githubUserId: "100", grossBase: 9000, feeBase: 100, observedAt: "2026-11-16T08:01:00.000Z" },
+          { suffix: "2", githubUserId: "2", grossBase: 7000, feeBase: 100, observedAt: "2026-11-16T08:02:00.000Z" },
+          { suffix: "10", githubUserId: "10", grossBase: 8000, feeBase: 100, observedAt: "2026-11-16T08:03:00.000Z" },
+        ],
+        (db) => effect {
+          const byActor = new Map<string, { readonly through: number; readonly payments: ReadonlyArray<PublicVaultPayment> }>([
+            ["2", try projectedActorPayments(db, "2")],
+            ["10", try projectedActorPayments(db, "10")],
+            ["100", try projectedActorPayments(db, "100")],
+          ])
+
+          const site = slopCash((url) => {
+            const actorId = url.pathname.split("/")[5] ?? ""
+            const found = byActor.get(actorId)
+            return page({
+              payments: found?.payments ?? [],
+              through: found?.through ?? 0,
+              total: found?.payments.length ?? 0,
+              next: null,
+            })
+          })
+
+          const loaded = try readVaults(site, [actorHundred, actorTwo, actorTen])
+          const recognized = try vaultRecognitions(loaded, "d".repeat(64))
+          const expectedDigest = try sha256Hex(
+            JSON.stringify({
+              cycles: { schemaVersion: "1", generatedAt: baseIndexedAt, cycles: [] },
+              vaults: loaded,
+            }),
+          )
+          const store = try emptyStore()
+          const appended = try recognizePayouts(store, emptyCycles, recordedAt, loaded)
+
+          try Effect.try(() => {
+            assert.deepStrictEqual(
+              loaded.map((entry) => numericGithubId(entry.actor.id)),
+              ["2", "10", "100"],
+            )
+            assert.deepStrictEqual(
+              recognized.map((entry) => numericGithubId(entry.award.actor.id)),
+              ["2", "10", "100"],
+            )
+            assert.deepStrictEqual(site.urls, [
+              "https://slop.cash/api/v1/payments/actors/2/vault-payments",
+              "https://slop.cash/api/v1/payments/actors/10/vault-payments",
+              "https://slop.cash/api/v1/payments/actors/100/vault-payments",
+            ])
+            assert.strictEqual(appended, 3)
+            assert.strictEqual(
+              store.revisions.every((revision) => revision.sourceDigest === expectedDigest),
+              true,
+            )
+            assert.deepStrictEqual(
+              [...store.revisions.map((revision) => numericGithubId(revision.award.actor.id))].sort(),
+              ["10", "100", "2"],
+            )
+          })
+        },
+      )
+    },
+  )
+})

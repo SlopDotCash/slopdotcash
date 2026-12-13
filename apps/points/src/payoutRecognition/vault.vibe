@@ -3,6 +3,7 @@ import { boundedBytes } from "@repo/platform/browser"
 import { type PublicVaultPayment, PublicVaultPaymentPage } from "@repo/ports/settlement"
 import { payoutPageReadAgain } from "../../gen/points__payoutRecognition.effect.vibe"
 import type { Award } from "../kernels/records/canonical.ts"
+import { instantOf } from "../kernels/records/instants.ts"
 
 module verified {
   import { githubUserIdFromNodeId as decoded } from "@repo/backend/nodeId"
@@ -34,6 +35,8 @@ const refusals = { history: "Invalid payout history", duplicate: "Duplicate payo
 const monthPattern = /^\d{4}-(?:0[1-9]|1[0-2])$/u
 const baseUnitsPattern = /^(?:0|[1-9][0-9]{0,38})$/u
 const maxBaseUnits = "340282366920938463463374607431768211455"
+const projectPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u
+const tokenPattern = /^\S+$/u
 
 export const escrowTestnets: ReadonlyMap<string, boolean> = new Map([
   ["base-sepolia", true],
@@ -47,6 +50,18 @@ export const escrowTestnets: ReadonlyMap<string, boolean> = new Map([
   ["ethereum", false],
 ])
 
+const escrowChains: ReadonlyMap<string, PublicVaultPayment["chain"]> = new Map([
+  ["base-sepolia", "base"],
+  ["base-mainnet", "base"],
+  ["solana-devnet", "solana"],
+  ["solana-testnet", "solana"],
+  ["solana-mainnet", "solana"],
+  ["robinhood-testnet", "robinhood"],
+  ["robinhood-mainnet", "robinhood"],
+  ["ethereum-sepolia", "ethereum"],
+  ["ethereum", "ethereum"],
+])
+
 export function numericGithubId(node: string) {
   const id = githubUserIdFromNodeId(node)
   return id === 0n ? undefined : String(id)
@@ -57,10 +72,25 @@ function baseUnits(text: string) {
     (text.length < maxBaseUnits.length || (text.length === maxBaseUnits.length && text <= maxBaseUnits))
 }
 
+function boundedToken(text: string) {
+  return text.length >= 1 && text.length <= 512 && tokenPattern.test(text)
+}
+
+function validProject(projectId: string) {
+  return projectId.length >= 1 && projectId.length <= 43 && projectPattern.test(projectId)
+}
+
+function validIndexedAt(indexedAt: string) {
+  const instant = instantOf(indexedAt)
+  return instant !== null && instant > 0 && Number.isFinite(Date.parse(indexedAt))
+}
+
 export function paymentValid(payment: PublicVaultPayment) {
   return Number.isSafeInteger(payment.assetDecimals) && payment.assetDecimals >= 0 && payment.assetDecimals <= 36 &&
+    boundedToken(payment.id) && validProject(payment.projectId) && boundedToken(payment.assetAddress) &&
     baseUnits(payment.netBase) && (payment.contributionMonth === null || monthPattern.test(payment.contributionMonth)) &&
-    payment.transactionId !== "" && escrowTestnets.has(payment.network) && Number.isFinite(Date.parse(payment.indexedAt))
+    boundedToken(payment.transactionId) && escrowTestnets.has(payment.network) &&
+    escrowChains.get(payment.network) === payment.chain && validIndexedAt(payment.indexedAt)
 }
 
 function count(value: number | null) {
@@ -71,6 +101,7 @@ function pageAdmitted(page: PublicVaultPaymentPage, cursor: Cursor) {
   const through = count(page.through)
   const total = count(page.total)
   if (through === undefined || total === undefined || page.payments.length > pageRowLimit) return false
+  if (through < cursor.after || total > through) return false
   if ((cursor.through !== undefined && through !== cursor.through) || (cursor.total !== undefined && total !== cursor.total)) return false
   if (page.next === null) return true
   const next = count(page.next)
@@ -117,7 +148,7 @@ effect function pageAt(url: string, wait: (millis: number) => void!!) {
     throw new VaultPayoutsUnreadable({ message: invalidPage })
   }
   if (!page.payments.every(paymentValid)) throw new VaultPayoutsUnreadable({ message: invalidPage })
-  return value as PublicVaultPaymentPage
+  return page
 }
 
 effect function completePayments(url: string, wait: (millis: number) => void!!) {
@@ -147,7 +178,7 @@ export effect function loadVaultPayouts(actors: Iterable<PayoutActor>, origin: V
     const id = numericGithubId(actor.id)
     if (id !== undefined) people.set(id, actor)
   }
-  const entries = [...people.entries()].sort(([left], [right]) => left < right ? -1 : left > right ? 1 : 0)
+  const entries = [...people.entries()].sort(([left], [right]) => (left.length - right.length) || (left < right ? -1 : left > right ? 1 : 0))
   return try Effect.forEach(entries, ([id, actor]) => effect {
     const payments = try completePayments(`${origin}/api/v1/payments/actors/${id}/vault-payments`, wait)
     return { actor, payments } satisfies ActorVaultPayments
