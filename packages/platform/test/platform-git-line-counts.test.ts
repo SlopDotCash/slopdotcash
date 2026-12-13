@@ -56,4 +56,29 @@ describe("openMemoryD1 batch (spec/slopbot/valueInference.md, \"Usage precedes r
       memory.close();
     }
   });
+
+  it("a failing batch inside an open transaction keeps the outer work and drops its own", async () => {
+    const memory = openMemoryD1([{ file: "0001.sql", sql: "CREATE TABLE t (x INTEGER PRIMARY KEY);" }]);
+    try {
+      await memory.database.exec("BEGIN");
+      await memory.database.prepare("INSERT INTO t VALUES (1)").run();
+      let failed = false;
+      try {
+        await memory.database.batch([
+          memory.database.prepare("INSERT INTO t VALUES (2)"),
+          memory.database.prepare("INSERT INTO t VALUES (2)"),
+        ]);
+      } catch {
+        failed = true;
+      }
+      assert.strictEqual(failed, true);
+      const rows = await memory.database.prepare("SELECT x FROM t ORDER BY x").all();
+      assert.deepStrictEqual(rows.results, [{ x: 1 }]);
+      await memory.database.exec("ROLLBACK");
+      const after = await memory.database.prepare("SELECT x FROM t").all();
+      assert.deepStrictEqual(after.results, []);
+    } finally {
+      memory.close();
+    }
+  });
 });
