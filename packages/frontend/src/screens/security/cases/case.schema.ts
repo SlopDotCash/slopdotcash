@@ -62,7 +62,7 @@ const Settlement = Schema.Struct({
 });
 
 const CaseEvent = Schema.Struct({
-  revision: Schema.Number,
+  revision: Schema.Number.check(Schema.isInt(), Schema.isGreaterThan(0)),
   kind: Schema.String,
   at: Schema.String,
   reason: Schema.NullOr(Schema.String),
