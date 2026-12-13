@@ -163,6 +163,7 @@ effect function verified(candidate: unknown) {
 effect function checkpointCopy(origin: string, wait: (millis: number) => void!!) {
   let cursor = 0
   let batch: string | undefined = undefined
+  let total: number | undefined = undefined
   let head: { readonly generatedAt: unknown; readonly coverage: unknown } | undefined = undefined
   const revisions: unknown[] = []
   while (true) {
@@ -174,16 +175,18 @@ effect function checkpointCopy(origin: string, wait: (millis: number) => void!!)
     const value = page.value
     if (cursor === 0 && (page.status === 503 || page.status === 404) && (value?.error === "points_not_published" || value?.error === "not_found")) return absent
     if (page.status < 200 || page.status > 299) return unavailable
-    if (value === undefined || typeof value.batch !== "string" || !Array.isArray(value.revisions) || typeof value.total !== "number" || !Number.isSafeInteger(value.total) || value.total > maxRevisions) return unverified
+    if (value === undefined || typeof value.batch !== "string" || !Array.isArray(value.revisions) || typeof value.total !== "number" || !Number.isSafeInteger(value.total) || value.total < 0 || value.total > maxRevisions) return unverified
     if (batch !== undefined && batch !== value.batch) return unverified
+    if (total !== undefined && total !== value.total) return unverified
     batch = value.batch
+    total = value.total
     head = head ?? { generatedAt: value.generatedAt, coverage: value.coverage }
     const rows: ReadonlyArray<unknown> = value.revisions
     revisions.push(...rows)
     const next = value.next
-    if (next !== null && (typeof next !== "number" || !Number.isSafeInteger(next) || next <= cursor)) return unverified
+    if (next !== null && (typeof next !== "number" || !Number.isSafeInteger(next) || next !== cursor + rows.length || next >= value.total)) return unverified
     if (next === null) {
-      if (revisions.length !== value.total) return unverified
+      if (cursor + rows.length !== value.total || revisions.length !== value.total) return unverified
       break
     }
     cursor = next

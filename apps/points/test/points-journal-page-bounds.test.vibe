@@ -1,0 +1,36 @@
+// spec/points/assessmentAudit.md, "A read-only assessment audit reports a conclusion only at a complete, current journal cut"; spec/points/recovery.md, "Recovery requires both verified public copies from the requested environment"
+import { assert, layer } from "@effect/vitest"
+import { webCrypto } from "@repo/platform/crypto"
+import { publishedCheckpoint } from "../src/corrections/collect/published.vibe"
+
+function journalFetch(page: (after: number, call: number) => Readonly<Record<string, unknown>>, calls: string[]) {
+  return (input: string | URL | Request) => {
+    const url = new URL(input instanceof Request ? input.url : String(input))
+    calls.push(url.search)
+    const after = Number(url.searchParams.get("after") ?? 0)
+    const body = { generatedAt: "2026-12-13T00:00:00.000Z", coverage: [], batch: "batch-1", ...page(after, calls.length) }
+    return Promise.resolve(new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } }))
+  }
+}
+
+layer(Layer.mergeAll(webCrypto, FetchHttpClient.layer), { excludeTestServices: true })((it) => {
+  it.effect('A journal page whose cursor skips its rows refuses at once instead of paging forever (spec/points/assessmentAudit.md, "A read-only assessment audit reports a conclusion only at a complete, current journal cut"; spec/points/recovery.md, "Recovery requires both verified public copies from the requested environment")', () => effect {
+    const emptyCalls: string[] = []
+    const empty = journalFetch((after, call) => ({ revisions: [], next: call > 8 ? null : after + 1, total: 2 }), emptyCalls)
+    const emptyError = try Effect.flip(provideService(publishedCheckpoint(), FetchHttpClient.Fetch, empty))
+    const overshootCalls: string[] = []
+    const overshoot = journalFetch((after, call) => ({ revisions: [1, 2, 3], next: call > 8 ? null : after + 3, total: 2 }), overshootCalls)
+    const overshootError = try Effect.flip(provideService(publishedCheckpoint(), FetchHttpClient.Fetch, overshoot))
+    const shiftedCalls: string[] = []
+    const shifted = journalFetch((_after, call) => call === 1 ? { revisions: [1], next: 1, total: 2 } : { revisions: [2, 3], next: null, total: 3 }, shiftedCalls)
+    const shiftedError = try Effect.flip(provideService(publishedCheckpoint(), FetchHttpClient.Fetch, shifted))
+    try Effect.try(() => {
+      assert.equal(emptyError.message, "Invalid points history cursor")
+      assert.deepEqual(emptyCalls, ["?after=0"])
+      assert.equal(overshootError.message, "Invalid points history cursor")
+      assert.deepEqual(overshootCalls, ["?after=0"])
+      assert.equal(shiftedError.message, "Points total changed during pagination")
+      assert.deepEqual(shiftedCalls, ["?after=0", "?after=1&batch=batch-1"])
+    })
+  })
+})

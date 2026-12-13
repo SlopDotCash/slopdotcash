@@ -109,6 +109,7 @@ effect function checkedJournal(value: unknown, message: string) {
 effect function pagedJournal(origin: string) {
   let cursor = 0
   let batch: string | undefined = undefined
+  let total: number | undefined = undefined
   let head: { readonly generatedAt: unknown; readonly coverage: unknown } | undefined = undefined
   const revisions: unknown[] = []
   while (true) {
@@ -118,18 +119,20 @@ effect function pagedJournal(origin: string) {
     const page = try journalPage(url.href)
     if (page.status < 200 || page.status >= 300) throw unavailable(`Points history returned ${page.status}; refusing to discard history`)
     const value = page.value
-    if (value === undefined || typeof value.batch !== "string" || !Array.isArray(value.revisions) || typeof value.total !== "number" || !Number.isSafeInteger(value.total) || value.total > maximumRevisions) {
+    if (value === undefined || typeof value.batch !== "string" || !Array.isArray(value.revisions) || typeof value.total !== "number" || !Number.isSafeInteger(value.total) || value.total < 0 || value.total > maximumRevisions) {
       throw unavailable("Invalid points history page")
     }
     if (batch !== undefined && batch !== value.batch) throw unavailable("Points batch changed during pagination")
+    if (total !== undefined && total !== value.total) throw unavailable("Points total changed during pagination")
     batch = value.batch
+    total = value.total
     head = head ?? { generatedAt: value.generatedAt, coverage: value.coverage }
     const rows: ReadonlyArray<unknown> = value.revisions
     revisions.push(...rows)
     const next = value.next
-    if (next !== null && (typeof next !== "number" || !Number.isSafeInteger(next) || next <= cursor)) throw unavailable("Invalid points history cursor")
+    if (next !== null && (typeof next !== "number" || !Number.isSafeInteger(next) || next !== cursor + rows.length || next >= value.total)) throw unavailable("Invalid points history cursor")
     if (next === null) {
-      if (revisions.length !== value.total) throw unavailable("Incomplete points history")
+      if (cursor + rows.length !== value.total || revisions.length !== value.total) throw unavailable("Incomplete points history")
       break
     }
     cursor = next
