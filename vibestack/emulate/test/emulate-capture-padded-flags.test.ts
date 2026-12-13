@@ -15,10 +15,10 @@ describe("emulate capture padded flags", () => {
       {
         stdout: (chunk) => out.push(chunk),
         stderr: () => {},
-        fetchImpl: async (input, init) => {
+        fetchImpl: (input, init) => {
           seen.url = String(input);
           seen.method = init?.method;
-          return new Response(JSON.stringify({ ok: true }), { headers: { "content-type": "application/json" } });
+          return Promise.resolve(new Response(JSON.stringify({ ok: true }), { headers: { "content-type": "application/json" } }));
         },
       },
     );
