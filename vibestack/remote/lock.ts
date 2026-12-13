@@ -32,14 +32,17 @@ export function writeAtomically(file: string, content: string | Buffer, options:
 }
 
 export async function appendJsonlRotated(file: string, entry: unknown, lockPath: string, maxBytes = 5 * 1024 * 1024, keepLines = 5000): Promise<void> {
+  // A non-finite limit falls back to the default; `keepLines: 0` keeps no lines (`slice(-0)` would keep them all).
+  const limit = Number.isFinite(maxBytes) ? Math.max(0, Math.floor(maxBytes)) : 5 * 1024 * 1024;
+  const keep = Number.isFinite(keepLines) ? Math.max(0, Math.floor(keepLines)) : 5000;
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.appendFileSync(file, JSON.stringify(entry) + "\n");
   try {
-    if (fs.statSync(file).size <= maxBytes) return;
+    if (fs.statSync(file).size <= limit) return;
     await withLock(lockPath, () => {
-      if (fs.statSync(file).size <= maxBytes) return;
+      if (fs.statSync(file).size <= limit) return;
       const lines = fs.readFileSync(file, "utf8").trimEnd().split("\n");
-      const kept = lines.slice(-keepLines).join("\n") + "\n";
+      const kept = keep === 0 ? "" : lines.slice(-keep).join("\n") + "\n";
       writeAtomically(file, kept);
     }, 60_000);
   } catch { /* best-effort rotation */ }
