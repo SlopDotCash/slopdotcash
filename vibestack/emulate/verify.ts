@@ -147,10 +147,11 @@ function shapeSignature(node: ShapeNode): string {
   switch (node.kind) {
     case "null":
     case "boolean":
-    case "number":
-    case "string":
     case "unknown":
       return node.kind;
+    case "number":
+    case "string":
+      return node.volatile ? `${node.kind}<${node.volatile}>` : node.kind;
     case "array":
       return `array<${shapeSignature(node.item)}>`;
     case "object": {
@@ -263,10 +264,11 @@ function describeShape(node: ShapeNode): string {
   switch (node.kind) {
     case "null":
     case "boolean":
-    case "number":
-    case "string":
     case "unknown":
       return node.kind;
+    case "number":
+    case "string":
+      return node.volatile ? `${node.kind}<${node.volatile}>` : node.kind;
     case "array":
       return node.empty ? "array<empty>" : `array<${describeShape(node.item)}>`;
     case "object":
@@ -348,6 +350,22 @@ function diffNodes(
     issues.push({
       path,
       kind: isNullability ? "nullability-mismatch" : "type-mismatch",
+      expected: describeShape(expected),
+      actual: describeShape(actual),
+      message: `${path}: expected ${describeShape(expected)}, got ${describeShape(actual)}`,
+    });
+    return;
+  }
+
+  if (
+    (expected.kind === "string" || expected.kind === "number") &&
+    (actual.kind === "string" || actual.kind === "number") &&
+    expected.volatile !== undefined &&
+    expected.volatile !== actual.volatile
+  ) {
+    issues.push({
+      path,
+      kind: "type-mismatch",
       expected: describeShape(expected),
       actual: describeShape(actual),
       message: `${path}: expected ${describeShape(expected)}, got ${describeShape(actual)}`,

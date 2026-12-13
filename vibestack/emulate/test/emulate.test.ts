@@ -698,6 +698,44 @@ describe("emulate/verify", () => {
     expect(kinds).toContain("extra-key");
   });
 
+  it("a volatile shape is not matched by a plain value of the same kind", () => {
+    const real = {
+      id: "550e8400-e29b-41d4-a716-446655440000",
+      created: 1733200000,
+      createdAt: "2026-12-03T12:00:00Z",
+      trace: "req_real_123456",
+      name: "alice",
+    };
+    const drifted = diffShapes(extractShape(real), extractShape({
+      id: "not-a-uuid",
+      created: 5,
+      createdAt: "tomorrow",
+      trace: "plain",
+      name: "bob",
+    }));
+    expect(drifted.ok).toBe(false);
+    expect(drifted.issues.map((issue) => issue.path).sort()).toEqual(["$.created", "$.createdAt", "$.id", "$.trace"]);
+    expect(drifted.issues.every((issue) => issue.kind === "type-mismatch")).toBe(true);
+    expect(drifted.issues.find((issue) => issue.path === "$.id")?.expected).toBe("string<uuid>");
+
+    const wrongClass = diffShapes(extractShape(real), extractShape({ ...real, id: "2026-12-03T12:00:00Z" }));
+    expect(wrongClass.ok).toBe(false);
+    expect(wrongClass.issues.map((issue) => issue.path)).toEqual(["$.id"]);
+
+    expect(diffShapes(extractShape(real), extractShape({
+      id: "11111111-2222-4333-8444-555555555555",
+      created: 1700000001,
+      createdAt: "2025-01-01T00:00:00.000Z",
+      trace: "req_emu_654321",
+      name: "550e8400-e29b-41d4-a716-446655440000",
+    })).ok).toBe(true);
+
+    const mixedReal = extractShape([{ id: "550e8400-e29b-41d4-a716-446655440000" }, { id: "plain" }]);
+    expect(diffShapes(mixedReal, extractShape([{ id: "11111111-2222-4333-8444-555555555555" }])).ok).toBe(true);
+    const uuidItems = extractShape([{ id: "550e8400-e29b-41d4-a716-446655440000" }]);
+    expect(diffShapes(uuidItems, extractShape([{ id: "plain" }])).ok).toBe(false);
+  });
+
   it("captures redacted real-API exchange and verifies emulator parity end-to-end", async () => {
     const realServer = await createEmulatorServer<Record<string, never>>({
       createInitial: () => ({}),
