@@ -89,7 +89,7 @@ export function flagsRead(identity: ReviewIdentity) {
       (SELECT max(reopen_confirmed_at) FROM slopbot_deliveries WHERE reopen_confirmed_at IS NOT NULL AND json_extract(reopen_source, '$.itemNodeId') = ${identity.itemNode}
         AND json_extract(reopen_source, '$.revision') = ${identity.revision}) AS reopened_at,
       (SELECT count(*) FROM slopbot_appeals WHERE appeal_key = ${`appeal:${identity.itemNode}:${identity.revision}`} AND resolution = 'upheld') AS upheld,
-      (SELECT resolved_at FROM slopbot_appeals WHERE appeal_key = ${`appeal:${identity.itemNode}:${identity.revision}`} AND resolution = 'upheld') AS upheld_at`
+      (SELECT max(resolved_at) FROM slopbot_appeals WHERE appeal_key = ${`appeal:${identity.itemNode}:${identity.revision}`} AND resolution = 'upheld') AS upheld_at`
 }
 
 function holdRead(reviewKey: string) {

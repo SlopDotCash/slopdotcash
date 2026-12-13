@@ -47,6 +47,7 @@ schema StoredActionRow {
 
 service HoldClockWorld {
   readonly db: D1Database
+  readonly dupDb: D1Database
   readonly queuedJobs: Array<{ readonly kind: string; readonly reviewKey?: string }>
   setTime(iso: string): void!!
 }
@@ -57,18 +58,25 @@ const notFoundFetcher: Fetcher = {
 
 const Started = Layer.unwrap(effect {
   const mf = try acquireRelease(
-    sync(() => startWorker({ d1: { SLOPBOT_DB: "slopbot-holds-clock-bounds" } })),
+    sync(() => startWorker({ d1: { SLOPBOT_DB: "slopbot-holds-clock-bounds", DUP_DB: "slopbot-holds-dup-appeals" } })),
     (started) => promise(() => started.dispose()),
   )
   const failed = (try promise(() => migrate(mf, "SLOPBOT_DB", migrationsDir))).find((applied) => applied.error !== undefined)
   if (failed !== undefined) return try die(new Error(`migration ${failed.file} failed: ${failed.error}`))
   const db = try promise(() => database(mf, "SLOPBOT_DB"))
+  const dupDb = try promise(() => database(mf, "DUP_DB"))
+  try promise(() => dupDb.batch([
+    dupDb.prepare("CREATE TABLE slopbot_maintainer_holds (review_key TEXT PRIMARY KEY, job_json TEXT NOT NULL, item_node_id TEXT NOT NULL, revision TEXT NOT NULL, category TEXT NOT NULL, held_at TEXT NOT NULL, due_at TEXT NOT NULL, queued_at TEXT, resolved_at TEXT, outcome TEXT)"),
+    dupDb.prepare("CREATE TABLE slopbot_deliveries (reopen_confirmed_at TEXT, reopen_source TEXT)"),
+    dupDb.prepare("CREATE TABLE slopbot_appeals (appeal_key TEXT NOT NULL, resolution TEXT, resolved_at TEXT)"),
+  ]))
   const clock = settableClock(Date.parse("2026-12-01T12:00:10.900Z"))
   const queuedJobs: Array<{ readonly kind: string; readonly reviewKey?: string }> = []
 
   return Layer.mergeAll(
     Layer.succeed(HoldClockWorld, {
       db,
+      dupDb,
       queuedJobs,
       setTime: (iso) => sync(() => { clock.set(Date.parse(iso)) }),
     }),
@@ -185,7 +193,20 @@ layer(Started)("slopbot maintainer hold clock bounds and sub-second deadlines", 
     try store.run(sql`INSERT INTO slopbot_appeals (appeal_key, repository_id, item_node_id, appellant_github_id, job_json, opened_at, due_at, resolved_at, resolution, resolved_by)
       VALUES (${`appeal:${scopeR.finding.identity.itemNode}:${scopeR.finding.identity.revision}`}, ${REPOSITORY_ID}, ${scopeR.finding.identity.itemNode}, ${String(AUTHOR_ID)}, '{}', '2026-12-02T12:00:00.000Z', '2026-12-09T12:00:00.000Z', '2026-12-08T12:00:15.900Z', 'upheld', 'moderator')`)
 
+    const appealKeyR = `appeal:${scopeR.finding.identity.itemNode}:${scopeR.finding.identity.revision}`
+    try promise(() => world.dupDb.batch([
+      world.dupDb.prepare("INSERT INTO slopbot_maintainer_holds (review_key, job_json, item_node_id, revision, category, held_at, due_at, queued_at) VALUES (?, '{}', ?, ?, 'spam', '2026-12-01T12:00:10.900Z', '2026-12-08T12:00:10.900Z', '2026-12-08T12:00:10.920Z')").bind(scopeR.reviewKey, scopeR.finding.identity.itemNode, scopeR.finding.identity.revision),
+      world.dupDb.prepare("INSERT INTO slopbot_appeals (appeal_key, resolution, resolved_at) VALUES (?, 'upheld', '2026-12-08T12:00:11.000Z')").bind(appealKeyR),
+      world.dupDb.prepare("INSERT INTO slopbot_appeals (appeal_key, resolution, resolved_at) VALUES (?, 'upheld', '2026-12-08T12:00:15.900Z')").bind(appealKeyR),
+    ]))
     try world.setTime("2026-12-08T12:00:14.950Z")
+    provide d1(world.dupDb) {
+      const supersededDup = try commitHold(scopeR, () => [{ type: "supersedeHold" }])
+      try same(supersededDup.hold, "HoldSuperseded")
+      const [storedDup] = try rows(StoredMaintainerHoldRow, sql`SELECT held_at, due_at, queued_at, resolved_at, outcome FROM slopbot_maintainer_holds WHERE review_key = ${scopeR.reviewKey}`)
+      try same(storedDup?.resolved_at, "2026-12-08T12:00:15.900Z")
+    }
+
     const supersededR = try commitHold(scopeR, () => [{ type: "supersedeHold" }])
     try same(supersededR.hold, "HoldSuperseded")
 
