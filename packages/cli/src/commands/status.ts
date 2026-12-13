@@ -51,7 +51,7 @@ function listWorkspacePackages(rootDir: string): readonly PackageSummary[] {
     const pkgDir = path.join(rootDir, relPath);
     const manifest = readJsonRecord(path.join(pkgDir, "package.json"));
     if (!manifest) continue;
-    const name = typeof manifest.name === "string" && manifest.name.length > 0 ? manifest.name : relPath;
+    const name = typeof manifest.name === "string" && manifest.name.trim().length > 0 ? manifest.name : relPath;
     results.push({
       name,
       path: relPath,
@@ -113,7 +113,7 @@ export const statusCommand = defineCommand({
       return { ok: false, message: "--package must not be empty.", exitCode: 2 };
     }
     const rootManifest = readJsonRecord(path.join(ctx.rootDir, "package.json"));
-    const project = typeof rootManifest?.name === "string" ? rootManifest.name : path.basename(ctx.rootDir);
+    const project = typeof rootManifest?.name === "string" && rootManifest.name.trim().length > 0 ? rootManifest.name : path.basename(ctx.rootDir);
     const allPackages = listWorkspacePackages(ctx.rootDir);
     const packages = requested !== undefined ? filterPackages(allPackages, requested, ctx.rootDir, ctx.cwd) : allPackages;
 

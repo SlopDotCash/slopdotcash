@@ -230,3 +230,21 @@ describe("status workspace discovery and --package path normalization", () => {
     }
   });
 });
+
+describe("status blank package names (run272)", () => {
+  test("a package whose manifest name is only whitespace is named by its path", async () => {
+    const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "slop-cli-status-blank-name-"));
+    try {
+      fs.writeFileSync(path.join(scratch, "package.json"), JSON.stringify({ name: "   " }));
+      fs.mkdirSync(path.join(scratch, "apps", "app"), { recursive: true });
+      fs.writeFileSync(path.join(scratch, "apps", "app", "package.json"), JSON.stringify({ name: "  " }));
+      const rec = createRecorder();
+      expect(await runCli({ argv: ["status", "--json"], commands, rootDir: scratch, cwd: scratch, io: rec.io })).toBe(0);
+      const payload = JSON.parse(rec.out()) as StatusPayload;
+      expect(payload.data?.project).toBe(path.basename(scratch));
+      expect(payload.data?.packages).toEqual([{ name: "apps/app", path: "apps/app", scripts: [], hasGen: false }]);
+    } finally {
+      fs.rmSync(scratch, { recursive: true, force: true });
+    }
+  });
+});
