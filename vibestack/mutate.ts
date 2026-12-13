@@ -75,7 +75,7 @@ function scanNext(src: string, i: number): number {
   return i + 1;
 }
 
-function findDefBodySpan(qnt: string, defName: string): { start: number; end: number } | undefined {
+export function findDefBodySpan(qnt: string, defName: string): { start: number; end: number } | undefined {
   const re = new RegExp(`^([ \\t]*)pure\\s+def\\s+${defName}\\b`, "m");
   const m = re.exec(qnt);
   if (!m) return undefined;
@@ -88,7 +88,7 @@ function findDefBodySpan(qnt: string, defName: string): { start: number; end: nu
     const ch = qnt[i];
     if ("([{".includes(ch)) depth++;
     else if (")]}".includes(ch)) depth = Math.max(0, depth - 1);
-    else if (depth === 0 && ch === "=" && qnt[i + 1] !== "=" && qnt[i - 1] !== "!" && qnt[i - 1] !== "<" && qnt[i - 1] !== ">") {
+    else if (depth === 0 && ch === "=" && qnt[i + 1] !== "=" && qnt[i - 1] !== "!" && qnt[i - 1] !== "<" && qnt[i - 1] !== ">" && qnt[i + 1] !== ">") {
       eqPos = i;
       break;
     }
