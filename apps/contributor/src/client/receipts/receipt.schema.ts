@@ -72,7 +72,10 @@ export const ProjectRunReceipt = Schema.Struct({
   devicePublicKey: DevicePublicKey,
   deviceKeyId: Sha256,
   deviceSignature: DeviceSignature,
-});
+}).check(Schema.makeFilter(
+  (receipt) => receipt.startedAt <= receipt.completedAt,
+  { expected: "a receipt whose run completes no earlier than it starts" },
+));
 
 export type ProjectRunReceipt = typeof ProjectRunReceipt.Type;
 
@@ -118,7 +121,10 @@ export const RunMarker = Schema.Struct({
     device_public_key: DevicePublicKey,
     device_key_id: Sha256,
     device_signature: DeviceSignature,
-  }),
+  }).check(Schema.makeFilter(
+    (run) => run.started_at <= run.completed_at,
+    { expected: "a run marker whose run completes no earlier than it starts" },
+  )),
 });
 
 export type RunMarker = typeof RunMarker.Type;
