@@ -122,6 +122,9 @@ describe("parseRunReceipt strict nested object validation", () => {
 describe(`exact attribution identifiers (spec/contributor/workflow.md, "Submission requires exact attribution and a fresh pre-submission read")`, () => {
   it("refuses placeholder compounds and phrases, not only bare placeholders", () => {
     expect(isExactModelIdentifier("unknown-model")).toBe(false);
+    expect(isExactModelIdentifier("unknown-ai-model")).toBe(false);
+    expect(isExactModelIdentifier("unknown-model-v2")).toBe(false);
+    expect(isExactModelIdentifier("gpt-4")).toBe(true);
     expect(isExactModelIdentifier("not-applicable")).toBe(false);
     expect(isExactProviderIdentifier("ai-provider")).toBe(false);
     expect(isExactClientVersion("latest-version")).toBe(false);
