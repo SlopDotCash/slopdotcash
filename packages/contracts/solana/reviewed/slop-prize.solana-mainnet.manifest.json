@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 2,
+  "sourceCommit": "f7a4a2e8f36fc4af936db758a1972065091be7f9",
+  "solanaSourceTree": "042e7d1c9118deb12a0fc1687d57211edf8d1a20",
+  "buildImage": "solanafoundation/solana-verifiable-build@sha256:12fd4c0a0790f0fc41ef74b0cdb6bccc167ba6137eb1adb749bac649481c86bd",
+  "platform": "linux/amd64",
+  "sbpfArch": "v3",
+  "platformTools": "v1.57",
+  "command": "cargo build-sbf --manifest-path programs/slop-prize/Cargo.toml --arch v3 --tools-version v1.57 -- --locked",
+  "toolchain": [
+    "cargo-build-sbf 4.3.0",
+    "platform-tools v1.57",
+    "rustc 1.95.0",
+    "cargo 1.97.1 (c980f4866 2026-06-30)",
+    "rustc 1.97.1 (8bab26f4f 2026-07-14)"
+  ],
+  "file": "slop_prize.so",
+  "sha256": "5c3d7b2e5837cc642441b3afb45ee2c19b50f6e3fa88843ca00d7262ef6b1aec",
+  "sizeBytes": 730288,
+  "workflowRun": "49126307039",
+  "workflowAttempt": "1",
+  "cargoFeatures": []
+}
