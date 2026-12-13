@@ -75,10 +75,10 @@ describe("inboxMime", () => {
 
 describe('local worker forwarding (spec/backend/local.md, "A handoff binds one actor, exact loopback origin and environment")', () => {
   it("forwards a bodiless 205 answer without handing the Response constructor a body", async () => {
-    const mf = { dispatchFetch: async () => new Response(null, { status: 205 }) } as never;
+    const mf = { dispatchFetch: () => Promise.resolve(new Response(null, { status: 205 })) } as never;
     const answer = await forward(mf, new Request("http://127.0.0.1/"));
     expect(answer.status).toBe(205);
-    const ok = { dispatchFetch: async () => new Response("hi", { status: 200 }) } as never;
+    const ok = { dispatchFetch: () => Promise.resolve(new Response("hi", { status: 200 })) } as never;
     expect(await (await forward(ok, new Request("http://127.0.0.1/"))).text()).toBe("hi");
   });
 });
