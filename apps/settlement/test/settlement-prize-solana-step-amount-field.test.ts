@@ -16,14 +16,6 @@ const planOf = (fields: Partial<PrizeSolanaStepFacts> = {}): PrizeSolanaStepFact
   statedAmount: "100000000",
   ...fields,
 });
-const attestation = {
-  signature: "a".repeat(128),
-  root: `0x${"6".repeat(64)}`,
-  signer: payer,
-  total: "100",
-  count: "2",
-  networkDomain: `0x${"7".repeat(64)}`,
-};
 
 it('builds a Solana prize deposit carrying its amount (spec/settlement/prizePots.md, \"Slop prepares one unsigned step and the page signs it only when its own rebuild is identical\")', () => {
   expect(stepInstructions("deposit", planOf({ amount: "5000000" }), payer)).toBeDefined();
