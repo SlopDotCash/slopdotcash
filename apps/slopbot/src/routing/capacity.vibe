@@ -29,25 +29,46 @@ export interface Instant {
 
 const statuses: Readonly<Record<string, SlotStatus>> = { running: "SlotRunning", completed: "SlotCompleted", failed: "SlotFailed", skipped: "SlotSkipped" }
 const closes: Readonly<Record<string, CloseMark>> = { pending: "ClosePending", confirmed: "CloseConfirmed", rejected: "CloseRejected" }
+const dayMillis = day * 1000
+const sinceWindowMillis = (day + 1) * 1000
 
 export function secondsUntil(iso: string | null): number {
   return iso === null ? Number.NaN : Math.ceil(millisOf(iso) / 1000)
 }
 
+function slotLeaseUntilSecondsAt(iso: string | null, millis: number, slotsNow: number): number {
+  if (iso === null) return Number.NaN
+  const expiresMillis = millisOf(iso)
+  if (!Number.isFinite(expiresMillis)) return Number.NaN
+  const base = Math.floor(expiresMillis / 1000)
+  return Math.max(1, expiresMillis > millis ? Math.max(base, slotsNow + 1) : Math.min(base, slotsNow))
+}
+
+function slotDayHoldSecondsAt(iso: string | null, millis: number, slotsNow: number): number {
+  if (iso === null) return Number.NaN
+  const holdMillis = millisOf(iso)
+  if (!Number.isFinite(holdMillis)) return Number.NaN
+  const base = Math.floor(holdMillis / 1000)
+  return holdMillis + dayMillis > millis
+    ? Math.max(1, base, slotsNow - day + 1)
+    : Math.max(1, Math.min(base, slotsNow - day))
+}
+
 export effect function instant() {
-  const millis = try Clock.currentTimeMillis
+  const millis = Math.max(0, try Clock.currentTimeMillis)
   return { seconds: Math.floor(millis / 1000), iso: try isoAt(millis) } satisfies Instant
 }
 
 export effect function authorScope(repositoryId: number, authorId: number, reviewKey: string) {
-  const since = try isoAt(try Clock.currentTimeMillis - (day + 1) * 1000)
+  const millis = Math.max(0, try Clock.currentTimeMillis)
+  const since = millis > sinceWindowMillis ? try isoAt(millis - sinceWindowMillis) : ""
   return { repositoryId, authorId, reviewKey, since } satisfies AuthorScope
 }
 
 export function latestClose(reviewKey: Statement, column: "state" | "closed_at"): Statement {
   return column === "state"
-    ? sql`(SELECT c.state FROM slopbot_close_attempts c WHERE c.review_key = ${reviewKey} ORDER BY c.created_at DESC, c.rowid DESC LIMIT 1)`
-    : sql`(SELECT c.closed_at FROM slopbot_close_attempts c WHERE c.review_key = ${reviewKey} ORDER BY c.created_at DESC, c.rowid DESC LIMIT 1)`
+    ? sql`(SELECT c.state FROM slopbot_close_attempts c WHERE c.review_key = ${reviewKey} ORDER BY c.rowid DESC LIMIT 1)`
+    : sql`(SELECT c.closed_at FROM slopbot_close_attempts c WHERE c.review_key = ${reviewKey} ORDER BY c.rowid DESC LIMIT 1)`
 }
 
 const ownKey = sql`r.review_key`
@@ -61,46 +82,70 @@ export function slotsRead(scope: AuthorScope): Statement {
 }
 
 export function slotsVersion(scope: AuthorScope): Statement {
-  return sql`coalesce((SELECT count(*)
-    || ':' || coalesce(sum(CASE status WHEN 'running' THEN 1 WHEN 'completed' THEN 1000 WHEN 'failed' THEN 1000000 ELSE 1000000000 END), 0)
-    || ':' || coalesce(sum(CASE close_state WHEN 'pending' THEN 1 WHEN 'confirmed' THEN 1000 WHEN 'rejected' THEN 1000000 ELSE 0 END), 0)
-    || ':' || coalesce(max(coalesce(lease_expires_at, '')), '')
-    || ':' || coalesce(max(coalesce(completed_at, '')), '')
-    || ':' || coalesce(max(coalesce(closed_at, '')), '')
-    || ':' || coalesce(max(CASE WHEN review_key = ${scope.reviewKey} THEN status || ':' || coalesce(claim_token, '-') || ':' || coalesce(lease_expires_at, '-') || ':' || coalesce(completed_at, '-') || ':' || coalesce(close_state, '-') || ':' || coalesce(closed_at, '-') END), '')
-    FROM (${slotsRead(scope)})), '')`
+  return sql`coalesce((SELECT group_concat(
+    length(review_key) || ':' || review_key
+    || ':' || status
+    || ':' || coalesce(length(claim_token) || ':' || claim_token, '-')
+    || ':' || coalesce(lease_expires_at, '-')
+    || ':' || coalesce(completed_at, '-')
+    || ':' || coalesce(close_state, '-')
+    || ':' || coalesce(closed_at, '-'),
+    '|'
+  ) FROM (${slotsRead(scope)})), '')`
 }
 
-function slotOfRow(row: typeof SlotRow.Type, key: number): Slot {
-  const status = statuses[row.status] ?? "SlotSkipped"
-  const close = row.close_state === null ? "NoClose" : closes[row.close_state] ?? "NoClose"
+effect function slotOfRowAt(row: typeof SlotRow.Type, key: number, millis: number, slotsNow: number) {
+  const status = statuses[row.status]
+  if (status === undefined) throw new RowMismatch({ text: "author slots", issue: "stored review status is invalid" })
+  const close = row.close_state === null ? "NoClose" : closes[row.close_state]
+  if (close === undefined) throw new RowMismatch({ text: "author slots", issue: "stored close state is invalid" })
   return {
     key,
     status,
-    leaseUntil: status === "SlotRunning" ? secondsUntil(row.lease_expires_at) : 0,
-    completedAt: status === "SlotCompleted" ? secondsUntil(row.completed_at) : 0,
+    leaseUntil: status === "SlotRunning" ? slotLeaseUntilSecondsAt(row.lease_expires_at, millis, slotsNow) : 0,
+    completedAt: status === "SlotCompleted" ? slotDayHoldSecondsAt(row.completed_at, millis, slotsNow) : 0,
     close,
-    closedAt: close === "CloseConfirmed" ? secondsUntil(row.closed_at) : 0,
+    closedAt: close === "CloseConfirmed" ? slotDayHoldSecondsAt(row.closed_at, millis, slotsNow) : 0,
     limited: false,
-  }
+  } satisfies Slot
 }
 
 function otherKey(index: number) {
   return index + 1 < ownSlot ? index + 1 : index + 2
 }
 
-export effect function slotsOf(scope: AuthorScope, rows: Rows, now: number, history: MergeHistory | undefined) {
-  const found = try decoded(SlotRow, rows, "author slots")
+effect function slotsOfFound(
+  scope: AuthorScope,
+  found: ReadonlyArray<typeof SlotRow.Type>,
+  millis: number,
+  slotsNow: number,
+  history: MergeHistory | undefined,
+) {
   const others = found.filter((row) => row.review_key !== scope.reviewKey)
   const own = found.filter((row) => row.review_key === scope.reviewKey)
+  const built: Slot[] = []
+  for (let index = 0; index < others.length; index++) {
+    const row = others[index]
+    if (row !== undefined) built.push(try slotOfRowAt(row, otherKey(index), millis, slotsNow))
+  }
+  for (const row of own) {
+    built.push(try slotOfRowAt(row, ownSlot, millis, slotsNow))
+  }
   const loaded = try decodeState({
-    now,
+    now: slotsNow,
     repository: scope.repositoryId,
     author: scope.authorId,
     established: false,
-    slots: [...others.map((row, index) => slotOfRow(row, otherKey(index))), ...own.map((row) => slotOfRow(row, ownSlot))],
+    slots: built,
   } satisfies AuthorSlots)
   return history === undefined ? loaded : try apply(loaded, { type: "observeMerges", history })
+}
+
+export effect function slotsOf(scope: AuthorScope, rows: Rows, now: number, history: MergeHistory | undefined) {
+  const found = try decoded(SlotRow, rows, "author slots")
+  const millis = Number.isFinite(now) ? Math.max(0, now * 1000) : Number.NaN
+  const slotsNow = Number.isFinite(now) ? Math.max(1, Math.floor(now)) : Number.NaN
+  return try slotsOfFound(scope, found, millis, slotsNow, history)
 }
 
 export interface SlotsLoaded {
@@ -115,8 +160,11 @@ export function slotsAggregate(scope: AuthorScope, history: MergeHistory | undef
     version: sql`SELECT ${slotsVersion(scope)} AS version`,
     reads: [slotsRead(scope)],
     decode: ([rows]) => effect {
-      const at = try instant()
-      return { slots: try slotsOf(scope, rows ?? [], at.seconds, history), at, rows: try decoded(SlotRow, rows ?? [], "author slots") }
+      const millis = Math.max(0, try Clock.currentTimeMillis)
+      const at: Instant = { seconds: Math.floor(millis / 1000), iso: try isoAt(millis) }
+      const found = try decoded(SlotRow, rows ?? [], "author slots")
+      const slotsNow = Math.max(1, at.seconds)
+      return { slots: try slotsOfFound(scope, found, millis, slotsNow, history), at, rows: found }
     },
   }
 }

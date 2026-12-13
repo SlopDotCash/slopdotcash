@@ -1,0 +1,353 @@
+// spec/slopbot/routing.md, "Story: Route each item by the published precedence"; spec/slopbot/routing.md, "The first failing condition decides, and advisory review stays broad"; spec/slopbot/routing.md, "Story: Limit reviews of a new author without a verified merge"; spec/slopbot/routing.md, "Live claims, recent completions and unresolved closes occupy the author's three slots"
+import { assert, layer } from "@effect/vitest"
+import { webCrypto } from "@repo/platform/crypto"
+import { D1, d1, first, sql } from "@repo/platform/d1"
+import { github } from "@repo/platform/github"
+import { outboundVia } from "@repo/platform/http"
+import { database, migrate, startWorker } from "@repo/platform/testing"
+import { settableClock } from "@repo/platform/testing/clock"
+import { githubFake } from "@repo/platform/testing/github"
+import { internet } from "@repo/platform/testing/internet"
+import { migrationsDir } from "@repo/platform/testing/paths"
+import { asFetch } from "@repo/platform/testing/quotes"
+import { Members } from "@repo/ports/backend"
+import { RunEvidence } from "@repo/ports/contributor"
+import type { RegistryObservation } from "../gen/slopbot__repositoryScope.effect.vibe"
+import { ownSlot } from "../gen/slopbot__reviewLease.effect.vibe"
+import { decodeState, occupiedByOthers } from "../gen/slopbot__routing.effect.vibe"
+import { type ReviewTarget, loadContext, reviewKeyOf } from "../src/context/load.vibe"
+import { authorScope, authorSlots, slotsOf, slotsVersion } from "../src/routing/capacity.vibe"
+import { ParticipationLive, exemptionOf, humanReopened, maintainerPermissionOf, mergeHistory } from "../src/routing/facts.vibe"
+import { routeItem } from "../src/routing/route.vibe"
+
+type Fake = ReturnType<typeof githubFake>
+
+schema VersionRow {
+  readonly version: string
+}
+
+interface SeededRouting {
+  readonly fake: Fake
+  readonly repositoryId: number
+  readonly subsecIssue: number
+  readonly skewIssue: number
+  readonly historyIssue: number
+  readonly draftPullNumber: number
+}
+
+service RoutingBoundsWorld {
+  setTime(iso: string): void!!
+  seeded(): SeededRouting!!
+}
+
+const installationId = 950_101
+const appUserId = "424242"
+
+function jsonReply<R extends { readonly constructor: unknown }>(template: R, payload: unknown): R {
+  const Ctor = template.constructor as new (body: string, init: { readonly status: number; readonly headers: Readonly<Record<string, string>> }) => R
+  return new Ctor(JSON.stringify(payload), { status: 200, headers: { "content-type": "application/json" } })
+}
+
+function activeObservation(repositoryId: number): RegistryObservation {
+  return {
+    lookup: "CurrentPath",
+    registeredId: repositoryId,
+    observedId: repositoryId,
+    rowActive: true,
+    manifestActive: true,
+    retirement: "NotRetired",
+    restriction: "Clear",
+    flags: "NotFlagged",
+  }
+}
+
+async function buildSeeded() {
+  const fake = githubFake()
+  const world = fake.world
+  world.addUser({ id: 100, login: "ada" })
+  world.addUser({ id: 111, login: "former-holder" })
+  world.addUser({ id: 301, login: "subsec-author" })
+  world.addUser({ id: 302, login: "skew-author" })
+  world.addUser({ id: 303, login: "history-author" })
+  const repository = world.addRepo({
+    id: 7101,
+    owner: "ada",
+    name: "routing-bounds",
+    files: { "README.md": "Routing bounds.\n" },
+  })
+  const subsecIssue = world.addIssue({
+    repo: "ada/routing-bounds",
+    author: "subsec-author",
+    title: "Check sub-second slot expiry",
+    body: "Verify author daily cap windows.",
+  })
+  const skewIssue = world.addIssue({
+    repo: "ada/routing-bounds",
+    author: "skew-author",
+    title: "Check close attempt skew",
+    body: "Verify causal close attempt ordering.",
+  })
+  const historyIssue = world.addIssue({
+    repo: "ada/routing-bounds",
+    author: "history-author",
+    title: "Check verified merge history",
+    body: "Verify permanent author ID in merge history.",
+  })
+  const base = world.addCommit("ada/routing-bounds", { message: "Base commit" })
+  const head = world.addCommit("ada/routing-bounds", {
+    branch: "draft-branch",
+    parents: [base],
+    files: { "README.md": "Draft change.\n" },
+  })
+  const draftPullNumber = world.addPull({
+    repo: "ada/routing-bounds",
+    author: "subsec-author",
+    title: "Draft PR",
+    headRef: "draft-branch",
+    headSha: head,
+    draft: true,
+  })
+  world.addInstallation({
+    id: installationId,
+    account: "ada",
+    repositories: "all",
+    permissions: { metadata: "read", contents: "read", issues: "read", pull_requests: "read" },
+  })
+  return {
+    fake,
+    repositoryId: repository.id,
+    subsecIssue,
+    skewIssue,
+    historyIssue,
+    draftPullNumber,
+    token: fake.tokens.installation(installationId),
+  }
+}
+
+const Started = Layer.unwrap(effect {
+  const mf = try acquireRelease(
+    sync(() => startWorker({ d1: { SLOPBOT_DB: "slopbot-routing-capacity-bounds" } })),
+    (started) => promise(() => started.dispose()),
+  )
+  const failed = (try promise(() => migrate(mf, "SLOPBOT_DB", migrationsDir))).find((applied) => applied.error !== undefined)
+  if (failed !== undefined) return try die(new Error(`migration ${failed.file} failed: ${failed.error}`))
+  const db = try promise(() => database(mf, "SLOPBOT_DB"))
+  const clock = settableClock(Date.parse("2026-11-16T12:20:00.700Z"))
+  const seeded = try promise(() => buildSeeded())
+  const net = internet({ github: seeded.fake.handler })
+  const membersLayer = Layer.succeed(Members, { status: () => Effect.succeed("MemberAbsent" as const) })
+  const participationLayer = Layer.provideMerge(ParticipationLive, membersLayer)
+  const githubClient = Layer.provide(
+    github({ authority: seeded.fake.authority, token: Redacted.make(seeded.token), userAgent: "slopbot-routing-bounds-test" }),
+    outboundVia({ fetch: (request) => asFetch(net.handler)(request) }),
+  )
+  const evidenceLayer = Layer.succeed(RunEvidence, {
+    prOpened: () => Effect.succeed(false),
+    evaluationOpened: () => Effect.succeed(false),
+    recordOutcome: () => Effect.succeed(0),
+  })
+
+  return Layer.mergeAll(
+    Layer.succeed(RoutingBoundsWorld, {
+      setTime: (iso) => sync(() => { clock.set(Date.parse(iso)) }),
+      seeded: () => sync(() => ({
+        fake: seeded.fake,
+        repositoryId: seeded.repositoryId,
+        subsecIssue: seeded.subsecIssue,
+        skewIssue: seeded.skewIssue,
+        historyIssue: seeded.historyIssue,
+        draftPullNumber: seeded.draftPullNumber,
+      })),
+    }),
+    d1(db),
+    webCrypto,
+    clock.layer,
+    participationLayer,
+    githubClient,
+    evidenceLayer,
+  )
+})
+
+effect function same(actual: unknown, expected: unknown) {
+  try Effect.try(() => assert.deepStrictEqual(actual, expected))
+}
+
+effect function tagOf<A, E, R>(step: A!E!R) {
+  const ok = Effect.as(step, "ok") catch effect (error) => {
+    return typeof error === "object" && error !== null && "_tag" in error ? String(error._tag) : "Error"
+  }
+  return ok
+}
+
+effect function ensureInstallation(db: D1.Shape) {
+  try db.run(sql`INSERT INTO slopbot_installations (installation_id, account_id, account_login, account_type, created_at, source_updated_at)
+    VALUES (${installationId}, 100, 'ada', 'User', '2026-11-10T00:00:00.000Z', 1)
+    ON CONFLICT (installation_id) DO NOTHING`)
+}
+
+effect function routeLoaded(repositoryId: number, itemKind: "issue" | "pull_request", number: number) {
+  const target: ReviewTarget = {
+    projectId: "routing-bounds-project",
+    installationId,
+    repositoryId,
+    itemKind,
+    number,
+    securityOnly: false,
+    consent: "Enabled",
+  }
+  const registry = activeObservation(repositoryId)
+  const context = try loadContext(target, { observation: registry, projectId: "routing-bounds-project" })
+  if (context === undefined) return try die(new Error("expected readable context"))
+  const reviewKey = try reviewKeyOf(context, target, "", [], [])
+  return try routeItem({ target, context, reviewKey, registry, appUserId, closureEligible: false })
+}
+
+layer(Started)("slopbot routing sub-second capacity windows, close ordering, CAS versions, and identity bounds", (it) => {
+  it.effect("frees sub-second expired lease, completion, and confirmed-close slots at exact millisecond boundaries and keeps AuthorSlots clocks positive", () => effect {
+    const world = try RoutingBoundsWorld
+    const db = try D1
+    const { repositoryId, subsecIssue, draftPullNumber } = try world.seeded()
+    try ensureInstallation(db)
+
+    try db.run(sql`INSERT INTO slopbot_reviews (review_key, installation_id, repository_id, item_kind, item_number, item_node_id, author_id, revision, content_digest, policy_digest, status, created_at, claim_token, lease_expires_at)
+      VALUES ('subsec-running', ${installationId}, ${repositoryId}, 'issue', 101, 'I_subsec_101', 301, 'r1', 'c1', 'p1', 'running', '2026-11-16T12:00:00.200Z', 'tok-101', '2026-11-16T12:20:00.200Z')`)
+    try db.run(sql`INSERT INTO slopbot_reviews (review_key, installation_id, repository_id, item_kind, item_number, item_node_id, author_id, revision, content_digest, policy_digest, status, created_at, completed_at)
+      VALUES ('subsec-completed', ${installationId}, ${repositoryId}, 'issue', 102, 'I_subsec_102', 301, 'r2', 'c2', 'p2', 'completed', '2026-11-15T12:19:00.000Z', '2026-11-15T12:20:00.200Z')`)
+    try db.run(sql`INSERT INTO slopbot_reviews (review_key, installation_id, repository_id, item_kind, item_number, item_node_id, author_id, revision, content_digest, policy_digest, status, created_at)
+      VALUES ('subsec-closed', ${installationId}, ${repositoryId}, 'pull_request', 103, 'PR_subsec_103', 301, 'r3', 'c3', 'p3', 'failed', '2026-11-15T12:18:00.000Z')`)
+    try db.run(sql`INSERT INTO slopbot_close_attempts (attempt_id, review_key, repository_id, project_id, item_node_id, author_id, revision, recovery_json, penalty_eligible, state, created_at, closed_at)
+      VALUES ('att-subsec-closed', 'subsec-closed', ${repositoryId}, 'routing-bounds-project', 'PR_subsec_103', 301, 'r3', '{}', 0, 'confirmed', '2026-11-15T12:19:00.000Z', '2026-11-15T12:20:00.200Z')`)
+
+    try world.setTime("2026-11-16T12:20:00.100Z")
+    const beforeExpiry = try authorSlots(try authorScope(repositoryId, 301, "subsec-candidate"), undefined)
+    try same(occupiedByOthers(beforeExpiry, ownSlot), 3)
+    const blockedBeforeExpiry = try routeLoaded(repositoryId, "issue", subsecIssue)
+    try same(blockedBeforeExpiry.route, "SkipAuthorCap")
+
+    try world.setTime("2026-11-16T12:20:00.700Z")
+    const afterExpiry = try authorSlots(try authorScope(repositoryId, 301, "subsec-candidate"), undefined)
+    try same(occupiedByOthers(afterExpiry, ownSlot), 0)
+    const admittedAfterExpiry = try routeLoaded(repositoryId, "issue", subsecIssue)
+    try same(admittedAfterExpiry.route, "AdvisoryReview")
+
+    const skippedDraft = try routeLoaded(repositoryId, "pull_request", draftPullNumber)
+    try same(skippedDraft.route, "SkipDraft")
+    const validSkippedSlots = try decodeState(skippedDraft.slots)
+    try same(validSkippedSlots.now > 0, true)
+
+    try world.setTime("1970-01-01T00:00:00.500Z")
+    const subEpochSecondSlots = try authorSlots({ repositoryId: 999_999, authorId: 301, reviewKey: "epoch-check", since: "" }, undefined)
+    try same(subEpochSecondSlots.now, 1)
+  })
+
+  it.effect("orders latestClose causally by rowid under cross-isolate created_at skew, versions every slot column without max/sum collisions, and rejects corrupt slot states", () => effect {
+    const world = try RoutingBoundsWorld
+    const db = try D1
+    const { repositoryId, skewIssue } = try world.seeded()
+    try ensureInstallation(db)
+
+    try world.setTime("2026-11-16T12:20:00.000Z")
+    try db.run(sql`INSERT INTO slopbot_reviews (review_key, installation_id, repository_id, item_kind, item_number, item_node_id, author_id, revision, content_digest, policy_digest, status, created_at, claim_token, lease_expires_at)
+      VALUES ('skew-running-1', ${installationId}, ${repositoryId}, 'issue', 201, 'I_skew_201', 302, 'r1', 'c1', 'p1', 'running', '2026-11-16T12:05:00.000Z', 'tok-201', '2026-11-16T12:05:00.000Z')`)
+    try db.run(sql`INSERT INTO slopbot_reviews (review_key, installation_id, repository_id, item_kind, item_number, item_node_id, author_id, revision, content_digest, policy_digest, status, created_at, claim_token, lease_expires_at)
+      VALUES ('skew-running-2', ${installationId}, ${repositoryId}, 'issue', 202, 'I_skew_202', 302, 'r2', 'c2', 'p2', 'running', '2026-11-16T12:10:00.000Z', 'tok-202', '2026-11-16T12:35:00.000Z')`)
+    try db.run(sql`INSERT INTO slopbot_reviews (review_key, installation_id, repository_id, item_kind, item_number, item_node_id, author_id, revision, content_digest, policy_digest, status, created_at)
+      VALUES ('skew-close-3', ${installationId}, ${repositoryId}, 'pull_request', 203, 'PR_skew_203', 302, 'r3', 'c3', 'p3', 'failed', '2026-11-16T12:08:00.000Z')`)
+
+    try db.run(sql`INSERT INTO slopbot_close_attempts (attempt_id, review_key, repository_id, project_id, item_node_id, author_id, revision, recovery_json, penalty_eligible, state, created_at, rejected_at)
+      VALUES ('att-skew-1', 'skew-close-3', ${repositoryId}, 'routing-bounds-project', 'PR_skew_203', 302, 'r3', '{}', 0, 'rejected', '2026-11-16T12:12:05.000Z', '2026-11-16T12:12:06.000Z')`)
+    try db.run(sql`INSERT INTO slopbot_close_attempts (attempt_id, review_key, repository_id, project_id, item_node_id, author_id, revision, recovery_json, penalty_eligible, state, created_at)
+      VALUES ('att-skew-2', 'skew-close-3', ${repositoryId}, 'routing-bounds-project', 'PR_skew_203', 302, 'r3', '{}', 0, 'pending', '2026-11-16T12:12:03.000Z')`)
+
+    const scope = try authorScope(repositoryId, 302, "skew-candidate")
+    const beforeTakeoverVersion = try first(VersionRow, sql`SELECT ${slotsVersion(scope)} AS version`)
+
+    try db.run(sql`UPDATE slopbot_reviews SET claim_token = 'tok-201-renewed', lease_expires_at = '2026-11-16T12:28:00.000Z' WHERE review_key = 'skew-running-1'`)
+    const afterTakeoverVersion = try first(VersionRow, sql`SELECT ${slotsVersion(scope)} AS version`)
+    try same(beforeTakeoverVersion?.version !== afterTakeoverVersion?.version, true)
+
+    const slots = try authorSlots(scope, undefined)
+    try same(occupiedByOthers(slots, ownSlot), 3)
+    const routed = try routeLoaded(repositoryId, "issue", skewIssue)
+    try same(routed.route, "SkipAuthorCap")
+
+    const corruptStatusTag = try tagOf(
+      slotsOf(scope, [{
+        review_key: "corrupt-status-row",
+        status: "corrupt",
+        claim_token: null,
+        lease_expires_at: null,
+        completed_at: null,
+        close_state: null,
+        closed_at: null,
+      }], 1_794_831_600, undefined),
+    )
+    try same(corruptStatusTag, "RowMismatch")
+
+    const corruptCloseTag = try tagOf(
+      slotsOf(scope, [{
+        review_key: "corrupt-close-row",
+        status: "failed",
+        claim_token: null,
+        lease_expires_at: null,
+        completed_at: null,
+        close_state: "corrupt",
+        closed_at: null,
+      }], 1_794_831_600, undefined),
+    )
+    try same(corruptCloseTag, "RowMismatch")
+  })
+
+  it.effect("verifies permanent author ID and merged_at in mergeHistory, rejects non-positive owner/author IDs in exemptions, and filters non-reopen actions in humanReopened", () => effect {
+    const world = try RoutingBoundsWorld
+    const db = try D1
+    const { fake, repositoryId, historyIssue } = try world.seeded()
+    try ensureInstallation(db)
+
+    try world.setTime("2026-11-16T12:20:00.000Z")
+    for (const slot of [1, 2, 3]) {
+      try db.run(sql`INSERT INTO slopbot_reviews (review_key, installation_id, repository_id, item_kind, item_number, item_node_id, author_id, revision, content_digest, policy_digest, status, created_at, completed_at)
+        VALUES (${`history-slot-${slot}`}, ${installationId}, ${repositoryId}, 'issue', ${300 + slot}, ${`I_history_${slot}`}, 303, 'rh', 'ch', 'ph', 'completed', '2026-11-16T12:00:00.000Z', '2026-11-16T12:00:00.000Z')`)
+    }
+
+    try same(try exemptionOf(repositoryId, { id: 0, login: "ada", type: "User" }, { id: 0, login: "ada" }), "ExemptionUnknown")
+    try same(try maintainerPermissionOf(repositoryId, { id: -1, login: "ada", type: "User" }, { id: -1, login: "ada" }), "ExemptionUnknown")
+
+    try db.run(sql`INSERT INTO slopbot_actions (review_key, repository_id, item_node_id, action, detail, created_at)
+      VALUES ('reopen:I_reopen_check:rev-a', ${repositoryId}, 'I_reopen_check', 'label', 'slopbot: appeal', '2026-11-16T12:00:00.000Z')`)
+    try same(try humanReopened("I_reopen_check", "rev-a"), false)
+    try same(try humanReopened("", "rev-a"), false)
+    try db.run(sql`INSERT INTO slopbot_actions (review_key, repository_id, item_node_id, action, detail, created_at)
+      VALUES ('reopen:I_reopen_check:rev-a', ${repositoryId}, 'I_reopen_check', 'human_reopen', '100', '2026-11-16T12:01:00.000Z')`)
+    try same(try humanReopened("I_reopen_check", "rev-a"), true)
+
+    try same(try mergeHistory({ id: repositoryId, full_name: "ada/routing-bounds" }, { id: 303, login: "history-author OR is:pr" }), undefined)
+    try same(try mergeHistory({ id: repositoryId, full_name: "ada/routing-bounds repo:other/repo" }, { id: 303, login: "history-author" }), undefined)
+    try same(try mergeHistory({ id: 0, full_name: "ada/routing-bounds" }, { id: 303, login: "history-author" }), undefined)
+
+    try Effect.try(() => fake.alterNext(/\/search\/issues/u, (response) => jsonReply(response, {
+      total_count: 1,
+      incomplete_results: false,
+      items: [{ number: 55, user: { id: 111, login: "history-author" }, pull_request: { merged_at: "2026-11-01T00:00:00Z" } }],
+    })))
+    const mismatchedUser = try mergeHistory({ id: repositoryId, full_name: "ada/routing-bounds" }, { id: 303, login: "history-author" })
+    try same(mismatchedUser, undefined)
+
+    try Effect.try(() => fake.alterNext(/\/search\/issues/u, (response) => jsonReply(response, {
+      total_count: 1,
+      incomplete_results: false,
+      items: [{ number: 56, user: { id: 303, login: "history-author" }, pull_request: { merged_at: null } }],
+    })))
+    const unmergedPull = try mergeHistory({ id: repositoryId, full_name: "ada/routing-bounds" }, { id: 303, login: "history-author" })
+    try same(unmergedPull, undefined)
+
+    try Effect.try(() => fake.alterNext(/\/search\/issues/u, (response) => jsonReply(response, {
+      total_count: 1,
+      incomplete_results: false,
+      items: [{ number: 57, user: { id: 303, login: "history-author" }, pull_request: { merged_at: "2026-11-02T00:00:00Z" } }],
+    })))
+    const establishedRouted = try routeLoaded(repositoryId, "issue", historyIssue)
+    try same(establishedRouted.route, "AdvisoryReview")
+    try same(establishedRouted.slots.established, true)
+  })
+})

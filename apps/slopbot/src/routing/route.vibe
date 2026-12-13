@@ -24,8 +24,9 @@ export interface Routed {
   readonly exemption: Exemption
 }
 
-function emptySlotsFor(repository: number, author: number): AuthorSlots {
-  return { now: 0, repository, author, established: false, slots: [] }
+function emptySlotsFor(repository: number, author: number, nowMillis: number): AuthorSlots {
+  const now = Math.max(1, Math.floor(Math.max(0, nowMillis) / 1000))
+  return { now, repository, author, established: false, slots: [] }
 }
 
 function skipsBeforeRemote(input: RouteInput) {
@@ -80,13 +81,13 @@ export effect function routeInput(request: RouteRequest) {
 
 export effect function routeItem(request: RouteRequest) {
   const input = try routeInput(request)
-  const empty = emptySlotsFor(request.target.repositoryId, input.author)
   if (
     skipsBeforeRemote(input)
     || input.humanReopenedThisRevision
     || (input.exemption === "Exempt" && !input.reviewExempt)
     || (input.audience === "Participants" && !input.marker && !input.participant)
   ) {
+    const empty = emptySlotsFor(request.target.repositoryId, input.author, try Clock.currentTimeMillis)
     return {
       route: route(input, empty, ownSlot),
       input,
