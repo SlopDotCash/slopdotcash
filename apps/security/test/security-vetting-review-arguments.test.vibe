@@ -13,8 +13,12 @@ it('vetting review qualification refuses arguments it does not name (spec/securi
       ["--repository", "owner/repo", "--repository", "other/repo", "--commit", commit],
       ["--repository", "--commit", commit],
       ["--repository", "not a repo", "--commit", commit],
+      ["--repository", "../..", "--commit", commit],
+      ["--repository", "./repo", "--commit", commit],
+      ["--repository", "owner/..", "--commit", commit],
+      ["--repository", "-owner/repo", "--commit", commit],
       ["extra"],
     ].map((args) => vettingReviewArgs(args)),
-    [null, null, null, null, null],
+    [null, null, null, null, null, null, null, null, null],
   )
 })
