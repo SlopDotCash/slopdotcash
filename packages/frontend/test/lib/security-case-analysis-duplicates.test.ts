@@ -35,4 +35,5 @@ it('reads a security case whose analysis duplicate names a case (spec/security/c
 it('refuses a security case whose analysis duplicate names no case (spec/security/cases.md, "A technical decision records the finding, duplicate identity and relatedness")', () => {
   expect(caseOf(caseRecordOf({ analysis: { state: "complete", summary: null, proposedSeverity: null, potentialLoss: null, duplicateCaseIds: ["probe0002"], rootCauseKey: null, remediation: null } }))).toBeUndefined();
   expect(caseOf(caseRecordOf({ analysis: { state: "complete", summary: null, proposedSeverity: null, potentialLoss: null, duplicateCaseIds: ["sc_short"], rootCauseKey: null, remediation: null } }))).toBeUndefined();
+  expect(caseOf(caseRecordOf({ analysis: { state: "complete", summary: null, proposedSeverity: null, potentialLoss: null, duplicateCaseIds: ["sc_probe0002", "sc_probe0002"], rootCauseKey: null, remediation: null } }))).toBeUndefined();
 });
