@@ -185,6 +185,13 @@ export function composeScanResult(input: {
     ...(inspection.findings.length > 200 ? ["More than 200 scan findings"] : []),
     ...(inspection.artifacts.length > 500 ? ["More than 500 scan artifacts"] : []),
   ];
+  const truncatedNotes = truncationNotes.map(truncateVisibilityGap);
+  const visibilityGaps = [
+    ...[...new Set([...inspection.visibilityGaps, ...input.primary.visibilityGaps, ...(input.specialist?.visibilityGaps ?? [])].map(truncateVisibilityGap))]
+      .filter((gap) => !truncatedNotes.includes(gap))
+      .slice(0, 50 - truncatedNotes.length),
+    ...truncatedNotes,
+  ];
   const report = encoder.encode(
     JSON.stringify({
       schemaVersion: "slop-scan-report-v2",
@@ -218,7 +225,7 @@ export function composeScanResult(input: {
     scan: { runId: input.runId, startedAt: input.startedAt, completedAt: input.completedAt, reportSha256: sha256Of(report) },
     coverage: inspection.coverage,
     checks: inspection.checks,
-    visibilityGaps: [...[...new Set([...inspection.visibilityGaps, ...input.primary.visibilityGaps, ...(input.specialist?.visibilityGaps ?? [])])].slice(0, 50 - truncationNotes.length), ...truncationNotes].map(truncateVisibilityGap),
+    visibilityGaps,
     execution: input.execution,
     reusedAssessmentId: null,
     primaryReview: scanReview(input.primary),
