@@ -50,9 +50,12 @@ describe("generated Kotlin JSON numbers", () => {
   it("emits a number reader that takes the whole JSON number grammar and keeps only whole values", async () => {
     const { model } = await compileSpecMarkdown(temps.makeTempDir, "counter", COUNTER_SPEC_MD, "vs-kotlin-json-number");
     const emittedMod = emitKotlinModule(model.ir);
-    expect(emittedMod.bridgeContent).toContain("if (src[pos] == '0') pos++ else while (pos < src.length && src[pos].isDigit()) pos++");
+    expect(emittedMod.bridgeContent).toContain("if (src[pos] == '0') pos++ else while (pos < src.length && src[pos] in '0'..'9') pos++");
+    expect(emittedMod.bridgeContent).toContain("if (pos >= src.length || src[pos] !in '0'..'9') return null");
+    expect(emittedMod.bridgeContent).not.toContain("src[pos].isDigit()");
     expect(emittedMod.bridgeContent).toContain("if (pos < src.length && (src[pos] == 'e' || src[pos] == 'E')) {");
     expect(emittedMod.bridgeContent).toContain("java.math.BigDecimal(src.substring(start, pos)).longValueExact()");
+    expect(emittedMod.bridgeContent).toContain("catch (e: ArithmeticException) { null } catch (e: NumberFormatException) { null }");
     expect(emittedMod.bridgeContent).not.toContain("src.substring(start, pos).toLongOrNull()");
   });
 });
