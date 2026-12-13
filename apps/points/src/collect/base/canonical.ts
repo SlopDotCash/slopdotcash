@@ -16,25 +16,50 @@ function member(value: unknown, where: string): unknown {
   return written(value);
 }
 
+function refuseHiddenKeys(value: object): void {
+  if (Object.getOwnPropertySymbols(value).length > 0) throw new Error("symbol-keyed value");
+  const names = Object.getOwnPropertyNames(value).filter((name) => !(Array.isArray(value) && name === "length"));
+  if (names.length !== Object.keys(value).length) throw new Error("non-enumerable value");
+}
+
+function setOwn(copy: Record<string, unknown>, key: string, item: unknown): void {
+  Object.defineProperty(copy, key, { value: item, enumerable: true, writable: true, configurable: true });
+}
+
 /** @throws {Error} */
 export function written(value: unknown): unknown {
   if (typeof value === "number") {
     if (!Number.isFinite(value)) throw new Error("non-finite number");
+    if (Object.is(value, -0)) throw new Error("negative zero");
     return value;
   }
   if (typeof value === "bigint" || typeof value === "function" || typeof value === "symbol") throw new Error(`${typeof value} value`);
-  if (value instanceof Map) return { [mapTag]: [...value.entries()].map(([key, item]) => [member(key, "a Map"), member(item, "a Map")] as const).sort(byText) };
-  if (value instanceof Set) return { [setTag]: [...value.values()].map((item) => member(item, "a Set")).sort(byText) };
-  if (Array.isArray(value)) return value.map((item) => member(item, "an array"));
+  if (value instanceof Map) {
+    refuseHiddenKeys(value);
+    if (Object.keys(value).length > 0) throw new Error("Map with properties");
+    return { [mapTag]: [...value.entries()].map(([key, item]) => [member(key, "a Map"), member(item, "a Map")] as const).sort(byText) };
+  }
+  if (value instanceof Set) {
+    refuseHiddenKeys(value);
+    if (Object.keys(value).length > 0) throw new Error("Set with properties");
+    return { [setTag]: [...value.values()].map((item) => member(item, "a Set")).sort(byText) };
+  }
+  if (Array.isArray(value)) {
+    refuseHiddenKeys(value);
+    if (Object.keys(value).length !== value.length) throw new Error("array with holes or extra properties");
+    for (let index = 0; index < value.length; index++) if (!(index in value)) throw new Error("array with holes or extra properties");
+    return value.map((item) => member(item, "an array"));
+  }
   if (isRecord(value)) {
     const prototype = Object.getPrototypeOf(value) as unknown;
     if (prototype !== Object.prototype && prototype !== null) throw new Error("non-plain object");
+    refuseHiddenKeys(value);
     const keys = Object.keys(value).sort();
     if (keys.length === 1 && (keys[0] === mapTag || keys[0] === setTag)) throw new Error(`record whose only key is ${keys[0]}`);
     const copy: Record<string, unknown> = {};
     for (const key of keys) {
       const item = value[key];
-      if (item !== undefined) copy[key] = written(item);
+      if (item !== undefined) setOwn(copy, key, written(item));
     }
     return copy;
   }
@@ -54,6 +79,6 @@ export function revived(value: unknown): unknown {
   const members = value[setTag];
   if (keys.length === 1 && Array.isArray(members)) return new Set(members.map(revived));
   const copy: Record<string, unknown> = {};
-  for (const key of keys) copy[key] = revived(value[key]);
+  for (const key of keys) setOwn(copy, key, revived(value[key]));
   return copy;
 }
