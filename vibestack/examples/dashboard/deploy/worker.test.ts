@@ -235,6 +235,8 @@ test(
 
     const malformed = yield* Effect.promise(() => authenticateDashboardSender("{bad", "Bearer x"));
     expect(malformed).toMatchObject({ ok: false, status: 500 });
+    const spaced = yield* Effect.promise(() => authenticateDashboardSender(JSON.stringify({ "tok a": "ana" }), "Bearer tok a"));
+    expect(spaced).toMatchObject({ ok: false, status: 500 });
 
     const first = yield* Effect.promise(() =>
       authenticateDashboardSender(JSON.stringify({ "tok-1": "ana" }), "Bearer tok-1"),
