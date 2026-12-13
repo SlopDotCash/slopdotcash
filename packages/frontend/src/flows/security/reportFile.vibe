@@ -29,7 +29,7 @@ effect function textOf(file: Blob, maxBytes: number) {
 
 export effect function descriptionOf(file: Blob) {
   const trimmed = (try textOf(file, descriptionLimit * 4)).trim()
-  if (trimmed.length > descriptionLimit) throw new FileRefused({ message: `The description must be at most ${descriptionLimit.toLocaleString("en-US")} characters.` })
+  if ([...trimmed].length > descriptionLimit) throw new FileRefused({ message: `The description must be at most ${descriptionLimit.toLocaleString("en-US")} characters.` })
   return trimmed
 }
 

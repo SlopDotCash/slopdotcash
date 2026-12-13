@@ -4,6 +4,7 @@ import { type Handler } from "@repo/platform/testing"
 import { asFetch } from "@repo/platform/testing/quotes"
 import { Response as MiniflareResponse } from "miniflare"
 import { extraRouteHead, extraRouteOf } from "../src/app/extraRouteHead.ts"
+import { descriptionOf } from "../src/flows/security/reportFile.vibe"
 import { SITE_ORIGIN } from "../src/platform/site.ts"
 import { noticePresentation } from "../src/projections/notices.ts"
 import { loadProvingGround } from "../src/reads/provingGround.vibe"
@@ -337,4 +338,13 @@ describe("public extra reads", () => {
     }
     return jsonResponse({ error: "not_found" }, 404)
   })))
+})
+
+describe('report description length (spec/security/intake.md, "A report body holds between 1 and 262,144 bytes and any other size creates nothing")', () => {
+  it.effect("accepts a description of 65,000 characters however wide its characters are", () => effect {
+    const wide = try descriptionOf(new Blob(["\u{1F600}".repeat(65_000)]))
+    assert.strictEqual([...wide].length, 65_000)
+    const plain = try descriptionOf(new Blob(["  hello  "]))
+    assert.strictEqual(plain, "hello")
+  })
 })
