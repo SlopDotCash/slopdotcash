@@ -2299,16 +2299,20 @@ describe("project update draft saving (run279)", () => {
       }),
     };
     const store = editStore(null, saver as never);
+    const settle = async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    };
     const write = () => store.update(() => ({ fields: { headline: "Same" }, baseRevision: 1 }));
     write();
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await settle();
     expect(store.get().saveFailed).toBe(true);
     write();
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await settle();
     expect(calls).toHaveLength(2);
     expect(store.get().saveFailed).toBe(false);
     write();
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await settle();
     expect(calls).toHaveLength(2);
   });
 });
