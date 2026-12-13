@@ -507,6 +507,16 @@ describe("parse, prove, review, and units fixes", () => {
     expect(codeOf("/* a *//// doc\npure val x = 1")).toBe("/// doc pure val x = 1");
   });
 
+  it("does not end a Quint string at an escaped quote", () => {
+    const bs = String.fromCharCode(92);
+    const quoted = 'pure val s = "a ' + bs + '" xs.every(x => x > 0) b"';
+    expect(expandListHelpers(quoted)).toBe(quoted);
+    const wide = 'pure val s = "a ' + bs + '" b  c"';
+    const narrow = 'pure val s = "a ' + bs + '" b c"';
+    expect(codeOf(wide)).not.toBe(codeOf(narrow));
+    expect(expandListHelpers('pure val s = "plain"')).toBe('pure val s = "plain"');
+  });
+
   it("requires balanced parens in expandListHelpers lambdas", () => {
     expect(expandListHelpers("xs.every((x) => x > 0)")).toContain("foldl(true, (std_every_0, x) => std_every_0 and ( x > 0))");
     expect(expandListHelpers("xs.every(x => x > 0)")).toContain("foldl(true, (std_every_0, x) => std_every_0 and ( x > 0))");
