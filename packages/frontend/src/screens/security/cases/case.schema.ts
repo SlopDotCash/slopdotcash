@@ -100,7 +100,7 @@ export const SecurityCase = Schema.Struct({
   receiptState: Schema.optional(Schema.String),
   remediationState: Schema.optional(Schema.String),
   disclosureState: Schema.optional(Schema.String),
-  recognition: Schema.optional(Schema.String),
+  recognition: Schema.optional(Schema.Literals(["private", "opt-in"])),
   severity: Schema.optional(Schema.NullOr(Schema.String)),
   lossFinding: Schema.optional(Schema.NullOr(Schema.String)),
   appealState: Schema.optional(Schema.String),
