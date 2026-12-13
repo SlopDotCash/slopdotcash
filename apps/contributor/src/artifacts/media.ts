@@ -55,6 +55,13 @@ const pngDepths: ReadonlyMap<number, ReadonlySet<number>> = new Map([
   [6, new Set([8, 16])],
 ]);
 const pngSignature = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+const pngFixedChunkSizes: ReadonlyMap<string, number> = new Map([
+  ["cHRM", 32],
+  ["gAMA", 4],
+  ["pHYs", 9],
+  ["sRGB", 1],
+  ["tIME", 7],
+]);
 const nonRealDocument =
   /^\s*(?:(?:this\s+)?(?:artifact|evidence)\s+(?:is\s+|[:=-]\s*))(?:a\s+)?(?:placeholder|fabricated|invented|dummy|fake|synthetic|mock|fixture)\b/im;
 const logWords = /\b(?:entries|events|level|logs?|method|requests?|responses?|status|timestamp|url)\b/i;
@@ -99,6 +106,8 @@ function pngMetadata(bytes: Uint8Array, complete: boolean): Dimensions | null {
       return idatBytes + availableIdat >= 256 ? image : null;
     }
     if (view.getUint32(dataEnd) !== crc32(bytes.subarray(offset + 4, dataEnd))) return null;
+    const fixedChunkSize = pngFixedChunkSizes.get(type);
+    if (fixedChunkSize !== undefined && length !== fixedChunkSize) return null;
     if (offset === 8) {
       if (type !== "IHDR" || length !== 13) return null;
       width = view.getUint32(dataStart);
