@@ -120,5 +120,7 @@ describe("staticTestFindings hyphenated citations (run270)", () => {
     });
     const found = staticTestFindings(root, "", [], ["test/game.test.ts"]);
     expect(found.uncited).toEqual([]);
+    expect(found.citations.map((c) => c.spec)).toEqual(["spec/my-spec.md"]);
+    expect(found.dangling).toHaveLength(1);
   });
 });
