@@ -27,5 +27,7 @@ test('a color word inside url(...) is a reference, not a literal color (spec/des
   expect(reports).toEqual([])
   background("red")
   background("linear-gradient(red, blue)")
-  expect(reports).toHaveLength(2)
+  background("url(\"data:image/svg+xml,<svg fill='red'></svg>\")")
+  background("url(data:image/svg+xml,<svg fill='%23f00'></svg>)")
+  expect(reports).toHaveLength(4)
 })

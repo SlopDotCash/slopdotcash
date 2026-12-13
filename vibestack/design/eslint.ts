@@ -42,7 +42,11 @@ const noLiteralColors = {
       const keyName = holder?.key?.name ?? (typeof holder?.key?.value === "string" ? holder.key.value : "")
       const style = within === "style" || holder?.type === "Property" && colored.test(keyName)
       // Inside url(...) is a reference, not a color: url(red.png) names a file.
-      const checked = style ? trimmed.replace(/url\([^)]*\)/gi, "url()") : trimmed
+      // A data: URI is the exception: its payload is the image itself, so a
+      // color spelled in it (fill='red', %23f00) is still a literal color.
+      const checked = style
+        ? trimmed.replace(/url\([^)]*\)/gi, (ref) => (/url\(\s*["']?\s*data:/i.test(ref) ? ref.replace(/%23/gi, "#") : "url()"))
+        : trimmed
       if (style ? (hasHexOrFn ? inStyle.test(checked) : true) : (hasHexOrFn && anywhere.test(trimmed))) {
         context.report({ node, messageId: "literal", data: { value } })
       }
