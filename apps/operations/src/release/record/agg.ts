@@ -246,7 +246,7 @@ export function aggregateModels(lbInput: unknown) {
 
 export function aggregateLeaderboard(lbInput: unknown) {
   const lb = asRecord(lbInput) ?? {};
-  const cats: Record<string, number> = {};
+  const cats: Record<string, number> = Object.create(null);
   const merged = new Set<string>();
   for (const entry of asArray(lb.ledger)) {
     const e = asRecord(entry);
