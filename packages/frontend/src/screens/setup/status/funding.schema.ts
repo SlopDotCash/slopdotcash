@@ -15,7 +15,7 @@ export const BountyFunding = Schema.Struct({
   mode: Schema.Literal("bounty"),
   network: Schema.optional(Schema.NullOr(Schema.String)),
   symbol: Schema.String,
-  awardAmountMinor: Schema.String,
+  awardAmountMinor: Schema.String.check(Schema.isPattern(/^[1-9][0-9]*$/u)),
   decimals: Schema.Number,
   state: Schema.String,
 });
