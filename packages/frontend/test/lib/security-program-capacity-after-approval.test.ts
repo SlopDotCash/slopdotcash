@@ -33,16 +33,6 @@ const termsOf = (fields: Record<string, unknown> = {}) => ({
     ...fields,
   },
 });
-const scopeOf = (fields: Record<string, unknown> = {}) => ({
-      sourceRevisions: [{ repository: "acme/vault", commit: "4f2c9a1e7b3d5c8f0a6e2b4d9c1f3a5e7b8d0c2e" }],
-      deployments: [{ network: "base", address: "0x8ba1f109551bd432803012645ac136ddd64dba72", codeIdentity: "Vault v2" }],
-      includedAssets: ["Vault contracts"],
-      excludedDependencies: [],
-      testingPermission: "Local forks and isolated test networks only.",
-      severityRubric: "Critical means a direct loss of deposited funds.",
-      lossDefinition: "A loss of funds is any unauthorized transfer of a depositor's assets.",
-      ...fields,
-    });
 
 it('reads a security program with an unbounded count only after approval (spec/security/terms.md, "Paid terms carry their split, funding policy, eligibility class and asset")', () => {
   expect(programProjectOf(termsOf({ capacity: { awards: null, closesAt: null, exhaustionRule: "The program pauses once the published awards are made." } }))).toBeDefined();
