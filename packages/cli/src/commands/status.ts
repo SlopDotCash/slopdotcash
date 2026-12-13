@@ -113,7 +113,7 @@ export const statusCommand = defineCommand({
       return { ok: false, message: "--package must not be empty.", exitCode: 2 };
     }
     const rootManifest = readJsonRecord(path.join(ctx.rootDir, "package.json"));
-    const project = typeof rootManifest?.name === "string" && rootManifest.name.trim().length > 0 ? rootManifest.name : path.basename(ctx.rootDir);
+    const project = typeof rootManifest?.name === "string" && rootManifest.name.trim().length > 0 ? rootManifest.name.trim() : path.basename(ctx.rootDir);
     const allPackages = listWorkspacePackages(ctx.rootDir);
     const packages = requested !== undefined ? filterPackages(allPackages, requested, ctx.rootDir, ctx.cwd) : allPackages;
 
