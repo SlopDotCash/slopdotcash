@@ -2,6 +2,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import { sha256Of } from "../src/git/bytes.ts";
 import { mergeResolutionLineCounts } from "../src/git/lineCounts.ts";
+import { providerFake } from "../src/testing/providers.ts";
 
 const oid = (character: string) => character.repeat(40);
 const commit = { sha: oid("a"), parents: [{ sha: oid("b") }, { sha: oid("c") }] };
@@ -38,5 +39,21 @@ describe("mergeResolutionLineCounts", () => {
         changed: [{ path: "witness.txt", additions: 1, deletions: 1 }],
       },
     );
+  });
+});
+
+describe("providerFake token cap", () => {
+  it('refuses a call whose max_tokens is not a positive whole number (spec/slopbot/review.md, "Each call is recorded free, and only a Surplus spending denial blocks the route")', async () => {
+    const fake = providerFake();
+    const call = (maxTokens: number) => fake.handler(new Request("https://api.surplusintelligence.ai/anthropic/v1/messages", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ model: "m", max_tokens: maxTokens, messages: [{ role: "user", content: "hi" }] }),
+    }));
+    assert.strictEqual((await call(-1)).status, 400);
+    assert.strictEqual((await call(1.5)).status, 400);
+    assert.strictEqual((await call(0)).status, 400);
+    assert.strictEqual((await call(10)).status, 500);
+    assert.strictEqual(fake.calls.length, 1);
   });
 });
