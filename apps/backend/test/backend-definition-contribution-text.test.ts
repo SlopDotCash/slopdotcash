@@ -63,5 +63,6 @@ it('counts contribution text after trimming, as the setup forms do (spec/backend
   expect(definitionProblem(projectWithContribution("      ", ""), {})).toMatch(/project\.contribution\.approvedScope is invalid/);
   expect(definitionProblem(projectWithContribution("  abc  ", ""), {})).toMatch(/project\.contribution\.approvedScope is invalid/);
   expect(definitionProblem(projectWithContribution("\n\t abc \r\n", ""), {})).toMatch(/project\.contribution\.approvedScope is invalid/);
-  expect(definitionProblem(projectWithContribution("  Bug fixes.  ", `  ${"🚀".repeat(2000)}  `), {})).toBeUndefined();
+  expect(definitionProblem(projectWithContribution("  Bug fixes.  ", "🚀".repeat(2000)), {})).toBeUndefined();
+  expect(definitionProblem(projectWithContribution("Bug fixes.", `${" ".repeat(10000)}${"🚀".repeat(2000)}`), {})).toMatch(/project\.contribution\.maintainerNotes is invalid/);
 });
