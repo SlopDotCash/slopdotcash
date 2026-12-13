@@ -52,4 +52,16 @@ describe("runDelegatedTool output line endings", () => {
     });
     expect(plain).toEqual(result);
   });
+
+  test("reads CRLF stderr on a failing exit as lines without carriage returns", async () => {
+    const written: string[] = [];
+    const ctx = { rootDir: "/tmp", cwd: "/tmp", json: false, io: { writeOut: (text: string) => { written.push(text); }, writeErr: () => undefined } };
+    const result = await runDelegatedTool("qa", ["status"], ["status"], ctx, (_argv, _rootDir, io) => {
+      io.stdout("one\r\ntwo\r\n");
+      io.stderr("bad\r\nworse\r\n");
+      return Promise.resolve(3);
+    });
+    expect(result).toEqual({ ok: false, message: "bad\nworse", exitCode: 3 });
+    expect(written).toEqual(["one\ntwo\n"]);
+  });
 });
