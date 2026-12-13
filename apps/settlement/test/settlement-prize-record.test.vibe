@@ -54,6 +54,8 @@ layer(Layer.empty, { excludeTestServices: true })((it) => {
     assert.strictEqual(problem({ repositories: Array.from({ length: 20 }, (_, i) => `o/r${i}`) }), null)
     assert.strictEqual(problem({ repositories: ["noslash"] }), "repositories")
     assert.strictEqual(problem({ repositories: ["a/b", "A/B"] }), "repositories")
+    for (const repository of ["../..", "./.", "-/-", "a/..", "-a/b", "a-/b", "a--b/c", `${"a".repeat(40)}/b`, `a/${"b".repeat(101)}`]) assert.strictEqual(problem({ repositories: [repository] }), "repositories")
+    assert.strictEqual(problem({ repositories: ["a/.github"] }), null)
     })
   })
   it.effect("refuses a network or rule outside the two", () => effect {
@@ -108,6 +110,8 @@ layer(Layer.empty, { excludeTestServices: true })((it) => {
     assert.strictEqual(problem({ excludedLogins: Array.from({ length: 11 }, (_, i) => `user${i}`) }), "excluded")
     assert.strictEqual(problem({ excludedLogins: Array.from({ length: 10 }, (_, i) => `user${i}`) }), null)
     assert.strictEqual(problem({ excludedLogins: ["bad login"] }), "excluded")
+    assert.strictEqual(problem({ excludedLogins: ["a-"] }), "excluded")
+    assert.strictEqual(problem({ excludedLogins: ["a--b"] }), "excluded")
     })
   })
   it.effect("computes the payout deadline from the window end", () => effect {
