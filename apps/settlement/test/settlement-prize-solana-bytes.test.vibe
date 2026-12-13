@@ -99,7 +99,7 @@ it.effect(`every service instruction equals the program client's accounts, flags
     stageEntries(at, { stager: bind.destination, prize: bind.prize, entries: [{ actorId: 1n, gross: 1n, sourceDigest: ZERO }] }),
     stageEntries(at, { stager: bind.destination, prize: bind.prize, entries: [{ actorId: 1n, gross: 1n, sourceDigest: ONE }, { actorId: 2n, gross: 1n, sourceDigest: ONE }] }),
     stageEntries(at, { stager: bind.destination, prize: bind.prize, entries: [{ actorId: 1n, gross: 1n, sourceDigest: ONE }, { actorId: 2n, gross: 1n, sourceDigest: ZERO }] }),
-    commitSplitAward(at, { payer: bind.destination, prize: bind.prize, entry: { actorId: 1n, gross: 1n, sourceDigest: ZERO }, index: -1, proof: [] }),
+    commitSplitAward(at, { payer: bind.destination, prize: bind.prize, entry: { actorId: 1n, gross: 1n, sourceDigest: ONE }, index: -1, proof: [] }),
     prizeBindWallet(at, { ...bind, actorId: 0n }),
     prizeBindWallet(at, { ...bind, destination: bind.identityAuthority }),
     prizeBindWallet(at, { ...bind, destination: at.vault(bind.prize) }),
