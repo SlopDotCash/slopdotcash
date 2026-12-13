@@ -1,5 +1,5 @@
-import { expect, it } from "vitest";
-import { definitionProblem } from "../src/projects/owner/definition.ts";
+import { describe, expect, it } from "vitest";
+import { canonical, definitionProblem } from "../src/projects/owner/definition.ts";
 
 function projectWithAlias(alias: string | undefined) {
   const repository: Record<string, unknown> = {
@@ -120,4 +120,14 @@ it('refuses an empty host label in the steward website too (spec/backend/project
   expect(definitionProblem(withWebsite("https://example.org./"), {})).toBeUndefined();
   expect(definitionProblem(withWebsite("https://.example.org/"), {})).toMatch(/project\.steward\.website is not an allowed HTTPS URL/);
   expect(definitionProblem(withWebsite("https://example..org/"), {})).toMatch(/project\.steward\.website is not an allowed HTTPS URL/);
+});
+
+describe("canonical number spellings", () => {
+  it("keeps NaN, infinities and negative zero distinct from null and zero", () => {
+    expect(canonical({ a: Number.NaN })).not.toBe(canonical({ a: null }));
+    expect(canonical({ a: Number.POSITIVE_INFINITY })).not.toBe(canonical({ a: null }));
+    expect(canonical({ a: Number.NEGATIVE_INFINITY })).not.toBe(canonical({ a: Number.POSITIVE_INFINITY }));
+    expect(canonical({ a: -0 })).not.toBe(canonical({ a: 0 }));
+    expect(canonical({ b: 1, a: "x" })).toBe(canonical({ a: "x", b: 1 }));
+  });
 });
