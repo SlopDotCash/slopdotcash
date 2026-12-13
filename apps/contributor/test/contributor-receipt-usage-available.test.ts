@@ -50,6 +50,7 @@ const measured = {
 it('reads available receipt usage measured from a session (spec/contributor/evidence.md, "A receipt verifies only under its exact published schema version, signing payload and Ed25519 device key")', () => {
   expect(Schema.is(RunUsage)(measured)).toBe(true);
   expect(Schema.is(RunUsage)({ ...measured, confidence: "bounded" })).toBe(true);
+  expect(Schema.is(RunUsage)({ ...measured, inputTokens: 0, outputTokens: 0 })).toBe(true);
   expect(Schema.is(RunMarker)(markerWith(measured))).toBe(true);
 });
 
