@@ -211,6 +211,10 @@ function compiled(harness: Harness): Promise<CompiledParts | undefined> {
  * remembered (action.ts) is not.
  */
 export async function simulate(harness: Harness, invariant: string, traces: number, samples: number, step = "step", split = false, steps = STEPS, seed = 1, sampleLimit = samples): Promise<{ broken: boolean; traces: Step[][]; again: string }> {
+  for (const [name, count] of Object.entries({ traces, samples, steps, sampleLimit })) {
+    if (!Number.isSafeInteger(count) || count < 1) throw new Error(`simulation ${name} must be a positive safe integer`);
+  }
+  if (!Number.isSafeInteger(seed) || seed < 0) throw new Error("simulation seed must be a nonnegative safe integer");
   const { memory, model, files, main = `${model.name}.run.qnt`, reproduceIn = "gen" } = harness;
   const dir = `${SIMULATIONS}/${model.name}.${invariant}.${step}`;
   const witness = main === witnessFile(model.name);
