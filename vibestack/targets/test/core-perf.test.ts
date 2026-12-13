@@ -1011,3 +1011,21 @@ describe("runtime lazy-loading, manifest scoping, and zero-oracle TS debloat", (
     expect(Array.isArray(parsed.checks)).toBe(true);
   });
 });
+
+describe("tool version disk cache limit (run277)", () => {
+  it("an over-limit cache file is trimmed back to the limit on the next write", async () => {
+    const root = makeProject({
+      "vibestack.json": JSON.stringify({ defaults: { lang: "python" } }),
+    });
+    const cacheFile = path.join(root, ".spec-cache/tool-versions.json");
+    fs.mkdirSync(path.dirname(cacheFile), { recursive: true });
+    const entries = Object.fromEntries(Array.from({ length: 200 }, (_, i) => [`stale-${i}`, "old 0.0.0"]));
+    fs.writeFileSync(cacheFile, JSON.stringify({ version: 1, entries }));
+    const probeScript = path.join(root, "probe.mjs");
+    fs.writeFileSync(probeScript, 'console.log("pyright 1.1.400");\n');
+    expect(await probeToolVersion(process.execPath, [probeScript], root)).toBe("pyright 1.1.400");
+    const written = JSON.parse(fs.readFileSync(cacheFile, "utf8")) as { entries: Record<string, string> };
+    expect(Object.keys(written.entries).length).toBeLessThanOrEqual(128);
+    expect(Object.values(written.entries)).toContain("pyright 1.1.400");
+  });
+});

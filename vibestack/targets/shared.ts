@@ -190,9 +190,10 @@ function writeDiskToolVersion(cacheFile: string, key: string, version: string): 
   try {
     const entries = readDiskToolVersions(cacheFile);
     if (entries[key] === version) return;
-    const keys = Object.keys(entries);
-    if (keys.length >= TOOL_VERSION_DISK_LIMIT) {
-      delete entries[keys[0]];
+    if (!(key in entries)) {
+      while (Object.keys(entries).length >= TOOL_VERSION_DISK_LIMIT) {
+        delete entries[Object.keys(entries)[0]];
+      }
     }
     entries[key] = version;
     writeWhole(cacheFile, JSON.stringify({ version: TOOL_VERSION_CACHE_VERSION, entries }));
