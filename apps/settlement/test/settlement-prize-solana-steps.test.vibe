@@ -148,11 +148,11 @@ effect function sent(answer: PrizeSolanaStep, key: Keypair) {
   return try promise(() => submitWire(chain, signed))
 }
 
-effect function routed(id: string, body: unknown, origin: string) {
+effect function routed(id: string, body: unknown, origin: string, client = "198.51.100.1") {
   const bench = try Bench
-  const site = worker({ services: (_env: { readonly DB: D1Database }) => Layer.mergeAll(bench.layer, Layer.succeed(Caller, { current: () => effect { throw new Unauthenticated() } })), routes: prizeSolanaStepRoutes })
+  const site = worker({ services: (_env: { readonly DB: D1Database }) => Layer.mergeAll(bench.layer, bench.clock.layer, Layer.succeed(Caller, { current: () => effect { throw new Unauthenticated() } })), routes: prizeSolanaStepRoutes })
   const context: ExecutionContext = { waitUntil: () => undefined }
-  const request = try orDie(Effect.try(() => new WebRequest(`https://slop.test/api/v1/prizes/${id}/solana/step`, { method: "POST", headers: { origin, "content-type": "application/json" }, body: JSON.stringify(body) })))
+  const request = try orDie(Effect.try(() => new WebRequest(`https://slop.test/api/v1/prizes/${id}/solana/step`, { method: "POST", headers: { origin, "content-type": "application/json", "cf-connecting-ip": client }, body: JSON.stringify(body) })))
   const response = try promise(() => site.fetch(request as unknown as globalThis.Request, { DB: undefined as unknown as D1Database }, context))
   const text = try promise(() => response.text())
   const parsed = try orDie(Effect.try(() => JSON.parse(text) as { readonly step?: string; readonly error?: string }))
@@ -265,6 +265,26 @@ layer(Layer.provideMerge(started(false, "settlement-prize-solana-steps"), webCry
       try same({ early, step: answer.step, payer: answer.payer, amount: answer.plan.amount, deposited: state.totalDeposited, viaRoute }, {
         early: "409 not_registered", step: "deposit", payer: funder.address, amount: "2500000", deposited: STATED + 2_500_000n,
         viaRoute: { anonymousOwnerStep: "401 unauthorized", crossSiteOwnerStep: "403 origin_forbidden", invalidBody: "422 invalid_step", anonymousDeposit: "200 deposit" },
+      })
+    }
+  }, 300_000)
+
+  it.effect('a caller address is prepared at most 20 deposit steps in 10 minutes, apart from other addresses and from sponsor steps (spec/settlement/prizePots.md, "Deposit steps are limited for each caller address")', () => effect {
+    const bench = try Bench
+    provide bench.clock.layer, bench.layer {
+      const now = try chainNow()
+      try sync(() => bench.clock.set(now * 1000))
+      const site = "https://slop.test"
+      const deposit = { wallet: bench.funder.address, action: "deposit", amount: "1000000" }
+      const allowed: string[] = []
+      for (let attempt = 0; attempt < 20; attempt += 1) allowed.push(try routed("p_missing", deposit, site, "203.0.113.7"))
+      const over = try routed("p_missing", deposit, site, "203.0.113.7")
+      const other = try routed("p_missing", deposit, site, "203.0.113.8")
+      const sponsorStep = try routed("p_missing", { wallet: bench.funder.address, action: "withdraw" }, site, "203.0.113.7")
+      try sync(() => bench.clock.set((now + 600) * 1000))
+      const later = try routed("p_missing", deposit, site, "203.0.113.7")
+      try same({ allowed: [...new Set(allowed)], over, other, sponsorStep, later }, {
+        allowed: ["404 not_found"], over: "429 too_many_requests", other: "404 not_found", sponsorStep: "401 unauthorized", later: "404 not_found",
       })
     }
   }, 300_000)
