@@ -1,6 +1,6 @@
 // spec/security/journey.md, "The receipt creates the case and the first screening version under the program's terms"; spec/security/terms.md, "Exclusions are frozen with the terms and stay advice"; spec/security/terms.md, "Paid terms carry their split, funding policy, eligibility class and asset"
 import { D1, RowMismatch, type Statement, first, sql } from "@repo/platform/d1"
-import { millisOf } from "@repo/platform/clock"
+import { isoAt, millisOf } from "@repo/platform/clock"
 import type { Json, ReadFailure } from "@repo/ports/backend"
 import type { Amount } from "../../gen/settlement__money.ts"
 import type { AwardSplit, ReceiptTerms } from "../../gen/security__terms.ts"
@@ -60,6 +60,23 @@ interface Parsed {
 
 const repositoryPath = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/u
 const positiveBaseUnits = /^[1-9][0-9]{0,38}$/u
+const exactUtcMillis = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/u
+const exactUtcSeconds = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/u
+
+export effect function closingMillis(value: string) {
+  const normalized = exactUtcSeconds.test(value) ? `${value.slice(0, -1)}.000Z` : value
+  if (!exactUtcMillis.test(normalized)) return undefined
+  const millis = millisOf(normalized)
+  if (!Number.isFinite(millis)) return undefined
+  return (try isoAt(millis)) === normalized ? millis : undefined
+}
+
+export effect function openBeforeClose(closesAt: string | null | undefined, atMillis: number) {
+  if (!Number.isFinite(atMillis)) return false
+  if (closesAt === null || closesAt === undefined) return true
+  const closesMs = try closingMillis(closesAt)
+  return closesMs !== undefined && atMillis < closesMs
+}
 
 function isJson(value: unknown): value is Json {
   if (value === null || typeof value === "string" || typeof value === "boolean") return true
@@ -150,7 +167,8 @@ effect function atReceipt(read: { readonly projectId: string; readonly receivedA
   const published = member(raw, "securityBounty")
   const scoped = bounty !== undefined && programStatus(published) !== "Unpublished" && member(published, "scope") !== undefined
   const scope = { revision: row.revision, publishedAt: row.created_at, scoped, excludedFindings: scoped ? exclusionLengths(scopeExclusions(published)) : [] }
-  const open = bounty !== undefined && bounty.status === "open" && (bounty.capacity.closesAt === null || !(millisOf(bounty.capacity.closesAt) <= millisOf(read.receivedAt)))
+  const receivedAtMs = try closingMillis(read.receivedAt)
+  const open = bounty !== undefined && bounty.status === "open" && receivedAtMs !== undefined && (try openBeforeClose(bounty.capacity.closesAt, receivedAtMs))
   if (!open) return { ...scope, terms: undefined } satisfies ProgramAtReceipt
   return { ...scope, terms: try frozenTerms(bounty, raw) } satisfies ProgramAtReceipt
 }
