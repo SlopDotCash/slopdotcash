@@ -5,7 +5,7 @@ import { inventoryBinds, jsonDocument, reportEvidence } from "../src/admission/b
 import { isScanResult, parseResult, resultProblems } from "../src/admission/result.ts";
 import { treeEntries } from "../src/scanner/acquire/objects.ts";
 import { inspectRepository } from "../src/scanner/inspect/inspection.ts";
-import { SCAN_THREATS, type ScanInputFile } from "../src/scanner/inspect/model.ts";
+import { SCAN_THREATS, sanitizeResultText, type ScanInputFile } from "../src/scanner/inspect/model.ts";
 import type { ScannerEvidence } from "../src/scanner/providers/review.ts";
 import { composeScanResult, truncateVisibilityGap } from "../src/scanner/run/compose.ts";
 
@@ -157,5 +157,13 @@ describe('Scan result text sanitization (spec/security/admission.md, "Publicatio
     assert.strictEqual(truncateVisibilityGap("   \t\n  "), "visibility-gap");
     assert.strictEqual(truncateVisibilityGap("normal gap"), "normal gap");
     assert.strictEqual(truncateVisibilityGap(`${"x".repeat(299)}😀`), "x".repeat(299));
+  });
+});
+
+describe('sanitizeResultText limits (spec/security/admission.md, "Every reviewed batch covers the next unreviewed inventory entries")', () => {
+  it("treats a negative limit as no room rather than slicing from the end", () => {
+    assert.strictEqual(sanitizeResultText("abcdef", -1, "fallback"), "fallback");
+    assert.strictEqual(sanitizeResultText("abcdef", 3, "fallback"), "abc");
+    assert.strictEqual(sanitizeResultText("abcdef", 0, "fallback"), "fallback");
   });
 });
