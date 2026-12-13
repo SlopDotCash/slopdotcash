@@ -9,6 +9,7 @@ const hash = Schema.String.check(Schema.isPattern(/^(?:0x[0-9a-f]{64})?$/u));
 const awardDigest = Schema.String.check(Schema.isPattern(/^0x[0-9a-f]{64}$/u));
 const snapshotDigest = Schema.String.check(Schema.isPattern(/^[0-9a-f]{64}$/u));
 const units = Schema.String.check(Schema.isPattern(/^[1-9][0-9]{0,19}$/u));
+const awardActor = units.check(Schema.makeFilter((value: string) => BigInt(value) <= 18446744073709551615n, { expected: "an award actor inside u64" }));
 const awardAmount = Schema.String.check(Schema.isPattern(/^[1-9][0-9]{0,38}$/u));
 const blockhash = Schema.String.check(Schema.isPattern(/^[1-9A-HJ-NP-Za-km-z]{32,44}$/u)).check(Schema.makeFilter((text: string) => isBlockhash(text), { expected: "a base58 32-byte blockhash" }));
 
@@ -43,7 +44,7 @@ export const EvmAwardBatchPlan = Schema.Struct({
     manifest: snapshotDigest,
     snapshot: snapshotDigest,
   }),
-  awards: Schema.Array(Schema.Struct({ id: awardDigest, actor: units, source: awardDigest, gross: awardAmount, fee: awardAmount }))
+  awards: Schema.Array(Schema.Struct({ id: awardDigest, actor: awardActor, source: awardDigest, gross: awardAmount, fee: awardAmount }))
     .check(Schema.isMinLength(1), Schema.isMaxLength(maxAwardBatchSize)),
   calls: Schema.Array(PlannedCall).check(Schema.isMinLength(1), Schema.isMaxLength(maxAwardBatchSize)),
   prePromptBlock: units,
