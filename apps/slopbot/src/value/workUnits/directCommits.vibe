@@ -320,24 +320,32 @@ function directPushSourceId(headSha: string): number {
 }
 
 export effect function fetchDirectPushCommits(repository: string, shas: ReadonlyArray<string>, fallbackAt: string) {
-  const unique = [...new Set(shas.map((sha) => sha.toLowerCase()).filter(isOid))].slice(0, directPushCommitLimit)
-  const fetched = try Effect.forEach(unique, (sha) => effect {
-    const detail = try answer(`/repos/${repository}/commits/${sha}`, CommitDetail)
-    if (detail === undefined) return undefined
-    const committedAt = detail.commit.committer?.date ?? detail.commit.author?.date ?? fallbackAt
-    const parentShas: ReadonlyArray<string> = detail.parents.map((parent) => parent.sha)
-    const entry: DirectPushCommit = {
-      sha: detail.sha,
-      parentShas,
-      message: detail.commit.message,
-      htmlUrl: detail.html_url,
-      author: detail.author,
-      committedAt,
-    }
-    return entry
-  }, { concurrency: 4 })
+  const unique = [...new Set(shas.map((sha) => sha.toLowerCase()).filter(isOid))]
   const commits: Array<DirectPushCommit> = []
-  for (const entry of fetched) if (entry !== undefined) commits.push(entry)
+  let candidates = 0
+  for (let start = 0; start < unique.length; start += directPushCommitLimit) {
+    const fetched = try Effect.forEach(unique.slice(start, start + directPushCommitLimit), (sha) => effect {
+      const detail = try answer(`/repos/${repository}/commits/${sha}`, CommitDetail)
+      if (detail === undefined) return undefined
+      const committedAt = detail.commit.committer?.date ?? detail.commit.author?.date ?? fallbackAt
+      const parentShas: ReadonlyArray<string> = detail.parents.map((parent) => parent.sha)
+      const entry: DirectPushCommit = {
+        sha: detail.sha,
+        parentShas,
+        message: detail.commit.message,
+        htmlUrl: detail.html_url,
+        author: detail.author,
+        committedAt,
+      }
+      return entry
+    }, { concurrency: 4 })
+    for (const entry of fetched) {
+      if (entry === undefined) continue
+      commits.push(entry)
+      if (!isMergeCommit(entry)) candidates += 1
+    }
+    if (candidates > directPushCommitLimit) return undefined
+  }
   return commits as ReadonlyArray<DirectPushCommit>
 }
 
@@ -427,6 +435,7 @@ export effect function runDirectPushAssessment(job: DirectPushJob) {
   const targetRepository: RegisteredRepository = { ...repository, integrationBranch }
   const nowIso = try isoNow()
   const pushCommits = try fetchDirectPushCommits(repository.id, job.commits, nowIso)
+  if (pushCommits === undefined) return "direct push ignored (too many direct commits)"
   if (pushCommits.length === 0) return "direct push ignored (no readable commits)"
   const policy = try loadValuePolicy(identity.id, directPushPolicyRef(job.beforeSha, job.afterSha), registered.view.contribution)
   const rawUnit = try collectDirectPushWorkUnits({
