@@ -5,12 +5,12 @@ import { bytesToHex } from "@noble/hashes/utils.js"
 import { type Address, SYSTEM_PROGRAM } from "@repo/platform/chain/solana"
 import type { Bytes32 } from "../src/chain/evm/abi.ts"
 import { accountDiscriminator } from "../src/chain/solana/accounts.ts"
-import { keyBytes as keyOf } from "../src/chain/solana/pda.ts"
+import { keyBytes as keyOf, tokenAccountAddress } from "../src/chain/solana/pda.ts"
 import { type Built, ed25519Verification } from "../src/chain/solana/instructions.ts"
 import type { Instruction } from "../src/chain/solana/transactions.ts"
 import { prizeAddresses } from "../src/chain/solana/prize/addresses.ts"
 import { type BindingAccount, decodeAward, decodeBinding, decodeConfig, decodePicksBatch, decodePrize, decodeSplit, decodeStaging, payableBinding } from "../src/chain/solana/prize/accounts.ts"
-import { claimPrizeFees, closeStaging, commitPickAward, commitSplit, commitSplitAward, openStaging, prizeBindWallet, prizeBindingInstructions, prizePay, proposeSplit, stageEntries } from "../src/chain/solana/prize/instructions.ts"
+import { claimPrizeFees, closeStaging, commitPickAward, commitPicks as productionCommitPicks, createPrize as productionCreatePrize, depositPrize, objectSplit as productionObjectSplit, withdrawUnused as productionWithdrawUnused, commitSplit, commitSplitAward, openStaging, prizeBindWallet, prizeBindingInstructions, prizePay, proposeSplit, stageEntries } from "../src/chain/solana/prize/instructions.ts"
 import { prizePicksMessage, prizeSplitMessage } from "../src/chain/solana/prize/messages.ts"
 import { pickSourceDigestSolana, prizeLeaf, prizeProof, prizeRoot, splitSourceDigestSolana } from "../src/chain/solana/prize/tree.ts"
 import { type PrizeChain, accountData, entryOf, inputsOf, sortedEntries, unwrap, word, cancelBinding, commitPicks, createPrize, deposit, freeze, initializeConfig, objectSplit, prizeChain, prizeFixtures, reclaimAward, setAllowedMint, unfreeze, untilTime, voidBinding, voidSplit, withdrawUnused } from "./support/solana/prize.ts"
@@ -103,6 +103,44 @@ it.effect(`every service instruction equals the program client's accounts, flags
     prizeBindWallet(at, { ...bind, expectedVersion: 1n << 64n }),
   ]
   assert.deepStrictEqual(refusals.map((made) => made.kind === "refused" ? made.issue : made.kind), ["invalidEntries", "invalidEntries", "invalidLeafPosition", "invalidIdentity", "invalidIdentity", "invalidIdentity", "invalidIdentity", "outsideRange"])
+})
+
+it.effect(`the sponsor and funder builders equal the program client's accounts, flags and data and derive token accounts when none is named (spec/contracts/solanaPrize.md, "The signer becomes the owner of a prize over an allowed mint whose window ends in the future and whose payout deadline falls 14 to 90 days after it")`, () => effect {
+  const production: Readonly<Record<string, (inputs: Record<string, unknown>) => Built<Instruction>>> = {
+    create_prize: (inputs) => productionCreatePrize({ ...inputs, program: fixtures.programId, rule: inputs.rule === "split" ? "split" : "picks" } as never),
+    deposit: (inputs) => depositPrize({ ...inputs, program: fixtures.programId } as never),
+    withdraw_unused: (inputs) => productionWithdrawUnused({ ...inputs, program: fixtures.programId } as never),
+    object_split: (inputs) => productionObjectSplit({ ...inputs, program: fixtures.programId } as never),
+    commit_picks: (inputs) => productionCommitPicks({ ...inputs, program: fixtures.programId } as never),
+  }
+  const covered = fixtures.instructions.filter((fixture) => fixture.instruction in production)
+  const ours = try Effect.try(() => covered.map((fixture) => ({ case: fixture.case, ...shape(unwrap(production[fixture.instruction](inputsOf(fixture.inputs) as Record<string, unknown>))) })))
+  assert.deepStrictEqual(ours, covered.map((fixture) => ({ case: fixture.case, program: fixtures.programId, accounts: fixture.accounts, data: fixture.data })))
+  assert.deepStrictEqual(covered.map((fixture) => fixture.instruction), ["create_prize", "create_prize", "deposit", "withdraw_unused", "withdraw_unused", "object_split", "commit_picks"])
+  const deposit = fixtures.instructions.find((fixture) => fixture.case === "deposit")
+  const withdraw = fixtures.instructions.find((fixture) => fixture.case === "withdraw_unused_split_false")
+  const derived = try Effect.try(() => {
+    const given = inputsOf(deposit?.inputs) as { depositor: Address; prize: Address; mint: Address; tokenProgram: Address; amount: bigint }
+    const taken = inputsOf(withdraw?.inputs) as { owner: Address; prize: Address; mint: Address; tokenProgram: Address; gross: bigint }
+    const funded = depositPrize({ program: fixtures.programId, ...given, source: undefined })
+    const drawn = productionWithdrawUnused({ program: fixtures.programId, ...taken, destination: undefined })
+    const refused = [
+      depositPrize({ program: fixtures.programId, ...given, amount: 1n << 64n }),
+      productionCreatePrize({ program: fixtures.programId, owner: given.depositor, prizeId: ZERO, mint: given.mint, windowStart: 1n << 63n, windowEnd: 2n, payoutDeadline: 3n, rule: "split", statedAmount: 1n }),
+      productionCreatePrize({ program: fixtures.programId, owner: given.depositor, prizeId: ZERO, mint: given.mint, windowStart: 1n, windowEnd: 2n, payoutDeadline: 3n, rule: "toString" as never, statedAmount: 1n }),
+      productionCommitPicks({ program: fixtures.programId, owner: given.depositor, prize: given.prize, batch: -1 }),
+    ].map((made) => (made.kind === "built" ? "built" : made.issue))
+    return {
+      depositSource: funded.kind === "built" ? funded.value.accounts[3].key : undefined,
+      depositExpected: tokenAccountAddress(given.depositor, given.mint, given.tokenProgram),
+      withdrawDestination: drawn.kind === "built" ? drawn.value.accounts[4].key : undefined,
+      withdrawExpected: tokenAccountAddress(taken.owner, taken.mint, taken.tokenProgram),
+      refused,
+    }
+  })
+  assert.strictEqual(derived.depositSource, derived.depositExpected)
+  assert.strictEqual(derived.withdrawDestination, derived.withdrawExpected)
+  assert.deepStrictEqual(derived.refused, ["outsideRange", "outsideRange", "outsideRange", "outsideRange"])
 })
 
 it.effect('source digests differ for another prize, batch or actor (spec/contracts/solanaPrize.md, "Each stager writes its own list, and every staged entry has a positive actor and gross and a source above the one before")', () => effect {

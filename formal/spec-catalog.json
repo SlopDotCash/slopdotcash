@@ -16934,7 +16934,7 @@
     },
     {
       "path": "spec/frontend/walletConsent.md",
-      "sha256": "3d5db08d5d9c863f52d664fa8c18f4b0806559a45686978cfa9adc2c24fdebff",
+      "sha256": "cc535161a2ed97ec113cbfeb79a65812a5c5d27ebc499b63134675c78befab37",
       "module": "frontend__walletConsent",
       "stories": [
         {
@@ -16947,7 +16947,7 @@
         },
         {
           "heading": "Story: Claim a reserved award from one link",
-          "line": 303
+          "line": 308
         }
       ],
       "rules": [
@@ -17008,7 +17008,7 @@
         },
         {
           "heading": "Story: Sign exactly the binding the server prepared / Posting names the expected account; a 401 asks to sign in again, and closing discards late replies",
-          "line": 183,
+          "line": 188,
           "definitions": [
             "PostResult",
             "canPost",
@@ -17021,7 +17021,7 @@
         },
         {
           "heading": "Story: Sign exactly the binding the server prepared / Rules",
-          "line": 208,
+          "line": 213,
           "definitions": [
             "signedPhase",
             "alwaysSignatureMatchesPrepared",
@@ -17070,7 +17070,7 @@
         },
         {
           "heading": "Story: Claim a reserved award from one link / Payouts offers Claim on a reserved vault award while its network has no confirmed wallet",
-          "line": 325,
+          "line": 330,
           "definitions": [
             "ClaimableWallet",
             "sameFamily",
@@ -17084,7 +17084,7 @@
         },
         {
           "heading": "Story: Claim a reserved award from one link / A claim connects one wallet of the award's family and never replaces a confirmed address",
-          "line": 349,
+          "line": 354,
           "definitions": [
             "claimAccepts",
             "lawClaimKeepsConfirmedAddress",
@@ -17093,7 +17093,7 @@
         },
         {
           "heading": "Story: Claim a reserved award from one link / A claim signs the binding only for the address confirmed on the award's network",
-          "line": 370,
+          "line": 375,
           "definitions": [
             "claimReview",
             "lawClaimReviewsOnlyTheConfirmedAddress",
@@ -17102,7 +17102,7 @@
         },
         {
           "heading": "Story: Claim a reserved award from one link / Each claim attempt starts from the registry, so a retry never registers a network that confirmed the address",
-          "line": 388,
+          "line": 393,
           "definitions": [
             "claimRegisters",
             "lawRetryRegistersNoConfirmedNetwork"
@@ -17128,17 +17128,17 @@
         },
         {
           "target": "../backend/bindingConsent.md",
-          "line": 145
+          "line": 150
         },
         {
           "target": "../backend/wallets.md",
-          "line": 314
+          "line": 319
         }
       ]
     },
     {
       "path": "spec/frontend/wallets.md",
-      "sha256": "d717f6ba3a9bcd5c5b4733732e41c5f50313c716baaf2e8a5f1798203dd1f4e8",
+      "sha256": "be63d40ad43c70f7d8f7aa72cfcf7d09d462c301228bd6dc22822ba44cf83c58",
       "module": "frontend__wallets",
       "stories": [
         {
@@ -17174,6 +17174,18 @@
             "lawBlockedProviderRefuses",
             "selectedValues",
             "walletNowValues"
+          ]
+        },
+        {
+          "heading": "Story: Choose a wallet without a lookalike taking its place / A prize offers only wallets of its network's family",
+          "line": 77,
+          "definitions": [
+            "prizeOffersWallet",
+            "lawPrizeOffersOneFamily",
+            "lawSolanaPrizeWalletSends",
+            "networkFamilyValues",
+            "walletFamilyValues",
+            "canSendValues"
           ]
         }
       ],
@@ -34987,7 +34999,7 @@
     },
     {
       "path": "spec/settlement/prizePots.md",
-      "sha256": "462180d1289b332a5ddd98a6ae7b6159e41c50696afa0a0dc5f245a000d6d78d",
+      "sha256": "899599f0280319cd0088b6b872778cb7f52ad5295af3ab04f35c8a770ccfd2ee",
       "module": "settlement__prizePots",
       "stories": [
         {
@@ -35013,6 +35025,10 @@
         {
           "heading": "Story: Anyone sees a split pot's standings and its proposed split",
           "line": 468
+        },
+        {
+          "heading": "Story: A Solana prize step is prepared by the server and checked by the page",
+          "line": 495
         }
       ],
       "rules": [
@@ -35175,6 +35191,29 @@
           "definitions": [
             "StandingsView",
             "standingsView"
+          ]
+        },
+        {
+          "heading": "Story: A Solana prize step is prepared by the server and checked by the page / Slop prepares one unsigned step and the page signs it only when its own rebuild is identical",
+          "line": 501,
+          "definitions": [
+            "StepRefusal",
+            "withdrawableNow",
+            "preparedRefusal",
+            "lawClosedPreparesNothing",
+            "lawOnlyTheOwnerWithdraws"
+          ]
+        },
+        {
+          "heading": "Story: A Solana prize step is prepared by the server and checked by the page / Picks resume from the sponsor's staging account",
+          "line": 558,
+          "definitions": [
+            "PicksStep",
+            "stagedPerStep",
+            "picksStep",
+            "stagedUntil",
+            "lawStagingNeverPassesTheList",
+            "lawWholeListCommits"
           ]
         }
       ],

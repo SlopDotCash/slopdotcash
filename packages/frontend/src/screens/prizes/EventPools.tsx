@@ -4,12 +4,11 @@ import { eventPoolStartable } from "@repo/settlement/kernels/eventPool";
 import { Alert, Button } from "@repo/ui";
 import { retryOnce, useNow, useOnce } from "../../app/hooks.ts";
 import type { PageRuntime } from "../../app/runtime.vibe";
-import { evmExplorerOrigin } from "../../kernels/explorers.ts";
 import type { ShownProject } from "../projects/project.schema.ts";
 import { openPrizeNetworks, type PrizeNetwork } from "./gate.ts";
 import { PrizeFacts } from "./PrizesPage.tsx";
 import { eventPoolsKey, loadEventPools, prizeRuntime } from "./reads.vibe";
-import { prizeText, splitText } from "./text.ts";
+import { prizeExplorer, prizeText, splitText } from "./text.ts";
 
 const linkClass = "text-primary underline underline-offset-4 hover:decoration-2";
 
@@ -22,7 +21,7 @@ function Pool({ pot, now }: { pot: PrizePot; now: number }) {
       <a className={linkClass} href={`/prizes/${encodeURIComponent(pot.id)}`}>{pot.title}</a>
       <PrizeFacts pot={pot} now={now} />
       {split === undefined ? null : <p className="text-sm">{split}</p>}
-      {pot.vault === undefined ? null : <p className="text-sm"><a className={linkClass} href={`${evmExplorerOrigin(pot.network === "base-mainnet" ? "base" : "robinhood")}/address/${pot.vault}`}>Deposits and payments</a></p>}
+      {pot.vault === undefined ? null : <p className="text-sm"><a className={linkClass} href={prizeExplorer(pot.network, pot.vault)}>Deposits and payments</a></p>}
     </li>
   );
 }

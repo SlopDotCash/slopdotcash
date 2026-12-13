@@ -200,7 +200,7 @@ function contextOf(served: ReadonlyArray<PaymentDeployment>, network: string, va
   const deployment = served.find((candidate) => candidate.family === "solana" && candidate.network === network && candidate.vault === vault)
   return deployment === undefined || deployment.programId === null || deployment.projectPda === null || deployment.networkDomain === null
     ? undefined
-    : { programId: deployment.programId, projectPda: deployment.projectPda, networkDomain: deployment.networkDomain }
+    : { programId: deployment.programId, projectPda: deployment.projectPda, networkDomain: deployment.networkDomain, kind: deployment.kind }
 }
 
 function prizeTarget(listed: ReadonlyArray<PaymentDeployment>, network: string, vault: string) {
