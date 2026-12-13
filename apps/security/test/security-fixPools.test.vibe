@@ -537,7 +537,7 @@ it.effect("Continuous monthly programme enforces 15% on-top reserves, monthly bu
           freeMinor: "600000000",
           idempotencyKey: "obs-nonmono-00001",
         }),
-        "stale_funding_observation",
+        "stale_funding_snapshot",
       )
     }
   }, effect { memory.close() })
