@@ -2314,5 +2314,27 @@ describe("project update draft saving (run279)", () => {
     write();
     await settle();
     expect(calls).toHaveLength(2);
+    const rejectingCalls: Array<string | null> = [];
+    let rejections = 1;
+    const rejectingSaver = {
+      save: (payload: string | null) => {
+        rejectingCalls.push(payload);
+        if (rejections > 0) {
+          rejections -= 1;
+          return Effect.fail(new Error("save rejected"));
+        }
+        return Effect.sync(() => ({ payload, saving: false, failed: false }));
+      },
+    };
+    const rejectingStore = editStore(null, rejectingSaver as never);
+    const rewrite = () => rejectingStore.update(() => ({ fields: { headline: "Same" }, baseRevision: 1 }));
+    rewrite();
+    await settle();
+    expect(rejectingStore.get().saveFailed).toBe(true);
+    expect(rejectingStore.get().saving).toBe(false);
+    rewrite();
+    await settle();
+    expect(rejectingCalls).toHaveLength(2);
+    expect(rejectingStore.get().saveFailed).toBe(false);
   });
 });
