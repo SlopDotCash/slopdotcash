@@ -139,8 +139,39 @@ export function dirsUnder(root: string, depth: number, enters: (name: string) =>
   return out;
 }
 
+/** `text` (JSONC, as turbo.jsonc allows) with its comments and trailing commas removed, strings untouched. */
+function stripJsonc(text: string): string {
+  let out = "";
+  let quote = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i]!;
+    const next = text[i + 1] ?? "";
+    if (quote) {
+      out += ch;
+      if (ch === "\\") { out += next; i++; }
+      else if (ch === '"') quote = false;
+      continue;
+    }
+    if (ch === '"') { quote = true; out += ch; continue; }
+    if (ch === "/" && next === "/") { while (i < text.length && text[i] !== "\n") i++; out += "\n"; continue; }
+    if (ch === "/" && next === "*") { i += 2; while (i < text.length && !(text[i] === "*" && text[i + 1] === "/")) i++; i++; continue; }
+    if (ch === ",") {
+      let j = i + 1;
+      for (;;) {
+        while (j < text.length && /\s/.test(text[j]!)) j++;
+        if (text[j] === "/" && text[j + 1] === "/") { while (j < text.length && text[j] !== "\n") j++; continue; }
+        if (text[j] === "/" && text[j + 1] === "*") { j += 2; while (j < text.length && !(text[j] === "*" && text[j + 1] === "/")) j++; j += 2; continue; }
+        break;
+      }
+      if (text[j] === "}" || text[j] === "]") continue;
+    }
+    out += ch;
+  }
+  return out;
+}
+
 /**
- * The machine's shared Turbo remote cache, when any turbo.json in the worktree
+ * The machine's shared Turbo remote cache, when any turbo.json or turbo.jsonc in the worktree
  * (three levels deep, outside node_modules) names it: thenetwork's lives in
  * tools/vibestack, not at the root. With the box token when the machine has
  * one, so what a box writes stays in the box namespace.
@@ -148,11 +179,12 @@ export function dirsUnder(root: string, depth: number, enters: (name: string) =>
 export function turboCache(worktree: string, home = HOME): BoxCache | null {
   const cache = boxCache(home);
   if (!cache) return null;
-  const names = (dir: string) => {
+  const names = (dir: string) => ["turbo.json", "turbo.jsonc"].some((file) => {
     try {
-      return (JSON.parse(fs.readFileSync(path.join(worktree, dir, "turbo.json"), "utf8")) as { remoteCache?: { apiUrl?: unknown } }).remoteCache?.apiUrl === cache.apiUrl;
+      const text = fs.readFileSync(path.join(worktree, dir, file), "utf8").replace(/^\uFEFF/, "");
+      return (JSON.parse(stripJsonc(text)) as { remoteCache?: { apiUrl?: unknown } }).remoteCache?.apiUrl === cache.apiUrl;
     } catch { return false; }
-  };
+  });
   return dirsUnder(worktree, 3).some(names) ? cache : null;
 }
 
