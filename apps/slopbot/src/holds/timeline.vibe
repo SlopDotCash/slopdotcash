@@ -36,7 +36,7 @@ interface Fresh {
 }
 
 const scopes: Readonly<Record<Scope, RepositoryScope>> = { Unregistered: "Unregistered", Contributor: "Active", SecurityOnly: "SecurityOnly", ReversalOnly: "ReversalOnly" }
-const passiveEvents = new Set(["mentioned", "subscribed", "unsubscribed"])
+const passiveEvents = new Set(["mentioned", "cross-referenced", "referenced", "subscribed", "unsubscribed"])
 const timelinePages = 30
 const freshSeq = 1
 
