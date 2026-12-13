@@ -737,7 +737,8 @@ export function closingIssueNumbers(body, repo) {
   }
   const numbers = new Set();
   for (const line of declarationLines(text)) {
-    for (const match of line.matchAll(CLOSING_REFERENCE_RE)) {
+    const prose = line.replace(/(`+)(?:(?!\1)[\s\S])*?\1/g, " ");
+    for (const match of prose.matchAll(CLOSING_REFERENCE_RE)) {
       const owner = match.groups?.owner ?? match.groups?.urlOwner;
       const name = match.groups?.name ?? match.groups?.urlName;
       const number = match.groups?.number ?? match.groups?.urlNumber;
