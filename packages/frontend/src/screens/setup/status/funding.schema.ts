@@ -7,7 +7,7 @@ export const MonthlyFunding = Schema.Struct({
   mode: Schema.Literal("monthly"),
   network: Schema.String,
   symbol: Schema.String,
-  monthlyAmountMinor: Schema.String,
+  monthlyAmountMinor: Schema.String.check(Schema.isPattern(/^[0-9]*[1-9][0-9]*$/u)),
   decimals: Schema.Number,
 });
 
