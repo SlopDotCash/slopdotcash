@@ -532,6 +532,65 @@ function encodeWsFrame(opcode: number, payload: Buffer): Buffer {
   return Buffer.concat([header, payload]);
 }
 
+const wsTextDecoder = new TextDecoder("utf-8", { fatal: true });
+
+function decodeWsText(payload: Buffer): string | undefined {
+  try {
+    return wsTextDecoder.decode(payload);
+  } catch {
+    return undefined;
+  }
+}
+
+function isSendableWsCloseCode(code: number): boolean {
+  return (code >= 1000 && code <= 1014 && code !== 1004 && code !== 1005 && code !== 1006) || (code >= 3000 && code <= 4999);
+}
+
+function parseWsClose(payload: Buffer): { readonly code: number; readonly reason: string } | { readonly fail: number; readonly reason: string } {
+  if (payload.byteLength === 1) return { fail: 1002, reason: "invalid_close_frame" };
+  const code = payload.byteLength >= 2 ? payload.readUInt16BE(0) : 1000;
+  if (!isSendableWsCloseCode(code)) return { fail: 1002, reason: "invalid_close_code" };
+  const reason = payload.byteLength > 2 ? decodeWsText(payload.subarray(2)) : "";
+  if (reason === undefined) return { fail: 1007, reason: "invalid_utf8" };
+  return { code, reason };
+}
+
+function dispatchWsText(
+  payload: Buffer,
+  onText: AcceptWebSocketOptions["onText"],
+  handle: EmulatorWebSocket,
+  failClose: (code: number, reason: string) => void,
+  dispatch: (promiseOrVoid: void | Promise<void>) => void,
+): void {
+  const text = decodeWsText(payload);
+  if (text === undefined) {
+    failClose(1007, "invalid_utf8");
+    return;
+  }
+  dispatch(onText?.(text, handle));
+}
+
+function readWsPayloadLength(
+  pending: Buffer,
+  lenCode: number,
+  maxFrameBytes: number,
+): { readonly payloadLen: number; readonly offset: number } | { readonly fail: number; readonly reason: string } | undefined {
+  if (lenCode === 126) {
+    if (pending.byteLength < 4) return undefined;
+    const payloadLen = pending.readUInt16BE(2);
+    if (payloadLen < 126) return { fail: 1002, reason: "nonminimal_length" };
+    return { payloadLen, offset: 4 };
+  }
+  if (lenCode === 127) {
+    if (pending.byteLength < 10) return undefined;
+    const bigLen = pending.readBigUInt64BE(2);
+    if (bigLen > BigInt(maxFrameBytes)) return { fail: 1009, reason: "frame_too_large" };
+    if (bigLen < 65_536n) return { fail: 1002, reason: "nonminimal_length" };
+    return { payloadLen: Number(bigLen), offset: 10 };
+  }
+  return { payloadLen: lenCode, offset: 2 };
+}
+
 function buildWsClosePayload(code?: number, reason?: string): Buffer {
   if (code === undefined) return Buffer.alloc(0);
   const reasonBuf = reason ? Buffer.from(reason, "utf8") : Buffer.alloc(0);
@@ -644,9 +703,12 @@ export function acceptWebSocket(
           : Buffer.isBuffer(payload)
             ? payload
             : Buffer.from(payload.buffer, payload.byteOffset, payload.byteLength);
+      if (buf.byteLength > 125) throw new Error("Invalid WebSocket ping: payload exceeds 125 bytes");
       writeFrame(0x9, buf);
     },
     close(code = 1000, reason = ""): void {
+      if (!isSendableWsCloseCode(code)) throw new Error(`Invalid WebSocket close code: ${code}`);
+      if (Buffer.byteLength(reason, "utf8") > 123) throw new Error("Invalid WebSocket close: reason exceeds 123 bytes");
       if (!open) return;
       failClose(code, reason);
     },
@@ -684,22 +746,13 @@ export function acceptWebSocket(
       }
       const lenCode = second & 0x7f;
 
-      let offset = 2;
-      let payloadLen = lenCode;
-      if (lenCode === 126) {
-        if (pending.byteLength < 4) return;
-        payloadLen = pending.readUInt16BE(2);
-        offset = 4;
-      } else if (lenCode === 127) {
-        if (pending.byteLength < 10) return;
-        const bigLen = pending.readBigUInt64BE(2);
-        if (bigLen > BigInt(maxFrameBytes)) {
-          failClose(1009, "frame_too_large");
-          return;
-        }
-        payloadLen = Number(bigLen);
-        offset = 10;
+      const length = readWsPayloadLength(pending, lenCode, maxFrameBytes);
+      if (length === undefined) return;
+      if ("fail" in length) {
+        failClose(length.fail, length.reason);
+        return;
       }
+      const { payloadLen, offset } = length;
 
       if (payloadLen > maxFrameBytes) {
         failClose(1009, "frame_too_large");
@@ -730,9 +783,9 @@ export function acceptWebSocket(
       pending = frameEnd === pending.byteLength ? Buffer.alloc(0) : pending.subarray(frameEnd);
 
       if (opcode === 0x8) {
-        const closeCode = payload.byteLength >= 2 ? payload.readUInt16BE(0) : 1005;
-        const closeReason = payload.byteLength > 2 ? payload.subarray(2).toString("utf8") : "";
-        failClose(closeCode === 1005 ? 1000 : closeCode, closeReason);
+        const parsed = parseWsClose(payload);
+        if ("fail" in parsed) failClose(parsed.fail, parsed.reason);
+        else failClose(parsed.code, parsed.reason);
         return;
       }
       if (opcode === 0x9) {
@@ -748,7 +801,7 @@ export function acceptWebSocket(
           return;
         }
         if (fin) {
-          if (opcode === 0x1) dispatchCallback(options?.onText?.(payload.toString("utf8"), handle));
+          if (opcode === 0x1) dispatchWsText(payload, options?.onText, handle, failClose, dispatchCallback);
           else dispatchCallback(options?.onBinary?.(payload, handle));
         } else {
           if (payload.byteLength > maxBufferBytes) {
@@ -778,7 +831,7 @@ export function acceptWebSocket(
           fragmentOpcode = null;
           fragmentChunks = [];
           fragmentBytes = 0;
-          if (resolvedOpcode === 0x1) dispatchCallback(options?.onText?.(full.toString("utf8"), handle));
+          if (resolvedOpcode === 0x1) dispatchWsText(full, options?.onText, handle, failClose, dispatchCallback);
           else dispatchCallback(options?.onBinary?.(full, handle));
         }
         continue;
