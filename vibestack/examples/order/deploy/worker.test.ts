@@ -180,6 +180,8 @@ test(
 
     const malformed = yield* Effect.promise(() => authenticateOrderSender("{bad", "Bearer x"));
     expect(malformed).toMatchObject({ ok: false, status: 500 });
+    const spaced = yield* Effect.promise(() => authenticateOrderSender(JSON.stringify({ "tok a": "Shopper" }), "Bearer tok a"));
+    expect(spaced).toMatchObject({ ok: false, status: 500 });
 
     const first = yield* Effect.promise(() =>
       authenticateOrderSender(JSON.stringify({ "tok-a": "Shopper" }), "Bearer tok-a"),
