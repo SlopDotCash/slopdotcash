@@ -930,6 +930,9 @@ export async function runQaCommand(
   if (flags.base !== undefined && flags.base.trim().startsWith("-")) {
     return fail('--base must not start with "-"');
   }
+  if ((subcommand === "plan" || subcommand === "run") && flags.story !== undefined && flags.story.trim() === "") {
+    return fail("--story must not be empty");
+  }
   if (flags.positionals.length > 1) {
     return fail(`unexpected positional argument: ${flags.positionals[1]}`);
   }

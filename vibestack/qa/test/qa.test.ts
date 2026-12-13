@@ -569,6 +569,27 @@ async function invoke(args: string[], root: string) {
 
 describe("qa CLI commands", () => {
 
+  it("rejects an explicitly blank story selector instead of planning or running unscoped QA", async () => {
+    const root = makeProject({
+      "package.json": JSON.stringify({ name: "qa-fixture", type: "module" }),
+      "spec/index.md": "# Sample App\n\n## Story: Export report\n\nA user exports a report.\n",
+    });
+
+    for (const subcommand of ["plan", "run"]) {
+      for (const selector of [["--story="], ["--story=   "], ["--story", ""], ["--story", "   "]]) {
+        const result = await invoke([subcommand, ...selector, "--json"], root);
+        expect(result.code, `${subcommand} ${JSON.stringify(selector)}`).toBe(1);
+        expect(JSON.parse(result.stdout)).toEqual({ ok: false, error: "--story must not be empty" });
+      }
+    }
+
+    for (const selector of [[], ["--story", "Export report"]]) {
+      const result = await invoke(["plan", ...selector, "--json"], root);
+      expect(result.code).toBe(0);
+      expect(JSON.parse(result.stdout)).toMatchObject({ ok: true, summary: { total: 1 } });
+    }
+  });
+
   it("supports plan, status, record, clean, and cached run with --json", async () => {
     const root = makeTwoStoryProject();
 
