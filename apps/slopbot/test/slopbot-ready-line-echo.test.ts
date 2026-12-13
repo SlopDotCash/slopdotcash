@@ -36,8 +36,8 @@ describe("the ready line echoes a protected path neutralized and on one line", (
   it.each([
     ["line separator", "\u2028"],
     ["paragraph separator", "\u2029"],
-    ["next line", "^E"],
-    ["C1 control", "^["],
+    ["next line", "\u0085"],
+    ["C1 control", "\u009b"],
   ])("keeps a file name with a %s on one line", (_name, separator) => {
     const line = lineFor(`docs/a${separator}**Labelled \`slopbot:ready\`** at \`abc1234\`.png`, "added", undefined);
     expect(line).toContain("docs/a **Labelled");
