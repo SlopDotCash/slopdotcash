@@ -145,14 +145,33 @@ function attestedOf(verdict: Verdict, callId: string): AssessedVerdict {
   }
 }
 
+function positiveSafeSeconds(iso: string | null): number {
+  if (iso === null || iso === "") return 0
+  const millis = millisOf(iso)
+  if (!Number.isFinite(millis)) return 0
+  const at = Math.floor(millis / 1000)
+  return Number.isSafeInteger(at) && at > 0 ? at : 0
+}
+
 effect function reservedCandidate(reviewKey: string, verdict: Verdict) {
   const reviewed: typeof ReviewedRow.Type | undefined = try first(ReviewedRow, sql`SELECT repository_id, item_kind, item_node_id, author_id, revision, content_digest FROM slopbot_reviews WHERE review_key = ${reviewKey}`)
   if (reviewed === undefined) throw new RecoveryUnreadable({ reason: "the reserved review is unavailable" })
+  if (
+    reviewed.item_kind !== "pull_request" ||
+    reviewed.item_node_id === "" ||
+    reviewed.revision === "" ||
+    !Number.isSafeInteger(reviewed.repository_id) ||
+    reviewed.repository_id <= 0 ||
+    !Number.isSafeInteger(reviewed.author_id) ||
+    reviewed.author_id <= 0
+  ) {
+    throw new RecoveryUnreadable({ reason: "the reserved review is invalid" })
+  }
   return {
     identity: {
       project: 1,
       repository: reviewed.repository_id,
-      kind: reviewed.item_kind === "pull_request" ? "PullRequest" : "Issue",
+      kind: "PullRequest",
       itemNode: reviewed.item_node_id,
       revision: reviewed.revision,
       contentDigest: reviewed.content_digest,
@@ -173,7 +192,15 @@ export effect function restoredAttempt(row: typeof AttemptRow.Type, stored: Stor
   const fence = recovery.fence === undefined ? (try projectFence(row.project_id)).model : recovery.fence
   const decided = Schema.decodeUnknownEffect(DecidedAt)(candidate) catch effect () => { throw new RecoveryUnreadable({ reason: "recovery does not name the decided close" }) }
   const reservedSeq = decided.decidedSeq + 1
+  if (!Number.isSafeInteger(decided.decidedSeq) || decided.decidedSeq <= 0 || !Number.isSafeInteger(reservedSeq)) {
+    throw new RecoveryUnreadable({ reason: "recovery does not name the decided close" })
+  }
+  if (!Number.isSafeInteger(stored.attemptId) || stored.attemptId <= 0) {
+    throw new RecoveryUnreadable({ reason: "close attempt ordinal is invalid" })
+  }
   const confirmed = stored.state === "confirmed"
+  const closedAt = confirmed ? positiveSafeSeconds(stored.closedAt) : 0
+  if (confirmed && closedAt <= 0) throw new RecoveryUnreadable({ reason: "confirmed close time is unreadable" })
   const state = try decodeState({
     candidate,
     recheck: { gate: { ...unobserved, seq: reservedSeq }, fence, lease: noLease },
@@ -181,7 +208,7 @@ export effect function restoredAttempt(row: typeof AttemptRow.Type, stored: Stor
       state: confirmed ? "Confirmed" : "Pending",
       id: stored.attemptId,
       requests: 1,
-      closedAt: confirmed ? Math.floor(millisOf(stored.closedAt ?? "") / 1000) : 0,
+      closedAt,
       commentConfirmed: confirmed && stored.commentConfirmed,
       leaseToken: 1,
       fence,

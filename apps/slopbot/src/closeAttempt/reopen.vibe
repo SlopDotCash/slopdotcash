@@ -53,11 +53,33 @@ export function subjectOf(session: Session): ReopenSubject {
   }
 }
 
+const positiveIdPattern = /^[1-9][0-9]{0,15}$/u
+
+function positiveSafeId(text: string): number {
+  if (!positiveIdPattern.test(text)) return 0
+  const id = Number(text)
+  return Number.isSafeInteger(id) && id > 0 ? id : 0
+}
+
+function positiveSafeSeconds(iso: string): number {
+  const millis = millisOf(iso)
+  if (!Number.isFinite(millis)) return 0
+  const at = Math.floor(millis / 1000)
+  return Number.isSafeInteger(at) && at > 0 ? at : 0
+}
+
 export effect function confirmedReopens(itemNodeId: string, revision: string) {
+  if (itemNodeId === "" || revision === "") return []
   const found = try rows(ReopenRow, sql`SELECT json_extract(reopen_source, '$.senderId') AS sender_id, json_extract(reopen_source, '$.occurredAt') AS occurred_at
     FROM slopbot_deliveries WHERE reopen_confirmed_at IS NOT NULL AND json_extract(reopen_source, '$.itemNodeId') = ${itemNodeId}
-      AND json_extract(reopen_source, '$.revision') = ${revision} ORDER BY rowid`)
-  return found.map((row) => ({ itemNode: itemNodeId, revision, actor: row.sender_id, role: "ReopenByMaintainer", at: Math.floor(millisOf(row.occurred_at) / 1000) }) satisfies ReopenEvidence)
+      AND json_extract(reopen_source, '$.revision') = ${revision}
+      AND json_type(reopen_source, '$.senderId') = 'integer' AND json_extract(reopen_source, '$.senderId') BETWEEN 1 AND 9007199254740991
+      AND json_type(reopen_source, '$.occurredAt') = 'text' ORDER BY rowid`)
+  return found.flatMap((row) => {
+    const at = positiveSafeSeconds(row.occurred_at)
+    if (!Number.isSafeInteger(row.sender_id) || row.sender_id <= 0 || at <= 0) return []
+    return [{ itemNode: itemNodeId, revision, actor: row.sender_id, role: "ReopenByMaintainer", at } satisfies ReopenEvidence]
+  })
 }
 
 export effect function observeConfirmedReopens(record: AttemptRecord) {
@@ -75,7 +97,7 @@ export effect function observeDisputes(record: AttemptRecord) {
   }
   const appeal = try first(AppealRow, sql`SELECT appellant_github_id AS appellant, resolution FROM slopbot_appeals WHERE appeal_key = ${`appeal:${identity.itemNode}:${identity.revision}`}`)
   if (appeal === undefined) return
-  const appellant = Number(appeal.appellant)
+  const appellant = positiveSafeId(appeal.appellant)
   if (canObserveAuthorAppeal(try attemptState(record), appellant)) try sendAttempt(record, { type: "observeAuthorAppeal", appellant })
   const upheld: AppealOutcome = { itemNode: identity.itemNode, revision: identity.revision, verdict: "AppealUpheld" }
   if (appeal.resolution === "upheld" && canObserveAppealOutcome(try attemptState(record), upheld)) try sendAttempt(record, { type: "observeAppealOutcome", appealOutcome: upheld })

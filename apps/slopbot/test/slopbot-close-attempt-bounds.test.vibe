@@ -1,0 +1,366 @@
+// spec/slopbot/closeAttempt.md, "Only GitHub's own close event confirms and only a definitive refusal releases"; spec/slopbot/closeAttempt.md, "A reopen or appeal of the revision stops any further reservation or request"; spec/points/penalties.md, "A confirmed close records the published debit once per PR, never after a confirmed reopen of that revision"; spec/points/penalties.md, "A reversal restores the debit once and covers only its own revision or an earlier debit"
+import { assert, it } from "@effect/vitest"
+import { D1, RowMismatch, d1, first, sql } from "@repo/platform/d1"
+import { openMemoryD1 } from "@repo/platform/sqliteD1"
+import { settableClock } from "@repo/platform/testing/clock"
+import { readMigrations } from "@repo/platform/testing/paths"
+import { type ProjectView, Registry } from "@repo/ports/backend"
+import { Enforcement } from "@repo/ports/security"
+import { currentFence, decidedCandidate, scamGate } from "../gen/slopbot__closeAttempt.effect.vibe"
+import { confirmedReopenCoverage, confirmedReopenFor, penaltiesOf, recordPenaltyStatements, reversePenalty } from "../src/closeAttempt/penalty.vibe"
+import { confirmedReopens, observeDisputes } from "../src/closeAttempt/reopen.vibe"
+import { AttemptRow, RecoveryUnreadable, attemptState, decidedState, openAttempt, recoveryJson, restoredAttempt } from "../src/closeAttempt/store.vibe"
+import type { Verdict } from "../src/review/verdict.vibe"
+
+const projectId = "close-bounds-project"
+const repositoryId = 7101
+const scamVerdict: Verdict = {
+  category: "scam",
+  confidence: 0.96,
+  rule_refs: [{ source: "universal", quote: "scam closure rule" }],
+  evidence: ["malicious payload"],
+  summary: "Confirmed scam pull request.",
+  limitations: [],
+  objective_defect: null,
+}
+
+schema RawPenaltyRow {
+  readonly item_node_id: string
+  readonly period: string
+  readonly recorded_at: string
+  readonly reversed_at: string | null
+  readonly reversal: string | null
+}
+
+function makePorts() {
+  const view: ProjectView = {
+    projectId,
+    revision: currentFence.projectRevision,
+    manifestSha256: currentFence.manifestDigest,
+    rowStatus: "Active",
+    manifestStatus: "Active",
+    listingTier: "Community",
+    retirement: "NotRetired",
+    stewardGithubId: "1",
+    stewardAccount: "UserSteward",
+    listing: { fromApplication: false },
+    repositories: [{ id: String(repositoryId), nodeId: "R_7101", fullName: "o/r", integrationBranch: "main", aliases: [] }],
+    closureConsent: true,
+  }
+  return Layer.mergeAll(
+    Layer.succeed(Registry, {
+      project: (key) => Effect.succeed(key === projectId ? view : undefined),
+      byRepository: () => Effect.succeed(undefined),
+      byPath: () => Effect.succeed(undefined),
+      active: () => Effect.succeed([]),
+      pausedProjects: () => Effect.succeed([]),
+      appendVaultRegistration: () => Effect.die(new Error("unused")),
+      fence: () => Effect.succeed(sql`1`),
+    }),
+    Layer.succeed(Enforcement, {
+      project: () => Effect.succeed({ restriction: "Clear" as const, enforcementGeneration: currentFence.enforcementPosition, clearanceGeneration: "0" }),
+      fence: () => Effect.succeed(sql`1`),
+    }),
+  )
+}
+
+effect function failureTag<A>(program: A!unknown!(D1 | Registry | Enforcement)) {
+  const outcome = try exit(program)
+  if (Exit.isSuccess(outcome)) return "succeeded"
+  if (Cause.hasDies(outcome.cause)) return "died"
+  const failure = Cause.squash(outcome.cause)
+  if (failure instanceof RecoveryUnreadable) return "RecoveryUnreadable"
+  if (failure instanceof RowMismatch) return "RowMismatch"
+  return typeof failure === "object" && failure !== null && "_tag" in failure ? String((failure as { readonly _tag: unknown })._tag) : String(failure)
+}
+
+it.effect("restoredAttempt fails closed with RecoveryUnreadable on missing, malformed, or non-positive confirmed closedAt, invalid decidedSeq or attemptId, and non-PR fallback review rows", () => effect {
+  const memory = try Effect.try(() => openMemoryD1(readMigrations()))
+  const clock = settableClock(Date.UTC(2026, 10, 15, 12, 0, 0))
+  try ensuring(
+    effect {
+      provide Layer.mergeAll(d1(memory.database), clock.layer, makePorts()) {
+        const db = try D1
+        const validRecovery = recoveryJson(scamVerdict, undefined, undefined, decidedCandidate, currentFence)
+        const baseRow: typeof AttemptRow.Type = {
+          attempt_id: "att-1",
+          review_key: "rev-1",
+          ordinal: 1,
+          state: "confirmed",
+          revision: "head",
+          closed_at: "2026-11-15T12:00:00.000Z",
+          comment_confirmed: 1,
+          recovery_json: validRecovery,
+          project_id: projectId,
+          penalty_eligible: 1,
+        }
+
+        const validConfirmed = try restoredAttempt(baseRow, { attemptId: 1, state: "confirmed", closedAt: "2026-11-15T12:00:00.000Z", commentConfirmed: true }, true)
+        const validPending = try restoredAttempt({ ...baseRow, state: "pending", closed_at: null, comment_confirmed: 0 }, { attemptId: 1, state: "pending", closedAt: null, commentConfirmed: false }, true)
+
+        const nullClosedAt = try failureTag(restoredAttempt(baseRow, { attemptId: 1, state: "confirmed", closedAt: null, commentConfirmed: false }, false))
+        const emptyClosedAt = try failureTag(restoredAttempt(baseRow, { attemptId: 1, state: "confirmed", closedAt: "", commentConfirmed: false }, false))
+        const badClosedAt = try failureTag(restoredAttempt(baseRow, { attemptId: 1, state: "confirmed", closedAt: "not-a-timestamp", commentConfirmed: false }, false))
+        const epochClosedAt = try failureTag(restoredAttempt(baseRow, { attemptId: 1, state: "confirmed", closedAt: "1970-01-01T00:00:00.000Z", commentConfirmed: false }, false))
+        const zeroAttemptId = try failureTag(restoredAttempt(baseRow, { attemptId: 0, state: "confirmed", closedAt: "2026-11-15T12:00:00.000Z", commentConfirmed: false }, false))
+
+        const zeroSeqRow: typeof AttemptRow.Type = {
+          ...baseRow,
+          recovery_json: recoveryJson(scamVerdict, undefined, undefined, { ...decidedCandidate, decidedSeq: 0 }, currentFence),
+        }
+        const overflowSeqRow: typeof AttemptRow.Type = {
+          ...baseRow,
+          recovery_json: recoveryJson(scamVerdict, undefined, undefined, { ...decidedCandidate, decidedSeq: Number.MAX_SAFE_INTEGER }, currentFence),
+        }
+        const zeroSeq = try failureTag(restoredAttempt(zeroSeqRow, { attemptId: 1, state: "confirmed", closedAt: "2026-11-15T12:00:00.000Z", commentConfirmed: false }, false))
+        const overflowSeq = try failureTag(restoredAttempt(overflowSeqRow, { attemptId: 1, state: "confirmed", closedAt: "2026-11-15T12:00:00.000Z", commentConfirmed: false }, false))
+
+        try db.run(sql`INSERT INTO slopbot_reviews (review_key, installation_id, repository_id, item_kind, item_number, item_node_id, author_id, revision, content_digest, policy_digest, status, created_at)
+          VALUES ('rev-issue', 1, 7101, 'issue', 1, 'I_1', 5, 'head', 'c', 'p', 'running', '2026-11-15T11:59:00.000Z')`)
+        const issueFallbackRow: typeof AttemptRow.Type = {
+          ...baseRow,
+          review_key: "rev-issue",
+          recovery_json: JSON.stringify({ verdict: scamVerdict, triage: null, confirm: null }),
+        }
+        const issueFallback = try failureTag(restoredAttempt(issueFallbackRow, { attemptId: 1, state: "pending", closedAt: null, commentConfirmed: false }, false))
+
+        try Effect.try(() => assert.deepStrictEqual({
+          confirmedState: [validConfirmed.state.attempt.state, validConfirmed.state.attempt.closedAt, validConfirmed.state.moderatorLabel],
+          pendingState: [validPending.state.attempt.state, validPending.state.attempt.closedAt, validPending.state.moderatorLabel],
+          failures: [nullClosedAt, emptyClosedAt, badClosedAt, epochClosedAt, zeroAttemptId, zeroSeq, overflowSeq, issueFallback],
+        }, {
+          confirmedState: ["Confirmed", Math.floor(Date.parse("2026-11-15T12:00:00.000Z") / 1000), true],
+          pendingState: ["Pending", 0, false],
+          failures: [
+            "RecoveryUnreadable",
+            "RecoveryUnreadable",
+            "RecoveryUnreadable",
+            "RecoveryUnreadable",
+            "RecoveryUnreadable",
+            "RecoveryUnreadable",
+            "RecoveryUnreadable",
+            "RecoveryUnreadable",
+          ],
+        }))
+      }
+    },
+    Effect.sync(() => { memory.close() }),
+  )
+})
+
+it.effect("confirmedReopens and observeDisputes enforce positive safe integer senderId and appellant IDs and positive finite occurredAt timestamps", () => effect {
+  const memory = try Effect.try(() => openMemoryD1(readMigrations()))
+  const clock = settableClock(Date.UTC(2026, 10, 15, 13, 0, 0))
+  try ensuring(
+    effect {
+      provide Layer.mergeAll(d1(memory.database), clock.layer, makePorts()) {
+        const db = try D1
+        const itemNode = "PR_dispute_bounds"
+        const revision = "rev-bounds"
+        const at = "2026-11-15T13:00:00.000Z"
+
+        const invalidDeliveries = [
+          ["del-zero-actor", JSON.stringify({ itemNodeId: itemNode, revision, senderId: 0, occurredAt: at })],
+          ["del-neg-actor", JSON.stringify({ itemNodeId: itemNode, revision, senderId: -7, occurredAt: at })],
+          ["del-frac-actor", JSON.stringify({ itemNodeId: itemNode, revision, senderId: 1.5, occurredAt: at })],
+          ["del-unsafe-actor", JSON.stringify({ itemNodeId: itemNode, revision, senderId: 9007199254740992, occurredAt: at })],
+          ["del-str-actor", JSON.stringify({ itemNodeId: itemNode, revision, senderId: "99", occurredAt: at })],
+          ["del-bad-time", JSON.stringify({ itemNodeId: itemNode, revision, senderId: 99, occurredAt: "not-a-timestamp" })],
+          ["del-epoch-time", JSON.stringify({ itemNodeId: itemNode, revision, senderId: 99, occurredAt: "1970-01-01T00:00:00.000Z" })],
+        ] as const
+
+        for (const [id, source] of invalidDeliveries) {
+          try db.run(sql`INSERT INTO slopbot_deliveries (delivery_id, event, received_at, reopen_confirmed_at, reopen_source) VALUES (${id}, 'pull_request', ${at}, ${at}, ${source})`)
+        }
+
+        const emptyValid = try confirmedReopens(itemNode, revision)
+
+        const unsafeCandidate = {
+          ...decidedCandidate,
+          identity: { ...decidedCandidate.identity, itemNode, revision, author: 9007199254740992 },
+        }
+        try db.run(sql`INSERT INTO slopbot_appeals (appeal_key, repository_id, item_node_id, appellant_github_id, job_json, opened_at, due_at)
+          VALUES (${`appeal:${itemNode}:${revision}`}, 7101, ${itemNode}, '9007199254740993', '{}', '2026-11-15T13:00:00.000Z', '2026-11-16T13:00:00.000Z')`)
+
+        const unsafeRecord = try openAttempt(decidedState(unsafeCandidate, scamGate))
+        try observeDisputes(unsafeRecord)
+        const afterInvalid = try attemptState(unsafeRecord)
+
+        const validItem = "PR_dispute_valid"
+        const validSource = JSON.stringify({ itemNodeId: validItem, revision, senderId: 99, occurredAt: at })
+        try db.run(sql`INSERT INTO slopbot_deliveries (delivery_id, event, received_at, reopen_confirmed_at, reopen_source) VALUES ('del-valid', 'pull_request', ${at}, ${at}, ${validSource})`)
+        try db.run(sql`INSERT INTO slopbot_appeals (appeal_key, repository_id, item_node_id, appellant_github_id, job_json, opened_at, due_at, resolved_at, resolution, resolved_by)
+          VALUES (${`appeal:${validItem}:${revision}`}, 7101, ${validItem}, '5', '{}', '2026-11-15T13:00:00.000Z', '2026-11-16T13:00:00.000Z', '2026-11-15T14:00:00.000Z', 'upheld', 'moderator')`)
+
+        const validReopens = try confirmedReopens(validItem, revision)
+        const validCandidate = {
+          ...decidedCandidate,
+          identity: { ...decidedCandidate.identity, itemNode: validItem, revision, author: 5 },
+        }
+        const validRecord = try openAttempt(decidedState(validCandidate, scamGate))
+        try observeDisputes(validRecord)
+        const afterValid = try attemptState(validRecord)
+
+        try Effect.try(() => assert.deepStrictEqual({
+          emptyValid,
+          invalidDisputes: [afterInvalid.maintainerReopened, afterInvalid.authorAppealed, afterInvalid.appealUpheld],
+          validReopens,
+          validDisputes: [afterValid.maintainerReopened, afterValid.authorAppealed, afterValid.appealUpheld],
+        }, {
+          emptyValid: [],
+          invalidDisputes: [false, false, false],
+          validReopens: [{ itemNode: validItem, revision, actor: 99, role: "ReopenByMaintainer", at: Math.floor(Date.parse(at) / 1000) }],
+          validDisputes: [true, true, true],
+        }))
+      }
+    },
+    Effect.sync(() => { memory.close() }),
+  )
+})
+
+it.effect("confirmedReopenCoverage, confirmedReopenFor, and penaltiesOf rank instants chronologically, ignore malformed reopen rows without defects, and fail closed on unsafe author_github_id", () => effect {
+  const memory = try Effect.try(() => openMemoryD1(readMigrations()))
+  const clock = settableClock(Date.UTC(2026, 10, 15, 13, 0, 0))
+  try ensuring(
+    effect {
+      provide Layer.mergeAll(d1(memory.database), clock.layer, makePorts()) {
+        const db = try D1
+        const itemNode = "PR_coverage_bounds"
+        const revision = "head"
+
+        const rowsToSeed = [
+          ["cov-1", JSON.stringify({ itemNodeId: itemNode, revision, senderId: 99, occurredAt: "2026-11-15T13:00:00Z" })],
+          ["cov-2", JSON.stringify({ itemNodeId: itemNode, revision, senderId: 99, occurredAt: "2026-11-15T13:00:00.500Z" })],
+          ["cov-bad-time", JSON.stringify({ itemNodeId: itemNode, revision, senderId: 99, occurredAt: "not-a-timestamp" })],
+          ["cov-bad-actor", JSON.stringify({ itemNodeId: itemNode, revision, senderId: 0, occurredAt: "2026-11-15T15:00:00.000Z" })],
+        ] as const
+
+        for (const [id, source] of rowsToSeed) {
+          try db.run(sql`INSERT INTO slopbot_deliveries (delivery_id, event, received_at, reopen_confirmed_at, reopen_source) VALUES (${id}, 'pull_request', '2026-11-15T13:00:00.000Z', '2026-11-15T13:00:00.000Z', ${source})`)
+        }
+
+        const coverage = try confirmedReopenCoverage(itemNode, revision)
+        const hasValidReopen = try confirmedReopenFor(itemNode, revision)
+        const state = try penaltiesOf(itemNode)
+
+        const corruptOnlyItem = "PR_corrupt_reopen_only"
+        const corruptSource = JSON.stringify({ itemNodeId: corruptOnlyItem, revision, senderId: 0, occurredAt: "not-a-timestamp" })
+        try db.run(sql`INSERT INTO slopbot_deliveries (delivery_id, event, received_at, reopen_confirmed_at, reopen_source) VALUES ('cov-corrupt-only', 'pull_request', '2026-11-15T13:00:00.000Z', '2026-11-15T13:00:00.000Z', ${corruptSource})`)
+
+        const hasCorruptReopen = try confirmedReopenFor(corruptOnlyItem, revision)
+        const corruptCoverage = try confirmedReopenCoverage(corruptOnlyItem, revision)
+        const debitWrites = try recordPenaltyStatements({
+          itemNodeId: corruptOnlyItem,
+          repositoryId,
+          projectId,
+          authorId: 5,
+          revision,
+          category: "scam",
+          reviewKey: "rev-corrupt-only",
+          closedAt: "2026-11-15T12:00:00.000Z",
+        })
+        for (const statement of debitWrites) try db.run(statement)
+        const afterCorruptDebit = try penaltiesOf(corruptOnlyItem)
+
+        try db.run(sql`INSERT INTO slopbot_penalties (item_node_id, repository_id, project_id, author_github_id, category, table_version, debit_thirds, period, moderator_review, review_key, recorded_at)
+          VALUES ('PR_unsafe_author', 7101, ${projectId}, '9007199254740993', 'scam', 'slopbot-penalties-v2', 24, '2026-11', 1, 'rev-unsafe', '2026-11-15T12:00:00.000Z')`)
+        const unsafeAuthorTag = try failureTag(penaltiesOf("PR_unsafe_author"))
+
+        try Effect.try(() => assert.deepStrictEqual({
+          coverage,
+          hasValidReopen,
+          reopenCount: state.reopens.length,
+          hasCorruptReopen,
+          corruptCoverage,
+          recordedRowsOnCorruptReopen: afterCorruptDebit.rows.length,
+          unsafeAuthorTag,
+        }, {
+          coverage: { revision, occurredAt: "2026-11-15T13:00:00.500Z" },
+          hasValidReopen: true,
+          reopenCount: 2,
+          hasCorruptReopen: false,
+          corruptCoverage: undefined,
+          recordedRowsOnCorruptReopen: 1,
+          unsafeAuthorTag: "RowMismatch",
+        }))
+      }
+    },
+    Effect.sync(() => { memory.close() }),
+  )
+})
+
+it.effect("recordPenaltyStatements derives UTC month period and rejects non-safe authorId, and reversePenalty compares recorded_at by UNIX seconds across ISO formats", () => effect {
+  const memory = try Effect.try(() => openMemoryD1(readMigrations()))
+  const clock = settableClock(Date.UTC(2026, 10, 15, 14, 0, 0))
+  try ensuring(
+    effect {
+      provide Layer.mergeAll(d1(memory.database), clock.layer, makePorts()) {
+        const db = try D1
+
+        const offsetWrites = try recordPenaltyStatements({
+          itemNodeId: "PR_utc_period",
+          repositoryId,
+          projectId,
+          authorId: 5,
+          revision: "r1",
+          category: "spam",
+          reviewKey: "rev-utc",
+          closedAt: "2026-11-01T00:30:00+02:00",
+        })
+        for (const statement of offsetWrites) try db.run(statement)
+        const storedUtc = try first(RawPenaltyRow, sql`SELECT item_node_id, period, recorded_at, reversed_at, reversal FROM slopbot_penalties WHERE item_node_id = 'PR_utc_period'`)
+
+        const fractionalAuthorWrites = try recordPenaltyStatements({
+          itemNodeId: "PR_frac_author",
+          repositoryId,
+          projectId,
+          authorId: 5.5,
+          revision: "r1",
+          category: "spam",
+          reviewKey: "rev-frac",
+          closedAt: "2026-11-15T12:00:00.000Z",
+        })
+        const unsafeAuthorWrites = try recordPenaltyStatements({
+          itemNodeId: "PR_unsafe_close",
+          repositoryId,
+          projectId,
+          authorId: 9007199254740992,
+          revision: "r1",
+          category: "spam",
+          reviewKey: "rev-unsafe-close",
+          closedAt: "2026-11-15T12:00:00.000Z",
+        })
+
+        try db.run(sql`INSERT INTO slopbot_reviews (review_key, installation_id, repository_id, item_kind, item_number, item_node_id, author_id, revision, content_digest, policy_digest, status, created_at)
+          VALUES ('rev-format', 1, 7101, 'pull_request', 9, 'PR_format_reverse', 5, 'r-new', 'c', 'p', 'completed', '2026-11-15T11:59:00.000Z')`)
+        try db.run(sql`INSERT INTO slopbot_penalties (item_node_id, repository_id, project_id, author_github_id, category, table_version, debit_thirds, period, moderator_review, review_key, recorded_at)
+          VALUES ('PR_format_reverse', 7101, ${projectId}, '5', 'spam', 'slopbot-penalties-v2', 3, '2026-11', 0, 'rev-format', '2026-11-15T12:00:00Z')`)
+
+        const earlierAppealDenied = try reversePenalty("PR_format_reverse", "appeal_upheld", { revision: "r-old", occurredAt: "2026-11-15T11:59:59.900Z" })
+        const halfSecondLaterReversed = try reversePenalty("PR_format_reverse", "appeal_upheld", { revision: "r-old", occurredAt: "2026-11-15T12:00:00.500Z" })
+        const afterFormatReverse = try first(RawPenaltyRow, sql`SELECT item_node_id, period, recorded_at, reversed_at, reversal FROM slopbot_penalties WHERE item_node_id = 'PR_format_reverse'`)
+
+        try Effect.try(() => assert.deepStrictEqual({
+          storedUtc,
+          badAuthorWriteCounts: [fractionalAuthorWrites.length, unsafeAuthorWrites.length],
+          earlierAppealDenied,
+          halfSecondLaterReversed,
+          reversedReason: afterFormatReverse?.reversal,
+        }, {
+          storedUtc: {
+            item_node_id: "PR_utc_period",
+            period: "2026-10",
+            recorded_at: "2026-10-31T22:30:00.000Z",
+            reversed_at: null,
+            reversal: null,
+          },
+          badAuthorWriteCounts: [0, 0],
+          earlierAppealDenied: false,
+          halfSecondLaterReversed: true,
+          reversedReason: "appeal_upheld",
+        }))
+      }
+    },
+    Effect.sync(() => { memory.close() }),
+  )
+})
