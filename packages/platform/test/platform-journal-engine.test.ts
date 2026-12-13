@@ -1,11 +1,12 @@
 // spec/settlement/signer.md, "Both possible winners stay retained"
-import { Exit } from "effect";
+import { Clock, Effect, Exit, type Layer } from "effect";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
 import { durableEngine, fileEngine, type TransactionalStorage } from "../src/journalEngine.ts";
+import { settableClock } from "../src/testing/clock.ts";
 
 const tempDirs: string[] = [];
 
@@ -200,5 +201,19 @@ describe("fileEngine lifecycle and atomic rollback", () => {
         throw new Error("sync boom");
       }),
     ).toEqual({ kind: "unavailable", message: "sync boom" });
+  });
+});
+
+describe("settableClock whole milliseconds (run272)", () => {
+  it('a fractional start, set or advance does not make the nanosecond reading throw (spec/backend/identity.md, "Time advances and the hourly job removes only expired rows")', () => {
+    const clock = settableClock(1000.9);
+    expect(clock.now()).toBe(1000);
+    clock.advance(0.9);
+    expect(clock.now()).toBe(1000);
+    clock.advance(1.9);
+    expect(clock.now()).toBe(1001);
+    expect(Effect.runSync(Effect.provide(Clock.currentTimeNanos, clock.layer as Layer.Layer<Clock.Clock>))).toBe(1001000000n);
+    clock.set(Number.NaN);
+    expect(clock.now()).toBe(1001);
   });
 });

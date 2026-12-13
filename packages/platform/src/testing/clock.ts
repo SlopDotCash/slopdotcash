@@ -25,13 +25,14 @@ function clockOf(millis: () => number, nanos: () => bigint, sleep: Clock.Clock["
 
 /** @throws {never} */
 export function settableClock(start: number): SettableClock {
-  let now = start;
+  // Whole milliseconds only: the nanosecond reading is BigInt(now), which throws on a fraction.
+  let now = Number.isFinite(start) ? Math.trunc(start) : 0;
   const live = Clock.Clock.defaultValue();
   const clock = clockOf(() => now, () => BigInt(now) * 1_000_000n, (duration) => live.sleep(duration));
   return {
     layer: Layer.succeed(Clock.Clock, clock),
-    set: (millis) => { now = millis; },
-    advance: (millis) => { now += millis; },
+    set: (millis) => { if (Number.isFinite(millis)) now = Math.trunc(millis); },
+    advance: (millis) => { if (Number.isFinite(millis)) now = Math.trunc(now + millis); },
     now: () => now,
   };
 }
