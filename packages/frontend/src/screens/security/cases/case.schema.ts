@@ -30,7 +30,7 @@ const AppealTriage = Schema.Struct({
   state: Schema.Literals(["running", "complete", "failed", "unavailable"]),
   proposedOutcome: Schema.NullOr(Schema.String),
   rationale: Schema.NullOr(Schema.String),
-  confidence: Schema.NullOr(Schema.Number),
+  confidence: Schema.NullOr(Schema.Number.check(Schema.makeFilter((value: number) => Number.isFinite(value) && value >= 0 && value <= 1, { expected: "confidence between zero and one" }))),
   escalationReasons: Schema.Array(Schema.String),
 });
 
