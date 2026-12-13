@@ -45,7 +45,10 @@ export interface RecordRequest {
 }
 
 export function utcInput(value: string): string | null {
-  return utcMinute.test(value) ? `${value}:00.000Z` : null
+  if (!utcMinute.test(value)) return null
+  const instant = `${value}:00.000Z`
+  const parsed = new Date(instant)
+  return Number.isFinite(parsed.getTime()) && parsed.toISOString() === instant ? instant : null
 }
 
 export effect function requestKey() {
