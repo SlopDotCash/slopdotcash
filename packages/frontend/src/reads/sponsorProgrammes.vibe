@@ -134,14 +134,25 @@ export effect function loadEligibleSponsorProjects() {
   })
 }
 
+export function sponsorProgrammeIdsUnique(list: { readonly programmes: ReadonlyArray<SponsorProgrammeSummary> }): boolean {
+  return new Set(list.programmes.map((programme) => programme.id)).size === list.programmes.length
+}
+
+export function sponsorProgrammeDetailIdsUnique(detail: SponsorProgrammeDetail): boolean {
+  return new Set(detail.receipts.map((receipt) => receipt.id)).size === detail.receipts.length
+    && new Set(detail.intents.map((intent) => intent.id)).size === detail.intents.length
+}
+
 export effect function loadSponsorProgrammes(projectId?: string) {
   const url = projectId === undefined || projectId === ""
     ? sponsorProgrammesPath
     : `${sponsorProgrammesPath}?projectId=${encodeURIComponent(projectId)}`
   const body = try fetchBounded(url, limitBytes, "Sponsor programmes")
-  return Schema.decodeUnknownEffect(SponsorProgrammeListSchema)(body) catch effect () => {
+  const list = Schema.decodeUnknownEffect(SponsorProgrammeListSchema)(body) catch effect () => {
     throw new Unreadable({ message: "Sponsor programmes are not in the expected shape." })
   }
+  if (!sponsorProgrammeIdsUnique(list)) throw new Unreadable({ message: "Sponsor programmes are not in the expected shape." })
+  return list
 }
 
 export effect function loadSponsorProgramme(id: string) {
@@ -154,6 +165,7 @@ export effect function loadSponsorProgramme(id: string) {
   const detail = Schema.decodeUnknownEffect(SponsorProgrammeDetailSchema)(body) catch effect () => {
     throw new Unreadable({ message: "The sponsor programme record is not in the expected shape." })
   }
+  if (!sponsorProgrammeDetailIdsUnique(detail)) throw new Unreadable({ message: "The sponsor programme record is not in the expected shape." })
   return { kind: "found", detail } satisfies SponsorProgrammeDetailRead
 }
 
