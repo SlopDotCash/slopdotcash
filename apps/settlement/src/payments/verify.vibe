@@ -1,7 +1,7 @@
 // spec/settlement/payment.md, "A reserved vault accepts an exact canonical scanner event"; spec/settlement/escrow.md, "Anyone may pay a matured award; net goes to the destination and the fee accrues"; spec/settlement/paymentDispatch.md, "A scanner receipt commits through the canonical financial owner"
-import { type Hex, EvmRpc, evmRpc } from "@repo/platform/chain/evm"
+import { type EvmReadRpc, type Hex, EvmRpc, evmRpc } from "@repo/platform/chain/evm"
 import { type Address, type Blockhash, type FetchedTransaction, type Signature, SolanaRpc, address, base58Encode, isSignature, publicKey, solanaRpc } from "@repo/platform/chain/solana"
-import { evmAddress } from "../chain/evm/abi.ts"
+import { type EvmAddress, evmAddress } from "../chain/evm/abi.ts"
 import { decodeEscrowLogs } from "../chain/evm/events.ts"
 import { type VaultAccount, decodeAward, decodeBinding, decodeProject, decodeVault } from "../chain/solana/accounts.ts"
 import { type U64, digest, readU64 } from "../chain/solana/bytes.ts"
@@ -9,7 +9,7 @@ import { type EscrowInvocation, escrowInvocations } from "../chain/solana/instru
 import { type TokenProgram, awardAddress, awardId, bindingAddress, tokenAccountAddress, vaultAddress } from "../chain/solana/pda.ts"
 import { resolvedKeys } from "../chain/solana/transactions.ts"
 import { readMint, readTokenAccount } from "../kernels/token2022.ts"
-import { DeploymentMismatch, verifyEvmDeployment } from "../vault/evmTotals.vibe"
+import { DeploymentMismatch, verifyEvmDeploymentWith } from "../vault/evmTotals.vibe"
 import { type EventReference, type EvmPaymentDeployment, type FinalizedPaymentEvent, type PaymentDeployment, type SolanaPaymentDeployment, refused, sameAddress } from "./terms.vibe"
 
 const evmHash = /^0x[0-9a-f]{64}$/u
@@ -28,23 +28,23 @@ function reviewedAs(deployment: EvmPaymentDeployment) {
     && review.feeMode === deployment.feeMode
 }
 
-effect function reviewedAt(deployment: EvmPaymentDeployment, block: bigint) {
-  verifyEvmDeployment(deployment.review, block, block, deployment.prizeReviews) catch effect (error) => match (error) {
+effect function reviewedAt(rpc: EvmReadRpc, deployment: EvmPaymentDeployment, block: bigint) {
+  verifyEvmDeploymentWith(rpc, deployment.review, block, block, deployment.prizeReviews) catch effect (error) => match (error) {
     when DeploymentMismatch: throw refused(error.message);
     default: throw error;
   }
 }
 
-effect function verifyEvm(deployment: EvmPaymentDeployment, reference: EventReference, storedSource: string | undefined) {
+effect function verifyEvm(deployment: EvmPaymentDeployment, reference: EventReference, storedSource: string | undefined, selected?: EvmReadRpc) {
   try checkedReference(reference, evmHash)
   if (!evmHash.test(reference.transactionId)) throw refused("Invalid chain event request")
   const vault = evmAddress(deployment.vault)
   if (vault === undefined || !reviewedAs(deployment)) throw refused("Invalid deployment or event index")
-  provide evmRpc({ urls: deployment.rpc, chainId: deployment.chainId }) {
-    const receipt = try (try EvmRpc).finalizedReceipt(reference.transactionId as Hex)
+  effect function verified(rpc: EvmReadRpc, vault: EvmAddress) {
+    const receipt = try rpc.finalizedReceipt(reference.transactionId as Hex)
     if (receipt === undefined) throw refused("Receipt is not finalized")
     if (receipt.status !== "success" || receipt.transactionHash.toLowerCase() !== reference.transactionId) throw refused("Unsuccessful or mismatched receipt")
-    try reviewedAt(deployment, receipt.blockNumber)
+    try reviewedAt(rpc, deployment, receipt.blockNumber)
     const logs = receipt.logs.filter((log) => log.logIndex === reference.eventIndex)
     if (logs.length !== 1) throw refused("Missing or duplicate event index")
     const [decoded] = decodeEscrowLogs(vault, logs)
@@ -70,6 +70,10 @@ effect function verifyEvm(deployment: EvmPaymentDeployment, reference: EventRefe
     if (event.name !== "Paid" || event.id !== reference.obligationId) throw refused("Wrong event or obligation")
     if (storedSource === undefined) throw refused("Reservation must be indexed before payout")
     return { ...common, githubUserId: event.actor.toString(), gross: event.gross, net: event.net, fee: event.fee, sourceDigest: storedSource, destination: event.destination, bindingVersion: event.version.toString() } satisfies FinalizedPaymentEvent
+  }
+  if (selected !== undefined) return try verified(selected, vault)
+  provide evmRpc({ urls: deployment.rpc, chainId: deployment.chainId }) {
+    return try verified(try EvmRpc, vault)
   }
 }
 
@@ -252,6 +256,10 @@ effect function verifySolana(deployment: SolanaPaymentDeployment, reference: Eve
       feeRecipient: reviewed.feeRecipient,
     } satisfies FinalizedPaymentEvent
   }
+}
+
+export function finalizedEvmVerifier(deployment: EvmPaymentDeployment, rpc: EvmReadRpc) {
+  return (reference: EventReference, storedSource: string | undefined) => verifyEvm(deployment, reference, storedSource, rpc)
 }
 
 export function finalizedVerifier(deployment: PaymentDeployment) {

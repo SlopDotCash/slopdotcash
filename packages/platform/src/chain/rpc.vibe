@@ -61,16 +61,19 @@ export interface Identity {
   readonly read: (result: unknown) => string | undefined
 }
 
-export interface JsonRpcOptions {
-  readonly urls: Redacted.Redacted<ReadonlyArray<string>>
+interface RpcBounds {
   readonly timeoutMs: number
   readonly maxBytes: number
+}
+
+export interface JsonRpcOptions extends RpcBounds {
+  readonly urls: Redacted.Redacted<ReadonlyArray<string>>
   readonly identity?: Identity
 }
 
 export interface JsonRpc {
   readonly endpoints: number
-  call<A>(method: string, params: ReadonlyArray<unknown>, schema: Schema.Decoder<A>): A!RpcFailure
+  call<A>(method: string, params: ReadonlyArray<unknown>, schema: Schema.Decoder<A>, bounds?: RpcBounds): A!RpcFailure
 }
 
 interface ScheduledRequest { readonly url: string; readonly method: string; readonly timeoutMs: number }
@@ -93,7 +96,7 @@ function retryAfterMillis(header: string | undefined) {
   return /^\d{1,9}$/u.test(value) ? Number(value) * 1_000 : undefined
 }
 
-effect function request(client: HttpClient.HttpClient, url: string, endpoint: number, method: string, params: ReadonlyArray<unknown>, options: JsonRpcOptions, urls: ReadonlyArray<string>) {
+effect function request(client: HttpClient.HttpClient, url: string, endpoint: number, method: string, params: ReadonlyArray<unknown>, options: RpcBounds, urls: ReadonlyArray<string>) {
   const unavailable = (message: string, httpStatus?: number, retryAfterMs?: number) => new RpcUnavailable({
     method, endpoint, message: scrubbed(message, urls), ...(httpStatus === undefined ? {} : { httpStatus }),
     ...(retryAfterMs === undefined ? {} : { retryAfterMs }),
@@ -144,21 +147,21 @@ export effect function jsonRpc(options: JsonRpcOptions) {
     if (actual !== identity.expected) throw new WrongChain({ expected: identity.expected, actual })
     identified.add(endpoint)
   }
-  effect function attempt<A>(endpoint: number, method: string, params: ReadonlyArray<unknown>, schema: Schema.Decoder<A>): A!RpcFailure {
+  effect function attempt<A>(endpoint: number, method: string, params: ReadonlyArray<unknown>, schema: Schema.Decoder<A>, bounds: RpcBounds): A!RpcFailure {
     const url = urls[endpoint]
     if (url === undefined) throw new RpcUnavailable({ method, endpoint, message: "no RPC endpoint is configured" })
     const answered = effect {
       try identify(url, endpoint)
-      const result = try request(client, url, endpoint, method, params, options, urls)
+      const result = try request(client, url, endpoint, method, params, bounds, urls)
       return Schema.decodeUnknownEffect(schema)(result) catch effect () => { throw new RpcMalformed({ method, issue: "result does not match the expected shape" }) }
     }
     return answered catch effect (error) => {
-      if ((error._tag === "RpcUnavailable" || error._tag === "RpcMalformed") && endpoint + 1 < urls.length) return try attempt(endpoint + 1, method, params, schema)
+      if ((error._tag === "RpcUnavailable" || error._tag === "RpcMalformed") && endpoint + 1 < urls.length) return try attempt(endpoint + 1, method, params, schema, bounds)
       throw error
     }
   }
   return {
     endpoints: urls.length,
-    call: (method, params, schema) => attempt(0, method, params, schema),
+    call: (method, params, schema, bounds = options) => attempt(0, method, params, schema, bounds),
   } satisfies JsonRpc
 }

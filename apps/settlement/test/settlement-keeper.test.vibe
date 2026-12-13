@@ -555,30 +555,57 @@ layer(Layer.mergeAll(Layer.provideMerge(Started, Layer.merge(webCrypto, NodeServ
     try same((try gasRows()).slice(initialGas).map(({ transaction_id, actual }) => [transaction_id, actual !== null]), [[healthySend?.transactionId, true], [retrySend?.transactionId, true]])
   })
 
-  it.effect('The keeper CLI can settle one exact funded award while leaving other executable awards alone (spec/settlement/keeperScan.md, "A deployment progresses through preflight, authority, gas, scanning and local state checks"; spec/settlement/keeperScan.md, "Returning to scanning requires successful receipt verification and indexing"; spec/settlement/keeperDiagnostics.md, "A failed EVM receipt read emits only an allowed method and status")', () => effect {
+  it.effect('The keeper CLI can settle one exact funded award while leaving other executable awards alone (spec/settlement/keeperRpc.md, "Exact chain preflight on the selected endpoint precedes any keeper work"; spec/settlement/keeperScan.md, "A deployment progresses through preflight, authority, gas, scanning and local state checks"; spec/settlement/keeperScan.md, "Returning to scanning requires successful receipt verification and indexing"; spec/settlement/keeperDiagnostics.md, "A failed EVM receipt read emits only an allowed method and status")', () => effect {
     provide Layer.fresh(Started) {
-      const { escrow, program, vault, registry, operator } = try Bench
+      const { escrow, program, vault, reserveVault, registry, operator } = try Bench
       const { id: selected, receipt } = try awardReservation(190n, 0xa190n, 7_000n)
       const other = try award(191n, 0xa191n, 8_000n)
       try bind(190n, escrow.roles.recipient)
       try bind(191n, escrow.roles.donor)
       try finalize()
-      const config = try writtenConfig("exact-award.json", try operatorConfig(escrow.chain.url))
       const before = try operatorNonce()
       const legacyIdentity = JSON.stringify([registry, "base-mainnet", `0x${operator.address.slice(2).toUpperCase()}`])
       try journal(openKeeperStore())
       try journal(inTransaction((tx) => keep(tx, IDENTITY_KEY, legacyIdentity)))
+      const cursor = (scope = `${project}:${vault}`) => journal(inTransaction((tx) => tx.all(sql`SELECT position FROM payment_chain_cursors WHERE project_id = ${scope} AND network = 'base-mainnet'`)))
+      const beforeCursor = try cursor()
       const providerText = "private fixture text excluded from operator diagnostics"
       const chain = try Effect.try(() => forward(escrow.chain.url))
+      let chainIdReads = 0
+      let answeredChainIdReads = 0
+      let nonIdentityCalls = 0
+      let broadcasts = 0
+      let wrongChain = false
+      let identityUnavailable = false
+      let receiptUnavailable = true
+      const resetIdentityReads = () => {
+        chainIdReads = 0
+        answeredChainIdReads = 0
+      }
       const proxy = try acquireRelease(promise(() => serve(async (request) => {
         const call: unknown = await request.clone().json()
-        if (typeof call === "object" && call !== null && "method" in call && call.method === "eth_getTransactionReceipt" &&
-          "params" in call && Array.isArray(call.params) && call.params[0] === receipt.transactionHash) return new Response(providerText, { status: 429 })
+        if (typeof call === "object" && call !== null && "method" in call) {
+          if (call.method === "eth_chainId") {
+            chainIdReads += 1
+            if (identityUnavailable) {
+              identityUnavailable = false
+              return new Response(providerText, { status: 429 })
+            }
+            answeredChainIdReads += 1
+            if (answeredChainIdReads > 1) return new Response(providerText, { status: 429 })
+            if (wrongChain) return Response.json({ jsonrpc: "2.0", id: 1, result: "0x1" })
+          } else nonIdentityCalls += 1
+          if (call.method === "eth_sendRawTransaction") broadcasts += 1
+          if (receiptUnavailable && call.method === "eth_getTransactionReceipt" &&
+            "params" in call && Array.isArray(call.params) && call.params[0] === receipt.transactionHash) return new Response(providerText, { status: 429 })
+        }
         return chain(request)
       })), (server) => promise(() => server.close()))
-      const refusedConfig = try writtenConfig("receipt-unavailable.json", try operatorConfig(proxy.url))
-      const refused = try scoped(effect {
-        const handle = try spawnKeeper(program, refusedConfig, [])
+      const rpcConfig = try operatorConfig(proxy.url)
+      const config = try writtenConfig("exact-award.json", rpcConfig)
+      const inspect = (configuration = config) => scoped(effect {
+        resetIdentityReads()
+        const handle = try spawnKeeper(program, configuration, [])
         const [stdout, stderr, code] = try.all [
           Stream.mkString(Stream.decodeText(handle.stdout)), Stream.mkString(Stream.decodeText(handle.stderr)), handle.exitCode,
         ]
@@ -587,14 +614,42 @@ layer(Layer.mergeAll(Layer.provideMerge(Started, Layer.merge(webCrypto, NodeServ
         const diagnostic = diagnosticOffset < 0 ? "" : stderr.slice(diagnosticOffset)
         return {
           code: Number(code), mode: result.mode,
-          results: result.results.map(({ operation, state, failureStage }) => [operation, state, failureStage]),
+          results: result.results.map(({ operation, state, failureStage, failureCause }) => [operation, state, failureStage, failureCause]),
           reported: diagnostic.includes("eth_getTransactionReceipt") && diagnostic.includes("429"),
           exposed: stderr.includes(providerText) || stderr.includes(receipt.transactionHash) || stderr.includes(proxy.url),
         }
       })
-      try same(refused, { code: 1, mode: "dry-run", results: [["deployment", "unavailable", "payment-evidence"]], reported: true, exposed: false })
-      try same(try operatorNonce(), before)
+      wrongChain = true
+      const wrong = try inspect()
+      try same({ ...wrong, chainIdReads, nonIdentityCalls }, {
+        code: 1, mode: "dry-run", results: [["deployment", "unavailable", "preflight", "other"]], reported: false, exposed: false,
+        chainIdReads: 1, nonIdentityCalls: 0,
+      })
+      wrongChain = false
+      const refused = try inspect()
+      try same(refused, { code: 1, mode: "dry-run", results: [["deployment", "unavailable", "payment-evidence", "rpc-unavailable"]], reported: true, exposed: false })
+      try same({ chainIdReads, broadcasts, cursor: try cursor(), nonce: try operatorNonce() }, { chainIdReads: 1, broadcasts: 0, cursor: beforeCursor, nonce: before })
+      receiptUnavailable = false
+      const bothProjects = try Effect.try(() => JSON.stringify({ ...JSON.parse(rpcConfig), projectIds: [project, reserveProject] }))
+      const bothConfig = try writtenConfig("two-reviewed-vaults.json", bothProjects)
+      const reserveScope = `${reserveProject}:${reserveVault}`
+      identityUnavailable = true
+      const transient = try inspect(bothConfig)
+      try same({ ...transient, chainIdReads, broadcasts, cursor: try cursor(), recovered: (try cursor(reserveScope)).length }, {
+        code: 1, mode: "dry-run", results: [["deployment", "unavailable", "preflight", "rpc-unavailable"]], reported: false, exposed: false,
+        chainIdReads: 2, broadcasts: 0, cursor: beforeCursor, recovered: 1,
+      })
+      resetIdentityReads()
+      const both = try scoped(effect {
+        const handle = try spawnKeeper(program, bothConfig, [])
+        const [stdout, code] = try.all [Stream.mkString(Stream.decodeText(handle.stdout)), handle.exitCode]
+        const result = try Effect.try(() => JSON.parse(stdout) as KeeperRun)
+        return { code: Number(code), states: result.results.map(({ state }) => state) }
+      })
+      const cursors = [(try cursor()).length, (try cursor(reserveScope)).length]
+      try same({ ...both, chainIdReads, broadcasts, cursors }, { code: 0, states: ["ready", "ready"], chainIdReads: 1, broadcasts: 0, cursors: [1, 1] })
       const run = (id: string, execute: boolean, reservation?: string) => scoped(effect {
+        resetIdentityReads()
         const args = ["--award-id", id, ...reservation === undefined ? [] : ["--reservation", reservation], ...execute ? ["--execute"] : []]
         const handle = try spawnKeeper(program, config, args)
         const [stdout, code] = try.all [Stream.mkString(Stream.decodeText(handle.stdout)), handle.exitCode]
