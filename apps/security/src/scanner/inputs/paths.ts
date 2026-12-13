@@ -46,7 +46,7 @@ export function inScannerDirectory(path: string): boolean {
 }
 const CODE = /\.(?:vibe|[cm]?[jt]sx?)$/u;
 const IMPORT = /(?<![@\w.$])(?:from\s*|import\s*\(\s*|import\s+|require\s*\(\s*)["']([^"'\n]+)["']|(?<![@\w.$])(?:import|require)\s*\(\s*`([^`$\n]+)`|(?<=^|[;\n{}])\s*import["']([^"'\n]+)["']/gmu;
-const QUINT_BLOCK = /^```quint\n([\s\S]*?)^```/gmu;
+const QUINT_BLOCK = /^```quint\r?\n([\s\S]*?)^```/gmu;
 const QUINT_IMPORT = /^\s*import\s+[^"\n]*\bfrom\s+"([^"\n]+)"/gmu;
 const EXTENSIONS = [".vibe", ".ts", ".tsx", ".mts", ".mjs", ".js", ".cjs", ".json"];
 
@@ -213,7 +213,7 @@ function exported(exports: Readonly<Record<string, unknown>>, subpath: string): 
 export function resolveImport(from: string, specifier: string, workspace: Workspace): Resolved {
   if (specifier.startsWith("./") || specifier.startsWith("../")) return located(posix.normalize(posix.join(posix.dirname(from), specifier)), workspace);
   if (specifier.startsWith("node:") || specifier.startsWith("cloudflare:")) return { kind: "external" };
-  if (specifier.trim() === "" || specifier === "." || specifier === ".." || specifier.startsWith("/") || /^[a-z][a-z0-9+.-]*:/iu.test(specifier)) return { kind: "unresolved" };
+  if (specifier.trim() === "" || specifier === "." || specifier === ".." || specifier.startsWith("/") || specifier.startsWith("#") || /^[a-z][a-z0-9+.-]*:/iu.test(specifier)) return { kind: "unresolved" };
   const owner = [...workspace.packages]
     .filter((pkg) => specifier === pkg.name || specifier.startsWith(`${pkg.name}/`))
     .sort((left, right) => right.name.length - left.name.length)[0];
