@@ -74,10 +74,10 @@ effect function revision(seed: Seed) {
       occurredAt: seed.occurredAt,
       sourceId: seed.source,
       sourceUrl: `https://github.com/acme/${projectId}/pull/${seed.source}`,
-      workUnitId: seed.source,
+      workUnitId: seed.penalty === undefined ? seed.source : `${seed.source}:penalty`,
       provisional: false,
     },
-    ...(seed.penalty === undefined ? {} : { penalty: seed.penalty }),
+    ...(seed.penalty === undefined ? {} : { penalty: seed.penalty, decision: { sourceId: seed.source, effectiveAt: seed.occurredAt, reason: "Penalty debit", delta: seed.amount } }),
   }
   return { id: try pointRevisionId(body), ...body } satisfies Revision
 }
