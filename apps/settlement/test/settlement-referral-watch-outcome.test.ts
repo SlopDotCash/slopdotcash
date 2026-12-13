@@ -36,7 +36,7 @@ function evidence(outcome: string): Parameters<typeof watchedFile>[0] {
       totals: { poolAccruedBase: "0", treeTotalBase: "0" },
       accruals: [{
         obligationId: "o1",
-        outcome,
+        outcome, eligible: true,
         projectId: "p",
         referrerGithubId: "1",
         grossBase: "1",
