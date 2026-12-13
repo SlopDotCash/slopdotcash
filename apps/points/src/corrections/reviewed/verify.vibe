@@ -153,6 +153,7 @@ effect function mergedRange(from: number, through: number) {
 effect function censusRange(repository: string, repositoryNodeId: string, from: string, through: string): AuditedSource[]!(ReviewedRefused | GitHubFailure)!GitHub {
   const github = try GitHub
   const rowsFound: AuditedSource[] = []
+  const cursors = new Set<string>()
   let cursor: string | null = null
   let total: number | undefined
   do {
@@ -177,7 +178,8 @@ effect function censusRange(repository: string, repositoryNodeId: string, from: 
       rowsFound.push({ id: node.id, number: node.number, headSha: node.headRefOid, mergedAt })
     }
     const next: PageInfo = page.pageInfo
-    try require(!next.hasNextPage || (next.endCursor !== null && next.endCursor !== cursor), "Historical census pagination failed")
+    try require(!next.hasNextPage || (next.endCursor !== null && next.endCursor !== "" && !cursors.has(next.endCursor)), "Historical census pagination failed")
+    if (next.endCursor !== null) cursors.add(next.endCursor)
     cursor = next.hasNextPage ? next.endCursor : null
   } while (cursor !== null)
   try require(rowsFound.length === total && new Set(rowsFound.map((row) => row.id)).size === total, "Historical census incomplete")

@@ -52,6 +52,30 @@ it.effect("The complete Slop connection retains a restored merged PR that Search
   }
 })
 
+it.effect("Search pages cycling between two cursors refuse instead of paging past the reported count", () => effect {
+  const requests: string[] = []
+  let served = 0
+  const cycling = Layer.succeed(GitHub, {
+    json: () => die("Unexpected historical provider method"), pages: () => die("Unexpected historical provider method"),
+    bytes: () => die("Unexpected historical provider method"), send: () => die("Unexpected historical provider method"),
+    status: () => die("Unexpected historical provider method"),
+    graphql: (_query, _variables, schema) => effect {
+      served += 1
+      requests.push("search")
+      const endCursor = served % 2 === 1 ? "cursor-a" : "cursor-b"
+      const reply = { search: { issueCount: 2, pageInfo: { hasNextPage: served < 8, endCursor }, nodes: [{ ...earlier, repository: { id: slopCensusNode } }] } }
+      return try orDie(Schema.decodeUnknownEffect(schema)(reply))
+    },
+  })
+  provide cycling {
+    const result = historicalSourceAudit(repository, slopCensusNode) catch (error) => error._tag
+    try Effect.try(() => {
+      assert.equal(result, "ReviewedRefused")
+      assert.deepEqual(requests, ["search", "search", "search"])
+    })
+  }
+})
+
 it.effect("A changed search row, wrong repository, drift or duplicate cannot seal the Slop census", () => effect {
   for (const scenario of ["moved", "different-repo", "count-changed", "duplicate"] as const) {
     provide githubOf(scenario, []) {

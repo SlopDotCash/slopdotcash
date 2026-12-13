@@ -31,14 +31,16 @@ function failure(message: string) {
 effect function issueHistory(source: IssueNode) {
   let timeline = source.timelineItems
   const history = [...timeline.nodes]
+  const cursors = new Set<string>()
   let cursor = timeline.pageInfo.endCursor
   while (timeline.pageInfo.hasNextPage) {
-    if (cursor === null || cursor === "") throw failure("Missing issue history cursor")
+    if (cursor === null || cursor === "" || cursors.has(cursor)) throw failure("Missing issue history cursor")
+    cursors.add(cursor)
     const continuation = try timelinePage(source.id, cursor)
     if (continuation === null) throw failure("Issue became inaccessible during census")
     timeline = continuation.timelineItems
     history.push(...timeline.nodes)
-    if (timeline.pageInfo.hasNextPage && timeline.pageInfo.endCursor === cursor) throw failure("Issue history pagination did not advance")
+    if (timeline.pageInfo.hasNextPage && (timeline.pageInfo.endCursor === null || timeline.pageInfo.endCursor === "" || cursors.has(timeline.pageInfo.endCursor))) throw failure("Issue history pagination did not advance")
     cursor = timeline.pageInfo.endCursor
   }
   if (history.length !== timeline.totalCount || new Set(history.map((event) => event.id)).size !== history.length) throw failure("Issue event count reconciliation failed")
@@ -88,6 +90,7 @@ effect function repositoryIssues(census: IssueCensus, target: CollectedTarget, p
   let reported = 0
   let count = 0
   let incomplete = 0
+  const cursors = new Set<string>()
   do {
     const page = try issuePage(target, after)
     if (page === null || (repositoryId !== null && page.id !== repositoryId)) throw failure("Issue repository identity changed")
@@ -108,7 +111,8 @@ effect function repositoryIssues(census: IssueCensus, target: CollectedTarget, p
       items.push(item)
     }
     const next = issues.pageInfo.hasNextPage ? issues.pageInfo.endCursor : null
-    if (issues.pageInfo.hasNextPage && (next === null || next === "" || next === after)) throw failure("Issue pagination did not advance")
+    if (issues.pageInfo.hasNextPage && (next === null || next === "" || cursors.has(next))) throw failure("Issue pagination did not advance")
+    if (next !== null) cursors.add(next)
     after = next
   } while (after !== null)
   census.run.send({ type: "reconcileIssues", issueTally: { repository, crawled: count, reported } }) catch effect () => {

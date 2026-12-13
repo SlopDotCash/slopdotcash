@@ -55,6 +55,7 @@ effect function pullRequests(target: CollectedTarget, people: Map<string, Person
   let reported: number | undefined = undefined
   let excluded = 0
   const ids = new Set<string>()
+  const cursors = new Set<string>()
   do {
     const page = try pullRequestPage(target, cursor)
     if (page === null) throw new ProfileCensusFailed({ message: "Profile repository is unavailable" })
@@ -79,7 +80,8 @@ effect function pullRequests(target: CollectedTarget, people: Map<string, Person
       else row.closed += 1
     }
     const next = connection.pageInfo.hasNextPage ? connection.pageInfo.endCursor : null
-    if (connection.pageInfo.hasNextPage && (next === null || next === "" || next === cursor)) throw new ProfileCensusFailed({ message: "Incomplete PR pagination" })
+    if (connection.pageInfo.hasNextPage && (next === null || next === "" || cursors.has(next))) throw new ProfileCensusFailed({ message: "Incomplete PR pagination" })
+    if (next !== null) cursors.add(next)
     cursor = next
   } while (cursor !== null)
   return { crawled: ids.size, reported: reported ?? 0, excluded }
