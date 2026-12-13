@@ -5,16 +5,43 @@ export interface HistoricalParts {
   readonly bundle: Uint8Array;
 }
 
+function splitMediaType(value: string): ReadonlyArray<string> | undefined {
+  const parts: string[] = [];
+  let current = "";
+  let quoted = false;
+  for (let index = 0; index < value.length; index += 1) {
+    const char = value[index] ?? "";
+    if (quoted && char === "\\" && index + 1 < value.length) {
+      current += char + (value[index + 1] ?? "");
+      index += 1;
+      continue;
+    }
+    if (char === "\"") quoted = !quoted;
+    if (char === ";" && !quoted) {
+      parts.push(current);
+      current = "";
+      continue;
+    }
+    current += char;
+  }
+  if (quoted) return undefined;
+  parts.push(current);
+  return parts;
+}
+
 function isJsonMediaType(value: string): boolean {
-  const [mediaType, ...params] = value.split(";");
+  const split = splitMediaType(value);
+  if (split === undefined) return false;
+  const [mediaType, ...params] = split;
   if ((mediaType ?? "").trim().toLowerCase() !== "application/json") return false;
   const token = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/u;
+  const quotedString = /^"(?:[^"\\]|\\.)*"$/u;
   for (const param of params) {
     const equals = param.indexOf("=");
     if (equals === -1) return false;
     const rawKey = param.slice(0, equals).trim().toLowerCase();
     const rawValue = param.slice(equals + 1).trim();
-    const quoted = rawValue.length >= 2 && rawValue.startsWith("\"") && rawValue.endsWith("\"");
+    const quoted = quotedString.test(rawValue);
     const value = quoted ? rawValue.slice(1, -1) : rawValue;
     if (!token.test(rawKey) || value === "" || (!quoted && !token.test(rawValue))) return false;
     if (rawKey === "charset" && value.toLowerCase() !== "utf-8") return false;

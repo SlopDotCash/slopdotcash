@@ -66,5 +66,14 @@ describe("historicalParts envelope media type parameters", () => {
       envelope: JSON.stringify({ ok: true }),
       bundle: new Uint8Array([1, 2, 3]),
     });
+    const quotedSemicolon = await encodeMultipart('application/json; note="a;b"');
+    expect(await historicalParts(quotedSemicolon.bytes, quotedSemicolon.contentType)).toEqual({
+      envelope: JSON.stringify({ ok: true }),
+      bundle: new Uint8Array([1, 2, 3]),
+    });
+    for (const envelopeType of ['application/json; foo="a"b"', 'application/json; note="unterminated']) {
+      const malformed = await encodeMultipart(envelopeType);
+      expect(await historicalParts(malformed.bytes, malformed.contentType)).toBeUndefined();
+    }
   });
 });
