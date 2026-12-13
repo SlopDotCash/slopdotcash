@@ -83,6 +83,17 @@ describe('gzip derived path uniqueness and bounds (spec/security/admission.md, "
     expect(inspection.coverage.source.state).toBe("partial");
   });
 
+  it("refuses a gzip with more members than the inventory item budget instead of materializing a header file per member", () => {
+    const empty = gzipSync(new Uint8Array(0));
+    const many = new Uint8Array(Buffer.concat(Array.from({ length: 5000 }, () => empty)));
+    const inspection = inspectRepository({
+      files: [{ path: "fixture/many.js.gz", bytes: many }],
+    });
+    expect(inspection.derivedFiles).toHaveLength(0);
+    expect(inspection.visibilityGaps.some((gap) => gap.includes("many.js"))).toBe(true);
+    expect(inspection.coverage.source.state).toBe("partial");
+  });
+
   it("keeps the canonical /slop-scan/gzip/<digest>/<name> path for ordinary non-colliding short gzip inputs", () => {
     const gz = new Uint8Array(gzipSync(utf8("export const x = 2;\n")));
     const inspection = inspectRepository({

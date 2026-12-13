@@ -68,14 +68,16 @@ function gzipHeader(bytes: Uint8Array, archiveSha256: string, sourcePath: string
 }
 
 const MAX_EXPANDED_GZIP_BYTES = 32 * 1024 * 1024;
+const MAX_EXPANDED_GZIP_MEMBERS = 1024;
 
 /** @throws {Error} */
-function members(bytes: Uint8Array, digest: string, path: string, limit: number): { payload: Uint8Array; headers: string[] } {
+function members(bytes: Uint8Array, digest: string, path: string, limit: number, memberLimit: number): { payload: Uint8Array; headers: string[] } {
   const decoded: unknown = gunzipSync(bytes, { info: true, maxOutputLength: Math.max(1, limit) });
   if (!isInflated(decoded) || decoded.engine.bytesWritten !== bytes.byteLength) throw new Error("Unconsumed compressed-object bytes");
   const headers: string[] = [];
   let offset = 0;
   while (offset < bytes.length) {
+    if (headers.length >= memberLimit) throw new Error("Too many gzip members");
     const header = gzipHeader(bytes.subarray(offset), digest, path, headers.length + 1, offset);
     const member: unknown = inflateRawSync(bytes.subarray(offset + header.length), { info: true, maxOutputLength: Math.max(1, limit) });
     if (!isInflated(member)) throw new Error("Invalid gzip member");
@@ -87,10 +89,10 @@ function members(bytes: Uint8Array, digest: string, path: string, limit: number)
 }
 
 /** @throws {never} */
-function readMembers(bytes: Uint8Array, digest: string, path: string, ancestors: ReadonlySet<string>, limit: number): { payload: Uint8Array; headers: string[] } | null {
+function readMembers(bytes: Uint8Array, digest: string, path: string, ancestors: ReadonlySet<string>, limit: number, memberLimit: number): { payload: Uint8Array; headers: string[] } | null {
   if (ancestors.has(digest)) return null;
   try {
-    const read = members(bytes, digest, path, limit);
+    const read = members(bytes, digest, path, limit, memberLimit);
     return read.payload.byteLength <= limit ? read : null;
   } catch {
     return null;
@@ -153,6 +155,7 @@ export function expandGzipInputs(input: ReadonlyArray<ScanInputFile>, knownPath:
   const usedPaths = new Set<string>(ordered.map((file) => file.path));
   const pending: Array<{ readonly file: ScanInputFile; readonly ancestors: ReadonlySet<string> }> = ordered.map((file) => ({ file, ancestors: new Set<string>() }));
   let expandedBytes = 0;
+  let expandedMembers = 0;
   for (let index = 0; index < pending.length; index++) {
     const next = pending[index];
     if (next === undefined) continue;
@@ -162,7 +165,7 @@ export function expandGzipInputs(input: ReadonlyArray<ScanInputFile>, knownPath:
       continue;
     }
     const digest = sha256Of(file.bytes);
-    const read = readMembers(file.bytes, digest, file.path, ancestors, MAX_EXPANDED_GZIP_BYTES - expandedBytes);
+    const read = readMembers(file.bytes, digest, file.path, ancestors, MAX_EXPANDED_GZIP_BYTES - expandedBytes, MAX_EXPANDED_GZIP_MEMBERS - expandedMembers);
     if (read === null) {
       files.push(file);
       gaps.push(`Gzip payload could not be read completely: ${file.path}`);
@@ -190,6 +193,7 @@ export function expandGzipInputs(input: ReadonlyArray<ScanInputFile>, knownPath:
       requestedExecution: false,
     });
     expandedBytes += read.payload.byteLength;
+    expandedMembers += read.headers.length;
     derivedFiles.push(child);
     pending.push({ file: child, ancestors: new Set([...ancestors, digest]) });
   }
