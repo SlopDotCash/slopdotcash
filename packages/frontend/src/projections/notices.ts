@@ -75,7 +75,7 @@ const deliveryLabels: Readonly<Record<EmailDelivery, string>> = {
 
 /** @throws {never} */
 export function noticePresentation(notice: Pick<InboxNotice, "kind" | "eventKey" | "subject" | "actionPath" | "pointsDisputeReceipt">): NoticePresentation {
-  return presentations[notice.kind](notice);
+  return Object.hasOwn(presentations, notice.kind) ? presentations[notice.kind](notice) : present(notice.subject, "Update", "Open");
 }
 
 /** @throws {never} */
@@ -89,5 +89,5 @@ export function caseRevision(notice: Pick<InboxNotice, "kind" | "eventKey">): st
 }
 
 export function emailDeliveryLabel(delivery: EmailDelivery): string {
-  return deliveryLabels[delivery];
+  return Object.hasOwn(deliveryLabels, delivery) ? deliveryLabels[delivery] : "Email: unknown";
 }

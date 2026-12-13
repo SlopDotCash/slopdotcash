@@ -5,7 +5,7 @@ import { asFetch } from "@repo/platform/testing/quotes"
 import { Response as MiniflareResponse } from "miniflare"
 import { extraRouteHead, extraRouteOf } from "../src/app/extraRouteHead.ts"
 import { SITE_ORIGIN } from "../src/platform/site.ts"
-import { noticePresentation } from "../src/projections/notices.ts"
+import { emailDeliveryLabel, noticePresentation } from "../src/projections/notices.ts"
 import { loadProvingGround } from "../src/reads/provingGround.vibe"
 import { loadRecruitingDirectory } from "../src/reads/recruiting.vibe"
 import { loadSeasons } from "../src/reads/seasons.vibe"
@@ -337,4 +337,15 @@ describe("public extra reads", () => {
     }
     return jsonResponse({ error: "not_found" }, 404)
   })))
+})
+
+describe("inbox notice presentation (run278)", () => {
+  it("a notice kind or delivery word this build does not know still presents (spec/operations/notifications.md, \"The Inbox shows one delivery word and never the address, digest, provider reference or attempt count\")", () => {
+    assert.deepStrictEqual(
+      noticePresentation({ kind: "future_kind" as never, eventKey: "future:1", subject: "Acme", actionPath: "/inbox" }),
+      { sender: "Acme", title: "Update", action: "Open" },
+    )
+    assert.strictEqual(emailDeliveryLabel("future" as never), "Email: unknown")
+    assert.strictEqual(emailDeliveryLabel("sent"), "Email: sent")
+  })
 })
