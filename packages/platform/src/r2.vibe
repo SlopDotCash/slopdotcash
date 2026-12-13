@@ -94,6 +94,16 @@ export function partKey(key: string, index: number, sha256: string): string {
   return `${key}/chunks/${index}/${sha256}`
 }
 
+export function partedSizeMatches(parted: Parted) {
+  if (!Number.isSafeInteger(parted.size) || parted.size < 0) return false
+  let total = 0
+  for (const part of parted.parts) {
+    if (!Number.isSafeInteger(part.size) || part.size < 0 || part.size > parted.size - total) return false
+    total += part.size
+  }
+  return total === parted.size
+}
+
 export function bucket(binding: R2Bucket): Bucket {
   const read = (key: string) => effect {
     const found = try tryPromise({ try: () => binding.get(key), catch: failed("get", key) })
@@ -164,6 +174,7 @@ export function bucket(binding: R2Bucket): Bucket {
     },
     getVerified,
     getParts: (parted, each) => effect {
+      if (!partedSizeMatches(parted)) throw new StorageFailure({ operation: "getParts", key: parted.key, message: "parted object size does not match its parts" })
       const whole = runningSha256()
       for (const part of parted.parts) {
         const bytes = try getVerified(part.key, part.sha256, part.size)

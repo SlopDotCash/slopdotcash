@@ -1,0 +1,17 @@
+// spec/operations/backup.md, "One cycle copies an ordered verified prefix and completes one manifest"
+import { assert, it } from "@effect/vitest"
+import { partedSizeMatches } from "../src/r2.vibe"
+
+const parted = (size: number, sizes: ReadonlyArray<number>) => ({
+  key: "object",
+  sha256: "0".repeat(64),
+  size,
+  parts: sizes.map((partSize, index) => ({ key: `object/chunks/${index}/x`, sha256: "0".repeat(64), size: partSize })),
+})
+
+it('a parted object must deliver its declared size (spec/operations/backup.md, "One cycle copies an ordered verified prefix and completes one manifest")', () => {
+  assert.deepStrictEqual(
+    [parted(0, []), parted(3, [3]), parted(5, [2, 3]), parted(123, []), parted(4, [3]), parted(2, [3]), parted(-1, []), parted(1.5, [1.5]), parted(3, [1, -1, 3]), parted(Number.MAX_SAFE_INTEGER + 1, [])].map((candidate) => partedSizeMatches(candidate)),
+    [true, true, true, false, false, false, false, false, false, false],
+  )
+})
