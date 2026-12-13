@@ -1,7 +1,7 @@
 // spec/security/admission.md, "Every reviewed batch covers the next unreviewed inventory entries"
 import { assert, describe, it } from "vitest";
 import { localInstallHelpers } from "../src/scanner/inspect/helpers.ts";
-import { inspectRepository } from "../src/scanner/inspect/inspection.ts";
+import { inspectRepository, textParts } from "../src/scanner/inspect/inspection.ts";
 
 const utf8 = (text: string) => new TextEncoder().encode(text);
 
@@ -118,5 +118,14 @@ describe('localInstallHelpers shell option parsing (spec/security/admission.md, 
     }
     assert.isFalse(hasGap("sh --version"));
     assert.isFalse(hasGap("bash --help"));
+  });
+});
+
+describe("textParts width", () => {
+  it("clamps a width below one instead of never advancing, and falls back for NaN", () => {
+    expect(textParts("hello", 0).join("")).toBe("hello");
+    expect(textParts("hello", -3).join("")).toBe("hello");
+    expect(textParts("hello", Number.NaN)).toEqual(["hello"]);
+    expect(textParts("hello", 2).join("")).toBe("hello");
   });
 });

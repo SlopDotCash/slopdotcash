@@ -47,11 +47,12 @@ function byPath<T extends { readonly path: string }>(a: T, b: T): number {
 
 /** @throws {never} */
 export function textParts(text: string, size = MAX_TEXT_FILE_BYTES): string[] {
+  const width = Number.isFinite(size) ? Math.max(1, Math.floor(size)) : MAX_TEXT_FILE_BYTES;
   const bytes = encoder.encode(text);
-  if (bytes.length <= size) return [text];
+  if (bytes.length <= width) return [text];
   const parts: string[] = [];
   let start = 0;
-  for (const end of textPartEnds(bytes, size)) {
+  for (const end of textPartEnds(bytes, width)) {
     parts.push(decoder.decode(bytes.subarray(start, end)));
     start = end;
   }
