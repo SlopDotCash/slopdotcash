@@ -72,7 +72,7 @@ export const PointRevision = Schema.Struct({
 export type PointRevision = typeof PointRevision.Type;
 
 export const Coverage = Schema.Struct({
-  repository: Schema.String.check(Schema.isPattern(/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/u)),
+  repository: Schema.String.check(Schema.isPattern(/^[A-Za-z0-9](?:-(?=[A-Za-z0-9])|[A-Za-z0-9]){0,38}\/(?=[A-Za-z0-9._-]*[A-Za-z0-9])[A-Za-z0-9._-]{1,100}$/u)),
   from: timestamp,
   to: timestamp,
   digest,
