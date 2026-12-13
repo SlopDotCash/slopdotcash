@@ -39,7 +39,8 @@ const signs = curves.flatMap((object) => signingProperties.map((property) => ({ 
 // under its own name. This rule covers the same boundary written dynamically or through an alias:
 // import() and require() of a restricted module, and sign/keygen/getPublicKey reached through an
 // aliased or namespace curve binding. A curve under its own name stays with the rules above, so
-// nothing is reported twice.
+// nothing is reported twice — except destructuring a signing function off it, which the property
+// rule cannot see.
 const custodyRule = {
   meta: {
     type: "problem",
@@ -80,6 +81,10 @@ const custodyRule = {
       if (pattern.type === "Identifier") {
         if (init?.type === "Identifier") aliases.push({ local: pattern.name, init: init.name })
         else if (nobleSource(init)) namespaceLocals.add(pattern.name)
+        else if (init?.type === "MemberExpression" && curves.includes(propertyName(init))) {
+          if (nobleSource(init.object)) curveLocals.add(pattern.name)
+          else if (init.object.type === "Identifier") namespaceAliases.push({ local: pattern.name, init: init.object.name })
+        }
         return
       }
       if (pattern.type !== "ObjectPattern") return
@@ -141,9 +146,12 @@ const custodyRule = {
           }
         }
         for (const { node, init } of destructures) {
-          if (init?.type === "Identifier" && aliasedCurve(init.name)) context.report({ node, message: custody })
-          else if (init?.type === "MemberExpression" && init.object.type === "Identifier"
-            && namespaceLocals.has(init.object.name) && curves.includes(propertyName(init))) {
+          // Destructuring is invisible to no-restricted-properties, so a curve under its own
+          // name is reported here too, not only through an alias.
+          if (init?.type === "Identifier" && curveLocals.has(init.name)) context.report({ node, message: custody })
+          else if (init?.type === "MemberExpression" && curves.includes(propertyName(init))
+            && (nobleSource(init.object)
+              || (init.object.type === "Identifier" && namespaceLocals.has(init.object.name)))) {
             context.report({ node, message: custody })
           }
         }

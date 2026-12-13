@@ -40,6 +40,10 @@ const bypasses = [
   'const signer = require("./signer/evm.js");',
   'const { ed25519: curve } = await import("@noble/curves/ed25519.js"); curve.sign(message, key);',
   'const curves = await import("@noble/curves/ed25519.js"); curves.ed25519.keygen();',
+  'import { ed25519 } from "@noble/curves/ed25519.js"; const { sign } = ed25519; sign(message, key);',
+  'const curve = (await import("@noble/curves/ed25519.js")).ed25519; curve.sign(message, key);',
+  'import * as curves from "@noble/curves/ed25519.js"; const curve = curves.ed25519; curve.sign(message, key);',
+  'const { sign } = (await import("@noble/curves/ed25519.js")).ed25519; sign(message, key);',
 ];
 
 const allowed = [
