@@ -29,4 +29,18 @@ describe("readLocalFile byte limit", () => {
       fs.rmSync(scratch, { recursive: true, force: true });
     }
   });
+  test("reads a local file named past padding, as the other cli flags are read", () => {
+    const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "slop-local-limit-"));
+    try {
+      fs.writeFileSync(path.join(scratch, "seasons.json"), "{}");
+      expect(readLocalFile(scratch, "--seasons", "  seasons.json  ", 100)).toEqual({ ok: true, text: "{}" });
+      expect(readLocalFile(scratch, "--seasons", "  missing.json  ", 100)).toEqual({
+        ok: false,
+        message: '--seasons path "missing.json" was not found.',
+        exitCode: 2,
+      });
+    } finally {
+      fs.rmSync(scratch, { recursive: true, force: true });
+    }
+  });
 });
