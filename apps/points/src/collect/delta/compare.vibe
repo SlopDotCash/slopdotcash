@@ -13,11 +13,34 @@ export interface ScoredComparison {
 
 type Keyed = (item: unknown) => string
 
+interface SectionGroups {
+  readonly groups: ReadonlyMap<string, ReadonlyArray<string>>
+  readonly hasMalformed: boolean
+}
+
+function plainRecord(value: unknown): Readonly<Record<string, unknown>> | undefined {
+  return value !== null && typeof value === "object" && !Array.isArray(value)
+    ? (value as Readonly<Record<string, unknown>>)
+    : undefined
+}
+
+function hasControl(value: string) {
+  return [...value].some((character) => {
+    const code = character.codePointAt(0) ?? 0
+    return code <= 31 || code === 127
+  })
+}
+
+function validNodeId(value: string) {
+  return value.length > 0 && value === value.trim() && !hasControl(value)
+}
+
 function field(value: unknown, ...path: ReadonlyArray<string>): unknown {
-  let current = value
+  let current: unknown = value
   for (const key of path) {
-    if (current === null || typeof current !== "object") return undefined
-    current = (current as Readonly<Record<string, unknown>>)[key]
+    const record = plainRecord(current)
+    if (record === undefined) return undefined
+    current = record[key]
   }
   return current
 }
@@ -35,27 +58,60 @@ const sections: ReadonlyArray<readonly [string, Keyed]> = [
   ["penalties", (item) => text(field(item, "source", "id"))],
 ]
 
-function sorted(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(sorted)
-  if (value === null || typeof value !== "object") return value
+function compareText(left: string, right: string) {
+  return left < right ? -1 : left > right ? 1 : 0
+}
+
+function canonical(value: unknown, active: ReadonlySet<object> = new Set()): string {
+  if (value === null) return "null"
+  if (value === undefined) return "undefined"
+  if (typeof value === "boolean" || typeof value === "string") return JSON.stringify(value)
+  if (typeof value === "number") {
+    if (Number.isNaN(value)) return "number:NaN"
+    if (!Number.isFinite(value)) return value > 0 ? "number:Infinity" : "number:-Infinity"
+    return Object.is(value, -0) ? "number:-0" : `number:${String(value)}`
+  }
+  if (typeof value === "bigint") return `bigint:${value.toString()}`
+  if (typeof value === "symbol") return `symbol:${String(value)}`
+  if (typeof value === "function") return "function"
+  if (typeof value !== "object") return String(value)
+  if (active.has(value)) return "\"[Circular]\""
+  const next = new Set(active)
+  next.add(value)
+  if (Array.isArray(value)) return `[${value.map((entry) => canonical(entry, next)).join(",")}]`
+  if (value instanceof Date) {
+    const time = value.getTime()
+    return Number.isFinite(time) ? `date:${String(time)}` : "date:Invalid"
+  }
+  if (value instanceof Set) {
+    return `set:[${[...value].map((entry) => canonical(entry, next)).sort(compareText).join(",")}]`
+  }
+  if (value instanceof Map) {
+    return `map:[${[...value.entries()].map(([k, entry]) => `[${canonical(k, next)},${canonical(entry, next)}]`).sort(compareText).join(",")}]`
+  }
   const record = value as Readonly<Record<string, unknown>>
-  return Object.fromEntries(Object.keys(record).sort().map((key) => [key, sorted(record[key])] as const))
+  const fields = Object.keys(record)
+    .filter((key) => record[key] !== undefined)
+    .sort(compareText)
+    .map((key) => `${JSON.stringify(key)}:${canonical(record[key], next)}`)
+  return `{${fields.join(",")}}`
 }
 
-function canonical(value: unknown) {
-  return JSON.stringify(sorted(value)) ?? "undefined"
-}
-
-function grouped(list: unknown, key: Keyed) {
+function grouped(list: ReadonlyArray<unknown>, key: Keyed): SectionGroups {
   const groups = new Map<string, string[]>()
-  for (const item of Array.isArray(list) ? list : []) {
-    const id = key(item)
+  let hasMalformed = false
+  for (const item of list) {
+    const id = plainRecord(item) === undefined ? "" : key(item)
+    if (!validNodeId(id)) {
+      hasMalformed = true
+      continue
+    }
     const entries = groups.get(id) ?? []
     entries.push(canonical(item))
     groups.set(id, entries)
   }
-  for (const entries of groups.values()) entries.sort()
-  return groups
+  for (const entries of groups.values()) entries.sort(compareText)
+  return { groups, hasMalformed }
 }
 
 function sameEntries(left: ReadonlyArray<string> | undefined, right: ReadonlyArray<string> | undefined) {
@@ -69,21 +125,38 @@ function order(left: ScoredDifference, right: ScoredDifference) {
 }
 
 export function scoredComparison(a: unknown, b: unknown, excused: ReadonlySet<string>): ScoredComparison {
+  const leftRoot = plainRecord(a)
+  const rightRoot = plainRecord(b)
+  if (leftRoot === undefined || rightRoot === undefined) {
+    return { differences: [{ section: "snapshot", nodeId: "snapshot" }], excused: [] }
+  }
   const differences: ScoredDifference[] = []
   const forgiven: ScoredDifference[] = []
-  const add = (difference: ScoredDifference) => {
-    const verdict = differenceVerdict(true, excused.has(difference.nodeId))
+  const addItem = (difference: ScoredDifference) => {
+    const isExcused = validNodeId(difference.nodeId) && excused.has(difference.nodeId)
+    const verdict = differenceVerdict(true, isExcused)
     if (verdict === "Differs") differences.push(difference)
     else if (verdict === "ExcusedDifference") forgiven.push(difference)
   }
   for (const [section, key] of sections) {
-    const left = grouped(field(a, section), key)
-    const right = grouped(field(b, section), key)
-    for (const nodeId of new Set([...left.keys(), ...right.keys()])) {
-      if (!sameEntries(left.get(nodeId), right.get(nodeId))) add({ section, nodeId })
+    const leftRaw = leftRoot[section]
+    const rightRaw = rightRoot[section]
+    if (!Array.isArray(leftRaw) || !Array.isArray(rightRaw)) {
+      differences.push({ section, nodeId: section })
+      continue
+    }
+    const left = grouped(leftRaw, key)
+    const right = grouped(rightRaw, key)
+    if (left.hasMalformed || right.hasMalformed) differences.push({ section, nodeId: "" })
+    for (const nodeId of new Set([...left.groups.keys(), ...right.groups.keys()])) {
+      if (!sameEntries(left.groups.get(nodeId), right.groups.get(nodeId))) addItem({ section, nodeId })
     }
   }
-  if (canonical(field(a, "attributionCoverage")) !== canonical(field(b, "attributionCoverage"))) add({ section: "attributionCoverage", nodeId: "attributionCoverage" })
+  const leftCoverage = plainRecord(leftRoot.attributionCoverage)
+  const rightCoverage = plainRecord(rightRoot.attributionCoverage)
+  if (leftCoverage === undefined || rightCoverage === undefined || canonical(leftCoverage) !== canonical(rightCoverage)) {
+    differences.push({ section: "attributionCoverage", nodeId: "attributionCoverage" })
+  }
   return { differences: differences.sort(order), excused: forgiven.sort(order) }
 }
 

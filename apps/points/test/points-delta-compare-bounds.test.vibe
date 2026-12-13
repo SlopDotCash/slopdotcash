@@ -1,0 +1,158 @@
+// spec/points/census.md, "A verify run compares a delta with a full read at the same cutoff and publishes the full read"; spec/points/census.md, "A delta reads one in fifty unchanged merged pull requests live and saves no base when one scores differently"
+import { assert, describe, it } from "@effect/vitest"
+import { compareScored, scoredComparison } from "../src/collect/delta/compare.vibe"
+
+const verifyRule = 'spec/points/census.md, "A verify run compares a delta with a full read at the same cutoff and publishes the full read"'
+const auditRule = 'spec/points/census.md, "A delta reads one in fifty unchanged merged pull requests live and saves no base when one scores differently"'
+
+function snapshot(points: unknown = 3, extra: Readonly<Record<string, unknown>> = {}) {
+  return {
+    generatedAt: "2026-12-12T00:00:00.000Z",
+    source: { requestCount: 3 },
+    opportunities: [{ id: "noise" }],
+    workQueue: { items: [] },
+    leaders: [{ rank: 1, actor: { id: "U_ada", login: "ada" }, score: points }],
+    ledger: [
+      { id: "e1", actor: { id: "U_ada", login: "ada" }, points, source: { id: "PR_one", kind: "pull-request" } },
+      { id: "e2", actor: { id: "U_ada", login: "ada" }, points: 1, source: { id: "PR_two", kind: "pull-request" } },
+    ],
+    attributions: [{ sourceId: "PR_one", credit: 1 }],
+    attributionCoverage: { status: "complete", eligibleSourceCount: 2 },
+    valueAssessmentCoverage: [{ pullRequestId: "PR_one", status: "assessed" }],
+    reviewExclusions: [{ pullRequestId: "PR_two", reason: "self" }],
+    penalties: [{ source: { id: "PR_two" }, amount: 0 }],
+    ...extra,
+  }
+}
+
+describe(`Scored comparison structural and canonical bounds (${verifyRule})`, () => {
+  it(`non-record snapshots and non-array or missing scored sections fail closed as unexcused differences (${verifyRule})`, () => {
+    const valid = snapshot(3)
+    const excused = new Set(["snapshot", "leaders", "penalties", "attributionCoverage", ""])
+
+    assert.deepStrictEqual(scoredComparison(null, null, excused), {
+      differences: [{ section: "snapshot", nodeId: "snapshot" }],
+      excused: [],
+    })
+    assert.deepStrictEqual(scoredComparison([], valid, excused), {
+      differences: [{ section: "snapshot", nodeId: "snapshot" }],
+      excused: [],
+    })
+    assert.deepStrictEqual(scoredComparison("corrupt", 42, excused), {
+      differences: [{ section: "snapshot", nodeId: "snapshot" }],
+      excused: [],
+    })
+    assert.deepStrictEqual(
+      scoredComparison(
+        snapshot(3, { leaders: "corrupt", penalties: undefined, attributionCoverage: null }),
+        snapshot(3, { leaders: [], penalties: [], attributionCoverage: null }),
+        excused,
+      ),
+      {
+        differences: [
+          { section: "attributionCoverage", nodeId: "attributionCoverage" },
+          { section: "leaders", nodeId: "leaders" },
+          { section: "penalties", nodeId: "penalties" },
+        ],
+        excused: [],
+      },
+    )
+  })
+
+  it(`unkeyed, blank, whitespace-padded, control-character, or non-object section items report unexcused differences even when excused holds an empty string (${verifyRule})`, () => {
+    const clean = snapshot(3)
+    const malformed = snapshot(3, {
+      leaders: [{ rank: 1, actor: { id: "", login: "ada" }, score: 99 }],
+      ledger: [
+        { id: "e1", actor: { id: "U_ada", login: "ada" }, points: 9, source: { id: "PR_one", kind: "pull-request" } },
+        { id: "e2", actor: { id: "U_ada", login: "ada" }, points: 1, source: { id: "PR_two", kind: "pull-request" } },
+      ],
+      attributions: [{ sourceId: " PR_one ", credit: 1 }],
+      valueAssessmentCoverage: [{ pullRequestId: "PR_one\n", status: "assessed" }],
+      reviewExclusions: [null],
+      penalties: [{ source: ["PR_two"], amount: 0 }],
+    })
+
+    assert.deepStrictEqual(
+      scoredComparison(clean, malformed, new Set(["", "PR_one", " PR_one ", "PR_one\n"])),
+      {
+        differences: [
+          { section: "attributions", nodeId: "" },
+          { section: "leaders", nodeId: "" },
+          { section: "leaders", nodeId: "U_ada" },
+          { section: "penalties", nodeId: "" },
+          { section: "penalties", nodeId: "PR_two" },
+          { section: "reviewExclusions", nodeId: "" },
+          { section: "reviewExclusions", nodeId: "PR_two" },
+          { section: "valueAssessmentCoverage", nodeId: "" },
+        ],
+        excused: [
+          { section: "attributions", nodeId: "PR_one" },
+          { section: "ledger", nodeId: "PR_one" },
+          { section: "valueAssessmentCoverage", nodeId: "PR_one" },
+        ],
+      },
+    )
+  })
+
+  it(`attributionCoverage differences are never excused by dirty-list node ids and omitted properties match explicit undefined fields (${verifyRule})`, () => {
+    const left = snapshot(3, {
+      attributionCoverage: { status: "complete", eligibleSourceCount: 2, optionalNote: undefined },
+    })
+    const sameWithoutUndefined = snapshot(3, {
+      attributionCoverage: { eligibleSourceCount: 2, status: "complete" },
+    })
+    const partialCoverage = snapshot(3, {
+      attributionCoverage: { status: "partial", eligibleSourceCount: 2 },
+    })
+
+    assert.deepStrictEqual(compareScored(left, sameWithoutUndefined, new Set()), [])
+    assert.deepStrictEqual(scoredComparison(left, partialCoverage, new Set(["attributionCoverage"])), {
+      differences: [{ section: "attributionCoverage", nodeId: "attributionCoverage" }],
+      excused: [],
+    })
+  })
+
+  it(`canonical comparison distinguishes non-finite numbers from null and total comparison handles bigint and cyclic inputs without throwing (${auditRule})`, () => {
+    const nanSnap = snapshot(Number.NaN)
+    const infSnap = snapshot(Number.POSITIVE_INFINITY)
+    const negInfSnap = snapshot(Number.NEGATIVE_INFINITY)
+    const nullSnap = snapshot(null)
+    const undefArray = snapshot(3, { attributions: [{ sourceId: "PR_one", tags: [undefined] }] })
+    const nullArray = snapshot(3, { attributions: [{ sourceId: "PR_one", tags: [null] }] })
+    const bigOne = snapshot(3, { penalties: [{ source: { id: "PR_two" }, amount: 1n }] })
+    const bigTwo = snapshot(3, { penalties: [{ source: { id: "PR_two" }, amount: 2n }] })
+
+    const cyclicLeft: Record<string, unknown> = { sourceId: "PR_one", label: "alpha" }
+    cyclicLeft.self = cyclicLeft
+    const cyclicRight: Record<string, unknown> = { sourceId: "PR_one", label: "beta" }
+    cyclicRight.self = cyclicRight
+
+    assert.deepStrictEqual(compareScored(nanSnap, infSnap, new Set()), [
+      { section: "leaders", nodeId: "U_ada" },
+      { section: "ledger", nodeId: "PR_one" },
+    ])
+    assert.deepStrictEqual(compareScored(infSnap, negInfSnap, new Set()), [
+      { section: "leaders", nodeId: "U_ada" },
+      { section: "ledger", nodeId: "PR_one" },
+    ])
+    assert.deepStrictEqual(compareScored(nanSnap, nullSnap, new Set()), [
+      { section: "leaders", nodeId: "U_ada" },
+      { section: "ledger", nodeId: "PR_one" },
+    ])
+    assert.deepStrictEqual(compareScored(undefArray, nullArray, new Set()), [
+      { section: "attributions", nodeId: "PR_one" },
+    ])
+    assert.deepStrictEqual(compareScored(bigOne, bigTwo, new Set()), [
+      { section: "penalties", nodeId: "PR_two" },
+    ])
+    assert.deepStrictEqual(
+      compareScored(
+        snapshot(3, { attributions: [cyclicLeft] }),
+        snapshot(3, { attributions: [cyclicRight] }),
+        new Set(),
+      ),
+      [{ section: "attributions", nodeId: "PR_one" }],
+    )
+  })
+})
