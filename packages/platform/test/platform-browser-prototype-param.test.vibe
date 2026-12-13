@@ -10,10 +10,14 @@ const item = route({ method: "GET", path: "/api/v1/fixture/items/:toString", acc
 
 it.effect('a missing path parameter named toString is missing, and a supplied one is used (spec/frontend/requests.md, "Only the current request may publish its validated result")', () => effect {
   const urls: string[] = []
-  const client = Layer.succeed(HttpClient.HttpClient, HttpClient.make((sent) => effect {
-    urls.push(sent.url)
-    return HttpClientResponse.fromWeb(sent, try orDie(Effect.try(() => new Response(JSON.stringify({ ok: true }), { status: 200, headers: { "content-type": "application/json" } }) as unknown as globalThis.Response)))
-  }))
+  const client = Layer.succeed(HttpClient.HttpClient, HttpClient.makeWith(
+    (requestEffect) => effect {
+      const sent = try requestEffect
+      urls.push(sent.url)
+      return HttpClientResponse.fromWeb(sent, try orDie(Effect.try(() => new Response(JSON.stringify({ ok: true }), { status: 200, headers: { "content-type": "application/json" } }) as unknown as globalThis.Response)))
+    },
+    (request) => effect { return request },
+  ))
   provide client {
     const missing = try exit(request(item, { params: {} }))
     const supplied = try request(item, { params: { toString: "a b" } })
