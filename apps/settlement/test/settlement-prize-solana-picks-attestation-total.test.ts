@@ -25,10 +25,10 @@ const attestation = {
   networkDomain: `0x${"7".repeat(64)}`,
 };
 
-it('builds a Solana prize picks commit attesting a positive total (spec/settlement/prizePots.md, \"Slop prepares one unsigned step and the page signs it only when its own rebuild is identical\")', () => {
+it('builds a Solana prize picks commit attesting a positive total (spec/settlement/prizePots.md, "Slop prepares one unsigned step and the page signs it only when its own rebuild is identical")', () => {
   expect(stepInstructions("picks-commit", planOf({ batch: "1", attestation }), payer)).toBeDefined();
 });
 
-it('refuses a Solana prize picks commit attesting a total of zero (spec/settlement/prizePots.md, \"Slop prepares one unsigned step and the page signs it only when its own rebuild is identical\")', () => {
+it('refuses a Solana prize picks commit attesting a total of zero (spec/settlement/prizePots.md, "Slop prepares one unsigned step and the page signs it only when its own rebuild is identical")', () => {
   expect(stepInstructions("picks-commit", planOf({ batch: "1", attestation: { ...attestation, total: "0" } }), payer)).toBeUndefined();
 });
