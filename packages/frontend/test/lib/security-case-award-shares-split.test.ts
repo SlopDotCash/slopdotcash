@@ -36,5 +36,7 @@ it('reads a security case where security case award shares follow an approved sp
 it('refuses a security case where security case award shares follow an approved split does not hold (spec/security/cases.md, "An award commits only under paid terms, eligibility and project clearance")', () => {
   expect(caseOf(caseRecordOf({ award: { grossMinor: "5000", researcherMinor: "4000", slopMinor: "1000" } }))).toBeUndefined();
   expect(caseOf(caseRecordOf({ award: { grossMinor: "10000", researcherMinor: "7500", slopMinor: "0" } }))).toBeUndefined();
+  expect(caseOf(caseRecordOf({ award: { grossMinor: "10001", researcherMinor: "7501", slopMinor: "2500" } }))).toBeUndefined();
+  expect(caseOf(caseRecordOf({ award: { grossMinor: "9999", researcherMinor: "7499", slopMinor: "2500" } }))).toBeUndefined();
   expect(caseOf(caseRecordOf({ award: { grossMinor: "10000", researcherMinor: "10000", slopMinor: "2500" } }))).toBeUndefined();
 });
