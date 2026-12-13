@@ -101,8 +101,12 @@ export function toolFingerprint(cache: string, home = HOME): string[] {
   const dirs = (dir: string) => {
     try {
       return fs.readdirSync(dir, { withFileTypes: true })
-        .filter((entry) => entry.isDirectory()
-          || (entry.isSymbolicLink() && fs.statSync(path.join(dir, entry.name), { throwIfNoEntry: false })?.isDirectory()))
+        .filter((entry) => {
+          if (entry.isDirectory()) return true;
+          if (!entry.isSymbolicLink()) return false;
+          // One bad link (loop, unreadable target) is skipped, not the whole directory.
+          try { return fs.statSync(path.join(dir, entry.name), { throwIfNoEntry: false })?.isDirectory() ?? false; } catch { return false; }
+        })
         .map((entry) => path.join(dir, entry.name)).filter(isToolDir);
     } catch { return []; }
   };
