@@ -85,7 +85,9 @@ export function plan(c: Found, cap: number): Plan {
     const addSpy = refuses && !hasClick;
     const spied = addSpy ? { ...set, onClick: new Code("fn()") } : set;
     const code = `{ ${[...from.map((f) => `...${f}`), ...fields(spied)].join(", ")} }`;
-    if (!all.some((s) => s.name === pascal(label))) all.push({ name: pascal(label), kind, code, shown, refuses, usesFn: addSpy });
+    if (all.some((s) => s.name === pascal(label))) {
+      diagnostics.push(`${c.name}: story "${label}" would also be exported as ${pascal(label)}, which an earlier story already uses; rename one`);
+    } else all.push({ name: pascal(label), kind, code, shown, refuses, usesFn: addSpy });
   };
   const prop = (...names: string[]) => c.props.find((p) => names.includes(p.name));
 

@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { afterAll, expect, it } from "vitest";
 import { type Component, generator, listener, watched } from "../emit.ts";
+import { plan } from "../variants.ts";
 
 const root = mkdtempSync(join(realpathSync(tmpdir()), "stories-fixtures-"));
 cpSync(join(import.meta.dirname, "fixtures"), root, { recursive: true });
@@ -497,4 +498,15 @@ it("resolves per-component @model tags, single boolean literals, meta onClick in
   const fnTextStory = readFileSync(join(workspace, "generated/stories/audit-fn-text.stories.tsx"), "utf8");
   expect(fnTextStory).toContain('const base = { sample: "x: fn()" };');
   expect(fnTextStory).not.toContain("storybook/test");
+});
+
+it("names a story that would collide with an earlier story's export instead of dropping it silently (run270)", () => {
+  const planned = plan({
+    name: "Chip", file: "src/Chip.tsx", line: 1, description: "", package: "@fixture/kit",
+    props: [{ name: "label", kind: "string", required: true }],
+    meta: { file: "src/Chip.meta.tsx", args: {}, examples: { default: { label: "Example" } }, states: {}, bounds: {}, open: false, decorator: false, play: [], extra: [] },
+    design: [], inherited: [],
+  }, 12);
+  expect(planned.stories.map((s) => s.export)).toEqual(["Default"]);
+  expect(planned.diagnostics.join("\n")).toContain('story "default" would also be exported as Default');
 });
