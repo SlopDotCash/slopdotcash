@@ -69,8 +69,19 @@ export const PointRevision = Schema.Struct({
   penalty: Schema.optionalKey(Penalty),
   decision: Schema.optionalKey(Decision),
 }).check(Schema.makeFilter(
-  (revision) => (revision.award.category === "slopbot-penalty") === (revision.penalty !== undefined)
-    && (revision.award.category !== "slopbot-penalty" || revision.decision !== undefined),
+  (revision) => {
+    if (revision.award.category !== "slopbot-penalty") return revision.penalty === undefined;
+    const penalty = revision.penalty;
+    const decision = revision.decision;
+    if (penalty === undefined || decision === undefined) return false;
+    const reversal = penalty.reversedAt === null
+      ? penalty.reversal === null
+      : penalty.reversal !== null && revision.award.amount === 0
+        && penalty.reversedAt >= revision.award.occurredAt && revision.recordedAt >= penalty.reversedAt;
+    return !revision.award.provisional && decision.sourceId === revision.award.sourceId
+      && -revision.award.amount <= penalty.debit
+      && revision.award.workUnitId === revision.award.sourceId + ":penalty" && reversal;
+  },
   { expected: "a penalty revision carrying its penalty and decision, and no penalty elsewhere" },
 ));
 export type PointRevision = typeof PointRevision.Type;
