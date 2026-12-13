@@ -79,10 +79,10 @@ export function renderProjectSkill({
   for (const token of Object.keys(values)) checked = checked.replaceAll(token, "");
   if (checked.includes("{{SLOP_"))
     throw new TypeError(`${template} has an unknown placeholder`);
-    // A literal branch name is not another template. Substitute only once.
-    skillText = skillText.replace(
+  // A literal branch name is not another template. Substitute only once.
+  skillText = skillText.replace(
       /`\{\{SLOP_INTEGRATION_BRANCH\}\}`|\{\{SLOP_[A-Z_]+\}\}/gu,
-  (token) => {
+(token) => {
       if (token === "`{{SLOP_INTEGRATION_BRANCH}}`")
         return branchCode(repository.integrationBranch);
       if (!Object.hasOwn(values, token))
