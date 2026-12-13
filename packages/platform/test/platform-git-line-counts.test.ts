@@ -51,8 +51,8 @@ describe("runQaStoryFlow thrown value", () => {
     const page = {
       on: () => undefined,
       off: () => undefined,
-      goto: async () => undefined,
-      setViewportSize: async () => undefined,
+      goto: () => Promise.resolve(undefined),
+      setViewportSize: () => Promise.resolve(undefined),
       url: () => "https://example.test/",
     };
     const flow = defineStoryFlow<{ readonly page: typeof page }>({
@@ -62,7 +62,7 @@ describe("runQaStoryFlow thrown value", () => {
       run: () => {
         const thrown: Record<string, unknown> = {};
         thrown.self = thrown;
-        throw thrown;
+        throw thrown as Error;
       },
     });
     const evidenceRoot = mkdtempSync(join(tmpdir(), "slop-qa-flow-"));
