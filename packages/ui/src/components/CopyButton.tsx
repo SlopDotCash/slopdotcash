@@ -45,9 +45,9 @@ export function CopyButton({ text, onCopy = (value) => navigator.clipboard.write
   // The result belongs to the text it was copied from: a new text starts ready, and an
   // answer for the old text never marks the new one copied or failed.
   const [boundText, setBoundText] = useState(text);
-  const textRef = useRef(text);
+  const textRef = useRef(text); const attemptRef = useRef(0);
   textRef.current = text;
-  if (text !== boundText) {
+  if (text !== boundText) { attemptRef.current++;
     setBoundText(text);
     send({ type: "reset" });
   }
@@ -69,9 +69,9 @@ export function CopyButton({ text, onCopy = (value) => navigator.clipboard.write
     restingRef.current?.abort();
     restingRef.current = null;
     send({ type: "copy" });
-    const pressedText = text;
+    const pressedText = text; const attempt = ++attemptRef.current;
     const written = await Promise.resolve(pressedText).then(onCopy).then(() => true, () => false);
-    if (!mountedRef.current || textRef.current !== pressedText) return;
+    if (!mountedRef.current || textRef.current !== pressedText || attemptRef.current !== attempt) return;
     send({ type: "answer", written });
     const next = step(step(state, { type: "copy" }), { type: "answer", written });
     if (!canRest(next)) return;
