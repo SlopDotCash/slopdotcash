@@ -20,7 +20,7 @@ const Analysis = Schema.Struct({
   state: Schema.Literals(["running", "complete", "failed", "unavailable"]),
   summary: Schema.NullOr(Schema.String),
   proposedSeverity: Schema.NullOr(Schema.String),
-  potentialLoss: Schema.NullOr(Schema.String),
+  potentialLoss: Schema.NullOr(Schema.Literals(["likely", "unlikely", "unclear"])),
   duplicateCaseIds: Schema.Array(Schema.String),
   rootCauseKey: Schema.NullOr(Schema.String),
   remediation: Schema.NullOr(Schema.String),
