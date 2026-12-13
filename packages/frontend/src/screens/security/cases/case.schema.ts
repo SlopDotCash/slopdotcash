@@ -59,7 +59,7 @@ const Settlement = Schema.Struct({
   recovery: Schema.optional(Schema.NullOr(Recovery)),
   privacyNotice: Schema.optional(Schema.String),
   ownerRequest: Schema.optional(Schema.NullOr(Schema.Unknown)),
-});
+}).check(Schema.makeFilter((settlement: { readonly transactionIds?: ReadonlyArray<string>; readonly confirmedTransactionIds?: ReadonlyArray<string> }) => settlement.transactionIds === undefined || settlement.confirmedTransactionIds === undefined || (settlement.transactionIds.length === settlement.confirmedTransactionIds.length && settlement.transactionIds.every((id, index) => id === settlement.confirmedTransactionIds?.[index])), { expected: "settlement transactions matching the confirmed transactions" }));
 
 const CaseEvent = Schema.Struct({
   revision: Schema.Number,
