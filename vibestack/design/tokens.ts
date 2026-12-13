@@ -128,8 +128,7 @@ export function parseTokens(input: unknown): Tokens {
   return { ...given, shadow: given.shadow ?? {}, dropShadow: given.dropShadow ?? {}, motion: { duration: {}, ease: {}, ...given.motion }, breakpoint: given.breakpoint ?? {}, rounded: given.rounded ?? {}, gradient: given.gradient ?? {}, text: given.text ?? {}, weight: given.weight ?? {}, leading: given.leading ?? {}, tracking: given.tracking ?? {}, z: given.z ?? {}, blur: given.blur ?? {}, keyframes: given.keyframes ?? {}, animate: given.animate ?? {} } as Tokens
 }
 
-const linear = (color: string) => {
-  const [L, C, H] = color.slice(6, -1).split(" ").map(Number) as [number, number, number]
+const linear = (L: number, C: number, H: number) => {
   const a = C * Math.cos((H * Math.PI) / 180), b = C * Math.sin((H * Math.PI) / 180)
   const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3
   const m = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3
@@ -138,13 +137,54 @@ const linear = (color: string) => {
     4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
     -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
     -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s,
-  ].map((channel) => Math.min(1, Math.max(0, channel))) as [number, number, number]
+  ] as [number, number, number]
+}
+const clipped = (rgb: [number, number, number]) =>
+  rgb.map((channel) => Math.min(1, Math.max(0, channel))) as [number, number, number]
+const oklab = ([r, g, b]: [number, number, number]) => {
+  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b)
+  const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b)
+  const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b)
+  return [
+    0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s,
+    1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s,
+    0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s,
+  ] as [number, number, number]
+}
+const deltaE = (rgb: [number, number, number], L: number, C: number, H: number) => {
+  const [lightness, a, b] = oklab(rgb)
+  return Math.hypot(lightness - L, a - C * Math.cos((H * Math.PI) / 180), b - C * Math.sin((H * Math.PI) / 180))
+}
+/** The sRGB color a browser shows for an oklch color, gamut-mapped as CSS Color 4 prescribes: chroma is reduced at the same lightness and hue until the clipped color is within a just-noticeable difference, instead of clipping each channel, which can move the luminance far from the displayed color. */
+const shown = (color: string) => {
+  const [L, C, H] = color.slice(6, -1).split(" ").map(Number) as [number, number, number]
+  if (L >= 1) return [1, 1, 1] as [number, number, number]
+  if (L <= 0) return [0, 0, 0] as [number, number, number]
+  const rgb = linear(L, C, H)
+  if (rgb.every((channel) => 0 <= channel && channel <= 1)) return rgb
+  const clip = clipped(rgb)
+  if (deltaE(clip, L, C, H) < 0.02) return clip
+  let least = 0, most = C, leastInGamut = true
+  while (most - least > 0.0001) {
+    const chroma = (least + most) / 2, candidate = linear(L, chroma, H)
+    if (leastInGamut && candidate.every((channel) => 0 <= channel && channel <= 1)) {
+      least = chroma
+      continue
+    }
+    const candidateClip = clipped(candidate), error = deltaE(candidateClip, L, chroma, H)
+    if (error < 0.02) {
+      if (0.02 - error < 0.0001) return candidateClip
+      leastInGamut = false
+      least = chroma
+    } else most = chroma
+  }
+  return clipped(linear(L, least, H))
 }
 const luminance = (color: string) => {
-  const [r, g, b] = linear(color)
+  const [r, g, b] = shown(color)
   return 0.2126 * r + 0.7152 * g + 0.0722 * b
 }
-/** WCAG 2 contrast ratio of two oklch colors. */
+/** WCAG 2 contrast ratio of two oklch colors, as shown on an sRGB display. */
 export const contrast = (one: string, other: string) => {
   const [dark, light] = [luminance(one), luminance(other)].sort((x, y) => x - y) as [number, number]
   return (light + 0.05) / (dark + 0.05)

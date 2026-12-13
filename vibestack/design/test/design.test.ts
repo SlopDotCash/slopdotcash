@@ -64,6 +64,13 @@ test("apply accepts a valid change and rejects an unknown path, an invalid color
   expect(() => parseTokens({ ...tokens, text: { ...tokens.text, primary: "1rem" } })).toThrow("text.primary: also a color")
 })
 
+// spec/designSystem/index.md, "Text meets 4.5:1 and boundaries 3:1 on the surfaces they sit on"
+test("contrast reads an out-of-gamut oklch color as the sRGB color a browser gamut-maps it to", () => {
+  expect(contrast("oklch(0.6 0.38 270)", "oklch(1 0 0)")).toBeCloseTo(4.38, 1)
+  expect(contrast("oklch(0.5 0.38 20)", "oklch(1 0 0)")).toBeCloseTo(6.36, 1)
+  expect(() => applyChanges(tokens, [{ ...primary, value: "oklch(0.6 0.38 270)" }])).toThrow(/color\.light\.primary-foreground on primary: contrast .* is below 4\.5/)
+})
+
 test("a palette color, radius, size, blur, drop shadow and gradient each become a utility; a palette color without a dark value keeps its light one", () => {
   const next = parseTokens({ ...tokens, color: { light: { ...tokens.color.light, brand: "oklch(0.5 0.1 200)" }, dark: tokens.color.dark }, rounded: { pill: "999px" }, text: { hero: "3rem" }, blur: { frost: "20px" }, dropShadow: { lift: "0 8px 18px rgb(0 0 0 / 0.14)" }, keyframes: { blink: "50%{opacity:0}" }, animate: { blink: "blink 1s step-end infinite" }, gradient: { sky: "linear-gradient(var(--brand), var(--primary))" } })
   const [css, theme] = [tokensCss(next), themeCss(next)]
