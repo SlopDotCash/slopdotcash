@@ -28,4 +28,16 @@ describe("stackProblems catalog pins", () => {
     const flow = rootWith("catalog: { tailwindcss: ^4.0.0 }\n", { tailwindcss: "catalog:" });
     expect(stackProblems(flow).some((problem) => problem.includes("tailwindcss"))).toBe(false);
   });
+
+  it("flags an old major pinned by a multi-line flow catalog", () => {
+    const root = rootWith("catalog: {\n  tailwindcss: ^3.4.0,\n}\n", { tailwindcss: "catalog:" });
+    expect(stackProblems(root).some((problem) => problem.includes("tailwindcss"))).toBe(true);
+    const named = rootWith("catalogs: {\n  legacy: { tailwindcss: ^3.4.0 },\n}\n", { tailwindcss: "catalog:legacy" });
+    expect(stackProblems(named).some((problem) => problem.includes("tailwindcss"))).toBe(true);
+  });
+
+  it("flags an old major pinned by a named flow entry under a block catalogs", () => {
+    const root = rootWith("catalogs:\n  legacy: { '@scope/pkg': \"^3.0.0\", tailwindcss: ^3.4.0 }\n", { tailwindcss: "catalog:legacy" });
+    expect(stackProblems(root).some((problem) => problem.includes("tailwindcss"))).toBe(true);
+  });
 });
