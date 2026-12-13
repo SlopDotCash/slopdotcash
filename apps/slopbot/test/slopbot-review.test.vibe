@@ -38,7 +38,7 @@ async function seed() {
   const fake = githubFake()
   const world = fake.world
   world.addUser({ id: 100, login: "ada" })
-  const authors = ["quiet", "stale", "binary", "large", "wide", "spammer", "offtopic", "blank", "copycat", "terra", "backstop", "blocked", "capped", "admitted", "restarted", "lapsed", "held", "earlier"]
+  const authors = ["quiet", "stale", "binary", "large", "wide", "spammer", "offtopic", "blank", "copycat", "terra", "backstop", "blocked", "capped", "admitted", "restarted", "lapsed", "held", "earlier", "triplicate"]
   authors.forEach((login, index) => world.addUser({ id: 300 + index, login }))
   world.addRepo({ id: repositoryId, owner: "ada", name: "widgets", files: policy })
   const items = {
@@ -60,6 +60,9 @@ async function seed() {
     held: await pullWith(world, "held", "HELD-TOKEN cache expiry", { "src/cache.txt": "Cache entries expire after an hour.\n" }),
     earlier: await pullWith(world, "earlier", "EARLIER-TOKEN retry limit", { "src/retry.txt": "Retry twice before failing.\n" }),
     own: await pullWith(world, "ada", "OWN-TOKEN owner notes", { "docs/own.txt": "Owner notes.\n" }),
+    firstCopy: world.addIssue({ repo, author: "triplicate", title: "COPY-TOKEN export loses rows", body: "Exporting a sheet drops the last row." }),
+    secondCopy: world.addIssue({ repo, author: "triplicate", title: "COPY-TOKEN export loses rows", body: "Exporting a sheet drops the last row." }),
+    thirdCopy: world.addIssue({ repo, author: "triplicate", title: "COPY-TOKEN export loses rows", body: "Exporting a sheet drops the last row." }),
   }
   world.addComment(repo, items.quiet, { author: "copycat", body: `${marker}\nCopied marker from someone else.` })
   world.addInstallation({ id: installationId, account: "ada", repositories: "all", permissions: { metadata: "read", contents: "read", issues: "write", pull_requests: "write" } })
@@ -337,6 +340,32 @@ layer(reviewArea(bothKeys), { excludeTestServices: true, timeout: "240 seconds" 
       modelCalls: 2,
       written: [[0, 0], [0, 0], [0, 0]],
       unexpected: [0, 0, 0],
+    })
+  })
+
+  it.effect('A closed identical copy does not hide the still-open original from the duplicate lookup (spec/slopbot/closure.md, "Grounding and the duplicate relation are checked by the service, never taken from the model")', () => effect {
+    const area = try Area
+    const { fake, providers, items } = try World
+    try installed(area)
+    providers.reply(about("COPY-TOKEN"), useful)
+    providers.reply(about("COPY-TOKEN"), useful)
+    const start = providers.calls.length
+    const first = try reviewed(area, items.firstCopy)
+    const second = try reviewed(area, items.secondCopy)
+    try Effect.try(() => { fake.world.item(repo, items.secondCopy).state = "closed" })
+    const third = try reviewed(area, items.thirdCopy)
+    try same({
+      first,
+      second,
+      third,
+      modelCalls: providers.calls.length - start,
+      unanswered: providers.unanswered.length,
+    }, {
+      first: { kind: "settled", result: "review published (no finding)" },
+      second: { kind: "finding", category: "duplicate", deterministic: true, grounded: true, related: true, uncertain: false, mode: "close", scope: "contributor", triage: null },
+      third: { kind: "finding", category: "duplicate", deterministic: true, grounded: true, related: true, uncertain: false, mode: "close", scope: "contributor", triage: null },
+      modelCalls: 1,
+      unanswered: 0,
     })
   })
 
