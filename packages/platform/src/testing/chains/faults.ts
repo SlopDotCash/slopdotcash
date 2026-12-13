@@ -113,8 +113,8 @@ const aborted = (signal: AbortSignal) =>
   });
 
 const identity = (call: RpcCall, result: unknown): unknown => {
-  if (call.method === "eth_chainId" && typeof result === "string") return `0x${(BigInt(result) + 1n).toString(16)}`;
-  if (call.method === "net_version" && typeof result === "string") return String(BigInt(result) + 1n);
+  if (call.method === "eth_chainId" && typeof result === "string" && /^0x[0-9a-f]+$/iu.test(result)) return `0x${(BigInt(result) + 1n).toString(16)}`;
+  if (call.method === "net_version" && typeof result === "string" && /^[0-9]+$/u.test(result)) return String(BigInt(result) + 1n);
   if (call.method === "getGenesisHash") return result === solanaDevnet ? solanaTestnet : solanaDevnet;
   return result;
 };
