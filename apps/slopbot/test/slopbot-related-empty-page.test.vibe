@@ -51,13 +51,48 @@ it.effect('A related pull request timeline refuses an empty page that claims ano
     const related = try relatedPullRequests("ada/widgets", 2, "PR_2", [])
     honestOutcome = related.references
   }
+  const node = (id: string, number: number) => ({
+    source: { __typename: "PullRequest", id, number, url: `https://github.com/ada/widgets/pull/${number}`, repository: { nameWithOwner: "ada/widgets", isPrivate: false } },
+  })
+  const duplicate = githubAnswering((served) => ({
+    repository: {
+      pullRequest: {
+        id: "PR_2",
+        timelineItems: { nodes: [node("PR_9", 9)], pageInfo: { hasNextPage: served < 8, endCursor: `duplicate-${served}` } },
+      },
+    },
+  }))
+  let duplicateOutcome: unknown = undefined
+  provide duplicate.layer {
+    duplicateOutcome = relatedPullRequests("ada/widgets", 2, "PR_2", []) catch (error) => `${error._tag}: ${error.reason}`
+  }
+  const mixed = githubAnswering((served) => ({
+    repository: {
+      pullRequest: {
+        id: "PR_2",
+        timelineItems: {
+          nodes: served === 1 ? [node("PR_9", 9)] : served === 2 ? [node("PR_9", 9), node("PR_10", 10)] : [node("PR_11", 11)],
+          pageInfo: { hasNextPage: served < 3, endCursor: served < 3 ? `mixed-${served}` : null },
+        },
+      },
+    },
+  }))
+  let mixedOutcome: unknown = undefined
+  provide mixed.layer {
+    const related = try relatedPullRequests("ada/widgets", 2, "PR_2", [])
+    mixedOutcome = related.references.map((reference) => reference.id)
+  }
   try same(
-    { emptyOutcome, emptyServed: empty.served(), honestOutcome, honestServed: honest.served() },
+    { emptyOutcome, emptyServed: empty.served(), honestOutcome, honestServed: honest.served(), duplicateOutcome, duplicateServed: duplicate.served(), mixedOutcome, mixedServed: mixed.served() },
     {
       emptyOutcome: "EvidenceRefused: Related PR pagination returned an empty page that claims another page",
       emptyServed: 1,
       honestOutcome: [{ id: "PR_9", number: 9, url: "https://github.com/ada/widgets/pull/9", repository: "ada/widgets" }],
       honestServed: 1,
+      duplicateOutcome: "EvidenceRefused: Related PR pagination returned a page with no new references that claims another page",
+      duplicateServed: 2,
+      mixedOutcome: ["PR_10", "PR_11", "PR_9"],
+      mixedServed: 3,
     },
   )
 })

@@ -113,9 +113,11 @@ export effect function relatedPullRequests(repository: string, number: number, p
         limitations.push("Related PR evidence is unavailable")
         break
       }
+      const known = references.size
       try addIncoming(pull.timelineItems.nodes)
       const page = pull.timelineItems.pageInfo
       if (pull.timelineItems.nodes.length === 0 && page.hasNextPage) throw new EvidenceRefused({ reason: "Related PR pagination returned an empty page that claims another page" })
+      if (references.size === known && page.hasNextPage) throw new EvidenceRefused({ reason: "Related PR pagination returned a page with no new references that claims another page" })
       if (!page.hasNextPage) break
       if (page.endCursor === null || page.endCursor === "" || cursors.has(page.endCursor)) throw new EvidenceRefused({ reason: "Related PR pagination did not advance" })
       cursors.add(page.endCursor)
