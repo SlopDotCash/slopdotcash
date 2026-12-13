@@ -27,13 +27,13 @@ const caseRecordOf = (fields: Record<string, unknown> = {}) => ({
   ...fields,
 });
 
-it('reads a security case whose remediation state is a published state (spec/security/remediation.md, "Remediation acts under the current case roles")', () => {
+it("reads a security case whose remediation state is a published state (spec/security/remediation.md, \"Remediation acts under the case's current roles\")", () => {
   expect(caseOf(caseRecordOf())).toBeDefined();
   expect(caseOf(caseRecordOf({ remediationState: "not-started" }))).toBeDefined();
   expect(caseOf(caseRecordOf({ remediationState: "mitigation-verified" }))).toBeDefined();
 });
 
-it('refuses a security case whose remediation state is no published state (spec/security/remediation.md, "Remediation acts under the current case roles")', () => {
+it("refuses a security case whose remediation state is no published state (spec/security/remediation.md, \"Remediation acts under the case's current roles\")", () => {
   expect(caseOf(caseRecordOf({ remediationState: "in-progress" }))).toBeUndefined();
   expect(caseOf(caseRecordOf({ remediationState: "Resolved" }))).toBeUndefined();
   expect(caseOf(caseRecordOf({ remediationState: "" }))).toBeUndefined();
