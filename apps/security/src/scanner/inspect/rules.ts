@@ -388,7 +388,12 @@ export function xmlAttributeRuleText(
         index += reference.length;
         continue;
       }
-      emit(char === "\r" || char === "\n" ? " " : char);
+      if (char === "\r" && text[index + 1] === "\n") {
+        emit(" ", 2);
+        index += 2;
+        continue;
+      }
+      emit(char === "\t" || char === "\r" || char === "\n" ? " " : char);
       index += 1;
       continue;
     }
