@@ -10,6 +10,8 @@ export { type IngestionGitHubOptions, type TransportOptions, ingestionGitHub } f
 export { actionsToken, collectorRenewal } from "../../ingestion/token.vibe"
 export { FeedRefused, ValueFeedUnavailable } from "../feeds/authoritative.vibe"
 export { audited, auditedAt } from "../../../gen/points__collectionMemo.effect.vibe"
+export { decisionReused } from "../../../gen/points__census.effect.vibe"
+export { type DeltaReuse, baseItemIds, deltaReuse } from "../delta/unchanged.vibe"
 export {
   ATTRIBUTION_RULES_VERSION, IMPLEMENTATION_MEMO_RULES_VERSION, type AttributionLog, type AttributionMemoEntry, type AttributionMemoFence, type AttributionMemoResult,
   type AttributionPullDependency, type AttributionReadDependency, type AttributionReferenceDependency, type AuthorRow, type CollectionMemoFile, type CommitLineRow, type LiveAnswer, MemoInvalid, MemoRefused,

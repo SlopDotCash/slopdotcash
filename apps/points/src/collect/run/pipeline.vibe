@@ -1,4 +1,4 @@
-// spec/points/window.md, "Publication needs a verified complete census; a failure keeps the previous window"; spec/points/collectionMemo.md, "Commit statistics are reused only for the same repository node, commit node and object id"; spec/points/census.md, "Only a complete census is ready for publication"; spec/points/census.md, "A live collection spends at most 9,900 GraphQL cost points per rate-limit window, keeps a 100-point reserve and recollects a changed review census once within the same budget"; spec/points/authorship.md, "A fresh unassessed implementation is held when its acceptance repeats rewarded work or has no commit census"; spec/points/workUnits.md, "An evaluation pull request earns no accepted-work credit"; spec/points/census.md, "A delta replaces every item it read again by node id, carries the rest of the base and drops what left the window"
+// spec/points/window.md, "Publication needs a verified complete census; a failure keeps the previous window"; spec/points/collectionMemo.md, "Commit statistics are reused only for the same repository node, commit node and object id"; spec/points/census.md, "Only a complete census is ready for publication"; spec/points/census.md, "A live collection spends at most 9,900 GraphQL cost points per rate-limit window, keeps a 100-point reserve and recollects a changed review census once within the same budget"; spec/points/authorship.md, "A fresh unassessed implementation is held when its acceptance repeats rewarded work or has no commit census"; spec/points/workUnits.md, "An evaluation pull request earns no accepted-work credit"; spec/points/census.md, "A delta replaces every item it read again by node id, carries the rest of the base and drops what left the window"; spec/points/census.md, "A delta reuses an unchanged item's saved answers and reads its journals, registry and feeds fresh"
 import { isoAt, millisOf } from "@repo/platform/clock"
 import { utf8 } from "@repo/platform/crypto"
 import { failureText, refusalDuring } from "@repo/platform/refusal"
@@ -25,16 +25,17 @@ import { type PenaltyFeedRecord, projectPenaltyState } from "../feeds/penalties.
 import { type EvaluationPull, evaluationExclusions } from "../feeds/evaluationRuns.vibe"
 import { type Qualification, doublingQualifications } from "../feeds/traces.vibe"
 import { workUnitJournal } from "../feeds/value.vibe"
-import { type PullRequestEvidence, evidenceVerificationCandidates, verifyPullRequestEvidence } from "../evidence/artifacts.vibe"
+import { type PullRequestEvidence, type SavedEvidence, evidenceVerificationCandidates, verifyPullRequestEvidence } from "../evidence/artifacts.vibe"
 import { type MergedRepository, type MergedWork, type RepositoryCollection, collectMergedWork, confirmReviewCensus, probeUnavailableSources } from "../merged/collection.vibe"
 import { commitLineLoader } from "../merged/commits.vibe"
 import { type ImplementationCollected, type ImplementationRequest, implementationFacts } from "../implementation/facts.vibe"
 import type { MemoSession } from "../memo/memo.vibe"
 import { type IssueRecord, type PullRequestRecord, type ReviewRecord, maxTransientAttempts } from "../merged/hydrate.vibe"
-import type { CollectionMode, DecodedBase } from "../base/base.vibe"
+import { type CollectionMode, type DecodedBase, deltaBaseProblem } from "../base/base.vibe"
 import { type ChangedSet, changedSince } from "../delta/changed.vibe"
 import { type DirtyList, dirtyList } from "../delta/dirty.vibe"
 import { deltaWindowOf, deltaWork } from "../delta/merge.vibe"
+import { type DeltaReuse, deltaReuse } from "../delta/unchanged.vibe"
 import { ActorNode, type MergedOutcome, actorFragment, actorOf, arrayAt, chunks, decoded, dedupedById } from "../merged/wire.vibe"
 import { valueContextPullRequests } from "./contexts.vibe"
 import { type OpenRecords, openHydration, openRecords } from "./openFacts.vibe"
@@ -199,13 +200,13 @@ effect function reopenedPullRequests(collection: RepositoryCollection<OpenCollec
   return { ...collection, open: { census: { issues: collection.open.census.issues, pullRequests }, records } satisfies OpenCollection }
 }
 
-effect function evidenceAttempt(collected: MergedWork<OpenCollection>, open: OpenContext, repositories: ReadonlyArray<string>, token: Redacted.Redacted<string> | undefined, attempt: number) {
+effect function evidenceAttempt(collected: MergedWork<OpenCollection>, open: OpenContext, repositories: ReadonlyArray<string>, token: Redacted.Redacted<string> | undefined, attempt: number, saved: SavedEvidence | undefined) {
   const reopened: RepositoryCollection<OpenCollection>[] = []
   if (attempt > 1) for (const collection of collected.collections) reopened.push(try reopenedPullRequests(collection, open))
   const work = attempt > 1 ? { ...collected, collections: reopened } : collected
   const detailed = work.mergedPullRequests.filter((pull) => work.plan.detailEligibleIds.has(pull.id))
   const pulls = dedupedById(work.collections.flatMap(openPullRequestsOf))
-  const evidence = try verifyPullRequestEvidence([...detailed, ...pulls], { repositories, ...(token === undefined ? {} : { token }) })
+  const evidence = try verifyPullRequestEvidence([...detailed, ...pulls], { repositories, ...(token === undefined ? {} : { token }), ...(saved === undefined ? {} : { saved }) })
   for (const collection of work.collections) {
     const listed = openPullRequestsOf(collection)
     const candidates = new Set(evidenceVerificationCandidates(listed, repositories).map(({ pullRequest }) => pullRequest.id))
@@ -214,9 +215,9 @@ effect function evidenceAttempt(collected: MergedWork<OpenCollection>, open: Ope
   return { work, evidence }
 }
 
-export effect function verifiedEvidence(collected: MergedWork<OpenCollection>, open: OpenContext, repositories: ReadonlyArray<string>, token: Redacted.Redacted<string> | undefined) {
+export effect function verifiedEvidence(collected: MergedWork<OpenCollection>, open: OpenContext, repositories: ReadonlyArray<string>, token: Redacted.Redacted<string> | undefined, saved?: SavedEvidence) {
   for (let attempt = 1; attempt <= maxTransientAttempts; attempt += 1) {
-    const verified: { readonly work: MergedWork<OpenCollection>; readonly evidence: PullRequestEvidence } | undefined = evidenceAttempt(collected, open, repositories, token, attempt) catch effect (error) => {
+    const verified: { readonly work: MergedWork<OpenCollection>; readonly evidence: PullRequestEvidence } | undefined = evidenceAttempt(collected, open, repositories, token, attempt, saved) catch effect (error) => {
       if (error._tag !== "OpenSetChanged") throw error
       return undefined
     }
@@ -259,7 +260,7 @@ export interface HistoricalValue {
   readonly closedContexts: ReadonlyMap<string, HistoricalClosedContext>
 }
 
-export effect function valueInputs(work: MergedWork<OpenCollection>, recollection: Recollection, historical?: HistoricalValue) {
+export effect function valueInputs(work: MergedWork<OpenCollection>, recollection: Recollection, historical?: HistoricalValue, reuse?: DeltaReuse) {
   const graphql = try Graphql
   const held: ProbedSource[] = []
   const unconfirmed: SourceNodeUnavailable[] = []
@@ -276,6 +277,7 @@ export effect function valueInputs(work: MergedWork<OpenCollection>, recollectio
     attribution: work.outcomes.map(mergedCensusOutcome),
     unavailableJointSources,
     ...(historical === undefined ? {} : { historicalClosedContexts: historical.closedContexts }),
+    ...(reuse === undefined ? {} : { prior: { read: reuse.base.value, unchanged: reuse.unchanged } }),
   }) catch effect (error) => {
     const [first] = unconfirmed
     if (first !== undefined) throw first
@@ -447,17 +449,20 @@ effect function deltaGeneration(request: CollectRequest, bounds: WindowBounds, r
     recollection,
     commitLines: commitLineLoader(undefined, request.memo?.commitLines),
   })
-  return try completedGeneration(request, bounds, registry, recollection, setup, delta.ids, delta.work)
+  return try completedGeneration(request, bounds, registry, recollection, setup, delta.ids, delta.work, deltaReuse(base.collection, delta.reread))
 }
 
-effect function completedGeneration(request: CollectRequest, bounds: WindowBounds, registry: RepositoryRegistry, recollection: Recollection, setup: GenerationSetup, ids: Identities, collected: MergedWork<OpenCollection>) {
+effect function completedGeneration(request: CollectRequest, bounds: WindowBounds, registry: RepositoryRegistry, recollection: Recollection, setup: GenerationSetup, ids: Identities, collected: MergedWork<OpenCollection>, reuse?: DeltaReuse) {
   const { origin, historyProjects, targets, views, verificationFromMs } = setup
   if (request.onPhase !== undefined) try request.onPhase("reading accepted implementation evidence")
-  const implementation = request.implementation === undefined ? undefined : try implementationFacts({ repositories: collected.collections, windowFrom: bounds.from, recordedThrough: bounds.to, request: request.implementation })
+  const acceptance = reuse?.base.implementation?.acceptanceNodes
+  const saved = reuse === undefined || acceptance === undefined ? {} : { saved: { nodes: acceptance, unchanged: reuse.unchanged } }
+  const implementation = request.implementation === undefined ? undefined : try implementationFacts({ repositories: collected.collections, windowFrom: bounds.from, recordedThrough: bounds.to, request: request.implementation, ...saved })
   if (request.onPhase !== undefined) try request.onPhase("verifying run evidence")
-  const { work, evidence } = try verifiedEvidence(collected, { bounds, ids, views }, registry.targets.map((target) => target.id), request.evidenceToken)
+  const savedEvidence = reuse === undefined ? undefined : { verdicts: reuse.base.evidence.verdicts ?? [], unchanged: reuse.unchanged }
+  const { work, evidence } = try verifiedEvidence(collected, { bounds, ids, views }, registry.targets.map((target) => target.id), request.evidenceToken, savedEvidence)
   if (request.onPhase !== undefined) try request.onPhase("commit attributions and value histories")
-  const { value, held } = try valueInputs(work, recollection)
+  const { value, held } = try valueInputs(work, recollection, undefined, reuse)
   const contexts = try valueContextPullRequests(value.jointValueDecisions, censusSourceIds(work))
   const directCommits = try collectDirectCommitInputs(work, value, bounds)
   const deadline = request.discussionCheckpoint?.deadlineMs
@@ -525,6 +530,8 @@ export effect function collectSnapshot(request: CollectRequest) {
   const registry = try readRegistry(request.registryPath)
   const base = (request.mode ?? "strict") === "delta" ? request.base : undefined
   if (request.mode === "delta" && base === undefined) throw new CollectUsage({ message: "A delta collection needs a base" })
+  const unusable = base === undefined ? undefined : deltaBaseProblem(base, request.implementation !== undefined)
+  if (unusable !== undefined) throw new CollectUsage({ message: `A delta collection cannot use this base: ${unusable}; read everything instead` })
   const window = try windowRun()
   try startWindow(window, bounds)
   const output = request.output ?? defaultSnapshotPath

@@ -1,4 +1,4 @@
-// spec/points/rewardWeights.md, "One month's weights follow the journal until settlement freezes them"; spec/settlement/prizePots.md, "A window's weight sums the monthly weights of each project and month it touches"; spec/points/periods.md, "Story: Place every Points record in its UTC month"; spec/operations/notifications.md, "Each notice kind names the role its recipient must still hold when the attempt is prepared"; spec/points/window.md, "Publication needs a verified complete census; a failure keeps the previous window"; spec/slopbot/valueEvidence.md, "Evidence is complete only when every listed page was read; a page cap never implies coverage"; spec/points/census.md, "A live collection spends at most 9,900 GraphQL cost points per rate-limit window, keeps a 100-point reserve and recollects a changed review census once within the same budget"; spec/points/assessmentAudit.md, "A closed review and a removed accepted merge bind only from exact public evidence"
+// spec/points/census.md, "A delta reuses an unchanged item's saved answers and reads its journals, registry and feeds fresh"; spec/points/rewardWeights.md, "One month's weights follow the journal until settlement freezes them"; spec/settlement/prizePots.md, "A window's weight sums the monthly weights of each project and month it touches"; spec/points/periods.md, "Story: Place every Points record in its UTC month"; spec/operations/notifications.md, "Each notice kind names the role its recipient must still hold when the attempt is prepared"; spec/points/window.md, "Publication needs a verified complete census; a failure keeps the previous window"; spec/slopbot/valueEvidence.md, "Evidence is complete only when every listed page was read; a page cap never implies coverage"; spec/points/census.md, "A live collection spends at most 9,900 GraphQL cost points per rate-limit window, keeps a 100-point reserve and recollects a changed review census once within the same budget"; spec/points/assessmentAudit.md, "A closed review and a removed accepted merge bind only from exact public evidence"
 import type { Statement } from "@repo/platform/d1"
 import type { ReadFailure } from "./backend.vibe"
 
@@ -119,16 +119,33 @@ export interface HistoricalClosedContext {
   readonly digest: string
 }
 
+export interface ValuePrior {
+  readonly read: ValueInputsRead
+  readonly unchanged: (id: string) => boolean
+}
+
 export interface ValueCensus {
   readonly value: ReadonlyArray<CensusOutcome>
   readonly attribution: ReadonlyArray<CensusOutcome>
   readonly unavailableJointSources?: (ids: ReadonlyArray<string>) => ReadonlyArray<string>!ValueEvidenceRefused
   readonly historicalClosedContexts?: ReadonlyMap<string, HistoricalClosedContext>
+  readonly prior?: ValuePrior
 }
 
 export interface SourceDecision {
   readonly sourceId: string
   readonly decision: unknown
+}
+
+export interface JointLegacy {
+  readonly recordDigest: string
+  readonly members: ReadonlyArray<{ readonly sourceId: string; readonly legacyDigest: string | null }>
+}
+
+export interface ValueReuseCounts {
+  readonly attributionsTrusted: number
+  readonly decisionsReused: number
+  readonly jointDecisionsReused: number
 }
 
 export interface ValueInputsRead {
@@ -138,6 +155,8 @@ export interface ValueInputsRead {
   readonly retainedCommitCredits: ReadonlyArray<RetainedCommitCredit>
   readonly attributionHolds: ReadonlyArray<AttributionHold>
   readonly heldWorkUnits: ReadonlyArray<HeldWorkUnit>
+  readonly jointLegacy?: ReadonlyArray<JointLegacy>
+  readonly reused?: ValueReuseCounts
 }
 
 export error ValueFeedUnavailable { message: string }
