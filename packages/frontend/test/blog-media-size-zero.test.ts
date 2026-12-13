@@ -21,12 +21,12 @@ describe("mediaSizeOf video", () => {
     vi.unstubAllGlobals();
   });
 
-  it("refuses a video whose metadata reports no picture size", async () => {
+  it('refuses a video whose metadata reports no picture size (spec/backend/blog.md, "An upload is reserved for its size, sent in numbered parts by the holder of its upload address, and completes only with every part")', async () => {
     stubVideo(0, 0);
     await expect(mediaSizeOf(new File(["x"], "clip.mp4", { type: "video/mp4" }), true)).rejects.toThrow("The video could not be read.");
   });
 
-  it("keeps a real video size", async () => {
+  it('keeps a real video size (spec/backend/blog.md, "An upload is reserved for its size, sent in numbered parts by the holder of its upload address, and completes only with every part")', async () => {
     stubVideo(640, 360);
     await expect(mediaSizeOf(new File(["x"], "clip.mp4", { type: "video/mp4" }), true)).resolves.toEqual({ width: 640, height: 360 });
   });
