@@ -1,0 +1,10 @@
+// spec/backend/referralCodes.md, "Write admission binds an authenticated member and the reviewed name bytes"
+import { assert, it } from "@effect/vitest"
+import { githubOwnerId } from "../src/referrals/name.vibe"
+
+it('a malformed GitHub user id is not proof a referral login belongs elsewhere (spec/backend/referralCodes.md, "Write admission binds an authenticated member and the reviewed name bytes")', () => {
+  assert.deepStrictEqual(
+    [123, 1, undefined, null, "123", {}, [], 0, -1, 1.5, Number.MAX_SAFE_INTEGER + 1].map((value) => githubOwnerId(value)),
+    ["123", "1", undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined],
+  )
+})
