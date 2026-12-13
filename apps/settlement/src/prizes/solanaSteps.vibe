@@ -2,7 +2,7 @@
 import { type Account, type Address, SolanaRpc, TOKEN_PROGRAM, address, base64Encode, solanaRpc } from "@repo/platform/chain/solana"
 import { nowSeconds } from "@repo/platform/clock"
 import { first, sql } from "@repo/platform/d1"
-import { Caller, Refused, handle } from "@repo/platform/http"
+import { Caller, Refused, admission, handle, sameOriginWrite } from "@repo/platform/http"
 import type { Bytes32 } from "../chain/evm/abi.ts"
 import { U64_MAX } from "../chain/solana/bytes.ts"
 import { decodePrize, decodeSplit, decodeStaging } from "../chain/solana/prize/accounts.ts"
@@ -86,6 +86,10 @@ function owned(account: Account | undefined, program: Address) {
 effect function picksFacts(vault: Address, program: Address, networkDomain: string, wallet: Address, batch: number, list: SignedPicks, staging: Account | undefined) {
   const stored = try Schema.decodeUnknownEffect(StoredAwards)(list.entries)
   const signed = try Schema.decodeUnknownEffect(StoredSignature)(list.attestation)
+  if (stored.length === 0 || stored.length !== list.count) {
+    const [code, name, message] = refusalOf.NoSignedList
+    throw refusal(code, name, message)
+  }
   const entries = try Effect.try(() => stored.map((entry) => ({ actorId: BigInt(entry.actorId), gross: BigInt(entry.gross), sourceDigest: entry.sourceDigest as Bytes32 })))
   const data = owned(staging, program)
   const decoded = data === undefined ? undefined : decodeStaging(data)
@@ -108,7 +112,8 @@ effect function chainStep(pot: StepPot, program: Address, networkDomain: string,
   const at = try Effect.try(() => prizeAddresses(program))
   const now = try nowSeconds()
   const created = input.action === "create"
-  if (!created && (pot.status !== "registered" || pot.vault === null)) {
+  const owner = created ? wallet : pot.owner
+  if (owner === null || (!created && (pot.status !== "registered" || pot.vault === null))) {
     const [code, name, message] = refusalOf.NotRegistered
     throw refusal(code, name, message)
   }
@@ -126,15 +131,17 @@ effect function chainStep(pot: StepPot, program: Address, networkDomain: string,
   const objectable = pot.rule === "split" && split !== undefined && split.round !== 0 && !split.objected && !split.committed && !split.voided
     && onChain?.objectionUsed === false && now < Number(split.proposedAt) + SPLIT_REVIEW_SECONDS
   const withdrawable = withdrawableNow(now, pot.window_end, pot.payout_deadline, pot.rule === "picks", split?.committed === true)
-  const batch = input.batch ?? (onChain?.picksBatches ?? 0) + 1
-  const list = input.action === "picks" && registered ? try signedPicks(prize, batch) : undefined
-  const refused = preparedRefusal(input.action, true, status, now, pot.window_end, wallet === pot.owner, withdrawable, objectable, list !== undefined)
+  const batch = (onChain?.picksBatches ?? 0) + 1
+  if (input.action === "picks" && input.batch !== undefined && input.batch !== batch) throw invalidStep
+  const found = input.action === "picks" && registered ? try signedPicks(prize, batch) : undefined
+  const list = found !== undefined && found.count > 0 ? found : undefined
+  const refused = preparedRefusal(input.action, true, status, now, pot.window_end, wallet === owner, withdrawable, objectable, list !== undefined)
   if (refused !== "StepOk") {
     const [code, name, message] = refusalOf[refused]
     throw refusal(code, name, message)
   }
   const base = {
-    program, prize, owner: created ? wallet : pot.owner ?? "", mint: pot.token, tokenProgram: TOKEN_PROGRAM, prizeId: pot.prize_id,
+    program, prize, owner, mint: pot.token, tokenProgram: TOKEN_PROGRAM, prizeId: pot.prize_id,
     windowStart: String(pot.window_start), windowEnd: String(pot.window_end), payoutDeadline: String(pot.payout_deadline), rule: pot.rule, statedAmount: pot.stated_amount,
   }
   if (input.action === "deposit" || input.action === "withdraw") {
@@ -189,6 +196,7 @@ export effect function prepareSolanaStep(viewer: { readonly githubId: string } |
 export const prizeSolanaStepRoutes = handle(prizeSolanaStep, (input) => effect {
   const caller = try Caller
   const anyone = input.body.action === "deposit"
+  if (!anyone && !(try sameOriginWrite())) throw new Refused(admission.origin)
   const viewer = anyone ? caller.current() catch () => undefined : try caller.current()
   return try prepareSolanaStep(viewer === undefined ? undefined : { githubId: viewer.githubId }, input.params.id ?? "", input.body)
 })

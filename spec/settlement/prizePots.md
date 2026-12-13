@@ -510,12 +510,14 @@ limit and price. The page rebuilds the instructions from the plan with the
 same code and asks the wallet to sign only when the rebuilt transaction equals
 the prepared one byte for byte. Nothing is prepared while no reviewed Solana
 prize program exists (409 `prizes_not_open`). A deposit is open to anyone with
-a wallet; every other action needs the sponsor's session (403 `not_sponsor`
-otherwise), and a pot that is not registered is answered 404 `not_found` to
+a wallet; every other action must come from this site as a JSON request, as
+for a signed-in write (403 `origin_forbidden` otherwise), and needs the
+sponsor's session (401 without one, 403 `not_sponsor` for another account),
+and a pot that is not registered is answered 404 `not_found` to
 anyone but its sponsor. The checks run in this order: `create` on a pot that is no longer
 a draft is refused 409 `already_created` and after its window end 409
-`window_ended`; any other action on a pot that is not registered is refused
-409 `not_registered`; a deposit after the window end is refused 409
+`window_ended`; any other action on a pot that is not registered, or registered with no
+recorded owner, is refused 409 `not_registered`; a deposit after the window end is refused 409
 `window_ended`; `object`, `withdraw` and `picks` from any wallet but the
 pot's owner are refused 409 `not_owner`; a withdrawal the program would
 refuse as locked is refused 409 `locked`; an objection with no proposed split
@@ -555,10 +557,13 @@ pure def lawOnlyTheOwnerWithdraws(now: int, windowEnd: int): bool =
 
 The picks step is chosen from the owner's own staging account for the prize,
 read at a confirmed block, against the signed list of the batch, which is the
-vault's next batch unless the request names one. With no staging account the
+vault's next batch; a request naming any other batch is refused 422
+`invalid_step`, and a signed list with no entries counts as no signed list
+(409 `no_signed_list`). With no staging account the
 step opens it (`picks-open`). A staging account holding a strict prefix of the
 list, matched by its count, total and root, stages the next entries from that
-offset, at most 15 per transaction (`picks-stage`). A staging account holding
+offset, at most 15 per transaction (`picks-stage`); a stage step with no
+entries or more than 15 is never built. A staging account holding
 the whole list commits it: the split signer's Ed25519 attestation of the
 batch, immediately followed by `commit_picks` (`picks-commit`). A staging
 account holding anything else is closed (`picks-restart`), after which the

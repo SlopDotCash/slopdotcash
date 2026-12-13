@@ -7,7 +7,10 @@ import { type Address, TOKEN_PROGRAM, base64Decode, base64Encode } from "@repo/p
 import { sha256Hex, webCrypto } from "@repo/platform/crypto"
 import { D1, d1, sql } from "@repo/platform/d1"
 import { GitHub, NotFound } from "@repo/platform/github"
-import { Refused } from "@repo/platform/http"
+import { Caller, Refused, Unauthenticated } from "@repo/platform/http"
+import type { D1Database, ExecutionContext } from "@repo/platform/bindings"
+import { worker } from "@repo/platform/worker"
+import { Request as WebRequest } from "miniflare"
 import { database, migrate, startWorker } from "@repo/platform/testing"
 import { settableClock } from "@repo/platform/testing/clock"
 import { migrationsDir } from "@repo/platform/testing/paths"
@@ -25,7 +28,7 @@ import { PrizeChain, PrizeChainLive } from "../src/prizes/chainView.vibe"
 import type { PrizeDraftBody, PrizeSolanaStep, PrizeSolanaStepBody } from "../src/prizes/client.vibe"
 import { PrizeFactories, type SolanaPrizePrograms, createPrizePotFor, registerPrizeVaultFor } from "../src/prizes/pots.vibe"
 import { prizeIdOf } from "../src/prizes/record.ts"
-import { prepareSolanaStep } from "../src/prizes/solanaSteps.vibe"
+import { prepareSolanaStep, prizeSolanaStepRoutes } from "../src/prizes/solanaSteps.vibe"
 import { stepInstructions } from "../src/prizes/solanaStepPlan.ts"
 import { type PrizeChain as PrizeValidator, accountData, deposit, prizeChain, removeUpgradeAuthority, untilTime } from "./support/solana/prize.ts"
 import { type Keypair, finalizedTime, keypair, submit, submitWire, tokenAccount } from "./support/solana/program.ts"
@@ -145,6 +148,17 @@ effect function sent(answer: PrizeSolanaStep, key: Keypair) {
   return try promise(() => submitWire(chain, signed))
 }
 
+effect function routed(id: string, body: unknown, origin: string) {
+  const bench = try Bench
+  const site = worker({ services: (_env: { readonly DB: D1Database }) => Layer.mergeAll(bench.layer, Layer.succeed(Caller, { current: () => effect { throw new Unauthenticated() } })), routes: prizeSolanaStepRoutes })
+  const context: ExecutionContext = { waitUntil: () => undefined }
+  const request = try orDie(Effect.try(() => new WebRequest(`https://slop.test/api/v1/prizes/${id}/solana/step`, { method: "POST", headers: { origin, "content-type": "application/json" }, body: JSON.stringify(body) })))
+  const response = try promise(() => site.fetch(request as unknown as globalThis.Request, { DB: undefined as unknown as D1Database }, context))
+  const text = try promise(() => response.text())
+  const parsed = try orDie(Effect.try(() => JSON.parse(text) as { readonly step?: string; readonly error?: string }))
+  return `${response.status} ${parsed.step ?? parsed.error ?? ""}`
+}
+
 effect function draftRow(key: string, rule: "split" | "picks", windowEnd: number, payoutDeadline: number) {
   const id = `p_${key}`
   const now = try chainNow()
@@ -171,15 +185,15 @@ effect function prizeState(prize: Address) {
   return decoded
 }
 
-effect function signedList(prize: Address, batch: number, entries: ReadonlyArray<PrizeEntry>) {
+effect function signedList(prize: Address, batch: number, entries: ReadonlyArray<PrizeEntry>, count = entries.length) {
   const { chain, review } = try Bench
-  const root = try Effect.try(() => prizeRoot(entries))
+  const root = entries.length === 0 ? `0x${"0".repeat(64)}` as Bytes32 : try Effect.try(() => prizeRoot(entries))
   const total = entries.reduce((sum, entry) => sum + entry.gross, 0n)
   const message = try Effect.try(() => prizePicksMessage({ programId: chain.programId, prize, networkDomain: chain.config.network, root, total, count: entries.length, batch }))
   const signature = try Effect.try(() => bytesToHex(ed25519.sign(message, chain.keys.splitSigner.seed)))
   const attestation = JSON.stringify({ signature, root, signer: review.splitSigner })
   const stored = entries.map((entry) => ({ actorId: String(entry.actorId), gross: String(entry.gross), sourceDigest: entry.sourceDigest, login: `member${entry.actorId}`, reason: "A careful fix of the widget module, merged." }))
-  try (try D1).run(sql`INSERT INTO prize_award_lists (id, network, vault, kind, sequence, entries, total, count, status, attestation, signer, signed_at, created_at) VALUES (${`pl_${prize}_${batch}`}, 'solana-mainnet', ${prize}, 'picks', ${batch}, ${JSON.stringify(stored)}, ${String(total)}, ${entries.length}, 'signed', ${attestation}, ${review.splitSigner}, '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z')`)
+  try (try D1).run(sql`INSERT INTO prize_award_lists (id, network, vault, kind, sequence, entries, total, count, status, attestation, signer, signed_at, created_at) VALUES (${`pl_${prize}_${batch}`}, 'solana-mainnet', ${prize}, 'picks', ${batch}, ${JSON.stringify(stored)}, ${String(total)}, ${count}, 'signed', ${attestation}, ${review.splitSigner}, '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z')`)
 }
 
 effect function picks(prize: Address, batch: number, count: number, first: number) {
@@ -238,8 +252,16 @@ layer(Layer.provideMerge(started(false, "settlement-prize-solana-steps"), webCry
       const answer = try ask(undefined, pot.id, { wallet: funder.address, action: "deposit", amount: "2500000" })
       try sent(answer, funder)
       const state = try prizeState(pot.prize)
-      try same({ early, step: answer.step, payer: answer.payer, amount: answer.plan.amount, deposited: state.totalDeposited }, {
+      const site = "https://slop.test"
+      const viaRoute = {
+        anonymousOwnerStep: try routed(pot.id, { wallet: bench.chain.keys.sponsor.address, action: "withdraw" }, site),
+        crossSiteOwnerStep: try routed(pot.id, { wallet: bench.chain.keys.sponsor.address, action: "withdraw" }, "https://evil.test"),
+        invalidBody: try routed(pot.id, { wallet: funder.address, action: "steal" }, site),
+        anonymousDeposit: try routed(pot.id, { wallet: funder.address, action: "deposit", amount: "1000000" }, "https://evil.test"),
+      }
+      try same({ early, step: answer.step, payer: answer.payer, amount: answer.plan.amount, deposited: state.totalDeposited, viaRoute }, {
         early: "409 not_registered", step: "deposit", payer: funder.address, amount: "2500000", deposited: STATED + 2_500_000n,
+        viaRoute: { anonymousOwnerStep: "401 unauthorized", crossSiteOwnerStep: "403 origin_forbidden", invalidBody: "422 invalid_step", anonymousDeposit: "200 deposit" },
       })
     }
   }, 300_000)
@@ -285,14 +307,21 @@ layer(Layer.provideMerge(started(false, "settlement-prize-solana-steps"), webCry
       try untilTime(chain, try Effect.try(() => BigInt(windowEnd + 1)))
       const unsigned = try refusalOf(SPONSOR, pot.id, body)
       const ended = try refusalOf(undefined, pot.id, { wallet: bench.funder.address, action: "deposit", amount: "1000000" })
+      try signedList(pot.prize, 1, [], 1)
+      const emptyList = try refusalOf(SPONSOR, pot.id, body)
+      try (try D1).run(sql`DELETE FROM prize_award_lists WHERE vault = ${pot.prize}`)
       const first = try picks(pot.prize, 1, 20, 1000)
       try signedList(pot.prize, 1, first)
+      const otherBatch = try refusalOf(SPONSOR, pot.id, { ...body, batch: 5 })
       const steps: Array<string> = []
       const opened = try ask(SPONSOR, pot.id, body)
       steps.push(opened.step)
       try sent(opened, sponsor)
       const stagedFirst = try ask(SPONSOR, pot.id, body)
       steps.push(`${stagedFirst.step}@${stagedFirst.plan.offset}+${stagedFirst.plan.entries?.length}`)
+      const stagePlan = stagedFirst.plan
+      const oversized = [...(stagePlan.entries ?? []), ...(stagePlan.entries ?? []).slice(0, 1)]
+      const unbuilt = [stepInstructions("picks-stage", { ...stagePlan, entries: oversized }, sponsor.address), stepInstructions("picks-stage", { ...stagePlan, entries: [] }, sponsor.address)]
       try sent(stagedFirst, sponsor)
       const stagedRest = try ask(SPONSOR, pot.id, body)
       steps.push(`${stagedRest.step}@${stagedRest.plan.offset}+${stagedRest.plan.entries?.length}`)
@@ -313,8 +342,11 @@ layer(Layer.provideMerge(started(false, "settlement-prize-solana-steps"), webCry
       steps.push(restart.step)
       try sent(restart, sponsor)
       steps.push(try refusalOf(SPONSOR, pot.id, body))
-      try same({ unsigned, ended, steps, batches: committed.picksBatches, reserved: committed.reservedLists }, {
+      try same({ unsigned, emptyList, otherBatch, unbuilt, ended, steps, batches: committed.picksBatches, reserved: committed.reservedLists }, {
         unsigned: "409 no_signed_list",
+        emptyList: "409 no_signed_list",
+        otherBatch: "422 invalid_step",
+        unbuilt: [undefined, undefined],
         ended: "409 window_ended",
         steps: ["picks-open", "picks-stage@0+15", "picks-stage@15+5", "picks-commit", "picks-restart", "picks-open"],
         batches: 1,
