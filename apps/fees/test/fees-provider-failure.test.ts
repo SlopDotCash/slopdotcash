@@ -70,3 +70,11 @@ describe("providerFailure network normalization and HTTP status bounds", () => {
     });
   });
 });
+
+describe(`providerFailure network padding (spec/fees/diagnostics.md, "A fee diagnostic starts only on protected main, reads the exact active Worker before and after, and writes nothing")`, () => {
+  it("classifies a padded Solana network name as Solana, not EVM", () => {
+    expect(rpcProviderOf(" solana ")).toBe("solana-rpc");
+    expect(rpcProviderOf(" Solana")).toBe("solana-rpc");
+    expect(rpcProviderOf("base")).toBe("evm-rpc");
+  });
+});
