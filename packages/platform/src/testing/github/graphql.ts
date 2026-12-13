@@ -173,6 +173,7 @@ class Parser {
       const fields: Array<readonly [string, Value]> = [];
       while (!this.#is("}")) {
         const name = this.#name();
+        if (fields.some(([held]) => held === name)) throw new Syntax(`Parse error on duplicate input field "${name}"`);
         this.#take(":");
         fields.push([name, this.#value()]);
       }
@@ -190,6 +191,7 @@ class Parser {
     this.#take("(");
     while (!this.#is(")")) {
       const name = this.#name();
+      if (args.some(([held]) => held === name)) throw new Syntax(`Parse error on duplicate argument "${name}"`);
       this.#take(":");
       args.push([name, this.#value()]);
     }

@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { EvmRpc, evmRpc } from "../src/chain/evm.vibe";
 import { outbound } from "../src/http.vibe";
 import { createRpcEmulator, type RpcEmulator } from "../src/testing/emulate/rpc.ts";
+import { githubFake } from "../src/testing/github.ts";
 
 describe("RPC emulator eth_getBlockByNumber", () => {
   let emulator: RpcEmulator | undefined;
@@ -56,5 +57,27 @@ describe("RPC emulator eth_getBlockByNumber", () => {
     const hydrated = await read(["0xfff", true]);
     expect(brief.result).toMatchObject({ number: "0xfff", transactions: [] });
     expect(hydrated.result).toEqual(brief.result);
+  });
+});
+
+describe("GitHub fake GraphQL duplicate arguments", () => {
+  it('reports a repeated argument name as a parse error instead of keeping the last value (spec/points/ingestion.md, "A read classifies each response and waits only for a rate limit, a retried page or a gateway error")', async () => {
+    const fake = githubFake();
+    fake.world.addUser({ id: 900024, login: "maintainer" });
+    const ask = async (query: string) => {
+      const response = await fake.fetch("https://api.github.com/graphql", {
+        method: "POST",
+        headers: { authorization: `Bearer ${fake.tokens.user("maintainer")}`, "content-type": "application/json" },
+        body: JSON.stringify({ query }),
+      });
+      expect(response.status).toBe(200);
+      return (await response.json()) as { readonly data?: unknown; readonly errors?: ReadonlyArray<{ readonly message: string }> };
+    };
+    const duplicated = await ask('query { user(login: "maintainer", login: "contributor") { login } }');
+    expect(duplicated.errors?.[0]?.message).toContain('duplicate argument "login"');
+    expect(duplicated.data).toBeUndefined();
+    const single = await ask('query { user(login: "maintainer") { login } }');
+    expect(single.errors).toBeUndefined();
+    expect(single.data).toBeDefined();
   });
 });
