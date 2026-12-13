@@ -3,7 +3,7 @@ import { legacyEvmProviders } from "../src/wallets/core/injected.ts";
 
 describe("legacyEvmProviders", () => {
   it(`offers the injected provider when its provider list is empty (spec/frontend/walletConsent.md, "Discovery offers announced and legacy providers and refuses conflicting ones")`, () => {
-    const ethereum = { providers: [], isMetaMask: true, request: async () => null };
+    const ethereum = { providers: [], isMetaMask: true, request: () => Promise.resolve(null) };
     (globalThis as { window?: unknown }).window = { ethereum };
     try {
       const found = legacyEvmProviders();
