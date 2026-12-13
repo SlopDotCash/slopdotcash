@@ -18,7 +18,7 @@ import {
 } from "@solana/web3.js";
 
 export const PROGRAM_ID = new PublicKey(
-  "Cvp9JyLxb6SS4CNiMn389QxAJnGo9a2GB2oo5z5cwTej",
+  "5wBYk7hCGgrba6rePE3JaFT32AXJPYKKF5TkKrzyPdYK",
 );
 export const ED25519_PROGRAM_ID = new PublicKey(
   "Ed25519SigVerify111111111111111111111111111",

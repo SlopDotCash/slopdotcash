@@ -29,7 +29,7 @@ use math::{add, add_i64, fee_for, held, sub, sub_i64, withdrawable_now};
 use state::*;
 use token_policy::{admitted_mint, admitted_token_account};
 
-declare_id!("Cvp9JyLxb6SS4CNiMn389QxAJnGo9a2GB2oo5z5cwTej");
+declare_id!("5wBYk7hCGgrba6rePE3JaFT32AXJPYKKF5TkKrzyPdYK");
 
 /// A proposed key takes effect this long after it is proposed.
 pub const ROTATION_DELAY: i64 = 7 * 86_400;

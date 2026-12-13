@@ -1,5 +1,5 @@
 {
-  "address": "Cvp9JyLxb6SS4CNiMn389QxAJnGo9a2GB2oo5z5cwTej",
+  "address": "5wBYk7hCGgrba6rePE3JaFT32AXJPYKKF5TkKrzyPdYK",
   "metadata": {
     "name": "slop_prize",
     "version": "0.1.0",
@@ -1315,7 +1315,7 @@
         },
         {
           "name": "program",
-          "address": "Cvp9JyLxb6SS4CNiMn389QxAJnGo9a2GB2oo5z5cwTej"
+          "address": "5wBYk7hCGgrba6rePE3JaFT32AXJPYKKF5TkKrzyPdYK"
         },
         {
           "name": "program_data"
