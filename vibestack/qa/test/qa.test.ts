@@ -10,6 +10,7 @@ import {
   computeStoryFingerprint,
   createQaFingerprintMemo,
   defineStoryFlow,
+  discoverCodeDirs,
   discoverStories,
   findStories,
   getChangedFiles,
@@ -1388,5 +1389,33 @@ describe("qa audit hardening regressions", () => {
     expect(warmPayload.ok).toBe(true);
     expect(warmPayload.skipped).toBe(true);
     expect(warmPayload.ranTestFiles).toEqual([]);
+  });
+});
+
+describe("qa gradle module discovery", () => {
+  it("reads only real Gradle modules at their projectDir, not composite builds or commented includes", () => {
+    const root = makeProject({
+      "settings.gradle.kts": [
+        'pluginManagement { includeBuild("build-logic") }',
+        '// include(":old")',
+        '/* include(":block") */',
+        'include(":app", ":core:net")',
+        'project(":app").projectDir = file("apps/android")',
+        "",
+      ].join("\n"),
+      "build-logic/.keep": "",
+      "old/.keep": "",
+      "block/.keep": "",
+      "app/.keep": "",
+      "apps/android/.keep": "",
+      "core/net/.keep": "",
+    });
+    const dirs = discoverCodeDirs(root);
+    expect(dirs).toContain("apps/android/");
+    expect(dirs).toContain("core/net/");
+    expect(dirs).not.toContain("build-logic/");
+    expect(dirs).not.toContain("old/");
+    expect(dirs).not.toContain("block/");
+    expect(dirs).not.toContain("app/");
   });
 });
