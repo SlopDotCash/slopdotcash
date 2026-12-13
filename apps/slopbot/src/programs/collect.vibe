@@ -324,7 +324,7 @@ effect function written(args: ReadonlyArray<string>) {
       }
       const chained = deltaHalf !== undefined && comparison !== undefined && verifyBase(true, comparison.differences.length > 0) === "BaseFromDeltaHalf" ? deltaHalf : undefined
       const audit = run.audit
-      if (audit?.failed !== undefined) try Console.error(`[slop.cash] delta audit: could not finish (${audit.failed})`)
+      if (audit?.failed !== undefined && audit.mismatches.length === 0) try Console.error(`[slop.cash] delta audit: could not finish (${audit.failed})`)
       if (audit !== undefined && (audit.failed === undefined || audit.mismatches.length > 0)) {
         try Console.error(`[slop.cash] delta audit: sampled ${audit.sampled}, mismatches ${audit.mismatches.length}, excused ${audit.excused}`)
         for (const mismatch of audit.mismatches) try Console.error(`[slop.cash] delta audit mismatch: ${mismatch.nodeId} (${mismatch.paths.join(", ")})`)

@@ -64,6 +64,10 @@ export effect function heldIn(batch: string, repository: RegistryRepository, fro
   return held.map((row) => row.pull_request_id)
 }
 
+export function afterLastMarker(from: string, until: string) {
+  return sql`c.key > COALESCE((SELECT MAX(m.key) FROM json_each(b.coverage) m WHERE json_extract(m.value, '$.repository') IN (${fullCollectionMarker}, ${deltaCollectionMarker}) AND json_extract(m.value, '$.from') < ${until} AND json_extract(m.value, '$.to') > ${from}), -1)`
+}
+
 export effect function coversWindow(batch: string, repository: RegistryRepository, from: string, until: string) {
   const firstCounted = try firstCountedAt(repository, from)
   if (firstCounted >= until) return true
@@ -75,6 +79,7 @@ export effect function coversWindow(batch: string, repository: RegistryRepositor
       WHERE b.digest = ${batch}
         AND lower(json_extract(c.value, '$.repository')) IN (SELECT lower(value) FROM json_each(${identities}))
         AND json_extract(c.value, '$.repository') NOT IN (${fullCollectionMarker}, ${deltaCollectionMarker})
+        AND ${afterLastMarker(firstCounted, until)}
         AND json_extract(c.value, '$.from') < ${until}
         AND json_extract(c.value, '$.to') > ${firstCounted}
     ),

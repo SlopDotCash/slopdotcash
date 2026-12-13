@@ -1,11 +1,11 @@
-// spec/settlement/asiNovemberCloseout.md, "Only an apply run under the reviewed packet and preview digests writes the closeout base, once"; spec/settlement/asiNovemberCloseout.md, "The closeout base binds the cutoff-specific source, the Points checkpoint and the registry revision"; spec/settlement/monthly.md, "The reviewed ASI closeout proposes its month from the cutoff with its fixed pool and no change"; spec/points/journal.md, "A batch records the collection mode that produced it, and payout readers take only strict batches"
+// spec/settlement/asiNovemberCloseout.md, "Only an apply run under the reviewed packet and preview digests writes the closeout base, once"; spec/settlement/asiNovemberCloseout.md, "The closeout base binds the cutoff-specific source, the Points checkpoint and the registry revision"; spec/settlement/monthly.md, "The reviewed ASI closeout proposes its month from the cutoff with its fixed pool and no change"; spec/points/journal.md, "A batch records the collection mode that produced it, and payout readers take only strict batches"; spec/points/journal.md, "Only a strict snapshot records repository coverage; a full or delta snapshot records one marker"
 import { nowSeconds } from "@repo/platform/clock"
 import { sha256Hex } from "@repo/platform/crypto"
 import { D1, type Statement, maxParameters, rows, sql } from "@repo/platform/d1"
 import { GitHub, type GitHubFailure, githubFailureStatus } from "@repo/platform/github"
 import { GitHubApp } from "@repo/platform/github/app"
 import { type LeaderboardSnapshot } from "@repo/points/client"
-import { closeoutLedger, currentStrictPointsBatch, protectedScope } from "@repo/points/live"
+import { afterLastMarker, closeoutLedger, currentStrictPointsBatch, protectedScope } from "@repo/points/live"
 import type { PointWeight } from "@repo/ports/points"
 import type { WorkRow } from "../../gen/settlement__payoutExclusions.ts"
 import { type Event, type Monthly, apply } from "../../gen/settlement__monthly.effect.vibe"
@@ -157,7 +157,7 @@ export effect function closeoutPlan(proposal: Proposal, binding: Binding) {
     sql`(SELECT digest FROM points_batches WHERE collection_mode = 'strict' ORDER BY revision_count DESC, generated_at DESC, digest DESC LIMIT 1) = ${binding.pointsBatch}`,
     sql`(SELECT COALESCE(MAX(rowid), 0) FROM project_enforcements) = ${binding.enforcementGeneration}`,
     sql`NOT ${protectedScope(sql`${key.projectId}`, sql`${period}`)}`,
-    ...proposal.repositories.map((repository) => exists(sql`SELECT 1 FROM points_batches b, json_each(b.coverage) c WHERE b.digest = ${binding.pointsBatch} AND lower(json_extract(c.value, '$.repository')) = lower(${repository}) AND json_extract(c.value, '$.from') <= ${from} AND json_extract(c.value, '$.to') >= ${cutoffIso} AND json_extract(c.value, '$.digest') = ${proposal.snapshotSha256}`)),
+    ...proposal.repositories.map((repository) => exists(sql`SELECT 1 FROM points_batches b, json_each(b.coverage) c WHERE b.digest = ${binding.pointsBatch} AND lower(json_extract(c.value, '$.repository')) = lower(${repository}) AND json_extract(c.value, '$.from') <= ${from} AND json_extract(c.value, '$.to') >= ${cutoffIso} AND json_extract(c.value, '$.digest') = ${proposal.snapshotSha256} AND ${afterLastMarker(from, cutoffIso)}`)),
   ]
   const preflight = [
     ...fresh.map((condition) => sql`${hasBase} OR ${condition}`),
