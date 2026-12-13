@@ -1175,6 +1175,7 @@ class Execution {
 export function graphql(request: unknown, ctx: GraphQLContext): { readonly data?: unknown; readonly errors?: ReadonlyArray<GraphQLError> } {
   const body = typeof request === "object" && request !== null ? request as Record<string, unknown> : {};
   if (typeof body.query !== "string") return { errors: [{ message: "A query attribute must be specified and must be a string." }] };
+  if (body.extensions !== undefined && body.extensions !== null && (typeof body.extensions !== "object" || Array.isArray(body.extensions))) return { errors: [{ message: "An extensions attribute must be an object." }] };
   let document: Document;
   try {
     document = new Parser(tokenize(body.query)).document();
