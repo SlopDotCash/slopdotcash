@@ -109,13 +109,17 @@ export function openMemoryD1(migrations: ReadonlyArray<SqlMigration>): MemoryD1 
         if (!(statement instanceof Prepared)) throw new TypeError("unexpected D1 prepared statement");
         prepared.push(statement);
       }
-      raw.exec("BEGIN");
+      const nested = raw.isTransaction;
+      raw.exec(nested ? "SAVEPOINT slop_batch" : "BEGIN");
       try {
         const results = prepared.map((statement) => execute(statement.query, statement.params));
-        raw.exec("COMMIT");
+        raw.exec(nested ? "RELEASE slop_batch" : "COMMIT");
         return results;
       } catch (error) {
-        if (raw.isTransaction) raw.exec("ROLLBACK");
+        if (nested) {
+          raw.exec("ROLLBACK TO slop_batch");
+          raw.exec("RELEASE slop_batch");
+        } else if (raw.isTransaction) raw.exec("ROLLBACK");
         throw error;
       }
     }),

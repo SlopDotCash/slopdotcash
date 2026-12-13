@@ -2,6 +2,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import { sha256Of } from "../src/git/bytes.ts";
 import { mergeResolutionLineCounts } from "../src/git/lineCounts.ts";
+import { openMemoryD1 } from "../src/sqliteD1.ts";
 
 const oid = (character: string) => character.repeat(40);
 const commit = { sha: oid("a"), parents: [{ sha: oid("b") }, { sha: oid("c") }] };
@@ -38,5 +39,21 @@ describe("mergeResolutionLineCounts", () => {
         changed: [{ path: "witness.txt", additions: 1, deletions: 1 }],
       },
     );
+  });
+});
+
+describe("openMemoryD1 batch (spec/slopbot/valueInference.md, \"Usage precedes retained output and explicit completion\")", () => {
+  it("runs a batch inside an open transaction under a savepoint, keeping the outer work", async () => {
+    const memory = openMemoryD1([{ file: "0001.sql", sql: "CREATE TABLE t (x INTEGER);" }]);
+    try {
+      await memory.database.exec("BEGIN");
+      await memory.database.prepare("INSERT INTO t VALUES (1)").run();
+      await memory.database.batch([memory.database.prepare("INSERT INTO t VALUES (2)")]);
+      const rows = await memory.database.prepare("SELECT x FROM t ORDER BY x").all();
+      assert.deepStrictEqual(rows.results, [{ x: 1 }, { x: 2 }]);
+      await memory.database.exec("ROLLBACK");
+    } finally {
+      memory.close();
+    }
   });
 });
