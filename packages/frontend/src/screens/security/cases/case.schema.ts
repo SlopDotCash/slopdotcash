@@ -23,7 +23,7 @@ const Analysis = Schema.Struct({
   potentialLoss: Schema.NullOr(Schema.String),
   duplicateCaseIds: Schema.Array(Schema.String),
   rootCauseKey: Schema.NullOr(Schema.String),
-  remediation: Schema.NullOr(Schema.String),
+  remediation: Schema.NullOr(Schema.String.check(Schema.makeFilter((text: string) => text.length >= 1 && text.length <= 4000 && text.trimStart() === text && text.trim().length >= 1, { expected: "bounded analysis text" }))),
 });
 
 const AppealTriage = Schema.Struct({
