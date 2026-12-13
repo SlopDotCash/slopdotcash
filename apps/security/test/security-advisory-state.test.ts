@@ -28,7 +28,7 @@ describe('screening wire budget gate (spec/security/screening.md, "The fixed pri
     const body = JSON.stringify({ model: screeningModel, max_tokens: outputTokens });
     for (const spent of [Number.NaN, -1]) {
       const gate: WireGate = { stop: undefined, sent: false };
-      const send = async () => new Response("{}");
+      const send = () => Promise.resolve(new Response("{}"));
       await expect(boundedFetch(gate, false, spent, send)(screeningEndpoint, { method: "POST", body })).rejects.toThrow("total-over-budget");
       expect(gate.stop).toBe("total-over-budget");
       expect(gate.sent).toBe(false);
