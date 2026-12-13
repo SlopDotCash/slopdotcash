@@ -1369,8 +1369,6 @@ export class GitHubWorld {
     for (const term of terms) {
       const negate = term.startsWith("-");
       const rest = negate ? term.slice(1) : term;
-      // A quoted phrase is search text even when it contains a colon
-      // (`"error: timeout"`); only an unquoted term can name a qualifier.
       const quoted = rest.startsWith('"');
       const colon = quoted ? -1 : term.indexOf(":");
       const key = colon === -1 ? "" : term.slice(negate ? 1 : 0, colon).toLowerCase();
