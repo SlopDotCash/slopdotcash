@@ -4,7 +4,7 @@ import { randomId, sha256Hex } from "@repo/platform/crypto"
 import { RowMismatch, type Statement, decoded, first, sql } from "@repo/platform/d1"
 import { type Aggregate, type Decision, type Rows, load, update } from "@repo/platform/stored"
 import { type Notice, Notices } from "@repo/ports/operations"
-import { type Availability, type Dispute, type Escalation, type Event, type RecordView, NotAState, apply, decodeState, initial } from "../../gen/points__disputes.effect.vibe"
+import { type Availability, type Dispute, type Escalation, type Event, type RecordView, NotAState, apply, decodeState, initial, leaseSeconds } from "../../gen/points__disputes.effect.vibe"
 import { resolutionSeconds, slopModerators } from "../../gen/slopbot__appeals.effect.vibe"
 import { type Retained, RevisionRow, retained, revisionRow } from "./records.vibe"
 import { signedIn } from "../sender.auth.vibe"
@@ -18,6 +18,7 @@ export schema DisputeRow {
   due_at: string
   draft: string | null
   draft_confidence: number | null
+  drafted_at: string | null
   escalated_at: string | null
   escalation: string | null
   resolved_at: string | null
@@ -76,7 +77,7 @@ const draftChoices: Readonly<Record<string, string>> = { uphold: "DraftUphold", 
 const resolutions: Readonly<Record<string, string>> = { upheld: "Upheld", denied: "Denied" }
 const escalations: Readonly<Record<string, string>> = Object.fromEntries(Object.entries(escalationText).map(([escalation, text]) => [text, escalation]))
 
-const columns = sql`appeal_key, revision_id, appellant_github_id, statement, opened_at, due_at, draft, draft_confidence, escalated_at, escalation, resolved_at, resolution, resolution_reason, resolver_github_id, claim_token, claim_until`
+const columns = sql`appeal_key, revision_id, appellant_github_id, statement, opened_at, due_at, draft, draft_confidence, drafted_at, escalated_at, escalation, resolved_at, resolution, resolution_reason, resolver_github_id, claim_token, claim_until`
 
 function disputeRow(key: string) {
   return sql`SELECT ${columns} FROM points_disputes WHERE appeal_key = ${key}`
@@ -90,12 +91,37 @@ function secondsOf(iso: string) {
   return Math.floor(millisOf(iso) / 1000)
 }
 
-function projected(row: DisputeRow, now: number, statementDigest: string, lease: Lease | undefined) {
+function recordedMillisOf(iso: string | null) {
+  if (iso === null) return 0
+  const millis = millisOf(iso)
+  return Number.isFinite(millis) && millis > 0 ? millis : 0
+}
+
+function floorMillisOf(row: DisputeRow) {
+  return Math.max(
+    recordedMillisOf(row.opened_at),
+    recordedMillisOf(row.drafted_at),
+    recordedMillisOf(row.escalated_at),
+    recordedMillisOf(row.resolved_at),
+  )
+}
+
+function claimUntilOf(untilIso: string, nowMillis: number, now: number) {
+  const untilMillis = millisOf(untilIso)
+  const whole = Math.floor(untilMillis / 1000)
+  if (nowMillis < untilMillis) return Math.max(whole, now + 1)
+  return Math.max(0, Math.min(whole, now))
+}
+
+function projected(row: DisputeRow, nowMillis: number, statementDigest: string, lease: Lease | undefined) {
   const resolved = row.resolved_at !== null
   const held = row.claim_token !== null && row.claim_until !== null && !resolved
   const claimToken = held ? 1 : 0
   const callsInFlight = held && row.draft === null && lease !== undefined && lease.callsInFlight && lease.token === row.claim_token
   const recipient = Number(row.appellant_github_id)
+  const openedAt = secondsOf(row.opened_at)
+  const rawNow = Math.floor(nowMillis / 1000)
+  const now = nowMillis < millisOf(row.due_at) ? Math.min(rawNow, openedAt + resolutionSeconds - 1) : rawNow
   return {
     filed: true,
     revision: row.revision_id,
@@ -103,10 +129,10 @@ function projected(row: DisputeRow, now: number, statementDigest: string, lease:
     statementLength: row.statement.length,
     statementDigest,
     now,
-    openedAt: secondsOf(row.opened_at),
+    openedAt,
     lastToken: claimToken,
     claimToken,
-    claimUntil: held && row.claim_until !== null ? secondsOf(row.claim_until) : 0,
+    claimUntil: held && row.claim_until !== null ? claimUntilOf(row.claim_until, nowMillis, now) : 0,
     callsInFlight,
     modelCalls: row.draft !== null || callsInFlight ? 1 : 0,
     unknownCostCalls: 0,
@@ -126,7 +152,8 @@ function projected(row: DisputeRow, now: number, statementDigest: string, lease:
 
 effect function heldOf(key: string, [disputes, revisions]: ReadonlyArray<Rows>, revisionId: string | undefined, lease: Lease | undefined) {
   const [row] = try decoded(DisputeRow, disputes ?? [], "points dispute")
-  const nowMillis = try Clock.currentTimeMillis
+  const clockMillis = Math.max(0, try Clock.currentTimeMillis)
+  const nowMillis = row === undefined ? clockMillis : Math.max(clockMillis, floorMillisOf(row))
   const now = Math.floor(nowMillis / 1000)
   let record: Retained | undefined = undefined
   if (revisionId !== undefined) {
@@ -134,7 +161,7 @@ effect function heldOf(key: string, [disputes, revisions]: ReadonlyArray<Rows>, 
     if (found === undefined) throw new RecordMissing({ revisionId })
     record = try retained(found)
   }
-  const dispute = try decodeState(row === undefined ? { ...initial, now } : projected(row, now, try sha256Hex(row.statement), lease))
+  const dispute = try decodeState(row === undefined ? { ...initial, now } : projected(row, nowMillis, try sha256Hex(row.statement), lease))
   return { key, row, record, dispute, nowMillis } satisfies Held
 }
 
@@ -235,7 +262,7 @@ effect function writesOf(held: Held, intent: Intent, event: Event, next: Dispute
         ...try noticed([notice(key, ":resolved", next.recipient, held.row.revision_id, at)]),
       ]
     }
-    case "claim": return [sql`UPDATE points_disputes SET claim_token = ${token}, claim_until = ${try isoAt(next.claimUntil * 1000)} WHERE appeal_key = ${key}`]
+    case "claim": return [sql`UPDATE points_disputes SET claim_token = ${token}, claim_until = ${try isoAt(held.nowMillis + leaseSeconds * 1000)} WHERE appeal_key = ${key}`]
     case "release": return [sql`UPDATE points_disputes SET claim_token = NULL, claim_until = NULL WHERE appeal_key = ${key}`]
     case "draft": return [sql`UPDATE points_disputes SET draft = ${event.uphold ? "uphold" : "deny"}, draft_confidence = ${next.draftConfidence / 100}, drafted_at = ${at} WHERE appeal_key = ${key}`]
     case "escalateDrafted": return try escalationWrites(held, next, at)

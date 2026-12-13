@@ -1,0 +1,260 @@
+// spec/points/disputes.md, "Story: A recipient disputes their own current Points record privately"; spec/points/disputes.md, "Only the recipient of the current revision files, and a repeated filing returns the first"; spec/points/disputes.md, "Triage runs under an expiring lease, a saved draft is reused, and every outcome escalates"; spec/points/disputes.md, "A dispute still unresolved seven days after filing escalates without a lease"; spec/points/disputes.md, "Only a moderator other than the recipient reads and decides an escalated dispute, once, with a reason"
+import { assert, layer } from "@effect/vitest"
+import type { D1Database, ExecutionContext, Fetcher } from "@repo/platform/bindings"
+import { webCrypto } from "@repo/platform/crypto"
+import { D1, d1, first, sql } from "@repo/platform/d1"
+import { Caller, Unauthenticated } from "@repo/platform/http"
+import { rolesFrom } from "@repo/platform/roles"
+import { database, migrate, startWorker } from "@repo/platform/testing"
+import { settableClock } from "@repo/platform/testing/clock"
+import { migrationsDir } from "@repo/platform/testing/paths"
+import { worker } from "@repo/platform/worker"
+import { AccountSettings } from "@repo/backend/points"
+import { noticePorts } from "@repo/operations/live"
+import { Request as WebRequest } from "miniflare"
+import type { RevisionBody } from "../src/kernels/records/canonical.ts"
+import { pointRevisionId } from "../src/kernels/records/ids.vibe"
+import { type Triage, type TriageOutcome, disputeTriage, triageDispute } from "../src/disputes/port.vibe"
+import { disputeRoutes } from "../src/disputes/routes.vibe"
+
+const context: ExecutionContext = { waitUntil: () => undefined }
+const ORIGIN = "http://localhost:8788"
+const RECIPIENT_ID = "42"
+const RECIPIENT_NODE = "MDQ6VXNlcjQy"
+const MODERATOR_A = "18633264"
+const MODERATOR_B = "202660855"
+const MODERATORS = `${MODERATOR_A},${MODERATOR_B}`
+
+interface HttpAnswer {
+  readonly status: number
+  readonly body: unknown
+}
+
+schema RawDisputeTimes {
+  readonly opened_at: string
+  readonly due_at: string
+  readonly drafted_at: string | null
+  readonly escalated_at: string | null
+  readonly resolved_at: string | null
+  readonly claim_token: string | null
+  readonly claim_until: string | null
+}
+
+service DisputeClockBoundsWorld {
+  readonly db: D1Database
+  setTime(iso: string): void!!
+  retainAward(sourceId: string, amount: number): string!!
+  triage(appealKey: string, step: Triage): TriageOutcome!!
+  inspectTimes(appealKey: string): RawDisputeTimes!!
+  call(method: "GET" | "POST", path: string, body?: unknown, githubId?: string): HttpAnswer!!
+}
+
+let ipCounter = 0
+
+function fieldsOf(value: unknown): Readonly<Record<string, unknown>> {
+  return typeof value === "object" && value !== null && !Array.isArray(value) ? value as Readonly<Record<string, unknown>> : {}
+}
+
+const Started = Layer.effect(DisputeClockBoundsWorld, effect {
+  const mf = try acquireRelease(sync(() => startWorker({ d1: { SLOP_DB: "points-disputes-clock-bounds" } })), (started) => promise(() => started.dispose()))
+  const failed = (try promise(() => migrate(mf, "SLOP_DB", migrationsDir))).find((applied) => applied.error !== undefined)
+  if (failed !== undefined) return try die(new Error(`migration ${failed.file} failed: ${failed.error}`))
+  const db = try promise(() => database(mf, "SLOP_DB"))
+  const clock = settableClock(Date.parse("2026-12-01T12:00:00.000Z"))
+  const storeServices = Layer.mergeAll(d1(db), webCrypto, clock.layer, noticePorts)
+  const runtimeServices = Layer.mergeAll(
+    storeServices,
+    rolesFrom({ ADMIN_GITHUB_IDS: MODERATORS, PROJECT_MODERATOR_GITHUB_IDS: MODERATORS, OPERATOR_GITHUB_IDS: "" }),
+    Layer.succeed(AccountSettings, {
+      browserOrigins: new Set([ORIGIN]),
+      limiterSecret: Redacted.make("trace-auth-secret-for-points-disputes-clock-bounds"),
+      pkceKey: Redacted.make("pkce-key-for-points-disputes-clock-bounds"),
+      x: undefined,
+      identity: { fetch: () => Promise.reject(new Error("unused")) } as unknown as Fetcher,
+      notify: undefined,
+    }),
+    disputeTriage(undefined),
+    Layer.succeed(Caller, {
+      current: () => effect {
+        const request = try HttpServerRequest.HttpServerRequest
+        const githubId = request.headers["x-test-github-id"]
+        if (githubId === undefined) throw new Unauthenticated()
+        return { githubId, login: `member-${githubId}`, actorId: `actor-${githubId}` }
+      },
+    }),
+  )
+  provide storeServices {
+    const store = try D1
+    for (const id of [RECIPIENT_ID, MODERATOR_A, MODERATOR_B]) {
+      try orDie(store.run(sql`INSERT OR IGNORE INTO points_members (actor_id, github_id, login, joined_at, public, welcome)
+        VALUES (${`actor-${id}`}, ${id}, ${`member-${id}`}, '2026-11-01T00:00:00.000Z', 1, 5)`))
+    }
+  }
+  const served = worker({
+    services: (_env: object) => runtimeServices,
+    routes: disputeRoutes,
+  })
+  return {
+    db,
+    setTime: (iso) => sync(() => { clock.set(Date.parse(iso)) }),
+    retainAward: (sourceId, amount) => effect {
+      provide storeServices {
+        const recordedAt = "2026-11-20T00:00:00.000Z"
+        const body: RevisionBody = {
+          previous: null,
+          recordedAt,
+          sourceDigest: "a".repeat(64),
+          sourceRule: "slop-score-v2",
+          award: {
+            key: sourceId.slice(-1).repeat(64),
+            actor: { id: RECIPIENT_NODE, login: `member-${RECIPIENT_ID}` },
+            projectId: "alpha",
+            category: "evaluated-contribution",
+            amount,
+            occurredAt: recordedAt,
+            sourceId,
+            sourceUrl: "https://example.com/accepted-work",
+            workUnitId: sourceId,
+            provisional: false,
+          },
+        }
+        const id = try orDie(pointRevisionId(body))
+        const payload = JSON.stringify({ id, ...body })
+        try orDie((try D1).run(sql`INSERT INTO points_revisions (id, source_key, previous, recorded_at, payload)
+          VALUES (${id}, ${body.award.key}, ${body.previous}, ${recordedAt}, ${payload})`))
+        return id
+      }
+    },
+    triage: (appealKey, step) => effect {
+      provide storeServices {
+        return try orDie(triageDispute(appealKey, step))
+      }
+    },
+    inspectTimes: (appealKey) => effect {
+      provide storeServices {
+        const row = try orDie(first(RawDisputeTimes, sql`SELECT opened_at, due_at, drafted_at, escalated_at, resolved_at, claim_token, claim_until
+          FROM points_disputes WHERE appeal_key = ${appealKey}`))
+        if (row === undefined) return try die(new Error(`missing dispute ${appealKey}`))
+        return row
+      }
+    },
+    call: (method, path, body, githubId) => effect {
+      ipCounter += 1
+      const headers: Record<string, string> = { "cf-connecting-ip": `203.0.113.${(ipCounter % 250) + 1}` }
+      if (method === "POST") headers.origin = ORIGIN
+      if (githubId !== undefined) headers["x-test-github-id"] = githubId
+      if (body !== undefined) headers["content-type"] = "application/json"
+      const request = try orDie(Effect.try(() => new WebRequest(`${ORIGIN}${path}`, {
+        method,
+        headers,
+        body: body === undefined ? undefined : JSON.stringify(body),
+      })))
+      const response = try promise(() => served.fetch(request as unknown as globalThis.Request, {}, context))
+      const text = try promise(() => response.text())
+      const parsed: unknown = try orDie(Effect.try(() => text === "" ? null : JSON.parse(text) as unknown))
+      return { status: response.status, body: parsed }
+    },
+  }
+})
+
+effect function same(actual: unknown, expected: unknown) {
+  try Effect.try(() => assert.deepStrictEqual(actual, expected))
+}
+
+layer(Started)("points disputes timestamp monotonicity and sub-second bounds", (it) => {
+  it.effect("keeps HTTP reads, idempotent/conflicting filings, triage, and D1 timestamps monotonic across whole-second and sub-second clock skew", () => effect {
+    const world = try DisputeClockBoundsWorld
+    const revisionId = try world.retainAward("clock-award-1", 90)
+    const statement = "The recorded month of this award is wrong."
+
+    try world.setTime("2026-12-01T12:00:10.800Z")
+    const opened = try world.call("POST", "/api/v1/points/disputes", { revisionId, reason: statement }, RECIPIENT_ID)
+    try same(opened.status, 201)
+    const key = String(fieldsOf(opened.body).id)
+    const path = `/api/v1/points/disputes/${encodeURIComponent(key)}`
+
+    try world.setTime("2026-12-01T12:00:09.950Z")
+    const skewedRead = try world.call("GET", path, undefined, RECIPIENT_ID)
+    try same([skewedRead.status, fieldsOf(skewedRead.body).state], [200, "triage"])
+
+    const skewedRepeat = try world.call("POST", "/api/v1/points/disputes", { revisionId, reason: statement }, RECIPIENT_ID)
+    try same([skewedRepeat.status, fieldsOf(skewedRepeat.body).id], [201, key])
+
+    const skewedConflict = try world.call("POST", "/api/v1/points/disputes", { revisionId, reason: "Different statement." }, RECIPIENT_ID)
+    try same([skewedConflict.status, fieldsOf(skewedConflict.body).error], [409, "already_submitted"])
+
+    const claimed = try world.triage(key, { type: "claim" })
+    try same(claimed.accepted, true)
+    const lease = { token: claimed.token ?? "", callsInFlight: false }
+
+    try world.setTime("2026-12-01T12:00:10.200Z")
+    const started = try world.triage(key, { type: "startCall", lease })
+    const drafted = try world.triage(key, { type: "draft", lease: { ...lease, callsInFlight: true }, uphold: true, confidenceHundredths: 85 })
+    try world.setTime("2026-12-01T12:00:10.100Z")
+    const escalated = try world.triage(key, { type: "escalateDrafted", lease })
+    const released = try world.triage(key, { type: "release", lease })
+    try same([started.accepted, drafted.accepted, escalated.accepted, released.accepted], [true, true, true, true])
+
+    try world.setTime("2026-12-01T12:00:09.900Z")
+    const moderatorRead = try world.call("GET", path, undefined, MODERATOR_A)
+    try same([moderatorRead.status, fieldsOf(moderatorRead.body).mayDecide], [200, true])
+
+    const decided = try world.call("POST", path, { action: "uphold", reason: "Append a date correction revision." }, MODERATOR_A)
+    try same([decided.status, fieldsOf(decided.body).state], [200, "resolved"])
+
+    const times = try world.inspectTimes(key)
+    try same(times.opened_at, "2026-12-01T12:00:10.800Z")
+    try same(
+      times.drafted_at !== null
+        && times.escalated_at !== null
+        && times.resolved_at !== null
+        && times.opened_at <= times.drafted_at
+        && times.drafted_at <= times.escalated_at
+        && times.escalated_at <= times.resolved_at,
+      true,
+    )
+  })
+
+  it.effect("enforces sub-second claim_until lease bounds and sub-second seven-day due_at overdue escalation bounds", () => effect {
+    const world = try DisputeClockBoundsWorld
+    const revisionId = try world.retainAward("clock-award-2", 60)
+
+    try world.setTime("2026-12-01T12:00:10.900Z")
+    const opened = try world.call("POST", "/api/v1/points/disputes", { revisionId, reason: "Check sub-second lease and due bounds." }, RECIPIENT_ID)
+    try same(opened.status, 201)
+    const key = String(fieldsOf(opened.body).id)
+    const path = `/api/v1/points/disputes/${encodeURIComponent(key)}`
+
+    const firstClaim = try world.triage(key, { type: "claim" })
+    try same(firstClaim.accepted, true)
+    const firstLease = { token: firstClaim.token ?? "", callsInFlight: false }
+    const afterClaim = try world.inspectTimes(key)
+    try same(afterClaim.claim_until, "2026-12-01T12:10:10.900Z")
+
+    try world.setTime("2026-12-01T12:10:10.100Z")
+    const prematureTakeover = try world.triage(key, { type: "claim" })
+    const activeStartCall = try world.triage(key, { type: "startCall", lease: firstLease })
+    try same([prematureTakeover.accepted, activeStartCall.accepted], [false, true])
+
+    try world.setTime("2026-12-01T12:10:10.900Z")
+    const expiredDraft = try world.triage(key, { type: "draft", lease: { ...firstLease, callsInFlight: true }, uphold: true, confidenceHundredths: 80 })
+    const takeoverClaim = try world.triage(key, { type: "claim" })
+    try same([expiredDraft.accepted, takeoverClaim.accepted], [false, true])
+    const secondLease = { token: takeoverClaim.token ?? "", callsInFlight: false }
+    const released = try world.triage(key, { type: "release", lease: secondLease })
+    try same(released.accepted, true)
+
+    try world.setTime("2026-12-08T12:00:10.100Z")
+    const prematureOverdue = try world.triage(key, { type: "escalateOverdue" })
+    try same(prematureOverdue.accepted, false)
+    try same((try world.inspectTimes(key)).escalated_at, null)
+
+    try world.setTime("2026-12-08T12:00:10.900Z")
+    const dueOverdue = try world.triage(key, { type: "escalateOverdue" })
+    try same(dueOverdue.accepted, true)
+    try same((try world.inspectTimes(key)).escalated_at, "2026-12-08T12:00:10.900Z")
+
+    const moderatorView = try world.call("GET", path, undefined, MODERATOR_B)
+    try same([moderatorView.status, fieldsOf(moderatorView.body).state, fieldsOf(moderatorView.body).mayDecide], [200, "review", true])
+  })
+})
