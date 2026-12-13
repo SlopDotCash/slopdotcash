@@ -102,7 +102,7 @@ export function censusMatches(people: ReadonlyArray<ProfileRecord>, login: strin
 
 /** @throws {never} */
 export function shortAddress(address: string): string {
-  return `${address.slice(0, 4)}…${address.slice(-4)}`;
+  return address.length > 9 ? `${address.slice(0, 4)}…${address.slice(-4)}` : address;
 }
 
 /** @throws {never} */
