@@ -330,7 +330,30 @@ interface Built {
   readonly mailers: ReadonlyArray<WorkerConfig>;
 }
 
+function bindingNames(options: Bindings): ReadonlyArray<string> {
+  return [
+    ...Object.keys(options.d1 ?? {}),
+    ...(options.r2 ?? []),
+    ...Object.keys(options.vars ?? {}),
+    ...Object.keys(options.services ?? {}),
+    ...Object.keys(options.queues?.producers ?? {}),
+    ...Object.keys(options.ratelimits ?? {}),
+    ...Object.keys(options.durableObjects ?? {}),
+    ...(options.assets === undefined ? [] : ["ASSETS"]),
+    ...Object.keys(options.email ?? {}),
+  ];
+}
+
+function refuseDuplicateBindings(worker: string, names: ReadonlyArray<string>): void {
+  const seen = new Set<string>();
+  for (const name of names) {
+    if (seen.has(name)) throw new Error(`worker ${worker} binds ${name} twice`);
+    seen.add(name);
+  }
+}
+
 function bindingsOf(worker: string, options: Bindings, namespaces: { next: number }, compatibility: string): Built {
+  refuseDuplicateBindings(worker, bindingNames(options));
   const mailers: WorkerConfig[] = [];
   const email = Object.fromEntries(Object.entries(options.email ?? {}).map(([binding, option]): readonly [string, Env[string]] => {
     const { allowedDestinationAddresses, destinationAddress, sink }: MailBinding = option === true ? {} : typeof option === "function" ? { sink: option } : option;
@@ -399,6 +422,7 @@ export function workerOptions(options: WorkerOptions, outboundErrors: string[]):
   const compatibility = options.compatibilityDate ?? compatibilityDate;
   const namespaces = { next: 1001 };
   const extras = Object.entries(options.workers ?? {});
+  refuseDuplicateBindings("worker", [...bindingNames(options), ...extras.map(([binding]) => binding)]);
   const services = Object.fromEntries(extras.map(([binding, extra]) => [binding, { type: "worker" as const, worker: extra.name }]));
   const main = workerConfig("worker", sourceOf(options), options, compatibility, namespaces, options.outbound, outboundErrors).map((config, index) =>
     index === 0 ? { ...config, config: { ...config.config, env: { ...config.config.env, ...services } } } : config);

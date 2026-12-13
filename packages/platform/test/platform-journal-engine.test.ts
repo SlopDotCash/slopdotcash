@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
 import { durableEngine, fileEngine, type TransactionalStorage } from "../src/journalEngine.ts";
+import { workerOptions } from "../src/testing.ts";
 
 const tempDirs: string[] = [];
 
@@ -200,5 +201,14 @@ describe("fileEngine lifecycle and atomic rollback", () => {
         throw new Error("sync boom");
       }),
     ).toEqual({ kind: "unavailable", message: "sync boom" });
+  });
+});
+
+describe("workerOptions binding names", () => {
+  it("refuses a binding name bound by two kinds, or by an extra worker, instead of keeping only the last", () => {
+    expect(() => workerOptions({ module: "export default {};", d1: { DB: "db" }, vars: { DB: "x" } }, [])).toThrow("binds DB twice");
+    expect(() => workerOptions({ module: "export default {};", r2: ["FILES", "FILES"] }, [])).toThrow("binds FILES twice");
+    expect(() => workerOptions({ module: "export default {};", vars: { SVC: "x" }, workers: { SVC: { name: "extra", module: "export default {};" } } }, [])).toThrow("binds SVC twice");
+    expect(workerOptions({ module: "export default {};", d1: { DB: "db" }, vars: { MODE: "x" } }, []).workers).toHaveLength(2);
   });
 });
