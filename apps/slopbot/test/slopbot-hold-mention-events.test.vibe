@@ -1,0 +1,91 @@
+// spec/slopbot/maintainerHold.md, "The due hold resolves on every known source: the maintainer acted, it is superseded, or it is labeled"
+import { assert, layer } from "@effect/vitest"
+import { webCrypto } from "@repo/platform/crypto"
+import { GitHub, NotFound } from "@repo/platform/github"
+import { maintainerActedSince } from "../src/holds/timeline.vibe"
+import type { MaintainerHoldJob } from "../src/jobs/job.vibe"
+
+const job: MaintainerHoldJob = {
+  kind: "maintainer_hold",
+  reviewKey: "hold-mention-events",
+  deliveryId: "hold-mention-events",
+  installationId: 7,
+  repositoryId: 42,
+  owner: "ada",
+  repo: "core",
+  itemKind: "pull_request",
+  number: 9,
+}
+const owner = { login: "ada", id: 100, type: "User" }
+const heldAt = "2026-12-01T00:00:00.000Z"
+const after = "2026-12-03T00:00:00.000Z"
+
+interface Entry {
+  readonly event: string
+  readonly created_at?: string
+  readonly submitted_at?: string
+  readonly actor?: { readonly login: string; readonly id: number }
+  readonly user?: { readonly login: string; readonly id: number }
+}
+
+function githubWith(entries: ReadonlyArray<Entry>) {
+  return Layer.succeed(GitHub, {
+    json: (path) => Effect.fail(new NotFound({ path })),
+    pages: () => Effect.succeed(entries),
+    graphql: () => Effect.fail(new NotFound({ path: "/graphql" })),
+    bytes: (path) => Effect.fail(new NotFound({ path })),
+    send: (_method, path) => Effect.fail(new NotFound({ path })),
+    status: () => Effect.succeed(404),
+  })
+}
+
+layer(webCrypto, { excludeTestServices: true, timeout: "60 seconds" })((it) => {
+  it.effect('Passive mention timeline events do not resolve a maintainer hold, while comments, reviews and labels do (spec/slopbot/maintainerHold.md, "The due hold resolves on every known source: the maintainer acted, it is superseded, or it is labeled")', () => effect {
+    const passive: ReadonlyArray<Entry> = [
+      { event: "cross-referenced", created_at: after, actor: { login: "ada", id: 100 } },
+      { event: "referenced", created_at: after, actor: { login: "ada", id: 100 } },
+      { event: "mentioned", created_at: after, actor: { login: "ada", id: 100 } },
+      { event: "subscribed", created_at: after, actor: { login: "ada", id: 100 } },
+      { event: "unsubscribed", created_at: after, actor: { login: "ada", id: 100 } },
+    ]
+    const passiveResult = try (effect {
+      provide githubWith(passive) {
+        return try maintainerActedSince(job, owner, heldAt, "999")
+      }
+    })
+    const acted: ReadonlyArray<Entry> = [
+      { event: "cross-referenced", created_at: after, actor: { login: "ada", id: 100 } },
+      { event: "commented", created_at: after, user: { login: "ada", id: 100 } },
+    ]
+    const actedResult = try (effect {
+      provide githubWith(acted) {
+        return try maintainerActedSince(job, owner, heldAt, "999")
+      }
+    })
+    const reviewed: ReadonlyArray<Entry> = [
+      { event: "reviewed", submitted_at: after, user: { login: "ada", id: 100 } },
+    ]
+    const reviewedResult = try (effect {
+      provide githubWith(reviewed) {
+        return try maintainerActedSince(job, owner, heldAt, "999")
+      }
+    })
+    const labeled: ReadonlyArray<Entry> = [
+      { event: "labeled", created_at: after, actor: { login: "ada", id: 100 } },
+    ]
+    const labeledResult = try (effect {
+      provide githubWith(labeled) {
+        return try maintainerActedSince(job, owner, heldAt, "999")
+      }
+    })
+    try Effect.try(() => assert.deepStrictEqual(
+      { passiveResult, actedResult, reviewedResult, labeledResult },
+      {
+        passiveResult: "NoMaintainerAction",
+        actedResult: "MaintainerAction",
+        reviewedResult: "MaintainerAction",
+        labeledResult: "MaintainerAction",
+      },
+    ))
+  })
+})
