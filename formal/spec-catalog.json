@@ -43466,7 +43466,7 @@
     },
     {
       "path": "spec/slopbot/webhookDelivery.md",
-      "sha256": "fc366f8d0685a36a27ec5c1b9f23817fdd683461029b9977dfcf56ceb254fe02",
+      "sha256": "120bff79eadcf133eb5a7458480b81f54c1221e1780831d0c10c090a630269a3",
       "module": "slopbot__webhookDelivery",
       "stories": [
         {
@@ -43479,7 +43479,7 @@
         },
         {
           "heading": "Story: Recover an uncertain queue submission without changing source authority",
-          "line": 239
+          "line": 244
         }
       ],
       "rules": [
@@ -43548,7 +43548,7 @@
         },
         {
           "heading": "Story: Record the delivery and make independent routing decisions / An opened pull request carrying the participation footer waits 60 seconds for its receipt while the evidence switch is on",
-          "line": 212,
+          "line": 217,
           "definitions": [
             "receiptDelaySeconds",
             "queueDelaySeconds",
@@ -43558,7 +43558,7 @@
         },
         {
           "heading": "Story: Recover an uncertain queue submission without changing source authority / An accepted reopen pins exact source before sending",
-          "line": 241,
+          "line": 246,
           "definitions": [
             "validReopen",
             "canBindReopen",
@@ -43574,7 +43574,7 @@
         },
         {
           "heading": "Story: Recover an uncertain queue submission without changing source authority / A downstream reopen decision rechecks the exact retained source",
-          "line": 291,
+          "line": 296,
           "definitions": [
             "reopenDecision",
             "canConfirmReopen",
@@ -43638,7 +43638,7 @@
         },
         {
           "target": "./jobQueue.md",
-          "line": 402
+          "line": 407
         }
       ]
     },
