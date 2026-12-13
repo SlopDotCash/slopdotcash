@@ -144,12 +144,23 @@ function personValid(person: Person): boolean {
   return actorId.test(person.actor.id) && login.test(person.actor.login) && [0, 5].includes(person.welcome) && [0, 10].includes(person.socialPoints) && (person.x === null || xValid(person.x))
 }
 
+export function peoplePageValid(page: { readonly people: ReadonlyArray<Person>; readonly next: string | null }, cursor: string): boolean {
+  if (page.people.length > peoplePageSize) return false;
+  let previous = cursor;
+  for (const person of page.people) {
+    if (!personValid(person) || person.actor.id <= previous) return false;
+    previous = person.actor.id;
+  }
+  if (page.next === null) return true;
+  return page.people.length === peoplePageSize && page.next === previous && actorId.test(page.next);
+}
+
 export effect function loadPeople() {
   const people: Person[] = []
   let cursor = ""
   while (true) {
     const page = try call(pointsPeople, { query: { after: cursor, limit: String(peoplePageSize) } }, { limitBytes: peopleLimitBytes })
-    if (page.people.length > peoplePageSize || (page.next !== null && (!actorId.test(page.next) || page.next <= cursor)) || !page.people.every(personValid)) {
+    if (!peoplePageValid(page, cursor)) {
       throw new Unreadable({ message: pointsMessages.peopleInvalid })
     }
     people.push(...page.people)
