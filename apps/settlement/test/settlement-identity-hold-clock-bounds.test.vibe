@@ -1,0 +1,282 @@
+// spec/settlement/payoutIdentityHold.md, "Story: Configure thresholds, payer entities and private verification status"; spec/settlement/payoutIdentityHold.md, "Story: Gate payouts above an active threshold until verified"; spec/settlement/payoutIdentityHold.md, "Thresholds start disabled, payer entities start unassigned, and only operators change them or record verifications"; spec/settlement/payoutIdentityHold.md, "A payout above an active threshold waits in Held until cleared, and terminal decisions never change"; spec/settlement/payoutIdentityHold.md, "Invariants and reachability"
+import { assert, layer } from "@effect/vitest"
+import type { D1Database, ExecutionContext } from "@repo/platform/bindings"
+import { webCrypto } from "@repo/platform/crypto"
+import { D1, d1, rows, sql } from "@repo/platform/d1"
+import { Caller, Unauthenticated } from "@repo/platform/http"
+import { rolesFrom } from "@repo/platform/roles"
+import { database, migrate, startWorker } from "@repo/platform/testing"
+import { settableClock } from "@repo/platform/testing/clock"
+import { migrationsDir } from "@repo/platform/testing/paths"
+import { worker } from "@repo/platform/worker"
+import { Request as WebRequest } from "miniflare"
+import { identityHoldRoutes } from "../src/identityHold/routes.vibe"
+import {
+  evaluatePayoutHold,
+  operatorProgrammeConfig,
+  operatorVerificationStatus,
+  publicPayoutProjection,
+} from "../src/identityHold/store.vibe"
+
+const context: ExecutionContext = { waitUntil: () => undefined }
+const OPERATOR_ID = "9201"
+const PAYEE_HOLD_ID = "7001"
+const PAYEE_CONFIG_ID = "7002"
+
+interface HttpAnswer {
+  readonly status: number
+  readonly body: unknown
+}
+
+schema RawEventRow {
+  readonly event_type: string
+}
+
+schema RawDecisionRow {
+  readonly decision_kind: string
+  readonly decided_at: string
+}
+
+service HoldClockBoundsWorld {
+  readonly db: D1Database
+  readonly base: Layer.Layer<D1 | Experimental.Crypto.Crypto>
+  setTime(iso: string): void!!
+  call(method: "GET" | "POST", path: string, body?: unknown, headers?: Readonly<Record<string, string>>): HttpAnswer!!
+}
+
+const Started = Layer.effect(HoldClockBoundsWorld, effect {
+  const mf = try acquireRelease(sync(() => startWorker({ d1: { SLOP_DB: "settlement-identity-hold-clock-bounds" } })), (started) => promise(() => started.dispose()))
+  const failed = (try promise(() => migrate(mf, "SLOP_DB", migrationsDir))).find((applied) => applied.error !== undefined)
+  if (failed !== undefined) return try die(new Error(`migration ${failed.file} failed: ${failed.error}`))
+  const db = try promise(() => database(mf, "SLOP_DB"))
+  const clock = settableClock(Date.parse("2026-12-06T00:01:00.000Z"))
+  const served = worker({
+    services: (_env: object) => Layer.mergeAll(
+      d1(db),
+      webCrypto,
+      clock.layer,
+      rolesFrom({ ADMIN_GITHUB_IDS: "", PROJECT_MODERATOR_GITHUB_IDS: "", OPERATOR_GITHUB_IDS: OPERATOR_ID }),
+      Layer.succeed(Caller, {
+        current: () => effect {
+          const request = try HttpServerRequest.HttpServerRequest
+          const githubId = request.headers["x-test-github-id"]
+          if (githubId === undefined) throw new Unauthenticated()
+          return { githubId, login: `user-${githubId}`, actorId: `actor-${githubId}` }
+        },
+      }),
+    ),
+    routes: identityHoldRoutes,
+  })
+  return {
+    db,
+    base: Layer.mergeAll(d1(db), webCrypto),
+    setTime: (iso) => sync(() => { clock.set(Date.parse(iso)) }),
+    call: (method, path, body, headers = {}) => effect {
+      const requestHeaders: Record<string, string> = { ...headers }
+      if (body !== undefined && requestHeaders["content-type"] === undefined) requestHeaders["content-type"] = "application/json"
+      const request = try orDie(Effect.try(() => new WebRequest(`https://slop.test${path}`, {
+        method,
+        headers: requestHeaders,
+        body: body === undefined ? undefined : JSON.stringify(body),
+      })))
+      const response = try promise(() => served.fetch(request as unknown as globalThis.Request, {}, context))
+      const text = try promise(() => response.text())
+      const parsed: unknown = try orDie(Effect.try(() => text === "" ? null : JSON.parse(text) as unknown))
+      return { status: response.status, body: parsed }
+    },
+  }
+})
+
+effect function same(actual: unknown, expected: unknown) {
+  try Effect.try(() => assert.deepStrictEqual(actual, expected))
+}
+
+layer(Started)("settlement payout identity hold timestamp monotonicity", (it) => {
+  it.effect("refuses regressed hold cancel, release, and verification revocation timestamps with 409 instead of bricking the ledger with 503", () => effect {
+    const world = try HoldClockBoundsWorld
+    const opHeaders = { "x-test-github-id": OPERATOR_ID, origin: "https://slop.test" }
+
+    try world.setTime("2026-12-06T00:01:00.000Z")
+    const configured = try world.call(
+      "POST",
+      "/api/v1/operator/identity-holds/thresholds",
+      { programme: "prize-programme", thresholdMicro: 500_000_000, reason: "Enable prize hold threshold" },
+      opHeaders,
+    )
+    try same(configured.status, 200)
+
+    provide world.base {
+      const held = try evaluatePayoutHold({
+        obligationId: 501,
+        githubUserId: PAYEE_HOLD_ID,
+        programme: "prize-programme",
+        amountMicro: 600_000_000,
+        nowIso: "2026-12-06T00:02:00.800Z",
+        caller: "settlement",
+      })
+      try same(held.status, "Held")
+    }
+
+    try world.setTime("2026-12-06T00:01:30.000Z")
+    const regressedCancel = try world.call("POST", "/api/v1/operator/identity-holds/payouts/501/cancel", {}, opHeaders)
+    try same(regressedCancel.status, 409)
+    try same((regressedCancel.body as { readonly error?: string }).error, "identity_hold_rejected")
+
+    try world.setTime("2026-12-06T00:02:00.200Z")
+    const subSecondCancel = try world.call("POST", "/api/v1/operator/identity-holds/payouts/501/cancel", {}, opHeaders)
+    try same(subSecondCancel.status, 409)
+
+    try world.setTime("2026-12-06T00:03:00.000Z")
+    const payerSaved = try world.call(
+      "POST",
+      "/api/v1/operator/identity-holds/payer-entities",
+      { programme: "prize-programme", payer: "partner-entity", reason: "Assign partner entity" },
+      opHeaders,
+    )
+    try same(payerSaved.status, 200)
+
+    try world.setTime("2026-12-06T00:04:00.800Z")
+    const verified = try world.call(
+      "POST",
+      "/api/v1/operator/identity-holds/verifications",
+      { githubUserId: PAYEE_HOLD_ID, formKind: "W9", evidenceRef: "kyc-ref-7001" },
+      opHeaders,
+    )
+    try same(verified.status, 200)
+
+    try world.setTime("2026-12-06T00:03:30.000Z")
+    const preVerifyRelease = try world.call("POST", "/api/v1/operator/identity-holds/payouts/501/release", {}, opHeaders)
+    try same(preVerifyRelease.status, 409)
+
+    const regressedRevoke = try world.call("POST", `/api/v1/operator/identity-holds/verifications/${PAYEE_HOLD_ID}/revoke`, {}, opHeaders)
+    try same(regressedRevoke.status, 409)
+
+    try world.setTime("2026-12-06T00:04:00.200Z")
+    const subSecondRevoke = try world.call("POST", `/api/v1/operator/identity-holds/verifications/${PAYEE_HOLD_ID}/revoke`, {}, opHeaders)
+    try same(subSecondRevoke.status, 409)
+
+    const heldBeforeRelease = try world.call("GET", "/api/v1/operator/identity-holds/held", undefined, { "x-test-github-id": OPERATOR_ID })
+    try same(heldBeforeRelease.status, 200)
+    const heldIds = ((heldBeforeRelease.body as { readonly holds: ReadonlyArray<{ readonly obligationId: number }> }).holds).map((row) => row.obligationId)
+    try same(heldIds, [501])
+
+    try world.setTime("2026-12-06T00:04:01.000Z")
+    const released = try world.call("POST", "/api/v1/operator/identity-holds/payouts/501/release", {}, opHeaders)
+    try same(released.status, 200)
+    try same((released.body as { readonly status?: string }).status, "Released")
+
+    provide world.base {
+      const projection = try publicPayoutProjection("2026-12-06T00:04:02.000Z")
+      try same(projection.map((item) => item.obligation), [501])
+    }
+  })
+
+  it.effect("refuses out-of-order threshold, payer-entity, re-verification, and payout evaluation timestamps so active gates cannot be overwritten backwards", () => effect {
+    const world = try HoldClockBoundsWorld
+    const opHeaders = { "x-test-github-id": OPERATOR_ID, origin: "https://slop.test" }
+
+    try world.setTime("2026-12-06T00:10:00.800Z")
+    const thresholdSet = try world.call(
+      "POST",
+      "/api/v1/operator/identity-holds/thresholds",
+      { programme: "sponsor-programme", thresholdMicro: 500_000_000, reason: "Enable sponsor threshold" },
+      opHeaders,
+    )
+    try same(thresholdSet.status, 200)
+
+    const payerSet = try world.call(
+      "POST",
+      "/api/v1/operator/identity-holds/payer-entities",
+      { programme: "sponsor-programme", payer: "project-sponsor", reason: "Assign project sponsor" },
+      opHeaders,
+    )
+    try same(payerSet.status, 200)
+
+    try world.setTime("2026-12-06T00:09:59.000Z")
+    const staleDisable = try world.call(
+      "POST",
+      "/api/v1/operator/identity-holds/thresholds",
+      { programme: "sponsor-programme", thresholdMicro: null, reason: "Out-of-order disable attempt" },
+      opHeaders,
+    )
+    try same(staleDisable.status, 409)
+
+    try world.setTime("2026-12-06T00:10:00.200Z")
+    const subSecondPayer = try world.call(
+      "POST",
+      "/api/v1/operator/identity-holds/payer-entities",
+      { programme: "sponsor-programme", payer: "slop-entity", reason: "Sub-second stale payer overwrite" },
+      opHeaders,
+    )
+    try same(subSecondPayer.status, 409)
+
+    provide world.base {
+      const config = try operatorProgrammeConfig("sponsor-programme")
+      try same(config.thresholdMicro, 500_000_000)
+      try same(config.payerEntity, "project-sponsor")
+
+      const decisions = try rows(RawDecisionRow, sql`SELECT decision_kind, decided_at FROM payout_identity_config_decisions WHERE programme_kind = 'sponsor-programme' ORDER BY id ASC`)
+      try same(decisions.length, 2)
+
+      const staleEval = try exit(evaluatePayoutHold({
+        obligationId: 502,
+        githubUserId: PAYEE_CONFIG_ID,
+        programme: "sponsor-programme",
+        amountMicro: 600_000_000,
+        nowIso: "2026-12-06T00:09:59.000Z",
+        caller: "settlement",
+      }))
+      try same(staleEval._tag, "Failure")
+    }
+
+    try world.setTime("2026-12-06T00:11:00.800Z")
+    const firstVerify = try world.call(
+      "POST",
+      "/api/v1/operator/identity-holds/verifications",
+      { githubUserId: PAYEE_CONFIG_ID, formKind: "W8BEN", evidenceRef: "kyc-ref-7002-v1" },
+      opHeaders,
+    )
+    try same(firstVerify.status, 200)
+
+    try world.setTime("2026-12-06T00:12:00.800Z")
+    const revoked = try world.call("POST", `/api/v1/operator/identity-holds/verifications/${PAYEE_CONFIG_ID}/revoke`, {}, opHeaders)
+    try same(revoked.status, 200)
+
+    try world.setTime("2026-12-06T00:11:30.000Z")
+    const staleReverify = try world.call(
+      "POST",
+      "/api/v1/operator/identity-holds/verifications",
+      { githubUserId: PAYEE_CONFIG_ID, formKind: "W8BENE", evidenceRef: "kyc-ref-7002-stale" },
+      opHeaders,
+    )
+    try same(staleReverify.status, 409)
+
+    provide world.base {
+      const statusAfterStale = try operatorVerificationStatus(PAYEE_CONFIG_ID)
+      try same(statusAfterStale.status, "revoked")
+      const events = try rows(RawEventRow, sql`SELECT event_type FROM payout_identity_verification_events WHERE github_user_id = ${PAYEE_CONFIG_ID} ORDER BY id ASC`)
+      try same(events.map((row) => row.event_type), ["verified", "revoked"])
+    }
+
+    try world.setTime("2026-12-06T00:12:01.000Z")
+    const freshReverify = try world.call(
+      "POST",
+      "/api/v1/operator/identity-holds/verifications",
+      { githubUserId: PAYEE_CONFIG_ID, formKind: "W8BENE", evidenceRef: "kyc-ref-7002-v2" },
+      opHeaders,
+    )
+    try same(freshReverify.status, 200)
+
+    provide world.base {
+      const cleared = try evaluatePayoutHold({
+        obligationId: 502,
+        githubUserId: PAYEE_CONFIG_ID,
+        programme: "sponsor-programme",
+        amountMicro: 600_000_000,
+        nowIso: "2026-12-06T00:12:01.000Z",
+        caller: "settlement",
+      })
+      try same(cleared.status, "Cleared")
+    }
+  })
+})

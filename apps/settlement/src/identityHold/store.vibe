@@ -1,4 +1,4 @@
-// spec/settlement/payoutIdentityHold.md, "Thresholds start disabled, payer entities start unassigned, and only operators change them or record verifications"; spec/settlement/payoutIdentityHold.md, "A payout above an active threshold waits in Held until cleared, and terminal decisions never change"; spec/settlement/payoutIdentityHold.md, "Private identity checks and tax forms never appear in public reads"
+// spec/settlement/payoutIdentityHold.md, "Thresholds start disabled, payer entities start unassigned, and only operators change them or record verifications"; spec/settlement/payoutIdentityHold.md, "A payout above an active threshold waits in Held until cleared, and terminal decisions never change"; spec/settlement/payoutIdentityHold.md, "Private identity checks and tax forms never appear in public reads"; spec/settlement/payoutIdentityHold.md, "Invariants and reachability"
 import { millisOf } from "@repo/platform/clock"
 import { sha256Hex } from "@repo/platform/crypto"
 import { ConstraintViolation, D1, first, rows, sql } from "@repo/platform/d1"
@@ -146,6 +146,20 @@ function secondsOf(iso: string): number {
   return Number.isFinite(ms) ? Math.max(1, Math.floor(ms / 1000)) : 1
 }
 
+function notBefore(nowIso: string, floorIso: string): boolean {
+  const nowMs = millisOf(nowIso)
+  const floorMs = millisOf(floorIso)
+  return Number.isFinite(nowMs) && Number.isFinite(floorMs) && nowMs >= floorMs
+}
+
+function programmeCurrentAt(nowIso: string, row: ThresholdRow | undefined): boolean {
+  return row === undefined || notBefore(nowIso, row.updated_at)
+}
+
+function verificationCurrentAt(nowIso: string, row: VerificationRow | undefined): boolean {
+  return row === undefined || (notBefore(nowIso, row.verified_at) && (row.revoked_at === null || notBefore(nowIso, row.revoked_at)))
+}
+
 function actorNumber(githubUserId: string): number {
   if (!actorPattern.test(githubUserId)) return 0
   const parsed = Number(githubUserId)
@@ -164,7 +178,7 @@ effect function validReason(reason: string) {
   return trimmed
 }
 
-export effect function loadIdentityHoldLedger(nowIso: string) {
+effect function loadedIdentityHoldLedger(nowIso: string) {
   const configRows = try rows(ThresholdRow, sql`SELECT programme_kind, threshold_micro, payer_entity, updated_at FROM payout_identity_thresholds ORDER BY programme_kind`)
   const decisionRows = try rows(DecisionRow, sql`SELECT programme_kind, decision_kind, threshold_micro, payer_entity, decided_at FROM payout_identity_config_decisions ORDER BY id ASC`)
   const verificationRows = try rows(VerificationRow, sql`SELECT github_user_id, status, tax_form_kind, evidence_ref_sha256, verified_at, revoked_at FROM payout_identity_verifications ORDER BY rowid ASC`)
@@ -248,7 +262,7 @@ export effect function loadIdentityHoldLedger(nowIso: string) {
     })
   }
 
-  return try decodeState({
+  const ledger = try decodeState({
     ...initial,
     now: maxSeconds,
     thresholds,
@@ -258,6 +272,11 @@ export effect function loadIdentityHoldLedger(nowIso: string) {
     thresholdHistory,
     payerHistory,
   })
+  return { ledger, configRows, verificationRows, holdRows }
+}
+
+export effect function loadIdentityHoldLedger(nowIso: string) {
+  return (try loadedIdentityHoldLedger(nowIso)).ledger
 }
 
 export effect function setProgrammeThreshold(input: {
@@ -270,17 +289,23 @@ export effect function setProgrammeThreshold(input: {
   try validActorId(input.operatorGithubId, "operator")
   const reason = try validReason(input.reason)
   const limit = input.thresholdMicro === null ? 0 : input.thresholdMicro
-  const current = try loadIdentityHoldLedger(input.nowIso)
-  const programme = programmeFromSlug(input.programme)
-  const next = try apply(current, { type: "setThreshold", programme, thresholdMicro: limit }, signedIn("OperatorSender"))
+  const { ledger: current, configRows } = try loadedIdentityHoldLedger(input.nowIso)
+  const existing = configRows.find((row) => row.programme_kind === input.programme)
+  const event: Event = { type: "setThreshold", programme: programmeFromSlug(input.programme), thresholdMicro: limit }
+  const sender = signedIn("OperatorSender")
+  if (!programmeCurrentAt(input.nowIso, existing)) throw new Rejected({ event, state: current, by: sender })
+  const next = try apply(current, event, sender)
   const dbLimit = limit === 0 ? null : limit
-  try (try D1).batch([
+  const [upserted] = try (try D1).batch([
     sql`INSERT INTO payout_identity_thresholds (programme_kind, threshold_micro, payer_entity, updated_by_github_id, updated_at)
       VALUES (${input.programme}, ${dbLimit}, NULL, ${input.operatorGithubId}, ${input.nowIso})
-      ON CONFLICT(programme_kind) DO UPDATE SET threshold_micro = excluded.threshold_micro, updated_by_github_id = excluded.updated_by_github_id, updated_at = excluded.updated_at`,
+      ON CONFLICT(programme_kind) DO UPDATE SET threshold_micro = excluded.threshold_micro, updated_by_github_id = excluded.updated_by_github_id, updated_at = excluded.updated_at
+      WHERE payout_identity_thresholds.updated_at <= excluded.updated_at`,
     sql`INSERT INTO payout_identity_config_decisions (programme_kind, decision_kind, threshold_micro, payer_entity, reason, actor_github_id, decided_at)
-      VALUES (${input.programme}, 'threshold', ${dbLimit}, NULL, ${reason}, ${input.operatorGithubId}, ${input.nowIso})`,
+      SELECT ${input.programme}, 'threshold', ${dbLimit}, NULL, ${reason}, ${input.operatorGithubId}, ${input.nowIso}
+      WHERE changes() = 1`,
   ])
+  if ((upserted?.changes ?? 0) !== 1) throw new Rejected({ event, state: current, by: sender })
   return { programme: input.programme, thresholdMicro: dbLimit, state: next }
 }
 
@@ -293,17 +318,22 @@ export effect function setProgrammePayerEntity(input: {
 }) {
   try validActorId(input.operatorGithubId, "operator")
   const reason = try validReason(input.reason)
-  const current = try loadIdentityHoldLedger(input.nowIso)
-  const programme = programmeFromSlug(input.programme)
-  const payer = payerFromSlug(input.payer)
-  const next = try apply(current, { type: "setPayerEntity", programme, payer }, signedIn("OperatorSender"))
-  try (try D1).batch([
+  const { ledger: current, configRows } = try loadedIdentityHoldLedger(input.nowIso)
+  const existing = configRows.find((row) => row.programme_kind === input.programme)
+  const event: Event = { type: "setPayerEntity", programme: programmeFromSlug(input.programme), payer: payerFromSlug(input.payer) }
+  const sender = signedIn("OperatorSender")
+  if (!programmeCurrentAt(input.nowIso, existing)) throw new Rejected({ event, state: current, by: sender })
+  const next = try apply(current, event, sender)
+  const [upserted] = try (try D1).batch([
     sql`INSERT INTO payout_identity_thresholds (programme_kind, threshold_micro, payer_entity, updated_by_github_id, updated_at)
       VALUES (${input.programme}, NULL, ${input.payer}, ${input.operatorGithubId}, ${input.nowIso})
-      ON CONFLICT(programme_kind) DO UPDATE SET payer_entity = excluded.payer_entity, updated_by_github_id = excluded.updated_by_github_id, updated_at = excluded.updated_at`,
+      ON CONFLICT(programme_kind) DO UPDATE SET payer_entity = excluded.payer_entity, updated_by_github_id = excluded.updated_by_github_id, updated_at = excluded.updated_at
+      WHERE payout_identity_thresholds.updated_at <= excluded.updated_at`,
     sql`INSERT INTO payout_identity_config_decisions (programme_kind, decision_kind, threshold_micro, payer_entity, reason, actor_github_id, decided_at)
-      VALUES (${input.programme}, 'payer-entity', NULL, ${input.payer}, ${reason}, ${input.operatorGithubId}, ${input.nowIso})`,
+      SELECT ${input.programme}, 'payer-entity', NULL, ${input.payer}, ${reason}, ${input.operatorGithubId}, ${input.nowIso}
+      WHERE changes() = 1`,
   ])
+  if ((upserted?.changes ?? 0) !== 1) throw new Rejected({ event, state: current, by: sender })
   return { programme: input.programme, payer: input.payer, state: next }
 }
 
@@ -319,16 +349,24 @@ export effect function recordIdentityVerification(input: {
   if (input.evidenceRef.trim().length < 1) throw new IdentityHoldInputInvalid({ issue: "evidence reference is required" })
   const digest = try sha256Hex(input.evidenceRef.trim())
   const secretRef = try orDie(Schema.decodeUnknownEffect(Schemas.SecretTaxFormRef)(digest))
-  const current = try loadIdentityHoldLedger(input.nowIso)
-  const next = try apply(current, { type: "recordVerification", actor, formKind: input.formKind, formRef: secretRef }, signedIn("OperatorSender"))
-  try (try D1).batch([
+  const { ledger: current, verificationRows } = try loadedIdentityHoldLedger(input.nowIso)
+  const existing = verificationRows.find((row) => row.github_user_id === input.githubUserId)
+  const event: Event = { type: "recordVerification", actor, formKind: input.formKind, formRef: secretRef }
+  const sender = signedIn("OperatorSender")
+  if (!verificationCurrentAt(input.nowIso, existing)) throw new Rejected({ event, state: current, by: sender })
+  const next = try apply(current, event, sender)
+  const [upserted] = try (try D1).batch([
     sql`INSERT INTO payout_identity_verifications (github_user_id, status, tax_form_kind, evidence_ref_sha256, verified_by_github_id, verified_at, revoked_by_github_id, revoked_at)
       VALUES (${input.githubUserId}, 'verified', ${input.formKind}, ${digest}, ${input.operatorGithubId}, ${input.nowIso}, NULL, NULL)
       ON CONFLICT(github_user_id) DO UPDATE SET status = 'verified', tax_form_kind = excluded.tax_form_kind, evidence_ref_sha256 = excluded.evidence_ref_sha256,
-        verified_by_github_id = excluded.verified_by_github_id, verified_at = excluded.verified_at, revoked_by_github_id = NULL, revoked_at = NULL`,
+        verified_by_github_id = excluded.verified_by_github_id, verified_at = excluded.verified_at, revoked_by_github_id = NULL, revoked_at = NULL
+      WHERE payout_identity_verifications.verified_at <= excluded.verified_at
+        AND (payout_identity_verifications.revoked_at IS NULL OR payout_identity_verifications.revoked_at <= excluded.verified_at)`,
     sql`INSERT INTO payout_identity_verification_events (github_user_id, event_type, tax_form_kind, evidence_ref_sha256, actor_github_id, occurred_at)
-      VALUES (${input.githubUserId}, 'verified', ${input.formKind}, ${digest}, ${input.operatorGithubId}, ${input.nowIso})`,
+      SELECT ${input.githubUserId}, 'verified', ${input.formKind}, ${digest}, ${input.operatorGithubId}, ${input.nowIso}
+      WHERE changes() = 1`,
   ])
+  if ((upserted?.changes ?? 0) !== 1) throw new Rejected({ event, state: current, by: sender })
   return { githubUserId: input.githubUserId, status: "verified" as const, formKind: input.formKind, evidenceRefSha256: digest, state: next }
 }
 
@@ -339,13 +377,15 @@ export effect function revokeIdentityVerification(input: {
 }) {
   const actor = try validActorId(input.githubUserId, "githubUserId")
   try validActorId(input.operatorGithubId, "operator")
-  const current = try loadIdentityHoldLedger(input.nowIso)
+  const { ledger: current, verificationRows } = try loadedIdentityHoldLedger(input.nowIso)
+  const existing = verificationRows.find((row) => row.github_user_id === input.githubUserId)
   const event: Event = { type: "revokeVerification", actor }
   const sender = signedIn("OperatorSender")
+  if (existing === undefined || existing.status !== "verified" || !notBefore(input.nowIso, existing.verified_at)) throw new Rejected({ event, state: current, by: sender })
   const next = try apply(current, event, sender)
   const [updated] = try (try D1).batch([
     sql`UPDATE payout_identity_verifications SET status = 'revoked', revoked_by_github_id = ${input.operatorGithubId}, revoked_at = ${input.nowIso}
-      WHERE github_user_id = ${input.githubUserId} AND status = 'verified'`,
+      WHERE github_user_id = ${input.githubUserId} AND status = 'verified' AND verified_at <= ${input.nowIso}`,
     sql`INSERT INTO payout_identity_verification_events (github_user_id, event_type, tax_form_kind, evidence_ref_sha256, actor_github_id, occurred_at)
       SELECT github_user_id, 'revoked', tax_form_kind, evidence_ref_sha256, ${input.operatorGithubId}, ${input.nowIso}
       FROM payout_identity_verifications
@@ -364,39 +404,40 @@ export effect function evaluatePayoutHold(input: {
   readonly caller: "settlement" | "operator"
 }) {
   const actor = try validActorId(input.githubUserId, "githubUserId")
-  const current = try loadIdentityHoldLedger(input.nowIso)
+  const { ledger: current, configRows, verificationRows } = try loadedIdentityHoldLedger(input.nowIso)
+  const configRow = configRows.find((row) => row.programme_kind === input.programme)
+  const verificationRow = verificationRows.find((row) => row.github_user_id === input.githubUserId)
   const programme = programmeFromSlug(input.programme)
   const event: Event = { type: "evaluatePayout", obligation: input.obligationId, actor, programme, amountMicro: input.amountMicro }
   const sender = input.caller === "operator" ? signedIn("OperatorSender") : signedIn("SettlementSender")
+  if (!programmeCurrentAt(input.nowIso, configRow) || !verificationCurrentAt(input.nowIso, verificationRow)) throw new Rejected({ event, state: current, by: sender })
   const next = try apply(current, event, sender)
   const saved = next.payouts.find((p) => p.obligation === input.obligationId)
   const status = saved === undefined ? "Held" : saved.status
-  const db = try D1
-  if (status === "Cleared") {
-    const inserted = db.run(sql`INSERT INTO payout_identity_holds (obligation_id, github_user_id, programme_kind, amount_micro, status, evaluated_at, resolved_at, resolved_by_github_id)
+  const query = status === "Cleared"
+    ? sql`INSERT INTO payout_identity_holds (obligation_id, github_user_id, programme_kind, amount_micro, status, evaluated_at, resolved_at, resolved_by_github_id)
       SELECT ${input.obligationId}, ${input.githubUserId}, ${input.programme}, ${input.amountMicro}, 'cleared', ${input.nowIso}, ${input.nowIso}, NULL
-      WHERE (
-        COALESCE((SELECT threshold_micro FROM payout_identity_thresholds WHERE programme_kind = ${input.programme}), 0) <= 0
-        OR ${input.amountMicro} < COALESCE((SELECT threshold_micro FROM payout_identity_thresholds WHERE programme_kind = ${input.programme}), 0)
-        OR (
-          (SELECT payer_entity FROM payout_identity_thresholds WHERE programme_kind = ${input.programme}) IS NOT NULL
-          AND EXISTS (
-            SELECT 1 FROM payout_identity_verifications
-            WHERE github_user_id = ${input.githubUserId} AND status = 'verified'
+      WHERE NOT EXISTS (SELECT 1 FROM payout_identity_thresholds WHERE programme_kind = ${input.programme} AND updated_at > ${input.nowIso})
+        AND (
+          COALESCE((SELECT threshold_micro FROM payout_identity_thresholds WHERE programme_kind = ${input.programme}), 0) <= 0
+          OR ${input.amountMicro} < COALESCE((SELECT threshold_micro FROM payout_identity_thresholds WHERE programme_kind = ${input.programme}), 0)
+          OR (
+            (SELECT payer_entity FROM payout_identity_thresholds WHERE programme_kind = ${input.programme}) IS NOT NULL
+            AND EXISTS (SELECT 1 FROM payout_identity_verifications WHERE github_user_id = ${input.githubUserId} AND status = 'verified' AND verified_at <= ${input.nowIso})
           )
-        )
-      )`) catch effect (error) => {
-      if (error instanceof ConstraintViolation) throw new Rejected({ event, state: current, by: sender })
-      throw error
-    }
-    if (inserted !== 1) throw new Rejected({ event, state: current, by: sender })
-  } else {
-    db.run(sql`INSERT INTO payout_identity_holds (obligation_id, github_user_id, programme_kind, amount_micro, status, evaluated_at, resolved_at, resolved_by_github_id)
-      VALUES (${input.obligationId}, ${input.githubUserId}, ${input.programme}, ${input.amountMicro}, ${holdStatusToDb(status)}, ${input.nowIso}, NULL, NULL)`) catch effect (error) => {
-      if (error instanceof ConstraintViolation) throw new Rejected({ event, state: current, by: sender })
-      throw error
-    }
+        )`
+    : sql`INSERT INTO payout_identity_holds (obligation_id, github_user_id, programme_kind, amount_micro, status, evaluated_at, resolved_at, resolved_by_github_id)
+      SELECT ${input.obligationId}, ${input.githubUserId}, ${input.programme}, ${input.amountMicro}, ${holdStatusToDb(status)}, ${input.nowIso}, NULL, NULL
+      WHERE NOT EXISTS (SELECT 1 FROM payout_identity_thresholds WHERE programme_kind = ${input.programme} AND updated_at > ${input.nowIso})
+        AND NOT EXISTS (
+          SELECT 1 FROM payout_identity_verifications
+          WHERE github_user_id = ${input.githubUserId} AND (verified_at > ${input.nowIso} OR (revoked_at IS NOT NULL AND revoked_at > ${input.nowIso}))
+        )`
+  const inserted = (try D1).run(query) catch effect (error) => {
+    if (error instanceof ConstraintViolation) throw new Rejected({ event, state: current, by: sender })
+    throw error
   }
+  if (inserted !== 1) throw new Rejected({ event, state: current, by: sender })
   return { obligationId: input.obligationId, status, held: status === "Held", state: next }
 }
 
@@ -407,22 +448,27 @@ export effect function releasePayoutHold(input: {
   readonly caller: "settlement" | "operator"
 }) {
   if (input.resolvedByGithubId !== null) try validActorId(input.resolvedByGithubId, "resolver")
-  const current = try loadIdentityHoldLedger(input.nowIso)
+  const { ledger: current, configRows, verificationRows, holdRows } = try loadedIdentityHoldLedger(input.nowIso)
+  const holdRow = holdRows.find((row) => row.obligation_id === input.obligationId)
+  const configRow = holdRow === undefined ? undefined : configRows.find((row) => row.programme_kind === holdRow.programme_kind)
+  const verificationRow = holdRow === undefined ? undefined : verificationRows.find((row) => row.github_user_id === holdRow.github_user_id)
   const event: Event = { type: "releaseHold", obligation: input.obligationId }
   const sender = input.caller === "operator" ? signedIn("OperatorSender") : signedIn("SettlementSender")
+  if (holdRow === undefined || holdRow.status !== "held" || !notBefore(input.nowIso, holdRow.evaluated_at) || !programmeCurrentAt(input.nowIso, configRow) || !verificationCurrentAt(input.nowIso, verificationRow)) {
+    throw new Rejected({ event, state: current, by: sender })
+  }
   const next = try apply(current, event, sender)
   const updated = try (try D1).run(sql`UPDATE payout_identity_holds SET status = 'released', resolved_at = ${input.nowIso}, resolved_by_github_id = ${input.resolvedByGithubId}
     WHERE obligation_id = ${input.obligationId}
       AND status = 'held'
+      AND evaluated_at <= ${input.nowIso}
+      AND NOT EXISTS (SELECT 1 FROM payout_identity_thresholds WHERE programme_kind = payout_identity_holds.programme_kind AND updated_at > ${input.nowIso})
       AND (
         COALESCE((SELECT threshold_micro FROM payout_identity_thresholds WHERE programme_kind = payout_identity_holds.programme_kind), 0) <= 0
         OR amount_micro < COALESCE((SELECT threshold_micro FROM payout_identity_thresholds WHERE programme_kind = payout_identity_holds.programme_kind), 0)
         OR (
           (SELECT payer_entity FROM payout_identity_thresholds WHERE programme_kind = payout_identity_holds.programme_kind) IS NOT NULL
-          AND EXISTS (
-            SELECT 1 FROM payout_identity_verifications
-            WHERE github_user_id = payout_identity_holds.github_user_id AND status = 'verified'
-          )
+          AND EXISTS (SELECT 1 FROM payout_identity_verifications WHERE github_user_id = payout_identity_holds.github_user_id AND status = 'verified' AND verified_at <= ${input.nowIso})
         )
       )`)
   if (updated !== 1) throw new Rejected({ event, state: current, by: sender })
@@ -435,12 +481,14 @@ export effect function cancelPayoutHold(input: {
   readonly nowIso: string
 }) {
   try validActorId(input.operatorGithubId, "operator")
-  const current = try loadIdentityHoldLedger(input.nowIso)
+  const { ledger: current, holdRows } = try loadedIdentityHoldLedger(input.nowIso)
+  const holdRow = holdRows.find((row) => row.obligation_id === input.obligationId)
   const event: Event = { type: "cancelHold", obligation: input.obligationId }
   const sender = signedIn("OperatorSender")
+  if (holdRow === undefined || holdRow.status !== "held" || !notBefore(input.nowIso, holdRow.evaluated_at)) throw new Rejected({ event, state: current, by: sender })
   const next = try apply(current, event, sender)
   const updated = try (try D1).run(sql`UPDATE payout_identity_holds SET status = 'cancelled', resolved_at = ${input.nowIso}, resolved_by_github_id = ${input.operatorGithubId}
-    WHERE obligation_id = ${input.obligationId} AND status = 'held'`)
+    WHERE obligation_id = ${input.obligationId} AND status = 'held' AND evaluated_at <= ${input.nowIso}`)
   if (updated !== 1) throw new Rejected({ event, state: current, by: sender })
   return { obligationId: input.obligationId, status: "Cancelled" as const, state: next }
 }
