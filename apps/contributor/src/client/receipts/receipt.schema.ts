@@ -72,7 +72,10 @@ export const ProjectRunReceipt = Schema.Struct({
   devicePublicKey: DevicePublicKey,
   deviceKeyId: Sha256,
   deviceSignature: DeviceSignature,
-});
+}).check(Schema.makeFilter(
+  (receipt) => (receipt.schemaVersion === "2") === (receipt.policyAcknowledgement !== undefined),
+  { expected: "a schema version 2 receipt carrying its policy acknowledgement, or a version 1 receipt without one" },
+));
 
 export type ProjectRunReceipt = typeof ProjectRunReceipt.Type;
 
@@ -118,7 +121,10 @@ export const RunMarker = Schema.Struct({
     device_public_key: DevicePublicKey,
     device_key_id: Sha256,
     device_signature: DeviceSignature,
-  }),
+  }).check(Schema.makeFilter(
+    (run) => (run.schema_version === "2") === (run.policy_acknowledgement !== undefined),
+    { expected: "a schema version 2 run marker carrying its policy acknowledgement, or a version 1 marker without one" },
+  )),
 });
 
 export type RunMarker = typeof RunMarker.Type;
