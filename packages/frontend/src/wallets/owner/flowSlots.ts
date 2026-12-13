@@ -1,6 +1,6 @@
 // spec/frontend/ownerVault.md, "A flow sends only after storage saves its attempt"; spec/frontend/ownerMonthly.md, "Commitment, automatic-payment setting and reserve release each keep one recoverable attempt"; spec/frontend/walletAttempt.md, "A late wallet reply changes only the slot that still holds its own attempt"; spec/settlement/ownerTransactions.md, "The pending request is saved before the wallet call and recovered without resubmission"
 import { NETWORKS, chainFamily, isNetworkKey } from "@repo/settlement/kernels/networks";
-import { isSignature } from "@repo/platform/chain/solana";
+import { isAddress, isSignature } from "@repo/platform/chain/solana";
 import type { Attempt } from "../../../gen/frontend__walletAttempt.ts";
 import type { SlotStorage } from "../core/slots.ts";
 import { type OwnerPlan, planOf, planText } from "./ownerPlans.schema.ts";
@@ -67,7 +67,7 @@ function legacyCreation(record: Readonly<Record<string, unknown>>): OwnedSlot | 
 /** @throws {never} */
 function legacySolanaSetting(record: Readonly<Record<string, unknown>>): OwnedSlot | undefined {
   const { cap, enabled, decimals, wallet, solanaBlockhash, hashSource } = record;
-  if (typeof wallet !== "string" || typeof decimals !== "number" || !Number.isInteger(decimals) || decimals < 0 || decimals > 36 || typeof cap !== "string" || typeof enabled !== "boolean" || (enabled && cap === "0") || typeof solanaBlockhash !== "string") return undefined;
+  if (typeof wallet !== "string" || !isAddress(wallet) || typeof decimals !== "number" || !Number.isInteger(decimals) || decimals < 0 || decimals > 36 || typeof cap !== "string" || typeof enabled !== "boolean" || (enabled && cap === "0") || typeof solanaBlockhash !== "string") return undefined;
   if (hashSource !== undefined && (record.hash === null || (hashSource !== "wallet" && hashSource !== "recovery"))) return undefined;
   const plan = planOf(planText({ kind: "solanaSetting", cap, enabled, blockhash: solanaBlockhash }));
   return legacySlot(record.attemptId, "prepared", plan, legacyHash(record.hash, true), hashSource !== "wallet");
