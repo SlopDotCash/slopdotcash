@@ -1,0 +1,16 @@
+import { assert, layer } from "@effect/vitest"
+import { webCrypto } from "@repo/platform/crypto"
+import { reviewConcurrency, reviewRetryDelayMs } from "../src/scanner/review/inventory.vibe"
+
+layer(webCrypto, { excludeTestServices: true })((it) => {
+  it.effect('A non-finite review concurrency or retry delay reads as the default (spec/security/admission.md, "Every reviewed batch covers the next unreviewed inventory entries")', () => effect {
+    try Effect.try(() => assert.strictEqual(reviewConcurrency({ concurrency: Number.NaN }), 4))
+    try Effect.try(() => assert.strictEqual(reviewConcurrency({ concurrency: Number.POSITIVE_INFINITY }), 4))
+    try Effect.try(() => assert.strictEqual(reviewConcurrency({ concurrency: 99 }), 16))
+    try Effect.try(() => assert.strictEqual(reviewConcurrency({}), 4))
+    try Effect.try(() => assert.strictEqual(reviewRetryDelayMs({ retryDelayMs: Number.NaN }), 2_000))
+    try Effect.try(() => assert.strictEqual(reviewRetryDelayMs({ retryDelayMs: -5 }), 2_000))
+    try Effect.try(() => assert.strictEqual(reviewRetryDelayMs({ retryDelayMs: 500 }), 500))
+    try Effect.try(() => assert.strictEqual(reviewRetryDelayMs({}), 2_000))
+  })
+})

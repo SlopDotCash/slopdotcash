@@ -11,6 +11,14 @@ export interface ReviewOptions {
   readonly retryDelayMs?: number
 }
 
+export function reviewConcurrency(options: ReviewOptions) {
+  return Number.isFinite(options.concurrency) ? Math.max(1, Math.min(Math.floor(options.concurrency ?? 4), 16)) : 4
+}
+
+export function reviewRetryDelayMs(options: ReviewOptions) {
+  return Number.isFinite(options.retryDelayMs) && (options.retryDelayMs ?? 0) >= 0 ? options.retryDelayMs ?? 2_000 : 2_000
+}
+
 interface Called {
   readonly evidence: ScannerEvidence
   readonly attempts: number
@@ -31,7 +39,7 @@ effect function called(call: PlannedCall, profile: ScannerProfile, synthesis: bo
 
 export effect function reviewInventory(inspection: RepositoryInspection, profile: ScannerProfile, options: ReviewOptions = {}) {
   const plan = try orDie(Effect.try(() => planReview(inspection, options.batchTokens)))
-  const retryDelayMs = options.retryDelayMs ?? 2_000
+  const retryDelayMs = reviewRetryDelayMs(options)
   if (plan.mode === "single") {
     const reviewed = try reviewScan({ evidence: plan.call.evidence, inputSha256: plan.call.inputSha256, profile, synthesis: false, timeoutMs: callTimeoutMs(plan.call.estimatedTokens) })
     return { plan, evidence: verifyCoverage(reviewed, { kind: "single", supplied: callPaths(plan.call), elsewhere: new Set<string>(), covered: coveredPaths(inspection) }) }
@@ -42,7 +50,7 @@ export effect function reviewInventory(inspection: RepositoryInspection, profile
     const outcome = try called(batch, profile, false, retryDelayMs)
     if (outcome.evidence.review.status !== "completed") try Ref.set(failed, true)
     return outcome
-  }, { concurrency: Math.max(1, Math.min(options.concurrency ?? 4, 16)) })
+  }, { concurrency: reviewConcurrency(options) })
   const batchPasses = outcomes.flatMap((outcome, index) => {
     const batch = plan.batches[index]
     return outcome === undefined || batch === undefined ? [] : [passOf("batch", index + 1, batch, outcome.evidence, outcome.attempts)]
