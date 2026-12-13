@@ -102,7 +102,12 @@ export function drippingSite(silentPath: string): DrippingSite {
   return {
     fetch: (input, init) => {
       const path = new URL(input instanceof globalThis.Request ? input.url : String(input)).pathname;
-      if (path === silentPath) return new Promise((_resolve, reject) => init?.signal?.addEventListener("abort", () => reject(new DOMException("The operation was aborted.", "AbortError")), { once: true }));
+      const signal = init?.signal ?? (input instanceof globalThis.Request ? input.signal : undefined);
+      if (path === silentPath) return new Promise((_resolve, reject) => {
+        // An already-aborted signal never fires again, so listening alone would hang forever.
+        if (signal?.aborted) reject(new DOMException("The operation was aborted.", "AbortError"));
+        else signal?.addEventListener("abort", () => reject(new DOMException("The operation was aborted.", "AbortError")), { once: true });
+      });
       const body = new ReadableStream<Uint8Array>({ start: (controller) => void bodies.set(path, controller), cancel: () => void bodies.delete(path) });
       return Promise.resolve(new globalThis.Response(body, { status: 200 }));
     },
