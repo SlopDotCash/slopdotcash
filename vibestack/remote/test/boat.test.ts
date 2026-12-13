@@ -36,5 +36,7 @@ describe("boat plan", () => {
     expect(boatTypesToTry("large", ["small"])).toEqual(["small"]);
     expect(boatTypesToTry("xlarge", ["default", "xlarge"])).toEqual(["xlarge", "default"]);
     expect(boatTypesToTry("large", [])).toEqual(["large", "default"]);
+    expect(boatTypesToTry("small", ["large", "xlarge"])).toEqual([]);
+    expect(boatTypesToTry("default", ["large", "xlarge"])).toEqual([]);
   });
 });
