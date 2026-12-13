@@ -14,7 +14,7 @@ export const ProgramAmount = Schema.Struct({
   grossMinor: Schema.String,
   network: Schema.NullOr(Schema.String),
   asset: Schema.optional(Schema.Struct({ kind: Schema.optional(Schema.String), symbol: Schema.String })),
-});
+}).check(Schema.makeFilter((amount: { readonly decimals: number; readonly network: string | null; readonly asset?: { readonly kind?: string } }) => amount.asset?.kind === "stablecoin" ? amount.decimals === 6 : amount.asset?.kind !== "native" || amount.decimals === (amount.network === "solana" ? 9 : 18), { expected: "an amount carrying its asset decimals" }));
 
 export const ProgramScope = Schema.Struct({
   sourceRevisions: Schema.Array(Schema.Struct({ repository: Schema.String, commit: Schema.String })),
