@@ -99,7 +99,7 @@ export function boundedFetch(gate: WireGate, dryRun: boolean, spentMicroUsd: num
     const bytes = new TextEncoder().encode(body).byteLength;
     if (bytes > maximumRequestBytes) stop("request-bound");
     if (priceBoundMicroUsd(bytes) > maximumMicroUsd) stop("price-bound");
-    if (spentMicroUsd + maximumMicroUsd > totalMaximumMicroUsd) stop("total-over-budget");
+    if (!Number.isFinite(spentMicroUsd) || spentMicroUsd < 0 || spentMicroUsd + maximumMicroUsd > totalMaximumMicroUsd) stop("total-over-budget");
     if (dryRun) stop("dry-run");
     gate.sent = true;
     return send(request.url, { method: "POST", headers: request.headers, body, redirect: "manual", signal: request.signal });
