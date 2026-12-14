@@ -3,7 +3,7 @@
 
 //@ pure
 export function isSpace(c: string): boolean {
-  return (
+  return c.length === 1 && (
     c === " " ||
     c === "\t" ||
     c === "\n" ||
@@ -23,12 +23,12 @@ export function isSpace(c: string): boolean {
 
 //@ pure
 export function isLetter(c: string): boolean {
-  return (c >= "a" && c <= "z") || (c >= "A" && c <= "Z");
+  return c.length === 1 && ((c >= "a" && c <= "z") || (c >= "A" && c <= "Z"));
 }
 
 //@ pure
 export function isSchemeChar(c: string): boolean {
-  return isLetter(c) || (c >= "0" && c <= "9") || c === "+" || c === "." || c === "-";
+  return c.length === 1 && (isLetter(c) || (c >= "0" && c <= "9") || c === "+" || c === "." || c === "-");
 }
 
 export function errorText(text: string): string {
