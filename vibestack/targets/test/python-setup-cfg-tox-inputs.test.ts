@@ -1,0 +1,28 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { afterAll, describe, expect, it } from "vitest";
+import { pythonTarget } from "../python.ts";
+import { collectTargetFastStamps } from "../stamps.ts";
+
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vs-py-setupcfg-"));
+afterAll(() => fs.rmSync(dir, { recursive: true, force: true }));
+
+describe("python setup.cfg and tox.ini inputs", () => {
+  it("stamps and fingerprints the config files", () => {
+    fs.writeFileSync(path.join(dir, "app.py"), "app.pyBODY");
+    const configs = ["setup.cfg", "tox.ini"];
+    for (const name of configs) fs.writeFileSync(path.join(dir, name), "v1\n");
+    const stampNames = collectTargetFastStamps("python", dir, dir).map(([name]) => name);
+    const targetStampNames = pythonTarget.fastStamps!(dir, dir).map(([name]) => name);
+    for (const name of configs) {
+      expect(stampNames).toContain(name);
+      expect(targetStampNames).toContain(name);
+    }
+    for (const name of configs) {
+      const before = pythonTarget.inputFingerprint!(dir, "types", "normal");
+      fs.writeFileSync(path.join(dir, name), "v2\n");
+      expect(pythonTarget.inputFingerprint!(dir, "types", "normal")).not.toBe(before);
+    }
+  });
+});
