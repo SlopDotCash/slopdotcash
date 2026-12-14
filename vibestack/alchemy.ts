@@ -364,16 +364,30 @@ function compareCodePoints(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0;
 }
 
-function collectAssetFiles(rootDir: string, relDir = "", out: string[] = []): string[] {
+function collectAssetFiles(
+  rootDir: string,
+  relDir = "",
+  out: string[] = [],
+  ancestors: ReadonlySet<string> = new Set([fs.realpathSync(rootDir)]),
+): string[] {
   const current = relDir ? path.join(rootDir, relDir) : rootDir;
   const entries = fs.readdirSync(current, { withFileTypes: true }).sort((a, b) => compareCodePoints(a.name, b.name));
   for (const entry of entries) {
     if (entry.name === ".DS_Store") continue;
     const rel = relDir ? `${relDir}/${entry.name}` : entry.name;
-    if (entry.isDirectory()) {
+    const full = path.join(current, entry.name);
+    const linked = entry.isSymbolicLink() ? fs.statSync(full, { throwIfNoEntry: false }) : undefined;
+    if (entry.isSymbolicLink() && linked === undefined) {
+      throw new Error(`Asset directory contains a broken symbolic link: ${rel}`);
+    }
+    if (entry.isDirectory() || linked?.isDirectory() === true) {
       if (ASSET_SKIP_DIRS.has(entry.name)) continue;
-      collectAssetFiles(rootDir, rel, out);
-    } else if (entry.isFile() || (entry.isSymbolicLink() && fs.statSync(path.join(current, entry.name), { throwIfNoEntry: false })?.isFile() === true)) {
+      const real = fs.realpathSync(full);
+      if (ancestors.has(real)) {
+        throw new Error(`Asset directory contains a symbolic link cycle: ${rel}`);
+      }
+      collectAssetFiles(rootDir, rel, out, new Set([...ancestors, real]));
+    } else if (entry.isFile() || linked?.isFile() === true) {
       out.push(rel);
     }
   }
