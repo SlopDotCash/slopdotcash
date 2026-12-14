@@ -1,0 +1,11 @@
+// spec/fees/buyback.md, "Only finalized income from a named source at or after activation increases the budget"
+import { assert, describe, it } from "@effect/vitest"
+import { repeatedJsonKey } from "../src/buyback/codec.vibe"
+
+const citation = `spec/fees/buyback.md, "Only finalized income from a named source at or after activation increases the budget"`
+
+describe("repeatedJsonKey", () => {
+  it(`refuses buyback order terms naming one field twice (${citation})`, () => {
+    assert.deepStrictEqual(['{"takeAmount":"1","takeAmount":"2"}', '{"takeAmount":"1","take\\u0041mount":"2"}', '{"a":{"nativeFee":"1","nativeFee":"2"}}', '{"takeAmount":"1","nativeFee":"2"}', '{"a":{"nativeFee":"1"},"b":{"nativeFee":"2"}}', '{"note":"\\"takeAmount\\":1"}'].map((text) => repeatedJsonKey(text)), [true, true, true, false, false, false])
+  })
+})
