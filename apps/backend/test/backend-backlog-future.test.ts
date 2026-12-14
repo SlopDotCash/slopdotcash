@@ -10,4 +10,7 @@ test('a backlog count observed in the future is not a fresh count (spec/backend/
   expect(backlogFigures(fresh, now)?.waiting).toBe(60);
   expect(backlogFigures(fresh, Number.NaN)).toBeNull();
   expect(securityOnly({ securityBounty: { rewardMode: "pool" }, reward: { monthlyCapMinor: "5" } }, Number.NaN)).toBe(false);
+  for (const outOfRange of [1e20, -1e20, 8.64e15 + 1]) {
+    expect(securityOnly({ securityBounty: { rewardMode: "pool" }, reward: { monthlyCapMinor: "0", cycleCaps: [{ cycleId: "2026-12", monthlyCapMinor: "5" }] } }, outOfRange)).toBe(true);
+  }
 });
