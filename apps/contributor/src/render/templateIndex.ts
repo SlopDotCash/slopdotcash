@@ -134,7 +134,7 @@ function safeTemplatePath(path: string): string | undefined {
   const normalized = path.replaceAll("\\", "/");
   if (normalized.normalize("NFC") !== normalized) return undefined;
   const segments = normalized.split("/");
-  if (segments.some((segment) => segment === "" || segment === "." || segment === "..")) return undefined;
+  if (segments.some((segment) => segment === "" || segment === "." || segment === ".." || /[. ]$/u.test(segment) || /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\..*)?$/iu.test(segment))) return undefined;
   if (reservedTemplatePaths.some((reserved) => casefoldPath(reserved) === casefoldPath(normalized))) return undefined;
   return normalized;
 }

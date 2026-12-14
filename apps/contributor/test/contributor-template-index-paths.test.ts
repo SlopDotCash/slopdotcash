@@ -109,4 +109,25 @@ describe("templateIndex path validation", () => {
     const decoded = decodeTemplateIndex(buildRawIndex(valid));
     expect(decoded.kind).toBe("decoded");
   });
+
+  it.each([
+    "references/CON.md",
+    "references/nul",
+    "references/COM1.txt",
+    "references/guide.md.",
+    "references/guide.md ",
+  ])("rejects Windows-reserved or trailing dot/space template path %j", (badPath) => {
+    const files = [
+      { path: "SKILL.md", bytes: bytes("skill") },
+      { path: badPath, bytes: bytes("bad") },
+    ];
+    expect(templateGroup("contributor", files)).toEqual({ kind: "unboundedTree" });
+    const sortedPaths = ["SKILL.md", badPath].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+    expect(decodeTemplateIndex(buildRawIndex(sortedPaths))).toEqual({ kind: "unboundedTree", role: "contributor" });
+  });
+
+  it("continues to accept names that merely start like a device name", () => {
+    const valid = ["SKILL.md", "references/console.md", "references/contact.md", "references/com10.md"];
+    expect(decodeTemplateIndex(buildRawIndex(valid)).kind).toBe("decoded");
+  });
 });
