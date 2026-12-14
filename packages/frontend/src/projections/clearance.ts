@@ -64,7 +64,7 @@ function checksOf(facts: ScanClearanceFacts, assessment: ScannedAssessment): { r
   const location = assessment.findingsLocation;
   const passed = badge("success", "pass", "No check flagged");
   const slopSide = repositoryClear && (location === undefined || location === "template");
-  const clear = !repositoryClear ? [] : slopSide ? [passed] : location === "repository" || location === "both" ? [passed, badge("warning", "note", location === "both" ? "Findings: repository + template" : "Findings: repository")] : [];
+  const clear = !repositoryClear ? [] : slopSide ? [passed] : location === "repository" || location === "both" ? [passed, badge("warning", "note", location === "both" ? "Findings: repository + template" : "Findings: repository")] : [passed, badge("warning", "note", "Findings: location unknown")];
   const flagged = facts.flaggedChecks.map((threat) => {
     const open = facts.openFindings.find((finding) => finding.category === threat)?.count ?? 0;
     return badge("danger", "fail", `${words(threat)} flagged${open > 0 ? ` · ${open} high` : ""}`);
