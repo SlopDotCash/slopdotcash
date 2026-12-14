@@ -101,17 +101,20 @@ export function ensureClippyConfDir(root: string, ownerDir: string): string | un
       break;
     }
   }
+  const headerAt = userContent.search(/^\s*\[\[?\s*[A-Za-z0-9_."'-]+(?:\s*\.\s*[A-Za-z0-9_."'-]+)*\s*\]\]?\s*(?:#.*)?$/m);
+  const topLevel = headerAt < 0 ? userContent : userContent.slice(0, headerAt);
   for (const key of CLIPPY_TEST_ALLOW_KEYS) {
-    if (new RegExp(`^\\s*${key}\\s*=\\s*false\\b`, "m").test(userContent)) {
+    if (new RegExp(`^\\s*${key}\\s*=\\s*false\\b`, "m").test(topLevel)) {
       return undefined;
     }
   }
   const missingLines = CLIPPY_TEST_ALLOW_KEYS
-    .filter((key) => !new RegExp(`^\\s*${key}\\s*=`, "m").test(userContent))
+    .filter((key) => !new RegExp(`^\\s*${key}\\s*=`, "m").test(topLevel))
     .map((key) => `${key} = true`);
-  const merged = userContent
-    ? `${userContent.trimEnd()}\n${missingLines.length ? `${missingLines.join("\n")}\n` : ""}`
-    : `${missingLines.join("\n")}\n`;
+  const bom = userContent.startsWith("\uFEFF") ? "\uFEFF" : "";
+  const merged = missingLines.length
+    ? `${bom}${missingLines.join("\n")}\n${userContent.slice(bom.length)}`
+    : userContent && !userContent.endsWith("\n") ? `${userContent}\n` : userContent;
   const confDir = path.join(cacheDirectory(root), "clippy");
   const confFile = path.join(confDir, "clippy.toml");
   const existing = fs.existsSync(confFile) ? fs.readFileSync(confFile, "utf8") : undefined;
