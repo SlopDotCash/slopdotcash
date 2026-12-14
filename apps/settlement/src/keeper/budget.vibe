@@ -54,7 +54,7 @@ interface Amounted {
 }
 
 export function nonceGroup(id: string) {
-  return id.replace(/:r[1-9][0-9]*$/u, "")
+  return id.replace(/:r[0-9]+$/u, "")
 }
 
 export function groupOf(chainId: bigint, signer: string, nonce: number) {

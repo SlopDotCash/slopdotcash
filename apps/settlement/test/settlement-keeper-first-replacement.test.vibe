@@ -1,0 +1,11 @@
+// spec/settlement/keeperLifecycle.md, "An unmined send is replaced only by fee, same nonce and content, after activation"
+import { assert, describe, it } from "@effect/vitest"
+import { nonceGroup } from "../src/keeper/budget.vibe"
+
+const citation = `spec/settlement/keeperLifecycle.md, "An unmined send is replaced only by fee, same nonce and content, after activation"`
+
+describe("nonceGroup", () => {
+  it(`counts a first replacement in its nonce group (${citation})`, () => {
+    assert.deepStrictEqual([nonceGroup("8453:0xabc:7"), nonceGroup("8453:0xabc:7:r0"), nonceGroup("8453:0xabc:7:r2")], ["8453:0xabc:7", "8453:0xabc:7", "8453:0xabc:7"])
+  })
+})
