@@ -6,7 +6,7 @@ export const pathLengthLimit = 1024;
 /** @throws {never} */
 //@ pure
 export function isLowerHex(code: number): boolean {
-  return (code >= 48 && code <= 57) || (code >= 97 && code <= 102);
+  return Number.isSafeInteger(code) && ((code >= 48 && code <= 57) || (code >= 97 && code <= 102));
 }
 
 /** @throws {never} */
@@ -39,7 +39,7 @@ export function isSha256(text: string): boolean {
 /** @throws {never} */
 //@ pure
 export function isControl(code: number): boolean {
-  return code < 32 || code === 127;
+  return Number.isSafeInteger(code) && code >= 0 && (code < 32 || code === 127);
 }
 
 /** @throws {never} */
