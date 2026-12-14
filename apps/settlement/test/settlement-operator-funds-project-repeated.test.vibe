@@ -1,0 +1,11 @@
+// spec/settlement/reviewFund.md, "Story: Pay a flat fee for each qualifying review decision"
+import { assert, describe, it } from "@effect/vitest"
+import { operatorProjectIdOf } from "../src/reviewFund/routes.vibe"
+
+const citation = `spec/settlement/reviewFund.md, "Story: Pay a flat fee for each qualifying review decision"`
+
+describe("operatorProjectIdOf", () => {
+  it(`refuses a repeated operator review funds project field (${citation})`, () => {
+    assert.deepStrictEqual(["projectId=slop", "projectId=slop&projectId=other", "projectId=", ""].map((value) => operatorProjectIdOf(new URLSearchParams(value))), [{ projectId: "slop" }, undefined, { projectId: undefined }, { projectId: undefined }])
+  })
+})
