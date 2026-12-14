@@ -9,5 +9,7 @@ describe("saved plan period", () => {
     expect(periodOf(Number.POSITIVE_INFINITY)).toBe("");
     expect(periodOf(Number.NEGATIVE_INFINITY)).toBe("");
     expect(periodOf(Date.parse("10000-01-01T00:00:00Z"))).toBe("");
+    expect(periodOf(1e20)).toBe("");
+    expect(periodOf(-1e20)).toBe("");
   });
 });

@@ -101,5 +101,7 @@ export function periodOf(nowMs: number): string {
   if (!Number.isFinite(nowMs)) return "";
   const date = new Date(nowMs);
   const year = date.getUTCFullYear();
-  return year < 1000 || year > 9999 ? "" : date.toISOString().slice(0, 7);
+  return !Number.isFinite(year) || year < 1000 || year > 9999
+    ? ""
+    : date.toISOString().slice(0, 7);
 }
