@@ -350,11 +350,9 @@ function programScript(argv: readonly string[]): string | null {
   return SHIMMED.some((tool) => tool === name) ? scriptOf(name as Tool, argv.slice(1)) : name ?? null;
 }
 
-/** Options of `pnpm dlx`/`pnpx` and `npx` that take a value, so the program is found after them, not in them. */
 const DLX_VALUE_FLAGS = new Set(["--package", "--allow-build", "--use-node-version"]);
 const NPX_VALUE_FLAGS = new Set(["--package", "-p", "--workspace", "-w", "--shell", "--userconfig", "--cache"]);
 
-/** The command line after a tool's own options: `dlx --package typescript tsc` runs `tsc`, not `typescript`. */
 function afterToolOptions(args: readonly string[], valueFlags: ReadonlySet<string>): readonly string[] {
   for (let i = 0; i < args.length; i++) {
     const arg = args[i]!;
@@ -377,8 +375,6 @@ function dlxScript(args: readonly string[]): string | null {
 export function scriptOf(tool: Tool, args: readonly string[]): string | null {
   if (tool === "vsr") return programScript(args);
   if (tool === "npx") {
-    // Shell mode is npx's own option, so it only counts before the program name (and before `--`):
-    // a `-c` after the program is the program's flag, as in `npx eslint -c eslint.config.js`.
     for (let i = 0; i < args.length; i++) {
       const arg = args[i]!;
       if (arg === "--" || !arg.startsWith("-")) break;

@@ -99,8 +99,6 @@ describe("command names", () => {
     expect(scriptOf("pnpm", ["exec", "vitest", "run"])).toBe("vitest");
     expect(scriptOf("pnpm", ["--filter", "web", "exec", "tsc", "--noEmit"])).toBe("tsc");
     expect(scriptOf("pnpm", ["dlx", "cowsay", "hi"])).toBe("cowsay");
-    // A value-taking option names a package to install, not the program run: in its space form, before or after
-    // `dlx`, the override is still looked up by the program (`tsc`), as it already was in the `--package=` form.
     expect([
       scriptOf("pnpm", ["dlx", "--package", "typescript", "tsc", "--noEmit"]),
       scriptOf("pnpm", ["--package", "typescript", "dlx", "tsc"]),
@@ -117,8 +115,6 @@ describe("command names", () => {
       scriptOf("vsr", ["pnpm", "dlx", "--package", "typescript", "tsc"]),
       scriptOf("vsr", ["npx", "-p", "typescript", "tsc"]),
       scriptOf("vsr", ["npx", "--call=tsc --noEmit"]),
-      // A `-c` after the program is the program's own flag, and npx options that take a bare value
-      // (`--shell`, `--userconfig`, `--cache`) do not name the program either.
       scriptOf("npx", ["eslint", "-c", "eslint.config.js", "src"]),
       scriptOf("npx", ["--", "eslint", "-c", "cfg.js"]),
       scriptOf("npx", ["--shell", "/bin/bash", "tsc"]),
