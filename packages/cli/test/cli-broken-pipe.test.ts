@@ -1,3 +1,4 @@
+// spec/contributor/commandCompletion.md, "Story: Preserve the first failure through both cleanup boundaries"
 import { spawn } from "node:child_process";
 import path from "node:path";
 import { describe, expect, test } from "vitest";
@@ -15,8 +16,6 @@ function runWithClosedPipe(args: readonly string[], closed: "stdout" | "stderr")
     child.stdout.on("data", () => undefined);
     child.on("error", reject);
     child.on("close", (code) => resolve({ code, stderr }));
-    // Close the read end before the CLI writes, as `| head` does once it has
-    // seen enough: the first write then meets a broken pipe.
     child[closed].destroy();
   });
 }
@@ -31,7 +30,6 @@ describe("project CLI broken pipe", () => {
   test("keeps the failure exit code when the stderr reader closes early", async () => {
     const result = await runWithClosedPipe(["no-such-command"], "stderr");
     expect(result.stderr).not.toContain("EPIPE");
-    // Unknown command is exit 2; a broken stderr pipe must not mask it as 0.
     expect(result.code).toBe(2);
   });
 });

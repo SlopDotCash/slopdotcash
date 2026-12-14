@@ -14,8 +14,6 @@ function runWithClosedPipe(args: readonly string[], closed: "stdout" | "stderr")
     child.stdout.on("data", () => undefined);
     child.on("error", reject);
     child.on("close", (code) => resolve({ code, stderr }));
-    // Close the read end before the CLI writes, as `| head` does once it
-    // has seen enough: the first write then meets a broken pipe.
     child[closed].destroy();
   });
 }
@@ -30,8 +28,6 @@ describe("vibestack spec CLI broken pipe", () => {
   it("keeps the failure exit code when the stderr reader closes early", async () => {
     const result = await runWithClosedPipe(["no-such-command"], "stderr");
     expect(result.stderr).not.toContain("EPIPE");
-    // Unknown command prints usage to stderr and is exit 2; a broken
-    // stderr pipe must not mask it as 0.
     expect(result.code).toBe(2);
   });
 });

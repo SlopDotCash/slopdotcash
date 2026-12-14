@@ -12,13 +12,10 @@ describe("git HTTP emulator broken pipe", () => {
     emulator = undefined;
   });
 
-  it("answers a large push to a missing repository instead of crashing on EPIPE (spec/security/admission.md, \"Acquisition binds one shallow fetch of the exact commit\")", async () => {
+  it("answers a large push to a missing repository instead of crashing on EPIPE (spec/security/admission.md, \"Story: Review every acquired item before granting admission\")", async () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-git-http-"));
     try {
       emulator = await createGitHttpEmulator(root);
-      // git http-backend answers 404 for the missing repository and exits
-      // without reading the 1 MiB request body; writing that body to its
-      // stdin must not take the emulator process down with EPIPE.
       const response = await fetch(`${emulator.origin}/missing.git/git-receive-pack`, {
         method: "POST",
         headers: { "content-type": "application/x-git-receive-pack-request" },
