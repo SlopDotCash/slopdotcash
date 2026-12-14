@@ -115,8 +115,9 @@ function botOf(node: Associated) {
   return node.author?.__typename === "Bot"
 }
 
-function associationOf(node: Associated): Association {
-  return associations[node.authorAssociation ?? ""] ?? "NoAssociation"
+export function associationOf(node: Associated): Association {
+  const name = node.authorAssociation ?? ""
+  return Object.hasOwn(associations, name) ? associations[name] ?? "NoAssociation" : "NoAssociation"
 }
 
 function maintainer(node: Associated) {
