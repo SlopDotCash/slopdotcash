@@ -1,0 +1,11 @@
+// spec/settlement/paymentDispatch.md, "A scanner receipt commits through the canonical financial owner"
+import { assert, describe, it } from "@effect/vitest"
+import { reconciliationApply } from "../src/programs/reconcileEvents.vibe"
+
+const citation = 'spec/settlement/paymentDispatch.md, "A scanner receipt commits through the canonical financial owner"'
+
+describe("reconciliationApply", () => {
+  it(`reads the apply switch in any letter case (${citation})`, () => {
+    assert.deepStrictEqual(["true", "TRUE", " True ", "false", "", undefined].map((value) => reconciliationApply(value)), [true, true, true, false, false, false])
+  })
+})

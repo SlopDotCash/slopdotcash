@@ -171,6 +171,10 @@ effect function writeReport(text: string) {
   try fs.writeFileString(path.join(runnerTemp === "" ? "." : runnerTemp, reportName), text, { mode: 0o600 })
 }
 
+export function reconciliationApply(value: string | undefined): boolean {
+  return value?.trim().toLowerCase() === "true"
+}
+
 effect function reconciled(stage: Ref.Ref<ReconciliationStage>, refusals: Ref.Ref<number | undefined>) {
   const checkout = try trustedCheckout()
   const databaseId = try registryDatabase()
@@ -182,7 +186,7 @@ effect function reconciled(stage: Ref.Ref<ReconciliationStage>, refusals: Ref.Re
   const rpcUrl = try rpcFor(packet.network)
   if (!cloudflareAccount.test(accountId) || token === undefined || Redacted.value(token) === "" || rpcUrl === undefined)
     throw new ReconciliationRefused({ message: "Protected reconciliation configuration required" })
-  const apply = (try setting("SLOP_PAYMENT_RECONCILIATION_APPLY")) === "true"
+  const apply = reconciliationApply(try setting("SLOP_PAYMENT_RECONCILIATION_APPLY"))
   try Ref.set(stage, "canonical-reconciliation")
   provide reconciliationServices({ accountId, databaseId, token, apply, refusals }) {
     const result: Reconciled = try reconcileReviewedPaymentEvents(packet, Redacted.make([rpcUrl]), apply)
