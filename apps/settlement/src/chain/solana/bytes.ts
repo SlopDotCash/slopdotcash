@@ -66,10 +66,11 @@ function view(bytes: Uint8Array): DataView {
   return new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
 }
 
-/** @throws {never} */
+/** @throws {RangeError} */
 export function u32le(value: number): Uint8Array {
+  if (!Number.isSafeInteger(value) || value < 0 || value > 0xffffffff) throw new RangeError("Value out of range for u32");
   const bytes = new Uint8Array(4);
-  view(bytes).setUint32(0, value >>> 0, true);
+  view(bytes).setUint32(0, value, true);
   return bytes;
 }
 
@@ -87,17 +88,17 @@ export function i64le(value: I64): Uint8Array {
   return bytes;
 }
 
-/** @throws {never} */
+/** @throws {RangeError} */
 export function readU32(bytes: Uint8Array, at: number): number {
   return view(bytes).getUint32(at, true);
 }
 
-/** @throws {never} */
+/** @throws {RangeError} */
 export function readU64(bytes: Uint8Array, at: number): U64 {
   return view(bytes).getBigUint64(at, true) as U64;
 }
 
-/** @throws {never} */
+/** @throws {RangeError} */
 export function readI64(bytes: Uint8Array, at: number): I64 {
   return view(bytes).getBigInt64(at, true) as I64;
 }
