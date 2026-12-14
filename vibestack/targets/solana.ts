@@ -82,7 +82,9 @@ const isSolanaFile = (name: string): boolean =>
   || name.endsWith("_spec_meta.json");
 
 function collectSolanaFiles(dir: string): string[] {
-  return collectOwnerFiles(dir, SKIP_DIRS, isSolanaFile);
+  const regressions = collectOwnerFiles(dir, SKIP_DIRS, (name) => name.endsWith(".txt"))
+    .filter((file) => path.relative(dir, file).split(path.sep).includes("proptest-regressions"));
+  return [...new Set([...collectOwnerFiles(dir, SKIP_DIRS, isSolanaFile), ...regressions])];
 }
 
 function discoverIdlFiles(ownerDir: string): string[] {
