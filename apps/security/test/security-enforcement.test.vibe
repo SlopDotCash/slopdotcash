@@ -130,16 +130,19 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
     const decision = { projectId: project, revision: 1, reason: "Owner-approved fork of an audited upstream", decisionReference: "owner-decision-2026-10-27", confirmation: true }
     const invented = try posted(world, "/api/v1/admin/vetting/exemptions", { ...decision, branch: "main", head: commit }, "801")
     const unconfirmed = try posted(world, "/api/v1/admin/vetting/exemptions", { ...decision, confirmation: false }, "801")
-    const granted = try posted(world, "/api/v1/admin/vetting/exemptions", decision, "801")
+    const wide = { ...decision, reason: "\u{1F527}".repeat(1000), decisionReference: "\u{1F527}".repeat(500) }
+    const tooLongReason = try posted(world, "/api/v1/admin/vetting/exemptions", { ...wide, reason: "\u{1F527}".repeat(1001) }, "801")
+    const tooLongReference = try posted(world, "/api/v1/admin/vetting/exemptions", { ...wide, decisionReference: "\u{1F527}".repeat(501) }, "801")
+    const granted = try posted(world, "/api/v1/admin/vetting/exemptions", wide, "801")
     const stored = try promise(() => rows(world, "SELECT revision, repository_id, repository_node_id, steward_id, granted_by_github_id, reason, decision_reference FROM vetting_admission_exemptions WHERE project_id = ?", project))
     const after = try clearances(world)
     try Effect.try(() => assert.deepStrictEqual({
-      answers: [invented, unconfirmed, granted].map((answer) => [answer.status, answer.error]),
+      answers: [invented, unconfirmed, tooLongReason, tooLongReference, granted].map((answer) => [answer.status, answer.error]),
       stored,
       replayed: [after.status, after.states[project] !== null],
     }, {
-      answers: [[400, "invalid_request"], [400, "confirmation_required"], [201, null]],
-      stored: [{ revision: 1, repository_id: "4101", repository_node_id: "R_admission", steward_id: "900", granted_by_github_id: "801", reason: decision.reason, decision_reference: decision.decisionReference }],
+      answers: [[400, "invalid_request"], [400, "confirmation_required"], [400, "invalid_request"], [400, "invalid_request"], [201, null]],
+      stored: [{ revision: 1, repository_id: "4101", repository_node_id: "R_admission", steward_id: "900", granted_by_github_id: "801", reason: wide.reason, decision_reference: wide.decisionReference }],
       replayed: [200, true],
     }))
   })
