@@ -68,7 +68,13 @@ export function evaluateVault(expected: RegisteredVault, response: unknown, now:
   const snapshots = fieldOf(response, "snapshots")
   if (fieldOf(response, "projectId") !== expected.projectId || !Array.isArray(snapshots)) return fail("response does not describe this project")
   const matching = snapshots.filter((listed) => sameVault(expected, listed))
-  const snapshot = matching.reduce<unknown>((newest, listed) => {
+  const observable = matching.filter((listed) => {
+    const at = fieldOf(listed, "observedAt")
+    const millis = typeof at === "string" ? millisOf(at) : Number.NaN
+    return Number.isFinite(millis) && millis <= now + futureSkewMs
+  })
+  const pool = observable.length > 0 ? observable : matching
+  const snapshot = pool.reduce<unknown>((newest, listed) => {
     const at = fieldOf(listed, "observedAt")
     const millis = typeof at === "string" ? millisOf(at) : Number.NaN
     const newestAt = fieldOf(newest, "observedAt")
