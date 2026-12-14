@@ -110,7 +110,8 @@ function localName(host: string) {
 function plainAddress(address: string) {
   const url = URL.parse(address)
   if (url === null || url.username !== "" || url.password !== "") return undefined
-  const host = url.hostname
+  const named = url.hostname
+  const host = named.endsWith(".") && !named.endsWith("..") ? named.slice(0, -1) : named
   const numericHost = host.length > 253 || !hostName.test(host)
   return addressCalled(url.protocol === "https:", url.port === "", numericHost, localName(host)) ? url : undefined
 }

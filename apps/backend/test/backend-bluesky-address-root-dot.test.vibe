@@ -1,0 +1,32 @@
+// spec/backend/blueskyReply.md, "Every address the server calls is https on a public name with a byte limit, a deadline and no redirect"
+import { assert, describe, it } from "@effect/vitest"
+import { reachable } from "../src/bluesky/oauth.vibe"
+
+const citation = 'spec/backend/blueskyReply.md, "Every address the server calls is https on a public name with a byte limit, a deadline and no redirect"'
+
+describe("reachable", () => {
+  it(`reads a public address spelled with a DNS root dot (${citation})`, () => {
+    assert.deepStrictEqual(
+      {
+        plain: reachable("https://pds.example.com"),
+        rootDot: reachable("https://pds.example.com."),
+        doubleDot: reachable("https://pds.example.com.."),
+        localRootDot: reachable("https://evil.localhost."),
+        localhostRootDot: reachable("https://localhost."),
+        localSuffix: reachable("https://pds.example.local."),
+        http: reachable("http://pds.example.com."),
+        numeric: reachable("https://127.0.0.1"),
+      },
+      {
+        plain: true,
+        rootDot: true,
+        doubleDot: false,
+        localRootDot: false,
+        localhostRootDot: false,
+        localSuffix: false,
+        http: false,
+        numeric: false,
+      },
+    )
+  })
+})
