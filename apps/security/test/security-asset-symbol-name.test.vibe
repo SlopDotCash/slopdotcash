@@ -1,0 +1,11 @@
+// spec/security/terms.md, "Paid terms carry their split, funding policy, eligibility class and asset"
+import { assert, describe, it } from "@effect/vitest"
+import { formatAssetSymbol } from "../src/client/program.vibe"
+
+const citation = `spec/security/terms.md, "Paid terms carry their split, funding policy, eligibility class and asset"`
+
+describe("formatAssetSymbol", () => {
+  it(`decorates only a stated symbol name (${citation})`, () => {
+    assert.deepStrictEqual([formatAssetSymbol("$$$"), formatAssetSymbol(" usdc "), formatAssetSymbol("doge")], ["", "usdc", "$doge"])
+  })
+})

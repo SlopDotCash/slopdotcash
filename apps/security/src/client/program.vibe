@@ -60,7 +60,8 @@ export function bountyShares(grossMinor: string, split: SplitPolicy = SECURITY_S
 export { formatBaseUnits }
 
 export function formatAssetSymbol(symbol: string, kind?: string) {
-  const plain = symbol.replace(/^\$+/u, "")
+  const plain = symbol.replace(/^\$+/u, "").trim()
+  if (plain === "") return ""
   return kind === "native" || kind === "stablecoin" || mainSymbols.has(plain.toUpperCase()) ? plain : `$${plain}`
 }
 
