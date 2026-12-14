@@ -20,7 +20,10 @@ const anmf = (size: number) => wchunk("ANMF", new Array<number>(size).fill(0));
 
 describe('WebP ANMF frame header (spec/security/admission.md, "Every reviewed batch covers the next unreviewed inventory entries")', () => {
   it("requires an ANMF chunk to carry its 16-byte frame header", () => {
-    expect(wellFormedImage("photo.webp", riff(vp8x, anim, anmf(16)))).toBe("webp");
+    const frame = (sub: number[]) => wchunk("ANMF", [...new Array<number>(16).fill(0), ...sub]);
+    expect(wellFormedImage("photo.webp", riff(vp8x, anim, frame(wchunk("VP8 ", [1, 2]))))).toBe("webp");
+    expect(wellFormedImage("photo.webp", riff(vp8x, anim, frame(wchunk("ALPH", [1, 2]))))).toBeNull();
+    expect(wellFormedImage("photo.webp", riff(vp8x, anim, anmf(16)))).toBeNull();
     expect(wellFormedImage("photo.webp", riff(vp8x, anim, anmf(0)))).toBeNull();
     expect(wellFormedImage("photo.webp", riff(vp8x, anim, anmf(8)))).toBeNull();
     expect(wellFormedImage("photo.webp", riff(vp8x, anim, anmf(15)))).toBeNull();
