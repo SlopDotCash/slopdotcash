@@ -8,8 +8,32 @@ import { usePublicRecord } from "./usePublicRecord.ts";
 import type { RegistryBoot } from "../../reads/registry.vibe";
 
 const safeUrl = (u: string) => (/^https:\/\/[^\s"'<>]+$/u.test(u) ? u : null);
-const monthName = (ym: string) => new Date(`${ym}-01T00:00:00Z`).toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" });
-const day = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+const monthPattern = /^(\d{4})-(0[1-9]|1[0-2])$/u;
+const instantPattern = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(Z|[+-]\d{2}:\d{2}))?$/u;
+
+/** @throws {never} */
+export function receiptMonthName(ym: string): string {
+  if (!monthPattern.test(ym)) return ym;
+  return new Date(`${ym}-01T00:00:00Z`).toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" });
+}
+
+/** @throws {never} */
+export function receiptDay(iso: string): string {
+  const match = instantPattern.exec(iso);
+  if (match === null) return iso;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const dayOfMonth = Number(match[3]);
+  const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  const daysInMonth = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
+  if (daysInMonth === undefined || dayOfMonth < 1 || dayOfMonth > daysInMonth) return iso;
+  if (match[4] !== undefined && (Number(match[4]) > 23 || Number(match[5]) > 59 || Number(match[6] ?? 0) > 59)) return iso;
+  const date = new Date(iso);
+  return Number.isNaN(date.getTime()) ? iso : date.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+}
+
+const monthName = receiptMonthName;
+const day = receiptDay;
 const people = (k: number) => (k === 1 ? "1 outside contributor" : `${k} outside contributors`);
 const hours = (h: number) => (h < 1 ? "under an hour" : h < 48 ? `${Math.round(h)} ${Math.round(h) === 1 ? "hour" : "hours"}` : `${Math.round(h / 24)} days`);
 const short = (t: string) => (t.length > 20 ? `${t.slice(0, 10)}…${t.slice(-8)}` : t);
