@@ -285,6 +285,7 @@ export function decodeAuthorityRotation(answers: { readonly identityAuthority: s
   const current = decodeAddress(answers.identityAuthority);
   const pending = decodeAddress(answers.pendingIdentityAuthority);
   const effectiveAt = decodeUint(answers.identityAuthorityEffectiveAt, U64_MAX);
-  if (current === undefined || pending === undefined || effectiveAt === undefined) return undefined;
-  return { identityAuthority: current, pending: isZero(pending) ? undefined : { authority: pending, effectiveAt } };
+  if (current === undefined || pending === undefined || effectiveAt === undefined || isZero(current)) return undefined;
+  if (isZero(pending)) return effectiveAt === 0n ? { identityAuthority: current, pending: undefined } : undefined;
+  return pending !== current && effectiveAt > 0n ? { identityAuthority: current, pending: { authority: pending, effectiveAt } } : undefined;
 }
