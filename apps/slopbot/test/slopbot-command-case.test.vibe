@@ -1,0 +1,11 @@
+// spec/slopbot/webhookDelivery.md, "Current registration determines valuation and queue scope"
+import { assert, describe, it } from "@effect/vitest"
+import { slopbotCommandOf } from "../src/ingress/payload.vibe"
+
+const citation = `spec/slopbot/webhookDelivery.md, "Current registration determines valuation and queue scope"`
+
+describe("slopbotCommandOf", () => {
+  it(`reads a slopbot command spelled in any case (${citation})`, () => {
+    assert.deepStrictEqual(["/slopbot accept", "/slopbot ACCEPT", "/Slopbot Reject appeal:1", "/slopbot DISPUTE: wrong", "/slopbot Appeal", "/slopbot accepted", "please /slopbot accept"].map((text) => slopbotCommandOf(text)), ["accept", "accept", "reject", "dispute", "appeal", undefined, undefined])
+  })
+})
