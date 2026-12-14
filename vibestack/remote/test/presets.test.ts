@@ -47,6 +47,7 @@ describe("detectTargetPresets & remote layering", () => {
     expect(needs.memoryBytes).toBe(6 * GB);
     expect(needs.cpus).toBe(4);
     expect(needs.setup).toEqual(["pnpm install --frozen-lockfile --prefer-offline"]);
+    expect(needs.setupInputs).toEqual(expect.arrayContaining(["package.json", "**/package.json"]));
     expect(layers.some((layer) => layer.provision)).toBe(false);
   });
 
