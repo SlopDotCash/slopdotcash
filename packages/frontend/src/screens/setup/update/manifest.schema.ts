@@ -34,7 +34,7 @@ export const ManagedReward = Schema.Struct({
 export const ManagedAsset = Schema.Struct({
   network: Schema.String,
   kind: Schema.String,
-  address: Schema.String,
+  address: Schema.String.check(Schema.isPattern(/^(?:0x[0-9a-f]{40}|[1-9A-HJ-NP-Za-km-z]{32,44})$/u)),
   symbol: Schema.String,
   decimals: Schema.Number,
 });
