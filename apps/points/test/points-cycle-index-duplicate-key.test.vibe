@@ -1,0 +1,11 @@
+// spec/points/payoutRecognition.md, "Only a paid recipient of a paid, settled monthly-pool cycle is recognized"
+import { assert, describe, it } from "@effect/vitest"
+import { repeatedJsonKey } from "../src/payoutRecognition/awards.vibe"
+
+const citation = `spec/points/payoutRecognition.md, "Only a paid recipient of a paid, settled monthly-pool cycle is recognized"`
+
+describe("repeatedJsonKey", () => {
+  it(`refuses a cycle index naming one field twice (${citation})`, () => {
+    assert.deepStrictEqual(['{"cycles":[],"cycles":[1]}', '{"cycles":[],"cycl\\u0065s":[1]}', '{"a":{"paid":1,"paid":2}}', '{"cycles":[]}', '{"a":{"paid":1},"b":{"paid":2}}', '{"note":"\\"cycles\\":[]"}'].map((text) => repeatedJsonKey(text)), [true, true, true, false, false, false])
+  })
+})
