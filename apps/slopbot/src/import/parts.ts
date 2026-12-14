@@ -14,7 +14,7 @@ function isJsonMediaType(value: string): boolean {
     if (rawKey.trim().toLowerCase() === "charset") {
       const rawValue = equals === -1 ? "" : param.slice(equals + 1).trim();
       const charset = (rawValue.length >= 2 && rawValue.startsWith("\"") && rawValue.endsWith("\"") ? rawValue.slice(1, -1) : rawValue).toLowerCase();
-      if (charset !== "utf-8") return false;
+      if (charset !== "utf-8" && charset !== "utf8") return false;
     }
   }
   return true;
