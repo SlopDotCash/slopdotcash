@@ -34,9 +34,15 @@ function boundedOutput(text: string) {
   return bytes !== undefined && bytes.length <= outputLimit && Base64.encode(bytes) === text
 }
 
-function validEvidence(evidence: IsolatedArtifact, artifactSha256: string, interpreter: Interpreter) {
-  const started = Date.parse(evidence.startedAt)
-  const completed = Date.parse(evidence.completedAt)
+function instantMillis(text: string) {
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/u.test(text)) return Number.NaN
+  const millis = Date.parse(text)
+  return Number.isFinite(millis) && new Date(millis).toISOString() === text ? millis : Number.NaN
+}
+
+export function validEvidence(evidence: IsolatedArtifact, artifactSha256: string, interpreter: Interpreter) {
+  const started = instantMillis(evidence.startedAt)
+  const completed = instantMillis(evidence.completedAt)
   return (
     runIdPattern.test(evidence.runId) &&
     Number.isFinite(started) &&
