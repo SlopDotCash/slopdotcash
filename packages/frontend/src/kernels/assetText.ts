@@ -160,7 +160,10 @@ export function paymentAssetSymbol(asset: PaymentAsset, named?: NamedRewardAsset
     named !== undefined && MAINNETS[named.network] === asset.network && named.decimals === asset.assetDecimals && sameAssetAddress(asset.network, named.address, asset.assetAddress)
       ? assetSymbol(named)
       : undefined;
-  return knownAssetSymbol(asset) ?? namedSymbol;
+  // Through assetSymbol, not the raw listed symbol: a known project token (SLOP) carries its one
+  // dollar prefix here exactly as the named-asset path and formatRewardMinor render it.
+  const known = knownAsset(asset);
+  return (known === undefined ? undefined : assetSymbol(known)) ?? namedSymbol;
 }
 
 /** @throws {RangeError} */
