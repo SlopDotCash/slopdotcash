@@ -29,10 +29,12 @@ const reasons: Readonly<Record<TicketReason, string | undefined>> = {
 
 const statuses: Readonly<Record<TicketStatus, string>> = { TicketPrepared: "prepared", TicketHeld: "held", TicketSkipped: "skipped" }
 
-function skipList(args: ReadonlyArray<string>) {
+export function skipList(args: ReadonlyArray<string>) {
   if (args.length === 0) return new Set<number>()
   const [flag, list = "", ...rest] = args
-  return flag === "--skip" && rest.length === 0 && ticketList.test(list) ? new Set(list.split(",").map(Number)) : undefined
+  if (flag !== "--skip" || rest.length !== 0 || !ticketList.test(list)) return undefined
+  const tickets = list.split(",").map(Number)
+  return new Set(tickets).size === tickets.length ? new Set(tickets) : undefined
 }
 
 function nextMonthStart(occurredAt: string) {

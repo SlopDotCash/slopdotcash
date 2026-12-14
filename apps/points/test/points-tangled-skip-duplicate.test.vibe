@@ -1,0 +1,11 @@
+// spec/points/tangledAwards.md, "The project owner is never awarded and a ticket is prepared at most once"
+import { assert, describe, it } from "@effect/vitest"
+import { skipList } from "../src/programs/tangled.vibe"
+
+const citation = `spec/points/tangledAwards.md, "The project owner is never awarded and a ticket is prepared at most once"`
+
+describe("skipList", () => {
+  it(`refuses a repeated tangled skip ticket (${citation})`, () => {
+    assert.deepStrictEqual([[], ["--skip", "5,7"], ["--skip", "5,5"], ["--skip", "05"], ["--other", "5"]].map((value) => { const read = skipList(value); return read === undefined ? undefined : [...read] }), [[], [5, 7], undefined, undefined, undefined])
+  })
+})
