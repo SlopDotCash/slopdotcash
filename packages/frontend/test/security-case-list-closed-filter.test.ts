@@ -42,7 +42,7 @@ function record(patch: Patch, id: string): SecurityCase {
     settlement: null,
     paymentNetworks: [],
     paymentDeadline: null,
-    ...(patch.receiptState === undefined ? {} : { receiptState: patch.receiptState }),
+    receiptState: patch.receiptState ?? "received",
     remediationState: "not-started",
     disclosureState: "embargoed",
     recognition: "private",

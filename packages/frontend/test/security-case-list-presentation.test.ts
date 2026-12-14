@@ -27,7 +27,7 @@ function record(submissionState: string, receiptState?: string): SecurityCase {
     settlement: null,
     paymentNetworks: [],
     paymentDeadline: null,
-    ...(receiptState === undefined ? {} : { receiptState }),
+    receiptState: receiptState ?? "received",
   });
   if (decoded === undefined) throw new Error("fixture did not decode");
   return decoded;
