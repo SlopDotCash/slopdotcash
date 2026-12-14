@@ -1,0 +1,11 @@
+// spec/slopbot/spendAlerts.md, "A failed call notice is claimed before it is sent"
+import { assert, describe, it } from "@effect/vitest"
+import { safeFailure } from "../src/spend/notify.vibe"
+
+const citation = `spec/slopbot/spendAlerts.md, "A failed call notice is claimed before it is sent"`
+
+describe("safeFailure", () => {
+  it(`names only an error status as the failure (${citation})`, () => {
+    assert.deepStrictEqual([safeFailure("provider returned HTTP 200"), safeFailure("provider returned HTTP 503"), safeFailure("provider returned HTTP 429")], ["provider call failed", "provider returned HTTP 503", "provider returned HTTP 429"])
+  })
+})
