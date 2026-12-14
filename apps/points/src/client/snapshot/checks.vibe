@@ -125,7 +125,8 @@ export function secureUrl(value: string, path: string): URL | string {
   if (value.length === 0) return `${path} must be a non-empty string`
   const parsed = parsedUrl(value)
   if (parsed === undefined) return `${path} must be a valid web URL`
-  if (parsed.protocol !== "https:" || parsed.hostname === "" || parsed.username !== "" || parsed.password !== "" || parsed.port !== "") return `${path} must be a credential-free HTTPS URL`
+  if (parsed.hostname.endsWith(".")) parsed.hostname = parsed.hostname.slice(0, -1)
+  if (parsed.protocol !== "https:" || parsed.hostname === "" || parsed.hostname.endsWith(".") || parsed.username !== "" || parsed.password !== "" || parsed.port !== "") return `${path} must be a credential-free HTTPS URL`
   return parsed
 }
 
