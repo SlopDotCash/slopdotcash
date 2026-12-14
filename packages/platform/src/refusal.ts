@@ -26,17 +26,17 @@ export function stepRefusal(error: unknown): string | undefined {
 /** @throws {never} */
 export function refusalDuring(error: unknown, stage: string): string | undefined {
   const refusal = stepRefusal(error);
-  return refusal === undefined ? undefined : `${named(field(error, "_tag")) ?? "Rejected"} during ${stage} (${refusal})`;
+  return refusal === undefined ? undefined : `${named(field(error, "_tag")) ?? "Rejected"} during ${named(stage) ?? "unknown"} (${refusal})`;
 }
 
 /** @throws {never} */
 export function failureText(error: unknown, fields: ReadonlyArray<string> = messageFields): string {
   for (const key of fields) {
     const value = field(error, key);
-    if (typeof value === "string" && value !== "") return value;
+    if (typeof value === "string" && value !== "") return [...value].map((char) => (char.charCodeAt(0) < 32 || char.charCodeAt(0) === 127 ? " " : char)).join("").slice(0, 400);
   }
   const tag = field(error, "_tag");
-  const name = typeof tag === "string" && tag !== "" ? tag : "Failure";
+  const name = named(tag) ?? "Failure";
   const refusal = stepRefusal(error);
   return refusal === undefined ? name : `${name}: ${refusal}`;
 }
