@@ -9,6 +9,7 @@ import { describe, expect, test } from "vitest";
 import { createSkillRegistryEmulator } from "@repo/platform/testing/emulate/skillRegistry";
 import { commands, defineCommand, runCli, type CliIo } from "../src/index.ts";
 import { runDeviceWith, type DeviceOps } from "../src/commands/device.ts";
+import { usd } from "../src/commands/treasuryReport.ts";
 
 const templateRoot = path.resolve(import.meta.dirname, "../../..");
 const mainPath = path.resolve(import.meta.dirname, "../src/main.ts");
@@ -35,6 +36,15 @@ function parseJson(raw: string): unknown {
 }
 
 describe("project CLI", () => {
+  test("treasury-report usd rounds exact half cents up", () => {
+    expect(usd(0)).toBe("0.00");
+    expect(usd(1_004_999)).toBe("1.00");
+    expect(usd(1_005_000)).toBe("1.01");
+    expect(usd(2_675_000)).toBe("2.68");
+    expect(usd(-1_005_000)).toBe("-1.01");
+    expect(usd(1_234_567_890_000)).toBe("1,234,567.89");
+  });
+
   test("lists registered commands in human and JSON help output", async () => {
     const human = createRecorder();
     expect(await runCli({ argv: ["--help"], commands, rootDir: templateRoot, cwd: templateRoot, io: human.io })).toBe(0);
