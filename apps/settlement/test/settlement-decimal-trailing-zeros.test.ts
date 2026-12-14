@@ -1,3 +1,4 @@
+// spec/settlement/money.md, "Contract amounts stay inside the unsigned integer range of their network"
 import { describe, expect, it } from "vitest";
 import { parseDecimalAmount } from "../src/kernels/amounts.ts";
 
