@@ -104,7 +104,7 @@ export const SecurityCase = Schema.Struct({
   severity: Schema.optional(Schema.NullOr(Schema.String)),
   lossFinding: Schema.optional(Schema.NullOr(Schema.String)),
   appealState: Schema.optional(Schema.String),
-  reporter: Schema.optional(Login),
+  reporter: Schema.optional(Schema.Struct({ githubId: Schema.optional(Schema.String), githubLogin: Schema.String })),
   payee: Schema.optional(Login),
   analysis: Schema.optional(Schema.NullOr(Analysis)),
   appealTriage: Schema.optional(Schema.NullOr(AppealTriage)),
@@ -113,7 +113,7 @@ export const SecurityCase = Schema.Struct({
   triagers: Schema.optional(Schema.Array(Triager)),
   events: Schema.optional(Schema.Array(CaseEvent)),
   deposit: Schema.optional(Schema.NullOr(Schema.Unknown)),
-});
+}).check(Schema.makeFilter((record) => record.view !== "restricted" || record.reporter === undefined || (record.reporter.githubId !== undefined && record.reporter.githubId.trim().length > 0), { expected: "a restricted security case view reporter names its GitHub id" }));
 
 export const CaseList = Schema.Struct({
   viewer: Schema.Struct({ githubId: Schema.String, githubLogin: Schema.String }),

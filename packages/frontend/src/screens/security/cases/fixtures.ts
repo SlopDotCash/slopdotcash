@@ -34,7 +34,7 @@ export const maintainerCase: SecurityCase = {
   severity: null,
   lossFinding: null,
   appealState: "none",
-  reporter: { githubLogin: "octocat" },
+  reporter: { githubId: "1234567", githubLogin: "octocat" },
   analysis: {
     state: "complete",
     summary: "A rounding error lets a withdrawal exceed the depositor's balance.",
