@@ -113,7 +113,7 @@ export const SecurityCase = Schema.Struct({
   triagers: Schema.optional(Schema.Array(Triager)),
   events: Schema.optional(Schema.Array(CaseEvent)),
   deposit: Schema.optional(Schema.NullOr(Schema.Unknown)),
-});
+}).check(Schema.makeFilter((record) => !record.viewerRoles.includes("financial") || record.viewerRoles.includes("security-maintainer") || record.viewerRoles.includes("triager") || record.viewerRoles.includes("dispute") || record.viewerRoles.includes("reporter") || record.view === "financial", { expected: "a security case financial viewer with no technical or reporter role receives a financial view" }));
 
 export const CaseList = Schema.Struct({
   viewer: Schema.Struct({ githubId: Schema.String, githubLogin: Schema.String }),
@@ -141,3 +141,4 @@ export function caseListOf(value: unknown): CaseList | undefined {
   const decoded = decodeList(value);
   return Result.isSuccess(decoded) ? decoded.success : undefined;
 }
+
