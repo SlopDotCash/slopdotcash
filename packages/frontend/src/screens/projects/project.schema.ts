@@ -4,6 +4,8 @@ import { Result, Schema } from "effect";
 import type { PoolCommitment } from "../../kernels/assetText.ts";
 import type { CardProject, RewardAsset, SecurityBounty } from "../../kernels/rewardSummary.ts";
 
+const Decimals = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 36 }));
+
 const Repository = Schema.Struct({ id: Schema.String, aliases: Schema.optional(Schema.Array(Schema.String)), githubUrl: Schema.optional(Schema.String) });
 
 const Asset = Schema.Struct({
@@ -11,7 +13,7 @@ const Asset = Schema.Struct({
   network: Schema.Literals(["base", "ethereum", "robinhood", "solana"]),
   address: Schema.String,
   symbol: Schema.String,
-  decimals: Schema.Number,
+  decimals: Decimals,
 });
 
 const Budget = Schema.Struct({ committedMinor: Schema.String, fundingState: Schema.Literals(["pledged", "committed"]), monthlyCapDisplay: Schema.String });
@@ -32,7 +34,7 @@ const Bounty = Schema.Struct({
   status: Schema.Literals(["draft", "pending-approval", "open", "paused", "closed"]),
   eligibility: Schema.Literals(["critical-loss-of-funds", "in-scope-security"]),
   amount: Schema.Struct({
-    decimals: Schema.Number,
+    decimals: Decimals,
     grossMinor: Schema.String,
     asset: Schema.optional(Schema.Struct({ kind: Schema.Literals(["native", "stablecoin", "token"]), symbol: Schema.String })),
   }),
