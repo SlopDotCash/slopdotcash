@@ -332,21 +332,30 @@ effect function reached(response: HttpClientResponse.HttpClientResponse, path: s
 
 export function nextLinkTarget(header: string | undefined): string | undefined {
   if (header === undefined) return undefined
-  const values: Array<string> = []
-  let quoted = false
-  let start = 0
-  for (let index = 0; index < header.length; index++) {
-    const character = header[index]
-    if (character === '"' && header[index - 1] !== "\\") quoted = !quoted
-    else if (character === "," && !quoted) {
-      values.push(header.slice(start, index))
-      start = index + 1
+  const split = (text: string, delimiter: string, angled: boolean): Array<string> => {
+    const parts: Array<string> = []
+    let quoted = false
+    let escaped = false
+    let inside = false
+    let start = 0
+    for (let index = 0; index < text.length; index++) {
+      const character = text[index]
+      if (escaped) escaped = false
+      else if (quoted && character === "\\") escaped = true
+      else if (character === '"') quoted = !quoted
+      else if (angled && !quoted && character === "<") inside = true
+      else if (angled && !quoted && character === ">") inside = false
+      else if (character === delimiter && !quoted && !inside) {
+        parts.push(text.slice(start, index))
+        start = index + 1
+      }
     }
+    parts.push(text.slice(start))
+    return parts
   }
-  values.push(header.slice(start))
-  for (const value of values) {
+  for (const value of split(header, ",", true)) {
     const target = /^\s*<([^<>]*)>\s*(.*)$/su.exec(value)
-    const parameters = (target?.[2] ?? value).split(";").slice(target === null ? 0 : 1)
+    const parameters = split(target?.[2] ?? value, ";", false).slice(target === null ? 0 : 1)
     const next = parameters.some((parameter) => {
       const match = /^\s*([^=\s]+)\s*=\s*(?:"((?:[^"\\]|\\.)*)"|([^;\s]+))\s*$/u.exec(parameter)
       return match?.[1]?.toLowerCase() === "rel" && (match[2] ?? match[3] ?? "").toLowerCase().split(/\s+/u).includes("next")

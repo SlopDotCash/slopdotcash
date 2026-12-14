@@ -18,5 +18,7 @@ describe("nextLinkTarget", () => {
     expect(nextLinkTarget(undefined)).toBeUndefined();
     expect(nextLinkTarget(`<${last}>; rel="last"`)).toBeUndefined();
     expect(nextLinkTarget(`<${next}>; rel="nextish"`)).toBeUndefined();
+    expect(nextLinkTarget(`<${last}>; title=";rel=next;"; rel="last"`)).toBeUndefined();
+    expect(nextLinkTarget(`<${last}>; title="a\\\\"; rel="last", <${next}>; rel="next"`)).toBe(next);
   });
 });
