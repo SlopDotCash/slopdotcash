@@ -49,8 +49,79 @@ effect function signedBytes() {
   return new Uint8Array(try orDie((try HttpServerRequest.HttpServerRequest).arrayBuffer))
 }
 
+export function hasDuplicateJsonKey(text: string): boolean {
+  let index = 0
+  const skipSpace = () => {
+    while (index < text.length && " \t\n\r".includes(text[index] ?? "")) index += 1
+  }
+  const readString = (): string => {
+    const start = index
+    index += 1
+    while (index < text.length) {
+      if (text[index] === "\\") index += 2
+      else if (text[index] === "\"") {
+        index += 1
+        return JSON.parse(text.slice(start, index)) as string
+      } else index += 1
+    }
+    return ""
+  }
+  const readValue = (): boolean => {
+    skipSpace()
+    const char = text[index] ?? ""
+    if (char === "{") {
+      index += 1
+      const keys = new Set<string>()
+      skipSpace()
+      if (text[index] === "}") {
+        index += 1
+        return false
+      }
+      for (;;) {
+        skipSpace()
+        const key = readString()
+        if (keys.has(key)) return true
+        keys.add(key)
+        skipSpace()
+        index += 1
+        if (readValue()) return true
+        skipSpace()
+        if (text[index] !== ",") break
+        index += 1
+      }
+      index += 1
+      return false
+    }
+    if (char === "[") {
+      index += 1
+      skipSpace()
+      if (text[index] === "]") {
+        index += 1
+        return false
+      }
+      for (;;) {
+        if (readValue()) return true
+        skipSpace()
+        if (text[index] !== ",") break
+        index += 1
+      }
+      index += 1
+      return false
+    }
+    if (char === "\"") {
+      readString()
+      return false
+    }
+    while (index < text.length && !" \t\n\r,}]".includes(text[index] ?? "")) index += 1
+    return false
+  }
+  return readValue()
+}
+
 effect function jsonOf(bytes: Uint8Array, invalid: Row) {
-  return try Effect.try({ try: () => JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)) as unknown, catch: () => refused(invalid) })
+  const text = Effect.try(() => new TextDecoder("utf-8", { fatal: true }).decode(bytes)) catch () => undefined
+  if (text === undefined || hasDuplicateJsonKey(text)) throw refused(invalid)
+  return try Effect.try({ try: () => JSON.parse(text) as unknown, catch: () => refused(invalid) })
 }
 
 effect function origin() {

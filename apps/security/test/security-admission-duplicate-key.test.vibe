@@ -1,0 +1,22 @@
+// spec/security/admission.md, "An assessment is bound to its queued revision, commit and template"
+import { assert, describe, it } from "@effect/vitest"
+import { hasDuplicateJsonKey } from "../src/admission/routes.vibe"
+
+const citation = 'spec/security/admission.md, "An assessment is bound to its queued revision, commit and template"'
+
+describe("hasDuplicateJsonKey", () => {
+  it(`names a repeated key at any depth (${citation})`, () => {
+    assert.deepStrictEqual(
+      {
+        plain: hasDuplicateJsonKey('{"commit":"a","commit":"b"}'),
+        escaped: hasDuplicateJsonKey('{"commit":"a","\\u0063ommit":"b"}'),
+        nested: hasDuplicateJsonKey('{"outer":{"commit":"a","commit":"b"}}'),
+        inArray: hasDuplicateJsonKey('{"items":[{"commit":"a","commit":"b"}]}'),
+        separate: hasDuplicateJsonKey('{"a":{"commit":"x"},"b":{"commit":"y"}}'),
+        inString: hasDuplicateJsonKey('{"note":"\\"commit\\":1,\\"commit\\":2"}'),
+        single: hasDuplicateJsonKey('{"commit":"a","revision":1}'),
+      },
+      { plain: true, escaped: true, nested: true, inArray: true, separate: false, inString: false, single: false },
+    )
+  })
+})
