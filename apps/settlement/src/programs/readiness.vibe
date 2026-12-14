@@ -48,7 +48,7 @@ function refused(message: string) {
   return new ReadinessRefused({ message })
 }
 
-effect function optionsOf(args: ReadonlyArray<string>) {
+export effect function readinessOptionsOf(args: ReadonlyArray<string>) {
   const configs: string[] = []
   const required: NetworkKey[] = []
   let registry: string | undefined = undefined
@@ -59,10 +59,10 @@ effect function optionsOf(args: ReadonlyArray<string>) {
     const value = args[index + 1]
     if (flag === "--probe") probe = true
     else if (flag === "--extended-testnets" && !extended) extended = true
-    else if ((flag === "--config" || flag === "--require" || flag === "--registry") && value !== undefined && !value.startsWith("--")) {
+    else if ((flag === "--config" || flag === "--require" || flag === "--registry") && value !== undefined && value.trim() !== "" && !value.startsWith("--")) {
       index++
       if (flag === "--config") configs.push(value)
-      else if (flag === "--require" && isNetworkKey(value)) required.push(value)
+      else if (flag === "--require" && isNetworkKey(value) && !required.includes(value)) required.push(value)
       else if (flag === "--registry" && registry === undefined) registry = value
       else throw refused(usage)
     } else throw refused(usage)
@@ -159,7 +159,7 @@ effect function rpcUrlsOf() {
 }
 
 export effect function readinessCommand(args: ReadonlyArray<string>) {
-  const options = try optionsOf(args)
+  const options = try readinessOptionsOf(args)
   const networks = options.extended ? extendedTestnets : Object.keys(NETWORKS).filter(isNetworkKey)
   const snapshot = try jsonFile(options.registry)
   const records: Fields[] = []
