@@ -10,6 +10,21 @@ export error QualifyUsage { message: string }
 
 const usage = "usage: qualify escrow <command> … | qualify upgrade plan|verify … | qualify funding <network> <address> [https-rpc-url] | qualify recovery [--mode plan|execute] | qualify production-restore <command> …"
 
+export function qualificationEndpoints(text: string): ReadonlyArray<string> {
+  const seen = new Set<string>()
+  const urls: Array<string> = []
+  for (const part of text.split(",").map((url) => url.trim()).filter((url) => url !== "")) {
+    const parsed = URL.parse(part)
+    if (parsed !== null && parsed.hostname.endsWith(".")) parsed.hostname = parsed.hostname.slice(0, -1)
+    const canonical = parsed === null ? part : parsed.href
+    if (!seen.has(canonical)) {
+      seen.add(canonical)
+      urls.push(canonical)
+    }
+  }
+  return urls
+}
+
 export effect function qualify(args: ReadonlyArray<string>, registry: Registry = reviewedRegistry) {
   const [scope, ...rest] = args
   if (scope === "funding" && (rest.length === 2 || rest.length === 3)) {
@@ -19,7 +34,7 @@ export effect function qualify(args: ReadonlyArray<string>, registry: Registry =
   }
   if (scope === "escrow" || scope === "upgrade") {
     const endpoints = Redacted.value(try Config.withDefault(Config.Redacted("QUALIFICATION_RPC_URLS"), Redacted.make("")))
-    const urls = Redacted.make(endpoints.split(",").map((url) => url.trim()).filter((url) => url !== "") as ReadonlyArray<string>)
+    const urls = Redacted.make(qualificationEndpoints(endpoints))
     if (scope === "escrow") try escrow(rest, { urls, registry })
     else try upgrade(rest, { urls, registry })
     return
