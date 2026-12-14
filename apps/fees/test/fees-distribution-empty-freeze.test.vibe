@@ -9,6 +9,8 @@ it('an empty month is certainly empty only after the late-proposal path closes p
   // December 2026 ends 2027-01-01; its empty filing waits until 24h before
   // January ends (2027-01-31) plus the 72h cutoff: 2027-02-03T00:00Z.
   assert.strictEqual(emptyMonthFrozenAt(december), Date.UTC(2027, 1, 3))
-  // January 2027: 24h before February ends (2027-02-27) plus 72h.
-  assert.strictEqual(emptyMonthFrozenAt(january), Date.UTC(2027, 2, 2))
+  // January 2027: periodEndSeconds(February) is 2027-03-01T00:00Z, so
+  // the late path closes 24h before that (2027-02-28) plus the 72h
+  // cutoff: 2027-03-03T00:00Z.
+  assert.strictEqual(emptyMonthFrozenAt(january), Date.UTC(2027, 2, 3))
 })
