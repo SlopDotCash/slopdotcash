@@ -227,7 +227,12 @@ effect function reportBody(actor: Actor, stored: StoredIntake, observed: Observe
   return parsed.report
 }
 
+export function repeatedViewField(query: URLSearchParams): boolean {
+  return query.getAll("view").length > 1
+}
+
 effect function read(actor: Actor, id: string, query: URLSearchParams) {
+  if (repeatedViewField(query)) throw refused(readRows.notFoundReportNotFound)
   const { stored, row, observed } = try readable(actor, id)
   if (query.get("view") === "receipt") {
     try (try D1).run(sql`INSERT INTO security_intake_access_log(submission_id,actor_github_id,action,at) VALUES(${id},${actor.githubId},'read',${try isoNow()})`)

@@ -1,0 +1,11 @@
+// spec/security/privacy.md, "Read authorization comes from the current case roles and is audited before delivery"
+import { assert, describe, it } from "@effect/vitest"
+import { repeatedViewField } from "../src/intake/list.vibe"
+
+const citation = `spec/security/privacy.md, "Read authorization comes from the current case roles and is audited before delivery"`
+
+describe("repeatedViewField", () => {
+  it(`refuses a repeated intake view field (${citation})`, () => {
+    assert.deepStrictEqual([repeatedViewField(new URLSearchParams("view=receipt&view=full")), repeatedViewField(new URLSearchParams("view=full&view=receipt")), repeatedViewField(new URLSearchParams("view=receipt")), repeatedViewField(new URLSearchParams(""))], [true, true, false, false])
+  })
+})
