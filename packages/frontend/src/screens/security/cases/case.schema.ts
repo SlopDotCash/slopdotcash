@@ -119,8 +119,8 @@ export const CaseList = Schema.Struct({
   viewer: Schema.Struct({ githubId: Schema.String, githubLogin: Schema.String }),
   programs: Schema.Array(Schema.Struct({ projectId: Schema.String, roles: Schema.Array(Schema.String) })),
   cases: Schema.Array(SecurityCase),
-  authorityUnavailable: Schema.optional(Schema.Boolean),
-}).check(Schema.makeFilter((record) => record.authorityUnavailable !== undefined, { expected: "a security case list carries its authority availability" }));
+  authorityUnavailable: Schema.Boolean,
+});
 
 export type CaseTerms = typeof CaseTerms.Type;
 export type SecurityCase = typeof SecurityCase.Type;
