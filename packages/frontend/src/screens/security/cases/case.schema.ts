@@ -113,7 +113,7 @@ export const SecurityCase = Schema.Struct({
   triagers: Schema.optional(Schema.Array(Triager)),
   events: Schema.optional(Schema.Array(CaseEvent)),
   deposit: Schema.optional(Schema.NullOr(Schema.Unknown)),
-});
+}).check(Schema.makeFilter((record) => record.settlement === null || record.settlement.recovery === undefined || record.settlement.recovery === null || (record.settlement.recovery.target !== undefined && record.settlement.recovery.consented !== undefined && (record.settlement.recovery.role !== "fee" || record.settlement.recovery.consented === true)), { expected: "a fee security case recovery carries its consent" }));
 
 export const CaseList = Schema.Struct({
   viewer: Schema.Struct({ githubId: Schema.String, githubLogin: Schema.String }),
