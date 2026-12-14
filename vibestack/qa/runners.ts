@@ -217,21 +217,24 @@ function ownerRelativePath(relFile: string, ownerRelPrefix: string): string {
 }
 
 function decodeXmlEntities(text: string): string {
-  return text
-    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")
-    .replace(/&#x([0-9a-fA-F]+);/g, (_, hex: string) => {
-      const code = Number.parseInt(hex, 16);
-      return Number.isFinite(code) ? String.fromCodePoint(code) : "";
-    })
-    .replace(/&#([0-9]+);/g, (_, dec: string) => {
-      const code = Number.parseInt(dec, 10);
-      return Number.isFinite(code) ? String.fromCodePoint(code) : "";
-    })
-    .replaceAll("&lt;", "<")
-    .replaceAll("&gt;", ">")
-    .replaceAll("&quot;", '"')
-    .replaceAll("&apos;", "'")
-    .replaceAll("&amp;", "&");
+  // CDATA content is literal: entities inside it must not decode, so split
+  // it out first and decode only the parts outside.
+  return text.split(/(<!\[CDATA\[[\s\S]*?\]\]>)/g).map((part) => {
+    const cdata = /^<!\[CDATA\[([\s\S]*?)\]\]>$/.exec(part);
+    if (cdata) return cdata[1] ?? "";
+    const codePoint = (code: number) =>
+      Number.isFinite(code) && code >= 0 && code <= 0x10ffff && !(code >= 0xd800 && code <= 0xdfff)
+        ? String.fromCodePoint(code)
+        : "\uFFFD";
+    return part
+      .replace(/&#x([0-9a-fA-F]+);/g, (_, hex: string) => codePoint(Number.parseInt(hex, 16)))
+      .replace(/&#([0-9]+);/g, (_, dec: string) => codePoint(Number.parseInt(dec, 10)))
+      .replaceAll("&lt;", "<")
+      .replaceAll("&gt;", ">")
+      .replaceAll("&quot;", '"')
+      .replaceAll("&apos;", "'")
+      .replaceAll("&amp;", "&");
+  }).join("");
 }
 
 function parseXmlAttributes(rawAttrs: string): Record<string, string> {
@@ -248,7 +251,7 @@ function parseXmlAttributes(rawAttrs: string): Record<string, string> {
 /** Zero-dependency JUnit / xUnit XML parser shared by pytest, Swift, and Gradle QA runners. */
 export function parseJunitXml(xml: string): ParsedJunitTestCase[] {
   const cases: ParsedJunitTestCase[] = [];
-  const testcaseRe = /<testcase\b([^>]*?)(?:\/>|>([\s\S]*?)<\/testcase>)/g;
+  const testcaseRe = /<testcase\b((?:[^>"']|"[^"]*"|'[^']*')*?)(?:\/>|>([\s\S]*?)<\/testcase>)/g;
 
   for (const match of xml.matchAll(testcaseRe)) {
     const attrs = parseXmlAttributes(match[1] ?? "");
@@ -262,7 +265,7 @@ export function parseJunitXml(xml: string): ParsedJunitTestCase[] {
     const failureMessages: string[] = [];
     let status: "passed" | "failed" | "skipped" = "passed";
 
-    const failRe = /<(failure|error)\b([^>]*?)(?:\/>|>([\s\S]*?)<\/\1>)/g;
+    const failRe = /<(failure|error)\b((?:[^>"']|"[^"]*"|'[^']*')*?)(?:\/>|>([\s\S]*?)<\/\1>)/g;
     for (const fMatch of body.matchAll(failRe)) {
       status = "failed";
       const fAttrs = parseXmlAttributes(fMatch[2] ?? "");
