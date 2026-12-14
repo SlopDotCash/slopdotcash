@@ -450,12 +450,7 @@ export function verifyGivingReport(
       violations.push(`Receipt #${String(receipt.sequence)} deciderGithubId "${receipt.deciderGithubId}" is not a canonical GitHub id`);
     }
 
-    const decidedAt = Date.parse(receipt.decidedAt);
-    if (
-      period !== undefined
-      && (!Number.isFinite(decidedAt)
-        || new Date(decidedAt).toISOString().slice(0, 7) !== report.period)
-    ) {
+    if (period !== undefined && !decidedInPeriod(report.period, receipt.decidedAt)) {
       sequenceAndUniqueness = false;
       violations.push(`Receipt #${String(receipt.sequence)} decidedAt "${receipt.decidedAt}" is outside report period "${report.period}"`);
     }
