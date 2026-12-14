@@ -74,7 +74,7 @@ interface BaseItem {
 }
 
 const hub = "\u0000"
-const reference = /(?:https:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/(?:pull|issues)\/(\d+)|([\w.-]+)\/([\w.-]+)#(\d+)|#(\d+))(?!\w)/giu
+const reference = /(?:https:\/\/github\.com\.?\/([\w.-]+)\/([\w.-]+)\/(?:pull|issues)\/(\d+)|([\w.-]+)\/([\w.-]+)#(\d+)|#(\d+))(?!\w)/giu
 const token = /[A-Za-z0-9_-]{3,}/gu
 
 function repositoryOfUrl(url: string | undefined) {
@@ -117,7 +117,7 @@ function textOf(item: BaseItem) {
   return [item.title ?? "", item.body ?? "", ...(item.comments ?? []).map((comment) => comment.body), ...(item.reviews ?? []).map((review) => review.body)].join("\n")
 }
 
-function referencedKeys(text: string, own: string | undefined) {
+export function referencedKeys(text: string, own: string | undefined) {
   const keys: string[] = []
   for (const match of text.matchAll(reference)) {
     if (match[1] !== undefined) keys.push(`${match[1]}/${match[2] ?? ""}#${match[3] ?? ""}`.toLowerCase())

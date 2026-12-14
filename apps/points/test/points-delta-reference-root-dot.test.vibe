@@ -1,0 +1,11 @@
+// spec/points/census.md, "A delta reads every item that search, the event log, the open list or the dirty list names as changed since the base, and every item a base record relates to one"
+import { assert, describe, it } from "@effect/vitest"
+import { referencedKeys } from "../src/collect/delta/changed.vibe"
+
+const citation = `spec/points/census.md, "A delta reads every item that search, the event log, the open list or the dirty list names as changed since the base, and every item a base record relates to one"`
+
+describe("referencedKeys", () => {
+  it(`reads a delta item reference with a DNS root dot host (${citation})`, () => {
+    assert.deepStrictEqual(["see https://github.com/Acme/Widgets/pull/7", "see HTTPS://GitHub.COM/Acme/Widgets/issues/9", "see https://github.com./Acme/Widgets/pull/7", "see https://github.com../Acme/Widgets/pull/7", "see Acme/Widgets#11"].map((value) => referencedKeys(value, undefined)), [["acme/widgets#7"], ["acme/widgets#9"], ["acme/widgets#7"], [], ["acme/widgets#11"]])
+  })
+})
