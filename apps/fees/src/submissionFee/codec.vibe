@@ -149,7 +149,7 @@ export interface ViewFacts {
 
 export function paidByOf(deposit: { readonly network: string; readonly depositId: number }, paid: { readonly paidNetwork: string | null; readonly paidDepositId: number | null } | null): PaidBy {
   if (paid === null || paid.paidDepositId === null) return "Unpaid"
-  return paid.paidNetwork === deposit.network && paid.paidDepositId === deposit.depositId ? "ThisDeposit" : "OtherDeposit"
+  return paid.paidNetwork?.toLowerCase() === deposit.network.toLowerCase() && paid.paidDepositId === deposit.depositId ? "ThisDeposit" : "OtherDeposit"
 }
 
 export function depositView(facts: ViewFacts): FeeDeposit {

@@ -1,0 +1,11 @@
+// spec/fees/submissionFeeDeposits.md, "A deposit pays its pull request only when it meets every term, and only one deposit pays it"
+import { assert, describe, it } from "@effect/vitest"
+import { paidByOf } from "../src/submissionFee/codec.vibe"
+
+const citation = `spec/fees/submissionFeeDeposits.md, "A deposit pays its pull request only when it meets every term, and only one deposit pays it"`
+
+describe("paidByOf", () => {
+  it(`reads the paying network in either case (${citation})`, () => {
+    assert.deepStrictEqual([paidByOf({ network: "base-mainnet", depositId: 7 }, { paidNetwork: "Base-Mainnet", paidDepositId: 7 }), paidByOf({ network: "base-mainnet", depositId: 7 }, { paidNetwork: "ethereum", paidDepositId: 7 })], ["ThisDeposit", "OtherDeposit"])
+  })
+})
