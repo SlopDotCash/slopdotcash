@@ -84,6 +84,10 @@ import {
 } from "./store.vibe"
 
 const capabilityPattern = /^[0-9a-f]{64}$/u
+
+export function uploadCapabilityOf(value: string): string | undefined {
+  return /^[0-9a-fA-F]{64}$/u.test(value) ? value.toLowerCase() : undefined
+}
 const privateHeaders = { "cache-control": cacheControl(createBlogPost.cache) }
 
 const kindOf: Readonly<Record<BlogMediaKind, MediaKind>> = { video: "VideoMedia", image: "ImageMedia" }
@@ -226,8 +230,9 @@ effect function reserved(postId: string, kind: BlogMediaKind, contentType: BlogM
   }
 }
 
-effect function partStored(capability: string, partText: string) {
-  if (!capabilityPattern.test(capability)) throw refused(404, "upload_not_found", "This upload address is not open.", { "cache-control": "no-store" })
+effect function partStored(namedCapability: string, partText: string) {
+  const capability = uploadCapabilityOf(namedCapability)
+  if (capability === undefined || !capabilityPattern.test(capability)) throw refused(404, "upload_not_found", "This upload address is not open.", { "cache-control": "no-store" })
   const media = try uploadByCapabilityOf(capability)
   const partNumber = /^[1-9]\d{0,1}$/u.test(partText) ? Number(partText) : 0
   if (partNumber < 1 || partNumber > media.part_count) throw refused(400, "invalid_part", "The part number is out of range.", { "cache-control": "no-store" })

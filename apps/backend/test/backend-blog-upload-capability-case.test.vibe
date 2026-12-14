@@ -1,0 +1,11 @@
+// spec/backend/blog.md, "An upload is reserved for its size, sent in numbered parts by the holder of its upload address, and completes only with every part"
+import { assert, describe, it } from "@effect/vitest"
+import { uploadCapabilityOf } from "../src/blog/routes.vibe"
+
+const citation = `spec/backend/blog.md, "An upload is reserved for its size, sent in numbered parts by the holder of its upload address, and completes only with every part"`
+
+describe("uploadCapabilityOf", () => {
+  it(`reads a blog upload capability spelled in any case (${citation})`, () => {
+    assert.deepStrictEqual(["ab".repeat(32), "AB".repeat(32), "Ab".repeat(32), "ag".repeat(32), "ab".repeat(31), ""].map((value) => uploadCapabilityOf(value)), ["ab".repeat(32), "ab".repeat(32), "ab".repeat(32), undefined, undefined, undefined])
+  })
+})
