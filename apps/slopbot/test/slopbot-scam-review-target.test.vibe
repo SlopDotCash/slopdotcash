@@ -1,0 +1,12 @@
+// spec/slopbot/closeAttempt.md, "A confirmed scam closure notifies each moderator once and adds the moderator label"
+import { assert, describe, it } from "@effect/vitest"
+import { type ScamReview, actionPath } from "../src/closeAttempt/moderators.vibe"
+
+const citation = `spec/slopbot/closeAttempt.md, "A confirmed scam closure notifies each moderator once and adds the moderator label"`
+
+describe("actionPath", () => {
+  it(`names only a real repository (${citation})`, () => {
+    const review = { owner: "o", repo: "r", itemKind: "pull_request", number: 7, itemNodeId: "n", authorLogin: "a", authorId: 1, projectId: "p", sourceAt: "2027-01-01T00:00:00Z" } satisfies ScamReview
+    assert.deepStrictEqual([actionPath(review), actionPath({ ...review, owner: ".." }), actionPath({ ...review, repo: ".." })], ["/api/v1/notifications/scam-reviews/o/r/pull/7", undefined, undefined])
+  })
+})

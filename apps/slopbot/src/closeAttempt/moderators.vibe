@@ -7,7 +7,7 @@ import type { ItemKind } from "../context/load.vibe"
 export const moderatorLabel = "slopbot: moderator"
 export const scamReviewPath = "/api/v1/notifications/scam-reviews/"
 
-const githubOwner = /^[A-Za-z0-9_.-]{1,39}$/u
+const githubOwner = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$/u
 const githubRepo = /^[A-Za-z0-9_.-]{1,100}$/u
 const githubLogin = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/u
 
@@ -25,8 +25,8 @@ export interface ScamReview {
 
 export error ScamReviewInvalid { reason: string }
 
-function actionPath(review: ScamReview) {
-  if (!githubOwner.test(review.owner) || !githubRepo.test(review.repo) || !Number.isSafeInteger(review.number) || review.number < 1) return undefined
+export function actionPath(review: ScamReview) {
+  if (!githubOwner.test(review.owner) || !githubRepo.test(review.repo) || review.repo === "." || review.repo === ".." || !Number.isSafeInteger(review.number) || review.number < 1) return undefined
   return `${scamReviewPath}${review.owner}/${review.repo}/${review.itemKind === "pull_request" ? "pull" : "issues"}/${review.number}`
 }
 
