@@ -221,7 +221,7 @@ layer(Layer.mergeAll(NodeServices.layer, systemGit), { excludeTestServices: true
       scanned.map(inspectionSummary),
       [
         {
-          inventorySha256: "79e38a67d1224e9d0792a85fa7fc92d71b13d5d985a87b46fbe35a3fe0ad313a",
+          inventorySha256: "719132845adeda28766da206e9d34033904fd0b6702e9770e649ec7317e34458",
           coverage: coverage(27),
           checks,
           findings: 21,
@@ -231,7 +231,7 @@ layer(Layer.mergeAll(NodeServices.layer, systemGit), { excludeTestServices: true
           restSha256: "6f1189f2151b299dfab4fde5a9d25c2f54c226d4ab04cd72f42983ea19c361d3",
         },
         {
-          inventorySha256: "393c09273e0174bddea3a1b0e04f30319381ec0af64fce9f982a09cc5073bb69",
+          inventorySha256: "26be560687fdbfc782e8b413b09a4244c9c2bec57987528794d6f78a3222ec02",
           coverage: coverage(1127),
           checks,
           findings: 21,
