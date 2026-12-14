@@ -420,9 +420,16 @@ function u64(data: Uint8Array, at: number): bigint {
   return view(data).getBigUint64(at, true);
 }
 
-function optional<A>(data: Uint8Array, at: number, read: (from: number) => A): A | undefined {
+function optional<A>(data: Uint8Array, at: number, payload: number, read: (from: number) => A): A | undefined {
   const tag = view(data).getUint32(at, true);
-  if (tag === 0) return undefined;
+  if (tag === 0) {
+    // SPL COption serialises None with a zeroed payload; a nonzero
+    // payload under a None tag is a second byte string for the same
+    // account, so byte-level comparisons would disagree with the
+    // decoded view.
+    if (data.subarray(at + 4, at + 4 + payload).some((byte) => byte !== 0)) throw new Malformed<TokenIssue>("invalidOption");
+    return undefined;
+  }
   if (tag !== 1) throw new Malformed<TokenIssue>("invalidOption");
   return read(at + 4);
 }
@@ -455,11 +462,11 @@ export function decodeMint(data: Uint8Array): Decoded<MintAccount, TokenIssue> {
     if (data.length < MINT_SIZE) throw new Malformed<TokenIssue>("truncated");
     if (data.subarray(MINT_SIZE, ACCOUNT_SIZE).some((byte) => byte !== 0)) throw new Malformed<TokenIssue>("basePadding");
     return {
-      mintAuthority: optional(data, 0, (at) => key(data, at)),
+      mintAuthority: optional(data, 0, 32, (at) => key(data, at)),
       supply: u64(data, 36),
       decimals: data[44],
       initialized: data[45] === 1,
-      freezeAuthority: optional(data, 46, (at) => key(data, at)),
+      freezeAuthority: optional(data, 46, 32, (at) => key(data, at)),
       ...extended(data, MINT_SIZE, MINT_ACCOUNT_TYPE),
     };
   });
@@ -473,11 +480,11 @@ export function decodeTokenAccount(data: Uint8Array): Decoded<TokenAccount, Toke
       mint: key(data, 0),
       owner: key(data, 32),
       amount: u64(data, 64),
-      delegate: optional(data, 72, (at) => key(data, at)),
+      delegate: optional(data, 72, 32, (at) => key(data, at)),
       state: data[108],
-      isNative: optional(data, 109, (at) => u64(data, at)),
+      isNative: optional(data, 109, 8, (at) => u64(data, at)),
       delegatedAmount: u64(data, 121),
-      closeAuthority: optional(data, 129, (at) => key(data, at)),
+      closeAuthority: optional(data, 129, 32, (at) => key(data, at)),
       ...extended(data, ACCOUNT_SIZE, TOKEN_ACCOUNT_TYPE),
     };
   });

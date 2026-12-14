@@ -1,0 +1,13 @@
+import { assert, it } from "@effect/vitest"
+import { decodeTokenAccount } from "../src/chain/solanaWire.ts"
+
+it("a COption None with nonzero payload bytes is malformed, a zeroed one is None", () => {
+  const account = new Uint8Array(165)
+  account[108] = 1
+  const canonical = decodeTokenAccount(account)
+  assert.strictEqual(canonical.kind, "decoded")
+  const dirty = new Uint8Array(account)
+  dirty.fill(0xaa, 76, 108)
+  const refused = decodeTokenAccount(dirty)
+  assert.deepStrictEqual(refused, { kind: "malformed", issue: "invalidOption" })
+})
