@@ -1,0 +1,20 @@
+// spec/slopbot/valueRequests.md, "The queue counts open only for the operator secret and name no pull request"
+import { assert, describe, it } from "@effect/vitest"
+import { valueRowsRequested } from "../src/value/requests/operator.vibe"
+
+const citation = 'spec/slopbot/valueRequests.md, "The queue counts open only for the operator secret and name no pull request"'
+
+describe("valueRowsRequested", () => {
+  it(`reads the rows detail only from a single rows field (${citation})`, () => {
+    assert.deepStrictEqual(
+      {
+        single: valueRowsRequested(new URLSearchParams("rows=1")),
+        repeated: valueRowsRequested(new URLSearchParams("rows=1&rows=0")),
+        repeatedSame: valueRowsRequested(new URLSearchParams("rows=1&rows=1")),
+        off: valueRowsRequested(new URLSearchParams("rows=0")),
+        absent: valueRowsRequested(new URLSearchParams("")),
+      },
+      { single: true, repeated: false, repeatedSame: false, off: false, absent: false },
+    )
+  })
+})
