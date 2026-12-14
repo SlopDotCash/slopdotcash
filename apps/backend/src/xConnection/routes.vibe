@@ -151,10 +151,15 @@ effect function clearFlow(stateHash: string) {
   try sent({ kind: "failX", stateHash }, callbackSender)
 }
 
+export function xCallbackQuery(query: URLSearchParams) {
+  if (["state", "code", "error"].some((name) => query.getAll(name).length > 1)) return undefined
+  return { state: query.get("state") ?? "", code: query.get("code") ?? "", refused: query.has("error") }
+}
+
 effect function callback(query: URLSearchParams) {
   const request = try HttpServerRequest.HttpServerRequest
   const client = (try AccountSettings).x
-  const state = query.get("state") ?? ""
+  const state = xCallbackQuery(query)?.state ?? ""
   const validState = stateShape.test(state)
   const name = validState ? `${flowCookie}_${state}` : undefined
   const capability = (name === undefined ? undefined : request.cookies[name]) ?? request.cookies[flowCookie] ?? ""
