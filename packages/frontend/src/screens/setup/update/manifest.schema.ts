@@ -91,7 +91,7 @@ export const AddedRepository = Schema.Struct({
   githubUrl: Schema.String,
   description: Schema.String,
   integrationBranch: Schema.String,
-  githubId: Schema.String,
+  githubId: Schema.String.check(Schema.isPattern(/^[1-9]\d{0,19}$/u)),
   nodeId: Schema.String,
 });
 
