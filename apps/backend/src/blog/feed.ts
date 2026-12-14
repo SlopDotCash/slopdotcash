@@ -150,7 +150,7 @@ function blockText(block: BlogBlock): string {
 export function postingJson(post: BlogPost & LivePost): string {
   const address = postAddress(post.slug);
   const image = imageAddress(post);
-  const author = post.authorName === "Slop" ? { "@type": "Organization", name: "Slop", url: siteOrigin } : { "@type": "Person", name: post.authorName, url: blogAddress };
+  const author = post.authorName.trim().toLowerCase() === "slop" ? { "@type": "Organization", name: "Slop", url: siteOrigin } : { "@type": "Person", name: post.authorName, url: blogAddress };
   const video = post.video === null ? undefined : {
     "@type": "VideoObject",
     name: post.title,
