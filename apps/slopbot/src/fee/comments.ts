@@ -93,8 +93,10 @@ export function feeWays(options: ReadonlyArray<FeeOptionTerms>): FeeWay[] {
   );
 }
 
-/** @throws {SyntaxError | RangeError} */
+/** @throws {RangeError} */
 export function unitsText(amount: string, decimals: number): string {
+  if (!Number.isInteger(decimals) || decimals < 0 || decimals > 36) throw new RangeError("asset decimals must be an integer from 0 to 36");
+  if (!/^(0|[1-9][0-9]*)$/u.test(amount)) throw new RangeError("a fee amount is a whole number of base units");
   const value = BigInt(amount);
   const unit = 10n ** BigInt(decimals);
   const fraction = (value % unit).toString().padStart(decimals, "0").replace(/0+$/u, "");
