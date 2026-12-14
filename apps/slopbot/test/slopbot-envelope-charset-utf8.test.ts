@@ -1,3 +1,4 @@
+// spec/slopbot/historicalImport.md, "The import needs an administrator, a deployed producer and registered accepted work before the API start"
 import { describe, expect, it } from "vitest";
 import { historicalParts } from "../src/import/parts.ts";
 
