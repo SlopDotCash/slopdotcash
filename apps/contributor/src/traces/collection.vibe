@@ -35,7 +35,12 @@ schema TraceListRow {
   readonly pull_request_node_id: string | null
 }
 
+schema CheckRow {
+  readonly rowid: number
+}
+
 schema QualifiedRow {
+  readonly check_rowid: number
   readonly id: string
   readonly github_user_id: string
   readonly project_id: string
@@ -139,7 +144,12 @@ effect function qualifiedTraces(query: URLSearchParams) {
   const cursor = try cursorOf(query)
   const cursorAt = cursor?.at ?? null
   const cursorRunId = cursor?.runId ?? null
-  const found = try rows(QualifiedRow, sql`SELECT run.id, run.github_user_id, run.project_id, run.repository, run.trace_sha256, run.finalized_at, check_row.at AS qualified_at,
+  const recorded = cursor !== null && /^[0-9]+$/u.test(cursor.runId) ? Number(cursor.runId) : undefined
+  const legacy = cursor !== null && recorded === undefined
+    ? try first(CheckRow, sql`SELECT rowid FROM trace_qualifications WHERE at = ${cursor.at} AND run_id = ${cursor.runId}`)
+    : undefined
+  const cursorRowId = recorded ?? legacy?.rowid ?? null
+  const found = try rows(QualifiedRow, sql`SELECT check_row.rowid AS check_rowid, run.id, run.github_user_id, run.project_id, run.repository, run.trace_sha256, run.finalized_at, check_row.at AS qualified_at,
       check_row.end_commit, check_row.session_started_at, check_row.session_ended_at, run.created_at AS run_created_at,
       COALESCE(run.terms_version, 'private-trace-v1') AS terms_version, ${doublingSql} AS doubling,
       (SELECT opened.github_object_id FROM run_progress_events opened
@@ -151,8 +161,9 @@ effect function qualifiedTraces(query: URLSearchParams) {
       AND ${doublingSql} = 'eligible'
       AND NOT EXISTS (SELECT 1 FROM points_members member WHERE member.github_id = run.github_user_id AND member.closed_at IS NOT NULL)
       AND NOT EXISTS (SELECT 1 FROM project_maintainer_bans b JOIN project_enforcements e ON e.id = b.enforcement_id WHERE b.github_id = run.github_user_id AND NOT EXISTS (SELECT 1 FROM project_account_reinstatements released WHERE released.ban_enforcement_id = b.enforcement_id AND released.github_id = b.github_id))
-      AND (${cursorAt} IS NULL OR check_row.at > ${cursorAt} OR (check_row.at = ${cursorAt} AND run.id > ${cursorRunId}))
-    ORDER BY check_row.at, run.id
+      AND ((${cursorRowId} IS NOT NULL AND check_row.rowid > ${cursorRowId})
+        OR (${cursorRowId} IS NULL AND (${cursorAt} IS NULL OR check_row.at > ${cursorAt} OR (check_row.at = ${cursorAt} AND run.id > ${cursorRunId}))))
+    ORDER BY check_row.rowid
     LIMIT ${feedPageSize + 1}`)
   const shown = found.slice(0, feedPageSize)
   const last = shown[shown.length - 1]
@@ -172,7 +183,7 @@ effect function qualifiedTraces(query: URLSearchParams) {
       sessionEndedAt: row.session_ended_at,
       runCreatedAt: row.run_created_at,
     })),
-    nextCursor: found.length > feedPageSize && last !== undefined ? `${last.qualified_at}|${last.id}` : null,
+    nextCursor: found.length > feedPageSize && last !== undefined ? `${last.qualified_at}|${last.check_rowid}` : null,
   }
 }
 
