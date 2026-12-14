@@ -38,7 +38,7 @@ export function retainedAncestors(graph: readonly number[][], start: number): An
   //@ requires forall(i, 0 <= i && i < graph.length ==> forall(j, 0 <= j && j < graph[i].length ==> 0 <= graph[i][j] && graph[i][j] < graph.length))
   //@ ensures \result.seen.length === graph.length && \result.depth.length === graph.length && \result.parent.length === graph.length && \result.edge.length === graph.length
   //@ ensures start < 0 ==> \result.complete && forall(i, 0 <= i && i < graph.length ==> !\result.seen[i])
-  //@ ensures start >= 0 ==> \result.seen[start] && \result.depth[start] === 0
+  //@ ensures start >= 0 && start < graph.length ==> \result.seen[start] && \result.depth[start] === 0
   //@ ensures forall(i, 0 <= i && i < graph.length && \result.seen[i] ==> \result.depth[i] >= 0)
   //@ ensures forall(i, 0 <= i && i < graph.length && \result.seen[i] && i !== start ==> 0 <= \result.parent[i] && \result.parent[i] < graph.length && \result.seen[\result.parent[i]] && \result.depth[\result.parent[i]] < \result.depth[i] && 0 <= \result.edge[i] && \result.edge[i] < graph[\result.parent[i]].length && graph[\result.parent[i]][\result.edge[i]] === i)
   //@ ensures \result.complete ==> forall(i, 0 <= i && i < graph.length && \result.seen[i] ==> forall(e, 0 <= e && e < graph[i].length ==> \result.seen[graph[i][e]]))
@@ -59,6 +59,8 @@ export function retainedAncestors(graph: readonly number[][], start: number): An
     i = i + 1;
   }
   if (start < 0) return { complete: true, seen: seen, depth: depth, parent: parent, edge: edge };
+  if (!Number.isSafeInteger(start) || start >= graph.length || graph.some((row) => row.some((next) => !Number.isSafeInteger(next) || next < 0 || next >= graph.length)))
+    return { complete: false, seen: seen, depth: depth, parent: parent, edge: edge };
   seen[start] = true;
   let changed = true;
   let round = 0;
@@ -123,6 +125,7 @@ export function commitRanks(graph: readonly number[][]): Ranking {
     rank.push(0);
     i = i + 1;
   }
+  if (graph.some((row) => row.some((next) => !Number.isSafeInteger(next) || next < 0 || next >= graph.length))) return { acyclic: false, rank: rank };
   let changed = true;
   let round = 0;
   while (changed && round <= graph.length) {
