@@ -1,0 +1,11 @@
+// spec/operations/release.md, "Served bytes are verified against the deployment's own source"
+import { assert, describe, it } from "@effect/vitest"
+import { evidenceCommand } from "../src/release/evidence/command.vibe"
+
+const citation = `spec/operations/release.md, "Served bytes are verified against the deployment's own source"`
+
+describe("evidenceCommand", () => {
+  it(`reads the evidence command in any case (${citation})`, () => {
+    assert.deepStrictEqual(["capture", "Validate", " AGENT-CLIENTS ", "run", undefined].map((value) => evidenceCommand(value)), ["capture", "validate", "agent-clients", "run", ""])
+  })
+})

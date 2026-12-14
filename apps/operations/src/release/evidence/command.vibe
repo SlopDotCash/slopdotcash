@@ -13,8 +13,13 @@ const usage = [
   "evidence agent-clients <records> [root]",
 ].join(" | ")
 
+export function evidenceCommand(value: string | undefined): string {
+  return (value ?? "").trim().toLowerCase()
+}
+
 export effect function evidence(args: ReadonlyArray<string>) {
-  const [command, first, second, third, fourth, fifth, ...rest] = args
+  const [, first, second, third, fourth, fifth, ...rest] = args
+  const command = evidenceCommand(args[0])
   if (command === "capture" && first !== undefined && second !== undefined && third !== undefined && fourth !== undefined && rest.length === 0) {
     const root = fifth ?? "."
     provide cloudflare({ root, wrangler: pinnedWrangler(root) }) {
