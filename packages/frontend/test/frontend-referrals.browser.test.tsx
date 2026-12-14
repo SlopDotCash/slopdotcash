@@ -299,9 +299,14 @@ describe("Requested repos", () => {
     await userEvent.click(flagRegion().getByRole("button", { name: "Flag", exact: true }));
     await expect.poll(doneText).toBe("Flagged acme/tools until Feb 20, 2027.");
     await expect.poll(boardRows).toEqual([["acme/widgets", "2"], ["acme/tools", "1"]]);
+    await expect.element(repository).toHaveValue("");
     await userEvent.fill(repository, "tools");
     await userEvent.click(flagRegion().getByRole("button", { name: "Flag", exact: true }));
     await expect.poll(pageAlerts).toEqual(["Enter the repository as owner/name or paste its GitHub link."]);
+    await userEvent.fill(repository, "https://github.com/acme/self");
+    await userEvent.click(flagRegion().getByRole("button", { name: "Flag", exact: true }));
+    await expect.poll(pageAlerts).toEqual(["You cannot flag your own repository."]);
+    await expect.element(repository).toHaveValue("https://github.com/acme/self");
 
     await visit("?flag=acme/self");
     await userEvent.click(flagRegion().getByRole("button", { name: "Flag", exact: true }));
@@ -312,6 +317,7 @@ describe("Requested repos", () => {
       { repo: "acme/widgets", action: "flag" },
       { repo: "acme/widgets", action: "withdraw" },
       { repo: "acme/tools", action: "flag" },
+      { repo: "acme/self", action: "flag" },
       { repo: "acme/self", action: "flag" },
     ]);
   });
