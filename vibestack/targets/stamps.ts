@@ -21,7 +21,7 @@ export const POLYGLOT_TARGET_MANIFESTS: Readonly<Partial<Record<TargetLang, read
 
 const RUST_SKIP = new Set(["target", ".git", "node_modules", ".spec-cache", ".turbo"]);
 const PYTHON_SKIP = new Set([".venv", "venv", "__pycache__", ".pytest_cache", ".ruff_cache", ".mypy_cache", "dist", "build", ".git", "node_modules"]);
-const PYTHON_ROOT_FILES = ["pyproject.toml", "uv.lock", "poetry.lock", "requirements.txt", "pyrightconfig.json", "ruff.toml", ".ruff.toml"] as const;
+const PYTHON_ROOT_FILES = ["pyproject.toml", "uv.lock", "poetry.lock", "requirements.txt", "pyrightconfig.json", "ruff.toml", ".ruff.toml", ".semgrepignore"] as const;
 const SOLIDITY_SKIP = new Set(["out", "cache", "broadcast", "lib", ".git", "node_modules", ".spec-cache", ".turbo"]);
 const SOLANA_SKIP = new Set(["target", ".anchor", "test-ledger", ".git", "node_modules", ".spec-cache", ".turbo"]);
 const SWIFT_SKIP = new Set([".build", ".swiftpm", "DerivedData", ".git", "node_modules"]);
