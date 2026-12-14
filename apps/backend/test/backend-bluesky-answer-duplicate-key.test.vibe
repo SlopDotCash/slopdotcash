@@ -1,0 +1,11 @@
+// spec/backend/blueskyReply.md, "A sign-in asks the account's own authorization server for permission to create posts and nothing else"
+import { assert, describe, it } from "@effect/vitest"
+import { repeatedJsonKey } from "../src/bluesky/oauth.vibe"
+
+const citation = `spec/backend/blueskyReply.md, "A sign-in asks the account's own authorization server for permission to create posts and nothing else"`
+
+describe("repeatedJsonKey", () => {
+  it(`refuses a Bluesky answer naming one field twice (${citation})`, () => {
+    assert.deepStrictEqual(['{"access_token":"a","access_token":"b"}', '{"access_token":"a","access\\u005ftoken":"b"}', '{"a":{"did":"x","did":"y"}}', '{"access_token":"a","did":"x"}', '{"a":{"did":"x"},"b":{"did":"y"}}', '{"note":"\\"did\\":1"}'].map((text) => repeatedJsonKey(text)), [true, true, true, false, false, false])
+  })
+})
