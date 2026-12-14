@@ -1,6 +1,6 @@
 // spec/fees/diagnostics.md, "A fee diagnostic starts only on protected main, reads the exact active Worker before and after, and writes nothing"
 import { describe, expect, it } from "vitest";
-import { httpFailureStatus, providerFailureOf, rpcProviderOf } from "../src/kernels/providerFailure.ts";
+import { httpFailureStatus, noteProviderFailure, providerErrorLog, providerFailureOf, rpcProviderOf } from "../src/kernels/providerFailure.ts";
 
 describe("providerFailure network normalization and HTTP status bounds", () => {
   it("classifies Solana case-insensitively in rpcProviderOf", () => {
@@ -68,5 +68,15 @@ describe("providerFailure network normalization and HTTP status bounds", () => {
       method: "getSlot",
       httpStatus: 429,
     });
+  });
+  it("labels a noted HTTP failure by its status, not as an unparseable response", () => {
+    const noted = (provider: "jupiter" | "kyberswap", method: string, httpStatus: number) =>
+      providerErrorLog(noteProviderFailure(new Error("x"), { provider, stage: "response-json", method, httpStatus }), "solana-rpc", "fallback").error;
+    expect(noted("jupiter", "quote", 429)).toBe("HTTP 429");
+    expect(noted("jupiter", "quote", 408)).toBe("HTTP 408");
+    expect(noted("jupiter", "quote", 200)).toBe("unparseable response");
+    expect(noted("kyberswap", "routes", 403)).toBe("HTTP 403");
+    expect(noted("kyberswap", "routes", 200)).toBe("unparseable response");
+    expect(providerErrorLog({ _tag: "RpcMalformed", method: "getBalance", issue: "answer is not JSON" }, "solana-rpc", "fallback").error).toBe("unparseable response");
   });
 });

@@ -135,7 +135,9 @@ export function carryProviderFailure<T extends object>(from: unknown, to: T, rpc
 export function providerErrorLog(error: unknown, rpc: RpcProvider, fallback: string): ProviderErrorLog {
   const failure = providerFailureOf(error, rpc);
   if (failure === undefined) return { error: fallback };
-  const label = failure.stage === "response-json" && failure.provider !== "kyberswap"
+  const unparseable = failure.stage === "response-json"
+    && (failure.httpStatus === undefined || (failure.httpStatus >= 200 && failure.httpStatus <= 299));
+  const label = unparseable
     ? "unparseable response"
     : failure.httpStatus === undefined
       ? "provider request failed"
