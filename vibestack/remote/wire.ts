@@ -7,7 +7,7 @@
 // end, or `detach`, only leaves the job; `bye` ends it for a client that has
 // its exit, and stops a job no other client follows. Shared by client.ts and box.ts.
 import { StringDecoder } from "node:string_decoder";
-import type { BoxFacts } from "./adopt.ts";
+import { isBoxFacts, type BoxFacts } from "./adopt.ts";
 import type { Lifetime, StayedOnBy } from "./job.ts";
 import type { PackRemote } from "./packs.ts";
 import type { Requirements } from "./project.ts";
@@ -245,13 +245,21 @@ const PHASES = new Set<string>(["seeding", "worktree", "setup", "provision", "st
 const OUTCOMES = new Set<string>(["exited", "oom", "cancelled", "failed"]);
 const isNonNegative = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value) && value >= 0;
 
+const isWarmReport = (value: unknown): value is WarmReport => isRecord(value)
+  && [value.seeded, value.harvested, value.pulled, value.pulledBytes, value.pushed, value.pushedBytes, value.rejected].every(isNonNegative)
+  && (value.store === "linked" || value.store === "copied");
+
 function isRunRecord(record: unknown): record is RunRecord {
   return isRecord(record) && typeof record.runId === "string" && typeof record.box === "string" && typeof record.worktree === "string"
     && (record.script === null || typeof record.script === "string")
     && Array.isArray(record.argv) && record.argv.every((arg) => typeof arg === "string")
     && typeof record.outcome === "string" && OUTCOMES.has(record.outcome) && Number.isInteger(record.exitCode)
     && [record.waitedMs, record.setupMs, record.durationMs, record.requestedBytes, record.limitBytes, record.peakBytes, record.cgroupPeakBytes, record.boxMemoryBytes].every(isNonNegative)
-    && Number.isInteger(record.oomKills) && (record.oomKills as number) >= 0 && typeof record.endedAt === "string";
+    && Number.isInteger(record.oomKills) && (record.oomKills as number) >= 0 && typeof record.endedAt === "string"
+    && (record.swapPeakBytes === undefined || isNonNegative(record.swapPeakBytes))
+    && (record.oomCause === undefined || record.oomCause === "limit" || record.oomCause === "slice")
+    && (record.warm === undefined || isWarmReport(record.warm))
+    && (record.facts === undefined || isBoxFacts(record.facts));
 }
 
 function fromBox(frame: Record<string, unknown>): FromBox {

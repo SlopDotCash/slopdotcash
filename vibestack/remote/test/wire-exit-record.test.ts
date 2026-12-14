@@ -18,6 +18,10 @@ describe("wire exit record", () => {
       { ...record, outcome: "oom", argv: undefined },
       { ...record, outcome: "vanished" },
       { ...record, waitedMs: "soon" },
+      { ...record, facts: {} },
+      { ...record, oomCause: "bogus" },
+      { ...record, swapPeakBytes: -1 },
+      { ...record, warm: { seeded: 1 } },
     ]) {
       expect(() => decodeFromBox(JSON.stringify({ n: 1, t: "exit", record: bad }))).toThrow();
     }
