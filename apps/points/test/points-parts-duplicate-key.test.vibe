@@ -1,0 +1,11 @@
+// spec/points/ingestion.md, "A multi-part leaderboard is read as one content-addressed generation"
+import { assert, describe, it } from "@effect/vitest"
+import { repeatedJsonKey } from "../src/client/snapshot/parts.vibe"
+
+const citation = `spec/points/ingestion.md, "A multi-part leaderboard is read as one content-addressed generation"`
+
+describe("repeatedJsonKey", () => {
+  it(`refuses a leaderboard parts manifest naming one field twice (${citation})`, () => {
+    assert.deepStrictEqual(['{"format":"a"}', '{"format":"a","format":"b"}', '{"format":"a","\\u0066ormat":"b"}', '{"parts":[{"path":"a","path":"b"}]}', '{"format":"\\"format\\":1"}', '[{"format":"a"},{"format":"b"}]'].map((text) => repeatedJsonKey(text)), [false, true, true, true, false, false])
+  })
+})
