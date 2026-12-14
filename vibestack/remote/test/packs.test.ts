@@ -497,11 +497,19 @@ describe("packs", () => {
 
     const kept = a.ledger.published[0]!;
     a.ledger = { ...a.ledger, published: [{ ...kept, at: new Date(Date.now() - 31 * DAY_MS).toISOString() }] };
+    // Age the slot body too: the identical republication must still refresh the slot's `at`,
+    // or readers drop the ref as aged out even though the pack was just republished.
+    const slotKey = slotObject(a.repo, 2);
+    const slotBody = JSON.parse(cache.objects.get(slotKey)!.toString("utf8")) as { packs: { at: string }[] };
+    for (const ref of slotBody.packs) ref.at = new Date(Date.now() - 31 * DAY_MS).toISOString();
+    cache.objects.set(slotKey, Buffer.from(JSON.stringify({ v: 1, packs: slotBody.packs })));
     expect(await a.exchange()).toMatchObject({ pushed: 1 });
     await a.exchange();
     expect(a.ledger.published).toEqual([{ ...kept, at: expect.any(String) }]);
     expect(Date.now() - Date.parse(a.ledger.published[0]!.at)).toBeLessThan(DAY_MS);
     expect(listed(a.repo, 2)).toEqual([kept.sha256]);
+    const slotAfter = JSON.parse(cache.objects.get(slotKey)!.toString("utf8")) as { packs: { at: string }[] };
+    expect(Date.now() - Date.parse(slotAfter.packs[0]!.at)).toBeLessThan(DAY_MS);
   });
 
   it("a read-only box imports and never writes, and holds no list of results to publish", async () => {
