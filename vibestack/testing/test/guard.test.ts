@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { decide, shellDeletes, shellWrites } from "../../guard.ts";
 
@@ -67,6 +68,29 @@ describe("command wrappers", () => {
     expect(deletes("taskset -c 0,3 rm test/a.test.ts")).toEqual(["/repo/test/a.test.ts"]);
     expect(deletes("doas flock /tmp/x.lock rm test/a.test.ts")).toEqual(["/repo/test/a.test.ts"]);
     expect(shellWrites("pkexec tee gen/f", "/repo")).toEqual(["/repo/gen/f"]);
+  });
+
+  it("reads the command string flock -c and --command run through the shell", () => {
+    const deletes = (command: string) => shellDeletes(command, "/repo");
+    expect(deletes("flock -c 'rm test/a.test.ts'")).toEqual(["/repo/test/a.test.ts"]);
+    expect(deletes("flock /tmp/x.lock -c 'rm test/a.test.ts'")).toEqual(["/repo/test/a.test.ts"]);
+    expect(deletes("flock /tmp/x.lock --command 'rm test/a.test.ts'")).toEqual(["/repo/test/a.test.ts"]);
+    expect(deletes("flock --command 'rm test/a.test.ts' /tmp/x.lock")).toEqual(["/repo/test/a.test.ts"]);
+    expect(deletes("flock /tmp/x.lock --command='rm test/a.test.ts'")).toEqual(["/repo/test/a.test.ts"]);
+    expect(deletes("flock --command='rm test/a.test.ts' /tmp/x.lock")).toEqual(["/repo/test/a.test.ts"]);
+    expect(deletes("flock -w 5 /tmp/x.lock -c 'rm test/a.test.ts'")).toEqual(["/repo/test/a.test.ts"]);
+    expect(deletes("doas flock /tmp/x.lock -c 'rm test/a.test.ts'")).toEqual(["/repo/test/a.test.ts"]);
+    expect(shellWrites("flock /tmp/x.lock -c 'tee spec/lock.json'", "/repo")).toEqual(["/repo/spec/lock.json"]);
+    expect(shellWrites("flock /tmp/x.lock -c 'echo x > spec/lock.json'", "/repo")).toEqual(["/repo/spec/lock.json"]);
+    const root = fileURLToPath(new URL("../../../", import.meta.url));
+    const kind = (command: string) => decide({ tool: "Bash", command, cwd: root }).kind;
+    expect(kind("flock /tmp/x.lock -c 'rm test/a.test.ts'")).toBe("ask");
+    expect(kind("flock /tmp/x.lock -c 'tee spec/lock.json'")).toBe("deny");
+    expect(kind("flock /tmp/x.lock -c 'ls -la'")).toBe("allow");
+    expect(kind("flock -c 'ls -la'")).toBe("allow");
+    expect(kind("flock -c")).toBe("allow");
+    expect(kind("flock /tmp/x.lock -c")).toBe("allow");
+    expect(kind("flock /tmp/x.lock echo -c 'rm test/a.test.ts'")).toBe("allow");
   });
 
   it("leaves a wrapper with no command, or a benign one, alone", () => {
