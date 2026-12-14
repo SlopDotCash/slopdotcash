@@ -940,9 +940,14 @@ effect function bountyRead(projectId: string, actor: VaultActor) {
   return { revision: project.view.revision, canSetup, networks, funds }
 }
 
+export function vaultPurposeOf(purpose: string | null): "ordinary" | "security-bounty" | undefined {
+  const folded = (purpose ?? "ordinary").trim().toLowerCase()
+  return folded === "ordinary" || folded === "security-bounty" ? folded : undefined
+}
+
 export effect function ownerVaultGet(projectId: string, actor: VaultActor, purpose: string | null) {
-  const chosen = purpose ?? "ordinary"
-  if (chosen !== "ordinary" && chosen !== "security-bounty") throw refused(getProjectVaultsById.invalidRequest)
+  const chosen = vaultPurposeOf(purpose)
+  if (chosen === undefined) throw refused(getProjectVaultsById.invalidRequest)
   if (chosen === "security-bounty") return try bountyRead(projectId, actor)
   const project = try admitted(projectId, actor)
   return { revision: project.view.revision, networks: try setupNetworks(project, "ordinary") }
