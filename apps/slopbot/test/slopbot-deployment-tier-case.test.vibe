@@ -1,0 +1,11 @@
+// spec/operations/release.md, "Normal releases need verified registry and GitHub collections for this environment"
+import { assert, describe, it } from "@effect/vitest"
+import { deploymentTierOf } from "../src/programs/collect.vibe"
+
+const citation = `spec/operations/release.md, "Normal releases need verified registry and GitHub collections for this environment"`
+
+describe("deploymentTierOf", () => {
+  it(`reads the collection deployment tier in any letter case (${citation})`, () => {
+    assert.deepStrictEqual(["", "production", "Production", " STAGING ", "prod", "local"].map((value) => deploymentTierOf(value)), ["production", "production", "production", "staging", undefined, undefined])
+  })
+})

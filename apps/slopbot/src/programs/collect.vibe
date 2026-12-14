@@ -27,11 +27,15 @@ export effect function registryOrigin() {
   return tier === "production" ? "https://slop.cash" : "https://staging.slop.cash"
 }
 
+export function deploymentTierOf(tier: string): "production" | "staging" | undefined {
+  const folded = tier.trim().toLowerCase()
+  return folded === "" || folded === "production" ? "production" : folded === "staging" ? "staging" : undefined
+}
+
 effect function deploymentTier() {
-  const tier = try setting("VITE_SLOP_ENVIRONMENT")
-  if (tier === "" || tier === "production") return "production"
-  if (tier === "staging") return "staging"
-  throw new DeploymentTierInvalid({ message: "Invalid deployment tier" })
+  const tier = deploymentTierOf(try setting("VITE_SLOP_ENVIRONMENT"))
+  if (tier === undefined) throw new DeploymentTierInvalid({ message: "Invalid deployment tier" })
+  return tier
 }
 
 effect function fileDigest(path: string) {
