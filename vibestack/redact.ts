@@ -278,6 +278,17 @@ export function isSecretKeyName(key: string): boolean {
   ) {
     return true;
   }
+  // A suffix word does not make the credential word before it safe:
+  // apiKeyValue, tokenValue, privateKeyHex, x-api-key-2 and
+  // sessionIdValue name secrets just as apiKey and session_id do.
+  // SAFE_TELEMETRY_KEYS above still exempts token_count, primary_key
+  // and friends.
+  for (let index = 0; index + 1 < words.length; index += 1) {
+    const word = words[index];
+    const next = words[index + 1];
+    if (word === "key" || word === "keys" || word === "token" || word === "tokens" || word === "signature" || word === "signatures" || word === "sig") return true;
+    if (word === "session" && next === "id") return true;
+  }
   if (words[0] === "auth" || words[0] === "oauth") {
     return true;
   }
