@@ -10,6 +10,7 @@ import {
   type HumanCheck,
   actsOnChecks,
   canLapseClaim,
+  claimExpirySeconds,
   creditOutstanding,
   feeOutstanding,
   checkerPayout,
@@ -172,7 +173,8 @@ effect function readHandler(checkId: string, actor: Actor) {
 effect function listHandler(actor: Actor) {
   const mine = try checksWhere(sql`requester_github_id = ${actor.githubId}`, listLimit)
   const claimed = try checksWhere(sql`checker_github_id = ${actor.githubId}`, listLimit)
-  const open = try checksWhere(sql`phase = 'Open' AND requester_github_id != ${actor.githubId}`, listLimit)
+  const offeredSince = nowSeconds(try Clock.currentTimeMillis) - claimExpirySeconds
+  const open = try checksWhere(sql`phase = 'Open' AND requester_github_id != ${actor.githubId} AND json_extract(state_json, '$.openedAt') > ${offeredSince}`, listLimit)
   const offered: CheckView[] = []
   for (const check of open) {
     if ((try roleOf(check, actor)) === "offered") offered.push(try viewOf(check, "offered"))

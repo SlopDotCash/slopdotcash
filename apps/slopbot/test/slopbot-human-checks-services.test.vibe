@@ -308,6 +308,15 @@ layer(Services, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
     const depositId = String(opened.body.depositId) as `0x${string}`
     try send(bench.chain, bench.requester, bench.deposits, try encodeCall(bench.abi, "deposit", [checkId, fee, 8500]))
     try scanned(bench)
+    const db = try D1
+    try db.run(sql`WITH RECURSIVE stale(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM stale WHERE n < 100)
+      INSERT INTO human_checks (check_id, deposit_id, requester_github_id, requester_wallet, network, chain_id, contract, token, fee_wallet,
+          kind, fee_minor, share_bps, repository_id, opened_at, phase, checker_github_id, state_json, version, updated_at)
+      SELECT '0x' || printf('%064x', stale.n), '0x' || printf('%064x', stale.n + 1000), requester_github_id, requester_wallet, network, chain_id, contract, token, fee_wallet,
+          kind, fee_minor, share_bps, repository_id, '2020-01-01T00:00:00.000Z', 'Open', NULL,
+          json_set(state_json, '$.openedAt', json_extract(state_json, '$.openedAt') - 90000, '$.now', json_extract(state_json, '$.openedAt') - 90000),
+          1, '2020-01-01T00:00:00.000Z'
+      FROM human_checks, stale WHERE human_checks.check_id = ${checkId}`)
     const offered = try call(checkerId, "GET", "/api/v1/human-checks")
     const strangerRead = try call(strangerId, "GET", `/api/v1/human-checks/${checkId}`)
     const claimed = try call(checkerId, "POST", `/api/v1/human-checks/${checkId}/claim`)
