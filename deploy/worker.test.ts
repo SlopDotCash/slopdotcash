@@ -387,20 +387,23 @@ describe("reviewed config loading", () => {
 describe("staging isolation for rate limits and signer stack", () => {
   it("refuses shared ratelimit namespaces and production signer settings in staging", () => {
     const reviewed = loadReviewedConfigs(rootDir);
-    const sharedRateLimitConfigs = reviewed.map((entry) =>
+    const sharedRateLimitConfigs = (namespaceId: string) => reviewed.map((entry) =>
       entry.app === "backend" && entry.worker === "identity" && entry.environment === "Staging"
         ? {
             ...entry,
             file: {
               ...entry.file,
               ratelimits: (entry.file.ratelimits ?? []).map((limit, index) =>
-                index === 0 ? { ...limit, namespace_id: "81001" } : limit,
+                index === 0 ? { ...limit, namespace_id: namespaceId } : limit,
               ),
             },
           }
         : entry,
     );
-    expect(findConfigIsolationIssue(sharedRateLimitConfigs)).toContain(
+    expect(findConfigIsolationIssue(sharedRateLimitConfigs("81001"))).toContain(
+      "share ratelimit:81001: staging and production must never share a resource",
+    );
+    expect(findConfigIsolationIssue(sharedRateLimitConfigs("081001"))).toContain(
       "share ratelimit:81001: staging and production must never share a resource",
     );
 
