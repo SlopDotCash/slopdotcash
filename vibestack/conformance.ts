@@ -986,10 +986,10 @@ function serializeCanonical(raw: unknown, shape: ComparisonShape, seen: Set<obje
   if (value === null) return "null";
   const t = typeof value;
   if (t === "string") return JSON.stringify(value);
-  if (t === "number") return Number.isFinite(value) ? String(value) : "null";
+  if (t === "number") return String(value);
   if (t === "boolean") return value ? "true" : "false";
   if (t === "undefined" || t === "function" || t === "symbol") return undefined;
-  if (t === "bigint") return JSON.stringify(value.toString());
+  if (t === "bigint") return `#bigint:${value.toString()}`;
   if (seen.has(value as object)) throw new TypeError("Cannot canonically serialize a circular structure");
   seen.add(value as object);
   try {
