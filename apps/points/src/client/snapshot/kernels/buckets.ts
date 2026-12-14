@@ -51,6 +51,7 @@ export function sumBuckets(count: number, entries: BucketAmount[]): bigint[] {
   //@ ensures \result.length == count
   //@ ensures forall(b, 0 <= b && b < count ==> \result[b] == bucketTotal(entries, b, entries.length))
   //@ ensures forall(i, 0 <= i && i < entries.length ==> entries[i].amount >= 0) ==> forall(b, 0 <= b && b < count ==> \result[b] >= 0)
+  if (!Number.isSafeInteger(count) || count < 0) return [];
   const totals: bigint[] = [];
   let b = 0;
   while (b < count) {
