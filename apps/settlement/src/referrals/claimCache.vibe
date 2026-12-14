@@ -1,6 +1,6 @@
 // spec/settlement/referralPublication.md, "The claims read answers only the signed-in account's cached view of the active root and says when it is stale"; spec/settlement/referralPublication.md, "A claim uses the active root's pinned wallet and cumulative amount"; spec/settlement/referralPublication.md, "History, native holds and cumulative claims remain bounded"
 import { isoAt } from "@repo/platform/clock"
-import { D1, first, sql } from "@repo/platform/d1"
+import { D1, type Statement, first, sql } from "@repo/platform/d1"
 import { EvmRpc, type Log, decodeEvents, decodeResult, encodeCall } from "@repo/platform/chain/evm"
 import { Digest32, Instant, type ReferralProgram as ClaimProgramType, ReferralProgramSchema as ClaimProgram } from "../client/referrals.vibe"
 import { ReferralProgram } from "./config.vibe"
@@ -52,6 +52,10 @@ const admitSnapshot = Schema.decodeUnknownEffect(ClaimSnapshotSchema)
 const encodeSnapshot = Schema.encodeUnknownEffect(Schema.fromJsonString(ClaimSnapshotSchema))
 const noIndex = (1n << 256n) - 1n
 
+export effect function encodeClaims(snapshot: ClaimSnapshot) {
+  return try encodeSnapshot(try admitSnapshot(snapshot))
+}
+
 function differs(reason: string) {
   return new DistributorMismatch({ reason })
 }
@@ -71,13 +75,29 @@ effect function canonicalLogs(deployment: Deployment, from: bigint, to: bigint) 
   return logs
 }
 
-effect function journalPeriod(deployment: Deployment, epoch: number, txId: string, root: string, total: string) {
-  const found = try first(JournalRow, sql`SELECT p.period FROM referral_root_posts p JOIN referral_accrual_files f ON f.period = p.period WHERE p.network = ${deployment.networkKey} AND p.distributor = ${deployment.distributor} AND p.token = ${deployment.token} AND p.epoch = ${epoch} AND p.tx_id = ${txId} AND p.merkle_root = ${root} AND p.total_base = ${total} AND f.merkle_root = ${root} AND f.tree_total_base = ${total} AND p.state IN ('submitted', 'unknown', 'finalized', 'voided')`)
+export effect function refreshFailed(cache: Statement, event: string, error: unknown) {
+  const failedAt = try isoAt(try Clock.currentTimeMillis)
+  try (try D1).run(sql`INSERT INTO ${cache} (id, body, observed_at, error_at) VALUES ('program', NULL, NULL, ${failedAt}) ON CONFLICT(id) DO UPDATE SET error_at = excluded.error_at WHERE ${cache}.observed_at IS NULL OR ${cache}.observed_at <= excluded.error_at`)
+  try Effect.logWarning(event, { reason: error instanceof Error ? error.message.slice(0, 200) : "refresh failed" })
+}
+
+export interface JournalJoin {
+  readonly posts: Statement
+  readonly key: Statement
+  readonly join: Statement
+  readonly root: Statement
+  readonly total: Statement
+}
+
+export const referralJournal: JournalJoin = { posts: sql`referral_root_posts`, key: sql`p.period`, join: sql`referral_accrual_files f ON f.period = p.period`, root: sql`f.merkle_root`, total: sql`f.tree_total_base` }
+
+effect function journalPeriod(journal: JournalJoin, deployment: Deployment, epoch: number, txId: string, root: string, total: string) {
+  const found = try first(JournalRow, sql`SELECT CAST(${journal.key} AS TEXT) AS period FROM ${journal.posts} p JOIN ${journal.join} WHERE p.network = ${deployment.networkKey} AND p.distributor = ${deployment.distributor} AND p.token = ${deployment.token} AND p.epoch = ${epoch} AND p.tx_id = ${txId} AND p.merkle_root = ${root} AND p.total_base = ${total} AND ${journal.root} = ${root} AND ${journal.total} = ${total} AND p.state IN ('submitted', 'unknown', 'finalized', 'voided')`)
   if (found === undefined) throw differs("a posted root does not match its filed journal")
   return found.period
 }
 
-effect function project(deployment: Deployment, prior: ClaimSnapshot, logs: ReadonlyArray<Log>) {
+effect function project(journal: JournalJoin, deployment: Deployment, prior: ClaimSnapshot, logs: ReadonlyArray<Log>) {
   const rpc = try EvmRpc
   const epochs = prior.epochs.map((epoch) => ({ ...epoch }))
   const claimed: Record<string, string> = { ...prior.claimed }
@@ -91,7 +111,7 @@ effect function project(deployment: Deployment, prior: ClaimSnapshot, logs: Read
       const epoch = Number(big("epoch"))
       const root = String(args.root).toLowerCase()
       if (epoch !== epochs.length) throw differs("a posted root is out of order")
-      const period = try journalPeriod(deployment, epoch, decoded.log.transactionHash.toLowerCase(), root, big("total").toString())
+      const period = try journalPeriod(journal, deployment, epoch, decoded.log.transactionHash.toLowerCase(), root, big("total").toString())
       epochs.push({ epoch, period, root, totalBase: big("total").toString(), claimableAt: Number(big("claimableAt")), voided: false })
     } else if (decoded.name === "RootVoided") {
       const index = Number(big("epoch"))
@@ -149,7 +169,7 @@ effect function covered(deployment: Deployment, snapshot: ClaimSnapshot) {
   return { ...snapshot, latestPaused: chain.paused }
 }
 
-effect function refreshed(deployment: Deployment, decimals: number, priorBody: string | null) {
+export effect function refreshed(journal: JournalJoin, deployment: Deployment, decimals: number, priorBody: string | null) {
   const rpc = try EvmRpc
   const finalized = try rpc.head("finalized")
   if (finalized.number < deployment.deploymentBlock) throw differs("referral finality unavailable")
@@ -168,7 +188,7 @@ effect function refreshed(deployment: Deployment, decimals: number, priorBody: s
   }
   const start = prior ?? { program, deploymentBlock: deployment.deploymentBlock.toString(), block, observedAt: now, paused: false, pauseAt: null, latestPaused: false, ended: false, epochs: [], claimed: {}, claimedEpochs: [] }
   const from = prior === undefined ? deployment.deploymentBlock : (try wide(prior.block.number)) + 1n
-  const projected = try project(deployment, start, try canonicalLogs(deployment, from, finalized.number))
+  const projected = try project(journal, deployment, start, try canonicalLogs(deployment, from, finalized.number))
   const checked = try covered(deployment, { ...projected, block })
   const again = try rpc.blockByNumber(finalized.number)
   if (again === undefined || again.hash !== finalized.hash) throw differs("referral finality changed during the refresh")
@@ -183,13 +203,11 @@ export effect function refreshClaimCache() {
   const db = try D1
   const prior = try first(PriorRow, sql`SELECT body FROM referral_claim_cache WHERE id = 'program'`)
   const written = onDistributor(deployment, effect {
-    const snapshot = try refreshed(deployment, program.ledger.tokenDecimals, prior?.body ?? null)
+    const snapshot = try refreshed(referralJournal, deployment, program.ledger.tokenDecimals, prior?.body ?? null)
     try db.run(claimCacheWrite(try encodeSnapshot(try admitSnapshot(snapshot)), snapshot.observedAt))
     return snapshot
   }) catch effect (error) => {
-    const failedAt = try isoAt(try Clock.currentTimeMillis)
-    try db.run(sql`INSERT INTO referral_claim_cache (id, body, observed_at, error_at) VALUES ('program', NULL, NULL, ${failedAt}) ON CONFLICT(id) DO UPDATE SET error_at = excluded.error_at WHERE referral_claim_cache.observed_at IS NULL OR referral_claim_cache.observed_at <= excluded.error_at`)
-    try Effect.logWarning("referral_claim_refresh_failed", { reason: error instanceof Error ? error.message.slice(0, 200) : "refresh failed" })
+    try refreshFailed(sql`referral_claim_cache`, "referral_claim_refresh_failed", error)
     throw error
   }
   return { status: "refreshed", block: written.block.number, epochs: written.epochs.length } satisfies CacheRefresh

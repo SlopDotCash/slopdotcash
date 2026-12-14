@@ -190,7 +190,7 @@ const Started = Layer.effect(World, effect {
     }),
     Layer.succeed(PaymentNetworks, { served: ["base-mainnet"], urls: () => effect { return urls } }),
     Layer.succeed(PaymentRpc, { urls: { "base-mainnet": urls }, genesis: {} }),
-    Layer.succeed(CreationSources, { factories: [factory], programs: [] }),
+    Layer.succeed(CreationSources, { factories: [{ ...factory, walletAuthorization: "automatic-v1" }], programs: [] }),
   )
   return { escrow, clock, projects, access, appended, layer: Layer.provideMerge(services, Layer.mergeAll(d1(db), webCrypto, outbound)) }
 })
@@ -255,6 +255,17 @@ effect function finalizeAll() {
   try holdFinality()
 }
 
+effect function registerOrdinary(project: string) {
+  try listed(project)
+  const tx = try sent(try created(project))
+  try finalizeAll()
+  const result = try ownerVaultPost(project, OWNER, try body(project, "register", tx))
+  if (!("status" in result) || result.status !== "registered") return try die(new Error("expected a finalized ordinary vault"))
+  const [record] = deploymentsOf(result.project)
+  if (record === undefined) return try die(new Error("registered deployment missing"))
+  return [record.walletAuthorization, record.bindingConsentNonceLimit]
+}
+
 effect function savedRows(projectId: string) {
   return try (try D1).all(sql`SELECT state, attempts, last_code FROM saved_vault_creations WHERE project_id = ${projectId} ORDER BY rowid`)
 }
@@ -278,6 +289,24 @@ effect function sweepAfter(minutes: number) {
 }
 
 layer(Layer.provide(Started, webCrypto), { excludeTestServices: true, timeout: "600 seconds" })((it) => {
+  it.effect('Only a reviewed ordinary factory or template carries automatic authorization into a new vault (spec/settlement/vaultSnapshots.md, "Story: Register the reviewed deployment before observing its balances"; spec/settlement/signer.md, "Only an effective account authorization can be used by a reviewed ordinary vault")', () => effect {
+    const world = try World
+    provide world.clock.layer, world.layer {
+      const [factory] = (try CreationSources).factories
+      if (factory === undefined) return try die(new Error("reviewed factory missing"))
+      const { walletAuthorization: _authorization, ...legacy } = factory
+      const mismatched = { ...factory, upgrade: { ...factory.upgrade, vaultImplementationCodeSha256: "0".repeat(64) } }
+      const fallback = Layer.succeed(CreationSources, { factories: [mismatched, legacy], programs: [] })
+      provide fallback {
+        try same(try registerOrdinary("vault-setup-legacy"), [undefined, undefined])
+      }
+      try same(try registerOrdinary("vault-setup-automatic"), ["automatic-v1", 1])
+      provide fallback {
+        try same(try registerOrdinary("vault-setup-template"), ["automatic-v1", 1])
+      }
+    }
+  })
+
   it.effect('Register the project vault (spec/settlement/vaultSnapshots.md, "Retry recognizes the exact creation transaction before checking a revision"; spec/backend/projects.md, "A finalized owner vault registration appends one revision for the current maintainer")', () => effect {
     const world = try World
     provide world.clock.layer, world.layer {
@@ -412,12 +441,16 @@ layer(Layer.provide(Started, webCrypto), { excludeTestServices: true, timeout: "
       const recorded = world.appended.filter((entry) => entry.projectId === project)
       try same({
         reviewFeeMode: reviewed.review.feeMode,
+        walletAuthorization: registered.deployment.walletAuthorization,
+        bindingConsentNonceLimit: registered.deployment.bindingConsentNonceLimit,
         purpose,
         recorded,
         publicSnapshots: try snapshotCount(project),
         privateSnapshots: try privateSnapshots(project),
       }, {
         reviewFeeMode: "charged-on-top",
+        walletAuthorization: undefined,
+        bindingConsentNonceLimit: undefined,
         purpose: 2n,
         recorded: [{ projectId: project, path: "owner", purpose: "security-bounty", feeMode: "charged-on-top" }],
         publicSnapshots: 0,

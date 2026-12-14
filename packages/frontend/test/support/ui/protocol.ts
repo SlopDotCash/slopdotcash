@@ -37,6 +37,7 @@ export interface Upload {
   readonly name: string;
   readonly mimeType: string;
   readonly bytes: ReadonlyArray<number>;
+  readonly sizeBytes?: number;
 }
 
 export interface Shown {
@@ -179,7 +180,7 @@ export type Op =
   | { readonly kind: "githubFail"; readonly path: string; readonly status: number }
   | { readonly kind: "scanner"; readonly method: Method; readonly path: string; readonly body: string }
   | { readonly kind: "object"; readonly bucket: Bucket; readonly key: string; readonly text: string }
-  | { readonly kind: "vault"; readonly projectId: string; readonly purpose: VaultPurpose }
+  | { readonly kind: "vault"; readonly projectId: string; readonly purpose: VaultPurpose; readonly walletAuthorization?: "automatic-v1" }
   | { readonly kind: "backendRpc"; readonly enabled: boolean }
   | { readonly kind: "bindPayout"; readonly githubId: string; readonly vault: string }
   | { readonly kind: "finalize"; readonly chainId: number }
@@ -224,6 +225,7 @@ export type Op =
   | { readonly kind: "wheel"; readonly dx: number; readonly dy: number }
   | { readonly kind: "scrollEnd" }
   | { readonly kind: "reveal"; readonly target: Target }
+  | { readonly kind: "title" }
   | { readonly kind: "back" }
   | { readonly kind: "forward" }
   | { readonly kind: "stamp"; readonly value: string }
@@ -293,6 +295,7 @@ export interface Results {
   readonly wheel: null;
   readonly scrollEnd: number;
   readonly reveal: null;
+  readonly title: string;
   readonly back: null;
   readonly forward: null;
   readonly stamp: null;

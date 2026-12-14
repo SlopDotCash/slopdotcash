@@ -1,4 +1,4 @@
-// spec/fees/conversion.md, "Native gas is reserved before signing and committed atomically with the signed row"; spec/settlement/signer.md, "Each service key permits only its named operations and none can pay, withdraw or upgrade"
+// spec/fees/conversion.md, "Native gas is reserved before signing and committed atomically with the signed row"; spec/settlement/signer.md, "Each service key permits only its named operations, and only the approved exceptions move funds"
 import type { RouteRole } from "./jupiterPolicy.ts";
 import { type WireShape, type WireTable, arrayShape, boolShape, bytesShape, decodeJupiter, enumShape, optionShape, structShape, unsignedShape, vecShape, wellFormedTable } from "./jupiterWire.ts";
 

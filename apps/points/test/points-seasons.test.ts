@@ -101,4 +101,11 @@ describe(`seasonOutcomes (spec/points/seasons.md, "A season is a span of whole U
   test("refuses an outcome instant that is not an instant", () => {
     expect(() => seasonOutcomes(snapshot("2026-12garbage"), keys)).toThrow(RangeError);
   });
+
+  test("refuses a snapshot that names one pull request or one repository twice (spec/points/seasons.md, \"The model and client table counts the season's pull requests of counted projects with the merge-rate rules and credits merged Points to the declared models and clients\")", () => {
+    const honest = snapshot("2026-12-15T12:00:00.000Z");
+    expect(seasonOutcomes(honest, keys).pulls).toHaveLength(1);
+    expect(() => seasonOutcomes({ ...honest, pullRequestOutcomes: [...honest.pullRequestOutcomes, ...honest.pullRequestOutcomes] }, keys)).toThrow(/names pull request pull-1 twice/);
+    expect(() => seasonOutcomes({ ...honest, repositories: [...honest.repositories, { id: "repo-1", projectId: "beta" }] }, keys)).toThrow(/names repository repo-1 twice/);
+  });
 });

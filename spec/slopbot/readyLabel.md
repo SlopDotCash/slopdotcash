@@ -438,9 +438,12 @@ PRD section 5 (operator decision of 25 November 2026) adds a pilot on
 `SlopDotCash/slopdotcash` (repository ID `1319812413`) run by
 `.github/workflows/ready-auto-merge.yml` with the workflow's own token
 (`contents: write`, `pull-requests: write`) and never Slopbot's App token.
-The workflow acts only while `SLOPBOT_AUTO_MERGE` equals `on` (absent or any
-other value reads and merges nothing unless `--dry-run` is passed, which
-never writes). A base branch is permitted only when it is in the pilot
+The workflow accepts only `workflow_dispatch`, including calls from the
+outside scheduler. Its job runs only on `main` of the pilot repository
+while the repository variable `SLOPBOT_AUTO_MERGE` equals `on`. With the
+switch absent or any other value, the command reads and merges nothing
+unless passed `--dry-run`, which never writes.
+A base branch is permitted only when it is in the pilot
 repository, is not `main` (the production branch; operator decision of
 4 December 2026: the registered integration branch may be the default
 branch, as `develop` has been since the 26 November cutover),

@@ -160,7 +160,7 @@ effect function behindPages(script: string, vars: Readonly<Record<string, string
 }
 
 layer(Layer.mergeAll(NodeServices.layer, webCrypto), { excludeTestServices: true, timeout: "300 seconds" })((it) => {
-  it.effect('A zero-pin attester runs no scheduled work, refuses every signing route and carries only its own signer markers (spec/settlement/signer.md, "A signer stack signs only for its own networks, and production signs only enabled mainnets as the attester"; spec/settlement/signer.md, "Each service key permits only its named operations and none can pay, withdraw or upgrade")', () => effect {
+  it.effect('A zero-pin attester runs no scheduled work, refuses every signing route and carries only its own signer markers (spec/settlement/signer.md, "A signer stack signs only for its own networks, and production signs only enabled mainnets as the attester"; spec/settlement/signer.md, "Each service key permits only its named operations, and only the approved exceptions move funds")', () => effect {
     const script = try promise(() => bundle(root, { entry: "attester" }))
     const source = try (try FileSystem.FileSystem).readFileString(script)
     const solana = try running(script, { ...zeroPins, PAYMENT_NETWORK: "solana-mainnet" }, { objects: true })
@@ -201,7 +201,7 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto), { excludeTestServices: true
     })
   }, 180_000)
 
-  it.effect(`The Pages-facing Solana binding entrypoint reaches only the binding routes of a production Solana attester and answers 404 for reserve release and binding recovery (spec/settlement/signer.md, "Each service key permits only its named operations and none can pay, withdraw or upgrade"; spec/settlement/signer.md, "A binding needs the account's current intent and the wallet's own signature")`, () => effect {
+  it.effect(`The Pages-facing Solana binding entrypoint reaches only the binding routes of a production Solana attester and answers 404 for reserve release and binding recovery (spec/settlement/signer.md, "Each service key permits only its named operations, and only the approved exceptions move funds"; spec/settlement/signer.md, "A binding needs the account's current intent and the wallet's own signature")`, () => effect {
     const script = try promise(() => bundle(root, { entry: "attester" }))
     const pages = try behindPages(script, { ...zeroPins, PAYMENT_NETWORK: "solana-mainnet", PAYMENT_DEPLOYMENTS: JSON.stringify([{ projectId: "entrypoint-isolation" }]) })
     const answers = {

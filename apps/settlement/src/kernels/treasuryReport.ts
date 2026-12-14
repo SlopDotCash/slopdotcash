@@ -28,7 +28,7 @@ const maxReportProjects = 500;
 const maxDepositPages = 2000;
 
 const projectId = /^[a-z0-9][a-z0-9-]*$/u;
-const evmWallet = /^0x[0-9a-fA-F]{40}$/u;
+const evmWallet = /^0x[0-9a-fA-F]{40}$/iu;
 const solanaWallet = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/u;
 const base58Alphabet = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
 const baseUnits = /^(?:0|[1-9][0-9]*)$/u;
@@ -108,7 +108,7 @@ function micro(text: string, field: string): number {
 
 /** @throws {never} */
 function walletKey(address: string): string {
-  return address.startsWith("0x") ? address.toLowerCase() : address;
+  return /^0x/iu.test(address) ? address.toLowerCase() : address;
 }
 
 /** @throws {never} */
@@ -175,8 +175,9 @@ function coveredFrom(registry: Registry, reported: Period): number {
 
 /** @throws {RangeError} */
 function depositTime(project: string, depositedAt: string): number {
-  const time = Math.floor(Date.parse(depositedAt) / 1000);
-  if (!Number.isSafeInteger(time)) throw new RangeError(`a deposit of ${project} has no valid time`);
+  const millis = Date.parse(depositedAt);
+  const time = Math.floor(millis / 1000);
+  if (!Number.isSafeInteger(time) || new Date(millis).toISOString() !== depositedAt) throw new RangeError(`a deposit of ${project} has no valid time`);
   return time;
 }
 
@@ -238,10 +239,14 @@ export function treasuryReport(input: { readonly registry: Registry; readonly mo
     }
   }
   const index = Schema.decodeUnknownSync(CycleIndexFile)(input.cycleIndex);
+  const seenCycles = new Set<string>();
   const awards: Award[] = index.cycles.flatMap((cycle) => {
     const period = parsePeriod(cycle.cycleId);
     const pooled = registry.pools.some((pool) => pool.project === cycle.projectId);
     if (!pooled || cycle.kind !== "monthly-pool" || cycle.approvedAt === null || period === undefined) return [];
+    const key = `${cycle.projectId}\0${cycle.cycleId}`;
+    if (seenCycles.has(key)) throw new RangeError(`the cycle index names the ${cycle.cycleId} cycle of ${cycle.projectId} twice`);
+    seenCycles.add(key);
     return [{ project: cycle.projectId, month: period, awardedMicro: micro(cycle.reward.approvedMinor, `${cycle.projectId} ${cycle.cycleId} approvedMinor`), claimedMicro: micro(cycle.reward.paidMinor, `${cycle.projectId} ${cycle.cycleId} paidMinor`) }];
   });
   return {

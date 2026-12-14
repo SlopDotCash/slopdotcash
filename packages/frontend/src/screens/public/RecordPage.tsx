@@ -65,7 +65,7 @@ function poolState(c: RecordCyclePool, now: number): string {
     case "AwaitingOwnerCloseOut":
       return "Proposal never approved, awaiting the owner's close-out";
     case "ClosedNothingOwed":
-      return "Closed, no funds committed, nothing owed";
+      return "Closed, no funds committed, nothing due";
     default: {
       const _exhaustive: never = state;
       return _exhaustive;

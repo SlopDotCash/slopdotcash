@@ -688,14 +688,29 @@ pure def stepPledgeIrrevocable(before: Escrow, via: str, after: Escrow): bool = 
 
 ### The identity authority binds a wallet that co-signed the exact binding, activating it at once
 
-`bindDestination` is called by the identity authority in force with the
-destination wallet's EIP-712 signature over the chain, vault, actor,
-destination, expected predecessor version, claim digest and expiry. It
+The current identity authority submits `bindDestination`. For ordinary
+escrows, the destination can sign Slop automatic contributor payouts once
+for its GitHub actor, chain, wallet and claim. The factory validates the fields
+of the exact personal-sign message. The vault recovers the wallet from the
+returned digest and signature. It checks the authority's transaction
+for its own version and deadline. The same claim can serve other projects
+but cannot replace itself or restore a retired claim in this vault.
+Historical EIP-712 authorizations and bounty authorizations remain specific
+to the chain, vault, actor, destination, version, claim and expiry. The vault
 refuses a zero actor, a zero or vault destination, a zero claim, an expired
 submission and a stale predecessor. The new version activates in the same
-block; only the latest version can pay.
+block. Only the latest version can pay.
 
 ```quint
+pure def verifiesAccountConsent(isOrdinary: bool, matchesMessage: bool, currentDigest: int, retiredDigests: Set[int], claim: int): bool =
+  isOrdinary and matchesMessage and claim > 0 and currentDigest != claim and not(retiredDigests.contains(claim))
+pure def lawRetiredWalletCannotBindAgain(isOrdinary: bool, matchesMessage: bool, currentDigest: int, retiredDigests: Set[int], claim: int): bool =
+  verifiesAccountConsent(isOrdinary, matchesMessage, currentDigest, retiredDigests, claim)
+    implies (not(retiredDigests.contains(claim)) and currentDigest != claim and isOrdinary and matchesMessage)
+pure val isOrdinaryValues = Set(true, false)
+pure val matchesMessageValues = Set(true, false)
+pure val currentDigestValues = Set(0, 7)
+pure val retiredDigestsValues = Set(Set(), Set(7))
 pure val noBinding: Binding = { actor: 0, destination: "", version: 0, claim: 0, activatesAt: 0, cancelled: false,
   attester: "", walletSigned: false, paidVersion: 0, cancels: 0 }
 pure def hasBinding(bs: List[Binding], actor: int): bool = bs.some(b => b.actor == actor)

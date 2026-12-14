@@ -11,6 +11,9 @@
 /verification/ /how-it-works 301
 /login / 200
 /login/ / 200
+/blog / 200
+/blog/ / 200
+/blog/* / 200
 /admin / 200
 /admin/ / 200
 /admin/* / 200
@@ -28,6 +31,8 @@
 /earnings-board/ / 200
 /recruiting / 200
 /recruiting/ / 200
+/checks / 200
+/checks/ / 200
 /deposit / 200
 /deposit/ / 200
 /seasons / 200

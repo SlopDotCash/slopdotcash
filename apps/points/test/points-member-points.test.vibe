@@ -1,0 +1,128 @@
+import { assert, layer } from "@effect/vitest"
+import * as NodeServices from "@effect/platform-node/NodeServices"
+import type { D1Database } from "@repo/platform/bindings"
+import { sha256Hex, webCrypto } from "@repo/platform/crypto"
+import { D1, d1, sql } from "@repo/platform/d1"
+import { database, migrate, startWorker } from "@repo/platform/testing"
+import { settableClock } from "@repo/platform/testing/clock"
+import { migrationsDir } from "@repo/platform/testing/paths"
+import { RegistryManifestsLive } from "@repo/backend/ports"
+import { MemberPointsRead } from "@repo/ports/points"
+import { type Journal, type RevisionBody, revisionText } from "../src/kernels/records/canonical.ts"
+import { batchDigest, pointKey, pointRevisionId } from "../src/kernels/records/ids.vibe"
+import { ClosedMonthLive } from "../src/rewardWeights/live.vibe"
+import { MemberPointsLive } from "../src/rewardWeights/member.vibe"
+import { userNodeId } from "./support/u10/actors.ts"
+
+service Bench { readonly db: D1Database }
+const Started = Layer.effect(Bench, effect {
+  const worker = try acquireRelease(sync(() => startWorker({ d1: { SLOP_DB: "member-points" } })), (started) => promise(() => started.dispose()))
+  const failed = (try promise(() => migrate(worker, "SLOP_DB", migrationsDir))).find((applied) => applied.error !== undefined)
+  if (failed !== undefined) return try die(new Error(`migration ${failed.file}: ${failed.error}`))
+  return { db: try promise(() => database(worker, "SLOP_DB")) }
+})
+
+const generatedAt = "2026-12-05T06:00:00.000Z"
+
+effect function importBatch(journal: Journal) {
+  const { db } = try Bench
+  const digest = try batchDigest(journal)
+  provide d1(db) {
+    try (try D1).batch([
+      ...journal.revisions.map((row, sequence) => sql`INSERT INTO points_staging (batch_id, sequence, payload) VALUES (${digest}, ${sequence}, ${revisionText(row)})`),
+      sql`INSERT INTO points_batches (digest, generated_at, coverage, revision_count) VALUES (${digest}, ${journal.generatedAt}, ${JSON.stringify(journal.coverage)}, ${journal.revisions.length})`,
+    ])
+  }
+}
+
+effect function merged(projectId: string, actorId: string, login: string, sourceId: string, amount: number, occurredAt: string) {
+  const category = "merged-pull-request"
+  const body = {
+    previous: null, recordedAt: "2026-12-04T00:00:00.000Z", sourceDigest: "b".repeat(64), sourceRule: "slop-score-v2",
+    award: { key: try pointKey({ projectId, actorId, category, sourceId }), actor: { id: actorId, login }, projectId,
+      category, amount, occurredAt, sourceId, sourceUrl: `https://github.com/acme/${projectId}/pull/${sourceId}`, workUnitId: sourceId, provisional: false },
+  } satisfies RevisionBody
+  return { id: try pointRevisionId(body), ...body }
+}
+
+effect function register(projectId: string, reward: unknown) {
+  const { db } = try Bench
+  const repository = { id: `acme/${projectId}`, githubUrl: `https://github.com/acme/${projectId}`, displayName: projectId, description: "", integrationBranch: "main", aliases: [] }
+  const manifest = JSON.stringify({ id: projectId, status: "active", reward, repositories: [repository] })
+  const digest = try sha256Hex(manifest)
+  provide d1(db) {
+    try (try D1).batch([
+      sql`INSERT INTO project_revisions (project_id, revision, manifest, manifest_sha256, reason, created_at) VALUES (${projectId}, 1, ${manifest}, ${digest}, 'seed', '2026-08-01T00:00:00.000Z')`,
+      sql`INSERT INTO projects (id, status, revision, manifest, manifest_sha256, created_at, updated_at) VALUES (${projectId}, 'active', 1, ${manifest}, ${digest}, '2026-08-01T00:00:00.000Z', '2026-08-01T00:00:00.000Z')`,
+    ])
+  }
+}
+
+effect function pointsOf(githubId: string, closed: string) {
+  const { db } = try Bench
+  const clock = settableClock(Date.parse("2026-12-05T12:00:00.000Z"))
+  const manifests = Layer.provide(RegistryManifestsLive, d1(db))
+  const services = Layer.provide(MemberPointsLive, Layer.mergeAll(d1(db), manifests, Layer.provide(ClosedMonthLive, Layer.mergeAll(d1(db), manifests, webCrypto))))
+  provide services, clock.layer {
+    return try (try MemberPointsRead).of(githubId, { current: "2026-12", closed })
+  }
+}
+
+effect function planOf(query: string, ...params: ReadonlyArray<string>) {
+  const { db } = try Bench
+  const plan = try promise(() => db.prepare(`EXPLAIN QUERY PLAN ${query}`).bind(...params).all())
+  return plan.results.map((row) => String(row.detail))
+}
+
+layer(Layer.mergeAll(Started, webCrypto, NodeServices.layer), { excludeTestServices: true, timeout: "180 seconds" })((it) => {
+  it.effect(`A member's Points answer gives this month's provisional weights and a closed month from each project's verified ledger, read by index (spec/contributor/mcpServer.md, "Story: Answer a member's Points questions from inside the agent"; spec/contributor/mcpServer.md, "check_points answers only the caller's own reward weights, this month provisional and one closed month as its verified ledger shows it"; spec/points/rewardWeights.md, "One month's weights follow the journal until settlement freezes them"; spec/points/rewardWeights.md, "A month's net weight is its accepted-work credit less its applied debits")`, () => effect {
+    const { db } = try Bench
+    const ada = userNodeId(1101)
+    const legacyAda = btoa("04:User1101")
+    const grace = userNodeId(1102)
+    const empty = try pointsOf("1101", "2026-11")
+    try register("widgets", {})
+    try register("gadgets", {})
+    try register("sprockets", { rewardStartAt: "2026-12-03T00:00:00.000Z" })
+    provide d1(db) {
+      try (try D1).run(sql`INSERT INTO points_members (actor_id, github_id, login, joined_at, public) VALUES (${ada}, '1101', 'ada', '2026-08-01T00:00:00.000Z', 1)`)
+    }
+    const novemberWidgets = try merged("widgets", ada, "ada", "101", 30, "2026-11-22T00:00:00.000Z")
+    const { id: firstId, ...firstBody } = novemberWidgets
+    const corrected = { ...firstBody, previous: firstId, recordedAt: "2026-12-04T01:00:00.000Z", award: { ...novemberWidgets.award, amount: 45 } }
+    const revisions = [
+      novemberWidgets,
+      { id: try pointRevisionId(corrected), ...corrected },
+      try merged("gadgets", legacyAda, "ada", "7", 10, "2026-11-03T00:00:00.000Z"),
+      try merged("retired-legacy", ada, "ada", "8", 99, "2026-11-04T00:00:00.000Z"),
+      try merged("widgets", ada, "ada", "120", 30, "2026-12-02T00:00:00.000Z"),
+      try merged("sprockets", ada, "ada", "5", 40, "2026-12-02T00:00:00.000Z"),
+      try merged("sprockets", ada, "ada", "6", 15, "2026-12-04T00:00:00.000Z"),
+      try merged("widgets", ada, "ada", "90", 20, "2026-10-15T00:00:00.000Z"),
+      try merged("widgets", grace, "grace", "121", 30, "2026-12-03T00:00:00.000Z"),
+    ]
+    const coverage = [{ repository: "acme/widgets", from: "2026-10-01T00:00:00.000Z", to: "2026-12-05T06:00:00.000Z", digest: "c".repeat(64) }]
+    try importBatch({ schemaVersion: "1", ruleVersion: "slop-points-v1", generatedAt, coverage, revisions })
+    const answer = try pointsOf("1101", "2026-11")
+    const october = try pointsOf("1101", "2026-10")
+    const memberPlan = try planOf("SELECT r.payload FROM points_revisions r WHERE json_extract(r.payload, '$.award.actor.id') IN (SELECT value FROM json_each(?)) AND json_extract(r.payload, '$.award.occurredAt') >= ? AND json_extract(r.payload, '$.award.occurredAt') < ? AND NOT EXISTS (SELECT 1 FROM points_revisions s WHERE s.previous = r.id) ORDER BY r.source_key", JSON.stringify([ada]), "2026-11-01T00:00:00.000Z", "2026-12-01T00:00:00.000Z")
+    const ledgerPlan = try planOf("SELECT r.payload FROM points_revisions r WHERE json_extract(r.payload, '$.award.projectId') = ? AND json_extract(r.payload, '$.award.occurredAt') >= ? AND json_extract(r.payload, '$.award.occurredAt') < ? AND NOT EXISTS (SELECT 1 FROM points_revisions s WHERE s.previous = r.id) ORDER BY r.source_key", "widgets", "2026-11-01T00:00:00.000Z", "2026-12-01T00:00:00.000Z")
+    assert.deepStrictEqual(empty, {
+      observedAt: null,
+      currentMonth: { period: "2026-12", projects: [] },
+      closedMonth: { period: "2026-11", projects: [], unverified: [] },
+    })
+    assert.deepStrictEqual(answer, {
+      observedAt: generatedAt,
+      currentMonth: { period: "2026-12", projects: [{ projectId: "widgets", points: 30 }, { projectId: "sprockets", points: 15 }] },
+      closedMonth: { period: "2026-11", projects: [{ projectId: "widgets", points: 45 }], unverified: ["gadgets"] },
+    })
+    assert.deepStrictEqual(october.closedMonth, { period: "2026-10", projects: [{ projectId: "widgets", points: 20 }], unverified: [] })
+    for (const plan of [memberPlan, ledgerPlan]) {
+      assert.isFalse(plan.some((detail) => /\bSCAN (r|s)\b/u.test(detail)), plan.join("; "))
+      assert.isTrue(plan.some((detail) => /^SEARCH s USING COVERING INDEX sqlite_autoindex_points_revisions_\d+ \(previous=\?\)$/u.test(detail)), plan.join("; "))
+    }
+    assert.isTrue(memberPlan.some((detail) => detail.startsWith("SEARCH r USING INDEX points_revisions_actor")), memberPlan.join("; "))
+    assert.isTrue(ledgerPlan.some((detail) => detail.startsWith("SEARCH r USING INDEX points_revisions_project_month")), ledgerPlan.join("; "))
+  })
+})

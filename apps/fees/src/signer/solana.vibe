@@ -1,4 +1,4 @@
-// spec/settlement/signer.md, "Each service key permits only its named operations and none can pay, withdraw or upgrade"; spec/fees/conversion.md, "Native gas is reserved before signing and committed atomically with the signed row"; spec/fees/runtime.md, "Signing needs a live mode and owner-verified readiness for the exact wallet"
+// spec/settlement/signer.md, "Each service key permits only its named operations, and only the approved exceptions move funds"; spec/fees/conversion.md, "Native gas is reserved before signing and committed atomically with the signed row"; spec/fees/runtime.md, "Signing needs a live mode and owner-verified readiness for the exact wallet"
 import type { RpcFailure } from "@repo/platform/chain/rpc"
 import { SolanaRpc, base58Encode, base64Encode, publicKey, verifyMessageSignature } from "@repo/platform/chain/solana"
 import { buybackSigns, conversionSigns, transactionCeilingOf } from "../../gen/fees__runtime.effect.vibe"

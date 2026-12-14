@@ -66,6 +66,7 @@ export const maximumSafe = 9007199254740991;
 const ihdr = 1229472850;
 const idat = 1229209940;
 const iend = 1229278788;
+const plte = 1347179589;
 const riff = 1380533830;
 const webp = 1464156752;
 const vp8x = 1448097880;
@@ -208,6 +209,8 @@ export function pngMedia(bytes: Uint8Array, complete: boolean): Media {
       if (!complete && tag === idat && width > 0 && bytes.length - dataStart >= 256) return image(width, height, checks);
       return none();
     }
+    const firstLetter = Math.floor(tag / 16777216);
+    if (firstLetter >= 65 && firstLetter <= 90 && tag !== ihdr && tag !== plte && tag !== idat && tag !== iend) return none();
     checks.push({ start: offset + 4, end: dataEnd, crcAt: dataEnd });
     if (offset === 8) {
       if (tag !== ihdr || length !== 13) return none();
@@ -257,6 +260,7 @@ export function jpegMedia(bytes: Uint8Array, complete: boolean): Media {
   let offset = 2;
   let width = 0;
   let height = 0;
+  let frameComponents: number[] = [];
   while (offset + 3 < bytes.length) {
     //@ invariant 2 <= offset
     //@ invariant width == 0 || useful(width, height)
@@ -280,8 +284,30 @@ export function jpegMedia(bytes: Uint8Array, complete: boolean): Media {
         if ((precision !== 8 && precision !== 12) || !useful(frameWidth, frameHeight) || components < 1 || components > 4 || segmentLength < 8 + components * 3) return none();
         width = frameWidth;
         height = frameHeight;
+        frameComponents = [];
+        let component = 0;
+        while (component < components) {
+          //@ invariant 0 <= component && component <= components
+          //@ decreases components - component
+          const id = byteAt(bytes, segmentAt + 8 + component * 3);
+          if (oneOf(frameComponents, id)) return none();
+          frameComponents.push(id);
+          component = component + 1;
+        }
       }
       if (marker === 218) {
+        const scanComponents = byteAt(bytes, segmentAt + 2);
+        if (scanComponents < 1 || scanComponents > frameComponents.length || segmentLength !== 6 + scanComponents * 2) return none();
+        const selectors: number[] = [];
+        let scan = 0;
+        while (scan < scanComponents) {
+          //@ invariant 0 <= scan && scan <= scanComponents
+          //@ decreases scanComponents - scan
+          const selector = byteAt(bytes, segmentAt + 3 + scan * 2);
+          if (!oneOf(frameComponents, selector) || oneOf(selectors, selector)) return none();
+          selectors.push(selector);
+          scan = scan + 1;
+        }
         const scanStart = segmentAt + segmentLength;
         const hasEoi = byteAt(bytes, bytes.length - 2) === 255 && byteAt(bytes, bytes.length - 1) === 217;
         const scanEnd = complete ? bytes.length - 2 : bytes.length;
@@ -396,6 +422,8 @@ export function webpMedia(bytes: Uint8Array, complete: boolean): Media {
   let offset = 12;
   let width = 0;
   let height = 0;
+  let canvasWidth = 0;
+  let canvasHeight = 0;
   let hasPayload = false;
   while (offset + 8 <= bytes.length) {
     //@ invariant 12 <= offset
@@ -408,16 +436,21 @@ export function webpMedia(bytes: Uint8Array, complete: boolean): Media {
     const reachable = smaller(dataEnd, bytes.length) - dataStart;
     const available = reachable < 0 ? 0 : reachable;
     if (tag === vp8x && available >= 10) {
-      width = 1 + byteAt(bytes, dataStart + 4) + byteAt(bytes, dataStart + 5) * 256 + byteAt(bytes, dataStart + 6) * 65536;
-      height = 1 + byteAt(bytes, dataStart + 7) + byteAt(bytes, dataStart + 8) * 256 + byteAt(bytes, dataStart + 9) * 65536;
+      canvasWidth = 1 + byteAt(bytes, dataStart + 4) + byteAt(bytes, dataStart + 5) * 256 + byteAt(bytes, dataStart + 6) * 65536;
+      canvasHeight = 1 + byteAt(bytes, dataStart + 7) + byteAt(bytes, dataStart + 8) * 256 + byteAt(bytes, dataStart + 9) * 65536;
+      if (hasPayload && (width !== canvasWidth || height !== canvasHeight)) return none();
+      width = canvasWidth;
+      height = canvasHeight;
     } else if (tag === vp8l && available >= 5 && byteAt(bytes, dataStart) === 47) {
       const bits = le32(bytes, dataStart + 1);
       width = bits % 16384 + 1;
       height = Math.floor(bits / 16384) % 16384 + 1;
+      if (canvasWidth !== 0 && (width !== canvasWidth || height !== canvasHeight)) return none();
       hasPayload = available >= 256;
     } else if (tag === vp8 && available >= 10 && byteAt(bytes, dataStart + 3) === 157 && byteAt(bytes, dataStart + 4) === 1 && byteAt(bytes, dataStart + 5) === 42) {
       width = le16(bytes, dataStart + 6) % 16384;
       height = le16(bytes, dataStart + 8) % 16384;
+      if (canvasWidth !== 0 && (width !== canvasWidth || height !== canvasHeight)) return none();
       hasPayload = available >= 256;
     }
     if (paddedEnd > bytes.length) {
@@ -574,7 +607,7 @@ export function isoVideoMedia(bytes: Uint8Array, complete: boolean): Media {
     const box = isoBox(bytes, offset, bytes.length, complete);
     if (!box.ok) return none();
     if (box.tag === moov) {
-      if (box.truncated) return none();
+      if (box.truncated || movie.ok) return none();
       movie = box;
     }
     if (box.tag === mdat && box.end - box.payloadStart >= 1024 && box.availableEnd - box.payloadStart >= 1024) hasMedia = true;
@@ -730,6 +763,25 @@ export function firstElement(list: Elements, id: number): Element {
   return missingElement();
 }
 
+export function onlyElement(list: Elements, id: number): Element {
+  //@ requires forall(k, 0 <= k && k < list.elements.length ==> list.elements[k].ok && list.elements[k].payloadStart >= 0)
+  //@ ensures \result.ok ==> \result.id == id && \result.payloadStart >= 0
+  let found = missingElement();
+  let i = 0;
+  while (i < list.elements.length) {
+    //@ invariant 0 <= i && i <= list.elements.length
+    //@ invariant found.ok ==> found.id == id && found.payloadStart >= 0
+    //@ decreases list.elements.length - i
+    const element = list.elements[i];
+    if (element.id === id) {
+      if (found.ok) return missingElement();
+      found = element;
+    }
+    i = i + 1;
+  }
+  return found;
+}
+
 export function ebmlUnsigned(bytes: Uint8Array, element: Element): number {
   //@ type bytes number[]
   //@ requires forall(i, 0 <= i && i < bytes.length ==> 0 <= bytes[i] && bytes[i] <= 255)
@@ -762,12 +814,12 @@ export function webmTrack(bytes: Uint8Array, tracks: Element): Media {
     const entry = entries.elements[i];
     if (entry.id === trackEntryId && !entry.truncated) {
       const children = ebmlChildren(bytes, entry.payloadStart, entry.end, true);
-      const kind = firstElement(children, trackTypeId);
-      const picture = firstElement(children, videoId);
+      const kind = onlyElement(children, trackTypeId);
+      const picture = onlyElement(children, videoId);
       if (ebmlUnsigned(bytes, kind) === 1 && picture.ok && !picture.truncated) {
         const pictureChildren = ebmlChildren(bytes, picture.payloadStart, picture.end, true);
-        const width = ebmlUnsigned(bytes, firstElement(pictureChildren, pixelWidthId));
-        const height = ebmlUnsigned(bytes, firstElement(pictureChildren, pixelHeightId));
+        const width = ebmlUnsigned(bytes, onlyElement(pictureChildren, pixelWidthId));
+        const height = ebmlUnsigned(bytes, onlyElement(pictureChildren, pixelHeightId));
         if (useful(width, height)) return video(width, height);
       }
     }
@@ -788,11 +840,14 @@ export function clusterHasPayload(bytes: Uint8Array, cluster: Element, complete:
     const child = children.elements[i];
     if (child.id === simpleBlockId && child.availableEnd - child.payloadStart >= 256) {
       const vint = ebmlVint(bytes, child.payloadStart);
-      if (vint.ok) return true;
+      if (vint.ok && !vint.unknown && vint.value > 0) return true;
     }
     if (child.id === blockGroupId) {
       const block = firstElement(ebmlChildren(bytes, child.payloadStart, child.availableEnd, complete), blockId);
-      if (block.ok && block.availableEnd - block.payloadStart >= 256) return true;
+      if (block.ok && block.availableEnd - block.payloadStart >= 256) {
+        const vint = ebmlVint(bytes, block.payloadStart);
+        if (vint.ok && !vint.unknown && vint.value > 0) return true;
+      }
     }
     i = i + 1;
   }
@@ -805,7 +860,7 @@ export function webmMedia(bytes: Uint8Array, complete: boolean): Media {
   //@ ensures \result.kind == 0 || \result.kind == 2
   const header = ebmlElement(bytes, 0, bytes.length);
   if (!header.ok || header.id !== ebmlHeader || header.truncated) return none();
-  const docType = firstElement(ebmlChildren(bytes, header.payloadStart, header.end, true), docTypeId);
+  const docType = onlyElement(ebmlChildren(bytes, header.payloadStart, header.end, true), docTypeId);
   if (!docType.ok || docType.truncated || docType.end - docType.payloadStart !== 4 || be32(bytes, docType.payloadStart) !== webmDocType) return none();
   if (header.end < 0) return none();
   const segment = ebmlElement(bytes, header.end, bytes.length);
@@ -813,14 +868,18 @@ export function webmMedia(bytes: Uint8Array, complete: boolean): Media {
   const children = ebmlChildren(bytes, segment.payloadStart, segment.availableEnd, complete);
   let tracks = missingElement();
   let i = 0;
-  while (i < children.elements.length && !tracks.ok) {
+  while (i < children.elements.length) {
     //@ invariant 0 <= i && i <= children.elements.length
     //@ invariant tracks.ok ==> tracks.payloadStart >= 0
     //@ decreases children.elements.length - i
     const element = children.elements[i];
-    if (element.id === tracksId && !element.truncated) tracks = element;
+    if (element.id === tracksId) {
+      if (tracks.ok) return none();
+      tracks = element;
+    }
     i = i + 1;
   }
+  if (tracks.truncated) return none();
   const cluster = firstElement(children, clusterId);
   if (!tracks.ok || !cluster.ok || !clusterHasPayload(bytes, cluster, complete)) return none();
   return webmTrack(bytes, tracks);

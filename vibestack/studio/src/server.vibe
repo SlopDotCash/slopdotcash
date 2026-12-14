@@ -13,7 +13,7 @@ import type { Event, Session, Verdict } from "../gen/index.ts"
 import { deviceView } from "./device.ts"
 import { promptFor } from "./doc.ts"
 import {
-  PUBLIC, buildCommand, buildPage, cachedAppMeta, checkCommand, checkRunCommand, closePreview, closeSimWorker, closeTreeMeta, createServer, devCommand, finder, graphOfDraft, interactive, manifestFile, markTreeCitationsDirty, openBrowser, ownedFiles,
+  PUBLIC, buildCommand, buildPage, cachedAppMeta, checkCommand, checkRunCommand, closePreview, closeTreeMeta, createServer, devCommand, finder, graphOfDraft, holdSimWorker, interactive, manifestFile, markTreeCitationsDirty, openBrowser, ownedFiles,
   planPublish, projectName, readManifest, readTree, servedAt, servingFile, signsOff, simulateModule, specCommand, specDirOf, specStamp, stateFile, studioPreview, studioRoot, treeComponents, verdictOf, watchSpecTree, writeServingFile, type Check, type JobView, type ParsedCommand, type ProjectTree, type Publish, type Snapshot, type SpecTreeWatcher,
 } from "./project.ts"
 import {
@@ -678,7 +678,7 @@ const LOOPBACK_HOST = /^(?:localhost|127\.0\.0\.1|\[::1\]):\d+$/
 /** The studio's HTTP server on 127.0.0.1, at `port` or the next free one after it. `open` is the project shown first. */
 export effect function startStudio({ projects, open = projects[0].id, port = 4321, agents = AGENTS }: { projects: Project[]; open?: string; port?: number; agents?: Record<string, Agent> }) {
   const protoToken = makeProtoToken()
-  try Scope.addFinalizer(try Scope.Scope, Effect.sync(() => closeSimWorker()))
+  try acquireRelease(Effect.sync(() => holdSimWorker()), (release) => promise(() => release()))
   const lives = new Map<string, Effect.Success<ReturnType<typeof studio>>>()
   for (const [slot, p] of projects.entries()) lives.set(p.id, try studio(p, slot, agents, { root: p.root }, protoToken))
   const files = try FileSystem.FileSystem

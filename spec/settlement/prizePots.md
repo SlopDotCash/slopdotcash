@@ -203,7 +203,9 @@ mint and stated amount must equal the record's, or the answer is 422
 `vault_mismatch` as above. The record then stores the prize address as its
 vault and a Solana prize pin as its deployment. If the stored hash was
 replaced while the creation was being read, the answer is the record as it now
-stands.
+stands. The sponsor's page asks again until the record is registered; on a 422
+it stops, returns to the draft view and shows the refusal's text (operator
+decision, 13 December 2026).
 
 ```quint
 type Registration = Pending | Matched | Mismatched | Forgotten
@@ -222,13 +224,14 @@ pure def afterRegistration(status: PotStatus, read: Registration): PotStatus =
 
 ### Registered deployments reach the attesters, binding consent and the keeper
 
-`GET /api/v1/prizes?all=1` answers every registered record, with no limit on
-their number, with its pinned deployment and reads no chain. The release
-registry snapshot carries each as `{ id, deployment }` for the prize attesters,
-and none from an origin that answers 404 for that read; wallet binding consent serves a
-registered prize vault as a prize deployment; and a keeper given the site
-origin serves every registered pot on its network, each still verified against
-the reviewed factory before use.
+`GET /api/v1/prizes?all=1` returns every registered record with its pinned
+deployment, without a limit or a chain read. The release registry snapshot
+carries each as `{ id, deployment }` and none from an origin that answers 404.
+The prize attesters and split signer learn of a new pot at the first release
+whose snapshot includes it. Wallet binding consent reads registered prize
+deployments directly. A keeper configured with the site origin can discover
+new pots on its network on its next successful registry read. It verifies
+each against the reviewed factory or Solana program before use.
 On every prize network the prize attester's run, before its bindings, records
 each finalized committed award of a registered pot whose deployment verifies,
 frozen or not, as a reserved payout of that pot the contributor can authorize,
@@ -274,9 +277,14 @@ pure def listed(status: PotStatus, now: int, windowEnd: int, isFunded: bool): bo
 
 ### A pick's source digest binds the vault, the batch and the winner
 
-A pick's source digest is the keccak256 of the packed string
+On EVM, a pick's source digest is the keccak256 of the packed string
 `slop-prize-pick-v1`, the vault address, the batch as a 32-bit integer and the
-winner's GitHub id as a 64-bit integer. A batch is `picksBatches() + 1`, holds
+winner's GitHub id as a 64-bit integer. On `solana-mainnet` the vault is the
+prize address and the hash is sha256 of the same fields as the program reads
+them, the batch and the id little-endian; the digest is the batch as a 4-byte
+big-endian integer followed by the first 28 bytes of that hash, so every source
+of a later batch is above every source of an earlier one, as the program's
+rising-source check needs. A batch is `picksBatches() + 1`, holds
 at most 50 picks, and each pick carries a reason of 20 to 500 characters.
 
 ```quint
@@ -388,10 +396,12 @@ pure def lawOutsideWindowNotCounted(occurredAt: int, windowStart: int, windowEnd
 The accounts with positive weight are ranked by weight, highest first, ties
 broken by the lower GitHub id; the first 500 are kept and share the vault's
 whole free balance by the shared allocator, so the share of an account left
-out goes to the kept ones. An award of zero after allocation is dropped. Each
+out goes to the kept ones. An award of zero after allocation is dropped. On EVM, each
 award's source digest is the keccak256 of the packed string
 `slop-prize-split-v1`, the vault address and the account's GitHub id as a
-64-bit integer, so one account has one award per pot.
+64-bit integer, so one account has one award per pot. On `solana-mainnet` the
+vault is the prize address and the digest is sha256 of the same fields, the id
+little-endian.
 
 ```quint
 pure val maxRecipients = 500
@@ -404,9 +414,11 @@ pure def lawNeverOverLimit(count: int): bool = kept(count) <= maxRecipients
 ### A list is written only once the window is over and its data is complete
 
 `POST /api/v1/operator/prize-splits`, answered only for the operator feed key
-and otherwise not found, looks at up to ten registered split pots on a network
-with a reviewed factory, the pot checked longest ago first and a pot never
-checked before any other, and decides one step
+and otherwise not found, selects up to ten registered split pots across
+networks. It skips pots last recorded as `committed` or `missed`, takes
+unchecked pots first, then those checked longest ago. A scoring failure
+returns `failed`. When that result is saved, the pot waits its turn again.
+For pots with a reviewed factory or Solana program it decides one step
 for each, in this order: the window is still open; the factory is frozen; the
 split is committed; a proposed round is neither objected nor voided; the next
 round already has a list the signer has not refused for a correctable reason
@@ -490,4 +502,118 @@ pure def standingsView(now: int, windowEnd: int, hasList: bool, missed: bool): S
   else if (hasList) ProposedSplit
   else if (now < windowEnd) LiveStandings
   else NotScored
+```
+
+## Story: A Solana prize step is prepared by the server and checked by the page
+
+> As a sponsor or a funder of a Solana pot, I want Slop to prepare each
+> transaction I sign and my page to rebuild it before my wallet opens, so that
+> I sign only the step I asked for, exactly as the program expects it.
+
+### Slop prepares one unsigned step and the page signs it only when its own rebuild is identical
+
+`POST /api/v1/prizes/:id/solana/step` takes the connected wallet and one
+action: `create`, `deposit`, `object`, `withdraw` or `picks`, with an amount
+for a deposit or a withdrawal and an optional picks batch. Slop answers the
+step it chose, the unsigned legacy transaction with the wallet as fee payer
+and a fresh blockhash, and the plan: the exact facts that rebuild the step's
+instructions. Every prepared transaction starts with its own compute unit
+limit and price. The page rebuilds the instructions from the plan with the
+same code and asks the wallet to sign only when the rebuilt transaction equals
+the prepared one byte for byte. Nothing is prepared while no reviewed Solana
+prize program exists (409 `prizes_not_open`). A deposit is open to anyone with
+a wallet; every other action must come from this site as a JSON request, as
+for a signed-in write (403 `origin_forbidden` otherwise), and needs the
+sponsor's session (401 without one, 403 `not_sponsor` for another account),
+and a pot that is not registered is answered 404 `not_found` to
+anyone but its sponsor. The checks run in this order: `create` on a pot that is no longer
+a draft is refused 409 `already_created` and after its window end 409
+`window_ended`, and `create` from a wallet that is not one of the sponsor's
+registered Solana payment wallets is refused 409 `creation_wallet`, since
+registration would refuse that creation; any other action on a pot that is not registered, or registered with no
+recorded owner, is refused 409 `not_registered`; a deposit after the window end is refused 409
+`window_ended`; `object`, `withdraw` and `picks` from any wallet but the
+pot's owner are refused 409 `not_owner`; a withdrawal the program would
+refuse as locked is refused 409 `locked`; an objection with no proposed split
+still in its review, or after the pot's one objection, is refused 409
+`nothing_to_object`; and picks with no signed list for the batch are refused
+409 `no_signed_list`. A malformed wallet, amount or batch, or an amount above
+the free balance for a withdrawal, is refused 422 `invalid_step`. A deposit is
+prepared even when the wallet has no token account for the mint; the wallet's
+own simulation refuses it.
+
+```quint
+type StepRefusal = StepOk | StepNotOpen | AlreadyCreated | NotRegistered | WindowEnded | NotOwner | Locked | NothingToObject | NoSignedList
+pure def withdrawableNow(now: int, windowEnd: int, payoutDeadline: int, picks: bool, splitCommitted: bool): bool =
+  now >= windowEnd + backstopSeconds or (now >= payoutDeadline and (picks or splitCommitted))
+pure def preparedRefusal(asked: str, open: bool, status: PotStatus, now: int, windowEnd: int, isOwner: bool, withdrawable: bool, objectable: bool, signedList: bool): StepRefusal =
+  if (not(open)) StepNotOpen
+  else if (asked == "create" and status != Draft) AlreadyCreated
+  else if (asked == "create" and now >= windowEnd) WindowEnded
+  else if (asked == "create") StepOk
+  else if (status != Registered) NotRegistered
+  else if (asked == "deposit" and now >= windowEnd) WindowEnded
+  else if (asked == "deposit") StepOk
+  else if (not(isOwner)) NotOwner
+  else if (asked == "withdraw" and not(withdrawable)) Locked
+  else if (asked == "withdraw") StepOk
+  else if (asked == "object" and not(objectable)) NothingToObject
+  else if (asked == "object") StepOk
+  else if (signedList) StepOk
+  else NoSignedList
+pure def lawClosedPreparesNothing(asked: str, status: PotStatus, now: int, windowEnd: int): bool =
+  preparedRefusal(asked, false, status, now, windowEnd, true, true, true, true) == StepNotOpen
+pure def lawOnlyTheOwnerWithdraws(now: int, windowEnd: int): bool =
+  preparedRefusal("withdraw", true, Registered, now, windowEnd, false, true, true, true) == NotOwner
+```
+
+### Deposit steps are limited for each caller address
+
+A deposit step needs no session and each one costs Slop chain reads, so
+deposit steps are counted for each caller address, across all prizes: a
+caller address is prepared at most 20 deposit steps in any 10 minutes, and a
+further one is refused 429 `too_many_requests` before the pot or the chain is
+read. Every deposit request counts, refused ones included. The count is kept
+in the serving instance's memory, so it bounds each instance and restarts
+with it. Steps that need the sponsor's session are not counted. Operator
+decision, 13 December 2026 (Drew).
+
+```quint
+pure val depositPrepareLimit = 20
+pure val depositPrepareWindowSeconds = 600
+pure def depositPrepareAdmitted(recent: int): bool = recent < depositPrepareLimit
+pure def lawDepositLimitHolds(recent: int): bool =
+  depositPrepareAdmitted(recent) implies recent + 1 <= depositPrepareLimit
+```
+
+### Picks resume from the sponsor's staging account
+
+The picks step is chosen from the owner's own staging account for the prize,
+read at a confirmed block, against the signed list of the batch, which is the
+vault's next batch; a request naming any other batch is refused 422
+`invalid_step`, and a signed list with no entries counts as no signed list
+(409 `no_signed_list`). With no staging account the
+step opens it (`picks-open`). A staging account holding a strict prefix of the
+list, matched by its count, total and root, stages the next entries from that
+offset, at most 15 per transaction (`picks-stage`); a stage step with no
+entries or more than 15 is never built. A staging account holding
+the whole list commits it: the split signer's Ed25519 attestation of the
+batch, immediately followed by `commit_picks` (`picks-commit`). A staging
+account holding anything else is closed (`picks-restart`), after which the
+next request opens it again.
+
+```quint
+type PicksStep = PicksOpen | PicksStage | PicksCommit | PicksRestart
+pure val stagedPerStep = 15
+pure def picksStep(staged: bool, prefix: bool, stagedCount: int, listCount: int): PicksStep =
+  if (not(staged)) PicksOpen
+  else if (not(prefix) or stagedCount > listCount) PicksRestart
+  else if (stagedCount == listCount) PicksCommit
+  else PicksStage
+pure def stagedUntil(offset: int, listCount: int): int =
+  if (offset + stagedPerStep < listCount) offset + stagedPerStep else listCount
+pure def lawStagingNeverPassesTheList(offset: int, listCount: int): bool =
+  (offset >= 0 and offset < listCount) implies (stagedUntil(offset, listCount) > offset and stagedUntil(offset, listCount) <= listCount)
+pure def lawWholeListCommits(count: int): bool =
+  count > 0 implies picksStep(true, true, count, count) == PicksCommit
 ```

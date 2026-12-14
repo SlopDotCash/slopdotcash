@@ -35,7 +35,7 @@ const REVIEW = 60n
 const funded = 5_000_000n
 const TIMEOUT = 900_000
 
-type PotName = "main" | "late" | "halt" | "voided" | "stale" | "foreign" | "picks" | "failing" | "expiring"
+type PotName = "main" | "late" | "halt" | "voided" | "stale" | "foreign" | "picks" | "failing" | "expiring" | "idle"
 
 interface Pot {
   readonly prize: Address
@@ -83,7 +83,7 @@ const Started = Layer.effect(Bench, effect {
   const windowEnd = now + 40n
   const sponsor = keys.sponsor.address
   const names: ReadonlyArray<readonly [PotName, string, "split" | "sponsorPicks"]> = [
-    ["main", "81", "split"], ["late", "82", "split"], ["halt", "83", "split"], ["voided", "84", "split"], ["stale", "85", "split"], ["foreign", "86", "split"], ["picks", "87", "sponsorPicks"], ["failing", "88", "split"], ["expiring", "89", "split"],
+    ["main", "81", "split"], ["late", "82", "split"], ["halt", "83", "split"], ["voided", "84", "split"], ["stale", "85", "split"], ["foreign", "86", "split"], ["picks", "87", "sponsorPicks"], ["failing", "88", "split"], ["expiring", "89", "split"], ["idle", "8a", "split"],
   ]
   const created = try Effect.all(names.map<(readonly [PotName, Pot])!!>(([name, fill, rule]) => effect {
     const prizeId = word(fill.repeat(32))
@@ -325,6 +325,30 @@ layer(Layer.provideMerge(Started, webCrypto), { excludeTestServices: true, timeo
       served: run.results.some((result) => result.vault === pots.main.prize && result.state === "awaiting-wallet"),
       committed: (try splitOf(pots.late))?.committed,
     }, { late: { state: "unavailable", error: "split_uncommitted", sent: 1 }, failed: true, served: true, committed: true })
+  }, TIMEOUT)
+
+  it.effect('a signed split still unproposed a day after the window ended fails the run until it is proposed, and other prizes in the run are still served (spec/settlement/keeperScan.md, "Only an expected wait in the split step is waiting; any other fault fails the run")', () => effect {
+    const { pots } = try Bench
+    const waiting = try keeperRun([pots.idle], { journal: "idle", grace: 0n })
+    try publish(pots.idle, "split", 1, try splitEntries(pots.idle.prize, 9001n, 2, 300_000n))
+    const staging = try step([pots.idle, pots.main], { journal: "idle", grace: 0n })
+    const proposing = try step([pots.idle], { journal: "idle", grace: 0n })
+    const review = try keeperRun([pots.idle], { journal: "idle", grace: 0n })
+    try same({
+      waiting: [stateOf(waiting, "prize-split"), hasFailures(waiting.results)],
+      staging: [stateOf(staging, "prize-split", pots.idle), hasFailures(staging.results)],
+      served: staging.results.some((result) => result.vault === pots.main.prize && result.state === "awaiting-wallet"),
+      proposing: [stateOf(proposing, "prize-split"), hasFailures(proposing.results)],
+      round: (try splitOf(pots.idle))?.round,
+      review: [stateOf(review, "prize-split"), hasFailures(review.results)],
+    }, {
+      waiting: [{ state: "split_waiting", error: undefined, sent: 0 }, false],
+      staging: [{ state: "unavailable", error: "split_unproposed", sent: 1 }, true],
+      served: true,
+      proposing: [{ state: "unavailable", error: "split_unproposed", sent: 1 }, true],
+      round: 1,
+      review: [{ state: "split_review", error: undefined, sent: 0 }, false],
+    })
   }, TIMEOUT)
 
   it.effect('the keeper stops on an objection and on a void, and records why (spec/settlement/keeperScan.md, "A prize split is proposed only from the next signed round and committed only after its review"; spec/contracts/solanaPrize.md, "The owner objects to one split proposal per prize, during its 72-hour review, and an objection never opens the lock"; spec/contracts/solanaPrize.md, "While frozen, the registrar voids a pending split before it is committed")', () => effect {

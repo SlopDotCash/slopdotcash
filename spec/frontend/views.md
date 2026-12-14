@@ -207,7 +207,7 @@ allocations](../settlement/monthly.md) `payDayAt`) for a monthly pool with a
 cap above zero from the first automatic month on, while the month is
 unsettled and not closed without awards, an external provisional record,
 paid or wound up: "Pay day <date>" before it. From the pay day's first
-millisecond the stage reads "Late, pay day was <date>, still owed" only when
+millisecond the stage reads "Late, pay day was <date>, still due" only when
 the page is drawn from a published cycle record (`/data/cycles/index.json`)
 that records no settlement (`SettlementOpen`). A page drawn from the live
 projection has no settlement fact (`SettlementUnknown`), so it cannot tell a
