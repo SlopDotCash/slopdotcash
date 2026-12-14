@@ -467,6 +467,7 @@ export interface BinaryBodyCapture {
 export interface ParsedSseFrame {
   readonly id?: string;
   readonly event?: string;
+  readonly retry?: number;
   readonly data: unknown;
 }
 
@@ -550,23 +551,23 @@ function parseSseDataValue(rawData: string): unknown {
 /** Parse a `text/event-stream` wire body into structured frames with JSON-decoded `data` payloads. */
 export function parseSseStream(text: string): readonly ParsedSseFrame[] {
   const frames: ParsedSseFrame[] = [];
-  let currentId: string | undefined;
+  let lastEventId: string | undefined;
+  let retry: number | undefined;
   let currentEvent: string | undefined;
   let dataLines: string[] = [];
 
   const flush = (): void => {
     if (dataLines.length === 0) {
-      currentId = undefined;
       currentEvent = undefined;
       return;
     }
     const rawData = dataLines.join("\n");
     frames.push({
-      ...(currentId !== undefined ? { id: currentId } : {}),
+      ...(lastEventId !== undefined ? { id: lastEventId } : {}),
       ...(currentEvent !== undefined ? { event: currentEvent } : {}),
+      ...(retry !== undefined ? { retry } : {}),
       data: parseSseDataValue(rawData),
     });
-    currentId = undefined;
     currentEvent = undefined;
     dataLines = [];
   };
@@ -583,7 +584,8 @@ export function parseSseStream(text: string): readonly ParsedSseFrame[] {
     if (value.startsWith(" ")) value = value.slice(1);
     if (field === "data") dataLines.push(value);
     else if (field === "event") currentEvent = value;
-    else if (field === "id" && !value.includes("\u0000")) currentId = value;
+    else if (field === "id" && !value.includes("\u0000")) lastEventId = value;
+    else if (field === "retry" && /^[0-9]+$/.test(value)) retry = Number(value);
   }
   flush();
   return frames;
