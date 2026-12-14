@@ -39,3 +39,10 @@ it('refuses a security case where a security case recovery past consent carries 
   expect(caseOf(caseRecordOf({ settlement: settlementOf({ recovery: recoveryOf({ mode: "cancellation-required", cancellationRequest: { from: "0x999", to: "0x999", value: "0x0", data: "0x" } }) }) }))).toBeUndefined();
   expect(caseOf(caseRecordOf({ settlement: settlementOf({ recovery: recoveryOf({ mode: "expiry-required" }) }) }))).toBeUndefined();
 });
+
+it('refuses every past-consent mode without consent (review follow-up)', () => {
+  for (const mode of ["expiry-required", "history-check", "signature-required", "payment-found", "fee-pending", "retirement-required", "payer-review", "cancellation-required"]) {
+    expect(caseOf(caseRecordOf({ settlement: settlementOf({ recovery: recoveryOf({ mode, consented: false }) }) }))).toBeUndefined();
+    expect(caseOf(caseRecordOf({ settlement: settlementOf({ recovery: recoveryOf({ mode, consented: true }) }) }))).toBeDefined();
+  }
+});
