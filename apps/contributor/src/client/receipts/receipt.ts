@@ -90,6 +90,17 @@ function projectOfRepository(registry: ReceiptRegistry, repositoryId: unknown) {
   return registry.findLast((project) => project.repositories.some((repository) => repository.toLowerCase() === key));
 }
 
+// The skill template lives in the canonical Slop repository; elizaOS/army and
+// elizaOS/slopdotcash are earlier names of that same repository, so receipts
+// issued under either spelling name the same skill source.
+const SKILL_SOURCE_REPOSITORIES = new Set(["slopdotcash/slopdotcash", "elizaos/army", "elizaos/slopdotcash"]);
+
+function isBoundSkillRevision(value: unknown, project: ReceiptProject): value is string {
+  if (!Schema.is(SkillRevision)(value)) return false;
+  const match = /^([^@]+)@([0-9a-f]{40}):(.+)$/u.exec(value);
+  return match !== null && SKILL_SOURCE_REPOSITORIES.has((match[1] ?? "").toLowerCase()) && match[3] === project.skillSourcePath;
+}
+
 const USAGE_REFUSALS: Record<Exclude<UsageVerdict, "Consistent">, string> = {
   UnavailableNotZero: "unavailable usage must contain zero values",
   AvailableEmpty: "available usage must contain tokens and sessions",
@@ -127,7 +138,7 @@ function markerOrRefusal(value: unknown, registry: ReceiptRegistry): RunMarker {
   const client = declared(isExactClientIdentifier, value.client, "run marker.client");
   const provider = declared(isExactProviderIdentifier, value.provider, "run marker.provider");
   const model = declared(isExactModelIdentifier, value.model, "run marker.model");
-  const skillRevision = Schema.is(SkillRevision)(value.skill_revision) && value.skill_revision.endsWith(`:${project.skillSourcePath}`)
+  const skillRevision = isBoundSkillRevision(value.skill_revision, project)
     ? value.skill_revision
     : refuse("run marker skill_revision is not the project skill");
   const { source: declaredSource, confidence: declaredConfidence } = usage;
