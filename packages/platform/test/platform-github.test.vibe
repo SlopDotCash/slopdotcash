@@ -201,7 +201,7 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
     }))
   })
 
-  it.effect('A next link to another list or a skipped page is refused, and a search envelope is read across its pages (spec/contributor/artifactTransport.md, "Each request carries a credential only at the GitHub authority")', () => effect {
+  it.effect('A next link to another list, a skipped page or a repeated cursor is refused, a new cursor is followed, and a search envelope is read across its pages (spec/contributor/artifactTransport.md, "Each request carries a credential only at the GitHub authority")', () => effect {
     const harness = try Harness
     const drifterBefore = at(harness.seen, "/users/drifter/repos").length
     const octoBefore = at(harness.seen, "/users/octo/repos").length
@@ -213,6 +213,12 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
     const unfiltered = try harness.request("/pages/octo?perPage=2")
     try sync(() => { harness.alterations.push({ path: "/users/octo/repos", link: "/users/octo/repos?type=owner&page=2&per_page=100" }) })
     const resized = try harness.request("/pages/octo?perPage=2")
+    try sync(() => { harness.alterations.push({ path: "/users/octo/repos", link: "/users/octo/repos?per_page=2%26type%3Downer&page=2" }) })
+    const collided = try harness.request("/pages/octo?perPage=2")
+    try sync(() => { harness.alterations.push({ path: "/users/octo/repos", link: "/users/octo/repos?type=owner&per_page=2&after=c1" }, { path: "/users/octo/repos", link: "/users/octo/repos?type=owner&per_page=2&after=c1" }) })
+    const repeatedCursor = try harness.request("/pages/octo?perPage=2")
+    try sync(() => { harness.alterations.push({ path: "/users/octo/repos", link: "/users/octo/repos?type=owner&per_page=2&after=c1" }) })
+    const nextCursor = try harness.request("/pages/octo?perPage=2")
     const searched = try harness.request(`/search?perPage=2&q=${encodeURIComponent("repo:octo/tool-1 is:issue")}`)
     const refused = { status: 200, body: { failure: "GitHubMalformed", path: "/users/octo/repos?type=owner", issue: "a next page link is not a continuation of this list" } }
     try Effect.try(() => assert.deepStrictEqual({
@@ -220,6 +226,9 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
       skipped,
       unfiltered,
       resized,
+      collided,
+      repeatedCursor,
+      nextCursor,
       searched,
       drifterRead: at(harness.seen, "/users/drifter/repos").length - drifterBefore,
       octoRead: at(harness.seen, "/users/octo/repos").length - octoBefore,
@@ -229,9 +238,12 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
       skipped: refused,
       unfiltered: refused,
       resized: refused,
+      collided: refused,
+      repeatedCursor: refused,
+      nextCursor: { status: 200, body: { names: ["tool-1", "tool-2", "tool-1", "tool-2", "tool-3", "tool-4", "tool-5"] } },
       searched: { status: 200, body: { numbers: [...harness.issues].sort((a, b) => a - b) } },
       drifterRead: 0,
-      octoRead: 4,
+      octoRead: 11,
       searchPages: [null, "2"],
     }))
   })

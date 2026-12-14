@@ -331,7 +331,7 @@ effect function reached(response: HttpClientResponse.HttpClientResponse, path: s
 }
 
 function listQuery(url: URL) {
-  return [...url.searchParams].filter(([name]) => name !== "page" && name !== "after").map(([name, value]) => `${name}=${value}`).sort().join("&")
+  return [...url.searchParams].filter(([name]) => name !== "page" && name !== "after").map(([name, value]) => JSON.stringify([name, value])).sort().join(",")
 }
 
 function continues(first: URL, current: URL, next: URL) {
