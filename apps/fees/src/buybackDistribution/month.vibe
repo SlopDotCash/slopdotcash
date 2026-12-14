@@ -2,7 +2,7 @@
 import { millisOf } from "@repo/platform/clock"
 import { D1, RowMismatch, rows, sql } from "@repo/platform/d1"
 import { fromAmount } from "@repo/settlement/kernels/amounts"
-import { type Period, cutoffAt, formatPeriod, parsePeriod, periodEndSeconds } from "@repo/settlement/kernels/calendar"
+import { type Period, cutoffAt, formatPeriod, parsePeriod, periodEndSeconds, shiftPeriod } from "@repo/settlement/kernels/calendar"
 import { NETWORKS, isNetworkKey } from "@repo/settlement/kernels/networks"
 import { exclusionsOf, manifestOf } from "@repo/settlement/monthly/store"
 import { type DistributionProject, DistributionMonth } from "./filing.vibe"
@@ -50,12 +50,31 @@ effect function projectRows(period: Period) {
     WHERE b.period = ${month} ORDER BY b.project_id`)
 }
 
+/**
+ * When a month with no stored proposal bases at all may file empty: the
+ * late-proposal path closes 24 hours before the following month ends
+ * (spec/settlement/monthly.md, `lateProposalClosesAt`), and the latest
+ * late proposal's cutoff is 72 hours after it is stored, so an empty
+ * month is only certainly empty once that instant has passed.
+ * @throws {never}
+ */
+export function emptyMonthFrozenAt(period: Period): number {
+  const cutoffSeconds = cutoffAt(period) - periodEndSeconds(period)
+  try {
+    return (periodEndSeconds(shiftPeriod(period, 1)) - 86_400 + cutoffSeconds) * 1000
+  } catch {
+    return cutoffAt(period) * 1000
+  }
+}
+
 export effect function freezeOf(period: Period, now: number) {
   const end = periodEndSeconds(period) * 1000
   if (now < end) return { closed: false, frozen: false } satisfies Freeze
   const cutoff = cutoffAt(period) * 1000
   const found = try projectRows(period)
-  const frozen = now >= cutoff && found.every((row) => row.total_gross_base !== null || now >= Math.max(end, millisOf(row.base_created_at)) + cutoff - end)
+  const rowsFrozen = found.length > 0
+    && found.every((row) => row.total_gross_base !== null || now >= Math.max(end, millisOf(row.base_created_at)) + cutoff - end)
+  const frozen = now >= cutoff && (rowsFrozen || now >= emptyMonthFrozenAt(period))
   return { closed: true, frozen } satisfies Freeze
 }
 
