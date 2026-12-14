@@ -36,8 +36,8 @@ schema OutcomeRow {
   revised_revision: number | null
 }
 
-schema SavedReport { submission_id: string }
-schema LinkedReport { id: string; project_id: string; reporter_github_id: string }
+schema SavedReport { submission_id: string; case_id: string; asked_at: string }
+schema LinkedReport { id: string; project_id: string; reporter_github_id: string; asked_at: string }
 schema ReceiptEvent { case_revision: number; at: string }
 
 const releaseLimit = 3
@@ -132,29 +132,35 @@ effect function claimNotice(report: LinkedReport, nowMs: number, at: string) {
 const ready = sql`(d.paid_at IS NOT NULL OR (d.mode = 'recorded' AND d.outcome_reason = 'turned-off'))`
 
 effect function startReleasedWork(nowMs: number, at: string) {
-  const saved = try rows(SavedReport, sql`SELECT i.submission_id FROM security_report_deposits d JOIN security_submission_intake i ON i.case_id = d.case_id
+  const saved = try rows(SavedReport, sql`SELECT i.submission_id, d.case_id, d.asked_at FROM security_report_deposits d JOIN security_submission_intake i ON i.case_id = d.case_id
     WHERE ${ready} AND NOT ${depositHeldOn("d.case_id")} AND i.screening_state = 'queued' AND i.review_decision IS NULL
     ORDER BY d.asked_at ASC, d.case_id ASC LIMIT ${releaseLimit}`)
-  const linked = try rows(LinkedReport, sql`SELECT c.id, c.project_id, c.reporter_github_id FROM security_report_deposits d JOIN security_cases c ON c.id = d.case_id
+  const linked = try rows(LinkedReport, sql`SELECT c.id, c.project_id, c.reporter_github_id, d.asked_at FROM security_report_deposits d JOIN security_cases c ON c.id = d.case_id
     WHERE ${ready} AND NOT ${depositHeldOn("d.case_id")}
       AND c.submission_state = 'verified' AND c.receipt_state = 'received'
       AND NOT EXISTS (SELECT 1 FROM security_submission_intake i WHERE i.case_id = c.id)
       AND NOT EXISTS (SELECT 1 FROM security_case_analyses a WHERE a.case_id = c.id)
     ORDER BY d.asked_at ASC, d.case_id ASC LIMIT ${releaseLimit}`)
-  const claimed = try rows(LinkedReport, sql`SELECT c.id, c.project_id, c.reporter_github_id FROM security_report_deposits d JOIN security_cases c ON c.id = d.case_id
+  const claimed = try rows(LinkedReport, sql`SELECT c.id, c.project_id, c.reporter_github_id, d.asked_at FROM security_report_deposits d JOIN security_cases c ON c.id = d.case_id
     WHERE ${ready} AND NOT ${depositHeldOn("d.case_id")}
       AND c.submission_state = 'claimed' AND d.claim_notice_at IS NULL
     ORDER BY d.claim_retry_at IS NOT NULL, d.claim_retry_at ASC, d.asked_at ASC, d.case_id ASC LIMIT ${releaseLimit}`)
-  for (const report of saved) try scheduleScreening(report.submission_id, true)
-  for (const report of linked) {
-    ownerNotice(report) catch effect () => {
-      try Effect.logWarning("security report deposit owner notice failed", { caseId: report.id })
+  const held = [
+    ...saved.map((report) => ({ askedAt: report.asked_at, caseId: report.case_id, saved: report, linked: undefined })),
+    ...linked.map((report) => ({ askedAt: report.asked_at, caseId: report.id, saved: undefined, linked: report })),
+  ].sort((a, b) => a.askedAt < b.askedAt ? -1 : a.askedAt > b.askedAt ? 1 : a.caseId < b.caseId ? -1 : a.caseId > b.caseId ? 1 : 0).slice(0, releaseLimit)
+  for (const work of held) {
+    if (work.saved !== undefined) try scheduleScreening(work.saved.submission_id, true)
+    else if (work.linked !== undefined) {
+      ownerNotice(work.linked) catch effect () => {
+        try Effect.logWarning("security report deposit owner notice failed", { caseId: work.caseId })
+      }
+      try scheduleReceiptAnalysis(work.linked.id)
     }
-    try scheduleReceiptAnalysis(report.id)
   }
   let told = 0
   for (const report of claimed) told += try claimNotice(report, nowMs, at)
-  return saved.length + linked.length + told
+  return held.length + told
 }
 
 export effect function runDepositSweep() {

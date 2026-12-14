@@ -352,6 +352,35 @@ layer(Started, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
   it.effect(`Hold a private report until its refundable deposit is recorded (spec/security/reportDeposit.md, "Story: Hold a private report until its refundable deposit is recorded"; spec/security/reportDeposit.md, "A deposit is asked only with a new case, at a rate in force, from a reporter who is not exempt"; spec/security/reportDeposit.md, "A report that waits for its deposit belongs to its reporter alone"; spec/security/cases.md, "A report that waits for its deposit is its reporter's alone"; spec/security/reportDeposit.md, "Unpaid asks are released when the switch or the project turns the deposit off")`, () => effect {
     const deposits = try Deposits
     const { world, clock } = deposits
+    const cappedSaved = ["sc_sweepcap01", "sc_sweepcap02", "sc_sweepcap03"]
+    const cappedLinked = ["sc_sweepcap04", "sc_sweepcap05", "sc_sweepcap06"]
+    try promise(async () => {
+      const statements: Array<ReturnType<ReturnType<typeof world.db.prepare>["bind"]>> = []
+      const seedCase = (id: string, index: number, linked: boolean) => {
+        const asked = new Date(clock.now() - (60 - index * 10) * 60_000).toISOString()
+        const paidAt = new Date(clock.now() - (59 - index * 10) * 60_000).toISOString()
+        statements.push(world.db.prepare("INSERT INTO security_cases(id,project_id,advisory_repository,advisory_ghsa,reporter_github_id,reporter_github_login,submission_state,received_at,verified_at,verified_by_github_id,receipt_state,remediation_state,award_state,payment_state,disclosure_state,recognition,appeal_state,revision,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,'received','not-started','not-applicable','not-applicable','embargoed','private','none',1,?,?)")
+          .bind(id, "intake-fixture", "slop-test/intake", advisory(), String(54000 + index), `member-${54000 + index}`, linked ? "verified" : "claimed", linked ? asked : null, linked ? asked : null, linked ? maintainer : null, asked, asked))
+        statements.push(world.db.prepare("INSERT INTO security_report_deposits(case_id,project_id,item,mode,slop_amount,slop_per_usd,asked_at,paid_at,claim_notice_at) VALUES(?,?,'sweep-cap-item-' || ?,'asked','1','395',?,?,?)")
+          .bind(id, "intake-fixture", id, asked, paidAt, paidAt))
+        if (!linked) {
+          statements.push(world.db.prepare("INSERT INTO security_submissions(id,project_id,repository,reporter_github_id,reporter_github_login,origin,idempotency_key,marker,state,case_id,revision,created_at,updated_at) VALUES(?,?,?,?,?,'slop',?,?,'draft',?,1,?,?)")
+            .bind(`ss_${id.slice(3)}`, "intake-fixture", "slop-test/intake", String(54000 + index), `member-${54000 + index}`, `sweep-cap-key-${index}-000000`, String(index).padStart(32, "0"), id, asked, asked))
+          statements.push(world.db.prepare("INSERT INTO security_submission_intake(submission_id,case_id,received_at,screening_state) VALUES(?,?,?,'queued')")
+            .bind(`ss_${id.slice(3)}`, id, asked))
+        }
+      }
+      cappedSaved.forEach((id, index) => seedCase(id, index * 2, false))
+      cappedLinked.forEach((id, index) => seedCase(id, index * 2 + 1, true))
+      await world.db.batch(statements)
+    })
+    const cappedSweep = try swept(deposits, "live")
+    try promise(() => world.db.batch([
+      world.db.prepare("UPDATE security_submission_intake SET screening_state='legitimate', revision=revision+1 WHERE case_id IN (?,?,?)").bind(...cappedSaved),
+      world.db.prepare("UPDATE security_cases SET receipt_state='triaging' WHERE id IN (?,?,?)").bind(...cappedLinked),
+      world.db.prepare("UPDATE security_report_deposits SET outcome='refunded', outcome_at=? WHERE case_id IN (?,?,?,?,?,?)").bind(new Date(clock.now()).toISOString(), ...cappedSaved, ...cappedLinked),
+    ]))
+    try same(cappedSweep.started, 3)
     const held = try claim(deposits, deposits.live, "53001")
     const asked = try depositRow(world, held)
     const reporterRead = try exchanged(deposits, deposits.live, `/api/v1/security-cases/${held}`, "53001")
