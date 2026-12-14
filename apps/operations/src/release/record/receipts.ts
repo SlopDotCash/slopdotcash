@@ -83,7 +83,7 @@ function assetKey(network: string, address: string): string {
 }
 
 export function groupKey(projectId: string, month: string, network: string, assetAddress: string): string {
-  return `${projectId}|${month}|${network}|${assetAddress}`;
+  return `${projectId}|${month}|${network}|${networkOf(network)?.kind === "evm" ? assetAddress.toLowerCase() : assetAddress}`;
 }
 
 export function amount(minorUnits: bigint | number | string, decimals: number): string {
