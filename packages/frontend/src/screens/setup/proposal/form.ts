@@ -297,7 +297,7 @@ const pledgePattern = /^(\d{1,3})(?:\.(\d{1,2}))?$/u;
 const localMinutePattern = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/u;
 const localSecondPattern = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?$/u;
 const dateOnlyPattern = /^\d{4}-\d{2}-\d{2}$/u;
-const zonedInstantPattern = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-](?:\d{2}:\d{2}|\d{4}))$/u;
+const zonedInstantPattern = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})$/u;
 
 /** @throws {never} */
 export function parsePledgeBasisPoints(value: string): number | undefined {
@@ -334,10 +334,6 @@ function validCalendarDay(value: string): boolean {
 export function parseUtcInstant(value: string): string | undefined {
   const trimmed = value.trim();
   if (trimmed === "" || !validCalendarDay(trimmed)) return undefined;
-  // Only unambiguous forms are accepted: the datetime-local value is
-  // labelled UTC, a date-only value is UTC midnight, and a zoned ISO
-  // instant carries its own offset. Other Date.parse formats would be
-  // read in the browser's local timezone and silently shift the event.
   const candidate = localMinutePattern.test(trimmed)
     ? `${trimmed}:00.000Z`
     : localSecondPattern.test(trimmed)
