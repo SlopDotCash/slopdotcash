@@ -1,0 +1,13 @@
+// spec/settlement/vaultSnapshots.md, "Only a reviewed registry binding can obtain totals"
+import { assert, describe, it } from "@effect/vitest"
+import { conservedTotals } from "../src/chain/evm/totals.ts"
+
+const citation = `spec/settlement/vaultSnapshots.md, "Only a reviewed registry binding can obtain totals"`
+
+describe("conservedTotals", () => {
+  it(`conserves vault totals against the stated monthly amount (${citation})`, () => {
+    const read = (deposited: bigint) => ({ counters: { deposited, paid: 0n, payoutFees: 0n, grossWithdrawn: 0n, withdrawalFees: 0n, free: 100n, reservedPrincipal: 0n, reservedFees: 0n, accruedFees: 0n, balance: 200n }, asset: "0x0000000000000000000000000000000000000001", decimals: 6, native: false }) as never
+    const word = (value: bigint) => `0x${value.toString(16).padStart(64, "0")}`
+    assert.deepStrictEqual([conservedTotals(read(100n), { pendingMonthly: word(5n), nativeBalance: undefined }).kind, conservedTotals(read(105n), { pendingMonthly: word(5n), nativeBalance: undefined }).kind, conservedTotals(read(100n), { pendingMonthly: word(0n), nativeBalance: undefined }).kind], ["Refused", "Totals", "Totals"])
+  })
+})
