@@ -1561,11 +1561,11 @@ export function readRawCargoPackageName(cargoTomlPath: string): string | undefin
       const line = rawLine.replace(/#.*$/, "").trim();
       if (!line) continue;
       if (line.startsWith("[")) {
-        inPkg = /^\[package\]$/i.test(line);
+        inPkg = /^\[\s*package\s*\]$/.test(line);
         continue;
       }
       if (!inPkg) continue;
-      const match = /^name\s*=\s*["']([^"']+)["']/.exec(line);
+      const match = /^(?:name|"name"|'name')\s*=\s*["']([^"']+)["']/.exec(line);
       if (match?.[1]?.trim()) return match[1].trim();
     }
   } catch { /* ignore unreadable Cargo.toml */ }
