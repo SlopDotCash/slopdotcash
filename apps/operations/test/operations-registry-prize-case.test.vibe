@@ -1,0 +1,12 @@
+// spec/settlement/prizeSigner.md, "A prize vault is never a project's monthly vault"
+import { assert, describe, it } from "@effect/vitest"
+import { registeredVaults } from "../src/watch/registry.vibe"
+
+const citation = `spec/settlement/prizeSigner.md, "A prize vault is never a project's monthly vault"`
+
+describe("registeredVaults", () => {
+  it(`skips a prize deployment in any case (${citation})`, () => {
+    const registry = { schemaVersion: "1", projects: [{ id: "p1", escrow: { deployments: [{ kind: "Prize", vault: "v1", network: "base-mainnet" }, { kind: "monthly", vault: "v2", network: "base-mainnet" }] } }] }
+    assert.deepStrictEqual(registeredVaults(registry), { vaults: [{ projectId: "p1", network: "base-mainnet", vault: "v2" }] })
+  })
+})
