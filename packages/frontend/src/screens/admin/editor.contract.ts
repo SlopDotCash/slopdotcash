@@ -21,6 +21,8 @@ export const addressesOpenTheirAdministrationView = vectors<string, readonly [st
     ["/admin?project=engine&section=settings", ["engine", "AdminSettings"]],
     ["/admin?project=engine#admin-vetting", ["engine", "AdminSecurity"]],
     ["/admin?project=engine&section=overview", ["engine", "AdminOverview"]],
+    ["/admin?project=Engine&section=Settings", ["engine", "AdminSettings"]],
+    ["/admin?project=%20engine%20&section=%20fees%20", ["engine", "AdminOverview"]],
     ["/admin?section=constructor", [null, "AdminOverview"]],
   ],
   (address) => {
