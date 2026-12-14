@@ -37,4 +37,5 @@ it('reads a security case where a restricted security case view event names its 
 it('refuses a security case where a restricted security case view event names its actor GitHub id does not hold (spec/security/privacy.md, "Read authorization comes from the current case roles and is audited before delivery")', () => {
   expect(caseOf(caseRecordOf({ events: [{ revision: 1, kind: "submit", at: "2026-12-01T00:00:00.000Z", reason: null }] }))).toBeUndefined();
   expect(caseOf(caseRecordOf({ events: [{ revision: 1, kind: "submit", at: "2026-12-01T00:00:00.000Z", reason: null, actorGithubId: "   " }] }))).toBeUndefined();
+  for (const actorGithubId of [" 583231 ", "0583231", "+583231", "583231.0", "0", "-1", "octocat"]) expect(caseOf(caseRecordOf({ events: [{ revision: 1, kind: "submit", at: "2026-12-01T00:00:00.000Z", reason: null, actorGithubId }] }))).toBeUndefined();
 });
