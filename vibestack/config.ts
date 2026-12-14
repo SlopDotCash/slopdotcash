@@ -1150,7 +1150,10 @@ function expandWorkspacePattern(root: string, pattern: string): string[] {
   let hits: string[];
   try { hits = fs.globSync(norm, { cwd: root }); } catch { return []; }
   const staticPrefix = norm.split("/").findIndex((part) => /[*?[]/.test(part));
-  const prefix = staticPrefix === -1 ? norm : norm.split("/").slice(0, staticPrefix).join("/");
+  // Only a wildcard pattern can self-hit its static prefix (crates/** also
+  // returns crates); a literal pattern's sole hit IS the member, and
+  // dropping it made literal members/excludes silently vanish.
+  const prefix = staticPrefix === -1 ? "" : norm.split("/").slice(0, staticPrefix).join("/");
   const dotAllowed = norm.startsWith(".") || norm.includes("/.");
   return [...new Set(hits.map((hit) => hit.split(path.sep).join("/")))]
     .filter((hit) => hit !== "." && hit !== prefix)

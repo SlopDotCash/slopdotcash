@@ -18,6 +18,11 @@ describe("cargoWorkspaceMemberDirs glob patterns", () => {
       expect(members("crates/x?")).toEqual(["crates/x1"]);
       expect(members("crates/[a-z]op")).toEqual(["crates/top"]);
       expect(members("crates/.hidden")).toEqual(["crates/.hidden"]);
+      // A literal (wildcard-free) member is its own only hit and must survive.
+      expect(members("crates/top")).toEqual(["crates/top"]);
+      // A literal exclude must actually exclude.
+      fs.writeFileSync(path.join(root, "Cargo.toml"), '[workspace]\nmembers = ["crates/*"]\nexclude = ["crates/top"]\n');
+      expect([...cargoWorkspaceMemberDirs(root)].sort()).toEqual(["crates/a"]);
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
