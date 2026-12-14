@@ -141,6 +141,7 @@ function decoded(fields: Fields): Envelope {
   const s = integer(fields.s);
   const parity = fields.parity;
   if (nonce === undefined || fee === undefined || gas === undefined || value === undefined) return { kind: "malformed", issue: "a nonce, fee, gas or value field is not a canonical integer" };
+  if (fields.chainId === 0n || gas === 0n) return { kind: "malformed", issue: "a transaction needs a chain id and a gas limit" };
   if (to === undefined) return { kind: "malformed", issue: "the transaction has no 20-byte recipient" };
   if (fields.input?.kind !== "bytes") return { kind: "malformed", issue: "the transaction input is not a byte string" };
   if (r === undefined || s === undefined || r === 0n || r >= SECP256K1_ORDER || s === 0n || s > HALF_ORDER || parity === undefined || parity > 1n) return { kind: "malformed", issue: "the signature is not a canonical secp256k1 signature" };
