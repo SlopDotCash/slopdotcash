@@ -28,7 +28,7 @@ export const site = {
   githubFail: (path: string, status: number) => ask({ kind: "githubFail", path, status }),
   scanner: (method: Method, path: string, body: string) => ask({ kind: "scanner", method, path, body }),
   object: (bucket: Bucket, key: string, text: string) => ask({ kind: "object", bucket, key, text }),
-  vault: ({ projectId, purpose = "ordinary" }: { readonly projectId: string; readonly purpose?: VaultPurpose }) => ask({ kind: "vault", projectId, purpose }),
+  vault: ({ projectId, purpose = "ordinary", ...protocol }: { readonly projectId: string; readonly purpose?: VaultPurpose; readonly walletAuthorization?: "automatic-v1" }) => ask({ kind: "vault", projectId, purpose, ...protocol }),
   backendRpc: (enabled = true) => ask({ kind: "backendRpc", enabled }),
   bindPayout: (githubId: string, vault: string) => ask({ kind: "bindPayout", githubId, vault }),
   finalize: (chainId = 8453) => ask({ kind: "finalize", chainId }),

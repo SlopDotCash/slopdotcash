@@ -44,6 +44,9 @@
     "PAYMENT_RPC_URLS",
     "SOLANA_SIGNER_SEED"
   ],
+  "optionalSecrets": [
+    "SOLANA_RECOVERY_RPC_URL"
+  ],
   "observability": {
     "enabled": true,
     "head_sampling_rate": 1,

@@ -203,7 +203,9 @@ mint and stated amount must equal the record's, or the answer is 422
 `vault_mismatch` as above. The record then stores the prize address as its
 vault and a Solana prize pin as its deployment. If the stored hash was
 replaced while the creation was being read, the answer is the record as it now
-stands.
+stands. The sponsor's page asks again until the record is registered; on a 422
+it stops, returns to the draft view and shows the refusal's text (operator
+decision, 13 December 2026).
 
 ```quint
 type Registration = Pending | Matched | Mismatched | Forgotten
@@ -228,7 +230,9 @@ registry snapshot carries each as `{ id, deployment }` for the prize attesters,
 and none from an origin that answers 404 for that read; wallet binding consent serves a
 registered prize vault as a prize deployment; and a keeper given the site
 origin serves every registered pot on its network, each still verified against
-the reviewed factory before use.
+the reviewed factory before use. The attesters and the split signer take their
+prizes from that snapshot, so a pot registered after the last release reaches
+them only at the next release; the keeper reads the site and serves it at once.
 On every prize network the prize attester's run, before its bindings, records
 each finalized committed award of a registered pot whose deployment verifies,
 frozen or not, as a reserved payout of that pot the contributor can authorize,
@@ -276,7 +280,12 @@ pure def listed(status: PotStatus, now: int, windowEnd: int, isFunded: bool): bo
 
 A pick's source digest is the keccak256 of the packed string
 `slop-prize-pick-v1`, the vault address, the batch as a 32-bit integer and the
-winner's GitHub id as a 64-bit integer. A batch is `picksBatches() + 1`, holds
+winner's GitHub id as a 64-bit integer. On `solana-mainnet` the vault is the
+prize address and the hash is sha256 of the same fields as the program reads
+them, the batch and the id little-endian; the digest is the batch as a 4-byte
+big-endian integer followed by the first 28 bytes of that hash, so every source
+of a later batch is above every source of an earlier one, as the program's
+rising-source check needs. A batch is `picksBatches() + 1`, holds
 at most 50 picks, and each pick carries a reason of 20 to 500 characters.
 
 ```quint
@@ -391,7 +400,9 @@ whole free balance by the shared allocator, so the share of an account left
 out goes to the kept ones. An award of zero after allocation is dropped. Each
 award's source digest is the keccak256 of the packed string
 `slop-prize-split-v1`, the vault address and the account's GitHub id as a
-64-bit integer, so one account has one award per pot.
+64-bit integer, so one account has one award per pot. On `solana-mainnet` the
+vault is the prize address and the digest is sha256 of the same fields, the id
+little-endian.
 
 ```quint
 pure val maxRecipients = 500
@@ -406,7 +417,9 @@ pure def lawNeverOverLimit(count: int): bool = kept(count) <= maxRecipients
 `POST /api/v1/operator/prize-splits`, answered only for the operator feed key
 and otherwise not found, looks at up to ten registered split pots on a network
 with a reviewed factory, the pot checked longest ago first and a pot never
-checked before any other, and decides one step
+checked before any other. A pot whose last step was committed or missed is not looked at
+again, and a pot whose scoring fails is recorded as `failed` and waits its
+turn like any other. It decides one step
 for each, in this order: the window is still open; the factory is frozen; the
 split is committed; a proposed round is neither objected nor voided; the next
 round already has a list the signer has not refused for a correctable reason

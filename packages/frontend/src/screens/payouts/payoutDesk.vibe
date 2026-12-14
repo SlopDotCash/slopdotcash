@@ -3,7 +3,7 @@ import { millisOf } from "@repo/platform/clock"
 import { type Chain, chainFamily } from "@repo/settlement/kernels/networks"
 import { type AccountPayment, type AccountWallet, type AllocationRecipient, type ContributorAllocation, type PaymentsAccount, contributorAllocation, contributorAllocationUrl } from "@repo/settlement/client"
 import type { ReadStatus } from "../../../gen/frontend__requests.ts"
-import { type ClaimableWallet, claimAccepts, claimRegisters, claimReview } from "../../../gen/frontend__walletConsent.effect.vibe"
+import { type ClaimableWallet, claimAccepts, claimRegisters, claimReview, walletRegistrationComplete } from "../../../gen/frontend__walletConsent.effect.vibe"
 import { type AllocationFile, type AllocationRow, type AllocationWallet, allocationRow } from "../../../gen/frontend__projections.ts"
 import type { PageRuntime } from "../../app/runtime.vibe"
 import { type PayoutsRead, loadPayouts } from "../../flows/account/payouts.vibe"
@@ -213,13 +213,13 @@ export effect function claimAward(payment: AccountPayment, actorId: string, offe
     const saved = wallets.filter((wallet) => chains.includes(wallet.chain))
     const held = claimable(wallets, family)
     if (!claimAccepts(awardChain, held, address)) throw new RegistrationFailed({ message: `Wrong address. Connect ${shortAddress(claimTarget(payment, wallets) ?? "")}.` })
-    for (const chain of chains) {
+    for (const chain of payment.walletAuthorization === "automatic-v1" ? [payment.chain] : chains) {
       if (claimRegisters(awardChain, held, address, walletChains[chain])) try registerChain(chain, chosen, actorId, saved, true)
     }
     const refreshed = try registryWallets(actorId)
     const confirmed = refreshed.find((wallet) => wallet.chain === payment.chain && wallet.authorized)
     const confirmedAddress = claimAccepts(awardChain, claimable(refreshed, family), address) ? comparable(confirmed?.address ?? "", family) : ""
-    return { claimId: confirmed?.claimId ?? "", address: claimReview(confirmedAddress, address) }
+    return { claimId: confirmed?.claimId ?? "", address: claimReview(confirmedAddress, address), complete: walletRegistrationComplete(payment.walletAuthorization === "automatic-v1", confirmedAddress, address) }
   } catch (error) => ({ error })
   const shown = try binding.view()
   if ("error" in registered) {
@@ -229,6 +229,7 @@ export effect function claimAward(payment: AccountPayment, actorId: string, offe
     return { ...shown, problem: failed.message === "" ? claimFailed : failed.message } satisfies BindingView
   }
   if (registered.address === "") return { ...shown, problem: claimFailed } satisfies BindingView
+  if (registered.complete) return "WalletRegistered" as const
   const claim: AccountWallet = { chain: payment.chain, claimId: registered.claimId, address: registered.address, authorized: true, firstAuthorizedAt: null }
   return try authorize(reservedPayment(payment, claim), actorId, offer)
 }

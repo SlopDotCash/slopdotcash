@@ -23,7 +23,11 @@ base units do not fit a safe integer.
 
 ### The submission fee terms are published constants that change only by a reviewed change
 
-Two networks are published. Base mainnet (chain 8453) accepts USDC and
+Three networks are published. Solana mainnet accepts USDC through the
+`slop-submission-deposits` program `4St4KPBhaHZw29gEaqstU9TzYHRfXLq7aat932r1uzW7`,
+whose scan starts at slot 474211652, and keeps a kept fee in Slop's Solana fee
+wallet `9EyxVhhnCJH4QL5bDsRyukrkHFyitFMuf45UDdLxm4BY` (operator decision,
+26 November 2026; `apps/fees/src/submissionFee/solanaProgram.ts`). Base mainnet (chain 8453) accepts USDC and
 counts a deposit after 30 confirmations; Robinhood Chain mainnet (chain
 4663) accepts USDG and SLOP and counts one after 1,200 confirmations. Each
 has one `SubmissionDeposits` contract, both at
