@@ -69,8 +69,9 @@ const NUL = "\0";
  * `.GIT/hooks/pre-commit` there lands in the real `.git/hooks`.
  */
 const dotGitAlias = (part: string) => {
-  const folded = part.replace(/[\u200c\u200d\ufeff]/gu, "").replace(/[. ]+$/u, "").toLowerCase();
-  return folded === ".git" || /^git~\d$/u.test(folded);
+  const base = part.split(":", 1)[0] ?? "";
+  const folded = base.replace(/\p{Cf}/gu, "").replace(/[. ]+$/u, "").toLowerCase();
+  return folded === ".git" || /^git~\d+$/u.test(folded);
 };
 
 /** Directories an untracked file is looked for in only when a glob names them: caches and build output, large and nobody's source. */
