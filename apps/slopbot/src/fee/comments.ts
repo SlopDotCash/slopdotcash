@@ -78,7 +78,7 @@ export function solanaFeeOffered(
 export function feeWays(options: ReadonlyArray<FeeOptionTerms>): FeeWay[] {
   const seen = new Set<string>();
   return options.flatMap((option) => {
-    const key = [option.network, option.contract.toLowerCase(), option.token.toLowerCase(), option.amount, option.keptTo.toLowerCase()].join("\0");
+    const key = [option.network, option.chainId, option.contract.toLowerCase(), option.token.toLowerCase(), option.symbol, option.decimals, option.amount, option.keptTo.toLowerCase()].join("\0");
     if (seen.has(key)) return [];
     seen.add(key);
     return address.test(option.contract)

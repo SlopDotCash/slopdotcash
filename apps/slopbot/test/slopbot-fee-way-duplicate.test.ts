@@ -23,4 +23,11 @@ describe("submission fee ways", () => {
     expect(feeWays([way, { ...way, network: "robinhood-mainnet", chainId: 4663 }])).toHaveLength(2);
     expect(feeWays([way, { ...way, amount: "3000000" }])).toHaveLength(2);
   });
+
+  it("still lists options differing only in chain id, symbol, or decimals", () => {
+    expect(feeWays([way, { ...way, chainId: 1 }])).toHaveLength(2);
+    expect(feeWays([way, { ...way, chainId: null }])).toHaveLength(2);
+    expect(feeWays([way, { ...way, symbol: "SLOP" }])).toHaveLength(2);
+    expect(feeWays([way, { ...way, decimals: 18 }])).toHaveLength(2);
+  });
 });
