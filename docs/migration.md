@@ -268,6 +268,16 @@ contain exactly the exception, its log message, its regression test and this
 document. The release logs the exception and claims no client results.
 Other workflows and later releases require their usual evidence. An unreadable
 or unrelated served revision requires records for every workflow.
+
+On 14 December 2026 the operator authorized one production release without
+the eight client records for each of `slop-skill` and `contributor-skill`.
+Production must still serve `b92fa755e68fb881f27bacc4649f4e343a56bcd7`,
+the release's first parent must be `0d947ae32f4052e6d730ba6603fdc1fea6480121`,
+and the only files changed from that parent must be the agent-client gate,
+its regression test and this document. The log names the exception and both
+workflows and claims zero client results. All other checks remain required.
+The exception expires when production advances or the first parent changes.
+
 [Agent-client release gate](../apps/operations/src/release/evidence/agentClients.vibe)
 
 ### Native October proposal import
