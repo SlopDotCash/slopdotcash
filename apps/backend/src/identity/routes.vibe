@@ -22,7 +22,11 @@ interface PageRow {
 
 const stateCookie = "__Host-slop_oauth_state"
 const codeShape = /^[A-Za-z0-9_./-]{8,512}$/u
-const bearerAssertion = /^Bearer (slop_assert_v1_[A-Za-z0-9_-]{40,128})$/u
+const bearerAssertion = /^[Bb][Ee][Aa][Rr][Ee][Rr] +(slop_assert_v1_[A-Za-z0-9_-]{40,128})$/u
+
+export function bearerAssertionToken(header: string): string | undefined {
+  return bearerAssertion.exec(header)?.[1]
+}
 const htmlType = "text/html; charset=utf-8"
 
 function stateCookieOf(value: string, maxAge: number) {
@@ -124,7 +128,7 @@ effect function consumeAssertion() {
   if (refused !== undefined) return refused
   const request = try HttpServerRequest.HttpServerRequest
   if (new URL(request.originalUrl).host !== identityInternalHost) return bare(consumeRows.notFoundNoStore)
-  const token = bearerAssertion.exec(request.headers.authorization ?? "")?.[1]
+  const token = bearerAssertionToken(request.headers.authorization ?? "")
   if (token === undefined) throw refusedBy(consumeRows.unauthorizedIdentityAssertionIsInvalid)
   const body = try readJson()
   const audience = body.audience
