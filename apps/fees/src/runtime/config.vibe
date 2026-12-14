@@ -68,7 +68,7 @@ export interface Endpoints { readonly rpc: ReadonlyArray<Endpoint>; readonly sol
 const exactInteger = /^(0|[1-9][0-9]{0,30})$/u
 const nativeInteger = /^(0|[1-9][0-9]{0,77})$/u
 const utcInstant = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{3})?Z$/u
-const httpUrl = /^https?:\/\//u
+const httpUrl = /^[Hh][Tt][Tt][Pp][Ss]?:[/][/]/u
 const dustDecision = "awaits the owner's decision on whether tiny fee balances may accumulate"
 const bridgeSources: ReadonlyArray<Network> = ["Base", "Ethereum", "Solana"]
 const modes = new Map<string, Mode>([["off", "Off"], ["dry_run", "DryRun"], ["live", "Live"]])
@@ -273,11 +273,16 @@ export function presentSecrets(secrets: FeeSecrets): ReadonlyArray<SecretName> {
   return secretNames.filter((name) => (secrets[name] ?? "").trim() !== "")
 }
 
+export function canonicalEndpoint(value: string): string | undefined {
+  return httpUrl.test(value) ? value.replace(/^[Hh][Tt][Tt][Pp][Ss]?:/u, (scheme) => scheme.toLowerCase()) : undefined
+}
+
 effect function urlOf(name: SecretName, text: string | undefined, fallback: string | undefined) {
   const value = (text ?? "").trim() || fallback
   if (value === undefined) return undefined
-  if (!httpUrl.test(value)) throw new ConfigInvalid({ name, issue: "must be an http(s) URL" })
-  return Redacted.make(value)
+  const endpoint = canonicalEndpoint(value)
+  if (endpoint === undefined) throw new ConfigInvalid({ name, issue: "must be an http(s) URL" })
+  return Redacted.make(endpoint)
 }
 
 export effect function decodeEndpoints(config: FeeConfig, secrets: FeeSecrets) {

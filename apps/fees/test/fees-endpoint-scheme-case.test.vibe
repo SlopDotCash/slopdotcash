@@ -1,0 +1,11 @@
+// spec/fees/runtime.md, "The preflight refuses an incomplete live configuration"
+import { assert, describe, it } from "@effect/vitest"
+import { canonicalEndpoint } from "../src/runtime/config.vibe"
+
+const citation = `spec/fees/runtime.md, "The preflight refuses an incomplete live configuration"`
+
+describe("canonicalEndpoint", () => {
+  it(`reads an endpoint URL scheme in any case (${citation})`, () => {
+    assert.deepStrictEqual(["https://rpc.example", "HTTPS://rpc.example", "Http://127.0.0.1:8899", "ftp://rpc.example", "rpc.example", "httpſ://rpc.example", "HTTPſ://rpc.example"].map((value) => canonicalEndpoint(value)), ["https://rpc.example", "https://rpc.example", "http://127.0.0.1:8899", undefined, undefined, undefined, undefined])
+  })
+})
