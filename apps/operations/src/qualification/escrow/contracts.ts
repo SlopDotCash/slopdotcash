@@ -47,15 +47,17 @@ export const implementationSlot = "0x360894a13ba1a3210667c828492db98dca3e2076cc3
 
 /** @throws {never} */
 export function units(value: number): bigint {
-  return Number.isSafeInteger(value) ? BigInt(value) : -1n;
+  return Number.isSafeInteger(value) && value >= 0 ? BigInt(value) : -1n;
 }
 
 /** @throws {never} */
 export function wordValue(hex: string): bigint {
-  return /^0x[0-9a-f]{1,64}$/u.test(hex) ? BigInt(hex) : -1n;
+  return /^0x[0-9a-fA-F]{1,64}$/u.test(hex) ? BigInt(hex) : -1n;
 }
 
 /** @throws {never} */
 export function chainIdOf(identity: string): bigint {
-  return /^[1-9][0-9]{0,18}$/u.test(identity) ? BigInt(identity) : 0n;
+  if (!/^[1-9][0-9]{0,19}$/u.test(identity)) return 0n;
+  const chainId = BigInt(identity);
+  return chainId <= 18446744073709551615n ? chainId : 0n;
 }
