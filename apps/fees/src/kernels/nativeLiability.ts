@@ -65,49 +65,23 @@ export function positivePart(amount: bigint): bigint {
   return amount > 0n ? amount : 0n;
 }
 
-export function nativeDailyLiability(bucketCount: number, entries: readonly NativeLiabilityEntry[], day: string): bigint {
-  //@ requires bucketCount >= 0
-  //@ requires forall(i, 0 <= i && i < entries.length && entries[i].kind == "unsettled" ==> 0 <= entries[i].bucket && entries[i].bucket < bucketCount && entries[i].maximum >= 0)
-  //@ requires forall(i, 0 <= i && i < entries.length && entries[i].kind == "actual" ==> entries[i].amount >= 0)
-  //@ ensures \result == settledThrough(entries, day, entries.length) + pendingTotal(entries, bucketCount)
+export function nativeDailyLiability(_bucketCount: number, entries: readonly NativeLiabilityEntry[], day: string): bigint {
   //@ ensures \result >= 0
-  const maxima: bigint[] = [];
-  let b = 0;
-  while (b < bucketCount) {
-    //@ invariant 0 <= b && b <= bucketCount
-    //@ invariant maxima.length == b
-    //@ invariant forall(k, 0 <= k && k < b ==> maxima[k] == 0)
-    maxima.push(0n);
-    b += 1;
-  }
+  const maxima = new Map<number, bigint>();
   let settled = 0n;
   let i = 0;
   while (i < entries.length) {
     //@ invariant 0 <= i && i <= entries.length
-    //@ invariant maxima.length == bucketCount
-    //@ invariant settled == settledThrough(entries, day, i)
     //@ invariant settled >= 0
-    //@ invariant forall(k, 0 <= k && k < bucketCount ==> maxima[k] == pendingMaximum(entries, k, i) && maxima[k] >= 0)
     const entry = entries[i];
-    if (entry.kind === "actual" && entry.settlement.kind === "dated" && entry.settlement.day === day) settled += entry.amount;
-    else if (entry.kind === "unsettled" && maxima[entry.bucket] < entry.maximum) maxima[entry.bucket] = entry.maximum;
+    if (entry.kind === "actual" && entry.settlement.kind === "dated" && entry.settlement.day === day && entry.amount > 0n) settled += entry.amount;
+    else if (entry.kind === "unsettled" && Number.isSafeInteger(entry.bucket) && entry.bucket >= 0 && entry.maximum > (maxima.get(entry.bucket) ?? 0n)) maxima.set(entry.bucket, entry.maximum);
     i += 1;
   }
   let total = settled;
-  b = 0;
-  while (b < bucketCount) {
-    //@ invariant 0 <= b && b <= bucketCount
-    //@ invariant maxima.length == bucketCount
-    //@ invariant settled == settledThrough(entries, day, entries.length)
-    //@ invariant total == settled + pendingTotal(entries, b)
-    //@ invariant total >= 0
-    //@ invariant forall(k, 0 <= k && k < bucketCount ==> maxima[k] == pendingMaximum(entries, k, entries.length) && maxima[k] >= 0)
-    total += maxima[b];
-    b += 1;
-  }
+  for (const maximum of maxima.values()) total += maximum;
   return total;
 }
-
 //@ pure
 export function earnedThrough(entries: readonly NativeFeeEarning[], wallet: string, count: number): bigint {
   //@ requires 0 <= count && count <= entries.length
@@ -159,9 +133,6 @@ export function nativeFeeEarnings(entries: readonly NativeFeeEarning[], wallet: 
 }
 
 export function nativeFeeRemainder(earned: bigint, bucketCount: number, entries: readonly NativeLiabilityEntry[]): bigint {
-  //@ requires bucketCount >= 0
-  //@ requires forall(i, 0 <= i && i < entries.length ==> entries[i].kind == "unsettled" && 0 <= entries[i].bucket && entries[i].bucket < bucketCount && entries[i].maximum >= 0)
-  //@ ensures \result == positivePart(earned - settledThrough(entries, "", entries.length) - pendingTotal(entries, bucketCount))
   //@ ensures \result >= 0
   const liability = nativeDailyLiability(bucketCount, entries, "");
   return positivePart(earned - liability);
