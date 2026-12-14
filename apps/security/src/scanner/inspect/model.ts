@@ -99,11 +99,12 @@ export interface RepositoryInspection {
 }
 
 const hiddenResultText = /[\p{Cc}\p{Co}\p{Cs}\p{Zl}\p{Zp}]|(?![\u200c\u200d])\p{Cf}/gu;
+const blankResultText = /[\p{Default_Ignorable_Code_Point}\p{White_Space}⠀]/gu;
 
 /** @throws {never} */
 export function sanitizeResultText(value: string, max: number, fallback: string): string {
   const printable = value.replace(hiddenResultText, " ").trimStart();
   const truncated = printable.slice(0, max);
   const clean = (/[\uD800-\uDBFF]$/u.test(truncated) ? truncated.slice(0, -1) : truncated).trimEnd();
-  return clean.length > 0 ? clean : fallback;
+  return clean.replace(blankResultText, "").length > 0 ? clean : fallback;
 }
