@@ -184,14 +184,14 @@ function urlReferences(text: string): ReadonlyArray<UrlReference> {
       references[existingIndex] = { url: normalized, presentation };
     }
   };
-  for (const match of text.matchAll(/(!?)\[[^\]]*\]\(\s*<?(https:\/\/[^)\s>]+)>?(?:\s+["'][^)]*["'])?\s*\)/gi)) {
+  for (const match of text.matchAll(/(!?)\[[^\]]*\]\(\s*<?(https:\/\/(?:[^()\s>]|\([^()\s]*\))+)>?(?:\s+["'][^)]*["'])?\s*\)/gi)) {
     add(match[2] ?? "", match[1] === "!" ? "image" : "link");
   }
   for (const reference of markdownReferenceUrls(text)) add(reference.url, reference.presentation);
   for (const match of text.matchAll(/<(img|video|source)\b[^>]*\bsrc\s*=\s*["'](https:\/\/[^"']+)["'][^>]*>/gi)) {
     add(match[2] ?? "", (match[1] ?? "").toLowerCase() === "img" ? "image" : "video");
   }
-  for (const match of text.matchAll(/https:\/\/[^\s<>"'`)\]]+/gi)) {
+  for (const match of text.matchAll(/https:\/\/(?:[^\s<>"'`()\[\]]|\([^\s<>"'`)\]]*\))+/gi)) {
     add(match[0].replace(/[.,;:!?]+$/g, ""), "link");
   }
   return references;
