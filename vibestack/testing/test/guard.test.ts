@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { decide, shellWrites } from "../../guard.ts";
+import { decide, shellDeletes, shellWrites } from "../../guard.ts";
 
 describe("shellWrites", () => {
   it("counts >&file as a write, like &>file and >file", () => {
@@ -49,5 +49,24 @@ describe("shell comments", () => {
     expect(shellWrites("echo a#b > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
     expect(shellWrites("echo '# > gen/f'", "/repo")).toEqual([]);
     expect(shellWrites("echo ok # note\necho x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
+  });
+});
+
+
+describe("xargs wrapper", () => {
+  it("sees through xargs options to the command it runs", () => {
+    for (const options of ["", "-0", "-n 1", "-n1", "--max-args=1", "--max-args 1", "-a list.txt", "-I{}", "-I {}", "-i", "-e", "--replace", "--"]) {
+      const command = `xargs ${options} rm apps/points/test/x.test.ts`;
+      expect(decide({ tool: "Bash", command, cwd: process.cwd() }).kind).toBe("ask");
+    }
+    expect(shellDeletes("xargs -0 rm apps/points/test/x.test.ts", "/repo")).toEqual(["/repo/apps/points/test/x.test.ts"]);
+    expect(shellWrites("xargs tee apps/points/test/traces/run.json", "/repo")).toEqual(["/repo/apps/points/test/traces/run.json"]);
+    expect(decide({ tool: "Bash", command: "xargs tee apps/points/test/traces/run.json", cwd: process.cwd() }).kind).toBe("ask");
+  });
+
+  it("allows xargs commands that are not destructive", () => {
+    expect(decide({ tool: "Bash", command: "xargs echo apps/points/test/x.test.ts", cwd: process.cwd() }).kind).toBe("allow");
+    expect(decide({ tool: "Bash", command: "xargs rm scratch.txt", cwd: process.cwd() }).kind).toBe("allow");
+    expect(decide({ tool: "Bash", command: "xargs -0 echo hi", cwd: process.cwd() }).kind).toBe("allow");
   });
 });
