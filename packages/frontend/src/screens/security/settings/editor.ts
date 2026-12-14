@@ -248,7 +248,7 @@ export function proposedProgram(project: EditorProject, form: EditorForm, actor:
     funding: form.assetChanged ? { state: "pledged" } : (raw.funding ?? { state: "pledged" }),
     capacity: { awards: later && form.awards === "" ? null : Number(form.awards), closesAt: terms?.capacity.closesAt ?? null, exhaustionRule: text.exhaustionRule.trim() },
     scope: {
-      sourceRevisions: [{ repository: terms?.scope.sourceRevisions[0]?.repository ?? project.repository, commit: form.commit.trim() }, ...(terms?.scope.sourceRevisions.slice(1) ?? [])],
+      sourceRevisions: [{ repository: terms?.scope.sourceRevisions[0]?.repository ?? project.repository, commit: form.commit.trim().toLowerCase() }, ...(terms?.scope.sourceRevisions.slice(1) ?? [])],
       deployments: rawScope.deployments ?? [],
       includedAssets: lines(text.includedAssets),
       excludedDependencies: lines(text.excludedDependencies),
@@ -297,6 +297,7 @@ export function programProblem(project: EditorProject, form: EditorForm): string
   const typed = assetBaseUnits(form.amount, proposed.decimals);
   if (typed.kind === "invalid") return typed.message;
   if (typed.minor === "0") return "Enter an award greater than zero.";
+  if (!/^[0-9a-f]{40}$/u.test(form.commit.trim().toLowerCase())) return "Check the source commit.";
   return textProblem(form);
 }
 
