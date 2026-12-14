@@ -550,7 +550,10 @@ const isKotlinFile = (name: string): boolean =>
   || name.endsWith(".kts")
   || name === "build.gradle"
   || name === "settings.gradle"
-  || name === "gradle.lockfile";
+  || name === "gradle.lockfile"
+  || name === "verification-metadata.xml"
+  || name === "verification-keyring.keys"
+  || name === "verification-keyring.gpg";
 
 function collectKotlinFiles(dir: string): string[] {
   return collectOwnerFiles(dir, KOTLIN_SKIP_DIRS, isKotlinFile);
@@ -597,7 +600,7 @@ async function fingerprintKotlin(ownerDir: string): Promise<TargetFingerprint> {
   const extra: Record<string, string> = {};
   if (kotlincVer) extra.kotlinc = kotlincVer;
   if (javaVer) extra.java = javaVer;
-  for (const m of [...KOTLIN_MANIFESTS, ...KOTLIN_LOCKFILES]) {
+  for (const m of [...KOTLIN_MANIFESTS, ...KOTLIN_LOCKFILES, "gradle/verification-metadata.xml", "gradle/verification-keyring.keys", "gradle/verification-keyring.gpg"]) {
     const full = path.join(ownerDir, m);
     if (fs.existsSync(full)) extra[m] = fileDigestIfExists(full);
   }
