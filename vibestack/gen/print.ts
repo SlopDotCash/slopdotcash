@@ -393,6 +393,13 @@ class ExprPrinter {
 
   arrow(params: Json[], result: Json, not = false, paramSlots?: (Json | undefined)[], resultSlot?: Json): string {
     const { types, inferred, bind, proof } = this.scope;
+    // A match binder is renamed to the subject text (p.n prints as s.n); a lambda parameter
+    // named as that subject would capture the binder's field accesses in the generated code.
+    for (const p of params) {
+      if ([...this.renamed.values()].includes(p.name)) {
+        fail(`\`${p.name}\` is the value being matched; rename the lambda parameter so it does not capture the match arm's fields`);
+      }
+    }
     const hidden = params.map((p) => [p.name, this.renamed.get(p.name), this.matchedAs.get(p.name)] as const);
     for (const [n] of hidden) { this.renamed.delete(n); this.matchedAs.delete(n); }
     const wideParams = new Set<string>();

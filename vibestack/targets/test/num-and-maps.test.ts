@@ -393,6 +393,30 @@ pure def apply(s: State, delta: Num::I64): State =
   });
 });
 
+describe("Match binder captured by a lambda parameter", () => {
+  const shapeMd = `# Shape
+
+## Pick
+
+### A lambda parameter named as the match subject
+
+\`\`\`quint
+type Shape = A({ n: int }) | B({ n: int })
+pure def pick(s: Shape, xs: List[int]): List[int] =
+  match s {
+    | A(p) => xs.select((s) => s < p.n)
+    | B(p) => xs
+  }
+\`\`\`
+`;
+
+  it("refuses the capture instead of generating a filter that reads the parameter's fields", async () => {
+    const projectDir = makeTempDir("vs-shape-proj-");
+    const specs = readSpecs(projectDir, { "spec/shape.md": shapeMd });
+    await expect(compileAndLoad(specs)).rejects.toThrow(/rename the lambda parameter/);
+  });
+});
+
 describe("Prototype-safe $-free maps", () => {
   const mapMd = `# Registry
 
