@@ -17,7 +17,7 @@ import {
   REGISTERED_TARGET_LANGS,
   requireTarget,
 } from "../index.ts";
-import { gitignoreEntriesFor, initProject, upgradeProject } from "../../upgrade.ts";
+import { addYamlPin, gitignoreEntriesFor, initProject, upgradeProject } from "../../upgrade.ts";
 
 const tempDirs: string[] = [];
 const VIBESTACK_PKG_DIR = path.resolve(import.meta.dirname, "../../..");
@@ -810,5 +810,13 @@ describe("init --lang, target-aware .gitignore, doctor polyglot --install, devic
     expect(helpRes.stdout).toContain("package");
     expect(helpRes.stdout).toContain("--only");
     expect(helpRes.stdout).toContain("--lang");
+  });
+});
+
+describe("addYamlPin overrides indent", () => {
+  it("adds a pin at the overrides block's own indent when the block opens with a blank line", () => {
+    expect(addYamlPin("overrides:\n\n    react: 18.0.0\n", "overrides", "effect", "1.0.0")).toBe(
+      "overrides:\n\n    react: 18.0.0\n    effect: 1.0.0\n",
+    );
   });
 });
