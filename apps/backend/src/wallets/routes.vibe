@@ -191,10 +191,14 @@ effect function authorizeForPayments(actor: Actor) {
   return paid({ authorized: true })
 }
 
+export function chainValueOf(values: ReadonlyArray<string>): string | undefined {
+  const distinct = [...new Set(values)]
+  return distinct.length === 0 ? "solana" : distinct.length === 1 ? distinct[0] : undefined
+}
+
 function requestedChain(query: URLSearchParams, invalid: Refused): WalletChain | Refused {
-  const values = query.getAll("chain")
-  if (values.length === 0) return "Solana"
-  return values.length === 1 ? chainOf(values[0]) ?? invalid : invalid
+  const value = chainValueOf(query.getAll("chain"))
+  return value === undefined ? invalid : chainOf(value) ?? invalid
 }
 
 effect function currentOf(actor: string, chain: WalletChain) {

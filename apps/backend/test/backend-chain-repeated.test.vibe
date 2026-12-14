@@ -1,0 +1,11 @@
+// spec/backend/wallets.md, "Registration appends an immutable successor or returns the current registry row"
+import { assert, describe, it } from "@effect/vitest"
+import { chainValueOf } from "../src/wallets/routes.vibe"
+
+const citation = `spec/backend/wallets.md, "Registration appends an immutable successor or returns the current registry row"`
+
+describe("chainValueOf", () => {
+  it(`reads a wallet chain named twice the same way (${citation})`, () => {
+    assert.deepStrictEqual([[], ["base"], ["base", "base"], ["base", "solana"], ["solana", "base", "solana"]].map((values) => chainValueOf(values)), ["solana", "base", "base", undefined, undefined])
+  })
+})
