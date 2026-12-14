@@ -1,0 +1,11 @@
+// spec/points/profiles.md, "A profile census carries the counts of removed repositories forward"
+import { assert, describe, it } from "@effect/vitest"
+import { profilesCommand } from "../src/programs/profiles.vibe"
+
+const citation = `spec/points/profiles.md, "A profile census carries the counts of removed repositories forward"`
+
+describe("profilesCommand", () => {
+  it(`reads the profiles command in any case (${citation})`, () => {
+    assert.deepStrictEqual(["collect", "Publish", " EXTEND ", "--Current", "run", undefined].map((value) => profilesCommand(value)), ["collect", "publish", "extend", "--current", "run", ""])
+  })
+})
