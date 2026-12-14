@@ -7,7 +7,7 @@ import { Readable } from "node:stream";
 import { gzipSync, zstdCompressSync } from "node:zlib";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { fetch as worker, type CacheBucket, type CacheEnvironment } from "../../remote-cache.ts";
-import { admit, emptyLedger, entryFormat, exchange, pack, platformClass, poolPath, refused, shareParts, slotKey, slotOf, unpack, type EntryFormat, type Ledger, type PackRef, type PackRemote } from "../packs.ts";
+import { admit, boxCache, emptyLedger, entryFormat, exchange, pack, platformClass, poolPath, refused, shareParts, slotKey, slotOf, unpack, type EntryFormat, type Ledger, type PackRef, type PackRemote } from "../packs.ts";
 
 const TOKENS = { read: "reader-".padEnd(48, "r"), write: "writer-".padEnd(48, "w"), box: "boxer-".padEnd(48, "b") };
 const dirs: string[] = [];
@@ -516,6 +516,22 @@ describe("packs", () => {
     expect(cache.log.slice(before).filter((line) => !line.startsWith("GET") && !line.startsWith("POST /v8/artifacts?"))).toEqual([]);
     expect(held(reader.pool, shared)).toEqual(shared);
     expect(reader.ledger).toMatchObject({ fresh: [], published: [] });
+  });
+
+  it("falls back to the write token when the box token beside it is empty, and refuses an empty apiUrl or token", () => {
+    const home = temp();
+    const write = (cache: unknown) => {
+      fs.mkdirSync(path.join(home, ".config", "vibestack"), { recursive: true });
+      fs.writeFileSync(path.join(home, ".config", "vibestack", "turbo-cache.json"), JSON.stringify(cache));
+    };
+    write({ apiUrl: "https://cache.test", boxToken: "box-tok", writeToken: "write-tok" });
+    expect(boxCache(home)).toEqual({ apiUrl: "https://cache.test", token: "box-tok", role: "box" });
+    write({ apiUrl: "https://cache.test", boxToken: "", writeToken: "write-tok" });
+    expect(boxCache(home)).toEqual({ apiUrl: "https://cache.test", token: "write-tok", role: "write" });
+    write({ apiUrl: "", writeToken: "write-tok" });
+    expect(boxCache(home)).toBeNull();
+    write({ apiUrl: "https://cache.test", writeToken: "" });
+    expect(boxCache(home)).toBeNull();
   });
 
   it("the cache worker serves the read and write tokens whatever the box secret holds, and a box whose token it refuses stops asking", async () => {
