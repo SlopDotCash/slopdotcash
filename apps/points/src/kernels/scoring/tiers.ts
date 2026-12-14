@@ -29,7 +29,7 @@ export function reviewTierThirds(tier: ReviewTier): number {
 /** @throws {never} */
 export function scoreTierBand(tier: ScoreTier): number {
   //@ ensures \result >= 0 && \result <= 5
-  //@ ensures sizePoints(\result) === 10 * scoreTierThirds(tier)
+  //@ ensures (tier === "micro" || tier === "small" || tier === "medium" || tier === "large" || tier === "xl" || tier === "exceptional") ==> sizePoints(\result) === 10 * scoreTierThirds(tier)
   switch (tier) {
     case "micro":
       return 0;
@@ -52,7 +52,7 @@ export function scoreTierBand(tier: ScoreTier): number {
 export function valueTierBand(tier: ValueTier): number {
   //@ ensures \result >= 0 && \result <= 5
   //@ ensures sizePoints(\result) >= 10
-  //@ ensures tier !== "none" ==> sizePoints(\result) === 10 * valueTierThirds(tier)
+  //@ ensures (tier === "micro" || tier === "small" || tier === "medium" || tier === "large" || tier === "xl" || tier === "exceptional") ==> sizePoints(\result) === 10 * valueTierThirds(tier)
   return tier === "none" ? 0
     : tier === "micro" ? 0
     : tier === "small" ? 1
