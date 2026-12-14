@@ -39,4 +39,8 @@ it('refuses a security case where a restricted security case view carries its ev
   expect(caseOf(caseRecordOf({ evidenceDigest: undefined }))).toBeUndefined();
   expect(caseOf(caseRecordOf({ evidenceDigest: "" }))).toBeUndefined();
   expect(caseOf(caseRecordOf({ evidenceDigest: "   " }))).toBeUndefined();
+  expect(caseOf(caseRecordOf({ evidenceDigest: "\u200B" }))).toBeUndefined();
+  expect(caseOf(caseRecordOf({ evidenceDigest: "\u2060\uFEFF" }))).toBeUndefined();
+  expect(caseOf(caseRecordOf({ evidenceDigest: " evidence-digest-1 " }))).toBeUndefined();
+  expect(caseOf(caseRecordOf({ evidenceDigest: "evidence-digest-1\u200B" }))).toBeUndefined();
 });
