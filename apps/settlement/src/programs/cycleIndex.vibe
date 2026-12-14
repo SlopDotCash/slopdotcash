@@ -19,8 +19,8 @@ effect function optionsOf(args: ReadonlyArray<string>) {
   for (let index = 0; index < args.length; index++) {
     const flag = args[index] ?? ""
     const value = args[index + 1]
-    if (flag === "--check") check = true
-    else if ((flag === "--out" || flag === "--cycles" || flag === "--generated-at") && value !== undefined && !values.has(flag)) {
+    if (flag === "--check" && !check) check = true
+    else if ((flag === "--out" || flag === "--cycles" || flag === "--generated-at") && value !== undefined && value.trim() !== "" && !value.startsWith("--") && !values.has(flag)) {
       values.set(flag, value)
       index++
     } else throw new CycleIndexArguments({ message: usage })
