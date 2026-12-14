@@ -97,8 +97,13 @@ function wellFormedJpeg(bytes: Uint8Array): boolean {
         } else {
           if ((selector >> 4) > 1 || (selector & 0x0f) > 3 || table + 17 > segmentEnd) return false;
           let symbols = 0;
-          for (let index = 0; index < 16; index += 1) symbols += at(bytes, table + 1 + index);
-          if (symbols > 256) return false;
+          let kraft = 0;
+          for (let index = 0; index < 16; index += 1) {
+            const count = at(bytes, table + 1 + index);
+            symbols += count;
+            kraft += count << (15 - index);
+          }
+          if (symbols > 256 || kraft > 0x10000) return false;
           table += 17 + symbols;
         }
         if (table > segmentEnd) return false;

@@ -52,6 +52,9 @@ describe('JPEG table segments (spec/security/admission.md, "Every reviewed batch
     expect(wellFormedImage("photo.jpg", jpeg(segment(0xc4, dht(0x20, counts4, 4))))).toBeNull();
     expect(wellFormedImage("photo.jpg", jpeg(segment(0xc4, dht(0x04, counts4, 4))))).toBeNull();
     expect(wellFormedImage("photo.jpg", jpeg(segment(0xc4, dht(0x00, [200, 100, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], 300))))).toBeNull();
+    expect(wellFormedImage("photo.jpg", jpeg(segment(0xc4, dht(0x00, [2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], 2))))).toBe("jpeg");
+    expect(wellFormedImage("photo.jpg", jpeg(segment(0xc4, dht(0x00, [3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], 3))))).toBeNull();
+    expect(wellFormedImage("photo.jpg", jpeg(segment(0xc4, dht(0x00, [1, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], 4))))).toBeNull();
     expect(wellFormedImage("photo.jpg", jpeg(segment(0xdd, Uint8Array.of(0))))).toBeNull();
     expect(wellFormedImage("photo.jpg", jpeg(segment(0xdd, new Uint8Array(0))))).toBeNull();
     expect(wellFormedImage("photo.jpg", jpeg(segment(0xdd, new Uint8Array(4))))).toBeNull();
