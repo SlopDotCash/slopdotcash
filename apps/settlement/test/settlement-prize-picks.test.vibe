@@ -276,6 +276,21 @@ layer(Layer.provide(Started, webCrypto), { excludeTestServices: true, timeout: "
     }
   })
 
+  it.effect('a resubmitted batch is the same picks only when the logins still name the same accounts (spec/settlement/prizePots.md, "A picks batch is refused with one fixed code")', () => effect {
+    const bench = try Bench
+    provide bench.clock.layer, bench.layer {
+      const pot = try picksPot(1, false)
+      const first = try submitPrizePicksFor(SPONSOR, pot.id, body({}))
+      users.set("winner", 703)
+      const reused = try codeOf(SPONSOR, pot.id, body({}))
+      users.set("winner", 701)
+      users.set("winner-renamed", 701)
+      const renamed = try codeOf(SPONSOR, pot.id, body({ picks: [{ login: "winner-renamed", amount: "1500000", reason }, { login: "second", amount: "500000", reason }] }))
+      users.delete("winner-renamed")
+      try same({ first: first.created, reused, renamed }, { first: true, reused: "409 picks_pending", renamed: "200 ready" })
+    }
+  })
+
   it.effect('of two submits racing for one batch only the one that wrote the list is answered 201 (spec/settlement/prizePots.md, "A picks batch is refused with one fixed code")', () => effect {
     const bench = try Bench
     provide bench.clock.layer, bench.layer {

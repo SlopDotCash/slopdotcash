@@ -1,0 +1,29 @@
+// spec/settlement/prizePots.md, "A picks batch is refused with one fixed code"
+import { assert, describe, it } from "@effect/vitest"
+import { GitHub, NotFound } from "@repo/platform/github"
+import { pickMatches } from "../src/prizes/pots.vibe"
+
+const reason = "Picked for the clearest write-up of the protocol change"
+const users = new Map([["winner", 701], ["winner-renamed", 701]])
+const github = Layer.succeed(GitHub, {
+  json: (path: string) => effect {
+    const login = path.replace("/users/", "").toLowerCase()
+    const id = users.get(login)
+    if (id === undefined) throw new NotFound({ path })
+    return { id, login }
+  },
+} as unknown as GitHub.Shape)
+const entry = { actorId: "701", login: "winner", gross: "1500000", reason }
+
+describe('resubmitted picks (spec/settlement/prizePots.md, "A picks batch is refused with one fixed code")', () => {
+  it.effect("matches the same account under a renamed login, not a reused login naming another account", () => effect {
+    provide github {
+      const renamed = try pickMatches(entry, { login: "winner-renamed", amount: "1500000", reason })
+      users.set("winner", 703)
+      const reused = try pickMatches(entry, { login: "winner", amount: "1500000", reason })
+      users.set("winner", 701)
+      const same = try pickMatches(entry, { login: "Winner", amount: "1500000", reason })
+      assert.deepStrictEqual({ renamed, reused, same }, { renamed: true, reused: false, same: true })
+    }
+  })
+})

@@ -494,10 +494,12 @@ effect function freeOf(row: PotRow & { readonly vault: string }, review: PrizeRe
 
 const rewritable = (list: PicksListRow) => list.status === "refused" && list.refusal !== "already_signed"
 
-effect function pickMatches(entry: StoredPick, pick: PrizePick | undefined) {
+export effect function pickMatches(entry: StoredPick, pick: PrizePick | undefined) {
   if (pick === undefined || pick.amount !== entry.gross || pick.reason.trim() !== (entry.reason ?? "")) return false
-  if (entry.login !== undefined && entry.login.toLowerCase() === pick.login.trim().toLowerCase()) return true
-  const resolved = pickActor(pick.login.trim()) catch () => undefined
+  const resolved = pickActor(pick.login.trim()) catch effect (error) => {
+    if (error instanceof Refused && error.code === "github_unavailable") throw error
+    return undefined
+  }
   return resolved?.actorId === entry.actorId
 }
 
