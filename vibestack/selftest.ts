@@ -8054,6 +8054,14 @@ await win.close();
       closeStdout: verdict({ tool: "Bash", command: "cd apps/app/gen && echo x >&-" }),
       duplicateHighDescriptor: verdict({ tool: "Bash", command: "cd apps/app/gen && echo x >&10 && echo y 2>&10" }),
       moveAndCloseDescriptor: verdict({ tool: "Bash", command: "cd apps/app/gen && echo x >&2- && echo y >& 2-" }),
+      copyToGen: verdict({ tool: "Bash", command: "cp /tmp/x apps/app/gen/app.ts" }),
+      moveToLock: verdict({ tool: "Bash", command: "mv /tmp/x spec/lock.json" }),
+      copyTargetDir: verdict({ tool: "Bash", command: "cp -t apps/app/gen /tmp/x" }),
+      installToGen: verdict({ tool: "Bash", command: "install -m 644 /tmp/x apps/app/gen/app.ts" }),
+      moveIntoSpecDir: verdict({ tool: "Bash", command: "mv /tmp/lock.json spec" }),
+      moveTestAway: verdict({ tool: "Bash", command: "mv apps/app/test/app.test.vibe /tmp/x" }),
+      copyFromGen: verdict({ tool: "Bash", command: "cp apps/app/gen/app.ts /tmp/x" }),
+      copyTest: verdict({ tool: "Bash", command: "cp apps/app/test/app.test.vibe /tmp/x" }),
     }, {
       gen: "deny", rootGen: "deny", sourceNamedGen: "allow", lock: "deny", cache: "deny", studio: "deny", lemmascript: "deny",
       newDocument: "deny", newSpec: "allow", newSkillReference: "allow", existingDocument: "allow", outsideTheProject: "allow",
@@ -8067,6 +8075,8 @@ await win.close();
       wrapperFlags: "ask", timeP: "ask", commandP: "ask", attachedValue: "ask", wrapperPath: "ask", subshellCd: "ask", cdInSubshell: "ask",
       bothStreamsToGen: "deny", bothStreamsToSpacedGen: "deny", cdPhysical: "ask", cdEndOfOptions: "ask",
       duplicateStderr: "allow", duplicateStdout: "allow", closeStdout: "allow", duplicateHighDescriptor: "allow", moveAndCloseDescriptor: "allow",
+      copyToGen: "deny", moveToLock: "deny", copyTargetDir: "deny", installToGen: "deny", moveIntoSpecDir: "deny",
+      moveTestAway: "ask", copyFromGen: "allow", copyTest: "allow",
     });
     const hook = (payload: string) => spawnSync(process.execPath, [path.join(project, "vibestack/spec.ts"), "worktrees", "hook", "pre-tool"], { cwd: root, input: payload, encoding: "utf8" });
     const refused = hook(JSON.stringify({ tool_name: "Edit", tool_input: { file_path: path.join(root, "apps/app/gen/app.ts") }, cwd: root }));
