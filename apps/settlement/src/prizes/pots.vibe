@@ -595,6 +595,11 @@ export effect function prizePicksStatusFor(actor: { readonly githubId: string },
   }
 }
 
+export function allPotsRequested(query: URLSearchParams): boolean {
+  const values = query.getAll("all")
+  return values.length === 1 && values[0] === "1"
+}
+
 export const prizePotRoutes = Layer.mergeAll(
   handleRaw(createPrizePot, (input) => effect {
     const decoded = try body(PrizeDraftBody, createPrizePot.limitKib, createPrizePot.invalid)
@@ -615,7 +620,7 @@ export const prizePotRoutes = Layer.mergeAll(
   handle(prizePicksList, (input) => prizePicksStatusFor({ githubId: input.actor.githubId }, input.params.id ?? "", Number(input.params.batch ?? ""))),
   handle(prizePots, (input) => {
     const project = input.query.get("project")
-    return project === null ? prizePotList(input.query.get("all") === "1") : eventPoolList(project)
+    return project === null ? prizePotList(allPotsRequested(input.query)) : eventPoolList(project)
   }),
   handle(prizePot, (input) => effect {
     const viewer = (try Caller).current() catch () => undefined

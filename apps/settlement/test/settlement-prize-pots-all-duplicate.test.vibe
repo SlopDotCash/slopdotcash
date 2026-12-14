@@ -1,0 +1,21 @@
+// spec/settlement/prizePots.md, "Story: List funded prize pots"
+import { assert, describe, it } from "@effect/vitest"
+import { allPotsRequested } from "../src/prizes/pots.vibe"
+
+const citation = 'spec/settlement/prizePots.md, "Story: List funded prize pots"'
+
+describe("allPotsRequested", () => {
+  it(`does not list every pot when the all parameter is named twice (${citation})`, () => {
+    assert.deepStrictEqual(
+      {
+        single: allPotsRequested(new URLSearchParams("all=1")),
+        absent: allPotsRequested(new URLSearchParams("")),
+        off: allPotsRequested(new URLSearchParams("all=0")),
+        onThenOff: allPotsRequested(new URLSearchParams("all=1&all=0")),
+        offThenOn: allPotsRequested(new URLSearchParams("all=0&all=1")),
+        twice: allPotsRequested(new URLSearchParams("all=1&all=1")),
+      },
+      { single: true, absent: false, off: false, onThenOff: false, offThenOn: false, twice: false },
+    )
+  })
+})
