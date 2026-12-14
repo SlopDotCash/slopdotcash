@@ -41,7 +41,7 @@ export const ManagedAsset = Schema.Struct({
 
 export const ManagedManifest = Schema.Struct({
   id: Schema.String,
-  slug: Schema.String,
+  slug: Schema.String.check(Schema.isPattern(/^[a-z0-9](?:[a-z0-9-]{0,41}[a-z0-9])?$/u)),
   name: Schema.String,
   status: Schema.optional(Schema.String),
   headline: Schema.String,
