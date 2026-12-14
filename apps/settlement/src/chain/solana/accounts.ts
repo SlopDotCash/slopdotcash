@@ -22,6 +22,7 @@ export type AccountIssue =
   | "wrongSize"
   | "wrongDiscriminator"
   | "invalidFlag"
+  | "invalidState"
   | "invalidPurpose"
   | "wrongMint"
   | "wrongAuthority"
@@ -144,7 +145,7 @@ export function decodeProject(account: Account | undefined, program: Address): D
   return decodedBy(() => {
     const data = anchored(account, program, PROJECT_SIZES, "Project");
     const pending = key(data, 257);
-    return {
+    const project = {
       owner: key(data, 8),
       projectId: hash(data, 40),
       network: hash(data, 72),
@@ -170,6 +171,8 @@ export function decodeProject(account: Account | undefined, program: Address): D
       monthlyOutstanding: readU64(data, 324),
       pledgedOpen: data.length === PROJECT_SIZE ? readU64(data, 332) : undefined,
     };
+    if (project.pendingIdentityAuthority === undefined ? project.rotationEffectiveAt !== 0n || project.rotationConfirmed : project.pendingIdentityAuthority === project.identityAuthority || project.pendingIdentityAuthority === project.owner || project.pendingIdentityAuthority === project.feeRecipient || project.rotationEffectiveAt <= 0n) throw new Refused("invalidState");
+    return project;
   });
 }
 
@@ -248,7 +251,7 @@ export interface MonthAccount {
 export function decodeMonth(account: Account | undefined, program: Address): Decoded<MonthAccount, AccountIssue> {
   return decodedBy(() => {
     const data = anchored(account, program, MONTH_SIZE, "MonthlyAllocation");
-    return {
+    const month = {
       project: key(data, 8),
       period: readU32(data, 40),
       allocationRoot: hash(data, 44),
@@ -258,6 +261,8 @@ export function decodeMonth(account: Account | undefined, program: Address): Dec
       frozenAt: readI64(data, 100),
       expired: flag(data, 108),
     };
+    if (month.total === 0n || month.committed > month.total || month.released > month.committed || month.frozenAt <= 0n) throw new Refused("invalidState");
+    return month;
   });
 }
 
