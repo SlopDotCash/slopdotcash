@@ -1,4 +1,6 @@
 import { assert, layer } from "@effect/vitest"
+import { d1 } from "@repo/platform/d1"
+import { admit } from "../src/intake/attempt.vibe"
 import { type Answer, type World, admissions, banned, bans, digest, faults, maintainer, other, reporter, reportingStatus, request, rows, started, storedObject } from "./support/intake/harness.ts"
 
 service Intake { readonly world: World }
@@ -214,6 +216,29 @@ layer(Started, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
       recovered: [201, 200, true],
       otherBytes: refusal(409, "idempotency_conflict", "That request key was already used."),
       final: [2, 2],
+    })
+  })
+
+  it.effect('Concurrent submits with the same key create one case and neither fails (spec/security/intake.md, "A new attempt binds authenticated identity, passes admission and keeps its idempotency key")', () => effect {
+    const world = (try Intake).world
+    const racer = "6161"
+    provide d1(world.db) {
+      try admit("6262", "ss_concurrent_admit_0001", Date.now())
+      try admit("6262", "ss_concurrent_admit_0001", Date.now())
+    }
+    const ask = { as: racer, json: { projectId: "intake-fixture", idempotencyKey: "concurrent-key-00001", origin: "slop", report } }
+    try promise(() => request(world, "/api/v1/security-submissions", { as: racer }))
+    const answers = try promise(() => Promise.all(Array.from({ length: 8 }, () => request(world, "/api/v1/security-submissions", ask))))
+    try same({
+      statuses: answers.map((answer) => answer.status).sort((a, b) => a - b),
+      ids: [...new Set(answers.map((answer) => submissionOf(answer).id))].length,
+      counts: try counts(world, racer),
+      admittedTwice: try counts(world, "6262"),
+    }, {
+      statuses: [200, 200, 200, 200, 200, 200, 200, 201],
+      ids: 1,
+      counts: { admissions: 1, submissions: 1, cases: 1 },
+      admittedTwice: { admissions: 1, submissions: 0, cases: 0 },
     })
   })
 
