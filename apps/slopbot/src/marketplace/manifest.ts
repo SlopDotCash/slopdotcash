@@ -101,10 +101,11 @@ export function planTierFromPrice(monthlyPriceInCents: number, yearlyPriceInCent
 /** @throws {never} */
 export function offeredPlansFor(accountType: "User" | "Organization", activeInstalls: number): ReadonlyArray<MarketplacePlanListing> {
   const kind = accountKindOf(accountType);
+  if (!Number.isSafeInteger(activeInstalls) || activeInstalls < 0) return marketplacePlans.filter((plan) => plan.tier === "FreePlan");
   return marketplacePlans.filter((plan) => planPermitted(plan.tier, kind, activeInstalls));
 }
 
 /** @throws {never} */
 export function paidTierUnlocked(activeInstalls: number): boolean {
-  return paidPlansOfferable(activeInstalls);
+  return Number.isSafeInteger(activeInstalls) && activeInstalls >= 0 && paidPlansOfferable(activeInstalls);
 }
