@@ -1,6 +1,7 @@
 // spec/security/admission.md, "Every reviewed batch covers the next unreviewed inventory entries"
 import { describe, expect, it } from "vitest";
-import { cmakeIncludedPaths, gypIncludedPaths } from "../src/scanner/inspect/includes.ts";
+import { autotoolsIncludedPaths, cmakeIncludedPaths, gypIncludedPaths } from "../src/scanner/inspect/includes.ts";
+import { surfacesOf } from "../src/scanner/inspect/surfaces.ts";
 
 const bytes = (text: string) => new TextEncoder().encode(text);
 
@@ -126,5 +127,52 @@ describe('build include scanners (spec/security/admission.md, "Every reviewed ba
       { path: "other", bytes: bytes("") },
     ]);
     expect([...included]).toEqual([]);
+  });
+
+  it("follows Autotools m4_include() transitively into files of any extension", () => {
+    const included = autotoolsIncludedPaths([
+      {
+        path: "configure.ac",
+        bytes: bytes("AC_INIT([x], [1])\nAC_CONFIG_MACRO_DIR([m4])\nm4_include([m4/helper.txt])\n"),
+      },
+      { path: "m4/helper.txt", bytes: bytes("m4_sinclude([nested/more.inc])\n") },
+      { path: "m4/nested/more.inc", bytes: bytes("") },
+      { path: "unrelated.txt", bytes: bytes("") },
+    ]);
+    expect([...included].sort()).toEqual(["m4/helper.txt", "m4/nested/more.inc"]);
+    expect(surfacesOf("configure.ac")).toContain("installScripts");
+    expect(surfacesOf("m4/helper.txt")).not.toContain("installScripts");
+  });
+  it("resolves m4_include() through declared macro dirs and ignores comments, quoted text, and variables", () => {
+    const included = autotoolsIncludedPaths([
+      {
+        path: "configure.ac",
+        bytes: bytes(
+          [
+            "AC_CONFIG_MACRO_DIRS([m4 macros])",
+            "m4_include([only.txt])",
+            "dnl m4_include([commented.txt])",
+            "AC_MSG_NOTICE([m4_include([quoted.txt])])",
+            "m4_include([$dir/var.txt])",
+            "m4_include([missing.txt])",
+          ].join("\n"),
+        ),
+      },
+      { path: "m4/only.txt", bytes: bytes("") },
+      { path: "commented.txt", bytes: bytes("") },
+      { path: "quoted.txt", bytes: bytes("") },
+      { path: "var.txt", bytes: bytes("") },
+    ]);
+    expect([...included]).toEqual(["m4/only.txt"]);
+  });
+  it("follows backtick-quoted and bare m4_include() arguments from aclocal.m4 and included files", () => {
+    const included = autotoolsIncludedPaths([
+      { path: "aclocal.m4", bytes: bytes("m4_include(`legacy.txt')\n") },
+      { path: "legacy.txt", bytes: bytes("m4_include( plain.inc )\n") },
+      { path: "plain.inc", bytes: bytes("") },
+      { path: "tools/extra.m4", bytes: bytes("m4_include([\n  spaced.txt\n])\n") },
+      { path: "tools/spaced.txt", bytes: bytes("") },
+    ]);
+    expect([...included].sort()).toEqual(["legacy.txt", "plain.inc", "tools/spaced.txt"]);
   });
 });

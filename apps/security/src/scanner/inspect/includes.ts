@@ -1,6 +1,6 @@
 // spec/security/admission.md, "Every reviewed batch covers the next unreviewed inventory entries"
 import type { ScanInputFile } from "./model.ts";
-import { CMAKE_SOURCE, GYP_SOURCE } from "./surfaces.ts";
+import { AUTOTOOLS_SOURCE, CMAKE_SOURCE, GYP_SOURCE } from "./surfaces.ts";
 
 type GypLiteral =
   | { readonly kind: "string"; readonly value: string }
@@ -618,6 +618,123 @@ export function cmakeIncludedPaths(files: ReadonlyArray<ScanInputFile>): Readonl
       if (resolved === null || !byPath.has(resolved) || seen.has(resolved)) continue;
       included.add(resolved);
       queue.push(resolved);
+    }
+  }
+  return included;
+}
+
+/** @throws {never} */
+function readM4Argument(text: string, open: number): { readonly value: string; readonly next: number } | null {
+  let i = open + 1;
+  for (;;) {
+    while (i < text.length && /\s/u.test(text[i] ?? "")) i += 1;
+    if (text.startsWith("dnl", i) && !/[A-Za-z0-9_]/u.test(text[i + 3] ?? "")) {
+      const newline = text.indexOf("\n", i + 3);
+      i = newline < 0 ? text.length : newline + 1;
+      continue;
+    }
+    break;
+  }
+  if (i >= text.length) return null;
+  if (text[i] === "[") {
+    let depth = 0;
+    const start = i + 1;
+    while (i < text.length) {
+      if (text[i] === "[") depth += 1;
+      else if (text[i] === "]") {
+        depth -= 1;
+        if (depth === 0) return { value: text.slice(start, i), next: i + 1 };
+      }
+      i += 1;
+    }
+    return null;
+  }
+  if (text[i] === "`") {
+    const end = text.indexOf("'", i + 1);
+    return end < 0 ? null : { value: text.slice(i + 1, end), next: end + 1 };
+  }
+  let end = i;
+  while (end < text.length && text[end] !== "," && text[end] !== ")" && text[end] !== "\n") end += 1;
+  const value = text.slice(i, end).trim();
+  return value === "" ? null : { value, next: end };
+}
+
+/** @throws {never} */
+function autotoolsSpecifiers(text: string): { includes: string[]; macroDirs: string[] } {
+  const includes: string[] = [];
+  const macroDirs: string[] = [];
+  const macros: ReadonlyArray<readonly [string, string[]]> = [
+    ["m4_include", includes],
+    ["m4_sinclude", includes],
+    ["AC_CONFIG_MACRO_DIRS", macroDirs],
+    ["AC_CONFIG_MACRO_DIR", macroDirs],
+  ];
+  let depth = 0;
+  let i = 0;
+  while (i < text.length) {
+    const char = text[i] ?? "";
+    if (depth === 0 && text.startsWith("dnl", i) && !/[A-Za-z0-9_]/u.test(text[i - 1] ?? "") && !/[A-Za-z0-9_]/u.test(text[i + 3] ?? "")) {
+      const newline = text.indexOf("\n", i + 3);
+      i = newline < 0 ? text.length : newline + 1;
+      continue;
+    }
+    if (char === "[") depth += 1;
+    else if (char === "]" && depth > 0) depth -= 1;
+    else if (depth === 0 && !/[A-Za-z0-9_]/u.test(text[i - 1] ?? "")) {
+      let matched = false;
+      for (const [name, sink] of macros) {
+        if (!text.startsWith(name, i)) continue;
+        let open = i + name.length;
+        while (open < text.length && (text[open] === " " || text[open] === "\t" || text[open] === "\r" || text[open] === "\n")) open += 1;
+        if (text[open] !== "(") continue;
+        const argument = readM4Argument(text, open);
+        if (argument !== null && !/[$@'"[\]()]/u.test(argument.value)) sink.push(argument.value.trim());
+        i = argument === null ? open + 1 : argument.next;
+        matched = true;
+        break;
+      }
+      if (matched) continue;
+    }
+    i += 1;
+  }
+  return { includes, macroDirs };
+}
+
+/** @throws {never} */
+export function autotoolsIncludedPaths(files: ReadonlyArray<ScanInputFile>): ReadonlySet<string> {
+  const byPath = new Map(files.map((file) => [file.path, file]));
+  const included = new Set<string>();
+  const seen = new Set<string>();
+  const macroRoots: string[] = [];
+  for (const file of files) {
+    if (!AUTOTOOLS_SOURCE.test(file.path)) continue;
+    const text = decodeText(file.bytes);
+    if (text === null) continue;
+    for (const declared of autotoolsSpecifiers(text).macroDirs)
+      for (const dir of declared.split(/\s+/u)) {
+        const root = dir === "" ? null : resolveBuildInclude(file.path, dir);
+        if (root !== null && !macroRoots.includes(root)) macroRoots.push(root);
+      }
+  }
+  const queue = files.filter((file) => AUTOTOOLS_SOURCE.test(file.path)).map((file) => file.path);
+  while (queue.length > 0) {
+    const path = queue.pop();
+    if (path === undefined || seen.has(path)) continue;
+    seen.add(path);
+    const file = byPath.get(path);
+    if (!file) continue;
+    const text = decodeText(file.bytes);
+    if (text === null) continue;
+    const specifiers = autotoolsSpecifiers(text);
+    const candidates: string[] = [];
+    for (const specifier of specifiers.includes) {
+      const resolved = [resolveBuildInclude(path, specifier), resolveBuildInclude("placeholder", specifier), ...macroRoots.map((root) => resolveBuildInclude(`${root}/placeholder`, specifier))];
+      for (const candidate of resolved) if (candidate !== null) candidates.push(candidate);
+    }
+    for (const candidate of candidates) {
+      if (!byPath.has(candidate) || seen.has(candidate)) continue;
+      included.add(candidate);
+      queue.push(candidate);
     }
   }
   return included;
