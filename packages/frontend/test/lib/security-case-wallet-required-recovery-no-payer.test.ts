@@ -39,3 +39,11 @@ it('refuses a security case where a wallet-required security case recovery names
   expect(caseOf(caseRecordOf({ settlement: settlementOf({ recovery: recoveryOf({ mode: "wallet-required", target: null, role: undefined, legIndex: undefined }) }) }))).toBeUndefined();
   expect(caseOf(caseRecordOf({ settlement: settlementOf({ recovery: recoveryOf({ mode: "wallet-required", target: null, role: undefined, legIndex: undefined, payer: undefined, messages: [{ messageId: "m1", message: "sign" }] }) }) }))).toBeUndefined();
 });
+
+it('refuses a wallet-required recovery carrying any payment or leg field (review follow-up)', () => {
+  const waiting = { mode: "wallet-required", target: null, role: undefined, legIndex: undefined, payer: undefined };
+  expect(caseOf(caseRecordOf({ settlement: settlementOf({ recovery: recoveryOf({ ...waiting, transactionIds: ["0xabc"] }) }) }))).toBeUndefined();
+  expect(caseOf(caseRecordOf({ settlement: settlementOf({ recovery: recoveryOf({ ...waiting, retirementNonce: "7" }) }) }))).toBeUndefined();
+  expect(caseOf(caseRecordOf({ settlement: settlementOf({ recovery: recoveryOf({ ...waiting, cancellationRequest: { from: "0x999" } }) }) }))).toBeUndefined();
+  expect(caseOf(caseRecordOf({ settlement: settlementOf({ recovery: recoveryOf({ ...waiting, role: "researcher", legIndex: 0 }) }) }))).toBeUndefined();
+});
