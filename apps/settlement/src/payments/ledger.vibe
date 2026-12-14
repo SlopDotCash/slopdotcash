@@ -241,9 +241,11 @@ effect function recordFinalized(deployment: PaymentDeployment, event: FinalizedP
   const bounty = deployment.scope === "PrivateBounty"
   const onTop = bounty && deployment.feeMode === "charged-on-top"
   if (!/^[1-9][0-9]*$/u.test(event.githubUserId) || !/^[a-f0-9]{64}$/u.test(event.sourceDigest)) throw refused("Chain event mismatch")
-  const month = bounty || event.kind !== "reserved" ? 0 : try rewardMonthOf(deployment.network, deployment.vault, event.sourceDigest)
+  const monthly = bounty || event.kind !== "reserved" ? undefined : try rewardMonthOf(deployment.network, deployment.vault, event.sourceDigest)
+  const month = monthly ?? 0
+  const feeAccepted = modeFeeAccepted(onTop, bounty, event.gross, event.fee, month) || (!bounty && monthly === undefined && modeFeeAccepted(onTop, bounty, event.gross, event.fee, poolFeeRaisedFrom))
   if (!bounty && event.kind === "reserved" && month < poolFeeRaisedFrom && event.gross > 0n && event.net === event.gross - event.fee && (try legacyFloorFee(event.gross, event.fee))) return held("LegacyFloorFee", Number(event.blockNumber))
-  if (event.kind === "reserved" && !(event.gross > 0n && event.gross <= maxBaseUnitsForChain(event.chain) && event.gross === event.fee + event.net && modeFeeAccepted(onTop, bounty, event.gross, event.fee, month))) throw refused("Chain event mismatch")
+  if (event.kind === "reserved" && !(event.gross > 0n && event.gross <= maxBaseUnitsForChain(event.chain) && event.gross === event.fee + event.net && feeAccepted)) throw refused("Chain event mismatch")
   const asset = try vaultAsset(deployment)
   if (bounty) try authorizeBounty(event, asset)
   return try settleObligation(deployment, asset, event.obligationId, { event, evidence: storedEvidence(event, asset) })

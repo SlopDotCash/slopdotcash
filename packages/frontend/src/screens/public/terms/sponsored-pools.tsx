@@ -144,7 +144,8 @@ export const sponsoredPools: TermsPage = {
         <li>
           After each month ends, the pool is split among contributors with
           accepted work, and your maintainer share if you set one. Slop Cash
-          deducts a 2% fee from each payout.
+          deducts a fee from each payout: 10% from reward month January 2027,
+          2% before.
         </li>
         <li>
           Sponsorship runs for the number of months in the proposal and then

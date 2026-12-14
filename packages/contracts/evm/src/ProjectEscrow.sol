@@ -42,9 +42,12 @@ enum Purpose {
 /// turned it on or pledged that month, the identity authority signed it, and its total is within the owner's
 /// monthly cap or the month's pledge. An open month pledge holds its funds: withdrawals and owner commits use
 /// only unpledged free funds until the month is reserved or its commit window closes.
-/// The payout fee and the unused-fund withdrawal fee are both 2% (ceil(gross / 50)), so awarding
-/// free funds to oneself costs the same as withdrawing them (#907); each fee rounds up once per award or
-/// withdrawal, so splitting an amount never lowers the fee. Tokens must have exact transfers: a fee-on-transfer deposit or payout reverts. Decimals are stored for display only; amounts are
+/// The payout fee and the unused-fund withdrawal fee of an ordinary vault are the project pool fee: 2%
+/// (ceil(gross / 50)) for reward months through December 2026 and 10% (ceil(gross / 10)) from January 2027
+/// (operator decision, 14 December 2026). A monthly award pays the fee of its allocation's period; an owner's
+/// hand award and a withdrawal pay the fee of the UTC month of their block, so awarding free funds to oneself
+/// costs the same as withdrawing them (#907). Each fee rounds up once per award or withdrawal, so splitting an
+/// amount never lowers the fee. Tokens must have exact transfers: a fee-on-transfer deposit or payout reverts. Decimals are stored for display only; amounts are
 /// token base units. The factory upgrade authority may replace vault logic without a timelock.
 contract ProjectEscrow is Initializable, UUPSUpgradeable, AutomaticPayoutVersion {
     struct Award {
@@ -455,16 +458,10 @@ contract ProjectEscrow is Initializable, UUPSUpgradeable, AutomaticPayoutVersion
         return keccak256(abi.encode(block.chainid, address(this), sourceDigest));
     }
 
-    /// @notice The 2% fee deducted from a gross award, rounded up once per award, so splitting an award into
-    /// pieces under 50 base units never avoids it.
-    function payoutFee(uint128 gross) public pure returns (uint128) {
-        return EscrowMath.payoutFee(gross);
-    }
-
-    /// @notice The fee on one unused-fund withdrawal: the same 2% as payoutFee, rounded up once per withdrawal
-    /// (PRD section 6, #907).
-    function withdrawalFee(uint128 gross) public pure returns (uint128) {
-        return payoutFee(gross);
+    /// @dev The fee on one unused-fund withdrawal or hand award in the current block: the project pool fee of the
+    /// current UTC month for an ordinary vault, 2% otherwise, rounded up once (PRD section 6, #907).
+    function currentPoolFee(uint128 gross) private view returns (uint128) {
+        return purpose == Purpose.Ordinary ? EscrowMath.poolFee(gross, currentPeriod()) : EscrowMath.payoutFee(gross);
     }
 
     /// @notice Every counter in one call, so a reader gets one consistent block. Equal to the public getters.
@@ -526,7 +523,8 @@ contract ProjectEscrow is Initializable, UUPSUpgradeable, AutomaticPayoutVersion
             uint32 open = MonthlyCalendar.periodAt(uint64(block.timestamp - MONTHLY_CUTOFF_DELAY));
             if (monthPledges[open % 100 == 1 ? open - 89 : open - 1].open) revert PledgedMonthOpen();
         }
-        commit(id, actorId, gross, sourceDigest, payoutFee(gross));
+        // requireOrdinary above: the pool fee of the current month, the same as a withdrawal (#907).
+        commit(id, actorId, gross, sourceDigest, currentPoolFee(gross));
     }
 
     /// @notice Owner-approved private bounty: exactly 75% to the researcher and 25% to Slop. Only a bounty
@@ -665,24 +663,31 @@ contract ProjectEscrow is Initializable, UUPSUpgradeable, AutomaticPayoutVersion
         // other period's pledge out of reach.
         closePledge(period, true);
         for (uint256 i; i < entries.length; ++i) {
-            MonthlyAward calldata entry = entries[i];
-            bytes32 id = awardId(entry.sourceDigest);
-            Award storage existing = awards[id];
-            uint128 fee = payoutFee(entry.gross);
-            if (alreadyCommitted[i]) {
-                // An owner can reserve or pay an award while this signed allocation is in transit.
-                // Count the exact same obligation once; a changed award must still fail closed. An
-                // award reserved before fees rounded up holds floor(gross / 50) and is still the same award.
-                if (
-                    existing.actorId != entry.actorId || existing.gross != entry.gross
-                        || existing.sourceDigest != entry.sourceDigest
-                        || (existing.fee != fee && existing.fee != entry.gross / 50)
-                ) revert DuplicateAward();
-            } else {
-                commit(id, entry.actorId, entry.gross, entry.sourceDigest, fee);
-            }
+            commitEntry(entries[i], period, alreadyCommitted[i]);
         }
         emit MonthlyCommitted(period, root, uint128(total), entries.length);
+    }
+
+    /// @dev Commits one entry of a signed allocation at its period's pool fee. An owner can reserve or pay an award
+    /// while this signed allocation is in transit: count the exact same obligation once; a changed award must still
+    /// fail closed.
+    function commitEntry(MonthlyAward calldata entry, uint32 period, bool alreadyCommitted) private {
+        bytes32 id = awardId(entry.sourceDigest);
+        if (alreadyCommitted) {
+            if (!sameAward(awards[id], entry)) revert DuplicateAward();
+        } else {
+            commit(id, entry.actorId, entry.gross, entry.sourceDigest, EscrowMath.poolFee(entry.gross, period));
+        }
+    }
+
+    /// @dev True when an award already recorded for a monthly entry's source is that same obligation: same actor,
+    /// gross and source, holding any fee this vault could have charged it: from the pre-rounding floor(gross / 50) up
+    /// to the raised pool fee (a hand award pays the fee of its block's month, which may be either rate).
+    function sameAward(Award storage existing, MonthlyAward calldata entry) private view returns (bool) {
+        uint128 held = existing.fee;
+        return existing.actorId == entry.actorId && existing.gross == entry.gross
+            && existing.sourceDigest == entry.sourceDigest && held >= entry.gross / 50
+            && held <= EscrowMath.raisedPoolFee(entry.gross);
     }
 
     /// @notice Reserve the complete unfunded remainder in one bounded call. Leaf creation never needs
@@ -761,7 +766,13 @@ contract ProjectEscrow is Initializable, UUPSUpgradeable, AutomaticPayoutVersion
         month.remaining -= entry.gross;
         pendingMonthlyGross -= entry.gross;
         // Reclassify an existing reserve. Do not charge freeBalance again.
-        recordAward(awardId(entry.sourceDigest), entry.actorId, entry.gross, entry.sourceDigest, payoutFee(entry.gross));
+        recordAward(
+            awardId(entry.sourceDigest),
+            entry.actorId,
+            entry.gross,
+            entry.sourceDigest,
+            EscrowMath.poolFee(entry.gross, period)
+        );
     }
 
     /// @notice The owner returns the whole reserve of a wholly untouched V2 allocation whose admitted root has
@@ -918,12 +929,12 @@ contract ProjectEscrow is Initializable, UUPSUpgradeable, AutomaticPayoutVersion
         emit Paid(id, award.actorId, destination, version, award.gross, net, award.fee);
     }
 
-    /// @notice Refunds free funds to the owner less withdrawalFee(gross), 2% rounded up, so splitting a
+    /// @notice Refunds free funds to the owner less the pool fee of the current month, rounded up once, so splitting a
     /// withdrawal never lowers the fee.
     function withdrawUnused(uint128 gross) external onlyOwner nonReentrant {
         if (gross == 0) revert InvalidInput();
         takeFree(gross);
-        uint128 fee = withdrawalFee(gross);
+        uint128 fee = currentPoolFee(gross);
         totalGrossWithdrawn += gross;
         totalWithdrawalFees += fee;
         accruedFees += fee;

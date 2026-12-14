@@ -11,6 +11,20 @@ library EscrowMath {
         fee = gross / 50 + (gross % 50 == 0 ? 0 : 1);
     }
 
+    /// @notice The first reward month (YYYYMM, UTC) of the raised project pool fee (operator decision, 14 December
+    /// 2026): 2% through December 2026, 10% from January 2027.
+    uint32 internal constant POOL_FEE_RAISED_FROM = 202701;
+
+    /// @notice 10% of a gross amount rounded up once: 10 * fee is the least multiple of 10 that is at least gross.
+    function raisedPoolFee(uint128 gross) internal pure returns (uint128 fee) {
+        fee = gross / 10 + (gross % 10 == 0 ? 0 : 1);
+    }
+
+    /// @notice The project pool fee of a reward month: payoutFee before POOL_FEE_RAISED_FROM, raisedPoolFee from it.
+    function poolFee(uint128 gross, uint32 period) internal pure returns (uint128 fee) {
+        fee = period >= POOL_FEE_RAISED_FROM ? raisedPoolFee(gross) : payoutFee(gross);
+    }
+
     /// @notice Slop's 25% of a private bounty (PRD section 8). For a gross divisible by 4, the only kind a bounty
     /// vault commits, the researcher's principal is exactly 75%.
     function bountyFee(uint128 gross) internal pure returns (uint128 fee) {

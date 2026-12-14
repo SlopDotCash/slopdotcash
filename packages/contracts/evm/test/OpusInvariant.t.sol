@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.30;
 
+import {EscrowMath} from "../src/EscrowMath.sol";
+
 import "./OpusBase.sol";
 import {WideToken} from "./WideToken.sol";
 import {MonthlyTree} from "./MonthlyTree.sol";
@@ -149,7 +151,7 @@ contract OpusHandler {
         gross = 1 + (gross % free);
         vm.prank(owner);
         escrow.withdrawUnused(uint128(gross));
-        ghostWithdrawalFees += (gross + 49) / 50;
+        ghostWithdrawalFees += EscrowMath.poolFee(uint128(gross), escrow.currentPeriod());
     }
 
     /// @dev Anyone commits a signed two-award allocation for the next open period, within the owner's cap.
@@ -353,7 +355,7 @@ contract OpusInvariantTest is OpusBase {
             (, uint128 gross, uint128 fee,,, bool paid) = escrow.awards(id);
             require(handler.timesPaid(id) <= 1, "paid twice");
             require(paid == (handler.timesPaid(id) == 1), "paid flag");
-            require(fee == (gross + 49) / 50, "fee formula");
+            require(fee == (gross + 49) / 50 || fee == (gross + 9) / 10, "fee formula: 2% or, from 2027, 10%");
             if (!paid) {
                 reservedP += gross - fee;
                 reservedF += fee;

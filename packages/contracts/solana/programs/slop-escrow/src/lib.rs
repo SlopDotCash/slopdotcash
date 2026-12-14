@@ -38,6 +38,11 @@ const MAX_VETOES_BETWEEN_PAYMENTS: u8 = 3;
 /// never lowers the fee. One rate for both
 /// stops an owner from awarding free funds to itself to pay a lower fee than a withdrawal (#907).
 const FEE_DIVISOR: u64 = 50;
+/// From reward month 202701 (UTC, YYYYMM) an ordinary project pays 1/10 (10%) instead
+/// (operator decision, 14 December 2026). A monthly award pays the fee of its period; an owner's
+/// hand award and a withdrawal pay the fee of the UTC month of their block, so the two still match.
+const POOL_FEE_RAISED_FROM: u32 = 202701;
+const RAISED_FEE_DIVISOR: u64 = 10;
 /// Size of a Project created before accrued fees and the monthly gate were added.
 const LEGACY_PROJECT_SIZE: usize = 316;
 /// Size of a Project created before month pledges were added (accrued fees and the monthly
@@ -329,7 +334,7 @@ pub mod slop_escrow {
             source_digest,
             actor_id,
             gross,
-            fee_for(gross),
+            pool_fee(gross, period_at(Clock::get()?.unix_timestamp)),
         )?;
         // An owner pays by hand only from unpledged funds.
         require!(
@@ -605,7 +610,6 @@ pub mod slop_escrow {
         count: u32,
         proof: Vec<AllocationNode>,
     ) -> Result<()> {
-        let _ = period;
         // An admitted month is already funded. Later opt-out or cap changes
         // affect new admissions, never these reserved obligations.
         let a = &mut ctx.accounts;
@@ -630,7 +634,7 @@ pub mod slop_escrow {
             source_digest,
             actor_id,
             gross,
-            fee_for(gross),
+            pool_fee(gross, period),
         )
     }
     // Anyone returns one award of a recorded allocation to free balance when it can never
@@ -676,7 +680,7 @@ pub mod slop_escrow {
             // with another fee can never under-pay.
             let pays_actor = consumed.actor_id == actor_id
                 && consumed.gross >= gross
-                && consumed.principal >= gross - fee_for(gross);
+                && consumed.principal >= gross - pool_fee(gross, period);
             require!(
                 pays_actor || consumed.committed_at < ctx.accounts.month.frozen_at,
                 EscrowError::AwardCommittable
@@ -991,7 +995,7 @@ pub mod slop_escrow {
             free(p)? - gross >= p.pledged_open,
             EscrowError::PledgedFunds
         );
-        let fee = fee_for(gross);
+        let fee = withdrawal_fee(p, gross)?;
         let returned = gross.checked_sub(fee).ok_or(EscrowError::Arithmetic)?;
         let (purpose, bump) = ([p.purpose as u8], [p.bump]);
         let seeds: &[&[u8]] = &[b"project", p.owner.as_ref(), &p.project_id, &purpose, &bump];
@@ -1028,7 +1032,7 @@ pub mod slop_escrow {
             free(p)? - gross >= p.pledged_open,
             EscrowError::PledgedFunds
         );
-        let fee = fee_for(gross);
+        let fee = withdrawal_fee(p, gross)?;
         let returned = gross.checked_sub(fee).ok_or(EscrowError::Arithmetic)?;
         send_native(&ctx.accounts.vault, &ctx.accounts.destination, p, returned)?;
         let p = &mut ctx.accounts.project;
@@ -1449,6 +1453,24 @@ fn verify_attestation(
 /// under 50 base units never avoids it. It depends only on this amount.
 fn fee_for(gross: u64) -> u64 {
     gross.div_ceil(FEE_DIVISOR)
+}
+/// The project pool fee of a reward month: `fee_for` before POOL_FEE_RAISED_FROM, 10% rounded up
+/// once from it.
+fn pool_fee(gross: u64, period: u32) -> u64 {
+    if period >= POOL_FEE_RAISED_FROM {
+        gross.div_ceil(RAISED_FEE_DIVISOR)
+    } else {
+        fee_for(gross)
+    }
+}
+/// The fee on one withdrawal now: the pool fee of the current UTC month for an ordinary
+/// project, `fee_for` otherwise.
+fn withdrawal_fee(p: &Project, gross: u64) -> Result<u64> {
+    Ok(if p.purpose == Purpose::Ordinary {
+        pool_fee(gross, period_at(Clock::get()?.unix_timestamp))
+    } else {
+        fee_for(gross)
+    })
 }
 /// The 15% security fee a sponsored bounty project charges its sponsor on top of `award`,
 /// rounded up once in Slop's favour (owner decision of 4 December 2026).
@@ -2552,6 +2574,11 @@ mod tests {
         assert_eq!(fee_for(99), 2);
         assert_eq!(fee_for(100), 2);
         assert_eq!(fee_for(u64::MAX), u64::MAX / 50 + 1);
+        assert_eq!(pool_fee(100, 202612), 2);
+        assert_eq!(pool_fee(100, 202701), 10);
+        assert_eq!(pool_fee(101, 202701), 11);
+        assert_eq!(pool_fee(1, 202801), 1);
+        assert_eq!(pool_fee(u64::MAX, 202701), u64::MAX / 10 + 1);
     }
     #[test]
     fn sponsored_bounty_fee_is_fifteen_percent_on_top_rounded_up() {

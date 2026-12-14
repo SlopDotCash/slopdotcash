@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.30;
+
+import {EscrowMath} from "../src/EscrowMath.sol";
 import {DeployFactory} from "./DeployFactory.sol";
 import {EscrowFactory, IERC20, ProjectEscrow, Purpose} from "../src/ProjectEscrow.sol";
 import {TestDollar} from "../integration/TestDollar.sol";
@@ -76,7 +78,7 @@ contract SonnetParity {
     function test_payoutFeeTable() public view {
         uint64[9] memory g = [uint64(1), 49, 50, 51, 99, 100, 149, 150, 1e6];
         for (uint256 i; i < g.length; i++) {
-            uint128 f = e.payoutFee(g[i]);
+            uint128 f = EscrowMath.payoutFee(g[i]);
             require(f == (g[i] + 49) / 50, "ceil(gross/50)");
             // A one-unit award is all fee; every larger award pays the contributor something.
             require(g[i] == 1 ? f == 1 : g[i] - f >= 1, "bad");

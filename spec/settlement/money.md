@@ -401,15 +401,22 @@ pure def lawFullPrivateConservation(a: Amount): bool = privateSplitPossible(a) i
 
 ### The project pool fee follows the reward month: 2% through December 2026 and 10% from January 2027
 
-Owner decision, 6 December 2026: every project pool pays Slop 10% from
+Operator decision, 14 December 2026 (confirming the rule first recorded as an
+owner decision of 6 December 2026): every project pool pays Slop 10% from
 reward month 2027-01, an award already committed and a payout already stored
 keep their fee, and the withdrawal fee follows. `poolFeeRaisedFrom`, 202701,
 is the first month at the new rate. The fee of an award is
 `poolFeeAmount` of the reward month that earned it, never of the day it is
 committed, read or paid, so a month of 2026 pays 2% however late it settles.
 A withdrawal of free funds from a project pool's vault has no reward month; it
-pays the fee of the UTC month of the block that executes it. An award whose reward
-month is not recorded pays the earlier fee. Both fees round up to a whole base unit, and
+pays the fee of the UTC month of the block that executes it. The vault contracts
+charge these fees themselves: a monthly award the fee of its allocation's
+period, and an owner's hand award, like a withdrawal, the fee of the UTC month
+of its block, so awarding free funds to oneself never costs less than
+withdrawing them. A reader therefore accepts either rate for an award that no
+monthly allocation records, and holds a monthly award to its period's rate. A
+finalized withdrawal of 2027 that a vault not yet upgraded charged at 2% is
+still the owner's own withdrawal and is accepted. Both fees round up to a whole base unit, and
 neither exceeds the gross. A private bounty vault, a prize vault and an
 external-prize share keep their own rates. The fee terms that a registered
 manifest records state the rate at registration; they do not set the rate of

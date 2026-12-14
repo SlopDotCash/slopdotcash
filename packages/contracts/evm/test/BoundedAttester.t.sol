@@ -42,7 +42,7 @@ contract BoundedAttesterTest {
     address internal contributor;
 
     function setUp() public {
-        vm.warp(1_800_000_000);
+        vm.warp(1_795_000_000); // 18 November 2026 UTC: the 2% pool fee months
         contributor = vm.addr(CONTRIBUTOR_KEY);
         usdc = new TestDollar();
         vm.prank(REGISTRAR);
