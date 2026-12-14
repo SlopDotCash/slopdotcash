@@ -17,6 +17,11 @@ export error RpcUnqualified { message: string }
 export const usage = "qualify-robinhood-rpc <expected-worker-version-id> <worker-tail-event.json>"
 
 const versionId = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u
+
+export function expectedVersionId(text: string): string | undefined {
+  const lowered = text.toLowerCase()
+  return versionId.test(lowered) ? lowered : undefined
+}
 const decimalHeight = /^(?:0|[1-9][0-9]*)$/u
 const blockHash = /^0x[0-9a-f]{64}$/u
 const referenceBytes = 1024 * 1024
@@ -69,8 +74,9 @@ effect function independentBlocks(height: string) {
 }
 
 export effect function qualifyRobinhoodRpc(args: ReadonlyArray<string>) {
-  const [expected = "", file = "", ...rest] = args
-  if (!versionId.test(expected) || file === "" || rest.length > 0) throw unqualified(`usage: ${usage}`)
+  const [rawExpected = "", file = "", ...rest] = args
+  const expected = expectedVersionId(rawExpected)
+  if (expected === undefined || file === "" || rest.length > 0) throw unqualified(`usage: ${usage}`)
   const fs = try FileSystem.FileSystem
   const size = (try fs.stat(file)).size
   if (size > fileBytes) throw unqualified("The Worker tail event is too large.")
