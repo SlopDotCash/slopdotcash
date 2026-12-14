@@ -36,21 +36,59 @@ function byId(left: RestrictionFacts, right: RestrictionFacts): number {
   return left.projectId < right.projectId ? -1 : left.projectId > right.projectId ? 1 : 0
 }
 
+function severityOf(restriction: Exclude<Restriction, "Clear">): number {
+  return restriction === "ServiceBan" ? 4 : restriction === "ModeratorBan" ? 3 : restriction === "ModeratorQuarantine" ? 2 : 1
+}
+
+function bySeverityThenId(left: RestrictionFacts, right: RestrictionFacts): number {
+  const diff = severityOf(right.restriction) - severityOf(left.restriction)
+  return diff !== 0 ? diff : byId(left, right)
+}
+
+function mergeRestrictionFacts(existing: RestrictionFacts, incoming: RestrictionFacts): RestrictionFacts {
+  const existingRank = severityOf(existing.restriction)
+  const incomingRank = severityOf(incoming.restriction)
+  const incomingWins = incomingRank > existingRank
+    || (incomingRank === existingRank && incoming.since !== "" && (existing.since === "" || incoming.since < existing.since))
+  const winner = incomingWins ? incoming : existing
+  const other = incomingWins ? existing : incoming
+  return {
+    ...winner,
+    repositoryGithubId: winner.repositoryGithubId !== "" ? winner.repositoryGithubId : other.repositoryGithubId,
+    repositoryKeys: [...new Set([...existing.repositoryKeys, ...incoming.repositoryKeys])],
+  }
+}
+
+function indexRestrictions(rows: ReadonlyArray<RestrictionFacts>) {
+  const merged = new Map<string, RestrictionFacts>()
+  for (const row of rows) {
+    const previous = merged.get(row.projectId)
+    merged.set(row.projectId, previous === undefined ? row : mergeRestrictionFacts(previous, row))
+  }
+  const restricted = [...merged.values()].sort(byId)
+  return { restricted, byProject: new Map(restricted.map((facts) => [facts.projectId, facts])) }
+}
+
+function normalizedStanding(current: Standing) {
+  return indexRestrictions([...current.byProject.values(), ...current.restricted])
+}
+
 function stateOf(restriction: Exclude<Restriction, "Clear">): RestrictionState {
   return restriction === "ServiceBan" || restriction === "ModeratorBan" ? "banned" : "quarantined"
 }
 
 export effect function standing() {
-  const restricted = [...try (try PublicSecurity).restrictions()].sort(byId)
-  return { restricted, byProject: new Map(restricted.map((facts) => [facts.projectId, facts])) } satisfies Standing
+  return indexRestrictions(try (try PublicSecurity).restrictions()) satisfies Standing
 }
 
 export effect function sourceOf(project: StoredProject, current: Standing) {
-  const own = current.byProject.get(project.id)
-  if (own !== undefined || current.restricted.length === 0) return own
+  const normalized = normalizedStanding(current)
+  const own = normalized.byProject.get(project.id)
+  if (own !== undefined || normalized.restricted.length === 0) return own
   const fields = decodeIdentity(project.manifest) catch effect (error) => { throw new RowMismatch({ text: `project ${project.id}`, issue: String(error) }) }
-  const shared = restrictionFor(identityOf(fields), current.restricted)
-  return shared === undefined ? undefined : current.byProject.get(shared.projectId)
+  const prioritized = [...normalized.restricted].sort(bySeverityThenId)
+  const shared = restrictionFor(identityOf(fields), prioritized)
+  return shared === undefined ? undefined : normalized.byProject.get(shared.projectId)
 }
 
 export function restrictionOf(projectId: string, source: RestrictionFacts): PublicRestriction {
@@ -58,30 +96,57 @@ export function restrictionOf(projectId: string, source: RestrictionFacts): Publ
 }
 
 export effect function publicRestrictions(projects: ReadonlyArray<StoredProject>, current: Standing) {
-  const restrictions = current.restricted.map((facts) => restrictionOf(facts.projectId, facts))
+  const normalized = normalizedStanding(current)
+  const restrictions = normalized.restricted.map((facts) => restrictionOf(facts.projectId, facts))
+  const seen = new Set(normalized.restricted.map((facts) => facts.projectId))
   for (const project of projects) {
-    if (current.byProject.has(project.id)) continue
-    const source = try sourceOf(project, current)
+    if (seen.has(project.id)) continue
+    seen.add(project.id)
+    const source = try sourceOf(project, normalized)
     if (source !== undefined) restrictions.push(restrictionOf(project.id, source))
   }
   return restrictions
 }
 
+function validRegisteredRevision(revision: number): boolean {
+  return typeof revision === "number" && Number.isSafeInteger(revision) && revision > 0
+}
+
+function knownListingTier(tier: string): boolean {
+  return tier === "community" || tier === "featured" || tier === "retired"
+}
+
 export function publicReadOf(project: ProjectFacts, source: RestrictionFacts | undefined): PublicRead {
+  const revision = validRegisteredRevision(project.revision) ? project.revision : 0
+  const tier = knownListingTier(project.listingTier) ? tierOf(project.listingTier) : "Retired"
   return publicRead(
-    { ...unregistered, revision: project.revision, tier: tierOf(project.listingTier) },
+    { ...unregistered, revision, tier },
     { ...unrestricted, projectId: 1, restriction: source?.projectId === project.id ? source.restriction : "Clear" },
     { project: 1, source: source === undefined ? 0 : source.projectId === project.id ? 1 : 2 },
   )
 }
 
+function cleanProjectLabel(value: unknown): string {
+  if (typeof value !== "string") return ""
+  const cleaned = value.toWellFormed().replace(/[\p{Cc}\u2028\u2029]+/gu, " ").trim()
+  return Array.from(cleaned).slice(0, 64).join("")
+}
+
 export function restrictedMessage(restriction: PublicRestriction): string {
-  const appeal = restriction.sourceProjectId === restriction.projectId
+  const projectLabel = cleanProjectLabel(restriction.projectId)
+  const rawSourceLabel = cleanProjectLabel(restriction.sourceProjectId)
+  const sourceLabel = rawSourceLabel === "" ? "<unknown>" : rawSourceLabel
+  const state = restriction.state === "banned" ? "banned" : "quarantined"
+  const appeal = rawSourceLabel !== "" && rawSourceLabel === projectLabel && restriction.sourceProjectId === restriction.projectId
     ? "The project steward or applicant may request reinstatement"
-    : `The restriction is recorded on project ${restriction.sourceProjectId}, which claims the same repository; its steward or applicant may request reinstatement of ${restriction.sourceProjectId}`
-  return `This project is ${restriction.state}. Its history stays public; its skills and participation are closed. ${appeal} with POST /api/v1/project-appeals.`
+    : `The restriction is recorded on project ${sourceLabel}, which claims the same repository; its steward or applicant may request reinstatement of ${sourceLabel}`
+  return `This project is ${state}. Its history stays public; its skills and participation are closed. ${appeal} with POST /api/v1/project-appeals.`
 }
 
 export function skillsPublished(project: ProjectFacts, vetting: VettingClearance): boolean {
-  return project.skillSource === contributorTemplate && project.contribution && vetting.state === "cleared"
+  return validRegisteredRevision(project.revision)
+    && (project.listingTier === "community" || project.listingTier === "featured")
+    && project.skillSource === contributorTemplate
+    && project.contribution === true
+    && vetting.state === "cleared"
 }

@@ -1,0 +1,273 @@
+// spec/backend/listing.md, "A restricted project is closed on every public route and a paused one stays listed"; spec/backend/listing.md, "Funding never decides placement and placement never establishes funding"; spec/backend/projectComposition.md, "Collection and skills need an active, unrestricted, cleared project at the current revision"
+import { assert, it } from "@effect/vitest"
+import { PublicSecurity, type RestrictionFacts } from "@repo/ports/security"
+import type { PublicRestriction } from "../src/client/projects.vibe"
+import {
+  type ProjectFacts,
+  type StoredProject,
+  publicReadOf,
+  publicRestrictions,
+  restrictedMessage,
+  skillsPublished,
+  sourceOf,
+  standing,
+} from "../src/listing/view.vibe"
+
+effect function same(actual: unknown, expected: unknown) {
+  try Effect.try(() => assert.deepStrictEqual(actual, expected))
+}
+
+function securityLayer(rows: ReadonlyArray<RestrictionFacts>) {
+  return Layer.succeed(PublicSecurity, {
+    restrictions: () => Effect.succeed(rows),
+    vetting: () => Effect.succeed({ state: "cleared" }),
+  })
+}
+
+function manifestText(id: string, repositoryId: string, repoPath: string, aliases: ReadonlyArray<string> = []): string {
+  return JSON.stringify({
+    id,
+    authority: { repositoryId },
+    repositories: [{ id: repoPath, aliases }],
+  })
+}
+
+function projectOf(overrides: Partial<ProjectFacts> = {}): ProjectFacts {
+  const id = overrides.id ?? "widgets"
+  return {
+    id,
+    revision: 1,
+    manifest: manifestText(id, "9001", `owner/${id}`),
+    listingTier: "community",
+    skillSource: "skills/project-contributor-template",
+    contribution: true,
+    ...overrides,
+  }
+}
+
+it.effect('standing deduplicates duplicate projectId restriction rows while retaining stricter bans and unioned repository claims (spec/backend/listing.md, "A restricted project is closed on every public route and a paused one stays listed")', () => effect {
+  const rows: ReadonlyArray<RestrictionFacts> = [
+    {
+      projectId: "widgets",
+      restriction: "ServiceBan",
+      appeal: "denied",
+      since: "2026-11-10T00:00:00.000Z",
+      repositoryGithubId: "9001",
+      repositoryKeys: ["owner/widgets"],
+    },
+    {
+      projectId: "widgets",
+      restriction: "FlagQuarantine",
+      appeal: "none",
+      since: "2026-11-12T00:00:00.000Z",
+      repositoryGithubId: "",
+      repositoryKeys: ["owner/widgets-renamed"],
+    },
+    {
+      projectId: "alpha",
+      restriction: "FlagQuarantine",
+      appeal: "none",
+      since: "2026-11-11T00:00:00.000Z",
+      repositoryGithubId: "7001",
+      repositoryKeys: ["owner/alpha"],
+    },
+    {
+      projectId: "alpha",
+      restriction: "ModeratorBan",
+      appeal: "requested",
+      since: "2026-11-13T00:00:00.000Z",
+      repositoryGithubId: "7001",
+      repositoryKeys: ["owner/alpha"],
+    },
+  ]
+
+  provide securityLayer(rows) {
+    const current = try standing()
+    const sibling: StoredProject = {
+      id: "widgets-mirror",
+      revision: 1,
+      manifest: manifestText("widgets-mirror", "9999", "owner/widgets-renamed"),
+    }
+    const viaMergedAlias = try sourceOf(sibling, current)
+    const listed = try publicRestrictions([sibling, sibling], current)
+
+    try same({
+      restrictedIds: current.restricted.map((entry) => [entry.projectId, entry.restriction]),
+      widgetsFromMap: current.byProject.get("widgets")?.restriction,
+      widgetsGithubId: current.byProject.get("widgets")?.repositoryGithubId,
+      widgetsKeys: current.byProject.get("widgets")?.repositoryKeys,
+      alphaFromMap: current.byProject.get("alpha")?.restriction,
+      viaMergedAlias: viaMergedAlias === undefined ? null : [viaMergedAlias.projectId, viaMergedAlias.restriction],
+      publicList: listed.map((entry) => [entry.projectId, entry.sourceProjectId, entry.state]),
+    }, {
+      restrictedIds: [["alpha", "ModeratorBan"], ["widgets", "ServiceBan"]],
+      widgetsFromMap: "ServiceBan",
+      widgetsGithubId: "9001",
+      widgetsKeys: ["owner/widgets", "owner/widgets-renamed"],
+      alphaFromMap: "ModeratorBan",
+      viaMergedAlias: ["widgets", "ServiceBan"],
+      publicList: [
+        ["alpha", "alpha", "banned"],
+        ["widgets", "widgets", "banned"],
+        ["widgets-mirror", "widgets", "banned"],
+      ],
+    })
+  }
+})
+
+it.effect('sourceOf and publicRestrictions select the strictest ban across multiple restricted projects sharing a repository claim (spec/backend/listing.md, "A restricted project is closed on every public route and a paused one stays listed")', () => effect {
+  const rows: ReadonlyArray<RestrictionFacts> = [
+    {
+      projectId: "alpha-fork",
+      restriction: "FlagQuarantine",
+      appeal: "none",
+      since: "2026-11-15T00:00:00.000Z",
+      repositoryGithubId: "5500",
+      repositoryKeys: ["org/shared-repo"],
+    },
+    {
+      projectId: "zeta-origin",
+      restriction: "ServiceBan",
+      appeal: "denied",
+      since: "2026-11-14T00:00:00.000Z",
+      repositoryGithubId: "5500",
+      repositoryKeys: ["org/shared-repo"],
+    },
+  ]
+
+  provide securityLayer(rows) {
+    const current = try standing()
+    const target: StoredProject = {
+      id: "downstream-app",
+      revision: 2,
+      manifest: manifestText("downstream-app", "8800", "org/Shared-Repo"),
+    }
+    const source = try sourceOf(target, current)
+    const manualStanding = {
+      restricted: [...rows],
+      byProject: new Map<string, RestrictionFacts>(),
+    }
+    const fromUnindexedStanding = try sourceOf(target, manualStanding)
+    const publicFromUnindexed = try publicRestrictions([target], manualStanding)
+
+    try same({
+      chosenSource: source === undefined ? null : [source.projectId, source.restriction],
+      unindexedSource: fromUnindexedStanding === undefined ? null : [fromUnindexedStanding.projectId, fromUnindexedStanding.restriction],
+      unindexedPublic: publicFromUnindexed.map((entry) => [entry.projectId, entry.sourceProjectId, entry.state]),
+    }, {
+      chosenSource: ["zeta-origin", "ServiceBan"],
+      unindexedSource: ["zeta-origin", "ServiceBan"],
+      unindexedPublic: [
+        ["alpha-fork", "alpha-fork", "quarantined"],
+        ["zeta-origin", "zeta-origin", "banned"],
+        ["downstream-app", "zeta-origin", "banned"],
+      ],
+    })
+  }
+})
+
+it('publicReadOf and skillsPublished fail closed on non-positive or non-integer revisions and unknown or retired listing tiers (spec/backend/listing.md, "A restricted project is closed on every public route and a paused one stays listed"; spec/backend/projectComposition.md, "Collection and skills need an active, unrestricted, cleared project at the current revision")', () => {
+  const source: RestrictionFacts = {
+    projectId: "widgets",
+    restriction: "ModeratorQuarantine",
+    appeal: "none",
+    since: "2026-11-15T00:00:00.000Z",
+    repositoryGithubId: "9001",
+    repositoryKeys: ["owner/widgets"],
+  }
+  const cleared = { state: "cleared" as const }
+
+  assert.deepStrictEqual({
+    validCommunity: publicReadOf(projectOf({ revision: 1, listingTier: "community" }), undefined),
+    validFeatured: publicReadOf(projectOf({ revision: 3, listingTier: "featured" }), undefined),
+    validRetired: publicReadOf(projectOf({ revision: 2, listingTier: "retired" }), undefined),
+    restrictedValid: publicReadOf(projectOf({ revision: 2, listingTier: "retired" }), source),
+    zeroRevision: publicReadOf(projectOf({ revision: 0 }), undefined),
+    negativeRevision: publicReadOf(projectOf({ revision: -1 }), undefined),
+    negativeRestricted: publicReadOf(projectOf({ revision: -1 }), source),
+    fractionalRevision: publicReadOf(projectOf({ revision: 1.5 }), undefined),
+    nanRevision: publicReadOf(projectOf({ revision: Number.NaN }), undefined),
+    infRevision: publicReadOf(projectOf({ revision: Number.POSITIVE_INFINITY }), undefined),
+    unknownTierClear: publicReadOf(projectOf({ listingTier: "delisted" }), undefined),
+    blankTierClear: publicReadOf(projectOf({ listingTier: "" }), undefined),
+    unknownTierRestricted: publicReadOf(projectOf({ listingTier: "delisted" }), source),
+    skillsValid: skillsPublished(projectOf({ revision: 1, listingTier: "community" }), cleared),
+    skillsFeatured: skillsPublished(projectOf({ revision: 2, listingTier: "featured" }), cleared),
+    skillsRetired: skillsPublished(projectOf({ revision: 2, listingTier: "retired" }), cleared),
+    skillsZeroRev: skillsPublished(projectOf({ revision: 0, listingTier: "community" }), cleared),
+    skillsNegativeRev: skillsPublished(projectOf({ revision: -2, listingTier: "community" }), cleared),
+    skillsUnknownTier: skillsPublished(projectOf({ revision: 1, listingTier: "unknown" }), cleared),
+  }, {
+    validCommunity: "Listed",
+    validFeatured: "Listed",
+    validRetired: "NotFound",
+    restrictedValid: "Gone",
+    zeroRevision: "NotFound",
+    negativeRevision: "NotFound",
+    negativeRestricted: "NotFound",
+    fractionalRevision: "NotFound",
+    nanRevision: "NotFound",
+    infRevision: "NotFound",
+    unknownTierClear: "NotFound",
+    blankTierClear: "NotFound",
+    unknownTierRestricted: "Gone",
+    skillsValid: true,
+    skillsFeatured: true,
+    skillsRetired: false,
+    skillsZeroRev: false,
+    skillsNegativeRev: false,
+    skillsUnknownTier: false,
+  })
+})
+
+it('restrictedMessage strips control and line-separator characters from sourceProjectId and normalizes malformed state values while preserving self and shared messages (spec/backend/listing.md, "A restricted project is closed on every public route and a paused one stays listed")', () => {
+  const selfBanned: PublicRestriction = {
+    projectId: "widgets",
+    sourceProjectId: "widgets",
+    state: "banned",
+    appeal: "none",
+    since: "2026-11-15T00:00:00.000Z",
+  }
+  const sharedClean: PublicRestriction = {
+    projectId: "widgets-mirror",
+    sourceProjectId: "widgets",
+    state: "quarantined",
+    appeal: "requested",
+    since: "2026-11-15T00:00:00.000Z",
+  }
+  const injectedSource: PublicRestriction = {
+    projectId: "widgets-mirror",
+    sourceProjectId: "widgets\r\nFake-Header: 1\u0000\u2028tail",
+    state: "banned\r\ninjected" as PublicRestriction["state"],
+    appeal: "none",
+    since: "2026-11-15T00:00:00.000Z",
+  }
+  const blankSource: PublicRestriction = {
+    projectId: "widgets-mirror",
+    sourceProjectId: "   \r\n\t  ",
+    state: "quarantined",
+    appeal: "none",
+    since: "2026-11-15T00:00:00.000Z",
+  }
+
+  const selfText = restrictedMessage(selfBanned)
+  const sharedText = restrictedMessage(sharedClean)
+  const injectedText = restrictedMessage(injectedSource)
+  const blankText = restrictedMessage(blankSource)
+
+  assert.deepStrictEqual({
+    selfText,
+    sharedText,
+    noCrLfOrSeparators: !injectedText.includes("\r") && !injectedText.includes("\n") && !injectedText.includes("\u0000") && !injectedText.includes("\u2028"),
+    injectedContainsSanitizedSource: injectedText.includes("project widgets Fake-Header: 1 tail, which claims"),
+    injectedStateNormalized: injectedText.startsWith("This project is quarantined."),
+    blankFallbackUsed: blankText.includes("project <unknown>, which claims"),
+  }, {
+    selfText: "This project is banned. Its history stays public; its skills and participation are closed. The project steward or applicant may request reinstatement with POST /api/v1/project-appeals.",
+    sharedText: "This project is quarantined. Its history stays public; its skills and participation are closed. The restriction is recorded on project widgets, which claims the same repository; its steward or applicant may request reinstatement of widgets with POST /api/v1/project-appeals.",
+    noCrLfOrSeparators: true,
+    injectedContainsSanitizedSource: true,
+    injectedStateNormalized: true,
+    blankFallbackUsed: true,
+  })
+})
