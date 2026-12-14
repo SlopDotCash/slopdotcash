@@ -28,8 +28,15 @@ const address = () => (typeof location === "undefined" ? "/" : `${location.pathn
 const serverAddress = () => "/";
 
 export function navigateWithin(href: string): void {
-  if (typeof history === "undefined") return;
-  history.pushState({}, "", href);
+  if (typeof history === "undefined" || typeof location === "undefined") return;
+  let target: URL;
+  try {
+    target = new URL(href, location.origin);
+  } catch {
+    return;
+  }
+  if (target.origin !== location.origin) return;
+  history.pushState({}, "", `${target.pathname}${target.search}${target.hash}`);
   if (typeof dispatchEvent !== "undefined") dispatchEvent(new Event("slop:address"));
   notifyAll();
 }
