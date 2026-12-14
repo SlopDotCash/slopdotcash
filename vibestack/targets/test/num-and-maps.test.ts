@@ -393,6 +393,42 @@ pure def apply(s: State, delta: Num::I64): State =
   });
 });
 
+describe("printer match arms, wide leaves, and duplicate set members", () => {
+  const INT = { kind: "int" };
+  const U64 = { kind: "const", name: "U64" };
+  const COLOUR = { kind: "const", name: "Colour" };
+  const typedefs = [
+    { name: "U64", module: "num", base: "U64", type: INT },
+    { name: "Colour", module: "spec", base: "Colour", type: { kind: "sum", fields: { fields: ["Red", "Blue"].map((fieldName) => ({ fieldName, fieldType: { kind: "tup", fields: { fields: [] } } })) } } },
+  ];
+  let nextId = 1;
+  const inferred = new Map<number, unknown>();
+  const node = (e: any, t: unknown) => { e.id = nextId++; inferred.set(e.id, t); return e; };
+  const makePrinter = () => printer({
+    types: typeWalks(typedefs as any, "spec"),
+    inferred: (id: number) => inferred.get(id) as any,
+    importedConstantType: () => undefined,
+    ref: (n: string) => n,
+    helper: (w: string) => `h_${w}`,
+    bind: (n: string) => n,
+    variants: new Set(["Red", "Blue"]),
+    definitions: new Set(),
+    simulatorOnly: new Set(),
+    proof: false,
+  });
+  const name = (n: string, t: unknown = INT) => node({ kind: "name", name: n }, t);
+  const int = (value: number) => node({ kind: "int", value }, INT);
+  const app = (opcode: string, args: unknown[], t: unknown) => node({ kind: "app", opcode, args }, t);
+
+  it("prints a wildcard match arm that is not last as the arm everything after it cannot reach", () => {
+    const arm = (tag: string, value: number) => [node({ kind: "str", value: tag }, { kind: "str" }), node({ kind: "lambda", params: [{ name: "_" }], expr: int(value) }, INT)];
+    const first = app("matchVariant", [name("c", COLOUR), ...arm("_", 1), ...arm("Red", 2)], INT);
+    expect(makePrinter().ex(first)).toBe("1");
+    const middle = app("matchVariant", [name("c", COLOUR), ...arm("Red", 2), ...arm("_", 1), ...arm("Blue", 3)], INT);
+    expect(makePrinter().ex(middle)).toBe('c === "Red" ? 2 : 1');
+  });
+});
+
 describe("Prototype-safe $-free maps", () => {
   const mapMd = `# Registry
 

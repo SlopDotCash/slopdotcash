@@ -610,6 +610,9 @@ class ExprPrinter {
         const printed = this.withSlot(slot, () => this.exRaw(a[i + 1].expr));
         if (bound) { restore(this.renamed, binder, outer[0]); restore(this.matchedAs, binder, outer[1]); }
         arms.push({ test: a[i].value === "_" ? undefined : `${subject}${isTagged ? ".tag" : ""} === ${JSON.stringify(a[i].value)}`, expr: a[i + 1].expr, printed });
+        // A `_` arm matches everything, so the arms after it are unreachable: printing them would
+        // put this arm's undefined test in the ternary chain (`undefined ? … : …`).
+        if (a[i].value === "_") break;
       }
       const anyWide = !proof && arms.some((arm) => arm.printed[2]);
       const renderArm = (arm: (typeof arms)[number]) =>
