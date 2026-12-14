@@ -38,3 +38,8 @@ it('refuses a security case where security case appeal rationale is bounded text
   expect(caseOf(caseRecordOf({ appealTriage: { state: "complete", proposedOutcome: "uphold", rationale: " The loss path was missed.", confidence: 0.62, escalationReasons: [] } }))).toBeUndefined();
   expect(caseOf(caseRecordOf({ appealTriage: { state: "complete", proposedOutcome: "uphold", rationale: "x".repeat(4001), confidence: 0.62, escalationReasons: [] } }))).toBeUndefined();
 });
+
+it('refuses bounded text made only of format characters (review follow-up)', () => {
+  expect(caseOf(caseRecordOf({ appealTriage: { state: "complete", proposedOutcome: null, rationale: "\u200B\u200B", confidence: null, escalationReasons: [] } }))).toBeUndefined();
+  expect(caseOf(caseRecordOf({ appealTriage: { state: "complete", proposedOutcome: null, rationale: "\u2060", confidence: null, escalationReasons: [] } }))).toBeUndefined();
+});
