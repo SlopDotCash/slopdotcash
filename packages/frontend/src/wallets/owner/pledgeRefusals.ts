@@ -19,7 +19,15 @@ export function errorText(caught: unknown): ReadonlyArray<string> {
     if (typeof value === "string") text.push(value);
     if (typeof value !== "object" || value === null || seen.has(value)) return;
     seen.add(value);
-    for (const key of nestedKeys) collect((value as Readonly<Record<string, unknown>>)[key], depth + 1);
+    for (const key of nestedKeys) {
+      let nested: unknown;
+      try {
+        nested = (value as Readonly<Record<string, unknown>>)[key];
+      } catch {
+        continue;
+      }
+      collect(nested, depth + 1);
+    }
   };
   collect(caught, 0);
   return text;
