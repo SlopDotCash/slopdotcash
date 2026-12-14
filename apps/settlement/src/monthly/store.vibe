@@ -233,7 +233,9 @@ export function exclusionsOf(manifest: MonthlyManifest): Exclusion[] {
 export function monthlyCapOf(manifest: MonthlyManifest, period: Period): bigint {
   if (manifest.reward.kind !== "monthly-pool") return 0n
   const cycle = formatPeriod(period)
-  return base(manifest.reward.cycleCaps?.find((cap) => cap.cycleId === cycle)?.monthlyCapMinor ?? manifest.reward.monthlyCapMinor)
+  const caps = manifest.reward.cycleCaps?.filter((cap) => cap.cycleId === cycle) ?? []
+  if (caps.length > 1) return 0n
+  return base(caps[0]?.monthlyCapMinor ?? manifest.reward.monthlyCapMinor)
 }
 
 export function servedDeploymentOf(manifest: MonthlyManifest, served: ReadonlySet<string>): ManifestDeployment | undefined {

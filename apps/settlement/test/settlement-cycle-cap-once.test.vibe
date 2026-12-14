@@ -1,0 +1,12 @@
+// spec/settlement/monthly.md, "The allocation is conserved within the month's pool"
+import { assert, describe, it } from "@effect/vitest"
+import { monthlyCapOf } from "../src/monthly/store.vibe"
+
+const citation = `spec/settlement/monthly.md, "The allocation is conserved within the month's pool"`
+
+describe("monthlyCapOf", () => {
+  it(`refuses a cycle cap stated twice (${citation})`, () => {
+    const manifest = (cycleCaps: ReadonlyArray<{ cycleId: string; monthlyCapMinor: string }>) => ({ reward: { kind: "monthly-pool", monthlyCapMinor: "50", cycleCaps } }) as never
+    assert.deepStrictEqual([monthlyCapOf(manifest([{ cycleId: "2026-01", monthlyCapMinor: "100" }, { cycleId: "2026-01", monthlyCapMinor: "200" }]), 202601 as never), monthlyCapOf(manifest([{ cycleId: "2026-01", monthlyCapMinor: "100" }]), 202601 as never)], [0n, 100n])
+  })
+})
