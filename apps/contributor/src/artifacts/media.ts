@@ -155,12 +155,14 @@ function jpegMetadata(bytes: Uint8Array, complete: boolean): Dimensions | null {
     if (marker === 0xda) {
       const scanComponents = bytes[offset + 2] ?? 0;
       const selectors = Array.from({ length: scanComponents }, (_, index) => bytes[offset + 3 + index * 2] ?? -1);
+      const tableSelectors = Array.from({ length: scanComponents }, (_, index) => bytes[offset + 4 + index * 2] ?? 0xff);
       if (
         scanComponents < 1 ||
         scanComponents > frameComponents.length ||
         segmentLength !== 6 + scanComponents * 2 ||
         new Set(selectors).size !== scanComponents ||
-        selectors.some((selector) => !frameComponents.includes(selector))
+        selectors.some((selector) => !frameComponents.includes(selector)) ||
+        tableSelectors.some((selector) => (selector >> 4) > 3 || (selector & 0x0f) > 3)
       ) {
         return null;
       }

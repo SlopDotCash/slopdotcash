@@ -304,7 +304,9 @@ export function jpegMedia(bytes: Uint8Array, complete: boolean): Media {
           //@ invariant 0 <= scan && scan <= scanComponents
           //@ decreases scanComponents - scan
           const selector = byteAt(bytes, segmentAt + 3 + scan * 2);
+          const tableSelector = byteAt(bytes, segmentAt + 4 + scan * 2);
           if (!oneOf(frameComponents, selector) || oneOf(selectors, selector)) return none();
+          if (tableSelector < 0 || Math.floor(tableSelector / 16) > 3 || tableSelector - Math.floor(tableSelector / 16) * 16 > 3) return none();
           selectors.push(selector);
           scan = scan + 1;
         }
