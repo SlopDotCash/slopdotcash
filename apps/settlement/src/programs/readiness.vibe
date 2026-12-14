@@ -131,7 +131,7 @@ effect function readinessOf(network: NetworkKey, records: ReadonlyArray<Fields>,
   const attester = deployments.length > 0 && deployments.every((record) => typeof record.identityAuthority === "string") && canonical(pinned) === canonical(deployments) ? "configured" : "missing"
   if (attester === "missing") reasons.push("attester Worker does not pin exactly the registry deployments")
   const url = rpcUrls[network]
-  const rpc = typeof url === "string" && /^https:\/\/[^\s]+$/u.test(url) ? probes[network] ?? "configured" : "missing"
+  const rpc = rpcUrlConfigured(url) ? probes[network] ?? "configured" : "missing"
   if (rpc === "missing") reasons.push("no https RPC endpoint configured")
   else if (rpc !== "configured" && rpc !== "finalized") reasons.push(`RPC probe: ${rpc}`)
   const binding = registry.family === "evm" ? "EVM_PAYMENT_EXECUTOR" : "SOLANA_PAYMENT_EXECUTOR"
@@ -148,6 +148,10 @@ effect function readinessOf(network: NetworkKey, records: ReadonlyArray<Fields>,
   if (executor === "off-by-review") reasons.push("MAINNET_EXECUTION is off for this network")
   if (executor === "missing") reasons.push(extended ? `payments dispatcher does not bind ${binding} to a pinned ${network} attester` : `no payments dispatcher serves the network with ${binding}`)
   return { network, testnet: registry.testnet, deployments: deployments.length, factory, attester, rpc, executor, ready: reasons.length === 0, reasons } satisfies NetworkReadiness
+}
+
+export function rpcUrlConfigured(url: unknown): boolean {
+  return typeof url === "string" && /^https:\/\/[^\s]+$/iu.test(url)
 }
 
 effect function rpcUrlsOf() {
