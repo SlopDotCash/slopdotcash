@@ -64,9 +64,10 @@ export function hasDuplicateJsonKey(text: string): boolean {
         return JSON.parse(text.slice(start, index)) as string
       } else index += 1
     }
-    return ""
+    throw new Error("unterminated string")
   }
-  const readValue = (): boolean => {
+  const readValue = (depth: number): boolean => {
+    if (depth > 512) return true
     skipSpace()
     const char = text[index] ?? ""
     if (char === "{") {
@@ -84,7 +85,7 @@ export function hasDuplicateJsonKey(text: string): boolean {
         keys.add(key)
         skipSpace()
         index += 1
-        if (readValue()) return true
+        if (readValue(depth + 1)) return true
         skipSpace()
         if (text[index] !== ",") break
         index += 1
@@ -100,7 +101,7 @@ export function hasDuplicateJsonKey(text: string): boolean {
         return false
       }
       for (;;) {
-        if (readValue()) return true
+        if (readValue(depth + 1)) return true
         skipSpace()
         if (text[index] !== ",") break
         index += 1
@@ -115,7 +116,11 @@ export function hasDuplicateJsonKey(text: string): boolean {
     while (index < text.length && !" \t\n\r,}]".includes(text[index] ?? "")) index += 1
     return false
   }
-  return readValue()
+  try {
+    return readValue(0)
+  } catch {
+    return true
+  }
 }
 
 effect function jsonOf(bytes: Uint8Array, invalid: Row) {
