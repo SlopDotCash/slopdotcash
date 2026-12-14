@@ -1,0 +1,14 @@
+// spec/backend/sponsorProgrammes.md, "A programme binds its sponsor, project, months, fee rate, rules digest, and signed terms"
+import { assert, describe, it } from "@effect/vitest"
+import { sponsorProjectFilterOf } from "../src/sponsors/routes.vibe"
+
+const citation = 'spec/backend/sponsorProgrammes.md, "A programme binds its sponsor, project, months, fee rate, rules digest, and signed terms"'
+
+describe("sponsorProjectFilterOf", () => {
+  it(`refuses a repeated projectId filter (${citation})`, () => {
+    assert.deepStrictEqual(
+      ["", "projectId=", "projectId=slop", "projectId= slop ", "projectId=slop&projectId=other", "projectId=slop&projectId=slop", "projectId=Slop"].map((query) => sponsorProjectFilterOf(new URLSearchParams(query))),
+      [undefined, undefined, "slop", "slop", null, null, null],
+    )
+  })
+})

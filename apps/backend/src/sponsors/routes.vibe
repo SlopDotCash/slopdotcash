@@ -64,10 +64,18 @@ function badRequest(message: string) {
   return refused(400, "invalid_request", message)
 }
 
+export function sponsorProjectFilterOf(query: URLSearchParams): string | undefined | null {
+  const values = query.getAll("projectId")
+  if (values.length > 1) return null
+  const raw = values[0]
+  if (raw === undefined || raw === "") return undefined
+  const projectId = raw.trim()
+  return projectIdPattern.test(projectId) ? projectId : null
+}
+
 effect function listHandler(query: URLSearchParams) {
-  const rawProjectId = query.get("projectId")
-  const projectId = rawProjectId === null || rawProjectId === "" ? undefined : rawProjectId.trim()
-  if (projectId !== undefined && !projectIdPattern.test(projectId)) {
+  const projectId = sponsorProjectFilterOf(query)
+  if (projectId === null) {
     return json({ error: "invalid_request", message: "projectId is invalid." }, 400, { "cache-control": "no-store" })
   }
   const programmes = try listProgrammes(projectId, try Clock.currentTimeMillis)
