@@ -43,9 +43,9 @@ describe("WebP cumulative ANMF payload and ranged chunk headers", () => {
     const smallFrames = webpDocument([
       vp8xChunk(),
       webpChunk("ANIM", new Uint8Array(6)),
-      webpChunk("ANMF", new Uint8Array(100).fill(1)),
-      webpChunk("ANMF", new Uint8Array(100).fill(2)),
-      webpChunk("ANMF", new Uint8Array(100).fill(3)),
+      webpChunk("ANMF", new Uint8Array(110).fill(1)),
+      webpChunk("ANMF", new Uint8Array(110).fill(2)),
+      webpChunk("ANMF", new Uint8Array(110).fill(3)),
     ]);
     expect(mediaKind(smallFrames, true)).toBe("image");
 
@@ -76,6 +76,13 @@ describe("WebP cumulative ANMF payload and ranged chunk headers", () => {
       webpChunk("ANMF", new Uint8Array(80)),
     ]);
     expect(mediaKind(tooSmall, true)).toBeNull();
+
+    const headerOnlyFrames = webpDocument([
+      vp8xChunk(),
+      webpChunk("ANIM", new Uint8Array(6)),
+      ...Array.from({ length: 16 }, () => webpChunk("ANMF", new Uint8Array(16))),
+    ]);
+    expect(mediaKind(headerOnlyFrames, true)).toBeNull();
 
     const smallVp8l = new Uint8Array(150);
     smallVp8l[0] = 0x2f;

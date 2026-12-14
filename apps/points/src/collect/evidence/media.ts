@@ -421,8 +421,8 @@ export function webpMedia(bytes: Uint8Array, complete: boolean): Media {
       width = le16(bytes, dataStart + 6) % 16384;
       height = le16(bytes, dataStart + 8) % 16384;
       hasPayload = available >= 256;
-      } else if (tag === anmf && available >= 16) {
-        framePayload += available;
+    } else if (tag === anmf && available >= 16) {
+      framePayload += available - 16;
     }
     if (paddedEnd > bytes.length) {
       if (!complete && (hasPayload || framePayload >= 256) && useful(width, height)) return image(width, height, []);
