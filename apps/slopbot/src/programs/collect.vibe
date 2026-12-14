@@ -175,7 +175,7 @@ effect function written(args: ReadonlyArray<string>) {
   const finalizedTraces = try finalizedTracesLayer(origin)
   const repositories = try collectedTargets(registered)
   const kept = keptRepositories(try recordedRepositories(registered))
-  const keptNodes = tier === "production" ? try keptNodeOptions(repositories.map((target) => `${target.owner}/${target.name}`), (try setting("SLOP_COLLECTION_FULL")) === "true") : undefined
+  const keptNodes = tier === "production" ? try keptNodeOptions(repositories.map((target) => `${target.owner}/${target.name}`), collectionFullOf(try setting("SLOP_COLLECTION_FULL"))) : undefined
   if (keptNodes !== undefined) try Console.error(`[slop.cash] kept node answers: ${keptNodes.verifying ? "verifying every node against GitHub" : "reusing unchanged answers"}; event log ${keptNodes.logComplete ? "read to its end" : "incomplete, so nothing is reused"}, ${keptNodes.events.length} events in the last seven days`)
   if (checkpoint !== undefined) try Console.error(`[slop.cash] GitHub answers are kept for ${repositories.length - kept.unkept.length} of ${repositories.length} collected repositories${kept.unkept.length === 0 ? "" : `; not kept for lack of a usable recorded node ID: ${kept.unkept.join(", ")}`}`)
   const cutoffMs = options.cutoffMs ?? startedMs
@@ -364,6 +364,10 @@ effect function written(args: ReadonlyArray<string>) {
       if (saved !== false) try Console.error(`[slop.cash] base written for the next run: mode ${source.mode}, ${dirty.length} dirty${chained === undefined ? "" : ", from the delta half of a clean comparison"}`)
     })
   }
+}
+
+export function collectionFullOf(value: string) {
+  return value.trim().toLowerCase() === "true"
 }
 
 export effect function collect(args: ReadonlyArray<string>) {

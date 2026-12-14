@@ -1,0 +1,11 @@
+// spec/points/keptNodeAnswers.md, "A verifying collection reads every node live, counts each reusable answer that differs from GitHub's, and uses only the live answer"
+import { assert, describe, it } from "@effect/vitest"
+import { collectionFullOf } from "../src/programs/collect.vibe"
+
+const citation = `spec/points/keptNodeAnswers.md, "A verifying collection reads every node live, counts each reusable answer that differs from GitHub's, and uses only the live answer"`
+
+describe("collectionFullOf", () => {
+  it(`reads the full collection switch in any letter case (${citation})`, () => {
+    assert.deepStrictEqual(["true", "TRUE", " True ", "false", "1", ""].map((value) => collectionFullOf(value)), [true, true, true, false, false, false])
+  })
+})
