@@ -41,18 +41,34 @@ export function written(value: unknown): unknown {
   return value;
 }
 
-/** @throws {never} */
+/** @throws {Error} */
 export function revived(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(revived);
   if (!isRecord(value)) return value;
   const keys = Object.keys(value);
   const entries = value[mapTag];
-  if (keys.length === 1 && Array.isArray(entries)) return new Map(entries.map((entry) => {
-    const pair = entry as ReadonlyArray<unknown>;
-    return [revived(pair[0]), revived(pair[1])] as const;
-  }));
+  if (keys.length === 1 && Array.isArray(entries)) {
+    const seen = new Set<string>();
+    return new Map(entries.map((entry) => {
+      if (!Array.isArray(entry) || entry.length !== 2) throw new Error("malformed $map entry in a saved collection base");
+      const key = revived(entry[0]);
+      const text = JSON.stringify(key);
+      if (seen.has(text)) throw new Error("duplicate $map key in a saved collection base");
+      seen.add(text);
+      return [key, revived(entry[1])] as const;
+    }));
+  }
   const members = value[setTag];
-  if (keys.length === 1 && Array.isArray(members)) return new Set(members.map(revived));
+  if (keys.length === 1 && Array.isArray(members)) {
+    const seen = new Set<string>();
+    return new Set(members.map((member) => {
+      const revivedMember = revived(member);
+      const text = JSON.stringify(revivedMember);
+      if (seen.has(text)) throw new Error("duplicate $set member in a saved collection base");
+      seen.add(text);
+      return revivedMember;
+    }));
+  }
   const copy: Record<string, unknown> = {};
   for (const key of keys) copy[key] = revived(value[key]);
   return copy;

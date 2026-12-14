@@ -91,7 +91,9 @@ export effect function decodeBase(source: string) {
     registryDigest: try text(parsed, "registryDigest"),
     eventLogSeq: sequence,
     dirty: dirty as ReadonlyArray<string>,
-    collection: revived(parsed.collection) as Collection,
+    collection: Effect.try(() => revived(parsed.collection)) catch effect (error) => {
+      throw refused(error instanceof Error ? error.message : "collection cannot be revived exactly")
+    } as Collection,
   } satisfies DecodedBase
 }
 
