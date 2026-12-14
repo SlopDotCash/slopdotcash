@@ -113,7 +113,7 @@ export const SecurityCase = Schema.Struct({
   triagers: Schema.optional(Schema.Array(Triager)),
   events: Schema.optional(Schema.Array(CaseEvent)),
   deposit: Schema.optional(Schema.NullOr(Schema.Unknown)),
-});
+}).check(Schema.makeFilter((record) => !record.viewerRoles.includes("dispute") || record.appealState === "open" || record.relatedPartyReview === "pending", { expected: "a security case dispute viewer accompanies an open appeal or a pending related-party review" }));
 
 export const CaseList = Schema.Struct({
   viewer: Schema.Struct({ githubId: Schema.String, githubLogin: Schema.String }),
