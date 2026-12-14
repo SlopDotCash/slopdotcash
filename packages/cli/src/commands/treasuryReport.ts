@@ -3,8 +3,15 @@ import { inBatches, maxPublicJsonBytes, readJson } from "./publicRead.ts";
 import { readLocalFile } from "./seasonTable.ts";
 import { normalizeOrigin } from "./verifyLive.ts";
 
-function usd(microDollars: number): string {
-  return (microDollars / 1_000_000).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+export function usd(microDollars: number): string {
+  if (!Number.isFinite(microDollars)) return (microDollars / 1_000_000).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  // Round in integer micro-dollars: dividing first turns exact half cents
+  // such as 1.005 into a binary value just below the half, which then
+  // formats down to 1.00 instead of 1.01.
+  const cents = Math.floor((Math.abs(microDollars) + 5_000) / 10_000);
+  const whole = Math.floor(cents / 100);
+  const fraction = String(cents % 100).padStart(2, "0");
+  return `${microDollars < 0 ? "-" : ""}${whole.toLocaleString("en-US")}.${fraction}`;
 }
 
 function yesNo(kept: boolean): string {
