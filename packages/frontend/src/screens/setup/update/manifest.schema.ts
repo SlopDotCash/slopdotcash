@@ -23,7 +23,7 @@ export const ManagedReward = Schema.Struct({
   currency: Schema.optional(Schema.NullOr(Schema.String)),
   monthlyCapMinor: Schema.optional(Schema.String),
   committedMinor: Schema.optional(Schema.String),
-  fundingState: Schema.optional(Schema.String),
+  fundingState: Schema.optional(Schema.Literals(["pledged", "committed"])),
   paymentMode: Schema.optional(Schema.String),
   rewardStartAt: Schema.optional(Schema.String),
   honorSystem: Schema.optional(Schema.Boolean),
