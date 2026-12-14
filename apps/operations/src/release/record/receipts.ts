@@ -263,13 +263,19 @@ export function receiptsFrom(input: ReceiptsFromInput): ReadonlyArray<ReceiptIte
   const merges = input.merges ?? new Map<string, unknown>();
   const previous = input.previous ?? [];
   const teamIds = input.teamIds ?? TEAM_GITHUB_IDS;
+  const seenPaymentIds = new Set<string>();
+  const uniquePayments = payments.filter((p) => {
+    if (seenPaymentIds.has(p.id)) return false;
+    seenPaymentIds.add(p.id);
+    return true;
+  });
   const nowIso = now.toISOString();
   const before = new Map<string, ReceiptItem>(
     previous.map((r) => [groupKey(r.projectId, r.month, r.network, r.assetAddress), r]),
   );
   const groups = new Map<string, VaultPayment[]>();
   const publicByAsset = new Map<string, VaultPayment[]>();
-  for (const p of payments) {
+  for (const p of uniquePayments) {
     const ak = `${p.projectId}|${p.network}|${p.asset}`;
     const existingPublic = publicByAsset.get(ak);
     if (existingPublic === undefined) publicByAsset.set(ak, [p]);
