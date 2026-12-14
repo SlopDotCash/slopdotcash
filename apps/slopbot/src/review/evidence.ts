@@ -225,7 +225,7 @@ export function missingSubmissionEvidenceForScope(body: string, policy: readonly
   const lines = visibleLines(body);
   const footer = lines.includes(participationFooter);
   const section = evidenceSection(lines);
-  const declared = evidenceValue(section, changeTypesLabel)?.replace(/\.$/u, "").split(",").map((type) => type.trim()) ?? [];
+  const declared = evidenceValue(section, changeTypesLabel)?.replace(/\.$/u, "").split(",").map((type) => type.trim().toLowerCase()) ?? [];
   const types = declared.flatMap((type) => {
     const known = changeTypes.get(type);
     return known === undefined ? [] : [known];
