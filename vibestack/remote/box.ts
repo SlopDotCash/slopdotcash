@@ -187,6 +187,8 @@ class Session {
   onPushed: (state: Sha, ref: string) => void = () => undefined;
   /** The client's token for this job's fetches from origin, once it has sent one; kept in this process only. */
   originToken: string | null = null;
+  /** Whether the client was already asked for a token (a null answer is not re-asked). */
+  tokenAsked = false;
   private onToken: (token: string | null) => void = () => undefined;
   /** Resolves when the run is cancelled, for racing against waits. */
   readonly whenCancelled: Promise<void>;
@@ -296,6 +298,7 @@ class Session {
 
   /** Asks the client for a token to fetch origin with; null when it has none, or says nothing for TOKEN_WAIT_MS. */
   askToken(): Promise<string | null> {
+    this.tokenAsked = true;
     const answered = new Promise<string | null>((resolve) => { this.onToken = resolve; });
     this.send({ t: "ask-token" });
     return Promise.race([answered, this.whenCancelled.then(() => null), sleep(TOKEN_WAIT_MS).then(() => null)]);
@@ -734,8 +737,14 @@ function clearStaleGitLocks(bare: string, wt: string, key: string) {
   }
 }
 
+/** Pure. Whether submodule update may ask the client for a token: only on the initial move (a live-sync ask would wait out TOKEN_WAIT_MS — the client ignores ask-token past "preparing"), only with no token held, and only once. */
+export function submoduleTokenPlan(initial: boolean, originToken: string | null, tokenAsked: boolean): "ask" | "held" | "none" {
+  if (originToken) return "held";
+  return initial && !tokenAsked ? "ask" : "none";
+}
+
 /** Moves the box worktree to `state`, rewriting only the laptop's news. */
-async function materialize(run: RunRequest, bare: string, wt: string, state: Sha) {
+async function materialize(run: RunRequest, bare: string, wt: string, state: Sha, initial = false) {
   const inRef = `refs/vs/${run.key}/in`;
   clearStaleGitLocks(bare, wt, run.key);
   if (!fs.existsSync(path.join(wt, ".git"))) {
@@ -757,8 +766,17 @@ async function materialize(run: RunRequest, bare: string, wt: string, state: Sha
     await git(wt, ["reset", "-q", run.head]);
     if (fs.existsSync(path.join(wt, ".gitmodules"))) {
       send({ t: "phase", phase: "worktree", detail: "updating submodules" });
+      // fetchOrigin asks for a token only when the state is not on the box yet;
+      // a private https submodule needs one on every later run too, or the
+      // update fails unauthenticated and retries identically forever.
+      if (active && submoduleTokenPlan(initial, active.originToken, active.tokenAsked) === "ask") await active.askToken();
       const auth = githubCredConfig(active?.originToken ?? null);
-      const update = (depth: string[]) => git(wt, [...auth.args, "submodule", "update", "--init", "--recursive", ...depth], { env: { GIT_TERMINAL_PROMPT: "0", ...auth.env } });
+      const cancel = new AbortController();
+      if (active) void active.whenCancelled.then(() => cancel.abort());
+      const update = (depth: string[]) => git(wt, [...auth.args, "submodule", "update", "--init", "--recursive", ...depth], {
+        env: { GIT_TERMINAL_PROMPT: "0", GIT_HTTP_LOW_SPEED_LIMIT: "1000", GIT_HTTP_LOW_SPEED_TIME: "60", ...auth.env },
+        timeoutMs: FETCH_ORIGIN_MS, signal: cancel.signal,
+      });
       const failure = await update(["--depth", "1"]).then(() => null, () => update([]).then(() => null, (error: unknown) => error as Error));
       if (failure) {
         const lines = failure.message.split("\n").filter((line) => line.trim());
@@ -1441,11 +1459,11 @@ async function serve(session: Session) {
   const starting: Replacing = { key: run.key, cwd: run.cwd, script: run.script, argv: run.argv, tree: run.tree, kind: run.needs.lifetime.kind };
   const startedAgo = (older: { readonly startedAt: number }) => `started ${minutes(Date.now() - older.startedAt)}m ago`;
   /** Moves the worktree to a laptop state and records it, as one step under the worktree's lock; the checks that ran on other files are told. */
-  const moveTo = (state: Sha) => withLock(stateDir, async () => {
-    await materialize(run, bare, wt, state);
+  const moveTo = (state: Sha, initial = false) => withLock(stateDir, async () => {
+    await materialize(run, bare, wt, state, initial);
     moveWorktree(run.key, { state, tree: (await git(bare, ["rev-parse", `${state}^{tree}`])).toString().trim(), delivered: run.delivered }, runId);
   });
-  await moveTo(current);
+  await moveTo(current, true);
   send({ t: "synced", state: current });
   // Setup and the command run the user's code: only for a client that has heard this run.
   await Promise.race([session.confirmed, session.whenCancelled]);

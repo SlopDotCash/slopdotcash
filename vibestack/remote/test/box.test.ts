@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { scopeMemory } from "../box.ts";
+import { scopeMemory, submoduleTokenPlan } from "../box.ts";
 import { requirementsFor } from "../project.ts";
 import { decodeFromBox, encode, isJobKey, lineReader, type FromBox, type Link, type Numbered, type RunRequest, type ToBox } from "../wire.ts";
 
@@ -61,6 +61,16 @@ async function runOnBox(script: string, memoryBytes: number) {
   const ports = frames().flatMap((frame) => (frame.t === "port" && frame.open ? [frame.port] : []));
   return { record: exit.t === "exit" ? exit.record : null, out: text("out"), err: text("err"), files, ports };
 }
+
+describe("submoduleTokenPlan", () => {
+  it("asks once on the initial move when no token is held, never on live sync or after a null answer", () => {
+    expect(submoduleTokenPlan(true, null, false)).toBe("ask");
+    expect(submoduleTokenPlan(true, "tok", false)).toBe("held");
+    expect(submoduleTokenPlan(true, null, true)).toBe("none");
+    expect(submoduleTokenPlan(false, null, false)).toBe("none");
+    expect(submoduleTokenPlan(false, "tok", true)).toBe("held");
+  });
+});
 
 describe("box memory", () => {
   it("reads a scope's peak and the processes the kernel killed in it from its cgroup files, and nothing from files that are gone", () => {
