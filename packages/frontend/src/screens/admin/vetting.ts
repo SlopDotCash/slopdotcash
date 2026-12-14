@@ -66,7 +66,7 @@ const decodeResult = Schema.decodeUnknownResult(AssessmentResult);
 
 /** @throws {never} */
 export function clearanceStateLabel(state: string): string {
-  return stateLabels[state] ?? state;
+  return Object.hasOwn(stateLabels, state) ? (stateLabels[state] ?? state) : state;
 }
 
 /** @throws {never} */
@@ -98,7 +98,7 @@ export function decidedByExemption(clearance: Clearance | null): boolean {
 
 /** @throws {never} */
 export function assessmentPresentation(state: Assessment["state"]): Presentation {
-  const label = assessmentLabels[state];
+  const label = Object.hasOwn(assessmentLabels, state) ? (assessmentLabels[state] ?? state) : state;
   if (state === "clean") return { tone: "Positive", icon: "Check", label };
   return { tone: state === "malicious" ? "Negative" : "Caution", icon: state === "pending" ? "Clock" : "Alert", label };
 }
