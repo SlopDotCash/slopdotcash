@@ -37,4 +37,6 @@ it('reads a security case where a non-financial security case view carries its s
 it('refuses a security case where a non-financial security case view carries its severity does not hold (spec/security/privacy.md, "Read authorization comes from the current case roles and is audited before delivery")', () => {
   expect(caseOf(caseRecordOf({ severity: undefined }))).toBeUndefined();
   expect(caseOf(caseRecordOf({ view: "reporter", viewerRoles: ["reporter"], severity: undefined }))).toBeUndefined();
+  expect(caseOf(caseRecordOf({ severity: "" }))).toBeUndefined();
+  expect(caseOf(caseRecordOf({ severity: "   " }))).toBeUndefined();
 });
