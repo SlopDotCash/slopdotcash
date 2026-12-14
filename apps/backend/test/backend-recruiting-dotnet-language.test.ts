@@ -1,3 +1,4 @@
+// spec/backend/recruitingOptIn.md, "Recruiting opt-in starts off by default and never exposes a member's email"
 import { describe, expect, it } from "vitest";
 import { languagePattern } from "../src/recruiting/routes.vibe";
 
