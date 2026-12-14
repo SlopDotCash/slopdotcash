@@ -29,6 +29,7 @@ function wellFormedPng(bytes: Uint8Array): boolean {
     const type = ascii(bytes, offset + 4, 4);
     if (!/^[A-Za-z]{4}$/u.test(type)) return false;
     if (first && (type !== "IHDR" || length !== 13)) return false;
+    if (first && (uint32(bytes, offset + 8) > 0x7fffffff || uint32(bytes, offset + 12) > 0x7fffffff)) return false;
     first = false;
     if (crc32(bytes.subarray(offset + 4, offset + 8 + length)) !== uint32(bytes, offset + 8 + length)) return false;
     offset = end;

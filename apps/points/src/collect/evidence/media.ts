@@ -217,7 +217,7 @@ export function pngMedia(bytes: Uint8Array, complete: boolean): Media {
       const declaredWidth = be32(bytes, dataStart);
       const declaredHeight = be32(bytes, dataStart + 4);
       const interlace = byteAt(bytes, dataStart + 12);
-      if (!useful(declaredWidth, declaredHeight) || !validPngDepth(byteAt(bytes, dataStart + 9), byteAt(bytes, dataStart + 8)) || byteAt(bytes, dataStart + 10) !== 0 || byteAt(bytes, dataStart + 11) !== 0 || (interlace !== 0 && interlace !== 1)) return none();
+      if (declaredWidth > 2147483647 || declaredHeight > 2147483647 || !useful(declaredWidth, declaredHeight) || !validPngDepth(byteAt(bytes, dataStart + 9), byteAt(bytes, dataStart + 8)) || byteAt(bytes, dataStart + 10) !== 0 || byteAt(bytes, dataStart + 11) !== 0 || (interlace !== 0 && interlace !== 1)) return none();
       width = declaredWidth;
       height = declaredHeight;
     } else if (tag === ihdr) {

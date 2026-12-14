@@ -106,6 +106,8 @@ function pngMetadata(bytes: Uint8Array, complete: boolean): Dimensions | null {
       width = view.getUint32(dataStart);
       const height = view.getUint32(dataStart + 4);
       if (
+        width > 0x7fffffff ||
+        height > 0x7fffffff ||
         !usefulImageDimensions(width, height) ||
         pngDepths.get(bytes[dataStart + 9] ?? -1)?.has(bytes[dataStart + 8] ?? -1) !== true ||
         bytes[dataStart + 10] !== 0 ||
