@@ -207,7 +207,7 @@ function parseScalar(raw: string): string | undefined {
     /:[ \t]/u.test(plain) ||
     plain.endsWith(":") ||
     /^(?:true|false|null|~)$/iu.test(plain) ||
-    /^[-+]?(?:0|[1-9][0-9_]*)$/u.test(plain) ||
+    /^[-+]?[0-9][0-9_]*$/u.test(plain) ||
     /^0o[0-7]+$/iu.test(plain) ||
     /^0x[0-9a-f]+$/iu.test(plain) ||
     /^[-+]?(?:[0-9][0-9_]*\.[0-9_]*|\.[0-9][0-9_]*)(?:[eE][-+]?[0-9]+)?$/u.test(plain) ||
