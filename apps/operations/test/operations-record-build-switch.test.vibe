@@ -1,0 +1,11 @@
+// spec/operations/release.md, "Every required check binds the same source and built artifact"
+import { assert, describe, it } from "@effect/vitest"
+import { recordBuildEnabled } from "../src/programs/release.vibe"
+
+const citation = `spec/operations/release.md, "Every required check binds the same source and built artifact"`
+
+describe("recordBuildEnabled", () => {
+  it(`reads the record build switch spelled true (${citation})`, () => {
+    assert.deepStrictEqual(["1", "true", " TRUE ", "True", "0", "false", undefined].map((value) => recordBuildEnabled(value)), [true, true, true, true, false, false, false])
+  })
+})

@@ -67,6 +67,11 @@ effect function warnWithheld(withheld: ReadonlyArray<string>) {
   for (const projectId of withheld) try Console.log(`::warning::Project ${projectId} is restricted but its paused, retired revision is pending; the snapshot stores it paused and retired`)
 }
 
+export function recordBuildEnabled(value: string | undefined): boolean {
+  const folded = value?.trim().toLowerCase()
+  return folded === "1" || folded === "true"
+}
+
 export effect function release(args: ReadonlyArray<string>) {
   const [command, first, second, third, fourth, ...rest] = args
   const environment = environmentOf(first ?? "")
@@ -107,7 +112,7 @@ export effect function release(args: ReadonlyArray<string>) {
     return
   }
   if (command === "record" && first !== undefined && third === undefined) {
-    const enabled = (try trimmed("SLOP_RECORD_BUILD")) === "1"
+    const enabled = recordBuildEnabled(try trimmed("SLOP_RECORD_BUILD"))
     const recordToken = Option.getOrUndefined(try Config.option(Config.Redacted("SLOP_RECORD_GITHUB_TOKEN")))
       ?? Option.getOrUndefined(try Config.option(Config.Redacted("GITHUB_TOKEN")))
       ?? Option.getOrUndefined(try Config.option(Config.Redacted("GH_TOKEN")))
