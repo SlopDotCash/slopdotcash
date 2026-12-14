@@ -255,7 +255,9 @@ describe("slopdotcash Alchemy catalog and stage invariants", () => {
     ).toThrow(/ALCHEMY_STATE_STORE/);
     expect(resolveSlopStateLayer(rootDir, {})).toBeDefined();
   });
+});
 
+describe("slopdotcash service wiring invariants", () => {
   it("wires sandbox, all 8 payment attesters, PUBLIC_DATA R2, queue consumers, and all service bindings across tiers", () => {
     const reviewed = loadReviewedConfigs(rootDir);
 
