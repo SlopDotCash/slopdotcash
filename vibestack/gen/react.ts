@@ -81,8 +81,10 @@ function plainReactHook(name: string, source: string): string {
     // implementation's prototype methods read \`this\` — extracted unbound they throw.
     // createMachine's arrow properties masked this; the hook must not assume them.
     `  const subscribe = useMemo(() => machine.subscribe.bind(machine), [machine]);`,
+    `  const can = useMemo(() => machine.can.bind(machine), [machine]);`,
+    `  const send = useMemo(() => machine.send.bind(machine), [machine]);`,
     `  const state = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);`,
-    `  return useMemo(() => ({ state, can: machine.can.bind(machine), send: machine.send.bind(machine) }), [state, machine]);`,
+    `  return useMemo(() => ({ state, can, send }), [state, can, send]);`,
     `}`,
     ``,
     `export function useMachineSelector<Selected>(`,

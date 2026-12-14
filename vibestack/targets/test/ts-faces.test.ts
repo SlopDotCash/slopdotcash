@@ -414,8 +414,10 @@ export const meta = {
       // A class-implemented PlainMachine's prototype methods read `this`: the hook
       // binds subscribe/can/send instead of extracting them unbound.
       expect(reactCode).toContain("machine.subscribe.bind(machine)");
-      expect(reactCode).toContain("machine.can.bind(machine)");
-      expect(reactCode).toContain("machine.send.bind(machine)");
+      // can/send are bound in [machine] memos like subscribe, so their identities
+      // stay stable across state changes (effect dependencies do not re-run).
+      expect(reactCode).toContain("const can = useMemo(() => machine.can.bind(machine), [machine]);");
+      expect(reactCode).toContain("const send = useMemo(() => machine.send.bind(machine), [machine]);");
 
       await emitAndTypecheckGen(dir, {
         "gen/ledger.store.ts": storeCode,
