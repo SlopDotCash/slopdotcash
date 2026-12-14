@@ -1,0 +1,21 @@
+// spec/operations/backup.md, "One cycle copies an ordered verified prefix and completes one manifest"
+import { assert, describe, it } from "@effect/vitest"
+import { backupModeEnabled } from "../src/backup/store.vibe"
+
+const citation = 'spec/operations/backup.md, "One cycle copies an ordered verified prefix and completes one manifest"'
+
+describe("backupModeEnabled", () => {
+  it(`reads a backup mode switch in any letter case (${citation})`, () => {
+    assert.deepStrictEqual(
+      {
+        plain: backupModeEnabled("enabled"),
+        upper: backupModeEnabled("ENABLED"),
+        mixed: backupModeEnabled("Enabled"),
+        disabled: backupModeEnabled("disabled"),
+        absent: backupModeEnabled(undefined),
+        other: backupModeEnabled("on"),
+      },
+      { plain: true, upper: true, mixed: true, disabled: false, absent: false, other: false },
+    )
+  })
+})

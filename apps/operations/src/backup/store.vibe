@@ -22,11 +22,15 @@ export function isMarker(metadata: Readonly<Record<string, string>> | undefined)
   return metadata?.[markerMetadataKey] === markerMetadataValue
 }
 
+export function backupModeEnabled(text: string | undefined): boolean {
+  return text?.trim().toLowerCase() === "enabled"
+}
+
 export function backupSettings(env: { readonly EVIDENCE_BACKUP_MODE?: string; readonly EVIDENCE_RETENTION_MODE?: string; readonly EVIDENCE_RETIREMENT_MODE?: string }) {
   return Layer.succeed(BackupSettings, {
-    backup: env.EVIDENCE_BACKUP_MODE === "enabled",
-    retention: env.EVIDENCE_RETENTION_MODE === "enabled",
-    retirement: env.EVIDENCE_RETIREMENT_MODE === "enabled",
+    backup: backupModeEnabled(env.EVIDENCE_BACKUP_MODE),
+    retention: backupModeEnabled(env.EVIDENCE_RETENTION_MODE),
+    retirement: backupModeEnabled(env.EVIDENCE_RETIREMENT_MODE),
   })
 }
 
