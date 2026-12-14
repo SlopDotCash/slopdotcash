@@ -70,8 +70,9 @@ function penaltyFits(revision: Revision): boolean {
     && award.workUnitId === award.sourceId + ":penalty" && reversalFits(revision, penalty);
 }
 
-function payoutFits(award: Award): boolean {
+function payoutFits(award: Award, prior: Revision | null): boolean {
   if (award.category !== "payout-received") return true;
+  if (prior !== null) return false;
   if (award.sourceId.length < 14) return false;
   const cycle = award.sourceId.slice(7, 14);
   return (award.amount === 0 || award.amount === 25) && !award.provisional && cycleValid(cycle)
@@ -119,7 +120,7 @@ function penaltyKept(revision: Revision, prior: Revision | null): boolean {
 export function revisionFault(revision: Revision, prior: Revision | null, generatedAt: string): string {
   if (!awardFits(revision, generatedAt)) return "award";
   if (!penaltyFits(revision)) return "penalty";
-  if (!payoutFits(revision.award)) return "payout";
+  if (!payoutFits(revision.award, prior)) return "payout";
   if (!doublingFits(revision)) return "doubling";
   if (!linked(revision, prior)) return "previous";
   if (!decisionFits(revision, prior)) return "decision";
