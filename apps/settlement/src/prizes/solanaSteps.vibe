@@ -10,7 +10,8 @@ import { prizeAddresses } from "../chain/solana/prize/addresses.ts"
 import { compileLegacy, unsignedTransaction } from "../chain/solana/transactions.ts"
 import { parseBaseUnits } from "../kernels/amounts.ts"
 import { PaymentNetworks } from "../owner/networks.vibe"
-import { depositPrepareAdmitted, depositPrepareWindowSeconds, picksStep, preparedRefusal, stagedUntil, withdrawableNow } from "../../gen/settlement__prizePots.effect.vibe"
+import { depositPrepareLimit, depositPrepareWindowSeconds, picksStep, preparedRefusal, stagedUntil, withdrawableNow } from "../../gen/settlement__prizePots.effect.vibe"
+import { depositLimiter } from "./depositLimit.ts"
 import { PrizeAward, type PrizeSolanaStepBody, type PrizeSolanaStepFacts, prizeSolanaStep } from "./client.vibe"
 import { prizeReviewOf, sponsorSolanaWallets } from "./pots.vibe"
 import { type PrizeSolanaStepName, stagedPrefix, stepInstructions } from "./solanaStepPlan.ts"
@@ -197,16 +198,12 @@ export effect function prepareSolanaStep(viewer: { readonly githubId: string } |
 }
 
 const tooMany = refusal(429, "too_many_requests", "Too many deposit steps from this address. Try again in a few minutes.")
-const depositPrepares = new Map<string, ReadonlyArray<number>>()
-const TRACKED_CALLERS = 10_000
+const depositPrepares = depositLimiter(depositPrepareLimit, depositPrepareWindowSeconds, 10_000)
 
 effect function admitDeposit() {
   const client = (try HttpServerRequest.HttpServerRequest).headers["cf-connecting-ip"] ?? ""
   const now = try nowSeconds()
-  const recent = (depositPrepares.get(client) ?? []).filter((at) => at > now - depositPrepareWindowSeconds)
-  if (!depositPrepareAdmitted(recent.length)) throw tooMany
-  if (depositPrepares.size >= TRACKED_CALLERS) depositPrepares.clear()
-  depositPrepares.set(client, [...recent, now])
+  if (!depositPrepares.admit(client, now)) throw tooMany
 }
 
 export const prizeSolanaStepRoutes = handle(prizeSolanaStep, (input) => effect {

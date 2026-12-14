@@ -289,6 +289,26 @@ layer(Layer.provideMerge(started(false, "settlement-prize-solana-steps"), webCry
     }
   }, 300_000)
 
+  it.effect('a refused deposit step still counts toward the caller limit (spec/settlement/prizePots.md, "Deposit steps are limited for each caller address")', () => effect {
+    const bench = try Bench
+    provide bench.clock.layer, bench.layer {
+      const now = try chainNow()
+      try sync(() => bench.clock.set(now * 1000))
+      const site = "https://slop.test"
+      const deposit = { wallet: bench.funder.address, action: "deposit", amount: "1000000" }
+      for (let attempt = 0; attempt < 20; attempt += 1) try routed("p_missing", deposit, site, "203.0.113.9")
+      try sync(() => bench.clock.set((now + 599) * 1000))
+      const refused = try routed("p_missing", deposit, site, "203.0.113.9")
+      try sync(() => bench.clock.set((now + 600) * 1000))
+      const allowed: string[] = []
+      for (let attempt = 0; attempt < 19; attempt += 1) allowed.push(try routed("p_missing", deposit, site, "203.0.113.9"))
+      const over = try routed("p_missing", deposit, site, "203.0.113.9")
+      try same({ refused, allowed: [...new Set(allowed)], over }, {
+        refused: "429 too_many_requests", allowed: ["404 not_found"], over: "429 too_many_requests",
+      })
+    }
+  }, 300_000)
+
   it.effect('only the owner wallet objects, and only to a split still in its review (spec/settlement/prizePots.md, "Slop prepares one unsigned step and the page signs it only when its own rebuild is identical")', () => effect {
     const bench = try Bench
     const { chain, funder } = bench
