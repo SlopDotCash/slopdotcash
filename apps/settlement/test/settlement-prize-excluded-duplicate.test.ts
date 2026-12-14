@@ -1,3 +1,4 @@
+// spec/settlement/prizePots.md, "Story: Create a prize pot"
 import { describe, expect, it } from "vitest";
 import { prizeDraftProblem, type PrizeDraft } from "../src/prizes/record.ts";
 
