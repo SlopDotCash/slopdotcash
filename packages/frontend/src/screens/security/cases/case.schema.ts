@@ -67,7 +67,7 @@ const CaseEvent = Schema.Struct({
   at: Schema.String,
   reason: Schema.NullOr(Schema.String),
   evidenceReference: Schema.optional(Schema.NullOr(Schema.String)),
-  detail: Schema.optional(Schema.NullOr(Schema.Struct({ redactedContentDigest: Schema.optional(Schema.NullOr(Schema.String)), embargoChange: Schema.optional(Schema.NullOr(Schema.String)) }))),
+  detail: Schema.optional(Schema.NullOr(Schema.Struct({ redactedContentDigest: Schema.optional(Schema.NullOr(Schema.String)), embargoChange: Schema.optional(Schema.NullOr(Schema.String.check(Schema.makeFilter((text: string) => text === text.trim() && text.length >= 1 && text.length <= 2000, { expected: "a trimmed embargo change of 1 to 2000 characters" })))) }))),
 });
 
 const Triager = Schema.Struct({ githubId: Schema.String, githubLogin: Schema.String, revokedAt: Schema.NullOr(Schema.String) });
