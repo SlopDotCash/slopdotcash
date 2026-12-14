@@ -262,6 +262,26 @@ export function useModelSim(moduleName: string | undefined, active = true) {
   return { sim, loading, busy, stepCount, step, reset };
 }
 
+/** A preview action argument as summary text; total, so formatting never blocks dispatch. */
+function showActionArg(a: unknown): string {
+  if (typeof a === "bigint") return `${a}n`;
+  if (a === undefined) return "undefined";
+  if (typeof a === "function" || typeof a === "symbol") return String(a);
+  const seen = new Set<object>();
+  try {
+    return JSON.stringify(a, (_key, value: unknown) => {
+      if (typeof value === "bigint") return `${value}n`;
+      if (value !== null && typeof value === "object") {
+        if (seen.has(value)) return "[Circular]";
+        seen.add(value);
+      }
+      return value;
+    }) ?? String(a);
+  } catch {
+    return '"[Unserializable]"';
+  }
+}
+
 export function dispatchPreviewAction(
   prop: string,
   actionArgs: unknown[],
@@ -269,7 +289,7 @@ export function dispatchPreviewAction(
   step: (event: unknown, by?: unknown) => Promise<void>,
   busy = false,
 ): string {
-  const summary = `${prop}(${actionArgs.map((a) => JSON.stringify(a)).join(", ")})`;
+  const summary = `${prop}(${actionArgs.map(showActionArg).join(", ")})`;
   if (busy || !sim?.available || !sim.enabledEvents?.length) return summary;
   const match = /^on([A-Z]\w*)$/.exec(prop);
   if (!match) return summary;
