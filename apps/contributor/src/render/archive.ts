@@ -30,7 +30,7 @@ function header(signature: number, size: number, name: Uint8Array) {
 
 /** @throws {never} */
 export function storedZip(entries: ReadonlyArray<SkillFile>): Uint8Array {
-  const sorted = [...entries].sort((left, right) => comparePaths(left.path, right.path));
+  const sorted = [...new Map(entries.map((entry) => [entry.path, entry])).values()].sort((left, right) => comparePaths(left.path, right.path));
   const locals: Uint8Array[] = [];
   const centrals: Uint8Array[] = [];
   let offset = 0;
