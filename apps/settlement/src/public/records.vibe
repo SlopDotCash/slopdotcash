@@ -30,6 +30,8 @@ function cursorNumber(raw: string | null) {
   return raw !== null && decimalCursor.test(raw) ? Number(raw) : Number.NaN
 }
 
+export function networkChainMatches(network: string, chain: string): boolean { return isNetworkKey(network) && NETWORKS[network].chain === chain }
+
 export function cursorOf(query: URLSearchParams): Cursor | undefined {
   if ([...query.keys()].some((key) => key !== "after" && key !== "through") || query.getAll("after").length > 1 || query.getAll("through").length > 1 || (query.has("after") && !query.has("through"))) return undefined
   return { after: query.has("after") ? cursorNumber(query.get("after")) : 0, through: query.has("through") ? cursorNumber(query.get("through")) : undefined }
@@ -125,6 +127,8 @@ schema DirectRow {
 schema DirectTotalRow {
   readonly sequence: number
   readonly project_id: string
+readonly network: string
+readonly chain: string
   readonly github_user_id: string
   readonly github_login: string
   readonly amount_micro: string
@@ -189,7 +193,7 @@ function evidenceMatches(row: PaidRow, network: NetworkKey | undefined, gross: b
   return Object.entries(facts).every(([key, value]) => evidence[key] === value)
     && (evidence.assetAddress === undefined || evidence.assetAddress === row.asset_address)
     && (evidence.assetDecimals === undefined || evidence.assetDecimals === row.asset_decimals)
-    && isChain(row.chain)
+    && networkChainMatches(row.network, row.chain)
     && Number.isFinite(Date.parse(row.indexed_at))
     && (row.contribution_month === null || monthText.test(row.contribution_month))
     && actorText.test(row.github_user_id)
@@ -280,7 +284,7 @@ export effect function vaultPaymentPage(scope: Scope, cursor: Cursor) {
 }
 
 effect function directTransferOf(row: DirectRow) {
-  if (!isChain(row.chain)) throw new InvalidPaymentRecord({ reason: "Invalid direct transfer record" })
+  if (!networkChainMatches(row.network, row.chain)) throw new InvalidPaymentRecord({ reason: "Invalid direct transfer record" })
   return {
     projectId: row.project_id,
     contributionMonth: row.contribution_month,
@@ -381,7 +385,7 @@ export effect function receivedTotals(generatedAt: string) {
   const vaultRows = try pagedAll(ReceivedRow, "payment_events", (after, through) => sql`SELECT ${recordColumns},
     (SELECT login FROM points_members p WHERE p.github_id = o.github_user_id AND p.public = 1 AND p.closed_at IS NULL) AS member_login
     ${finalizedRecords} AND e.rowid > ${after} AND e.rowid <= ${through} ORDER BY e.rowid LIMIT ${vaultPageRows}`)
-  const directRows = try pagedAll(DirectTotalRow, "payment_direct_transfers", (after, through) => sql`SELECT d.rowid AS sequence, d.project_id, d.github_user_id, d.github_login, d.amount_micro,
+  const directRows = try pagedAll(DirectTotalRow, "payment_direct_transfers", (after, through) => sql`SELECT d.rowid AS sequence, d.project_id, d.network, d.chain, d.github_user_id, d.github_login, d.amount_micro,
     (SELECT login FROM points_members p WHERE p.github_id = d.github_user_id AND p.public = 1 AND p.closed_at IS NULL) AS member_login
     FROM payment_direct_transfers d WHERE d.rowid > ${after} AND d.rowid <= ${through} ORDER BY d.rowid LIMIT ${directPageRows}`)
   const people = new Map<string, Person>()
@@ -393,6 +397,7 @@ export effect function receivedTotals(generatedAt: string) {
     return made
   }
   for (const row of directRows) {
+    if (!networkChainMatches(row.network, row.chain)) throw new InvalidPaymentRecord({ reason: "Invalid direct transfer record" })
     const record = try directRecordOf(row)
     const value = person(row.github_user_id)
     value.login = row.member_login ?? row.github_login
