@@ -18,9 +18,12 @@ export const signatureHeaders = { key: "x-slop-vetting-key", timestamp: "x-slop-
 const instant = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/u
 const signablePrefix = "/api/v1/vetting/"
 
-function base64Bytes(text: string): Uint8Array | undefined {
+export function base64Bytes(text: string): Uint8Array | undefined {
   const normal = text.trim().replaceAll("-", "+").replaceAll("_", "/")
-  return /^[A-Za-z0-9+/]+={0,2}$/u.test(normal) ? Result.getOrUndefined(Base64.decode(normal)) : undefined
+  if (!/^[A-Za-z0-9+/]+={0,2}$/u.test(normal)) return undefined
+  const bytes = Result.getOrUndefined(Base64.decode(normal))
+  if (bytes === undefined) return undefined
+  return Base64.encode(bytes).replaceAll("=", "") === normal.replaceAll("=", "") ? bytes : undefined
 }
 
 function signable(path: string) {
