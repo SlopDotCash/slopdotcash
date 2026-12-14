@@ -37,8 +37,13 @@ export function wantedReferences(text: string): ReadonlyArray<WantedReference> {
   return found
 }
 
+export function canonicalWantedInstant(value: string): boolean {
+  const time = Date.parse(value)
+  return Number.isFinite(time) && new Date(time).toISOString() === value
+}
+
 const Number1 = Schema.Int.check(Schema.isGreaterThan(0))
-const Instant = Schema.String.check(Schema.makeFilter((value: string) => Number.isFinite(Date.parse(value))))
+const Instant = Schema.String.check(Schema.makeFilter((value: string) => canonicalWantedInstant(value)))
 const AnyField = Schema.Unknown
 
 export schema WantedItem {

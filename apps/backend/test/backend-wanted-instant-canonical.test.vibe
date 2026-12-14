@@ -1,0 +1,11 @@
+// spec/backend/wantedItems.md, "The public list serves a project's open items, newest first, at most 50"
+import { assert, describe, it } from "@effect/vitest"
+import { canonicalWantedInstant } from "../src/client/wantedItems.vibe"
+
+const citation = `spec/backend/wantedItems.md, "The public list serves a project's open items, newest first, at most 50"`
+
+describe("canonicalWantedInstant", () => {
+  it(`reads a wanted item instant only in canonical UTC form (${citation})`, () => {
+    assert.deepStrictEqual(["2026-01-02T03:04:05.000Z", "2026-01-02", "2026-01-02T03:04:05Z", "2026-01-02T03:04:05.000+00:00", "2026-02-30T03:04:05.000Z", "tomorrow"].map((value) => canonicalWantedInstant(value)), [true, false, false, false, false, false])
+  })
+})
