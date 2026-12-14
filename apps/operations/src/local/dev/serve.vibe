@@ -72,13 +72,20 @@ effect function setting(name: string) {
   return Option.isSome(value) && value.value !== "" ? value.value : undefined
 }
 
+export function devBackendPort(text: string | undefined): number | undefined {
+  const value = text ?? "4477"
+  if (!/^[1-9][0-9]*$/u.test(value)) return undefined
+  const port = Number(value)
+  return Number.isSafeInteger(port) && port <= 65535 ? port : undefined
+}
+
 export effect function serveSettings() {
   const path = try Path.Path
   const root = path.resolve(".")
   const origin = (try setting("SLOP_DEV_ORIGIN")) ?? "http://localhost:4466"
   if (!localDevelopmentOrigin(origin)) throw new LocalUnavailable({ reason: "SLOP_DEV_ORIGIN must look like http://localhost:4466" })
-  const port = Number((try setting("SLOP_DEV_BACKEND_PORT")) ?? "4477")
-  if (!Number.isSafeInteger(port) || port < 1 || port > 65535) throw new LocalUnavailable({ reason: "SLOP_DEV_BACKEND_PORT must be a TCP port" })
+  const port = devBackendPort(try setting("SLOP_DEV_BACKEND_PORT"))
+  if (port === undefined) throw new LocalUnavailable({ reason: "SLOP_DEV_BACKEND_PORT must be a TCP port" })
   return { root, origin, port, data: try dataDirectory(root, try setting("SLOP_DEV_DATA_DIR")) } satisfies ServeSettings
 }
 

@@ -1,0 +1,11 @@
+// spec/backend/local.md, "A handoff binds one actor, exact loopback origin and environment"
+import { assert, describe, it } from "@effect/vitest"
+import { devBackendPort } from "../src/local/dev/serve.vibe"
+
+const citation = 'spec/backend/local.md, "A handoff binds one actor, exact loopback origin and environment"'
+
+describe("devBackendPort", () => {
+  it(`reads only a canonical decimal TCP port (${citation})`, () => {
+    assert.deepStrictEqual(["4477", undefined, "0x10", "1e3", "04477", "+4477", " 4477", "0", "65536"].map((value) => devBackendPort(value)), [4477, 4477, undefined, undefined, undefined, undefined, undefined, undefined, undefined])
+  })
+})
