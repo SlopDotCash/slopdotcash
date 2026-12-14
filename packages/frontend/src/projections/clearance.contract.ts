@@ -16,6 +16,33 @@ const reviewOf = (primary: ScanReviewOutcome) =>
     },
   })?.review;
 
+const coverageOf = (visibilityGaps: ReadonlyArray<string>) =>
+  scanClearanceView({
+    state: "incomplete",
+    heldArtifacts: 0,
+    scan: {
+      flaggedChecks: [],
+      checksNotRun: [],
+      incompleteSurfaces: [],
+      visibilityGaps,
+      openFindings: [],
+      review: { primary: { status: "completed", verdict: "no-findings", risk: "low" }, specialist: null, escalated: false },
+    },
+  })?.coverage;
+
+export const hyphenatedReviewAreaGapIsPartial = vectors<ReadonlyArray<string>, ReturnType<typeof coverageOf>>(
+  [
+    [
+      ["primary:prompt-injection:partial", "specialist:secret-exfiltration:partial"],
+      [
+        { tone: "warning", icon: "partial", label: "Primary: prompt injection partial" },
+        { tone: "warning", icon: "partial", label: "Specialist: secret exfiltration partial" },
+      ],
+    ],
+  ],
+  coverageOf,
+);
+
 export const completedReviewWithoutVerdictIsNotClear = vectors<ScanReviewOutcome, ReturnType<typeof reviewOf>>(
   [
     [

@@ -37,7 +37,7 @@ export interface ScannedAssessment {
   readonly scan?: ScanClearanceFacts;
 }
 
-const reviewAreaGap = /^(primary|specialist):([A-Za-z]+):partial$/u;
+const reviewAreaGap = /^(primary|specialist):([A-Za-z]+(?:-[A-Za-z]+)*):partial$/u;
 
 const badge = (tone: ClearanceTone, icon: ClearanceIcon, label: string): ClearanceBadge => ({ tone, icon, label });
 
