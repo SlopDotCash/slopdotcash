@@ -114,7 +114,7 @@ export const SecurityCase = Schema.Struct({
   triagers: Schema.optional(Schema.Array(Triager)),
   events: Schema.optional(Schema.Array(CaseEvent)),
   deposit: Schema.optional(Schema.NullOr(Schema.Unknown)),
-}).check(Schema.makeFilter((record) => record.view !== "reporter" || record.events === undefined || record.events.every((event) => event.actorGithubId === undefined), { expected: "a reporter security case view event carries no actor GitHub id" }));
+}).check(Schema.makeFilter((record) => record.view === "restricted" || record.events === undefined || record.events.every((event) => event.actorGithubId === undefined), { expected: "a reporter security case view event carries no actor GitHub id" }));
 
 export const CaseList = Schema.Struct({
   viewer: Schema.Struct({ githubId: Schema.String, githubLogin: Schema.String }),
