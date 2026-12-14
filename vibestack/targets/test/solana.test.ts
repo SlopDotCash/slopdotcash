@@ -11,6 +11,7 @@ import {
   type CodamaRootNode,
 } from "../solana-idl.ts";
 import { checkAnchorIdlDrift, parseCargoAuditJson, solanaTarget } from "../solana.ts";
+import { emitSolanaOwner } from "../../gen/solana.ts";
 import {
   compileSpecMarkdown,
   createTempTracker,
@@ -238,6 +239,20 @@ function validAnchor030Idl() {
     ],
   };
 }
+
+describe("Solana model names", () => {
+  it("refuses a model the suffix rewrite would drop or whose wrapper would collide", () => {
+    const ctx = (names: string[]) => ({
+      needed: names,
+      specs: names.map((name) => ({ name })),
+      models: new Map(names.map((name) => [name, { kind: false }])),
+      owner: { faces: {} },
+    }) as never;
+    expect(() => emitSolanaOwner(ctx(["vault_machine"]))).toThrow(/vault_machine/);
+    expect(() => emitSolanaOwner(ctx(["vault_kinds"]))).toThrow(/vault_kinds/);
+    expect(() => emitSolanaOwner(ctx(["vault", "vault_spec"]))).toThrow(/collide/);
+  });
+});
 
 describe("Solana Codama IDL parity and TargetBackend", () => {
   it("passes all 6 structural parity checks for valid Codama v1 and Anchor 0.30+ IDLs", async () => {

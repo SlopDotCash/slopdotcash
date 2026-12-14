@@ -1,6 +1,6 @@
 import { SENDER } from "./classify.ts";
 import { emitRustOwner, rustModName, toPascalCase } from "./rust.ts";
-import type { Json } from "./types.ts";
+import { fail, type Json } from "./types.ts";
 import { collectQuintErrorVariants, normalizeName } from "../targets/solana-idl.ts";
 import type { EmitContext, EmitResult, EmittedFile, ModuleIR } from "../targets/types.ts";
 
@@ -288,6 +288,23 @@ export function emitSolanaSpecWrapper(ir: ModuleIR, modIdent: string, emittedMod
 }
 
 export function emitSolanaOwner(ctx: EmitContext): EmitResult {
+  const specsByName = new Map(ctx.specs.map((s) => [s.name, s]));
+  const modelsToEmit = ctx.needed
+    .map((name) => ({ name, spec: specsByName.get(name), model: ctx.models.get(name) }))
+    .filter((item): item is { name: string; spec: NonNullable<typeof item.spec>; model: NonNullable<typeof item.model> } =>
+      Boolean(item.spec && item.model && !item.model.kind && item.name !== "num"));
+  // The lib.rs/file rewrite drops `*_machine`/`*_kinds`/`_emulate` modules by suffix and each model
+  // gets a `<name>_spec` wrapper module, so a model named like either would silently vanish or
+  // collide with another model's wrapper. Refuse it by name instead.
+  const cleanMods = modelsToEmit.map((m) => rustModName(m.name).replace(/^r#/, ""));
+  for (const cleanMod of cleanMods) {
+    if (cleanMod === "_emulate" || /_(?:machine|kinds)$/.test(cleanMod)) {
+      fail(`solana: a model named \`${cleanMod}\` would be dropped with the generated machine/kinds modules; name the model otherwise`);
+    }
+    if (cleanMods.includes(`${cleanMod}_spec`)) {
+      fail(`solana: models \`${cleanMod}\` and \`${cleanMod}_spec\` collide, since \`${cleanMod}\` gets a \`${cleanMod}_spec\` wrapper module; name one otherwise`);
+    }
+  }
   const emitProptest = ctx.owner.faces.proptest !== false;
   const rustOut = emitRustOwner({
     ...ctx,
@@ -300,12 +317,6 @@ export function emitSolanaOwner(ctx: EmitContext): EmitResult {
       },
     },
   });
-
-  const specsByName = new Map(ctx.specs.map((s) => [s.name, s]));
-  const modelsToEmit = ctx.needed
-    .map((name) => ({ name, spec: specsByName.get(name), model: ctx.models.get(name) }))
-    .filter((item): item is { name: string; spec: NonNullable<typeof item.spec>; model: NonNullable<typeof item.model> } =>
-      Boolean(item.spec && item.model && !item.model.kind && item.name !== "num"));
 
   const modSources = new Map<string, string>();
   const files: EmittedFile[] = [];
