@@ -229,7 +229,8 @@ export function quantity(text: unknown): bigint | undefined {
 /** @throws {never} */
 export function decimal(text: unknown): bigint | undefined {
   if (typeof text !== "string" || !/^(0|[1-9][0-9]{0,77})$/u.test(text)) return undefined;
-  return BigInt(text);
+  const value = BigInt(text);
+  return value <= (1n << 256n) - 1n ? value : undefined;
 }
 
 /** @throws {never} */
