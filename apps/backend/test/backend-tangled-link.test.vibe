@@ -3,7 +3,7 @@ import { sha256Hex, webCrypto } from "@repo/platform/crypto"
 import { type Answer, Area, areaLayer } from "@repo/platform/testing/area"
 import { internet } from "@repo/platform/testing/internet"
 import { Response } from "miniflare"
-import { type World, blueskyFake, clientKey, hosts, tangled, tangledAlice } from "./support/atproto.ts"
+import { type World, blueskyFake, clientKey, frank, hosts, tangled, tangledAlice } from "./support/atproto.ts"
 
 const origin = "http://localhost:8787"
 const storeKey = "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM"
@@ -230,5 +230,16 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "24
       offList: [],
     })
     try same({ unexpected: net.unexpected, errors: area.outboundErrors }, { unexpected: [], errors: [] })
+  })
+  it.effect(`ambiguousDataServer: an identity document naming two data servers starts no link (spec/backend/blueskyReply.md, "An account is found from its handle, and only one whose data server names a single authorization server is signed in")`, () => effect {
+    try fresh()
+    const area = try Area
+    const alice = try member("101", "alice-gh")
+    const start = try area.request("/api/v1/tangled-link/start", { json: { handle: frank }, headers: { cookie: alice.cookie } })
+    try same({ start: shown(start), pushed: world.calls.filter((call) => call.at.endsWith("/oauth/par")).length, flows: try area.sql("SELECT did FROM tangled_link_flows") }, {
+      start: [422, "server_unsupported"],
+      pushed: 0,
+      flows: [],
+    })
   })
 })

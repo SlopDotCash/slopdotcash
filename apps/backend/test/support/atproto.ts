@@ -28,6 +28,7 @@ export const carol = `did:plc:${"c".repeat(24)}`
 export const dave = `did:plc:${"d".repeat(24)}`
 export const erin = "did:web:erin.example.com"
 export const tangledAlice = `did:plc:${"t".repeat(24)}`
+export const frank = `did:plc:${"f".repeat(24)}`
 export const tangled = "https://tngl.sh"
 export const aliceServer = "shiitake.us-east.host.bsky.network"
 export const bobServer = "oyster.us-west.host.bsky.network"
@@ -98,6 +99,10 @@ function directory(path: string) {
   if (path === `/${carol}`) return answer(200, document(carol, "carol.tngl.sh", "tngl.sh"))
   if (path === `/${tangledAlice}`) return answer(200, document(tangledAlice, "alice.tngl.sh", "tngl.sh"))
   if (path === `/${dave}`) return answer(200, document(dave, "dave.example.com", "10.0.0.5"))
+  if (path === `/${frank}`) return answer(200, { id: frank, alsoKnownAs: ["at://frank.tngl.sh"], service: [
+    { id: "#atproto_pds", type: "AtprotoPersonalDataServer", serviceEndpoint: "https://tngl.sh" },
+    { id: "#atproto_pds", type: "AtprotoPersonalDataServer", serviceEndpoint: `https://${aliceServer}` },
+  ] })
   return answer(404, {})
 }
 

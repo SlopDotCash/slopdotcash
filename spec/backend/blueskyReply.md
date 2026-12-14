@@ -109,7 +109,7 @@ A typed handle is resolved to the account's identifier first through the
 `https://<handle>/.well-known/atproto-did`. A typed identifier is used as it
 is. Only `did:plc` identifiers, read at `plc.directory`, and `did:web`
 identifiers naming a bare host, read at that host's `/.well-known/did.json`,
-are accepted. The identity document names the account's data server, whose
+are accepted. The identity document must name exactly one data server, whose
 protected-resource metadata must name exactly one authorization server, and
 that server's metadata must name itself as issuer and keep its pushed
 request, authorization and token endpoints on its own origin. A handle or

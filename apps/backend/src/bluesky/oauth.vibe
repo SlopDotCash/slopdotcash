@@ -5,6 +5,7 @@ import { addressCalled, blueskyScope, discovery, scopeGrant, shownHandle } from 
 import { randomText } from "../identity/pkce.vibe"
 import type { ReplyTarget } from "../projects/feed/bluesky.vibe"
 import { handleOf, unknownHandle } from "../projects/feed/text.ts"
+import { soleDataService } from "./dataServer.ts"
 import { type PrivateJwk, publicJwkOf, sha256Base64url, signedJwt } from "./es256.ts"
 import type { ReplyClient } from "./settings.vibe"
 
@@ -199,7 +200,7 @@ export effect function identityOf(did: string) {
   if (answer === undefined || transientFailure(answer.status)) return failed("identity_document", answer)
   const document = answer.status === 200 ? Schema.decodeUnknownOption(DidDocument)(answer.value) : Option.none()
   if (Option.isNone(document) || document.value.id !== did) return notFound
-  const service = (document.value.service ?? []).flatMap((raw) => Option.toArray(dataService(raw))).find((each) => each.id === "#atproto_pds" && each.type === "AtprotoPersonalDataServer")
+  const service = soleDataService((document.value.service ?? []).flatMap((raw) => Option.toArray(dataService(raw))))
   const dataServer = service === undefined ? undefined : serverOrigin(service.serviceEndpoint)
   const resourceAnswer = dataServer === undefined ? undefined : try read(`${dataServer}/.well-known/oauth-protected-resource`, "application/json")
   if (dataServer !== undefined && (resourceAnswer === undefined || transientFailure(resourceAnswer.status))) return failed("protected_resource", resourceAnswer)
