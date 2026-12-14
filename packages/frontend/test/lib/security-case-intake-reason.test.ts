@@ -44,4 +44,7 @@ it('refuses a security case where a security case intake carries its reason does
   expect(caseOf(caseRecordOf({ intake: intakeOf({ reason: "\u200B" }) }))).toBeUndefined();
   expect(caseOf(caseRecordOf({ intake: intakeOf({ reason: "reason\u200B" }) }))).toBeUndefined();
   expect(caseOf(caseRecordOf({ intake: intakeOf({ reason: 42 }) }))).toBeUndefined();
+  expect(caseOf(caseRecordOf({ intake: intakeOf({ reason: "x".repeat(2000) }) }))).toBeDefined();
+  expect(caseOf(caseRecordOf({ intake: intakeOf({ reason: "x".repeat(2001) }) }))).toBeUndefined();
+  expect(caseOf(caseRecordOf({ intake: { reason: null } }))).toBeUndefined();
 });
