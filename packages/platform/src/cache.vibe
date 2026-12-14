@@ -36,10 +36,11 @@ export function httpDateMillis(value: string | undefined): number | undefined {
     : rfc850 !== null ? { day: (rfc850[1] ?? "").slice(0, 3), date: Number(rfc850[2]), month: httpMonths[rfc850[3] ?? ""], year: rfc850Year, hour: Number(rfc850[5]), minute: Number(rfc850[6]), second: Number(rfc850[7]) }
     : asctime !== null ? { day: asctime[1], date: Number(asctime[3]), month: httpMonths[asctime[2] ?? ""], year: Number(asctime[7]), hour: Number(asctime[4]), minute: Number(asctime[5]), second: Number(asctime[6]) }
     : undefined
-  if (parts === undefined || parts.month === undefined || parts.hour > 23 || parts.minute > 59 || parts.second > 60) return undefined
-  const millis = Date.UTC(parts.year, parts.month, parts.date, parts.hour, parts.minute, parts.second)
+  if (parts === undefined || parts.month === undefined || parts.hour > 23 || parts.minute > 59 || parts.second > 60 || (parts.second === 60 && (parts.hour !== 23 || parts.minute !== 59))) return undefined
+  const readSecond = parts.second === 60 ? 59 : parts.second
+  const millis = Date.UTC(parts.year, parts.month, parts.date, parts.hour, parts.minute, readSecond)
   const read = new Date(millis)
-  return read.getUTCDate() === parts.date && read.getUTCMonth() === parts.month && read.getUTCFullYear() === parts.year && httpDays[read.getUTCDay()] === parts.day ? millis : undefined
+  return read.getUTCDate() === parts.date && read.getUTCMonth() === parts.month && read.getUTCFullYear() === parts.year && httpDays[read.getUTCDay()] === parts.day && read.getUTCHours() === parts.hour && read.getUTCMinutes() === parts.minute && read.getUTCSeconds() === readSecond ? millis + (parts.second === 60 ? 1000 : 0) : undefined
 }
 
 function unmodified(request: HttpServerRequest.HttpServerRequest, response: HttpServerResponse.HttpServerResponse): boolean {
