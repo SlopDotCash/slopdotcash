@@ -1,0 +1,14 @@
+// spec/security/fixPools.md, "A new programme charges the 15% security fee on top while earlier 75/25 programmes keep their immutable terms"
+import { assert, describe, it } from "@effect/vitest"
+import { fixPoolProjectFilterOf } from "../src/fixPools/routes.vibe"
+
+const citation = 'spec/security/fixPools.md, "A new programme charges the 15% security fee on top while earlier 75/25 programmes keep their immutable terms"'
+
+describe("fixPoolProjectFilterOf", () => {
+  it(`refuses a repeated projectId filter (${citation})`, () => {
+    assert.deepStrictEqual(
+      ["", "projectId=", "projectId=slop", "projectId= slop ", "projectId=slop&projectId=other", "projectId=slop&projectId=slop", "projectId=Slop"].map((query) => fixPoolProjectFilterOf(new URLSearchParams(query))),
+      [undefined, undefined, "slop", "slop", null, null, null],
+    )
+  })
+})
