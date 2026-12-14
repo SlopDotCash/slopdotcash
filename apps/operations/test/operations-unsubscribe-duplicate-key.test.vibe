@@ -1,0 +1,11 @@
+// spec/operations/notifications.md, "Story: Deliver each attempt once and never resend an uncertain one"
+import { assert, describe, it } from "@effect/vitest"
+import { repeatedJsonKey } from "../src/notify/routes.vibe"
+
+const citation = `spec/operations/notifications.md, "Story: Deliver each attempt once and never resend an uncertain one"`
+
+describe("repeatedJsonKey", () => {
+  it(`refuses an unsubscribe body naming the token twice (${citation})`, () => {
+    assert.deepStrictEqual(['{"token":"a","token":"b"}', '{"token":"a","tok\\u0065n":"b"}', '{"a":{"token":"a","token":"b"}}', '{"token":"a"}', '{"a":{"token":"a"},"b":{"token":"b"}}', '{"note":"\\"token\\":1"}'].map((text) => repeatedJsonKey(text)), [true, true, true, false, false, false])
+  })
+})
