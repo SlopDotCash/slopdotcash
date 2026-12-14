@@ -86,6 +86,10 @@ function doublingFits(revision: Revision): boolean {
   return !award.provisional && revision.decision === undefined && revision.sourceRule === "slop-score-v2" && !before(award.occurredAt, traceDoublingFrom);
 }
 
+function provisionalFits(award: Award): boolean {
+  return !award.provisional || award.category === "merged-pull-request" || award.category === "substantive-review";
+}
+
 function linked(revision: Revision, prior: Revision | null): boolean {
   if (prior === null) return revision.previous === null;
   return revision.previous === prior.id;
@@ -121,6 +125,7 @@ export function revisionFault(revision: Revision, prior: Revision | null, genera
   if (!penaltyFits(revision)) return "penalty";
   if (!payoutFits(revision.award)) return "payout";
   if (!doublingFits(revision)) return "doubling";
+  if (!provisionalFits(revision.award)) return "provisional";
   if (!linked(revision, prior)) return "previous";
   if (!decisionFits(revision, prior)) return "decision";
   if (!occurrenceKept(revision, prior)) return "moved";
