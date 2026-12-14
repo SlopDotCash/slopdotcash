@@ -113,7 +113,7 @@ export const SecurityCase = Schema.Struct({
   triagers: Schema.optional(Schema.Array(Triager)),
   events: Schema.optional(Schema.Array(CaseEvent)),
   deposit: Schema.optional(Schema.NullOr(Schema.Unknown)),
-});
+}).check(Schema.makeFilter((record) => !record.allowedActions.includes("recover-payment") || (record.settlement?.recovery != null && record.settlement.recovery.mode !== "legacy-manual" && record.settlement.recovery.mode !== "wallet-required"), { expected: "a security case recover-payment action accompanies a recovery mode that is not legacy-manual or wallet-required" }));
 
 export const CaseList = Schema.Struct({
   viewer: Schema.Struct({ githubId: Schema.String, githubLogin: Schema.String }),
