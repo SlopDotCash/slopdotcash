@@ -15,34 +15,25 @@ const jsonToken = /"(?:\\.|[^"\\])*"|[{}[\],:]|[^\s{}[\],:]+/gu
 
 export function gateReceiptRepeatsKey(text: string): boolean {
   const tokens = text.match(jsonToken) ?? []
-  let cursor = 0
-  const value = (): boolean => {
-    const token = tokens[cursor++]
-    if (token === "{") {
-      const keys = new Set<string>()
-      while (tokens[cursor] !== "}") {
-        const key = JSON.parse(tokens[cursor++] ?? "") as string
-        if (keys.has(key)) return true
-        keys.add(key)
-        cursor++
-        if (value()) return true
-        if (tokens[cursor] !== ",") break
-        cursor++
+  const stack: Array<{ keys: Set<string>; expectingKey: boolean } | null> = []
+  for (const token of tokens) {
+    if (token === "{") stack.push({ keys: new Set<string>(), expectingKey: true })
+    else if (token === "[") stack.push(null)
+    else if (token === "}" || token === "]") stack.pop()
+    else if (token === ",") {
+      const top = stack[stack.length - 1]
+      if (top) top.expectingKey = true
+    } else if (token.startsWith("\"")) {
+      const top = stack[stack.length - 1]
+      if (top?.expectingKey) {
+        const key = JSON.parse(token) as string
+        if (top.keys.has(key)) return true
+        top.keys.add(key)
+        top.expectingKey = false
       }
-      cursor++
-      return false
     }
-    if (token === "[") {
-      while (tokens[cursor] !== "]") {
-        if (value()) return true
-        if (tokens[cursor] !== ",") break
-        cursor++
-      }
-      cursor++
-    }
-    return false
   }
-  return value()
+  return false
 }
 
 export effect function readReceipts(directory: string) {

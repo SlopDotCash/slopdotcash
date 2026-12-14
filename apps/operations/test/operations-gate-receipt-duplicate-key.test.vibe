@@ -15,4 +15,8 @@ describe("gateReceiptRepeatsKey", () => {
     assert.strictEqual(gateReceiptRepeatsKey('{"sourceSha":"\\"sourceSha\\":x","manifestSha256":"ccc"}'), false)
     assert.strictEqual(gateReceiptRepeatsKey('{"a":{"a":1},"b":{"a":2}}'), false)
   })
+
+  it(`reads a receipt nested 10000 deep without overflowing the stack (${citation})`, () => {
+    assert.strictEqual(gateReceiptRepeatsKey(`{"gates":${"[".repeat(10000)}${"]".repeat(10000)}}`), false)
+  })
 })
