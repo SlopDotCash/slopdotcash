@@ -853,7 +853,9 @@ export function xmakeIncludedPaths(files: ReadonlyArray<ScanInputFile>): Readonl
   while (queue.length > 0) {
     const file = queue.shift();
     if (!file) break;
-    for (const specifier of xmakeIncludeSpecifiers(decodeText(file.bytes))) {
+    const text = decodeText(file.bytes);
+    if (text === null) continue;
+    for (const specifier of xmakeIncludeSpecifiers(text)) {
       if (/[*?]/u.test(specifier)) {
         for (const match of xmakeWildcardMatches(files, file.path, specifier)) {
           included.add(match);

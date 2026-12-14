@@ -175,6 +175,15 @@ describe('build include scanners (spec/security/admission.md, "Every reviewed ba
     ];
     expect([...xmakeIncludedPaths(files)].sort()).toEqual(["tools/common.inc", "tools/evil.inc", "tools/extra.txt", "tools/skip.inc"]);
   });
+
+it("skips non-UTF-8 xmake files instead of throwing", () => {
+  const included = xmakeIncludedPaths([
+    { path: "xmake.lua", bytes: bytes('includes("tools/common.inc")\n') },
+    { path: "tools/common.inc", bytes: new Uint8Array([0xff, 0xfe, 0x00]) },
+    { path: "sub/xmake.lua", bytes: new Uint8Array([0x80, 0x81, 0x00]) },
+  ]);
+  expect([...included]).toEqual(["tools/common.inc"]);
+});
   it("follows transitive xmake includes() from non-xmake.lua files", () => {
     const files = [
       { path: "xmake.lua", bytes: bytes('includes("tools/common.inc")\n') },
