@@ -1,0 +1,186 @@
+// spec/backend/closureConsent.md, "The new form starts unchecked and an existing form reflects only its exact saved setting"; spec/backend/closureConsent.md, "A saved edit records an explicit No only after an explicit Yes"; spec/backend/closureConsent.md, "Automatic closure covers slop.cash pull requests by default unless the maintainer opts into closing all pull requests"; spec/backend/evaluationOptIn.md, "A project accepts evaluation runs only after its owner saved Yes"
+import { assert, it } from "@effect/vitest"
+import type { ClosureScope, SavedConsent } from "../gen/backend__closureConsent.effect.vibe"
+import {
+  checkedIn,
+  editedConsent,
+  fundingChoiceOf,
+  newProjectManifest,
+  savedClosureScopeOf,
+  savedConsentOf,
+  withClosureScope,
+  withConsent,
+} from "../src/closureConsent/form.vibe"
+
+type Json = { readonly [key: string]: unknown }
+
+effect function same(actual: unknown, expected: unknown) {
+  try Effect.try(() => assert.deepStrictEqual(actual, expected))
+}
+
+it.effect('savedConsentOf, savedClosureScopeOf, fundingChoiceOf, and checkedIn ignore prototype-inherited settings, non-plain objects, and nullish manifests without throwing (spec/backend/closureConsent.md, "The new form starts unchecked and an existing form reflects only its exact saved setting"; spec/backend/closureConsent.md, "Automatic closure covers slop.cash pull requests by default unless the maintainer opts into closing all pull requests")', () => effect {
+  const nullManifest = null as unknown as Json
+  const arrayManifest = [{ automaticClosure: true }] as unknown as Json
+  const inheritedRoot = Object.create({
+    slopbot: { automaticClosure: true, closureScope: "all_prs" },
+    securityBounty: { rewardMode: "bounty-only" },
+  }) as Json
+  const inheritedNested: Json = {
+    slopbot: Object.create({ automaticClosure: true, closureScope: "all_prs" }) as unknown,
+    securityBounty: Object.create({ rewardMode: "bounty-only" }) as unknown,
+  }
+  const dateCarrier: Json = {
+    slopbot: Object.assign(new Date(0), { automaticClosure: true, closureScope: "all_prs" }),
+    securityBounty: Object.assign(new Date(0), { rewardMode: "bounty-only" }),
+  }
+  const nullProtoSlopbot = Object.assign(Object.create(null) as Record<string, unknown>, {
+    automaticClosure: true,
+    closureScope: "all_prs",
+  })
+  const nullProtoBounty = Object.assign(Object.create(null) as Record<string, unknown>, {
+    rewardMode: "bounty-only",
+  })
+  const nullProtoManifest = Object.assign(Object.create(null) as Record<string, unknown>, {
+    slopbot: nullProtoSlopbot,
+    securityBounty: nullProtoBounty,
+  }) as Json
+
+  try same({
+    nullRead: [savedConsentOf(nullManifest), savedClosureScopeOf(nullManifest), fundingChoiceOf(nullManifest), checkedIn(nullManifest)],
+    arrayRead: [savedConsentOf(arrayManifest), savedClosureScopeOf(arrayManifest), fundingChoiceOf(arrayManifest), checkedIn(arrayManifest)],
+    inheritedRootRead: [savedConsentOf(inheritedRoot), savedClosureScopeOf(inheritedRoot), fundingChoiceOf(inheritedRoot), checkedIn(inheritedRoot)],
+    inheritedNestedRead: [savedConsentOf(inheritedNested), savedClosureScopeOf(inheritedNested), fundingChoiceOf(inheritedNested), checkedIn(inheritedNested)],
+    dateCarrierRead: [savedConsentOf(dateCarrier), savedClosureScopeOf(dateCarrier), fundingChoiceOf(dateCarrier), checkedIn(dateCarrier)],
+    nullProtoRead: [savedConsentOf(nullProtoManifest), savedClosureScopeOf(nullProtoManifest), fundingChoiceOf(nullProtoManifest), checkedIn(nullProtoManifest)],
+    disabledRead: savedConsentOf({ slopbot: { automaticClosure: false } }),
+  }, {
+    nullRead: ["Absent", "SlopOnly", "OrdinarySetup", false],
+    arrayRead: ["Absent", "SlopOnly", "OrdinarySetup", false],
+    inheritedRootRead: ["Absent", "SlopOnly", "OrdinarySetup", false],
+    inheritedNestedRead: ["Absent", "SlopOnly", "OrdinarySetup", false],
+    dateCarrierRead: ["Absent", "SlopOnly", "OrdinarySetup", false],
+    nullProtoRead: ["Enabled", "AllPullRequests", "BountyOnly", true],
+    disabledRead: "Disabled",
+  })
+})
+
+it.effect('withConsent and withClosureScope fail closed on unrecognized SavedConsent or ClosureScope values and handle non-plain manifests without throwing (spec/backend/closureConsent.md, "The new form starts unchecked and an existing form reflects only its exact saved setting"; spec/backend/closureConsent.md, "Automatic closure covers slop.cash pull requests by default unless the maintainer opts into closing all pull requests")', () => effect {
+  const unknownScope = withClosureScope(
+    { id: "alpha", slopbot: { automaticClosure: true, closureScope: "all_prs" } },
+    "InvalidScope" as unknown as ClosureScope,
+  )
+  const undefinedScopeEmpty = withClosureScope(
+    { id: "alpha", slopbot: { closureScope: "all_prs" } },
+    undefined as unknown as ClosureScope,
+  )
+  const unknownConsentWithSibling = withConsent(
+    { id: "alpha", slopbot: { automaticClosure: true, intakeCap: 5 } },
+    "Unknown" as unknown as SavedConsent,
+  )
+  const undefinedConsentEmpty = withConsent(
+    { id: "alpha", slopbot: { automaticClosure: false } },
+    undefined as unknown as SavedConsent,
+  )
+  const stringManifestConsent = withConsent("bad" as unknown as Json, "Enabled")
+  const nullManifestScope = withClosureScope(null as unknown as Json, "SlopOnly")
+
+  try same({
+    unknownScope,
+    undefinedScopeEmpty,
+    unknownConsentWithSibling,
+    undefinedConsentEmpty,
+    stringManifestConsent,
+    nullManifestScope,
+  }, {
+    unknownScope: { id: "alpha", slopbot: { automaticClosure: true } },
+    undefinedScopeEmpty: { id: "alpha" },
+    unknownConsentWithSibling: { id: "alpha", slopbot: { intakeCap: 5 } },
+    undefinedConsentEmpty: { id: "alpha" },
+    stringManifestConsent: { slopbot: { automaticClosure: true } },
+    nullManifestScope: {},
+  })
+})
+
+it.effect('newProjectManifest, withConsent, and withClosureScope strip own __proto__ keys from parsed JSON manifests while enforcing new-project closure and evaluation defaults (spec/backend/closureConsent.md, "The new form starts unchecked and an existing form reflects only its exact saved setting"; spec/backend/evaluationOptIn.md, "A project accepts evaluation runs only after its owner saved Yes")', () => effect {
+  const parsed = try Effect.try(() => JSON.parse(
+    '{"id":"alpha","__proto__":{"polluted":true},"slopbot":{"__proto__":{"automaticClosure":true,"closureScope":"all_prs"},"intakeCap":4,"evaluationRuns":true}}',
+  ) as Json)
+  const staged = newProjectManifest(parsed)
+  const stagedSlopbot = staged.slopbot as Record<string, unknown> | undefined
+  const assignedTarget = Object.assign({}, stagedSlopbot) as Record<string, unknown>
+
+  const bountyChecked = newProjectManifest({
+    id: "bounty-proj",
+    securityBounty: { rewardMode: "bounty-only" },
+    slopbot: { automaticClosure: true, closureScope: "all_prs", evaluationRuns: false },
+  })
+  const ordinaryCheckedAll = newProjectManifest({
+    id: "ordinary-proj",
+    slopbot: { automaticClosure: true, closureScope: "all_prs", evaluationRuns: true },
+  })
+
+  try same({
+    hasRootProto: Object.hasOwn(staged, "__proto__"),
+    hasSlopbotProto: stagedSlopbot !== undefined && Object.hasOwn(stagedSlopbot, "__proto__"),
+    protoCleanAfterAssign: assignedTarget.automaticClosure,
+    staged,
+    bountyChecked,
+    ordinaryCheckedAll,
+  }, {
+    hasRootProto: false,
+    hasSlopbotProto: false,
+    protoCleanAfterAssign: undefined,
+    staged: { id: "alpha", slopbot: { intakeCap: 4 } },
+    bountyChecked: { id: "bounty-proj", securityBounty: { rewardMode: "bounty-only" } },
+    ordinaryCheckedAll: { id: "ordinary-proj", slopbot: { automaticClosure: true, closureScope: "all_prs" } },
+  })
+})
+
+it.effect('editedConsent preserves absent-vs-disabled transition laws while ignoring prototype-inherited consent and nullish manifests (spec/backend/closureConsent.md, "A saved edit records an explicit No only after an explicit Yes"; spec/backend/closureConsent.md, "Automatic closure covers slop.cash pull requests by default unless the maintainer opts into closing all pull requests")', () => effect {
+  const inheritedPrior = Object.create({ slopbot: { automaticClosure: true } }) as Json
+  const fromInheritedUnchecked = editedConsent(inheritedPrior, {
+    id: "alpha",
+    slopbot: { closureScope: "all_prs", wantedIssues: true },
+  })
+  const fromEnabledUnchecked = editedConsent(
+    { id: "alpha", slopbot: { automaticClosure: true, closureScope: "all_prs" } },
+    { id: "alpha", slopbot: { automaticClosure: false, closureScope: "all_prs" } },
+  )
+  const fromAbsentCheckedAll = editedConsent(
+    { id: "alpha" },
+    { id: "alpha", slopbot: { automaticClosure: true, closureScope: "all_prs" } },
+  )
+  const fromNulls = editedConsent(null as unknown as Json, null as unknown as Json)
+
+  try same({
+    fromInheritedUnchecked,
+    fromEnabledUnchecked,
+    fromAbsentCheckedAll,
+    fromNulls,
+  }, {
+    fromInheritedUnchecked: {
+      checked: false,
+      saved: "Absent",
+      scope: "SlopOnly",
+      manifest: { id: "alpha", slopbot: { wantedIssues: true } },
+    },
+    fromEnabledUnchecked: {
+      checked: false,
+      saved: "Disabled",
+      scope: "SlopOnly",
+      manifest: { id: "alpha", slopbot: { automaticClosure: false } },
+    },
+    fromAbsentCheckedAll: {
+      checked: true,
+      saved: "Enabled",
+      scope: "AllPullRequests",
+      manifest: { id: "alpha", slopbot: { automaticClosure: true, closureScope: "all_prs" } },
+    },
+    fromNulls: {
+      checked: false,
+      saved: "Absent",
+      scope: "SlopOnly",
+      manifest: {},
+    },
+  })
+})

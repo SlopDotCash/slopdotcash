@@ -5,31 +5,49 @@ import { newProjectEvaluationRuns } from "../../gen/backend__evaluationOptIn.eff
 type Json = { readonly [key: string]: unknown }
 
 function objectOf(value: unknown): Json | undefined {
-  return typeof value === "object" && value !== null && !Array.isArray(value) ? value as Json : undefined
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return undefined
+  const proto = Object.getPrototypeOf(value)
+  return proto === Object.prototype || proto === null ? value as Json : undefined
+}
+
+function ownOf(record: Json | undefined, key: string): unknown {
+  return record !== undefined && Object.hasOwn(record, key) ? record[key] : undefined
+}
+
+function cleanEntries(record: Json | undefined, omitted: string): Record<string, unknown> {
+  const out: Record<string, unknown> = {}
+  if (record === undefined) return out
+  for (const [key, value] of Object.entries(record)) {
+    if (key !== "__proto__" && key !== omitted) out[key] = value
+  }
+  return out
 }
 
 export function savedConsentOf(manifest: Json): SavedConsent {
-  const saved = objectOf(manifest.slopbot)?.automaticClosure
+  const saved = ownOf(objectOf(ownOf(objectOf(manifest), "slopbot")), "automaticClosure")
   return saved === true ? "Enabled" : saved === false ? "Disabled" : "Absent"
 }
 
 export function savedClosureScopeOf(manifest: Json): ClosureScope {
-  return objectOf(manifest.slopbot)?.closureScope === "all_prs" ? "AllPullRequests" : "SlopOnly"
+  return ownOf(objectOf(ownOf(objectOf(manifest), "slopbot")), "closureScope") === "all_prs" ? "AllPullRequests" : "SlopOnly"
 }
 
 export function fundingChoiceOf(manifest: Json): FundingChoice {
-  return objectOf(manifest.securityBounty)?.rewardMode === "bounty-only" ? "BountyOnly" : "OrdinarySetup"
+  return ownOf(objectOf(ownOf(objectOf(manifest), "securityBounty")), "rewardMode") === "bounty-only" ? "BountyOnly" : "OrdinarySetup"
 }
 
 export function checkedIn(manifest: Json): boolean {
-  return objectOf(manifest.slopbot)?.automaticClosure === true
+  return ownOf(objectOf(ownOf(objectOf(manifest), "slopbot")), "automaticClosure") === true
 }
 
 function withSaved(manifest: Json, setting: "automaticClosure" | "evaluationRuns", saved: SavedConsent): Json {
-  const slopbot = objectOf(manifest.slopbot) ?? {}
-  const others = Object.fromEntries(Object.entries(slopbot).filter(([key]) => key !== setting))
-  const { slopbot: _dropped, ...rest } = manifest
-  if (saved === "Absent") return Object.keys(others).length === 0 ? rest : { ...rest, slopbot: others }
+  const base = objectOf(manifest)
+  const slopbot = objectOf(ownOf(base, "slopbot"))
+  const others = cleanEntries(slopbot, setting)
+  const rest = cleanEntries(base, "slopbot")
+  if (saved !== "Enabled" && saved !== "Disabled") {
+    return Object.keys(others).length === 0 ? rest : { ...rest, slopbot: others }
+  }
   return { ...rest, slopbot: { ...others, [setting]: saved === "Enabled" } }
 }
 
@@ -38,10 +56,13 @@ export function withConsent(manifest: Json, saved: SavedConsent): Json {
 }
 
 export function withClosureScope(manifest: Json, scope: ClosureScope): Json {
-  const slopbot = objectOf(manifest.slopbot) ?? {}
-  const others = Object.fromEntries(Object.entries(slopbot).filter(([key]) => key !== "closureScope"))
-  const { slopbot: _dropped, ...rest } = manifest
-  if (scope === "SlopOnly") return Object.keys(others).length === 0 ? rest : { ...rest, slopbot: others }
+  const base = objectOf(manifest)
+  const slopbot = objectOf(ownOf(base, "slopbot"))
+  const others = cleanEntries(slopbot, "closureScope")
+  const rest = cleanEntries(base, "slopbot")
+  if (scope !== "AllPullRequests") {
+    return Object.keys(others).length === 0 ? rest : { ...rest, slopbot: others }
+  }
   return { ...rest, slopbot: { ...others, closureScope: "all_prs" } }
 }
 
