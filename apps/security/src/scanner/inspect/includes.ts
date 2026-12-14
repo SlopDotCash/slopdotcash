@@ -623,7 +623,6 @@ export function cmakeIncludedPaths(files: ReadonlyArray<ScanInputFile>): Readonl
   return included;
 }
 
-/** @throws {never} */
 function makeIncludeSpecifiers(text: string): string[] {
   const specifiers: string[] = [];
   const physical = text.split(/\r\n|\r|\n/u);
@@ -670,7 +669,6 @@ function makeIncludeSpecifiers(text: string): string[] {
   return specifiers;
 }
 
-/** @throws {never} */
 export function makeIncludedPaths(files: ReadonlyArray<ScanInputFile>): ReadonlySet<string> {
   const byPath = new Map(files.map((file) => [file.path, file]));
   const included = new Set<string>();
