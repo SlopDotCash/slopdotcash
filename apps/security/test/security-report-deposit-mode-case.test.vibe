@@ -1,0 +1,11 @@
+// spec/security/reportDeposit.md, "A deposit is asked only with a new case, at a rate in force, from a reporter who is not exempt"
+import { assert, describe, it } from "@effect/vitest"
+import { reportDepositMode } from "../src/deposit/settings.vibe"
+
+const citation = 'spec/security/reportDeposit.md, "A deposit is asked only with a new case, at a rate in force, from a reporter who is not exempt"'
+
+describe("reportDepositMode", () => {
+  it(`reads the deposit mode in any letter case (${citation})`, () => {
+    assert.deepStrictEqual(["live", "LIVE", "Dry_Run", " off ", "on", "", undefined].map((value) => reportDepositMode(value)), ["live", "live", "dry_run", "off", "off", "off", "off"])
+  })
+})

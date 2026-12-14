@@ -11,7 +11,8 @@ export service ReportDepositSettings {
 export const depositModes: Readonly<Record<ReportDepositMode, DepositMode>> = { off: "DepositOff", dry_run: "DepositDryRun", live: "DepositLive" }
 
 export function reportDepositMode(value: string | undefined): ReportDepositMode {
-  return value === "dry_run" || value === "live" ? value : "off"
+  const folded = value?.trim().toLowerCase()
+  return folded === "dry_run" || folded === "live" ? folded : "off"
 }
 
 export function reportDepositSettings(value: string | undefined) {
