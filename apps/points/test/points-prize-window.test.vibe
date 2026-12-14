@@ -39,6 +39,17 @@ effect function merged(actor: number, login: string, sourceId: string, repositor
   return { id: try pointRevisionId(body), ...body }
 }
 
+effect function evaluatedExternal(actor: number, login: string, sourceId: string, occurredAt: string) {
+  const actorId = userNodeId(actor)
+  const category = "evaluated-contribution"
+  const body = {
+    previous: null, recordedAt: "2026-12-05T00:00:00.000Z", sourceDigest: sourceId.padStart(64, "a"), sourceRule: "slop-score-v2",
+    award: { key: try pointKey({ projectId, actorId, category, sourceId }), actor: { id: actorId, login }, projectId,
+      category, amount: 60, occurredAt, sourceId, sourceUrl: `https://tangled.org/acme/widgets/pulls/${sourceId}`, workUnitId: sourceId, provisional: false },
+  } satisfies RevisionBody
+  return { id: try pointRevisionId(body), ...body }
+}
+
 effect function importBatch(journal: Journal) {
   const { db } = try Bench
   const digest = try batchDigest(journal)
@@ -85,6 +96,7 @@ layer(Layer.mergeAll(Started, webCrypto, NodeServices.layer), { excludeTestServi
       try merged(1203, "dana", "3", "acme/legacy-widgets", "2026-11-15T00:00:00.000Z", false),
       try merged(1201, "ada", "4", "acme/widgets", "2026-12-02T00:00:00.000Z", false),
       try merged(1204, "eve", "5", "acme/widgets", "2026-12-03T00:00:00.000Z", true),
+      try evaluatedExternal(1205, "finn", "6", "2026-11-20T00:00:00.000Z"),
     ]
     const short = ["acme/widgets", "acme/gadgets"].map((repository) => ({ repository, from: "2026-11-01T00:00:00.000Z", to: "2026-12-04T00:00:00.000Z", digest: "c".repeat(64) }))
     try importBatch({ schemaVersion: "1", ruleVersion: "slop-points-v1", generatedAt: "2026-12-05T00:00:00.000Z", coverage: short, revisions })
@@ -103,6 +115,7 @@ layer(Layer.mergeAll(Started, webCrypto, NodeServices.layer), { excludeTestServi
     const monthly = try november()
     assert.equal(month.kind, "weights")
     if (month.kind !== "weights") return
+    assert.deepStrictEqual(month.weights, [{ githubId: "1201", login: "ada", points: 30 }, { githubId: "1202", login: "carl", points: 30 }, { githubId: "1203", login: "dana", points: 30 }, { githubId: "1205", login: "finn", points: 60 }])
     assert.deepStrictEqual(month.weights, [...monthly?.weights ?? []].sort((a, b) => Number(a.githubId) - Number(b.githubId)))
     assert.deepStrictEqual(month.provisionalIds, [])
     assert.equal(repositoryOfSource("https://github.com/Acme/Widgets/pull/7#pullrequestreview-1"), "acme/widgets")

@@ -36,6 +36,7 @@ interface ScopedProject {
   readonly manifest: string
   readonly repositories: ReadonlyArray<RegistryRepository>
   readonly identities: ReadonlySet<string>
+  readonly whole: boolean
   readonly opens: string
 }
 
@@ -58,7 +59,9 @@ effect function scopedProjects(window: PointsWindow) {
     }
     const rewardStartAt = manifest.reward?.rewardStartAt
     const opens = rewardStartAt !== undefined && rewardStartAt > window.from ? rewardStartAt : window.from
-    scoped.set(projectId, { manifest: registered.manifest, repositories, identities: new Set(repositories.flatMap(identitiesOf)), opens })
+    const identities = new Set(repositories.flatMap(identitiesOf))
+    const whole = manifest.repositories.every((repository) => identitiesOf(repository).some((identity) => identities.has(identity)))
+    scoped.set(projectId, { manifest: registered.manifest, repositories, identities, whole, opens })
   }
   return scoped
 }
@@ -97,10 +100,11 @@ export effect function windowWeights(window: PointsWindow) {
     if (project === undefined || revision.award.occurredAt < project.opens) continue
     const repository = repositoryOfSource(revision.award.sourceUrl)
     if (repository === undefined) {
-      leftOut += 1
-      continue
-    }
-    if (!project.identities.has(repository)) continue
+      if (revision.award.category !== "evaluated-contribution" || !project.whole) {
+        leftOut += 1
+        continue
+      }
+    } else if (!project.identities.has(repository)) continue
     const occurred = instantOf(revision.award.occurredAt)
     if (occurred === null) throw new RowMismatch({ text: `points revision ${revision.id}`, issue: "its award time is not an exact UTC instant" })
     const period = periodOf(occurred)

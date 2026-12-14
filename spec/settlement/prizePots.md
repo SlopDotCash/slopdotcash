@@ -367,7 +367,11 @@ provisional credit before splitting with that credit.
 A revision counts toward a pot when its award happened in
 `[window_start, window_end)`, its project is one of the pot's projects and
 the repository named by its source URL is one of the pot's repositories or a
-registry alias of one, compared without case. The counted revisions are
+registry alias of one, compared without case. An evaluated-contribution
+revision whose source names no GitHub repository counts only when the window
+lists every repository of its project, so a whole-project window keeps the
+monthly weight and a subset pot never claims credit it cannot attribute to a
+listed repository. The counted revisions are
 grouped by project and by the calendar month of their award; each group goes
 through the same monthly weight rule as a monthly pool, and an account's
 window weight is the sum of its group weights. Team accounts, the pot's
