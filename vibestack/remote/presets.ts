@@ -7,7 +7,7 @@ export type TargetPresetId = "node" | "rust" | "python" | "foundry" | "solana" |
 export const TARGET_PRESETS: Readonly<Record<TargetPresetId, RemoteProject>> = {
   node: {
     setup: ["pnpm install --frozen-lockfile --prefer-offline"],
-    setupInputs: ["pnpm-lock.yaml", "pnpm-workspace.yaml", "package.json", ".npmrc", "patches/**"],
+    setupInputs: ["pnpm-lock.yaml", "pnpm-workspace.yaml", "package.json", "**/package.json", ".npmrc", "patches/**"],
     lazyOutputs: ["gen/traces/**", "**/gen/traces/**"],
     memoryGb: 6,
     cpus: 4,
