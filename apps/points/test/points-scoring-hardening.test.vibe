@@ -120,6 +120,15 @@ layer(runtime, { excludeTestServices: true, timeout: "120 seconds" })((it) => {
       "public/app.min.js",
       "public/site.min.css",
       "test/__snapshots__/a.snap",
+      "PNPM-LOCK.YAML",
+      "apps/web/Package-Lock.json",
+      "cargo.lock",
+      "gemfile.lock",
+      "GEN/points__authorship.ts",
+      "apps/Dist/bundle.js",
+      "Vendor/lib/foo.go",
+      "public/app.MIN.JS",
+      "test/__snapshots__/a.SNAP",
     ]
     const included = [
       "src/index.ts",
@@ -127,6 +136,7 @@ layer(runtime, { excludeTestServices: true, timeout: "120 seconds" })((it) => {
       "src/generator.ts",
       "docs/distribution.md",
       "packages/vendorTools/index.ts",
+      "src/Genetics/index.ts",
     ]
     try Effect.try(() => assert.deepStrictEqual({
       excluded: excluded.map(isExcludedLineWeightPath),
