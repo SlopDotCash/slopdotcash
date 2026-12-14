@@ -1114,8 +1114,16 @@ let scopes: boolean | null = null;
  * manager lingers. Every scope goes in one slice capped below RAM, so runs
  * whose limits add up past it OOM-kill runs, never sshd or the agent.
  */
-/** How long a lingering user's failed scope probe stands before a run probes again. */
+/** How long a failed scope probe stands before a run probes again. */
 const SCOPE_RETRY_MS = 10 * 60_000;
+
+/** Pure. What a cached scope probe means: true/false to honour it, null to probe again. A plain "0" (written before the retry stamp, for a user who did not linger then) probes again, so enabling linger later takes effect without a reboot. */
+export function scopeCacheVerdict(cached: string, now: number): boolean | null {
+  if (cached === "1") return true;
+  const failedAt = /^0:(\d+)$/.exec(cached)?.[1];
+  if (failedAt !== undefined && now - Number(failedAt) < SCOPE_RETRY_MS) return false;
+  return null;
+}
 
 function canScope(): boolean {
   if (scopes !== null) return scopes;
@@ -1124,21 +1132,20 @@ function canScope(): boolean {
   const cacheFile = boot ? path.join(ROOT, `scoped-${boot}-${limit}`) : "";
   if (cacheFile) {
     try {
-      const cached = fs.readFileSync(cacheFile, "utf8").trim();
-      if (cached === "1" || cached === "0") return (scopes = cached === "1");
-      if (Date.now() - Number(/^0:(\d+)$/.exec(cached)?.[1] ?? 0) < SCOPE_RETRY_MS) return (scopes = false);
+      const verdict = scopeCacheVerdict(fs.readFileSync(cacheFile, "utf8").trim(), Date.now());
+      if (verdict !== null) return (scopes = verdict);
     } catch { /* probe below */ }
   }
   const lingers = fs.existsSync(path.join(LINGER_DIR, os.userInfo().username));
   scopes = lingers && spawnSync("systemd-run", ["--user", "--scope", "--quiet", "--collect", "-p", "MemoryMax=64M", "--", "true"], { stdio: "ignore", timeout: 10_000 }).status === 0;
-  // A lingering user whose scope failed may be on a box that is shutting down, or whose manager is not up yet: probe again in a while.
+  // A failed probe may be a box shutting down, a manager not up yet, or linger not enabled yet: probe again in a while.
   if (cacheFile) {
     try {
       fs.mkdirSync(ROOT, { recursive: true });
       for (const name of fs.readdirSync(ROOT)) {
         if (name.startsWith("scoped-") && path.join(ROOT, name) !== cacheFile) fs.rmSync(path.join(ROOT, name), { force: true });
       }
-      fs.writeFileSync(cacheFile, scopes ? "1\n" : lingers ? `0:${Date.now()}\n` : "0\n");
+      fs.writeFileSync(cacheFile, scopes ? "1\n" : `0:${Date.now()}\n`);
     } catch { /* optional cache */ }
   }
   return scopes;

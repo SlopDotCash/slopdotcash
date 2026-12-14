@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { scopeMemory } from "../box.ts";
+import { scopeCacheVerdict, scopeMemory } from "../box.ts";
 import { requirementsFor } from "../project.ts";
 import { decodeFromBox, encode, isJobKey, lineReader, type FromBox, type Link, type Numbered, type RunRequest, type ToBox } from "../wire.ts";
 
@@ -61,6 +61,19 @@ async function runOnBox(script: string, memoryBytes: number) {
   const ports = frames().flatMap((frame) => (frame.t === "port" && frame.open ? [frame.port] : []));
   return { record: exit.t === "exit" ? exit.record : null, out: text("out"), err: text("err"), files, ports };
 }
+
+describe("scopeCacheVerdict", () => {
+  it("honours a success and a fresh failure, but probes again past the retry window and for a legacy plain 0", () => {
+    const now = 1_000_000_000;
+    expect(scopeCacheVerdict("1", now)).toBe(true);
+    expect(scopeCacheVerdict(`0:${now - 60_000}`, now)).toBe(false);
+    expect(scopeCacheVerdict(`0:${now - 11 * 60_000}`, now)).toBeNull();
+    // Written when the user did not linger: enabling linger later must not
+    // wait for a reboot to get per-run memory limits.
+    expect(scopeCacheVerdict("0", now)).toBeNull();
+    expect(scopeCacheVerdict("junk", now)).toBeNull();
+  });
+});
 
 describe("box memory", () => {
   it("reads a scope's peak and the processes the kernel killed in it from its cgroup files, and nothing from files that are gone", () => {
