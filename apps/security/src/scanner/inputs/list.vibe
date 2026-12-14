@@ -43,9 +43,16 @@ effect function packagesOf(root: string, tracked: ReadonlySet<string>) {
   return packages
 }
 
+export function repeatedPackageName(packages: ReadonlyArray<WorkspacePackage>): boolean {
+  const names = packages.map((entry) => entry.name)
+  return new Set(names).size !== names.length
+}
+
 export effect function scannerInputs(root: string) {
   const tracked = try trackedFiles(root)
-  const workspace: Workspace = { tracked, packages: try packagesOf(root, tracked) }
+  const packages = try packagesOf(root, tracked)
+  if (repeatedPackageName(packages)) throw refusedWith("The checkout names one package in two manifests")
+  const workspace: Workspace = { tracked, packages }
   const inputs = new Set<string>()
   const queue: string[] = [...SCANNER_ENTRIES]
   while (queue.length > 0) {

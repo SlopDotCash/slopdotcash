@@ -1,0 +1,12 @@
+// spec/security/scanController.md, "A deployed release serves the scanner input list of its own commit"
+import { assert, describe, it } from "@effect/vitest"
+import { repeatedPackageName } from "../src/scanner/inputs/list.vibe"
+
+const citation = `spec/security/scanController.md, "A deployed release serves the scanner input list of its own commit"`
+
+describe("repeatedPackageName", () => {
+  it(`reads scanner inputs from one manifest per package (${citation})`, () => {
+    const entry = (name: string, directory: string) => ({ name, directory, exports: {} })
+    assert.deepStrictEqual([repeatedPackageName([entry("@repo/a", "apps/a"), entry("@repo/b", "apps/b")]), repeatedPackageName([entry("@repo/a", "apps/a"), entry("@repo/a", "packages/a")])], [false, true])
+  })
+})
