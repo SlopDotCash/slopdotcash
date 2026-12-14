@@ -273,11 +273,30 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+/** The files `truncate` writes: its operands, past the size, reference and io-blocks options that take a value. */
+function truncateOperands(rest: string[]): string[] {
+  const operands: string[] = [];
+  for (let at = 0; at < rest.length; at++) {
+    const word = rest[at]!;
+    if (word === "--") { operands.push(...rest.slice(at + 1)); break; }
+    if (/^--(?:size|reference|io-blocks)$/.test(word)) { at++; continue; }
+    if (word.startsWith("--")) continue;
+    const valued = /^-[a-zA-Z]*[sro]/.exec(word);
+    if (valued) { if (valued[0].length === word.length) at++; continue; }
+    if (word.length > 1 && word.startsWith("-")) continue;
+    operands.push(word);
+  }
+  return operands;
+}
+
+/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i`, `perl -i` and `truncate`, and `dd`'s `of=` file, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
   return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    const targets = verb === "dd" ? rest.filter((word) => word.startsWith("of=")).map((word) => word.slice(3))
+      : verb === "truncate" ? truncateOperands(rest)
+      : edits ? rest.filter((word) => !word.startsWith("-")) : [];
+    return [...writes, ...targets].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
