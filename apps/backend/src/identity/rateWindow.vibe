@@ -39,5 +39,6 @@ export effect function countRequest(key: string, nowSeconds: number, seconds = w
 }
 
 export function retryAfterSeconds(counted: Counted, nowSeconds: number) {
-  return Math.max(1, counted.expiresAt - nowSeconds)
+  const wait = counted.expiresAt - nowSeconds
+  return Number.isFinite(wait) ? Math.max(1, Math.ceil(wait)) : 1
 }
