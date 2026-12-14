@@ -41,7 +41,13 @@ function reading(funs: Json[], vals: Json[], variants: ReadonlySet<string>) {
     if (depth > 32) throw new Unread();
     const value = (x: Json) => evaluate(x, env, depth);
     if (e.kind === "bool" || e.kind === "str") return e.value;
-    if (e.kind === "int") return Number(e.value);
+    if (e.kind === "int") {
+      const n = Number(e.value);
+      // Quint ints are arbitrary precision; past 2^53 a Number cannot tell neighbours apart, and a
+      // wrong equality here would narrow who may send. Unread leaves the table conservative instead.
+      if (!Number.isSafeInteger(n)) throw new Unread();
+      return n;
+    }
     if (e.kind === "name") {
       if (env.has(e.name)) return env.get(e.name)!;
       const constant = constants.get(e.name);
