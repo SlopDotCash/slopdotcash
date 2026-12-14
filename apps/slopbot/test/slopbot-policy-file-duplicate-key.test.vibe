@@ -1,0 +1,11 @@
+// spec/slopbot/closure.md, "A repository file is valid only with version 1, a known audience, known keys and category modes, and a daily close cap from 0 to 200"
+import { assert, describe, it } from "@effect/vitest"
+import { repeatedJsonKey } from "../src/context/policyFile.vibe"
+
+const citation = `spec/slopbot/closure.md, "A repository file is valid only with version 1, a known audience, known keys and category modes, and a daily close cap from 0 to 200"`
+
+describe("repeatedJsonKey", () => {
+  it(`refuses a repository policy file naming one field twice (${citation})`, () => {
+    assert.deepStrictEqual(['{"version":1,"version":2}', '{"version":1,"vers\\u0069on":2}', '{"a":{"cap":1,"cap":2}}', '{"version":1,"dailyCloseCap":5}', '{"a":{"cap":1},"b":{"cap":2}}', '{"note":"\\"version\\":1"}'].map((text) => repeatedJsonKey(text)), [true, true, true, false, false, false])
+  })
+})
