@@ -728,6 +728,7 @@ function validateReward(value: unknown, field: string, { allowLegacyExternalPriz
       const pledge = record(external.founderPledge, `${field}.externalOpportunity.founderPledge`);
       exactKeys(pledge, ["basisPoints", "githubId"], `${field}.externalOpportunity.founderPledge`);
       numericId(pledge.githubId, `${field}.externalOpportunity.founderPledge.githubId`);
+      if (!Number.isSafeInteger(Number(pledge.githubId))) fail(`${field}.externalOpportunity.founderPledge.githubId must be a safe integer GitHub id`);
       if (typeof pledge.basisPoints !== "number" || !Number.isInteger(pledge.basisPoints) || !pledgeWithinLimits(pledge.basisPoints)) fail(`${field}.externalOpportunity.founderPledge.basisPoints must be whole basis points from 1 to 10000`);
     }
   } else {
