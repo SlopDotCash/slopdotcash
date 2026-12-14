@@ -100,9 +100,14 @@ interface Candidate {
 }
 
 /** @throws {never} */
+function itemId(path: string, suffix = ""): string {
+  return path.includes("#") ? `/slop-scan/escaped/${encodeURIComponent(path)}${suffix}` : `${path}${suffix}`;
+}
+
+/** @throws {never} */
 function itemsOf(candidate: Candidate): InventoryItem[] {
   return textParts(candidate.text).map((text, index, parts) => ({
-    id: parts.length === 1 ? candidate.path : `${candidate.path}#part-${index + 1}-of-${parts.length}`,
+    id: itemId(candidate.path, parts.length === 1 ? "" : `#part-${index + 1}-of-${parts.length}`),
     text,
     sha256: sha256Of(text),
   }));
@@ -250,13 +255,13 @@ export function inspectRepository(input: { readonly files: ReadonlyArray<ScanInp
       deterministic.push({ path: candidate.path, sha256: candidate.sha256, bytes: candidate.bytes, class: kind, ...(excerpt === null ? {} : { signals: true as const }) });
       if (excerpt !== null) {
         excerpted.add(candidate.path);
-        items.push({ id: `${candidate.path}#signals`, text: excerpt, sha256: sha256Of(excerpt) });
+        items.push({ id: itemId(candidate.path, "#signals"), text: excerpt, sha256: sha256Of(excerpt) });
       }
     }
   }
   if (deterministic.length > 0) {
     const text = JSON.stringify({
-      note: "Files covered by every deterministic check and not sent to the model. A file with signals has a <path>#signals item with every rule match and obfuscation signal in context.",
+      note: "Files covered by every deterministic check and not sent to the model. A file with signals has a <path>#signals item with every rule match and obfuscation signal in context. A path containing # is percent-encoded under /slop-scan/escaped/ in item ids.",
       files: deterministic,
     });
     items.unshift({ id: DETERMINISTIC_COVERAGE_ID, text, sha256: sha256Of(text) });

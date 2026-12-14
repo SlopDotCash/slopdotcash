@@ -20,6 +20,13 @@ export function referencedPath(reference: string): string {
     .replace(/(?:#(?:part-\d+-of-\d+|signals))+$/u, "")
     .replace(/#L\d+(?:-L?\d+)?$/u, "")
     .replace(/:\d+(?::\d+)?(?:-\d+)?$/u, "");
+  if (path.startsWith("/slop-scan/escaped/")) {
+    try {
+      return decodeURIComponent(path.slice("/slop-scan/escaped/".length));
+    } catch {
+      return path;
+    }
+  }
   return path.startsWith("/slop-scan/") ? path : path.replace(/^(?:\.\/|\/)+/u, "");
 }
 
