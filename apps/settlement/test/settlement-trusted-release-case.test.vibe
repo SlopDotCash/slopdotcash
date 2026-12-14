@@ -1,0 +1,13 @@
+// spec/settlement/vaultSnapshots.md, "Only a reviewed registry binding can obtain totals"
+import { assert, describe, it } from "@effect/vitest"
+import { trustedRelease } from "../src/vault/recovery.vibe"
+
+const citation = `spec/settlement/vaultSnapshots.md, "Only a reviewed registry binding can obtain totals"`
+
+describe("trustedRelease", () => {
+  it(`reads a trusted release gate in any letter case (${citation})`, () => {
+    const sha = "a".repeat(40)
+    const env = { actions: "TRUE", repository: "SlopDotCash/slopdotcash", ref: "refs/heads/main", workflowRef: "SlopDotCash/slopdotcash/.github/workflows/deploy.yml@refs/heads/main", eventName: "push", sha: sha.toUpperCase(), rpcUrls: "{}", cloudflareAccount: "b".repeat(32), cloudflareToken: true }
+    assert.deepStrictEqual([trustedRelease(env, sha), trustedRelease({ ...env, actions: "false" }, sha), trustedRelease({ ...env, sha: "c".repeat(40) }, sha), trustedRelease(env, "d".repeat(40))], [true, false, false, false])
+  })
+})

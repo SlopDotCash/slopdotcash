@@ -30,13 +30,13 @@ const SHA = /^[0-9a-f]{40}$/u
 const CLOUDFLARE_ACCOUNT = /^[0-9a-f]{32}$/u
 
 export function trustedRelease(environment: ReleaseEnvironment, checkout: string): boolean {
-  return environment.actions === "true"
+  return environment.actions.trim().toLowerCase() === "true"
     && environment.repository === TRUSTED_REPOSITORY
     && environment.ref === "refs/heads/main"
     && environment.workflowRef === TRUSTED_WORKFLOW
     && ["push", "workflow_dispatch"].includes(environment.eventName)
-    && SHA.test(checkout)
-    && environment.sha === checkout
+    && SHA.test(checkout.toLowerCase())
+    && environment.sha.toLowerCase() === checkout.toLowerCase()
 }
 
 export function protectedSolanaConfiguration(environment: ReleaseEnvironment): boolean {
