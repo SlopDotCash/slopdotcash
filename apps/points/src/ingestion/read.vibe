@@ -26,8 +26,15 @@ const repositoryScope = /^\/(?:repos\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+|repositor
 const itemListPath = /^\/(?:pulls\/[1-9]\d*\/(?:files|reviews|comments|commits)|issues\/[1-9]\d*\/(?:comments|events|timeline))$/u
 const commitPath = /^\/commits\/[a-f0-9]{40}$/u
 const commitPullsPath = /^\/commits\/[a-f0-9]{40}\/pulls$/u
-const commitFilesQuery = /^\?per_page=100&page=[1-9]\d*$/u
-const commitPullsQuery = /^\?per_page=100(?:&page=[1-9]\d*)?$/u
+function pageQuery(search: string, pageRequired: boolean): boolean {
+  const params = new URLSearchParams(search)
+  const keys = [...params.keys()]
+  if (keys.some((key) => key !== "per_page" && key !== "page")) return false
+  if (params.getAll("per_page").length !== 1 || params.get("per_page") !== "100") return false
+  const pages = params.getAll("page")
+  if (pages.length > 1 || (pageRequired && pages.length !== 1)) return false
+  return pages.length === 0 || /^[1-9]\d*$/u.test(pages[0] ?? "")
+}
 
 export error IngestionCheckpoint { message: string }
 
@@ -93,8 +100,8 @@ export function evidencePage(url: string): Page {
   if (itemListPath.test(path)) return "ItemList"
   const plain = parsed.username === "" && parsed.password === "" && parsed.hash === ""
   if (!plain) return "OtherPage"
-  if (commitPath.test(path) && commitFilesQuery.test(parsed.search)) return "CommitFiles"
-  return commitPullsPath.test(path) && commitPullsQuery.test(parsed.search) ? "CommitPulls" : "OtherPage"
+  if (commitPath.test(path) && pageQuery(parsed.search, true)) return "CommitFiles"
+  return commitPullsPath.test(path) && pageQuery(parsed.search, false) ? "CommitPulls" : "OtherPage"
 }
 
 function addressOf(request: HttpClientRequest.HttpClientRequest) {

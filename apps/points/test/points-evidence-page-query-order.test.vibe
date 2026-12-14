@@ -1,0 +1,12 @@
+// spec/points/ingestion.md, "A read classifies each response and waits only for a rate limit, a retried page or a gateway error"
+import { assert, describe, it } from "@effect/vitest"
+import { evidencePage } from "../src/ingestion/read.vibe"
+
+const citation = `spec/points/ingestion.md, "A read classifies each response and waits only for a rate limit, a retried page or a gateway error"`
+
+describe("evidencePage", () => {
+  it(`reads an evidence page query in either order (${citation})`, () => {
+    const sha = "a".repeat(40)
+    assert.deepStrictEqual([`https://api.github.com/repos/o/r/commits/${sha}?per_page=100&page=2`, `https://api.github.com/repos/o/r/commits/${sha}?page=2&per_page=100`, `https://api.github.com/repos/o/r/commits/${sha}/pulls?per_page=100`, `https://api.github.com/repos/o/r/commits/${sha}/pulls?page=3&per_page=100`, `https://api.github.com/repos/o/r/commits/${sha}?per_page=100&page=2&page=3`, `https://api.github.com/repos/o/r/commits/${sha}?per_page=50&page=2`, `https://api.github.com/repos/o/r/commits/${sha}?per_page=100&page=2&x=1`, `https://api.github.com/repos/o/r/commits/${sha}?per_page=100`].map((url) => evidencePage(url)), ["CommitFiles", "CommitFiles", "CommitPulls", "CommitPulls", "OtherPage", "OtherPage", "OtherPage", "OtherPage"])
+  })
+})
