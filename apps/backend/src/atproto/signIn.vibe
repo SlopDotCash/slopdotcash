@@ -80,8 +80,12 @@ export effect function begunSignIn(signer: ReplyClient, typed: string, ask: Sign
   }
 }
 
+export function repeatedSignInField(query: URLSearchParams): boolean {
+  return ["state", "code", "iss"].some((name) => query.getAll(name).length > 1)
+}
+
 export effect function presentedFlow(query: URLSearchParams, flowCookie: string) {
-  const state = query.get("state") ?? ""
+  const state = repeatedSignInField(query) ? "" : query.get("state") ?? ""
   const name = secretShape.test(state) ? `${flowCookie}_${state}` : undefined
   const capability = name === undefined ? "" : (try HttpServerRequest.HttpServerRequest).cookies[name] ?? ""
   const cleared = name === undefined ? undefined : cookie(name, "", 0)
@@ -91,6 +95,7 @@ export effect function presentedFlow(query: URLSearchParams, flowCookie: string)
 
 export effect function finishedSignIn(signer: ReplyClient, flow: FinishingFlow, query: URLSearchParams, ask: Pick<SignInAsk, "scope" | "callbackPath">) {
   if (query.has("error")) return { kind: "cancelled" } satisfies SignInEnd
+  if (repeatedSignInField(query)) return { kind: "failed" } satisfies SignInEnd
   const code = query.get("code") ?? ""
   if (query.get("iss") !== flow.issuer || code === "" || code.length > longestCode) return { kind: "failed" } satisfies SignInEnd
   const tokens = try redeemedCode(try clientOf(signer), flow.issuer, flow.tokenEndpoint, flow.key, flow.nonce, { code, redirectUri: `${try siteOrigin()}${ask.callbackPath}`, verifier: flow.verifier, scope: ask.scope })
