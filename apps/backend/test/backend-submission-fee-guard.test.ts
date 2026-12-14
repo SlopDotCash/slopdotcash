@@ -4,7 +4,12 @@ import { rateMicros, significantUnit, slopFeeUnits, twoSignificant } from "../sr
 
 describe("submission fee kernels", () => {
   it("reads a non-positive fee input as no fee instead of a negative amount or a throw", () => {
+    expect(significantUnit(0n)).toBe(1n);
+    expect(significantUnit(-123n)).toBe(1n);
+    expect(twoSignificant(0n)).toBe(0n);
     expect(twoSignificant(-123n)).toBe(0n);
+    expect(rateMicros(0n)).toBe(0n);
+    expect(slopFeeUnits(100n, 100n, 100n, -100n)).toBe(0n);
     expect(rateMicros(-2_000_000_000_000n)).toBe(0n);
     expect(slopFeeUnits(100n, 100n, 100n, 0n)).toBe(0n);
     expect(slopFeeUnits(-100n, 100n, 100n, 100n)).toBe(0n);
