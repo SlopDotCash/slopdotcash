@@ -1,0 +1,14 @@
+// spec/slopbot/workUnits.md, "A claim is one changed path in one commit and belongs to its first accepted carrier"
+import { assert, describe, it } from "@effect/vitest"
+import { isGitHubHost } from "../src/value/retained/copy.vibe"
+
+const citation = 'spec/slopbot/workUnits.md, "A claim is one changed path in one commit and belongs to its first accepted carrier"'
+
+describe("isGitHubHost", () => {
+  it(`reads a root-dot GitHub host as GitHub (${citation})`, () => {
+    assert.deepStrictEqual(
+      ["github.com", "github.com.", "github.com..", "github.com.evil.example", "www.github.com"].map((host) => isGitHubHost(host)),
+      [true, true, false, false, false],
+    )
+  })
+})

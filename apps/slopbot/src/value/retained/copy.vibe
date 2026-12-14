@@ -156,6 +156,10 @@ const urlPattern = /[a-z][a-z0-9+.-]*:\/\/[^\s<>"')\]]+/giu
 const pullPathPattern = /^\/([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)\/(?:pull|issues)\/([1-9][0-9]*)(?:\/|$)/u
 const localReferencePattern = /(?<![\w/])(?:(?<![.-])([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)[ \t]*)?#([1-9][0-9]*)\b/gu
 
+export function isGitHubHost(hostname: string): boolean {
+  return hostname === "github.com" || hostname === "github.com."
+}
+
 function parsedUrl(text: string) {
   try {
     return new URL(text.replace(/[.,;!?]+$/u, ""))
@@ -186,7 +190,7 @@ function hasRetainedPullReference(original: Evidence, body: string, accepted: Ev
       if (url === undefined) continue
       const path = pullPathPattern.exec(url.pathname)
       if (
-        url.protocol === "https:" && url.hostname === "github.com" && url.port === "" && url.username === "" && url.password === "" &&
+        url.protocol === "https:" && isGitHubHost(url.hostname) && url.port === "" && url.username === "" && url.password === "" &&
         path !== null && local(path[1] ?? "", Number(path[2]))
       ) return true
     }
