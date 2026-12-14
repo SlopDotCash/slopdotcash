@@ -33,6 +33,7 @@ export function leafNode(entry: MonthlyEntry): AllocationNode {
 
 /** @throws {never} */
 export function sumNode(left: AllocationNode, right: AllocationNode): AllocationNode | undefined {
+  if (u64(left.total) === undefined || u64(right.total) === undefined) return undefined;
   const total = u64(left.total + right.total);
   if (total === undefined) return undefined;
   const hash = sha256(concat(Uint8Array.of(1), digestBytes(left.hash), u64le(left.total), digestBytes(right.hash), u64le(right.total)));
@@ -43,7 +44,7 @@ export function sumNode(left: AllocationNode, right: AllocationNode): Allocation
 export function solanaAllocationRoot(entries: ReadonlyArray<MonthlyEntry>): Allocation {
   if (entries.length === 0) return { kind: "refused", issue: "empty" };
   if (entries.length > MAX_LEAVES) return { kind: "refused", issue: "tooManyLeaves" };
-  if (entries.some((entry) => entry.actor === 0n || entry.gross === 0n)) return { kind: "refused", issue: "invalidAward" };
+  if (entries.some((entry) => u64(entry.actor) === undefined || entry.actor === 0n || u64(entry.gross) === undefined || entry.gross === 0n)) return { kind: "refused", issue: "invalidAward" };
   if (new Set(entries.map((entry) => entry.source)).size !== entries.length) return { kind: "refused", issue: "repeatedSource" };
   const levels: AllocationNode[][] = [entries.map(leafNode)];
   for (let level = levels[0]; level.length > 1; level = levels[levels.length - 1]) {
@@ -73,6 +74,7 @@ export function solanaAllocationRoot(entries: ReadonlyArray<MonthlyEntry>): Allo
 /** @throws {never} */
 export function provenRoot(entry: MonthlyEntry, index: number, count: number, proof: ReadonlyArray<AllocationNode>): AllocationNode | undefined {
   if (!Number.isSafeInteger(index) || !Number.isSafeInteger(count) || index < 0 || index >= count || count > MAX_LEAVES) return undefined;
+  if (u64(entry.actor) === undefined || entry.actor === 0n || u64(entry.gross) === undefined || entry.gross === 0n) return undefined;
   let node: AllocationNode | undefined = leafNode(entry);
   let [at, width, used] = [index, count, 0];
   while (width > 1 && node !== undefined) {
