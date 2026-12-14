@@ -102,7 +102,7 @@ export const decisionStateName: Readonly<Record<PoolState, "quoted" | "pending" 
 const decisionStates: ReadonlyArray<readonly [string, PoolState]> = [["quoted", "Quoted"], ["pending", "Pending"], ["skipped", "Skipped"], ["no_route", "NoRoute"]]
 const legacyBurnWaits: ReadonlyArray<string> = ["burn transfer simulation failed", "burn value unavailable:"]
 const decimal = /^(0|[1-9][0-9]*)$/u
-const networkOf: Readonly<Record<string, Network>> = { base: "Base", ethereum: "Ethereum", solana: "Solana" }
+const networkOf: Readonly<Record<"base" | "ethereum" | "solana", Network>> = { base: "Base", ethereum: "Ethereum", solana: "Solana" }
 
 schema SendRow {
   id: string; kind: string; mode: string; token: string; amount_in: string; min_amount_out: string | null
@@ -111,7 +111,7 @@ schema SendRow {
 }
 schema GasRow { id: string; conversion_id: string; state: string; actual_wei: string | null }
 schema ReplacementRow { conversion_id: string; tx_id: string; raw_tx: string }
-export schema ArrivalRow { source_network: string; order_id: string; amount: string; evidence_block: number }
+export schema ArrivalRow { source_network: "base" | "ethereum" | "solana"; order_id: string; amount: string; evidence_block: number }
 
 type Send = typeof SendRow.Type
 
@@ -153,9 +153,8 @@ export function arrivalOf(names: Names, entry: ArrivalEntry) {
 }
 
 export effect function arrivalEntry(row: typeof ArrivalRow.Type) {
-  const network = Object.hasOwn(networkOf, row.source_network) ? networkOf[row.source_network] : undefined
+  const network = networkOf[row.source_network]
   const label = `bridge arrival ${row.order_id}`
-  if (network === undefined) throw new RowMismatch({ text: label, issue: `${row.source_network} is not a bridge source network` })
   return { network, order: row.order_id, takeAmount: try whole(row.amount, label), height: row.evidence_block } satisfies ArrivalEntry
 }
 

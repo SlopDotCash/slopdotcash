@@ -14,22 +14,22 @@ import { getAdminFeeConversions } from "../client/refusals.vibe"
 import { finalizedFeeWalletBalance } from "./walletBalance.vibe"
 
 schema ReportRow {
-  seq: number; id: string; kind: string; network: string; mode: string; token: string; target_token: string; amount_in: string
+  seq: number; id: string; kind: "conversion" | "approval" | "claim" | "bridge" | "buyback" | "burn"; network: string; mode: string; token: string; target_token: string; amount_in: string
   route: string | null; quote_amount_out: string | null; min_amount_out: string | null; price_impact_bps: number | null
   approval_tx_id: string | null; tx_id: string | null; landed_tx_id: string | null; amount_out: string | null
   token_balance_before: string | null; target_balance_before: string | null; target_balance_after: string | null
-  state: string; reason: string | null; created_at: string; submitted_at: string | null; finalized_at: string | null
+  state: "quoted" | "pending" | "skipped" | "no_route" | "submitted" | "unknown" | "finalized" | "failed"; reason: string | null; created_at: string; submitted_at: string | null; finalized_at: string | null
   order_id: string | null; outcome: "arrived" | "refunded" | null; arrival_amount: string | null
   fee_wallet: string; project_id: string | null; vault: string | null
 }
 
 type Row = typeof ReportRow.Type
 
-const recordKinds: Readonly<Record<string, RecordKind>> = {
+const recordKinds: Readonly<Record<"conversion" | "approval" | "claim" | "bridge" | "buyback" | "burn", RecordKind>> = {
   conversion: "ConversionRecord", approval: "ApprovalRecord", claim: "ClaimRecord", bridge: "BridgeRecord", buyback: "BuybackRecord", burn: "BurnRecord",
 }
 
-const recordStates: Readonly<Record<string, RecordState>> = {
+const recordStates: Readonly<Record<"quoted" | "pending" | "skipped" | "no_route" | "submitted" | "unknown" | "finalized" | "failed", RecordState>> = {
   quoted: "QuotedRecord", pending: "DustPendingRecord", skipped: "SkippedRecord", no_route: "NoRouteRecord",
   submitted: "SubmittedRecord", unknown: "UnknownRecord", finalized: "FinalizedRecord", failed: "FailedRecord",
 }
@@ -86,10 +86,10 @@ effect function limbs(text: string | null, label: string) {
 
 effect function recordOf(row: Row) {
   const label = `fee report row ${row.id}`
-  const kind = Object.hasOwn(recordKinds, row.kind) ? recordKinds[row.kind] : undefined
-  const state = Object.hasOwn(recordStates, row.state) ? recordStates[row.state] : undefined
+  const kind = recordKinds[row.kind]
+  const state = recordStates[row.state]
   const network = networkNamed(row.network)
-  if (kind === undefined || state === undefined || network === undefined) throw new RowMismatch({ text: label, issue: "kind, state or network is not one the journal holds" })
+  if (network === undefined) throw new RowMismatch({ text: label, issue: "network is not one the journal holds" })
   const signedBytes = Schema.decodeUnknownEffect(Schemas.SecretSignedBytes)("") catch effect () => {
     throw new RowMismatch({ text: label, issue: "signed bytes secret could not be decoded" })
   }
