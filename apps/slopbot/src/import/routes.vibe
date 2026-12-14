@@ -145,9 +145,32 @@ effect function importAnswer() {
   return HttpServerResponse.stream(Stream.map(frames(outcome, observe), (frame) => encoder.encode(frame)), { status: 200, headers: streamHeaders, contentType: importStreamMediaType })
 }
 
+function splitOutsideQuotes(value: string, delimiter: string): string[] {
+  const parts: string[] = []
+  let current = ""
+  let quoted = false
+  for (let index = 0; index < value.length; index++) {
+    const char = value[index] ?? ""
+    if (quoted && char === "\\" && index + 1 < value.length) {
+      current += char + (value[index + 1] ?? "")
+      index++
+      continue
+    }
+    if (char === "\"") quoted = !quoted
+    if (char === delimiter && !quoted) {
+      parts.push(current)
+      current = ""
+      continue
+    }
+    current += char
+  }
+  parts.push(current)
+  return parts
+}
+
 export function acceptsImportStream(accept: string | undefined): boolean {
-  return (accept ?? "").split(",").some((range) => {
-    const [mediaType, ...params] = range.split(";")
+  return splitOutsideQuotes(accept ?? "", ",").some((range) => {
+    const [mediaType, ...params] = splitOutsideQuotes(range, ";")
     if ((mediaType ?? "").trim().toLowerCase() !== importStreamMediaType) return false
     return !params.some((param) => {
       const [name, value] = param.split("=")

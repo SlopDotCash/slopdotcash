@@ -6,13 +6,13 @@ const citation = 'spec/slopbot/historicalImport.md, "The import needs an adminis
 
 describe("acceptsImportStream", () => {
   it(`reads the stream media range in any case with its parameters (${citation})`, () => {
-    for (const accept of ["application/x-ndjson", "Application/X-Ndjson", "application/x-ndjson; q=0.9", "text/html, application/x-ndjson;q=0.5"]) {
+    for (const accept of ["application/x-ndjson", "Application/X-Ndjson", "application/x-ndjson; q=0.9", "text/html, application/x-ndjson;q=0.5", "application/x-ndjson;foo=\"a,b\";q=0.5", "application/x-ndjson;foo=\";q=0\"", "application/x-ndjson;foo=\"a\\\",b\";q=0.5"]) {
       assert.strictEqual(acceptsImportStream(accept), true, accept)
     }
   })
 
   it(`keeps a zero quality value and another media type unaccepted (${citation})`, () => {
-    for (const accept of ["application/x-ndjson;q=0", "application/x-ndjson; Q=0.0", "text/html"]) {
+    for (const accept of ["application/x-ndjson;q=0", "application/x-ndjson; Q=0.0", "application/x-ndjson;foo=\"a,b\";q=0", "application/x-ndjson;foo=\"a;b\";q=0", "application/x-ndjson;foo=\"a\\\",b\";q=0", "text/html"]) {
       assert.strictEqual(acceptsImportStream(accept), false, accept)
     }
     assert.strictEqual(acceptsImportStream(undefined), false)
