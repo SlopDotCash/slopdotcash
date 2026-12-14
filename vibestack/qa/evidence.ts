@@ -285,35 +285,61 @@ export function attachQaProbes(page: QaPageLike, options: QaProbeOptions = {}): 
     let overflowFindings: QaOverflowFinding[] = [];
     let ariaSnapshot: string | undefined;
     let emulatorRequests: QaEmulatorRequestRecord[] | undefined;
+    let incomplete = false;
 
-    if (collectOptions.checkOverflow && page.evaluate) {
-      try {
-        const result = await page.evaluate<QaOverflowFinding[]>(OVERFLOW_CHECK_SCRIPT);
-        if (Array.isArray(result)) overflowFindings = result;
-      } catch (error) {
-        notes.push(`overflow check failed: ${error instanceof Error ? error.message : String(error)}`);
+    if (collectOptions.checkOverflow) {
+      if (!page.evaluate) {
+        incomplete = true;
+        notes.push("overflow check failed: the page cannot be evaluated");
+      } else {
+        try {
+          const result = await page.evaluate<QaOverflowFinding[]>(OVERFLOW_CHECK_SCRIPT);
+          if (Array.isArray(result)) overflowFindings = result;
+          else {
+            incomplete = true;
+            notes.push("overflow check failed: the page returned no findings list");
+          }
+        } catch (error) {
+          incomplete = true;
+          notes.push(`overflow check failed: ${error instanceof Error ? error.message : String(error)}`);
+        }
       }
     }
 
-    if (collectOptions.captureAriaSnapshot && page.locator) {
+    if (collectOptions.captureAriaSnapshot) {
       try {
-        const snapshot = await page.locator("body").ariaSnapshot?.();
+        const snapshot = page.locator ? await page.locator("body").ariaSnapshot?.() : undefined;
         if (typeof snapshot === "string") ariaSnapshot = snapshot;
+        else {
+          incomplete = true;
+          notes.push("aria snapshot failed: the page returned no snapshot");
+        }
       } catch (error) {
+        incomplete = true;
         notes.push(`aria snapshot failed: ${error instanceof Error ? error.message : String(error)}`);
       }
     }
 
     let capturedScreenshotPath: string | undefined;
-    if (collectOptions.screenshotPath && page.screenshot) {
-      try {
-        await page.screenshot({ path: collectOptions.screenshotPath, fullPage: true });
-        capturedScreenshotPath = collectOptions.screenshotPath;
-      } catch (error) {
-        notes.push(`screenshot failed: ${error instanceof Error ? error.message : String(error)}`);
+    if (collectOptions.screenshotPath) {
+      if (!page.screenshot) {
+        incomplete = true;
+        notes.push("screenshot failed: the page cannot be captured");
+      } else {
+        try {
+          await page.screenshot({ path: collectOptions.screenshotPath, fullPage: true });
+          capturedScreenshotPath = collectOptions.screenshotPath;
+        } catch (error) {
+          incomplete = true;
+          notes.push(`screenshot failed: ${error instanceof Error ? error.message : String(error)}`);
+        }
       }
     }
 
+    if (collectOptions.emulatorOrigins?.length && !fetchImpl) {
+      incomplete = true;
+      notes.push("emulator requests failed: no fetch implementation");
+    }
     if (collectOptions.emulatorOrigins?.length && fetchImpl) {
       emulatorRequests = [];
       const ns = collectOptions.emulatorNamespace?.trim();
@@ -328,6 +354,7 @@ export function attachQaProbes(page: QaPageLike, options: QaProbeOptions = {}): 
             signal: AbortSignal.timeout(5_000),
           });
           if (!response.ok) {
+            incomplete = true;
             emulatorRequests.push({ origin: cleanOrigin, requests: [], error: `HTTP ${response.status}` });
             continue;
           }
@@ -342,6 +369,7 @@ export function attachQaProbes(page: QaPageLike, options: QaProbeOptions = {}): 
             requests: redactPayload(list),
           });
         } catch (error) {
+          incomplete = true;
           emulatorRequests.push({
             origin: cleanOrigin,
             requests: [],
@@ -352,7 +380,7 @@ export function attachQaProbes(page: QaPageLike, options: QaProbeOptions = {}): 
     }
 
     const inferredStatus: "pass" | "fail" = collectOptions.status
-      ?? (consoleErrors.length || pageErrors.length || failedRequests.length || overflowFindings.length ? "fail" : "pass");
+      ?? (incomplete || consoleErrors.length || pageErrors.length || failedRequests.length || overflowFindings.length ? "fail" : "pass");
     const pageUrl = page.url?.();
 
     const bundle: QaEvidenceBundle = {
