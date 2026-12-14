@@ -12,11 +12,13 @@ const commandUsage = "usage: disclosures --check [--root DIRECTORY] | disclosure
 export effect function disclosureOptionsOf(args: ReadonlyArray<string>) {
   let check = false
   let root = "."
+  let rootSeen = false
   for (let index = 0; index < args.length; index++) {
     const arg = args[index]
     if (arg === "--check" && !check) check = true
-    else if (arg === "--root" && root === "." && args[index + 1] !== undefined && (args[index + 1] ?? "").trim() !== "" && !(args[index + 1] ?? "").startsWith("--")) {
+    else if (arg === "--root" && !rootSeen && args[index + 1] !== undefined && (args[index + 1] ?? "").trim() !== "" && !(args[index + 1] ?? "").startsWith("--")) {
       root = args[index + 1] ?? root
+      rootSeen = true
       index++
     } else throw new DisclosureArguments({ message: usage })
   }
