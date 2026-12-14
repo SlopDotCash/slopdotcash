@@ -81,8 +81,8 @@ interface Diagnosis {
   readonly correlation: string | undefined
 }
 
-function mediaTypeOf(request: HttpServerRequest.HttpServerRequest) {
-  return (request.headers["content-type"] ?? "").split(";")[0] ?? ""
+export function mediaTypeOf(request: HttpServerRequest.HttpServerRequest) {
+  return ((request.headers["content-type"] ?? "").split(";")[0] ?? "").trim().toLowerCase()
 }
 
 effect function submission(mediaType: string, contentType: string, observe: IntakeObserver) {
@@ -145,8 +145,13 @@ effect function importAnswer() {
   return HttpServerResponse.stream(Stream.map(frames(outcome, observe), (frame) => encoder.encode(frame)), { status: 200, headers: streamHeaders, contentType: importStreamMediaType })
 }
 
-function acceptsStream(request: HttpServerRequest.HttpServerRequest) {
-  return (request.headers.accept ?? "").split(",").some((type) => type.trim() === importStreamMediaType)
+export function acceptsStream(request: HttpServerRequest.HttpServerRequest) {
+  return (request.headers.accept ?? "").split(",").some((type) => {
+    const [mediaType, ...params] = type.split(";")
+    if ((mediaType ?? "").trim().toLowerCase() !== importStreamMediaType) return false
+    const quality = params.map((param) => param.trim().toLowerCase()).find((param) => param.startsWith("q="))
+    return quality === undefined || Number(quality.slice(2)) !== 0
+  })
 }
 
 const notPublished: Terminal = { status: 409, body: { error: postSlopbotValueImport.assessmentNotPublished.error } }
