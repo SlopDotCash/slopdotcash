@@ -160,19 +160,39 @@ function blogHead(head: BlogPostHead): ReadonlyArray<Replacement> {
   ]
 }
 
-effect function replacedExactly(contents: string, replacements: ReadonlyArray<Replacement>) {
-  let html = contents
-  for (const [source, replacement, expected] of replacements) {
-    const found = occurrences(html, source)
-    if (found !== expected) throw new ShellChanged({ source, expected, found })
-    html = html.replaceAll(source, () => replacement)
+function replacedOnce(contents: string, replacements: ReadonlyArray<Replacement>) {
+  let html = ""
+  let cursor = 0
+  while (cursor < contents.length) {
+    let next: { readonly index: number; readonly source: string; readonly replacement: string } | undefined
+    for (const [source, replacement] of replacements) {
+      const index = contents.indexOf(source, cursor)
+      if (index === -1) continue
+      if (next === undefined || index < next.index || (index === next.index && source.length > next.source.length)) {
+        next = { index, source, replacement }
+      }
+    }
+    if (next === undefined) {
+      html += contents.slice(cursor)
+      break
+    }
+    html += contents.slice(cursor, next.index) + next.replacement
+    cursor = next.index + next.source.length
   }
   return html
 }
 
+effect function replacedExactly(contents: string, replacements: ReadonlyArray<Replacement>) {
+  for (const [source, , expected] of replacements) {
+    const found = occurrences(contents, source)
+    if (found !== expected) throw new ShellChanged({ source, expected, found })
+  }
+  return replacedOnce(contents, replacements)
+}
+
 function withHead(contents: string, replacements: ReadonlyArray<Replacement>) {
   if (replacements.some(([source, , expected]) => occurrences(contents, source) !== expected)) return contents
-  return replacements.reduce((html, [source, replacement]) => html.replaceAll(source, () => replacement), contents)
+  return replacedOnce(contents, replacements)
 }
 
 effect function withBeacon(contents: string) {
