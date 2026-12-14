@@ -119,11 +119,16 @@ export effect function immutableJson(binding: R2Bucket, key: string, value: unkn
 
 export effect function listedKeys(binding: RetentionR2Bucket, prefix: string) {
   const keys: string[] = []
+  const seen = new Set<string>()
   let cursor: string | undefined = undefined
   for (;;) {
     const listing = try retentionBucket(binding).list(prefix, cursor)
     keys.push(...listing.objects.map((object) => object.key))
     if (listing.cursor === undefined) return keys
+    // The bucket only refuses an immediately repeated cursor; a cycle with a
+    // longer period (A -> B -> A) would list forever, duplicating keys.
+    if (seen.has(listing.cursor)) throw new BackupRefused({ issue: "Backup listing cursor repeated" })
+    seen.add(listing.cursor)
     cursor = listing.cursor
   }
 }

@@ -1,0 +1,37 @@
+import { assert, it } from "@effect/vitest"
+import type { RetentionR2Bucket } from "@repo/platform/r2"
+import { listedKeys } from "../src/backup/store.vibe"
+
+function bucketOf(pages: ReadonlyMap<string, { readonly keys: ReadonlyArray<string>; readonly next?: string }>): RetentionR2Bucket {
+  return {
+    list: (options: { readonly cursor?: string }) => {
+      const page = pages.get(options.cursor ?? "")
+      if (page === undefined) return Promise.reject(new Error("unknown cursor"))
+      return Promise.resolve({
+        objects: page.keys.map((key) => ({ key, size: 1, uploaded: new Date(0) })),
+        truncated: page.next !== undefined,
+        cursor: page.next,
+      })
+    },
+  } as unknown as RetentionR2Bucket
+}
+
+it.effect('A backup listing whose cursors cycle fails fast instead of listing forever (spec/operations/backup.md, "One cycle copies an ordered verified prefix and completes one manifest")', () => effect {
+  const cycling = bucketOf(new Map([
+    ["", { keys: ["queued/a.json"], next: "A" }],
+    ["A", { keys: ["queued/b.json"], next: "B" }],
+    ["B", { keys: ["queued/a.json"], next: "A" }],
+  ]))
+  const normal = bucketOf(new Map([
+    ["", { keys: ["queued/a.json"], next: "A" }],
+    ["A", { keys: ["queued/b.json"] }],
+  ]))
+  const cycleTag = listedKeys(cycling, "queued/") catch (error) => error._tag
+  try Effect.try(() => assert.deepStrictEqual({
+    cycle: try cycleTag,
+    normal: try listedKeys(normal, "queued/"),
+  }, {
+    cycle: "BackupRefused",
+    normal: ["queued/a.json", "queued/b.json"],
+  }))
+}))
