@@ -454,8 +454,15 @@ function isLikelySimulatable(spec: Spec): boolean {
   return spec.rules.some((r) => /\b(?:pure\s+def|def|pure\s+val\s+initial|val\s+initial)\b/.test(r.code));
 }
 
+function configuredShardWeight(spec: Spec, weights?: Readonly<Record<string, number>>): number | undefined {
+  if (weights === undefined) return undefined;
+  if (Object.hasOwn(weights, spec.name)) return weights[spec.name];
+  if (Object.hasOwn(weights, spec.file)) return weights[spec.file];
+  return undefined;
+}
+
 function specShardWeight(spec: Spec, weights?: Readonly<Record<string, number>>): number {
-  const configured = weights?.[spec.name] ?? weights?.[spec.file];
+  const configured = configuredShardWeight(spec, weights);
   if (configured !== undefined) return configured;
   if (!isLikelySimulatable(spec)) return 0;
   return Math.max(1, spec.rules.length * 2 + spec.imports.length + Math.ceil(spec.qnt.split("\n").length / 40));
@@ -720,7 +727,7 @@ async function runCiCache(root: string, args: string[]): Promise<number> {
 }
 
 function proofShardWeight(spec: Spec, root: string, weights?: Readonly<Record<string, number>>): number {
-  const configured = weights?.[spec.name] ?? weights?.[spec.file];
+  const configured = configuredShardWeight(spec, weights);
   if (configured !== undefined) return configured;
   const proofFile = spec.file.replace(/\.md$/, ".proof.dfy");
   const proofPath = path.join(root, proofFile);
