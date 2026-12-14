@@ -18,6 +18,18 @@ describe('exact retained report analysis input (spec/security/assessment.md, "At
     assert.deepStrictEqual(report.cweIds, ["CWE-1321"])
   })
 
+  it("trims a padded package name and carries a blank name as the ecosystem alone", () => {
+    const report = analysisReportOf({
+      summary: "Prototype pollution in the parser",
+      description: "A crafted key pollutes Object.prototype for every later request.",
+      vulnerabilities: [
+        { package: { ecosystem: "npm", name: "   " } },
+        { package: { ecosystem: "npm", name: " left-pad " } },
+      ],
+    })
+    assert.deepStrictEqual(report.packages, ["npm", "npm:left-pad"])
+  })
+
   it("keeps packages empty when the report names none", () => {
     const report = analysisReportOf({
       summary: "Prototype pollution in the parser",

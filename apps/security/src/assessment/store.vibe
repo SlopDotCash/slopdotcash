@@ -254,7 +254,10 @@ export function analysisReportOf(report: ReportInput): AnalysisReport {
     severity: report.severity ?? null,
     cvss: report.cvssVectorString ?? null,
     cweIds: [...report.cweIds ?? []],
-    packages: (report.vulnerabilities ?? []).map((entry) => entry.package.name === undefined ? entry.package.ecosystem : `${entry.package.ecosystem}:${entry.package.name}`),
+    packages: (report.vulnerabilities ?? []).map((entry) => {
+      const name = entry.package.name?.trim()
+      return name ? `${entry.package.ecosystem}:${name}` : entry.package.ecosystem
+    }),
     ...(report.proofOfConcept === undefined ? {} : { proofOfConcept: { fileName: report.proofOfConcept.fileName, patch: report.proofOfConcept.patch } }),
   }
 }
