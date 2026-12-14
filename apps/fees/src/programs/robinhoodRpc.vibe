@@ -70,7 +70,7 @@ effect function independentBlocks(height: string) {
 
 export effect function qualifyRobinhoodRpc(args: ReadonlyArray<string>) {
   const [expected = "", file = "", ...rest] = args
-  if (!versionId.test(expected) || file === "" || rest.length > 0) throw unqualified(`usage: ${usage}`)
+  if (!versionId.test(expected) || file.trim() === "" || rest.length > 0) throw unqualified(`usage: ${usage}`)
   const fs = try FileSystem.FileSystem
   const size = (try fs.stat(file)).size
   if (size > fileBytes) throw unqualified("The Worker tail event is too large.")
