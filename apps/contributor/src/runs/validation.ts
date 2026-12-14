@@ -78,7 +78,7 @@ export function traceContentType(value: string): TraceContentType | undefined {
 
 /** @throws {never} */
 export function declaredDigest(value: string | undefined): string | undefined {
-  return digestPattern.exec(value ?? "")?.[1];
+  return digestPattern.exec(value ?? "")?.[1]?.toLowerCase();
 }
 
 /** @throws {never} */
