@@ -1,0 +1,12 @@
+// spec/backend/projects.md, "Authority is one read bound to the acting account and the stored repository"
+import { assert, describe, it } from "@effect/vitest"
+import { base64Bytes } from "../src/projects/github/lookup.vibe"
+
+const citation = `spec/backend/projects.md, "Authority is one read bound to the acting account and the stored repository"`
+
+describe("base64Bytes", () => {
+  it(`reads license bytes only from canonical base64 (${citation})`, () => {
+    assert.deepStrictEqual(["QQ==", "QUE=", "QUFB", "Q Q==\n"].map((text) => base64Bytes(text)?.length), [1, 2, 3, 1])
+    assert.deepStrictEqual(["QR==", "QUF=", "QQ", "QQ===", "Q*=="].map((text) => base64Bytes(text)), [undefined, undefined, undefined, undefined, undefined])
+  })
+})
