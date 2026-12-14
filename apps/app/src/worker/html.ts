@@ -37,7 +37,7 @@ export function document(response: Response, headers: Headers, html?: string): R
 
 /** @throws {never} */
 export function refusal(status: number, headers: Readonly<Record<string, string>> = {}): Response {
-  return new Response(null, { status, headers: { "cache-control": "no-store", ...headers } });
+  return new Response(null, { status: Number.isSafeInteger(status) && status >= 200 && status <= 599 ? status : 500, headers: { "cache-control": "no-store", ...headers } });
 }
 
 /** @throws {never} */
