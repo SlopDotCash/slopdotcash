@@ -1,0 +1,12 @@
+// spec/security/reportDeposit.md, "A paid deposit is sent back on a first response and kept only after a keeping close stood seven days"
+import { assert, describe, it } from "@effect/vitest"
+import { viewOf } from "../src/deposit/view.vibe"
+
+const citation = `spec/security/reportDeposit.md, "A paid deposit is sent back on a first response and kept only after a keeping close stood seven days"`
+
+describe("viewOf", () => {
+  it(`shows an outcome only for a paid deposit (${citation})`, () => {
+    const row = (paid_at: string | null, outcome: string | null) => ({ case_id: "c1", slop_amount: "10", paid_at, outcome })
+    assert.deepStrictEqual([viewOf(row(null, "refund_due")).state, viewOf(row(null, null)).state, viewOf(row("2026-12-15T00:00:00.000Z", "refund_due")).state, viewOf(row("2026-12-15T00:00:00.000Z", null)).state], ["needed", "needed", "refund_due", "paid"])
+  })
+})
