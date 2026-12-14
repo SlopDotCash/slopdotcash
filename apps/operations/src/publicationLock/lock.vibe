@@ -1,5 +1,14 @@
 // spec/operations/publicationLock.md, "At most one run of an environment holds the lock, and health jobs never take it"
-import { type Actor, type Event, type Locks, initial, machineOver } from "../../gen/operations__publicationLock.effect.vibe"
+import {
+  type Actor,
+  type Event,
+  type Locks,
+  initial,
+  machineOver,
+  parseEvent,
+  parseSender,
+  parseState,
+} from "../../gen/operations__publicationLock.effect.vibe"
 import { signedIn } from "../sender.auth.vibe"
 
 export error LockRefused { step: string }
@@ -11,14 +20,64 @@ export interface LockRecord {
   send(event: Event, by: Actor): Locks!LockRefused
 }
 
+const forbiddenTokenChars = /[\p{Cc}\p{Cf}\s]/u
+const stepNamePattern = /^[A-Za-z][A-Za-z0-9_]{0,63}$/u
+
+function isPlainObject(value: unknown): value is Readonly<Record<string, unknown>> {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return false
+  const proto: unknown = Object.getPrototypeOf(value)
+  return proto === Object.prototype || proto === null
+}
+
+function isCleanStep(value: unknown): value is string {
+  return typeof value === "string" && value.length > 0 && !forbiddenTokenChars.test(value) && stepNamePattern.test(value)
+}
+
+function isExactEventShape(value: unknown): boolean {
+  if (!isPlainObject(value) || !Object.hasOwn(value, "type")) return false
+  const keys = Object.keys(value)
+  const kind = value.type
+  if (kind === "runHealthJob") return keys.length === 1
+  if (kind === "start") return keys.length === 3 && Object.hasOwn(value, "environment") && Object.hasOwn(value, "kind")
+  if (kind === "advanceBranch" || kind === "rewriteBranch") return keys.length === 2 && Object.hasOwn(value, "environment")
+  if (
+    kind === "acquire" ||
+    kind === "rejectObsolete" ||
+    kind === "finish" ||
+    kind === "abandon" ||
+    kind === "yieldLock" ||
+    kind === "refuseRewritten"
+  ) {
+    return keys.length === 2 && Object.hasOwn(value, "id")
+  }
+  return false
+}
+
+function refusedStep(event: unknown): string {
+  if (!isPlainObject(event) || !Object.hasOwn(event, "type")) return "invalid"
+  const rawType = event.type
+  return isCleanStep(rawType) ? rawType : "invalid"
+}
+
+function verifiedStart(value: unknown): Locks {
+  if (value === initial) return initial
+  if (!isPlainObject(value)) return initial
+  return parseState(value) ?? initial
+}
+
 export effect function lockRecord(start: Locks = initial) {
-  const held = try Ref.make(start)
+  const held = try Ref.make(verifiedStart(start))
   const machine = try machineOver(() => Ref.get(held), (next) => Ref.set(held, next))
   return {
     state: () => machine.get(),
     effect send(event: Event, by: Actor) {
-      return machine.send(event, signedIn(by)) catch effect () => {
-        throw new LockRefused({ step: event.type })
+      const parsedEvent = isExactEventShape(event) ? parseEvent(event) : undefined
+      const parsedBy = isCleanStep(by) ? parseSender(by) : undefined
+      if (parsedEvent === undefined || parsedBy === undefined) {
+        throw new LockRefused({ step: parsedEvent?.type ?? refusedStep(event) })
+      }
+      return machine.send(parsedEvent, signedIn(parsedBy)) catch effect () => {
+        throw new LockRefused({ step: parsedEvent.type })
       }
     },
   } satisfies LockRecord

@@ -1,0 +1,107 @@
+// spec/operations/publicationLock.md, "At most one run of an environment holds the lock, and health jobs never take it"
+import { assert, it } from "@effect/vitest"
+import { type Actor, type Event, type Locks, initial } from "../gen/operations__publicationLock.effect.vibe"
+import { LockRefused, lockRecord, thisRun } from "../src/publicationLock/lock.vibe"
+
+effect function same(actual: unknown, expected: unknown) {
+  try Effect.try(() => assert.deepStrictEqual(actual, expected))
+}
+
+function refusedOf<R>(program: Locks!LockRefused!R): (string | null)!!R {
+  return Effect.matchCause(program, {
+    onFailure: (cause) => {
+      const squashed: unknown = Cause.squash(cause)
+      if (squashed instanceof LockRefused) return `LockRefused:${squashed.step}`
+      return "defect"
+    },
+    onSuccess: () => null,
+  })
+}
+
+it.effect('lockRecord resets non-plain, prototype-inherited, and invariant-violating start states to initial while preserving valid parsed states (spec/operations/publicationLock.md, "At most one run of an environment holds the lock, and health jobs never take it")', () => effect {
+  const invalidStarts: ReadonlyArray<Locks> = [
+    null as unknown as Locks,
+    [] as unknown as Locks,
+    new Date() as unknown as Locks,
+    Object.create(initial) as Locks,
+    { ...initial, extra: 1 } as unknown as Locks,
+    { ...initial, production: 9 } as Locks,
+    { ...initial, mainHead: 0, mainLineage: [0] } as Locks,
+    { ...initial, mainHead: 5, mainLineage: [1, 5], nextHead: 5 } as Locks,
+    { ...initial, runs: [{ id: 2, environment: "Production", kind: "CodeRelease", source: 1, phase: "Waiting" }] } as Locks,
+  ]
+
+  for (const invalid of invalidStarts) {
+    const record = try lockRecord(invalid)
+    try same(try record.state(), initial)
+  }
+
+  const validHolding: Locks = {
+    ...initial,
+    runs: [{ id: thisRun, environment: "Production", kind: "CodeRelease", source: 1, phase: "Holding" }],
+    production: thisRun,
+  }
+  const seeded = try lockRecord(validHolding)
+  try same(try seeded.state(), validHolding)
+})
+
+it.effect('lockRecord.send refuses unauthenticated, blank, padded, control-character, and Unicode-format senders across all transitions including advanceBranch and acquire (spec/operations/publicationLock.md, "At most one run of an environment holds the lock, and health jobs never take it")', () => effect {
+  const record = try lockRecord()
+  try record.send({ type: "start", environment: "Production", kind: "CodeRelease" }, "TrustedWorkflow")
+
+  const invalidActors: ReadonlyArray<Actor> = [
+    "" as Actor,
+    "   " as Actor,
+    " TrustedWorkflow " as Actor,
+    "TrustedWorkflow\u200b" as Actor,
+    "\ufeffTrustedWorkflow" as Actor,
+    "TrustedWorkflow\r\n" as Actor,
+    "UnknownActor" as Actor,
+    null as unknown as Actor,
+    undefined as unknown as Actor,
+  ]
+
+  for (const badBy of invalidActors) {
+    const branchRefusal = try refusedOf(record.send({ type: "advanceBranch", environment: "Production" }, badBy))
+    const acquireRefusal = try refusedOf(record.send({ type: "acquire", id: thisRun }, badBy))
+    try same({ branchRefusal, acquireRefusal }, { branchRefusal: "LockRefused:advanceBranch", acquireRefusal: "LockRefused:acquire" })
+  }
+
+  const snapshot = try record.state()
+  try same({ mainHead: snapshot.mainHead, production: snapshot.production, phase: snapshot.runs[0]?.phase }, { mainHead: 1, production: 0, phase: "Waiting" })
+})
+
+it.effect('lockRecord.send rejects nullish, non-plain, prototype-inherited, extra-key, and non-integer events with sanitized LockRefused steps without throwing defects (spec/operations/publicationLock.md, "At most one run of an environment holds the lock, and health jobs never take it")', () => effect {
+  const record = try lockRecord()
+  try record.send({ type: "start", environment: "Production", kind: "CodeRelease" }, "TrustedWorkflow")
+
+  const malformedEvents: ReadonlyArray<readonly [Event, string]> = [
+    [null as unknown as Event, "LockRefused:invalid"],
+    [undefined as unknown as Event, "LockRefused:invalid"],
+    [[] as unknown as Event, "LockRefused:invalid"],
+    [{ type: "bad\r\nstep" } as unknown as Event, "LockRefused:invalid"],
+    [{ type: "acquire\u200b", id: 1 } as unknown as Event, "LockRefused:invalid"],
+    [{ type: "   " } as unknown as Event, "LockRefused:invalid"],
+    [Object.create({ type: "acquire", id: 1 }) as Event, "LockRefused:invalid"],
+    [{ type: "acquire", id: 1.5 } as Event, "LockRefused:acquire"],
+    [{ type: "acquire", id: Number.NaN } as Event, "LockRefused:acquire"],
+    [{ type: "runHealthJob", extra: true } as unknown as Event, "LockRefused:runHealthJob"],
+    [{ type: "advanceBranch", environment: "Production", extra: 1 } as unknown as Event, "LockRefused:advanceBranch"],
+  ]
+
+  for (const [badEvent, expected] of malformedEvents) {
+    const actual = try refusedOf(record.send(badEvent, "TrustedWorkflow"))
+    try same(actual, expected)
+  }
+
+  const nullProtoAcquire = Object.assign(Object.create(null) as Record<string, unknown>, {
+    type: "acquire",
+    id: thisRun,
+  }) as unknown as Event
+  const acquired = try record.send(nullProtoAcquire, "TrustedWorkflow")
+  const finished = try record.send({ type: "finish", id: thisRun }, "TrustedWorkflow")
+  try same(
+    { heldDuringAcquire: acquired.production, finalHolder: finished.production, finalPhase: finished.runs[0]?.phase },
+    { heldDuringAcquire: 1, finalHolder: 0, finalPhase: "Published" },
+  )
+})
