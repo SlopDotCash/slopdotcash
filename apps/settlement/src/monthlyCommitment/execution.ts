@@ -7,11 +7,17 @@ import type { ObligationState } from "../../gen/settlement__monthly.ts";
 export function positiveSum(grosses: bigint[], count: number): bigint {
   //@ requires 0 <= count && count <= grosses.length
   //@ decreases count
-  if (count === 0) {
+  if (!Number.isSafeInteger(count) || count < 0) {
     return 0n;
   }
-  const last = grosses[count - 1];
-  return positiveSum(grosses, count - 1) + (last > 0n ? last : 0n);
+  let total = 0n;
+  let i = 0;
+  while (i < count && i < grosses.length) {
+    const gross = grosses[i];
+    total = total + (gross > 0n ? gross : 0n);
+    i = i + 1;
+  }
+  return total;
 }
 
 /** @throws {never} */
