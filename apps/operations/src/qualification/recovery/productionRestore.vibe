@@ -114,8 +114,14 @@ effect function activeBackupWorker() {
   return { source, versionId }
 }
 
+export function restoreModeOf(mode: string | undefined): "inspect" | "execute" | undefined {
+  const folded = mode?.trim().toLowerCase()
+  return folded === "inspect" || folded === "execute" ? folded : undefined
+}
+
 export effect function productionRestore(args: ReadonlyArray<string>) {
-  const [mode, day = "", pageText = "", ordinalText = "", completeSha = "", pageSha = "", versionId = ""] = args
+  const [modeText, day = "", pageText = "", ordinalText = "", completeSha = "", pageSha = "", versionId = ""] = args
+  const mode = restoreModeOf(modeText)
   const execute = mode === "execute"
   if (
     (execute ? args.length !== 7 || !sha256Pattern.test(completeSha) || !sha256Pattern.test(pageSha) || !versionPattern.test(versionId) : mode !== "inspect" || args.length !== 4) ||
