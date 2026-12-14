@@ -5,7 +5,15 @@ import { pendingMigrations } from "../src/local/dev/serve.vibe"
 const citation = `spec/backend/local.md, "A handoff binds one actor, exact loopback origin and environment"`
 
 describe("pendingMigrations", () => {
-  it(`runs local dev migrations with any-case .sql extension (${citation})`, () => {
-    assert.deepStrictEqual(pendingMigrations(["0002_b.SQL", "0001_a.sql", "0003_c.Sql", "notes.md", "0004_d.sqlx"], new Set(["0001_a.sql"])), ["0002_b.SQL", "0003_c.Sql"])
+  it.effect(`runs local dev migrations with any-case .sql extension (${citation})`, () => effect {
+    assert.deepStrictEqual(try pendingMigrations(["0002_b.SQL", "0001_a.sql", "0003_c.Sql", "notes.md", "0004_d.sqlx"], new Set(["0001_a.sql"])), ["0002_b.SQL", "0003_c.Sql"])
+  })
+
+  it.effect(`refuses case-folded duplicate migration names (${citation})`, () => effect {
+    const both: string | string[] = pendingMigrations(["0001_a.sql", "0001_a.SQL"], new Set()) catch (error) => error.reason
+    assert.include(String(both), "0001_a.SQL")
+    assert.include(String(both), "0001_a.sql")
+    const oneDone: string | string[] = pendingMigrations(["0001_a.sql", "0001_a.SQL"], new Set(["0001_a.sql"])) catch (error) => error.reason
+    assert.include(String(oneDone), "0001_a")
   })
 })

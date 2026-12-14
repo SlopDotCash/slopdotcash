@@ -147,8 +147,14 @@ export function mailSink(desk: MailDesk): MailSink {
   }
 }
 
-export function pendingMigrations(names: ReadonlyArray<string>, done: ReadonlySet<string>): ReadonlyArray<string> {
-  return names.filter((name) => name.toLowerCase().endsWith(".sql") && !done.has(name)).sort()
+export effect function pendingMigrations(names: ReadonlyArray<string>, done: ReadonlySet<string>) {
+  const migrations = names.filter((name) => name.toLowerCase().endsWith(".sql")).sort()
+  const pending = migrations.filter((name) => !done.has(name))
+  for (const name of pending) {
+    const folded = migrations.find((other) => other !== name && other.toLowerCase() === name.toLowerCase())
+    if (folded !== undefined) throw new LocalUnavailable({ reason: `duplicate migration names differ only by case: ${folded} and ${name}` })
+  }
+  return pending
 }
 
 export effect function migrated(directory: string) {
@@ -157,7 +163,7 @@ export effect function migrated(directory: string) {
   const db = try D1
   try db.run(sql`CREATE TABLE IF NOT EXISTS dev_migrations (name TEXT PRIMARY KEY) STRICT`)
   const done = new Set((try rows(Applied, sql`SELECT name FROM dev_migrations`)).map((row) => row.name))
-  const files = pendingMigrations(try fs.readDirectory(directory), done)
+  const files = try pendingMigrations(try fs.readDirectory(directory), done)
   for (const file of files) {
     const source = try fs.readFileString(path.join(directory, file))
     const parts = try Effect.try({ try: () => statements(source), catch: (cause) => new LocalUnavailable({ reason: `${file}: ${reasonOf(cause)}` }) })
