@@ -160,7 +160,23 @@ function mapSolidityType(ctx: TypeEmitContext, t0: Json, where: string, mapEntry
     const keyType = mapSolidityType(ctx, resolved.arg, `${where}.key`);
     const valType = mapSolidityType(ctx, resolved.res, `${where}.value`);
     const entryName = toSolidityPascal(mapEntryHint ?? `${keyType}_${valType}_entry`);
-    const structName = entryName.endsWith("Entry") ? entryName : `${entryName}Entry`;
+    const baseStructName = entryName.endsWith("Entry") ? entryName : `${entryName}Entry`;
+    let structName = baseStructName;
+    for (let suffix = 2; ; suffix += 1) {
+      const fields = ctx.structFields.get(structName);
+      const reusable = ctx.helperStructs.has(structName)
+        && fields?.length === 2
+        && fields[0]?.name === "key"
+        && fields[0]?.solType === keyType
+        && fields[1]?.name === "value"
+        && fields[1]?.solType === valType;
+      const unused = !ctx.helperStructs.has(structName)
+        && !fields
+        && !ctx.plainEnums.has(structName)
+        && !ctx.emittedNamed.has(structName);
+      if (reusable || unused) break;
+      structName = `${baseStructName}${suffix}`;
+    }
     if (!ctx.helperStructs.has(structName)) {
       ctx.helperStructs.set(
         structName,
