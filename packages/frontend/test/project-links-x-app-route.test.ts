@@ -1,8 +1,8 @@
-// spec/projects/definition.md, "A project has one canonical identity"
+// spec/frontend/projectLinks.md, "Story: See where a project's money and links live"
 import { describe, expect, it } from "vitest";
 import { normalizeXInput } from "../src/kernels/projectLinks.ts";
 
-const citation = 'spec/projects/definition.md, "A project has one canonical identity"';
+const citation = 'spec/frontend/projectLinks.md, "Story: See where a project's money and links live"';
 
 describe("project X link app routes", () => {
   it(`refuses X app routes as profile links (${citation})`, () => {
