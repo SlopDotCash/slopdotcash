@@ -19,17 +19,23 @@ interface Options {
   readonly origin: string
 }
 
-effect function optionsOf(args: ReadonlyArray<string>) {
+export function referralOptions(args: ReadonlyArray<string>): Options | undefined {
   let options: Options = { config: "apps/settlement/wrangler/referralAccrual.production.jsonc", origin: "https://slop.cash" }
   for (let index = 0; index < args.length; index += 2) {
-    const flag = args[index]
+    const flag = args[index]?.trim().toLowerCase()
     const value = args[index + 1]
-    if (value === undefined) throw new ReferralWatchUsage({ message: usage })
+    if (value === undefined) return undefined
     if (flag === "--config") options = { ...options, config: value }
     else if (flag === "--origin") options = { ...options, origin: value }
-    else throw new ReferralWatchUsage({ message: usage })
+    else return undefined
   }
   return options
+}
+
+effect function optionsOf(args: ReadonlyArray<string>) {
+  const parsed = referralOptions(args)
+  if (parsed === undefined) throw new ReferralWatchUsage({ message: usage })
+  return parsed
 }
 
 effect function varsOf(path: string) {

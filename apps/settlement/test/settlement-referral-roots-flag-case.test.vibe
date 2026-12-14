@@ -1,0 +1,11 @@
+// spec/settlement/referralWatch.md, "The watcher holds no key, runs apart from the poster, and an unavailable or oversized source fails the run explicitly"
+import { assert, describe, it } from "@effect/vitest"
+import { referralOptions } from "../src/programs/referralRoots.vibe"
+
+const citation = `spec/settlement/referralWatch.md, "The watcher holds no key, runs apart from the poster, and an unavailable or oversized source fails the run explicitly"`
+
+describe("referralOptions", () => {
+  it(`reads the referral roots flags in any case (${citation})`, () => {
+    assert.deepStrictEqual([[], ["--config", "Prod.jsonc"], ["--CONFIG", "Prod.jsonc", "--Origin", "https://Example.com"], ["--other", "x"], ["--config"]].map((args) => referralOptions(args)), [{ config: "apps/settlement/wrangler/referralAccrual.production.jsonc", origin: "https://slop.cash" }, { config: "Prod.jsonc", origin: "https://slop.cash" }, { config: "Prod.jsonc", origin: "https://Example.com" }, undefined, undefined])
+  })
+})
