@@ -197,6 +197,10 @@ function automaticSection(section: string, resolution: Automatic, counted: Reado
     counted.some((file) => file.path === path)
   )
     return null;
+  const oldHeader = oldPath === "/dev/null" ? newPath : oldPath;
+  const newHeader = newPath === "/dev/null" ? oldPath : newPath;
+  if (lines[0] !== `${gitQuotedPath(`a/${oldHeader}`)} ${gitQuotedPath(`b/${newHeader}`)}`) return null;
+  const preHunk = new Set<string>();
   let additions = 0;
   let deletions = 0;
   let oldRemaining = 0;
@@ -208,6 +212,7 @@ function automaticSection(section: string, resolution: Automatic, counted: Reado
     const hunk = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@(?:.*)$/u.exec(line);
     if (hunk) {
       if (oldRemaining || newRemaining) return null;
+      if (!hunks && (!preHunk.has("---") || !preHunk.has("+++"))) return null;
       const oldStart = Number(hunk[1]);
       oldRemaining = Number(hunk[2] ?? 1);
       const newStart = Number(hunk[3]);
@@ -232,7 +237,18 @@ function automaticSection(section: string, resolution: Automatic, counted: Reado
       hunks++;
       continue;
     }
-    if (!hunks || line === "\\ No newline at end of file") continue;
+    if (!hunks) {
+      const header =
+        /^index [a-f0-9]{4,40}\.\.[a-f0-9]{4,40}(?: [0-7]{6})?$/u.test(line) ? "index"
+        : /^(?:old mode|new mode|new file mode|deleted file mode) [0-7]{6}$/u.test(line) ? line.slice(0, line.lastIndexOf(" "))
+        : line.startsWith("--- ") && headerPath(line, "---", "a", true) === oldPath ? "---"
+        : line.startsWith("+++ ") && headerPath(line, "+++", "b", true) === newPath ? "+++"
+        : null;
+      if (header === null || preHunk.has(header)) return null;
+      preHunk.add(header);
+      continue;
+    }
+    if (line === "\\ No newline at end of file") continue;
     if (line === "" && oldRemaining === 0 && newRemaining === 0) continue;
     if (line.startsWith("+")) {
       additions++;
