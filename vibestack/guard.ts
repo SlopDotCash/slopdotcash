@@ -117,6 +117,7 @@ const WRAPPERS: Record<string, { options: boolean; values: Set<string>; letters:
   sudo: { options: true, values: new Set(["--user", "--group", "--prompt", "--host", "--chdir", "--other-user", "--role", "--type"]), letters: "ugphCUrtD" },
   nice: { options: true, values: new Set(["--adjustment"]), letters: "n" },
   exec: { options: true, values: new Set(), letters: "a" },
+  xargs: { options: true, values: new Set(["--arg-file", "--delimiter", "--max-lines", "--max-args", "--max-procs", "--max-chars", "--process-slot-var"]), letters: "adEILnPs" },
   ...Object.fromEntries(["command", "time", "nohup"].map((name) => [name, { options: true, values: new Set<string>(), letters: "" }])),
   ...Object.fromEntries(["!", "then", "do", "else", "elif", "if", "while", "until", "{"].map((name) => [name, { options: false, values: new Set<string>(), letters: "" }])),
 };
