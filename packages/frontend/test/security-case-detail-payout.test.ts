@@ -68,6 +68,7 @@ function record(v: Variant, id: string): SecurityCase {
     recognition: "private",
     appealState: "none",
     events: [],
+    triagers: [],
   });
   if (decoded === undefined) throw new Error(`fixture did not decode for ${v.key}`);
   return decoded;
