@@ -14,7 +14,7 @@ export const ManagedExternalOpportunity = Schema.Struct({
   advertisedAmountDisplay: Schema.String,
   url: Schema.String,
   deadlineAt: Schema.optional(Schema.String),
-  founderPledge: Schema.optional(Schema.Struct({ githubId: Schema.String, basisPoints: Schema.Number })),
+  founderPledge: Schema.optional(Schema.Struct({ githubId: Schema.String, basisPoints: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 10000 })) })),
 });
 
 export const ManagedReward = Schema.Struct({
