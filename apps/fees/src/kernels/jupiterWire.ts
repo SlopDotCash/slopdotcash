@@ -126,12 +126,12 @@ export function prefixEquals(data: readonly number[], expected: readonly number[
 
 //@ pure
 export function shapeWellFormed(shape: WireShape, shapeCount: number, memberCount: number): boolean {
-  if (shape.kind === unsignedShape) return 1 <= shape.width && shape.width <= 16;
+  if (shape.kind === unsignedShape) return Number.isInteger(shape.width) && 1 <= shape.width && shape.width <= 16;
   if (shape.kind === boolShape || shape.kind === bytesShape) return true;
-  if (shape.kind === optionShape || shape.kind === vecShape) return 0 <= shape.child && shape.child < shapeCount;
-  if (shape.kind === arrayShape) return 0 <= shape.child && shape.child < shapeCount && 0 <= shape.count && shape.count <= maximumCollection;
-  if (shape.kind === structShape) return 0 <= shape.first && 0 <= shape.count && shape.count <= maximumCollection && shape.first + shape.count <= memberCount;
-  if (shape.kind === enumShape) return 0 <= shape.first && 1 <= shape.count && shape.count <= maximumCollection && shape.first + shape.count <= memberCount;
+  if (shape.kind === optionShape || shape.kind === vecShape) return Number.isInteger(shape.child) && 0 <= shape.child && shape.child < shapeCount;
+  if (shape.kind === arrayShape) return Number.isInteger(shape.child) && 0 <= shape.child && shape.child < shapeCount && Number.isInteger(shape.count) && 0 <= shape.count && shape.count <= maximumCollection;
+  if (shape.kind === structShape) return Number.isInteger(shape.first) && 0 <= shape.first && Number.isInteger(shape.count) && 0 <= shape.count && shape.count <= maximumCollection && shape.first + shape.count <= memberCount;
+  if (shape.kind === enumShape) return Number.isInteger(shape.first) && 0 <= shape.first && Number.isInteger(shape.count) && 1 <= shape.count && shape.count <= maximumCollection && shape.first + shape.count <= memberCount;
   return false;
 }
 
