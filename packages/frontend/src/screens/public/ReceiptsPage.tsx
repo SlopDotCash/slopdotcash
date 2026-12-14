@@ -38,6 +38,7 @@ function ReceiptSection({ r, boot }: { r: Receipt; boot: RegistryBoot | undefine
     notes.push(`${r.reserved} ${r.asset} more is held in the project's vault for contributors who have no wallet on file for this network. It is sent when they register one, and is not part of this receipt until then.`);
   }
   const sent = r.firstSentAt.slice(0, 10) === r.lastSentAt.slice(0, 10) ? day(r.firstSentAt) : `${day(r.firstSentAt)} to ${day(r.lastSentAt)}`;
+  const feeRate = r.month >= "2027-01" ? "10%" : "2%";
 
   return (
     <section id={r.anchor} aria-labelledby={`${r.anchor}-title`} className="flex flex-col gap-4 rounded-lg border border-border bg-card p-4">
@@ -61,8 +62,8 @@ function ReceiptSection({ r, boot }: { r: Receipt; boot: RegistryBoot | undefine
           <dt className="text-muted-foreground">Fee Slop took</dt>
           <dd>
             {r.feeExact
-              ? `${r.fee} ${r.asset}. Slop takes 2% of each award before the contributor is sent the rest.`
-              : `About ${r.fee} ${r.asset}, worked out from the amounts received (Slop takes 2% of each award before the contributor is sent the rest). The public record gives fees per project, not per month.`}
+              ? `${r.fee} ${r.asset}. Slop takes ${feeRate} of each award before the contributor is sent the rest.`
+              : `About ${r.fee} ${r.asset}, worked out from the amounts received (Slop takes ${feeRate} of each award before the contributor is sent the rest). The public record gives fees per project, not per month.`}
           </dd>
         </dl>
         <Table label={`${r.project}, ${monthName(r.month)}: recipients`}>
