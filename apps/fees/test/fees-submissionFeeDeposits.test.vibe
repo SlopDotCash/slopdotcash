@@ -330,7 +330,7 @@ layer(Started, { excludeTestServices: true, timeout: "240 seconds" })((it) => {
     heads(ledger, 70, 68)
     try runOnce()
     const after = try seen()
-    const counted = try provided(keptSubmissionFees({ networks: [network], token: usdg.toUpperCase().replace("0X", "0x"), feeWallet: wallet, since: "2026-01-01T00:00:00.000Z" }))
+    const counted = try provided(keptSubmissionFees({ networks: [network], token: usdg.toUpperCase(), feeWallet: wallet.toUpperCase(), since: "2026-01-01T00:00:00.000Z" }))
     const listed = try provided(keptFees({ network, since: "2026-01-01T00:00:00.000Z" }))
     try Effect.try(() => assert.deepStrictEqual({
       due: due.planned.filter((entry) => entry.id === 10),

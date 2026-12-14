@@ -35,8 +35,8 @@ effect function amountOf(amount: string | null) {
 }
 
 export effect function keptSubmissionFees(query: KeptFeesQuery) {
-  const tokenMatch = query.token.startsWith("0x") ? sql`lower(token) = lower(${query.token})` : sql`token = ${query.token}`
-  const walletMatch = query.feeWallet.startsWith("0x") ? sql`lower(kept_to) = lower(${query.feeWallet})` : sql`kept_to = ${query.feeWallet}`
+  const tokenMatch = /^0x/iu.test(query.token) ? sql`lower(token) = lower(${query.token})` : sql`token = ${query.token}`
+  const walletMatch = /^0x/iu.test(query.feeWallet) ? sql`lower(kept_to) = lower(${query.feeWallet})` : sql`kept_to = ${query.feeWallet}`
   const found = try rows(KeptRecord, sql`SELECT network, deposit_id, token, kept_to, amount, resolved_at FROM submission_fee_deposits
     WHERE network IN ${list(query.networks)} AND ${kept} AND resolved_at >= ${query.since}
       AND ${tokenMatch} AND ${walletMatch}`)
