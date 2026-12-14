@@ -18,9 +18,9 @@ interface EmulateFlags {
   readonly timeout: string | undefined;
 }
 
-function parsePositiveTimeout(raw: string): string | undefined {
+export function parsePositiveTimeout(raw: string): string | undefined {
   const trimmed = raw.trim();
-  if (!/^\d+$/u.test(trimmed)) return undefined;
+  if (!/^[1-9][0-9]*$/u.test(trimmed)) return undefined;
   const parsed = Number(trimmed);
   return Number.isSafeInteger(parsed) && parsed >= 1 ? String(parsed) : undefined;
 }
