@@ -1,0 +1,11 @@
+// spec/points/journal.md, "A batch records the collection mode that produced it, and payout readers take only strict batches"
+import { assert, describe, it } from "@effect/vitest"
+import { repeatedJsonKey } from "../src/programs/journal.vibe"
+
+const citation = `spec/points/journal.md, "A batch records the collection mode that produced it, and payout readers take only strict batches"`
+
+describe("repeatedJsonKey", () => {
+  it(`refuses an accepted review history naming one field twice (${citation})`, () => {
+    assert.deepStrictEqual(['{"events":[],"events":[{"id":1}]}', '{"events":[],"ev\\u0065nts":[]}', '{"events":[{"id":1,"id":2}]}', '{"events":[{"id":1}]}', '{"a":{"id":1},"b":{"id":2}}', '{"note":"\\"events\\":1"}'].map((text) => repeatedJsonKey(text)), [true, true, true, false, false, false])
+  })
+})
