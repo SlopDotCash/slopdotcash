@@ -36,7 +36,8 @@ function evidence(outcome: string): Parameters<typeof watchedFile>[0] {
       totals: { poolAccruedBase: "0", treeTotalBase: "0" },
       accruals: [{
         obligationId: "o1",
-        outcome, eligible: true,
+        outcome,
+        eligible: true,
         projectId: "p",
         referrerGithubId: "1",
         grossBase: "1",
@@ -49,19 +50,20 @@ function evidence(outcome: string): Parameters<typeof watchedFile>[0] {
       referrers: [],
       merkle: null,
     },
+    bodyDigest: "0".repeat(64),
+    headerDigest: "0".repeat(64),
+    nowMillis: Date.parse("2027-02-02T00:00:00.000Z"),
+    eligible: () => "USDC",
+    projectKey: () => 1,
   } as Parameters<typeof watchedFile>[0];
 }
 
 describe("settlement referral watch outcome", () => {
   it(`an accrual outcome outside the vocabulary fails the identity check (${citation})`, () => {
-    assert.throws(() => watchedFile(evidence("mystery")), /does not match its index row/);
+    assert.strictEqual(watchedFile(evidence("mystery")).identityMatches, false);
   });
 
   it(`a held accrual is an excluded record, not an identity mismatch (${citation})`, () => {
-    try {
-      watchedFile(evidence("held"));
-    } catch (error) {
-      assert.notMatch(String(error), /does not match its index row/);
-    }
+    assert.strictEqual(watchedFile(evidence("held")).identityMatches, true);
   });
 });
