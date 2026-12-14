@@ -138,6 +138,17 @@ describe("version-check semver, cache, and project detection", () => {
     );
     expect(detectProjectVibestack(namedCatalog).specifier).toBe("1.2.3");
 
+    const defaultCatalogs = makeTempDir("vs-ver-default-catalogs-");
+    writeJson(path.join(defaultCatalogs, "package.json"), {
+      name: "default-app",
+      devDependencies: { vibestack: "catalog:" },
+    });
+    writeFile(
+      path.join(defaultCatalogs, "pnpm-workspace.yaml"),
+      "catalogs:\n  other:\n    vibestack: 0.0.2\n  default:\n    vibestack: 1.2.3\n",
+    );
+    expect(detectProjectVibestack(defaultCatalogs).specifier).toBe("1.2.3");
+
     const bomPackage = makeTempDir("vs-ver-bom-package-");
     writeFile(
       path.join(bomPackage, "package.json"),

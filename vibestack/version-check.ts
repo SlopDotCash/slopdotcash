@@ -136,40 +136,35 @@ function readJsonRecord(filePath: string): Record<string, unknown> | undefined {
   }
 }
 
-function readWorkspaceCatalogVibestack(root: string, name?: string): string | undefined {
+/** The versions pnpm-workspace.yaml's catalogs give each dependency: "" for the default (`catalog:` or `catalogs.default`), a name for each other of `catalogs:`. */
+export function catalogs(workspace: string): Map<string, Map<string, string>> {
+  const found = new Map<string, Map<string, string>>();
+  let block: "catalog" | "catalogs" | undefined, current: Map<string, string> | undefined, depth = 0;
+  for (const raw of workspace.replace(/^\uFEFF/, "").split(/\r?\n/)) {
+    const line = raw.replace(/\s+#.*$/, "");
+    if (!line.trim() || line.trimStart().startsWith("#")) continue;
+    const indent = line.length - line.trimStart().length;
+    const entry = /^\s*["']?([^"'\s:]+(?:\/[^"'\s:]+)?)["']?\s*:\s*(?:"([^"]*)"|'([^']*)'|([^"'\s]*))\s*$/.exec(line);
+    const value = entry && (entry[2] ?? entry[3] ?? entry[4]);
+    if (indent === 0) {
+      block = line.startsWith("catalog:") ? "catalog" : line.startsWith("catalogs:") ? "catalogs" : undefined;
+      current = block === "catalog" ? found.set("", found.get("") ?? new Map()).get("") : undefined;
+      continue;
+    }
+    if (block === "catalogs" && entry && !value) { depth = indent; const name = entry[1] === "default" ? "" : entry[1]!; current = found.get(name) ?? new Map(); found.set(name, current); continue; }
+    if (current && entry && value && (block === "catalog" || indent > depth)) current.set(entry[1]!, value);
+  }
+  return found;
+}
+
+function readWorkspaceCatalogVibestack(root: string, name: string): string | undefined {
   const wsFile = path.join(root, "pnpm-workspace.yaml");
   if (!fs.existsSync(wsFile)) return undefined;
   try {
-    const lines = fs.readFileSync(wsFile, "utf8").replace(/^\uFEFF/, "").split(/\r?\n/);
-    let inCatalogs = false;
-    let inCatalog = false;
-    let catalogIndent = -1;
-    for (const raw of lines) {
-      const line = raw.replace(/\s+#.*$/, "");
-      if (/^[^\s#]/.test(line)) {
-        inCatalogs = name !== undefined && /^catalogs:\s*$/.test(line);
-        inCatalog = name === undefined && /^catalog:\s*$/.test(line);
-        catalogIndent = -1;
-        continue;
-      }
-      if (inCatalogs) {
-        const indent = line.length - line.trimStart().length;
-        const header = /^\s+["']?([A-Za-z0-9._-]+)["']?:\s*$/.exec(line);
-        if (header && (catalogIndent === -1 || indent <= catalogIndent)) {
-          catalogIndent = indent;
-          inCatalog = header[1] === name;
-          continue;
-        }
-        if (!inCatalog || indent <= catalogIndent) continue;
-      }
-      if (!inCatalog) continue;
-      const match = /^\s+["']?vibestack["']?:\s*["']?([^"'\s]+)["']?\s*$/.exec(line);
-      if (match?.[1]) return match[1];
-    }
+    return catalogs(fs.readFileSync(wsFile, "utf8")).get(name === "default" ? "" : name)?.get("vibestack");
   } catch {
-    /* ignore unreadable workspace file */
+    return undefined;
   }
-  return undefined;
 }
 
 function readPackageVibestackSpecifier(root: string, pkg: Record<string, unknown> | undefined): string | undefined {
@@ -180,13 +175,8 @@ function readPackageVibestackSpecifier(root: string, pkg: Record<string, unknown
       const value = (group as Record<string, unknown>).vibestack;
       if (typeof value === "string" && value.trim()) {
         const trimmed = value.trim();
-        if (trimmed === "catalog:") return readWorkspaceCatalogVibestack(root) ?? trimmed;
-        const named = /^catalog:([A-Za-z0-9._-]+)$/.exec(trimmed);
-        if (named?.[1]) {
-          return readWorkspaceCatalogVibestack(root, named[1])
-            ?? (named[1] === "default" ? readWorkspaceCatalogVibestack(root) : undefined)
-            ?? trimmed;
-        }
+        const named = /^catalog:(.*)$/.exec(trimmed)?.[1];
+        if (named !== undefined) return readWorkspaceCatalogVibestack(root, named) ?? trimmed;
         return trimmed;
       }
     }
