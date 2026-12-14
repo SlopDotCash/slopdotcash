@@ -188,11 +188,11 @@ export function segments(command: string, cwd: string): Segment[] {
   };
   for (let i = 0; i < command.length; i++) {
     const c = command[i]!;
-    if (c === "\\" && i + 1 < command.length) { word += command[++i]; continue; }
+    if (c === "\\" && i + 1 < command.length) { if (command[++i] !== "\n") word += command[i]; continue; }
     if (c === "'" || c === '"') {
       const close = c === "'" ? endOfSingle(command, i) : endOfDouble(command, i);
       const body = command.slice(i + 1, close);
-      word += c === '"' ? body.replace(/\\(["\\$`])/g, "$1") : body;
+      word += c === '"' ? body.replace(/\\(["\\$`])|\\\n/g, "$1") : body;
       quoted = true;
       i = close;
       continue;
