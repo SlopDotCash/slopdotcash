@@ -1,0 +1,11 @@
+// spec/settlement/contributorAllocation.md, "An unpublished distribution exposes no recipient row"
+import { assert, describe, it } from "@effect/vitest"
+import { repeatedJsonKey } from "../src/client/contributorAllocation.vibe"
+
+const citation = `spec/settlement/contributorAllocation.md, "An unpublished distribution exposes no recipient row"`
+
+describe("repeatedJsonKey", () => {
+  it(`refuses a contributor allocation naming one field twice (${citation})`, () => {
+    assert.deepStrictEqual(['{"a":1}', '{"a":1,"a":2}', '{"a":1,"\\u0061":2}', '{"a":{"b":1,"b":2}}', '{"a":"\\"a\\":1"}', '[{"a":1},{"a":2}]'].map((text) => repeatedJsonKey(text)), [false, true, true, true, false, false])
+  })
+})
