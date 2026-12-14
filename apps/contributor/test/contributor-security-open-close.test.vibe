@@ -1,0 +1,13 @@
+// spec/security/program.md, "Receipt terms come only from the open published revision"
+import { assert, describe, it } from "@effect/vitest"
+import { securityOpen } from "../src/publication/listing.vibe"
+
+const citation = `spec/security/program.md, "Receipt terms come only from the open published revision"`
+
+describe("securityOpen", () => {
+  it(`lists a security programme open only before a real close (${citation})`, () => {
+    const now = Date.parse("2026-12-15T00:00:00.000Z")
+    const programme = (closesAt: string) => ({ securityBounty: { status: "open", capacity: { closesAt } } })
+    assert.deepStrictEqual([securityOpen(programme("2027-01-01T00:00:00.000Z"), now), securityOpen(programme("2026-12-01T00:00:00.000Z"), now), securityOpen(programme("not-a-time"), now), securityOpen(programme("2027-01-01T00:00:00.000Z"), Number.NaN)], [true, false, false, false])
+  })
+})
