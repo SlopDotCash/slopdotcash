@@ -3,6 +3,15 @@ import { defineCommand } from "../runner.ts";
 import { readJson } from "./publicRead.ts";
 import { normalizeOrigin } from "./verifyLive.ts";
 
+export function reviewFundActionOf(value: string | undefined) {
+  const folded = value?.trim().toLowerCase();
+  return folded === "list" || folded === "report" || folded === "receipt" ? folded : undefined;
+}
+
+export function reviewFundSlugOf(value: string | undefined) {
+  return value?.trim().toLowerCase() ?? "";
+}
+
 export const reviewFundCommand = defineCommand({
   name: "review-fund",
   summary: "Inspect and cryptographically verify public review fund giving reports and decision receipts",
@@ -35,7 +44,7 @@ export const reviewFundCommand = defineCommand({
     },
   },
   run: async ({ flags, positionals }) => {
-    const action = positionals[0];
+    const action = reviewFundActionOf(positionals[0]);
     if (positionals.length > 1) {
       return { ok: false, message: `Unexpected positional argument "${positionals[1] ?? ""}".`, exitCode: 2 };
     }
@@ -44,7 +53,7 @@ export const reviewFundCommand = defineCommand({
     }
     const origin = normalizeOrigin(flags.url ?? "https://slop.cash");
     if (origin === undefined) return { ok: false, message: `Invalid origin "${flags.url ?? ""}".`, exitCode: 2 };
-    const project = flags.project?.trim() ?? "";
+    const project = reviewFundSlugOf(flags.project);
     if (project === "") return { ok: false, message: "Pass --project <id>.", exitCode: 2 };
     if (!/^[a-z0-9][a-z0-9-]{0,63}$/u.test(project)) {
       return { ok: false, message: `Invalid project id "${project}".`, exitCode: 2 };
@@ -73,7 +82,7 @@ export const reviewFundCommand = defineCommand({
         return { ok: true, data: listed, lines };
       }
 
-      const fund = flags.fund?.trim() ?? "";
+      const fund = reviewFundSlugOf(flags.fund);
       const month = flags.month?.trim() ?? "";
       if (fund === "") return { ok: false, message: "Pass --fund <id>.", exitCode: 2 };
       if (!/^[a-z0-9][a-z0-9-]{0,63}$/u.test(fund)) {
