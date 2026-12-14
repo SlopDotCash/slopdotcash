@@ -163,7 +163,7 @@ const hexData = /^0x(?:[0-9a-fA-F]{2})+$/u
 export function swapMatches(description: SwapDescription | undefined, request: SwapRequest) {
   return description !== undefined && description.srcToken === request.token.toLowerCase() && description.dstToken === request.target.toLowerCase()
     && description.dstReceiver === request.wallet.toLowerCase() && description.amount === request.amountIn
-    && description.feeReceivers === 0 && description.feeAmounts === 0 && description.srcReceivers === 0 && description.srcAmounts === 0
+    && description.feeReceivers === 0 && description.feeAmounts === 0
 }
 
 export effect function builtSwap(request: SwapRequest) {

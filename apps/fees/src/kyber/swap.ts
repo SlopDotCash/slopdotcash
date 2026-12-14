@@ -14,8 +14,6 @@ export interface SwapDescription {
   readonly minReturnAmount: bigint;
   readonly feeReceivers: number;
   readonly feeAmounts: number;
-  readonly srcReceivers: number;
-  readonly srcAmounts: number;
 }
 
 const lower = (value: string) => value.toLowerCase();
@@ -34,8 +32,6 @@ export function decodedSwap(data: Hex): SwapDescription | undefined {
       minReturnAmount: desc.minReturnAmount,
       feeReceivers: desc.feeReceivers.length,
       feeAmounts: desc.feeAmounts.length,
-      srcReceivers: desc.srcReceivers.length,
-      srcAmounts: desc.srcAmounts.length,
     };
   } catch {
     return undefined;
