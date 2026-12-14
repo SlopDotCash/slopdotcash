@@ -615,6 +615,20 @@ function extractStaticString(node: unknown): string | undefined {
     if (expressions?.length === 0 && quasis?.length === 1) {
       return quasis[0].value?.cooked ?? quasis[0].value?.raw
     }
+    if (expressions && quasis && quasis.length === expressions.length + 1) {
+      let folded = ""
+      for (let i = 0; i < quasis.length; i++) {
+        const cooked = quasis[i].value?.cooked
+        if (typeof cooked !== "string") return undefined
+        folded += cooked
+        if (i < expressions.length) {
+          const part = extractStaticString(expressions[i])
+          if (part === undefined) return undefined
+          folded += part
+        }
+      }
+      return folded
+    }
   }
   return undefined
 }
