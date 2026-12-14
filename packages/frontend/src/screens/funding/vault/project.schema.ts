@@ -25,7 +25,7 @@ export const FundingDeployment = Schema.Struct({
   ),
   programId: Schema.optional(Schema.NullOr(Schema.String)),
   projectPda: Schema.optional(Schema.NullOr(Schema.String)),
-  kind: Schema.optional(Schema.String),
+  kind: Schema.optional(Schema.Literal("prize")),
 });
 
 export const FundingAsset = Schema.Struct({ network: Schema.String, address: Schema.String, decimals: Schema.Number });
