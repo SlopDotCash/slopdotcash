@@ -182,7 +182,7 @@ export function surfacesOf(path: string): ScanSurface[] {
   const name = basename(path);
   const surfaces = new Set<ScanSurface>();
   const rubyManifest = !name.endsWith(".lock") && /^(?:gemfile(?:\..+)?|.+\.gemfile|gems\.rb)$/u.test(name);
-  if (LOCKFILES.has(name) || /^requirements[^/]*\.txt$/u.test(name) || /(?:^|\/)requirements\/[^/]*\.txt$/u.test(lower))
+  if (LOCKFILES.has(name) || /^requirements[^/]*\.(?:txt|in)$/u.test(name) || /(?:^|\/)requirements\/[^/]*\.(?:txt|in)$/u.test(lower))
     surfaces.add("dependencies");
   if (MANIFESTS.has(name) || name.endsWith(".gemspec") || rubyManifest) surfaces.add("manifests");
   if (
