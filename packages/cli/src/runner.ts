@@ -278,7 +278,8 @@ function emitCommandHelp(io: CliIo, json: boolean, command: RegisteredCommand): 
 export async function runCli(options: RunCliOptions): Promise<number> {
   const byName = new Map(options.commands.map((cmd) => [cmd.name, cmd]));
   const { json, help, rest } = extractGlobalFlags(options.argv, byName);
-  const [first, ...tail] = rest;
+  const argv = rest[0] === "--" ? rest.slice(1) : rest;
+  const [first, ...tail] = argv;
 
   if (first === undefined || (first === "help" && (help || tail[0] === undefined))) {
     if (json) {
