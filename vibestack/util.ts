@@ -544,21 +544,49 @@ export const codeDirs = (root: string): string[] => {
 };
 /** Parse a TOML string array value (e.g. `members = [...]`) under a matching `[section]`. */
 function tomlSectionHeader(line: string): string {
-  let quote = "";
   let header = "";
   for (let i = 0; i < line.length; i++) {
     const ch = line[i]!;
-    if (quote === '"' && ch === "\\") {
-      header += ch + (line[i + 1] ?? "");
-      i++;
+    if (ch === '"' || ch === "'") {
+      let value = "";
+      let j = i + 1;
+      for (; j < line.length && line[j] !== ch; j++) {
+        if (ch === '"' && line[j] === "\\" && j + 1 < line.length) {
+          const esc = line[++j]!;
+          if (esc === "u" || esc === "U") {
+            const width = esc === "u" ? 4 : 8;
+            const code = Number.parseInt(line.slice(j + 1, j + 1 + width), 16);
+            value += Number.isNaN(code) ? "" : String.fromCodePoint(code);
+            j += width;
+          } else value += esc;
+        } else value += line[j];
+      }
+      header += /^[A-Za-z0-9_-]+$/.test(value) ? value : line.slice(i, Math.min(j + 1, line.length));
+      i = j;
       continue;
     }
-    if (quote && ch === quote) quote = "";
-    else if (!quote && (ch === '"' || ch === "'")) quote = ch;
-    else if (!quote && (ch === " " || ch === "\t")) continue;
+    if (ch === " " || ch === "\t") continue;
     header += ch;
   }
   return header;
+}
+
+function tomlMultilineAfter(line: string, current: string | null): string | null {
+  let multiline = current;
+  for (let i = 0; i < line.length; i++) {
+    if (multiline) {
+      if (multiline === '"""' && line[i] === "\\") i++;
+      else if (line.startsWith(multiline, i)) { multiline = null; i += 2; }
+      continue;
+    }
+    const ch = line[i]!;
+    if (ch === "#") break;
+    if (line.startsWith('"""', i) || line.startsWith("'''", i)) { multiline = line.slice(i, i + 3); i += 2; continue; }
+    if (ch === '"' || ch === "'") {
+      for (i++; i < line.length && line[i] !== ch; i++) if (ch === '"' && line[i] === "\\") i++;
+    }
+  }
+  return multiline;
 }
 
 export function parseTomlStringArray(content: string, sectionHeaderRe: RegExp, keyName: string): string[] {
@@ -566,24 +594,32 @@ export function parseTomlStringArray(content: string, sectionHeaderRe: RegExp, k
   let inSection = false;
   let collecting = false;
   let buffer = "";
+  let multiline: string | null = null;
   const results: string[] = [];
 
   for (const rawLine of lines) {
-    const line = stripTomlComment(rawLine).trim();
-    if (!line) continue;
-    if (line.startsWith("[")) {
-      if (collecting) break;
-      inSection = sectionHeaderRe.test(tomlSectionHeader(line));
-      continue;
-    }
-    if (!inSection) continue;
-    if (!collecting) {
-      const m = new RegExp(`^${keyName}\\s*=\\s*(.*)$`).exec(line);
-      if (!m) continue;
-      collecting = true;
-      buffer = m[1]!;
+    const inMultiline = multiline !== null;
+    multiline = tomlMultilineAfter(rawLine, multiline);
+    if (inMultiline) {
+      if (!collecting) continue;
+      buffer += `\n${rawLine}`;
     } else {
-      buffer += ` ${line}`;
+      const line = stripTomlComment(rawLine).trim();
+      if (!line) continue;
+      if (line.startsWith("[")) {
+        if (collecting) break;
+        inSection = sectionHeaderRe.test(tomlSectionHeader(line));
+        continue;
+      }
+      if (!inSection) continue;
+      if (!collecting) {
+        const m = new RegExp(`^(?:"${keyName}"|'${keyName}'|${keyName})\\s*=\\s*(.*)$`).exec(line);
+        if (!m) continue;
+        collecting = true;
+        buffer = m[1]!;
+      } else {
+        buffer += `\n${line}`;
+      }
     }
     const end = tomlArrayEnd(buffer);
     if (collecting && end >= 0) {
@@ -599,25 +635,36 @@ export function parseTomlStringArray(content: string, sectionHeaderRe: RegExp, k
 }
 
 function stripTomlComment(line: string): string {
-  let quote = "";
   for (let i = 0; i < line.length; i++) {
+    if (line.startsWith('"""', i) || line.startsWith("'''", i)) {
+      const delim = line.slice(i, i + 3);
+      const close = line.indexOf(delim, i + 3);
+      if (close === -1) return line;
+      i = close + 2;
+      continue;
+    }
     const ch = line[i]!;
-    if (quote === "\"" && ch === "\\") i++;
-    else if (quote && ch === quote) quote = "";
-    else if (!quote && (ch === "\"" || ch === "'")) quote = ch;
-    else if (!quote && ch === "#") return line.slice(0, i);
+    if (ch === "#") return line.slice(0, i);
+    if (ch === '"' || ch === "'") {
+      for (i++; i < line.length && line[i] !== ch; i++) if (ch === '"' && line[i] === "\\") i++;
+    }
   }
   return line;
 }
 
 function tomlArrayEnd(buffer: string): number {
-  let quote = "";
+  let multiline: string | null = null;
   for (let i = 0; i < buffer.length; i++) {
+    if (multiline) {
+      if (multiline === '"""' && buffer[i] === "\\") i++;
+      else if (buffer.startsWith(multiline, i)) { multiline = null; i += 2; }
+      continue;
+    }
+    if (buffer.startsWith('"""', i) || buffer.startsWith("'''", i)) { multiline = buffer.slice(i, i + 3); i += 2; continue; }
     const ch = buffer[i]!;
-    if (quote === "\"" && ch === "\\") i++;
-    else if (quote && ch === quote) quote = "";
-    else if (!quote && (ch === "\"" || ch === "'")) quote = ch;
-    else if (!quote && ch === "]") return i;
+    if (ch === '"' || ch === "'") {
+      for (i++; i < buffer.length && buffer[i] !== ch; i++) if (ch === '"' && buffer[i] === "\\") i++;
+    } else if (ch === "]") return i;
   }
   return -1;
 }
@@ -625,11 +672,19 @@ function tomlArrayEnd(buffer: string): number {
 function tomlStrings(slice: string): string[] {
   const values: string[] = [];
   for (let i = 0; i < slice.length; i++) {
+    if (slice.startsWith('"""', i) || slice.startsWith("'''", i)) {
+      const delim = slice.slice(i, i + 3);
+      const close = slice.indexOf(delim, i + 3);
+      if (close === -1) break;
+      values.push(slice.slice(i + 3, close).replace(/^\r?\n/, ""));
+      i = close + 2;
+      continue;
+    }
     const quote = slice[i]!;
-    if (quote !== "\"" && quote !== "'") continue;
+    if (quote !== '"' && quote !== "'") continue;
     let value = "";
     for (i++; i < slice.length && slice[i] !== quote; i++) {
-      if (quote === "\"" && slice[i] === "\\" && i + 1 < slice.length) value += slice[++i];
+      if (quote === '"' && slice[i] === "\\" && i + 1 < slice.length) value += slice[++i];
       else value += slice[i];
     }
     if (value) values.push(value);
@@ -1574,16 +1629,21 @@ export function readRawCargoPackageName(cargoTomlPath: string): string | undefin
   try {
     const text = fs.readFileSync(cargoTomlPath, "utf8");
     let inPkg = false;
+    let multiline: string | null = null;
     for (const rawLine of text.split(/\r?\n/)) {
-      const line = rawLine.replace(/#.*$/, "").trim();
+      const inMultiline = multiline !== null;
+      multiline = tomlMultilineAfter(rawLine, multiline);
+      if (inMultiline) continue;
+      const line = stripTomlComment(rawLine).trim();
       if (!line) continue;
       if (line.startsWith("[")) {
         inPkg = /^\[package\]$/i.test(tomlSectionHeader(line));
         continue;
       }
       if (!inPkg) continue;
-      const match = /^name\s*=\s*["']([^"']+)["']/.exec(line);
-      if (match?.[1]?.trim()) return match[1].trim();
+      const match = /^(?:"name"|'name'|name)\s*=\s*(?:"""([^"]+)"""|'''([^']+)'''|["']([^"']+)["'])/.exec(line);
+      const name = match?.[1] ?? match?.[2] ?? match?.[3];
+      if (name?.trim()) return name.trim();
     }
   } catch { /* ignore unreadable Cargo.toml */ }
   return undefined;
