@@ -1802,7 +1802,20 @@ describe("emulate/hardening", () => {
       { data: "bye" },
     ]);
     expect(parseSseStream("id: a\u0000b\ndata: hi\n\n")).toEqual([{ data: "hi" }]);
-    expect(parseSseStream("id: 7\n\nevent: ping\n\ndata: hi\n\n")).toEqual([{ data: "hi" }]);
+    expect(parseSseStream("id: 7\n\nevent: ping\n\ndata: hi\n\n")).toEqual([{ id: "7", data: "hi" }]);
+    expect(parseSseStream("id: 7\ndata: hi\n\ndata: bye\n\n")).toEqual([
+      { id: "7", data: "hi" },
+      { id: "7", data: "bye" },
+    ]);
+    expect(parseSseStream("retry: 2500\n\ndata: hi\n\ndata: bye\n\n")).toEqual([
+      { retry: 2500, data: "hi" },
+      { retry: 2500, data: "bye" },
+    ]);
+    expect(parseSseStream("id: 7\nretry: 100\ndata: a\n\nid: x\u0000y\nretry: abc\ndata: b\n\n")).toEqual([
+      { id: "7", retry: 100, data: "a" },
+      { id: "7", retry: 100, data: "b" },
+    ]);
+    expect(parseSseStream("data: b\n\n")).toEqual([{ data: "b" }]);
     expect(parseSseStream("data:\n\n")).toEqual([{ data: "" }]);
     expect(parseSseStream("id: 7\nevent: delta\ndata: hi\n\n")).toEqual([{ id: "7", event: "delta", data: "hi" }]);
   });
