@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Response } from "miniflare";
+import { Request, Response } from "miniflare";
 import { internet } from "../src/testing/internet.ts";
 
 describe("internet fake authority matching", () => {
