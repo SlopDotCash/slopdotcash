@@ -31,7 +31,7 @@ export const FundingDeployment = Schema.Struct({
 export const FundingAsset = Schema.Struct({ network: Schema.String, address: Schema.String, decimals: Schema.Number });
 
 export const FundingReward = Schema.Struct({
-  kind: Schema.String,
+  kind: Schema.Literals(["monthly-pool", "external-prize-share"]),
   chain: Schema.optional(Schema.String),
   monthlyCapMinor: Schema.optional(Schema.String),
   monthlyCapDisplay: Schema.optional(Schema.String),
