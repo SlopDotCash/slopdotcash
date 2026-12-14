@@ -393,10 +393,10 @@ function preservesCut(prior: ReadonlyArray<AssessmentCatalogRow>, rows: Readonly
   return prior.every((row, index) => JSON.stringify(rows[index]) === JSON.stringify(row)) && (rows[prior.length]?.sequence ?? Infinity) > through
 }
 
-function laterLink(link: unknown, scoped: ReadonlySet<number>, commits: ReadonlySet<string>) {
+export function laterLink(link: unknown, scoped: ReadonlySet<number>, commits: ReadonlySet<string>): boolean {
   if (typeof link !== "string") return false
   const url = URL.parse(link)
-  if (url === null || url.origin !== "https://github.com" || url.username !== "" || url.password !== "" || url.search !== "" || url.href !== link) return false
+  if (url === null || url.protocol !== "https:" || url.hostname.replace(/\.$/u, "") !== "github.com" || url.port !== "" || url.username !== "" || url.password !== "" || url.search !== "" || (url.href !== link && url.href.replace("https://github.com.", "https://github.com") !== link)) return false
   const [, owner = "", name = "", kind, target = "", ...rest] = url.pathname.split("/")
   if (!/^[A-Za-z0-9-]+$/u.test(owner) || !/^[A-Za-z0-9_.-]+$/u.test(name) || /(?:[.]git|[.])$/iu.test(name)) return false
   if (kind === "pull" || kind === "issues") {
