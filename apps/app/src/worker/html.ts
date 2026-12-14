@@ -5,14 +5,14 @@ function listed(value: string | null, token: string): boolean {
 }
 
 /** @throws {never} */
-export function documentHeaders(response: Response, perHost: boolean): Headers {
+export function documentHeaders(response: Response): Headers {
   const headers = new Headers(response.headers);
   headers.delete("content-length");
   const present = (value: string | null): string | null => (value !== null && /[^\s,]/u.test(value) ? value : null);
   const cacheControl = present(headers.get("cache-control"));
   if (!listed(cacheControl, "no-transform")) headers.set("cache-control", cacheControl === null ? "no-transform" : `${cacheControl}, no-transform`);
   const vary = present(headers.get("vary"));
-  if (perHost && !listed(vary, "host")) headers.set("vary", vary === null ? "Host" : `${vary}, Host`);
+  if (!listed(vary, "host") && !listed(vary, "*")) headers.set("vary", vary === null ? "Host" : `${vary}, Host`);
   return headers;
 }
 
