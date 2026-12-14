@@ -12,6 +12,10 @@ test('an archive renamed as text is still an opaque artifact (spec/security/admi
   expect(binaryMagic(bytes(0x52, 0x61, 0x72, 0x21, 0x1a, 0x07))).toBe(true); // rar
   expect(binaryMagic(bytes(0x21, 0x3c, 0x61, 0x72, 0x63, 0x68, 0x3e, 0x0a))).toBe(true); // ar
   expect(binaryMagic(bytes(0xce, 0xfa, 0xed, 0xfe))).toBe(true); // Mach-O 32-bit, byte-swapped
+  expect(binaryMagic(bytes(66, 90, 104, 49))).toBe(true);
+  expect(binaryMagic(bytes(66, 90, 104, 57, 49, 65, 89, 38, 83, 89))).toBe(true);
+  expect(binaryMagic(bytes(66, 90, 104, 48))).toBe(false);
+  expect(binaryMagic(bytes(66, 90, 104, 120))).toBe(false);
   expect(binaryMagic(bytes(0x50, 0x4b, 0x03, 0x05))).toBe(false);
   expect(binaryMagic(new TextEncoder().encode("plain text"))).toBe(false);
 });

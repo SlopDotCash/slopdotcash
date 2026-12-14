@@ -17,7 +17,7 @@ export function binaryMagic(bytes: Uint8Array): boolean {
   //@ ensures (bytes.length >= 4 && bytes[0] === 254 && bytes[1] === 237 && bytes[2] === 250 && bytes[3] === 207) ==> \result
   //@ ensures (bytes.length >= 4 && bytes[0] === 202 && bytes[1] === 254 && bytes[2] === 186 && bytes[3] === 190) ==> \result
   //@ ensures (bytes.length >= 4 && bytes[0] === 0 && bytes[1] === 97 && bytes[2] === 115 && bytes[3] === 109) ==> \result
-  //@ ensures \result ==> (bytes.length >= 2 && (bytes[0] === 127 || bytes[0] === 77 || bytes[0] === 207 || bytes[0] === 254 || bytes[0] === 202 || bytes[0] === 0 || bytes[0] === 80 || bytes[0] === 31 || bytes[0] === 40 || bytes[0] === 253 || bytes[0] === 55 || bytes[0] === 82 || bytes[0] === 33 || bytes[0] === 206))
+  //@ ensures \result ==> (bytes.length >= 2 && (bytes[0] === 127 || bytes[0] === 77 || bytes[0] === 207 || bytes[0] === 254 || bytes[0] === 202 || bytes[0] === 0 || bytes[0] === 80 || bytes[0] === 31 || bytes[0] === 40 || bytes[0] === 253 || bytes[0] === 55 || bytes[0] === 82 || bytes[0] === 33 || bytes[0] === 206 || bytes[0] === 66))
   if (bytes.length < 2) return false;
   const first = bytes[0];
   const second = bytes[1];
@@ -40,6 +40,7 @@ export function binaryMagic(bytes: Uint8Array): boolean {
     (first === 253 && second === 55 && third === 122 && fourth === 88 && fifth === 90 && sixth === 0) ||
     (first === 55 && second === 122 && third === 188 && fourth === 175 && fifth === 39 && sixth === 28) ||
     (first === 82 && second === 97 && third === 114 && fourth === 33 && fifth === 26 && sixth === 7) ||
-    (first === 33 && second === 60 && third === 97 && fourth === 114 && fifth === 99 && sixth === 104)
+    (first === 33 && second === 60 && third === 97 && fourth === 114 && fifth === 99 && sixth === 104) ||
+    (first === 66 && second === 90 && third === 104 && fourth >= 49 && fourth <= 57)
   );
 }
