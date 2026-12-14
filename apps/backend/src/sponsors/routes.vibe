@@ -49,6 +49,12 @@ const projectIdPattern = /^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$/u
 const monthPattern = /^\d{4}-(?:0[1-9]|1[0-2])$/u
 const digestPattern = /^[0-9a-f]{64}$/u
 const txHashPattern = /^[A-Za-z0-9]{10,128}$/u
+const evmTxHashPattern = /^(?:0[xX])?([0-9a-fA-F]{64})$/u
+
+export function canonicalTxHash(network: string, txHash: string): string {
+  const match = network === "solana" ? null : evmTxHashPattern.exec(txHash)
+  return match === null ? txHash : `0x${(match[1] ?? "").toLowerCase()}`
+}
 
 function validHttpsUrl(raw: string): boolean {
   if (raw.length < 9 || raw.length > 500 || !/^https:\/\/[^/\\\s]/iu.test(raw)) return false
@@ -165,7 +171,8 @@ effect function depositHandler(programmeId: string, actor: Actor) {
   if (amount === undefined) throw badRequest("amountMinor must be a positive integer string.")
   const month = input.month === undefined || input.month === null || input.month === "" ? null : input.month
   if (month !== null && !monthPattern.test(month)) throw badRequest("month must be YYYY-MM.")
-  const txHash = input.txHash === undefined || input.txHash === null || input.txHash.trim() === "" ? null : input.txHash.trim()
+  const rawTxHash = input.txHash === undefined || input.txHash === null || input.txHash.trim() === "" ? null : input.txHash.trim()
+  const txHash = rawTxHash === null ? null : canonicalTxHash(row.network, rawTxHash)
   if (txHash !== null && !txHashPattern.test(txHash)) throw badRequest("txHash is invalid.")
   const note = (input.note ?? "").trim()
   if ([...note].length > 500) throw badRequest("note must be at most 500 characters.")
@@ -192,7 +199,8 @@ effect function payoutHandler(programmeId: string, actor: Actor) {
   const amount = parsePositiveMinor(input.amountMinor)
   if (amount === undefined) throw badRequest("amountMinor must be a positive integer string.")
   if (!monthPattern.test(input.month)) throw badRequest("month must be YYYY-MM.")
-  const txHash = input.txHash === undefined || input.txHash === null || input.txHash.trim() === "" ? null : input.txHash.trim()
+  const rawTxHash = input.txHash === undefined || input.txHash === null || input.txHash.trim() === "" ? null : input.txHash.trim()
+  const txHash = rawTxHash === null ? null : canonicalTxHash(row.network, rawTxHash)
   if (txHash !== null && !txHashPattern.test(txHash)) throw badRequest("txHash is invalid.")
   const note = (input.note ?? "").trim()
   if ([...note].length > 500) throw badRequest("note must be at most 500 characters.")
