@@ -284,7 +284,9 @@ export function schemaLines(
     const [key, held] = splitTopLevel(map[1], ",");
     const value = of(held);
     if (key === "string") return `${MAP_CODEC}(${CODEC}.String, ${value})`;
-    if (key === "number") return `(${MAP_CODEC}(${CODEC}.String.check(${CODEC}.isPattern(/^(?:0|-?[1-9][0-9]{0,14})$/)), ${value}) as unknown as ${CODEC}.Codec<any>)`;
+    // Canonical decimal plus the safe-integer bound parseState applies (types.ts map keys):
+    // a digit-count pattern alone either rejects safe 16-digit keys or admits unsafe ones.
+    if (key === "number") return `(${MAP_CODEC}(${CODEC}.String.check(${CODEC}.isPattern(/^(?:0|-?[1-9][0-9]*)$/)).check(${CODEC}.makeFilter((k) => Number.isSafeInteger(Number(k)))), ${value}) as unknown as ${CODEC}.Codec<any>)`;
     if (key === "bigint") return `(${MAP_CODEC}(${CODEC}.String.check(${CODEC}.isPattern(/^(?:0|-?[1-9][0-9]*)$/)), ${value}) as unknown as ${CODEC}.Codec<any>)`;
     const variants = variantsOf(key);
     if (variants) return `(${MAP_CODEC}(${CODEC}.String.check(${CODEC}.isPattern(/^(?:${variants.join("|")})$/)), ${value}) as unknown as ${CODEC}.Codec<any>)`;

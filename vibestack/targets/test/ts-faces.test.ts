@@ -262,6 +262,11 @@ describe("Wave 1C TypeScript & VibeLang faces", () => {
       // Out-of-range U256 rejected
       expect(() => Schema.decodeUnknownSync(mod.Schemas.Amount)("-1")).toThrow();
 
+      // Safe 16-digit int map keys decode, as parseState takes them; unsafe ones do not.
+      const bigKey = { ...rawLedger, byId: { "9007199254740991": "x", "-1000000000000000": "y" } };
+      expect(Object.entries(Schema.decodeUnknownSync(mod.Schemas.Ledger)(bigKey).byId).sort()).toEqual([["-1000000000000000", "y"], ["9007199254740991", "x"]]);
+      expect(() => Schema.decodeUnknownSync(mod.Schemas.Ledger)({ ...rawLedger, byId: { "9007199254740993": "x" } })).toThrow();
+
       // StandardSchemas + StandardJsonSchemas
       const stdValid = mod.StandardSchemas.Ledger["~standard"].validate(rawLedger);
       expect("value" in stdValid).toBe(true);
