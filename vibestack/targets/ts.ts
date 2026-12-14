@@ -187,14 +187,27 @@ async function replayTsOwner(req: ReplayRequest): Promise<StageOutcome> {
   if (!fs.existsSync(file)) {
     return { ok: false, summary: `no generated TypeScript module found for ${req.spec.name}` };
   }
+  // Node caches ES modules by URL for the process lifetime, and a regenerated module lands at the same
+  // path: key the import by content (the module and its _machine.ts sibling) so replay runs this
+  // generation, not the previous one still in the cache. Folding _machine.ts into the entry's hash is
+  // not enough on its own — the entry still imports it by its plain relative specifier, which Node
+  // resolves to the previously cached _machine.ts URL — so when the entry imports the sibling, stage a
+  // copy beside it whose _machine.ts specifier carries the same version query.
+  const source = fs.readFileSync(file, "utf8");
+  const hash = createHash("sha256").update(source);
+  const machine = path.join(path.dirname(file), "_machine.ts");
+  if (fs.existsSync(machine)) hash.update(fs.readFileSync(machine));
+  const version = hash.digest("hex").slice(0, 16);
+  const rewritten = source.replace(/(["'])\.\/_machine(?:\.ts)?\1/g, `$1./_machine.ts?v=${version}$1`);
+  let importFile = file;
+  let staged: string | undefined;
+  if (rewritten !== source) {
+    staged = path.join(path.dirname(file), `.${path.basename(file, ".ts")}.replay-${version}.ts`);
+    fs.writeFileSync(staged, rewritten, "utf8");
+    importFile = staged;
+  }
   try {
-    // Node caches ES modules by URL for the process lifetime, and a regenerated module lands at the same
-    // path: key the import by content (the module and its _machine.ts sibling) so replay runs this
-    // generation, not the previous one still in the cache.
-    const hash = createHash("sha256").update(fs.readFileSync(file));
-    const machine = path.join(path.dirname(file), "_machine.ts");
-    if (fs.existsSync(machine)) hash.update(fs.readFileSync(machine));
-    const domain = await import(`${pathToFileURL(file).href}?v=${hash.digest("hex").slice(0, 16)}`);
+    const domain = await import(`${pathToFileURL(importFile).href}?v=${version}`);
     for (const trace of req.traces) replay(domain, [...trace], req.model);
     return {
       ok: true,
@@ -206,6 +219,10 @@ async function replayTsOwner(req: ReplayRequest): Promise<StageOutcome> {
       summary: "this is a bug in the generator (vibestack/gen.ts, vibestack/gen/), not in the spec",
       detail: error instanceof Error ? error.message : String(error),
     };
+  } finally {
+    if (staged !== undefined) {
+      try { fs.unlinkSync(staged); } catch { /* already gone */ }
+    }
   }
 }
 
