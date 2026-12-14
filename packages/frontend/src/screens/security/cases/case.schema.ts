@@ -113,7 +113,8 @@ export const SecurityCase = Schema.Struct({
   triagers: Schema.optional(Schema.Array(Triager)),
   events: Schema.optional(Schema.Array(CaseEvent)),
   deposit: Schema.optional(Schema.NullOr(Schema.Unknown)),
-});
+  intake: Schema.optional(Schema.NullOr(Schema.Struct({ state: Schema.optional(Schema.String), receivedAt: Schema.optional(Schema.String), revision: Schema.optional(Schema.Number), reportVersion: Schema.optional(Schema.Number), routingState: Schema.optional(Schema.String), reason: Schema.optional(Schema.NullOr(Schema.String)), reviewedAt: Schema.optional(Schema.NullOr(Schema.String)), canReview: Schema.optional(Schema.Boolean), canForward: Schema.optional(Schema.Boolean), canRetryScreening: Schema.optional(Schema.Boolean), canAuthorize: Schema.optional(Schema.Boolean), canRevise: Schema.optional(Schema.Boolean) }))),
+}).check(Schema.makeFilter((record) => record.intake === undefined || record.intake === null || (record.intake.reason !== undefined && (record.intake.reason === null || (/^\S(?:.*\S)?$/s.test(record.intake.reason) && !/[\p{Cf}\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/u.test(record.intake.reason)))), { expected: "a security case intake carries its reason" }));
 
 export const CaseList = Schema.Struct({
   viewer: Schema.Struct({ githubId: Schema.String, githubLogin: Schema.String }),
