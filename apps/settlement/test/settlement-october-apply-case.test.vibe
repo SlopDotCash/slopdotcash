@@ -1,0 +1,11 @@
+// spec/settlement/octoberImport.md, "An apply run writes only under the reviewed digest, current main and the production lock"
+import { assert, describe, it } from "@effect/vitest"
+import { octoberApplyOf } from "../src/programs/octoberRewards.vibe"
+
+const citation = 'spec/settlement/octoberImport.md, "An apply run writes only under the reviewed digest, current main and the production lock"'
+
+describe("octoberApplyOf", () => {
+  it(`reads the apply switch in any letter case (${citation})`, () => {
+    assert.deepStrictEqual(["true", "TRUE", " False ", "yes", ""].map((value) => octoberApplyOf(value)), [true, true, false, undefined, undefined])
+  })
+})

@@ -29,6 +29,11 @@ schema ProjectRow { readonly manifest: string; readonly manifest_sha256: string;
 
 const userAgent = "slop-reviewed-october"
 
+export function octoberApplyOf(value: string): boolean | undefined {
+  const folded = value.trim().toLowerCase()
+  return folded === "true" ? true : folded === "false" ? false : undefined
+}
+
 effect function environment(name: string) {
   return try Config.withDefault(Config.String(name), "")
 }
@@ -101,7 +106,7 @@ export effect function octoberRewards<E>(args: ReadonlyArray<string>, seams: Oct
     const [registryPath, operation, expectedPoints, output, ...rest] = args
     const capture = operation === "capture"
     const source = try environment("GITHUB_SHA")
-    const apply = try environment("OCTOBER_APPLY")
+    const apply = octoberApplyOf(try environment("OCTOBER_APPLY"))
     const projectId = try Config.withDefault(Config.String("OCTOBER_PROJECT"), "eliza")
     const digest = try environment("REVIEWED_PACKET_SHA256")
     const encodedReplay = try environment("OCTOBER_FIRST_REVIEW_REPLAY")
@@ -115,10 +120,10 @@ export effect function octoberRewards<E>(args: ReadonlyArray<string>, seams: Oct
       !/^[a-f0-9]{40}$/u.test(source) ||
       (capture
         ? (projectId === "slopdotcash") !== (encodedReplay !== "") || encodedReplay.length > 512 ||
-          apply !== "false" || digest !== "" || output === undefined || !/^[a-f0-9]{64}$/u.test(expectedPoints ?? "") ||
+          apply !== false || digest !== "" || output === undefined || !/^[a-f0-9]{64}$/u.test(expectedPoints ?? "") ||
           (try environment("GITHUB_ACTOR_ID")) !== "18633264" || (try environment("GITHUB_TRIGGERING_ACTOR")) !== "lalalune" ||
           (try environment("GITHUB_WORKFLOW_REF")).toLowerCase() !== "slopdotcash/slopdotcash/.github/workflows/october-rewards.yml@refs/heads/main"
-        : encodedReplay !== "" || operation !== undefined || !/^[a-f0-9]{64}$/u.test(digest) || (apply !== "false" && apply !== "true"))
+        : encodedReplay !== "" || operation !== undefined || !/^[a-f0-9]{64}$/u.test(digest) || apply === undefined)
     ) throw new OctoberStopped({ message: "The October importer requires a protected exact-main dispatch." })
     const firstReviewReplay = encodedReplay === "" ? undefined :
       try Effect.try(() => decodeOctoberArchiveReplay(JSON.parse(encodedReplay)))
@@ -247,7 +252,7 @@ export effect function octoberRewards<E>(args: ReadonlyArray<string>, seams: Oct
           try currentMain(seams.checkout, source)
         }
         try currentMain(seams.checkout, source)
-        outcome = try executeOctober(proposal, apply === "true", beforeWrite)
+        outcome = try executeOctober(proposal, apply === true, beforeWrite)
       }
       if (outcome !== "applied") try currentMain(seams.checkout, source)
       const mode = outcome === "preview" ? "preview" : `${outcome}-and-verified`
