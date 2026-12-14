@@ -1,0 +1,11 @@
+// spec/security/enforcement.md, "Flagger standing is read at filing time and bound to the current revision"
+import { assert, describe, it } from "@effect/vitest"
+import { evidenceHost } from "../src/enforcement/routes.vibe"
+
+const citation = `spec/security/enforcement.md, "Flagger standing is read at filing time and bound to the current revision"`
+
+describe("evidenceHost", () => {
+  it(`reads flag evidence on the root-dot GitHub host (${citation})`, () => {
+    assert.deepStrictEqual(["github.com", "github.com.", "github.com..", "www.github.com", "github.example"].map((host) => evidenceHost(host)), [true, true, false, false, false])
+  })
+})
