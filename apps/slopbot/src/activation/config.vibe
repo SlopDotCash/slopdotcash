@@ -55,10 +55,14 @@ const embeddedEvidenceRelease: ReleaseEvidence = {
   evidenceClosureEnabled: true,
 }
 
+export function switchEnabled(value: string | undefined): boolean {
+  return (value ?? "").trim().toLowerCase() === "true"
+}
+
 export effect function releaseOf(vars: ActivationVars) {
   const explicit = vars.SLOPBOT_CLOSURE_RELEASE?.trim() ?? ""
   const legacy = vars.SLOPBOT_RELEASE?.trim() ?? ""
-  const evidenceEnabled = vars.SLOPBOT_EVIDENCE_CLOSURE_ENABLED === "true"
+  const evidenceEnabled = switchEnabled(vars.SLOPBOT_EVIDENCE_CLOSURE_ENABLED)
   const useExplicit = explicit !== ""
   const varName = useExplicit ? "SLOPBOT_CLOSURE_RELEASE" : "SLOPBOT_RELEASE"
   const text = useExplicit ? explicit : legacy
@@ -71,7 +75,7 @@ export effect function releaseOf(vars: ActivationVars) {
     workflow: release.workflow === "production-release" ? "ProductionRelease" : "OtherWorkflow",
     reviewedPullRequest: release.reviewedPullRequest,
     sourceSha: release.sourceSha,
-    closureEnabled: vars.SLOPBOT_CLOSURE_ENABLED === "true",
+    closureEnabled: switchEnabled(vars.SLOPBOT_CLOSURE_ENABLED),
     evidenceClosureEnabled: evidenceEnabled,
   } satisfies ReleaseEvidence
 }

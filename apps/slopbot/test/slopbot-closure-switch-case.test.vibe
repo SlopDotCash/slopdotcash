@@ -1,0 +1,21 @@
+// spec/slopbot/closureActivation.md, "Only a reviewed production release switches closure on, with a qualified category, and any later release may switch it off"
+import { assert, describe, it } from "@effect/vitest"
+import { switchEnabled } from "../src/activation/config.vibe"
+
+const citation = 'spec/slopbot/closureActivation.md, "Only a reviewed production release switches closure on, with a qualified category, and any later release may switch it off"'
+
+describe("switchEnabled", () => {
+  it(`reads a closure switch set to true in any letter case (${citation})`, () => {
+    assert.deepStrictEqual(
+      {
+        plain: switchEnabled("true"),
+        upper: switchEnabled("TRUE"),
+        mixed: switchEnabled(" True "),
+        off: switchEnabled("false"),
+        one: switchEnabled("1"),
+        absent: switchEnabled(undefined),
+      },
+      { plain: true, upper: true, mixed: true, off: false, one: false, absent: false },
+    )
+  })
+})
