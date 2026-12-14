@@ -47,7 +47,16 @@ export function internet(options: InternetOptions = {}): Internet {
       const url = new URL(request.url);
       const seen = { method: request.method, url: request.url, host: url.host };
       requests.push(seen);
-      const handle = rpc.find(([prefix]) => request.url.startsWith(prefix))?.[1] ?? named.get(url.host);
+      const handle = rpc.find(([prefix]) => {
+        let base: URL;
+        try {
+          base = new URL(prefix);
+        } catch {
+          return false;
+        }
+        return url.origin === base.origin
+          && (url.pathname === base.pathname || url.pathname.startsWith(base.pathname.endsWith("/") ? base.pathname : `${base.pathname}/`));
+      })?.[1] ?? named.get(url.host);
       if (handle !== undefined) return handle(request);
       unexpected.push(seen);
       return new Response(`no fake answers ${url.host}`, { status: 599 });

@@ -1,0 +1,12 @@
+import { assert, it } from "@effect/vitest"
+import { Response } from "miniflare"
+import { internet } from "../src/testing/internet.ts"
+
+it('an rpc prefix does not answer a look-alike host (spec/contributor/artifactTransport.md, "Each request carries a credential only at the GitHub authority")', () => {
+  const net = internet({ rpc: { "https://rpc.example.com": () => new Response("rpc", { status: 200 }) } })
+  const status = (url: string) => (net.handler(new Request(url)) as Response).status
+  assert.strictEqual(status("https://rpc.example.com/v1"), 200)
+  assert.strictEqual(status("https://rpc.example.com.evil.test/v1"), 599)
+  assert.strictEqual(status("https://rpc.example.com@evil.test/v1"), 599)
+  assert.strictEqual(net.unexpected.length, 2)
+})
