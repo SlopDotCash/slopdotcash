@@ -104,7 +104,6 @@ export const escrowAbi = parseAbi([
   "function projectId() view returns (bytes32)",
   "function owner() view returns (address)",
   "function purpose() view returns (uint8)",
-  "function automaticPayoutVersion() pure returns (uint8)",
   "function feeRecipient() view returns (address)",
   "function factory() view returns (address)",
   "function bindingDelay() view returns (uint64)",
@@ -173,7 +172,6 @@ export const factoryAbi = parseAbi([
   "function AUTHORITY_ROTATION_DELAY() view returns (uint64)",
   "function upgradeAuthority() view returns (address)",
   "function vaultImplementation() view returns (address)",
-  "function automaticPayoutVersion() pure returns (uint8)",
   "function identityAuthority() view returns (address)",
   "function pendingIdentityAuthority() view returns (address)",
   "function identityAuthorityEffectiveAt() view returns (uint64)",
@@ -186,8 +184,8 @@ export const factoryAbi = parseAbi([
   "function executeIdentityAuthorityRotation()",
 ]);
 
-export type EscrowGetter = "automaticPayoutVersion" | "token" | "decimals" | "projectId" | "owner" | "purpose" | "feeRecipient" | "factory" | "bindingDelay" | "monthlyCap" | "monthlyEnabled" | "pendingMonthlyGross" | "ordinarySourceSequence" | "monthlyReserveVersion" | "identityAuthority" | "domainSeparator" | "totals";
-export type FactoryGetter = "automaticPayoutVersion" | "registrar" | "feeRecipient" | "bindingDelay" | "AUTHORITY_ROTATION_DELAY" | "upgradeAuthority" | "vaultImplementation" | "identityAuthority" | "pendingIdentityAuthority" | "identityAuthorityEffectiveAt";
+export type EscrowGetter = "token" | "decimals" | "projectId" | "owner" | "purpose" | "feeRecipient" | "factory" | "bindingDelay" | "monthlyCap" | "monthlyEnabled" | "pendingMonthlyGross" | "ordinarySourceSequence" | "monthlyReserveVersion" | "identityAuthority" | "domainSeparator" | "totals";
+export type FactoryGetter = "registrar" | "feeRecipient" | "bindingDelay" | "AUTHORITY_ROTATION_DELAY" | "upgradeAuthority" | "vaultImplementation" | "identityAuthority" | "pendingIdentityAuthority" | "identityAuthorityEffectiveAt";
 
 /** @throws {never} */
 export function escrowGetter(name: EscrowGetter): Hex {

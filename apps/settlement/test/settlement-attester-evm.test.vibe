@@ -152,9 +152,9 @@ interface Contributor {
 
 effect function claim(actor: number, wallet: Account, supersedes?: Contributor) {
   const { escrow } = try Bench
-  const claimId = `${wallet.address.slice(2, 10).toLowerCase()}-1111-4111-8111-${String(actor).padStart(12, "0")}`
+  const claimId = `claim-${actor}-${wallet.address.slice(2, 10).toLowerCase()}`
   const claimDigest = try sha256Hex(claimId)
-  const challengeId = `${wallet.address.slice(2, 10).toLowerCase()}-2222-4222-8222-${String(actor).padStart(12, "0")}`
+  const challengeId = `challenge-${claimId}`
   const now = try isoNow()
   const expiresAt = try isoAt((try Clock.currentTimeMillis) + 3_600_000)
   const address = (try lower(wallet)) as string
@@ -261,50 +261,6 @@ effect function same(actual: unknown, expected: unknown) {
 }
 
 layer(Layer.provideMerge(Started, webCrypto), { excludeTestServices: true, timeout: "300 seconds" })((it) => {
-  it.effect('One account signature makes a funded award payable on a reviewed ordinary escrow (spec/settlement/signer.md, "Only an effective account authorization can be used by a reviewed ordinary vault")', () => effect {
-    const { escrow, vault, pins } = try Bench
-    const contributor = try claim(99, escrow.chain.accounts[8] ?? escrow.roles.donor)
-    const id = try award(contributor, 0xb099n, 100n)
-    try finalize()
-    try same((try run()).submitted.length, 0)
-    const reviewed = try Effect.try(() => JSON.parse(pins) as ReadonlyArray<Readonly<Record<string, unknown>>>)
-    const pinned = try Effect.try(() => JSON.stringify(reviewed.map((pin) => ({ ...pin, walletAuthorization: "automatic-v1", bindingConsentNonceLimit: 1 }))))
-    const config = try configured("production", escrow.chain.url, pinned)
-    const beforeChoice = try attested(config, bindDestinations(ordinaryScope, ordinaryTables))
-    try same([beforeChoice.candidates, beforeChoice.submitted.length], [0, 0])
-    const at = try isoNow()
-    const choice = (value: number) => seeded([sql`INSERT INTO payment_wallet_public_reuse (claim_id, github_user_id, public_reuse, recorded_at) VALUES (${contributor.claimId}, ${contributor.actor}, ${value}, ${at})`])
-    try choice(1)
-    try choice(0)
-    const revoked = try attested(config, bindDestinations(ordinaryScope, ordinaryTables))
-    try same([revoked.candidates, revoked.submitted.length], [0, 0])
-    try choice(1)
-    try automine(false)
-    const first = try attested(config, bindDestinations(ordinaryScope, ordinaryTables))
-    try same([first.candidates, first.submitted.length, first.failed], [1, 1, 0])
-    for (const hash of first.submitted) try promise(() => escrow.chain.rpc("anvil_dropTransaction", [hash]))
-    try choice(0)
-    const tripwire = try Effect.try(() => rpcFaults(forward(escrow.chain.url), [{ method: "eth_sendRawTransaction", nth: 1, fault: "lostResponse" }]))
-    const server = try acquireRelease(promise(() => serve(tripwire)), (opened) => promise(() => opened.close()))
-    const retry = try configured("production", server.url, pinned)
-    const blocked = try attested(retry, bindDestinations(ordinaryScope, ordinaryTables))
-    try same([blocked.candidates, blocked.submitted, blocked.failed, tripwire.fired.length], [0, [], 1, 0])
-    try choice(1)
-    const resumed = try attested(config, bindDestinations(ordinaryScope, ordinaryTables))
-    try same(resumed.submitted, first.submitted)
-    try mined()
-    try automine(true)
-    try finalize()
-    const second = try attested(config, bindDestinations(ordinaryScope, ordinaryTables))
-    try same([second.current, second.submitted.length, second.failed], [1, 0, 0])
-    const payment = try Effect.try(() => payCalldata(id, 1n))
-    const balanceCall = try Effect.try(() => encodeFunctionData({ abi: dollarAbi, functionName: "balanceOf", args: [contributor.wallet.address] }))
-    const before = try promise(() => escrow.call(escrow.dollar, balanceCall))
-    try promise(() => escrow.send(escrow.roles.donor.address, vault, payment))
-    const after = try promise(() => escrow.call(escrow.dollar, balanceCall))
-    try same(try Effect.try(() => BigInt(after) - BigInt(before)), 98n)
-  })
-
   it.effect(`EIP-712 consent, attester binds, an unrelated wallet pays, contributor nets 98 of 100 (spec/settlement/signer.md, "A binding needs the account's current intent and the wallet's own signature"; spec/settlement/bindingAuthority.md, "Only the current authority binds, for the current version and before expiry, with the wallet's own signature"; spec/backend/bindingConsent.md, "Execution may use only the latest unexpired consent for the current claim and version"; spec/settlement/signer.md, "Each attester run tries at most ten bindings, least recently checked first, then by first reserved obligation, actor and claim")`, () => effect {
     const { escrow, vault } = try Bench
     const contributor = try claim(101, escrow.roles.recipient)
@@ -414,7 +370,7 @@ layer(Layer.provideMerge(Started, webCrypto), { excludeTestServices: true, timeo
     })
   })
 
-  it.effect('A signer stack signs only for its own networks: production refuses relayer pay, every network outside the activation set, and a deployment that differs from its reviewed pin (spec/settlement/signer.md, "A signer stack signs only for its own networks, and production signs only enabled mainnets as the attester"; spec/settlement/signer.md, "Each service key permits only its named operations, and only the approved exceptions move funds")', () => effect {
+  it.effect('A signer stack signs only for its own networks: production refuses relayer pay, every network outside the activation set, and a deployment that differs from its reviewed pin (spec/settlement/signer.md, "A signer stack signs only for its own networks, and production signs only enabled mainnets as the attester"; spec/settlement/signer.md, "Each service key permits only its named operations and none can pay, withdraw or upgrade")', () => effect {
     const { escrow, pins } = try Bench
     const watched = try Effect.try(() => rpcFaults(forward(escrow.chain.url), [{ fault: "http500" }]))
     const counting = try acquireRelease(promise(() => serve(watched)), (opened) => promise(() => opened.close()))

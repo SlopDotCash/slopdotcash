@@ -16,8 +16,7 @@ import { type Attester, attesterPlan, settlementProgram } from "./attesters.vibe
 import { ConfigRefused, type Reviewed, databaseOf, driftMessage, isolationIssue, mappedScripts, pagesOf, readReviewed, reviewOnlyKeys, secretDrift, siteOrigins } from "./config.vibe"
 import { migrationLedger } from "./migrations.vibe"
 import { type Overrides, type Publication, type SecretValues, checkedSecrets, configsFor, feeSettingsOf, plainRelease, privateBoundary, publicationOrder, publishContainerWorker, publishWorker, releaseSecrets, servingTag, withSecretsFile } from "./order.vibe"
-import { checksModeOf, humanChecksFacts, humanChecksRefusal, humanChecksRpcUrl, readChecksChain } from "./humanChecks.vibe"
-import { heldSecrets, publishSubmissionFee, submissionFeeReviewOf } from "./submissionFee.vibe"
+import { publishSubmissionFee, submissionFeeReviewOf } from "./submissionFee.vibe"
 import { tableOwners, undeclaredTable } from "./tables.vibe"
 
 export interface PublisherOptions {
@@ -309,15 +308,6 @@ function onlyConfig(found: ReadonlyArray<Reviewed> | string) {
   return only ?? "no reviewed configuration"
 }
 
-effect function humanChecksIssue(resolvers: ReadonlyArray<Reviewed> | string, environment: Environment, slopbot: Reviewed, site: Reviewed) {
-  const resolver = onlyConfig(resolvers)
-  const resolverConfig = typeof resolver === "string" ? undefined : resolver
-  const inventory = resolverConfig !== undefined && checksModeOf(resolverConfig) === "ChecksLive" ? try heldSecrets(resolverConfig.file.name) : []
-  const checksRpc = Option.getOrUndefined(try Config.option(Config.Redacted(humanChecksRpcUrl)))
-  const chain = try readChecksChain(environment, checksRpc === undefined ? undefined : Redacted.value(checksRpc))
-  return humanChecksRefusal(humanChecksFacts(environment, slopbot, site, resolverConfig, inventory, chain))
-}
-
 effect function feeVersions() {
   const state = try workerState()
   const latest = try inspectVersion(state.latest.id)
@@ -446,10 +436,6 @@ export function publisher(options: PublisherOptions) {
           try Ref.update(published, (current) => ({ ...current, clientId }))
         }
         return identity.tag
-      }
-      if (service === "Slopbot") {
-        const checksIssue = try humanChecksIssue(configsFor(ready.reviewed, "SubmissionFee", target.environment), target.environment, reviewed, ready.site)
-        if (checksIssue !== undefined) throw refused(checksIssue)
       }
       if (service === "Slopbot" || service === "RepositoryAccess") {
         const values = try slopbotValueVars()

@@ -32,8 +32,13 @@ export type NetworkMarkProps = Omit<ComponentProps<"span">, "children"> &
     decorative?: boolean;
   };
 
+function familyOf(label: string): (typeof families)[keyof typeof families] | undefined {
+  const key = Object.keys(families).find((name) => name.toLowerCase() === label.toLowerCase());
+  return key === undefined ? undefined : families[key as keyof typeof families];
+}
+
 export function isMarkedNetwork(label: string): label is NetworkMarkProps["network"] {
-  return Object.hasOwn(families, label);
+  return familyOf(label) !== undefined;
 }
 
 const brand = {
@@ -86,9 +91,10 @@ function Mark({ network, className }: { network: (typeof families)[NetworkMarkPr
 
 /** A network's mark, named by its network. Show a network's state with a `Status` beside it. */
 export function NetworkMark({ network, showName = true, decorative = false, size, className, ...props }: NetworkMarkProps) {
+  const family = familyOf(network);
   return (
     <span aria-hidden={decorative || undefined} className={cn("inline-flex items-center gap-2", className)} {...props}>
-      <Mark network={families[network]} className={markVariants({ size })} />
+      {family === undefined ? null : <Mark network={family} className={markVariants({ size })} />}
       {decorative && !showName ? null : <span className={showName ? undefined : "sr-only"}>{network}</span>}
     </span>
   );

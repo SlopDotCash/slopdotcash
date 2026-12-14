@@ -16,9 +16,8 @@ lemma FoldFeedProperties(acc: seq<FeedRow>, xs: seq<ReservedAward>)
   decreases |xs|
 {
   if |xs| > 0 {
-    var add := (rows: seq<FeedRow>, o: ReservedAward) => (if (exists r :: r in rows && sameRow(r, o)) then seq(|rows|, i_map requires 0 <= i_map < |rows| => var r := rows[i_map]; (if sameRow(r, o) then r.(needs := mergedNeed(r.needs, needOf(o.confirmed))) else r)) else (rows + [FeedRow(o.actor, o.project, o.network, needOf(o.confirmed))]));
     var o := xs[0];
-    var next := add(acc, o);
+    var next := if (exists r :: r in acc && sameRow(r, o)) then seq(|acc|, i_map requires 0 <= i_map < |acc| => var r := acc[i_map]; (if sameRow(r, o) then r.(needs := mergedNeed(r.needs, needOf(o.confirmed))) else r)) else (acc + [FeedRow(o.actor, o.project, o.network, needOf(o.confirmed))]);
     forall i, j | 0 <= i < |next| && 0 <= j < |next| && i != j
       ensures !(next[i].actor == next[j].actor && next[i].project == next[j].project)
     {
@@ -36,9 +35,7 @@ lemma FoldFeedProperties(acc: seq<FeedRow>, xs: seq<ReservedAward>)
       }
     }
     FoldFeedProperties(next, xs[1..]);
-    var res := Std.Collections.Seq.FoldLeft(add, acc, xs);
-    assert res == Std.Collections.Seq.FoldLeft(add, next, xs[1..]);
-    assert forall i, j :: 0 <= i < |res| && 0 <= j < |res| && i != j ==> !(res[i].actor == res[j].actor && res[i].project == res[j].project);
+    var res := Std.Collections.Seq.FoldLeft((rows: seq<FeedRow>, o: ReservedAward) => (if (exists r :: r in rows && sameRow(r, o)) then seq(|rows|, i_map requires 0 <= i_map < |rows| => var r := rows[i_map]; (if sameRow(r, o) then r.(needs := mergedNeed(r.needs, needOf(o.confirmed))) else r)) else (rows + [FeedRow(o.actor, o.project, o.network, needOf(o.confirmed))])), acc, xs);
     forall r | r in res && ((exists a :: a in acc && a.actor == r.actor && a.project == r.project && a.needs.NeedsWallet?) || (exists w :: w in xs && sameRow(r, w) && !w.confirmed))
       ensures r.needs.NeedsWallet?
     {
@@ -52,9 +49,6 @@ lemma FoldFeedProperties(acc: seq<FeedRow>, xs: seq<ReservedAward>)
           assert next[i] in next;
           assert next[i].actor == r.actor && next[i].project == r.project && next[i].needs.NeedsWallet?;
         } else {
-          assert needOf(o.confirmed).NeedsWallet?;
-          assert next == acc + [FeedRow(o.actor, o.project, o.network, needOf(o.confirmed))];
-          assert next[|acc|] == FeedRow(o.actor, o.project, o.network, needOf(o.confirmed));
           assert next[|acc|] in next;
           assert next[|acc|].actor == r.actor && next[|acc|].project == r.project && next[|acc|].needs.NeedsWallet?;
         }

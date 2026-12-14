@@ -212,21 +212,20 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "60
     const path = String(field(reserved, "uploadPath"))
     const media = field(reserved, "media") as { readonly id: string; readonly url: string }
     const put = (at: string, part: number, data: Uint8Array, type = "video/mp4") => area.request(`${at}/${part}`, { method: "PUT", body: data, headers: { "content-type": type } })
-    const putLastPart = (at: string) => put(at, 2, video.slice(8 * mebibyte))
 
     try same([
-      code(try putLastPart(oldPath)),
+      code(try put(oldPath, 1, video.slice(0, 8 * mebibyte))),
       code(try put(path, 3, video.slice(0, 4096))),
       code(try put(path, 2, video.slice(0, 100))),
       code(try area.request(`/api/v1/blog/manage/media/${media.id}/complete`, { json: {}, as: admin })),
     ], [[404, "upload_not_found"], [400, "invalid_part"], [400, "invalid_part"], [409, "upload_incomplete"]])
     try same([
-      field(try putLastPart(path), "storedParts"),
+      field(try put(path, 2, video.slice(8 * mebibyte)), "storedParts"),
       field(try put(path, 1, video.slice(0, 8 * mebibyte)), "storedParts"),
     ], [1, 2])
     try same(code(try area.request(`${managePosts}/${id}/video`, { json: { mediaId: media.id, revision: 2 }, as: admin })), [409, "video_not_attachable"])
     const completed = try area.request(`/api/v1/blog/manage/media/${media.id}/complete`, { json: {}, as: admin })
-    try same([completed.status, code(try putLastPart(path))], [200, [404, "upload_not_found"]])
+    try same([completed.status, code(try put(path, 1, video.slice(0, 8 * mebibyte)))], [200, [404, "upload_not_found"]])
 
     const attached = try area.request(`${managePosts}/${id}/video`, { json: { mediaId: media.id, revision: 2 }, as: admin })
     try same([attached.status, (post(attached).video as { readonly id?: string } | null)?.id], [200, media.id])
@@ -245,11 +244,10 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "60
     const narrow = try oembed("&maxwidth=640")
     try same([field(narrow, "width"), field(narrow, "height")], [640, 360])
     try same([(try oembed("&maxwidth=100")).status, (try oembed("&format=xml")).status], [404, 501])
+    try same(field(try area.request(`/api/v1/oembed?url=${encodeURIComponent("https://slop.cash/blog/agents-explained")}`, {}), "type"), "link")
     try same((try area.request(`/api/v1/oembed?url=${encodeURIComponent("https://evil.test/blog/video-post")}`, {})).status, 404)
 
     const detached = try area.request(`${managePosts}/${id}/actions`, { json: { action: "detachVideo", revision: 3, publishAt: null }, as: admin })
     try same([detached.status, post(detached).video, (try area.request("/api/v1/blog/posts/video-post/player", {})).status], [200, null, 404])
-    const link = try oembed("")
-    try same([link.status, field(link, "type")], [200, "link"])
   })
 })

@@ -1,4 +1,4 @@
-// spec/settlement/signer.md, "Each service key permits only its named operations, and only the approved exceptions move funds"
+// spec/settlement/signer.md, "Each service key permits only its named operations and none can pay, withdraw or upgrade"
 export type SqlValue = string | number | null;
 
 export interface D1Meta {

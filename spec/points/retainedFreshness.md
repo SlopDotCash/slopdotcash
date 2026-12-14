@@ -57,32 +57,27 @@ pure val publishedValues = Set(
 
 ### A manual main release on retained data prepares in its own concurrency group
 
-The model groups preparation per pull request, with cancellation only for
-pull requests. The release workflow (`.github/workflows/deploy.yml`) groups
-its `prepare` job by `slop-quality-<ref>-<lane>` without cancelling a running
-preparation. Outside `main` the lane is the event name.
-
-Without an explicit `collector_runner` input, a `main` preparation uses one
-of three lanes. Fresh collections share the `collect` lane by default so a
-second waits for the first to finish using the collector App allowance
-(operator decision, 19 November 2026). A run with `use_published_data` takes
-the `retained` lane and can prepare beside a live collection. A fresh run
-with `parallel_collection` takes the `collect-parallel` lane and collects on
-a GitHub-hosted runner beside a running collection (operator decision,
-20 November 2026, main 18d909f0c, development 7f71c6ce9). Only the default
-`collect` lane uses the configured collector runner
-(`vars.SLOP_COLLECTOR_RUNNER`, main 31f766f7d). The other two lanes and all
-three while the variable is unset (main PRD section 9, 22 November 2026)
-use `ubuntu-24.04`. A preparation on the collector runner has a 72,000-second
+Preparation (the `prepare` job's concurrency group
+`slop-quality-<pull request number or ref>-<lane>` in
+`.github/workflows/deploy.yml`) is grouped per pull request, and per ref and
+event elsewhere, and only a pull request cancels a running preparation. On
+`main`, every run that is not a pull request shares one of three lanes: every
+fresh collection, a push, a schedule or a manual dispatch, shares the
+`collect` lane, because they spend one collector App allowance and a second
+waits for the first (operator decision, 19 November 2026); a run with
+`use_published_data` takes the `retained` lane, so it can prepare beside a
+live collection; a run with `parallel_collection` (a manual input, false on
+every other run) and without `use_published_data` takes the
+`collect-parallel` lane and collects on a GitHub-hosted runner beside a
+running collection (operator decision, 20 November 2026; main 18d909f0c,
+development 7f71c6ce9). Only a fresh main collection outside a pull request,
+without `use_published_data` or `parallel_collection`, runs on the
+configured collector runner (`vars.SLOP_COLLECTOR_RUNNER`, main 31f766f7d);
+every other preparation, and every one while the variable is unset (main PRD
+section 9, 22 November 2026), runs on a GitHub-hosted runner
+(`ubuntu-24.04`). A preparation on the collector runner has a 72,000-second
 collection deadline (`SLOP_COLLECTION_DEADLINE_S`) and a 1,440-minute job
-timeout. Other runners have 19,200 seconds and 360 minutes.
-
-For a fresh manual `main` collection, the `collector_runner` input names a
-self-hosted runner label. It takes precedence over `parallel_collection`
-and the repository variable and selects the `collect-<label>` lane with
-the collector runner's deadline and timeout (operator decision, 30 November
-2026). The model below covers the variable. The prepare job in
-`.github/workflows/deploy.yml` handles the explicit input. The publication
+timeout; every other one 19,200 seconds and 360 minutes. The publication
 lock is unchanged.
 
 ```quint

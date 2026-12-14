@@ -1,4 +1,4 @@
-// spec/settlement/signer.md, "Each service key permits only its named operations, and only the approved exceptions move funds"
+// spec/settlement/signer.md, "Each service key permits only its named operations and none can pay, withdraw or upgrade"
 import type { Operation } from "../../gen/settlement__signer.ts";
 import type { Bytes32, EvmAddress } from "../chain/evm/abi.ts";
 

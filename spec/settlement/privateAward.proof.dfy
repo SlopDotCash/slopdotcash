@@ -869,8 +869,6 @@ lemma DecideAwardPart2Always(s: PrivateAward, id: int, by_: int, checkedEpoch: i
   ensures alwaysPaidNoticeOnlyWhenPaid(decideAward(s, id, by_, checkedEpoch, amount))
   ensures alwaysPaidNotified(decideAward(s, id, by_, checkedEpoch, amount))
 {
-  hide *;
-  reveal inv, canDecideAward, decideAward, withCommitment, withInbox, withSettlement, withBounty, caseOf, directCaseOf, directHold, vaultHold, vaultPurposeOf, vaultRailOf, security__bounty_vaultReserveFor, amountsShownFor, amountsFor, vaultCommitmentReady, vaultObligation, lastDecider, nthOr0_settlement__privateAward, alwaysHoldsKeepCaseRules, alwaysShownAmountsExact, alwaysCommittedWithinTerms, alwaysShownCaseReceived, alwaysAwardNoticesArePrivateCaseNotices, alwaysCommitmentNotified, alwaysPaidNoticeOnlyWhenPaid, alwaysPaidNotified, alwaysVaultAwardReserved, alwaysDirectJournalBound, noticeKey, noticeCode, security__bounty_canDecideAward, security__bounty_decideAward, security__bounty_withHold, security__bounty_putCase, security__bounty_caseOf, security__bounty_caseIds, security__bounty_clearanceFor, security__bounty_known, security__bounty_holdFor, security__bounty_alwaysCasesKeepAwardRules, security__bounty_alwaysHoldsMatchCases, security__bounty_holdMatches, security__bounty_hasHold, security__cases_canDecideAward, security__cases_decideAward, security__cases_committedWith, security__cases_committed, security__cases_alwaysProposalCommitsNothing, security__cases_alwaysApprovedWithinTerms, security__terms_amountAllowed, settlement__composition_configure, settlement__composition_reserve, settlement__payment_configure, settlement__payment_reserveVault, settlement__vault_reserve, settlement__money_lawEqualReflexive;
   var b := s.bounty;
   var c := caseOf(s, id);
   var nb := security__bounty_decideAward(b, id, by_, checkedEpoch, amount);
@@ -1772,7 +1770,7 @@ lemma SaveStepFacts(inbox: operations__notifications_Inbox, key: int, r: int)
     forall k, t :: operations__notifications_noticeExists(next, k, t) == (operations__notifications_noticeExists(inbox, k, t) || (k == key && t == r))
 {
   hide *;
-  reveal operations__notifications_save, operations__notifications_newNotice, operations__notifications_noticeExists, operations__notifications_alwaysChannelByKind, operations__notifications_securityKind, operations__notifications_essentialKind, operations__notifications_categoryOf;
+  reveal operations__notifications_save, operations__notifications_newNotice, operations__notifications_noticeExists, operations__notifications_alwaysChannelByKind, operations__notifications_securityKind, operations__notifications_categoryOf;
   var next := operations__notifications_save(inbox, key, operations__notifications_Kind.SecurityCase, r);
   if !operations__notifications_noticeExists(inbox, key, r) {
     var added := next.notices[|inbox.notices|];

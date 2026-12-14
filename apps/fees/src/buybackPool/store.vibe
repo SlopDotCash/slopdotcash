@@ -1,11 +1,11 @@
-// spec/fees/buybackPool.md, "The pool combines proven arrivals and the Robinhood fee share"; spec/fees/buybackPool.md, "Each purchase evaluation records why it waits, in the pinned order"; spec/fees/buybackPool.md, "Acquired SLOP is credited only from the finalized swap receipt"; spec/fees/buybackPool.md, "A quarter of all acquired SLOP is the contributor share, the treasury holds the rest, and no burn is decided or signed after the release that ends burns"; spec/fees/buybackBinding.md, "Every buyback send is a row of its network's fee journal and shares its lease, nonce floor and native reservation"; spec/fees/buybackBinding.md, "A pool arrival credit is exactly a retained OrderArrived outcome of the named source leg"
+// spec/fees/buybackPool.md, "The pool combines proven arrivals and the Robinhood fee share"; spec/fees/buybackPool.md, "Each purchase evaluation records why it waits, in the pinned order"; spec/fees/buybackPool.md, "Acquired SLOP is credited only from the finalized swap receipt"; spec/fees/buybackPool.md, "A quarter of all acquired SLOP is burned, the treasury holds the rest as SLOP, and a failed burn retries the same share"; spec/fees/buybackBinding.md, "Every buyback send is a row of its network's fee journal and shares its lease, nonce floor and native reservation"; spec/fees/buybackBinding.md, "A pool arrival credit is exactly a retained OrderArrived outcome of the named source leg"
 import { type NonEmpty, type Statement, sql } from "@repo/platform/d1"
 import { isoAt } from "@repo/platform/clock"
 import { randomId } from "@repo/platform/crypto"
 import { type Decision, type Rows, load, update } from "@repo/platform/stored"
 import { type Event, type Pool, apply } from "../../gen/fees__buybackPool.effect.vibe"
 import { type BuybackSend, type BuybackSendKind, buybackSendAdmitted } from "../../gen/fees__buybackBinding.effect.vibe"
-import { type Fee, type Reservation, day, liabilityOf, nonceFloor, nonceFloorAbove } from "../../gen/fees__conversion.effect.vibe"
+import { type Fee, type Reservation, day, liabilityOf, nonceFloor } from "../../gen/fees__conversion.effect.vibe"
 import { type Sender, dailyCeilingOf } from "../../gen/fees__runtime.effect.vibe"
 import { type IncomeEntry, matchesIncome } from "../buyback/codec.vibe"
 import { type Loaded as Bound, type ReceiptFacts, type SignedFacts as SentFacts, bound as boundTo, checkedBytes, plain as plainOf, reservation, settlement } from "../buyback/send.vibe"
@@ -236,7 +236,6 @@ effect function writesFor(loaded: Loaded, instance: PoolInstance, event: Event, 
     case "setReleaseVariable":
     case "verifyReadiness":
     case "beginRun":
-    case "endBurns":
     case "reserveLocalShare":
       return []
     case "creditArrival": {
@@ -326,7 +325,6 @@ function observed(instance: PoolInstance, ledger: Ledger, event: Event, next: Po
     case "verifyReadiness":
       return withRuntime(instance, next)
     case "beginRun": return { ...instance, runs: instance.runs + 1, runFrom: ledger.purchases }
-    case "endBurns": return { ...instance, burnsEnded: true }
     case "reserveLocalShare": return { ...instance, reserved: [...instance.reserved, { asset: event.asset, amount: event.amount }] }
     case "recordRobinhoodFee": {
       const found = evidenced(instance.feeEvidence, instance, event.robinhoodFee.receipt)
@@ -360,7 +358,7 @@ export effect function sendFloors(instance: PoolInstance) {
   const loaded = try load(bound(instance, try journalOf(instance, "purchase")))
   const journal = try need(loaded.state.journal, "purchase", "a pool send needs the Robinhood Chain fee journal")
   const held = holding(instance, journal, loaded.state.ledger)
-  const evm = nonceFloorAbove(nonceFloor(journal.state), held.map((entry) => entry.nonce))
+  const evm = held.reduce((max, entry) => (entry.nonce + 1 > max ? entry.nonce + 1 : max), nonceFloor(journal.state))
   return { evm, ledger: loaded.state.ledger } satisfies Floors
 }
 

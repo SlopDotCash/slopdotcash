@@ -23,11 +23,8 @@ alias only.
 - Slop never infers copyright ownership, legal capacity, assignment, wallet
   control, or payment authority.
 - Slop never holds keys, signs transactions, broadcasts payments, or claims
-  success before public evidence proves it, except for the narrowly scoped
-  kinds of key below: the escrow identity attester key, the fee-wallet hot
-  keys, the referral root-posting key, the contributor distribution
-  root-posting key, the submission-fee resolver keys and the human-check
-  dispute-resolver key. No other application-service exception exists.
+  success before public evidence proves it, except for the three narrowly scoped
+  kinds of key below. No other application-service exception exists.
   - The escrow identity attester key (PAY-05, approved by the repository owner
     on 14 October 2026). It only attests the authenticated GitHub actor for a
     destination binding that the destination wallet also signs, and it submits
@@ -70,59 +67,18 @@ alias only.
     sweeps to separate owner-controlled software wallets, with sweep keys held
     in their local `.env`, not by the Worker (PRD sections 6 and 11,
     24 October 2026). Owner decision of 10 November 2026 (PRD section 6,
-    "SLOP buyback and burn"): fee income funds a programmatic buyback of SLOP
-    (`0xfeb4e36fa4a2a494ff25ae4a63491e4c584a67ae` on Robinhood Chain). Owner
-    decision of 5 December 2026 (#4066): all verified fee income funds it,
-    replacing the half share of 10 November; a quarter of acquired SLOP was
-    to be burned and three quarters are held for the treasury. Owner decision
-    of 6 December 2026: that quarter is not burned; it is the monthly
-    contributor share (PRD section 6, "SLOP contributor distribution"). Owner
-    decision of 11 December 2026: each closed month from December 2026 is
-    filed once, including the unburned quarter acquired since 12 November
-    2026 (backlog included). For the buyback only, the
-    same keys may also sign: an exact approval and one deBridge DLN order that
-    sends USDC from Base, Ethereum or Solana to the Robinhood Chain fee wallet
-    as USDG; and on Robinhood Chain, fee claims on reviewed vaults and an
-    exact approval and a checked swap into SLOP with output to the same
-    wallet. Under the 6 December decision they sign no new burn. Owner
-    decision of 11 December 2026 ("Approve both, dry_run"; PRD section 6,
-    BUY-15): for the contributor share only, the Robinhood Chain fee-wallet
-    key may also sign one SLOP transfer from the fee wallet to the pinned
-    contributor distributor, a second deployment of ReferralDistributor,
-    and to no other address. Before signing it checks, at a finalized
-    block, that distributor's address, deployment-specific code hash,
-    token, owner, poster and pause state against the recorded binding, and
-    the SLOP token's pause state. The amount is exactly what the newest
-    live tree not yet posted needs above the distributor's balance plus
-    claimed total; the signer re-derives it and refuses any other amount;
-    zero or less is skipped; it never exceeds the filed placements, the
-    contributor share or 2,000,000 SLOP, and the wallet's finalized SLOP
-    balance must cover it on top of the treasury-held SLOP still there. One
-    transfer is open at a time, journaled before broadcast and final only
-    from a finalized receipt; a journaled transfer keeps its same-nonce
-    fee-only replacement, with unchanged content, whatever the mode; its
-    gas comes from the wallet's one Robinhood Chain native budget of 0.0002
-    ETH per transaction and 0.002 ETH per UTC day. It signs no burn, no
-    approval, no other transfer and no call to the distributor. This is a
-    movement of funds toward a payment: one of the two approved exceptions
-    to service keys never moving funds, with the human-check dispute
-    resolver's settlement; the submission-fee resolvers' fixed refund-or-kept
-    outcomes are bounded separately. It stays in dry run until the owner's
-    explicit activation change. For a burn journaled earlier they sign only
-    the same-nonce fee replacement, with unchanged content. Transitional: the
-    deployed production Worker, released from `main`, keeps its released
-    behaviour until this change is promoted to `main`: the 10 November rule
-    including its transfer of half of the acquired SLOP to the burn address
-    `0x000000000000000000000000000000000000dEaD`. The pool that release
-    deploys starts with burns ended (`spec/fees/buybackPool.md` models that
-    release boundary as `endBurns`; no workflow step sends it), and the
-    Worker decides and signs no new burn. A burn signed before that may still land; it stays
-    burned and is journaled. Owner decision of 11 December 2026: service-key
-    burns stop through this change merged into `develop` and then a
-    promotion pull request to `main`, not by a separate pause on `main`. Every order
-    names that fee wallet as receiver, order authority and refund beneficiary,
-    checked before signing. A fee the buyback cannot count keeps its earlier
-    handling; on Robinhood Chain it stays unconverted. `BUYBACK_MODE` is live in the
+    "SLOP buyback and burn"): half of all fee income funds a programmatic
+    buyback of SLOP (`0xfeb4e36fa4a2a494ff25ae4a63491e4c584a67ae` on Robinhood
+    Chain). For that share only, the same keys may also sign: an exact
+    approval and one deBridge DLN order that sends USDC from Base, Ethereum
+    or Solana to the Robinhood Chain fee wallet as USDG; on Robinhood Chain,
+    fee claims on reviewed vaults, an exact approval and a checked swap of the
+    buyback share into SLOP with output to the same wallet; and a transfer of
+    half of the acquired SLOP to the burn address
+    `0x000000000000000000000000000000000000dEaD`. Every order names that fee
+    wallet as receiver, order authority and refund beneficiary, checked before
+    signing. The other half of each fee keeps its earlier handling; on
+    Robinhood Chain it stays unconverted. `BUYBACK_MODE` is live in the
     production configuration from 12 November 2026 (operator decision; PRD
     section 6) and off on staging. Changing the mode, the start instant or any
     limit needs its own reviewed change and the readiness checks in
@@ -154,67 +110,6 @@ alias only.
     0.0002 ETH per transaction and 0.002 ETH per UTC day (owner decision,
     25 October 2026). Pause above either ceiling; retain uncertain attempts.
     These limits do not authorize funding or activation.
-  - The submission-fee resolver keys (PRD section 6, "Submission fee
-    deposits", operator decisions of 18 and 25 November 2026): one EVM key
-    for the `SubmissionDeposits` contracts on Base and Robinhood Chain and a
-    separate ed25519 key for the Solana deposit program. Each marks an open,
-    finalized deposit "refund" to its payer or "kept" to the destination fixed
-    when the deposit was made. It cannot send a deposit anywhere else and holds
-    no tokens.
-  - The human-check dispute-resolver key (PRD sections 5 and 6, HC-07 and
-    HC-09; owner decision, 11 December 2026). The owner decided that check
-    fees are deposited by the requester from their own wallet into the
-    `HumanCheckDeposits` contract on Base, in the owner's words "fees are deposited by the requester and can be revoked or unpaid if the work is not finished", and that disputes are moderated
-    automatically: "We should auto-moderate disputes, if its obvious the user is being scammed or ripped off one way or the other, we should auto-adjudicate the decision, if its complicated and our bot is unsure, should email us for a human moderation review". This is a payment-capable exception: the key moves up to
-    500 USDC per deposit out of escrow, but only by settling a deposit in the
-    Disputed state to one of two fixed outcomes: the whole fee to its
-    requester, or the fixed split to its assigned checker and the contract's
-    immutable fee wallet. It cannot choose an amount or recipient, touch a
-    deposit in any other state, or withdraw. It signs only after a recorded
-    decision: Slopbot's, by rule for an on-chain delivery without a matching
-    browser report or from two agreeing model readings with their exact
-    model, provider, evidence digest and confidence, for an obviously
-    one-sided case, or a human moderator's after Slopbot escalated the
-    dispute by the generic private email notice with a secure Inbox link. A
-    decision Slopbot makes alone records no strike. The Worker refuses the
-    key unless its address is the resolver the terms name and differs from
-    the submission-fee resolver, both fee wallets, the identity attester and
-    the distribution and referral root posters, and the contract owner
-    can replace it, which lets the owner decide a stuck dispute within the
-    same two outcomes. The contract is deployed with deposits paused;
-    unpausing is the owner's activation, and `HUMAN_CHECKS_MODE` is `off` in
-    production.
-  - The contributor distribution root-posting key (PRD section 6, BUY-16;
-    owner decision of 11 December 2026, "Approve both, dry_run"). It posts
-    cumulative Merkle roots of the stored monthly filings to the
-    contributor distributor, a second deployment of ReferralDistributor
-    for SLOP on Robinhood Chain. The source to deploy is an open owner
-    decision (PRD section 9): the current source, whose runtime code hash
-    is `0xf1459dd00cc96dbd1f2ec4a77f8f7bb23fef77966d103efd65dc0fd97eae6bf3`
-    after the claim-arithmetic refactor of 19 November 2026, or the referral
-    instance's reviewed pre-refactor bytecode, runtime code hash
-    `0xefde415000d56976d6320dc6efd6d1c262eb7a8bcd83e247b708fa11173c10e4`.
-    The immutables are the same; the source differs. It is separate from the
-    referral poster, the fee-wallet key, the identity attester, the
-    human-check dispute resolver and the distributor owner, holds no tokens and transfers none, and never voids,
-    pauses, rescues, changes roles or posts to the referral distributor.
-    Members claim their own SLOP immediately after a root is posted. The
-    owner can void the latest root only before its first claim; paid SLOP
-    cannot be clawed back, and there is no guaranteed intervention window.
-    Together with the fee-wallet funding it can direct funded SLOP to the
-    accounts a root names; the filing bounds and the growth cap limit what a
-    stolen pair can take. Growth per post is at most 2,000,000 SLOP and posts
-    are at least 27 days apart. Gas ceilings are 0.0002 ETH per transaction
-    and 0.002 ETH per UTC day; pause above either and retain uncertain
-    attempts. It refuses while a funding transfer for that root is
-    unsettled. `SLOP_DISTRIBUTION_MODE` is `off`, `dry_run` or `live`:
-    production `dry_run`, staging `off`. `live` needs the deployed mainnet
-    distributor, the installed poster key named on chain, an independent
-    watcher that runs outside both Workers and holds no key, the resolution
-    of #4040's counsel gate and treasury rule 7, and the owner's recorded
-    activation. This exception grants no authority over project vaults,
-    contributor payments, the referral distributor or the treasury-held
-    SLOP.
 - The owner may authorize an agent to use necessary existing credentials
   privately and execute reviewed setup, testnet or mainnet plans (owner
   decision, 25 October 2026; PRD section 11). Stay within the authorized
@@ -565,19 +460,7 @@ Slopbot may assign scores, apply the published penalty table, label uncertain
 findings after the maintainer window, close under PRD section 5, and triage
 appeals and disputes. No LLM or automation may ban a person, decide an
 escalated dispute, approve a bounty award, or move money outside the contract's
-automatic monthly distribution, with two exceptions. Owner decision,
-11 December 2026 (PRD section 5, HC-07): Slopbot may decide an obviously
-one-sided paid human-check dispute by rule or with two agreeing real,
-recorded model calls, and the human-check dispute-resolver key then settles
-that deposit to the decided whole refund or fixed split, which moves money.
-This supersedes the preceding sentence for exactly that outcome, and for no
-sanction: a strike needs a moderator's upheld decision. A doubtful
-human-check dispute is escalated, and a human moderator decides it. Owner
-decision of 11 December 2026 ("Approve both, dry_run"; PRD section 6,
-BUY-15 and BUY-16): the Worker may fund the pinned contributor distributor
-just in time from the Robinhood Chain fee wallet, and the distribution
-root-posting key may post its claim roots, both in dry run until the owner's
-explicit activation change.
+automatic monthly distribution.
 
 ## Participation points
 
@@ -670,27 +553,9 @@ the network fee wallet at payout. No contract converts it. A scheduled backend
 job converts fees already in the fee wallet to USDC (PRD section 6) inside
 that wallet (TOK-07, MVP-07c). Robinhood Chain retains the received asset and
 shows "not converted"; USDG stays USDG and project tokens stay unchanged.
-When the SLOP buyback is active (owner decisions of 10 November and
-5 December 2026), all verified fee income is bridged or swapped into SLOP as
-PRD section 6 describes. A quarter of the SLOP acquired is the monthly
-contributor share (owner decision, 6 December 2026), less every burn
-committed and never below zero: projects weigh by the six-decimal reference stablecoin their vault
-reserved or paid that month, no project takes more than 20% of the month's
-amount (the owner sets the cap; a change applies from the next month), a quarter of each project's part goes to its maintainers by outside
-pull requests decided and the rest by the project's verified closed-month
-Points; what a month cannot place carries to the next. It never changes
-Points or pool payments. Owner decision of 11 December 2026: each month
-from December 2026 is filed once, the fee wallet funds only the pinned
-contributor distributor just in time and a separate distribution
-root-posting key posts its roots, both in dry run until the owner's
-activation change (PRD section 6, BUY-13 to BUY-18). While committed burns stay within the quarter, the other three
-quarters are treasury-held SLOP; how burns beyond it under the half rule
-still running from `main` are attributed is an open owner decision (PRD
-section 9). No new burn is
-signed under that decision once this change is promoted to `main`; until
-then the deployed production Worker keeps its released burn (PRD section 6
-signer table). Owner decision of 11 December 2026: burns stop through
-`develop` and then a promotion pull request to `main`.
+When the SLOP buyback is active (owner decision, 10 November 2026), its half
+of each fee is bridged or swapped into SLOP as PRD section 6 describes; the
+retained half is handled exactly as before.
 Other networks without a verified USDC route keep the fee token pending.
 Conversion never blocks or touches a contributor payment. The approved keeper and
 fee-converter EVM replacement changes only fee fields, with the same nonce and

@@ -1,7 +1,7 @@
-// spec/contributor/mcpServer.md, "Only POST JSON requests reach the MCP server and every response is uncached"; spec/contributor/mcpServer.md, "Public tools read only public data and check_earnings requires an authenticated contributor"; spec/contributor/mcpServer.md, "check_points answers only the caller's own reward weights, this month provisional and one closed month as its verified ledger shows it"; spec/contributor/agentKey.md, "An agent key that fails never falls back to the session cookie, and the refusal says where to get one"
+// spec/contributor/mcpServer.md, "Only POST JSON requests reach the MCP server and every response is uncached"; spec/contributor/mcpServer.md, "Public tools read only public data and check_earnings requires an authenticated contributor"
 import { Schema } from "effect";
 import type { PaymentsAccount } from "@repo/ports/settlement";
-import { type McpTool, mcpClaimStatus } from "../../gen/contributor__mcpServer.ts";
+import type { McpTool } from "../../gen/contributor__mcpServer.ts";
 
 type ProjectSlug = string & { readonly __brand: "ProjectSlug" };
 
@@ -24,12 +24,7 @@ export const mcpServerInfo = {
 } as const;
 
 export const mcpInstructions =
-  "Use find_funded_work to list cleared, funded Slop projects; use get_project_skill to fetch a project's rendered SKILL.md and install guide; use check_earnings to inspect your awards and claim status and check_points to read your accepted-work Points this month and for one closed month. The last two need a personal agent key (Settings, Agent access) sent as a Bearer token, or a contributor session.";
-
-/** @throws {never} */
-export function authenticationRequired(origin: string): string {
-  return `Authentication required: send a personal agent key as Authorization: Bearer <key>. Create one under Settings, Agent access at ${origin}/account#agent-access.`;
-}
+  "Use find_funded_work to list cleared, funded Slop projects; use get_project_skill to fetch a project's rendered SKILL.md and install guide; use check_earnings with a contributor session cookie or Bearer token to inspect your awards and claim status.";
 
 const JsonRpcIdSchema = Schema.Union([Schema.String, Schema.Finite]);
 export type JsonRpcId = typeof JsonRpcIdSchema.Type;
@@ -57,12 +52,6 @@ export const EmptyToolArgs = Schema.Record(Schema.String, Schema.Never);
 
 const SkillRole = Schema.Literals(["contributor", "reviewer"]);
 const SkillClient = Schema.Literals(["codex", "claude-code", "cursor", "hermes", "manual"]);
-
-const periodPattern = /^[0-9]{4}-(0[1-9]|1[0-2])$/u;
-
-export const CheckPointsArgs = Schema.Struct({
-  period: Schema.optionalKey(Schema.String.check(Schema.isPattern(periodPattern))),
-});
 
 export const GetProjectSkillArgs = Schema.Struct({
   projectId: Schema.String.check(Schema.isPattern(projectSlugPattern)),
@@ -141,33 +130,10 @@ export const mcpTools: ReadonlyArray<McpToolDefinition> = [
     name: "check_earnings",
     title: "Check earnings",
     description:
-      "Return the signed-in contributor's awards, wallets, balances, and whether each award is claimed, reserved, or paid. Requires a personal agent key or contributor session.",
+      "Return the signed-in contributor's awards, wallets, balances, and whether each award is claimed, reserved, or paid. Requires a contributor session cookie or Bearer token.",
     inputSchema: {
       type: "object",
       properties: {},
-      additionalProperties: false,
-    },
-    annotations: {
-      readOnlyHint: true,
-      destructiveHint: false,
-      idempotentHint: true,
-      openWorldHint: false,
-    },
-  },
-  {
-    name: "check_points",
-    title: "Check Points",
-    description:
-      "Return your own accepted-work Points for the current UTC month (provisional) and one closed month (closed when every project's ledger is verified, otherwise incomplete with the unverified projects named), each by project, and when the journal was generated. A closed month can still change until settlement freezes it. Requires a personal agent key or contributor session.",
-    inputSchema: {
-      type: "object",
-      properties: {
-        period: {
-          type: "string",
-          pattern: "^[0-9]{4}-(0[1-9]|1[0-2])$",
-          description: "A closed UTC month as YYYY-MM. Defaults to the latest closed month.",
-        },
-      },
       additionalProperties: false,
     },
     annotations: {
@@ -196,8 +162,6 @@ export function parseToolName(name: string): McpTool {
       return "GetProjectSkill";
     case "check_earnings":
       return "CheckEarnings";
-    case "check_points":
-      return "CheckPoints";
     default:
       return "UnknownTool";
   }
@@ -238,12 +202,13 @@ export function formatEarningsReport(account: PaymentsAccount): EarningsReport {
     account.wallets.filter((wallet) => wallet.authorized).map((wallet) => wallet.chain),
   );
   const paymentAwards: ReadonlyArray<AwardSummary> = account.payments.map((payment) => {
-    const claimStatus = mcpClaimStatus(
-      payment.state === "paid",
-      payment.deliveryState,
-      payment.walletAuthorization === "automatic-v1" && payment.vault !== "" && payment.network !== "",
-      account.wallets.some((wallet) => wallet.chain === payment.chain && wallet.authorized && wallet.publicReuse === true),
-    );
+    const claimed = payment.state === "paid" || payment.deliveryState !== "needs_wallet";
+    const claimStatus =
+      payment.state === "paid"
+        ? "paid"
+        : payment.deliveryState === "needs_wallet"
+          ? "unclaimed"
+          : payment.deliveryState;
     return {
       kind: "payment",
       id: payment.id,
@@ -258,7 +223,7 @@ export function formatEarningsReport(account: PaymentsAccount): EarningsReport {
       netBase: payment.netBase,
       state: payment.state,
       deliveryState: payment.deliveryState,
-      claimed: claimStatus !== "unclaimed",
+      claimed,
       claimStatus,
       transactionId: payment.transactionId ?? payment.submittedTransactionId,
     };

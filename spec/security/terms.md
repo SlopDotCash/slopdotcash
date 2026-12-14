@@ -22,11 +22,6 @@ receipt time and project revision and promises no award; a receipt before any
 project revision existed carries unpaid terms with revision 0
 (`termsAtReceipt` in `backend/security/case-store.ts` returns no revision). Approval remains
 separate from funding, payment-path availability and financial authorization.
-An award asset may be the network's native coin, its stablecoin or a named
-token, including a project's own token. For `kind: "token"`,
-`assertRewardAsset` in `apps/security/src/program/manifest.ts` requires
-0 to 36 decimals and a canonical address distinct from both the native
-coin placeholder and the network's stablecoin.
 
 ```quint
 import money as M from "../settlement/money"

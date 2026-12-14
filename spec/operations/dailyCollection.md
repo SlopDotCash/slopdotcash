@@ -1,9 +1,9 @@
 # Daily contribution data collection
 
 PRD section 9 (operator decision, 19 November 2026): published contribution
-data refreshes itself once a day. When enabled, the default branch's
-`.github/workflows/daily-collection.yml` runs at 07:17 UTC and receives
-completed release events. Both automated jobs check out the controller from `main`.
+data refreshes itself once a day. The repository's default branch registers
+`.github/workflows/daily-collection.yml` at 07:17 UTC and receives completed
+release events. Both automated jobs check out the controller from `main`.
 A manual dispatch uses its selected `main` revision. The controller reads
 and dispatches trusted `main` runs of `.github/workflows/deploy.yml`. It
 leaves the release workflow responsible for publication and its data. The
@@ -14,8 +14,8 @@ else, and a retained-data
 release still refuses data older than the live site
 ([retained freshness](../points/retainedFreshness.md)). A collection runs
 in its release workflow lane (`collect`, `collect-parallel`, or
-`collect-<runner label>` for an explicit `collector_runner` input),
-and a collection in any of those lanes is
+`collect-<runner label>` for a named self-hosted runner, usually the
+`SLOP_COLLECTOR_RUNNER` variable), and a collection in any of those lanes is
 the same `collecting` fact here. Ticks stand for days and data generation
 times are tick numbers; another release may publish newer data at any time.
 GitHub retries, polling intervals and the dispatch App token are the shell's.
@@ -23,13 +23,10 @@ Operator decision, 4 December 2026: the daily data source is the
 slop-data-runner pipeline on the slop-us-2 server, outside this repository,
 which collects from `main`'s head every day from 06:00 UTC and publishes
 through the operator data routes without a code release. The outside
-scheduler dropped its on-time dispatch. GitHub's later schedule
-provided a second refresh, with slop-oncall requesting a collection when
-the site's data was over 30 hours old. On 13 December 2026 the operator
-disabled the GitHub workflow. Its cron, dispatch and follow-up triggers
-remain in the file but do not run while disabled. Do not restore an
-on-time start. Two concurrent collectors share the collector App's
-GraphQL allowance and can exhaust it.
+scheduler no longer starts this workflow on time; GitHub's own late schedule
+stays as a second daily refresh, and slop-oncall starts a collection here
+when the site's data is over 30 hours old. Do not restore an on-time start:
+two daily collections at once share one GitHub allowance and slow both.
 
 ## Story: Keep published contribution data fresh without a person watching it
 

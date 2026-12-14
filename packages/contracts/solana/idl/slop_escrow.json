@@ -7,166 +7,8 @@
   },
   "instructions": [
     {
-      "name": "bind_authorized_wallet",
-      "discriminator": [
-        25,
-        21,
-        14,
-        120,
-        242,
-        53,
-        216,
-        66
-      ],
-      "accounts": [
-        {
-          "name": "payer",
-          "writable": true,
-          "signer": true
-        },
-        {
-          "name": "identity_authority",
-          "signer": true,
-          "relations": [
-            "project"
-          ]
-        },
-        {
-          "name": "destination"
-        },
-        {
-          "name": "project"
-        },
-        {
-          "name": "binding",
-          "writable": true,
-          "pda": {
-            "seeds": [
-              {
-                "kind": "const",
-                "value": [
-                  119,
-                  97,
-                  108,
-                  108,
-                  101,
-                  116
-                ]
-              },
-              {
-                "kind": "account",
-                "path": "project"
-              },
-              {
-                "kind": "arg",
-                "path": "actor_id"
-              }
-            ]
-          }
-        },
-        {
-          "name": "authorization",
-          "writable": true,
-          "pda": {
-            "seeds": [
-              {
-                "kind": "const",
-                "value": [
-                  119,
-                  97,
-                  108,
-                  108,
-                  101,
-                  116,
-                  45,
-                  112,
-                  114,
-                  111,
-                  111,
-                  102
-                ]
-              },
-              {
-                "kind": "account",
-                "path": "project"
-              },
-              {
-                "kind": "arg",
-                "path": "actor_id"
-              },
-              {
-                "kind": "arg",
-                "path": "claim_digest"
-              }
-            ]
-          }
-        },
-        {
-          "name": "instructions",
-          "address": "Sysvar1nstructions1111111111111111111111111"
-        },
-        {
-          "name": "system_program",
-          "address": "11111111111111111111111111111111"
-        }
-      ],
-      "args": [
-        {
-          "name": "actor_id",
-          "type": "u64"
-        },
-        {
-          "name": "network",
-          "type": {
-            "array": [
-              "u8",
-              32
-            ]
-          }
-        },
-        {
-          "name": "expected_version",
-          "type": "u64"
-        },
-        {
-          "name": "claim_digest",
-          "type": {
-            "array": [
-              "u8",
-              32
-            ]
-          }
-        },
-        {
-          "name": "expires_at",
-          "type": "i64"
-        },
-        {
-          "name": "claim_id",
-          "type": "string"
-        },
-        {
-          "name": "nonce",
-          "type": "string"
-        },
-        {
-          "name": "challenge_expires_at",
-          "type": "string"
-        }
-      ]
-    },
-    {
       "name": "bind_wallet",
-      "discriminator": [
-        156,
-        226,
-        250,
-        174,
-        87,
-        6,
-        18,
-        131
-      ],
+      "discriminator": [156, 226, 250, 174, 87, 6, 18, 131],
       "accounts": [
         {
           "name": "payer",
@@ -176,9 +18,7 @@
         {
           "name": "identity_authority",
           "signer": true,
-          "relations": [
-            "project"
-          ]
+          "relations": ["project"]
         },
         {
           "name": "destination",
@@ -197,14 +37,7 @@
             "seeds": [
               {
                 "kind": "const",
-                "value": [
-                  119,
-                  97,
-                  108,
-                  108,
-                  101,
-                  116
-                ]
+                "value": [119, 97, 108, 108, 101, 116]
               },
               {
                 "kind": "account",
@@ -230,10 +63,7 @@
         {
           "name": "network",
           "type": {
-            "array": [
-              "u8",
-              32
-            ]
+            "array": ["u8", 32]
           }
         },
         {
@@ -243,10 +73,7 @@
         {
           "name": "claim_digest",
           "type": {
-            "array": [
-              "u8",
-              32
-            ]
+            "array": ["u8", 32]
           }
         },
         {
@@ -257,23 +84,12 @@
     },
     {
       "name": "cancel_authority_rotation",
-      "discriminator": [
-        96,
-        136,
-        64,
-        98,
-        225,
-        94,
-        218,
-        47
-      ],
+      "discriminator": [96, 136, 64, 98, 225, 94, 218, 47],
       "accounts": [
         {
           "name": "owner",
           "signer": true,
-          "relations": [
-            "project"
-          ]
+          "relations": ["project"]
         },
         {
           "name": "project",
@@ -284,16 +100,7 @@
     },
     {
       "name": "claim_fees",
-      "discriminator": [
-        82,
-        251,
-        233,
-        156,
-        12,
-        52,
-        184,
-        202
-      ],
+      "discriminator": [82, 251, 233, 156, 12, 52, 184, 202],
       "accounts": [
         {
           "name": "project",
@@ -301,9 +108,7 @@
         },
         {
           "name": "mint",
-          "relations": [
-            "project"
-          ]
+          "relations": ["project"]
         },
         {
           "name": "vault",
@@ -312,13 +117,7 @@
             "seeds": [
               {
                 "kind": "const",
-                "value": [
-                  118,
-                  97,
-                  117,
-                  108,
-                  116
-                ]
+                "value": [118, 97, 117, 108, 116]
               },
               {
                 "kind": "account",
@@ -342,16 +141,7 @@
     },
     {
       "name": "claim_fees_native",
-      "discriminator": [
-        191,
-        89,
-        211,
-        129,
-        186,
-        98,
-        126,
-        166
-      ],
+      "discriminator": [191, 89, 211, 129, 186, 98, 126, 166],
       "accounts": [
         {
           "name": "project",
@@ -364,13 +154,7 @@
             "seeds": [
               {
                 "kind": "const",
-                "value": [
-                  118,
-                  97,
-                  117,
-                  108,
-                  116
-                ]
+                "value": [118, 97, 117, 108, 116]
               },
               {
                 "kind": "account",
@@ -388,33 +172,18 @@
     },
     {
       "name": "close_month_pledge",
-      "discriminator": [
-        146,
-        123,
-        254,
-        246,
-        152,
-        119,
-        200,
-        238
-      ],
+      "discriminator": [146, 123, 254, 246, 152, 119, 200, 238],
       "accounts": [
         {
           "name": "owner",
-          "docs": [
-            "Receives the pledge account's rent."
-          ],
+          "docs": ["Receives the pledge account's rent."],
           "writable": true,
           "signer": true,
-          "relations": [
-            "project"
-          ]
+          "relations": ["project"]
         },
         {
           "name": "project",
-          "relations": [
-            "month_pledge"
-          ]
+          "relations": ["month_pledge"]
         },
         {
           "name": "month_pledge",
@@ -423,14 +192,7 @@
             "seeds": [
               {
                 "kind": "const",
-                "value": [
-                  112,
-                  108,
-                  101,
-                  100,
-                  103,
-                  101
-                ]
+                "value": [112, 108, 101, 100, 103, 101]
               },
               {
                 "kind": "account",
@@ -453,24 +215,13 @@
     },
     {
       "name": "commit",
-      "discriminator": [
-        223,
-        140,
-        142,
-        165,
-        229,
-        208,
-        156,
-        74
-      ],
+      "discriminator": [223, 140, 142, 165, 229, 208, 156, 74],
       "accounts": [
         {
           "name": "owner",
           "writable": true,
           "signer": true,
-          "relations": [
-            "project"
-          ]
+          "relations": ["project"]
         },
         {
           "name": "project",
@@ -482,13 +233,7 @@
             "seeds": [
               {
                 "kind": "const",
-                "value": [
-                  118,
-                  97,
-                  117,
-                  108,
-                  116
-                ]
+                "value": [118, 97, 117, 108, 116]
               },
               {
                 "kind": "account",
@@ -504,14 +249,7 @@
             "seeds": [
               {
                 "kind": "const",
-                "value": [
-                  111,
-                  114,
-                  105,
-                  103,
-                  105,
-                  110
-                ]
+                "value": [111, 114, 105, 103, 105, 110]
               },
               {
                 "kind": "account",
@@ -531,13 +269,7 @@
             "seeds": [
               {
                 "kind": "const",
-                "value": [
-                  97,
-                  119,
-                  97,
-                  114,
-                  100
-                ]
+                "value": [97, 119, 97, 114, 100]
               },
               {
                 "kind": "account",
@@ -559,19 +291,13 @@
         {
           "name": "award_id",
           "type": {
-            "array": [
-              "u8",
-              32
-            ]
+            "array": ["u8", 32]
           }
         },
         {
           "name": "source_digest",
           "type": {
-            "array": [
-              "u8",
-              32
-            ]
+            "array": ["u8", 32]
           }
         },
         {
@@ -590,24 +316,13 @@
         "Bounties reuse ordinary reserves, destination authorization and recovery, in a",
         "bounty-purpose project only."
       ],
-      "discriminator": [
-        154,
-        59,
-        142,
-        180,
-        230,
-        40,
-        184,
-        226
-      ],
+      "discriminator": [154, 59, 142, 180, 230, 40, 184, 226],
       "accounts": [
         {
           "name": "owner",
           "writable": true,
           "signer": true,
-          "relations": [
-            "project"
-          ]
+          "relations": ["project"]
         },
         {
           "name": "project",
@@ -619,13 +334,7 @@
             "seeds": [
               {
                 "kind": "const",
-                "value": [
-                  118,
-                  97,
-                  117,
-                  108,
-                  116
-                ]
+                "value": [118, 97, 117, 108, 116]
               },
               {
                 "kind": "account",
@@ -641,14 +350,7 @@
             "seeds": [
               {
                 "kind": "const",
-                "value": [
-                  111,
-                  114,
-                  105,
-                  103,
-                  105,
-                  110
-                ]
+                "value": [111, 114, 105, 103, 105, 110]
               },
               {
                 "kind": "account",
@@ -668,13 +370,7 @@
             "seeds": [
               {
                 "kind": "const",
-                "value": [
-                  97,
-                  119,
-                  97,
-                  114,
-                  100
-                ]
+                "value": [97, 119, 97, 114, 100]
               },
               {
                 "kind": "account",
@@ -696,19 +392,13 @@
         {
           "name": "award_id",
           "type": {
-            "array": [
-              "u8",
-              32
-            ]
+            "array": ["u8", 32]
           }
         },
         {
           "name": "source_digest",
           "type": {
-            "array": [
-              "u8",
-              32
-            ]
+            "array": ["u8", 32]
           }
         },
         {
@@ -723,31 +413,18 @@
     },
     {
       "name": "commit_monthly",
-      "discriminator": [
-        217,
-        169,
-        208,
-        210,
-        29,
-        58,
-        88,
-        195
-      ],
+      "discriminator": [217, 169, 208, 210, 29, 58, 88, 195],
       "accounts": [
         {
           "name": "payer",
-          "docs": [
-            "Anyone; pays the period account's rent."
-          ],
+          "docs": ["Anyone; pays the period account's rent."],
           "writable": true,
           "signer": true
         },
         {
           "name": "project",
           "writable": true,
-          "relations": [
-            "month_pledge"
-          ]
+          "relations": ["month_pledge"]
         },
         {
           "name": "vault",
@@ -755,13 +432,7 @@
             "seeds": [
               {
                 "kind": "const",
-                "value": [
-                  118,
-                  97,
-                  117,
-                  108,
-                  116
-                ]
+                "value": [118, 97, 117, 108, 116]
               },
               {
                 "kind": "account",
@@ -772,21 +443,13 @@
         },
         {
           "name": "month",
-          "docs": [
-            "One per project and period, so a period commits once."
-          ],
+          "docs": ["One per project and period, so a period commits once."],
           "writable": true,
           "pda": {
             "seeds": [
               {
                 "kind": "const",
-                "value": [
-                  109,
-                  111,
-                  110,
-                  116,
-                  104
-                ]
+                "value": [109, 111, 110, 116, 104]
               },
               {
                 "kind": "account",
@@ -819,14 +482,7 @@
             "seeds": [
               {
                 "kind": "const",
-                "value": [
-                  112,
-                  108,
-                  101,
-                  100,
-                  103,
-                  101
-                ]
+                "value": [112, 108, 101, 100, 103, 101]
               },
               {
                 "kind": "account",
@@ -848,10 +504,7 @@
         {
           "name": "allocation_root",
           "type": {
-            "array": [
-              "u8",
-              32
-            ]
+            "array": ["u8", 32]
           }
         },
         {
@@ -866,31 +519,18 @@
     },
     {
       "name": "commit_monthly_award",
-      "discriminator": [
-        98,
-        176,
-        71,
-        100,
-        186,
-        51,
-        43,
-        100
-      ],
+      "discriminator": [98, 176, 71, 100, 186, 51, 43, 100],
       "accounts": [
         {
           "name": "payer",
-          "docs": [
-            "Anyone; pays the award accounts' rent."
-          ],
+          "docs": ["Anyone; pays the award accounts' rent."],
           "writable": true,
           "signer": true
         },
         {
           "name": "project",
           "writable": true,
-          "relations": [
-            "month"
-          ]
+          "relations": ["month"]
         },
         {
           "name": "vault",
@@ -898,13 +538,7 @@
             "seeds": [
               {
                 "kind": "const",
-                "value": [
-                  118,
-                  97,
-                  117,
-                  108,
-                  116
-                ]
+                "value": [118, 97, 117, 108, 116]
               },
               {
                 "kind": "account",
@@ -920,13 +554,7 @@
             "seeds": [
               {
                 "kind": "const",
-                "value": [
-                  109,
-                  111,
-                  110,
-                  116,
-                  104
-                ]
+                "value": [109, 111, 110, 116, 104]
               },
               {
                 "kind": "account",
@@ -946,14 +574,7 @@
             "seeds": [
               {
                 "kind": "const",
-                "value": [
-                  111,
-                  114,
-                  105,
-                  103,
-                  105,
-                  110
-                ]
+                "value": [111, 114, 105, 103, 105, 110]
               },
               {
                 "kind": "account",
@@ -973,13 +594,7 @@
             "seeds": [
               {
                 "kind": "const",
-                "value": [
-                  97,
-                  119,
-                  97,
-                  114,
-                  100
-                ]
+                "value": [97, 119, 97, 114, 100]
               },
               {
                 "kind": "account",
@@ -1002,15 +617,7 @@
             "seeds": [
               {
                 "kind": "const",
-                "value": [
-                  115,
-                  101,
-                  116,
-                  116,
-                  108,
-                  101,
-                  100
-                ]
+                "value": [115, 101, 116, 116, 108, 101, 100]
               },
               {
                 "kind": "account",
@@ -1035,19 +642,7 @@
               {
                 "kind": "const",
                 "value": [
-                  109,
-                  111,
-                  110,
-                  116,
-                  104,
-                  108,
-                  121,
-                  45,
-                  115,
-                  111,
-                  117,
-                  114,
-                  99,
+                  109, 111, 110, 116, 104, 108, 121, 45, 115, 111, 117, 114, 99,
                   101
                 ]
               },
@@ -1075,19 +670,13 @@
         {
           "name": "award_id",
           "type": {
-            "array": [
-              "u8",
-              32
-            ]
+            "array": ["u8", 32]
           }
         },
         {
           "name": "source_digest",
           "type": {
-            "array": [
-              "u8",
-              32
-            ]
+            "array": ["u8", 32]
           }
         },
         {
@@ -1124,24 +713,13 @@
         "A sponsored bounty project reserves the accepted award plus the security fee charged on",
         "top, and pays the researcher the whole award."
       ],
-      "discriminator": [
-        89,
-        7,
-        37,
-        182,
-        234,
-        78,
-        150,
-        150
-      ],
+      "discriminator": [89, 7, 37, 182, 234, 78, 150, 150],
       "accounts": [
         {
           "name": "owner",
           "writable": true,
           "signer": true,
-          "relations": [
-            "project"
-          ]
+          "relations": ["project"]
         },
         {
           "name": "project",
@@ -1153,13 +731,7 @@
             "seeds": [
               {
                 "kind": "const",
-                "value": [
-                  118,
-                  97,
-                  117,
-                  108,
-                  116
-                ]
+                "value": [118, 97, 117, 108, 116]
               },
               {
                 "kind": "account",
@@ -1175,14 +747,7 @@
             "seeds": [
               {
                 "kind": "const",
-                "value": [
-                  111,
-                  114,
-                  105,
-                  103,
-                  105,
-                  110
-                ]
+                "value": [111, 114, 105, 103, 105, 110]
               },
               {
                 "kind": "account",
@@ -1202,13 +767,7 @@
             "seeds": [
               {
                 "kind": "const",
-                "value": [
-                  97,
-                  119,
-                  97,
-                  114,
-                  100
-                ]
+                "value": [97, 119, 97, 114, 100]
               },
               {
                 "kind": "account",
@@ -1230,19 +789,13 @@
         {
           "name": "award_id",
           "type": {
-            "array": [
-              "u8",
-              32
-            ]
+            "array": ["u8", 32]
           }
         },
         {
           "name": "source_digest",
           "type": {
-            "array": [
-              "u8",
-              32
-            ]
+            "array": ["u8", 32]
           }
         },
         {
@@ -1257,23 +810,12 @@
     },
     {
       "name": "confirm_authority_rotation",
-      "discriminator": [
-        3,
-        247,
-        66,
-        156,
-        194,
-        171,
-        127,
-        86
-      ],
+      "discriminator": [3, 247, 66, 156, 194, 171, 127, 86],
       "accounts": [
         {
           "name": "rotation_authority",
           "signer": true,
-          "relations": [
-            "config"
-          ]
+          "relations": ["config"]
         },
         {
           "name": "config",
@@ -1281,14 +823,7 @@
             "seeds": [
               {
                 "kind": "const",
-                "value": [
-                  99,
-                  111,
-                  110,
-                  102,
-                  105,
-                  103
-                ]
+                "value": [99, 111, 110, 102, 105, 103]
               }
             ]
           }
@@ -1302,16 +837,7 @@
     },
     {
       "name": "deposit",
-      "discriminator": [
-        242,
-        35,
-        198,
-        137,
-        82,
-        225,
-        242,
-        182
-      ],
+      "discriminator": [242, 35, 198, 137, 82, 225, 242, 182],
       "accounts": [
         {
           "name": "depositor",
@@ -1323,9 +849,7 @@
         },
         {
           "name": "mint",
-          "relations": [
-            "project"
-          ]
+          "relations": ["project"]
         },
         {
           "name": "source",
@@ -1338,13 +862,7 @@
             "seeds": [
               {
                 "kind": "const",
-                "value": [
-                  118,
-                  97,
-                  117,
-                  108,
-                  116
-                ]
+                "value": [118, 97, 117, 108, 116]
               },
               {
                 "kind": "account",
@@ -1366,16 +884,7 @@
     },
     {
       "name": "deposit_native",
-      "discriminator": [
-        13,
-        158,
-        13,
-        223,
-        95,
-        213,
-        28,
-        6
-      ],
+      "discriminator": [13, 158, 13, 223, 95, 213, 28, 6],
       "accounts": [
         {
           "name": "depositor",
@@ -1393,13 +902,7 @@
             "seeds": [
               {
                 "kind": "const",
-                "value": [
-                  118,
-                  97,
-                  117,
-                  108,
-                  116
-                ]
+                "value": [118, 97, 117, 108, 116]
               },
               {
                 "kind": "account",
@@ -1422,16 +925,7 @@
     },
     {
       "name": "execute_authority_rotation",
-      "discriminator": [
-        175,
-        179,
-        226,
-        16,
-        149,
-        224,
-        30,
-        172
-      ],
+      "discriminator": [175, 179, 226, 16, 149, 224, 30, 172],
       "accounts": [
         {
           "name": "project",
@@ -1442,23 +936,12 @@
     },
     {
       "name": "expire_pledge",
-      "discriminator": [
-        80,
-        69,
-        86,
-        148,
-        155,
-        117,
-        107,
-        169
-      ],
+      "discriminator": [80, 69, 86, 148, 155, 117, 107, 169],
       "accounts": [
         {
           "name": "project",
           "writable": true,
-          "relations": [
-            "month_pledge"
-          ]
+          "relations": ["month_pledge"]
         },
         {
           "name": "month_pledge",
@@ -1467,14 +950,7 @@
             "seeds": [
               {
                 "kind": "const",
-                "value": [
-                  112,
-                  108,
-                  101,
-                  100,
-                  103,
-                  101
-                ]
+                "value": [112, 108, 101, 100, 103, 101]
               },
               {
                 "kind": "account",
@@ -1493,13 +969,7 @@
             "seeds": [
               {
                 "kind": "const",
-                "value": [
-                  109,
-                  111,
-                  110,
-                  116,
-                  104
-                ]
+                "value": [109, 111, 110, 116, 104]
               },
               {
                 "kind": "account",
@@ -1522,16 +992,7 @@
     },
     {
       "name": "initialize",
-      "discriminator": [
-        175,
-        175,
-        109,
-        31,
-        13,
-        152,
-        155,
-        237
-      ],
+      "discriminator": [175, 175, 109, 31, 13, 152, 155, 237],
       "accounts": [
         {
           "name": "owner",
@@ -1559,13 +1020,7 @@
             "seeds": [
               {
                 "kind": "const",
-                "value": [
-                  118,
-                  97,
-                  117,
-                  108,
-                  116
-                ]
+                "value": [118, 97, 117, 108, 116]
               },
               {
                 "kind": "account",
@@ -1587,14 +1042,7 @@
             "seeds": [
               {
                 "kind": "const",
-                "value": [
-                  99,
-                  111,
-                  110,
-                  102,
-                  105,
-                  103
-                ]
+                "value": [99, 111, 110, 102, 105, 103]
               }
             ]
           }
@@ -1604,19 +1052,13 @@
         {
           "name": "project_id",
           "type": {
-            "array": [
-              "u8",
-              32
-            ]
+            "array": ["u8", 32]
           }
         },
         {
           "name": "network",
           "type": {
-            "array": [
-              "u8",
-              32
-            ]
+            "array": ["u8", 32]
           }
         },
         {
@@ -1647,16 +1089,7 @@
     },
     {
       "name": "initialize_config",
-      "discriminator": [
-        208,
-        127,
-        21,
-        1,
-        194,
-        190,
-        196,
-        70
-      ],
+      "discriminator": [208, 127, 21, 1, 194, 190, 196, 70],
       "accounts": [
         {
           "name": "authority",
@@ -1670,14 +1103,7 @@
             "seeds": [
               {
                 "kind": "const",
-                "value": [
-                  99,
-                  111,
-                  110,
-                  102,
-                  105,
-                  103
-                ]
+                "value": [99, 111, 110, 102, 105, 103]
               }
             ]
           }
@@ -1715,16 +1141,7 @@
         "SOL stays in a program-owned vault, never a wrapped token account. The asset sentinel",
         "occupies the existing immutable mint field, so existing Project layouts are unchanged."
       ],
-      "discriminator": [
-        58,
-        79,
-        79,
-        22,
-        127,
-        213,
-        117,
-        193
-      ],
+      "discriminator": [58, 79, 79, 22, 127, 213, 117, 193],
       "accounts": [
         {
           "name": "owner",
@@ -1742,13 +1159,7 @@
             "seeds": [
               {
                 "kind": "const",
-                "value": [
-                  118,
-                  97,
-                  117,
-                  108,
-                  116
-                ]
+                "value": [118, 97, 117, 108, 116]
               },
               {
                 "kind": "account",
@@ -1767,14 +1178,7 @@
             "seeds": [
               {
                 "kind": "const",
-                "value": [
-                  99,
-                  111,
-                  110,
-                  102,
-                  105,
-                  103
-                ]
+                "value": [99, 111, 110, 102, 105, 103]
               }
             ]
           }
@@ -1784,19 +1188,13 @@
         {
           "name": "project_id",
           "type": {
-            "array": [
-              "u8",
-              32
-            ]
+            "array": ["u8", 32]
           }
         },
         {
           "name": "network",
           "type": {
-            "array": [
-              "u8",
-              32
-            ]
+            "array": ["u8", 32]
           }
         },
         {
@@ -1827,16 +1225,7 @@
     },
     {
       "name": "migrate_project",
-      "discriminator": [
-        1,
-        96,
-        78,
-        101,
-        244,
-        33,
-        203,
-        108
-      ],
+      "discriminator": [1, 96, 78, 101, 244, 33, 203, 108],
       "accounts": [
         {
           "name": "payer",
@@ -1856,23 +1245,12 @@
     },
     {
       "name": "pay",
-      "discriminator": [
-        119,
-        18,
-        216,
-        65,
-        192,
-        117,
-        122,
-        220
-      ],
+      "discriminator": [119, 18, 216, 65, 192, 117, 122, 220],
       "accounts": [
         {
           "name": "project",
           "writable": true,
-          "relations": [
-            "obligation"
-          ]
+          "relations": ["obligation"]
         },
         {
           "name": "obligation",
@@ -1885,14 +1263,7 @@
             "seeds": [
               {
                 "kind": "const",
-                "value": [
-                  119,
-                  97,
-                  108,
-                  108,
-                  101,
-                  116
-                ]
+                "value": [119, 97, 108, 108, 101, 116]
               },
               {
                 "kind": "account",
@@ -1908,9 +1279,7 @@
         },
         {
           "name": "mint",
-          "relations": [
-            "project"
-          ]
+          "relations": ["project"]
         },
         {
           "name": "vault",
@@ -1919,13 +1288,7 @@
             "seeds": [
               {
                 "kind": "const",
-                "value": [
-                  118,
-                  97,
-                  117,
-                  108,
-                  116
-                ]
+                "value": [118, 97, 117, 108, 116]
               },
               {
                 "kind": "account",
@@ -1950,12 +1313,7 @@
             "seeds": [
               {
                 "kind": "const",
-                "value": [
-                  118,
-                  101,
-                  116,
-                  111
-                ]
+                "value": [118, 101, 116, 111]
               },
               {
                 "kind": "account",
@@ -1984,23 +1342,12 @@
     },
     {
       "name": "pay_native",
-      "discriminator": [
-        116,
-        31,
-        164,
-        230,
-        244,
-        244,
-        218,
-        204
-      ],
+      "discriminator": [116, 31, 164, 230, 244, 244, 218, 204],
       "accounts": [
         {
           "name": "project",
           "writable": true,
-          "relations": [
-            "obligation"
-          ]
+          "relations": ["obligation"]
         },
         {
           "name": "obligation",
@@ -2013,14 +1360,7 @@
             "seeds": [
               {
                 "kind": "const",
-                "value": [
-                  119,
-                  97,
-                  108,
-                  108,
-                  101,
-                  116
-                ]
+                "value": [119, 97, 108, 108, 101, 116]
               },
               {
                 "kind": "account",
@@ -2041,13 +1381,7 @@
             "seeds": [
               {
                 "kind": "const",
-                "value": [
-                  118,
-                  97,
-                  117,
-                  108,
-                  116
-                ]
+                "value": [118, 97, 117, 108, 116]
               },
               {
                 "kind": "account",
@@ -2066,12 +1400,7 @@
             "seeds": [
               {
                 "kind": "const",
-                "value": [
-                  118,
-                  101,
-                  116,
-                  111
-                ]
+                "value": [118, 101, 116, 111]
               },
               {
                 "kind": "account",
@@ -2100,24 +1429,13 @@
     },
     {
       "name": "pledge_month",
-      "discriminator": [
-        243,
-        42,
-        21,
-        227,
-        19,
-        210,
-        31,
-        58
-      ],
+      "discriminator": [243, 42, 21, 227, 19, 210, 31, 58],
       "accounts": [
         {
           "name": "owner",
           "writable": true,
           "signer": true,
-          "relations": [
-            "project"
-          ]
+          "relations": ["project"]
         },
         {
           "name": "project",
@@ -2133,14 +1451,7 @@
             "seeds": [
               {
                 "kind": "const",
-                "value": [
-                  112,
-                  108,
-                  101,
-                  100,
-                  103,
-                  101
-                ]
+                "value": [112, 108, 101, 100, 103, 101]
               },
               {
                 "kind": "account",
@@ -2171,23 +1482,12 @@
     },
     {
       "name": "propose_authority_rotation",
-      "discriminator": [
-        185,
-        202,
-        177,
-        179,
-        135,
-        170,
-        62,
-        115
-      ],
+      "discriminator": [185, 202, 177, 179, 135, 170, 62, 115],
       "accounts": [
         {
           "name": "owner",
           "signer": true,
-          "relations": [
-            "project"
-          ]
+          "relations": ["project"]
         },
         {
           "name": "project",
@@ -2199,14 +1499,7 @@
             "seeds": [
               {
                 "kind": "const",
-                "value": [
-                  99,
-                  111,
-                  110,
-                  102,
-                  105,
-                  103
-                ]
+                "value": [99, 111, 110, 102, 105, 103]
               }
             ]
           }
@@ -2221,31 +1514,18 @@
     },
     {
       "name": "release_monthly_award",
-      "discriminator": [
-        251,
-        169,
-        31,
-        29,
-        244,
-        159,
-        21,
-        237
-      ],
+      "discriminator": [251, 169, 31, 29, 244, 159, 21, 237],
       "accounts": [
         {
           "name": "payer",
-          "docs": [
-            "Anyone; pays the settlement marker's rent."
-          ],
+          "docs": ["Anyone; pays the settlement marker's rent."],
           "writable": true,
           "signer": true
         },
         {
           "name": "project",
           "writable": true,
-          "relations": [
-            "month"
-          ]
+          "relations": ["month"]
         },
         {
           "name": "month",
@@ -2254,13 +1534,7 @@
             "seeds": [
               {
                 "kind": "const",
-                "value": [
-                  109,
-                  111,
-                  110,
-                  116,
-                  104
-                ]
+                "value": [109, 111, 110, 116, 104]
               },
               {
                 "kind": "account",
@@ -2279,14 +1553,7 @@
             "seeds": [
               {
                 "kind": "const",
-                "value": [
-                  111,
-                  114,
-                  105,
-                  103,
-                  105,
-                  110
-                ]
+                "value": [111, 114, 105, 103, 105, 110]
               },
               {
                 "kind": "account",
@@ -2309,19 +1576,7 @@
               {
                 "kind": "const",
                 "value": [
-                  109,
-                  111,
-                  110,
-                  116,
-                  104,
-                  108,
-                  121,
-                  45,
-                  115,
-                  111,
-                  117,
-                  114,
-                  99,
+                  109, 111, 110, 116, 104, 108, 121, 45, 115, 111, 117, 114, 99,
                   101
                 ]
               },
@@ -2353,15 +1608,7 @@
             "seeds": [
               {
                 "kind": "const",
-                "value": [
-                  115,
-                  101,
-                  116,
-                  116,
-                  108,
-                  101,
-                  100
-                ]
+                "value": [115, 101, 116, 116, 108, 101, 100]
               },
               {
                 "kind": "account",
@@ -2387,10 +1634,7 @@
         {
           "name": "source_digest",
           "type": {
-            "array": [
-              "u8",
-              32
-            ]
+            "array": ["u8", 32]
           }
         },
         {
@@ -2423,30 +1667,17 @@
     },
     {
       "name": "release_monthly_reserve",
-      "discriminator": [
-        47,
-        118,
-        32,
-        195,
-        130,
-        32,
-        140,
-        104
-      ],
+      "discriminator": [47, 118, 32, 195, 130, 32, 140, 104],
       "accounts": [
         {
           "name": "owner",
           "signer": true,
-          "relations": [
-            "project"
-          ]
+          "relations": ["project"]
         },
         {
           "name": "project",
           "writable": true,
-          "relations": [
-            "month"
-          ]
+          "relations": ["month"]
         },
         {
           "name": "month",
@@ -2455,13 +1686,7 @@
             "seeds": [
               {
                 "kind": "const",
-                "value": [
-                  109,
-                  111,
-                  110,
-                  116,
-                  104
-                ]
+                "value": [109, 111, 110, 116, 104]
               },
               {
                 "kind": "account",
@@ -2496,23 +1721,12 @@
     },
     {
       "name": "set_monthly_commitment",
-      "discriminator": [
-        204,
-        64,
-        188,
-        96,
-        90,
-        158,
-        14,
-        235
-      ],
+      "discriminator": [204, 64, 188, 96, 90, 158, 14, 235],
       "accounts": [
         {
           "name": "owner",
           "signer": true,
-          "relations": [
-            "project"
-          ]
+          "relations": ["project"]
         },
         {
           "name": "project",
@@ -2532,24 +1746,13 @@
     },
     {
       "name": "veto_binding",
-      "discriminator": [
-        229,
-        13,
-        188,
-        173,
-        4,
-        57,
-        14,
-        0
-      ],
+      "discriminator": [229, 13, 188, 173, 4, 57, 14, 0],
       "accounts": [
         {
           "name": "owner",
           "writable": true,
           "signer": true,
-          "relations": [
-            "project"
-          ]
+          "relations": ["project"]
         },
         {
           "name": "project"
@@ -2561,14 +1764,7 @@
             "seeds": [
               {
                 "kind": "const",
-                "value": [
-                  119,
-                  97,
-                  108,
-                  108,
-                  101,
-                  116
-                ]
+                "value": [119, 97, 108, 108, 101, 116]
               },
               {
                 "kind": "account",
@@ -2588,12 +1784,7 @@
             "seeds": [
               {
                 "kind": "const",
-                "value": [
-                  118,
-                  101,
-                  116,
-                  111
-                ]
+                "value": [118, 101, 116, 111]
               },
               {
                 "kind": "account",
@@ -2636,23 +1827,12 @@
     },
     {
       "name": "withdraw",
-      "discriminator": [
-        183,
-        18,
-        70,
-        156,
-        148,
-        109,
-        161,
-        34
-      ],
+      "discriminator": [183, 18, 70, 156, 148, 109, 161, 34],
       "accounts": [
         {
           "name": "owner",
           "signer": true,
-          "relations": [
-            "project"
-          ]
+          "relations": ["project"]
         },
         {
           "name": "project",
@@ -2660,9 +1840,7 @@
         },
         {
           "name": "mint",
-          "relations": [
-            "project"
-          ]
+          "relations": ["project"]
         },
         {
           "name": "vault",
@@ -2671,13 +1849,7 @@
             "seeds": [
               {
                 "kind": "const",
-                "value": [
-                  118,
-                  97,
-                  117,
-                  108,
-                  116
-                ]
+                "value": [118, 97, 117, 108, 116]
               },
               {
                 "kind": "account",
@@ -2703,23 +1875,12 @@
     },
     {
       "name": "withdraw_native",
-      "discriminator": [
-        113,
-        227,
-        26,
-        32,
-        53,
-        66,
-        90,
-        250
-      ],
+      "discriminator": [113, 227, 26, 32, 53, 66, 90, 250],
       "accounts": [
         {
           "name": "owner",
           "signer": true,
-          "relations": [
-            "project"
-          ]
+          "relations": ["project"]
         },
         {
           "name": "project",
@@ -2732,13 +1893,7 @@
             "seeds": [
               {
                 "kind": "const",
-                "value": [
-                  118,
-                  97,
-                  117,
-                  108,
-                  116
-                ]
+                "value": [118, 97, 117, 108, 116]
               },
               {
                 "kind": "account",
@@ -2763,369 +1918,113 @@
   "accounts": [
     {
       "name": "BindingVeto",
-      "discriminator": [
-        32,
-        181,
-        30,
-        14,
-        10,
-        91,
-        29,
-        158
-      ]
+      "discriminator": [32, 181, 30, 14, 10, 91, 29, 158]
     },
     {
       "name": "Config",
-      "discriminator": [
-        155,
-        12,
-        170,
-        224,
-        30,
-        250,
-        204,
-        130
-      ]
+      "discriminator": [155, 12, 170, 224, 30, 250, 204, 130]
     },
     {
       "name": "MonthPledge",
-      "discriminator": [
-        171,
-        216,
-        142,
-        2,
-        102,
-        5,
-        6,
-        73
-      ]
+      "discriminator": [171, 216, 142, 2, 102, 5, 6, 73]
     },
     {
       "name": "MonthlyAllocation",
-      "discriminator": [
-        17,
-        112,
-        193,
-        144,
-        43,
-        214,
-        252,
-        107
-      ]
+      "discriminator": [17, 112, 193, 144, 43, 214, 252, 107]
     },
     {
       "name": "Obligation",
-      "discriminator": [
-        168,
-        206,
-        141,
-        106,
-        88,
-        76,
-        172,
-        167
-      ]
+      "discriminator": [168, 206, 141, 106, 88, 76, 172, 167]
     },
     {
       "name": "Origin",
-      "discriminator": [
-        87,
-        219,
-        181,
-        178,
-        82,
-        71,
-        48,
-        97
-      ]
+      "discriminator": [87, 219, 181, 178, 82, 71, 48, 97]
     },
     {
       "name": "Project",
-      "discriminator": [
-        205,
-        168,
-        189,
-        202,
-        181,
-        247,
-        142,
-        19
-      ]
+      "discriminator": [205, 168, 189, 202, 181, 247, 142, 19]
     },
     {
       "name": "WalletBinding",
-      "discriminator": [
-        51,
-        211,
-        204,
-        185,
-        168,
-        68,
-        52,
-        176
-      ]
-    },
-    {
-      "name": "WalletProof",
-      "discriminator": [
-        204,
-        91,
-        208,
-        232,
-        52,
-        246,
-        242,
-        62
-      ]
+      "discriminator": [51, 211, 204, 185, 168, 68, 52, 176]
     }
   ],
   "events": [
     {
       "name": "AuthorityRotated",
-      "discriminator": [
-        89,
-        124,
-        120,
-        223,
-        3,
-        19,
-        185,
-        230
-      ]
+      "discriminator": [89, 124, 120, 223, 3, 19, 185, 230]
     },
     {
       "name": "AuthorityRotationCancelled",
-      "discriminator": [
-        130,
-        2,
-        252,
-        115,
-        135,
-        42,
-        1,
-        109
-      ]
+      "discriminator": [130, 2, 252, 115, 135, 42, 1, 109]
     },
     {
       "name": "AuthorityRotationConfirmed",
-      "discriminator": [
-        235,
-        159,
-        184,
-        253,
-        136,
-        76,
-        245,
-        116
-      ]
+      "discriminator": [235, 159, 184, 253, 136, 76, 245, 116]
     },
     {
       "name": "AuthorityRotationProposed",
-      "discriminator": [
-        76,
-        59,
-        57,
-        23,
-        22,
-        166,
-        253,
-        33
-      ]
+      "discriminator": [76, 59, 57, 23, 22, 166, 253, 33]
     },
     {
       "name": "AwardCommitted",
-      "discriminator": [
-        20,
-        15,
-        203,
-        164,
-        118,
-        172,
-        208,
-        203
-      ]
+      "discriminator": [20, 15, 203, 164, 118, 172, 208, 203]
     },
     {
       "name": "AwardPaid",
-      "discriminator": [
-        142,
-        122,
-        234,
-        181,
-        22,
-        175,
-        250,
-        145
-      ]
+      "discriminator": [142, 122, 234, 181, 22, 175, 250, 145]
     },
     {
       "name": "BindingVetoed",
-      "discriminator": [
-        218,
-        122,
-        70,
-        149,
-        6,
-        123,
-        80,
-        103
-      ]
+      "discriminator": [218, 122, 70, 149, 6, 123, 80, 103]
     },
     {
       "name": "ConfigInitialized",
-      "discriminator": [
-        181,
-        49,
-        200,
-        156,
-        19,
-        167,
-        178,
-        91
-      ]
+      "discriminator": [181, 49, 200, 156, 19, 167, 178, 91]
     },
     {
       "name": "Deposited",
-      "discriminator": [
-        111,
-        141,
-        26,
-        45,
-        161,
-        35,
-        100,
-        57
-      ]
+      "discriminator": [111, 141, 26, 45, 161, 35, 100, 57]
     },
     {
       "name": "FeesClaimed",
-      "discriminator": [
-        22,
-        104,
-        110,
-        222,
-        38,
-        157,
-        14,
-        62
-      ]
+      "discriminator": [22, 104, 110, 222, 38, 157, 14, 62]
     },
     {
       "name": "MonthPledged",
-      "discriminator": [
-        101,
-        4,
-        147,
-        46,
-        104,
-        182,
-        29,
-        216
-      ]
+      "discriminator": [101, 4, 147, 46, 104, 182, 29, 216]
     },
     {
       "name": "MonthlyAwardReleased",
-      "discriminator": [
-        88,
-        216,
-        156,
-        225,
-        0,
-        33,
-        175,
-        167
-      ]
+      "discriminator": [88, 216, 156, 225, 0, 33, 175, 167]
     },
     {
       "name": "MonthlyCommitmentSet",
-      "discriminator": [
-        112,
-        110,
-        71,
-        120,
-        110,
-        200,
-        48,
-        232
-      ]
+      "discriminator": [112, 110, 71, 120, 110, 200, 48, 232]
     },
     {
       "name": "MonthlyCommitted",
-      "discriminator": [
-        21,
-        90,
-        254,
-        60,
-        119,
-        79,
-        65,
-        193
-      ]
+      "discriminator": [21, 90, 254, 60, 119, 79, 65, 193]
     },
     {
       "name": "MonthlyReserveReleased",
-      "discriminator": [
-        12,
-        20,
-        98,
-        159,
-        120,
-        252,
-        137,
-        169
-      ]
+      "discriminator": [12, 20, 98, 159, 120, 252, 137, 169]
     },
     {
       "name": "PledgeClosed",
-      "discriminator": [
-        235,
-        62,
-        222,
-        214,
-        90,
-        57,
-        181,
-        100
-      ]
+      "discriminator": [235, 62, 222, 214, 90, 57, 181, 100]
     },
     {
       "name": "ProjectMigrated",
-      "discriminator": [
-        120,
-        121,
-        121,
-        187,
-        64,
-        18,
-        169,
-        152
-      ]
+      "discriminator": [120, 121, 121, 187, 64, 18, 169, 152]
     },
     {
       "name": "UnusedWithdrawn",
-      "discriminator": [
-        158,
-        175,
-        215,
-        198,
-        157,
-        135,
-        114,
-        234
-      ]
+      "discriminator": [158, 175, 215, 198, 157, 135, 114, 234]
     },
     {
       "name": "WalletBound",
-      "discriminator": [
-        90,
-        1,
-        160,
-        109,
-        127,
-        116,
-        183,
-        84
-      ]
+      "discriminator": [90, 1, 160, 109, 127, 116, 183, 84]
     }
   ],
   "errors": [
@@ -3357,10 +2256,7 @@
           {
             "name": "hash",
             "type": {
-              "array": [
-                "u8",
-                32
-              ]
+              "array": ["u8", 32]
             }
           },
           {
@@ -3458,10 +2354,7 @@
           {
             "name": "source_digest",
             "type": {
-              "array": [
-                "u8",
-                32
-              ]
+              "array": ["u8", 32]
             }
           },
           {
@@ -3471,10 +2364,7 @@
           {
             "name": "award_id",
             "type": {
-              "array": [
-                "u8",
-                32
-              ]
+              "array": ["u8", 32]
             }
           },
           {
@@ -3508,10 +2398,7 @@
           {
             "name": "award_id",
             "type": {
-              "array": [
-                "u8",
-                32
-              ]
+              "array": ["u8", 32]
             }
           },
           {
@@ -3719,10 +2606,7 @@
           {
             "name": "allocation_root",
             "type": {
-              "array": [
-                "u8",
-                32
-              ]
+              "array": ["u8", 32]
             }
           },
           {
@@ -3756,9 +2640,7 @@
           },
           {
             "name": "expired",
-            "docs": [
-              "Legacy layout field. New funded months never expire."
-            ],
+            "docs": ["Legacy layout field. New funded months never expire."],
             "type": "bool"
           }
         ]
@@ -3780,10 +2662,7 @@
           {
             "name": "source_digest",
             "type": {
-              "array": [
-                "u8",
-                32
-              ]
+              "array": ["u8", 32]
             }
           },
           {
@@ -3833,10 +2712,7 @@
           {
             "name": "allocation_root",
             "type": {
-              "array": [
-                "u8",
-                32
-              ]
+              "array": ["u8", 32]
             }
           },
           {
@@ -3882,10 +2758,7 @@
           {
             "name": "source_digest",
             "type": {
-              "array": [
-                "u8",
-                32
-              ]
+              "array": ["u8", 32]
             }
           },
           {
@@ -3895,10 +2768,7 @@
           {
             "name": "award_id",
             "type": {
-              "array": [
-                "u8",
-                32
-              ]
+              "array": ["u8", 32]
             }
           },
           {
@@ -3975,19 +2845,13 @@
           {
             "name": "project_id",
             "type": {
-              "array": [
-                "u8",
-                32
-              ]
+              "array": ["u8", 32]
             }
           },
           {
             "name": "network",
             "type": {
-              "array": [
-                "u8",
-                32
-              ]
+              "array": ["u8", 32]
             }
           },
           {
@@ -4164,10 +3028,7 @@
           {
             "name": "claim_digest",
             "type": {
-              "array": [
-                "u8",
-                32
-              ]
+              "array": ["u8", 32]
             }
           },
           {
@@ -4181,10 +3042,7 @@
           {
             "name": "network",
             "type": {
-              "array": [
-                "u8",
-                32
-              ]
+              "array": ["u8", 32]
             }
           },
           {
@@ -4208,9 +3066,7 @@
           },
           {
             "name": "veto_count",
-            "docs": [
-              "Vetoes recorded since the last payment in this project."
-            ],
+            "docs": ["Vetoes recorded since the last payment in this project."],
             "type": "u8"
           }
         ]
@@ -4228,10 +3084,7 @@
           {
             "name": "network",
             "type": {
-              "array": [
-                "u8",
-                32
-              ]
+              "array": ["u8", 32]
             }
           },
           {
@@ -4247,13 +3100,6 @@
             "type": "i64"
           }
         ]
-      }
-    },
-    {
-      "name": "WalletProof",
-      "type": {
-        "kind": "struct",
-        "fields": []
       }
     }
   ]

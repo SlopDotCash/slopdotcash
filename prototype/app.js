@@ -102,12 +102,6 @@
       readStatus: "",
       readText: null,
     },
-    agentKey: { status: "none", secret: "", notice: "" },
-    checksOptIn: { enabled: false, kinds: { "change-review": false, "manual-qa": false, "device-test": false, accessibility: false, usability: false } },
-    checkForm: { kind: "manual-qa", repo: "", steps: "", expected: "", fee: "20.00", redacted: false, error: "" },
-    delivery: { verdict: "", notes: "", evidence: "", error: "" },
-    disputeReason: "",
-    disputeError: "",
     toast: "",
     toastTimer: null,
     campaignText: "",
@@ -190,8 +184,6 @@
       download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>',
       clock: '<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>',
       fileText: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/>',
-      key: '<path d="m15.5 7.5 2.3 2.3a1 1 0 0 0 1.4 0l2.1-2.1a1 1 0 0 0 0-1.4L19 4"/><path d="m21 2-9.6 9.6"/><circle cx="7.5" cy="15.5" r="5.5"/>',
-      userCheck: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><polyline points="16 11 18 13 22 9"/>',
     };
     return (
       '<svg width="' + s + '" height="' + s + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
@@ -315,9 +307,6 @@
     if (parts.length === 1 && TERMS_ROUTE_NAMES[first]) {
       return { route: "terms", params: { name: first } };
     }
-    if (first === "checks" && parts.length === 1) return { route: "checks", params: {} };
-    if (first === "checks" && parts.length === 2 && second === "new") return { route: "check-new", params: {} };
-    if (first === "checks" && parts.length === 2 && second) return { route: "check-detail", params: { id: second } };
     if (first === "cycles" && parts.length === 1) return { route: "cycles", params: {} };
     if (first === "cycles" && parts.length === 3) return { route: "cycle-detail", params: { projectId: second, cycleId: third } };
     if (first === "contributors" && parts.length === 2 && second) return { route: "profile", params: { login: second } };
@@ -357,9 +346,7 @@
       stopCampaignLoop();
     }
     render();
-    var anchor = state.route === "account" && state.params.section ? document.getElementById(state.params.section) : null;
-    if (anchor) anchor.scrollIntoView();
-    else window.scrollTo(0, 0);
+    window.scrollTo(0, 0);
   }
 
   // Campaign heading typewriter loop matching spec/frontend/presentation.md timings
@@ -1383,8 +1370,6 @@
           '<div class="switch-row"><span>Allow signing in with your verified payout wallet</span>' +
           '<button type="button" class="switch-btn" role="switch" aria-checked="' + String(state.walletSignInEnabled) + '" data-action="toggle-wallet-signin"><span class="switch-thumb"></span></button></div>' +
           "</section>" +
-          renderAgentAccessCard() +
-          renderPaidChecksCard() +
           '<section id="trace-licensing" class="card-panel" data-proto-id="settings-collect-traces">' +
           '<h2 class="section-h2">Collect traces</h2>' +
           '<p class="muted-text" style="margin:0">Upload the agent session with your pull request. From the 2026-12 reward month, a qualifying session doubles your own accepted-work Points for that pull request. ' +
@@ -1511,8 +1496,7 @@
               );
             })
             .join("") +
-          "</section>" +
-          renderSlopDistributionPayouts()) +
+          "</section>") +
       "</main>"
     );
   }
@@ -2213,432 +2197,6 @@
     );
   }
 
-  // ---------------- AGENT ACCESS, PAID CHECKS AND SLOP DISTRIBUTION HELPERS ----------------
-  function checkKind(id) {
-    return DATA.humanCheckKinds.find(function (k) { return k.id === id; }) || DATA.humanCheckKinds[0];
-  }
-
-  function parseFeeMicro(text) {
-    var t = String(text || "").trim();
-    if (!/^\d{1,3}(\.\d{1,2})?$/.test(t)) return null;
-    var parts = t.split(".");
-    var cents = Number(parts[0]) * 100 + Number(((parts[1] || "") + "00").slice(0, 2));
-    var micro = cents * 10000;
-    return micro >= 1000000 && micro <= 500000000 ? micro : null;
-  }
-
-  function formatMicro(micro) {
-    var whole = Math.floor(micro / 1000000);
-    var frac = String(micro % 1000000).padStart(6, "0").replace(/0+$/, "");
-    return whole.toLocaleString("en-US") + (frac ? "." + frac : "");
-  }
-
-  function checkerMicro(feeMicro, shareBps) {
-    return Math.floor((feeMicro * shareBps) / 10000);
-  }
-
-  function sharePercent(shareBps) {
-    return (shareBps / 100).toLocaleString("en-US", { maximumFractionDigits: 2 }) + "%";
-  }
-
-  function phaseLabel(c, phase) {
-    return {
-      Requested: "Waiting for your deposit",
-      Open: "Open",
-      Claimed: "Claimed, waiting for assignment",
-      Assigned: "Assigned",
-      Delivered: "Delivered",
-      Disputed: "Disputed",
-      Released: "Paid",
-      Refunded: "Refunded",
-      Cancelled: "Revoked and refunded",
-    }[phase] || phase;
-  }
-
-  function deadlineLabel(phase) {
-    return { Open: "Offer ends", Claimed: "Assignment due by", Assigned: "Delivery due by", Delivered: "Dispute window ends" }[phase] || "";
-  }
-
-  function phaseChip(c) {
-    var tone = { Requested: "", Open: "chip-info", Claimed: "chip-info", Assigned: "chip-info", Delivered: "chip-warn", Disputed: "chip-destructive", Released: "chip-ok", Refunded: "chip-gold", Cancelled: "" }[c.phase] || "";
-    return '<span class="chip ' + tone + '">' + esc(phaseLabel(c, c.phase)) + "</span>";
-  }
-
-  function optedInKinds() {
-    return DATA.humanCheckKinds.filter(function (k) { return state.checksOptIn.kinds[k.id]; }).map(function (k) { return k.id; });
-  }
-
-  function computeDistribution(ex) {
-    var amount = ex.contributorShare - ex.placedBefore;
-    var cap = Math.floor((amount * ex.capBps) / 10000);
-    var rows = ex.projects.map(function (p) { return { project: p, part: 0, cappedRound: 0 }; });
-    var active = rows.filter(function (r) { return r.project.weight > 0; });
-    var remaining = amount;
-    var round = 0;
-    while (active.length > 0 && remaining > 0) {
-      round += 1;
-      var total = active.reduce(function (sum, r) { return sum + r.project.weight; }, 0);
-      var over = active.filter(function (r) { return remaining * r.project.weight > cap * total; });
-      if (over.length > 0) {
-        over.forEach(function (r) { r.part = cap; r.cappedRound = round; });
-        remaining -= cap * over.length;
-        active = active.filter(function (r) { return r.cappedRound === 0; });
-        continue;
-      }
-      active.forEach(function (r) {
-        r.part = Math.floor((remaining * r.project.weight) / total);
-      });
-      remaining = 0;
-      active = [];
-    }
-    rows.forEach(function (r) {
-      r.maintainers = r.project.maintainerDecisions ? Math.floor(r.part / 4) : 0;
-      r.contributors = r.part - r.maintainers;
-    });
-    var placedTotal = rows.reduce(function (sum, r) { return sum + r.part; }, 0);
-    return { amount: amount, cap: cap, rows: rows, placed: placedTotal, carryOut: amount - placedTotal };
-  }
-
-  function slop(n) {
-    return n.toLocaleString("en-US") + " SLOP";
-  }
-
-  function renderDistributionExample() {
-    var ex = DATA.slopDistribution;
-    var d = computeDistribution(ex);
-    var maintTotal = d.rows.reduce(function (s, r) { return s + r.maintainers; }, 0);
-    var contribTotal = d.rows.reduce(function (s, r) { return s + r.contributors; }, 0);
-    return (
-      '<section class="card-panel" data-proto-id="buyback-distribution-example">' +
-      '<h2 class="section-h2">Worked example: one month\'s contributor share</h2>' +
-      '<dl class="facts-grid" data-proto-id="distribution-example-facts">' +
-      "<dt>Month</dt><dd>" + esc(ex.month) + "</dd>" +
-      "<dt>Contributor share at the month's close</dt><dd class=\"mono\">" + slop(ex.contributorShare) + "</dd>" +
-      "<dt>Placed by earlier months</dt><dd class=\"mono\">" + slop(ex.placedBefore) + "</dd>" +
-      "<dt>Month's amount</dt><dd class=\"mono\">" + slop(d.amount) + "</dd>" +
-      "<dt>Cap per project (20%)</dt><dd class=\"mono\">" + slop(d.cap) + "</dd>" +
-      "</dl>" +
-      '<div class="table-wrap"><table class="data-table" data-proto-id="distribution-example-table"><thead><tr><th>Project</th><th class="num-col">Weight (reserved or paid)</th><th>Cap</th><th class="num-col">Project part</th><th class="num-col">Maintainers (25%)</th><th class="num-col">Contributors</th></tr></thead><tbody>' +
-      d.rows
-        .map(function (r) {
-          var p = r.project;
-          var capText = p.tokenPool
-            ? "Token pool: no weight"
-            : r.cappedRound > 0
-            ? "Capped in round " + r.cappedRound
-            : "Under the cap";
-          return (
-            '<tr data-proto-id="distribution-row-' + esc(p.id) + '"><td><strong>' + esc(p.name) + "</strong></td>" +
-            '<td class="num-col mono">' + (p.tokenPool ? "0 (" + esc(p.asset) + ")" : p.weight.toLocaleString("en-US") + " " + esc(p.asset)) + "</td>" +
-            '<td class="muted-text">' + esc(capText) + "</td>" +
-            '<td class="num-col mono">' + r.part.toLocaleString("en-US") + "</td>" +
-            '<td class="num-col mono">' + r.maintainers.toLocaleString("en-US") + (p.maintainerDecisions || r.part === 0 ? "" : " (no outside decisions)") + "</td>" +
-            '<td class="num-col mono">' + r.contributors.toLocaleString("en-US") + "</td></tr>"
-          );
-        })
-        .join("") +
-      '<tr data-proto-id="distribution-row-total"><td><strong>Total</strong></td><td></td><td></td>' +
-      '<td class="num-col mono"><strong>' + d.placed.toLocaleString("en-US") + "</strong></td>" +
-      '<td class="num-col mono"><strong>' + maintTotal.toLocaleString("en-US") + "</strong></td>" +
-      '<td class="num-col mono"><strong>' + contribTotal.toLocaleString("en-US") + "</strong></td></tr>" +
-      "</tbody></table></div>" +
-      '<p class="muted-text" style="margin:0" data-proto-id="distribution-example-check">Placed ' + slop(d.placed) + " + carried to the next month " + slop(d.carryOut) + " = " + slop(d.placed + d.carryOut) + ". Maintainers " + slop(maintTotal) + " + contributors " + slop(contribTotal) + " = " + slop(maintTotal + contribTotal) + ".</p>" +
-      '<p class="muted-text" style="margin:0;font-size:12px" data-proto-id="distribution-example-note">elizaOS goes over 20% first, then Slop, then Escrow Guard; what they cannot take is shared again by weight, each part rounded down, and what is left carries to the next month. Escrow Guard had no outside pull request decided, so its maintainer quarter goes to contributors. Each member then receives their share of the project\'s maintainer or contributor part. This is an illustration; no month is filed yet.</p>' +
-      "</section>"
-    );
-  }
-
-  function renderSlopDistributionPayouts() {
-    var d = DATA.payouts.slopDistribution;
-    var head = '<div class="row-between"><h2 class="section-h2">SLOP distribution</h2><a class="text-link" href="#buyback" data-proto-id="payouts-distribution-terms">Buyback terms</a></div>';
-    if (!d.rows.length)
-      return '<section class="card-panel" data-proto-id="payouts-slop-distribution">' + head + '<p class="muted-text" style="margin:0" data-proto-id="payouts-distribution-empty">No month filed yet. December 2026 is the first month filed, once its allocations freeze.</p></section>';
-    return (
-      '<section class="card-panel" data-proto-id="payouts-slop-distribution">' + head +
-      '<dl class="facts-grid" data-proto-id="payouts-distribution-filed"><dt>Filed</dt><dd class="mono">' + esc(d.filed) + "</dd></dl>" +
-      '<div class="table-wrap"><table class="data-table" data-proto-id="payouts-distribution-rows"><thead><tr><th>Project</th><th>Month</th><th>Network</th><th class="num-col">Amount</th><th>Status</th></tr></thead><tbody>' +
-      d.rows
-        .map(function (r) {
-          return "<tr><td><strong>" + esc(r.projectId) + "</strong></td><td>" + esc(r.period + " · " + r.role) + '</td><td><span class="chip">Robinhood Chain</span></td><td class="num-col mono">' + esc(r.amount) + '</td><td><span class="chip">Computed, not yet claimable</span></td></tr>';
-        })
-        .join("") +
-      "</tbody></table></div>" +
-      '<p class="muted-text" style="margin:0;font-size:12px" data-proto-id="payouts-distribution-wallet">Claims go to your Robinhood Chain payout wallet in <a class="text-link" href="#account/wallets">Settings</a>. The wallet used by the first live claim tree stays fixed for this program.</p>' +
-      "</section>"
-    );
-  }
-
-  function renderAgentAccessCard() {
-    var ak = state.agentKey;
-    var acc = DATA.agentAccess;
-    var endpoint = originUrl() + acc.endpoint;
-    var shownKey = ak.secret || "<key>";
-    var setupLines = [
-      { client: "Claude Code", copy: "Copy Claude Code command", line: "claude mcp add --transport http slop " + endpoint + ' --header "Authorization: Bearer ' + shownKey + '"' },
-      { client: "Other MCP clients", copy: "Copy MCP client configuration", line: JSON.stringify({ mcpServers: { slop: { type: "http", url: endpoint, headers: { Authorization: "Bearer " + shownKey } } } }, null, 2) },
-    ];
-    var statusText = ak.status === "active" ? "A key created " + acc.createdAt + " is in use. It has not been used yet." : "No agent key is in use.";
-    return (
-      '<section id="agent-access" class="card-panel" data-proto-id="settings-agent-access">' +
-      '<h2 class="section-h2">Agent access</h2>' +
-      '<p class="muted-text" style="margin:0">' + esc(acc.notice) + "</p>" +
-      '<p style="margin:0" data-proto-id="agent-key-status">' + esc(statusText) + "</p>" +
-      (ak.notice ? '<p role="status" style="margin:0" data-proto-id="agent-key-notice">' + esc(ak.notice) + "</p>" : "") +
-      (ak.secret
-        ? '<div style="display:flex;flex-direction:column;gap:0.5rem" data-proto-id="agent-key-revealed">' +
-          '<span class="field-label">Copy this key now. It is shown only once.</span>' +
-          '<div class="command-block"><code class="command-text" style="font-size:12px;overflow-wrap:anywhere" data-proto-id="agent-key-value">' + esc(ak.secret) + "</code>" +
-          '<button type="button" class="btn btn-outline btn-xs" aria-label="Copy agent key" data-action="copy-prompt" data-prompt="' + esc(ak.secret) + '" data-proto-id="agent-key-copy-btn">Copy</button></div></div>'
-        : "") +
-      '<div style="display:flex;flex-direction:column;gap:0.5rem" data-proto-id="agent-access-setup">' +
-      setupLines
-        .map(function (s, idx) {
-          return (
-            '<div data-proto-id="agent-setup-' + idx + '"><span class="field-label">' + esc(s.client) + "</span>" +
-            '<div class="command-block"><code class="command-text" style="font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere">' + esc(s.line) + "</code>" +
-            '<button type="button" class="btn btn-outline btn-xs" aria-label="' + esc(s.copy) + '" data-action="copy-prompt" data-prompt="' + esc(s.line) + '" data-proto-id="agent-setup-copy-' + idx + '">Copy</button></div></div>'
-          );
-        })
-        .join("") +
-      "</div>" +
-      '<div class="row-wrap">' +
-      '<button type="button" class="btn btn-sm" data-action="agent-key-create" data-proto-id="agent-key-create-btn">' + (ak.status === "active" ? "Rotate agent key" : "Create agent key") + "</button>" +
-      '<button type="button" class="btn btn-outline btn-sm" data-action="agent-key-revoke" data-proto-id="agent-key-revoke-btn"' + (ak.status === "active" ? "" : " disabled") + ">Revoke key</button>" +
-      "</div>" +
-      "</section>"
-    );
-  }
-
-  function renderPaidChecksCard() {
-    var o = state.checksOptIn;
-    return (
-      '<section id="paid-checks" class="card-panel" data-proto-id="settings-paid-checks">' +
-      '<h2 class="section-h2">Paid checks</h2>' +
-      '<p style="margin:0" data-proto-id="paid-checks-status">' + (o.enabled ? "Status: taking paid checks" : "Status: off") + "</p>" +
-      '<fieldset style="display:flex;flex-direction:column;gap:0.5rem;border:0;padding:0;margin:0" data-proto-id="paid-checks-kinds"><legend class="muted-text" style="margin-bottom:0.5rem">Kinds you take</legend>' +
-      DATA.humanCheckKinds
-        .map(function (k) {
-          return '<label class="checkbox-row" data-proto-id="paid-checks-kind-' + esc(k.id) + '"><input type="checkbox" ' + (o.kinds[k.id] ? "checked" : "") + ' data-action="toggle-check-kind" data-kind="' + esc(k.id) + '"/><span>' + esc(k.label) + "</span></label>";
-        })
-        .join("") +
-      "</fieldset>" +
-      '<p class="muted-text" style="margin:0;font-size:12px">Only you, signed in here, can claim and deliver a check; an agent cannot. You need a Base wallet in Wallets to be paid. <a class="text-link" href="#checks" data-proto-id="paid-checks-open-link">Human checks</a></p>' +
-      '<div class="row-wrap"><button type="button" class="btn btn-sm" data-action="save-checks-optin" ' + (optedInKinds().length === 0 ? "disabled" : "") + ' data-proto-id="paid-checks-save">' + (o.enabled ? "Save kinds" : "Take paid checks") + "</button>" +
-      (o.enabled ? '<button type="button" class="btn btn-outline btn-sm" data-action="checks-optin-off" data-proto-id="paid-checks-off">Turn off</button>' : "") +
-      "</div>" +
-      "</section>"
-    );
-  }
-
-  // ---------------- VIEW: HUMAN CHECKS (/checks) ----------------
-  function renderCheckTerms() {
-    return (
-      '<ul class="muted-text" style="margin:0;padding-left:1.25rem;font-size:12px;display:flex;flex-direction:column;gap:0.25rem" data-proto-id="check-terms">' +
-      "<li>You deposit the whole fee in USDC on Base from the wallet this request names. Nobody can claim the check before the deposit is final.</li>" +
-      "<li>You can revoke it for a full refund until the checker's delivery lands on chain.</li>" +
-      "<li>After delivery you have 72 hours to release the payment or dispute it. With no dispute, anyone can then pay the checker their share.</li>" +
-      "<li>Slopbot decides an obviously one-sided dispute; otherwise a moderator decides. The fee then goes back to you whole or is paid as shown.</li>" +
-      "</ul>"
-    );
-  }
-
-  function renderCheckRow(c, me, withClaim) {
-    var kind = checkKind(c.kind);
-    var keeps = checkerMicro(c.feeMicro, c.shareBps);
-    return (
-      '<tr data-proto-id="check-row-' + esc(c.id) + '"><td><a class="text-link" href="#checks/' + esc(c.id) + '">' + esc(c.id) + "</a></td><td>" + esc(kind.label) + '</td><td class="mono" style="font-size:12px">' + esc(c.repo) + "</td>" +
-      '<td class="num-col mono">' + formatMicro(c.feeMicro) + ' USDC</td><td class="num-col mono">' + formatMicro(keeps) + " (" + sharePercent(c.shareBps) + ")</td>" +
-      "<td>" + phaseChip(c) + "</td>" +
-      "<td>" + (c.deadline ? '<span class="muted-text" style="font-size:12px">' + esc(deadlineLabel(c.phase)) + " " + esc(c.deadline) + "</span>" : "") + "</td>" +
-      (withClaim
-        ? '<td><button type="button" class="btn btn-xs" data-action="claim-check" data-id="' + esc(c.id) + '" data-proto-id="claim-check-' + esc(c.id) + '">Claim</button></td>'
-        : "") +
-      "</tr>"
-    );
-  }
-
-  function renderChecks() {
-    var session = currentSession();
-    if (session.status !== "signedIn" || session.wallet) {
-      return (
-        '<main class="shell-lg page-main" data-proto-id="view-checks">' +
-        '<div class="page-header"><h1 class="page-title">' + iconSvg("userCheck", 26) + " Human checks</h1></div>" +
-        renderSignInInPlace("Sign in with GitHub to request or take paid checks.") +
-        "</main>"
-      );
-    }
-    var me = session.githubLogin;
-    var mine = DATA.humanChecks.filter(function (c) { return c.requester === me; });
-    var claimed = DATA.humanChecks.filter(function (c) { return c.checker === me; });
-    var kinds = state.checksOptIn.enabled ? optedInKinds() : [];
-    var open = DATA.humanChecks.filter(function (c) { return c.phase === "Open" && c.requester !== me && kinds.indexOf(c.kind) >= 0; });
-    var head = '<thead><tr><th>Check</th><th>Kind</th><th>Repository</th><th class="num-col">Fee</th><th class="num-col">Checker receives</th><th>State</th><th>Deadline</th>';
-    return (
-      '<main class="shell-lg page-main" data-proto-id="view-checks">' +
-      '<div class="page-header"><h1 class="page-title">' + iconSvg("userCheck", 26) + ' Human checks</h1><a href="#checks/new" class="btn btn-sm" data-proto-id="checks-request-btn">' + iconSvg("plus", 15) + " Request a check</a></div>" +
-      '<p class="muted-text" style="margin:-1rem 0 0;font-size:14px">Pay a person to check your change before you submit it, or take paid checks yourself.</p>' +
-      renderDataBanner() +
-      (state.dataMode === "loading"
-        ? renderSkeletonList(3)
-        : '<section class="card-panel" data-proto-id="checks-mine">' +
-          '<h2 class="section-h2">Your requests</h2>' +
-          (mine.length === 0 || state.dataMode === "empty"
-            ? '<p class="muted-text" style="margin:0" data-proto-id="checks-mine-empty">No requests yet.</p>'
-            : '<div class="table-wrap"><table class="data-table">' + head + "</tr></thead><tbody>" + mine.map(function (c) { return renderCheckRow(c, me, false); }).join("") + "</tbody></table></div>") +
-          "</section>" +
-          '<section class="card-panel" data-proto-id="checks-open">' +
-          '<h2 class="section-h2">Open checks you can take</h2>' +
-          (open.length === 0 || state.dataMode === "empty"
-            ? '<p class="muted-text" style="margin:0" data-proto-id="checks-open-empty">None open of the kinds you take. <a class="text-link" href="#account/paid-checks" data-proto-id="checks-open-settings-link">Choose the kinds you take</a></p>'
-            : '<div class="table-wrap"><table class="data-table">' + head + "<th>Action</th></tr></thead><tbody>" + open.map(function (c) { return renderCheckRow(c, me, true); }).join("") + "</tbody></table></div>") +
-          "</section>" +
-          '<section class="card-panel" data-proto-id="checks-claimed">' +
-          '<h2 class="section-h2">Checks you claimed</h2>' +
-          (claimed.length === 0 || state.dataMode === "empty"
-            ? '<p class="muted-text" style="margin:0" data-proto-id="checks-claimed-empty">None.</p>'
-            : '<div class="table-wrap"><table class="data-table">' + head + "</tr></thead><tbody>" + claimed.map(function (c) { return renderCheckRow(c, me, false); }).join("") + "</tbody></table></div>") +
-          "</section>") +
-      "</main>"
-    );
-  }
-
-  function renderCheckNew() {
-    var session = currentSession();
-    if (session.status !== "signedIn" || session.wallet) {
-      return (
-        '<main class="shell-md page-main" data-proto-id="view-check-new">' +
-        '<div class="page-header"><h1 class="page-title">Request a check</h1></div>' +
-        renderSignInInPlace("Sign in with GitHub to request a check.") +
-        "</main>"
-      );
-    }
-    var header = '<div class="page-header"><h1 class="page-title">' + iconSvg("userCheck", 26) + ' Request a check</h1><a href="#checks" class="btn btn-outline btn-sm" data-proto-id="check-new-back">Back to checks</a></div>';
-    if (!DATA.humanChecksTaking) {
-      return '<main class="shell-md page-main" data-proto-id="view-check-new">' + header + '<p class="muted-text" style="margin:0" data-proto-id="checks-not-taking">Paid checks are not taking requests.</p></main>';
-    }
-    var f = state.checkForm;
-    var kind = checkKind(f.kind);
-    var feeMicro = parseFeeMicro(f.fee);
-    var feeInvalid = feeMicro === null;
-    return (
-      '<main class="shell-md page-main" data-proto-id="view-check-new">' +
-      header +
-      '<div class="card-panel" data-proto-id="check-new-form">' +
-      '<div class="two-col-grid">' +
-      '<div class="field"><label class="field-label" for="check-kind">Kind</label><select id="check-kind" class="select" data-bind="check-kind" data-proto-id="check-kind-select">' +
-      DATA.humanCheckKinds.map(function (k) { return '<option value="' + esc(k.id) + '"' + (f.kind === k.id ? " selected" : "") + ">" + esc(k.label) + "</option>"; }).join("") +
-      "</select></div>" +
-      '<div class="field"><label class="field-label" for="check-repo">Repository</label><input id="check-repo" class="input mono" type="text" placeholder="owner/name" value="' + esc(f.repo) + '" data-bind="check-repo" data-proto-id="check-repo-input"/></div>' +
-      "</div>" +
-      '<div class="field"><label class="field-label" for="check-steps">' + (kind.handsOn ? "Test steps" : "Test steps (optional)") + '</label><textarea id="check-steps" class="textarea" rows="4" data-bind="check-steps" data-proto-id="check-steps-input">' + esc(f.steps) + "</textarea></div>" +
-      '<div class="field"><label class="field-label" for="check-expected">Expected result</label><textarea id="check-expected" class="textarea" rows="2" data-bind="check-expected" data-proto-id="check-expected-input">' + esc(f.expected) + "</textarea></div>" +
-      '<div class="field"><label class="field-label" for="check-fee">Fee in USDC (1.00 to 500.00)</label><input id="check-fee" class="input mono ' + (feeInvalid ? "input-invalid" : "") + '" type="text" inputmode="decimal" value="' + esc(f.fee) + '" data-bind="check-fee" data-proto-id="check-fee-input"/>' +
-      (feeInvalid ? '<span class="field-error" role="alert" data-proto-id="check-fee-error">Enter the fee in USDC, from 1.00 to 500.00.</span>' : "") + "</div>" +
-      '<label class="checkbox-row" data-proto-id="check-redacted"><input type="checkbox" ' + (f.redacted ? "checked" : "") + ' data-action="toggle-check-redacted"/><span>The package holds no credentials, keys or secrets.</span></label>' +
-      '<p class="muted-text" style="margin:0;font-size:12px" data-proto-id="check-share-note">The checker receives 85% of the fee and Slop the rest.</p>' +
-      renderCheckTerms() +
-      (f.error ? '<div class="alert alert-destructive" role="alert" data-proto-id="check-new-error">' + esc(f.error) + "</div>" : "") +
-      '<div><button type="button" class="btn btn-sm" data-action="submit-check" data-proto-id="check-submit-btn">Save request</button></div>' +
-      "</div></main>"
-    );
-  }
-
-  function renderCheckDetail() {
-    var session = currentSession();
-    var c = DATA.humanChecks.find(function (x) { return x.id === state.params.id; });
-    if (!c) return renderNotFound();
-    if (session.status !== "signedIn" || session.wallet) {
-      return (
-        '<main class="shell-md page-main" data-proto-id="view-check-detail">' +
-        '<div class="page-header"><h1 class="page-title">Human check</h1></div>' +
-        renderSignInInPlace("Sign in with GitHub to request or take paid checks.") +
-        "</main>"
-      );
-    }
-    var me = session.githubLogin;
-    var kind = checkKind(c.kind);
-    var keeps = checkerMicro(c.feeMicro, c.shareBps);
-    var isRequester = c.requester === me;
-    var isChecker = c.checker === me;
-    var isModerator = session.moderator === true && !isRequester && !isChecker;
-    var canClaim = c.phase === "Open" && !isRequester && state.checksOptIn.enabled && optedInKinds().indexOf(c.kind) >= 0;
-    var dv = state.delivery;
-    var fee = formatMicro(c.feeMicro) + " USDC";
-    var chainBtn = function (act, label, outline, pid) {
-      return '<button type="button" class="btn ' + (outline ? "btn-outline " : "") + 'btn-sm" data-action="' + act + '" data-id="' + esc(c.id) + '" data-proto-id="' + pid + '">' + esc(label) + "</button>";
-    };
-    var actions = "";
-    if (c.phase === "Requested" && isRequester) {
-      actions = '<div style="display:flex;flex-direction:column;gap:0.75rem">' + renderCheckTerms() + '<div class="row-wrap">' + chainBtn("deposit-check", "Deposit " + fee, false, "check-deposit-btn") + "</div></div>";
-    } else if ((c.phase === "Open" || c.phase === "Claimed" || c.phase === "Assigned") && isRequester) {
-      actions =
-        '<div class="row-wrap">' +
-        (c.phase === "Claimed" ? chainBtn("assign-check", "Assign the checker", false, "check-assign-btn") : "") +
-        chainBtn("revoke-check", "Revoke and refund " + fee, true, "check-revoke-btn") +
-        "</div>";
-    } else if (c.phase === "Open" && canClaim) {
-      actions = '<div class="row-wrap">' + chainBtn("claim-check", "Claim", false, "check-claim-btn") + "</div>";
-    } else if (c.phase === "Open") {
-      actions = '<p class="muted-text" style="margin:0" data-proto-id="check-claim-optin">None open of the kinds you take. <a class="text-link" href="#account/paid-checks" data-proto-id="check-claim-optin-settings-link">Choose the kinds you take</a></p>';
-    } else if (c.phase === "Claimed" && isChecker) {
-      actions = '<p style="margin:0" data-proto-id="check-wait-assign">Waiting for the requester to assign your wallet on chain.</p>';
-    } else if (c.phase === "Assigned" && isChecker && !c.verdict) {
-      actions =
-        '<div style="display:flex;flex-direction:column;gap:0.75rem" data-proto-id="check-delivery-form">' +
-        '<div class="field"><label class="field-label" for="delivery-verdict">Verdict</label><select id="delivery-verdict" class="select" data-bind="delivery-verdict" data-proto-id="delivery-verdict-select">' +
-        ["", "Ready to submit", "Needs changes", "Do not submit"].map(function (v) { return '<option value="' + esc(v) + '"' + (dv.verdict === v ? " selected" : "") + ">" + (v || "Choose a verdict") + "</option>"; }).join("") +
-        "</select></div>" +
-        '<div class="field"><label class="field-label" for="delivery-notes">Notes</label><textarea id="delivery-notes" class="textarea" rows="3" data-bind="delivery-notes" data-proto-id="delivery-notes-input">' + esc(dv.notes) + "</textarea></div>" +
-        '<div class="field"><label class="field-label" for="delivery-evidence">' + (kind.handsOn ? "Recording or step log SHA-256" : "Recording or step log SHA-256 (optional)") + '</label><input id="delivery-evidence" class="input mono" type="text" value="' + esc(dv.evidence) + '" data-bind="delivery-evidence" data-proto-id="delivery-evidence-input"/></div>' +
-        (dv.error ? '<span class="field-error" role="alert" data-proto-id="delivery-error">' + esc(dv.error) + "</span>" : "") +
-        '<div class="row-wrap">' + chainBtn("deliver-check", "Deliver", false, "check-deliver-btn") + "</div>" +
-        "</div>";
-    } else if (c.phase === "Delivered" && isRequester) {
-      actions =
-        '<div style="display:flex;flex-direction:column;gap:0.75rem" data-proto-id="check-review-actions">' +
-        '<div class="row-wrap">' + chainBtn("release-check", "Release the payment", false, "check-release-btn") + "</div>" +
-        '<div class="field"><label class="field-label" for="dispute-reason">Dispute reason</label><textarea id="dispute-reason" class="textarea" rows="2" data-bind="dispute-reason" data-proto-id="dispute-reason-input">' + esc(state.disputeReason) + "</textarea></div>" +
-        (state.disputeError ? '<span class="field-error" role="alert" data-proto-id="dispute-error">' + esc(state.disputeError) + "</span>" : "") +
-        "<div>" + chainBtn("dispute-check", "Dispute", true, "check-dispute-btn") + "</div>" +
-        "</div>";
-    } else if (c.phase === "Disputed" && isModerator && !c.decision) {
-      actions =
-        '<div class="row-wrap" data-proto-id="check-moderator-actions">' +
-        '<button type="button" class="btn btn-destructive btn-sm" data-action="resolve-check" data-uphold="true" data-id="' + esc(c.id) + '" data-proto-id="check-uphold-btn">Refund the requester</button>' +
-        '<button type="button" class="btn btn-secondary btn-sm" data-action="resolve-check" data-uphold="false" data-id="' + esc(c.id) + '" data-proto-id="check-reject-btn">Pay the checker</button>' +
-        "</div>";
-    } else if (c.phase === "Disputed") {
-      actions = '<p style="margin:0" data-proto-id="check-dispute-waiting">' + esc(c.decision ? c.decision + " The fee moves once the resolution is final on chain." : "A moderator decides this dispute.") + "</p>";
-    } else if (c.phase === "Released") {
-      actions = '<div class="alert alert-ok" data-proto-id="check-outcome-released"><span>Paid: ' + formatMicro(keeps) + " USDC to the checker and " + formatMicro(c.feeMicro - keeps) + " USDC to Slop. " + esc(c.resolution) + ".</span></div>";
-    } else if (c.phase === "Refunded" || c.phase === "Cancelled") {
-      actions = '<div class="alert alert-info" data-proto-id="check-outcome-refunded"><span>' + fee + " went back to the requester's wallet. " + esc(c.resolution) + ".</span></div>";
-    }
-    return (
-      '<main class="shell-md page-main" data-proto-id="view-check-detail">' +
-      '<div class="page-header"><h1 class="page-title">' + iconSvg("userCheck", 26) + " " + esc(kind.label) + " · " + esc(phaseLabel(c, c.phase)) + '</h1><a href="#checks" class="btn btn-outline btn-sm" data-proto-id="check-detail-back">Back to checks</a></div>' +
-      '<section class="card-panel" data-proto-id="check-detail-facts">' +
-      '<dl class="facts-grid">' +
-      "<dt>Fee</dt><dd class=\"mono\">" + fee + "</dd>" +
-      "<dt>Checker receives (" + sharePercent(c.shareBps) + ')</dt><dd class="mono">' + formatMicro(keeps) + " USDC</dd>" +
-      '<dt>Slop receives</dt><dd class="mono">' + formatMicro(c.feeMicro - keeps) + " USDC</dd>" +
-      (c.deadline ? "<dt>" + esc(deadlineLabel(c.phase)) + "</dt><dd>" + esc(c.deadline) + "</dd>" : "") +
-      "<dt>Repository</dt><dd class=\"mono\">" + esc(c.repo) + "</dd>" +
-      "<dt>Base revision</dt><dd class=\"mono\">" + esc(c.baseRevision) + "</dd>" +
-      "<dt>Change package</dt><dd class=\"mono\">" + esc(c.packageDigest) + "</dd>" +
-      (c.checkerWallet && (isRequester || isChecker || isModerator) ? "<dt>Checker wallet</dt><dd class=\"mono\">" + esc(c.checkerWallet) + "</dd>" : "") +
-      "<dt>Steps</dt><dd>" + esc(c.steps) + "</dd>" +
-      "<dt>Expected</dt><dd>" + esc(c.expected) + "</dd>" +
-      (c.verdict && (c.phase !== "Assigned" || isChecker) ? "<dt>Report</dt><dd><strong>" + esc(c.verdict) + "</strong></dd><dt>Notes</dt><dd>" + esc(c.notes) + "</dd>" : "") +
-      (c.evidenceDigest && c.phase !== "Assigned" ? "<dt>Evidence</dt><dd class=\"mono\">" + esc(c.evidenceDigest) + "</dd>" : "") +
-      (c.disputeReason ? "<dt>Dispute reason</dt><dd>" + esc(c.disputeReason) + "</dd>" : "") +
-      "</dl>" +
-      "</section>" +
-      '<section class="card-panel" data-proto-id="check-detail-actions">' + actions + "</section>" +
-      "</main>"
-    );
-  }
-
   // ---------------- VIEW: RECORD TERMS PAGES ----------------
   function renderTermsPage(name) {
     var page = DATA.termsPages[name];
@@ -2651,7 +2209,6 @@
         ? '<div class="card-panel terms-article" style="font-size:14px" data-proto-id="terms-status-' + esc(name) + '">' + page.statusHtml + "</div>"
         : "") +
       '<article class="terms-article">' + page.bodyHtml + "</article>" +
-      (name === "buyback" ? renderDistributionExample() : "") +
       '<p class="terms-footer">' + page.linksHtml + "</p>" +
       "</main>"
     );
@@ -2681,9 +2238,6 @@
       case "how-it-works": return renderHowItWorks();
       case "account": return renderAccount();
       case "earnings": return renderPayouts();
-      case "checks": return renderChecks();
-      case "check-new": return renderCheckNew();
-      case "check-detail": return renderCheckDetail();
       case "inbox": return renderInbox();
       case "security": return renderSecurityCases();
       case "fee": return renderFee(false);
@@ -2723,11 +2277,6 @@
       ["#contributors/octocat", "Contributor Profile (/contributors/octocat)"],
       ["#account", "Settings & Collect Traces (/account)"],
       ["#earnings", "Payouts (/earnings)"],
-      ["#checks", "Human checks (/checks)"],
-      ["#checks/new", "Request a check (/checks/new)"],
-      ["#checks/hc-104", "Check delivered, awaiting requester (/checks/hc-104)"],
-      ["#checks/hc-108", "Check claimed by you, deliver (/checks/hc-108)"],
-      ["#checks/hc-106", "Check disputed, moderator (/checks/hc-106)"],
       ["#inbox", "Inbox (/inbox)"],
       ["#security", "Security Cases (/security)"],
       ["#fee/elizaOS/eliza/4821", "PR Submission Fee (/fee/...)"],
@@ -2737,7 +2286,7 @@
       ["#vetting-evidence", "Vetting Evidence (/vetting-evidence)"],
       ["#sponsored-pools", "Terms: Sponsored Pools (/sponsored-pools)"],
       ["#referrals", "Terms: Referral Program (/referrals)"],
-      ["#buyback", "Terms: SLOP Buyback and contributor share (/buyback)"],
+      ["#buyback", "Terms: SLOP Buyback (/buyback)"],
       ["#october-allocation", "Terms: October Allocation (/october-allocation)"],
       ["#privacy", "Terms: Privacy Policy (/privacy)"],
       ["#secure-your-repo", "Terms: Secure Your Repo (/secure-your-repo)"],
@@ -3082,121 +2631,6 @@
       state.standingDeposit.confirmWithdraw = false;
       showToast("Withdrawal requested — returns in 21 days");
       render();
-    } else if (action === "agent-key-create") {
-      var rotating = state.agentKey.status === "active";
-      var fresh = rotating ? DATA.agentAccess.rotatedPlaceholderKey : DATA.agentAccess.placeholderKey;
-      state.agentKey = { status: "active", secret: fresh, notice: rotating ? "New agent key created. The previous key stopped working immediately." : "New agent key created." };
-      render();
-    } else if (action === "agent-key-revoke") {
-      state.agentKey = { status: "none", secret: "", notice: "Agent key revoked." };
-      render();
-    } else if (action === "save-checks-optin") {
-      if (optedInKinds().length === 0) return;
-      state.checksOptIn.enabled = true;
-      showToast("Saved. You take the kinds you chose.");
-      render();
-    } else if (action === "checks-optin-off") {
-      state.checksOptIn.enabled = false;
-      DATA.humanCheckKinds.forEach(function (k) { state.checksOptIn.kinds[k.id] = false; });
-      showToast("Turned off. Checks you already claimed stay yours.");
-      render();
-    } else if (action === "toggle-check-kind") {
-      var ck = el.getAttribute("data-kind");
-      state.checksOptIn.kinds[ck] = !state.checksOptIn.kinds[ck];
-      render();
-    } else if (action === "toggle-check-redacted") {
-      state.checkForm.redacted = !state.checkForm.redacted;
-      render();
-    } else if (action === "submit-check") {
-      var cf = state.checkForm;
-      var feeM = parseFeeMicro(cf.fee);
-      if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(cf.repo.trim())) {
-        cf.error = "Enter the repository as owner/name.";
-      } else if (checkKind(cf.kind).handsOn && !cf.steps.trim()) {
-        cf.error = "Write the test steps for a hands-on check.";
-      } else if (feeM === null) {
-        cf.error = "Enter the fee in USDC, from 1.00 to 500.00.";
-      } else if (!cf.redacted) {
-        cf.error = "Confirm the package holds no credentials, keys or secrets.";
-      } else {
-        cf.error = "";
-      }
-      if (cf.error) {
-        render();
-        return;
-      }
-      var newId = "hc-" + (Math.max.apply(null, DATA.humanChecks.map(function (x) { return Number(x.id.slice(3)); })) + 1);
-      DATA.humanChecks.unshift({ id: newId, kind: cf.kind, repo: cf.repo.trim(), baseRevision: "c956817", packageDigest: "sha256:3e7a…f019", network: "base", feeMicro: feeM, shareBps: 8500, requester: currentSession().githubLogin, requesterWallet: "0x4b1e…02c7", checker: "", checkerWallet: "", phase: "Requested", steps: cf.steps.trim(), expected: cf.expected.trim(), openedAt: "Dec 11, 2026 14:30 UTC", deadline: "", verdict: "", notes: "", evidenceDigest: "", disputeReason: "", decision: "", resolution: "" });
-      state.checkForm = { kind: "manual-qa", repo: "", steps: "", expected: "", fee: "20.00", redacted: false, error: "" };
-      showToast("Request saved. Deposit the fee to open it.");
-      go("#checks/" + newId);
-    } else if (["deposit-check", "assign-check", "revoke-check", "claim-check", "deliver-check", "release-check", "dispute-check", "resolve-check"].indexOf(action) >= 0) {
-      var hcId = el.getAttribute("data-id");
-      var hc = DATA.humanChecks.find(function (x) { return x.id === hcId; });
-      if (!hc) return;
-      var who = currentSession().githubLogin;
-      var sent = "Sent. This check updates once the transaction is final.";
-      if (action === "deposit-check" && hc.phase === "Requested" && hc.requester === who) {
-        hc.phase = "Open";
-        hc.deadline = "Dec 13, 2026 14:30 UTC";
-        showToast(sent);
-      } else if (action === "revoke-check" && (hc.phase === "Open" || hc.phase === "Claimed" || hc.phase === "Assigned") && hc.requester === who) {
-        hc.phase = "Cancelled";
-        hc.deadline = "";
-        hc.resolution = "Revoked by the requester before delivery";
-        showToast(sent);
-      } else if (action === "claim-check" && hc.phase === "Open" && hc.requester !== who && state.checksOptIn.enabled && optedInKinds().indexOf(hc.kind) >= 0) {
-        hc.phase = "Claimed";
-        hc.checker = who;
-        hc.checkerWallet = "0x4b1e…02c7";
-        hc.deadline = "Dec 12, 2026 14:30 UTC";
-        state.delivery = { verdict: "", notes: "", evidence: "", error: "" };
-        showToast("Claimed. The requester assigns your wallet on chain.");
-        go("#checks/" + hc.id);
-        return;
-      } else if (action === "assign-check" && hc.phase === "Claimed" && hc.requester === who) {
-        hc.phase = "Assigned";
-        hc.deadline = "Dec 12, 2026 14:30 UTC";
-        showToast(sent);
-      } else if (action === "deliver-check" && hc.phase === "Assigned" && hc.checker === who) {
-        var dv = state.delivery;
-        if (!dv.verdict || !dv.notes.trim()) dv.error = "Choose a verdict and add your notes.";
-        else if (checkKind(hc.kind).handsOn && !/^[0-9a-f]{64}$/.test(dv.evidence.trim())) dv.error = "Give the evidence SHA-256 in lowercase hexadecimal and its size in bytes.";
-        else dv.error = "";
-        if (dv.error) {
-          render();
-          return;
-        }
-        hc.phase = "Delivered";
-        hc.verdict = dv.verdict;
-        hc.notes = dv.notes.trim();
-        hc.evidenceDigest = dv.evidence.trim();
-        hc.deadline = "Dec 14, 2026 14:30 UTC";
-        state.delivery = { verdict: "", notes: "", evidence: "", error: "" };
-        showToast(sent);
-      } else if (action === "release-check" && hc.phase === "Delivered" && hc.requester === who) {
-        hc.phase = "Released";
-        hc.deadline = "";
-        hc.resolution = "Released by the requester";
-        showToast(sent);
-      } else if (action === "dispute-check" && hc.phase === "Delivered" && hc.requester === who) {
-        if (!state.disputeReason.trim()) {
-          state.disputeError = "Say what was wrong with the check.";
-          render();
-          return;
-        }
-        hc.phase = "Disputed";
-        hc.deadline = "";
-        hc.disputeReason = state.disputeReason.trim();
-        state.disputeReason = "";
-        state.disputeError = "";
-        showToast(sent);
-      } else if (action === "resolve-check" && hc.phase === "Disputed" && !hc.decision && currentSession().moderator === true && hc.requester !== who && hc.checker !== who) {
-        var uphold = el.getAttribute("data-uphold") === "true";
-        hc.decision = uphold ? "Decided by a moderator: refund the requester." : "Decided by a moderator: pay the checker.";
-        showToast("Decision recorded.");
-      }
-      render();
     } else if (action === "toggle-vetting-find") {
       ev.preventDefault();
       state.vetting.findOpen = !state.vetting.findOpen;
@@ -3303,23 +2737,6 @@
       state.vetting.runId = val;
     } else if (bind === "vetting-reason") {
       state.vetting.reason = val;
-    } else if (bind === "check-repo") {
-      state.checkForm.repo = val;
-    } else if (bind === "check-steps") {
-      state.checkForm.steps = val;
-    } else if (bind === "check-expected") {
-      state.checkForm.expected = val;
-    } else if (bind === "check-fee") {
-      state.checkForm.fee = val;
-      render();
-      var feeInput = document.getElementById("check-fee");
-      if (feeInput) { feeInput.focus(); feeInput.setSelectionRange(val.length, val.length); }
-    } else if (bind === "delivery-notes") {
-      state.delivery.notes = val;
-    } else if (bind === "delivery-evidence") {
-      state.delivery.evidence = val;
-    } else if (bind === "dispute-reason") {
-      state.disputeReason = val;
     }
   });
 
@@ -3343,11 +2760,6 @@
       render();
     } else if (bind === "report-severity") {
       state.reportForm.severity = val;
-    } else if (bind === "check-kind") {
-      state.checkForm.kind = val;
-      render();
-    } else if (bind === "delivery-verdict") {
-      state.delivery.verdict = val;
     }
   });
 

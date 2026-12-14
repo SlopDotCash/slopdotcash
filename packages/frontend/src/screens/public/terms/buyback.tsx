@@ -4,20 +4,14 @@ import type { TermsPage } from "./terms.ts";
 
 export const buyback: TermsPage = {
   title: "SLOP buyback",
-  stamp: "Live since 12 November 2026. Purchase minimum approved 6 December 2026. Contributor distribution approved 11 December 2026",
+  stamp: "Live since 12 November 2026. Purchase minimum approved 6 December 2026",
   body: (
     <>
       <h2>What it is</h2>
       <p>
         Since 5 December 2026, all verified fee income is allocated to SLOP on
-        Robinhood Chain. The buyback runs automatically. The treasury keeps
-        three quarters of the SLOP acquired. The buyback no longer burns SLOP:
-        the other quarter is the contributor share. From December 2026, which
-        also takes the quarter set aside since 12 November 2026, each month is
-        filed once after its allocations freeze, and each member sees their
-        part on Payouts as computed, not yet claimable. Claims open only after
-        the owner activates a separate distributor contract; until then the
-        share stays in the fee wallet.
+        Robinhood Chain. The buyback runs automatically. A quarter of the SLOP
+        acquired is burned, and the treasury keeps the other three quarters.
       </p>
 
       <h2>Where the money comes from</h2>
@@ -48,16 +42,13 @@ export const buyback: TermsPage = {
           KyberSwap. Fees received in SLOP count directly.
         </li>
         <li>
-          All SLOP acquired stays in the Robinhood Chain fee wallet: three
-          quarters for the treasury and a quarter for contributors. Once claims
-          open, the fee wallet sends the distributor exactly what the next
-          monthly claim root needs, and members claim from their Robinhood
-          Chain payout wallet.
+          A quarter of the SLOP acquired goes to the burn address below.
+          The other three quarters stay in the Robinhood Chain fee wallet.
         </li>
         <li>
           Every amount is worked out from a running total of what has come in
-          and what has already been bought, so a retry can never buy the same
-          share twice.
+          and what has already been bought or burned, so a retry can never buy
+          or burn the same share twice.
         </li>
       </ul>
 
@@ -69,7 +60,7 @@ export const buyback: TermsPage = {
       <ul>
         <li>
           A transfer to Robinhood Chain starts at 25 USDC. A purchase starts at
-          22.5 USDG.
+          22.5 USDG. A burn starts at 5 USDG worth of SLOP.
         </li>
         <li>At most 1,000 USDG of purchases per run and 5,000 per day.</li>
         <li>
@@ -133,8 +124,8 @@ export const buyback: TermsPage = {
           the limits above.
         </li>
         <li>
-          The token's owner can pause the token. A pause stops purchases
-          until it ends.
+          The token's owner can pause the token. A pause stops purchases and
+          burns until it ends.
         </li>
         <li>
           The three quarters of acquired SLOP reserved for the treasury stay

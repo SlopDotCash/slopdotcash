@@ -5,7 +5,6 @@ import { closeAttemptWrites } from "./closeAttempt/tables.ts";
 import { eventLogWrites } from "./events/tables.ts";
 import { feeWrites } from "./fee/tables.ts";
 import { holdWrites } from "./holds/tables.ts";
-import { humanCheckWrites } from "./humanChecks/tables.ts";
 import { ingressWrites } from "./ingress/tables.ts";
 import { installationWrites } from "./installation/tables.ts";
 import { dlqWrites } from "./jobs/tables.ts";
@@ -44,5 +43,4 @@ export const writes = [
   ...reviewCapWrites,
   ...readyWrites,
   ...feeWrites,
-  ...humanCheckWrites,
 ] as const;

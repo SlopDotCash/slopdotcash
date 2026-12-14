@@ -269,15 +269,6 @@ omits its tests (operator decision, 29 November 2026) records no type, unit,
 isolation, identity or browser result. Both inventory receipts are always
 required.
 
-If `pnpm audit --prod` fails during preparation, a fresh `main` collection
-or a `main` data-only run may still collect or publish data. The job warns
-and sets `advisories` to `known`, which prevents the production deploy job
-from running. A retained-data code release and a `develop` preparation
-still stop on failure (operator decision, 1 December 2026). A profiles-only
-refresh skips preparation and its audit. The production deploy job has 60
-minutes (90 for a Solana RPC rotation), the data-only publish job 75 and
-the profiles-only refresh job 90 (operator decision, 2 December 2026).
-
 ```quint
 pure def canBuild(r: Release, artifactDigest: int): bool = r.phase == Candidate and r.configured and artifactDigest > 0
 pure def build(r: Release, artifactDigest: int): Release = { ...r, phase: Built, artifactDigest: artifactDigest }
@@ -489,20 +480,7 @@ registrar or fee recipient. An escrow attester never takes a prize pin, and
 the site is bound to the Solana prize attester only once that attester runs
 with pins.
 
-The production Solana mainnet escrow attester alone may declare one optional
-secret, `SOLANA_RECOVERY_RPC_URL`. It lets the signer check an older signed
-request with a second operator. Without it the release can proceed and
-those requests stay on hold. The plan still requires every primary RPC and
-signing secret. No other escrow attester can declare optional secrets.
-
 ```quint
-pure def escrowOptionalSecretsAllowed(environment: Environment, network: str, solana: bool, names: List[str]): bool =
-  names == List() or (environment == Production and solana and network == "solana-mainnet"
-    and names == List("SOLANA_RECOVERY_RPC_URL"))
-pure def lawEscrowRecoveryOnlyOnProductionSolana(environment: Environment, network: str, solana: bool, names: List[str]): bool =
-  (escrowOptionalSecretsAllowed(environment, network, solana, names) and names.length() > 0)
-    implies environment == Production and solana and network == "solana-mainnet"
-      and names.length() == 1 and names.includes("SOLANA_RECOVERY_RPC_URL")
 pure def feeVariable(r: Release): bool = r.environment == Staging or r.fee.variableEnabled
 pure def row(service: Service, on: bool): ServiceRow =
   { service: service, enabled: on, phase: if (on) ServicePending else ServiceSkipped }
@@ -615,82 +593,6 @@ pure def lawSubmissionFeeDryRunNeedsNoKey(submissionFeeConfig: SubmissionFeeConf
     startBlocksRecorded: false, resolverKeyHeld: false, extraSecrets: true })
 pure def sometimesSubmissionFeeBound(r: Release): bool =
   serviceAt(r, SubmissionFee).phase == ServiceBound and r.environment == Production
-```
-
-### Paid human checks publish one mode across Slopbot, the site and the resolver, and only off until the tier's contract is published
-
-PRD section 5, "Paid human checks" (owner decision, 11 December 2026):
-`HUMAN_CHECKS_MODE` is `off`, `dry_run` or `live` and is `off` in production,
-and on staging unless a Base Sepolia test deployment is recorded. Before
-publishing Slopbot, the release reads the mode of the reviewed Slopbot, site
-and, where the environment has one, submission-fee configurations; an absent
-value reads `off`, any other unknown value is `ChecksUnknown`. It refuses
-unless all three agree, so the browser routes, the indexer and the resolver
-never disagree. A mode other than `off` needs the environment's published
-human-check terms to name a deployed contract (production reads the Base
-terms, staging the Base Sepolia terms). The submission-fee Worker in `live`
-also needs `HUMAN_CHECK_RESOLVER_KEY` in its secret inventory, read by name
-only, and neither that key nor `HUMAN_CHECKS_RPC_URL` may appear among its
-plain variables. Whenever the environment's terms name a deployed contract,
-whatever the mode, the release reads it at a finalized block through the
-release's own `HUMAN_CHECKS_RPC_URL` and refuses unless its `token()`,
-`feeWallet()`, `resolver()` and runtime code hash equal the terms (the code
-hash is the reviewed deployment record's), its deposits are paused unless
-the mode is `live`, and its resolver differs from the `resolver()` of the
-submission-fee deposit contract on the same chain where the terms name one,
-so one key never holds both resolver powers; the terms already keep the resolver apart from both fee
-wallets. An unreadable contract refuses. A refusal fails the service and
-leaves the release partially published. The local default is `off`.
-
-```quint
-import humanChecks as HC from "../slopbot/humanChecks"
-type ChecksMode = ChecksOff | ChecksDryRun | ChecksLive | ChecksUnknown
-type HumanChecksRelease = { slopbot: ChecksMode, site: ChecksMode, resolver: ChecksMode, resolverChecked: bool,
-  contractPublished: bool, resolverKeyHeld: bool, secretInVars: bool, chainAgrees: bool }
-type ChecksChainRead = { read: bool, facts: HC::ContractFacts, submissionResolver: str }
-pure def checksTerms(environment: Environment): HC::CheckTerms =
-  if (environment == Production) HC::baseMainnetTerms else HC::baseSepoliaTerms
-pure def checksContractPublished(environment: Environment): bool = HC::deployedTerms(checksTerms(environment))
-pure def checksModeOfRelease(checksMode: ChecksMode): HC::HumanChecksMode =
-  if (checksMode == ChecksLive) HC::ModeLive else if (checksMode == ChecksDryRun) HC::ModeDryRun else HC::ModeOff
-pure def checksChainAgrees(environment: Environment, checksMode: ChecksMode, chain: ChecksChainRead): bool =
-  not(checksContractPublished(environment))
-    or (chain.read and checksMode != ChecksUnknown
-      and HC::releaseContractAgrees(checksModeOfRelease(checksMode), checksTerms(environment), chain.facts)
-      and chain.facts.resolver != chain.submissionResolver)
-pure def humanChecksPublishable(h: HumanChecksRelease): bool =
-  h.slopbot != ChecksUnknown and h.site == h.slopbot and (h.resolverChecked implies h.resolver == h.slopbot)
-    and not(h.secretInVars) and (h.slopbot != ChecksOff implies h.contractPublished)
-    and ((h.resolverChecked and h.resolver == ChecksLive) implies h.resolverKeyHeld) and h.chainAgrees
-pure def lawHumanChecksModesAgree(h: HumanChecksRelease): bool =
-  humanChecksPublishable(h) implies (h.site == h.slopbot and (h.resolverChecked implies h.resolver == h.slopbot))
-pure def lawUnpublishedContractKeepsChecksOff(h: HumanChecksRelease): bool =
-  (not(h.contractPublished) and humanChecksPublishable(h)) implies h.slopbot == ChecksOff
-pure def lawLiveResolverNeedsItsKey(h: HumanChecksRelease): bool =
-  (h.resolverChecked and h.resolver == ChecksLive and not(h.resolverKeyHeld)) implies not(humanChecksPublishable(h))
-pure def lawContractTheChainContradictsIsRefused(h: HumanChecksRelease): bool =
-  not(h.chainAgrees) implies not(humanChecksPublishable(h))
-pure def lawUnpausedDepositsOnlyWhileLive(environment: Environment, checksMode: ChecksMode, chain: ChecksChainRead): bool =
-  (checksContractPublished(environment) and checksChainAgrees(environment, checksMode, chain)
-    and not(chain.facts.depositsPaused)) implies checksMode == ChecksLive
-pure def lawOneKeyNeverHoldsBothResolverPowers(environment: Environment, checksMode: ChecksMode, chain: ChecksChainRead): bool =
-  (checksContractPublished(environment) and checksChainAgrees(environment, checksMode, chain)) implies
-    chain.facts.resolver != chain.submissionResolver
-pure val unreadChain: ChecksChainRead = { read: false, facts: { token: "", feeWallet: "", resolver: "", codeHash: "",
-  depositsPaused: true }, submissionResolver: "" }
-pure val checksModeValues = Set(ChecksOff, ChecksDryRun, ChecksLive, ChecksUnknown)
-pure val chainValues = Set(unreadChain, { ...unreadChain, read: true, submissionResolver: "0xs" })
-pure val reviewedHumanChecks: HumanChecksRelease = { slopbot: ChecksOff, site: ChecksOff, resolver: ChecksOff,
-  resolverChecked: true, contractPublished: false, resolverKeyHeld: false, secretInVars: false, chainAgrees: true }
-pure val hValues = Set(reviewedHumanChecks, { ...reviewedHumanChecks, resolverChecked: false },
-  { ...reviewedHumanChecks, site: ChecksDryRun },
-  { ...reviewedHumanChecks, slopbot: ChecksDryRun, site: ChecksDryRun, resolver: ChecksDryRun },
-  { ...reviewedHumanChecks, slopbot: ChecksDryRun, site: ChecksDryRun, resolver: ChecksDryRun, contractPublished: true },
-  { ...reviewedHumanChecks, slopbot: ChecksLive, site: ChecksLive, resolver: ChecksLive, contractPublished: true },
-  { ...reviewedHumanChecks, slopbot: ChecksLive, site: ChecksLive, resolver: ChecksLive, contractPublished: true,
-    resolverKeyHeld: true },
-  { ...reviewedHumanChecks, slopbot: ChecksUnknown, site: ChecksUnknown, resolver: ChecksUnknown },
-  { ...reviewedHumanChecks, secretInVars: true }, { ...reviewedHumanChecks, chainAgrees: false })
 ```
 
 ### A production fee-converter release keeps the RPC rotation of every active version

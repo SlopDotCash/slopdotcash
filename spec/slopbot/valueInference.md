@@ -132,19 +132,16 @@ pure def checkedCurrent(r: Request, v: ValueInference): bool = r.check == Observ
 The route orders Surplus Sol, Surplus Terra and Orbio Sonnet (PRD
 section 5, operator decision of 16 November 2026; the first step asked
 Surplus for Claude Sonnet 5.5 until the operator decision of 4 December
-2026). After a route change, the reader still recognizes records from
-Surplus (Opus 5.5, Sonnet 5.5, Sol or Terra), Orbio Sonnet 5.5 and
-[subscription producers](./historicalImport.md). It refuses unknown
-producers and mismatches between requested and reported models (operator
-decision, 5 December 2026, after the route change made Sonnet 5.5 records
-unreadable and stopped collection).
+2026). A value record a
+Surplus model published while it was on the route (Opus 5.5, Sonnet 5.5,
+Sol or Terra) keeps a recognized producer after the route changes; only an
+unknown producer, or one whose reported model differs from the requested
+one, is refused (operator decision, 5 December 2026: the 4 December route
+change made every Sonnet 5.5 record unreadable and stopped the collection).
 A call that asked Surplus for Claude Sonnet 5.5 still reads as the first
 step, and a result it served keeps a recognized producer, so its retained
-result is published without another charge. A missing credential skips
-its route step. With `SLOPBOT_ORBIO_FALLBACK` set to `off`, the Worker
-withholds the Orbio key for both reviews and value assessments. If both
-Surplus calls fail with Orbio disabled, the request waits for a retry (operator
-decision, 4 December 2026). A failed provider advances to its successor. A
+result is published without another charge. A missing credential
+skips its route step. A failed provider advances to its successor. A
 recognized Surplus spending denial skips the remaining Surplus step, which
 shares the denied budget, and asks Orbio in the same attempt; the request
 waits as a provider budget block only when Orbio has no key or serves no
@@ -329,11 +326,7 @@ exactly the schema's fields, a non-empty rationale and six non-empty
 dimensions (`alignment`, `impact`, `complexity`, `verification`,
 `maintenance`, `overlap`). Every evidence and related-PR URL it cites was
 collected; the request lists those collected URLs and tells the model any
-other URL voids its answer (operator decision of 4 December 2026). A
-single-source request adds "Rules for this pull request" (operator decision,
-18 November 2026). An unmerged or `unresolved` source gets no tier. Every
-review of a still-open or `unresolved` source gets `none`. Joint requests
-omit this block. A merged source assessed as `assessed` needs a tier and at
+other URL voids its answer (operator decision of 4 December 2026). A merged source assessed as `assessed` needs a tier and at
 least one evidence URL; an unmerged source or an `unresolved` proposal has
 no tier, and `unresolved` names at least one limitation. An `assessed`
 proposal relates only PRs whose full evidence is in the same joint

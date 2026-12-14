@@ -24,25 +24,6 @@ version is shown; a newer version hides every older result. Each attempt
 records the exclusion context it was asked with: Slop's default exclusions
 and the owner's lines ([terms](./terms.md)), advice that nothing here reads.
 
-The keyed `POST /api/v1/operator/security-queue` tries screening first.
-If no screening starts, `runSecurityQueueRetry` in
-`apps/security/src/operator/queue.vibe` may start one analysis with a 120 s
-budget (operator decision, 24 November 2026). The scheduled job makes up to
-12 such requests. The queue considers verified cases in `received` or
-`triaging` with no deposit hold. Analysis requires no Slop intake, a
-forward decision, or a legitimate screening with no review decision
-(operator decision, 2 December 2026).
-
-The queue starts an analysis when the current version has no attempt, or
-retries a failed, unavailable or stale attempt (running over 15 minutes)
-more than 30 minutes after it began. It stops at four attempts per version
-or 150 analyses started that UTC day, counting all sources. The keyed
-`GET` returns the schema, generation time, verified case and project totals
-and, per project, the oldest open case's creation time, open count and
-count open over seven days. It counts missing and failed analyses (including
-unavailable and stale attempts) only for analyzable cases. It returns no
-report text.
-
 ```quint
 import terms as T from "./terms"
 import cases as C from "./cases"
@@ -123,12 +104,7 @@ receipt batch (`apps/security/src/receipt/statements.vibe`), and a report
 revision updates only an intake row joined to its case
 (`apps/security/src/intake/revision.vibe`). Discovered by conformance: the
 model let a case qualified at receipt observe a second version, which no
-screening record can supply. For analysis, `recordedReportOf` in
-`apps/security/src/receipt/github.vibe` requires a matching GHSA id and
-a non-empty summary or description. It also reads optional severity, CWE
-ids and packages. A null `submission` or unusable `created_at` does not
-block analysis. Import and receipt checks keep their full parse (operator
-decision, 2 December 2026).
+screening record can supply.
 
 ```quint
 pure def canObserveReceiptQualified(a: Assessment, source: C::ReceiptSource): bool =

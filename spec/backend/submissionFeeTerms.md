@@ -23,23 +23,14 @@ base units do not fit a safe integer.
 
 ### The submission fee terms are published constants that change only by a reviewed change
 
-Three networks are published. Solana mainnet accepts USDC through the
-`slop-submission-deposits` program `4St4KPBhaHZw29gEaqstU9TzYHRfXLq7aat932r1uzW7`,
-initialized at slot 474211652. Only a finalized deposit counts. Kept USDC
-goes to Slop's Solana fee wallet `9EyxVhhnCJH4QL5bDsRyukrkHFyitFMuf45UDdLxm4BY`.
-Solana addresses must match exactly in base58. The backend publishes these
-terms separately as `solanaSubmissionFeeTerms` (operator decision,
-26 November 2026, `apps/fees/src/submissionFee/solanaProgram.ts`).
-
-The `feeNetworks` table below covers the two EVM networks. Base mainnet
-(chain 8453) accepts USDC and counts a deposit after 30 confirmations.
-Robinhood Chain mainnet (chain 4663) accepts USDG and SLOP and counts one
-after 1,200 confirmations. Each
+Two networks are published. Base mainnet (chain 8453) accepts USDC and
+counts a deposit after 30 confirmations; Robinhood Chain mainnet (chain
+4663) accepts USDG and SLOP and counts one after 1,200 confirmations. Each
 has one `SubmissionDeposits` contract, both at
 `0xDe40B32A4156ABC2A05987367966d994BcFbf8D8` (deployed 19 November 2026 by
 the same deployer at the same nonce), whose event scan starts at its
 deployment block, 59572869 on Base and 118349901 on Robinhood Chain; a
-network with a contract and no start block is refused. On EVM a kept stablecoin
+network with a contract and no start block is refused. A kept stablecoin
 goes to Slop's fee wallet `0x8f77C37D8650776bFe73c9b12B15209eE15D9b86` and
 kept SLOP to the burn address `0x000000000000000000000000000000000000dEaD`.
 The stablecoin fee is 2.00 by default, at least 1.00 and at most 10.00, in
@@ -55,8 +46,8 @@ unknown. The previous SLOP rate still counts 48 hours after a change; a rate
 is reset when it is 7 days old, and early when the SLOP fee at the current
 price is worth less than 35% or more than 65% of the stablecoin fee. The fee
 is switched on (`SUBMISSION_FEE_SWITCHED_ON`, held together with Slopbot's
-`SUBMISSION_FEE_MODE` by a test). EVM addresses compare without case. Each
-EVM token's `key` is its lowercase form, and a caller looks a token up by the
+`SUBMISSION_FEE_MODE` by a test). Addresses compare without case: each
+token's `key` is its lowercase form, and a caller looks a token up by the
 lowercase form of the address it read.
 
 ```quint

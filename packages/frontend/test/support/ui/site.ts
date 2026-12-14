@@ -279,7 +279,6 @@ async function open({ assets, script, identityScript, slopbotScript }: Built, ch
       MONTHLY_PAYMENT_SCHEDULE: '{"firstPeriod":"2026-11","cutoffSecondsAfterPeriodEnd":259200}',
       SLOP_PRIVATE_INTAKE_MODE: "on",
       SECURITY_REPORT_DEPOSIT: "live",
-      HUMAN_CHECKS_MODE: "live",
       TRACE_AUTH_SECRET: "trace-auth-secret-for-the-browser-journeys-0001",
       SLOP_GITHUB_READ_TOKEN: readToken,
       VETTING_RESULT_PUBLIC_KEYS: signer.configured,
@@ -292,7 +291,7 @@ async function open({ assets, script, identityScript, slopbotScript }: Built, ch
         name: "slopbot",
         script: slopbotScript,
         d1: { SLOPBOT_DB: "slop-private" },
-        vars: { SLOPBOT_APP_ID: github.app.id, SLOPBOT_APP_PRIVATE_KEY: github.app.privateKeyPem, HUMAN_CHECKS_MODE: "live" },
+        vars: { SLOPBOT_APP_ID: github.app.id, SLOPBOT_APP_PRIVATE_KEY: github.app.privateKeyPem },
       },
       SLOP_IDENTITY: {
         name: "identity",
@@ -623,7 +622,7 @@ async function reviewedVault(stack: EscrowStack, vault: string, owner: string, b
   };
 }
 
-async function vault(running: Instance, projectId: string, purpose: VaultPurpose, walletAuthorization?: "automatic-v1"): Promise<Deployed> {
+async function vault(running: Instance, projectId: string, purpose: VaultPurpose): Promise<Deployed> {
   const { started, session } = running;
   const chain = await walletChain(session, homeChainId);
   const [depositor, owner] = [chain.accounts[0], chain.accounts[6]];
@@ -647,7 +646,7 @@ async function vault(running: Instance, projectId: string, purpose: VaultPurpose
     if (record === undefined || author === undefined) throw new Error(`site: no project ${projectId}`);
     const recorded = fieldsOf(JSON.parse(String(record.manifest))) ?? {};
     const deployment = purpose === "ordinary"
-      ? { ...await reviewedVault(stack, created, ownerAddress, block), ...(walletAuthorization ? { walletAuthorization, bindingConsentNonceLimit: 1 } : {}) }
+      ? await reviewedVault(stack, created, ownerAddress, block)
       : {
           network: vaultNetwork,
           vault: created,
@@ -831,7 +830,7 @@ async function run(context: BrowserCommandContext, op: Op): Promise<unknown> {
       await started.replace(op.bucket, op.key, op.text);
       return null;
     case "vault":
-      return vault(running, op.projectId, op.purpose, op.walletAuthorization);
+      return vault(running, op.projectId, op.purpose);
     case "bindPayout":
       await bindPayout(running, op.githubId, op.vault);
       return null;

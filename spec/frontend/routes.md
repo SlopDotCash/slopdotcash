@@ -86,9 +86,7 @@ terms pages, the blog (`/blog`, titled "Blog") and each live post
 (`/blog/<slug>`, titled with the post's title; an address that names none is
 titled "Blog", `noindex` and has no canonical). The blog's publishing tools
 under `/blog/manage` are titled "Manage blog" and "Edit post", and are never
-indexed and have no canonical. The private human checks page `/checks` is titled
-"Human checks" and has no canonical; a moderator's notice link adds only the
-check id, which the deposit already makes public. The
+indexed and have no canonical. The
 two pay pages are titled "Submission fee" (`/fee/<owner>/<repo>/<number>`)
 and "Report deposit" (`/fee/report/<case>`), one page per pull request or
 report, and are never indexed and have no canonical (development

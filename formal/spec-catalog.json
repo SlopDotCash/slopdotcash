@@ -3,7 +3,7 @@
   "specs": [
     {
       "path": "spec/app/index.md",
-      "sha256": "e1a780b949df2c3b16259b08ac60cd120d682128211f73d263acfd50b10fbada",
+      "sha256": "c8416df2660fd94e01cbd916c02885deb613ff68a34b37a937e4a064721ab95c",
       "module": "app",
       "stories": [
         {
@@ -953,7 +953,7 @@
     },
     {
       "path": "spec/backend/bindingConsent.md",
-      "sha256": "2f2d18db10b74d21e928d20b44908ad53cb5f978c4189a65947cf5001f594050",
+      "sha256": "3f1df4101d8dec1c93ceaf3056fb8addbd148aff94dabe66de4f4918fd1e00dc",
       "module": "backend__bindingConsent",
       "stories": [
         {
@@ -1018,7 +1018,7 @@
         },
         {
           "heading": "Story: Consent to bind the authorized payout wallet to a project vault / A Solana binding is one half-signed transaction per generation that only the wallet slot completes",
-          "line": 171,
+          "line": 166,
           "definitions": [
             "absentPayment",
             "paymentFor",
@@ -1051,7 +1051,7 @@
         },
         {
           "heading": "Story: Consent to bind the authorized payout wallet to a project vault / A Solana prepare opens the obligation's first attempt for the current claim under a ready outbox",
-          "line": 326,
+          "line": 321,
           "definitions": [
             "canSolanaAdmitAttempt",
             "solanaAdmitAttempt",
@@ -1066,7 +1066,7 @@
         },
         {
           "heading": "Story: Consent to bind the authorized payout wallet to a project vault / The wallet registries move underneath through their own guarded events",
-          "line": 378,
+          "line": 370,
           "definitions": [
             "canObserveTime",
             "observeTime",
@@ -1099,7 +1099,7 @@
         },
         {
           "heading": "Story: Consent to bind the authorized payout wallet to a project vault / Renewal, replacement, expiry, private completion and a replaced Solana claim are reachable",
-          "line": 436,
+          "line": 428,
           "definitions": [
             "consumedSample",
             "authorizedSample",
@@ -1161,12 +1161,8 @@
           "line": 18
         },
         {
-          "target": "../settlement/signer.md",
-          "line": 147
-        },
-        {
           "target": "../settlement/paymentDispatch.md",
-          "line": 332
+          "line": 327
         }
       ]
     },
@@ -1636,64 +1632,6 @@
       ]
     },
     {
-      "path": "spec/backend/checkerOptIn.md",
-      "sha256": "dc3238e590cb7fd408049b3d35ba70d2b2dcb39da98dcea914ccb868a8187875",
-      "module": "backend__checkerOptIn",
-      "stories": [
-        {
-          "heading": "Story: Opt in to take paid checks",
-          "line": 14
-        }
-      ],
-      "rules": [
-        {
-          "heading": "Story: Opt in to take paid checks / The opt-in starts off and only its member changes it from a signed-in browser session",
-          "line": 20,
-          "definitions": [
-            "CheckKind",
-            "SignInChannel",
-            "CheckerOptIn",
-            "allCheckKinds",
-            "initial",
-            "personChannel",
-            "canOptIn",
-            "optIn",
-            "canOptOut",
-            "optOut",
-            "alwaysOptedInNamesKinds",
-            "stepEveryChangeCounted",
-            "lawInitialIsOff",
-            "lawAgentNeverChangesOptIn",
-            "lawOnlyTheMemberChangesOptIn",
-            "sometimesTakesHandsOnKinds",
-            "sometimesOptedOutAfterOptIn",
-            "byValues",
-            "kindsValues",
-            "eval_witness_sometimesTakesHandsOnKinds",
-            "eval_witness_sometimesOptedOutAfterOptIn"
-          ]
-        },
-        {
-          "heading": "Story: Opt in to take paid checks / A member takes their chosen kinds only while opted in, and reads only their own opt-in",
-          "line": 74,
-          "definitions": [
-            "takenKinds",
-            "takesKind",
-            "mayReadOptIn",
-            "lawOnlyTheMemberReadsOptIn",
-            "lawOptInTakesOnlyChosenKinds"
-          ]
-        }
-      ],
-      "imports": [],
-      "references": [
-        {
-          "target": "../slopbot/humanChecks.md",
-          "line": 77
-        }
-      ]
-    },
-    {
       "path": "spec/backend/closureConsent.md",
       "sha256": "0ee57254bfd0afa0c80eb206cb270714267a3e027c321411a23ab6fc3a3e7330",
       "module": "backend__closureConsent",
@@ -2148,7 +2086,7 @@
     },
     {
       "path": "spec/backend/index.md",
-      "sha256": "bc359301a7f62e9b83ecec5fb34c489e755e1183a1d21a1d0f3234aa3d620593",
+      "sha256": "e941c98513359b82769bdfdb18e6af9109ad03924d1c26bda3a0cd4173a678a0",
       "module": "backend",
       "stories": [],
       "rules": [],
@@ -2287,12 +2225,8 @@
           "line": 39
         },
         {
-          "target": "./checkerOptIn.md",
-          "line": 40
-        },
-        {
           "target": "./blog.md",
-          "line": 41
+          "line": 40
         }
       ]
     },
@@ -4267,7 +4201,7 @@
     },
     {
       "path": "spec/backend/submissionFeeSettings.md",
-      "sha256": "0f7deee3e80249dd53d9e838698599788c3634ec3132564a4ce9da1ea0c38fc8",
+      "sha256": "1d50ed2e087ee2ab4a15c94830978cba47109792dc35b3f5f824edf5c341df7d",
       "module": "backend__submissionFeeSettings",
       "stories": [
         {
@@ -4310,16 +4244,12 @@
         {
           "target": "./projects.md",
           "line": 17
-        },
-        {
-          "target": "../fees/submissionFeeStandingDeposits.md",
-          "line": 32
         }
       ]
     },
     {
       "path": "spec/backend/submissionFeeTerms.md",
-      "sha256": "3f50425a80a26d7ca81cff02ca1179fb60d0ac3a856951634dcd44aa2aa01895",
+      "sha256": "ffbee38419c7eac60f74c3724b8f5f196b009cec8ae7e8b61d6d13860452db25",
       "module": "backend__submissionFeeTerms",
       "stories": [
         {
@@ -4373,7 +4303,7 @@
         },
         {
           "heading": "Story: Every part reads the same published fee terms / A SLOP rate is in force from its own hour, and the previous one still counts for 48 hours",
-          "line": 118,
+          "line": 109,
           "definitions": [
             "FeeRate",
             "RatesInForce",
@@ -4611,7 +4541,7 @@
     },
     {
       "path": "spec/backend/wallets.md",
-      "sha256": "ac022f0cacfa407061c8fe2af96a215db74646f12a9220bd2e537001fdaaf268",
+      "sha256": "68891489f1e621ae954bba10da47f33d251ac83c649d152de0f6970b7546d553",
       "module": "backend__wallets",
       "stories": [
         {
@@ -4620,7 +4550,7 @@
         },
         {
           "heading": "Story: Recover a wallet through the operator without giving the operator authority",
-          "line": 358
+          "line": 314
         }
       ],
       "rules": [
@@ -4717,23 +4647,8 @@
           ]
         },
         {
-          "heading": "Story: Replace a payout wallet without losing the current destination / Public reuse requires an explicit choice for the effective signed claim",
-          "line": 244,
-          "definitions": [
-            "ReuseChoice",
-            "ReuseClaim",
-            "publicReuseChoice",
-            "lawPublicReuseNeedsEffectiveProof",
-            "lawPublicReuseWithdrawal",
-            "verifiedClaim",
-            "effectiveValues",
-            "claimIdValues",
-            "allowValues"
-          ]
-        },
-        {
           "heading": "Story: Replace a payout wallet without losing the current destination / Claim and proof history remains bound to one partition",
-          "line": 288,
+          "line": 244,
           "definitions": [
             "alwaysPartitionValid",
             "alwaysPredecessors",
@@ -4753,7 +4668,7 @@
         },
         {
           "heading": "Story: Replace a payout wallet without losing the current destination / Simulation covers matching messages, stale claims, exact expiry and replay",
-          "line": 327,
+          "line": 283,
           "definitions": [
             "byValues",
             "timestampValues",
@@ -4773,7 +4688,7 @@
         },
         {
           "heading": "Story: Recover a wallet through the operator without giving the operator authority / An operator claim is digest-idempotent, keeps the claim line and authorizes nothing",
-          "line": 364,
+          "line": 320,
           "definitions": [
             "OperatorClaim",
             "OperatorOutcome",
@@ -4792,7 +4707,7 @@
         },
         {
           "heading": "Story: Recover a wallet through the operator without giving the operator authority / The legacy possession verifier issues single-use challenges and keeps one attestation per claim",
-          "line": 430,
+          "line": 386,
           "definitions": [
             "possessionLifetime",
             "attestationFor",
@@ -4816,7 +4731,7 @@
         },
         {
           "heading": "Story: Recover a wallet through the operator without giving the operator authority / The effective claim and held deliveries follow the authorized claim",
-          "line": 506,
+          "line": 462,
           "definitions": [
             "AttemptEvidence",
             "effectiveClaim",
@@ -4846,11 +4761,11 @@
         },
         {
           "target": "../settlement/recovery.md",
-          "line": 294
+          "line": 250
         },
         {
           "target": "../settlement/payment.md",
-          "line": 514
+          "line": 470
         }
       ]
     },
@@ -5031,7 +4946,7 @@
     },
     {
       "path": "spec/contracts/evmEscrow.md",
-      "sha256": "92b79d4616821f11a5dea7eb3295636b59b021095cc9a46879c08cb25a12e3e5",
+      "sha256": "d4a9f9c6b66d034af05c0d118f5824b1ff36cd106c61386df9d9e2ba612e0b06",
       "module": "contracts__evmEscrow",
       "stories": [
         {
@@ -5064,7 +4979,7 @@
         },
         {
           "heading": "Story: Pay, refund and claim fees exactly",
-          "line": 765
+          "line": 750
         }
       ],
       "rules": [
@@ -5351,12 +5266,6 @@
           "heading": "Story: Bind each actor's destination with the attester and the wallet / The identity authority binds a wallet that co-signed the exact binding, activating it at once",
           "line": 689,
           "definitions": [
-            "verifiesAccountConsent",
-            "lawRetiredWalletCannotBindAgain",
-            "isOrdinaryValues",
-            "matchesMessageValues",
-            "currentDigestValues",
-            "retiredDigestsValues",
             "noBinding",
             "hasBinding",
             "bindingFor",
@@ -5368,7 +5277,7 @@
         },
         {
           "heading": "Story: Bind each actor's destination with the attester and the wallet / The owner cancels the latest unpaid binding only inside a review window and within the cap",
-          "line": 734,
+          "line": 719,
           "definitions": [
             "lastCommittedAt",
             "canCancelBinding",
@@ -5379,7 +5288,7 @@
         },
         {
           "heading": "Story: Pay, refund and claim fees exactly / Anyone pays a matured award to its actor's latest uncancelled binding",
-          "line": 767,
+          "line": 752,
           "definitions": [
             "canPay",
             "pay",
@@ -5389,7 +5298,7 @@
         },
         {
           "heading": "Story: Pay, refund and claim fees exactly / The owner withdraws free funds to itself less the 2% fee",
-          "line": 798,
+          "line": 783,
           "definitions": [
             "canWithdrawUnused",
             "withdrawUnused",
@@ -5400,7 +5309,7 @@
         },
         {
           "heading": "Story: Pay, refund and claim fees exactly / Anyone moves all accrued fees to the fee recipient",
-          "line": 825,
+          "line": 810,
           "definitions": [
             "canClaimFees",
             "claimFees",
@@ -5409,7 +5318,7 @@
         },
         {
           "heading": "Story: Pay, refund and claim fees exactly / Simulation samples cover distinct and colliding keys, windows, allocations and signatures",
-          "line": 838,
+          "line": 823,
           "definitions": [
             "byValues",
             "registrarValues",
@@ -5866,203 +5775,8 @@
       ]
     },
     {
-      "path": "spec/contracts/humanCheckDeposits.md",
-      "sha256": "79de551e70d2bbc497866c12660881c0e3850afef06c1788aadaa2a168f1048c",
-      "module": "contracts__humanCheckDeposits",
-      "stories": [
-        {
-          "heading": "Story: Deploy paused with the fee wallet and the dispute resolver fixed apart from the owner",
-          "line": 32
-        },
-        {
-          "heading": "Story: Hold one requester's fee and pay it only to the requester, the assigned checker or the fee wallet",
-          "line": 114
-        }
-      ],
-      "rules": [
-        {
-          "heading": "Story: Deploy paused with the fee wallet and the dispute resolver fixed apart from the owner / Deployment fixes the token and fee wallet, names a resolver apart from the owner, and starts with deposits paused",
-          "line": 34,
-          "definitions": [
-            "DepositState",
-            "Deposits",
-            "minFee",
-            "maxFee",
-            "minShareBps",
-            "maxShareBps",
-            "bpsScale",
-            "expiryDelay",
-            "deliveryWindow",
-            "disputeWindow",
-            "initial",
-            "canDeploy",
-            "deploy",
-            "canTick",
-            "tick",
-            "alwaysClockStarted",
-            "alwaysStartsPaused",
-            "lawDeployedPaused"
-          ]
-        },
-        {
-          "heading": "Story: Deploy paused with the fee wallet and the dispute resolver fixed apart from the owner / Only the owner pauses and unpauses new deposits, rotates the resolver and hands over ownership, and none of these moves a deposit",
-          "line": 77,
-          "definitions": [
-            "canSetDepositsPaused",
-            "setDepositsPaused",
-            "canSetResolver",
-            "setResolver",
-            "canTransferOwnership",
-            "transferOwnership",
-            "canAcceptOwnership",
-            "acceptOwnership",
-            "alwaysRolesApart",
-            "stepOwnerMovesNoMoney"
-          ]
-        },
-        {
-          "heading": "Story: Hold one requester's fee and pay it only to the requester, the assigned checker or the fee wallet / A deposit is the requester's exact amount within the fee and share bounds, and only while deposits are unpaused",
-          "line": 116,
-          "definitions": [
-            "allowanceAfterPermit",
-            "canDeposit",
-            "deposit",
-            "canDepositWithPermit",
-            "depositWithPermit",
-            "lawPausedRefusesDeposits",
-            "lawInexactDepositRefused",
-            "lawCopiedPermitStillDeposits"
-          ]
-        },
-        {
-          "heading": "Story: Hold one requester's fee and pay it only to the requester, the assigned checker or the fee wallet / A payout lands with its payee, or is credited to that payee when the token refuses it",
-          "line": 154,
-          "definitions": [
-            "checkerShare",
-            "platformShare",
-            "refundRequester",
-            "payChecker",
-            "payPlatform",
-            "splitPaid",
-            "lawSplitConservesAmount",
-            "canSetBlocked",
-            "setBlocked",
-            "canWithdrawCredit",
-            "withdrawCredit",
-            "canSweepFees",
-            "sweepFees"
-          ]
-        },
-        {
-          "heading": "Story: Hold one requester's fee and pay it only to the requester, the assigned checker or the fee wallet / Before delivery the requester assigns a checker and may revoke at once for the whole fee",
-          "line": 202,
-          "definitions": [
-            "held",
-            "canAssignChecker",
-            "assignChecker",
-            "canReopen",
-            "reopen",
-            "canRevoke",
-            "revoke",
-            "canExpire",
-            "expire",
-            "canDeliver",
-            "deliver",
-            "alwaysRevocableOnlyBeforeDelivery"
-          ]
-        },
-        {
-          "heading": "Story: Hold one requester's fee and pay it only to the requester, the assigned checker or the fee wallet / After delivery the requester releases or disputes within 72 hours, and with no dispute anyone collects the split",
-          "line": 232,
-          "definitions": [
-            "canRelease",
-            "release",
-            "canDispute",
-            "dispute",
-            "canCollect",
-            "collect",
-            "lawDisputeOnlyInWindowByRequester",
-            "lawCollectOnlyAfterUndisputedWindow"
-          ]
-        },
-        {
-          "heading": "Story: Hold one requester's fee and pay it only to the requester, the assigned checker or the fee wallet / The resolver settles only a disputed deposit, and only to a whole refund or the fixed split",
-          "line": 254,
-          "definitions": [
-            "canResolve",
-            "resolve",
-            "lawResolverTouchesOnlyDisputed",
-            "lawOnlyResolverResolves",
-            "lawResolverHasNoOtherPower",
-            "lawResolutionIsOneOfTwoOutcomes"
-          ]
-        },
-        {
-          "heading": "Story: Hold one requester's fee and pay it only to the requester, the assigned checker or the fee wallet / Every token stays accounted for and each deposit ends once",
-          "line": 285,
-          "definitions": [
-            "heldAmount",
-            "refunded",
-            "splitState",
-            "terminal",
-            "alwaysBalanceCovered",
-            "alwaysAmountsMatchState",
-            "alwaysCheckerAssignedFromAssignment",
-            "stepTerminalIsFinal",
-            "sometimesReleased",
-            "sometimesCollectedAfterWindow",
-            "sometimesDisputeRefunded",
-            "sometimesDisputeSplit",
-            "sometimesRevokedAfterAssignment",
-            "sometimesExpiredToRequester",
-            "sometimesBlockedCheckerWithdraws",
-            "sometimesOwedFeeSwept"
-          ]
-        },
-        {
-          "heading": "Story: Hold one requester's fee and pay it only to the requester, the assigned checker or the fee wallet / Simulation samples cover the roles, the bounds and refused tokens",
-          "line": 331,
-          "definitions": [
-            "byValues",
-            "tokenValues",
-            "feeWalletValues",
-            "ownerValues",
-            "resolverValues",
-            "newOwnerValues",
-            "checkIdValues",
-            "amountValues",
-            "shareBpsValues",
-            "allowanceValues",
-            "receivedValues",
-            "checkerValues",
-            "reportDigestValues",
-            "reasonDigestValues",
-            "payeeValues",
-            "whoValues",
-            "timestampValues",
-            "eval_witness_sometimesReleased",
-            "eval_witness_sometimesCollectedAfterWindow",
-            "eval_witness_sometimesDisputeRefunded",
-            "eval_witness_sometimesDisputeSplit",
-            "eval_witness_sometimesRevokedAfterAssignment",
-            "eval_witness_sometimesExpiredToRequester",
-            "eval_witness_sometimesBlockedCheckerWithdraws",
-            "eval_witness_sometimesOwedFeeSwept",
-            "eval_witness_canReopen"
-          ]
-        }
-      ],
-      "imports": [],
-      "references": [
-        {
-          "target": "../slopbot/humanChecks.md",
-          "line": 5
-        }
-      ]
-    },
-    {
       "path": "spec/contracts/index.md",
-      "sha256": "2a635152959bb223e61db4e88c8a9e93149cbe291355657b816ae8893595fbaf",
+      "sha256": "3384758e3f0edfd19c02c46e3d047745455623a4413a56cf52be2b65c72ffddd",
       "module": "contracts",
       "stories": [],
       "rules": [],
@@ -6089,16 +5803,12 @@
           "line": 12
         },
         {
-          "target": "./humanCheckDeposits.md",
+          "target": "./solanaEscrow.md",
           "line": 13
         },
         {
-          "target": "./solanaEscrow.md",
-          "line": 14
-        },
-        {
           "target": "./solanaPrize.md",
-          "line": 15
+          "line": 14
         }
       ]
     },
@@ -6235,7 +5945,7 @@
     },
     {
       "path": "spec/contracts/solanaEscrow.md",
-      "sha256": "8715ebe3a48a9dabf7a8e40e47438e0f288b87bdc7795ff1dc0b5d0e1e6c285f",
+      "sha256": "33e3b1476358a767f40756e4af9b1ef75452f907f6339cdf5bdba9d3184f7b5c",
       "module": "contracts__solanaEscrow",
       "stories": [
         {
@@ -6244,39 +5954,39 @@
         },
         {
           "heading": "Story: Admit only the supported asset behavior",
-          "line": 104
+          "line": 103
         },
         {
           "heading": "Story: Create one project per owner, project ID and purpose",
-          "line": 130
+          "line": 129
         },
         {
           "heading": "Story: Rotate the identity authority with the owner and the rotation authority",
-          "line": 245
+          "line": 244
         },
         {
           "heading": "Story: Hold funds in one vault",
-          "line": 290
+          "line": 289
         },
         {
           "heading": "Story: Commit awards from free funds",
-          "line": 333
+          "line": 332
         },
         {
           "heading": "Story: Admit one funded monthly allocation per period within the owner's cap",
-          "line": 411
+          "line": 410
         },
         {
           "heading": "Story: Pledge free funds to future months irrevocably",
-          "line": 573
+          "line": 572
         },
         {
           "heading": "Story: Bind each actor's wallet with the attester and the wallet",
-          "line": 694
+          "line": 693
         },
         {
           "heading": "Story: Pay, refund and claim fees exactly",
-          "line": 794
+          "line": 760
         }
       ],
       "rules": [
@@ -6290,7 +6000,6 @@
             "MintFacts",
             "AccountFacts",
             "SolBinding",
-            "WalletProof",
             "Veto",
             "Pledge",
             "Opening",
@@ -6317,14 +6026,14 @@
         },
         {
           "heading": "Story: Pin the program's authorities / Block time is positive",
-          "line": 94,
+          "line": 93,
           "definitions": [
             "alwaysClockStarted"
           ]
         },
         {
           "heading": "Story: Admit only the supported asset behavior / A Token-2022 mint has at most metadata extensions and no active authority, and its token accounts at most ImmutableOwner",
-          "line": 106,
+          "line": 105,
           "definitions": [
             "admittedMint",
             "admittedAccount",
@@ -6334,7 +6043,7 @@
         },
         {
           "heading": "Story: Create one project per owner, project ID and purpose / The owner creates a token or native project with the Config's identity authority and fee recipient",
-          "line": 132,
+          "line": 131,
           "definitions": [
             "projectKeysValid",
             "opened",
@@ -6348,7 +6057,7 @@
         },
         {
           "heading": "Story: Create one project per owner, project ID and purpose / The earlier build's project grows to the current layout with new counters at zero",
-          "line": 170,
+          "line": 169,
           "definitions": [
             "canCreateLegacyProject",
             "createLegacyProject",
@@ -6361,7 +6070,7 @@
         },
         {
           "heading": "Story: Create one project per owner, project ID and purpose / The pre-pledge build's 332-byte project grows to the current layout with no open pledges",
-          "line": 221,
+          "line": 220,
           "definitions": [
             "canCreatePrePledgeProject",
             "createPrePledgeProject",
@@ -6371,7 +6080,7 @@
         },
         {
           "heading": "Story: Rotate the identity authority with the owner and the rotation authority / The owner proposes, the rotation authority confirms and anyone executes after the delay",
-          "line": 247,
+          "line": 246,
           "definitions": [
             "live",
             "canProposeAuthorityRotation",
@@ -6389,7 +6098,7 @@
         },
         {
           "heading": "Story: Hold funds in one vault / Anyone deposits the exact amount, and only credited deposits enter the free balance",
-          "line": 292,
+          "line": 291,
           "definitions": [
             "free",
             "held",
@@ -6403,7 +6112,7 @@
         },
         {
           "heading": "Story: Hold funds in one vault / The vault holds exactly the free, reserved and accrued funds plus uncredited transfers, above its rent reserve",
-          "line": 315,
+          "line": 314,
           "definitions": [
             "alwaysVaultCovers",
             "alwaysFeesAccounted",
@@ -6413,7 +6122,7 @@
         },
         {
           "heading": "Story: Commit awards from free funds / The owner commits an ordinary award with the 2% fee or a bounty award with the 75/25 split",
-          "line": 335,
+          "line": 334,
           "definitions": [
             "recordable",
             "fundable",
@@ -6425,7 +6134,7 @@
         },
         {
           "heading": "Story: Commit awards from free funds / The owner commits a sponsored bounty award with the security fee charged on top",
-          "line": 363,
+          "line": 362,
           "definitions": [
             "canCommitSponsoredBounty",
             "commitSponsoredBounty",
@@ -6434,7 +6143,7 @@
         },
         {
           "heading": "Story: Commit awards from free funds / Reserves are exactly the unpaid awards plus outstanding monthly gross, and paid totals are exactly the paid awards",
-          "line": 382,
+          "line": 381,
           "definitions": [
             "alwaysReservedMatches",
             "alwaysPaidMatches",
@@ -6445,7 +6154,7 @@
         },
         {
           "heading": "Story: Admit one funded monthly allocation per period within the owner's cap / The owner sets the cap and turns monthly commitments on or off",
-          "line": 413,
+          "line": 412,
           "definitions": [
             "canSetMonthlyCommitment",
             "setMonthlyCommitment"
@@ -6453,7 +6162,7 @@
         },
         {
           "heading": "Story: Admit one funded monthly allocation per period within the owner's cap / Anyone records a signed, fully funded allocation once per period inside its window",
-          "line": 425,
+          "line": 424,
           "definitions": [
             "noSolMonth",
             "hasMonth",
@@ -6469,7 +6178,7 @@
         },
         {
           "heading": "Story: Admit one funded monthly allocation per period within the owner's cap / Anyone commits a proved leaf from its month's reserve",
-          "line": 479,
+          "line": 478,
           "definitions": [
             "leafProves",
             "settleable",
@@ -6481,7 +6190,7 @@
         },
         {
           "heading": "Story: Admit one funded monthly allocation per period within the owner's cap / Anyone returns a leaf that can never commit, and never a selective refund",
-          "line": 508,
+          "line": 507,
           "definitions": [
             "neverCommits",
             "canReleaseMonthlyAward",
@@ -6491,7 +6200,7 @@
         },
         {
           "heading": "Story: Admit one funded monthly allocation per period within the owner's cap / The owner releases the whole untouched reserve of a wrong-total month once, with the attester's signature",
-          "line": 529,
+          "line": 528,
           "definitions": [
             "canReleaseMonthlyReserve",
             "releaseMonthlyReserve",
@@ -6500,7 +6209,7 @@
         },
         {
           "heading": "Story: Admit one funded monthly allocation per period within the owner's cap / Each period has one month within the cap at admission, and outstanding gross is the sum of unsettled totals",
-          "line": 550,
+          "line": 549,
           "definitions": [
             "alwaysMonthsWellFormed",
             "alwaysOutstandingMatchesMonths",
@@ -6510,7 +6219,7 @@
         },
         {
           "heading": "Story: Pledge free funds to future months irrevocably / The owner pledges free funds to one period from the current one to eleven months ahead, raising and never lowering",
-          "line": 578,
+          "line": 577,
           "definitions": [
             "noPledge",
             "pledgeOf",
@@ -6526,7 +6235,7 @@
         },
         {
           "heading": "Story: Pledge free funds to future months irrevocably / Anyone closes an open pledge once its period is committed or the period's window has closed",
-          "line": 620,
+          "line": 619,
           "definitions": [
             "closePledge",
             "canExpirePledge",
@@ -6536,7 +6245,7 @@
         },
         {
           "heading": "Story: Pledge free funds to future months irrevocably / The owner deletes a closed pledge account for its rent, and its ended period is never pledged again",
-          "line": 640,
+          "line": 639,
           "definitions": [
             "canCloseMonthPledge",
             "closeMonthPledge",
@@ -6545,7 +6254,7 @@
         },
         {
           "heading": "Story: Pledge free funds to future months irrevocably / Open pledges never exceed the free balance, and a closed pledge's period was committed or its window closed",
-          "line": 654,
+          "line": 653,
           "definitions": [
             "alwaysPledgesCovered",
             "alwaysClosedPledgeEnded",
@@ -6557,7 +6266,7 @@
         },
         {
           "heading": "Story: Pledge free funds to future months irrevocably / A pledge's open amount never falls, and only a commit, a lapse or the owner's deletion ends it",
-          "line": 679,
+          "line": 678,
           "definitions": [
             "stepPledgeIrrevocable",
             "stepPledgeRecordKept"
@@ -6565,7 +6274,7 @@
         },
         {
           "heading": "Story: Bind each actor's wallet with the attester and the wallet / The identity authority and the destination both sign a binding for the project's network",
-          "line": 696,
+          "line": 695,
           "definitions": [
             "noSolBinding",
             "hasBinding",
@@ -6577,16 +6286,8 @@
           ]
         },
         {
-          "heading": "Story: Bind each actor's wallet with the attester and the wallet / One Solana payout authorization binds once per ordinary project and claim",
-          "line": 735,
-          "definitions": [
-            "lawUsedWalletProofRefused",
-            "sometimesBoundFromRegistry"
-          ]
-        },
-        {
           "heading": "Story: Bind each actor's wallet with the attester and the wallet / The owner vetoes the latest unpaid binding version once, inside a review window and within the cap",
-          "line": 762,
+          "line": 728,
           "definitions": [
             "vetoed",
             "canVetoBinding",
@@ -6597,7 +6298,7 @@
         },
         {
           "heading": "Story: Pay, refund and claim fees exactly / Anyone pays a matured obligation to its actor's latest unvetoed binding",
-          "line": 796,
+          "line": 762,
           "definitions": [
             "payable",
             "paidOut",
@@ -6614,7 +6315,7 @@
         },
         {
           "heading": "Story: Pay, refund and claim fees exactly / The owner withdraws free funds to its own account less the 2% fee",
-          "line": 840,
+          "line": 806,
           "definitions": [
             "refundable",
             "refunded",
@@ -6627,7 +6328,7 @@
         },
         {
           "heading": "Story: Pay, refund and claim fees exactly / Anyone moves all accrued fees to the fee recipient",
-          "line": 864,
+          "line": 830,
           "definitions": [
             "feesClaimed",
             "canClaimFees",
@@ -6639,7 +6340,7 @@
         },
         {
           "heading": "Story: Pay, refund and claim fees exactly / Simulation samples cover admitted and refused assets, windows, allocations and signers",
-          "line": 881,
+          "line": 847,
           "definitions": [
             "byValues",
             "successorValues",
@@ -7164,102 +6865,6 @@
         {
           "target": "../settlement/",
           "line": 78
-        }
-      ]
-    },
-    {
-      "path": "spec/contributor/agentKey.md",
-      "sha256": "5772fc7be7dfd9eee2e02a03b217a277b02e2e0a4329b7612c1980125fa795c0",
-      "module": "contributor__agentKey",
-      "stories": [
-        {
-          "heading": "Story: Connect an agent with a personal read key",
-          "line": 15
-        }
-      ],
-      "rules": [
-        {
-          "heading": "Story: Connect an agent with a personal read key / An account holds at most one agent key in use, and creating one revokes the previous",
-          "line": 21,
-          "definitions": [
-            "KeyRoute",
-            "KeyAnswer",
-            "AgentKeys",
-            "initial",
-            "retired",
-            "canCreateKey",
-            "createKey",
-            "canRevokeKey",
-            "revokeKey",
-            "alwaysRevokedKeyNeverInUse",
-            "alwaysKeyInUseWasIssued",
-            "alwaysRevokedWereIssued",
-            "stepRevokedStaysRevoked",
-            "sometimesRotated"
-          ]
-        },
-        {
-          "heading": "Story: Connect an agent with a personal read key / A key is accepted only on an MCP read tool, only while in use, and only for an open, unrestricted account",
-          "line": 60,
-          "definitions": [
-            "agentKeyAccepted",
-            "canPresent",
-            "present",
-            "canCloseAccount",
-            "closeAccount",
-            "canRestrictAccount",
-            "restrictAccount",
-            "stepAcceptedOnlyInUse",
-            "alwaysKeyActsOnlyAsItsOwner",
-            "lawKeyOnlyOnMcpReadTools",
-            "lawRevokedKeyNeverAccepted",
-            "lawClosedOrRestrictedAccountRefused",
-            "sometimesAccepted",
-            "sometimesAcceptedWhileAnotherIsNamed",
-            "sometimesRevokedKeyRefused",
-            "sometimesClosedAccountRefused"
-          ]
-        },
-        {
-          "heading": "Story: Connect an agent with a personal read key / An agent key that fails never falls back to the session cookie, and the refusal says where to get one",
-          "line": 110,
-          "definitions": [
-            "presentedHeader",
-            "lawRefusedKeyNeverFallsBackToCookie",
-            "lawAcceptedKeyIsItsOwnCaller"
-          ]
-        },
-        {
-          "heading": "Story: Connect an agent with a personal read key / Simulation samples",
-          "line": 130,
-          "definitions": [
-            "presentedValues",
-            "routeValues",
-            "namedValues",
-            "sValues",
-            "eval_witness_sometimesRotated",
-            "eval_witness_sometimesAccepted",
-            "eval_witness_sometimesAcceptedWhileAnotherIsNamed",
-            "eval_witness_sometimesRevokedKeyRefused",
-            "eval_witness_sometimesClosedAccountRefused"
-          ]
-        }
-      ],
-      "imports": [
-        "contributor__mcpServer"
-      ],
-      "references": [
-        {
-          "target": "./sessionExchange.md",
-          "line": 7
-        },
-        {
-          "target": "./mcpServer.md",
-          "line": 10
-        },
-        {
-          "target": "../security/privacy.md",
-          "line": 11
         }
       ]
     },
@@ -7877,7 +7482,7 @@
     },
     {
       "path": "spec/contributor/index.md",
-      "sha256": "a04cb6ebc42319d9c8bb20272ec354867ded2417c4337a71ca7c3b822541c844",
+      "sha256": "73b3f43e8a2dfe2cf2a89f144dd4412d3eff5fc30a591c5bbb4b6847b26e21e0",
       "module": "contributor",
       "stories": [],
       "rules": [],
@@ -7936,72 +7541,68 @@
           "line": 29
         },
         {
-          "target": "./agentKey.md",
+          "target": "./skillAuthority.md",
           "line": 30
         },
         {
-          "target": "./skillAuthority.md",
+          "target": "./skillValidation.md",
           "line": 31
         },
         {
-          "target": "./skillValidation.md",
+          "target": "./installation.md",
           "line": 32
         },
         {
-          "target": "./installation.md",
+          "target": "./workflow.md",
           "line": 33
         },
         {
-          "target": "./workflow.md",
+          "target": "./maintainerWorkflow.md",
           "line": 34
         },
         {
-          "target": "./maintainerWorkflow.md",
+          "target": "./artifactTransport.md",
           "line": 35
         },
         {
-          "target": "./artifactTransport.md",
+          "target": "./evidence.md",
           "line": 36
         },
         {
-          "target": "./evidence.md",
+          "target": "./localReceipt.md",
           "line": 37
         },
         {
-          "target": "./localReceipt.md",
+          "target": "./runEvidence.md",
           "line": 38
         },
         {
-          "target": "./runEvidence.md",
+          "target": "./sessionExchange.md",
           "line": 39
         },
         {
-          "target": "./sessionExchange.md",
+          "target": "./traceServer.md",
           "line": 40
         },
         {
-          "target": "./traceServer.md",
+          "target": "./traceLicensing.md",
           "line": 41
         },
         {
-          "target": "./traceLicensing.md",
+          "target": "./sessionCleaner.md",
           "line": 42
         },
         {
-          "target": "./sessionCleaner.md",
+          "target": "./openedRun.md",
           "line": 43
         },
         {
-          "target": "./openedRun.md",
+          "target": "./prOpened.md",
           "line": 44
         },
         {
-          "target": "./prOpened.md",
-          "line": 45
-        },
-        {
           "target": "./evaluationRun.md",
-          "line": 46
+          "line": 45
         }
       ]
     },
@@ -8566,22 +8167,18 @@
     },
     {
       "path": "spec/contributor/mcpServer.md",
-      "sha256": "0b03632cb9b540ebf24316b881027e2f52128bdd96f44b66ebf44ad334ebec5c",
+      "sha256": "a472184e76e37c04377cf3f49038f2a23405e2486b507d44b414f14fdff5a193",
       "module": "contributor__mcpServer",
       "stories": [
         {
           "heading": "Story: Serve funded work, project skills, and authenticated earnings over MCP",
-          "line": 15
-        },
-        {
-          "heading": "Story: Answer a member's Points questions from inside the agent",
-          "line": 188
+          "line": 13
         }
       ],
       "rules": [
         {
           "heading": "Story: Serve funded work, project skills, and authenticated earnings over MCP / Only POST JSON requests reach the MCP server and every response is uncached",
-          "line": 21,
+          "line": 19,
           "definitions": [
             "McpHttpMethod",
             "McpMediaType",
@@ -8596,11 +8193,8 @@
         },
         {
           "heading": "Story: Serve funded work, project skills, and authenticated earnings over MCP / Public tools read only public data and check_earnings requires an authenticated contributor",
-          "line": 61,
+          "line": 59,
           "definitions": [
-            "mcpClaimStatus",
-            "lawMcpAutomaticWalletClaim",
-            "deliveryValues",
             "McpTool",
             "McpAuthHeader",
             "McpCookieSession",
@@ -8608,8 +8202,6 @@
             "McpToolDecision",
             "toolRequiresAuth",
             "toolKnown",
-            "toolReadOnly",
-            "toolAdmitsWalletSession",
             "resolveCallerAuth",
             "isAuthenticated",
             "toolDecision",
@@ -8619,40 +8211,17 @@
             "lawInvalidBearerNeverFallsBackToCookie",
             "lawPublicToolsNeverNeedAuth",
             "lawUnknownToolAlwaysRefused",
-            "lawAuthenticatedResponsesArePrivateNoStore",
-            "lawCheckPointsRequiresAuthentication",
-            "lawAgentKeyReachesOnlyReadOnlyTools",
-            "lawWalletSessionReadsOnlyEarnings"
+            "lawAuthenticatedResponsesArePrivateNoStore"
           ]
         },
         {
           "heading": "Story: Serve funded work, project skills, and authenticated earnings over MCP / Project skill and discovery reads through MCP obey the exact publication gate",
-          "line": 165,
+          "line": 107,
           "definitions": [
             "mcpSkillServed",
             "lawMcpSkillMatchesPublicationGate",
             "lawMcpSkillRequiresClearanceAndVerifiedTemplate",
             "lawMcpDiscoveryMatchesPublicationDiscovery"
-          ]
-        },
-        {
-          "heading": "Story: Answer a member's Points questions from inside the agent / check_points answers only the caller's own reward weights, this month provisional and one closed month as its verified ledger shows it",
-          "line": 194,
-          "definitions": [
-            "PointsMonthStatus",
-            "ClosedMonthChoice",
-            "currentMonthStatus",
-            "closedMonthStatus",
-            "closedMonthFor",
-            "projectPointsTotal",
-            "lawChosenMonthIsClosed",
-            "lawCurrentOrLaterMonthRefused",
-            "lawUnverifiedProjectMakesMonthIncomplete",
-            "lawClosedMonthIsNeverProvisional",
-            "periodValues",
-            "nowPeriodValues",
-            "namedValues",
-            "unverifiedValues"
           ]
         }
       ],
@@ -8662,27 +8231,11 @@
       "references": [
         {
           "target": "./publication.md",
-          "line": 8
-        },
-        {
-          "target": "./agentKey.md",
-          "line": 10
-        },
-        {
-          "target": "./agentKey.md",
-          "line": 71
-        },
-        {
-          "target": "../backend/walletSignIn.md",
-          "line": 76
+          "line": 7
         },
         {
           "target": "./publication.md",
-          "line": 168
-        },
-        {
-          "target": "../points/rewardWeights.md",
-          "line": 204
+          "line": 110
         }
       ]
     },
@@ -8865,7 +8418,7 @@
     },
     {
       "path": "spec/contributor/publication.md",
-      "sha256": "273172b65c87d6017f10fa463b00243170e1436f1c656441188dbac280e30e1b",
+      "sha256": "3b9df5abb37a90bb0aeb82fb8e09e88ad65a96b77ae6ea65bec12a1ba83448ed",
       "module": "contributor__publication",
       "stories": [
         {
@@ -8874,15 +8427,15 @@
         },
         {
           "heading": "Story: Publish the build's template index with exact provenance",
-          "line": 322
+          "line": 317
         },
         {
           "heading": "Story: Publish the three global skills and agent discovery files from one source",
-          "line": 434
+          "line": 429
         },
         {
           "heading": "Story: Publish the sitemap from the route list, the registry and the cycle index",
-          "line": 677
+          "line": 672
         }
       ],
       "rules": [
@@ -8940,7 +8493,7 @@
         },
         {
           "heading": "Story: Serve a project's skills only while it is listed and cleared / Discovery leaves out a monthly pool its vaults do not fund this month, a project paused at its intake cap or out of rotation, and a failed count or funding read leaves out nothing",
-          "line": 171,
+          "line": 166,
           "definitions": [
             "MonthListing",
             "IntakeListing",
@@ -8959,7 +8512,7 @@
         },
         {
           "heading": "Story: Serve a project's skills only while it is listed and cleared / The agent-skills index keeps the three global skills first and appends each cleared project a contributor can be paid on with its pool state",
-          "line": 240,
+          "line": 235,
           "definitions": [
             "IndexPoolState",
             "indexPoolState",
@@ -8974,7 +8527,7 @@
         },
         {
           "heading": "Story: Serve a project's skills only while it is listed and cleared / Every artifact response is uncached, cross-origin readable, framed nowhere and has no body on HEAD",
-          "line": 291,
+          "line": 286,
           "definitions": [
             "ArtifactResponse",
             "handled",
@@ -8986,7 +8539,7 @@
         },
         {
           "heading": "Story: Publish the build's template index with exact provenance / The template index binds templateSha256 to the template, renderer and accepted-revision digests",
-          "line": 333,
+          "line": 328,
           "definitions": [
             "RevisionStatus",
             "SourceFile",
@@ -9007,7 +8560,7 @@
         },
         {
           "heading": "Story: Publish the build's template index with exact provenance / Only bytes equal to the build commit's tracked tree are labelled committed",
-          "line": 382,
+          "line": 377,
           "definitions": [
             "sourceStatus",
             "groupStatus",
@@ -9019,7 +8572,7 @@
         },
         {
           "heading": "Story: Publish the build's template index with exact provenance / The server renders only template files whose bytes match the index digest",
-          "line": 410,
+          "line": 405,
           "definitions": [
             "ServedTemplateFile",
             "maxTemplateFileBytes",
@@ -9030,7 +8583,7 @@
         },
         {
           "heading": "Story: Publish the three global skills and agent discovery files from one source / Each global skill, its discovery copy, its index entry and llms.txt carry the same digest",
-          "line": 441,
+          "line": 436,
           "definitions": [
             "GlobalRole",
             "GlobalSource",
@@ -9059,7 +8612,7 @@
         },
         {
           "heading": "Story: Publish the three global skills and agent discovery files from one source / llms.txt and skill-manifest.json state the build commit and its committed or working-tree status",
-          "line": 523,
+          "line": 518,
           "definitions": [
             "manifestStatus",
             "lawGlobalStatusIsExact",
@@ -9068,7 +8621,7 @@
         },
         {
           "heading": "Story: Publish the three global skills and agent discovery files from one source / The bootstrap's renderer contract names files that exist byte-identical at the build commit",
-          "line": 548,
+          "line": 543,
           "definitions": [
             "guideRendererPaths",
             "globalSetPublishable",
@@ -9080,7 +8633,7 @@
         },
         {
           "heading": "Story: Publish the three global skills and agent discovery files from one source / Protocol documents are generated from their one maintained source and historical protocol links stay immutable",
-          "line": 578,
+          "line": 573,
           "definitions": [
             "ProtocolDocument",
             "DocumentSource",
@@ -9095,7 +8648,7 @@
         },
         {
           "heading": "Story: Publish the three global skills and agent discovery files from one source / Simulation samples cover listed, paused, restricted and unverified projects and committed and working-tree builds",
-          "line": 625,
+          "line": 620,
           "definitions": [
             "servedFacts",
             "knownValues",
@@ -9127,7 +8680,7 @@
         },
         {
           "heading": "Story: Publish the sitemap from the route list, the registry and the cycle index / The sitemap lists every fixed indexed page, each listed project and each published cycle, and no private route",
-          "line": 686,
+          "line": 681,
           "definitions": [
             "SitemapProject",
             "PublishedCycle",
@@ -9178,39 +8731,39 @@
         },
         {
           "target": "./skillAuthority.md",
-          "line": 147
+          "line": 142
         },
         {
           "target": "../frontend/poolListing.md",
-          "line": 176
+          "line": 171
         },
         {
           "target": "../frontend/projections.md",
-          "line": 180
+          "line": 175
         },
         {
           "target": "../backend/mergeActivity.md",
-          "line": 188
+          "line": 183
         },
         {
           "target": "../backend/intakeCap.md",
-          "line": 189
+          "line": 184
         },
         {
           "target": "../backend/backlogRule.md",
-          "line": 192
+          "line": 187
         },
         {
           "target": "./skillAuthority.md",
-          "line": 390
+          "line": 385
         },
         {
           "target": "../app/index.md",
-          "line": 694
+          "line": 689
         },
         {
           "target": "../frontend/routes.md",
-          "line": 695
+          "line": 690
         }
       ]
     },
@@ -11005,154 +10558,31 @@
       ]
     },
     {
-      "path": "spec/fees/buybackDistribution.md",
-      "sha256": "b681b7e46acef1ef0bb48d426bcce9316d09905b16a6798f4db9953ab1788eb6",
-      "module": "fees__buybackDistribution",
-      "stories": [
-        {
-          "heading": "Story: Share the month's contributor SLOP across projects and their members",
-          "line": 36
-        }
-      ],
-      "rules": [
-        {
-          "heading": "Story: Share the month's contributor SLOP across projects and their members / The month's amount is split across projects by weight, and no project receives more than the cap",
-          "line": 42,
-          "definitions": [
-            "ProjectMonth",
-            "capBasisPoints",
-            "capOf",
-            "projectWeight",
-            "distinctWeights",
-            "validMonth",
-            "totalWeight",
-            "uncappedOf",
-            "restAfterCaps",
-            "fillRound",
-            "cappedProjects",
-            "Part",
-            "projectParts",
-            "partIn",
-            "partOf"
-          ]
-        },
-        {
-          "heading": "Story: Share the month's contributor SLOP across projects and their members / Inside a project, maintainers take a quarter when a decision counted, and contributors share the rest by accepted work",
-          "line": 107,
-          "definitions": [
-            "Role",
-            "Entry",
-            "maintainerBasisPoints",
-            "eligible",
-            "maintainerPart",
-            "entriesOf",
-            "projectEntries"
-          ]
-        },
-        {
-          "heading": "Story: Share the month's contributor SLOP across projects and their members / The month's distribution places every unit once or carries it to the next month",
-          "line": 146,
-          "definitions": [
-            "ProjectShare",
-            "Distribution",
-            "entriesTotal",
-            "placedIn",
-            "distribute",
-            "outstanding"
-          ]
-        },
-        {
-          "heading": "Story: Share the month's contributor SLOP across projects and their members / Laws of the month's distribution",
-          "line": 177,
-          "definitions": [
-            "maintainedIn",
-            "reversed",
-            "sameEntries",
-            "raised",
-            "lawDistributionConserves",
-            "lawNoProjectAboveCap",
-            "lawMaintainersWithinAQuarter",
-            "lawZeroWeightReceivesNothing",
-            "lawExcludedReceivesNothing",
-            "lawRaisingWeightNeverLowersPart",
-            "lawOrderIndependent",
-            "lawAmountsWhole",
-            "lawPlacedWithinShare"
-          ]
-        },
-        {
-          "heading": "Story: Share the month's contributor SLOP across projects and their members / Simulation samples",
-          "line": 232,
-          "definitions": [
-            "sampleOwner",
-            "funded",
-            "periodValues",
-            "totalValues",
-            "extraValues",
-            "shareValues",
-            "placedBeforeValues",
-            "projectsValues"
-          ]
-        }
-      ],
-      "imports": [
-        "settlement__money",
-        "settlement__allocation",
-        "settlement__payoutExclusions"
-      ],
-      "references": [
-        {
-          "target": "../settlement/slopDistribution.md",
-          "line": 12
-        },
-        {
-          "target": "../settlement/monthly.md",
-          "line": 19
-        },
-        {
-          "target": "../settlement/payoutExclusions.md",
-          "line": 20
-        },
-        {
-          "target": "../settlement/money.md",
-          "line": 23
-        },
-        {
-          "target": "../settlement/publicRecords.md",
-          "line": 27
-        },
-        {
-          "target": "../settlement/allocation.md",
-          "line": 117
-        }
-      ]
-    },
-    {
       "path": "spec/fees/buybackPool.md",
-      "sha256": "0792cc9dc46acba825a45c21bc4a1b0a8cba66f1d40c9e7af0dea73ef39d1cfb",
+      "sha256": "0eb1cddf533df3c216f8c15b201ec9283246fbe823fbe8d33bafa344c3e1eaae",
       "module": "fees__buybackPool",
       "stories": [
         {
           "heading": "Story: Credit each proven arrival and each Robinhood share once",
-          "line": 28
+          "line": 25
         },
         {
           "heading": "Story: Buy SLOP only within one set of caps and only from receipts",
-          "line": 128
+          "line": 125
         },
         {
-          "heading": "Story: Keep a quarter of everything acquired for contributors",
-          "line": 280
+          "heading": "Story: Burn a quarter of everything acquired, once",
+          "line": 277
         },
         {
           "heading": "Story: Keep the pool's totals within their shares",
-          "line": 430
+          "line": 338
         }
       ],
       "rules": [
         {
           "heading": "Story: Credit each proven arrival and each Robinhood share once / The pool combines proven arrivals and the Robinhood fee share",
-          "line": 30,
+          "line": 27,
           "definitions": [
             "ArrivalCredit",
             "RobinhoodFee",
@@ -11189,7 +10619,7 @@
         },
         {
           "heading": "Story: Credit each proven arrival and each Robinhood share once / The Worker configuration is a published component",
-          "line": 114,
+          "line": 111,
           "definitions": [
             "canPublishWorker",
             "publishWorker",
@@ -11203,7 +10633,7 @@
         },
         {
           "heading": "Story: Buy SLOP only within one set of caps and only from receipts / Each purchase evaluation records why it waits, in the pinned order",
-          "line": 130,
+          "line": 127,
           "definitions": [
             "RouteResult",
             "PurchaseQuote",
@@ -11230,7 +10660,7 @@
         },
         {
           "heading": "Story: Buy SLOP only within one set of caps and only from receipts / An order at the bridge minimum clears the purchase minimum after the largest allowed bridge cost",
-          "line": 221,
+          "line": 218,
           "definitions": [
             "lawMinimumBridgeOrderClearsPurchaseMinimum",
             "takeAmountValues"
@@ -11238,7 +10668,7 @@
         },
         {
           "heading": "Story: Buy SLOP only within one set of caps and only from receipts / A purchase never spends more than the Robinhood fee wallet's finalized USDG balance",
-          "line": 240,
+          "line": 237,
           "definitions": [
             "withinUsdgBalance",
             "sometimesPurchaseBelowCredit"
@@ -11246,7 +10676,7 @@
         },
         {
           "heading": "Story: Buy SLOP only within one set of caps and only from receipts / Acquired SLOP is credited only from the finalized swap receipt",
-          "line": 255,
+          "line": 252,
           "definitions": [
             "SwapReceipt",
             "SendReceipt",
@@ -11259,8 +10689,8 @@
           ]
         },
         {
-          "heading": "Story: Keep a quarter of everything acquired for contributors / A quarter of all acquired SLOP is the contributor share, the treasury holds the rest, and no burn is decided or signed after the release that ends burns",
-          "line": 282,
+          "heading": "Story: Burn a quarter of everything acquired, once / A quarter of all acquired SLOP is burned, the treasury holds the rest as SLOP, and a failed burn retries the same share",
+          "line": 279,
           "definitions": [
             "BurnRequest",
             "canReceiveSlopFee",
@@ -11268,8 +10698,6 @@
             "quarter",
             "treasuryHeld",
             "burnDue",
-            "unburnedQuarter",
-            "contributorShare",
             "burnDecision",
             "canDecideBurn",
             "decideBurn",
@@ -11279,30 +10707,12 @@
             "settleBurn",
             "sometimesBurned",
             "sometimesBurnRetried",
-            "sometimesBurnPending",
-            "canEndBurns",
-            "endBurns",
-            "stepBurnsStayEnded",
-            "sometimesContributorShareKept",
-            "sometimesBurnSettledAfterEnd"
+            "sometimesBurnPending"
           ]
         },
         {
-          "heading": "Story: Keep a quarter of everything acquired for contributors / Burns committed beyond the quarter reduce the contributor share to zero",
-          "line": 374,
-          "definitions": [
-            "lawContributorShareSaturates",
-            "excessOver",
-            "excessBurned",
-            "lawExcessBurnedChargesShare",
-            "totalValues",
-            "committedValues",
-            "stepBurnsWithinQuarter"
-          ]
-        },
-        {
-          "heading": "Story: Keep the pool's totals within their shares / One run cap, one rolling cap and one contributor share bound the whole pool",
-          "line": 432,
+          "heading": "Story: Keep the pool's totals within their shares / One run cap, one rolling cap and one burn share bound the whole pool",
+          "line": 340,
           "definitions": [
             "alwaysPoolBounded",
             "alwaysBurnBounded",
@@ -11314,7 +10724,7 @@
         },
         {
           "heading": "Story: Keep the pool's totals within their shares / Simulation samples exercise matching, refused and failed evidence",
-          "line": 473,
+          "line": 375,
           "definitions": [
             "nowValues",
             "arrivalValues",
@@ -11340,8 +10750,6 @@
             "weight_settleBurn",
             "eval_witness_sometimesOtherAssetPurchased",
             "eval_witness_sometimesBurnPending",
-            "eval_witness_sometimesContributorShareKept",
-            "eval_witness_sometimesBurnSettledAfterEnd",
             "eval_witness_sometimesBurnRetried"
           ]
         }
@@ -11355,23 +10763,19 @@
       "references": [
         {
           "target": "./buyback.md",
-          "line": 10
+          "line": 7
         },
         {
           "target": "./conversion.md",
-          "line": 25
+          "line": 22
         },
         {
           "target": "./buybackBinding.md",
-          "line": 26
+          "line": 23
         },
         {
           "target": "./buyback.md",
-          "line": 226
-        },
-        {
-          "target": "./distributionFunding.md",
-          "line": 298
+          "line": 223
         }
       ]
     },
@@ -11675,7 +11079,7 @@
     },
     {
       "path": "spec/fees/conversion.md",
-      "sha256": "ac003f987e79124ab947d95da40297f6bee166c6bc1e3878049db2aa9f313ffc",
+      "sha256": "2dc4798cc24c0e68e59ad1defffd365a9e076585843f06e01db43704a69c7d38",
       "module": "fees__conversion",
       "stories": [
         {
@@ -11696,15 +11100,15 @@
         },
         {
           "heading": "Story: Reconcile every send from finalized evidence before another starts",
-          "line": 591
+          "line": 581
         },
         {
           "heading": "Story: Claim only accrued fees from reviewed vaults",
-          "line": 815
+          "line": 805
         },
         {
           "heading": "Story: Keep every journal record and its evidence",
-          "line": 872
+          "line": 862
         }
       ],
       "rules": [
@@ -11867,8 +11271,6 @@
             "worstCase",
             "expiredRow",
             "nonceFloor",
-            "nonceFloorAbove",
-            "lawFloorAboveEveryHeldNonce",
             "solanaSequence",
             "ownReservation",
             "pendingIntent",
@@ -11898,7 +11300,7 @@
         },
         {
           "heading": "Story: Sign only a reserved, inspected, same-wallet send / A recorded send without a reservation is imported at its own worst case",
-          "line": 515,
+          "line": 505,
           "definitions": [
             "RecordedSend",
             "recordedMaximum",
@@ -11913,7 +11315,7 @@
         },
         {
           "heading": "Story: Reconcile every send from finalized evidence before another starts / Only a finalized receipt of one of the row's own attempts settles it",
-          "line": 593,
+          "line": 583,
           "definitions": [
             "SendReceipt",
             "landedIn",
@@ -11932,7 +11334,7 @@
         },
         {
           "heading": "Story: Reconcile every send from finalized evidence before another starts / An unknown send is rebroadcast unchanged; only proven expiry retires it",
-          "line": 658,
+          "line": 648,
           "definitions": [
             "DeadlineEvidence",
             "Coverage",
@@ -11964,7 +11366,7 @@
         },
         {
           "heading": "Story: Reconcile every send from finalized evidence before another starts / A same-nonce EVM replacement changes only its fees, in bounded steps",
-          "line": 756,
+          "line": 746,
           "definitions": [
             "NetworkFeeObservation",
             "replacementDeadlineMarginMs",
@@ -11982,7 +11384,7 @@
         },
         {
           "heading": "Story: Claim only accrued fees from reviewed vaults / A claim delivers the accrued amount to the configured fee wallet and shares the native budget",
-          "line": 817,
+          "line": 807,
           "definitions": [
             "VaultClaim",
             "claimAdmitted",
@@ -11993,7 +11395,7 @@
         },
         {
           "heading": "Story: Keep every journal record and its evidence / Rows and reservations are append-only and settled records never change",
-          "line": 874,
+          "line": 864,
           "definitions": [
             "settledState",
             "rowFrozen",
@@ -12092,7 +11494,7 @@
         },
         {
           "target": "../settlement/feeReplacement.md",
-          "line": 769
+          "line": 759
         }
       ]
     },
@@ -12287,235 +11689,8 @@
       ]
     },
     {
-      "path": "spec/fees/distributionFilings.md",
-      "sha256": "43932e2b1d7164f66939fc543b0b579fc1aa43ac61c59e97a6bdbbadb0ebe72a",
-      "module": "fees__distributionFilings",
-      "stories": [
-        {
-          "heading": "Story: Bind the distribution to its own distributor, keys and first month",
-          "line": 19
-        },
-        {
-          "heading": "Story: File each closed month once and correct it only by a superseding filing",
-          "line": 103
-        }
-      ],
-      "rules": [
-        {
-          "heading": "Story: Bind the distribution to its own distributor, keys and first month / The binding pins this deployment's own distributor, code hash, owner and poster, apart from the referral program and the fee wallet",
-          "line": 25,
-          "definitions": [
-            "Binding",
-            "slopToken",
-            "mainnetAttester",
-            "disputeResolverFor",
-            "referralDistributorAddress",
-            "firstDistributedPeriod",
-            "growthCapTokens",
-            "postSpacingSeconds",
-            "growthCap",
-            "validBinding",
-            "lawPosterApartFromAttesterAndResolver",
-            "separationSample",
-            "candidateValues"
-          ]
-        },
-        {
-          "heading": "Story: File each closed month once and correct it only by a superseding filing / A month is filed once, in period order, only after it closed and its allocations froze, from December 2026",
-          "line": 108,
-          "definitions": [
-            "FilingKind",
-            "Filed",
-            "Filings",
-            "FilingRequest",
-            "noFilings",
-            "closeLagSeconds",
-            "closeInTime",
-            "filingOf",
-            "canFileMonth",
-            "fileMonth"
-          ]
-        },
-        {
-          "heading": "Story: File each closed month once and correct it only by a superseding filing / An erroneous filing is corrected only by an owner's superseding filing with a public reason, never by rewriting it",
-          "line": 157,
-          "definitions": [
-            "CorrectionRequest",
-            "emptyFiled",
-            "effectiveFor",
-            "correctionOf",
-            "correctedTotal",
-            "canCorrect",
-            "correct",
-            "entryAmountFor",
-            "cumulativeFor"
-          ]
-        },
-        {
-          "heading": "Story: File each closed month once and correct it only by a superseding filing / Laws of stored filings",
-          "line": 205,
-          "definitions": [
-            "lawNoFilingBeforeFirstMonth",
-            "lawFiledWithinShare",
-            "lawCorrectionNeverRaisesPlacement",
-            "fundedMonth",
-            "requestSample",
-            "fValues",
-            "requestValues",
-            "correctionValues"
-          ]
-        }
-      ],
-      "imports": [
-        "settlement__money",
-        "settlement__referrals",
-        "fees__buyback",
-        "fees__buybackDistribution",
-        "slopbot__humanChecks"
-      ],
-      "references": [
-        {
-          "target": "./buybackDistribution.md",
-          "line": 4
-        },
-        {
-          "target": "../settlement/money.md",
-          "line": 16
-        }
-      ]
-    },
-    {
-      "path": "spec/fees/distributionFunding.md",
-      "sha256": "542a0128075f2b669009a4c756031da0dc9d1a7a751c5976a42f88bff40d963b",
-      "module": "fees__distributionFunding",
-      "stories": [
-        {
-          "heading": "Story: Fund exactly what the next root needs, only to the pinned distributor",
-          "line": 33
-        },
-        {
-          "heading": "Story: Keep funding in dry run until the owner activates it",
-          "line": 176
-        }
-      ],
-      "rules": [
-        {
-          "heading": "Story: Fund exactly what the next root needs, only to the pinned distributor / Each funding evaluation checks the distributor, the amount, the filings, the treasury balance and the gas, in order",
-          "line": 39,
-          "definitions": [
-            "FundingState",
-            "FundingReason",
-            "FundingDecision",
-            "DistributorView",
-            "FundingRequest",
-            "FundingSend",
-            "FundingReceipt",
-            "Funding",
-            "noFundingSend",
-            "unbound",
-            "initial",
-            "openFunding",
-            "fundingOpenFor",
-            "fundedTotal",
-            "distributorMatches",
-            "fundingAmount",
-            "requestShaped",
-            "fundingDecision",
-            "lastFundingDecision",
-            "canDecideFunding",
-            "decideFunding",
-            "sometimesFundingDryQuoted",
-            "sometimesAlreadyFunded",
-            "sometimesBelowTreasury"
-          ]
-        },
-        {
-          "heading": "Story: Fund exactly what the next root needs, only to the pinned distributor / A live funding transfer is signed only by the Worker, one at a time, and counts only from its finalized receipt",
-          "line": 131,
-          "definitions": [
-            "canFund",
-            "fund",
-            "canLoseFunding",
-            "loseFunding",
-            "canSettleFunding",
-            "settleFunding",
-            "sometimesFunded",
-            "sometimesFundingFailed",
-            "sometimesFundingUnknown"
-          ]
-        },
-        {
-          "heading": "Story: Keep funding in dry run until the owner activates it / The mode is off, dry run or live; staging stays off and live needs the recorded binding and activation",
-          "line": 178,
-          "definitions": [
-            "canSelectStaging",
-            "selectStaging",
-            "canRecordBinding",
-            "recordBinding",
-            "canRecordWatcher",
-            "recordWatcher",
-            "canRecordActivation",
-            "recordActivation",
-            "canSetMode",
-            "setMode",
-            "alwaysStagingOff",
-            "alwaysLiveActivated",
-            "alwaysBindingValid",
-            "alwaysDryRunSignsNothing",
-            "alwaysSendsSettled",
-            "stepFundingNeedsLive",
-            "stepFundingRetained",
-            "stepBindingFixed",
-            "sometimesLive",
-            "sometimesStagingOff"
-          ]
-        },
-        {
-          "heading": "Story: Keep funding in dry run until the owner activates it / Simulation samples",
-          "line": 223,
-          "definitions": [
-            "bindingSample",
-            "viewSample",
-            "requestSample",
-            "byValues",
-            "modeValues",
-            "bindingValues",
-            "requestValues",
-            "txValues",
-            "receiptValues",
-            "operatorValues",
-            "eval_witness_sometimesFunded",
-            "eval_witness_sometimesFundingDryQuoted",
-            "eval_witness_sometimesBelowTreasury",
-            "eval_witness_sometimesAlreadyFunded"
-          ]
-        }
-      ],
-      "imports": [
-        "settlement__money",
-        "fees__runtime",
-        "fees__buyback",
-        "fees__distributionFilings",
-        "settlement__referrals"
-      ],
-      "references": [
-        {
-          "target": "./buybackPool.md",
-          "line": 14
-        },
-        {
-          "target": "./conversion.md",
-          "line": 20
-        },
-        {
-          "target": "../settlement/slopDistribution.md",
-          "line": 184
-        }
-      ]
-    },
-    {
       "path": "spec/fees/feeReport.md",
-      "sha256": "1dee2882bd622cf4f4407848b5e8d19355217c0d2c553ad3e5f1e77a4dae8f47",
+      "sha256": "3cad37957b41b41d72898d509db703f88102205b89f7b82669083ab35a98410a",
       "module": "fees__feeReport",
       "stories": [
         {
@@ -12630,7 +11805,7 @@
         },
         {
           "heading": "Story: Publish the burn ledger / SLOP in the fee wallet names its verified finalized Robinhood block",
-          "line": 262,
+          "line": 257,
           "definitions": [
             "maxFeeWalletBlockAgeMs",
             "freshFeeWalletBlock"
@@ -12657,93 +11832,12 @@
         {
           "target": "./runtime.md",
           "line": 11
-        },
-        {
-          "target": "./buybackPool.md",
-          "line": 231
-        }
-      ]
-    },
-    {
-      "path": "spec/fees/humanCheckResolutions.md",
-      "sha256": "88c26b83daa49a06e8398bc08f72ecb18e388791b63ba58ee6e08d366516d230",
-      "module": "fees__humanCheckResolutions",
-      "stories": [
-        {
-          "heading": "Story: Sign only the recorded outcome of a disputed deposit",
-          "line": 16
-        }
-      ],
-      "rules": [
-        {
-          "heading": "Story: Sign only the recorded outcome of a disputed deposit / The resolver signs resolve only for a recorded decision on a deposit the contract still holds as disputed",
-          "line": 21,
-          "definitions": [
-            "DepositRecord",
-            "RecordedDecision",
-            "ResolutionIntent",
-            "PublishedDeposits",
-            "botConfidenceHundredths",
-            "publishedOf",
-            "productionDeposits",
-            "stagingDeposits",
-            "SendHistory",
-            "decisionRecorded",
-            "mayAttempt",
-            "lawFailedSendIsNeverResignedAutomatically",
-            "resolverSigns",
-            "resolutionMaySign",
-            "lawSignsOnlyTheRecordedOutcome",
-            "lawNoUndecidedOrUndisputedResolution",
-            "lawOnlyLiveWithTheKeySigns",
-            "historyValues",
-            "modeValues",
-            "keyValues",
-            "recordValues",
-            "publishedValues",
-            "intentValues",
-            "decisionValues"
-          ]
-        },
-        {
-          "heading": "Story: Sign only the recorded outcome of a disputed deposit / The resolver key is the published resolver and apart from every other key the Worker or the fee wallets hold",
-          "line": 108,
-          "definitions": [
-            "KeyAddresses",
-            "keyApart",
-            "lawResolverKeyNeverDoublesAsAnotherKey",
-            "keyedSample",
-            "kValues"
-          ]
-        }
-      ],
-      "imports": [
-        "fees__runtime",
-        "slopbot__humanChecks",
-        "fees__distributionFilings"
-      ],
-      "references": [
-        {
-          "target": "../slopbot/humanChecks.md",
-          "line": 11
-        },
-        {
-          "target": "./submissionFeeSends.md",
-          "line": 36
-        },
-        {
-          "target": "./distributionFilings.md",
-          "line": 114
-        },
-        {
-          "target": "../operations/release.md",
-          "line": 125
         }
       ]
     },
     {
       "path": "spec/fees/index.md",
-      "sha256": "5ea2cfbc41ed55b2013a4d970a4dffd1e2ccb81c4cda365bed13fa575edb3c09",
+      "sha256": "43573bba88c5ee223857b0e960c01e0b515ccf61ff968f4280680beb786a8448",
       "module": "fees",
       "stories": [],
       "rules": [],
@@ -12778,60 +11872,44 @@
           "line": 11
         },
         {
-          "target": "./buybackDistribution.md",
+          "target": "./buybackRpc.md",
           "line": 12
         },
         {
-          "target": "./distributionFilings.md",
+          "target": "./composition.md",
           "line": 13
         },
         {
-          "target": "./distributionFunding.md",
+          "target": "./buybackBinding.md",
           "line": 14
         },
         {
-          "target": "./buybackRpc.md",
+          "target": "./feeReport.md",
           "line": 15
         },
         {
-          "target": "./composition.md",
+          "target": "./submissionFeeDeposits.md",
           "line": 16
         },
         {
-          "target": "./buybackBinding.md",
+          "target": "./submissionFeeReportDeposits.md",
           "line": 17
         },
         {
-          "target": "./feeReport.md",
+          "target": "./submissionFeeSends.md",
           "line": 18
         },
         {
-          "target": "./submissionFeeDeposits.md",
+          "target": "./submissionFeeRate.md",
           "line": 19
         },
         {
-          "target": "./submissionFeeReportDeposits.md",
+          "target": "./submissionFeeStandingDeposits.md",
           "line": 20
         },
         {
-          "target": "./submissionFeeSends.md",
-          "line": 21
-        },
-        {
-          "target": "./submissionFeeRate.md",
-          "line": 22
-        },
-        {
-          "target": "./submissionFeeStandingDeposits.md",
-          "line": 23
-        },
-        {
-          "target": "./humanCheckResolutions.md",
-          "line": 24
-        },
-        {
           "target": "../settlement/",
-          "line": 25
+          "line": 21
         }
       ]
     },
@@ -13448,7 +12526,7 @@
     },
     {
       "path": "spec/fees/submissionFeeSends.md",
-      "sha256": "8004610a89d3aeace500825d216f2e7d1a2e9d5ad67ea37d7de338e0988df6a3",
+      "sha256": "39bd0236d6fb95184eda4568eda001d35fe1bf918db14ddbbcdbc65b37980832",
       "module": "fees__submissionFeeSends",
       "stories": [
         {
@@ -13620,7 +12698,7 @@
         },
         {
           "heading": "Story: Isolate Solana failed sends and configuration errors / A Solana configuration error fails only the Solana ledger and never stops the EVM ledgers",
-          "line": 400,
+          "line": 397,
           "definitions": [
             "WorkerLedgerResult",
             "WorkerOutcomes",
@@ -14416,7 +13494,7 @@
     },
     {
       "path": "spec/frontend/feePages.md",
-      "sha256": "eeabc9b6798528eaf54378b89c253c742317a93f43a0d56fddf0e6785b084d8f",
+      "sha256": "aaa81a4161f89c5daa04b89260fec888058fb31057a9b3411d35180f3b69fedf",
       "module": "frontend__feePages",
       "stories": [
         {
@@ -14455,7 +13533,7 @@
         },
         {
           "heading": "Story: Pay a refundable deposit for a pull request or a private report from any wallet / Nothing is offered while the deposit is switched off, and a recorded deposit is still shown",
-          "line": 149,
+          "line": 132,
           "definitions": [
             "PayPage",
             "FreshRead",
@@ -14491,7 +13569,7 @@
         },
         {
           "heading": "Story: Pay a refundable deposit for a pull request or a private report from any wallet / The wallet is asked only after a fresh read shows the same amount due, from one saved attempt per item",
-          "line": 215,
+          "line": 198,
           "definitions": [
             "recordWaitSeconds",
             "depositedWithinHour",
@@ -14519,7 +13597,7 @@
         },
         {
           "heading": "Story: Pay a refundable deposit for a pull request or a private report from any wallet / A deposit is received at canonical inclusion and finished only at finality, and a deposit from the tab blocks another for an hour",
-          "line": 293,
+          "line": 276,
           "definitions": [
             "autoAskLimit",
             "autoFastAsks",
@@ -14538,7 +13616,7 @@
         },
         {
           "heading": "Story: Pay a refundable deposit for a pull request or a private report from any wallet / Rules",
-          "line": 353,
+          "line": 336,
           "definitions": [
             "alwaysAttemptSaved",
             "alwaysOnlyDueOffersWays",
@@ -14609,11 +13687,11 @@
         },
         {
           "target": "./batchedDeposit.md",
-          "line": 303
+          "line": 286
         },
         {
           "target": "./ownerVault.md",
-          "line": 318
+          "line": 301
         }
       ]
     },
@@ -15733,7 +14811,7 @@
     },
     {
       "path": "spec/frontend/presentation.md",
-      "sha256": "17fa7e0ee81f8032a3332cba181d02605523a336f1d43ff42154e40a14842ad0",
+      "sha256": "eb791bb7ed51ce682a56f4237e24a0678f0e72fb17151f9355fef033a6e9d01b",
       "module": "frontend__presentation",
       "stories": [
         {
@@ -16404,7 +15482,7 @@
     },
     {
       "path": "spec/frontend/projections.md",
-      "sha256": "40a6faec09f6f39fb7407dafc3057e0a730452cb021351daa33fdb4005704a1d",
+      "sha256": "10d0fe459c51f921100498c0f643ec9d6ed2afb0e32000747c1a54712b54352b",
       "module": "frontend__projections",
       "stories": [
         {
@@ -16417,27 +15495,27 @@
         },
         {
           "heading": "Story: Read Points standings with equal ranks for equal totals",
-          "line": 239
+          "line": 227
         },
         {
           "heading": "Story: Read public standings without the owners' own accounts",
-          "line": 354
+          "line": 342
         },
         {
           "heading": "Story: Show a monthly amount only while the vault holds it",
-          "line": 448
+          "line": 436
         },
         {
           "heading": "Story: Show public cuts, merge activity and their freshness",
-          "line": 649
+          "line": 637
         },
         {
           "heading": "Story: Let anyone fund a project from its public page and see who funded",
-          "line": 712
+          "line": 700
         },
         {
           "heading": "Story: See my contributor allocation on Payouts",
-          "line": 824
+          "line": 812
         }
       ],
       "rules": [
@@ -16516,8 +15594,6 @@
           "line": 163,
           "definitions": [
             "paymentPresentation",
-            "automaticWalletPresentation",
-            "lawWalletStatusRequiresPublicReuse",
             "awardPresentation",
             "fundingPresentation",
             "lawOnlyPaidLooksSettled",
@@ -16528,7 +15604,7 @@
         },
         {
           "heading": "Story: Distinguish an award decision from its funding and payment / A contributor's projected amount leaves out the month's published maintainer share",
-          "line": 214,
+          "line": 202,
           "definitions": [
             "contributorPool",
             "lawProjectionNeverAboveTheAmount",
@@ -16538,7 +15614,7 @@
         },
         {
           "heading": "Story: Read Points standings with equal ranks for equal totals / Monthly and lifetime standings sum the same accepted-work history",
-          "line": 241,
+          "line": 229,
           "definitions": [
             "StandingEntry",
             "lifetimePoints",
@@ -16553,7 +15629,7 @@
         },
         {
           "heading": "Story: Read Points standings with equal ranks for equal totals / An external prize's standing freezes at its deadline and gives its founder nothing",
-          "line": 267,
+          "line": 255,
           "definitions": [
             "PrizeStandingShown",
             "prizeStandingShown",
@@ -16587,7 +15663,7 @@
         },
         {
           "heading": "Story: Read public standings without the owners' own accounts / A public ranking leaves out the owner accounts and ranks everyone else among themselves",
-          "line": 361,
+          "line": 349,
           "definitions": [
             "LoginKey",
             "PublicCandidate",
@@ -16611,7 +15687,7 @@
         },
         {
           "heading": "Story: Read public standings without the owners' own accounts / A month with no archived record ranks everyone but the owner accounts, and says when a share is not listed",
-          "line": 425,
+          "line": 413,
           "definitions": [
             "unlistedShareText",
             "unlistedShareNote",
@@ -16623,7 +15699,7 @@
         },
         {
           "heading": "Story: Show a monthly amount only while the vault holds it / Pool funding is Funded, Withdrawn or points only",
-          "line": 450,
+          "line": 438,
           "definitions": [
             "PoolRead",
             "PoolDisplay",
@@ -16644,7 +15720,7 @@
         },
         {
           "heading": "Story: Show a monthly amount only while the vault holds it / An owner's honor-system promise shows this month's amount as promised, never as vault-backed",
-          "line": 530,
+          "line": 518,
           "definitions": [
             "PromiseWarning",
             "PromiseFacts",
@@ -16660,7 +15736,7 @@
         },
         {
           "heading": "Story: Show a monthly amount only while the vault holds it / Listings tag a positive current amount as Vaulted, Promised or Configured, and say when it is not vaulted",
-          "line": 576,
+          "line": 564,
           "definitions": [
             "FundingTag",
             "listedAmount",
@@ -16676,7 +15752,7 @@
         },
         {
           "heading": "Story: Show a monthly amount only while the vault holds it / Slop's pages refuse a withdrawal below the promised amount",
-          "line": 616,
+          "line": 604,
           "definitions": [
             "withdrawalAllowedOnSlopPages",
             "lawWithdrawalKeepsPromise",
@@ -16689,7 +15765,7 @@
         },
         {
           "heading": "Story: Show public cuts, merge activity and their freshness / The cycle page lists public cuts with distinct loading, error, empty and list states",
-          "line": 651,
+          "line": 639,
           "definitions": [
             "CutListView",
             "noCutsText",
@@ -16701,7 +15777,7 @@
         },
         {
           "heading": "Story: Show public cuts, merge activity and their freshness / The merge line stays hidden until a repository is read, and a failed read shows its date",
-          "line": 677,
+          "line": 665,
           "definitions": [
             "MergeRow",
             "MergeLine",
@@ -16718,7 +15794,7 @@
         },
         {
           "heading": "Story: Let anyone fund a project from its public page and see who funded / The public page offers only a deposit, after the no-refund disclosure",
-          "line": 718,
+          "line": 706,
           "definitions": [
             "SavedFunding",
             "PublicFunding",
@@ -16735,7 +15811,7 @@
         },
         {
           "heading": "Story: Let anyone fund a project from its public page and see who funded / Free funds show how many whole months of the current amount they cover",
-          "line": 751,
+          "line": 739,
           "definitions": [
             "FreeRead",
             "Coverage",
@@ -16752,7 +15828,7 @@
         },
         {
           "heading": "Story: Let anyone fund a project from its public page and see who funded / \"Funded by\" lists finalized deposits, naming a depositor only by a single public account",
-          "line": 788,
+          "line": 776,
           "definitions": [
             "FundersView",
             "noFundersText",
@@ -16764,7 +15840,7 @@
         },
         {
           "heading": "Story: See my contributor allocation on Payouts / Payouts shows only the signed-in account's allocation row, and a failed read is unavailable, never absent",
-          "line": 830,
+          "line": 818,
           "definitions": [
             "AllocationRecipient",
             "AllocationFile",
@@ -16787,7 +15863,7 @@
         },
         {
           "heading": "Story: See my contributor allocation on Payouts / The row is Sent with a transfer, Unclaimed after the final batch, Scheduled with a timely wallet, and otherwise Awaiting wallet until the deadline and Unclaimed from it",
-          "line": 889,
+          "line": 877,
           "definitions": [
             "timelyAllocationWallet",
             "allocationDisplay",
@@ -16828,91 +15904,91 @@
         },
         {
           "target": "../settlement/maintainerShare.md",
-          "line": 216
+          "line": 204
         },
         {
           "target": "../backend/projects.md",
-          "line": 222
+          "line": 210
         },
         {
           "target": "../backend/projects.md",
-          "line": 270
+          "line": 258
         },
         {
           "target": "../points/window.md",
-          "line": 285
+          "line": 273
         },
         {
           "target": "../settlement/prizePots.md",
-          "line": 302
+          "line": 290
         },
         {
           "target": "../points/authorship.md",
-          "line": 369
+          "line": 357
         },
         {
           "target": "../points/seasons.md",
-          "line": 382
+          "line": 370
         },
         {
           "target": "../settlement/prizePots.md",
-          "line": 389
+          "line": 377
         },
         {
           "target": "../slopbot/publicFeeds.md",
-          "line": 391
+          "line": 379
         },
         {
           "target": "../settlement/prizePots.md",
-          "line": 435
+          "line": 423
         },
         {
           "target": "../settlement/vaultSnapshots.md",
-          "line": 479
+          "line": 467
         },
         {
           "target": "./vaultLocks.md",
-          "line": 485
+          "line": 473
         },
         {
           "target": "./presentation.md",
-          "line": 536
+          "line": 524
         },
         {
           "target": "./poolListing.md",
-          "line": 546
+          "line": 534
         },
         {
           "target": "./vaultLocks.md",
-          "line": 625
+          "line": 613
         },
         {
           "target": "../settlement/monthly.md",
-          "line": 653
+          "line": 641
         },
         {
           "target": "./requests.md",
-          "line": 656
+          "line": 644
         },
         {
           "target": "../backend/mergeActivity.md",
-          "line": 680
+          "line": 668
         },
         {
           "target": "../settlement/vaultDeposits.md",
-          "line": 790
+          "line": 778
         },
         {
           "target": "../settlement/vaultDeposits.md",
-          "line": 798
+          "line": 786
         },
         {
           "target": "../settlement/contributorAllocation.md",
-          "line": 842
+          "line": 830
         },
         {
           "target": "../ui/status.md",
-          "line": 899
+          "line": 887
         }
       ]
     },
@@ -17246,7 +16322,7 @@
     },
     {
       "path": "spec/frontend/recordPages.md",
-      "sha256": "27ced71714c8ce15ce4c1e2229e394e10254c057d4f26d78bf326b26f2dd7548",
+      "sha256": "761911fb28a3f7c5063a3e06f649cd01813d903b4609064e3e4db7a0362be2a4",
       "module": "frontend__recordPages",
       "stories": [
         {
@@ -17722,7 +16798,7 @@
     },
     {
       "path": "spec/frontend/routes.md",
-      "sha256": "d15e07955a38d5033fff31a1402287c188d24b0f6a9c1f0d89e21d8153c4ae8c",
+      "sha256": "acd38c91490d2a7ed96fa53ab5fdbdb1ec70386e1ae015793e273b36dc4ad08e",
       "module": "frontend__routes",
       "stories": [
         {
@@ -17793,19 +16869,19 @@
         },
         {
           "target": "./feePages.md",
-          "line": 96
+          "line": 94
         },
         {
           "target": "../backend/blog.md",
-          "line": 111
+          "line": 109
         },
         {
           "target": "../app/index.md",
-          "line": 115
+          "line": 113
         },
         {
           "target": "./navigation.md",
-          "line": 116
+          "line": 114
         }
       ]
     },
@@ -18161,7 +17237,7 @@
     },
     {
       "path": "spec/frontend/views.md",
-      "sha256": "e05cee16305fab69b8807e1df1f239912fc6353664d5ee819279f5bc59a55551",
+      "sha256": "ebd68b98509fafff124defb5e65f97d610bc1e3c7279e2aa3d423a5d408f296e",
       "module": "frontend__views",
       "stories": [
         {
@@ -18488,7 +17564,7 @@
     },
     {
       "path": "spec/frontend/walletConsent.md",
-      "sha256": "2c58db9b2c1e79ab5605dda05fbc92afb140533f4bbcd0120f9fe90e29ba5322",
+      "sha256": "cc535161a2ed97ec113cbfeb79a65812a5c5d27ebc499b63134675c78befab37",
       "module": "frontend__walletConsent",
       "stories": [
         {
@@ -18624,7 +17700,7 @@
         },
         {
           "heading": "Story: Claim a reserved award from one link / Payouts offers Claim on a reserved vault award while its network has no confirmed wallet",
-          "line": 333,
+          "line": 330,
           "definitions": [
             "ClaimableWallet",
             "sameFamily",
@@ -18638,7 +17714,7 @@
         },
         {
           "heading": "Story: Claim a reserved award from one link / A claim connects one wallet of the award's family and never replaces a confirmed address",
-          "line": 358,
+          "line": 354,
           "definitions": [
             "claimAccepts",
             "lawClaimKeepsConfirmedAddress",
@@ -18647,29 +17723,16 @@
         },
         {
           "heading": "Story: Claim a reserved award from one link / A claim signs the binding only for the address confirmed on the award's network",
-          "line": 379,
+          "line": 375,
           "definitions": [
             "claimReview",
             "lawClaimReviewsOnlyTheConfirmedAddress",
-            "walletRegistrationComplete",
-            "lawRegisteredOncePerChain",
-            "automaticValues",
             "confirmedOnAwardValues"
           ]
         },
         {
-          "heading": "Story: Claim a reserved award from one link / A member chooses public reuse once for the confirmed wallet on each signed network",
-          "line": 414,
-          "definitions": [
-            "publicReuseChecked",
-            "reuseSaveEnabled",
-            "lawPublicReuseStartsOffWithoutConsent",
-            "lawOnlyExplicitChangesSavePublicReuse"
-          ]
-        },
-        {
           "heading": "Story: Claim a reserved award from one link / Each claim attempt starts from the registry, so a retry never registers a network that confirmed the address",
-          "line": 445,
+          "line": 393,
           "definitions": [
             "claimRegisters",
             "lawRetryRegistersNoConfirmedNetwork"
@@ -18699,7 +17762,7 @@
         },
         {
           "target": "../backend/wallets.md",
-          "line": 318
+          "line": 319
         }
       ]
     },
@@ -19230,18 +18293,18 @@
     },
     {
       "path": "spec/operations/dailyCollection.md",
-      "sha256": "86a85b598512062f0f53d13b9a6e8a594dc29d832234d5b281c4a848962959d4",
+      "sha256": "66921ae3255f457dd564929b58e9b8604da61d89625366b0d89e5d9da3b9de35",
       "module": "operations__dailyCollection",
       "stories": [
         {
           "heading": "Story: Keep published contribution data fresh without a person watching it",
-          "line": 34
+          "line": 31
         }
       ],
       "rules": [
         {
           "heading": "Story: Keep published contribution data fresh without a person watching it / A daily tick starts one fresh collection only when none runs",
-          "line": 40,
+          "line": 37,
           "definitions": [
             "DailyCollection",
             "initial",
@@ -19257,7 +18320,7 @@
         },
         {
           "heading": "Story: Keep published contribution data fresh without a person watching it / A release that publishes retained data is not a running collection",
-          "line": 86,
+          "line": 83,
           "definitions": [
             "releaseCollecting",
             "lawPublishingReleaseIsNotCollecting",
@@ -19266,7 +18329,7 @@
         },
         {
           "heading": "Story: Keep published contribution data fresh without a person watching it / A superseded collection is published by a retained-data release at most three times and never replaces newer data",
-          "line": 103,
+          "line": 100,
           "definitions": [
             "maxPublishAttempts",
             "failedJobReruns",
@@ -19287,7 +18350,7 @@
         },
         {
           "heading": "Story: Keep published contribution data fresh without a person watching it / A failed collection with a checkpoint is resumed once, never a resume of a resume",
-          "line": 159,
+          "line": 156,
           "definitions": [
             "resumeQuietMinutes",
             "resumePollMinutes",
@@ -19301,7 +18364,7 @@
         },
         {
           "heading": "Story: Keep published contribution data fresh without a person watching it / A failed collection that cannot be resumed starts afresh, at most twice a UTC day",
-          "line": 185,
+          "line": 182,
           "definitions": [
             "maxFreshStartsPerDay",
             "freshStartAllowed",
@@ -19315,7 +18378,7 @@
         },
         {
           "heading": "Story: Keep published contribution data fresh without a person watching it / A follow-up acts only on a completed trusted main release, and publishes before it resumes or starts afresh",
-          "line": 221,
+          "line": 218,
           "definitions": [
             "FollowedRun",
             "ReleaseRead",
@@ -19330,7 +18393,7 @@
         },
         {
           "heading": "Story: Keep published contribution data fresh without a person watching it / A collection its own release lost after it finished counts as failed",
-          "line": 261,
+          "line": 258,
           "definitions": [
             "collectionFailedBy",
             "lawLostCollectionIsCollectedAgain",
@@ -19339,7 +18402,7 @@
         },
         {
           "heading": "Story: Keep published contribution data fresh without a person watching it / A dispatched collection defers the retained-copy check only once the month's closing data is imported",
-          "line": 282,
+          "line": 279,
           "definitions": [
             "monthEndGuardMillis",
             "catchUpWeekday",
@@ -19353,7 +18416,7 @@
         },
         {
           "heading": "Story: Keep published contribution data fresh without a person watching it / Live data older than 48 hours fails the daily run",
-          "line": 320,
+          "line": 317,
           "definitions": [
             "staleLiveMillis",
             "liveDataStale",
@@ -19363,7 +18426,7 @@
         },
         {
           "heading": "Story: Keep published contribution data fresh without a person watching it / Simulation samples cover trusted and untrusted runs and the stale boundary",
-          "line": 335,
+          "line": 332,
           "definitions": [
             "trustedRun",
             "followedValues",
@@ -19392,7 +18455,7 @@
         },
         {
           "target": "../points/retainedFreshness.md",
-          "line": 110
+          "line": 107
         }
       ]
     },
@@ -20301,7 +19364,7 @@
     },
     {
       "path": "spec/operations/notifications.md",
-      "sha256": "02983c734263992c9d91958486fa37e654e1094586b7912fd1982dd2adcd7950",
+      "sha256": "97ccdb8273f96c5982c701725caeabfce8420a365d4a5ac2ae5c18026a8cb069",
       "module": "operations__notifications",
       "stories": [
         {
@@ -20310,15 +19373,15 @@
         },
         {
           "heading": "Story: Follow the account's email enrollment and closure",
-          "line": 140
+          "line": 131
         },
         {
           "heading": "Story: Deliver each attempt once and never resend an uncertain one",
-          "line": 208
+          "line": 199
         },
         {
           "heading": "Story: Read, acknowledge and escalate private case notices",
-          "line": 481
+          "line": 472
         }
       ],
       "rules": [
@@ -20350,7 +19413,6 @@
             "notice",
             "securityKind",
             "noticeExists",
-            "essentialKind",
             "categoryOf",
             "newNotice",
             "canSave",
@@ -20364,7 +19426,7 @@
         },
         {
           "heading": "Story: Follow the account's email enrollment and closure / A committed enrollment change suppresses waiting mail that lost its consent",
-          "line": 142,
+          "line": 133,
           "definitions": [
             "waiting",
             "boundConsent",
@@ -20380,7 +19442,7 @@
         },
         {
           "heading": "Story: Follow the account's email enrollment and closure / Account closure suppresses every waiting notice of the account in the same write",
-          "line": 180,
+          "line": 171,
           "definitions": [
             "canCloseAccount",
             "closeAccount",
@@ -20394,7 +19456,7 @@
         },
         {
           "heading": "Story: Deliver each attempt once and never resend an uncertain one / A claimed attempt has one owner; a stale claim becomes ambiguous",
-          "line": 210,
+          "line": 201,
           "definitions": [
             "claimMs",
             "maxAttempts",
@@ -20414,7 +19476,7 @@
         },
         {
           "heading": "Story: Deliver each attempt once and never resend an uncertain one / Preparation rechecks authority, consent and destination before any provider call",
-          "line": 247,
+          "line": 238,
           "definitions": [
             "AccessCheck",
             "ProviderResult",
@@ -20440,7 +19502,7 @@
         },
         {
           "heading": "Story: Deliver each attempt once and never resend an uncertain one / Each notice kind names the role its recipient must still hold when the attempt is prepared",
-          "line": 302,
+          "line": 293,
           "definitions": [
             "AppealSource",
             "NoticeAudience",
@@ -20458,7 +19520,7 @@
         },
         {
           "heading": "Story: Deliver each attempt once and never resend an uncertain one / Only independent provider evidence for the exact attempt and destination settles a send",
-          "line": 397,
+          "line": 388,
           "definitions": [
             "Finding",
             "ProviderEvidence",
@@ -20475,7 +19537,7 @@
         },
         {
           "heading": "Story: Deliver each attempt once and never resend an uncertain one / The Inbox shows one delivery word and never the address, digest, provider reference or attempt count",
-          "line": 437,
+          "line": 428,
           "definitions": [
             "EmailWord",
             "InboxItem",
@@ -20487,7 +19549,7 @@
         },
         {
           "heading": "Story: Read, acknowledge and escalate private case notices / Only the current recipient reads or acknowledges, and only case notices ask for acknowledgment",
-          "line": 483,
+          "line": 474,
           "definitions": [
             "canRead",
             "read",
@@ -20498,7 +19560,7 @@
         },
         {
           "heading": "Story: Read, acknowledge and escalate private case notices / A failed or overdue case notice escalates once to a backup with current access",
-          "line": 502,
+          "line": 493,
           "definitions": [
             "failedDelivery",
             "overdue",
@@ -20513,7 +19575,7 @@
         },
         {
           "heading": "Story: Read, acknowledge and escalate private case notices / Simulation samples exercise replays, consent changes and conflicting evidence",
-          "line": 556,
+          "line": 547,
           "definitions": [
             "keyValues",
             "kindValues",
@@ -20563,15 +19625,15 @@
         },
         {
           "target": "./payoutAudience.md",
-          "line": 310
+          "line": 301
         },
         {
           "target": "./moderation.md",
-          "line": 326
+          "line": 317
         },
         {
           "target": "./moderation.md",
-          "line": 456
+          "line": 447
         }
       ]
     },
@@ -20907,7 +19969,7 @@
     },
     {
       "path": "spec/operations/release.md",
-      "sha256": "8fc834b28abef4e18f8c50749a7b89079ea7651ff324e78a22290512199984b3",
+      "sha256": "63d9606be8499d088e4f637cb5b2c5a46767f75d7ad4e1530f9d6aa34b8a73a9",
       "module": "operations__release",
       "stories": [
         {
@@ -20916,7 +19978,7 @@
         },
         {
           "heading": "Story: Publish under the shared environment lock only while the tested source may still be deployed",
-          "line": 315
+          "line": 306
         }
       ],
       "rules": [
@@ -21029,7 +20091,7 @@
         },
         {
           "heading": "Story: Publish under the shared environment lock only while the tested source may still be deployed / One holder at a time: a release run or another workflow that writes the environment's data",
-          "line": 317,
+          "line": 308,
           "definitions": [
             "lockWorkflow",
             "canWorkflowTakeLock",
@@ -21049,7 +20111,7 @@
         },
         {
           "heading": "Story: Publish under the shared environment lock only while the tested source may still be deployed / Production publishes only the current main head; staging publishes a checked ancestor and never rolls back",
-          "line": 364,
+          "line": 355,
           "definitions": [
             "ancestorOrEqual",
             "noRollback",
@@ -21085,10 +20147,8 @@
         },
         {
           "heading": "Story: Publish under the shared environment lock only while the tested source may still be deployed / Workers publish before the static site, each only when its own release variable is enabled",
-          "line": 451,
+          "line": 442,
           "definitions": [
-            "escrowOptionalSecretsAllowed",
-            "lawEscrowRecoveryOnlyOnProductionSolana",
             "feeVariable",
             "row",
             "serviceRows",
@@ -21112,7 +20172,7 @@
         },
         {
           "heading": "Story: Publish under the shared environment lock only while the tested source may still be deployed / The submission-fee Worker publishes only its reviewed private configuration, and live mode only with every contract and the resolver key",
-          "line": 566,
+          "line": 544,
           "definitions": [
             "FeeMode",
             "SubmissionFeeConfig",
@@ -21125,33 +20185,8 @@
           ]
         },
         {
-          "heading": "Story: Publish under the shared environment lock only while the tested source may still be deployed / Paid human checks publish one mode across Slopbot, the site and the resolver, and only off until the tier's contract is published",
-          "line": 620,
-          "definitions": [
-            "ChecksMode",
-            "HumanChecksRelease",
-            "ChecksChainRead",
-            "checksTerms",
-            "checksContractPublished",
-            "checksModeOfRelease",
-            "checksChainAgrees",
-            "humanChecksPublishable",
-            "lawHumanChecksModesAgree",
-            "lawUnpublishedContractKeepsChecksOff",
-            "lawLiveResolverNeedsItsKey",
-            "lawContractTheChainContradictsIsRefused",
-            "lawUnpausedDepositsOnlyWhileLive",
-            "lawOneKeyNeverHoldsBothResolverPowers",
-            "unreadChain",
-            "checksModeValues",
-            "chainValues",
-            "reviewedHumanChecks",
-            "hValues"
-          ]
-        },
-        {
           "heading": "Story: Publish under the shared environment lock only while the tested source may still be deployed / A production fee-converter release keeps the RPC rotation of every active version",
-          "line": 696,
+          "line": 598,
           "definitions": [
             "FeeVersion",
             "FeeVersions",
@@ -21166,7 +20201,7 @@
         },
         {
           "heading": "Story: Publish under the shared environment lock only while the tested source may still be deployed / The static site publishes last and a lost response is reconciled from the provider",
-          "line": 738,
+          "line": 640,
           "definitions": [
             "ListedDeployment",
             "DeploymentListing",
@@ -21186,7 +20221,7 @@
         },
         {
           "heading": "Story: Publish under the shared environment lock only while the tested source may still be deployed / Served bytes are verified against the deployment's own source",
-          "line": 773,
+          "line": 675,
           "definitions": [
             "ServedObservation",
             "canVerifyServed",
@@ -21201,7 +20236,7 @@
         },
         {
           "heading": "Story: Publish under the shared environment lock only while the tested source may still be deployed / Simulation samples exercise admitted and refused runs and conflicting evidence",
-          "line": 803,
+          "line": 705,
           "definitions": [
             "goodRef",
             "refValues",
@@ -21269,8 +20304,7 @@
       "imports": [
         "operations__releaseCoverage",
         "fees__runtime",
-        "operations__dailyCollection",
-        "slopbot__humanChecks"
+        "operations__dailyCollection"
       ],
       "references": [
         {
@@ -21295,15 +20329,15 @@
         },
         {
           "target": "./intakeHealth.md",
-          "line": 328
+          "line": 319
         },
         {
           "target": "../backend/blog.md",
-          "line": 464
+          "line": 455
         },
         {
           "target": "../points/retainedFreshness.md",
-          "line": 781
+          "line": 683
         }
       ]
     },
@@ -22402,7 +21436,7 @@
     },
     {
       "path": "spec/points/census.md",
-      "sha256": "32aaec21763b366cd5153c8dda8d668a1b15ebc36944fb9c8f9d0dcba7c8a059",
+      "sha256": "41237f4650b6bf99028bbf1a8a1f7d4887ef99d9322bb03215a97cccb8538d72",
       "module": "points__census",
       "stories": [
         {
@@ -22737,7 +21771,7 @@
         },
         {
           "heading": "Story: Delta collection / A verify run compares a delta with a full read at the same cutoff and publishes the full read",
-          "line": 895,
+          "line": 891,
           "definitions": [
             "DifferenceVerdict",
             "differenceVerdict",
@@ -22750,7 +21784,7 @@
         },
         {
           "heading": "Story: Delta collection / A delta reads one in fifty unchanged merged pull requests live and saves no base when one scores differently",
-          "line": 934,
+          "line": 930,
           "definitions": [
             "deltaAuditOneIn",
             "auditSampled",
@@ -22791,14 +21825,6 @@
         {
           "target": "./ingestion.md",
           "line": 360
-        },
-        {
-          "target": "./collectionMemo.md",
-          "line": 835
-        },
-        {
-          "target": "./keptNodeAnswers.md",
-          "line": 836
         }
       ]
     },
@@ -25788,7 +24814,7 @@
     },
     {
       "path": "spec/points/retainedFreshness.md",
-      "sha256": "d6b81a0234fa7b176826b99a2b2363ae89485e3900b9a362b190b6eda32051f3",
+      "sha256": "4bb65b88493aa5ffe1f6e3660f03107077e91709c55072e99cec04d0c82e0224",
       "module": "points__retainedFreshness",
       "stories": [
         {
@@ -25797,7 +24823,7 @@
         },
         {
           "heading": "Story: Collected data goes live without a code release",
-          "line": 120
+          "line": 115
         }
       ],
       "rules": [
@@ -25837,7 +24863,7 @@
         },
         {
           "heading": "Story: Collected data goes live without a code release / The site serves each data file from the live generation, and otherwise from its own release",
-          "line": 137,
+          "line": 132,
           "definitions": [
             "DataSource",
             "Address",
@@ -25853,7 +24879,7 @@
         },
         {
           "heading": "Story: Collected data goes live without a code release / A generation goes live only from the operator key, complete, and not older than the live data",
-          "line": 174,
+          "line": 169,
           "definitions": [
             "Submission",
             "futureSlackMs",
@@ -25873,7 +24899,7 @@
         },
         {
           "heading": "Story: Collected data goes live without a code release / A retained data publisher commits only against the generation it checked",
-          "line": 230,
+          "line": 225,
           "definitions": [
             "dataPointerMatches",
             "lawPinnedGenerationRefusesMovement"
@@ -25881,7 +24907,7 @@
         },
         {
           "heading": "Story: Collected data goes live without a code release / A data-only main run publishes a trusted collection's data without deploying code",
-          "line": 246,
+          "line": 241,
           "definitions": [
             "dataOnlyAllowed",
             "deploysCode",
@@ -25895,7 +24921,7 @@
         },
         {
           "heading": "Story: Collected data goes live without a code release / A retained leaderboard is listed in the current registry's order, with repositories active since added empty",
-          "line": 289,
+          "line": 284,
           "definitions": [
             "onlyTargets",
             "adaptedRepositories",
@@ -25919,7 +24945,7 @@
     },
     {
       "path": "spec/points/reverts.md",
-      "sha256": "cb17a8e0729ed040293181661924ee3e3f6fe8c4ee29610e2a1b15c9dcf86dc0",
+      "sha256": "2bf449e2629703255a72e9abef399e531f8d70630482254ddca97bdebfcab322",
       "module": "points__reverts",
       "stories": [
         {
@@ -27539,7 +26565,7 @@
     },
     {
       "path": "spec/security/assessment.md",
-      "sha256": "d6c655d53bbe5fda29c12a46376857c6a39f09db6f73be1eb9fd89e50880b1d3",
+      "sha256": "5e6abf894e464ed00a43f95740d6e00776a50119266b5e92470f50ab50da5261",
       "module": "security__assessment",
       "stories": [
         {
@@ -27574,7 +26600,7 @@
         },
         {
           "heading": "Story: Assess the current qualified report version once at a time / A new report version and screening qualification come from the screening record",
-          "line": 85,
+          "line": 66,
           "definitions": [
             "canObserveVersion",
             "observeVersion",
@@ -27593,7 +26619,7 @@
         },
         {
           "heading": "Story: Assess the current qualified report version once at a time / A case received without Slop intake is qualified at its receipt version",
-          "line": 110,
+          "line": 91,
           "definitions": [
             "canObserveReceiptQualified",
             "observeReceiptQualified"
@@ -27601,7 +26627,7 @@
         },
         {
           "heading": "Story: Assess the current qualified report version once at a time / Simulation samples",
-          "line": 139,
+          "line": 115,
           "definitions": [
             "nowMsValues",
             "sourceValues",
@@ -27634,7 +26660,7 @@
         },
         {
           "target": "./screening.md",
-          "line": 87
+          "line": 68
         }
       ]
     },
@@ -27810,7 +26836,7 @@
     },
     {
       "path": "spec/security/cases.md",
-      "sha256": "a98fe87dd10630e1d9617d2adee6b60dd92ca894fb45f7ea6bc19d14c6b3b6ed",
+      "sha256": "e24a8eee1076b484911f4980d867ea77a2c97593a5f4653ec2e0f23080166b02",
       "module": "security__cases",
       "stories": [
         {
@@ -27823,11 +26849,11 @@
         },
         {
           "heading": "Story: Appeal privately with Slopbot triage and an independent moderator",
-          "line": 461
+          "line": 458
         },
         {
           "heading": "Story: Import reports filed straight on GitHub without a maintainer pressing import",
-          "line": 627
+          "line": 624
         }
       ],
       "rules": [
@@ -27950,7 +26976,7 @@
         },
         {
           "heading": "Story: Obtain a human decision on every report the routine pass leaves open / A routine decision changes only an unappealed undecided report and its close is appealed to the owner once",
-          "line": 309,
+          "line": 306,
           "definitions": [
             "RoutineOutcome",
             "routineService",
@@ -27968,7 +26994,7 @@
         },
         {
           "heading": "Story: Obtain a human decision on every report the routine pass leaves open / An award commits only under paid terms, eligibility and project clearance",
-          "line": 370,
+          "line": 367,
           "definitions": [
             "Rail",
             "ProjectClearance",
@@ -28004,7 +27030,7 @@
         },
         {
           "heading": "Story: Appeal privately with Slopbot triage and an independent moderator / Slopbot drafts advice for each appeal and always escalates a private case",
-          "line": 463,
+          "line": 460,
           "definitions": [
             "TriageOutcome",
             "appealable",
@@ -28026,7 +27052,7 @@
         },
         {
           "heading": "Story: Appeal privately with Slopbot triage and an independent moderator / An independent moderator upholds or returns the appeal",
-          "line": 524,
+          "line": 521,
           "definitions": [
             "canDecideAppeal",
             "decideAppeal",
@@ -28039,7 +27065,7 @@
         },
         {
           "heading": "Story: Appeal privately with Slopbot triage and an independent moderator / Simulation samples cover roles, revocation, bans and every decision shape",
-          "line": 548,
+          "line": 545,
           "definitions": [
             "staff",
             "snapshotValues",
@@ -28074,7 +27100,7 @@
         },
         {
           "heading": "Story: Import reports filed straight on GitHub without a maintainer pressing import / The queue job imports GitHub reports of active security programs only, five programs a run",
-          "line": 639,
+          "line": 636,
           "definitions": [
             "ImportProject",
             "imported",
@@ -28114,23 +27140,23 @@
         },
         {
           "target": "./routineDecisions.md",
-          "line": 329
+          "line": 326
         },
         {
           "target": "./bounty.md",
-          "line": 375
+          "line": 372
         },
         {
           "target": "../settlement/directBounty.md",
-          "line": 390
+          "line": 387
         },
         {
           "target": "./terms.md",
-          "line": 474
+          "line": 471
         },
         {
           "target": "./screening.md",
-          "line": 641
+          "line": 638
         }
       ]
     },
@@ -29917,7 +28943,7 @@
     },
     {
       "path": "spec/security/reportDeposit.md",
-      "sha256": "5c00f494bcc0ffcba811777d5f574f7d5a04922d1fb2758c362e16699b56819e",
+      "sha256": "bc2bf4235ce541c2144a72a6ceb308b51afbae75daf2256649d267d1ae7a37a4",
       "module": "security__reportDeposit",
       "stories": [
         {
@@ -30013,7 +29039,7 @@
         },
         {
           "heading": "Story: Hold a private report until its refundable deposit is recorded / A paid deposit is sent back on a first response and kept only after a keeping close stood seven days",
-          "line": 241,
+          "line": 240,
           "definitions": [
             "DepositFacts",
             "Due",
@@ -30049,7 +29075,7 @@
         },
         {
           "heading": "Story: Hold a private report until its refundable deposit is recorded / Simulation samples",
-          "line": 342,
+          "line": 341,
           "definitions": [
             "byValues",
             "exemptValues",
@@ -30510,7 +29536,7 @@
     },
     {
       "path": "spec/security/routineDecisions.md",
-      "sha256": "9af3c65922b6f4727440fc7e4a9aea57d55f6fc0573b9be6fb8a0560085048fd",
+      "sha256": "4aa928bc344aea8a9af392cd92038a58335ca6f7f438dfa2eb3be67d38915cb8",
       "module": "security__routineDecisions",
       "stories": [
         {
@@ -30551,7 +29577,7 @@
         },
         {
           "heading": "Story: Decide routine reports with an audit record and leave the rest to the owner / Two independent calls must agree before a close, and a plausible loss of funds closes nothing",
-          "line": 92,
+          "line": 84,
           "definitions": [
             "Reading",
             "routineSeparateRuleCount",
@@ -30570,7 +29596,7 @@
         },
         {
           "heading": "Story: Decide routine reports with an audit record and leave the rest to the owner / Duplicates, published lines and the proof clock close; a report on GitHub and every hold go to the owner",
-          "line": 153,
+          "line": 145,
           "definitions": [
             "Observation",
             "withoutCalls",
@@ -30603,7 +29629,7 @@
         },
         {
           "heading": "Story: Decide routine reports with an audit record and leave the rest to the owner / The reporter appeals a routine close once, to the owner, and the pass never reads the report again",
-          "line": 237,
+          "line": 229,
           "definitions": [
             "epoch",
             "canRequestInformation",
@@ -30634,7 +29660,7 @@
         },
         {
           "heading": "Story: Decide routine reports with an audit record and leave the rest to the owner / Simulation samples",
-          "line": 295,
+          "line": 287,
           "definitions": [
             "clean",
             "readingValues",
@@ -30704,23 +29730,23 @@
         },
         {
           "target": "./intake.md",
-          "line": 107
+          "line": 99
         },
         {
           "target": "./cases.md",
-          "line": 164
+          "line": 156
         },
         {
           "target": "./cases.md",
-          "line": 243
+          "line": 235
         },
         {
           "target": "./screening.md",
-          "line": 244
+          "line": 236
         },
         {
           "target": "./forwarding.md",
-          "line": 246
+          "line": 238
         }
       ]
     },
@@ -31014,7 +30040,7 @@
     },
     {
       "path": "spec/security/terms.md",
-      "sha256": "ff40754ef0898bec4b5338531e23b112c5f7f4d0743e6a352375e14d6c366bf0",
+      "sha256": "15094e0b8dd32a1542c71efdbf3731ab5a35ab4840a3621ff876832cb5025e4d",
       "module": "security__terms",
       "stories": [
         {
@@ -31038,7 +30064,7 @@
         },
         {
           "heading": "Story: Decide an award under the terms that accompanied the report / Exclusions are frozen with the terms and stay advice",
-          "line": 51,
+          "line": 46,
           "definitions": [
             "ExclusionContext",
             "slopDefaultExclusionCount",
@@ -31051,7 +30077,7 @@
         },
         {
           "heading": "Story: Decide an award under the terms that accompanied the report / A finding qualifies only under its frozen eligibility class",
-          "line": 81,
+          "line": 76,
           "definitions": [
             "Severity",
             "LossFinding",
@@ -31062,7 +30088,7 @@
         },
         {
           "heading": "Story: Decide an award under the terms that accompanied the report / A fixed offer permits its receipt-time gross amount or no award",
-          "line": 101,
+          "line": 96,
           "definitions": [
             "fixedOffer",
             "amountAllowed",
@@ -31073,7 +30099,7 @@
         },
         {
           "heading": "Story: Decide an award under the terms that accompanied the report / Simulation samples include absent, early and current paid terms",
-          "line": 120,
+          "line": 115,
           "definitions": [
             "standardTerms",
             "fullTerms",
@@ -32919,7 +31945,7 @@
     },
     {
       "path": "spec/settlement/index.md",
-      "sha256": "649b1fa2088de1294ed7cd713dca89ec7d3849a0706b15465c689a916eb10f50",
+      "sha256": "6ebc94c0418b0f1cae0da97e0d9887e6017922f8a9f38a5362c75e4a53bc700f",
       "module": "settlement",
       "stories": [],
       "rules": [],
@@ -33154,12 +32180,8 @@
           "line": 61
         },
         {
-          "target": "./slopDistribution.md",
-          "line": 62
-        },
-        {
           "target": "../fees/",
-          "line": 63
+          "line": 62
         }
       ]
     },
@@ -35862,7 +34884,7 @@
     },
     {
       "path": "spec/settlement/payment.md",
-      "sha256": "a59b57d13f2939ad57410f293033479c588bda63e05bbbcbd8b807ed14851d5e",
+      "sha256": "8c07f62d8bd27009929d352b978ef3ed7dbced44beaf5de576cf172a8228d2d5",
       "module": "settlement__payment",
       "stories": [
         {
@@ -36821,7 +35843,7 @@
     },
     {
       "path": "spec/settlement/prizePots.md",
-      "sha256": "28bc5bd8d0e010b40d5e088781e95493decb0ca9822a6ea4d7d7f5ed74fd264e",
+      "sha256": "ad869d841b287bb72c97c4b6460961d8f66a56f0c8ef107b9ff6c748501d66cb",
       "module": "settlement__prizePots",
       "stories": [
         {
@@ -36834,23 +35856,23 @@
         },
         {
           "heading": "Story: List funded prize pots",
-          "line": 245
+          "line": 242
         },
         {
           "heading": "Story: Sponsor picks name their source",
-          "line": 273
+          "line": 270
         },
         {
           "heading": "Story: Score a split pot's window into a ready award list",
-          "line": 361
+          "line": 353
         },
         {
           "heading": "Story: Anyone sees a split pot's standings and its proposed split",
-          "line": 480
+          "line": 468
         },
         {
           "heading": "Story: A Solana prize step is prepared by the server and checked by the page",
-          "line": 507
+          "line": 495
         }
       ],
       "rules": [
@@ -36924,14 +35946,14 @@
         },
         {
           "heading": "Story: Register the vault of a prize pot / Registered deployments reach the attesters, binding consent and the keeper",
-          "line": 225,
+          "line": 223,
           "definitions": [
             "servedPrize"
           ]
         },
         {
           "heading": "Story: List funded prize pots / A pot is funded when it holds its stated amount",
-          "line": 250,
+          "line": 247,
           "definitions": [
             "listLimit",
             "funded",
@@ -36940,14 +35962,14 @@
         },
         {
           "heading": "Story: Sponsor picks name their source / A pick's source digest binds the vault, the batch and the winner",
-          "line": 278,
+          "line": 275,
           "definitions": [
             "pickBatchOk"
           ]
         },
         {
           "heading": "Story: Sponsor picks name their source / A picks batch is refused with one fixed code",
-          "line": 296,
+          "line": 288,
           "definitions": [
             "PicksCheck",
             "picksCheck",
@@ -36958,7 +35980,7 @@
         },
         {
           "heading": "Story: Sponsor picks name their source / The sponsor follows a picks list to its signature or its refusal",
-          "line": 345,
+          "line": 337,
           "definitions": [
             "PicksWait",
             "picksWait"
@@ -36966,7 +35988,7 @@
         },
         {
           "heading": "Story: Score a split pot's window into a ready award list / A window's weight sums the monthly weights of each project and month it touches",
-          "line": 373,
+          "line": 365,
           "definitions": [
             "counted",
             "windowWeight",
@@ -36975,7 +35997,7 @@
         },
         {
           "heading": "Story: Score a split pot's window into a ready award list / At most the 500 highest weights share the free balance",
-          "line": 394,
+          "line": 386,
           "definitions": [
             "maxRecipients",
             "kept",
@@ -36986,7 +36008,7 @@
         },
         {
           "heading": "Story: Score a split pot's window into a ready award list / A list is written only once the window is over and its data is complete",
-          "line": 414,
+          "line": 404,
           "definitions": [
             "SplitStep",
             "ratingWaitSeconds",
@@ -37002,14 +36024,14 @@
         },
         {
           "heading": "Story: Score a split pot's window into a ready award list / An objected or voided round is scored again as the next round, and a missed pot waits for the backstop",
-          "line": 467,
+          "line": 455,
           "definitions": [
             "lawMissedIsFinal"
           ]
         },
         {
           "heading": "Story: Anyone sees a split pot's standings and its proposed split / Standings are labelled not final, and a written list is shown as it is",
-          "line": 486,
+          "line": 474,
           "definitions": [
             "StandingsView",
             "standingsView"
@@ -37017,7 +36039,7 @@
         },
         {
           "heading": "Story: A Solana prize step is prepared by the server and checked by the page / Slop prepares one unsigned step and the page signs it only when its own rebuild is identical",
-          "line": 513,
+          "line": 501,
           "definitions": [
             "StepRefusal",
             "withdrawableNow",
@@ -37028,7 +36050,7 @@
         },
         {
           "heading": "Story: A Solana prize step is prepared by the server and checked by the page / Deposit steps are limited for each caller address",
-          "line": 570,
+          "line": 558,
           "definitions": [
             "depositPrepareLimit",
             "depositPrepareWindowSeconds",
@@ -37038,7 +36060,7 @@
         },
         {
           "heading": "Story: A Solana prize step is prepared by the server and checked by the page / Picks resume from the sponsor's staging account",
-          "line": 589,
+          "line": 577,
           "definitions": [
             "PicksStep",
             "stagedPerStep",
@@ -37075,18 +36097,18 @@
     },
     {
       "path": "spec/settlement/prizeSigner.md",
-      "sha256": "01ea804bdc933ecc51f5dc96f13389abfd8b69f7aae7c746efcf6f95bb4c6263",
+      "sha256": "471926d571b6844be716586d1afbfa89d6a2581404bb99c6ea158be25ec17cb2",
       "module": "settlement__prizeSigner",
       "stories": [
         {
           "heading": "Story: Sign a ready prize award list once",
-          "line": 18
+          "line": 17
         }
       ],
       "rules": [
         {
           "heading": "Story: Sign a ready prize award list once / Only the live split signer signs, and never with the identity authority's key",
-          "line": 24,
+          "line": 23,
           "definitions": [
             "SignerCheck",
             "signerCheck"
@@ -37094,14 +36116,14 @@
         },
         {
           "heading": "Story: Sign a ready prize award list once / A frozen factory leaves every list ready",
-          "line": 46,
+          "line": 45,
           "definitions": [
             "mayDecide"
           ]
         },
         {
           "heading": "Story: Sign a ready prize award list once / A list is signed only after the window ends, for the next round or batch, while the contract can still take it",
-          "line": 56,
+          "line": 55,
           "definitions": [
             "Timing",
             "splitReview",
@@ -37113,7 +36135,7 @@
         },
         {
           "heading": "Story: Sign a ready prize award list once / Every entry names a positive actor and amount, no team or excluded account and no used source, within the free balance",
-          "line": 98,
+          "line": 97,
           "definitions": [
             "EntryCheck",
             "entryCheck"
@@ -37121,7 +36143,7 @@
         },
         {
           "heading": "Story: Sign a ready prize award list once / A round or batch is signed at most once",
-          "line": 122,
+          "line": 121,
           "definitions": [
             "Journaled",
             "signAgain"
@@ -37129,28 +36151,28 @@
         },
         {
           "heading": "Story: Sign a ready prize award list once / A list signed by a rotated-out split signer is signed again before it reaches the chain",
-          "line": 137,
+          "line": 136,
           "definitions": [
             "reopens"
           ]
         },
         {
           "heading": "Story: Sign a ready prize award list once / A refused list its writer corrects is decided again",
-          "line": 152,
+          "line": 151,
           "definitions": [
             "rewritable"
           ]
         },
         {
           "heading": "Story: Sign a ready prize award list once / Anyone reads the latest signed list of a prize vault",
-          "line": 163,
+          "line": 162,
           "definitions": [
             "answered"
           ]
         },
         {
           "heading": "Story: Sign a ready prize award list once / A prize vault is never a project's monthly vault",
-          "line": 179,
+          "line": 178,
           "definitions": [
             "escrowReader"
           ]
@@ -38302,7 +37324,7 @@
     },
     {
       "path": "spec/settlement/reservedAwardsFeed.md",
-      "sha256": "4481c9d0df75ffc96da9d46da82b88c586c47c86a25359b86dfedf0dbf7e4861",
+      "sha256": "f59ab6f554639f3c79d2ef80f76f7af0f7da136bf8a1be41ce7b4362bcec549c",
       "module": "settlement__reservedAwardsFeed",
       "stories": [
         {
@@ -38311,7 +37333,7 @@
         },
         {
           "heading": "Story: Tell each contributor once that an award waits on them",
-          "line": 133
+          "line": 117
         }
       ],
       "rules": [
@@ -38342,12 +37364,10 @@
             "sameRow",
             "feedRows",
             "lawBoundAwardNotListed",
-            "lawAutomaticReviewCoversOnlyConfirmedWallets",
             "lawTeamAndClosedNotListed",
             "lawOneRowPerAccountAndProject",
             "lawMissingWalletWins",
             "awaiting",
-            "automaticAward",
             "oValues",
             "awardsValues",
             "teamValues",
@@ -38356,7 +37376,7 @@
         },
         {
           "heading": "Story: Tell each contributor once that an award waits on them / An award still waiting seven days after it was reserved gets one Inbox reminder, emailed only where activity consent holds",
-          "line": 140,
+          "line": 124,
           "definitions": [
             "WaitingAward",
             "reminderAfterDays",
@@ -38370,7 +37390,7 @@
         },
         {
           "heading": "Story: Tell each contributor once that an award waits on them / The feed counts the listed awards whose contributor has not been reached and shows when each row was last reminded",
-          "line": 190,
+          "line": 171,
           "definitions": [
             "untold",
             "unnotifiedCount",
@@ -38393,11 +37413,11 @@
         },
         {
           "target": "../operations/paymentRun.md",
-          "line": 143
+          "line": 127
         },
         {
           "target": "../operations/notifications.md",
-          "line": 161
+          "line": 144
         }
       ]
     },
@@ -38530,50 +37550,22 @@
     },
     {
       "path": "spec/settlement/signer.md",
-      "sha256": "0ab1738720a7ae75e7170fdddd4ccec7301beb2bab4973ab8d8d28589970e0da",
+      "sha256": "fb4ca0f84d1e85f2362f9805112d3fb46bf6cd1e3acf145bfa08bd5b3655ac5c",
       "module": "settlement__signer",
       "stories": [
         {
-          "heading": "Story: Authorize automatic contributor payouts once per chain",
-          "line": 27
-        },
-        {
           "heading": "Story: Journal one binding intent and keep both possible winners",
-          "line": 123
+          "line": 19
         },
         {
           "heading": "Story: Restrict every service operation",
-          "line": 317
+          "line": 213
         }
       ],
       "rules": [
         {
-          "heading": "Story: Authorize automatic contributor payouts once per chain / Only an effective account authorization can be used by a reviewed ordinary vault",
-          "line": 33,
-          "definitions": [
-            "HandoffHistory",
-            "provesHandoffExpiry",
-            "permitsSignedHandoffRetirement",
-            "lawSignedHandoffNeedsBothHistories",
-            "absentHandoff",
-            "primaryReadValues",
-            "recoveryReadValues",
-            "separateProvidersValues",
-            "AccountProof",
-            "permitsAccountProof",
-            "lawOnlyCurrentPayoutProof",
-            "enrolledWallet",
-            "proofValues",
-            "activeValues",
-            "ordinaryVaultValues",
-            "lawPrivateProofNeverPublished",
-            "publicReuseValues",
-            "reviewedCodeValues"
-          ]
-        },
-        {
           "heading": "Story: Journal one binding intent and keep both possible winners / A binding needs the account's current intent and the wallet's own signature",
-          "line": 125,
+          "line": 21,
           "definitions": [
             "BindingPhase",
             "WalletSignature",
@@ -38588,7 +37580,7 @@
         },
         {
           "heading": "Story: Journal one binding intent and keep both possible winners / Only the identity authority in force signs; a rotated-out authority cannot sign or cancel",
-          "line": 152,
+          "line": 48,
           "definitions": [
             "canObserveAuthority",
             "observeAuthority",
@@ -38601,7 +37593,7 @@
         },
         {
           "heading": "Story: Journal one binding intent and keep both possible winners / Cancellation of an obsolete intent uses the same nonce and an empty zero-value self-transfer",
-          "line": 167,
+          "line": 63,
           "definitions": [
             "canCancelBinding",
             "cancelBinding",
@@ -38613,7 +37605,7 @@
         },
         {
           "heading": "Story: Journal one binding intent and keep both possible winners / A pending binding is obsolete only when a newer intent or a successor claim replaced it, or finalized chain time passed its consent expiry",
-          "line": 191,
+          "line": 87,
           "definitions": [
             "canObserveFinalizedTime",
             "observeFinalizedTime",
@@ -38624,7 +37616,7 @@
         },
         {
           "heading": "Story: Journal one binding intent and keep both possible winners / An operator reconciles an externally recovered binding winner only through an audited request that cannot choose the outcome",
-          "line": 214,
+          "line": 110,
           "definitions": [
             "ReconcileRequest",
             "WinnerEvidence",
@@ -38639,7 +37631,7 @@
         },
         {
           "heading": "Story: Journal one binding intent and keep both possible winners / A bind transaction retires only after its revert is finalized at the canonical block",
-          "line": 265,
+          "line": 161,
           "definitions": [
             "canRetireReverted",
             "retireReverted"
@@ -38647,7 +37639,7 @@
         },
         {
           "heading": "Story: Journal one binding intent and keep both possible winners / Both possible winners stay retained",
-          "line": 295,
+          "line": 191,
           "definitions": [
             "alwaysCanonicalRetained",
             "stepRetainSignedBinding",
@@ -38661,38 +37653,23 @@
           ]
         },
         {
-          "heading": "Story: Restrict every service operation / Each service key permits only its named operations, and only the approved exceptions move funds",
-          "line": 319,
+          "heading": "Story: Restrict every service operation / Each service key permits only its named operations and none can pay, withdraw or upgrade",
+          "line": 215,
           "definitions": [
             "Operation",
             "Signer",
             "permittedOperation",
             "serviceSigner",
             "moneyMovement",
-            "ownerApprovedPayment",
-            "approvedFundMovement",
             "lawServiceKeysNeverMoveFunds",
-            "lawOnlyFeeWalletFundsDistributor",
-            "lawDistributionPosterOnlyPostsRoots",
-            "lawRootPostersStaySeparate",
             "lawOnlyAttesterSignsRoots",
-            "lawNoServiceKeyBurns",
             "signerValues",
             "operationValues"
           ]
         },
         {
-          "heading": "Story: Restrict every service operation / The dispute resolver only settles a disputed human-check deposit, and the distributor funding is the only other service-key payment this model types",
-          "line": 403,
-          "definitions": [
-            "lawOnlyTheDisputeResolverResolvesChecks",
-            "lawDisputeResolverHasNoOtherPower",
-            "lawDisputeResolutionIsTheOnlyServicePayment"
-          ]
-        },
-        {
           "heading": "Story: Restrict every service operation / Every attester EVM transaction stays under its deployment gas ceiling, a 10 gwei fee cap and its frozen native-cost cap",
-          "line": 429,
+          "line": 249,
           "definitions": [
             "AttesterTransaction",
             "attesterFeeCap",
@@ -38704,7 +37681,7 @@
         },
         {
           "heading": "Story: Restrict every service operation / A cancellation is one 21,000-gas transaction whose fee rises by at least one eighth and stays under 10 gwei",
-          "line": 461,
+          "line": 281,
           "definitions": [
             "CancellationFees",
             "cancellationGas",
@@ -38720,7 +37697,7 @@
         },
         {
           "heading": "Story: Restrict every service operation / One binding consent spends at most one nonce per vault and actor",
-          "line": 496,
+          "line": 316,
           "definitions": [
             "ConsentBudget",
             "consentHistoryBound",
@@ -38735,7 +37712,7 @@
         },
         {
           "heading": "Story: Restrict every service operation / Each attester run tries at most ten bindings, least recently checked first, then by first reserved obligation, actor and claim",
-          "line": 533,
+          "line": 348,
           "definitions": [
             "BindingCandidate",
             "CandidateOrder",
@@ -38747,7 +37724,7 @@
         },
         {
           "heading": "Story: Restrict every service operation / A signer stack signs only for its own networks, and production signs only enabled mainnets as the attester",
-          "line": 562,
+          "line": 377,
           "definitions": [
             "Stack",
             "ServiceNetwork",
@@ -38772,7 +37749,7 @@
         },
         {
           "heading": "Story: Restrict every service operation / Simulation samples exercise missing, matching and conflicting evidence",
-          "line": 614,
+          "line": 429,
           "definitions": [
             "actorValues",
             "attemptValues",
@@ -38798,305 +37775,12 @@
       ],
       "references": [
         {
-          "target": "../fees/submissionFeeSends.md",
-          "line": 11
-        },
-        {
           "target": "./bindingAuthority.md",
-          "line": 23
+          "line": 15
         },
         {
           "target": "./executorJournal.md",
-          "line": 281
-        },
-        {
-          "target": "../fees/buybackPool.md",
-          "line": 325
-        },
-        {
-          "target": "../contracts/humanCheckDeposits.md",
-          "line": 329
-        },
-        {
-          "target": "../slopbot/humanChecks.md",
-          "line": 332
-        },
-        {
-          "target": "../fees/submissionFeeSends.md",
-          "line": 339
-        },
-        {
-          "target": "./slopDistribution.md",
-          "line": 346
-        },
-        {
-          "target": "../fees/distributionFunding.md",
-          "line": 347
-        }
-      ]
-    },
-    {
-      "path": "spec/settlement/slopDistribution.md",
-      "sha256": "ded8a6e7a48a14448553b766f50511353cdaaaee2dcfa6e1f675bb535a1501ea",
-      "module": "settlement__slopDistribution",
-      "stories": [
-        {
-          "heading": "Story: Keep the distribution in dry run until the owner activates it",
-          "line": 25
-        },
-        {
-          "heading": "Story: File each closed month once and build claim trees from finalized wallets",
-          "line": 134
-        },
-        {
-          "heading": "Story: Post the newest funded tree within the growth cap and let members claim it",
-          "line": 243
-        }
-      ],
-      "rules": [
-        {
-          "heading": "Story: Keep the distribution in dry run until the owner activates it / The mode is off, dry run or live, and live is the referral program's Posting",
-          "line": 31,
-          "definitions": [
-            "WatchHost",
-            "Watcher",
-            "WalletEvidence",
-            "Pin",
-            "Tree",
-            "Program",
-            "noWatcher",
-            "initial",
-            "postingMode",
-            "asReferral",
-            "validWatcher",
-            "canSelectStaging",
-            "selectStaging",
-            "canSetMode",
-            "setMode",
-            "canRecordBinding",
-            "recordBinding",
-            "canRecordActivation",
-            "recordActivation",
-            "lawModesMapOneToOne",
-            "alwaysStagingOff",
-            "alwaysLiveReady",
-            "alwaysBindingValid",
-            "stepBindingFixed",
-            "sometimesDryRun",
-            "sometimesStaging"
-          ]
-        },
-        {
-          "heading": "Story: Keep the distribution in dry run until the owner activates it / The independent watcher runs apart from every key holder",
-          "line": 108,
-          "definitions": [
-            "canStartWatcher",
-            "startWatcher",
-            "alwaysWatcherIndependent"
-          ]
-        },
-        {
-          "heading": "Story: File each closed month once and build claim trees from finalized wallets / The Worker files each closed month once; the owner alone files a correction, which never lowers an account below what it claimed",
-          "line": 139,
-          "definitions": [
-            "canFileMonth",
-            "fileMonth",
-            "canCorrectMonth",
-            "correctMonth",
-            "alwaysFiledWithinShare",
-            "alwaysFilingsFromFirstMonth",
-            "stepFilingsRetained",
-            "sometimesFiled",
-            "sometimesCorrected"
-          ]
-        },
-        {
-          "heading": "Story: File each closed month once and build claim trees from finalized wallets / A tree pins only finalized payable wallets, provisionally in dry run and for the distributor's lifetime once live",
-          "line": 167,
-          "definitions": [
-            "newPin",
-            "pinsFrom",
-            "pinsUnique",
-            "treeEntries",
-            "amountIn",
-            "entryPinned",
-            "sameAsLatest",
-            "canObserveFinalized",
-            "observeFinalized",
-            "canBuildTree",
-            "buildTree",
-            "alwaysPinsOnlyOnceLive",
-            "alwaysPinsUnique",
-            "alwaysLiveTreesPinned",
-            "alwaysTreeTotals",
-            "stepPinsRetained",
-            "stepTreesRetained",
-            "sometimesDryRunTree",
-            "sometimesLiveTree"
-          ]
-        },
-        {
-          "heading": "Story: Post the newest funded tree within the growth cap and let members claim it / The poster posts the newest live tree that fits the growth cap, only once no funding transfer for it is open",
-          "line": 248,
-          "definitions": [
-            "emptyTree",
-            "lastRootId",
-            "postable",
-            "provisionalTree",
-            "fundingTree",
-            "lawFundingFundsThePostedTree",
-            "canPrepare",
-            "prepare",
-            "canJournal",
-            "journal",
-            "canDiscardPrepared",
-            "discardPrepared",
-            "canSubmit",
-            "submit",
-            "canLoseObservation",
-            "loseObservation",
-            "canRetransmit",
-            "retransmit",
-            "canObserveDay",
-            "observeDay",
-            "canSetPostingPaused",
-            "setPostingPaused",
-            "canFinalize",
-            "finalize",
-            "canFinalizeFailure",
-            "finalizeFailure",
-            "alwaysPreparedIsLiveTree",
-            "sometimesPrepared"
-          ]
-        },
-        {
-          "heading": "Story: Post the newest funded tree within the growth cap and let members claim it / A member claims from the pinned wallet at once; the owner voids only before the first claim, and a correction feeds the next tree",
-          "line": 352,
-          "definitions": [
-            "canClaim",
-            "claim",
-            "canVoidRoot",
-            "voidRoot",
-            "canAcknowledgeVoid",
-            "acknowledgeVoid",
-            "canRefreshCache",
-            "refreshCache",
-            "sometimesClaimed",
-            "sometimesVoided"
-          ]
-        },
-        {
-          "heading": "Story: Post the newest funded tree within the growth cap and let members claim it / A member's row says computed, claimable or claimed, and never claimable before live",
-          "line": 379,
-          "definitions": [
-            "MemberState",
-            "MemberRow",
-            "memberRow",
-            "lawClaimableOnlyWhenLive"
-          ]
-        },
-        {
-          "heading": "Story: Post the newest funded tree within the growth cap and let members claim it / Simulation samples",
-          "line": 405,
-          "definitions": [
-            "bindingSample",
-            "watcherSample",
-            "walletSample",
-            "chainSample",
-            "fundingSample",
-            "rootReceiptSample",
-            "claimSample",
-            "byValues",
-            "modeValues",
-            "bindingValues",
-            "watcherValues",
-            "blockValues",
-            "requestValues",
-            "correctionValues",
-            "idValues",
-            "walletsValues",
-            "digestValues",
-            "chainValues",
-            "merkleRootValues",
-            "rootVerifiedValues",
-            "signerValues",
-            "networkValues",
-            "fundingValues",
-            "attemptValues",
-            "gasValues",
-            "dayValues",
-            "pausedValues",
-            "rootReceiptValues",
-            "receiptValues",
-            "actualGasValues",
-            "settledDayValues",
-            "finalizedValues",
-            "succeededValues",
-            "claimReceiptValues",
-            "rootIdValues",
-            "heightValues",
-            "actorValues",
-            "staleValues",
-            "pValues",
-            "eval_witness_sometimesCorrected",
-            "eval_witness_sometimesDryRunTree",
-            "eval_witness_canPrepare",
-            "eval_witness_canJournal",
-            "eval_witness_canDiscardPrepared",
-            "eval_witness_canSubmit",
-            "eval_witness_canLoseObservation",
-            "eval_witness_canRetransmit",
-            "eval_witness_canFinalize",
-            "eval_witness_canFinalizeFailure",
-            "eval_witness_canVoidRoot",
-            "eval_witness_canAcknowledgeVoid",
-            "eval_witness_canClaim",
-            "eval_witness_sometimesLiveTree",
-            "eval_witness_sometimesPrepared",
-            "eval_witness_sometimesVoided",
-            "eval_witness_sometimesClaimed"
-          ]
-        }
-      ],
-      "imports": [
-        "settlement__money",
-        "settlement__referrals",
-        "settlement__referralAccrual",
-        "settlement__referralDistributor",
-        "settlement__referralPublication",
-        "fees__runtime",
-        "fees__distributionFilings",
-        "fees__distributionFunding",
-        "fees__buyback"
-      ],
-      "references": [
-        {
-          "target": "./referralDistributor.md",
-          "line": 5
-        },
-        {
-          "target": "./referralPublication.md",
-          "line": 16
-        },
-        {
-          "target": "../fees/distributionFilings.md",
-          "line": 17
-        },
-        {
-          "target": "./referralWatch.md",
-          "line": 114
-        },
-        {
-          "target": "../fees/distributionFilings.md",
-          "line": 141
-        },
-        {
-          "target": "./referralFiles.md",
-          "line": 193
-        },
-        {
-          "target": "../fees/distributionFunding.md",
-          "line": 273
+          "line": 177
         }
       ]
     },
@@ -39781,7 +38465,7 @@
     },
     {
       "path": "spec/settlement/vaultSnapshots.md",
-      "sha256": "a1b07994416b5100f2e86d9d215aa8dbdd3cfd31592740bd68133edbec8f626f",
+      "sha256": "ef5cffeeb8195f666cec65c7a06aaa04b9ea2f5d60084c33dea581dbfadf83e7",
       "module": "settlement__vaultSnapshots",
       "stories": [
         {
@@ -39790,23 +38474,23 @@
         },
         {
           "heading": "Story: Finish a pending registration after the owner leaves",
-          "line": 165
+          "line": 154
         },
         {
           "heading": "Story: Recover or refresh with exact finalized evidence",
-          "line": 299
+          "line": 288
         },
         {
           "heading": "Story: Keep each vault's first read of the month",
-          "line": 530
+          "line": 519
         },
         {
           "heading": "Story: Keep each vault's month pledges with its finalized read",
-          "line": 578
+          "line": 567
         },
         {
           "heading": "Story: Public vault totals show the last finalized value, never a fabricated zero",
-          "line": 619
+          "line": 608
         }
       ],
       "rules": [
@@ -39870,7 +38554,7 @@
         },
         {
           "heading": "Story: Finish a pending registration after the owner leaves / A register request answered pending is kept and repeated as the same account until it registers, is refused or is two days old",
-          "line": 167,
+          "line": 156,
           "definitions": [
             "SavedState",
             "SavedCreation",
@@ -39917,7 +38601,7 @@
         },
         {
           "heading": "Story: Recover or refresh with exact finalized evidence / Only a reviewed registry binding can obtain totals",
-          "line": 301,
+          "line": 290,
           "definitions": [
             "canBeginRead",
             "beginBoundRead",
@@ -39940,7 +38624,7 @@
         },
         {
           "heading": "Story: Recover or refresh with exact finalized evidence / The write compares the latest row atomically",
-          "line": 365,
+          "line": 354,
           "definitions": [
             "countersAdvance",
             "isOlder",
@@ -39996,7 +38680,7 @@
         },
         {
           "heading": "Story: Keep each vault's first read of the month / The first finalized read of each UTC month is recorded once per vault and never changes",
-          "line": 532,
+          "line": 521,
           "definitions": [
             "sameMonthStart",
             "monthStartOf",
@@ -40009,7 +38693,7 @@
         },
         {
           "heading": "Story: Keep each vault's month pledges with its finalized read / An ordinary vault read stores its month pledges, keeping the newest read of each month",
-          "line": 580,
+          "line": 569,
           "definitions": [
             "withMonthPledges",
             "alwaysPledgesOfTheOrdinaryVault",
@@ -40024,7 +38708,7 @@
         },
         {
           "heading": "Story: Public vault totals show the last finalized value, never a fabricated zero / A failed refresh keeps the last totals marked stale",
-          "line": 621,
+          "line": 610,
           "definitions": [
             "Freshness",
             "ShownBalance",
@@ -40054,16 +38738,12 @@
           "line": 41
         },
         {
-          "target": "./signer.md",
-          "line": 48
-        },
-        {
           "target": "../frontend/projections.md",
-          "line": 551
+          "line": 540
         },
         {
           "target": "./monthPledges.md",
-          "line": 583
+          "line": 572
         }
       ]
     },
@@ -42085,103 +40765,42 @@
     },
     {
       "path": "spec/slopbot/humanChecks.md",
-      "sha256": "f67eb2ab4da0b6783434ee037f4aaf3b4e4ae179c01a11ed3582d0b58966af2a",
+      "sha256": "e763d8a267c73a923b205d919b1880e1d5c0b542aba33d5ad1109ad3c6d7b1c9",
       "module": "slopbot__humanChecks",
       "stories": [
         {
           "heading": "Story: Only an independent, eligible human checker claims a check",
-          "line": 43
-        },
-        {
-          "heading": "Story: Ask for a hands-on check that only a person can do",
-          "line": 123
+          "line": 15
         },
         {
           "heading": "Story: A checker sees only the bounded, secret-free change package",
-          "line": 203
+          "line": 46
         },
         {
-          "heading": "Story: Open a request only where a paused-until-activated contract is published and the mode is live",
-          "line": 232
+          "heading": "Story: Hold the check fee in escrow and release 80 to 85 percent on accepted completion",
+          "line": 74
         },
         {
-          "heading": "Story: Hold the check fee in the requester's own deposit and release 80 to 85 percent on accepted or undisputed completion",
-          "line": 320
-        },
-        {
-          "heading": "Story: Slopbot decides an obvious dispute and a moderator decides the rest, and the resolver signs only the recorded decision",
-          "line": 639
+          "heading": "Story: An independent arbiter resolves a disputed check once",
+          "line": 164
         }
       ],
       "rules": [
         {
-          "heading": "Story: Only an independent, eligible human checker claims a check / Eligibility requires a standing verified human account, no restriction, no strike freeze, a Base payout wallet and an identity distinct from the requester",
-          "line": 49,
+          "heading": "Story: Only an independent, eligible human checker claims a check / Eligibility requires a standing verified human account, no restriction, no strike freeze and an identity distinct from the requester",
+          "line": 21,
           "definitions": [
             "CheckerProfile",
             "maxAllowedStrikes",
             "eligibleChecker",
             "lawRequesterNeverChecksOwnWork",
             "lawRestrictedOrStruckCheckerRefused",
-            "lawUnverifiedOrUnqualifiedCheckerRefused",
-            "lawCheckerWithoutBaseWalletRefused"
-          ]
-        },
-        {
-          "heading": "Story: Only an independent, eligible human checker claims a check / Only a member who takes the request's kind is offered it open, and the requester sees no checker before a claim",
-          "line": 84,
-          "definitions": [
-            "offeredOpen",
-            "shownChecker",
-            "lawMemberNotTakingKindIsNotOffered",
-            "lawOfferedMemberClaimsFromBrowser",
-            "lawClaimNeedsTheClaimersOwnOptIn",
-            "lawNeverOptedInOrOptedOutNeverClaims",
-            "lawClaimRecordsNoOptIn",
-            "alwaysRequesterSeesNoCheckerBeforeClaim"
-          ]
-        },
-        {
-          "heading": "Story: Ask for a hands-on check that only a person can do / A request fixes its kind, its written steps or question, and the named environment of a device test",
-          "line": 130,
-          "definitions": [
-            "CheckRequest",
-            "changeReviewRequest",
-            "handsOn",
-            "validRequest",
-            "alwaysRequestFixedAndValid",
-            "stepRequestNeverChangesOnceOpen",
-            "lawHandsOnRequestStatesSteps",
-            "lawDeviceTestNamesEnvironment"
-          ]
-        },
-        {
-          "heading": "Story: Ask for a hands-on check that only a person can do / A hands-on check is delivered only with a bounded evidence digest beside the verdict and notes",
-          "line": 156,
-          "definitions": [
-            "Evidence",
-            "maxEvidenceBytes",
-            "noEvidence",
-            "validEvidence",
-            "evidenceFits",
-            "alwaysDeliveredHandsOnCarriesEvidence",
-            "lawHandsOnWithoutEvidenceRefused",
-            "lawChangeReviewKeepsTodaysDelivery"
-          ]
-        },
-        {
-          "heading": "Story: Ask for a hands-on check that only a person can do / Only the checker's own signed-in browser session claims or delivers a check",
-          "line": 182,
-          "definitions": [
-            "lawAgentNeverClaims",
-            "lawAgentNeverDelivers",
-            "sometimesHandsOnReleasedWithEvidence",
-            "sometimesDeviceTestDelivered"
+            "lawUnverifiedOrUnqualifiedCheckerRefused"
           ]
         },
         {
           "heading": "Story: A checker sees only the bounded, secret-free change package / The checker view is a bounded, redacted pre-submission package with no credentials",
-          "line": 209,
+          "line": 52,
           "definitions": [
             "ReviewPackage",
             "maxPackageBytes",
@@ -42191,51 +40810,12 @@
           ]
         },
         {
-          "heading": "Story: Open a request only where a paused-until-activated contract is published and the mode is live / The terms name each network's contract, token and fee wallet, and only `live` with a deployed contract opens a request",
-          "line": 238,
-          "definitions": [
-            "HumanChecksMode",
-            "CheckTerms",
-            "ContractFacts",
-            "defaultCheckerShareBps",
-            "baseMainnetTerms",
-            "baseSepoliaTerms",
-            "productionMode",
-            "stagingMode",
-            "deployedTerms",
-            "requestsOpen",
-            "readsChain",
-            "contractMatchesTerms",
-            "indexes",
-            "releaseContractAgrees",
-            "lawProductionOffAndStagingOffWithoutTestDeployment",
-            "lawTestnetNeverUsesTheProductionFeeWallet",
-            "lawOnlyLiveWithDeployedTermsOpensRequests",
-            "lawOffReadsNothing",
-            "lawIndexerRefusesTermsTheContractContradicts",
-            "lawUnpausedContractOnlyWhileLive",
-            "lawResolverApartFromFeeWallets"
-          ]
-        },
-        {
-          "heading": "Story: Open a request only where a paused-until-activated contract is published and the mode is live / Only `live` claims, delivers, takes a dispute reason, adjudicates, notifies moderators or records a decision",
-          "line": 306,
-          "definitions": [
-            "actsOnChecks",
-            "lawOffAndDryRunMakeNoBindingDecision"
-          ]
-        },
-        {
-          "heading": "Story: Hold the check fee in the requester's own deposit and release 80 to 85 percent on accepted or undisputed completion / A request binds the requester's wallet and opens only when that wallet's exact deposit is finalized",
-          "line": 327,
+          "heading": "Story: Hold the check fee in escrow and release 80 to 85 percent on accepted completion / Escrow locks the full bounded fee and splits payouts strictly within 80 to 85 percent",
+          "line": 81,
           "definitions": [
             "CheckPhase",
             "CheckVerdict",
             "DisputeResolution",
-            "ReleaseRoute",
-            "CheckNotice",
-            "DisputeDecision",
-            "ChainDeposit",
             "HumanCheck",
             "minFeeMinor",
             "maxFeeMinor",
@@ -42243,167 +40823,47 @@
             "maxCheckerShareBps",
             "bpsScale",
             "claimExpirySeconds",
-            "assignWindowSeconds",
             "deliveryWindowSeconds",
             "disputeWindowSeconds",
-            "noTerms",
-            "noDecision",
             "initial",
             "checkerPayout",
             "platformFee",
             "terminal",
-            "heldPhase",
-            "fresh",
             "canElapse",
             "elapse",
             "canOpenCheck",
             "openCheck",
-            "admitted",
-            "canObserveDeposit",
-            "observeDeposit",
-            "lawNoRequestUnlessLive",
-            "lawMismatchedDepositNeverOpensRequest",
-            "lawStrangersDepositNeverAdmitted",
-            "lawChainEventCountsOnce",
+            "canCancelUnclaimed",
+            "cancelUnclaimed",
+            "canExpireUnclaimed",
+            "expireUnclaimed",
+            "canClaimCheck",
+            "claimCheck",
+            "canReclaimAbandoned",
+            "reclaimAbandoned",
+            "canDeliverCheck",
+            "deliverCheck",
+            "releaseEscrow",
+            "canAcceptCheck",
+            "acceptCheck",
+            "canAutoRelease",
+            "autoRelease",
             "lawSplitConservesGrossFee"
           ]
         },
         {
-          "heading": "Story: Hold the check fee in the requester's own deposit and release 80 to 85 percent on accepted or undisputed completion / A claim waits 24 hours for the requester to assign the claimer's wallet on chain, and the record follows only the chain",
-          "line": 430,
+          "heading": "Story: An independent arbiter resolves a disputed check once / A dispute freezes escrow within the 72-hour window and is decided once by a moderator who is neither requester nor checker",
+          "line": 171,
           "definitions": [
-            "canClaimCheck",
-            "claimCheck",
-            "canLapseClaim",
-            "lapseClaim",
-            "canObserveAssigned",
-            "observeAssigned",
-            "canObserveReopened",
-            "observeReopened",
-            "lawAssignmentToAnotherWalletIsNotTheClaim",
-            "phaseDeadline",
-            "lawNoDeadlineOutsideWaitingPhases",
-            "alwaysAssignedCheckerTold"
-          ]
-        },
-        {
-          "heading": "Story: Hold the check fee in the requester's own deposit and release 80 to 85 percent on accepted or undisputed completion / Delivery is the browser report plus the checker's on-chain delivery of its digest, and the requester sees the report only after a matching delivery lands",
-          "line": 485,
-          "definitions": [
-            "canDeliverCheck",
-            "deliverCheck",
-            "matchedDelivery",
-            "canObserveDelivered",
-            "observeDelivered",
-            "requesterSeesDelivery",
-            "alwaysReportHiddenUntilMatchingDeliveryLands",
-            "alwaysDeliveryNoticed"
-          ]
-        },
-        {
-          "heading": "Story: Hold the check fee in the requester's own deposit and release 80 to 85 percent on accepted or undisputed completion / The fee follows only finalized contract events: revoke and expiry refund it whole, release and collection pay the split",
-          "line": 525,
-          "definitions": [
-            "releaseEscrow",
-            "canObserveRevoked",
-            "observeRevoked",
-            "canObserveExpired",
-            "observeExpired",
-            "canObserveReleased",
-            "observeReleased",
-            "canObserveCollected",
-            "observeCollected",
-            "alwaysRevocableOnlyBeforeDelivery"
-          ]
-        },
-        {
-          "heading": "Story: Hold the check fee in the requester's own deposit and release 80 to 85 percent on accepted or undisputed completion / A payout the token refuses is credited inside the contract and shown as credited, never as paid, until its withdrawal is finalized",
-          "line": 561,
-          "definitions": [
-            "canObserveCredited",
-            "observeCredited",
-            "canObserveFeeOwed",
-            "observeFeeOwed",
-            "canObserveCreditWithdrawn",
-            "observeCreditWithdrawn",
-            "canObserveFeesSwept",
-            "observeFeesSwept",
-            "creditOutstanding",
-            "feeOutstanding",
-            "sentInFull",
-            "alwaysCreditWithinPayout",
-            "lawCreditedPayoutIsNotShownSent",
-            "alwaysCreditNoticed",
-            "sometimesSplitCreditedToChecker",
-            "sometimesCreditWithdrawn"
-          ]
-        },
-        {
-          "heading": "Story: Hold the check fee in the requester's own deposit and release 80 to 85 percent on accepted or undisputed completion / Each notice reaches its party in the Inbox and by email once",
-          "line": 606,
-          "definitions": [
-            "NoticeAudience",
-            "audienceOf",
-            "requesterHears",
-            "checkerHears",
-            "lawWindowNoticesReachTheirParty",
-            "alwaysNoNoticeBeforeRequest",
-            "stepNoticesOnlyGrow"
-          ]
-        },
-        {
-          "heading": "Story: Slopbot decides an obvious dispute and a moderator decides the rest, and the resolver signs only the recorded decision / A dispute holds the fee within the 72-hour window, and Slopbot decides it only when the case is obvious and its reading is confident and recorded",
-          "line": 646,
-          "definitions": [
-            "ObviousCase",
-            "BotReading",
-            "botConfidenceHundredths",
-            "autoDecides",
-            "readingsAgree",
-            "ruleCase",
-            "canDecideByRule",
-            "decideByRule",
-            "canObserveDisputed",
-            "observeDisputed",
-            "canAdjudicate",
-            "lowerConfidence",
-            "adjudicate",
-            "lawBotDecidesOnlyObviousConfidentRecordedCases",
-            "lawOneReadingNeverDecides",
-            "lawUnsureBotEmailsModerators",
-            "lawChainOnlyDeliveryDecidedByRule",
-            "alwaysEscalationNoticed",
-            "alwaysDisputeTold"
-          ]
-        },
-        {
-          "heading": "Story: Slopbot decides an obvious dispute and a moderator decides the rest, and the resolver signs only the recorded decision / A moderator who is neither requester nor checker decides an escalated dispute once",
-          "line": 731,
-          "definitions": [
+            "canOpenDispute",
+            "openDispute",
             "canResolveDispute",
             "resolveDispute",
-            "lawModeratorDecidesOnlyEscalatedDisputes"
-          ]
-        },
-        {
-          "heading": "Story: Slopbot decides an obvious dispute and a moderator decides the rest, and the resolver signs only the recorded decision / The dispute resolver signs only a recorded decision, and the fee follows the finalized resolution",
-          "line": 753,
-          "definitions": [
-            "canSignResolution",
-            "signResolution",
-            "canObserveResolution",
-            "resolvedAsDecided",
-            "observeResolution",
-            "lawResolverSignsOnlyARecordedDecision",
             "alwaysMoneyConserved",
             "alwaysEscrowMatchesPhase",
             "alwaysRolesDistinct",
             "alwaysStrikeOnlyOnUpheldDispute",
-            "alwaysDecisionRecordedWithItsSource",
-            "lawBotDecisionRecordsNoStrike",
             "alwaysClockPositive",
-            "alwaysNoArbiterBeforeDispute",
-            "alwaysBrowserDeliveryOnlyByTheChecker",
             "stepTerminalIsIrreversible",
             "sometimesAcceptedRelease",
             "sometimesAutoReleased",
@@ -42411,53 +40871,15 @@
             "sometimesDisputeRejectedRelease",
             "sometimesExpiredRefund",
             "sometimesCancelledByRequester",
-            "sometimesBotRefundedFakeDelivery",
-            "sometimesBotRefundedWithoutStrike",
-            "sometimesBotPaidDisputedFinishedWork",
-            "sometimesRevokedWhileClaimHeld",
-            "sometimesUnmatchedAssignmentNoticed",
-            "sometimesDepositNotAdmitted"
-          ]
-        },
-        {
-          "heading": "Story: Slopbot decides an obvious dispute and a moderator decides the rest, and the resolver signs only the recorded decision / Simulation samples exercise matching and mismatched chain events, wallets and readings",
-          "line": 857,
-          "definitions": [
             "validPkg",
             "pkgValues",
-            "checkerOptedIn",
             "goodProfile",
             "profileValues",
-            "otherProfileValues",
-            "deviceTestRequest",
-            "manualQaRequest",
-            "requestValues",
-            "recordingEvidence",
-            "evidenceValues",
-            "testTerms",
-            "matchingFacts",
-            "factsValues",
-            "payeeValues",
-            "amountValues",
-            "termsValues",
-            "modeValues",
-            "checkIdValues",
-            "walletValues",
-            "goodDeposit",
-            "depositValues",
-            "fakeDeliveryReading",
-            "finishedWorkReading",
-            "readingValues",
-            "firstValues",
-            "secondValues",
-            "fromValues",
             "byValues",
             "requesterValues",
             "feeMinorValues",
             "shareBpsValues",
             "secondsValues",
-            "eventKeyValues",
-            "digestValues",
             "eval_refuse_canElapse",
             "reportDigestValues",
             "reasonDigestValues",
@@ -42465,36 +40887,14 @@
             "eval_witness_sometimesAutoReleased",
             "eval_witness_sometimesDisputeUpheldRefund",
             "eval_witness_sometimesDisputeRejectedRelease",
-            "eval_witness_sometimesBotRefundedFakeDelivery",
-            "eval_witness_sometimesBotPaidDisputedFinishedWork",
-            "eval_witness_sometimesBotRefundedWithoutStrike",
-            "eval_witness_sometimesSplitCreditedToChecker",
-            "eval_witness_sometimesCreditWithdrawn",
             "eval_witness_sometimesExpiredRefund",
             "eval_witness_sometimesCancelledByRequester",
-            "eval_witness_sometimesRevokedWhileClaimHeld",
-            "eval_witness_sometimesUnmatchedAssignmentNoticed",
-            "eval_witness_sometimesDepositNotAdmitted",
-            "eval_witness_canObserveReopened",
-            "eval_witness_sometimesHandsOnReleasedWithEvidence",
-            "eval_witness_sometimesDeviceTestDelivered"
+            "eval_witness_canReclaimAbandoned"
           ]
         }
       ],
-      "imports": [
-        "backend__checkerOptIn",
-        "backend__submissionFeeTerms"
-      ],
-      "references": [
-        {
-          "target": "../backend/checkerOptIn.md",
-          "line": 13
-        },
-        {
-          "target": "../contracts/humanCheckDeposits.md",
-          "line": 17
-        }
-      ]
+      "imports": [],
+      "references": []
     },
     {
       "path": "spec/slopbot/index.md",
@@ -43371,7 +41771,7 @@
     },
     {
       "path": "spec/slopbot/readyLabel.md",
-      "sha256": "4296cce54682d8d895b5a19de4a8cfc3154926972a532e187689d15550f72278",
+      "sha256": "8c00fb16b954625809e5312462077c2908d65b77269270acf0dc11d256557b6b",
       "module": "slopbot__readyLabel",
       "stories": [
         {
@@ -45147,7 +43547,7 @@
     },
     {
       "path": "spec/slopbot/valueInference.md",
-      "sha256": "e22bcf79918af56de6025474c0cb67662e1a14f8b0ecafe6283ef7c9e2ee4364",
+      "sha256": "880bb9de305ed26e3ec8bbc18afac08fe8bb4f028601007ec29921853b5dfc62",
       "module": "slopbot__valueInference",
       "stories": [
         {
@@ -45160,11 +43560,11 @@
         },
         {
           "heading": "Story: Retain only a proposal the collected evidence supports",
-          "line": 311
+          "line": 308
         },
         {
           "heading": "Story: Publish under the current exact authority",
-          "line": 473
+          "line": 466
         }
       ],
       "rules": [
@@ -45263,7 +43663,7 @@
         },
         {
           "heading": "Story: Hold paid attempts until exact usage reconciles / Usage precedes retained output and explicit completion",
-          "line": 251,
+          "line": 248,
           "definitions": [
             "canSaveUsage",
             "saveUsage",
@@ -45281,7 +43681,7 @@
         },
         {
           "heading": "Story: Retain only a proposal the collected evidence supports / A proposal is retained only with an allowed band, review bands only for eligible reviews, and citations found in the collected evidence",
-          "line": 317,
+          "line": 314,
           "definitions": [
             "ProposalStatus",
             "ProposalTier",
@@ -45328,7 +43728,7 @@
         },
         {
           "heading": "Story: Publish under the current exact authority / A retained inference survives stale publication without another charge",
-          "line": 475,
+          "line": 468,
           "definitions": [
             "canCaptureFence",
             "captureFence",
@@ -45407,32 +43807,28 @@
           "line": 10
         },
         {
-          "target": "./historicalImport.md",
-          "line": 137
+          "target": "./spendAlerts.md",
+          "line": 161
         },
         {
           "target": "./spendAlerts.md",
-          "line": 164
-        },
-        {
-          "target": "./spendAlerts.md",
-          "line": 261
+          "line": 258
         },
         {
           "target": "./assessmentInbox.md",
-          "line": 269
+          "line": 266
         },
         {
           "target": "./workUnits.md",
-          "line": 326
+          "line": 323
         },
         {
           "target": "../points/allocation.md",
-          "line": 348
+          "line": 341
         },
         {
           "target": "./workUnits.md",
-          "line": 355
+          "line": 348
         }
       ]
     },
@@ -45930,7 +44326,7 @@
     },
     {
       "path": "spec/slopbot/workUnits.md",
-      "sha256": "60112f6912a48c4329e6e5a953d48e982d273bcfcb19520cf27e9f3fced6ff88",
+      "sha256": "476b4b8affcdd5bde7c83674539268aecbfb5c7df745a257d516d96070b16e9b",
       "module": "slopbot__workUnits",
       "stories": [
         {
@@ -45939,7 +44335,7 @@
         },
         {
           "heading": "Story: Append a joint record that consumes every affected predecessor",
-          "line": 267
+          "line": 262
         }
       ],
       "rules": [
@@ -45960,7 +44356,7 @@
         },
         {
           "heading": "Story: Prepare a group whose every claim is credited once / A referenced pull request that can never join the group is left out instead of holding it",
-          "line": 80,
+          "line": 75,
           "definitions": [
             "Discovery",
             "GroupJoin",
@@ -45974,7 +44370,7 @@
         },
         {
           "heading": "Story: Prepare a group whose every claim is credited once / A pull request found only by reference in another UTC month is left out",
-          "line": 116,
+          "line": 111,
           "definitions": [
             "referenceOtherMonth",
             "lawSameMonthReferenceNotLeftOutForMonth",
@@ -45985,7 +44381,7 @@
         },
         {
           "heading": "Story: Prepare a group whose every claim is credited once / A carrier merged later outside the integration branch is left out",
-          "line": 141,
+          "line": 136,
           "definitions": [
             "promotedCarrier",
             "lawEarlierCarrierNeverLeftOut",
@@ -45996,7 +44392,7 @@
         },
         {
           "heading": "Story: Prepare a group whose every claim is credited once / A carrier too large to read whole is left out",
-          "line": 168,
+          "line": 163,
           "definitions": [
             "largeCarrier",
             "lawReadableCarrierNeverLeftOutForSize",
@@ -46005,7 +44401,7 @@
         },
         {
           "heading": "Story: Prepare a group whose every claim is credited once / An octopus merge that merged the head groups none of its parents",
-          "line": 198,
+          "line": 193,
           "definitions": [
             "octopusCarries",
             "lawOrdinaryMergeStillCarries",
@@ -46016,7 +44412,7 @@
         },
         {
           "heading": "Story: Prepare a group whose every claim is credited once / A candidate never merged that cannot be read whole is left out",
-          "line": 221,
+          "line": 216,
           "definitions": [
             "unreadUnmergedLeftOut",
             "lawMergedCandidateNeverLeftOutUnread",
@@ -46027,7 +44423,7 @@
         },
         {
           "heading": "Story: Prepare a group whose every claim is credited once / A complete partition assigns every claim to exactly one outcome",
-          "line": 247,
+          "line": 242,
           "definitions": [
             "completePartition",
             "lawPartialPartitionRefused",
@@ -46036,7 +44432,7 @@
         },
         {
           "heading": "Story: Append a joint record that consumes every affected predecessor / One transaction checks predecessors, legacy records, sources, claims and the publication fence",
-          "line": 269,
+          "line": 264,
           "definitions": [
             "JointRecord",
             "LegacyRecord",
@@ -46116,15 +44512,15 @@
         },
         {
           "target": "./historicalImport.md",
-          "line": 91
+          "line": 86
         },
         {
           "target": "../points/workUnits.md",
-          "line": 124
+          "line": 119
         },
         {
           "target": "./valueInference.md",
-          "line": 282
+          "line": 277
         }
       ]
     },

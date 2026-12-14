@@ -365,10 +365,7 @@ fail another deposit's batch. A deposit whose own single send landed and failed 
 (`reverted_alone`) before marking the send failed, waits 24 hours before
 recheck, and from then on is ordered after every other due deposit and sent
 only while less than half of the day's lamport ceiling is spent
-(`solanaCourtesyAllowed`, shared with unaccepted courtesy refunds). Production
-runs the Solana ledger live since 26 November 2026 with ceilings of 20,000
-lamports a transaction and 2,000,000 a UTC day
-(`apps/fees/wrangler/submissionFee.production.jsonc`).
+(`solanaCourtesyAllowed`, shared with unaccepted courtesy refunds).
 
 ```quint
 pure val solanaMaxBatch = 5

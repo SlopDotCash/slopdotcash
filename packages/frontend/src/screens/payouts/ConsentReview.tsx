@@ -1,4 +1,4 @@
-// spec/backend/bindingConsent.md, "EVM consent names one registered deployment, the authorized claim and an expected version"; spec/frontend/walletConsent.md, "Replacing a saved wallet needs an explicit choice"; spec/frontend/walletConsent.md, "The prepared and signed bytes must equal the server's message before posting"; spec/frontend/walletConsent.md, "A member chooses public reuse once for the confirmed wallet on each signed network"
+// spec/backend/bindingConsent.md, "EVM consent names one registered deployment, the authorized claim and an expected version"; spec/frontend/walletConsent.md, "Replacing a saved wallet needs an explicit choice"; spec/frontend/walletConsent.md, "The prepared and signed bytes must equal the server's message before posting"
 import { type Chain, isNetworkKey, NETWORKS } from "@repo/settlement/kernels/networks";
 import { Address, Alert, Button, DialogTitle, NetworkMark, Status, type WalletOption } from "@repo/ui";
 import { ArrowDown, ShieldCheck, Vault, Wallet } from "lucide-react";
@@ -8,7 +8,7 @@ import { CHAIN_NAMES, networkLabel } from "../../kernels/assetText.ts";
 export type ConsentFamily = "evm" | "solana";
 
 export type ConsentReviewProps = {
-  payout: { readonly chain: Chain; readonly network: string; readonly vault: string; readonly walletAuthorization?: "automatic-v1" };
+  payout: { readonly chain: Chain; readonly network: string; readonly vault: string };
   family: ConsentFamily;
   claimAddress?: string;
   claiming?: boolean;
@@ -27,9 +27,6 @@ function testNetwork(network: string): boolean {
 
 export function ConsentReview({ payout, family, claimAddress, claiming = false, wallets, empty, problem, busy, onSign, onCancel }: ConsentReviewProps) {
   const name = networkLabel(payout.network);
-  const registration = payout.walletAuthorization === "automatic-v1"
-    ? `Sign once to confirm this wallet on ${name}. Then choose whether to allow public reuse under Automatic payouts.`
-    : "You can opt into automatic payouts separately on each network. This vault also needs a separate signature.";
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-2">
@@ -58,9 +55,7 @@ export function ConsentReview({ payout, family, claimAddress, claiming = false, 
       </dl>
       <p className="flex items-center gap-2 text-sm text-muted-foreground">
         <ShieldCheck aria-hidden className="size-4 shrink-0" />
-        {claiming
-          ? `${registration} Your payout message and signature may become public on-chain. Signing moves no funds.`
-          : family === "evm" ? "No funds move" : "No funds move · no gas"}
+        {family === "evm" ? "No funds move" : "No funds move · no gas"}
       </p>
       <div className="flex flex-col gap-2">
         {wallets.length === 0 ? empty : null}
