@@ -1,0 +1,12 @@
+// spec/contributor/sessionExchange.md, "Assertion consumption survives signing errors and a lost session reply"
+import { assert, describe, it } from "@effect/vitest"
+import { wellFormed } from "../src/session/tokens.vibe"
+
+const citation = `spec/contributor/sessionExchange.md, "Assertion consumption survives signing errors and a lost session reply"`
+
+describe("wellFormed", () => {
+  it(`accepts trace token claims in their plain spelling (${citation})`, () => {
+    const claims = (githubId: string, githubLogin: string) => ({ iss: "slop.cash" as const, aud: "private-trace-api" as const, sub: `github:${githubId}`, githubId, githubLogin, roles: ["contributor" as const], iat: 1, exp: 2, jti: "a".repeat(16) })
+    assert.deepStrictEqual([wellFormed(claims("123", "acme-dev")), wellFormed(claims("00123", "acme-dev")), wellFormed(claims("0", "acme-dev")), wellFormed(claims("123", "acme--dev")), wellFormed(claims("123", "acme-"))], [true, false, false, false, false])
+  })
+})
