@@ -87,8 +87,15 @@ function parseCursor(raw: string | null): { readonly at: string; readonly runId:
   return { at, runId }
 }
 
+export function singleCursor(query: URLSearchParams): string | null | "repeated" {
+  const values = query.getAll("cursor")
+  return values.length > 1 ? "repeated" : values[0] ?? null
+}
+
 effect function cursorOf(query: URLSearchParams) {
-  const cursor = parseCursor(query.get("cursor"))
+  const raw = singleCursor(query)
+  if (raw === "repeated") throw refuse(400, "invalid_cursor", "The page cursor is invalid.")
+  const cursor = parseCursor(raw)
   if (cursor === "invalid") throw refuse(400, "invalid_cursor", "The page cursor is invalid.")
   return cursor
 }

@@ -1,0 +1,11 @@
+// spec/contributor/evaluationRun.md, "The public evaluation feed lists every author-opened pull request on a marked run"
+import { assert, describe, it } from "@effect/vitest"
+import { singleCursor } from "../src/traces/collection.vibe"
+
+const citation = `spec/contributor/evaluationRun.md, "The public evaluation feed lists every author-opened pull request on a marked run"`
+
+describe("singleCursor", () => {
+  it(`refuses a repeated trace list cursor (${citation})`, () => {
+    assert.deepStrictEqual(["", "?cursor=a", "?cursor=a&cursor=b", "?cursor=a&cursor=a"].map((query) => singleCursor(new URLSearchParams(query))), [null, "a", "repeated", "repeated"])
+  })
+})
