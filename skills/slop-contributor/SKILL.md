@@ -83,7 +83,7 @@ Read the project page for current scope, rewards and funding. Only these exist:
   Your own PR, post-merge, empty or repeated reviews earn nothing. Each listed
   project also has an advisory review skill.
 - **Monthly pools.** A project with funds in its vault pays each UTC month by
-  share of accepted-work Points. Ordinary awards deduct a 2% fee. Add a payout
+  share of accepted-work Points. Ordinary awards deduct the pool fee for the reward month: 2% through December 2026 and 10% from January 2027. Add a payout
   wallet yourself at `https://slop.cash/account#wallets`; an award without a
   wallet stays reserved for a later claim. Some projects publish external-prize
   shares instead; their page says so.
@@ -91,7 +91,7 @@ Read the project page for current scope, rewards and funding. Only these exist:
   private report. Open paid bounties are listed live under Security bounties
   on `https://slop.cash/`, and each project's security page publishes its
   terms. An approved award is paid by the program's published split; private
-  bounties default to 75% to the researcher and 25% to slop.cash. The 2% fee
+  bounties default to 75% to the researcher and 25% to slop.cash. The ordinary pool fee
   does not apply.
 - **Evaluated awards.** A maintainer can award 1 to 8 Points for useful work
   that scored nothing else, through a reviewed Slop pull request. You cannot
