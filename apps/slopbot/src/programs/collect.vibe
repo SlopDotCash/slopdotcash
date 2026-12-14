@@ -89,9 +89,14 @@ type Requested = "strict" | "full" | "delta" | "verify"
 
 const askedAs = { strict: "AskStrict", full: "AskFull", delta: "AskDelta", verify: "AskVerify" } as const
 
+export function collectionModeOf(raw: string): Requested | undefined {
+  const value = raw.trim().toLowerCase()
+  return (["strict", "full", "delta", "verify"] as const).find((mode) => mode === (value === "" ? "strict" : value))
+}
+
 effect function requestedMode() {
   const raw = try setting("SLOP_COLLECTION_MODE")
-  const known = (["strict", "full", "delta", "verify"] as const).find((mode) => mode === (raw === "" ? "strict" : raw))
+  const known = collectionModeOf(raw)
   if (known === undefined) throw new CollectionModeInvalid({ message: "SLOP_COLLECTION_MODE must be strict, full, delta or verify" })
   return known satisfies Requested
 }

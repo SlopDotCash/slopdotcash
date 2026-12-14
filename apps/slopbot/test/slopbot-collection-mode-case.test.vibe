@@ -1,0 +1,11 @@
+// spec/points/census.md, "A collection reads a base only for a delta, reads everything when the base cannot serve it, and saves a base only after it succeeded"
+import { assert, describe, it } from "@effect/vitest"
+import { collectionModeOf } from "../src/programs/collect.vibe"
+
+const citation = `spec/points/census.md, "A collection reads a base only for a delta, reads everything when the base cannot serve it, and saves a base only after it succeeded"`
+
+describe("collectionModeOf", () => {
+  it(`reads the collection mode in any letter case (${citation})`, () => {
+    assert.deepStrictEqual(["", "strict", "Strict", " FULL ", "Delta", "VERIFY", "partial"].map((value) => collectionModeOf(value)), ["strict", "strict", "strict", "full", "delta", "verify", undefined])
+  })
+})
