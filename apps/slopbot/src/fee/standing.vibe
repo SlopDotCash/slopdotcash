@@ -152,6 +152,7 @@ export effect function coverByStandingDeposit(
     accepted: standingDepositsAccepted(manifestJson),
     openCovered: open?.n ?? Number.NaN,
     openedAt: openedAt ?? "",
+    nowMillis,
   }
   if (!standingDepositCovers({ ...facts, mergedOnProject: true })) return false
   if (!(try mergedOnProject(projectId, manifest.repositories, author, nowMillis, at))) return false

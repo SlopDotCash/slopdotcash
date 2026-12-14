@@ -411,6 +411,7 @@ effect function coverGateOnlyByStandingDeposit(
     accepted,
     openCovered: open?.n ?? Number.NaN,
     openedAt: openedAt ?? "",
+    nowMillis,
   }
   if (!standingDepositCovers({ ...facts, mergedOnProject: true })) return false
   if (!(try mergedOnGateOnlyRepo(pull, projectId, author, nowMillis, at))) return false

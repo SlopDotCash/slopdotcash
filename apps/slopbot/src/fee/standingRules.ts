@@ -36,6 +36,7 @@ export interface StandingCoverFacts {
   readonly mergedOnProject: boolean;
   readonly openCovered: number;
   readonly openedAt: string;
+  readonly nowMillis: number;
 }
 
 export interface StandingCoverStatusFacts {
@@ -87,13 +88,13 @@ export function standingCoverEndsAt(deposit: Pick<StandingDepositFacts, "paidAt"
 
 /** @throws {never} */
 export function standingDepositCovers(facts: StandingCoverFacts): boolean {
-  const { deposit, accepted, mergedOnProject, openCovered, openedAt } = facts;
+  const { deposit, accepted, mergedOnProject, openCovered, openedAt, nowMillis } = facts;
   if (!accepted || !mergedOnProject) return false;
   if (deposit === null || deposit.outcome !== null || Boolean(deposit.cancelledAt)) return false;
   const ends = standingCoverEndsAt(deposit);
   const opened = Date.parse(openedAt);
   if (ends === null || !Number.isFinite(opened)) return false;
-  if (opened >= ends) return false;
+  if (opened >= ends || !Number.isFinite(nowMillis) || nowMillis >= ends) return false;
   return Number.isSafeInteger(openCovered) && openCovered < standingDepositOpenCap;
 }
 

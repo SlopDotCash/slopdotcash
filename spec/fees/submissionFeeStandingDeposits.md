@@ -105,7 +105,9 @@ pure val standingResolveFactsValues = D::resolveFactsValues.map(f => { resolveFa
 Two pull request slots model the open-cover cap at one so the cap-exceeded
 case is reachable in two pull requests. A paid standing deposit covers an open
 pull request only while its outcome is undecided, coverage has not ended by
-withdrawal or 340-day expiry, the project accepts standing deposits, the author
+withdrawal or 340-day expiry when the cover is recorded (a pull request
+opened before coverage ended is not newly covered after it), the project
+accepts standing deposits, the author
 has a prior merged pull request on the project, and fewer than the cap of
 covered pull requests are open. An unpaid per-pull-request ask is cleared when
 the standing deposit covers it. Closing a covered pull request within its
