@@ -1,0 +1,29 @@
+// spec/points/allocation.md, "Largest remainder preserves the fixed pool and resolves equal remainders by actor ID"
+import { assert, it } from "@effect/vitest"
+import { implementationShares } from "../src/client/snapshot/shares.vibe"
+
+it('implementationShares aggregates one actor split across weight entries (spec/points/allocation.md, "Largest remainder preserves the fixed pool and resolves equal remainders by actor ID")', () => {
+  assert.deepStrictEqual(
+    implementationShares(3, [
+      { actorNodeId: "U_a", lines: 1 },
+      { actorNodeId: "U_a", lines: 3 },
+      { actorNodeId: "U_b", lines: 4 },
+    ]),
+    [1.5, 0, 1.5],
+  )
+  assert.deepStrictEqual(
+    implementationShares(3, [
+      { actorNodeId: "U_a", lines: 1 },
+      { actorNodeId: "U_b", lines: 3 },
+    ]),
+    [0.8, 2.2],
+  )
+  assert.strictEqual(
+    implementationShares(3, [
+      { actorNodeId: "U_a", lines: 5 },
+      { actorNodeId: "U_a", lines: -5 },
+      { actorNodeId: "U_b", lines: 5 },
+    ]),
+    undefined,
+  )
+})
