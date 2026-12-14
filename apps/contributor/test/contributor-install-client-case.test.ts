@@ -1,3 +1,4 @@
+// spec/contributor/publication.md, "The bootstrap's renderer contract names files that exist byte-identical at the build commit"
 import { describe, expect, it } from "vitest";
 import { renderInstallGuide } from "../src/render/installGuide.ts";
 
