@@ -103,6 +103,7 @@ export function commentEnd(text: string, from: number): number {
     //@ invariant from <= j && j <= text.length
     //@ decreases text.length - j
     if (startsAt(text, "-->", j)) return j + 3;
+    if (startsAt(text, "--!>", j)) return j + 4;
     j = j + 1;
   }
   return text.length;
@@ -117,7 +118,9 @@ export function withoutHtmlComments(text: string): string {
     //@ invariant 0 <= i && i <= text.length
     //@ invariant kept.length <= i
     //@ decreases text.length - i
-    if (startsAt(text, "<!--", i)) i = commentEnd(text, i + 4);
+    if (startsAt(text, "<!-->", i)) i = i + 5;
+    else if (startsAt(text, "<!--->", i)) i = i + 6;
+    else if (startsAt(text, "<!--", i)) i = commentEnd(text, i + 4);
     else {
       kept = kept + text.slice(i, i + 1);
       i = i + 1;
