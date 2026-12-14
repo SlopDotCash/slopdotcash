@@ -1,3 +1,4 @@
+// spec/settlement/signer.md, "Each service key permits only its named operations, and only the approved exceptions move funds"
 import { base58 } from "@scure/base";
 import { describe, expect, it } from "vitest";
 import { solanaKey, solanaSeedKey } from "../src/signer/solanaKey.ts";
