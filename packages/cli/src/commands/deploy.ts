@@ -63,8 +63,9 @@ function trimCandidatePunctuation(raw: string): string {
   return candidate;
 }
 
-function isExcludedDeployHost(hostname: string): boolean {
-  const lower = hostname.toLowerCase();
+export function isExcludedDeployHost(hostname: string): boolean {
+  const spelled = hostname.toLowerCase();
+  const lower = spelled.endsWith(".") ? spelled.slice(0, -1) : spelled;
   return (
     lower === "alchemy.run" ||
     lower.endsWith(".alchemy.run") ||
