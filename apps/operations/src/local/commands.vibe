@@ -58,7 +58,7 @@ function fixtures(flags: ReadonlyArray<string>, flag: "--program" | "--account")
     if (flags[index] !== flag || pair === undefined) return undefined
     pairs.push(pair)
   }
-  return pairs
+  return new Set(pairs.map(([name]) => name)).size === pairs.length ? pairs : undefined
 }
 
 function stageOf(args: ReadonlyArray<string>, cwd: string) {
