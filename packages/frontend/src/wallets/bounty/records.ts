@@ -51,7 +51,7 @@ export function keysWithPrefix(storage: ListedStorage | undefined, prefix: strin
 
 /** @throws {never} */
 export function sameAddress(left: string, right: string): boolean {
-  return left.toLowerCase() === right.toLowerCase();
+  return /^0x[0-9a-fA-F]{40}$/u.test(left) && /^0x[0-9a-fA-F]{40}$/u.test(right) && left.toLowerCase() === right.toLowerCase();
 }
 
 export const isEvmHash = Schema.is(EvmHash);
