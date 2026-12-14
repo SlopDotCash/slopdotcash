@@ -1,0 +1,11 @@
+// spec/operations/releaseCoverage.md, "Pull requests select affected work and nightly verification always runs in full"
+import { assert, describe, it } from "@effect/vitest"
+import { affectedOf } from "../src/release/coverage/scope.vibe"
+
+const citation = `spec/operations/releaseCoverage.md, "Pull requests select affected work and nightly verification always runs in full"`
+
+describe("affectedOf", () => {
+  it(`selects coverage for a path in any spelling (${citation})`, () => {
+    assert.deepStrictEqual([affectedOf(["./apps/backend/src/x.ts"]).browserAPI, affectedOf(["spec\\settlement\\money.md"]).modelInputs, affectedOf(["apps/backend/src/x.ts"]).browserAPI], [true, true, true])
+  })
+})

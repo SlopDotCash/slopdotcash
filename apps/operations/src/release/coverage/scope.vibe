@@ -21,7 +21,7 @@ const affectedBy: Readonly<Record<keyof Affected, RegExp>> = {
 }
 
 export function affectedOf(files: ReadonlyArray<string>): Affected {
-  const touched = (pattern: RegExp) => files.some((file) => pattern.test(file))
+  const touched = (pattern: RegExp) => files.some((file) => pattern.test(file.replaceAll("\\", "/").replace(/^\.\//u, "")))
   const workflow = touched(workflowInputs)
   return {
     browserUI: workflow || touched(affectedBy.browserUI),
