@@ -107,7 +107,8 @@ def origin_identity(url):
     parsed = urllib.parse.urlsplit(url)
     if parsed.scheme == "file":
         return (parsed.scheme, os.path.realpath(urllib.request.url2pathname(parsed.path)))
-    return (parsed.scheme, parsed.hostname, parsed.port)
+    default_port = 443 if parsed.scheme == "https" else 80 if parsed.scheme == "http" else None
+    return (parsed.scheme, parsed.hostname, parsed.port or default_port)
 
 
 class RetryableDownloadError(Exception):
