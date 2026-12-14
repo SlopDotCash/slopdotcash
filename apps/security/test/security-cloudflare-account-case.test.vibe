@@ -1,0 +1,11 @@
+// spec/security/sandbox.md, "Story: Execute one verified artifact in isolation and always destroy the sandbox"
+import { assert, describe, it } from "@effect/vitest"
+import { cloudflareAccount } from "../src/qualification/cloudflare.vibe"
+
+const citation = `spec/security/sandbox.md, "Story: Execute one verified artifact in isolation and always destroy the sandbox"`
+
+describe("cloudflareAccount", () => {
+  it(`reads an account id in either hex case (${citation})`, () => {
+    assert.deepStrictEqual([cloudflareAccount("AB".repeat(16), Redacted.make("token"))?.accountId, cloudflareAccount("ab".repeat(16), Redacted.make("token"))?.accountId, cloudflareAccount("xyz", Redacted.make("token"))], ["ab".repeat(16), "ab".repeat(16), undefined])
+  })
+})

@@ -15,10 +15,10 @@ schema Envelope {
 
 const cloudflareApi = "https://api.cloudflare.com/client/v4"
 const responseLimit = 1024 * 1024
-const accountPattern = /^[a-f0-9]{32}$/u
+const accountPattern = /^[a-f0-9]{32}$/iu
 
 export function cloudflareAccount(accountId: string | undefined, token: Redacted.Redacted<string> | undefined) {
-  return accountId !== undefined && accountPattern.test(accountId) && token !== undefined ? { accountId, token } : undefined
+  return accountId !== undefined && accountPattern.test(accountId) && token !== undefined ? { accountId: accountId.toLowerCase(), token } : undefined
 }
 
 export effect function metadataRead<S extends Schema.Constraint>(step: string, path: string, shape: S) {
