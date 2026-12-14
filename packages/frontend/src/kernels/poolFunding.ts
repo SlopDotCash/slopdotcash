@@ -82,8 +82,8 @@ export function payingVaultFreeMinor(
   for (const vault of vaults) {
     const key = vaultKey(vault.network, vault.vault);
     if (!recorded.has(key) || seen.has(key)) continue;
-    seen.add(key);
     if (vault.freeBalance === null) continue;
+    seen.add(key);
     found = true;
     total += vault.freeBalance;
   }
