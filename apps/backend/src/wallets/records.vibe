@@ -120,8 +120,15 @@ interface PaymentMessage {
   readonly expiresAt: string
 }
 
+function oneLine(text: string): string {
+  return [...text].map((character) => {
+    const code = character.codePointAt(0) ?? 0
+    return code <= 31 || code === 127 ? " " : character
+  }).join("")
+}
+
 export function paymentWalletMessage(input: PaymentMessage): string {
-  return `Authorize Slop automatic contributor payouts\nAudience: slop.cash\nGitHub actor: ${input.actorId}\nChain: ${input.chain}\nWallet: ${input.address}\nClaim: ${input.claimId}\nDigest: ${input.claimDigest}\nNonce: ${input.nonce}\nExpires: ${input.expiresAt}`
+  return `Authorize Slop automatic contributor payouts\nAudience: slop.cash\nGitHub actor: ${oneLine(input.actorId)}\nChain: ${oneLine(input.chain)}\nWallet: ${oneLine(input.address)}\nClaim: ${oneLine(input.claimId)}\nDigest: ${oneLine(input.claimDigest)}\nNonce: ${oneLine(input.nonce)}\nExpires: ${oneLine(input.expiresAt)}`
 }
 
 export interface StoredClaim {

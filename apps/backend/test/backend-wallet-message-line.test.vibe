@@ -1,0 +1,12 @@
+// spec/backend/wallets.md, "Registration appends an immutable successor or returns the current registry row"
+import { assert, describe, it } from "@effect/vitest"
+import { paymentWalletMessage } from "../src/wallets/records.vibe"
+
+const citation = `spec/backend/wallets.md, "Registration appends an immutable successor or returns the current registry row"`
+
+describe("paymentWalletMessage", () => {
+  it(`states a wallet authorization on its own lines (${citation})`, () => {
+    const message = paymentWalletMessage({ actorId: "7", chain: "base", address: "0x1\nWallet: 0x2", claimId: "c1", claimDigest: "d1", nonce: "n1", expiresAt: "2027-01-01T00:00:00.000Z" })
+    assert.deepStrictEqual(message.split("\n").filter((line) => line.startsWith("Wallet:")), ["Wallet: 0x1 Wallet: 0x2"])
+  })
+})
