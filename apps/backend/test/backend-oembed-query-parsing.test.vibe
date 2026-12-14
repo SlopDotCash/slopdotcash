@@ -1,0 +1,31 @@
+// spec/backend/blog.md, "oEmbed answers a published post's address with a player no larger than the consumer asked for"
+import { assert, describe, it } from "@effect/vitest"
+import { oembedQueryOf } from "../src/blog/routes.vibe"
+
+const citation = "spec/backend/blog.md, \"oEmbed answers a published post's address with a player no larger than the consumer asked for\""
+const url = "url=https%3A%2F%2Fslop.cash%2Fblog%2Fhello-world"
+
+describe("oembedQueryOf", () => {
+  it(`reads an oEmbed query format in any case and refuses a repeated field (${citation})`, () => {
+    assert.deepStrictEqual(
+      {
+        plain: oembedQueryOf(new URLSearchParams(url)),
+        upper: oembedQueryOf(new URLSearchParams(`format=JSON&${url}&maxwidth=640`)),
+        dotted: oembedQueryOf(new URLSearchParams("url=https%3A%2F%2Fslop.cash.%2Fblog%2Fhello-world")),
+        repeatedFormat: oembedQueryOf(new URLSearchParams(`format=json&format=xml&${url}`)),
+        repeatedUrl: oembedQueryOf(new URLSearchParams(`${url}&${url}`)),
+        repeatedWidth: oembedQueryOf(new URLSearchParams(`${url}&maxwidth=640&maxwidth=320`)),
+        xml: oembedQueryOf(new URLSearchParams(`format=XML&${url}`))?.format,
+      },
+      {
+        plain: { format: "json", slug: "hello-world", maxwidth: 0, maxheight: 0 },
+        upper: { format: "json", slug: "hello-world", maxwidth: 640, maxheight: 0 },
+        dotted: { format: "json", slug: "hello-world", maxwidth: 0, maxheight: 0 },
+        repeatedFormat: undefined,
+        repeatedUrl: undefined,
+        repeatedWidth: undefined,
+        xml: "xml",
+      },
+    )
+  })
+})

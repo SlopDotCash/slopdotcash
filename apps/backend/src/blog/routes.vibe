@@ -298,18 +298,28 @@ function numberParam(query: URLSearchParams, name: string): number | undefined {
 
 export function postSlugOf(address: string): string | undefined {
   const parsed = URL.parse(address)
-  if (parsed === null || parsed.protocol !== "https:" || (parsed.hostname !== "slop.cash" && parsed.hostname !== "www.slop.cash")) return undefined
+  if (parsed === null || parsed.protocol !== "https:" || (!["slop.cash", "www.slop.cash"].includes(parsed.hostname.endsWith(".") ? parsed.hostname.slice(0, -1) : parsed.hostname))) return undefined
   const match = /^\/blog\/([a-z0-9-]{3,80})\/?$/u.exec(parsed.pathname)
   return match?.[1]
 }
 
+export function oembedQueryOf(query: URLSearchParams): { readonly format: string; readonly slug: string | undefined; readonly maxwidth: number | undefined; readonly maxheight: number | undefined } | undefined {
+  if (["format", "url", "maxwidth", "maxheight"].some((name) => query.getAll(name).length > 1)) return undefined
+  return {
+    format: (query.get("format") ?? "json").toLowerCase(),
+    slug: postSlugOf(query.get("url") ?? ""),
+    maxwidth: numberParam(query, "maxwidth"),
+    maxheight: numberParam(query, "maxheight"),
+  }
+}
+
 effect function oembed(query: URLSearchParams) {
-  const format = query.get("format") ?? "json"
-  if (format === "xml") return json({ error: "not_implemented", message: "Only JSON oEmbed is served." }, 501, { "cache-control": "no-store" })
-  if (format !== "json") return json({ error: "not_implemented", message: "Only JSON oEmbed is served." }, 501, { "cache-control": "no-store" })
-  const slug = postSlugOf(query.get("url") ?? "")
-  const maxwidth = numberParam(query, "maxwidth")
-  const maxheight = numberParam(query, "maxheight")
+  const named = oembedQueryOf(query)
+  if (named === undefined) throw notFound()
+  if (named.format !== "json") return json({ error: "not_implemented", message: "Only JSON oEmbed is served." }, 501, { "cache-control": "no-store" })
+  const slug = named.slug
+  const maxwidth = named.maxwidth
+  const maxheight = named.maxheight
   if (slug === undefined || maxwidth === undefined || maxheight === undefined || !validSlug(slug)) throw notFound()
   const post = try publishedPost(slug)
   if (post === undefined) throw notFound()
