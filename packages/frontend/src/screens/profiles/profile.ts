@@ -37,7 +37,7 @@ export interface SnapshotStandings {
 
 export const shownRecords = 5;
 
-export const penaltyLabels: Readonly<Record<string, string>> = {
+const penaltyLabels: Readonly<Record<string, string>> = {
   spam: "Spam",
   scam: "Scam",
   busywork: "Rule violation",
@@ -45,6 +45,11 @@ export const penaltyLabels: Readonly<Record<string, string>> = {
   missing_evidence: "Missing PR evidence",
 };
 
+
+/** @throws {never} */
+export function penaltyLabel(category: string): string {
+  return Object.hasOwn(penaltyLabels, category) ? penaltyLabels[category] : category;
+}
 const avatarActor = /^https:\/\/avatars\.githubusercontent\.com\/u\/(\d+)(?:\?|$)/u;
 
 /** @throws {never} */
