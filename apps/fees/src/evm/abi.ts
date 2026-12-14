@@ -99,7 +99,10 @@ export const fixedNativeFeeCalldata: Hex = encodeFunctionData({ abi: dlnSourceAb
 /** @throws {never} */
 export function dlnOrderCalldata(order: DlnOrderCall): Hex | undefined {
   if (order.salt <= 0n || order.salt >= 2n ** 64n || order.takeAmount <= 0n || order.giveAmount <= 0n) return undefined;
-  if (!isHex(order.metadata) || order.metadata.length > 2 + 2 * 512) return undefined;
+  if (order.giveAmount >= 2n ** 256n || order.takeAmount >= 2n ** 256n || order.takeChainId < 0n || order.takeChainId >= 2n ** 256n) return undefined;
+  const address = /^0x[0-9a-fA-F]{40}$/u;
+  if (![order.giveToken, order.takeToken, order.receiver, order.sourceWallet, ...(order.allowedTaker === undefined ? [] : [order.allowedTaker])].every((value) => address.test(value))) return undefined;
+  if (!isHex(order.metadata) || order.metadata.length % 2 !== 0 || order.metadata.length > 2 + 2 * 512) return undefined;
   return encodeFunctionData({
     abi: dlnSourceAbi,
     functionName: "createSaltedOrder",
