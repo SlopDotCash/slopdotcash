@@ -129,6 +129,12 @@ it("shows a name's first grapheme whole as its initial, never half a character",
   expect(initialOf("\u202e\u3164Rocket")).toBe("R");
   expect(initialOf(" \u200bRocket")).toBe("R");
   expect(initialOf("\u200b\u2060")).toBe("");
+    expect(initialOf("\u0301Rocket")).toBe("R");
+    expect(initialOf("\u20ddRocket")).toBe("R");
+    expect(initialOf("\ufe0fRocket")).toBe("R");
+    expect(initialOf("\u2800Rocket")).toBe("R");
+    expect(initialOf("\u0301\u20dd")).toBe("");
+    expect(initialOf("e\u0301clair")).toBe("e\u0301");
   expect(initialOf("\u{1f469}\u200d\u{1f680} Crew")).toBe("\u{1f469}\u200d\u{1f680}");
   const host = show(<ProjectCard name={"\u{1f680} Rocket"} />);
   expect(host.querySelector("span[aria-hidden]")?.textContent).toBe("\u{1f680}");
