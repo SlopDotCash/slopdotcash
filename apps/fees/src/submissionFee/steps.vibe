@@ -18,14 +18,34 @@ export effect function step<A, E, R>(label: string, program: A!E!R) {
 }
 
 export function labelled<T extends object>(target: T, label: string): T {
-  const wrapped: Record<string, unknown> = {}
-  for (const [key, value] of Object.entries(target)) {
-    wrapped[key] = typeof value === "function"
-      ? (...args: ReadonlyArray<unknown>) => {
-          const result: unknown = value.apply(target, args)
-          return Effect.isEffect(result) ? step(`${label}.${key}`, result) : result
-        }
-      : value
+  const wrapped: Record<string | symbol, unknown> = {}
+  // Walk the prototype chain: methods of a class instance (and
+  // non-enumerable, symbol-keyed or getter properties) are part of the
+  // shape this wrapper promises to return, not only own enumerable keys.
+  const seen = new Set<string | symbol>()
+  for (let level: object | null = target; level !== null && level !== Object.prototype; level = Object.getPrototypeOf(level) as object | null) {
+    for (const key of Reflect.ownKeys(level)) {
+      if (key === "constructor" || seen.has(key)) continue
+      seen.add(key)
+      const descriptor = Object.getOwnPropertyDescriptor(level, key)
+      if (descriptor === undefined) continue
+      if (descriptor.get !== undefined || descriptor.set !== undefined) {
+        Object.defineProperty(wrapped, key, {
+          enumerable: descriptor.enumerable,
+          configurable: true,
+          get: () => Reflect.get(target, key, target) as unknown,
+          set: (value: unknown) => { Reflect.set(target, key, value, target) },
+        })
+        continue
+      }
+      const value: unknown = descriptor.value
+      wrapped[key] = typeof value === "function"
+        ? (...args: ReadonlyArray<unknown>) => {
+            const result: unknown = (value as (...callArgs: ReadonlyArray<unknown>) => unknown).apply(target, args)
+            return Effect.isEffect(result) ? step(`${label}.${String(key)}`, result) : result
+          }
+        : value
+    }
   }
   return wrapped as T
 }

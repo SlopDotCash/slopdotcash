@@ -1,0 +1,26 @@
+import { assert, it } from "@effect/vitest"
+import { labelled } from "../src/submissionFee/steps.vibe"
+
+class Service {
+  readonly address = "wallet"
+  deposit() { return "deposited" }
+  probe() { return succeed("probed") }
+  get ready() { return true }
+}
+
+it.effect('Labelling a class instance keeps its prototype methods and getters (spec/fees/submissionFeeSends.md, "A signed send is recorded before broadcast and one send per network is in flight")', () => effect {
+  const wrapped = labelled(new Service(), "fee")
+  const plain = labelled({ address: "wallet", deposit: () => "deposited" }, "fee")
+  try Effect.try(() => assert.deepStrictEqual({
+    address: wrapped.address,
+    deposit: wrapped.deposit(),
+    ready: wrapped.ready,
+    plainDeposit: plain.deposit(),
+  }, {
+    address: "wallet",
+    deposit: "deposited",
+    ready: true,
+    plainDeposit: "deposited",
+  }))
+  assert.deepStrictEqual(try wrapped.probe(), "probed")
+}))
