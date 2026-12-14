@@ -12,6 +12,10 @@ import { githubUserIdFromNodeId } from verified
 
 export error DisclosuresRefused { failures: ReadonlyArray<string> }
 
+export function jsonFileNames(names: ReadonlyArray<string>): ReadonlyArray<string> {
+  return names.filter((entry) => /\.json$/iu.test(entry)).sort()
+}
+
 schema Observed {
   readonly signature: string
   readonly slot: number
@@ -265,7 +269,7 @@ export effect function disclosureFiles(root: string) {
     return try refused([`${directory} could not be read`])
   }
   const found: DisclosureFile[] = []
-  for (const name of names.filter((entry) => entry.endsWith(".json")).sort()) {
+  for (const name of jsonFileNames(names)) {
     const bytes = try readText(files.join(directory, name))
     const disclosure = Schema.decodeUnknownEffect(Disclosure)(jsonOf(new TextDecoder().decode(bytes))) catch effect () => {
       return try refused([`${name}: not a direct-payment disclosure`])
@@ -345,7 +349,7 @@ effect function isDirectory(path: string) {
 
 effect function observationSourcePaths(root: string) {
   const files = try Path.Path
-  const paths = (try listed(root, "funding/preparations")).filter((name) => name.endsWith(".json")).map((name) => `funding/preparations/${name}`)
+  const paths = jsonFileNames(try listed(root, "funding/preparations")).map((name) => `funding/preparations/${name}`)
   for (const project of try listed(root, "cycles")) {
     if (!(try isDirectory(files.join(root, "cycles", project)))) continue
     for (const month of try listed(root, `cycles/${project}`)) paths.push(`cycles/${project}/${month}/proposal.json`)
