@@ -74,13 +74,18 @@ effect function wei(value: string | undefined, name: string) {
 
 effect function rpc(value: string | undefined, fallback: string, name: string) {
   const url = value?.trim() || fallback
-  if (!/^https?:\/\//u.test(url)) throw new SubmissionFeeConfigInvalid({ issue: `${name} must be an http(s) URL` })
+  if (!/^https?:[/][/]/iu.test(url)) throw new SubmissionFeeConfigInvalid({ issue: `${name} must be an http(s) URL` })
   return Redacted.make(url)
 }
 
+export function submissionFeeModeOf(text: string | undefined): Mode | undefined {
+  const mode = (text ?? "off").trim().toLowerCase()
+  return mode === "off" || mode === "dry_run" || mode === "live" ? mode : undefined
+}
+
 export effect function parseMode(env: SubmissionFeeEnv) {
-  const mode = (env.SUBMISSION_FEE_MODE ?? "off").trim()
-  if (mode !== "off" && mode !== "dry_run" && mode !== "live") throw new SubmissionFeeConfigInvalid({ issue: "SUBMISSION_FEE_MODE must be off, dry_run or live" })
+  const mode = submissionFeeModeOf(env.SUBMISSION_FEE_MODE)
+  if (mode === undefined) throw new SubmissionFeeConfigInvalid({ issue: "SUBMISSION_FEE_MODE must be off, dry_run or live" })
   return mode satisfies Mode
 }
 

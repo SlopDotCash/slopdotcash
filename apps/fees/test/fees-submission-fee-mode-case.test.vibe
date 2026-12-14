@@ -1,0 +1,22 @@
+// spec/fees/submissionFeeSends.md, "Off is inert, dry_run signs nothing, live needs the key"
+import { assert, describe, it } from "@effect/vitest"
+import { submissionFeeModeOf } from "../src/submissionFee/config.vibe"
+
+const citation = 'spec/fees/submissionFeeSends.md, "Off is inert, dry_run signs nothing, live needs the key"'
+
+describe("submissionFeeModeOf", () => {
+  it(`reads the submission fee mode in any letter case (${citation})`, () => {
+    assert.deepStrictEqual(
+      {
+        plain: submissionFeeModeOf("live"),
+        upper: submissionFeeModeOf("LIVE"),
+        mixed: submissionFeeModeOf("Dry_Run"),
+        off: submissionFeeModeOf("OFF"),
+        absent: submissionFeeModeOf(undefined),
+        unknown: submissionFeeModeOf("on"),
+        empty: submissionFeeModeOf(""),
+      },
+      { plain: "live", upper: "live", mixed: "dry_run", off: "off", absent: "off", unknown: undefined, empty: undefined },
+    )
+  })
+})
