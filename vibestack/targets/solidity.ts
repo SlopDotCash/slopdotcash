@@ -956,6 +956,7 @@ export async function runSolidityStaticAudit(
   const cacheDir = cacheDirectory(req.root);
   fs.mkdirSync(cacheDir, { recursive: true });
   const reportPath = path.join(cacheDir, `aderyn-${digest(req.ownerDir).slice(0, 8)}.json`);
+  fs.rmSync(reportPath, { force: true });
   const r = await exec(
     exe,
     [".", "--src", "src", "--path-excludes", "gen/", "--skip-build", "--skip-cloc", "--skip-update-check", "--highs-only", "-o", reportPath],
@@ -964,7 +965,8 @@ export async function runSolidityStaticAudit(
     undefined,
     req.memory.actionSignal,
   );
-  if (r.stopped || (r.status !== 0 && !fs.existsSync(reportPath))) {
+  const parsed = fs.existsSync(reportPath) ? parseAderynJson(fs.readFileSync(reportPath, "utf8")) : undefined;
+  if (r.stopped || !parsed || (r.status !== 0 && parsed.ok)) {
     const out = `${r.stdout}\n${r.stderr}`.trim();
     return {
       ok: false,
@@ -973,8 +975,6 @@ export async function runSolidityStaticAudit(
       cacheable: false,
     };
   }
-  const reportText = fs.existsSync(reportPath) ? fs.readFileSync(reportPath, "utf8") : "{}";
-  const parsed = parseAderynJson(reportText);
   if (!parsed.ok) {
     return {
       ok: false,
