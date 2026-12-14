@@ -8,7 +8,7 @@ export type Digest = string & { readonly __brand: "SolanaDigest" };
 export const U64_MAX = (1n << 64n) - 1n;
 const I64_MIN = -(1n << 63n);
 const I64_MAX = (1n << 63n) - 1n;
-const DIGEST_TEXT = /^(?:0x)?([0-9a-fA-F]{64})$/u;
+const DIGEST_TEXT = /^(?:0[xX])?([0-9a-fA-F]{64})$/u;
 
 /** @throws {never} */
 export function u64(value: bigint): U64 | undefined {
