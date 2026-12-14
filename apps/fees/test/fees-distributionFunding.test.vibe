@@ -219,7 +219,7 @@ function liveBindingOf(live: LiveChain) {
 function poolFor(feeWallet: string): PoolInstance {
   const held = { runtime: liveRuntime, wallets: [feeWallet] }
   const journal: Instance = { network: "Robinhood", scope: "", epoch: 0, held, tokens: [], receipts: [], vaults: [] }
-  return { scope: "", offset: 0, held, names: ledger(), wallet: feeWallet, journal, assets: [robinhoodUsdg], arrivalEvidence: [], arrivals: [], feeEvidence: [], fees: [], reserved: [], slopEvidence: [], slopFees: [], runs: 0, runFrom: 0, burnsEnded: false }
+  return { scope: "", offset: 0, held, names: ledger(), wallet: feeWallet, journal, assets: [robinhoodUsdg], arrivalEvidence: [], arrivals: [], feeEvidence: [], fees: [], reserved: [], slopEvidence: [], slopFees: [], runs: 0, runFrom: 0 }
 }
 
 function signerOf(live: LiveChain, distribution: DistributionSigning | undefined) {
