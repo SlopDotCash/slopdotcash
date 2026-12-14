@@ -451,7 +451,19 @@ export async function runDeviceWith(
   const localHost = isWildcard ? (bindHost.includes(":") ? "[::1]" : "127.0.0.1") : urlHost(bindHost);
   const probeUrl = `${protocol}://${localHost}:${String(port)}/`;
   const existingDir = await ops.probeAppDir(probeUrl);
-  const reused = existingDir !== undefined && path.resolve(existingDir) === app.abs;
+  // app.abs is a realpath (resolveAppDir), so canonicalize the probed dir
+  // the same way: a server reporting its app dir through a symlink/alias
+  // (e.g. macOS /tmp vs /private/tmp) is the same directory and must be
+  // reused, not collided with via --strictPort.
+  let existingCanonical: string | undefined;
+  if (existingDir !== undefined) {
+    try {
+      existingCanonical = fs.realpathSync(existingDir);
+    } catch {
+      existingCanonical = path.resolve(existingDir);
+    }
+  }
+  const reused = existingCanonical !== undefined && existingCanonical === app.abs;
 
   let activePort = port;
   let startedStop: (() => void) | undefined;
