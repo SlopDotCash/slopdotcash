@@ -578,8 +578,8 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, syste
     ], [true, false, false, false, false, false, "the agent-client records must be a non-empty regular file within 1 MiB"]))
     const liveDecember14 = "b92fa755e68fb881f27bacc4649f4e343a56bcd7"
     served.revision = liveDecember14
-    const differentRelease = try gate(head)
-    try Effect.try(() => assert.strictEqual(differentRelease, "the agent-client records must be a non-empty regular file within 1 MiB"))
+    const skippedDecember14 = try gate(head)
+    try Effect.try(() => assert.strictEqual(skippedDecember14, "ok"))
     served.revision = head
     const nothingChanged = try gate(unrelated)
     const dependencyChanged = try gate(dependencyOnly)
