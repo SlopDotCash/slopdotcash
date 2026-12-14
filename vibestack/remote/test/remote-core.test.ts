@@ -351,6 +351,14 @@ describe("wire", () => {
     expect(() => decodeFromBox(encode({ t: "phase", phase: "bogus" as "setup", detail: "" }, 1))).toThrow();
   });
 
+  it("falls back to the default lease when VS_LEASE_MS is not a positive number", () => {
+    const lease = (value: string) => execFileSync(process.execPath,
+      ["--input-type=module", "-e", `import { LEASE_MS } from ${JSON.stringify(path.join(import.meta.dirname, "..", "wire.ts"))}; console.log(LEASE_MS);`],
+      { env: { ...process.env, VS_LEASE_MS: value }, encoding: "utf8" }).trim();
+    // NaN would make every lease comparison false, so an unconfirmed job would never be dropped.
+    expect([lease("abc"), lease("0"), lease("-5"), lease("5000")]).toEqual(["240000", "240000", "240000", "5000"]);
+  });
+
   it("rejects oversized lines in lineReader", () => {
     let overflowed = false;
     const feed = lineReader(() => undefined, { maxLength: 16, onOverflow: () => { overflowed = true; } });
