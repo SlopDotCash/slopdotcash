@@ -35,4 +35,6 @@ it('reads a security case where a restricted security case view carries its root
 
 it('refuses a security case where a restricted security case view carries its root cause key does not hold (spec/security/privacy.md, "Read authorization comes from the current case roles and is audited before delivery")', () => {
   expect(caseOf(caseRecordOf({ rootCauseKey: undefined }))).toBeUndefined();
+  expect(caseOf(caseRecordOf({ rootCauseKey: "" }))).toBeUndefined();
+  expect(caseOf(caseRecordOf({ rootCauseKey: "   " }))).toBeUndefined();
 });
