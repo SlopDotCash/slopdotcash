@@ -143,7 +143,7 @@ effect function filed(actor: Actor) {
   const reason = body?.reason
   const revisionId = body?.revisionId
   const statement = typeof reason === "string" ? reason.trim() : ""
-  if (body === undefined || keysOf(body) !== "reason,revisionId" || typeof revisionId !== "string" || !revisionIdPattern.test(revisionId) || statement === "" || statement.length > 4000) return refused(postPointsDisputes.invalidRequest)
+  if (body === undefined || keysOf(body) !== "reason,revisionId" || typeof revisionId !== "string" || !revisionIdPattern.test(revisionId) || statement === "" || [...statement].length > 4000) return refused(postPointsDisputes.invalidRequest)
   const appealKey = try disputeKey(revisionId, actor.githubId)
   const by = Number(actor.githubId)
   const outcome = send(appealKey, { kind: "file", revisionId, statement }, by) catch effect (error) => {
@@ -216,7 +216,7 @@ effect function decided(appealKey: string, actor: Actor, body: Body | undefined,
   if (body === undefined || keysOf(body) !== "action,reason" || (action !== "uphold" && action !== "deny") || typeof reason !== "string") return refused(postPointsDisputesByKey.invalidRequestEnterADecisionAnd)
   const text = reason.trim()
   const by = Number(actor.githubId)
-  const result = decisionResult(found.dispute, by, text.length)
+  const result = decisionResult(found.dispute, by, [...text].length)
   if (result !== "DecisionRecorded") return refused(decisionRefusal(result))
   const sent = send(appealKey, { kind: "decide", uphold: action === "uphold", reason: text }, by) catch effect (error) => {
     if (error._tag !== "Rejected" || error.event.type !== "decide") throw error

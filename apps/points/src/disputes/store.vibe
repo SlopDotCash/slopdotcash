@@ -100,7 +100,7 @@ function projected(row: DisputeRow, now: number, statementDigest: string, lease:
     filed: true,
     revision: row.revision_id,
     recipient,
-    statementLength: row.statement.length,
+    statementLength: [...row.statement].length,
     statementDigest,
     now,
     openedAt: secondsOf(row.opened_at),
@@ -115,7 +115,7 @@ function projected(row: DisputeRow, now: number, statementDigest: string, lease:
     escalation: row.escalation === null ? "NotEscalated" : escalations[row.escalation] ?? row.escalation,
     resolution: row.resolution === null ? "Unresolved" : resolutions[row.resolution] ?? row.resolution,
     resolver: row.resolver_github_id === null ? 0 : Number(row.resolver_github_id),
-    reasonLength: row.resolution_reason?.length ?? 0,
+    reasonLength: row.resolution_reason === null ? 0 : [...row.resolution_reason].length,
     notices: [
       { kind: "OpenedNotice", recipient },
       ...row.escalated_at === null ? [] : slopModerators.map((moderator) => ({ kind: "EscalatedNotice", recipient: moderator })),
@@ -191,8 +191,8 @@ function triageEvent(held: Held, triage: Triage): Event {
 
 effect function eventOf(held: Held, intent: Intent) {
   switch (intent.kind) {
-    case "file": return { type: "file", record: recordView(held, intent.revisionId), statementLength: intent.statement.length, statementDigest: try sha256Hex(intent.statement) } satisfies Event
-    case "decide": return { type: "decide", uphold: intent.uphold, reasonLength: intent.reason.length } satisfies Event
+    case "file": return { type: "file", record: recordView(held, intent.revisionId), statementLength: [...intent.statement].length, statementDigest: try sha256Hex(intent.statement) } satisfies Event
+    case "decide": return { type: "decide", uphold: intent.uphold, reasonLength: [...intent.reason].length } satisfies Event
     case "triage": return triageEvent(held, intent.triage)
   }
 }

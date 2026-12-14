@@ -291,4 +291,26 @@ layer(Layer.merge(Disputes, webCrypto), { excludeTestServices: true, timeout: "3
       ],
     })
   })
+  it.effect('A dispute statement and decision reason of 4000 wide characters fit their bound (spec/points/disputes.md, "Only the recipient of the current revision files, and a repeated filing returns the first"; spec/points/disputes.md, "Only a moderator other than the recipient reads and decides an escalated dispute, once, with a reason")', () => effect {
+    const area = try Area
+    const recipient = try area.signIn("42", "recipient")
+    const moderatorA = try area.signIn("18633264", "moderator-a")
+    const wide = "\u{1F600}".repeat(4000)
+    const tooWide = "\u{1F600}".repeat(4001)
+    const revision = try retain(try revisionBody(recipientNode, "manual-award-7", 10, null))
+    const refused = shown(try post("/api/v1/points/disputes", { revisionId: revision, reason: tooWide }, recipient))
+    const opened = try post("/api/v1/points/disputes", { revisionId: revision, reason: wide }, recipient)
+    const key = String(fields(opened).id)
+    const path = `/api/v1/points/disputes/${encodeURIComponent(key)}`
+    const drafted = try triage(key, "drafted")
+    const invalidDecision = shown(try post(path, { action: "uphold", reason: tooWide }, moderatorA))
+    const decided = shown(try post(path, { action: "uphold", reason: wide }, moderatorA))
+    try same({ refused, opened: [opened.status, fields(opened).state], drafted: Array.isArray(drafted), invalidDecision, decided }, {
+      refused: [400, "invalid_request"],
+      opened: [201, "triage"],
+      drafted: true,
+      invalidDecision: [400, "invalid_request"],
+      decided: [200, "resolved"],
+    })
+  })
 })
