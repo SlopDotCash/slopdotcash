@@ -130,4 +130,45 @@ describe("publish-skill refusal side effects", () => {
     }
   });
 
+      test("refuses a plain frontmatter scalar holding a mapping value, and accepts it quoted", async () => {
+    const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "slop-cli-publish-plain-colon-"));
+    try {
+      fs.mkdirSync(path.join(scratch, "skills", "slop-contributor"), { recursive: true });
+      const skillPath = path.join(scratch, "skills", "slop-contributor", "SKILL.md");
+      fs.writeFileSync(skillPath, "---\nname: slop-contributor\ndescription: Valid skill: with a colon\n---\n\n# Slop\n");
+      execFileSync("git", ["-c", "init.defaultBranch=main", "init", "-q"], { cwd: scratch });
+      execFileSync("git", ["config", "user.email", "test@example.com"], { cwd: scratch });
+      execFileSync("git", ["config", "user.name", "Test"], { cwd: scratch });
+      execFileSync("git", ["add", "-A"], { cwd: scratch });
+      execFileSync("git", ["commit", "-q", "-m", "init"], { cwd: scratch });
+      const refused = createRecorder();
+      expect(
+        await runCli({
+          argv: ["publish-skill", "validate", "--skill", "slop-contributor", "--json"],
+          commands,
+          rootDir: scratch,
+          cwd: scratch,
+          io: refused.io,
+        }),
+      ).not.toBe(0);
+      expect(refused.out() + refused.err()).toContain('Invalid frontmatter value for "description"');
+
+      fs.writeFileSync(skillPath, '---\nname: slop-contributor\ndescription: "Valid skill: with a colon"\n---\n\n# Slop\n');
+      execFileSync("git", ["add", "-A"], { cwd: scratch });
+      execFileSync("git", ["commit", "-q", "-m", "quote description"], { cwd: scratch });
+      const accepted = createRecorder();
+      expect(
+        await runCli({
+          argv: ["publish-skill", "validate", "--skill", "slop-contributor", "--json"],
+          commands,
+          rootDir: scratch,
+          cwd: scratch,
+          io: accepted.io,
+        }),
+      ).toBe(0);
+      expect(accepted.out()).toContain("Valid skill: with a colon");
+    } finally {
+      fs.rmSync(scratch, { recursive: true, force: true });
+    }
+  });
 });
