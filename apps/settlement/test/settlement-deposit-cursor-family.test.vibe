@@ -1,0 +1,14 @@
+// spec/settlement/vaultDeposits.md, "A funders read that names a listed deposit continues the list after it"
+import { assert, describe, it } from "@effect/vitest"
+import { depositCursorOf } from "../src/public/deposits.vibe"
+
+const citation = `spec/settlement/vaultDeposits.md, "A funders read that names a listed deposit continues the list after it"`
+
+describe("depositCursorOf", () => {
+  it(`reads a cursor only in its network's transaction form (${citation})`, () => {
+    const evm = `0x${"a".repeat(64)}`
+    const solana = "1".repeat(64)
+    const cursor = (before: string) => depositCursorOf(new URLSearchParams({ before }))
+    assert.deepStrictEqual([cursor(`solana-mainnet:${evm}:0`), cursor(`base-mainnet:${solana}:0`), cursor(`base-mainnet:${evm}:0`)?.network, cursor(`solana-mainnet:${solana}:0`)?.network], [undefined, undefined, "base-mainnet", "solana-mainnet"])
+  })
+})

@@ -110,7 +110,7 @@ export function depositCursorOf(query: URLSearchParams): DepositCursor | null | 
   if (before === null) return null
   const [network, transaction, eventIndex, ...rest] = before.split(":")
   if (rest.length > 0 || network === undefined || transaction === undefined || eventIndex === undefined || !isNetworkKey(network)
-    || !(evmTransaction.test(transaction) || isSignature(transaction)) || !eventIndexText.test(eventIndex)) return undefined
+    || !(network.startsWith("solana") ? isSignature(transaction) : evmTransaction.test(transaction)) || !eventIndexText.test(eventIndex)) return undefined
   return { network, transaction, eventIndex: Number(eventIndex) }
 }
 
