@@ -2,7 +2,7 @@ import { assert, layer } from "@effect/vitest"
 import type { D1Database } from "@repo/platform/bindings"
 import { database, migrate, startWorker } from "@repo/platform/testing"
 import { migrationsDir } from "@repo/platform/testing/paths"
-import { openingOf, pathTo } from "../src/address.ts"
+import { canonicalAddress, openingOf, pathTo } from "../src/address.ts"
 import { current, opened, routes } from "../src/routes.vibe"
 import { documentHead } from "../src/head.ts"
 import { blogReadsOf, documents, type BlogReads } from "../src/worker/document.vibe"
@@ -107,6 +107,11 @@ it.effect('Open a page by its address (spec/app/index.md, "Story: Open a page by
       "Prizes", "PrizeNew", { ...bare, kind: "Prize", prizeId: "pz_1" }, "Unknown", "Unknown"],
   ))
   // spec/app/index.md, "The record, receipts, earnings board, deposit, seasons, proving ground, sponsor programmes, recruiting and terms addresses are unknown to the shell"
+  // spec/app/index.md, "The shell shows one route, opened from the address"
+  try Effect.try(() => assert.deepStrictEqual(
+    [canonicalAddress("/%72ecord", "", ""), canonicalAddress("//record", "?x=1", "#top"), canonicalAddress("/record", "", ""), canonicalAddress("/wallet", "", ""), canonicalAddress("/projects/slop/funding", "", "")],
+    ["/record", "/record?x=1#top", undefined, "/account#wallets", "/projects/slop#funding"],
+  ))
   try Effect.try(() => assert.deepStrictEqual(
     ["/prize-pots", "/prize-pots/", "/sloperator", "/sloperator/"].map(redirectOf),
     ["/prizes 301", "/prizes 301", "https://app.slop.cash/ 301", "https://app.slop.cash/ 301"],
