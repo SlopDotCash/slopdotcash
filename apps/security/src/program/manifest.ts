@@ -251,12 +251,13 @@ function validateAmount(terms: Fields, kind: AwardSplit): void {
 function validateScope(terms: Fields, repositoryIds: ReadonlyArray<string>): void {
   const scope = record(terms.scope, "scope");
   exactKeys(scope, ["deployments", "excludedDependencies", ...(scope.excludedFindings === undefined ? [] : ["excludedFindings"]), "includedAssets", "lossDefinition", "severityRubric", "sourceRevisions", "testingPermission"], "scope");
-  list(scope.sourceRevisions, "scope.sourceRevisions", 1, 20, (entry, field) => {
+  const revisions = list(scope.sourceRevisions, "scope.sourceRevisions", 1, 20, (entry, field) => {
     const source = record(entry, field);
     exactKeys(source, ["commit", "repository"], field);
     if (!repositoryIds.includes(String(source.repository).toLowerCase())) fail(`${field}.repository`, "must be one of the project repositories");
     text(source.commit, `${field}.commit`, 40, 40, /^[0-9a-f]{40}$/u);
-  });
+  }).map((entry) => `${String(member(entry, "repository")).toLowerCase()}\0${String(member(entry, "commit"))}`);
+  if (new Set(revisions).size !== revisions.length) fail("scope.sourceRevisions", "contains duplicates");
   list(scope.deployments, "scope.deployments", 0, 50, (entry, field) => {
     const deployment = record(entry, field);
     exactKeys(deployment, ["address", "codeIdentity", "network"], field);
