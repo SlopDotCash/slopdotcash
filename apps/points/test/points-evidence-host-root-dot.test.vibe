@@ -1,0 +1,21 @@
+// spec/points/scoringPolicy.md, "A scored source records its provenance and keeps the 10-Point minimum"
+import { assert, describe, it } from "@effect/vitest"
+import { trustedArtifacts } from "../src/collect/evidence/policy.vibe"
+
+const citation = 'spec/points/scoringPolicy.md, "A scored source records its provenance and keeps the 10-Point minimum"'
+
+describe("trustedArtifacts", () => {
+  it(`reads a trusted evidence host spelled with a root dot (${citation})`, () => {
+    const id = "123e4567-e89b-12d3-a456-426614174000"
+    assert.deepStrictEqual(
+      [
+        `https://github.com/user-attachments/assets/${id}`,
+        `https://github.com./user-attachments/assets/${id}`,
+        `https://github.com../user-attachments/assets/${id}`,
+        `https://github.com.evil.example/user-attachments/assets/${id}`,
+        "https://user-images.githubusercontent.com./123/image.png",
+      ].map((url) => trustedArtifacts(url, []).map((artifact) => artifact.identity)),
+      [[`https://github.com/user-attachments/assets/${id}`], [`https://github.com/user-attachments/assets/${id}`], [], [], ["https://user-images.githubusercontent.com/123/image.png"]],
+    )
+  })
+})

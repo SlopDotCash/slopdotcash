@@ -88,10 +88,10 @@ function urlReferences(text: string): ReadonlyArray<Reference> {
 function trustedArtifact(reference: Reference, paths: RepositoryPaths): TrustedArtifact | undefined {
   const url = URL.parse(reference.url)
   if (url === null || url.protocol !== "https:" || url.username !== "" || url.password !== "" || url.port !== "" || url.hash !== "") return undefined
-  const hostname = url.hostname.toLowerCase()
+  const hostname = url.hostname.toLowerCase().replace(/\.$/u, "")
   const extension = extensionFromPath(url.pathname)
   if (extension === undefined || extension === ".zip") return undefined
-  const base = { url: url.href, presentation: reference.presentation, identity: `${url.origin}${url.pathname}`, extension }
+  const base = { url: url.href, presentation: reference.presentation, identity: `https://${hostname}${url.pathname}`, extension }
   if (hostname === "github.com") {
     if (userAttachmentPath.test(url.pathname) || paths.legacyAsset?.test(url.pathname) === true) return { ...base, kind: "opaque-upload" }
     if (paths.releaseAsset?.test(url.pathname) === true) return { ...base, kind: "release-upload" }
