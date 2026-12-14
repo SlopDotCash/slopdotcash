@@ -144,6 +144,18 @@ describe("redact.ts secret leak and DAG fixes", () => {
     expect(findSecrets({ session_id: value }).length).toBeGreaterThan(0);
     expect(redactPayload({ session_count: 3 })).toEqual({ session_count: 3 });
   });
+
+  it("redacts inline userinfo for any URL scheme, not only allowlisted ones", () => {
+    const note =
+      "failed ssh://git:sshPass123@github.com/org/repo.git via mqtt://user:mqttPass123@broker:1883/x and nats://user:natsPass123@mq:4222";
+    const scrubbed = redactStringSecrets(note);
+    expect(scrubbed).not.toContain("sshPass123");
+    expect(scrubbed).not.toContain("mqttPass123");
+    expect(scrubbed).not.toContain("natsPass123");
+    expect(findSecrets({ note }).length).toBeGreaterThan(0);
+    expect(findSecrets({ note: scrubbed })).toEqual([]);
+    expect(redactStringSecrets("see myapp://host/path?ok=1 end")).toBe("see myapp://host/path?ok=1 end");
+  });
 });
 
 describe("eslint.ts security, bypass, and false-positive fixes", () => {
