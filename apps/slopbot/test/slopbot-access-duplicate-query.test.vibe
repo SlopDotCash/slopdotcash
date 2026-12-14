@@ -1,0 +1,27 @@
+// spec/slopbot/reportingReadiness.md, "The repository-access route answers installation presence and a login's base permission and never returns a token"
+import { assert, describe, it } from "@effect/vitest"
+import { accessQueryOf } from "../src/access/route.vibe"
+
+const citation = "spec/slopbot/reportingReadiness.md, \"The repository-access route answers installation presence and a login's base permission and never returns a token\""
+const single = "repository=owner/repo&repositoryId=12&githubId=34&login=alice&includeRepository=1"
+
+describe("accessQueryOf", () => {
+  it(`refuses a repository-access query naming a field twice (${citation})`, () => {
+    assert.deepStrictEqual(
+      {
+        single: accessQueryOf(new URLSearchParams(single)),
+        repository: accessQueryOf(new URLSearchParams(`${single}&repository=other/repo`)),
+        login: accessQueryOf(new URLSearchParams(`${single}&login=bob`)),
+        include: accessQueryOf(new URLSearchParams(`${single}&includeRepository=0`)),
+        absent: accessQueryOf(new URLSearchParams("")),
+      },
+      {
+        single: { repository: "owner/repo", repositoryId: "12", githubId: "34", login: "alice", includeRepository: true },
+        repository: undefined,
+        login: undefined,
+        include: undefined,
+        absent: { repository: "", repositoryId: "", githubId: "", login: "", includeRepository: false },
+      },
+    )
+  })
+})

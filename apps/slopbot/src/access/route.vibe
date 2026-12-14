@@ -71,17 +71,31 @@ function answered(decided: AccessAnswer, gathered: Gathered, includeRepository: 
   }
 }
 
+export function accessQueryOf(params: URLSearchParams): { readonly repository: string; readonly repositoryId: string; readonly githubId: string; readonly login: string; readonly includeRepository: boolean } | undefined {
+  const names = ["repository", "repositoryId", "githubId", "login", "includeRepository"] as const
+  if (names.some((name) => params.getAll(name).length > 1)) return undefined
+  return {
+    repository: params.get("repository") ?? "",
+    repositoryId: params.get("repositoryId") ?? "",
+    githubId: params.get("githubId") ?? "",
+    login: params.get("login") ?? "",
+    includeRepository: params.get("includeRepository") === "1",
+  }
+}
+
 effect function repositoryAccessAnswer() {
   const url = new URL((try HttpServerRequest.HttpServerRequest).originalUrl)
   if (!repositoryAccessOrigins.has(url.origin)) {
     const notFound = slopbotPostGithubWebhook.otherMethods.notFound
     return HttpServerResponse.text(notFound.text, { status: notFound.status, contentType: notFound.headers["content-type"] })
   }
-  const parts = repositoryPattern.exec(url.searchParams.get("repository") ?? "")
-  const repositoryId = url.searchParams.get("repositoryId") ?? ""
-  const githubId = url.searchParams.get("githubId") ?? ""
-  const login = url.searchParams.get("login") ?? ""
-  const includeRepository = url.searchParams.get("includeRepository") === "1"
+  const named = accessQueryOf(url.searchParams)
+  if (named === undefined) return refusal(slopbotGetV1RepositoryAccess.invalidRequestNoStore)
+  const parts = repositoryPattern.exec(named.repository)
+  const repositoryId = named.repositoryId
+  const githubId = named.githubId
+  const login = named.login
+  const includeRepository = named.includeRepository
   const query: AccessQuery = {
     repositoryWellFormed: parts !== null,
     repositoryId: numericId.test(repositoryId) ? Number(repositoryId) : 0,
