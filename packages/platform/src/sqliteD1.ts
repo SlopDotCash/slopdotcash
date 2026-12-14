@@ -61,21 +61,24 @@ export function openMemoryD1(migrations: ReadonlyArray<SqlMigration>): MemoryD1 
 
   const execute = (query: string, params: ReadonlyArray<SqlValue>): D1Result => {
     const statement = raw.prepare(query);
+    // last_insert_rowid() is connection state, not this statement's result: report it only when this
+    // statement inserted (the rowid moved, or an INSERT/REPLACE changed rows — an explicit rowid can
+    // repeat the previous one), never as a phantom id after an UPDATE or DELETE.
+    const rowIdBefore = integerField(lastRowId.get(), "id");
+    const inserted = (changes: number): number => {
+      const rowIdAfter = integerField(lastRowId.get(), "id");
+      return rowIdAfter !== rowIdBefore || (changes > 0 && /^\s*(?:insert|replace)\b/i.test(query)) ? rowIdAfter : 0;
+    };
     if (statement.columns().length > 0) {
       const before = integerField(totalChanges.get(), "count");
       const rows = statement.all(...params).map((row) => ({ ...row }));
       const after = integerField(totalChanges.get(), "count");
       const changes = Math.max(0, after - before);
-      return {
-        results: rows,
-        meta: { changes, last_row_id: changes > 0 ? integerField(lastRowId.get(), "id") : 0 },
-      };
+      return { results: rows, meta: { changes, last_row_id: inserted(changes) } };
     }
     const info = statement.run(...params);
-    return {
-      results: [],
-      meta: { changes: Number(info.changes), last_row_id: Number(info.lastInsertRowid) },
-    };
+    const changes = Number(info.changes);
+    return { results: [], meta: { changes, last_row_id: inserted(changes) } };
   };
 
   class Prepared implements D1PreparedStatement {
