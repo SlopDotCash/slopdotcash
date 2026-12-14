@@ -271,8 +271,11 @@ or unrelated served revision requires records for every workflow.
 
 On 14 December 2026 the operator authorized one production release without
 the eight client records for each of `slop-skill` and `contributor-skill`.
+Before publication, #7020 superseded #6804 without changing either skill or
+the contributor code. The operator moved the unused exception to include
+#7020, replacing the original first parent `0d947ae32f4052e6d730ba6603fdc1fea6480121`.
 Production must still serve `b92fa755e68fb881f27bacc4649f4e343a56bcd7`,
-the release's first parent must be `0d947ae32f4052e6d730ba6603fdc1fea6480121`,
+the release's first parent must be `69bf4ec8056d4d6dfcfba8e920e32b56b372226d`,
 and the only files changed from that parent must be the agent-client gate,
 its regression test and this document. The log names the exception and both
 workflows and claims zero client results. All other checks remain required.
