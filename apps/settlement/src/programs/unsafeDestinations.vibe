@@ -16,7 +16,7 @@ effect function configuredToken() {
 
 export effect function unsafeDestinations(args: ReadonlyArray<string>) {
   const [baseSha, headSha, ...extra] = args
-  if (!baseSha || !headSha || extra.length > 0) throw new UnsafeDestinationArguments({ message: usage })
+  if (baseSha === undefined || headSha === undefined || !/^[0-9a-f]{40}$/u.test(baseSha) || !/^[0-9a-f]{40}$/u.test(headSha) || extra.length > 0) throw new UnsafeDestinationArguments({ message: usage })
   const token = try configuredToken()
   provide Layer.mergeAll(systemGit, github({ userAgent, timeoutMs: githubTimeoutMs, ...(token === undefined ? {} : { token }) })) {
     const result = try verifyTransitionAuthorities(".", baseSha, headSha)
