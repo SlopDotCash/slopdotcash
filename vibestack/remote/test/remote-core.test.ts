@@ -239,6 +239,9 @@ describe("project", () => {
     for (const field of ["setup", "provision", "start", "include", "outputs", "lazyOutputs", "setupInputs", "provisionInputs"] as const) {
       expect(() => parseRemoteProject({ [field]: ["  "] }, "x", "strict"), field).toThrow(new RegExp(field));
     }
+    expect(parseRemoteProject({ setupInputs: [" pnpm-lock.yaml "] }, "x", "strict")).toEqual({ setupInputs: ["pnpm-lock.yaml"] });
+    expect(() => parseRemoteProject({ include: [" ../secrets"] }, "x", "strict")).toThrow(/include/);
+    expect(() => parseRemoteProject({ include: [" /etc/passwd"] }, "x", "strict")).toThrow(/include/);
   });
 
   it("derives per-command requirements, later layers winning", () => {

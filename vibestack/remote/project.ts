@@ -112,11 +112,16 @@ function positive(value: unknown, field: string, source: string, max: number): n
   return value;
 }
 
-function strings(value: unknown, field: string, source: string, check?: (item: string) => boolean): string[] {
-  if (!Array.isArray(value) || !value.every((item) => typeof item === "string" && item.trim().length > 0 && (!check || check(item)))) {
+function strings(value: unknown, field: string, source: string, check?: (item: string) => boolean, trim = true): string[] {
+  // Validate and return the same form: a padded entry (" pnpm-lock.yaml ") is
+  // stored trimmed, and the check sees the trimmed entry, so padding cannot
+  // smuggle a "../" or absolute glob past relativeGlob. Env entries keep
+  // their exact form: a value may legitimately end in a space.
+  const items = Array.isArray(value) && trim ? value.map((item) => (typeof item === "string" ? item.trim() : item)) : value;
+  if (!Array.isArray(items) || !items.every((item) => typeof item === "string" && item.trim().length > 0 && (!check || check(item)))) {
     throw new Error(`${source}.${field} must be a list of ${check ? "valid " : ""}non-empty strings`);
   }
-  return value as string[];
+  return items as string[];
 }
 
 const relativeGlob = (item: string) => !item.startsWith("/") && !item.split("/").includes("..");
@@ -137,7 +142,7 @@ export function parseRemoteProject(raw: unknown, source: string, mode: "strict" 
       case "memoryGb": case "cpus": case "timeoutMinutes": case "stallMinutes": out[key] = positive(value, key, source, LIMITS[key]); break;
       case "detachHours": out.detachHours = positive(value, key, source, 7 * 24); break;
       case "include": case "outputs": case "lazyOutputs": case "setupInputs": case "provisionInputs": out[key] = strings(value, key, source, relativeGlob); break;
-      case "env": out.env = strings(value, key, source, (entry) => ENV_ENTRY.test(entry)); break;
+      case "env": out.env = strings(value, key, source, (entry) => ENV_ENTRY.test(entry), false); break;
       case "setup": case "provision": case "start": out[key] = strings(value, key, source); break;
       case "node":
         if (typeof value !== "string" || !NODE_VERSION.test(value)) throw new Error(`${source}.node must be an exact version such as "${BOX_NODE}"`);
