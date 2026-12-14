@@ -22,6 +22,9 @@ function wellFormedPng(bytes: Uint8Array): boolean {
   let offset = 8;
   let first = true;
   let data = false;
+  let colorType = -1;
+  let bitDepth = 0;
+  let palette = false;
   while (offset + 12 <= bytes.length) {
     const length = uint32(bytes, offset);
     const end = offset + 12 + length;
@@ -43,11 +46,20 @@ function wellFormedPng(bytes: Uint8Array): boolean {
       )
         return false;
     }
+    if (first) {
+      bitDepth = at(bytes, offset + 16);
+      colorType = at(bytes, offset + 17);
+    }
     first = false;
     if (crc32(bytes.subarray(offset + 4, offset + 8 + length)) !== uint32(bytes, offset + 8 + length)) return false;
+    if (type === "PLTE") {
+      const entries = length / 3;
+      if (palette || data || colorType === 0 || colorType === 4 || length === 0 || length % 3 !== 0 || entries > 256 || (colorType === 3 && bitDepth >= 1 && bitDepth <= 8 && entries > 2 ** bitDepth)) return false;
+      palette = true;
+    }
     offset = end;
     if (type === "IDAT") data = true;
-    if (type === "IEND") return data && length === 0 && offset === bytes.length;
+    if (type === "IEND") return data && length === 0 && offset === bytes.length && (colorType !== 3 || palette);
   }
   return false;
 }
