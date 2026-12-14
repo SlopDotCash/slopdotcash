@@ -1,0 +1,11 @@
+// spec/settlement/prizeSigner.md, "Anyone reads the latest signed list of a prize vault"
+import { assert, describe, it } from "@effect/vitest"
+import { prizeSequence } from "../src/prizes/publication.vibe"
+
+const citation = `spec/settlement/prizeSigner.md, "Anyone reads the latest signed list of a prize vault"`
+
+describe("prizeSequence", () => {
+  it(`refuses a prize sequence named twice (${citation})`, () => {
+    assert.deepStrictEqual(["", "sequence=3", "sequence=3&sequence=4", "sequence=03", "sequence=0", "other=1&other=2"].map((text) => prizeSequence(new URLSearchParams(text))), [{ sequence: undefined }, { sequence: 3 }, undefined, undefined, undefined, { sequence: undefined }])
+  })
+})
