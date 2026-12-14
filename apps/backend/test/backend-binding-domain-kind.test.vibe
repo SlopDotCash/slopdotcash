@@ -1,0 +1,12 @@
+// spec/backend/bindingConsent.md, "EVM consent names one registered deployment, the authorized claim and an expected version"
+import { assert, describe, it } from "@effect/vitest"
+import { type BindingTerms, bindingTypedData } from "../src/bindingConsent/signatures.vibe"
+
+const citation = `spec/backend/bindingConsent.md, "EVM consent names one registered deployment, the authorized claim and an expected version"`
+
+describe("bindingTypedData", () => {
+  it(`names a domain for every consent kind (${citation})`, () => {
+    const terms = { chainId: "8453", vault: "0x0000000000000000000000000000000000000001", actorId: "7", destination: "0x0000000000000000000000000000000000000002", expectedVersion: "1", claimDigest: `0x${"ab".repeat(32)}`, expiresAt: "1893456000", kind: "toString" as BindingTerms["kind"] } satisfies BindingTerms
+    assert.deepStrictEqual([bindingTypedData(terms).domain.name, bindingTypedData({ ...terms, kind: "prize" }).domain.name], ["SlopProjectEscrow", "SlopPrizeVault"])
+  })
+})

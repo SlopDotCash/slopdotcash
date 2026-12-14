@@ -46,7 +46,7 @@ export function bindingTypedData(terms: BindingTerms) {
       ],
     },
     primaryType: "DestinationBinding",
-    domain: { ...domains[terms.kind], chainId: terms.chainId, verifyingContract: terms.vault },
+    domain: { ...(terms.kind === "prize" ? domains.prize : domains.escrow), chainId: terms.chainId, verifyingContract: terms.vault },
     message: { actorId: terms.actorId, destination: terms.destination, expectedVersion: terms.expectedVersion, claimDigest: terms.claimDigest, expiresAt: terms.expiresAt },
   } satisfies BindingTypedDataView
 }
