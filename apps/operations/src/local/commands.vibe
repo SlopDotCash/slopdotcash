@@ -12,6 +12,11 @@ const commandUsage = "local command <receipt> (with ANCHOR_PROVIDER_URL and ANCH
 const validatorUsage = "local validator <acceptance|shell> [--program <id>=<absolute .so>]... then, once per stage (acceptance 1, shell 2): --stage [--account <address>=<absolute .json>]... -- <test command> [arguments...]"
 const stageFlag = "--stage"
 const modes: Readonly<Record<string, ValidatorMode>> = { acceptance: "AcceptanceCaller", shell: "ShellCaller" }
+
+export function validatorModeOf(text: string): ValidatorMode | undefined {
+  const named = text.trim().toLowerCase()
+  return Object.hasOwn(modes, named) ? modes[named] : undefined
+}
 const receiptPattern = /^[1-9][0-9]{0,8}$/u
 
 effect function required(name: string, usage: string) {
@@ -71,7 +76,7 @@ function stageOf(args: ReadonlyArray<string>, cwd: string) {
 
 export function parsedStages(args: ReadonlyArray<string>, cwd: string) {
   const [modeText = "", ...rest] = args
-  const mode = Object.hasOwn(modes, modeText) ? modes[modeText] : undefined
+  const mode = validatorModeOf(modeText)
   const groups: string[][] = [[]]
   for (const arg of rest) {
     if (arg === stageFlag) groups.push([])

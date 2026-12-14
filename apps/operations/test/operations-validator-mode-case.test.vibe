@@ -1,0 +1,11 @@
+// spec/operations/localValidator.md, "Stage identity is fresh and readiness admits the correct next action"
+import { assert, describe, it } from "@effect/vitest"
+import { validatorModeOf } from "../src/local/commands.vibe"
+
+const citation = `spec/operations/localValidator.md, "Stage identity is fresh and readiness admits the correct next action"`
+
+describe("validatorModeOf", () => {
+  it(`reads a local validator mode spelled in any case (${citation})`, () => {
+    assert.deepStrictEqual(["acceptance", "Acceptance", "ACCEPTANCE", "shell", "SHELL", " shell ", "accept", ""].map((value) => validatorModeOf(value)), ["AcceptanceCaller", "AcceptanceCaller", "AcceptanceCaller", "ShellCaller", "ShellCaller", "ShellCaller", undefined, undefined])
+  })
+})
