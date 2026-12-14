@@ -1141,14 +1141,6 @@ function parseTomlSectionStringArray(text: string, sectionRe: RegExp, key: strin
   return [];
 }
 
-/**
- * Cargo workspace `members` are filename globs, not shell globs: `*` and `?` match within one
- * path segment (a leading dot included), `**` as a whole segment matches across segments, and
- * `[...]` is a character class (`[!...]` negates, `[[]` is a literal `[`). Braces and extglob
- * forms are literal directory names. `exclude` entries are not globs at all: each names a
- * directory whose whole subtree is kept out of glob-matched members, while a member listed
- * explicitly stays a member even when an `exclude` entry names it.
- */
 export function isCargoGlobPattern(pattern: string): boolean {
   return /[*?[]/.test(pattern);
 }
@@ -1160,8 +1152,6 @@ function cargoPatternParts(pattern: string): string[] | null {
   for (const part of norm.split("/")) {
     if (!part || part === ".") continue;
     const last = parts[parts.length - 1];
-    // A `..` after a literal segment cancels it (`crates/../gen` is `gen`); a leading `..`
-    // stays, so a member may name a sibling of the workspace root (`../child2`, `../crates/*`).
     if (part === ".." && last && last !== ".." && last !== "**" && !isCargoGlobPattern(last)) parts.pop();
     else parts.push(part);
   }
@@ -1205,7 +1195,6 @@ function cargoGlobSegment(part: string): RegExp | null {
   }
 }
 
-/** Whether a Cargo workspace member pattern names the relative directory `rel`, glob or literal. */
 export function cargoPatternMatches(pattern: string, rel: string): boolean {
   const parts = cargoPatternParts(pattern);
   const target = cargoPatternParts(rel);
@@ -1227,7 +1216,6 @@ export function cargoPatternMatches(pattern: string, rel: string): boolean {
   return match(0, 0);
 }
 
-/** Whether an `exclude` entry names `rel` or a directory above it. Entries are literal paths. */
 export function cargoExcluded(excludes: readonly string[], rel: string): boolean {
   const target = cargoPatternParts(rel)?.join("/") ?? rel;
   return excludes.some((entry) => {
