@@ -18,17 +18,31 @@ const inlinedTemplatePaths = {
   "src/lib/project-schema.mjs": /export const PROJECT_SKILL_TEMPLATES = Object\.freeze\(\{\n {2}contributor: "([^"\n]*)",\n {2}reviewer: "([^"\n]*)",\n\}\);/u,
 } as const
 
+export function frontmatterScalar(value: string): string | undefined {
+  const text = value.trim()
+  if (text.startsWith("'") && text.endsWith("'") && text.length >= 2) {
+    const body = text.slice(1, -1)
+    if (!/^(?:[^']|'')*$/u.test(body)) return undefined
+    const single = body.replaceAll("''", "'")
+    return single.length > 0 ? single : undefined
+  }
+  if (text.startsWith('"')) {
+    try {
+      const parsed: unknown = JSON.parse(text) as unknown
+      return typeof parsed === "string" && parsed.length > 0 ? parsed : undefined
+    } catch {
+      return undefined
+    }
+  }
+  return /^[a-z0-9]+(?:-[a-z0-9]+)*$/u.test(text) ? text : undefined
+}
+
 effect function frontmatterValue(source: string, field: keyof typeof frontmatterPatterns) {
   const match = frontmatterPatterns[field].exec(source)
   if (match === null) throw refused(`global skill omitted ${field}`)
-  const value = (match[1] ?? "").trim()
-  if (value.startsWith('"')) {
-    const parsed: unknown = Effect.try(() => JSON.parse(value) as unknown) catch () => undefined
-    if (typeof parsed === "string" && parsed.length > 0) return parsed
-  } else if (/^[a-z0-9]+(?:-[a-z0-9]+)*$/u.test(value)) {
-    return value
-  }
-  throw refused(`global skill has invalid ${field}`)
+  const value = frontmatterScalar(match[1] ?? "")
+  if (value === undefined) throw refused(`global skill has invalid ${field}`)
+  return value
 }
 
 effect function templatePathsAgree(root: string) {
