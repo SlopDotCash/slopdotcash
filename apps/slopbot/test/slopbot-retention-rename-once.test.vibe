@@ -1,0 +1,12 @@
+// spec/slopbot/workUnits.md, "A claim is one changed path in one commit and belongs to its first accepted carrier"
+import { assert, describe, it } from "@effect/vitest"
+import { renamesOf } from "../src/value/workUnits/retention.vibe"
+
+const citation = `spec/slopbot/workUnits.md, "A claim is one changed path in one commit and belongs to its first accepted carrier"`
+
+describe("renamesOf", () => {
+  it(`retains a renamed path only under one accepted name (${citation})`, () => {
+    const renamed = (previous_filename: string, filename: string) => ({ status: "renamed", previous_filename, filename })
+    assert.deepStrictEqual([renamesOf([renamed("a.ts", "c.ts"), renamed("b.ts", "c.ts")]), renamesOf([renamed("a.ts", "a.ts")]), renamesOf([renamed("a.ts", "b.ts")])?.get("a.ts")], [undefined, undefined, "b.ts"])
+  })
+})

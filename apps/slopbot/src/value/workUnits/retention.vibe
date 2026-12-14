@@ -14,11 +14,11 @@ schema ComparedFile { readonly filename: string; readonly previous_filename?: st
 schema BaseCommit { readonly sha: string }
 schema RetentionComparison { readonly status: string; readonly merge_base_commit: BaseCommit | null; readonly files: ReadonlyArray<ComparedFile> }
 
-function renamesOf(files: ReadonlyArray<ComparedFile>) {
+export function renamesOf(files: ReadonlyArray<ComparedFile>) {
   const renames = new Map<string, string>()
   for (const file of files) {
     if (file.status !== "renamed") continue
-    if (file.previous_filename === undefined || file.previous_filename === "" || renames.has(file.previous_filename)) return undefined
+    if (file.previous_filename === undefined || file.previous_filename === "" || file.filename === "" || file.previous_filename === file.filename || renames.has(file.previous_filename) || [...renames.values()].includes(file.filename)) return undefined
     renames.set(file.previous_filename, file.filename)
   }
   return renames
