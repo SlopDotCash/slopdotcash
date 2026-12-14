@@ -87,8 +87,71 @@ export async function readText(origin: string, pathname: string, maxBytes: numbe
   return decodeUtf8(pathname, joined);
 }
 
+function repeatedJsonKey(text: string): boolean {
+  const stack: Array<Set<string> | null> = []
+  let index = 0
+  const readString = (): string | undefined => {
+    let value = ""
+    index += 1
+    while (index < text.length) {
+      const char = text[index] ?? ""
+      if (char === '"') {
+        index += 1
+        return value
+      }
+      if (char === "\\") {
+        const next = text[index + 1] ?? ""
+        if (next === "u") {
+          const code = Number.parseInt(text.slice(index + 2, index + 6), 16)
+          if (!Number.isFinite(code)) return undefined
+          value += String.fromCharCode(code)
+          index += 6
+        } else {
+          value += next === "b" ? "\b" : next === "f" ? "\f" : next === "n" ? "\n" : next === "r" ? "\r" : next === "t" ? "\t" : next
+          index += 2
+        }
+      } else {
+        value += char
+        index += 1
+      }
+    }
+    return undefined
+  }
+  while (index < text.length) {
+    const char = text[index] ?? ""
+    if (char === "{") {
+      stack.push(new Set<string>())
+      index += 1
+    } else if (char === "[") {
+      stack.push(null)
+      index += 1
+    } else if (char === "}" || char === "]") {
+      stack.pop()
+      index += 1
+    } else if (char === '"') {
+      const value = readString()
+      if (value === undefined) return false
+      let next = index
+      while (next < text.length && " \t\n\r".includes(text[next] ?? "")) next += 1
+      const top = stack.at(-1)
+      if (text[next] === ":" && top instanceof Set) {
+        if (top.has(value)) return true
+        top.add(value)
+      }
+    } else {
+      index += 1
+    }
+  }
+  return false
+}
+
+export function parsePublicJson(text: string, pathname: string): unknown {
+  if (repeatedJsonKey(text)) throw new Error(`${pathname} names one field twice`);
+  return JSON.parse(text) as unknown;
+}
+
 export async function readJson(origin: string, pathname: string, maxBytes = maxPublicJsonBytes): Promise<unknown> {
-  return JSON.parse(await readText(origin, pathname, maxBytes)) as unknown;
+  return parsePublicJson(await readText(origin, pathname, maxBytes), pathname);
 }
 
 export async function inBatches<T, R>(items: readonly T[], read: (item: T) => Promise<R>): Promise<R[]> {
