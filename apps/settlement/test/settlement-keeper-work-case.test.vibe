@@ -1,0 +1,12 @@
+// spec/settlement/keeperDiagnostics.md, "A failure projects to fixed operation, state, stage and cause labels"
+import { assert, describe, it } from "@effect/vitest"
+import { diagnosticOf } from "../src/keeper/diagnostics.vibe"
+
+const citation = `spec/settlement/keeperDiagnostics.md, "A failure projects to fixed operation, state, stage and cause labels"`
+
+describe("diagnosticOf", () => {
+  it(`projects keeper work stated in any letter case (${citation})`, () => {
+    const projected = diagnosticOf({ projectId: "p", vault: "v", operation: " Monthly:2026-01 ", state: " Waiting " })
+    assert.deepStrictEqual([projected.operation, projected.outcome], ["MonthlyOp", "WaitingWork"])
+  })
+})

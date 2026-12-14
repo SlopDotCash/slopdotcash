@@ -81,17 +81,19 @@ function causeOf(label: CauseLabel | undefined): ClassifiedError {
 }
 
 function operationOf(operation: string): DiagnosticOperation {
-  if (operation === "registry") return "RegistryOp"
-  if (operation === "deployment") return "DeploymentOp"
-  if (operation.startsWith("monthly:")) return "MonthlyOp"
-  if (operation.startsWith("award:")) return "AwardOp"
+  const stated = operation.trim().toLowerCase()
+  if (stated === "registry") return "RegistryOp"
+  if (stated === "deployment") return "DeploymentOp"
+  if (stated.startsWith("monthly:")) return "MonthlyOp"
+  if (stated.startsWith("award:")) return "AwardOp"
   return "OtherOp"
 }
 
 function stateOf(state: string): DiagnosticState {
-  if (state === "unavailable") return "UnavailableWork"
-  if (state === "publication-unavailable") return "PublicationUnavailable"
-  if (state === "waiting") return "WaitingWork"
+  const stated = state.trim().toLowerCase()
+  if (stated === "unavailable") return "UnavailableWork"
+  if (stated === "publication-unavailable") return "PublicationUnavailable"
+  if (stated === "waiting") return "WaitingWork"
   return "OtherWork"
 }
 
