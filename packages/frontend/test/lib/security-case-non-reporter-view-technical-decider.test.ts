@@ -38,5 +38,6 @@ it('reads a security case where a non-reporter security case view carries its te
 it('refuses a security case where a non-reporter security case view carries its technical decider does not hold (spec/security/privacy.md, "Read authorization comes from the current case roles and is audited before delivery")', () => {
   expect(caseOf(caseRecordOf({ technicalDeciderGithubId: undefined }))).toBeUndefined();
   expect(caseOf(caseRecordOf({ technicalDeciderGithubId: "   " }))).toBeUndefined();
+  for (const technicalDeciderGithubId of [" 583231 ", "0583231", "+583231", "583231.0", "0", "-1", "octocat"]) expect(caseOf(caseRecordOf({ technicalDeciderGithubId }))).toBeUndefined();
   expect(caseOf(caseRecordOf({ view: "financial", viewerRoles: ["financial"], payee: { githubLogin: "octocat" }, technicalDeciderGithubId: undefined }))).toBeUndefined();
 });
