@@ -1,0 +1,11 @@
+// spec/security/enforcement.md, "The second distinct active flag quarantines a clear project and later flags only record"
+import { assert, describe, it } from "@effect/vitest"
+import { flagsRun, isFlagsRun } from "../src/qualification/flags/plan.vibe"
+
+const citation = `spec/security/enforcement.md, "The second distinct active flag quarantines a clear project and later flags only record"`
+
+describe("flagsRun", () => {
+  it(`names a qualification run only as issued (${citation})`, () => {
+    assert.deepStrictEqual([flagsRun("12", "1"), flagsRun("0", "1"), flagsRun("001", "1"), flagsRun("12", "01"), isFlagsRun("slop-vet-flags-0-1")], ["slop-vet-flags-12-1", undefined, undefined, undefined, false])
+  })
+})
