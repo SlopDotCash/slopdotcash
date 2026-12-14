@@ -84,8 +84,10 @@ layer(Layer.mergeAll(ports, KeyValueStore.layerMemory))((it) => {
     try Effect.try(() => assert.deepStrictEqual([
       releaseKey(scope),
       releaseKey({ network: "base-mainnet", vault: "0xAbCdEf0000000000000000000000000000000001", period: "2026-11" }),
+      releaseKey({ network: "base-mainnet", vault: "0XAbCdEf0000000000000000000000000000000001", period: "2026-11" }),
     ], [
       `monthly-release-state:solana-mainnet:${vault}:2026-11`,
+      "monthly-release-state:base-mainnet:0xabcdef0000000000000000000000000000000001:2026-11",
       "monthly-release-state:base-mainnet:0xabcdef0000000000000000000000000000000001:2026-11",
     ]))
   })

@@ -14,7 +14,7 @@ export interface ReleaseScope {
 export error PlanUnreadable { planId: string }
 
 export function releaseKey(scope: ReleaseScope): string {
-  const vault = scope.vault.startsWith("0x") ? scope.vault.toLowerCase() : scope.vault
+  const vault = /^0x/iu.test(scope.vault) ? scope.vault.toLowerCase() : scope.vault
   return `monthly-release-state:${scope.network}:${vault}:${scope.period}`
 }
 
