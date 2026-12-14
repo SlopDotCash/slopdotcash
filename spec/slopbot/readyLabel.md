@@ -67,7 +67,8 @@ gives without a patch is binary unless it is a pure rename with no
 changed lines. An owner pattern is gitignore-like: `*` within one segment,
 `**` across segments, a pattern without `/` matches the name at any depth,
 one with `/` is anchored at the root, and either covers everything below
-a matching directory.
+a matching directory. Like the default set, an owner pattern is compared
+case-insensitively against the path and any previous name.
 
 ```quint
 type FileChange = FileAdded | FileModified | FileRemoved | FileRenamed | FileOther
