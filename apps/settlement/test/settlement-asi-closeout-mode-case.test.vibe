@@ -1,0 +1,11 @@
+// spec/settlement/asiNovemberCloseout.md, "Story: Close ASI's November pool early from one reviewed import"
+import { assert, describe, it } from "@effect/vitest"
+import { asiCloseoutMode } from "../src/programs/asiCloseout.vibe"
+
+const citation = `spec/settlement/asiNovemberCloseout.md, "Story: Close ASI's November pool early from one reviewed import"`
+
+describe("asiCloseoutMode", () => {
+  it(`reads the ASI closeout mode in any letter case (${citation})`, () => {
+    assert.deepStrictEqual(["inspect", "Inspect", " PREVIEW ", "Apply", "publish", ""].map((value) => asiCloseoutMode(value)), ["inspect", "inspect", "preview", "apply", undefined, undefined])
+  })
+})

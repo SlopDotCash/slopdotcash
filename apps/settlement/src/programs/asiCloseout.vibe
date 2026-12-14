@@ -87,16 +87,21 @@ effect function registryIdentities(path: string) {
   return (try Schema.decodeUnknownEffect(IdentityRegistry)(value)).projects
 }
 
+export function asiCloseoutMode(value: string): "inspect" | "preview" | "apply" | undefined {
+  const mode = value.trim().toLowerCase()
+  return mode === "inspect" || mode === "preview" || mode === "apply" ? mode : undefined
+}
+
 export effect function asiNovemberCloseout<E>(args: ReadonlyArray<string>, seams: CloseoutSeams<E>) {
   let stage: Stage = "trusted invocation"
   const run = effect {
     provide machine() {
       const [registryPath, ...rest] = args
       const source = try environment("GITHUB_SHA")
-      const mode = try environment("ASI_CLOSEOUT_MODE")
+      const mode = asiCloseoutMode(try environment("ASI_CLOSEOUT_MODE"))
       const expectedPreview = try environment("ASI_CLOSEOUT_PREVIEW_SHA256")
       const runnerTemp = try environment("RUNNER_TEMP")
-      if (registryPath === undefined || rest.length > 0 || !sourcePattern.test(source) || runnerTemp === "" || (mode !== "inspect" && mode !== "preview" && mode !== "apply") ||
+      if (registryPath === undefined || rest.length > 0 || !sourcePattern.test(source) || runnerTemp === "" || mode === undefined ||
         (mode === "apply" && !digestPattern.test(expectedPreview))) throw refusal(untrusted)
       const dispatch = { type: "observeDispatch", repository: try environment("GITHUB_REPOSITORY"), gitRef: try environment("GITHUB_REF"), dispatchEvent: try environment("GITHUB_EVENT_NAME") } satisfies Event
       try send(dispatch, "workflow", untrusted)
