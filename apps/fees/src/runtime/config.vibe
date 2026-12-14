@@ -97,9 +97,53 @@ effect function modeOf(name: string, text: string | undefined) {
   return mode
 }
 
+export function duplicateObjectKey(text: string): string | undefined {
+  const stack: Array<{ keys: Set<string> | undefined, expectingKey: boolean }> = []
+  let index = 0
+  while (index < text.length) {
+    const character = text[index] ?? ""
+    if (character === "\"") {
+      let end = index + 1
+      while (end < text.length && text[end] !== "\"") end += text[end] === "\\" ? 2 : 1
+      const frame = stack.at(-1)
+      if (frame !== undefined && frame.keys !== undefined && frame.expectingKey) {
+        let key: unknown
+        try {
+          key = JSON.parse(text.slice(index, end + 1)) as unknown
+        } catch {
+          return undefined
+        }
+        if (typeof key !== "string") return undefined
+        if (frame.keys.has(key)) return key
+        frame.keys.add(key)
+        frame.expectingKey = false
+      }
+      index = end + 1
+    } else if (character === "{") {
+      stack.push({ keys: new Set<string>(), expectingKey: true })
+      index += 1
+    } else if (character === "[") {
+      stack.push({ keys: undefined, expectingKey: false })
+      index += 1
+    } else if (character === "}" || character === "]") {
+      stack.pop()
+      index += 1
+    } else if (character === ",") {
+      const frame = stack.at(-1)
+      if (frame !== undefined && frame.keys !== undefined) frame.expectingKey = true
+      index += 1
+    } else {
+      index += 1
+    }
+  }
+  return undefined
+}
+
 effect function jsonObject(name: string, text: string) {
   const value: unknown = try Effect.try({ try: () => JSON.parse(text), catch: () => new ConfigInvalid({ name, issue: "must be a JSON object" }) })
   if (typeof value !== "object" || value === null || Array.isArray(value)) throw new ConfigInvalid({ name, issue: "must be a JSON object" })
+  const duplicate = duplicateObjectKey(text)
+  if (duplicate !== undefined) throw new ConfigInvalid({ name, issue: `names the key ${duplicate} twice` })
   return value as Readonly<Record<string, unknown>>
 }
 
