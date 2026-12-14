@@ -277,13 +277,11 @@ function catalogs(workspace: string): Map<string, Map<string, string>> {
   return found;
 }
 
-/** The package an override key pins: the last `>` segment, without its version selector (`tailwindcss@^4`, `@scope/parent>tailwindcss`). */
 function overrideTarget(key: string): string {
   const segment = key.split(">").pop()!.trim();
   return segment.startsWith("@") ? /^@[^/]+\/[^@]+/.exec(segment)?.[0] ?? segment : segment.split("@")[0]!;
 }
 
-/** The overrides pnpm-workspace.yaml declares, in block or flow form: each key pins a package wherever it is depended on. */
 function workspaceOverrides(workspace: string): Array<[string, string]> {
   const found: Array<[string, string]> = [];
   let inBlock = false, flow: string | undefined;
