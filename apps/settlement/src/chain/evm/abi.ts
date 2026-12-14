@@ -69,6 +69,7 @@ export function uintWord(value: bigint): Hex {
 
 /** @throws {never} */
 export function answerWords(data: string, count: number): ReadonlyArray<string> | undefined {
+  if (!Number.isSafeInteger(count) || count < 0) return undefined;
   if (!new RegExp(`^0x[0-9a-fA-F]{${count * 64}}$`, "u").test(data)) return undefined;
   return Array.from({ length: count }, (_, index) => data.slice(2 + index * 64, 66 + index * 64).toLowerCase());
 }
