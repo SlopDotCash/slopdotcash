@@ -17,12 +17,12 @@ export interface ReviewKeyInput {
 }
 
 export function joinedParts(parts: string[]): string {
-  //@ requires parts.length >= 1
-  let text = parts[0];
-  let i = 1;
+  let text = "";
+  let i = 0;
   while (i < parts.length) {
-    //@ invariant 1 <= i && i <= parts.length
-    text = text + "|" + parts[i];
+    //@ invariant 0 <= i && i <= parts.length
+    const part = parts[i].replaceAll("%", "%25").replaceAll("|", "%7C");
+    text = i === 0 ? part : text + "|" + part;
     i = i + 1;
   }
   return text;
