@@ -31,9 +31,10 @@ const Pins = Schema.Array(PinnedDeployment)
 const RpcUrls = Schema.Record(Schema.String, Schema.String)
 
 export function signerStackName(value: string | undefined): SignerStackName | undefined {
-  if (value === undefined || value === "test") return "TestStack"
-  if (value === "production") return "ProductionStack"
-  if (value === "prize") return "prize"
+  const name = value?.trim().toLowerCase()
+  if (name === undefined || name === "test") return "TestStack"
+  if (name === "production") return "ProductionStack"
+  if (name === "prize") return "prize"
   return undefined
 }
 

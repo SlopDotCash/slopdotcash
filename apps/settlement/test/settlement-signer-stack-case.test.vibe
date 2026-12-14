@@ -1,0 +1,11 @@
+// spec/settlement/signer.md, "A signer stack signs only for its own networks, and production signs only enabled mainnets as the attester"
+import { assert, describe, it } from "@effect/vitest"
+import { signerStackName } from "../src/signer/evm.vibe"
+
+const citation = `spec/settlement/signer.md, "A signer stack signs only for its own networks, and production signs only enabled mainnets as the attester"`
+
+describe("signerStackName", () => {
+  it(`reads the signer stack name in any letter case (${citation})`, () => {
+    assert.deepStrictEqual([undefined, "test", "Test", " PRODUCTION ", "Prize", "staging", ""].map((value) => signerStackName(value)), ["TestStack", "TestStack", "TestStack", "ProductionStack", "prize", undefined, undefined])
+  })
+})
