@@ -50,7 +50,9 @@ export function resolveManyOf(network: string, transaction: ResolveTransaction):
     const call = decodeFunctionData({ abi: submissionDepositsAbi, data: transaction.data });
     if (call.functionName !== "resolveMany") return undefined;
     const [ids, refunds] = call.args;
-    if (ids.some((id) => id <= 0n || id > maxId)) return undefined;
+    if (ids.length === 0 || ids.length !== refunds.length || ids.some((id) => id <= 0n || id > maxId)) return undefined;
+    if (!Number.isSafeInteger(transaction.chainId) || transaction.chainId <= 0 || !Number.isSafeInteger(transaction.nonce) || transaction.nonce < 0) return undefined;
+    if (transaction.gas <= 0n || transaction.maxFeePerGas < 0n || transaction.maxPriorityFeePerGas < 0n || transaction.maxPriorityFeePerGas > transaction.maxFeePerGas) return undefined;
     return {
       kind: "ResolveMany",
       network,
