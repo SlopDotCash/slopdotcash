@@ -1,0 +1,14 @@
+// spec/points/quotaRecovery.md, "Story: Preserve the same campaign while live quota recovers"
+import { assert, describe, it } from "@effect/vitest"
+import { positiveIntegerValue } from "../src/programs/corrections.vibe"
+
+const citation = 'spec/points/quotaRecovery.md, "Story: Preserve the same campaign while live quota recovers"'
+
+describe("positiveIntegerValue", () => {
+  it(`reads only a canonical decimal count (${citation})`, () => {
+    assert.deepStrictEqual(
+      ["5", "0x10", "1e3", "05", "+5", " 5", "0", "-1", "101"].map((value) => positiveIntegerValue(value, 100)),
+      [5, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined],
+    )
+  })
+})

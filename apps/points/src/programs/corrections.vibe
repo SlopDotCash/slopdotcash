@@ -48,9 +48,15 @@ effect function flag(name: string, value: string) {
   return value === "true"
 }
 
-effect function positiveInteger(value: string, upper: number, message: string) {
+export function positiveIntegerValue(value: string, upper: number): number | undefined {
+  if (!/^[1-9][0-9]*$/u.test(value)) return undefined
   const parsed = Number(value)
-  if (!Number.isSafeInteger(parsed) || parsed <= 0 || parsed > upper) throw refused(message)
+  return Number.isSafeInteger(parsed) && parsed <= upper ? parsed : undefined
+}
+
+effect function positiveInteger(value: string, upper: number, message: string) {
+  const parsed = positiveIntegerValue(value, upper)
+  if (parsed === undefined) throw refused(message)
   return parsed
 }
 
