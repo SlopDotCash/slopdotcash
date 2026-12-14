@@ -1,0 +1,11 @@
+// spec/contributor/artifactTransport.md, "Each request carries a credential only at the GitHub authority"
+import { assert, describe, it } from "@effect/vitest"
+import { repeatedJsonKey } from "../src/artifacts/media.ts"
+
+const citation = `spec/contributor/artifactTransport.md, "Each request carries a credential only at the GitHub authority"`
+
+describe("repeatedJsonKey", () => {
+  it(`refuses artifact JSON naming one field twice (${citation})`, () => {
+    assert.deepStrictEqual(['{"a":1}', '{"a":1,"a":2}', '{"a":1,"\\u0061":2}', '{"a":{"b":1,"b":2}}', '{"a":"\\"a\\":1"}', '[{"a":1},{"a":2}]'].map((text) => repeatedJsonKey(text)), [false, true, true, true, false, false])
+  })
+})
