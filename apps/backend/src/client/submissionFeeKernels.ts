@@ -12,7 +12,7 @@ export function significantUnit(value: bigint): bigint {
   //@ decreases value
   //@ ensures \result >= 1 && \result * 100 > value
   //@ ensures \result === 1 || \result * 10 <= value
-  return value < 100n ? 1n : significantUnit(value / 10n) * 10n;
+  return value <= 0n ? 1n : value < 100n ? 1n : significantUnit(value / 10n) * 10n;
 }
 
 /** @throws {never} */
@@ -20,6 +20,7 @@ export function significantUnit(value: bigint): bigint {
 export function twoSignificant(value: bigint): bigint {
   //@ requires value > 0
   //@ ensures \result > 0
+  if (value <= 0n) return 0n;
   const unit = significantUnit(value);
   return unit > 0n ? ((value + unit / 2n) / unit) * unit : 0n;
 }
@@ -30,6 +31,7 @@ export function slopFeeUnits(stableMinor: bigint, rateScaled: bigint, shareBps: 
   //@ requires stableMinor > 0 && rateScaled > 0 && shareBps > 0 && stableUnit > 0
   //@ ensures \result >= 0
   //@ ensures \result === 0 <==> stableMinor * rateScaled * shareBps < stableUnit * 10000
+  if (stableMinor <= 0n || rateScaled <= 0n || shareBps <= 0n || stableUnit <= 0n) return 0n;
   const exact = (stableMinor * rateScaled * shareBps) / (stableUnit * basisPoints);
   return exact > 0n ? twoSignificant(exact) : 0n;
 }
@@ -48,7 +50,7 @@ export function rateMicros(scaled: bigint): bigint {
   //@ requires scaled > 0
   //@ ensures \result >= 0
   //@ ensures \result * 1000000000000 <= scaled + 500000000000 && scaled + 500000000000 < (\result + 1) * 1000000000000
-  return (scaled + rateTextUnit / 2n) / rateTextUnit;
+  return scaled <= 0n ? 0n : (scaled + rateTextUnit / 2n) / rateTextUnit;
 }
 
 /** @throws {never} */
