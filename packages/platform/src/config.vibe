@@ -57,6 +57,7 @@ export interface Origins {
 }
 
 export function deploymentOrigins(tier: PublicTier): Origins {
+  if (tier !== "staging" && tier !== "production") throw new ConfigInvalid({ name: "SLOP_ENVIRONMENT", issue: "not a public deployment tier" })
   if (tier === "staging") {
     const site = "https://staging.slop.cash"
     return { branch: "develop", site, api: site, identity: "https://identity-staging.slop.cash", browserOrigins: new Set([site]), traceBrowserOrigins: new Set([site]) }

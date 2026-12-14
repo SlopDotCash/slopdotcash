@@ -1,0 +1,14 @@
+// spec/fees/runtime.md, "The preflight refuses an incomplete live configuration"
+import { assert, describe, it } from "@effect/vitest"
+import { deploymentOrigins } from "../src/config.vibe"
+
+const citation = `spec/fees/runtime.md, "The preflight refuses an incomplete live configuration"`
+
+describe("deploymentOrigins", () => {
+  it(`names origins only for a public tier (${citation})`, () => {
+    const origins = (tier: string) => deploymentOrigins(tier as Parameters<typeof deploymentOrigins>[0])
+    assert.deepStrictEqual([origins("production").site, origins("staging").site], ["https://slop.cash", "https://staging.slop.cash"])
+    assert.throws(() => origins("local"))
+    assert.throws(() => origins("prod"))
+  })
+})
