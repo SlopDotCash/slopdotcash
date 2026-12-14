@@ -305,10 +305,6 @@ function updateMarkedBlock(
   const eol = previous.includes("\r\n") ? "\r\n" : "\n";
   const normalizedBody = body.trim().replace(/\r?\n/g, eol);
   const block = `${startMarker}${eol}${normalizedBody}${eol}${endMarker}`;
-  // A marker is a whole line of its own, as written here: naming one in prose, a comment, or a fenced
-  // example is not a block, so it neither counts as one nor makes the file look half-marked. In
-  // Markdown up to three leading spaces still make it that line; four is an indented code block. A
-  // fence inside a list item may sit past that cap, up to three spaces past the item's content indent.
   const starts: number[] = [];
   const ends: number[] = [];
   const markdown = startMarker.startsWith("<!--");
