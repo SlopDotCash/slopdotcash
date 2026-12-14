@@ -16,9 +16,11 @@ export interface CampaignTick {
   readonly next: CampaignFrame;
 }
 
+const whole = (value: number): number => (Number.isSafeInteger(value) && value >= 0 ? value : 0);
+
 /** @throws {never} */
 export function actionOf(campaign: Campaign, frame: CampaignFrame): string {
-  return campaign.actions[frame.action % campaign.actions.length] ?? "";
+  return campaign.actions[whole(frame.action) % campaign.actions.length] ?? "";
 }
 
 /** @throws {never} */
@@ -27,7 +29,8 @@ export function firstFrameOf(campaign: Campaign): CampaignFrame {
 }
 
 /** @throws {never} */
-export function campaignTick(campaign: Campaign, frame: CampaignFrame): CampaignTick {
+export function campaignTick(campaign: Campaign, input: CampaignFrame): CampaignTick {
+  const frame: CampaignFrame = { action: whole(input.action), characters: whole(input.characters), phase: input.phase };
   switch (frame.phase) {
     case "holding":
       return { delayMs: heroHoldMs, next: { ...frame, phase: "deleting" } };
@@ -48,5 +51,5 @@ export function campaignTick(campaign: Campaign, frame: CampaignFrame): Campaign
 
 /** @throws {never} */
 export function animatedHeading(campaign: Campaign, frame: CampaignFrame): string {
-  return `${campaign.lead} ${actionOf(campaign, frame).slice(0, frame.characters)}`;
+  return `${campaign.lead} ${actionOf(campaign, frame).slice(0, whole(frame.characters))}`;
 }
