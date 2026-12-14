@@ -27,6 +27,7 @@ function joined(chunks: ReadonlyArray<Uint8Array>, total: number): Uint8Array {
 
 /** @throws {Error} */
 export async function peeked(request: HttpClientRequest.HttpClientRequest, response: HttpClientResponse.HttpClientResponse, limitBytes: number): Promise<Peeked | undefined> {
+  if (!Number.isSafeInteger(limitBytes) || limitBytes < 0) return undefined;
   const web = HttpClientResponse.toWeb(response);
   if (web._tag === "None") return undefined;
   const source = web.value;
