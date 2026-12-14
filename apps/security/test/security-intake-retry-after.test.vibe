@@ -1,0 +1,12 @@
+// spec/security/intake.md, "A new attempt binds authenticated identity, passes admission and keeps its idempotency key"
+import { assert, describe, it } from "@effect/vitest"
+import { retryAfterSeconds } from "../src/intake/attempt.vibe"
+
+const citation = `spec/security/intake.md, "A new attempt binds authenticated identity, passes admission and keeps its idempotency key"`
+
+describe("retryAfterSeconds", () => {
+  it(`bounds the intake retry wait to its admission window (${citation})`, () => {
+    const now = 1_700_000_000_000
+    assert.deepStrictEqual([retryAfterSeconds(Array(10).fill(Number.NaN), now), retryAfterSeconds(Array(10).fill(now + 7_200_000), now), retryAfterSeconds(Array(10).fill(now), now), retryAfterSeconds([], Number.NaN)], [3600, 3600, 3600, 3600])
+  })
+})

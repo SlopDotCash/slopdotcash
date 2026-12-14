@@ -14,8 +14,10 @@ const admissionLimit = 10
 export error RateLimited { reporterGithubId: string, retryAfterSeconds: number }
 
 export function retryAfterSeconds(times: ReadonlyArray<number>, nowMs: number) {
-  const sorted = [...times].sort((a, b) => a - b)
-  return Math.max(1, Math.ceil(((sorted[sorted.length - admissionLimit] ?? nowMs) + admissionWindowMs - nowMs) / 1000))
+  if (!Number.isFinite(nowMs)) return admissionWindowMs / 1000
+  const sorted = times.filter((time) => Number.isFinite(time)).sort((a, b) => a - b)
+  const seconds = Math.ceil(((sorted[sorted.length - admissionLimit] ?? nowMs) + admissionWindowMs - nowMs) / 1000)
+  return Math.min(admissionWindowMs / 1000, Math.max(1, seconds))
 }
 
 export function rateLimited(row: { readonly status: number, readonly error: string, readonly message: string, readonly headers?: Readonly<Record<string, string>> }, seconds: number) {
