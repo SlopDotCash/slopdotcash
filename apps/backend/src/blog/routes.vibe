@@ -298,7 +298,7 @@ function numberParam(query: URLSearchParams, name: string): number | undefined {
 
 export function postSlugOf(address: string): string | undefined {
   const parsed = URL.parse(address)
-  if (parsed === null || parsed.protocol !== "https:" || (parsed.hostname !== "slop.cash" && parsed.hostname !== "www.slop.cash")) return undefined
+  if (parsed === null || parsed.protocol !== "https:" || (parsed.hostname !== "slop.cash" && parsed.hostname !== "www.slop.cash") || parsed.username !== "" || parsed.password !== "" || parsed.port !== "") return undefined
   const match = /^\/blog\/([a-z0-9-]{3,80})\/?$/u.exec(parsed.pathname)
   return match?.[1]
 }
