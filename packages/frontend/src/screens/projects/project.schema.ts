@@ -108,11 +108,13 @@ function minors(values: ReadonlyArray<Minor>): ReadonlyArray<bigint> | undefined
 }
 
 function instantSeconds(text: string): number | undefined {
+  const written = /^(\d{4}-\d{2}-\d{2})T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$/u.exec(text);
+  const day = written?.[1];
+  if (day === undefined) return undefined;
+  const midnight = Date.parse(day + "T00:00:00Z");
+  if (!Number.isFinite(midnight) || new Date(midnight).toISOString().slice(0, 10) !== day) return undefined;
   const millis = Date.parse(text);
-  if (!Number.isFinite(millis)) return undefined;
-  const written = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/u.test(text);
-  if (written && new Date(millis).toISOString().slice(0, 10) !== text.slice(0, 10) && text.endsWith("Z")) return undefined;
-  return Math.floor(millis / 1000);
+  return Number.isFinite(millis) ? Math.floor(millis / 1000) : undefined;
 }
 
 function eventOf(reward: ProjectRecord["reward"]): ProjectEvent | undefined {
