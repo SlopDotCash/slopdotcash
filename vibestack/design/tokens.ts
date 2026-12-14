@@ -155,7 +155,6 @@ const deltaE = (rgb: [number, number, number], L: number, C: number, H: number) 
   const [lightness, a, b] = oklab(rgb)
   return Math.hypot(lightness - L, a - C * Math.cos((H * Math.PI) / 180), b - C * Math.sin((H * Math.PI) / 180))
 }
-/** The sRGB color an oklch color becomes in gamut: clipped channel by channel, or gamut-mapped as CSS Color 4 prescribes, reducing chroma at the same lightness and hue until the clipped color is within a just-noticeable difference. The two can move the luminance far apart, and renderers differ on which they show, so the gate below reads both. */
 const shown = (color: string, mapped: boolean) => {
   const [L, C, H] = color.slice(6, -1).split(" ").map(Number) as [number, number, number]
   if (L >= 1) return [1, 1, 1] as [number, number, number]
