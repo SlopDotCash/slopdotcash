@@ -79,7 +79,9 @@ const isSolanaFile = (name: string): boolean =>
   || name === "Cargo.toml"
   || name === "Cargo.lock"
   || name === "codama.json"
-  || name.endsWith("_spec_meta.json");
+  || name.endsWith("_spec_meta.json")
+  || name === "audit.toml"
+  || name === "nextest.toml";
 
 function collectSolanaFiles(dir: string): string[] {
   return collectOwnerFiles(dir, SKIP_DIRS, isSolanaFile);
