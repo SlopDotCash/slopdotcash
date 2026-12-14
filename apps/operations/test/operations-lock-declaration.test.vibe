@@ -1,0 +1,12 @@
+// spec/operations/publicationLock.md, "At most one run of an environment holds the lock, and health jobs never take it"
+import { assert, describe, it } from "@effect/vitest"
+import { declaredGroup } from "../src/publicationLock/group.vibe"
+
+const citation = `spec/operations/publicationLock.md, "At most one run of an environment holds the lock, and health jobs never take it"`
+
+describe("declaredGroup", () => {
+  it(`reads a publication lock declared exactly once (${citation})`, () => {
+    const workflow = "jobs:\n  release:\n    concurrency:\n      group: slop-production\n      cancel-in-progress: false\n"
+    assert.deepStrictEqual([declaredGroup(workflow, "release"), declaredGroup(workflow.replace("cancel-in-progress: false", "group: slop-staging\n      cancel-in-progress: false"), "release"), declaredGroup(`${workflow}    concurrency:\n      group: slop-staging\n      cancel-in-progress: false\n`, "release")], [{ group: "slop-production", cancelInProgress: "false" }, undefined, undefined])
+  })
+})

@@ -19,19 +19,21 @@ function unquoted(value: string) {
 
 function field(lines: ReadonlyArray<string>, name: string) {
   const prefix = `      ${name}:`
-  const line = lines.find((candidate) => candidate.startsWith(prefix))
-  return line === undefined ? undefined : unquoted(line.slice(prefix.length))
+  const found = lines.filter((candidate) => candidate.startsWith(prefix))
+  const [line] = found
+  return found.length === 1 && line !== undefined ? unquoted(line.slice(prefix.length)) : undefined
 }
 
 export function declaredGroup(workflow: string, job: string): DeclaredGroup | undefined {
   const lines = workflow.split(/\r?\n/u)
+  if (lines.filter((line) => line === `  ${job}:`).length !== 1) return undefined
   const start = lines.indexOf(`  ${job}:`)
   if (start < 0) return undefined
   const after = lines.slice(start + 1)
   const end = after.findIndex((line) => /^ {0,2}\S/u.test(line))
   const body = end < 0 ? after : after.slice(0, end)
   const opened = body.indexOf("    concurrency:")
-  if (opened < 0) return undefined
+  if (opened < 0 || body.filter((line) => line === "    concurrency:").length !== 1) return undefined
   const rest = body.slice(opened + 1)
   const closed = rest.findIndex((line) => !line.startsWith("      ") && line.trim() !== "")
   const block = closed < 0 ? rest : rest.slice(0, closed)
