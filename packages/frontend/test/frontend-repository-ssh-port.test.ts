@@ -1,3 +1,4 @@
+// spec/backend/projects.md, "Creation and stored-application publication record a paused revision 1"
 import { describe, expect, it } from "vitest";
 import { normalizeRepositoryInput, validRepositoryPath } from "../src/flows/projects/proposal.ts";
 
