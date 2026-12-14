@@ -1,0 +1,11 @@
+// spec/security/scanController.md, "A deployed release serves the scanner input list of its own commit"
+import { assert, describe, it } from "@effect/vitest"
+import { repeatedJsonKey } from "../src/scanner/inputs/list.vibe"
+
+const citation = `spec/security/scanController.md, "A deployed release serves the scanner input list of its own commit"`
+
+describe("repeatedJsonKey", () => {
+  it(`refuses a scanner package manifest naming one field twice (${citation})`, () => {
+    assert.deepStrictEqual(['{"name":"a"}', '{"name":"a","name":"b"}', '{"name":"a","\\u006eame":"b"}', '{"exports":{".":"a",".":"b"}}', '{"name":"\\"name\\":1"}', '[{"name":"a"},{"name":"b"}]'].map((text) => repeatedJsonKey(text)), [false, true, true, true, false, false])
+  })
+})
