@@ -6,8 +6,8 @@ import { send } from "../notifications/store.vibe"
 import { OutboxRow, located } from "./claim.vibe"
 
 const Attempt = Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: Number.MAX_SAFE_INTEGER }))
-const DeliveryId = Schema.String.check(Schema.isPattern(/^[a-f0-9]{32}$/u))
-const DestinationDigest = Schema.String.check(Schema.isPattern(/^[a-f0-9]{64}$/u))
+const DeliveryId = Schema.String.check(Schema.isPattern(/^[a-fA-F0-9]{32}$/u))
+const DestinationDigest = Schema.String.check(Schema.isPattern(/^[a-fA-F0-9]{64}$/u))
 const EvidenceReference = Schema.String.check(Schema.makeFilter((text: string) => text.trim().length >= 1 && text.length <= 500, { expected: "an evidence reference of 1 to 500 characters" }))
 const Outcome = Schema.Literals(["delivered", "bounced", "suppressed", "not-accepted"])
 
@@ -28,8 +28,13 @@ const findings: Readonly<Record<Reconciliation["outcome"], Finding>> = {
   "not-accepted": "NotAccepted",
 }
 
+export function canonicalReconciliation(request: Reconciliation): Reconciliation {
+  return { ...request, deliveryId: request.deliveryId.toLowerCase(), destinationDigest: request.destinationDigest.toLowerCase(), evidenceReference: request.evidenceReference.trim() }
+}
+
 export effect function reconcileRequest(input: unknown) {
-  return Schema.decodeUnknownEffect(ReconcileRequest)(input, { onExcessProperty: "error" }) catch () => undefined
+  const decoded = Schema.decodeUnknownEffect(ReconcileRequest)(input, { onExcessProperty: "error" }) catch () => undefined
+  return decoded === undefined ? undefined : canonicalReconciliation(decoded)
 }
 
 effect function deliveryRow(channel: Channel, deliveryId: string) {

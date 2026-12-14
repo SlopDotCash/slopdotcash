@@ -1,0 +1,12 @@
+// spec/operations/notifications.md, "Only independent provider evidence for the exact attempt and destination settles a send"
+import { assert, describe, it } from "@effect/vitest"
+import { canonicalReconciliation } from "../src/notify/reconcile.vibe"
+
+const citation = `spec/operations/notifications.md, "Only independent provider evidence for the exact attempt and destination settles a send"`
+
+describe("canonicalReconciliation", () => {
+  it(`settles a send by its stated delivery in any case (${citation})`, () => {
+    const settled = canonicalReconciliation({ attempt: 1, deliveryId: "AB".repeat(16), destinationDigest: "CD".repeat(32), evidenceReference: " receipt ", outcome: "delivered" })
+    assert.deepStrictEqual([settled.deliveryId, settled.destinationDigest, settled.evidenceReference], ["ab".repeat(16), "cd".repeat(32), "receipt"])
+  })
+})
