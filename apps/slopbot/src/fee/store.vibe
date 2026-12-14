@@ -132,8 +132,9 @@ export effect function handBackLease(pull: PullRef, at: string, leaseBefore: str
 }
 
 export effect function markAsked(pull: PullRef, commentId: number, at: string) {
-  try (try D1).run(sql`UPDATE slopbot_fee_gates SET state = 'asked', comment_id = ${commentId}, updated_at = ${at}
-    WHERE repository_id = ${pull.repositoryId} AND pull_number = ${pull.number} AND state = 'asking'`)
+  const changes = try (try D1).run(sql`UPDATE slopbot_fee_gates SET state = 'asked', comment_id = ${commentId}, updated_at = ${at}
+    WHERE repository_id = ${pull.repositoryId} AND pull_number = ${pull.number} AND state = 'asking' AND updated_at = ${at}`)
+  return changes === 1
 }
 
 export effect function claimCheck(pull: Pick<PullRef, "repositoryId" | "number">, nextCheckAt: string) {
