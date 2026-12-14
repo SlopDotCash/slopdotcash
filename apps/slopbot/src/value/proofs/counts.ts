@@ -32,8 +32,9 @@ export function linesWithTerminators(text: string): string[] {
 
 /** @throws {never} */
 export function filled(size: number, value: number): number[] {
-  //@ requires size >= 0
-  //@ ensures \result.length === size
+  //@ ensures size >= 0 ==> \result.length === size
+  //@ ensures size < 0 ==> \result.length === 0
+  if (!Number.isSafeInteger(size) || size < 0) return [];
   const cells: number[] = [];
   while (cells.length < size) {
     //@ invariant cells.length <= size
