@@ -24,7 +24,7 @@ export const ManagedReward = Schema.Struct({
   monthlyCapMinor: Schema.optional(Schema.String),
   committedMinor: Schema.optional(Schema.String),
   fundingState: Schema.optional(Schema.String),
-  paymentMode: Schema.optional(Schema.String),
+  paymentMode: Schema.optional(Schema.Literals(["disabled", "enabled"])),
   rewardStartAt: Schema.optional(Schema.String),
   honorSystem: Schema.optional(Schema.Boolean),
   maintainerShare: Schema.optional(Schema.Number),
