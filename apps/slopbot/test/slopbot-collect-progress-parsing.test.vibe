@@ -1,0 +1,11 @@
+// spec/points/window.md, "Publication needs a verified complete census; a failure keeps the previous window"
+import { assert, describe, it } from "@effect/vitest"
+import { progressSecondsOf } from "../src/programs/collect.vibe"
+
+const citation = `spec/points/window.md, "Publication needs a verified complete census; a failure keeps the previous window"`
+
+describe("progressSecondsOf", () => {
+  it(`reads the collect progress interval as a canonical decimal (${citation})`, () => {
+    assert.deepStrictEqual(["30", "0x10", "1e1", "030", "+30", " 30", "0", ""].map((value) => progressSecondsOf(value)), [30, 0, 0, 0, 0, 0, 0, 0])
+  })
+})

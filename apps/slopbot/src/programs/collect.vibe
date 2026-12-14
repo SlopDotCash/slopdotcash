@@ -69,10 +69,12 @@ function span(ms: number) {
   return hours > 0 ? `${hours}h${String(minutes % 60).padStart(2, "0")}m` : `${minutes}m`
 }
 
+export function progressSecondsOf(raw: string) {
+  return /^[1-9][0-9]*$/u.test(raw) && Number.isSafeInteger(Number(raw)) ? Number(raw) : 0
+}
+
 effect function progressSeconds() {
-  const raw = try setting("SLOP_COLLECT_PROGRESS_S")
-  const seconds = Number(raw)
-  return raw !== "" && Number.isSafeInteger(seconds) && seconds > 0 ? seconds : 0
+  return progressSecondsOf(try setting("SLOP_COLLECT_PROGRESS_S"))
 }
 
 function messageOf(error: { readonly _tag: string }) {
