@@ -251,8 +251,8 @@ this prose into tokens. To change the design, describe it, and have the change w
 | `focus.offset` | 3px |
 | `keyframes.typewriter-caret` | 50%{opacity:0} |
 | `animate.caret` | typewriter-caret 720ms steps(1, end) infinite |
-| `duration.fast` | 160ms |
-| `duration.base` | 180ms |
-| `duration.slow` | 300ms |
-| `ease.standard` | cubic-bezier(0.4, 0, 0.2, 1) |
+| `motion.duration.fast` | 160ms |
+| `motion.duration.base` | 180ms |
+| `motion.duration.slow` | 300ms |
+| `motion.ease.standard` | cubic-bezier(0.4, 0, 0.2, 1) |
 <!-- tokens:end -->
