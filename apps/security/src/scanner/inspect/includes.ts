@@ -732,8 +732,9 @@ export function autotoolsIncludedPaths(files: ReadonlyArray<ScanInputFile>): Rea
       for (const candidate of resolved) if (candidate !== null) candidates.push(candidate);
     }
     for (const candidate of candidates) {
-      if (!byPath.has(candidate) || seen.has(candidate)) continue;
+      if (!byPath.has(candidate)) continue;
       included.add(candidate);
+      if (seen.has(candidate)) continue;
       queue.push(candidate);
     }
   }

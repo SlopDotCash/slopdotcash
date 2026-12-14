@@ -165,6 +165,17 @@ describe('build include scanners (spec/security/admission.md, "Every reviewed ba
     ]);
     expect([...included]).toEqual(["m4/only.txt"]);
   });
+  it("counts an included .m4 seed file listed after configure.ac", () => {
+    // The .m4 file is itself an Autotools seed and is listed after
+    // configure.ac, so it is visited (and marked seen) before
+    // configure.ac is read; being seen must not keep it out of the
+    // included set once configure.ac includes it.
+    const included = autotoolsIncludedPaths([
+      { path: "configure.ac", bytes: bytes("m4_include([m4/seed.m4])\n") },
+      { path: "m4/seed.m4", bytes: bytes("") },
+    ]);
+    expect([...included]).toEqual(["m4/seed.m4"]);
+  });
   it("follows backtick-quoted and bare m4_include() arguments from aclocal.m4 and included files", () => {
     const included = autotoolsIncludedPaths([
       { path: "aclocal.m4", bytes: bytes("m4_include(`legacy.txt')\n") },
