@@ -137,7 +137,9 @@ export function workspaceHasDoctests(ownerDir: string): boolean {
 }
 
 function collectRustFiles(dir: string): string[] {
-  return collectOwnerFiles(dir, SKIP_DIRS, isRustFile);
+  const regressions = collectOwnerFiles(dir, SKIP_DIRS, (name) => name.endsWith(".txt"))
+    .filter((file) => path.relative(dir, file).split(path.sep).includes("proptest-regressions"));
+  return [...new Set([...collectOwnerFiles(dir, SKIP_DIRS, isRustFile), ...regressions])];
 }
 
 function rustFastStamps(root: string, ownerDir: string, clock?: { maxCtimeMs: number }): readonly [string, string][] {
