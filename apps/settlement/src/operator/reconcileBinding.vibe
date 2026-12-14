@@ -31,6 +31,7 @@ export function isRecoveryInput(value: unknown): value is RecoveryInput {
     && typeof vault === "string" && vaultPattern.test(vault)
     && typeof originalTransactionId === "string" && hashPattern.test(originalTransactionId)
     && typeof winnerTransactionId === "string" && hashPattern.test(winnerTransactionId)
+    && originalTransactionId.toLowerCase() !== winnerTransactionId.toLowerCase()
 }
 
 export function reasonAccepted(reason: unknown): reason is string {

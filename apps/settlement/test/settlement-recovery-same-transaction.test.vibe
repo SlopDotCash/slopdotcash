@@ -1,0 +1,14 @@
+// spec/settlement/signer.md, "An operator reconciles an externally recovered binding winner only through an audited request that cannot choose the outcome"
+import { assert, describe, it } from "@effect/vitest"
+import { isRecoveryInput } from "../src/operator/reconcileBinding.vibe"
+
+const citation = `spec/settlement/signer.md, "An operator reconciles an externally recovered binding winner only through an audited request that cannot choose the outcome"`
+
+describe("isRecoveryInput", () => {
+  it(`reconciles a binding only between two transactions (${citation})`, () => {
+    const hash = `0x${"a".repeat(64)}`
+    const other = `0x${"b".repeat(64)}`
+    const input = (winnerTransactionId: string) => ({ network: "base-mainnet", vault: `0x${"1".repeat(40)}`, originalTransactionId: hash, winnerTransactionId })
+    assert.deepStrictEqual([isRecoveryInput(input(other)), isRecoveryInput(input(hash)), isRecoveryInput(input(hash.toUpperCase().replace("0X", "0x")))], [true, false, false])
+  })
+})
