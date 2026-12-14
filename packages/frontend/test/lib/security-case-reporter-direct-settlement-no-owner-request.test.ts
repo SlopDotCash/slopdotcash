@@ -32,6 +32,7 @@ const caseRecordOf = (fields: Record<string, unknown> = {}) => ({
 it('reads a security case where a reporter direct security case settlement asks no owner request (spec/security/privacy.md, "Read authorization comes from the current case roles and is audited before delivery")', () => {
   expect(caseOf(caseRecordOf({ view: "reporter", viewerRoles: ["reporter"], settlement: settlementOf() }))).toBeDefined();
   expect(caseOf(caseRecordOf({ settlement: settlementOf({ ownerRequest: { transfers: [] } }) }))).toBeDefined();
+  expect(caseOf(caseRecordOf({ view: "reporter", viewerRoles: ["financial", "reporter"], settlement: settlementOf({ ownerRequest: { transfers: [] } }) }))).toBeDefined();
   expect(caseOf(caseRecordOf({ view: "reporter", viewerRoles: ["reporter"], settlement: settlementOf({ generation: undefined, transactionIds: undefined, confirmedTransactionIds: undefined, remainingTransfers: undefined, recovery: undefined, ownerRequest: { transfers: [] } }) }))).toBeDefined();
 });
 
