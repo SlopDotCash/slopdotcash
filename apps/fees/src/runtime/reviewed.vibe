@@ -35,6 +35,11 @@ export function holdingKind(network: EnabledNetwork, address: string): HoldingKi
   return isNativeAssetAddress(network.definition.name, address) ? "NativeAsset" : "ProjectToken"
 }
 
+export function reviewedVaultKey(vault: ReviewedVaultEntry, deploymentJson: string): string {
+  const address = (value: string) => value.startsWith("0x") ? value.toLowerCase() : value
+  return JSON.stringify([address(vault.vault), vault.projectId, address(vault.asset), vault.payoutPolicy, vault.feeMode ?? "", deploymentJson])
+}
+
 export effect function reviewedFacts(snapshot: ReviewedSnapshot, network: EnabledNetwork) {
   const entry = snapshot[network.definition.name] ?? { tokens: [], vaults: [] }
   const named = [...entry.tokens, ...entry.vaults.flatMap((vault) => [vault.vault, vault.asset])]
@@ -43,7 +48,7 @@ export effect function reviewedFacts(snapshot: ReviewedSnapshot, network: Enable
   const keys = new Set<string>()
   const vaults: Array<VaultFact> = []
   for (const vault of entry.vaults) {
-    const key = `${vault.payoutPolicy}\u0000${vault.feeMode ?? ""}\u0000${try Effect.try({ try: () => JSON.stringify(vault.deployment), catch: () => new ConfigInvalid({ name, issue: "a deployment record is not JSON" }) })}`
+    const key = reviewedVaultKey(vault, try Effect.try({ try: () => JSON.stringify(vault.deployment), catch: () => new ConfigInvalid({ name, issue: "a deployment record is not JSON" }) }))
     if (keys.has(key)) continue
     keys.add(key)
     vaults.push({ vault: vault.vault, projectId: vault.projectId, payoutPolicy: vault.payoutPolicy, ...(vault.feeMode === undefined ? {} : { feeMode: vault.feeMode }), token: vault.asset, deployment: vault.deployment })
