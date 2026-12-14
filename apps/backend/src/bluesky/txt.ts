@@ -6,8 +6,8 @@ function escapedAt(text: string, at: number): { readonly value: string; readonly
     const code = Number(digits);
     return code <= 255 ? { value: String.fromCharCode(code), next: at + 4 } : undefined;
   }
-  const next = text[at + 1];
-  return next === undefined ? undefined : { value: next, next: at + 2 };
+  const next = text.charAt(at + 1);
+  return next === "" ? undefined : { value: next, next: at + 2 };
 }
 
 /** @throws {never} */
@@ -17,7 +17,7 @@ export function txtRecordValue(data: string): string | undefined {
   if (!text.startsWith('"')) {
     let value = "";
     for (let at = 0; at < text.length; at += 1) {
-      const char = text[at]!;
+      const char = text.charAt(at);
       if (char === '"' || char === " " || char === "\t") return undefined;
       if (char !== "\\") {
         value += char;
@@ -39,7 +39,7 @@ export function txtRecordValue(data: string): string | undefined {
     at += 1;
     let closed = false;
     while (at < text.length) {
-      const char = text[at]!;
+      const char = text.charAt(at);
       if (char === '"') {
         closed = true;
         at += 1;
