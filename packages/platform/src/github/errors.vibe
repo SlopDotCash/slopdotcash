@@ -58,7 +58,7 @@ effect function messageOf(response: HttpClientResponse.HttpClientResponse) {
 }
 
 export effect function refusalMessage(response: HttpClientResponse.HttpClientResponse) {
-  if (!(response.headers["content-type"] ?? "").startsWith("application/json")) return ""
+  if (((response.headers["content-type"] ?? "").split(";")[0] ?? "").trim().toLowerCase() !== "application/json") return ""
   return timeout(messageOf(response), Duration.millis(refusalMessageTimeoutMs)) catch () => ""
 }
 
