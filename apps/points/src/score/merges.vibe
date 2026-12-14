@@ -15,6 +15,13 @@ import { millisOf } from "@repo/platform/clock"
 import { Commits, Sources } from "./book.vibe"
 import { type AcceptedTextAttribution, type Actor, type ActorIndex, type ChangedFile, type ClosedPull, type Commit, type DirectCommitClaim, type DirectCommitSource, FactsRefused, type HeldSource, type HoldReason, type ImplementationHistory, type JointClaim, type JointDecision, type JointMember, type JointUnit, type MergedPull, type RevertMark, type ScoreEvent, type TraceBinding, compareCodeUnits, instantAtIso, jointSpansMonths, legacyEvidenceBonus, millisAt, sameActor, traceDoublingFromMs, workUnitSlug } from "./facts.vibe"
 import { scoredSource, valueAssessed } from "./policy.vibe"
+
+module verified {
+  import { githubUserIdFromNodeId as decoded } from "@repo/backend/nodeId"
+  /** @throws {never} */
+  export function githubUserIdFromNodeId(node: string): bigint { return decoded(node) }
+}
+import { githubUserIdFromNodeId } from verified
 import { revertsOf } from "./reverts.vibe"
 
 export interface JointReview {
@@ -178,7 +185,7 @@ function commitLines(commit: Commit, filterPaths: boolean) {
 }
 
 const coAuthorTrailer = /^co-authored-by:\s*[^<\r\n]*<([^>\r\n]+)>/gimu
-const noreplyAddress = /^(?:\d+\+)?([a-z0-9-]+)@users\.noreply\.github\.com$/iu
+const noreplyAddress = /^(?:(\d+)\+)?([a-z0-9-]+)@users\.noreply\.github\.com$/iu
 
 export function verifiedCoAuthors(commit: Commit, primary: Actor | null, knownActors: ReadonlyMap<string, Actor>): ReadonlyArray<Actor> {
   const extra = commit.coAuthors
@@ -192,12 +199,24 @@ export function verifiedCoAuthors(commit: Commit, primary: Actor | null, knownAc
   }
   for (const actor of extra ?? []) add(actor)
   if (typeof message === "string" && message.length > 0 && knownActors.size > 0) {
-    const byLogin = new Map<string, Actor>()
-    for (const actor of knownActors.values()) if (isCreditEligibleCommitAuthor(actor)) byLogin.set(actor.login.toLowerCase(), actor)
+    const byLogin = new Map<string, Actor[]>()
+    for (const actor of knownActors.values()) {
+      if (!isCreditEligibleCommitAuthor(actor)) continue
+      const login = actor.login.toLowerCase()
+      byLogin.set(login, [...(byLogin.get(login) ?? []), actor])
+    }
     for (const match of message.matchAll(coAuthorTrailer)) {
       const email = (match[1] ?? "").trim()
-      const login = noreplyAddress.exec(email)?.[1]?.toLowerCase()
-      if (login !== undefined) add(byLogin.get(login))
+      const address = noreplyAddress.exec(email)
+      const prefix = address?.[1]
+      const login = address?.[2]?.toLowerCase()
+      if (login === undefined) continue
+      const candidates = byLogin.get(login) ?? []
+      if (prefix === undefined) {
+        if (candidates.length === 1) add(candidates[0])
+      } else {
+        add(candidates.find((actor) => String(githubUserIdFromNodeId(actor.id)) === prefix))
+      }
     }
   }
   return found

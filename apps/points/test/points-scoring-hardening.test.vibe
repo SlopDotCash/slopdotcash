@@ -11,7 +11,7 @@ import { moreOutcomeCommitsQuery, outcomeCommitsOf, searchReferencesQuery } from
 import type { Collection } from "../src/collect/run/pipeline.vibe"
 import { books } from "../src/score/book.vibe"
 import { type Actor, type Commit, type ImplementationHistory, type MergedPull, actorIndex, actorsOf } from "../src/score/facts.vibe"
-import { mergedCredit, parseDirectCommitWorkUnitRecord } from "../src/score/merges.vibe"
+import { mergedCredit, parseDirectCommitWorkUnitRecord, verifiedCoAuthors } from "../src/score/merges.vibe"
 import { revertsOf } from "../src/score/reverts.vibe"
 import { scoreSnapshot } from "../src/score/snapshot.vibe"
 import { assemblyInputs, traceBindingsByActor } from "../src/score/assemble/inputs.vibe"
@@ -193,7 +193,7 @@ layer(runtime, { excludeTestServices: true, timeout: "120 seconds" })((it) => {
 
   it.effect(`Verified Co-authored-by trailers split commit line weight and co-authors can double their own share with a qualifying v4 trace (spec/points/authorship.md, "Recipient line weights sum additions plus deletions over claimed commit paths"; spec/points/journal.md, "A qualifying trace doubles its author's own share of a credited unit once, from December 2026")`, () => effect {
     const alice = actor("alice")
-    const bob = actor("bob")
+    const bob = { ...actor("bob"), id: "MDQ6VXNlcjEwMg==" }
     const commitWithCoAuthor = {
       oid: "7".repeat(40),
       parentCount: 1,
@@ -203,7 +203,7 @@ layer(runtime, { excludeTestServices: true, timeout: "120 seconds" })((it) => {
       deletions: 0,
       attributions: [],
       resolutions: [],
-      message: "Implement feature\n\nCo-authored-by: Bob <42+bob@users.noreply.github.com>",
+      message: "Implement feature\n\nCo-authored-by: Bob <102+bob@users.noreply.github.com>",
     } as Commit
     const pull = decPull(4, alice, [commitWithCoAuthor], {
       traceQualification: { runId: "run-alice", finalizedAt: "2026-12-05T09:00:00.000Z" },
@@ -218,6 +218,26 @@ layer(runtime, { excludeTestServices: true, timeout: "120 seconds" })((it) => {
     try Effect.try(() => assert.deepStrictEqual({ mergedShares, doubledShares }, {
       mergedShares: [["alice", 4.5], ["bob", 4.5]],
       doubledShares: [["alice", 4.5, "run-alice"], ["bob", 4.5, "run-bob"]],
+    }))
+  })
+
+  it.effect('A Co-authored-by noreply trailer credits only the actor its numeric prefix names, not a later account reusing the login (spec/points/authorship.md, "Recipient line weights sum additions plus deletions over claimed commit paths")', () => effect {
+    const alice = { ...actor("alice"), id: "MDQ6VXNlcjEwMQ==" }
+    const bob = { ...actor("bob"), id: "MDQ6VXNlcjEwMg==" }
+    const bobReused = { ...actor("bob"), id: "MDQ6VXNlcjEwMw==" }
+    const known = new Map([[alice.id, alice], [bob.id, bob], [bobReused.id, bobReused]])
+    const commitWith = (message: string) => ({
+      oid: "8".repeat(40), parentCount: 1, author: alice, retained: null,
+      additions: 40, deletions: 0, attributions: [], resolutions: [], message,
+    }) as Commit
+    try Effect.try(() => assert.deepStrictEqual({
+      matchingPrefix: verifiedCoAuthors(commitWith("Pair\n\nCo-authored-by: Bob <102+bob@users.noreply.github.com>"), alice, known).map((entry) => entry.id),
+      foreignPrefix: verifiedCoAuthors(commitWith("Pair\n\nCo-authored-by: Bob <999+bob@users.noreply.github.com>"), alice, known).map((entry) => entry.id),
+      legacyNoPrefix: verifiedCoAuthors(commitWith("Pair\n\nCo-authored-by: Bob <bob@users.noreply.github.com>"), alice, known).map((entry) => entry.id),
+    }, {
+      matchingPrefix: [bob.id],
+      foreignPrefix: [],
+      legacyNoPrefix: [],
     }))
   })
 
