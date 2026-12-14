@@ -832,6 +832,10 @@ pure def lawMemberReadAgainRecomputes(unchangedItem: bool, sameRows: bool): bool
 Operator decision, 12 December 2026. `SLOP_COLLECTION_MODE` names what a
 collection run is asked to do: `strict` (the default when unset), `full`,
 `delta` or `verify`; any other value stops the run before it reads anything.
+This mode is separate from the memo's `SLOP_COLLECTION_FULL` switch
+([collection memo](./collectionMemo.md)), which only stops saved answers
+from being reused; the release workflow sets no `SLOP_COLLECTION_MODE`, so
+every collection on GitHub runs `strict`.
 A `strict` or `full` run never reads a base. A `delta` or `verify` run reads
 the base named by `SLOP_COLLECTION_BASE` and reads everything instead, in
 `full` mode, saying why in one line, when there is no base file, when the
