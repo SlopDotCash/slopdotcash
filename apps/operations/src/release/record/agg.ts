@@ -508,18 +508,16 @@ export async function discover(fetchJson: JsonFetcher): Promise<RecordSources> {
       .map(asRecord)
       .filter((entry): entry is RawRecord => entry !== null);
   const dirs = (xs: ReadonlyArray<RawRecord>) =>
-    xs.filter((x) => x.type === "dir" && typeof x.name === "string").map((x) => x.name as string).sort();
+    [...new Set(xs.filter((x) => x.type === "dir" && typeof x.name === "string").map((x) => x.name as string))].sort();
   const registryBody = asRecord(await fetchJson(SOURCES.registry));
-  const registry = asArray(registryBody?.projects)
+  const registry = [...new Set(asArray(registryBody?.projects)
     .map((p) => asRecord(p)?.id)
-    .filter((id): id is string => typeof id === "string")
-    .sort();
+    .filter((id): id is string => typeof id === "string"))].sort();
   const projectSource = registry.length > 0 ? "registry" : "archive";
   const projects = registry.length > 0 ? registry : dirs(await ls("projects"));
-  const disclosures = (await ls("disclosures"))
+  const disclosures = [...new Set((await ls("disclosures"))
     .filter((x) => x.type === "file" && typeof x.name === "string" && x.name.endsWith(".json"))
-    .map((x) => x.name as string)
-    .sort();
+    .map((x) => x.name as string))].sort();
   const cycles: RecordCycleSource[] = [];
   for (const projectId of dirs(await ls("cycles"))) {
     for (const month of dirs(await ls(`cycles/${projectId}`))) {
