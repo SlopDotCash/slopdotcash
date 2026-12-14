@@ -20,14 +20,98 @@ export service RepositoryAccessReader {
 }
 
 const answerLimitBytes = 4 * 1024
+const repositoryPattern = /^([A-Za-z0-9_.-]{1,100})\/([A-Za-z0-9_.-]{1,100})$/u
+const loginPattern = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/u
+const numericId = /^[1-9][0-9]{0,19}$/u
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  try {
+    if (typeof value !== "object" || value === null || Array.isArray(value)) return false
+    const prototype = Object.getPrototypeOf(value)
+    return prototype === null || prototype === Object.prototype
+  } catch {
+    return false
+  }
+}
+
+function ownData(record: Record<string, unknown>, key: string): unknown {
+  try {
+    const descriptor = Object.getOwnPropertyDescriptor(record, key)
+    return descriptor !== undefined && "value" in descriptor ? descriptor.value : undefined
+  } catch {
+    return undefined
+  }
+}
+
+function positiveSafeInt(value: unknown): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value > 0
+}
+
+function validRepoPath(value: unknown): value is string {
+  if (typeof value !== "string") return false
+  const parts = repositoryPattern.exec(value)
+  if (parts === null) return false
+  const owner = parts[1] ?? ""
+  const repo = parts[2] ?? ""
+  return owner !== "." && owner !== ".." && repo !== "." && repo !== ".."
+}
+
+function parseTarget(value: unknown): AccessTarget | undefined {
+  if (!isPlainObject(value)) return undefined
+  const path = ownData(value, "path")
+  const repositoryId = ownData(value, "repositoryId")
+  if (!validRepoPath(path) || !positiveSafeInt(repositoryId)) return undefined
+  return { path, repositoryId }
+}
+
+function parseActor(value: unknown): AccessActor | undefined {
+  if (!isPlainObject(value)) return undefined
+  const githubId = ownData(value, "githubId")
+  const login = ownData(value, "login")
+  if (typeof githubId !== "string" || !numericId.test(githubId)) return undefined
+  if (typeof login !== "string" || !loginPattern.test(login)) return undefined
+  return { githubId, login }
+}
+
+function hasFetch(value: unknown): value is Fetcher {
+  try {
+    return (typeof value === "object" || typeof value === "function")
+      && value !== null
+      && typeof (value as { readonly fetch?: unknown }).fetch === "function"
+  } catch {
+    return false
+  }
+}
+
+function validAnswer(answer: AccessAnswer): boolean {
+  if (answer.installation === "missing") return true
+  if (!positiveSafeInt(answer.installationId)) return false
+  if (answer.installation === "suspended") return true
+  const repository = answer.repository
+  return repository !== undefined && positiveSafeInt(repository.id) && validRepoPath(repository.full_name)
+}
 
 export function repositoryAccessReader(fetcher: Fetcher | undefined) {
-  const client = fetcher === undefined ? undefined : serviceClient(fetcher, { binding: "SLOPBOT", origin: repositoryAccessOrigin })
+  const client = hasFetch(fetcher) ? serviceClient(fetcher, { binding: "SLOPBOT", origin: repositoryAccessOrigin }) : undefined
   return Layer.succeed(RepositoryAccessReader, {
     read: (target, actor) => effect {
       if (client === undefined) return undefined
-      const query = new URLSearchParams({ repository: target.path, repositoryId: String(target.repositoryId), login: actor.login, githubId: actor.githubId, includeRepository: "1" })
-      return client.call("GET", `/v1/repository-access?${query.toString()}`, undefined, RepositoryAccess, answerLimitBytes, { accept: "application/json" }) catch () => undefined
+      const checkedTarget = parseTarget(target)
+      const checkedActor = parseActor(actor)
+      if (checkedTarget === undefined || checkedActor === undefined) return undefined
+      const query = new URLSearchParams({
+        repository: checkedTarget.path,
+        repositoryId: String(checkedTarget.repositoryId),
+        login: checkedActor.login,
+        githubId: checkedActor.githubId,
+        includeRepository: "1",
+      })
+      const call = client.call("GET", `/v1/repository-access?${query.toString()}`, undefined, RepositoryAccess, answerLimitBytes, { accept: "application/json" })
+      const answer = try Effect.catchDefect(
+        Effect.catch(call, () => Effect.succeed(undefined)),
+        () => Effect.succeed(undefined),
+      )
+      return answer !== undefined && validAnswer(answer) ? answer : undefined
     },
   })
 }
