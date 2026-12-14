@@ -138,7 +138,7 @@ const layouts: ReadonlyArray<Layout> = [
   {
     signature: "MonthlyReserveReleased(uint32,bytes32,uint128,uint128)", indexed: 1, data: 3,
     read: (t, d) => ({ name: "MonthlyReserveReleased", period: t.small(U32_MAX), allocationDigest: d.bytes32(), remainingGross: d.uint(U128_MAX), releasedGross: d.uint(U128_MAX) }),
-    valid: (e) => e.name === "MonthlyReserveReleased" && positive(e.releasedGross) && e.releasedGross <= e.remainingGross,
+    valid: (e) => e.name === "MonthlyReserveReleased" && !isZero(e.allocationDigest) && positive(e.releasedGross) && e.releasedGross === e.remainingGross,
   },
   { signature: "MonthPledged(uint32,uint128)", indexed: 1, data: 1, read: (t, d) => ({ name: "MonthPledged", period: t.small(U32_MAX), amount: d.uint(U128_MAX) }), valid: (e) => e.name === "MonthPledged" && positive(e.amount) },
   { signature: "PledgeClosed(uint32,uint128,bool)", indexed: 1, data: 2, read: (t, d) => ({ name: "PledgeClosed", period: t.small(U32_MAX), amount: d.uint(U128_MAX), reserved: d.bool() }), valid: always },
