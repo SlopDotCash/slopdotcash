@@ -77,7 +77,8 @@ export function prizeDraftProblem(draft: PrizeDraft, now: number): string | null
   const { windowStart, windowEnd } = draft;
   if (!Number.isSafeInteger(windowStart) || !Number.isSafeInteger(windowEnd) || windowStart < now - DAY || windowEnd <= windowStart || windowEnd > windowStart + 366 * DAY) return "window";
   if (!Number.isInteger(draft.payoutDays) || draft.payoutDays < MIN_PAYOUT_DAYS || draft.payoutDays > MAX_PAYOUT_DAYS) return "payout_days";
-  if (draft.excludedLogins.length > MAX_EXCLUDED || draft.excludedLogins.some((name) => !login.test(name))) return "excluded";
+  const excluded = draft.excludedLogins.map((name) => name.toLowerCase());
+  if (excluded.length > MAX_EXCLUDED || excluded.some((name) => !login.test(name)) || new Set(excluded).size !== excluded.length) return "excluded";
   return null;
 }
 
