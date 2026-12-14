@@ -4,7 +4,7 @@ import type { TermsPage } from "./terms.ts";
 
 export const sponsoredPools: TermsPage = {
   title: "Sponsored pools",
-  stamp: "Terms set 18 November 2026. Terms updated 7 December 2026. Status updated 11 December 2026.",
+  stamp: "Terms set 18 November 2026. Terms updated 7 December 2026. Status updated 14 December 2026.",
   status: (
     <>
       <p>
@@ -13,10 +13,10 @@ export const sponsoredPools: TermsPage = {
           funded or approved.
         </strong>{" "}
         Four projects are on the ballot: SPAWN Backrooms, gocode, fly.ai and
-        Kickback. Holders vote on Tuesday 15 December 2026, from 17:00 UTC,
-        for 24 hours, on whether the treasury sponsors each project's pool at
-        250 USDG a month, at 500 USDG a month, or not at all, for January to
-        March 2027.
+        Kickback. Holders vote on Thursday 17 December 2026, from 17:00 UTC,
+        for 24 hours. They choose one of six outcomes: sponsor one of the four
+        projects, sponsor all four, or sponsor none. A sponsored pool is 250
+        USDG a month for January to March 2027.
       </p>
       <p>
         Kickback has not yet merged a pull request from an outside contributor
