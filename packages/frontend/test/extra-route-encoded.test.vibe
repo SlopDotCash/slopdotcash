@@ -1,0 +1,12 @@
+import { assert, it } from "@effect/vitest"
+import { extraRouteOf } from "../src/app/extraRouteHead.ts"
+
+it('an extra route address names the same route percent-encoded as plain (spec/app/index.md, "Story: Open a page by its address")', () => {
+  assert.deepStrictEqual(extraRouteOf("/sponsor-programmes/%41"), { kind: "SponsorProgrammes", programmeId: "A" })
+  assert.deepStrictEqual(extraRouteOf("/sponsor-programmes/A"), { kind: "SponsorProgrammes", programmeId: "A" })
+  assert.deepStrictEqual(extraRouteOf("/%62log"), { kind: "Blog", target: { view: "BlogIndex" } })
+  assert.deepStrictEqual(extraRouteOf("/blog/hello%2Dworld"), { kind: "Blog", target: { view: "BlogPost", slug: "hello-world" } })
+  assert.strictEqual(extraRouteOf("/%zz"), undefined)
+  assert.strictEqual(extraRouteOf("/sponsor-programmes/%2541"), undefined)
+  assert.deepStrictEqual(extraRouteOf("/record"), { kind: "Record" })
+})

@@ -39,7 +39,13 @@ const termsTitles: Readonly<Record<TermsPageName, string>> = {
 const sponsorProgrammeIdPattern = /^[A-Za-z0-9_-]{1,80}$/u;
 
 export function extraRouteOf(pathname: string): ExtraRoute | undefined {
-  const normalized = pathname.replace(/\/+$/u, "") || "/";
+  let decoded: string;
+  try {
+    decoded = pathname.replace(/\/+$/u, "").split("/").map(decodeURIComponent).join("/");
+  } catch {
+    return undefined;
+  }
+  const normalized = decoded || "/";
   const blog = blogTargetOf(normalized.split("/").filter((segment) => segment !== ""));
   if (blog !== undefined) return { kind: "Blog", target: blog };
   if (normalized.startsWith("/sponsor-programmes/")) {

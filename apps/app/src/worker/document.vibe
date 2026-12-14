@@ -109,8 +109,7 @@ function attribute(value: string) {
 }
 
 function blogSlugOf(pathname: string) {
-  const segments = segmentsOf(pathname)
-  const route = segments === undefined ? undefined : extraRouteOf(`/${segments.join("/")}`)
+  const route = extraRouteOf(pathname)
   return route?.kind === "Blog" && route.target.view === "BlogPost" ? route.target.slug : undefined
 }
 
