@@ -65,9 +65,11 @@ export function monthBounds(projectId: string, publicMonths: ReadonlyArray<strin
   const firstPeriod = formatPeriod(FIRST_PERIOD);
   const earliest = months[0];
   const latest = months.at(-1);
-  const current = parsePeriod(new Date(nowMs).toISOString().slice(0, 7));
+  const clock = new Date(nowMs);
+  const clockValid = !Number.isNaN(clock.getTime());
+  const current = clockValid ? parsePeriod(clock.toISOString().slice(0, 7)) : undefined;
   const lastClosed = current === undefined ? firstPeriod : shiftMonth(formatPeriod(current), -1);
-  const reachable = lastReachableMonth(projectId, Math.floor(nowMs / 1000), parsePeriod(lastClosed) ?? FIRST_PERIOD);
+  const reachable = clockValid ? lastReachableMonth(projectId, Math.floor(nowMs / 1000), parsePeriod(lastClosed) ?? FIRST_PERIOD) : (parsePeriod(lastClosed) ?? FIRST_PERIOD);
   const last = isPeriod(reachable) ? formatPeriod(reachable) : lastClosed;
   const first = earliest !== undefined && earliest < firstPeriod ? earliest : firstPeriod;
   const recordedElizaOctober = projectId === "eliza" && lastClosed >= elizaOctober && cycleCaps?.some(({ cycleId }) => cycleId === elizaOctober) === true;
