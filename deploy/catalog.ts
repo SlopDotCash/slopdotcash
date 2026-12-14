@@ -272,7 +272,7 @@ export function loadReviewedConfigs(rootDir: string): readonly ReviewedConfig[] 
     const wranglerDir = path.join(appsDir, app, "wrangler");
     if (!fs.existsSync(wranglerDir) || !fs.statSync(wranglerDir).isDirectory()) continue;
     for (const fileName of fs.readdirSync(wranglerDir).sort(byteOrder)) {
-      if (!fileName.endsWith(".jsonc")) continue;
+      if (!fileName.toLowerCase().endsWith(".jsonc")) continue;
       const relPath = `apps/${app}/wrangler/${fileName}`;
       const absPath = path.join(rootDir, relPath);
       const bytes = fs.readFileSync(absPath);
@@ -286,7 +286,7 @@ export function loadReviewedConfigs(rootDir: string): readonly ReviewedConfig[] 
       const file = parsed as unknown as ReviewedWorkerFile;
       const parts = fileName.slice(0, -".jsonc".length).split(".");
       const worker = parts[0] ?? "";
-      const suffix = parts.length > 1 ? (parts.at(-1) ?? "") : "";
+      const suffix = parts.length > 1 ? (parts.at(-1) ?? "").toLowerCase() : "";
       const named = parseTier(suffix);
       const declared = file.vars?.SLOP_ENVIRONMENT;
       const stated = parseTier(declared);
