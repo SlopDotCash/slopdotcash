@@ -1,0 +1,11 @@
+// spec/settlement/prizePots.md, "The sponsor follows a picks list to its signature or its refusal"
+import { assert, describe, it } from "@effect/vitest"
+import { prizePicksBatchOf } from "../src/prizes/pots.vibe"
+
+const citation = `spec/settlement/prizePots.md, "The sponsor follows a picks list to its signature or its refusal"`
+
+describe("prizePicksBatchOf", () => {
+  it(`reads a batch only as canonical decimal (${citation})`, () => {
+    assert.deepStrictEqual(["1", "16", "0x10", "1e1", "010", "+10", " 10", "", undefined].map((value) => String(prizePicksBatchOf(value))), ["1", "16", "NaN", "NaN", "NaN", "NaN", "NaN", "NaN", "NaN"])
+  })
+})

@@ -577,6 +577,10 @@ export effect function submitPrizePicksFor(actor: { readonly githubId: string; r
   return { listId: saved.id, status: saved.status, created: true }
 }
 
+export function prizePicksBatchOf(text: string | undefined): number {
+  return text !== undefined && /^[1-9][0-9]*$/u.test(text) ? Number(text) : Number.NaN
+}
+
 export effect function prizePicksStatusFor(actor: { readonly githubId: string }, id: string, batch: number) {
   const row = try potById(id)
   if (row === undefined) throw refusal(404, "not_found", "No prize pot has this id.")
@@ -612,7 +616,7 @@ export const prizePotRoutes = Layer.mergeAll(
     const answer = try submitPrizePicksFor({ githubId: input.actor.githubId, login: input.actor.login }, input.params.id ?? "", decoded)
     return json({ listId: answer.listId, status: answer.status }, answer.created ? 201 : 200)
   }),
-  handle(prizePicksList, (input) => prizePicksStatusFor({ githubId: input.actor.githubId }, input.params.id ?? "", Number(input.params.batch ?? ""))),
+  handle(prizePicksList, (input) => prizePicksStatusFor({ githubId: input.actor.githubId }, input.params.id ?? "", prizePicksBatchOf(input.params.batch))),
   handle(prizePots, (input) => {
     const project = input.query.get("project")
     return project === null ? prizePotList(input.query.get("all") === "1") : eventPoolList(project)
