@@ -437,6 +437,12 @@ interface Flat {
 /** @throws {never} */
 export function escrowInvocations(fetched: FetchedTransaction, program: Address): Decoded<ReadonlyArray<EscrowInvocation>, InvocationIssue> {
   const message = fetched.transaction.message;
+  const groupIndexes = new Set<number>();
+  for (const group of fetched.meta.innerInstructions) {
+    if (!Number.isSafeInteger(group.index) || group.index < 0 || group.index >= message.instructions.length || groupIndexes.has(group.index))
+      return { kind: "malformed", issue: "innerOutsideTransaction" };
+    groupIndexes.add(group.index);
+  }
   const keys = resolvedKeys(message, { writable: fetched.meta.loadedWritable, readonly: fetched.meta.loadedReadonly });
   const flat: Flat[] = [];
   for (const [top, compiled] of message.instructions.entries()) {
@@ -445,14 +451,13 @@ export function escrowInvocations(fetched: FetchedTransaction, program: Address)
     flat.push({ instruction, height: 1, top });
     for (const group of fetched.meta.innerInstructions.filter((inner) => inner.index === top)) {
       for (const child of group.instructions) {
-        if (child.stackHeight === undefined || child.stackHeight < 2) return { kind: "malformed", issue: "missingStackHeight" };
+        if (child.stackHeight === undefined || !Number.isSafeInteger(child.stackHeight) || child.stackHeight < 2) return { kind: "malformed", issue: "missingStackHeight" };
         const resolved = resolveInstruction(child, keys);
         if (resolved === undefined) return { kind: "malformed", issue: "unresolvedAccount" };
         flat.push({ instruction: resolved, height: child.stackHeight, top });
       }
     }
   }
-  if (fetched.meta.innerInstructions.some((inner) => inner.index >= message.instructions.length)) return { kind: "malformed", issue: "innerOutsideTransaction" };
   const found: EscrowInvocation[] = [];
   for (const [position, entry] of flat.entries()) {
     if (entry.instruction.program !== program || !byDiscriminator.has(hex(entry.instruction.data.slice(0, 8)))) continue;
