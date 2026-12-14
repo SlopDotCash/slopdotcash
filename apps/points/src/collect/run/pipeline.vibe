@@ -124,11 +124,16 @@ export service SnapshotAssembly {
   assemble(collection: Collection): unknown!AssemblyRefused
 }
 
-export effect function collectArguments(args: ReadonlyArray<string>) {
+export function collectShape(args: ReadonlyArray<string>): { readonly registryPath: string; readonly cutoffText?: string } | undefined {
   const [registryPath, flag, cutoffText, ...rest] = args
-  if (registryPath === undefined || registryPath.startsWith("--") || rest.length > 0 || (flag !== undefined && (flag !== "--cutoff" || cutoffText === undefined))) {
-    throw new CollectUsage({ message: collectUsage })
-  }
+  if (registryPath === undefined || registryPath.startsWith("--") || rest.length > 0 || (flag !== undefined && (flag.trim().toLowerCase() !== "--cutoff" || cutoffText === undefined))) return undefined
+  return flag === undefined ? { registryPath } : { registryPath, cutoffText: cutoffText ?? "" }
+}
+
+export effect function collectArguments(args: ReadonlyArray<string>) {
+  const shape = collectShape(args)
+  if (shape === undefined) throw new CollectUsage({ message: collectUsage })
+  const { registryPath, cutoffText } = shape
   if (flag === undefined || cutoffText === undefined) return { registryPath } satisfies CollectOptions
   const inexact = new CollectUsage({ message: "--cutoff must be an exact UTC timestamp" })
   const cutoffMs = millisOf(cutoffText)

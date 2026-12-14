@@ -1,0 +1,11 @@
+// spec/points/window.md, "Publication needs a verified complete census; a failure keeps the previous window"
+import { assert, describe, it } from "@effect/vitest"
+import { collectShape } from "../src/collect/run/pipeline.vibe"
+
+const citation = `spec/points/window.md, "Publication needs a verified complete census; a failure keeps the previous window"`
+
+describe("collectShape", () => {
+  it(`reads the collect cutoff flag in any case (${citation})`, () => {
+    assert.deepStrictEqual([["Registry.json"], ["Registry.json", "--cutoff", "2026-01-02T03:04:05.000Z"], ["Registry.json", "--CUTOFF", "2026-01-02T03:04:05.000Z"], ["Registry.json", "--other", "2026-01-02T03:04:05.000Z"], ["--cutoff", "2026-01-02T03:04:05.000Z"], ["Registry.json", "--cutoff"]].map((args) => collectShape(args)), [{ registryPath: "Registry.json" }, { registryPath: "Registry.json", cutoffText: "2026-01-02T03:04:05.000Z" }, { registryPath: "Registry.json", cutoffText: "2026-01-02T03:04:05.000Z" }, undefined, undefined, undefined])
+  })
+})
