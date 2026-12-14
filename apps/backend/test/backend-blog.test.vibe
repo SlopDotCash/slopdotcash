@@ -245,10 +245,11 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "60
     const narrow = try oembed("&maxwidth=640")
     try same([field(narrow, "width"), field(narrow, "height")], [640, 360])
     try same([(try oembed("&maxwidth=100")).status, (try oembed("&format=xml")).status], [404, 501])
-    try same(field(try area.request(`/api/v1/oembed?url=${encodeURIComponent("https://slop.cash/blog/agents-explained")}`, {}), "type"), "link")
     try same((try area.request(`/api/v1/oembed?url=${encodeURIComponent("https://evil.test/blog/video-post")}`, {})).status, 404)
 
     const detached = try area.request(`${managePosts}/${id}/actions`, { json: { action: "detachVideo", revision: 3, publishAt: null }, as: admin })
     try same([detached.status, post(detached).video, (try area.request("/api/v1/blog/posts/video-post/player", {})).status], [200, null, 404])
+    const link = try oembed("")
+    try same([link.status, field(link, "type")], [200, "link"])
   })
 })
