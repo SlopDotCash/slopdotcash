@@ -72,8 +72,8 @@ export effect function judgeStandingDeposits(network: string) {
   for (const deposit of try unjudged(network, judgedPerRun)) {
     const now = try Clock.currentTimeMillis
     const row = try standingByItem(deposit.item)
-    if (row === null && !graceOver(deposit, now)) continue
     const verdict = standingDepositCounts(network, deposit, row)
+    if (!verdict.accepted && verdict.reason === "unknown_item" && !graceOver(deposit, now)) continue
     if (!verdict.accepted) {
       try (try D1).run(setJudgement(deposit, { accepted: 0, reason: verdict.reason, repositoryId: null, pullNumber: null }))
       try Effect.logInfo("submission_fee_standing_refused", { network, depositId: deposit.depositId, reason: verdict.reason })

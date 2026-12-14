@@ -491,4 +491,25 @@ layer(Started, { excludeTestServices: true, timeout: "240 seconds" })((it) => {
       reclaimedNeverJudged: false,
     }))
   })
+
+  it.effect(`A standing deposit refused for a reason that does not need its row is refused at once, while an unknown row alone waits out the grace (spec/fees/submissionFeeDeposits.md, "A deposit pays its pull request only when it meets every term, and only one deposit pays it"; spec/fees/submissionFeeStandingDeposits.md, "A standing deposit pays its row only as burned SLOP on the standing ledger")`, () => effect {
+    const { standingLedger: ledger, standingNetwork } = try World
+    deposit(ledger, { id: 90n, item: item(90), token: usdg, amount: 2_000_000n, keptTo: burn, block: 60 })
+    deposit(ledger, { id: 91n, item: item(91), token: slop, amount: 100_000_000_000_000_000_000n, keptTo: wallet, block: 61 })
+    deposit(ledger, { id: 92n, item: item(92), token: slop, amount: 100_000_000_000_000_000_000n, keptTo: burn, block: 62 })
+    heads(ledger, 70, 50)
+    const ran = try runOn(standingNetwork)
+    const after = try standingSeen()
+    try Effect.try(() => assert.deepStrictEqual({
+      judged: ran.judged,
+      deposits: after.deposits.filter((row) => row.deposit_id >= 90),
+    }, {
+      judged: { judged: 2, paid: 0 },
+      deposits: [
+        { deposit_id: 90, accepted: 0, reject_reason: "standing_token_not_slop", state: "open" },
+        { deposit_id: 91, accepted: 0, reject_reason: "wrong_kept_to", state: "open" },
+        { deposit_id: 92, accepted: null, reject_reason: null, state: "open" },
+      ],
+    }))
+  })
 })
