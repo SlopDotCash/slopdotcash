@@ -157,7 +157,7 @@ function boundedTree(paths: ReadonlyArray<string>): boolean {
 /** @throws {never} */
 export function templateGroup(role: Role, files: ReadonlyArray<SkillFile>): TemplateGroupResult {
   const sorted = [...files].sort((left, right) => comparePaths(left.path, right.path));
-  if (!boundedTree(sorted.map((file) => file.path))) return { kind: "unboundedTree" };
+  if (!boundedTree(sorted.map((file) => file.path)) || sorted.some((file) => file.bytes.length > maxTemplateFileBytes)) return { kind: "unboundedTree" };
   return {
     kind: "group",
     group: { sourcePath: templatePaths[role], files: sorted.map(({ path, bytes }) => ({ path, sha256: sha256Hex(bytes) })) },
