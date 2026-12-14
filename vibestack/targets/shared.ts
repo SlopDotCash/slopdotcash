@@ -232,10 +232,6 @@ function buildToolProbeKey(exe: string, args: readonly string[], cwd: string): {
 }
 
 function versionLine(output: string): string | undefined {
-  // Skip JVM option preambles ("Picked up JAVA_TOOL_OPTIONS: ...", also
-  // _JAVA_OPTIONS / JDK_JAVA_OPTIONS): they precede `java -version` output on
-  // stderr and stay identical across a JDK upgrade, so pinning one would
-  // leave the fingerprint unchanged.
   return output
     .split("\n")
     .map((line) => line.trim())
