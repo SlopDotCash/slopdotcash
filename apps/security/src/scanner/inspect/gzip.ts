@@ -125,8 +125,9 @@ function derivedTail(name: string, maxLength: number): string {
 }
 
 /** @throws {never} */
-function derivedGzipPath(digest: string, sourcePath: string, name: string, usedPaths: Set<string>): string {
-  const direct = `/slop-scan/gzip/${digest}/${name}`;
+export function derivedGzipPath(digest: string, sourcePath: string, name: string, usedPaths: Set<string>): string {
+  const safeName = name.split("/").filter((part) => part !== "" && part !== "." && part !== "..").join("/") || "payload.bin";
+  const direct = `/slop-scan/gzip/${digest}/${safeName}`;
   if (direct.length <= MAX_DERIVED_PATH && !usedPaths.has(direct)) {
     usedPaths.add(direct);
     return direct;
@@ -135,7 +136,7 @@ function derivedGzipPath(digest: string, sourcePath: string, name: string, usedP
   for (let attempt = 0; ; attempt += 1) {
     const tag = attempt === 0 ? sourceHash : `${sourceHash}-${attempt}`;
     const prefix = `/slop-scan/gzip-path/${digest}/${tag}/`;
-    const candidate = `${prefix}${derivedTail(name, MAX_DERIVED_PATH - prefix.length)}`;
+    const candidate = `${prefix}${derivedTail(safeName, MAX_DERIVED_PATH - prefix.length)}`;
     if (!usedPaths.has(candidate)) {
       usedPaths.add(candidate);
       return candidate;
