@@ -47,7 +47,7 @@ export function monthlyCommitmentChecked(cap: bigint, enabled: boolean): bigint 
 
 /** @throws {RangeError} */
 export function createVaultCalldata(creation: VaultCreation): Hex {
-  if (isZero(creation.projectId)) throw new RangeError("Invalid vault input");
+  if (isZero(creation.projectId) || isZero(creation.owner) || isZero(creation.asset)) throw new RangeError("Invalid vault input");
   if (creation.purpose !== "OrdinaryPurpose") return encodeFunctionData({ abi: factoryAbi, functionName: "create", args: [creation.projectId, creation.asset, purposeNumber(creation.purpose)] });
   return encodeFunctionData({
     abi: factoryAbi,

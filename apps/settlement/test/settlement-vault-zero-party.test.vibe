@@ -1,0 +1,15 @@
+// spec/settlement/escrow.md, "Events apply once, in canonical block and event order"
+import { assert, describe, it } from "@effect/vitest"
+import { createVaultCalldata } from "../src/chain/evm/factories.ts"
+
+const citation = `spec/settlement/escrow.md, "Events apply once, in canonical block and event order"`
+
+describe("createVaultCalldata", () => {
+  it(`refuses a zero owner or asset (${citation})`, () => {
+    const zero = "0x0000000000000000000000000000000000000000" as Parameters<typeof createVaultCalldata>[0]["owner"]
+    const owner = "0x0000000000000000000000000000000000000001" as typeof zero
+    const projectId = `0x${"11".repeat(32)}` as Parameters<typeof createVaultCalldata>[0]["projectId"]
+    const base = { owner, projectId, asset: owner, purpose: "BountyPurpose" } as const
+    assert.deepStrictEqual([createVaultCalldata(base).startsWith("0x"), (() => { try { createVaultCalldata({ ...base, owner: zero }); return "accepted" } catch { return "refused" } })(), (() => { try { createVaultCalldata({ ...base, asset: zero }); return "accepted" } catch { return "refused" } })()], [true, "refused", "refused"])
+  })
+})
