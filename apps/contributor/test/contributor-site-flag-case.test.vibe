@@ -1,0 +1,11 @@
+// spec/contributor/publication.md, "The sitemap lists every fixed indexed page, each listed project and each published cycle, and no private route"
+import { assert, describe, it } from "@effect/vitest"
+import { siteOptions } from "../src/site/site.vibe"
+
+const citation = `spec/contributor/publication.md, "The sitemap lists every fixed indexed page, each listed project and each published cycle, and no private route"`
+
+describe("siteOptions", () => {
+  it(`reads the site flags in any case (${citation})`, () => {
+    assert.deepStrictEqual([["--out", "Dist"], ["--OUT", "Dist", "--Registry", "Snap.json"], ["--out", "a", "--OUT", "b"], ["--other", "Dist"], ["--registry", "Snap.json"]].map((args) => siteOptions(args)), [{ out: "Dist", registry: undefined }, { out: "Dist", registry: "Snap.json" }, undefined, undefined, undefined])
+  })
+})

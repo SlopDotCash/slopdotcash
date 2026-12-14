@@ -10,17 +10,22 @@ const ownedPaths = ["SKILL.md", "llms.txt", "skill-manifest.json", ...removedTre
 
 const usage = "usage: site --out <dir> [--registry <snapshot.json>]"
 
-effect function optionsOf(args: ReadonlyArray<string>) {
+export function siteOptions(args: ReadonlyArray<string>): { readonly out: string; readonly registry: string | undefined } | undefined {
   const values = new Map<string, string>()
   for (let index = 0; index < args.length; index += 2) {
-    const flag = args[index] ?? ""
+    const flag = (args[index] ?? "").trim().toLowerCase()
     const value = args[index + 1] ?? ""
-    if ((flag !== "--out" && flag !== "--registry") || value === "" || values.has(flag)) throw refused(usage)
+    if ((flag !== "--out" && flag !== "--registry") || value === "" || values.has(flag)) return undefined
     values.set(flag, value)
   }
   const out = values.get("--out")
-  if (out === undefined) throw refused(usage)
-  return { out: (try Path.Path).resolve(out), registry: values.get("--registry") }
+  return out === undefined ? undefined : { out, registry: values.get("--registry") }
+}
+
+effect function optionsOf(args: ReadonlyArray<string>) {
+  const parsed = siteOptions(args)
+  if (parsed === undefined) throw refused(usage)
+  return { out: (try Path.Path).resolve(parsed.out), registry: parsed.registry }
 }
 
 export effect function siteFiles(root: string) {
