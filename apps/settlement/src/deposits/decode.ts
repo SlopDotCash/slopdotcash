@@ -1,5 +1,5 @@
 // spec/settlement/vaultDeposits.md, "A record row is a positive amount of one finalized deposit event"; spec/settlement/vaultDeposits.md, "A run reads pages up to the finalized block and stores each page with its cursor"; spec/settlement/solanaVaultDeposits.md, "A run reads newest first below the interval it resumes and above the covered position"
-import type { Address, Decoded, FetchedTransaction } from "@repo/platform/chain/solanaWire";
+import { SYSTEM_PROGRAM, TOKEN_2022_PROGRAM, TOKEN_PROGRAM, type Address, type Decoded, type FetchedTransaction } from "@repo/platform/chain/solanaWire";
 import type { Bytes32, EvmAddress } from "../chain/evm/abi.ts";
 import { type EscrowLog, decodeEscrowLogs } from "../chain/evm/events.ts";
 import { hex, readU64 } from "../chain/solana/bytes.ts";
@@ -73,23 +73,31 @@ export function executionOrder(fetched: FetchedTransaction): ReadonlyArray<Resol
 }
 
 /** @throws {never} */
-export function depositInstruction(instruction: ResolvedInstruction, program: Address, project: Address): Decoded<SolanaDeposit | undefined, SolanaDepositIssue> {
+export function depositInstruction(instruction: ResolvedInstruction, program: Address, project: Address, asset: Address, vault: Address): Decoded<SolanaDeposit | undefined, SolanaDepositIssue> {
   if (instruction.program !== program || !DEPOSIT_TAGS.includes(hex(instruction.data.slice(0, 8)))) return { kind: "decoded", value: undefined };
   const [depositor, account] = instruction.accounts;
   if (instruction.data.length < DEPOSIT_DATA_BYTES || depositor === undefined || account === undefined) return { kind: "malformed", issue: "Unexpected deposit instruction" };
   if (account !== project) return { kind: "decoded", value: undefined };
+  const native = asset === SYSTEM_PROGRAM;
+  const tag = hex(instruction.data.slice(0, 8));
+  const accounts = instruction.accounts;
+  const layout = native
+    ? tag === DEPOSIT_TAGS[1] && accounts[2] === vault && accounts[3] === SYSTEM_PROGRAM
+    : tag === DEPOSIT_TAGS[0] && accounts[2] === asset && accounts[3] !== undefined && accounts[4] === vault &&
+      (accounts[5] === TOKEN_PROGRAM || accounts[5] === TOKEN_2022_PROGRAM);
+  if (!layout) return { kind: "malformed", issue: "Unexpected deposit instruction" };
   const amount = readU64(instruction.data, 8);
   if (amount <= 0n) return { kind: "malformed", issue: "Unexpected deposit amount" };
   return { kind: "decoded", value: { index: 0, depositor, amount } };
 }
 
 /** @throws {never} */
-export function solanaDeposits(fetched: FetchedTransaction, program: Address, project: Address): Decoded<ReadonlyArray<SolanaDeposit>, SolanaDepositIssue> {
+export function solanaDeposits(fetched: FetchedTransaction, program: Address, project: Address, asset: Address, vault: Address): Decoded<ReadonlyArray<SolanaDeposit>, SolanaDepositIssue> {
   const flat = executionOrder(fetched);
   if (flat === undefined) return { kind: "malformed", issue: "Invalid transaction instructions" };
   const found: SolanaDeposit[] = [];
   for (const [index, instruction] of flat.entries()) {
-    const read = depositInstruction(instruction, program, project);
+    const read = depositInstruction(instruction, program, project, asset, vault);
     if (read.kind === "malformed") return read;
     if (read.value !== undefined) found.push({ ...read.value, index });
   }

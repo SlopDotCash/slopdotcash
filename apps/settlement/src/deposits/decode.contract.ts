@@ -13,6 +13,11 @@ const PROJECT = "9xQeWvG816bUx9EPjHmaT23yvVM2ZWbrrpZb9PusVFin" as Address;
 const OTHER_PROJECT = "So11111111111111111111111111111111111111112" as Address;
 const DEPOSITOR = "4Nd1mBQtrMJVYVfKf2PJy9NZUZdTAsp7D4xWLs4gDB4T" as Address;
 const VAULT = "0x2222222222222222222222222222222222222222" as EvmAddress;
+const SOLANA_VAULT = "7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU" as Address;
+const MINT = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v" as Address;
+const SOURCE = "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM" as Address;
+const SYSTEM = "11111111111111111111111111111111" as Address;
+const TOKEN = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA" as Address;
 
 const between = (minimum: bigint, maximum: bigint) => Schema.BigInt.check(Schema.isBetweenBigInt({ minimum, maximum }));
 const byte = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 255 }));
@@ -23,7 +28,15 @@ const solanaCall = Schema.Struct({
   amount: between(1n, U64_MAX),
   trailing: Schema.Array(byte).check(Schema.isMaxLength(32)),
   project: Schema.Literals(["own", "other"]),
+  target: Schema.Literals(["own", "wrongVault", "wrongMint"]),
 });
+
+const accountsOf = (call: typeof solanaCall.Type): ReadonlyArray<Address> => {
+  const project = call.project === "own" ? PROJECT : OTHER_PROJECT;
+  if (call.native)
+    return [DEPOSITOR, project, call.target === "wrongVault" ? OTHER_PROJECT : SOLANA_VAULT, call.target === "wrongMint" ? OTHER_PROJECT : SYSTEM];
+  return [DEPOSITOR, project, call.target === "wrongMint" ? OTHER_PROJECT : MINT, SOURCE, call.target === "wrongVault" ? OTHER_PROJECT : SOLANA_VAULT, TOKEN];
+};
 
 const tagOf = (native: boolean) => anchorDiscriminator(native ? "deposit_native" : "deposit");
 
@@ -31,18 +44,23 @@ export const aDepositInstructionIsExactlyTheU64AfterItsTag = contract({
   input: solanaCall,
   run: (call) =>
     depositInstruction(
-      { program: PROGRAM, accounts: [DEPOSITOR, call.project === "own" ? PROJECT : OTHER_PROJECT], data: concat(tagOf(call.native), u64le(call.amount as U64), Uint8Array.from(call.trailing)) },
+      { program: PROGRAM, accounts: accountsOf(call), data: concat(tagOf(call.native), u64le(call.amount as U64), Uint8Array.from(call.trailing)) },
       PROGRAM,
       PROJECT,
+      call.native ? SYSTEM : MINT,
+      SOLANA_VAULT,
     ),
   invariant: (call, read) =>
-    read.kind === "decoded" &&
-    (call.project === "other" ? read.value === undefined : read.value !== undefined && read.value.amount === call.amount && read.value.depositor === DEPOSITOR),
+    call.project === "other"
+      ? read.kind === "decoded" && read.value === undefined
+      : call.target !== "own"
+        ? read.kind === "malformed" && read.issue === "Unexpected deposit instruction"
+        : read.kind === "decoded" && read.value !== undefined && read.value.amount === call.amount && read.value.depositor === DEPOSITOR,
 });
 
 export const aDepositInstructionShorterThanSixteenBytesIsRefused = contract({
   input: Schema.Struct({ native: Schema.Boolean, rest: Schema.Array(byte).check(Schema.isMaxLength(7)) }),
-  run: (call) => depositInstruction({ program: PROGRAM, accounts: [DEPOSITOR, PROJECT], data: concat(tagOf(call.native), Uint8Array.from(call.rest)) }, PROGRAM, PROJECT),
+  run: (call) => depositInstruction({ program: PROGRAM, accounts: [DEPOSITOR, PROJECT], data: concat(tagOf(call.native), Uint8Array.from(call.rest)) }, PROGRAM, PROJECT, call.native ? SYSTEM : MINT, SOLANA_VAULT),
   invariant: (_call, read) => read.kind === "malformed" && read.issue === "Unexpected deposit instruction",
 });
 

@@ -160,6 +160,8 @@ const OTHER_PROJECT = key(3)
 const ROUTER = key(4)
 const DEPOSITOR = key(5)
 const BLOCKHASH = key(6) as string as Blockhash
+const SOLANA_VAULT = key(7)
+const SYSTEM = "11111111111111111111111111111111" as Address
 
 interface Listed {
   readonly signature: string
@@ -181,13 +183,13 @@ effect function solanaTransaction(serial: number, instructions: ReadonlyArray<In
 }
 
 const depositCall = (project: Address, amount: bigint, trailing: ReadonlyArray<number> = []): Instruction =>
-  ({ program: PROGRAM, accounts: [meta(DEPOSITOR, true, true), meta(project, true)], data: anchorData("deposit_native", u64le(amount as Parameters<typeof u64le>[0]), Uint8Array.from(trailing)) })
+  ({ program: PROGRAM, accounts: [meta(DEPOSITOR, true, true), meta(project, true), meta(SOLANA_VAULT, true), meta(SYSTEM, false)], data: anchorData("deposit_native", u64le(amount as Parameters<typeof u64le>[0]), Uint8Array.from(trailing)) })
 
 const unrelated: Instruction = { program: ROUTER, accounts: [meta(DEPOSITOR, true, true)], data: Uint8Array.from([1]) }
 
 effect function routedDeposit(serial: number, amount: bigint) {
-  const routed: Instruction = { program: ROUTER, accounts: [meta(DEPOSITOR, true, true), meta(PROJECT, true), meta(PROGRAM, false)], data: Uint8Array.from([2]) }
-  return try solanaTransaction(serial, [routed], (keys) => [{ index: 0, instructions: [{ programIdIndex: keys.indexOf(PROGRAM), accounts: [keys.indexOf(DEPOSITOR), keys.indexOf(PROJECT)], data: base58Encode(anchorData("deposit", u64le(amount as Parameters<typeof u64le>[0]))), stackHeight: 2 }] }])
+  const routed: Instruction = { program: ROUTER, accounts: [meta(DEPOSITOR, true, true), meta(PROJECT, true), meta(SOLANA_VAULT, true), meta(SYSTEM, false), meta(PROGRAM, false)], data: Uint8Array.from([2]) }
+  return try solanaTransaction(serial, [routed], (keys) => [{ index: 0, instructions: [{ programIdIndex: keys.indexOf(PROGRAM), accounts: [keys.indexOf(DEPOSITOR), keys.indexOf(PROJECT), keys.indexOf(SOLANA_VAULT), keys.indexOf(SYSTEM)], data: base58Encode(anchorData("deposit_native", u64le(amount as Parameters<typeof u64le>[0]))), stackHeight: 2 }] }])
 }
 
 function historyEntry(serial: number) {
@@ -230,7 +232,8 @@ const solanaVault = {
   projectId: "acme-solana",
   scope: "ordinary",
   network: "solana-mainnet",
-  vault: PROJECT,
+  asset: SYSTEM,
+  vault: SOLANA_VAULT,
   deploymentTransaction: "",
   family: "solana",
   chain: "solana",
@@ -243,7 +246,7 @@ const solanaVault = {
   rotationDelaySeconds: "0",
 } satisfies SolanaDepositDeployment
 
-const solanaKey = { projectId: "acme-solana", network: "solana-mainnet", chain: "solana", vault: PROJECT } satisfies DepositKey
+const solanaKey = { projectId: "acme-solana", network: "solana-mainnet", chain: "solana", vault: SOLANA_VAULT } satisfies DepositKey
 
 layer(Started, { excludeTestServices: true, timeout: "120 seconds" })((it) => {
   it.effect('Record every finalized deposit of an ordinary EVM vault once (spec/settlement/vaultDeposits.md, "Story: Record every finalized deposit of an ordinary EVM vault once"; spec/settlement/vaultDeposits.md, "A record row is a positive amount of one finalized deposit event"; spec/settlement/vaultDeposits.md, "A run reads pages up to the finalized block and stores each page with its cursor"; spec/settlement/vaultDeposits.md, "Rules")', () => effect {
