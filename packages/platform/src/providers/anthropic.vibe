@@ -73,7 +73,9 @@ export function spendResetAt(status: number, body: unknown): number | undefined 
   const error = recordOf(recordOf(body)?.error)
   const detail = recordOf(error?.detail)
   if ((status !== 400 && status !== 200) || error?.type !== "invalid_request_error" || detail === undefined) return undefined
-  const at = typeof detail.resets_at === "string" ? Date.parse(detail.resets_at) : Number.NaN
-  const valid = typeof detail.window === "string" && detail.window.length > 0 && micro(detail.limit_micro) && micro(detail.spent_micro) && Number.isFinite(at)
+  const resetsAt = typeof detail.resets_at === "string" && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/u.test(detail.resets_at) ? detail.resets_at : undefined
+  const at = resetsAt === undefined ? Number.NaN : Date.parse(resetsAt)
+  const exact = resetsAt !== undefined && Number.isFinite(at) && new Date(at).toISOString() === (resetsAt.includes(".") ? resetsAt : `${resetsAt.slice(0, -1)}.000Z`)
+  const valid = typeof detail.window === "string" && detail.window.length > 0 && micro(detail.limit_micro) && micro(detail.spent_micro) && exact
   return valid ? at : undefined
 }
