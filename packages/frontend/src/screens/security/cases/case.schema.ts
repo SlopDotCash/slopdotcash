@@ -114,7 +114,7 @@ export const SecurityCase = Schema.Struct({
   events: Schema.optional(Schema.Array(CaseEvent)),
   deposit: Schema.optional(Schema.NullOr(Schema.Unknown)),
   technicalDeciderGithubId: Schema.optional(Schema.NullOr(Schema.String)),
-}).check(Schema.makeFilter((record) => record.view !== "reporter" || record.technicalDeciderGithubId === undefined, { expected: "a reporter security case view carries no technical decider" }));
+}).check(Schema.makeFilter((record) => (record.view === "reporter") === (record.technicalDeciderGithubId === undefined), { expected: "a reporter security case view carries no technical decider" }));
 
 export const CaseList = Schema.Struct({
   viewer: Schema.Struct({ githubId: Schema.String, githubLogin: Schema.String }),
