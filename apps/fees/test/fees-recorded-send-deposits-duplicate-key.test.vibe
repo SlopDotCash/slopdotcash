@@ -1,0 +1,12 @@
+// spec/fees/submissionFeeSends.md, "A signed send is recorded before broadcast and one send per network is in flight"
+import { assert, describe, it } from "@effect/vitest"
+import { recordedDeposits } from "../src/submissionFee/sends.vibe"
+
+const citation = `spec/fees/submissionFeeSends.md, "A signed send is recorded before broadcast and one send per network is in flight"`
+
+describe("recordedDeposits", () => {
+  it(`refuses a recorded send deposit list naming one field twice (${citation})`, () => {
+    assert.deepStrictEqual(recordedDeposits('[{"id":1,"refund":false},{"id":2,"refund":true}]'), [{ id: 1, refund: false }, { id: 2, refund: true }])
+    assert.deepStrictEqual(['[{"id":1,"id":2,"refund":false}]', '[{"id":1,"\\u0069d":2,"refund":false}]', '[{"id":1,"refund":false,"refund":true}]', "not json"].map((text) => recordedDeposits(text)), [undefined, undefined, undefined, undefined])
+  })
+})
