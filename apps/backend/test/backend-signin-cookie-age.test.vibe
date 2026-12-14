@@ -1,0 +1,11 @@
+// spec/backend/blueskyReply.md, "A sign-in flow lives ten minutes and only the browser that started it finishes it"
+import { assert, describe, it } from "@effect/vitest"
+import { cookie } from "../src/atproto/signIn.vibe"
+
+const citation = `spec/backend/blueskyReply.md, "A sign-in flow lives ten minutes and only the browser that started it finishes it"`
+
+describe("cookie", () => {
+  it(`states a sign-in cookie age only as a whole span (${citation})`, () => {
+    assert.deepStrictEqual([cookie("flow", "v", 600).includes("Max-Age=600"), cookie("flow", "v", Number.NaN).includes("Max-Age=0"), cookie("flow", "v", 1.9).includes("Max-Age=1"), cookie("flow", "v", -5).includes("Max-Age=0")], [true, true, true, true])
+  })
+})

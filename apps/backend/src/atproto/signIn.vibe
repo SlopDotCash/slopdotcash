@@ -34,7 +34,8 @@ export const originForbidden = refuse(403, "origin_forbidden", "Requests must co
 const longestCode = 2048
 
 export function cookie(name: string, value: string, seconds: number) {
-  return `${name}=${value}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=${seconds}`
+  const maxAge = Number.isFinite(seconds) && seconds > 0 ? Math.min(Math.floor(seconds), 34_560_000) : 0
+  return `${name}=${value}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=${maxAge}`
 }
 
 export function limited(counted: Counted, now: number, message: string) {
