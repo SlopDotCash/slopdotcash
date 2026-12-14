@@ -643,9 +643,9 @@ export function planModel<S, E>(
       }
     }
     rawSpines = deduplicateSpines(candidates);
-    if (!rawSpines.length && includeRefusals && refusedByType.size > 0) {
-      rawSpines = [{ targetState: initialAbstract, steps: [] }];
-    }
+  }
+  if (!rawSpines.length && includeRefusals && refusedByType.size > 0) {
+    rawSpines = [{ targetState: initialAbstract, steps: [] }];
   }
 
   if (rawSpines.length > maxPaths) {
