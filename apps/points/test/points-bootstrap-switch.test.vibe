@@ -1,0 +1,11 @@
+// spec/points/census.md, "A delta reuses an unchanged item's saved answers and reads its journals, registry and feeds fresh"
+import { assert, describe, it } from "@effect/vitest"
+import { pointsBootstrap } from "../src/collect/implementation/facts.vibe"
+
+const citation = `spec/points/census.md, "A delta reuses an unchanged item's saved answers and reads its journals, registry and feeds fresh"`
+
+describe("pointsBootstrap", () => {
+  it(`reads the bootstrap switch spelled true (${citation})`, () => {
+    assert.deepStrictEqual(["1", "true", " TRUE ", "True", "0", "false", ""].map((value) => pointsBootstrap(value)), [true, true, true, true, false, false, false])
+  })
+})

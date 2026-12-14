@@ -148,9 +148,14 @@ effect function lineProof(read: LineProofReader, repository: ProofRepository, so
   return live
 }
 
+export function pointsBootstrap(value: string): boolean {
+  const folded = value.trim().toLowerCase()
+  return folded === "1" || folded === "true"
+}
+
 export effect function publishedJournalReader() {
   const services = try Effect.context<HttpClient.HttpClient | Experimental.Crypto.Crypto>()
-  const bootstrap = (try settingOf("SLOP_POINTS_BOOTSTRAP")) === "1"
+  const bootstrap = pointsBootstrap(try settingOf("SLOP_POINTS_BOOTSTRAP"))
   const tier = try settingOf("VITE_SLOP_ENVIRONMENT")
   if (tier !== "" && tier !== "production" && tier !== "staging") throw new ImplementationEvidenceUnavailable({ message: "Invalid deployment tier" })
   const environment = tier === "staging" ? "Staging" as const : "Production" as const
