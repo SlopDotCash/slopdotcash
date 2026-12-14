@@ -23,7 +23,10 @@ export interface BacklogNoticeSummary {
 
 export function backlogNotices(projects: ReadonlyArray<{ readonly projectId: string; readonly manifest: BacklogProjectManifest }>, counts: ReadonlyMap<string, ReadonlyArray<BacklogCountRow>>, nowMs: number): ReadonlyArray<BacklogNotice> {
   const notices: BacklogNotice[] = []
+  const seen = new Set<string>()
   for (const { projectId, manifest } of projects) {
+    if (seen.has(projectId)) continue
+    seen.add(projectId)
     const state = backlogState(manifest, counts.get(projectId), nowMs)
     const key = `backlog-rule:${projectId}`
     if (!state.started) {

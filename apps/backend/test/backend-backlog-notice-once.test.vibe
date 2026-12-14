@@ -1,0 +1,14 @@
+// spec/backend/backlogRule.md, "The owner hears once before the rule starts, and once each time a project leaves rotation"
+import { assert, describe, it } from "@effect/vitest"
+import { backlogNotices } from "../src/projects/backlogNotices.vibe"
+
+const citation = `spec/backend/backlogRule.md, "The owner hears once before the rule starts, and once each time a project leaves rotation"`
+
+describe("backlogNotices", () => {
+  it(`notices one project once (${citation})`, () => {
+    const nowMs = Date.parse("2027-01-01T00:00:00.000Z")
+    const project = { projectId: "p1", manifest: { status: "active", listingTier: "community", reward: { kind: "monthly-pool", monthlyCapMinor: "1000000" } } }
+    const counts = new Map([["p1", [{ observedAt: "2027-01-01T00:00:00.000Z", waitingOutside: 60, lastMergedAt: null }]]])
+    assert.deepStrictEqual([backlogNotices([project, project], counts, nowMs).length, backlogNotices([project], counts, nowMs).length], [1, 1])
+  })
+})
