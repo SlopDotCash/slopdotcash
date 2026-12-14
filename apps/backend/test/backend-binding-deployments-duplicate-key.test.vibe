@@ -1,0 +1,11 @@
+// spec/backend/bindingConsent.md, "EVM consent names one registered deployment, the authorized claim and an expected version"
+import { assert, describe, it } from "@effect/vitest"
+import { repeatedJsonKey } from "../src/bindingConsent/deployments.vibe"
+
+const citation = `spec/backend/bindingConsent.md, "EVM consent names one registered deployment, the authorized claim and an expected version"`
+
+describe("repeatedJsonKey", () => {
+  it(`refuses binding deployments naming one field twice (${citation})`, () => {
+    assert.deepStrictEqual(['{"a":1}', '{"a":1,"a":2}', '{"a":1,"\\u0061":2}', '{"a":{"b":1,"b":2}}', '{"a":"\\"a\\":1"}', '[{"a":1},{"a":2}]'].map((text) => repeatedJsonKey(text)), [false, true, true, true, false, false])
+  })
+})
