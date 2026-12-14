@@ -242,6 +242,18 @@ function toBox(frame: Record<string, unknown>): ToBox {
 
 const PHASES = new Set<string>(["seeding", "worktree", "setup", "provision", "start", "waiting"]);
 
+const OUTCOMES = new Set<string>(["exited", "oom", "cancelled", "failed"]);
+const isNonNegative = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value) && value >= 0;
+
+function isRunRecord(record: unknown): record is RunRecord {
+  return isRecord(record) && typeof record.runId === "string" && typeof record.box === "string" && typeof record.worktree === "string"
+    && (record.script === null || typeof record.script === "string")
+    && Array.isArray(record.argv) && record.argv.every((arg) => typeof arg === "string")
+    && typeof record.outcome === "string" && OUTCOMES.has(record.outcome) && Number.isInteger(record.exitCode)
+    && [record.waitedMs, record.setupMs, record.durationMs, record.requestedBytes, record.limitBytes, record.peakBytes, record.cgroupPeakBytes, record.boxMemoryBytes].every(isNonNegative)
+    && Number.isInteger(record.oomKills) && (record.oomKills as number) >= 0 && typeof record.endedAt === "string";
+}
+
 function fromBox(frame: Record<string, unknown>): FromBox {
   switch (frame.t) {
     case "need": if (isSha(frame.state) && typeof frame.repo === "string") return { t: "need", state: frame.state, repo: frame.repo }; break;
@@ -252,7 +264,7 @@ function fromBox(frame: Record<string, unknown>): FromBox {
     case "synced": if (isSha(frame.state)) return { t: "synced", state: frame.state }; break;
     case "stay-on": if ((frame.by === "self" || frame.by === "laptop") && typeof frame.why === "string") return { t: "stay-on", by: frame.by, why: frame.why }; break;
     case "result": if (isSha(frame.base) && isSha(frame.result) && typeof frame.ref === "string") return { t: "result", base: frame.base, result: frame.result, ref: frame.ref }; break;
-    case "exit": if (isRecord(frame.record) && Number.isInteger(frame.record.exitCode)) return frame as unknown as FromBox; break;
+    case "exit": if (isRunRecord(frame.record)) return { t: "exit", record: frame.record }; break;
     case "fatal": if (typeof frame.message === "string") return { t: "fatal", message: frame.message }; break;
   }
   throw new Error(`unexpected frame from box: ${String(frame.t)}`);
