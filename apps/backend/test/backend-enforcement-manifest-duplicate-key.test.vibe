@@ -1,0 +1,11 @@
+// spec/backend/projects.md, "Administrators hold, delist, change the steward or place a project"
+import { assert, describe, it } from "@effect/vitest"
+import { repeatedJsonKey } from "../src/projects/enforcement/admission.vibe"
+
+const citation = `spec/backend/projects.md, "Administrators hold, delist, change the steward or place a project"`
+
+describe("repeatedJsonKey", () => {
+  it(`refuses an enforcement manifest naming one field twice (${citation})`, () => {
+    assert.deepStrictEqual(['{"a":1}', '{"a":1,"a":2}', '{"a":1,"\\u0061":2}', '{"a":{"b":1,"b":2}}', '{"a":"\\"a\\":1"}', '[{"a":1},{"a":2}]'].map((text) => repeatedJsonKey(text)), [false, true, true, true, false, false])
+  })
+})
