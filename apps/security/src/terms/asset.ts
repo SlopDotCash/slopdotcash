@@ -15,8 +15,9 @@ const maxBaseUnits = (1n << 128n) - 1n;
 
 /** @throws {never} */
 export function limbsOf(base: string): number[] {
-  if (base.length > 39 || !baseUnits.test(base) || BigInt(base) > maxBaseUnits) return [];
+  if (!baseUnits.test(base)) return [];
   const digits = base.replace(/^0+(?=.)/u, "");
+  if (digits.length > 39 || BigInt(digits) > maxBaseUnits) return [];
   const parts: number[] = [];
   for (let end = digits.length; end > 0; end -= 3) parts.push(Number(digits.slice(Math.max(0, end - 3), end)));
   return parts;
@@ -24,8 +25,10 @@ export function limbsOf(base: string): number[] {
 
 /** @throws {never} */
 export function awardSplit(grossMinor: string, split: AwardSplit): SplitOutcome {
-  if (grossMinor.length > 39 || !baseUnits.test(grossMinor)) return { kind: "indivisible", message: "gross amount must be positive integer minor units" };
-  const gross = BigInt(grossMinor);
+  if (!baseUnits.test(grossMinor)) return { kind: "indivisible", message: "gross amount must be positive integer minor units" };
+  const digits = grossMinor.replace(/^0+(?=.)/u, "");
+  if (digits.length > 39) return { kind: "indivisible", message: "gross amount must be positive integer minor units" };
+  const gross = BigInt(digits);
   if (gross > maxBaseUnits) return { kind: "indivisible", message: "gross amount must be positive integer minor units" };
   const canonicalGross = gross.toString();
   if (split === "FeeOnTop")

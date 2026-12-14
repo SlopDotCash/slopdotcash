@@ -8,6 +8,14 @@ describe("award amount bound", () => {
     expect(limbsOf("1234567")).toEqual([567, 234, 1]);
   });
 
+  it("splits an in-bound gross amount padded with leading zeros", () => {
+    const padded = "0".repeat(50) + "100";
+    expect(awardSplit(padded, "StandardSplit")).toEqual({ kind: "split", shares: { grossMinor: "100", researcherMinor: "75", slopMinor: "25" } });
+    expect(limbsOf(padded)).toEqual([100]);
+    expect(awardSplit("0".repeat(50) + (1n << 128n).toString(), "FullAward").kind).toBe("indivisible");
+    expect(limbsOf("0".repeat(50) + (1n << 128n).toString())).toEqual([]);
+  });
+
   it("refuses a gross amount past the bound other amount readers enforce", () => {
     const past = (1n << 128n).toString();
     expect(awardSplit(past, "FullAward").kind).toBe("indivisible");
