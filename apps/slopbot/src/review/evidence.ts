@@ -92,9 +92,11 @@ function stripHtmlComments(line: string, state: ScanState, lines: readonly strin
   let visible = "";
   while (cursor < line.length) {
     if (open) {
-      const close = line.indexOf("-->", cursor);
+      const normal = line.indexOf("-->", cursor);
+      const incorrect = line.indexOf("--!>", cursor);
+      const close = incorrect !== -1 && (normal === -1 || incorrect < normal) ? incorrect : normal;
       if (close === -1) return { text: visible, state: { inComment: true, codeRun: 0 } };
-      cursor = close + 3;
+      cursor = close + (close === incorrect ? 4 : 3);
       open = false;
       continue;
     }
@@ -126,6 +128,14 @@ function stripHtmlComments(line: string, state: ScanState, lines: readonly strin
     }
     if (start === -1) return { text: visible + line.slice(cursor), state: { inComment: false, codeRun: 0 } };
     visible += line.slice(cursor, start);
+    if (line.startsWith("<!-->", start)) {
+      cursor = start + 5;
+      continue;
+    }
+    if (line.startsWith("<!--->", start)) {
+      cursor = start + 6;
+      continue;
+    }
     cursor = start + 4;
     open = true;
   }
