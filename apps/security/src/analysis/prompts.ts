@@ -141,12 +141,21 @@ export function routineProposal(raw: string, input: Pick<RoutineInput, "doesNotQ
   if (typeof answer.lossOfFundsPlausible !== "boolean" || (answer.proof !== "present" && answer.proof !== "missing") || !isSeverity(answer.severity) || !Array.isArray(missing)) return undefined;
   if (!(duplicate === null || (typeof duplicate === "string" && input.earlierReports.some((entry) => entry.id === duplicate)))) return undefined;
   if (!(index === null || (typeof index === "number" && Number.isInteger(index) && index >= 0 && index < input.doesNotQualify.length))) return undefined;
+  // The fields must agree with each other, not only have the right shapes:
+  // one closing ground at most, and the proof verdict must match the
+  // missing list it carries. A contradictory reading is a failed call,
+  // which is the safe direction for a two-call agreement close.
+  const missingWords = routineMissingEvidence.filter((word) => missing.includes(word));
+  if (missingWords.length !== missing.length) return undefined;
+  if (duplicate !== null && index !== null) return undefined;
+  if (answer.proof === "present" && missingWords.length > 0) return undefined;
+  if (answer.proof === "missing" && missingWords.length === 0) return undefined;
   return {
     lossOfFundsPlausible: answer.lossOfFundsPlausible,
     duplicateOfCaseId: duplicate,
     doesNotQualifyLine: index === null ? null : input.doesNotQualify[index] ?? null,
     proof: answer.proof,
-    missing: routineMissingEvidence.filter((word) => missing.includes(word)),
+    missing: missingWords,
     severity: answer.severity,
   };
 }
