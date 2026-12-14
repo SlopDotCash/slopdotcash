@@ -15,8 +15,24 @@ describe("hasDuplicateJsonKey", () => {
         separate: hasDuplicateJsonKey('{"a":{"commit":"x"},"b":{"commit":"y"}}'),
         inString: hasDuplicateJsonKey('{"note":"\\"commit\\":1,\\"commit\\":2"}'),
         single: hasDuplicateJsonKey('{"commit":"a","revision":1}'),
+        invalidEscape: hasDuplicateJsonKey('{"commit":"\\x"}'),
+        unterminated: hasDuplicateJsonKey('{"commit":"a}'),
+        deep: hasDuplicateJsonKey(`${'{"a":'.repeat(600)}1${"}".repeat(600)}`),
+        nestedOk: hasDuplicateJsonKey(`${'{"a":'.repeat(100)}1${"}".repeat(100)}`),
       },
-      { plain: true, escaped: true, nested: true, inArray: true, separate: false, inString: false, single: false },
+      {
+        plain: true,
+        escaped: true,
+        nested: true,
+        inArray: true,
+        separate: false,
+        inString: false,
+        single: false,
+        invalidEscape: true,
+        unterminated: true,
+        deep: true,
+        nestedOk: false,
+      },
     )
   })
 })
