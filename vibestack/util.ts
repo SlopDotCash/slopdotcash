@@ -611,7 +611,16 @@ function tomlStrings(slice: string): string[] {
     if (quote !== "\"" && quote !== "'") continue;
     let value = "";
     for (i++; i < slice.length && slice[i] !== quote; i++) {
-      if (quote === "\"" && slice[i] === "\\" && i + 1 < slice.length) value += slice[++i];
+      if (quote === "\"" && slice[i] === "\\" && i + 1 < slice.length) {
+        const esc = slice[++i]!;
+        const hex = esc === "u" ? slice.slice(i + 1, i + 5) : esc === "U" ? slice.slice(i + 1, i + 9) : "";
+        if (hex && /^[0-9a-fA-F]+$/u.test(hex)) {
+          value += String.fromCodePoint(Number.parseInt(hex, 16));
+          i += hex.length;
+        } else {
+          value += ({ b: "\b", t: "\t", n: "\n", f: "\f", r: "\r" } as Record<string, string>)[esc] ?? esc;
+        }
+      }
       else value += slice[i];
     }
     if (value) values.push(value);
