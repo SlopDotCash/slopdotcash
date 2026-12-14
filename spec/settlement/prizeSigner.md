@@ -185,9 +185,9 @@ promises, vault snapshots and totals, keeper escrow discovery, the fee
 converter's vault list, the project's recorded-vault and funded flags, and
 vault registration, which keeps prize entries when it records the escrow
 vault. A prize vault takes no network slot from the project's one escrow per
-network. Each prize deployment comes from its `prize_pots` record, which
-feeds both the release (`snapshot.prizes[].deployment`) and the backend's
-binding consent, so the two can never disagree.
+network. Binding consent reads the registered deployment directly from
+`prize_pots`. The release takes `snapshot.prizes[].deployment` from the same
+record for each pot included in that snapshot.
 
 ```quint
 pure def escrowReader(kind: str): bool = kind != "prize"

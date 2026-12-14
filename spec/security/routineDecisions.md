@@ -36,14 +36,15 @@ screened is not read until 15 minutes after the last write to its case
 (`security_cases.updated_at`): a saved version, a person's action and a live
 routine decision each restart that wait. Each case revision
 gets one final decision per mode, also under overlapping passes. A failed
-attempt waits six hours before the next one, three at most. A background
-pass (behind security API requests and each run of the keyed security
-queue job) runs at most every 3 minutes, looks at no more than 25 cases,
-asks the models about at most one case, stays within 22 s, and model reads
-stop for the UTC day after 120 cases; an administrator's run (`POST
-/api/v1/security-routine`, with its summary at `GET`) may ask about 3 cases
-within 50 s under the same daily limit (`backgroundLimits` and
-`adminLimits` in `apps/security/src/routine/pass.vibe`). A live decision
+attempt waits six hours before the next one, three at most.
+
+Security API requests and keyed queue posts can trigger a background pass.
+It may ask about one case, with 22 s per model call. An administrator's
+pass (`POST /api/v1/security-routine`, with a summary at `GET`) may ask
+about three cases, with 50 s per call. Both examine at most 25 cases per
+pass and share a three-minute minimum interval and a limit of 120
+pairs of model calls per UTC day (`backgroundLimits` and `adminLimits` in
+`apps/security/src/routine/pass.vibe`). A live decision
 applies only to the case revision it read, so a person's action that lands
 first wins.
 
