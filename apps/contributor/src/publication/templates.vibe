@@ -44,8 +44,14 @@ effect function siteAssetBytes(origin: string, urlPath: string, label: string) {
   }
 }
 
+/** A template path as URL path segments, each percent-encoded so a filename
+ * containing `#`, `?`, `%` or spaces fetches itself and cannot escape the prefix. */
+export function templateAssetPath(path: string): string {
+  return `skill-templates/${path.split("/").map(encodeURIComponent).join("/")}`
+}
+
 effect function assetBytes(origin: string, path: string) {
-  return try siteAssetBytes(origin, `skill-templates/${path}`, path)
+  return try siteAssetBytes(origin, templateAssetPath(path), path)
 }
 
 export effect function globalAgentSkillsIndex(origin: string) {

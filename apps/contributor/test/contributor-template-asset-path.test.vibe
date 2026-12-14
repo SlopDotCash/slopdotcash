@@ -1,0 +1,11 @@
+import { assert, describe, it } from "@effect/vitest"
+import { templateAssetPath } from "../src/publication/templates.vibe"
+
+describe("template asset path", () => {
+  it.effect("filenames with URL metacharacters fetch themselves under the prefix", () => effect {
+    assert.strictEqual(templateAssetPath("notes #1.md"), "skill-templates/notes%20%231.md")
+    assert.strictEqual(templateAssetPath("what?.md"), "skill-templates/what%3F.md")
+    assert.strictEqual(templateAssetPath("%2e%2e/secret.md"), "skill-templates/%252e%252e/secret.md")
+    assert.strictEqual(templateAssetPath("plain/index.json"), "skill-templates/plain/index.json")
+  }))
+})
