@@ -1,0 +1,12 @@
+// spec/backend/projects.md, "A current repository administrator moves the integration branch with a committed declaration"
+import { assert, it } from "@effect/vitest"
+import { branchCommitsComplete } from "../src/flows/projects/github.vibe"
+
+it("every listed branch carries its commit before it can be offered as an integration branch (spec/backend/projects.md, \"A current repository administrator moves the integration branch with a committed declaration\")", () => {
+  const sha = "0123456789abcdef0123456789abcdef01234567"
+  assert.strictEqual(branchCommitsComplete(["main", "develop"], { main: sha, develop: sha }), true)
+  assert.strictEqual(branchCommitsComplete(["main", "develop"], { main: sha }), false)
+  assert.strictEqual(branchCommitsComplete(["main"], {}), false)
+  assert.strictEqual(branchCommitsComplete([], {}), true)
+  assert.strictEqual(branchCommitsComplete(["toString"], {}), false)
+})
