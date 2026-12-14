@@ -449,6 +449,13 @@ function earnedWeight(cycleId: string, events: ReadonlyArray<ScoreEvent>, earned
   return events.reduce((total, event) => total + BigInt(pointsOf(eventThirds(event))) * BigInt(10_000 + (event.evidenceBonusBasisPoints ?? 0)), 0n) / 10n;
 }
 
+/** @throws {never} */
+export function penaltyAdjustedWeight(exactWeight: bigint, earnedPoints: number, penaltyPoints: number): bigint {
+  if (penaltyPoints === 0) return exactWeight;
+  const points = earnedPoints - penaltyPoints;
+  return earnedPoints <= 0 || points <= 0 ? 0n : (exactWeight * BigInt(points)) / BigInt(earnedPoints);
+}
+
 function contributor(request: {
   readonly project: ProjectTerms;
   readonly cycleId: string;
@@ -466,7 +473,7 @@ function contributor(request: {
   const points = earnedPoints - penaltyPoints;
   const exactWeight = earnedWeight(standingCycle, events, earnedPoints);
   const payoutExclusion = prize !== undefined && !earnsFromPrize(prize, githubUserIdFromNodeId(actor.id).toString()) ? "owner" : payoutExclusionFor(project, standingCycle, actor.id);
-  const weighted = penaltyPoints === 0 ? exactWeight : (exactWeight * BigInt(points)) / BigInt(earnedPoints);
+  const weighted = penaltyAdjustedWeight(exactWeight, earnedPoints, penaltyPoints);
   const categoryPoints: Record<ScoreCategory, number> = { "merged-pull-request": 0, "trace-doubling": 0, "resolved-issue": 0, "material-test-change": 0, evidence: 0, "substantive-review": 0, "evaluated-contribution": 0 };
   for (const event of events) categoryPoints[event.category as ScoreCategory] += event.points;
   return {
