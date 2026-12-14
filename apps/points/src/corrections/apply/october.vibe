@@ -133,10 +133,19 @@ export function soleOriginalPrimary(source: CorrectionSource) {
   return ordinary.length > 0 && actors.length === 1 && verifiedHuman(sole) ? sole : undefined
 }
 
+export function originalGithubUrl(value: string): URL | undefined {
+  const url = URL.parse(value)
+  if (url === null) return undefined
+  const hostname = url.hostname.endsWith(".") ? url.hostname.slice(0, -1) : url.hostname
+  if (hostname !== "github.com") return undefined
+  url.hostname = hostname
+  return url
+}
+
 effect function nativeOriginalBeforePromotion<E, R>(larger: MergedOutcome, original: MergedOutcome, owners: ReadonlyMap<string, string>, sync: SyncMerges<E, R> | undefined) {
   const repository = repositoryIdOf(larger.url)
-  const originalUrl = URL.parse(original.url)
-  if (originalUrl === null || originalUrl.hostname !== "github.com" || originalUrl.pathname.split("/").slice(1, 3).join("/").toLowerCase() !== repository.toLowerCase()) return false
+  const originalUrl = originalGithubUrl(original.url)
+  if (originalUrl === undefined || originalUrl.pathname.split("/").slice(1, 3).join("/").toLowerCase() !== repository.toLowerCase()) return false
   const commits = original.commits
   const largerCommits = larger.commits
   const largerAuthor = larger.author
