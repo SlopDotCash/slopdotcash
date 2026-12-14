@@ -672,3 +672,22 @@ export const meta = {
     }
   }, 30_000);
 });
+
+describe("stored writer foreign wide alias", () => {
+  it("uses the bigint-safe stringify when the wide integer hides behind a foreign alias", () => {
+    const foreignWide = [
+      'import { type Amount as shared_Amount } from "./shared.ts";',
+      "export interface Ledger { total: shared_Amount }",
+      "export type Event =",
+      '  | { type: "credit"; amount: shared_Amount };',
+      "export const initial: Ledger = { total: 0n };",
+      "export function step(current: Ledger, event: Event): Ledger { return current; }",
+      "",
+    ].join("\n");
+    const ts = effectAdapterTs("ledger", "spec/ledger.md", foreignWide, "pkg-foreign");
+    expect(ts).toContain('typeof v === "bigint" ? v.toString() : v');
+    expect(ts).not.toContain("const raw = JSON.stringify(next);");
+    const vibe = effectAdapterVibe("ledger", "spec/ledger.md", foreignWide, "pkg-foreign");
+    expect(vibe).toContain("adapter_stringify_ledger(next)");
+  });
+});

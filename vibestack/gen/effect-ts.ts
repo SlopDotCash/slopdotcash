@@ -376,7 +376,10 @@ export function schemaLines(
   }
 
   return {
-    hasBigInt: usesBigInt,
+    // A foreign type may hold a bigint behind its alias, which this module's
+    // text never spells: the stored writer must still get the bigint-safe
+    // stringify. Over-approximating is harmless (plain JSON otherwise).
+    hasBigInt: usesBigInt || modules.size > 0,
     lines: [
       `import * as ${CODEC} from "effect/Schema";`,
       ...(usesBigInt || usesMap ? [`import * as ${TRANSFORM} from "effect/SchemaTransformation";`] : []),
