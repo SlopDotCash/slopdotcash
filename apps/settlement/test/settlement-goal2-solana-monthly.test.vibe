@@ -197,7 +197,7 @@ effect function seededMonth(projectId: string, period: Period, frozenAt: number)
     id: projectId, status: "active", name: projectId,
     authority: { state: "verified" }, terms: { receiptPolicy: { state: "active" } },
     reward: { kind: "monthly-pool", monthlyCapMinor: "50000000", rewardStartAt: "2026-10-01T00:00:00.000Z" },
-    escrow: { chain: "solana", effectiveCycle: periodText, feeMode: "deduct-from-gross", feeBasisPoints: period < 202701 ? 200 : 1000, withdrawalFeeBasisPoints: 200, deployments: [entry] },
+    escrow: { chain: "solana", effectiveCycle: periodText, feeMode: "deduct-from-gross", feeBasisPoints: 200, withdrawalFeeBasisPoints: 200, deployments: [entry] },
   })
   const manifestSha256 = try sha256Hex(manifest)
   const sourceSnapshotSha256 = try sha256Hex(`ledger:${projectId}`)
