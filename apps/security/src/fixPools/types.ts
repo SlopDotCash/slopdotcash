@@ -123,7 +123,7 @@ export interface PublicFixProgrammeView {
 const canonicalMinor = /^(?:0|[1-9][0-9]*)$/u;
 const positiveMinor = /^[1-9][0-9]*$/u;
 const sha256Pattern = /^[0-9a-f]{64}$/u;
-const positiveIdPattern = /^[1-9][0-9]{0,19}$/u;
+const positiveIdPattern = /^[1-9][0-9]{0,15}$/u;
 const programmeIdPattern = /^sfp_[A-Za-z0-9_-]{6,76}$/u;
 const vulnerabilityIdPattern = /^sfv_[A-Za-z0-9_-]{6,76}$/u;
 
@@ -144,7 +144,10 @@ export function validSha256Hex(value: string): boolean {
 
 /** @throws {never} */
 export function validGithubId(value: string): boolean {
-  return positiveIdPattern.test(value);
+  // The store converts ids with githubNumber (privacy/reads.vibe), which keeps only safe
+  // integers: a longer or unsafe id would become 0 (sponsor) or be silently dropped
+  // (reviewers), so refuse it here instead of recording a programme nobody can act for.
+  return positiveIdPattern.test(value) && Number.isSafeInteger(Number(value));
 }
 
 /** @throws {never} */

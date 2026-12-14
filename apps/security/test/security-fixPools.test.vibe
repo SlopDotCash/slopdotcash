@@ -109,6 +109,25 @@ it.effect("Fix pool charges 15% fee on top so fixer receives full award and keep
   try ensuring(effect {
     try seedProject(memory.database, project, new Date(baseMs).toISOString())
     provide Layer.mergeAll(d1(memory.database), clock.layer, webCrypto) {
+      // An over-long reviewer id is refused outright, not silently dropped by the
+      // store's githubNumber conversion when the programme is recorded.
+      try expectRefusal(
+        configureFixProgramme({
+          id: "sfp_long_reviewer",
+          projectId: project,
+          sponsorGithubId: sponsor,
+          reviewerGithubIds: ["9".repeat(17)],
+          kind: "fix-pool",
+          feeMode: "sponsor-on-top-15",
+          asset: "usdc",
+          poolBudgetMinor: "202000002",
+          defaultAwardMinor: "101000001",
+          monthlyBudgetMinor: "0",
+          monthlyPriceMinor: "0",
+          idempotencyKey: "cfg-long-rev-001",
+        }),
+        "invalid_reviewers",
+      )
       try expectRefusal(
         configureFixProgramme({
           id: "sfp_legacy_rejected",
