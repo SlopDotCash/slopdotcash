@@ -31,7 +31,7 @@ export function navigateWithin(href: string): void {
   if (typeof history === "undefined" || typeof location === "undefined") return;
   let target: URL;
   try {
-    target = new URL(href, location.origin);
+    target = new URL(href, location.href);
   } catch {
     return;
   }

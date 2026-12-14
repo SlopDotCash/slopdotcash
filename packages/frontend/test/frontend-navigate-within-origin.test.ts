@@ -8,7 +8,7 @@ describe("navigateWithin", () => {
   it("pushes only a same-origin destination", () => {
     const pushState = vi.fn();
     vi.stubGlobal("history", { pushState });
-    vi.stubGlobal("location", { origin: "https://slop.cash" });
+    vi.stubGlobal("location", { origin: "https://slop.cash", href: "https://slop.cash/blog/x?old=1" });
     navigateWithin("https://evil.example/projects");
     navigateWithin("//evil.example/projects");
     navigateWithin("/\\evil.example/projects");
@@ -18,5 +18,13 @@ describe("navigateWithin", () => {
     navigateWithin("https://slop.cash/projects");
     expect(pushState).toHaveBeenCalledTimes(2);
     expect(pushState).toHaveBeenLastCalledWith({}, "", "/projects");
+    navigateWithin("#top");
+    expect(pushState).toHaveBeenLastCalledWith({}, "", "/blog/x?old=1#top");
+    navigateWithin("?tab=one");
+    expect(pushState).toHaveBeenLastCalledWith({}, "", "/blog/x?tab=one");
+    navigateWithin("projects");
+    expect(pushState).toHaveBeenLastCalledWith({}, "", "/blog/projects");
+    navigateWithin("");
+    expect(pushState).toHaveBeenLastCalledWith({}, "", "/blog/x?old=1");
   });
 });
