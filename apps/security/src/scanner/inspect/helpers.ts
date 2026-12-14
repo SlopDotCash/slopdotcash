@@ -622,11 +622,11 @@ export function localInstallHelpers(files: ReadonlyArray<HelperInput>, roots: Re
         const inlineOptions = python
           ? /^-c$/u
           : name === "php"
-            ? /^-[rl]$/u
+            ? /^-l$/u
             : name === "ruby"
               ? /^-[ec]$/u
               : name === "perl"
-                ? /^-[eEc]$/u
+                ? /^-[eE]$/u
                 : /^(?:-[ep]|--eval|--print)$/u;
         let inline = false;
         for (;;) {
@@ -677,11 +677,18 @@ export function localInstallHelpers(files: ReadonlyArray<HelperInput>, roots: Re
             break;
           }
           if (name === "php" && option.value.startsWith("-c")) {
-            if (option.value === "-c" && words[offset++] === undefined) {
+            const attached = option.value.slice(2);
+            const ini = attached ? { value: attached, dynamic: false } : words[offset++];
+            if (ini === undefined) {
               missing(source.path);
               inline = true;
+              break;
             }
-            if (inline) break;
+            include(ini, false);
+            const cwd = inSubshell && subshellCd ? null : directory;
+            const path = cwd === null ? null : localPath(cwd, ini);
+            const text = path === null ? null : (byPath.get(path)?.text ?? null);
+            if (text !== null && /^[^\S\r\n]*(?:auto_(?:pre|ap)pend_file|(?:zend_)?extension)[^\S\r\n]*=[^\S\r\n]*["']?[^\s;"']+/imu.test(text)) missing(source.path, ini);
             continue;
           }
           if (name === "php" && option.value.startsWith("-f")) {
@@ -692,7 +699,7 @@ export function localInstallHelpers(files: ReadonlyArray<HelperInput>, roots: Re
             }
             break;
           }
-          if (name === "perl" && /^-[pnla]+$/u.test(option.value)) continue;
+          if (name === "perl" && /^-[pnlac]+$/u.test(option.value)) continue;
           missing(source.path);
           inline = true;
           break;

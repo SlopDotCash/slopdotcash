@@ -131,6 +131,7 @@ describe('localInstallHelpers shell option parsing (spec/security/admission.md, 
       { path: "pkg/subpkg/__main__.py", text: "print('submain')\n" },
       { path: "script.php", text: "<?php echo 1;\n" },
       { path: "php.ini", text: "[PHP]\n" },
+      { path: "prepend.ini", text: "[PHP]\nauto_prepend_file = script.php\n" },
       { path: "filter.pl", text: "print;\n" },
     ];
     const run = (command: string) => {
@@ -146,14 +147,27 @@ describe('localInstallHelpers shell option parsing (spec/security/admission.md, 
     assert.deepStrictEqual(run("python3 -m pkg.sub"), { included: ["pkg/__init__.py", "pkg/sub.py"], gaps: 0 });
     assert.deepStrictEqual(run("python3 -u -m helper"), { included: ["helper.py"], gaps: 0 });
     assert.deepStrictEqual(run("python3 -mhelper"), { included: ["helper.py"], gaps: 0 });
-    assert.deepStrictEqual(run("php -c php.ini script.php"), { included: ["script.php"], gaps: 0 });
+    assert.deepStrictEqual(run("php -c php.ini script.php"), { included: ["php.ini", "script.php"], gaps: 0 });
+    assert.deepStrictEqual(run("php -cphp.ini script.php"), { included: ["php.ini", "script.php"], gaps: 0 });
+    assert.deepStrictEqual(run("php -c prepend.ini script.php"), { included: ["prepend.ini", "script.php"], gaps: 1 });
     assert.deepStrictEqual(run("php -f script.php"), { included: ["script.php"], gaps: 0 });
     assert.deepStrictEqual(run("perl -p filter.pl"), { included: ["filter.pl"], gaps: 0 });
     assert.deepStrictEqual(run("perl -n filter.pl"), { included: ["filter.pl"], gaps: 0 });
-    for (const inline of ["python3 -c 'print(1)'", "php -r 'echo 1;'", "php -l script.php", "perl -p -e 's/x/y/'", "node -e 'console.log(1)'", "ruby -e 'puts 1'"]) {
+    assert.deepStrictEqual(run("perl -c filter.pl"), { included: ["filter.pl"], gaps: 0 });
+    for (const inline of ["python3 -c 'print(1)'", "php -l script.php", "perl -p -e 's/x/y/'", "node -e 'console.log(1)'", "ruby -e 'puts 1'"]) {
       assert.deepStrictEqual({ command: inline, ...run(inline) }, { command: inline, included: [], gaps: 0 });
     }
-    for (const gap of ["python3 -m pip install x", "python3 -m $MOD", "python3 -m", "node -m helper", "python3 -e 'x'", "php -c"]) {
+    for (const gap of [
+      "python3 -m pip install x",
+      "python3 -m $MOD",
+      "python3 -m",
+      "node -m helper",
+      "python3 -e 'x'",
+      "php -c",
+      "php -r 'echo 1;'",
+      "php -c $INI script.php",
+      "php -c missing.ini script.php",
+    ]) {
       assert.strictEqual(run(gap).gaps, 1, `${gap} must fail closed with an unacquired gap`);
     }
   });
