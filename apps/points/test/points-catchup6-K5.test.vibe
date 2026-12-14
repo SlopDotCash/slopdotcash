@@ -21,6 +21,7 @@ import { phased, reviewedOwnerApp } from "../src/corrections/reviewed/replay/ser
 import { type HistoricalReplayReceipt } from "../src/corrections/reviewed/replay/receipt.vibe"
 import { verifyHistoricalReplayQualification } from "../src/corrections/reviewed/replay/qualification.vibe"
 import { verifyHistoricalValueReplay } from "../src/corrections/reviewed/replay/value.vibe"
+import { importStatements } from "../src/publication/import.vibe"
 import { repositoriesOf } from "../src/journal/build.vibe"
 import { type OwnerAuthorityFailure, type OwnerAuthorityStep, historicalStatements, verifyOwnerAuthority } from "../src/corrections/reviewed/verify.vibe"
 import { reviewed } from "../src/programs/reviewed.vibe"
@@ -50,12 +51,14 @@ const audit: SourceAudit = {
   sources: [{ id: "PR_known", number: 7, headSha, mergedAt: "2026-10-05T00:00:00.000Z" }],
 }
 
-const Started = Layer.effect(World, effect {
+const migratedWorld = (beforeSuffix: boolean) => Layer.effect(World, effect {
   const mf = try acquireRelease(sync(() => startWorker({ d1: { SLOP_DB: "points-assessment-audit" } })), (started) => promise(() => started.dispose()))
-  const failed = (try promise(() => migrate(mf, "SLOP_DB", migrationsDir))).find((applied) => applied.error !== undefined)
+  const failed = (try promise(() => migrate(mf, "SLOP_DB", migrationsDir, (file) => !beforeSuffix || file < "0255"))).find((applied) => applied.error !== undefined)
   if (failed !== undefined) return try die(new Error(`migration ${failed.file} failed: ${failed.error}`))
   return { db: try promise(() => database(mf, "SLOP_DB")) }
 })
+
+const Started = migratedWorld(false)
 
 effect function same(actual: unknown, expected: unknown) {
   try Effect.try(() => assert.deepStrictEqual(actual, expected))
@@ -204,8 +207,8 @@ function emptyBaseline(): Journal {
   return { schemaVersion: "1", ruleVersion: "slop-points-v1", generatedAt: recordedAt, coverage: [], revisions: [] }
 }
 
-effect function reviewAwarded(sourceUrl: string) {
-  const award = { key: try pointKey({ projectId: "fixture", actorId: "U_reviewer", category: "substantive-review", sourceId: "PRR_existing" }), actor: { id: "U_reviewer", login: "reviewer" }, projectId: "fixture", category: "substantive-review", amount: 10, occurredAt, sourceId: "PRR_existing", sourceUrl, workUnitId: "wu_legacy_review", provisional: true }
+effect function reviewAwarded(sourceUrl: string, sourceId = "PRR_existing") {
+  const award = { key: try pointKey({ projectId: "fixture", actorId: "U_reviewer", category: "substantive-review", sourceId }), actor: { id: "U_reviewer", login: "reviewer" }, projectId: "fixture", category: "substantive-review", amount: 10, occurredAt, sourceId, sourceUrl, workUnitId: "wu_legacy_review", provisional: true }
   const body = { previous: null, recordedAt, sourceDigest: "1".repeat(64), sourceRule: "slop-score-v2", award }
   const revision = { id: try pointRevisionId(body), ...body } satisfies Revision
   return { ...emptyBaseline(), revisions: [revision] } satisfies Journal
@@ -554,6 +557,80 @@ layer(Layer.mergeAll(Started, webCrypto, NodeServices.layer), { excludeTestServi
           const imported = Effect.as(db.run(activate), true) catch () => false
           const stored = try db.all(sql`SELECT digest FROM points_batches WHERE digest=${prepared.digest}`)
           try same([imported, stored.length], scenario === "race" ? [false, 0] : [true, 1])
+        }
+      }
+    }
+  })
+
+  it.effect('Reviewed imports retain their guards on a partial full upload and on databases before migration 0255 (spec/points/reviewedHistory.md, "A reviewed packet applies only to the baseline it was reviewed on and only as reviewed"; spec/points/journal.md, "An import stages only the revisions after a stored batch whose revisions are an exact prefix of the journal")', () => effect {
+    for (const scenario of ["suffix", "prefix-mismatch", "new-checkpoint", "generation", "payment", "collision", "coverage-collision", "old", "old-generation", "old-partial"]) {
+      const old = scenario.startsWith("old")
+      provide Layer.fresh(migratedWorld(old)) {
+        const world = try World
+        provide d1(world.db), closedContextApi([], graph, restPull(null)) {
+          const db = try D1
+          const { packet, donor } = try frozenReview()
+          const first = try reviewAwarded("https://github.com/fixture/repo/pull/7#pullrequestreview-123")
+          const second = try reviewAwarded("https://github.com/fixture/repo/pull/7#pullrequestreview-124", "PRR_second")
+          const coverage = [{ repository: audit.repository, from: audit.from, to: audit.through, digest: sourceDigest }]
+          const baseline = { ...first, coverage, revisions: [...first.revisions, ...second.revisions] }
+          const digest = try batchDigest(baseline)
+          for (const statement of importStatements(digest, baseline)) try db.run(statement)
+          const prefix = scenario === "prefix-mismatch"
+            ? try reviewAwarded("https://github.com/fixture/repo/pull/7#pullrequestreview-999")
+            : first
+          const added = try reviewAwarded("https://github.com/fixture/repo/pull/7#pullrequestreview-456", "PRR_new")
+          const candidate = { ...baseline, revisions: [...prefix.revisions, ...second.revisions, ...added.revisions] }
+          const reviewedPacket = { ...packet, baselineDigest: digest, baselineRevisionCount: 2, candidateDigest: try batchDigest(candidate) }
+          const generation = donor.enforcementGeneration + (scenario.endsWith("generation") ? 1 : 0)
+          if (scenario === "old-partial") {
+            try db.run(sql`ALTER TABLE points_batches ADD COLUMN extends_digest TEXT`)
+            const error = try Effect.flip(historicalStatements(reviewedPacket, candidate, generation, () => "42", donor))
+            try same(error._tag, "ReviewedRefused")
+            continue
+          }
+          const prepared = try historicalStatements(reviewedPacket, candidate, generation, () => "42", donor)
+          try db.run(sql`INSERT INTO points_staging(batch_id, sequence, payload) SELECT ${prepared.digest}, 0, payload FROM points_revisions ORDER BY rowid LIMIT 1`)
+          const staging = prepared.statements.filter((item) => item.text.startsWith("INSERT INTO points_staging("))
+          try same(staging.map((item) => [item.params[1], item.params.length / 3]), old ? [[0, 3]] : [[2, 1]])
+          if (scenario === "collision" || scenario === "coverage-collision") {
+            if (scenario === "collision") {
+              try db.run(sql`INSERT INTO points_staging(batch_id, sequence, payload) SELECT ${prepared.digest}, 2, payload FROM points_revisions ORDER BY rowid LIMIT 1`)
+            } else {
+              try db.run(sql`INSERT INTO points_coverage_staging(batch_id, sequence, entry) VALUES (${prepared.digest}, 0, '{}')`)
+            }
+            const insert = prepared.statements[scenario === "collision" ? 0 : 1]
+            if (insert === undefined) return try Effect.die("Missing historical staging statement")
+            try Effect.flip(db.run(insert))
+            try same(try db.all(sql`SELECT digest FROM points_batches WHERE digest=${prepared.digest}`), [])
+            try same((try db.all(sql`SELECT id FROM points_revisions ORDER BY rowid`)).map((row) => row.id), baseline.revisions.map((row) => row.id))
+            continue
+          }
+          const index = prepared.statements.length - 3
+          for (const statement of prepared.statements.slice(0, index)) {
+            try db.run(statement)
+            try db.run(statement)
+          }
+          if (scenario === "payment") {
+            try db.run(sql`INSERT INTO monthly_reward_bases (project_id, period, manifest, manifest_sha256, source_snapshot_sha256, cap_base, recipient_count, created_at) VALUES ('fixture', '2026-10', '{}', ${digest}, ${digest}, '1000000000', 1, '2026-11-01T00:00:00.000Z')`)
+            try db.run(sql`INSERT INTO monthly_payment_runs (project_id, period, trigger, actor_id, allocation_sequence, snapshot, snapshot_sha256, network, vault, total_gross_base, frozen_at, obligations_created_at) VALUES ('fixture', '2026-10', 'automatic', NULL, 0, '{}', ${digest}, 'ethereum', '0x3333333333333333333333333333333333333333', '1000000', '2026-11-04T00:00:00.000Z', '2026-11-04T00:00:00.000Z')`)
+          }
+          if (scenario === "new-checkpoint") {
+            const newer = { ...baseline, generatedAt: "2026-11-19T13:00:00.000Z" }
+            for (const statement of importStatements(try batchDigest(newer), newer)) try db.run(statement)
+          }
+          const activation = prepared.statements[index]
+          if (activation === undefined) return try Effect.die("Missing historical activation")
+          const applied = Effect.as(db.run(activation), true) catch () => false
+          const accepted = scenario === "suffix" || scenario === "old"
+          const stored = try db.all(sql`SELECT digest FROM points_batches WHERE digest=${prepared.digest}`)
+          const ledger = try db.all(sql`SELECT id FROM points_revisions ORDER BY rowid`)
+          try same([applied, stored.length], [accepted, accepted ? 1 : 0])
+          try same(ledger.map((row) => row.id), (accepted ? candidate : baseline).revisions.map((row) => row.id))
+          if (accepted) {
+            for (const statement of prepared.statements.slice(index + 1)) try db.run(statement)
+            try same(try db.all(sql`SELECT sequence FROM points_staging WHERE batch_id=${prepared.digest}`), [])
+          }
         }
       }
     }
