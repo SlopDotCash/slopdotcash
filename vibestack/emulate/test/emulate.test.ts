@@ -27,6 +27,7 @@ import {
   loadManifest,
   matchesPathGlob,
   paginateSlice,
+  parseSseStream,
   pcm16Tone,
   REDACTED,
   redactHeaders,
@@ -1792,6 +1793,18 @@ describe("emulate/hardening", () => {
     const missingRequired = diffShapes(expectedMerged, extractShape([{ detail: "only-optional" }]));
     expect(missingRequired.ok).toBe(false);
     expect(missingRequired.issues.some((i) => i.kind === "missing-key" && i.path === "$[].id")).toBe(true);
+  });
+
+  it("parses SSE streams the way the event-stream format defines them", () => {
+    expect(parseSseStream("\uFEFFdata: {\"a\":1}\n\n")).toEqual([{ data: { a: 1 } }]);
+    expect(parseSseStream("event: delta\rdata: hi\r\rdata: bye\r\r")).toEqual([
+      { event: "delta", data: "hi" },
+      { data: "bye" },
+    ]);
+    expect(parseSseStream("id: a\u0000b\ndata: hi\n\n")).toEqual([{ data: "hi" }]);
+    expect(parseSseStream("id: 7\n\nevent: ping\n\ndata: hi\n\n")).toEqual([{ data: "hi" }]);
+    expect(parseSseStream("data:\n\n")).toEqual([{ data: "" }]);
+    expect(parseSseStream("id: 7\nevent: delta\ndata: hi\n\n")).toEqual([{ id: "7", event: "delta", data: "hi" }]);
   });
 
   it("rejects contract path traversal, strips block comments, reads pnpm-workspace.yaml, respects ignoreHosts/ignoreDirs, and hardens emulate CLI", async () => {
