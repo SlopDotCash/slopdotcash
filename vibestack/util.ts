@@ -543,6 +543,24 @@ export const codeDirs = (root: string): string[] => {
   return ["", ...[...new Set([...discovered, ...declared])].sort().map((dir) => `${dir}/`)];
 };
 /** Parse a TOML string array value (e.g. `members = [...]`) under a matching `[section]`. */
+function tomlSectionHeader(line: string): string {
+  let quote = "";
+  let header = "";
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i]!;
+    if (quote === '"' && ch === "\\") {
+      header += ch + (line[i + 1] ?? "");
+      i++;
+      continue;
+    }
+    if (quote && ch === quote) quote = "";
+    else if (!quote && (ch === '"' || ch === "'")) quote = ch;
+    else if (!quote && (ch === " " || ch === "\t")) continue;
+    header += ch;
+  }
+  return header;
+}
+
 export function parseTomlStringArray(content: string, sectionHeaderRe: RegExp, keyName: string): string[] {
   const lines = content.split(/\r?\n/);
   let inSection = false;
@@ -555,7 +573,7 @@ export function parseTomlStringArray(content: string, sectionHeaderRe: RegExp, k
     if (!line) continue;
     if (line.startsWith("[")) {
       if (collecting) break;
-      inSection = sectionHeaderRe.test(line);
+      inSection = sectionHeaderRe.test(tomlSectionHeader(line));
       continue;
     }
     if (!inSection) continue;
@@ -1560,7 +1578,7 @@ export function readRawCargoPackageName(cargoTomlPath: string): string | undefin
       const line = rawLine.replace(/#.*$/, "").trim();
       if (!line) continue;
       if (line.startsWith("[")) {
-        inPkg = /^\[package\]$/i.test(line);
+        inPkg = /^\[package\]$/i.test(tomlSectionHeader(line));
         continue;
       }
       if (!inPkg) continue;
