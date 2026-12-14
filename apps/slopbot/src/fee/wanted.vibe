@@ -96,13 +96,13 @@ function lastEventAt(nodes: ReadonlyArray<WantedEventRead>): number {
   return nodes.reduce((latest, event) => Math.max(latest, secondsOf(event.createdAt)), 0)
 }
 
-function repositoryIdentities(manifest: unknown): ReadonlyArray<ReadonlySet<string>> {
+export function repositoryIdentities(manifest: unknown): ReadonlyArray<ReadonlySet<string>> {
   const listed = recordOf(manifest)?.repositories
   if (!Array.isArray(listed)) return []
   return listed.map((entry) => {
     const repository = recordOf(entry) ?? {}
     const aliases = Array.isArray(repository.aliases) ? repository.aliases.filter((alias): alias is string => typeof alias === "string") : []
-    const urlPath = typeof repository.githubUrl === "string" ? /github\.com\/([^/]+\/[^/#?]+)/u.exec(repository.githubUrl)?.[1]?.replace(/\.git$/u, "") : undefined
+    const urlPath = typeof repository.githubUrl === "string" ? /github\.com\.?\/([^/]+\/[^/#?]+)/iu.exec(repository.githubUrl)?.[1]?.replace(/\.git$/iu, "") : undefined
     const paths = [urlPath, typeof repository.id === "string" ? repository.id : undefined, ...aliases]
     return new Set(paths.flatMap((path) => path === undefined ? [] : [path.toLowerCase()]))
   })
