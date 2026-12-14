@@ -105,6 +105,7 @@ export function unfreezeCalldata(): Hex {
 /** @throws {never} */
 export function maskedCode(code: string, regions: ReadonlyArray<{ readonly start: number; readonly length: number }>): string | undefined {
   const hex = code.toLowerCase();
+  if (!/^0x(?:[0-9a-f]{2})*$/u.test(hex)) return undefined;
   let masked = hex;
   for (const { start, length } of regions) {
     if (!Number.isInteger(start) || !Number.isInteger(length) || start < 0 || length <= 0 || 2 + (start + length) * 2 > hex.length) return undefined;
