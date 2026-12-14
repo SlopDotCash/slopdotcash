@@ -16,8 +16,15 @@ export interface Program<S, LE, E> {
   readonly commands: Readonly<Record<string, Command<E, S | Platform>>>
 }
 
+export function programCommandName(commands: Readonly<Record<string, unknown>>, name: string): string | undefined {
+  if (Object.hasOwn(commands, name)) return name
+  const folded = name.trim().toLowerCase()
+  return Object.keys(commands).find((key) => key.toLowerCase() === folded)
+}
+
 export effect function run<S, LE, E>(spec: Program<S, LE, E>, argv: ReadonlyArray<string>) {
-  const [name = "", ...args] = argv
+  const [rawName = "", ...args] = argv
+  const name = programCommandName(spec.commands, rawName) ?? rawName
   const command = Object.hasOwn(spec.commands, name) ? spec.commands[name] : undefined
   if (command === undefined) {
     try Console.error(`unknown command: ${name}\ncommands: ${Object.keys(spec.commands).sort().join(", ")}`)

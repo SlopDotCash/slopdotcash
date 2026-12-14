@@ -1,0 +1,11 @@
+// spec/operations/paymentRun.md, "Each step of a payments run fails alone and the run reports every failure at its end"
+import { assert, describe, it } from "@effect/vitest"
+import { programCommandName } from "../src/program.vibe"
+
+const citation = `spec/operations/paymentRun.md, "Each step of a payments run fails alone and the run reports every failure at its end"`
+
+describe("programCommandName", () => {
+  it(`reads the program command in any case (${citation})`, () => {
+    assert.deepStrictEqual(["keeper", "Keeper", " KEEPER ", "propose-month", "PROPOSE-MONTH", "unknown"].map((name) => programCommandName({ keeper: 1, "propose-month": 2 }, name)), ["keeper", "keeper", "keeper", "propose-month", "propose-month", undefined])
+  })
+})
