@@ -1,0 +1,28 @@
+// spec/operations/release.md, "Served bytes are verified against the deployment's own source"
+import { assert, describe, it } from "@effect/vitest"
+import { contentTypeOf } from "../src/release/evidence/capture.vibe"
+
+const citation = "spec/operations/release.md, \"Served bytes are verified against the deployment's own source\""
+
+describe("contentTypeOf", () => {
+  it(`reads an artifact extension in any letter case (${citation})`, () => {
+    assert.deepStrictEqual(
+      {
+        json: contentTypeOf("data/record.JSON"),
+        markdown: contentTypeOf("notes.Md"),
+        part: contentTypeOf("data/leaderboard/0.PART"),
+        index: contentTypeOf("index.html"),
+        longer: contentTypeOf("data/record.jsonx"),
+        other: contentTypeOf("data/record.bin"),
+      },
+      {
+        json: "application/json",
+        markdown: "text/markdown",
+        part: "text/plain",
+        index: "text/html",
+        longer: undefined,
+        other: undefined,
+      },
+    )
+  })
+})
