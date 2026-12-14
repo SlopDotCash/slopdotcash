@@ -18,7 +18,7 @@ export const ManagedExternalOpportunity = Schema.Struct({
 });
 
 export const ManagedReward = Schema.Struct({
-  kind: Schema.String,
+  kind: Schema.Literals(["monthly-pool", "external-prize-share"]),
   chain: Schema.optional(Schema.NullOr(Schema.String)),
   currency: Schema.optional(Schema.NullOr(Schema.String)),
   monthlyCapMinor: Schema.optional(Schema.String),
