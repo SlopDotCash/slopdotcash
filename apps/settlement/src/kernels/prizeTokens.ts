@@ -30,7 +30,8 @@ export function prizeTokenOf(network: string, address: string): PrizeToken | und
   return prizeTokensOf(key).find((token) => token.address === wanted);
 }
 
-/** @throws {never} */
+/** @throws {RangeError} */
 export function wholePrizeTokens(count: bigint, decimals: number): bigint {
+  if (count < 0n || !Number.isInteger(decimals) || decimals < 0 || decimals > 36) throw new RangeError("A whole prize amount needs a non-negative count and asset decimals from 0 to 36");
   return count * 10n ** BigInt(decimals);
 }
