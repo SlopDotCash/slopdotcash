@@ -9,18 +9,18 @@ export error DisclosureArguments { message: string }
 const usage = "usage: disclosures [--check] [--root DIRECTORY]"
 const commandUsage = "usage: disclosures --check [--root DIRECTORY] | disclosures --database D1_DATABASE_ID [--check] [--root DIRECTORY]"
 
-effect function optionsOf(args: ReadonlyArray<string>) {
+export effect function disclosureOptionsOf(args: ReadonlyArray<string>) {
   let check = false
-  let root = "."
+  let root: string | undefined = undefined
   for (let index = 0; index < args.length; index++) {
     const arg = args[index]
-    if (arg === "--check") check = true
-    else if (arg === "--root" && args[index + 1] !== undefined) {
-      root = args[index + 1] ?? root
+    if (arg === "--check" && !check) check = true
+    else if (arg === "--root" && root === undefined && args[index + 1] !== undefined) {
+      root = args[index + 1]
       index++
     } else throw new DisclosureArguments({ message: usage })
   }
-  return { check, root }
+  return { check, root: root ?? "." }
 }
 
 effect function reproduced(root: string) {
@@ -30,7 +30,7 @@ effect function reproduced(root: string) {
 }
 
 export effect function disclosures(args: ReadonlyArray<string>) {
-  const { check, root } = try optionsOf(args)
+  const { check, root } = try disclosureOptionsOf(args)
   if (check) {
     try reproduced(root)
     return
@@ -49,7 +49,7 @@ export effect function disclosures(args: ReadonlyArray<string>) {
 export effect function disclosuresCommand(args: ReadonlyArray<string>) {
   const at = args.indexOf("--database")
   if (at < 0) {
-    const { check, root } = try optionsOf(args)
+    const { check, root } = try disclosureOptionsOf(args)
     if (!check) throw new DisclosureArguments({ message: commandUsage })
     try reproduced(root)
     return

@@ -1,0 +1,14 @@
+// spec/settlement/directTransfers.md, "An identical import is a no-op and a contradicting one fails the whole import"
+import { assert, describe, it } from "@effect/vitest"
+import { disclosureOptionsOf } from "../src/programs/disclosures.vibe"
+
+const citation = 'spec/settlement/directTransfers.md, "An identical import is a no-op and a contradicting one fails the whole import"'
+
+describe("disclosureOptionsOf", () => {
+  it.effect(`refuses a repeated root or check argument (${citation})`, () => effect {
+    const single = try disclosureOptionsOf(["--check", "--root", "a"])
+    const repeatedRoot = disclosureOptionsOf(["--root", "a", "--root", "b"]) catch effect (error) => { return error.message }
+    const repeatedCheck = disclosureOptionsOf(["--check", "--check"]) catch effect (error) => { return error.message }
+    assert.deepStrictEqual([single, repeatedRoot, repeatedCheck], [{ check: true, root: "a" }, "usage: disclosures [--check] [--root DIRECTORY]", "usage: disclosures [--check] [--root DIRECTORY]"])
+  })
+})
