@@ -20,6 +20,7 @@ export function prefixSums(values: number[]): number[] {
 
 /** @throws {never} */
 export function fittedAliasCount(base: number, aliasPrefix: number[], limit: number): number {
+  if (!Number.isFinite(base) || !Number.isFinite(limit) || aliasPrefix.some((value) => !Number.isFinite(value))) return 0;
   //@ requires aliasPrefix.length > 0
   //@ ensures 0 <= \result && \result < aliasPrefix.length
   //@ ensures forall(n, 1 <= n && n <= \result ==> base + aliasPrefix[n] + n - 1 <= limit)
@@ -39,6 +40,7 @@ export function fittedAliasCount(base: number, aliasPrefix: number[], limit: num
 
 /** @throws {never} */
 export function spanStarts(prefix: number[], standalone: boolean[], overhead: number, limit: number, maximumItems: number): number[] {
+  if (!Number.isSafeInteger(maximumItems) || maximumItems <= 0 || !Number.isFinite(overhead) || !Number.isFinite(limit) || prefix.some((value) => !Number.isFinite(value))) return standalone.map((_, index) => index);
   //@ requires prefix.length === standalone.length + 1 && maximumItems > 0
   //@ ensures \result.length === standalone.length
   //@ ensures forall(i, 0 <= i && i < \result.length ==> 0 <= \result[i] && \result[i] <= i && i - \result[i] < maximumItems)
