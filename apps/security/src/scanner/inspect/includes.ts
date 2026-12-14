@@ -830,10 +830,15 @@ export function wafIncludedPaths(files: ReadonlyArray<ScanInputFile>): ReadonlyS
         const toolFile = tool.endsWith(".py") ? tool : `${tool}.py`;
         for (const tooldir of specifier.tooldirs) {
           if (tooldir.trim() === "") continue;
-          const resolved = resolveBuildInclude(path, `${tooldir.replace(/\/+$/u, "")}/${toolFile}`);
+          const toolSpec = `${tooldir.replace(/\/+$/u, "")}/${toolFile}`;
+          for (const resolved of [
+          resolveBuildInclude("wscript", toolSpec),
+          resolveBuildInclude(path, toolSpec),
+          ]) {
           if (resolved === null || !byPath.has(resolved) || seen.has(resolved)) continue;
           included.add(resolved);
           queue.push(resolved);
+          }
       }
       }
     }

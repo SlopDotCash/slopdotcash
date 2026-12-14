@@ -166,6 +166,18 @@ describe('build include scanners (spec/security/admission.md, "Every reviewed ba
     ]);
     expect([...included]).toEqual(["tools/gen.py"]);
   });
+
+it("resolves Waf tooldir relative to the repo root, with sibling fallback", () => {
+  const included = wafIncludedPaths([
+    {
+      path: "sub/wscript",
+      bytes: bytes("opt.load('x', tooldir='tools')\nopt.load('y', tooldir='tools')\n"),
+    },
+    { path: "tools/x.py", bytes: bytes("") },
+    { path: "sub/tools/y.py", bytes: bytes("") },
+  ]);
+  expect([...included].sort()).toEqual(["sub/tools/y.py", "tools/x.py"]);
+});
   it("does not guess Waf load() tools from comments, strings, variables, or partial literals", () => {
     const included = wafIncludedPaths([
       {
