@@ -5,7 +5,10 @@ development changes, trusted quality checks, source equivalence and
 independent deployed-byte verification. Each machine owns one release run
 for one environment. Production publishes `main` through the main-only
 `slop-production` GitHub environment. Staging publishes `develop` with
-independent identity, storage and secrets. The pinned source is
+independent identity, storage and secrets. A push to `develop` releases
+nothing: every two hours `scheduled.yml` dispatches one staging release of a
+`develop` tip that no release has run, on staging's retained data and
+without the test and proof lanes. The pinned source is
 `.github/workflows/deploy.yml`, `scripts/check-staging-order.mjs`,
 `scripts/restore-leaderboard-discussions.py` and the legacy `release/*`
 models.

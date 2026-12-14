@@ -2,7 +2,7 @@ name: Windows installer contract
 
 on:
   push:
-    branches: [develop, staging, main]
+    branches: [staging, main]
     paths:
       - ".github/workflows/windows-installer.yml"
       - ".github/actions/setup/action.yml"

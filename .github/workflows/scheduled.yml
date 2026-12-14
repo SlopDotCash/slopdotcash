@@ -3,9 +3,8 @@ name: Scheduled watches
 on:
   schedule:
     - cron: "17 * * * *"
-    - cron: "47 * * * *"
     - cron: "37 * * * *"
-    - cron: "53 * * * *"
+    - cron: "5 */2 * * *"
   workflow_dispatch:
     inputs:
       operation:
@@ -23,16 +22,19 @@ env:
   TURBO_CACHE: "local:rw"
 
 jobs:
-  production-watch:
-    name: Production watch
+  watches:
+    name: Hourly watches
     if: >-
       (github.event_name == 'schedule' && github.event.schedule == '17 * * * *') ||
-      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.operation == 'production-watch')
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.operation != 'security-queue')
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 40
     concurrency:
-      group: slop-production-watch
+      group: slop-hourly-watches
       cancel-in-progress: false
+    env:
+      RUN_ALL: ${{ github.event_name == 'schedule' }}
+      OPERATION: ${{ inputs.operation }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -40,84 +42,47 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup
         with:
-          job: production-watch
+          job: hourly-watches
           verification: "false"
           publication: "true"
-      - run: pnpm all build --filter=@repo/operations
+      - run: pnpm all build --filter=@repo/operations --filter=@repo/settlement
       - name: Check public uptime and cached vault freshness
+        if: ${{ !cancelled() && (env.RUN_ALL == 'true' || env.OPERATION == 'production-watch') }}
         run: node apps/operations/dist/programs/main.js watch production
-
-  intake-watch:
-    name: Private intake health watch
-    if: >-
-      (github.event_name == 'schedule' && github.event.schedule == '47 * * * *') ||
-      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.operation == 'intake-watch')
-    runs-on: ubuntu-24.04
-    timeout-minutes: 25
-    concurrency:
-      group: slop-intake-watch
-      cancel-in-progress: false
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          ref: ${{ github.event_name == 'schedule' && 'refs/heads/main' || github.sha }}
-          persist-credentials: false
-      - uses: ./.github/actions/setup
-        with:
-          job: intake-watch
-          verification: "false"
-          publication: "true"
-      - run: pnpm all build --filter=@repo/operations
       - name: Read optional intake health
+        if: ${{ !cancelled() && (env.RUN_ALL == 'true' || env.OPERATION == 'intake-watch') }}
         run: node apps/operations/dist/programs/main.js watch intake
-
-  referral-roots:
-    name: Referral root watch
-    if: >-
-      (github.event_name == 'schedule' && github.event.schedule == '47 * * * *') ||
-      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.operation == 'referral-roots')
-    runs-on: ubuntu-24.04
-    timeout-minutes: 25
-    concurrency:
-      group: slop-referral-root-watch
-      cancel-in-progress: false
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          ref: ${{ github.event_name == 'schedule' && 'refs/heads/main' || github.sha }}
-          persist-credentials: false
-      - uses: ./.github/actions/setup
-        with:
-          job: referral-roots
-          verification: "false"
-          publication: "true"
-      - run: pnpm all build --filter=@repo/settlement
       - name: Rebuild public files and compare canonical roots
+        if: ${{ !cancelled() && (env.RUN_ALL == 'true' || env.OPERATION == 'referral-roots') }}
         run: node apps/settlement/dist/programs/main.js referral-roots
-
-  slop-distribution-watch:
-    name: SLOP distribution watch
-    if: >-
-      (github.event_name == 'schedule' && github.event.schedule == '53 * * * *') ||
-      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.operation == 'slop-distribution-watch')
-    runs-on: ubuntu-24.04
-    timeout-minutes: 25
-    concurrency:
-      group: slop-distribution-watch
-      cancel-in-progress: false
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          ref: ${{ github.event_name == 'schedule' && 'refs/heads/main' || github.sha }}
-          persist-credentials: false
-      - uses: ./.github/actions/setup
-        with:
-          job: slop-distribution-watch
-          verification: "false"
-          publication: "true"
-      - run: pnpm all build --filter=@repo/settlement
       - name: Read the pinned distributor at finality and check its roots, roles and funding
+        if: ${{ !cancelled() && (env.RUN_ALL == 'true' || env.OPERATION == 'slop-distribution-watch') }}
         run: node apps/settlement/dist/programs/main.js slop-distribution-watch
+
+  staging-release:
+    name: Release the default branch to staging when it has moved
+    if: github.event_name == 'schedule' && github.event.schedule == '5 */2 * * *'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - name: Dispatch a retained-data staging release for a new default-branch tip
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          set -euo pipefail
+          tip="$(gh api "repos/$GITHUB_REPOSITORY/commits/$BRANCH" --jq .sha)"
+          [[ $tip =~ ^[0-9a-f]{40}$ ]] || { echo "::error::Could not read the $BRANCH tip."; exit 1; }
+          runs="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow deploy.yml --branch "$BRANCH" --commit "$tip" --json status --jq length)"
+          if [[ $runs != 0 ]]; then
+            echo "A release of $tip already ran or is running; nothing was dispatched."
+            exit 0
+          fi
+          gh workflow run deploy.yml --repo "$GITHUB_REPOSITORY" --ref "$BRANCH" -f use_published_data=true -f skip_tests=true -f skip_proofs=true
+          echo "Dispatched a staging release of $tip."
 
   security-queue-dispatch:
     name: Start the private security report queue on main
@@ -154,6 +119,10 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
+      - name: Require the operator feed token before building
+        env:
+          OPERATOR_FEED_TOKEN: ${{ secrets.OPERATOR_FEED_TOKEN }}
+        run: '[[ -n $OPERATOR_FEED_TOKEN ]] || { echo "::error::OPERATOR_FEED_TOKEN is not set in slop-production."; exit 1; }'
       - uses: ./.github/actions/setup
         with:
           job: security-queue
