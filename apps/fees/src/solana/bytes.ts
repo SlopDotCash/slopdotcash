@@ -112,8 +112,7 @@ export function decimalBps(value: unknown): number | undefined {
   if (exponent < -1_000) return undefined;
   const shift = fraction.length + exponent - 4;
   let bps: bigint;
-  if (!/[1-9]/u.test(digits)) bps = 0n;
-  else if (shift <= 0) bps = BigInt(digits) * 10n ** BigInt(-shift);
+  if (shift <= 0) bps = BigInt(digits) * 10n ** BigInt(-shift);
   else if (shift >= digits.length) bps = 1n;
   else {
     const divisor = 10n ** BigInt(shift);
