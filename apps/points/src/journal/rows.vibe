@@ -20,7 +20,7 @@ export function decisionSourceOf(candidates: ReadonlyArray<string | undefined>) 
 }
 
 export function sameAward(left: Award, right: Award) {
-  return left.key === right.key && left.actor.id === right.actor.id && left.actor.login === right.actor.login &&
+  return left.key === right.key && left.actor.id === right.actor.id && left.actor.login.toLowerCase() === right.actor.login.toLowerCase() &&
     left.projectId === right.projectId && left.category === right.category && left.amount === right.amount &&
     left.occurredAt === right.occurredAt && left.sourceId === right.sourceId && left.sourceUrl === right.sourceUrl &&
     left.workUnitId === right.workUnitId && left.provisional === right.provisional
