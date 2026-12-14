@@ -1,0 +1,11 @@
+// spec/points/authorship.md, "Only accepted unique commits contribute line weight, a merge only through its one merge resolution"
+import { assert, describe, it } from "@effect/vitest"
+import { noreplyLoginOf } from "../src/score/merges.vibe"
+
+const citation = `spec/points/authorship.md, "Only accepted unique commits contribute line weight, a merge only through its one merge resolution"`
+
+describe("noreplyLoginOf", () => {
+  it(`reads a co-author noreply address naming the login first (${citation})`, () => {
+    assert.deepStrictEqual(["alice@users.noreply.github.com", "123+alice@users.noreply.github.com", "Alice+123@users.noreply.github.com", "alice@example.com", "alice+@users.noreply.github.com"].map((email) => noreplyLoginOf(email)), ["alice", "alice", "alice", undefined, undefined])
+  })
+})

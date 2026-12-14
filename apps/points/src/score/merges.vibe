@@ -178,7 +178,11 @@ function commitLines(commit: Commit, filterPaths: boolean) {
 }
 
 const coAuthorTrailer = /^co-authored-by:\s*[^<\r\n]*<([^>\r\n]+)>/gimu
-const noreplyAddress = /^(?:\d+\+)?([a-z0-9-]+)@users\.noreply\.github\.com$/iu
+const noreplyAddress = /^(?:\d+\+)?([a-z0-9-]+)(?:\+\d+)?@users\.noreply\.github\.com$/iu
+
+export function noreplyLoginOf(email: string): string | undefined {
+  return noreplyAddress.exec(email.trim())?.[1]?.toLowerCase()
+}
 
 export function verifiedCoAuthors(commit: Commit, primary: Actor | null, knownActors: ReadonlyMap<string, Actor>): ReadonlyArray<Actor> {
   const extra = commit.coAuthors
@@ -196,7 +200,7 @@ export function verifiedCoAuthors(commit: Commit, primary: Actor | null, knownAc
     for (const actor of knownActors.values()) if (isCreditEligibleCommitAuthor(actor)) byLogin.set(actor.login.toLowerCase(), actor)
     for (const match of message.matchAll(coAuthorTrailer)) {
       const email = (match[1] ?? "").trim()
-      const login = noreplyAddress.exec(email)?.[1]?.toLowerCase()
+      const login = noreplyLoginOf(email)
       if (login !== undefined) add(byLogin.get(login))
     }
   }
