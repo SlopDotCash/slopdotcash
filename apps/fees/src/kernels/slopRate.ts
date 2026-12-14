@@ -7,7 +7,7 @@ export function slopPriceOf(scaled: bigint): bigint {
   //@ ensures \result >= 0
   //@ ensures \result * scaled <= 1000000000000000000000000000000000000
   //@ ensures 1000000000000000000000000000000000000 < (\result + 1) * scaled
-  return 1000000000000000000000000000000000000n / scaled;
+  return scaled <= 0n ? 0n : 1000000000000000000000000000000000000n / scaled;
 }
 
 //@ pure
@@ -16,7 +16,7 @@ export function harmonicRate(count: bigint, prices: bigint): bigint {
   //@ ensures \result >= 0
   //@ ensures \result * prices <= 1000000000000000000000000000000000000 * count
   //@ ensures 1000000000000000000000000000000000000 * count < (\result + 1) * prices
-  return (1000000000000000000000000000000000000n * count) / prices;
+  return count <= 0n || prices <= 0n ? 0n : (1000000000000000000000000000000000000n * count) / prices;
 }
 
 //@ pure
@@ -25,5 +25,5 @@ export function feeShareBps(shareBps: bigint, rateInForce: bigint, market: bigin
   //@ ensures \result >= 0
   //@ ensures \result * market <= shareBps * rateInForce
   //@ ensures shareBps * rateInForce < (\result + 1) * market
-  return (shareBps * rateInForce) / market;
+  return shareBps < 0n || rateInForce <= 0n || market <= 0n ? 0n : (shareBps * rateInForce) / market;
 }
