@@ -1,0 +1,12 @@
+// spec/operations/robinhoodRpcRotation.md, "The candidate qualifies only on a finalized chain-4663 read that an independent RPC confirms at the same canonical block"
+import { assert, describe, it } from "@effect/vitest"
+import { qualifiedBlockNumber } from "../src/release/rpc/qualify.vibe"
+
+const citation = `spec/operations/robinhoodRpcRotation.md, "The candidate qualifies only on a finalized chain-4663 read that an independent RPC confirms at the same canonical block"`
+
+describe("qualifiedBlockNumber", () => {
+  it(`reads a qualifying finalized block spelled in any hex case (${citation})`, () => {
+    const hash = "0x" + "ab".repeat(32)
+    assert.deepStrictEqual([["0x10", hash], ["0X10", hash], ["0xAB", "0X" + "AB".repeat(32)], ["0x00ab", hash], ["0x10", "0x" + "ab".repeat(31)], ["16", hash]].map(([number, named]) => qualifiedBlockNumber(number ?? "", named ?? "")), [16, 16, 171, undefined, undefined, undefined])
+  })
+})

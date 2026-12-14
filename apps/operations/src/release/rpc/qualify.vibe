@@ -76,10 +76,15 @@ function chainNumber(error: unknown) {
   return Number.isSafeInteger(chain) ? chain : 0
 }
 
+export function qualifiedBlockNumber(number: string, hash: string): number | undefined {
+  const loweredNumber = number.toLowerCase()
+  if (!quantity.test(loweredNumber) || !blockHash.test(hash.toLowerCase())) return undefined
+  const parsed = Number.parseInt(loweredNumber.slice(2), 16)
+  return Number.isSafeInteger(parsed) ? parsed : undefined
+}
+
 function blockNumber(block: FinalizedBlock) {
-  if (!quantity.test(block.number) || !blockHash.test(block.hash)) return undefined
-  const number = Number.parseInt(block.number.slice(2), 16)
-  return Number.isSafeInteger(number) ? number : undefined
+  return qualifiedBlockNumber(block.number, block.hash)
 }
 
 effect function referenceRead(head: FinalizedRead, observed: FinalizedBlock, hashId: (hash: string) => number) {
