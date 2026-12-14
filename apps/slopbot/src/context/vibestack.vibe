@@ -213,13 +213,15 @@ export function isNoisyDiffPath(path: string): boolean {
 }
 
 export function resolveRepoSymlink(filePath: string, target: string): string | undefined {
-  const trimmed = target.trim()
-  if (trimmed.length === 0 || trimmed.startsWith("/") || trimmed.includes("\\") || trimmed.includes("\0") || /^[A-Za-z]:/u.test(trimmed)) {
+  // The target is the exact path stored in the symlink, so it is never
+  // trimmed: a leading or trailing space is part of a file name, and
+  // trimming would silently resolve to a different file.
+  if (target.length === 0 || target.startsWith("/") || target.includes("\\") || target.includes("\0") || /^[A-Za-z]:/u.test(target)) {
     return undefined
   }
   const baseParts = filePath.split("/").slice(0, -1).filter((part) => part.length > 0)
   const resolved = [...baseParts]
-  for (const segment of trimmed.split("/")) {
+  for (const segment of target.split("/")) {
     if (segment === "" || segment === ".") continue
     if (segment === "..") {
       if (resolved.length === 0) return undefined
