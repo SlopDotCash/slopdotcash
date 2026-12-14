@@ -4,18 +4,19 @@ import { validInboxPage } from "../src/flows/account/inbox.vibe";
 
 function page(actionPath: string) {
   return {
-    notices: [{
-      id: "notice-1",
-      eventKey: "event-1",
-      title: "Title",
+    recipientGithubId: "101",
+    notifications: [{
+      eventKey: "project-revision:notice-1",
+      kind: "project_revision" as const,
       subject: "Subject",
-      body: "Body",
-      actionLabel: "Open",
+      detail: null,
       actionPath,
       createdAt: "2026-12-13T00:00:00.000Z",
       sourceAt: "2026-12-13T00:00:00.000Z",
+      readAt: null,
       acknowledgedAt: null,
     }],
+    unread: 1,
     nextCursor: null,
   };
 }
