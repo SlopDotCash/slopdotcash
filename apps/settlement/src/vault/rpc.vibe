@@ -15,16 +15,24 @@ effect function objectVar(name: string, text: string | undefined, fallback: stri
   return parsed as Fields
 }
 
+export function rpcNetworkName(value: string): string {
+  return value.trim().toLowerCase()
+}
+
 export effect function paymentRpcOf(urlsText: string | undefined, genesisText: string | undefined) {
   const listed = try objectVar("PAYMENT_RPC_URLS", urlsText, "{}")
   const pinned = try objectVar("PAYMENT_SOLANA_GENESIS", genesisText, "{}")
   const urls: Partial<Record<NetworkKey, Redacted.Redacted<ReadonlyArray<string>>>> = {}
-  for (const [network, url] of Object.entries(listed)) {
-    if (!isNetworkKey(network) || typeof url !== "string" || url === "") throw new ConfigInvalid({ name: "PAYMENT_RPC_URLS", issue: "must map registry networks to RPC URLs" })
+  for (const [rawNetwork, url] of Object.entries(listed)) {
+    const network = rpcNetworkName(rawNetwork)
+    if (!isNetworkKey(network) || urls[network] !== undefined || typeof url !== "string" || url === "") throw new ConfigInvalid({ name: "PAYMENT_RPC_URLS", issue: "must map registry networks to RPC URLs" })
     urls[network] = Redacted.make([url])
   }
   const genesis: Partial<Record<NetworkKey, string>> = {}
-  for (const [network, pin] of Object.entries(pinned)) if (isNetworkKey(network) && typeof pin === "string" && pin.length > 0) genesis[network] = pin
+  for (const [rawNetwork, pin] of Object.entries(pinned)) {
+    const network = rpcNetworkName(rawNetwork)
+    if (isNetworkKey(network) && typeof pin === "string" && pin.length > 0) genesis[network] = pin
+  }
   return { urls, genesis } satisfies PaymentRpc.Shape
 }
 

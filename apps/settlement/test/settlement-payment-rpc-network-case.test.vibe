@@ -1,0 +1,11 @@
+// spec/settlement/vaultSnapshots.md, "Only a reviewed registry binding can obtain totals"
+import { assert, describe, it } from "@effect/vitest"
+import { rpcNetworkName } from "../src/vault/rpc.vibe"
+
+const citation = `spec/settlement/vaultSnapshots.md, "Only a reviewed registry binding can obtain totals"`
+
+describe("rpcNetworkName", () => {
+  it(`reads the payment RPC network names in any case (${citation})`, () => {
+    assert.deepStrictEqual(["base-mainnet", "Base-Mainnet", " SOLANA-MAINNET ", "unknown"].map((value) => rpcNetworkName(value)), ["base-mainnet", "base-mainnet", "solana-mainnet", "unknown"])
+  })
+})
