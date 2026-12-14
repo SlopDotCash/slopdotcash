@@ -44,7 +44,7 @@ effect function parsed(args: ReadonlyArray<string>) {
     }
     else throw new KeeperArguments({ message: USAGE })
   }
-  if (config === undefined || journal === undefined) throw new KeeperArguments({ message: USAGE })
+  if (config === undefined || journal === undefined || config.trim() === "" || journal.trim() === "" || config.startsWith("--") || journal.startsWith("--")) throw new KeeperArguments({ message: USAGE })
   if (awardId === undefined && reservation !== undefined) throw new KeeperArguments({ message: USAGE })
   const award = awardId === undefined ? undefined : { id: awardId, ...reservation === undefined ? {} : { reservation } }
   return { config, journal, execute, ...award === undefined ? {} : { award } } satisfies Arguments
