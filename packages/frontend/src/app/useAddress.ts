@@ -7,6 +7,11 @@ const notifyAll = () => {
   for (const listener of listeners) listener();
 };
 
+/** Tells address readers the address changed without a history traversal, as a query write does. */
+export function notifyAddressChange(): void {
+  notifyAll();
+}
+
 const subscribe = (notify: () => void) => {
   listeners.add(notify);
   if (typeof addEventListener === "undefined") {
