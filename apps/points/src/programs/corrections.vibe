@@ -54,6 +54,10 @@ effect function positiveInteger(value: string, upper: number, message: string) {
   return parsed
 }
 
+export function sampleSourceIdsOf(value: string): string[] {
+  return value.split(",").map((entry) => entry.trim()).filter((entry) => entry !== "")
+}
+
 export effect function parseCollectArguments(args: ReadonlyArray<string>) {
   const projects: string[] = []
   let directory = ""
@@ -71,7 +75,11 @@ export effect function parseCollectArguments(args: ReadonlyArray<string>) {
     else if (argument === "--candidate-month") options = { ...options, candidateMonth: value }
     else if (argument === "--october-original-credit") options = { ...options, octoberOriginalCredit: try flag("Invalid October original credit flag", value) }
     else if (argument === "--graphql-discussions") options = { ...options, graphqlDiscussions: try flag("Invalid GraphQL discussion option", value) }
-    else if (argument === "--sample") options = { ...options, sampleSourceIds: value.split(",") }
+    else if (argument === "--sample") {
+      const sampleSourceIds = sampleSourceIdsOf(value)
+      if (sampleSourceIds.length === 0) throw refused("Invalid sample source ids")
+      options = { ...options, sampleSourceIds }
+    }
     else if (argument === "--before") {
       if (!isCanonicalInstant(value)) throw refused("Use a canonical UTC --before instant")
       options = { ...options, before: value }
