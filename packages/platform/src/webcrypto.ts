@@ -16,7 +16,7 @@ function derLength(length: number): number[] {
 }
 
 const pemBlock = /^\s*-----BEGIN (RSA )?PRIVATE KEY-----([\s\S]+?)-----END (RSA )?PRIVATE KEY-----\s*$/u;
-const base64Body = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/u;
+const base64Body = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/][AQgw]==|[A-Za-z0-9+/]{2}[AEIMQUYcgkosw048]=)?$/u;
 
 /** @throws {Error} */
 export function pkcs8FromPem(pem: string): Uint8Array<ArrayBuffer> {
