@@ -53,7 +53,10 @@ export function sortedKeys(value: unknown): string {
 }
 
 export function hasKeys(value: unknown, keys: ReadonlyArray<string>): boolean {
-  return sortedKeys(value) === [...keys].sort().join(",")
+  if (!isRecord(value)) return false
+  const actual = Object.keys(value).sort()
+  const expected = [...keys].sort()
+  return actual.length === expected.length && actual.every((key, index) => key === expected[index])
 }
 
 export function has(value: unknown, key: string): boolean {
