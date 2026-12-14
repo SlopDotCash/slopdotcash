@@ -18,9 +18,13 @@ export function isNative(token: string) {
   return token.toLowerCase() === kyberswap.native
 }
 
+export function approvalAmountStated(amount: bigint): boolean {
+  return amount > 0n && amount < unlimitedAmount
+}
+
 export function boundedApproval(data: Hex, value: bigint, spender: Spender, amount: bigint) {
   const approval = decodedApproval(data)
-  return value === 0n && approval !== undefined && approval.spender === spenderAddress(spender) && approval.amount === amount
+  return value === 0n && approvalAmountStated(amount) && approval !== undefined && approval.spender === spenderAddress(spender) && approval.amount === amount
 }
 
 export effect function approvalAllowance(token: Address, amount: bigint, spender: Spender) {

@@ -1,0 +1,11 @@
+// spec/fees/buyback.md, "An EVM order first approves exactly its amount to the pinned bridge"
+import { assert, describe, it } from "@effect/vitest"
+import { approvalAmountStated } from "../src/evm/approval.vibe"
+
+const citation = `spec/fees/buyback.md, "An EVM order first approves exactly its amount to the pinned bridge"`
+
+describe("approvalAmountStated", () => {
+  it(`signs an approval only for a stated amount (${citation})`, () => {
+    assert.deepStrictEqual([approvalAmountStated(1n), approvalAmountStated(0n), approvalAmountStated(2n ** 256n - 1n), approvalAmountStated(-1n)], [true, false, false, false])
+  })
+})
