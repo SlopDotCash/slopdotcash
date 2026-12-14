@@ -1,0 +1,12 @@
+// spec/points/payoutRecognition.md, "Only a paid recipient of a paid, settled monthly-pool cycle is recognized"
+import { assert, describe, it } from "@effect/vitest"
+import { entryTimesValid } from "../src/public/cycleIndex.vibe"
+
+const citation = `spec/points/payoutRecognition.md, "Only a paid recipient of a paid, settled monthly-pool cycle is recognized"`
+
+describe("entryTimesValid", () => {
+  it(`refuses a cycle index entry naming no real timestamp (${citation})`, () => {
+    const entry = { generatedAt: "2026-11-17T00:00:00.000Z", contributionWindow: { from: "2026-10-01T00:00:00.000Z", to: "2026-11-01T00:00:00.000Z" }, reviewEndsAt: null, approvedAt: null, settledAt: null }
+    assert.deepStrictEqual([entryTimesValid(entry), entryTimesValid({ ...entry, generatedAt: "not-a-time" }), entryTimesValid({ ...entry, generatedAt: "2026-02-30T00:00:00.000Z" }), entryTimesValid({ ...entry, settledAt: "2026-11-17" }), entryTimesValid({ ...entry, contributionWindow: { from: "2026-13-01T00:00:00.000Z", to: entry.contributionWindow.to } })], [true, false, false, false, false])
+  })
+})

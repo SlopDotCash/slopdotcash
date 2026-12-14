@@ -50,12 +50,18 @@ effect function utcValid(text: string) {
   return (try Effect.try({ try: () => new Date(text).toISOString(), catch: () => new CycleIndexRefused({ message: "cycle index.generatedAt is not a UTC timestamp" }) })) === text
 }
 
+export function entryTimesValid(entry: { readonly generatedAt: string, readonly contributionWindow: { readonly from: string, readonly to: string }, readonly reviewEndsAt: string | null, readonly approvedAt: string | null, readonly settledAt: string | null }): boolean {
+  const times = [entry.generatedAt, entry.contributionWindow.from, entry.contributionWindow.to, entry.reviewEndsAt, entry.approvedAt, entry.settledAt]
+  return times.every((time) => time === null || (exactUtc.test(time) && Number.isFinite(Date.parse(time)) && new Date(time).toISOString() === time))
+}
+
 export effect function validIndex(value: unknown) {
   const index = Schema.decodeUnknownEffect(CycleIndex)(value, { onExcessProperty: "error" }) catch effect () => {
     return try refused("cycle index has unexpected or missing fields")
   }
   if (!(try utcValid(index.generatedAt))) return try refused("cycle index.generatedAt is not a UTC timestamp")
   if (index.cycles.length > maxCycles) return try refused("cycle limit exceeded")
+  if (index.cycles.some((entry) => !entryTimesValid(entry))) return try refused("cycle index entry timestamp is not a UTC timestamp")
   if (index.cycles.some((entry) => Date.parse(entry.generatedAt) > Date.parse(index.generatedAt))) return try refused("cycle index predates one of its cycle entries")
   const keys = index.cycles.map((entry) => `${entry.projectId}\u0000${entry.cycleId}`)
   if (new Set(keys).size !== keys.length) return try refused("cycle index repeats a project cycle")
