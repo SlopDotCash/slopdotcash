@@ -1,0 +1,11 @@
+// spec/security/cases.md, "An award commits only under paid terms, eligibility and project clearance"
+import { assert, describe, it } from "@effect/vitest"
+import { repeatedJsonKey } from "../src/bounty/port.vibe"
+
+const citation = `spec/security/cases.md, "An award commits only under paid terms, eligibility and project clearance"`
+
+describe("repeatedJsonKey", () => {
+  it(`refuses approved terms naming one field twice (${citation})`, () => {
+    assert.deepStrictEqual(['{"a":1}', '{"a":1,"a":2}', '{"a":1,"\\u0061":2}', '{"a":{"b":1,"b":2}}', '{"a":"\\"a\\":1"}', '[{"a":1},{"a":2}]'].map((text) => repeatedJsonKey(text)), [false, true, true, true, false, false])
+  })
+})
