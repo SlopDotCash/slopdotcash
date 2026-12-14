@@ -1,0 +1,11 @@
+// spec/security/forwarding.md, "Each request uses its own exact row revision and a reporter-only v1 grant"
+import { assert, describe, it } from "@effect/vitest"
+import { grantCallbackQuery } from "../src/forwarding/grant.vibe"
+
+const citation = `spec/security/forwarding.md, "Each request uses its own exact row revision and a reporter-only v1 grant"`
+
+describe("grantCallbackQuery", () => {
+  it(`refuses a repeated code or state field (${citation})`, () => {
+    assert.deepStrictEqual(["code=abc&state=xyz", "code=abc&code=def&state=xyz", "code=abc&state=xyz&state=uvw", "state=xyz", ""].map((value) => grantCallbackQuery(new URLSearchParams(value))), [{ code: "abc", state: "xyz" }, undefined, undefined, undefined, undefined])
+  })
+})
