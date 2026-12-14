@@ -36,4 +36,6 @@ it('reads a security case where a financial security case view carries no intake
 it('refuses a security case where a financial security case view carries no intake does not hold (spec/security/privacy.md, "Read authorization comes from the current case roles and is audited before delivery")', () => {
   expect(caseOf(caseRecordOf({ view: "financial", viewerRoles: ["financial"], intake: null }))).toBeUndefined();
   expect(caseOf(caseRecordOf({ view: "financial", viewerRoles: ["financial"], intake: {} }))).toBeUndefined();
+  expect(caseOf(caseRecordOf({ intake: undefined }))).toBeUndefined();
+  expect(caseOf(caseRecordOf({ view: "reporter", viewerRoles: ["reporter"], intake: undefined }))).toBeUndefined();
 });

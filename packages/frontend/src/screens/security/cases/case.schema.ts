@@ -114,7 +114,7 @@ export const SecurityCase = Schema.Struct({
   events: Schema.optional(Schema.Array(CaseEvent)),
   deposit: Schema.optional(Schema.NullOr(Schema.Unknown)),
   intake: Schema.optional(Schema.NullOr(Schema.Unknown)),
-}).check(Schema.makeFilter((record) => record.view !== "financial" || record.intake === undefined, { expected: "a financial security case view carries no intake" }));
+}).check(Schema.makeFilter((record) => (record.view === "financial") === (record.intake === undefined), { expected: "a financial security case view carries no intake" }));
 
 export const CaseList = Schema.Struct({
   viewer: Schema.Struct({ githubId: Schema.String, githubLogin: Schema.String }),
