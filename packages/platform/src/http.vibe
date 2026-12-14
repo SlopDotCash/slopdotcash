@@ -446,10 +446,14 @@ function corsPreflightHeaders(origin: string, route: AnyRoute, allowed: Readonly
   }
 }
 
+export function preflightMethod(value: string | undefined): string | undefined {
+  return value?.trim().toUpperCase()
+}
+
 effect function preflighted(group: ReadonlyArray<AnyRoute>) {
   const request = try HttpServerRequest.HttpServerRequest
   const origin = request.headers.origin
-  const method = request.headers["access-control-request-method"]
+  const method = preflightMethod(request.headers["access-control-request-method"])
   const route = group.find((candidate) => candidate.method === method) ?? group.find((candidate) => method === "HEAD" && candidate.method === "GET")
   const headers = route?.refusalHeaders ?? group[0]?.refusalHeaders
   const fail = (refusal: Refusal) => refusedBy(headers === undefined ? refusal : { ...refusal, headers: { ...headers, ...refusal.headers } })

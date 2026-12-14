@@ -1,0 +1,11 @@
+// spec/backend/listing.md, "A restricted project is closed on every public route and a paused one stays listed"
+import { assert, describe, it } from "@effect/vitest"
+import { preflightMethod } from "../src/http.vibe"
+
+const citation = `spec/backend/listing.md, "A restricted project is closed on every public route and a paused one stays listed"`
+
+describe("preflightMethod", () => {
+  it(`reads the preflight request method in any case (${citation})`, () => {
+    assert.deepStrictEqual(["GET", "get", " Post ", "head", "delete"].map((value) => preflightMethod(value)), ["GET", "GET", "POST", "HEAD", "DELETE"])
+  })
+})
