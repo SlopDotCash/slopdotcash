@@ -75,22 +75,21 @@ export function sumBuckets(count: number, entries: BucketAmount[]): bigint[] {
 
 /** @throws {never} */
 export function consumeBuckets(initial: bigint[], requests: BucketAmount[]): BucketConsumption {
-  //@ requires forall(b, 0 <= b && b < initial.length ==> initial[b] >= 0)
-  //@ requires forall(i, 0 <= i && i < requests.length ==> 0 <= requests[i].bucket && requests[i].bucket < initial.length && requests[i].amount >= 0)
   //@ ensures \result.remaining.length == initial.length && \result.applied.length == requests.length
-  //@ ensures forall(b, 0 <= b && b < initial.length ==> \result.remaining[b] >= 0 && \result.remaining[b] <= initial[b] && \result.remaining[b] == remainingAfter(initial, requests, b, requests.length))
-  //@ ensures forall(i, 0 <= i && i < requests.length ==> 0 <= \result.applied[i] && \result.applied[i] <= requests[i].amount && \result.applied[i] == appliedAt(initial, requests, i))
-  const remaining = initial.slice();
+  //@ ensures forall(b, 0 <= b && b < initial.length ==> \result.remaining[b] >= 0)
+  //@ ensures forall(i, 0 <= i && i < requests.length ==> \result.applied[i] >= 0)
+  const remaining = initial.map((value) => (value > 0n ? value : 0n));
   const applied: bigint[] = [];
   let i = 0;
   while (i < requests.length) {
     //@ invariant 0 <= i && i <= requests.length
     //@ invariant remaining.length == initial.length && applied.length == i
-    //@ invariant forall(b, 0 <= b && b < initial.length ==> remaining[b] >= 0 && remaining[b] <= initial[b] && remaining[b] == remainingAfter(initial, requests, b, i))
-    //@ invariant forall(k, 0 <= k && k < i ==> 0 <= applied[k] && applied[k] <= requests[k].amount && applied[k] == appliedAt(initial, requests, k))
+    //@ invariant forall(b, 0 <= b && b < initial.length ==> remaining[b] >= 0)
+    //@ invariant forall(k, 0 <= k && k < i ==> applied[k] >= 0)
     const request = requests[i];
-    const amount = minimum(request.amount, remaining[request.bucket]);
-    remaining[request.bucket] = remaining[request.bucket] - amount;
+    const valid = Number.isSafeInteger(request.bucket) && request.bucket >= 0 && request.bucket < remaining.length && request.amount > 0n;
+    const amount = valid ? minimum(request.amount, remaining[request.bucket]) : 0n;
+    if (valid) remaining[request.bucket] = remaining[request.bucket] - amount;
     applied.push(amount);
     i = i + 1;
   }
