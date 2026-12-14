@@ -5,8 +5,12 @@ import { actionsToken } from "../ingestion/token.vibe"
 
 error MemoUsage { message: string }
 
+export function memoRestoreRequested(args: ReadonlyArray<string>): boolean {
+  return args.length === 1 && args[0]?.trim().toLowerCase() === "restore"
+}
+
 export effect function memo(args: ReadonlyArray<string>) {
-  if (args.length !== 1 || args[0] !== "restore") throw new MemoUsage({ message: "Usage: memo restore" })
+  if (!memoRestoreRequested(args)) throw new MemoUsage({ message: "Usage: memo restore" })
   const token = try actionsToken()
   provide github({ token, userAgent: "slopbot" }) {
     try restoreMemo({ token })

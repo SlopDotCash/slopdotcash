@@ -1,0 +1,11 @@
+// spec/operations/releaseCoverage.md, "A fresh trusted main collection reuses its memo run's discussion reads only when no explicit resume names a run"
+import { assert, describe, it } from "@effect/vitest"
+import { memoRestoreRequested } from "../src/programs/memo.vibe"
+
+const citation = `spec/operations/releaseCoverage.md, "A fresh trusted main collection reuses its memo run's discussion reads only when no explicit resume names a run"`
+
+describe("memoRestoreRequested", () => {
+  it(`reads the memo restore command in any letter case (${citation})`, () => {
+    assert.deepStrictEqual([["restore"], ["Restore"], [" RESTORE "], ["restored"], [], ["restore", "extra"]].map((value) => memoRestoreRequested(value)), [true, true, true, false, false, false])
+  })
+})
