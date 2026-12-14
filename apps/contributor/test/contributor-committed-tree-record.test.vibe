@@ -1,0 +1,12 @@
+// spec/contributor/publication.md, "Only bytes equal to the build commit's tracked tree are labelled committed"
+import { assert, describe, it } from "@effect/vitest"
+import { treeRecord } from "../src/site/sources.vibe"
+
+const citation = `spec/contributor/publication.md, "Only bytes equal to the build commit's tracked tree are labelled committed"`
+
+describe("treeRecord", () => {
+  it(`labels only a regular committed file as committed (${citation})`, () => {
+    const oid = "a".repeat(40)
+    assert.deepStrictEqual([treeRecord(`100644 blob ${oid}\tskill/SKILL.md`), treeRecord(`120000 blob ${oid}\tskill/SKILL.md`), treeRecord(`100644 blob ${oid}\t`)], [{ path: "skill/SKILL.md", oid }, undefined, undefined])
+  })
+})

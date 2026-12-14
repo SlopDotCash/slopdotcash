@@ -159,11 +159,12 @@ interface TreeRecord {
   readonly oid: string
 }
 
-function treeRecord(record: string): TreeRecord | undefined {
+export function treeRecord(record: string): TreeRecord | undefined {
   const tab = record.indexOf("\t")
-  const [, type = "", oid = ""] = record.slice(0, tab).split(" ")
-  if (tab < 0 || type !== "blob" || !/^[a-f0-9]{40}$/u.test(oid)) return undefined
-  return { path: record.slice(tab + 1), oid }
+  const [mode = "", type = "", oid = ""] = record.slice(0, tab).split(" ")
+  const path = tab < 0 ? "" : record.slice(tab + 1)
+  if (tab < 0 || (mode !== "100644" && mode !== "100755") || type !== "blob" || !/^[a-f0-9]{40}$/u.test(oid) || path === "") return undefined
+  return { path, oid }
 }
 
 function blobsOf(output: Uint8Array, records: ReadonlyArray<TreeRecord>): ReadonlyArray<Uint8Array> | undefined {
