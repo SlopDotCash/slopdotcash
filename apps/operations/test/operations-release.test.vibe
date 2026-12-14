@@ -10,6 +10,7 @@ module stagedGitHub {
     readonly ref?: string
     readonly createdAt?: string
     readonly workflow?: string
+    readonly statuses?: ReadonlyArray<{ readonly workflow: string; readonly count: number }>
     readonly productionEnvironment?: boolean
   }
 
@@ -29,9 +30,13 @@ module stagedGitHub {
         productionEnvironment: record.productionEnvironment ?? false,
         ...(record.createdAt === undefined ? {} : { createdAt: record.createdAt }),
       })
-      if (record.workflow === undefined) continue
-      const run = fake.world.addWorkflowRun(repository, { headSha: record.sha, path: record.workflow })
-      fake.world.addDeploymentStatus(repository, deployment.id, { state: "success", logUrl: `https://github.com/${repository}/actions/runs/${run.id}/job/1` })
+      const groups = record.statuses ?? (record.workflow === undefined ? [] : [{ workflow: record.workflow, count: 1 }])
+      for (const group of groups) {
+        const run = fake.world.addWorkflowRun(repository, { headSha: record.sha, path: group.workflow })
+        for (let index = 0; index < group.count; index++) {
+          fake.world.addDeploymentStatus(repository, deployment.id, { state: "success", logUrl: `https://github.com/${repository}/actions/runs/${run.id}/job/1` })
+        }
+      }
     }
   }
 
@@ -1081,6 +1086,7 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, Layer
     const stagedLegacyProdFlag = try staged([{ sha: tested }, { sha: divergent, ref: "development", createdAt: "2026-11-24T12:00:00Z", productionEnvironment: true }])
     const stagedUnknownRef = try staged([{ sha: tested }, { sha: divergent, ref: "main", createdAt: "2026-11-24T12:00:00Z" }])
     const stagedNewer = try staged([{ sha: tested }, { sha: newer, workflow: ".github/workflows/deploy.yml" }])
+    const stagedBuriedRelease = try staged([{ sha: tested }, { sha: newer, statuses: [{ workflow: ".github/workflows/deploy.yml", count: 1 }, { workflow: controller, count: 100 }] }])
     const freshPrimaryQuotaHeaders = () => ({
       "x-ratelimit-remaining": "0",
       "x-ratelimit-reset": String(Math.floor(Date.now() / 1_000) + 1),
@@ -1203,6 +1209,7 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, Layer
       stagedLegacyProdFlag: stagedLegacyProdFlag.step,
       stagedUnknownRef: stagedUnknownRef.step,
       stagedNewer: stagedNewer.step,
+      stagedBuriedRelease: stagedBuriedRelease.step,
       quotaReset: quotaReset.step,
       quotaResetWaited: quotaReset.waitedMillis >= 1_000,
       quotaAtStatuses: quotaAtStatuses.step,
@@ -1315,6 +1322,7 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, Layer
         stagedLegacyProdFlag: { outcome: "StagingHistoryRefused: Unknown staging deployment provenance; require human review", reads: ["history"], calls: [], rereadSamePage: false },
         stagedUnknownRef: { outcome: "StagingHistoryRefused: Unknown staging deployment provenance; require human review", reads: ["history"], calls: [], rereadSamePage: false },
         stagedNewer: { outcome: "ReleaseStopped:Superseded", reads: ["history", "statuses", "run"], calls: [], rereadSamePage: false },
+        stagedBuriedRelease: { outcome: "ReleaseStopped:Superseded", reads: ["history", "statuses", "statuses"], calls: [], rereadSamePage: false },
         quotaReset: { outcome: "ReleaseStopped:PartiallyPublished", reads: ["history", "history"], calls: ["prepare"], rereadSamePage: true },
         quotaResetWaited: true,
         quotaAtStatuses: { outcome: "StagingHistoryRefused: Unknown staging deployment provenance; require human review", reads: ["history", "statuses", "history"], calls: [], rereadSamePage: false },

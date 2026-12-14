@@ -81,7 +81,7 @@ effect function jobDeadline(startedAt: number) {
 effect function createdOutsideRelease(repository: string, deployment: Deployment) {
   const github = try GitHub
   if (!Number.isSafeInteger(deployment.id)) return false
-  const statuses = try github.json(`/repos/${repository}/deployments/${deployment.id}/statuses?per_page=100`, Schema.Array(DeploymentStatus))
+  const statuses = try github.pages(`/repos/${repository}/deployments/${deployment.id}/statuses`, DeploymentStatus, { perPage: 100, maxPages: 10 })
   if (statuses.length === 0) return false
   const prefix = `https://github.com/${repository}/actions/runs/`
   const runOf = (url: string) => url.startsWith(prefix) ? /^(\d+)\//u.exec(url.slice(prefix.length))?.[1] ?? null : null
