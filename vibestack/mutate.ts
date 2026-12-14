@@ -76,7 +76,6 @@ function scanNext(src: string, i: number): number {
   return i + 1;
 }
 
-/** `src` with every comment blanked to spaces, newlines and offsets kept, so only code is searched; strings stay whole. */
 function maskNonCode(src: string): string {
   const chars = src.split("");
   for (let i = 0; i < src.length; i++) {
