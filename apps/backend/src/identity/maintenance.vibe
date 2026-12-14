@@ -1,7 +1,7 @@
-// spec/backend/walletSignIn.md, "A wallet session ends at its expiry, at sign-out or when the account closes"; spec/backend/identity.md, "Time advances and the hourly job removes only expired rows"; spec/backend/accounts.md, "Sign-out ends only the caller's session and revocation never reaches another account"; spec/operations/intakeHealth.md, "Story: Renew the observation only from a usable GitHub answer"
+// spec/backend/walletSignIn.md, "A wallet session ends at its expiry, at sign-out or when the account closes"; spec/backend/identity.md, "Time advances and the hourly job removes only expired rows"; spec/backend/accounts.md, "Sign-out ends only the caller's session and revocation never reaches another account"; spec/slopbot/reportingReadiness.md, "A paused project without the App installed is a recorded state, never a refresh failure"; spec/backend/mergeActivity.md, "Story: Read each repository once a day and keep the last values on failure"; spec/operations/intakeHealth.md, "Story: Renew the observation only from a usable GitHub answer"
 import type { Fetcher } from "@repo/platform/bindings"
 import { type ServiceClient, type ServiceUnavailable, serviceClient } from "@repo/platform/binding"
-import { isoAt, nowSeconds } from "@repo/platform/clock"
+import { isoAt } from "@repo/platform/clock"
 import { deploymentOrigins } from "@repo/platform/config"
 import { D1, sql } from "@repo/platform/d1"
 import type { Refused } from "@repo/platform/http"
@@ -39,11 +39,14 @@ export error RefreshIncomplete { failed: number }
 export const identityCleanupCron = "17 * * * *"
 
 export effect function purgeExpired() {
-  const purged = purge(identityCron) catch effect (error) => match (error) {
-    when Rejected: 0;
+  const { now, purged } = (effect {
+    const cutoff = try purge(identityCron)
+    return { now: cutoff, purged: cutoff }
+  }) catch effect (error) => match (error) {
+    when Rejected: ({ now: error.state.now, purged: 0 });
     default: throw error;
   }
-  const boundary = try isoAt((try nowSeconds()) * 1000)
+  const boundary = try isoAt(now * 1000)
   try (try D1).batch([
     sql`DELETE FROM points_x_flows WHERE expires_at <= ${boundary}`,
     sql`DELETE FROM points_telegram_flows WHERE expires_at <= ${boundary}`,
@@ -54,25 +57,70 @@ export effect function purgeExpired() {
   try Effect.logDebug("identity rows purged", purged)
 }
 
+function validRefresh(value: unknown): value is ReadinessRefresh {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return false
+  if (!("checked" in value) || !("failed" in value)) return false
+  const { checked, failed } = value
+  return typeof checked === "number"
+    && Number.isSafeInteger(checked)
+    && checked >= 0
+    && typeof failed === "number"
+    && Number.isSafeInteger(failed)
+    && failed >= 0
+    && failed <= checked
+}
+
 export effect function refreshReporting() {
   const { binding } = try ReportingRefresh
   if (binding === undefined) return
-  const result = try tryPromise({ try: () => binding.refreshReportingReadiness(), catch: () => new RefreshUnavailable() })
+  const result: unknown = try tryPromise({ try: () => binding.refreshReportingReadiness(), catch: () => new RefreshUnavailable() })
+  if (!validRefresh(result)) throw new RefreshUnavailable()
   if (result.failed !== 0) throw new RefreshIncomplete({ failed: result.failed })
 }
 
 export effect function refreshMergeActivity() {
   const { binding } = try ReportingRefresh
   if (binding === undefined) return
-  const refreshed = tryPromise({ try: () => Promise.resolve(binding.refreshMergeActivity?.()), catch: () => new RefreshUnavailable() }) catch () => false
-  if (refreshed === false) try Effect.logError("slop merge activity refresh failed")
+  const outcome = try exit(tryPromise({ try: () => Promise.resolve(binding.refreshMergeActivity?.()), catch: () => new RefreshUnavailable() }))
+  if (Exit.isFailure(outcome)) try Effect.logError("slop merge activity refresh failed")
 }
 
-schema IntakeRenewed { result: string }
+schema IntakeRenewed {
+  readonly result: "Renewed" | "OlderThanStored"
+  readonly enabled?: boolean
+  readonly tokenRejected?: boolean
+}
+
+function sanitizedText(text: string): string {
+  return text
+    .toWellFormed()
+    .replace(/[\p{Cc}\u2028\u2029]+/gu, " ")
+    .replace(/[a-z][a-z0-9+.-]*:\/\/\S+/giu, "<url>")
+    .trim()
+}
+
+function validHttpStatus(status: number | undefined): status is number {
+  return typeof status === "number" && Number.isSafeInteger(status) && status >= 100 && status <= 599
+}
+
+function boundedCodePoints(text: string, limit: number): string {
+  return Array.from(text).slice(0, limit).join("")
+}
 
 function renewalCause(error: ServiceUnavailable | Refused) {
-  if (error._tag === "Refused") return `SLOP_NOTIFY refused with HTTP ${error.status} ${error.code}: ${error.message}`.slice(0, 400)
-  return error.status === undefined ? `${error.binding} is unreachable` : `${error.binding} answered HTTP ${error.status} without a usable renewal`
+  if (error._tag === "Refused") {
+    const statusPart = validHttpStatus(error.status) ? ` with HTTP ${error.status}` : ""
+    const code = sanitizedText(error.code)
+    const message = sanitizedText(error.message)
+    const detail = code !== "" && message !== "" ? ` ${code}: ${message}` : code !== "" ? ` ${code}` : message !== "" ? `: ${message}` : ""
+    return boundedCodePoints(`SLOP_NOTIFY refused${statusPart}${detail}`, 400)
+  }
+  const cleanedBinding = sanitizedText(error.binding)
+  const binding = cleanedBinding === "" ? "SLOP_NOTIFY" : boundedCodePoints(cleanedBinding, 64)
+  if (error.status === undefined) return `${binding} is unreachable`
+  return validHttpStatus(error.status)
+    ? `${binding} answered HTTP ${error.status} without a usable renewal`
+    : `${binding} answered without a usable renewal`
 }
 
 effect function renewalFailed(cause: string) {

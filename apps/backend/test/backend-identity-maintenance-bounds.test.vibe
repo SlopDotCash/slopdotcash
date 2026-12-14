@@ -1,0 +1,363 @@
+// spec/backend/identity.md, "Time advances and the hourly job removes only expired rows"; spec/backend/walletSignIn.md, "A wallet session ends at its expiry, at sign-out or when the account closes"; spec/slopbot/reportingReadiness.md, "A paused project without the App installed is a recorded state, never a refresh failure"; spec/backend/mergeActivity.md, "Story: Read each repository once a day and keep the last values on failure"; spec/operations/intakeHealth.md, "Story: Renew the observation only from a usable GitHub answer"
+import { assert, it } from "@effect/vitest"
+import { ServiceUnavailable } from "@repo/platform/binding"
+import type { Fetcher } from "@repo/platform/bindings"
+import { isoAt } from "@repo/platform/clock"
+import { d1 } from "@repo/platform/d1"
+import { Refused } from "@repo/platform/http"
+import { openMemoryD1 } from "@repo/platform/sqliteD1"
+import { readMigrations } from "@repo/platform/testing/paths"
+import { Response as WebResponse } from "miniflare"
+import { type IdentityVars, identitySettings } from "../src/identity/config.vibe"
+import {
+  IntakeRenewal,
+  type ReadinessRefresh,
+  type ReadinessRefresher,
+  ReportingRefresh,
+  intakeRenewal,
+  purgeExpired,
+  refreshMergeActivity,
+  refreshReporting,
+  renewIntake,
+} from "../src/identity/maintenance.vibe"
+
+const key32 = "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE"
+
+const productionVars: IdentityVars = {
+  SLOP_ENVIRONMENT: "production",
+  GITHUB_APP_CLIENT_ID: "Iv1.maintenancebounds",
+  GITHUB_APP_CLIENT_SECRET: "maintenance-bounds-secret",
+  IDENTITY_STATE_KEY: key32,
+  IDENTITY_ASSERTION_KEY: key32,
+}
+
+const stagingVars: IdentityVars = {
+  ...productionVars,
+  SLOP_ENVIRONMENT: "staging",
+}
+
+effect function same(actual: unknown, expected: unknown) {
+  try Effect.try(() => assert.deepStrictEqual(actual, expected))
+}
+
+function tickingClock(startNanos: bigint, stepNanos: bigint): Layer.Layer<never> {
+  let calls = 0n
+  const live = Clock.Clock.defaultValue()
+  const readNanos = () => {
+    const value = startNanos + calls * stepNanos
+    calls += 1n
+    return value
+  }
+  const readMillis = () => Number(readNanos() / 1_000_000n)
+  return Layer.succeed(Clock.Clock, {
+    currentTimeMillisUnsafe: readMillis,
+    currentTimeMillis: sync(readMillis),
+    currentTimeNanosUnsafe: readNanos,
+    currentTimeNanos: sync(readNanos),
+    monotonicTimeNanosUnsafe: readNanos,
+    monotonicTimeNanos: sync(readNanos),
+    sleep: (duration) => live.sleep(duration),
+  })
+}
+
+effect function logged<A, E, R>(program: A!E!R) {
+  const errors: Array<{ readonly message: string; readonly annotations: Readonly<Record<string, unknown>> }> = []
+  const capture = Logger.layer([Logger.make((options) => {
+    if (options.logLevel !== "Error" && options.logLevel !== "Fatal") return
+    const raw: unknown = options.message
+    const parts = Array.isArray(raw) ? raw : [raw]
+    const head = typeof parts[0] === "string" ? parts[0] : String(parts[0] ?? "")
+    const extra = typeof parts[1] === "object" && parts[1] !== null && !Array.isArray(parts[1])
+      ? Object.fromEntries(Object.entries(parts[1]))
+      : {}
+    errors.push({ message: head, annotations: extra })
+  })], { mergeWithExisting: false })
+  provide capture {
+    const outcome = try exit(program)
+    return { outcome, errors }
+  }
+}
+
+effect function reportingOutcome(binding: ReadinessRefresher | undefined) {
+  provide Layer.succeed(ReportingRefresh, { binding }) {
+    const ended = try exit(refreshReporting())
+    if (Exit.isSuccess(ended)) return { ok: true as const }
+    const error = Cause.squash(ended.cause)
+    if (typeof error === "object" && error !== null && "_tag" in error) {
+      if (error._tag === "RefreshIncomplete" && "failed" in error) {
+        return { ok: false as const, tag: "RefreshIncomplete" as const, failed: error.failed }
+      }
+      if (error._tag === "RefreshUnavailable") {
+        return { ok: false as const, tag: "RefreshUnavailable" as const }
+      }
+    }
+    return { ok: false as const, tag: "defect" as const }
+  }
+}
+
+function jsonFetcher(status: number, body: unknown, onCall?: () => void): Fetcher {
+  return {
+    fetch: () => {
+      onCall?.()
+      const response = new WebResponse(JSON.stringify(body), {
+        status,
+        headers: { "content-type": "application/json; charset=utf-8" },
+      })
+      return Promise.resolve(response as unknown as globalThis.Response)
+    },
+  }
+}
+
+effect function renewalOutcome(vars: IdentityVars, layer: Layer.Layer<IntakeRenewal>) {
+  provide Layer.merge(Layer.orDie(identitySettings(vars)), layer) {
+    const captured = try logged(renewIntake())
+    if (Exit.isSuccess(captured.outcome)) {
+      return { ok: true as const, errors: captured.errors }
+    }
+    const error = Cause.squash(captured.outcome.cause)
+    const cause = typeof error === "object" && error !== null && "_tag" in error && error._tag === "IntakeRenewalFailed" && "cause" in error && typeof error.cause === "string"
+      ? error.cause
+      : "unexpected"
+    return { ok: false as const, cause, errors: captured.errors }
+  }
+}
+
+it.effect("purgeExpired uses a single epoch-second cutoff across identity and session tables when the clock ticks mid-run", () => effect {
+  const memory = try acquireRelease(orDie(Effect.try(() => openMemoryD1(readMigrations()))), (opened) => orDie(Effect.try(() => opened.close())))
+  const db = memory.database
+  const t1Sec = 1_000
+  const t1CreatedIso = try isoAt((t1Sec - 300) * 1_000)
+  const t1Iso = try isoAt(t1Sec * 1_000)
+  const t1LiveCreatedIso = try isoAt((t1Sec + 1 - 300) * 1_000)
+  const t1LiveIso = try isoAt((t1Sec + 1) * 1_000)
+
+  const chExp = "1".repeat(32)
+  const chLive = "2".repeat(32)
+
+  try promise(async () => {
+    await db.prepare("INSERT INTO points_members (actor_id, github_id, login, joined_at, public, welcome) VALUES ('actor-a', '501', 'alice', ?, 1, 5), ('actor-b', '502', 'bob', ?, 1, 5)").bind(t1Iso, t1Iso).run()
+    await db.prepare("INSERT INTO identity_oauth_flows (id, state_hash, poll_capability_hash, audience, status, created_at, expires_at) VALUES ('flow_exp', ?, ?, 'slop-points-web', 'callback_failed', ?, ?), ('flow_live', ?, ?, 'slop-points-web', 'callback_failed', ?, ?)")
+      .bind("1".repeat(64), "2".repeat(64), t1CreatedIso, t1Iso, "3".repeat(64), "4".repeat(64), t1LiveCreatedIso, t1LiveIso).run()
+    await db.prepare("INSERT INTO points_sessions (token_hash, actor_id, expires_at) VALUES (?, 'actor-a', ?), (?, 'actor-b', ?)")
+      .bind("a".repeat(64), t1Iso, "b".repeat(64), t1LiveIso).run()
+    await db.prepare("INSERT INTO wallet_sessions (token_hash, actor_id, address, challenge_id, expires_at) VALUES (?, 'actor-a', '0x0000000000000000000000000000000000000001', ?, ?), (?, 'actor-b', '0x0000000000000000000000000000000000000002', ?, ?)")
+      .bind("c".repeat(64), chExp, t1Iso, "d".repeat(64), chLive, t1LiveIso).run()
+    await db.prepare("INSERT INTO wallet_sign_in_challenges (id, family, address, message, expires_at) VALUES (?, 'evm', '0x0000000000000000000000000000000000000001', 'sign-in-1', ?), (?, 'evm', '0x0000000000000000000000000000000000000002', 'sign-in-2', ?)")
+      .bind(chExp, t1Iso, chLive, t1LiveIso).run()
+  })
+
+  provide Layer.merge(d1(db), tickingClock(1_000_000_000_000n, 1_000_000_000n)) {
+    try purgeExpired()
+  }
+
+  const afterFirst = try promise(async () => ({
+    flows: (await db.prepare("SELECT id FROM identity_oauth_flows ORDER BY id").all()).results.map((r) => String(r.id)),
+    pointsSessions: (await db.prepare("SELECT actor_id FROM points_sessions ORDER BY actor_id").all()).results.map((r) => String(r.actor_id)),
+    walletSessions: (await db.prepare("SELECT actor_id FROM wallet_sessions ORDER BY actor_id").all()).results.map((r) => String(r.actor_id)),
+    challenges: (await db.prepare("SELECT id FROM wallet_sign_in_challenges ORDER BY id").all()).results.map((r) => String(r.id)),
+  }))
+
+  const t2Sec = 2_000
+  const t2Iso = try isoAt(t2Sec * 1_000)
+  const t2LiveCreatedIso = try isoAt((t2Sec + 1 - 300) * 1_000)
+  const t2LiveIso = try isoAt((t2Sec + 1) * 1_000)
+  try promise(async () => {
+    await db.prepare("DELETE FROM identity_oauth_flows WHERE id = 'flow_live'").run()
+    await db.prepare("INSERT INTO identity_oauth_flows (id, state_hash, poll_capability_hash, audience, status, created_at, expires_at) VALUES ('flow_live_2', ?, ?, 'slop-points-web', 'callback_failed', ?, ?)")
+      .bind("5".repeat(64), "6".repeat(64), t2LiveCreatedIso, t2LiveIso).run()
+    await db.prepare("INSERT INTO points_sessions (token_hash, actor_id, expires_at) VALUES (?, 'actor-a', ?)").bind("e".repeat(64), t2Iso).run()
+    await db.prepare("DELETE FROM points_sessions WHERE token_hash = ?").bind("b".repeat(64)).run()
+    await db.prepare("INSERT INTO points_sessions (token_hash, actor_id, expires_at) VALUES (?, 'actor-b', ?)").bind("f".repeat(64), t2LiveIso).run()
+  })
+
+  provide Layer.merge(d1(db), tickingClock(2_000_000_000_000n, 1_000_000_000n)) {
+    try purgeExpired()
+  }
+
+  const afterRejectedIdentity = try promise(async () => ({
+    flows: (await db.prepare("SELECT id FROM identity_oauth_flows ORDER BY id").all()).results.map((r) => String(r.id)),
+    pointsSessions: (await db.prepare("SELECT actor_id FROM points_sessions ORDER BY actor_id").all()).results.map((r) => String(r.actor_id)),
+  }))
+
+  try same({ afterFirst, afterRejectedIdentity }, {
+    afterFirst: {
+      flows: ["flow_live"],
+      pointsSessions: ["actor-b"],
+      walletSessions: ["actor-b"],
+      challenges: [chLive],
+    },
+    afterRejectedIdentity: {
+      flows: ["flow_live_2"],
+      pointsSessions: ["actor-b"],
+    },
+  })
+})
+
+it.effect("refreshReporting enforces safe non-negative checked and failed bounds with failed <= checked", () => effect {
+  const fromValue = (value: unknown): ReadinessRefresher => ({
+    refreshReportingReadiness: () => Promise.resolve(value as ReadinessRefresh),
+  })
+  const validZero = try reportingOutcome(fromValue({ checked: 0, failed: 0 }))
+  const validPass = try reportingOutcome(fromValue({ checked: 5, failed: 0 }))
+  const absent = try reportingOutcome(undefined)
+  const validPartial = try reportingOutcome(fromValue({ checked: 5, failed: 2 }))
+  const validAllFailed = try reportingOutcome(fromValue({ checked: 3, failed: 3 }))
+  const rejected = try reportingOutcome({
+    refreshReportingReadiness: () => Promise.reject(new Error("binding down")),
+  })
+
+  const malformedInputs: ReadonlyArray<unknown> = [
+    null,
+    undefined,
+    {},
+    [],
+    { checked: -1, failed: 0 },
+    { checked: Number.NaN, failed: 0 },
+    { checked: 1.5, failed: 0 },
+    { checked: Number.MAX_SAFE_INTEGER + 1, failed: 0 },
+    { checked: "2", failed: 0 },
+    { checked: 2, failed: -1 },
+    { checked: 2, failed: Number.NaN },
+    { checked: 2, failed: 1.5 },
+    { checked: 2, failed: Number.POSITIVE_INFINITY },
+    { checked: 2, failed: "0" },
+    { checked: 1, failed: 2 },
+  ]
+  const malformed: unknown[] = []
+  for (const candidate of malformedInputs) {
+    malformed.push(try reportingOutcome(fromValue(candidate)))
+  }
+
+  try same({
+    validZero,
+    validPass,
+    absent,
+    validPartial,
+    validAllFailed,
+    rejected,
+    malformed,
+  }, {
+    validZero: { ok: true },
+    validPass: { ok: true },
+    absent: { ok: true },
+    validPartial: { ok: false, tag: "RefreshIncomplete", failed: 2 },
+    validAllFailed: { ok: false, tag: "RefreshIncomplete", failed: 3 },
+    rejected: { ok: false, tag: "RefreshUnavailable" },
+    malformed: malformedInputs.map(() => ({ ok: false, tag: "RefreshUnavailable" })),
+  })
+})
+
+it.effect("refreshMergeActivity logs failure only on rejected or throwing calls and not when refreshMergeActivity resolves to false", () => effect {
+  const baseRefresher = (): Promise<ReadinessRefresh> => Promise.resolve({ checked: 1, failed: 0 })
+  const runWith = (binding: ReadinessRefresher | undefined) => effect {
+    provide Layer.succeed(ReportingRefresh, { binding }) {
+      const captured = try logged(refreshMergeActivity())
+      return {
+        ok: Exit.isSuccess(captured.outcome),
+        messages: captured.errors.map((entry) => entry.message),
+      }
+    }
+  }
+
+  const unbound = try runWith(undefined)
+  const omitted = try runWith({ refreshReportingReadiness: baseRefresher })
+  const counts = try runWith({
+    refreshReportingReadiness: baseRefresher,
+    refreshMergeActivity: () => Promise.resolve({ read: 2, failed: 1 }),
+  })
+  const resolvedFalse = try runWith({
+    refreshReportingReadiness: baseRefresher,
+    refreshMergeActivity: () => Promise.resolve(false),
+  })
+  const rejected = try runWith({
+    refreshReportingReadiness: baseRefresher,
+    refreshMergeActivity: () => Promise.reject(new Error("merge activity rpc unavailable")),
+  })
+
+  try same({ unbound, omitted, counts, resolvedFalse, rejected }, {
+    unbound: { ok: true, messages: [] },
+    omitted: { ok: true, messages: [] },
+    counts: { ok: true, messages: [] },
+    resolvedFalse: { ok: true, messages: [] },
+    rejected: { ok: true, messages: ["slop merge activity refresh failed"] },
+  })
+})
+
+it.effect("renewIntake requires usable HTTP 200 renewal tags and sanitizes control characters, URLs, and surrogate boundaries in failure causes", () => effect {
+  let stagingCalls = 0
+  const stagingSkipped = try renewalOutcome(stagingVars, intakeRenewal(jsonFetcher(200, { result: "Skipped" }, () => { stagingCalls += 1 })))
+  const renewedOk = try renewalOutcome(productionVars, intakeRenewal(jsonFetcher(200, { result: "Renewed", enabled: true, tokenRejected: false })))
+  const olderOk = try renewalOutcome(productionVars, intakeRenewal(jsonFetcher(200, { result: "OlderThanStored", tokenRejected: false })))
+
+  const unusable200Bodies: ReadonlyArray<unknown> = [
+    { result: "Skipped", reason: "RateLimited" },
+    { result: "WriteFailed" },
+    { result: "NotRun" },
+    { result: "" },
+    { result: "unknown" },
+    { result: "Renewed", enabled: "yes" },
+    { result: "Renewed", tokenRejected: "no" },
+  ]
+  const unusable200: unknown[] = []
+  for (const body of unusable200Bodies) {
+    const out = try renewalOutcome(productionVars, intakeRenewal(jsonFetcher(200, body)))
+    unusable200.push(out.ok ? "accepted" : out.cause)
+  }
+
+  const noisyRefused = Layer.succeed(IntakeRenewal, {
+    client: {
+      call: () => Effect.fail(new Refused({
+        status: 403,
+        code: "forbidden\r\ninjected",
+        message: "denied at https://tok@api.github.com/private?secret=1\u0000\u2028retry",
+      })),
+    },
+  })
+  const sanitizedRefused = try renewalOutcome(productionVars, noisyRefused)
+  const refusedCause = sanitizedRefused.ok ? "" : sanitizedRefused.cause
+
+  const surrogateRefused = Layer.succeed(IntakeRenewal, {
+    client: {
+      call: () => Effect.fail(new Refused({
+        status: 403,
+        code: "bad_gateway",
+        message: `${"x".repeat(352)}🔥tail`,
+      })),
+    },
+  })
+  const surrogateOut = try renewalOutcome(productionVars, surrogateRefused)
+  const surrogateCause = surrogateOut.ok ? "" : surrogateOut.cause
+
+  const malformedUnavailable = Layer.succeed(IntakeRenewal, {
+    client: {
+      call: () => Effect.fail(new ServiceUnavailable({ binding: " \r\n ", status: Number.NaN })),
+    },
+  })
+  const sanitizedUnavailable = try renewalOutcome(productionVars, malformedUnavailable)
+
+  try same({
+    stagingCalls,
+    stagingOk: stagingSkipped.ok,
+    renewedOk: renewedOk.ok,
+    olderOk: olderOk.ok,
+    unusable200,
+    refusedOk: sanitizedRefused.ok,
+    refusedCause,
+    surrogateWellFormed: surrogateCause.isWellFormed(),
+    surrogateCodePoints: Array.from(surrogateCause).length,
+    surrogateEndsWithEmoji: surrogateCause.endsWith("🔥"),
+    unavailableOut: sanitizedUnavailable.ok ? "accepted" : sanitizedUnavailable.cause,
+  }, {
+    stagingCalls: 0,
+    stagingOk: true,
+    renewedOk: true,
+    olderOk: true,
+    unusable200: unusable200Bodies.map(() => "SLOP_NOTIFY answered HTTP 200 without a usable renewal"),
+    refusedOk: false,
+    refusedCause: "SLOP_NOTIFY refused with HTTP 403 forbidden injected: denied at <url> retry",
+    surrogateWellFormed: true,
+    surrogateCodePoints: 400,
+    surrogateEndsWithEmoji: true,
+    unavailableOut: "SLOP_NOTIFY answered without a usable renewal",
+  })
+})
