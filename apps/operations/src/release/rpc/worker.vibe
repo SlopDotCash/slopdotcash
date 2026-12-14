@@ -51,7 +51,7 @@ export interface WorkerState {
 
 export const feeConverterWorker = "slop-fee-converter"
 
-const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u
+const uuid = /^[a-fA-F0-9]{8}(?:-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}$/u
 const labels: { readonly [K in RotationKind]: string } = { robinhood: "; Robinhood RPC rotation from ", solana: "; Solana RPC rotation from " }
 const changedSecrets: { readonly [K in RotationKind]: ReadonlyArray<string> } = { robinhood: [], solana: ["RPC_URL_SOLANA", "SOLANA_RECOVERY_RPC_URL"] }
 
@@ -69,12 +69,15 @@ function refused(message: string) {
   return new RotationRefused({ message })
 }
 
-export effect function lineage(annotations: Readonly<Record<string, string>> | undefined, kind: RotationKind) {
-  const label = labels[kind]
-  const message = annotations?.["workers/message"] ?? ""
+export function lineageMarker(message: string, label: string): string | undefined {
   if (!message.includes(label)) return ""
   const found = message.slice(message.lastIndexOf(label) + label.length).split(";")[0] ?? ""
-  if (!uuid.test(found)) throw refused("Invalid retained RPC rotation marker.")
+  return uuid.test(found) ? found.toLowerCase() : undefined
+}
+
+export effect function lineage(annotations: Readonly<Record<string, string>> | undefined, kind: RotationKind) {
+  const found = lineageMarker(annotations?.["workers/message"] ?? "", labels[kind])
+  if (found === undefined) throw refused("Invalid retained RPC rotation marker.")
   return found
 }
 

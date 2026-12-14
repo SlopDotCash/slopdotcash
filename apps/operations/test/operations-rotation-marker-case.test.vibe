@@ -1,0 +1,11 @@
+// spec/fees/runtime.md, "The preflight refuses an incomplete live configuration"
+import { assert, describe, it } from "@effect/vitest"
+import { lineageMarker } from "../src/release/rpc/worker.vibe"
+
+const citation = `spec/fees/runtime.md, "The preflight refuses an incomplete live configuration"`
+
+describe("lineageMarker", () => {
+  it(`reads a rotation marker spelled in uppercase (${citation})`, () => {
+    assert.deepStrictEqual([lineageMarker("x; Solana RPC rotation from 123e4567-e89b-12d3-a456-426614174000", "; Solana RPC rotation from "), lineageMarker("x; Solana RPC rotation from 123E4567-E89B-12D3-A456-426614174000", "; Solana RPC rotation from "), lineageMarker("x", "; Solana RPC rotation from "), lineageMarker("x; Solana RPC rotation from nope", "; Solana RPC rotation from ")], ["123e4567-e89b-12d3-a456-426614174000", "123e4567-e89b-12d3-a456-426614174000", "", undefined])
+  })
+})
