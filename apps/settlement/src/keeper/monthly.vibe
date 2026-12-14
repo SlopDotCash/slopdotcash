@@ -367,7 +367,7 @@ effect function published<E, R>(context: MonthContext<E, R>, period: string, key
   if (answer === null) return undefined
   const publication = Schema.decodeUnknownEffect(Publication)(answer) catch effect () => { throw refused("Published authorization is invalid") }
   const value = Schema.decodeUnknownEffect(Authorization)(publication.authorization) catch effect () => { throw refused("Published authorization is invalid") }
-  if (value.plan.request.projectId !== deployment.projectId || value.plan.request.period !== period || value.plan.request.network !== config.network || value.plan.deployment.vault !== deployment.vault)
+  if (value.plan.request.projectId !== deployment.projectId || value.plan.request.period !== period || value.plan.request.network !== config.network || !same(value.plan.deployment.vault, deployment.vault))
     throw refused("Published authorization names another deployment")
   try retainAuthorization(key, publication.authorization, value)
   return value
