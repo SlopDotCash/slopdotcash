@@ -67,7 +67,7 @@ export function parseArchivePatch(raw: string): ReadonlyMap<string, AcceptedPath
     if (line.startsWith("diff --git ")) {
       ended();
       const found = fileHeader.exec(line)?.[1];
-      requirePatch(found !== undefined && !files.has(found));
+      requirePatch(found !== undefined && !files.has(found) && found.split("/").every((segment) => segment !== "" && segment !== "." && segment !== ".."));
       file = { path: found, identity: "", blobs: "", oldMode: "", newMode: "", supported: true, edits: [] };
       files.set(found, file);
       continue;
