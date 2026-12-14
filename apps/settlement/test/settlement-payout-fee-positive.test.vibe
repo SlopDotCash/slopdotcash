@@ -1,0 +1,11 @@
+// spec/settlement/money.md, "Ordinary fees round upward and private splits require exact division"
+import { assert, describe, it } from "@effect/vitest"
+import { payoutFeeAccepted } from "../src/kernels/fees.ts"
+
+const citation = `spec/settlement/money.md, "Ordinary fees round upward and private splits require exact division"`
+
+describe("payoutFeeAccepted", () => {
+  it(`accepts a fee only on a positive gross (${citation})`, () => {
+    assert.deepStrictEqual([payoutFeeAccepted(100n, 25n, true, 202611), payoutFeeAccepted(-100n, -25n, true, 202611), payoutFeeAccepted(0n, 0n, true, 202611)], [true, false, false])
+  })
+})

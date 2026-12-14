@@ -82,8 +82,9 @@ export function onTopFeeAccepted(gross: bigint, fee: bigint): boolean {
 //@ pure
 export function payoutFeeAccepted(gross: bigint, fee: bigint, bounty: boolean, month: number): boolean {
   //@ requires gross > 0
-  //@ ensures \result <==> (bounty ? gross % 4 === 0 && fee * 4 === gross : fee === poolFeeBase(gross, month))
+  //@ ensures \result <==> gross > 0 && (bounty ? gross % 4 === 0 && fee * 4 === gross : fee === poolFeeBase(gross, month))
   //@ ensures \result ==> 0 <= fee && fee <= gross
+  if (gross <= 0n) return false;
   if (bounty) return gross % 4n === 0n && fee * 4n === gross;
   return fee === poolFeeBase(gross, month);
 }
