@@ -49,8 +49,12 @@ effect function cursor(query: URLSearchParams) {
   return found
 }
 
+export function pagedDirectHistoryValue(value: string | undefined): boolean {
+  return value?.trim().toLowerCase() === "paged"
+}
+
 effect function pagedDirectHistory() {
-  return (try HttpServerRequest.HttpServerRequest).headers[directHistoryHeader] === "paged"
+  return pagedDirectHistoryValue((try HttpServerRequest.HttpServerRequest).headers[directHistoryHeader])
 }
 
 effect function encoded<A>(descriptor: Route<unknown, A>, answer: A) {

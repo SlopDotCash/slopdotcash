@@ -1,0 +1,11 @@
+// spec/settlement/publicRecords.md, "Disclosed direct transfers are paged and never counted as vault payments"
+import { assert, describe, it } from "@effect/vitest"
+import { pagedDirectHistoryValue } from "../src/public/routes.vibe"
+
+const citation = `spec/settlement/publicRecords.md, "Disclosed direct transfers are paged and never counted as vault payments"`
+
+describe("pagedDirectHistoryValue", () => {
+  it(`reads the paged direct-history header in any case (${citation})`, () => {
+    assert.deepStrictEqual(["paged", "Paged", " PAGED ", "page", "", undefined].map((value) => pagedDirectHistoryValue(value)), [true, true, true, false, false, false])
+  })
+})
