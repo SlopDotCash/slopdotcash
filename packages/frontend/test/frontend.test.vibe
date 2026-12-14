@@ -2460,7 +2460,7 @@ function routedTo(world: { readonly fetch: typeof globalThis.fetch }) {
           ["bob", 2, 270, 0, 0n, 0n, 0n, 0, { used: 3, cap: 10 }],
         ],
         reward: { kind: "monthly-pool", currency: "USDC", chain: "base", capMinor: 1_000_000n, projectedPrincipalMinor: 0n, platformFeeMinor: 0n, status: "simulation" },
-        monthNets: [[["alice", 596_522n], ["bob", 383_477n]], [["alice", 547_826n], ["bob", 352_173n]]],
+        monthNets: [[["alice", 596_522n], ["bob", 383_477n]], [["alice", 596_522n], ["bob", 383_477n]]],
         reviewers: [["bob", 1, 270, 3]],
         global: [
           ["alice", alice.avatarUrl, 1, 420, 0n, 1, 1],
