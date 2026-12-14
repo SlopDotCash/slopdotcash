@@ -963,7 +963,7 @@ The owner requests of 6 December 2026 (agent access, paid human checks, SLOP con
 
 | Decision | Current text | What waits on it |
 | --- | --- | --- |
-| Phase of paid human checks | Open. #4061 places Engine 8 in phase 3 or later of #4040; section 1 forbids later phases before MVP completion. The owner's 11 December 2026 answers decide custody and disputes and are built here for review; they do not record a phase decision. | Merging the built flow and any activation (HC-08). |
+| Phase of paid human checks | Open. #4061 places Engine 8 in phase 3 or later of #4040. Section 1 requires MVP completion before later phases. The owner decided custody and disputes on 11 December 2026. On 13 December 2026 the owner directed the merge of #4825 through `develop`, `staging` and `main` with `HUMAN_CHECKS_MODE` off. This direction covers the code merge only. | Phase 3, activation of paid checks and authorization of live payments remain open (HC-08). |
 | Paid check timings | Proposed by the implementing agent, awaiting the owner's confirmation: 24-hour offer, 24-hour assignment window, 24-hour delivery window, and permissionless return of an unassigned deposit after 48 hours (replacing the 24-hour unclaimed refund) (HC-06). | The contract's immutable windows before its mainnet deployment. |
 | Slopbot's dispute confidence | Proposed by the implementing agent, awaiting the owner's confirmation: each of two agreeing readings at least 0.9 (HC-07). | Activation of automatic dispute decisions. |
 | Appeal of a dispute Slopbot decided alone | None exists; the resolution is final on chain and records no strike (HC-07). Whether to add an appeal, and how it could hold the resolver's signature, is open. | Nothing until the owner decides. |
