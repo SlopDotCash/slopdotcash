@@ -27,7 +27,6 @@ function httpDateMillis(year: number, month: number, day: number, hour: number, 
   return roundTrips ? date.getTime() + (second === 60 ? 1_000 : 0) : undefined;
 }
 
-/** @throws {never} */
 export function retryAfterMillis(header: string | undefined, nowMillis: number = Date.now()): number | undefined {
   const value = header?.trim() ?? "";
   if (/^\d{1,9}$/u.test(value)) return Number(value) * 1_000;
