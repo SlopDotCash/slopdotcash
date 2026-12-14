@@ -317,8 +317,10 @@ export function projectImageProblem(value: string): string | undefined {
   if (value.length > maxProjectImageLength || !projectImage.test(value)) return "Project image must be a small WebP or JPEG image.";
   const bytes = decodedImage(value);
   if (bytes === undefined) return "Project image encoding is invalid.";
+  const riffSize = bytes.length >= 12 ? bytes.charCodeAt(4) + bytes.charCodeAt(5) * 256 + bytes.charCodeAt(6) * 65_536 + bytes.charCodeAt(7) * 16_777_216 : -1;
   const matches = value.startsWith("data:image/webp;")
-    ? bytes.slice(0, 4) === "RIFF" && bytes.slice(8, 12) === "WEBP"
+    ? bytes.slice(0, 4) === "RIFF" && riffSize === bytes.length - 8 && bytes.slice(8, 12) === "WEBP" &&
+      bytes.length >= 20 && ["VP8 ", "VP8L", "VP8X"].includes(bytes.slice(12, 16))
     : bytes.startsWith("\xff\xd8\xff") && bytes.endsWith("\xff\xd9");
   return matches ? undefined : "Project image bytes must match its WebP or JPEG type.";
 }
