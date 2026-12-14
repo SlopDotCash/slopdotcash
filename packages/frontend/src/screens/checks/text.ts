@@ -62,17 +62,17 @@ export function verdictLabel(verdict: string): string {
 
 /** @throws {never} */
 export function phaseLabel(phase: string): string {
-  return phaseLabels[phase] ?? phase;
+  return Object.hasOwn(phaseLabels, phase) ? phaseLabels[phase] : phase;
 }
 
 /** @throws {never} */
 export function deadlineLabel(phase: string): string | undefined {
-  return deadlineLabels[phase];
+  return Object.hasOwn(deadlineLabels, phase) ? deadlineLabels[phase] : undefined;
 }
 
 /** @throws {never} */
 export function noticeText(notice: string): string | undefined {
-  return noticeTexts[notice];
+  return Object.hasOwn(noticeTexts, notice) ? noticeTexts[notice] : undefined;
 }
 
 /** @throws {never} */
