@@ -1,0 +1,277 @@
+// spec/points/window.md, "A window spans exactly 35 days and never moves back"; spec/points/window.md, "Each permanent ID is recorded once with the reason it counts or not"; spec/points/window.md, "Publication needs a verified complete census; a failure keeps the previous window"
+import { assert, it } from "@effect/vitest"
+import { canObserve, readyCensus, windowDays } from "../gen/points__window.effect.vibe"
+import { identities } from "../src/census/collect.vibe"
+import { dayMs } from "../src/window/days.ts"
+import {
+  type ObservedEvent,
+  type PublishedWindow,
+  type WindowBounds,
+  WindowRefused,
+  ledgerEvent,
+  observe,
+  publishRefresh,
+  startWindow,
+  windowBounds,
+  windowRun,
+} from "../src/window/window.vibe"
+
+const maxDateMillis = 8_640_000_000_000_000
+const anchorMs = Date.UTC(2026, 10, 16, 12, 0, 0)
+
+effect function same(actual: unknown, expected: unknown) {
+  try Effect.try(() => assert.deepStrictEqual(actual, expected))
+}
+
+effect function refusedTag<A>(work: A!WindowRefused) {
+  const outcome = try exit(work)
+  if (Exit.isSuccess(outcome)) return "Succeeded"
+  const failure = Cause.findErrorOption(outcome.cause)
+  return Option.isSome(failure) ? failure.value._tag : "Died"
+}
+
+effect function refusedDetail<A>(work: A!WindowRefused) {
+  const outcome = try exit(work)
+  if (Exit.isSuccess(outcome)) return { tag: "Succeeded", message: "" }
+  const failure = Cause.findErrorOption(outcome.cause)
+  return Option.isSome(failure)
+    ? { tag: failure.value._tag, message: failure.value.message }
+    : { tag: "Died", message: "" }
+}
+
+function baseEvent(overrides: Partial<ObservedEvent> = {}): ObservedEvent {
+  return {
+    nodeId: "PRR_review_1",
+    sourceNodeId: "PR_source_1",
+    kind: "ReviewEvent",
+    actorId: "U_reviewer",
+    actorKind: "Human",
+    pullRequestAuthorId: "U_author",
+    atMs: anchorMs - dayMs,
+    mergedAtMs: anchorMs - 3_600_000,
+    repeatLowValue: false,
+    ...overrides,
+  }
+}
+
+it.effect('windowBounds and windowRun enforce ECMA-262 instant bounds and reject malformed PublishedWindow inputs with WindowRefused (spec/points/window.md, "A window spans exactly 35 days and never moves back")', () => effect {
+  const minBounds = try windowBounds(windowDays * dayMs)
+  const maxBounds = try windowBounds(maxDateMillis)
+  const pastMax = try refusedTag(windowBounds(maxDateMillis + 1))
+  const safeMax = try refusedTag(windowBounds(Number.MAX_SAFE_INTEGER))
+  const beforeFirst = try refusedTag(windowBounds(windowDays * dayMs - 1))
+  const fractional = try refusedTag(windowBounds(anchorMs + 0.5))
+  const nanBounds = try refusedTag(windowBounds(Number.NaN))
+  const infBounds = try refusedTag(windowBounds(Number.POSITIVE_INFINITY))
+
+  const symbolFrom = try refusedTag(windowRun({ from: Symbol("bad") as unknown as string, to: "2026-11-16T12:00:00.000Z", count: 0 }))
+  const nullPrevious = try refusedTag(windowRun(null as unknown as PublishedWindow))
+  const rolloverIso = try refusedTag(windowRun({ from: "2026-01-26T00:00:00.000Z", to: "2026-02-30T00:00:00.000Z", count: 1 }))
+  const negativeCount = try refusedTag(windowRun({ from: minBounds.from, to: minBounds.to, count: -1 }))
+  const kept = try (try windowRun({ from: minBounds.from, to: minBounds.to, count: 4 })).get()
+
+  try same({
+    minFrom: minBounds.from,
+    minLower: minBounds.lowerDay,
+    minUpper: minBounds.upper,
+    maxTo: maxBounds.to,
+    pastMax,
+    safeMax,
+    beforeFirst,
+    fractional,
+    nanBounds,
+    infBounds,
+    symbolFrom,
+    nullPrevious,
+    rolloverIso,
+    negativeCount,
+    kept: { phase: kept.phase, from: kept.publishedFrom, to: kept.publishedTo, count: kept.publishedCount },
+  }, {
+    minFrom: "1970-01-01T00:00:00.000Z",
+    minLower: 0,
+    minUpper: 35,
+    maxTo: "+275760-09-13T00:00:00.000Z",
+    pastMax: "WindowRefused",
+    safeMax: "WindowRefused",
+    beforeFirst: "WindowRefused",
+    fractional: "WindowRefused",
+    nanBounds: "WindowRefused",
+    infBounds: "WindowRefused",
+    symbolFrom: "WindowRefused",
+    nullPrevious: "WindowRefused",
+    rolloverIso: "WindowRefused",
+    negativeCount: "WindowRefused",
+    kept: { phase: "Failed", from: 0, to: 35, count: 4 },
+  })
+})
+
+it.effect('startWindow and observe reject tampered or mismatched WindowBounds without shifting event days onto another window (spec/points/window.md, "A window spans exactly 35 days and never moves back"; spec/points/window.md, "Each permanent ID is recorded once with the reason it counts or not")', () => effect {
+  const bounds = try windowBounds(anchorMs)
+  const shiftedBounds = try windowBounds(anchorMs + 10 * dayMs)
+
+  const runForTampered = try windowRun()
+  const wrongDays = try refusedTag(startWindow(runForTampered, { ...bounds, days: 14 }))
+  const wrongUpper = try refusedTag(startWindow(runForTampered, { ...bounds, upper: bounds.upper + 5, lowerDay: bounds.lowerDay + 5 }))
+  const wrongSpan = try refusedTag(startWindow(runForTampered, { ...bounds, fromMs: bounds.fromMs + dayMs }))
+  const wrongIso = try refusedTag(startWindow(runForTampered, { ...bounds, to: "2026-02-30T00:00:00.000Z" }))
+  const nullBounds = try refusedTag(startWindow(runForTampered, null as unknown as WindowBounds))
+  const untouchedState = try runForTampered.get()
+
+  const active = try windowRun()
+  try startWindow(active, bounds)
+  const ids = identities()
+  const futureEvent = baseEvent({
+    nodeId: "IC_future",
+    kind: "CommentEvent",
+    pullRequestAuthorId: null,
+    atMs: anchorMs + 5 * dayMs,
+    mergedAtMs: null,
+  })
+  const mismatchedWindow = try refusedTag(observe(active, shiftedBounds, ids, futureEvent))
+  const tamperedObserve = try refusedTag(observe(active, { ...bounds, toMs: bounds.toMs + 10 * dayMs }, ids, futureEvent))
+  const idsCleanAfterMismatch = ids.nodeOf(1)
+  const validOutside = try observe(active, bounds, ids, futureEvent)
+
+  try same({
+    wrongDays,
+    wrongUpper,
+    wrongSpan,
+    wrongIso,
+    nullBounds,
+    untouchedPhase: untouchedState.phase,
+    mismatchedWindow,
+    tamperedObserve,
+    idsCleanAfterMismatch,
+    validOutsideOutcome: validOutside?.outcome,
+  }, {
+    wrongDays: "WindowRefused",
+    wrongUpper: "WindowRefused",
+    wrongSpan: "WindowRefused",
+    wrongIso: "WindowRefused",
+    nullBounds: "WindowRefused",
+    untouchedPhase: "Published",
+    mismatchedWindow: "WindowRefused",
+    tamperedObserve: "WindowRefused",
+    idsCleanAfterMismatch: undefined,
+    validOutsideOutcome: "OutsideWindow",
+  })
+})
+
+it.effect('observe and ledgerEvent reject non-integer, negative, and out-of-range event timestamps while preserving pre-merge and post-merge review classification (spec/points/window.md, "Each permanent ID is recorded once with the reason it counts or not")', () => effect {
+  const bounds = try windowBounds(anchorMs)
+  const run = try windowRun()
+  try startWindow(run, bounds)
+  const ids = identities()
+
+  const nanMerged = try refusedTag(observe(run, bounds, ids, baseEvent({ nodeId: "PRR_nan_merged", mergedAtMs: Number.NaN })))
+  const infMerged = try refusedTag(observe(run, bounds, ids, baseEvent({ nodeId: "PRR_inf_merged", mergedAtMs: Number.POSITIVE_INFINITY })))
+  const fracMerged = try refusedTag(observe(run, bounds, ids, baseEvent({ nodeId: "PRR_frac_merged", mergedAtMs: anchorMs - 500.25 })))
+  const negMerged = try refusedTag(observe(run, bounds, ids, baseEvent({ nodeId: "PRR_neg_merged", mergedAtMs: -1 })))
+  const overMaxMerged = try refusedTag(observe(run, bounds, ids, baseEvent({ nodeId: "PRR_max_merged", mergedAtMs: maxDateMillis + 1 })))
+
+  const fracAt = try refusedTag(observe(run, bounds, ids, baseEvent({ nodeId: "PRR_frac_at", atMs: anchorMs - dayMs + 0.5 })))
+  const negAt = try refusedTag(observe(run, bounds, ids, baseEvent({ nodeId: "PRR_neg_at", atMs: -dayMs })))
+  const overMaxAt = try refusedTag(observe(run, bounds, ids, baseEvent({ nodeId: "PRR_max_at", atMs: maxDateMillis + 1 })))
+
+  const mappedInvalid = ledgerEvent(bounds, ids, baseEvent({ nodeId: "PRR_direct_bad", mergedAtMs: Number.NaN }))
+  const invalidObservable = canObserve(try run.get(), mappedInvalid)
+  const idsBeforeValid = ids.nodeOf(1)
+
+  const preMerge = try observe(run, bounds, ids, baseEvent({ nodeId: "PRR_pre", atMs: anchorMs - 2 * dayMs, mergedAtMs: anchorMs - dayMs }))
+  const atMerge = try observe(run, bounds, ids, baseEvent({ nodeId: "PRR_exact", atMs: anchorMs - dayMs, mergedAtMs: anchorMs - dayMs }))
+  const postMerge = try observe(run, bounds, ids, baseEvent({ nodeId: "PRR_post", atMs: anchorMs - dayMs, mergedAtMs: anchorMs - 2 * dayMs }))
+  const unmerged = try observe(run, bounds, ids, baseEvent({ nodeId: "PRR_open", atMs: anchorMs - dayMs, mergedAtMs: null }))
+
+  try same({
+    nanMerged,
+    infMerged,
+    fracMerged,
+    negMerged,
+    overMaxMerged,
+    fracAt,
+    negAt,
+    overMaxAt,
+    invalidObservable,
+    idsBeforeValid,
+    outcomes: [preMerge?.outcome, atMerge?.outcome, postMerge?.outcome, unmerged?.outcome],
+  }, {
+    nanMerged: "WindowRefused",
+    infMerged: "WindowRefused",
+    fracMerged: "WindowRefused",
+    negMerged: "WindowRefused",
+    overMaxMerged: "WindowRefused",
+    fracAt: "WindowRefused",
+    negAt: "WindowRefused",
+    overMaxAt: "WindowRefused",
+    invalidObservable: false,
+    idsBeforeValid: undefined,
+    outcomes: ["Counted", "ExcludedPostMerge", "ExcludedPostMerge", "Counted"],
+  })
+})
+
+it.effect('observe and publishRefresh reject blank or control-character permanent IDs without polluting Identities and fail closed on non-building or malformed census states (spec/points/window.md, "Each permanent ID is recorded once with the reason it counts or not"; spec/points/window.md, "Publication needs a verified complete census; a failure keeps the previous window")', () => effect {
+  const bounds = try windowBounds(anchorMs)
+  const run = try windowRun()
+  try startWindow(run, bounds)
+  const ids = identities()
+
+  const emptyNode = try refusedDetail(observe(run, bounds, ids, baseEvent({ nodeId: "" })))
+  const crlfNode = try refusedDetail(observe(run, bounds, ids, baseEvent({ nodeId: "PRR_1\r\nFORGED" })))
+  const paddedActor = try refusedTag(observe(run, bounds, ids, baseEvent({ nodeId: "PRR_pad_actor", actorId: " U_author " })))
+  const controlSource = try refusedTag(observe(run, bounds, ids, baseEvent({ nodeId: "PRR_ctrl_src", sourceNodeId: "PR_1\u0000" })))
+  const blankPrAuthor = try refusedTag(observe(run, bounds, ids, baseEvent({ nodeId: "PRR_blank_author", pullRequestAuthorId: "   " })))
+  const lineSepPrAuthor = try refusedTag(observe(run, bounds, ids, baseEvent({ nodeId: "PRR_sep_author", pullRequestAuthorId: "U_author\u2028" })))
+  const idsCleanAfterBadIds = ids.nodeOf(1)
+
+  const deletedPrAuthorReview = try observe(run, bounds, ids, baseEvent({ nodeId: "PRR_ghost_author", pullRequestAuthorId: null }))
+
+  let refreshCalls = 0
+  const unstarted = try windowRun()
+  const publishBeforeStart = try refusedTag(publishRefresh(
+    unstarted,
+    sync(() => {
+      refreshCalls += 1
+      return { censuses: [readyCensus] }
+    }),
+    () => Effect.void,
+  ))
+
+  const malformedCensusRun = try windowRun()
+  try startWindow(malformedCensusRun, bounds)
+  const malformedCensusTag = try refusedTag(publishRefresh(
+    malformedCensusRun,
+    Effect.succeed({ censuses: [{ ...readyCensus, lowerDay: -0.5 }] }),
+    () => Effect.void,
+  ))
+  const malformedPhase = (try malformedCensusRun.get()).phase
+
+  try same({
+    emptyNodeTag: emptyNode.tag,
+    crlfNodeTag: crlfNode.tag,
+    crlfStripped: !/[\r\n]/u.test(crlfNode.message) && crlfNode.message.includes("PRR_1 FORGED"),
+    paddedActor,
+    controlSource,
+    blankPrAuthor,
+    lineSepPrAuthor,
+    idsCleanAfterBadIds,
+    deletedPrAuthorOutcome: deletedPrAuthorReview?.outcome,
+    publishBeforeStart,
+    refreshCalls,
+    malformedCensusTag,
+    malformedPhase,
+  }, {
+    emptyNodeTag: "WindowRefused",
+    crlfNodeTag: "WindowRefused",
+    crlfStripped: true,
+    paddedActor: "WindowRefused",
+    controlSource: "WindowRefused",
+    blankPrAuthor: "WindowRefused",
+    lineSepPrAuthor: "WindowRefused",
+    idsCleanAfterBadIds: undefined,
+    deletedPrAuthorOutcome: "Counted",
+    publishBeforeStart: "WindowRefused",
+    refreshCalls: 0,
+    malformedCensusTag: "WindowRefused",
+    malformedPhase: "Failed",
+  })
+})

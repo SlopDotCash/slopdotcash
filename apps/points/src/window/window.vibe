@@ -1,7 +1,7 @@
 // spec/points/window.md, "A window spans exactly 35 days and never moves back"; spec/points/window.md, "Each permanent ID is recorded once with the reason it counts or not"; spec/points/window.md, "Publication needs a verified complete census; a failure keeps the previous window"
 import { isoAt, millisOf } from "@repo/platform/clock"
 import type { Census } from "../../gen/points__census.effect.vibe"
-import { type ActorKind, type Event, type EventKind, type LedgerEvent, Machine, type Window, decodeState, enabled, initial, machineOver, windowDays } from "../../gen/points__window.effect.vibe"
+import { type ActorKind, type Event, type EventKind, type LedgerEvent, Machine, type Window, decodeState, enabled, initial, machineOver, parseEvent, windowDays } from "../../gen/points__window.effect.vibe"
 import type { Identities } from "../census/collect.vibe"
 import { dayMs } from "./days.ts"
 
@@ -46,14 +46,78 @@ export interface ObservedEvent {
   readonly repeatLowValue: boolean
 }
 
+const maxDateMillis = 8_640_000_000_000_000
+const controlChars = /\p{Cc}/u
+
+function validTimestampMs(value: unknown): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 && value <= maxDateMillis
+}
+
+function canonicalIsoMatches(ms: number, iso: unknown): iso is string {
+  if (typeof iso !== "string" || !validTimestampMs(ms)) return false
+  try {
+    return new Date(ms).toISOString() === iso
+  } catch {
+    return false
+  }
+}
+
+function validPermanentId(value: unknown): value is string {
+  return typeof value === "string" && /^\S+$/u.test(value) && !controlChars.test(value)
+}
+
+function validEventKind(value: unknown): value is EventKind {
+  return value === "MergeEvent" || value === "ReviewEvent" || value === "CommentEvent" || value === "IssueEvent"
+}
+
+function validActorKind(value: unknown): value is ActorKind {
+  return value === "Human" || value === "Bot" || value === "Slopbot"
+}
+
+function validWindowBounds(bounds: unknown): bounds is WindowBounds {
+  if (typeof bounds !== "object" || bounds === null || Array.isArray(bounds)) return false
+  if (!("days" in bounds) || !("from" in bounds) || !("to" in bounds) || !("fromMs" in bounds) || !("toMs" in bounds) || !("upper" in bounds) || !("lowerDay" in bounds)) return false
+  const { days, from, to, fromMs, toMs, upper, lowerDay } = bounds
+  if (days !== windowDays || !validTimestampMs(fromMs) || !validTimestampMs(toMs)) return false
+  if (toMs < windowDays * dayMs || toMs - fromMs !== windowDays * dayMs) return false
+  if (typeof upper !== "number" || !Number.isSafeInteger(upper) || upper !== upperDay(toMs)) return false
+  if (typeof lowerDay !== "number" || !Number.isSafeInteger(lowerDay) || lowerDay !== upper - windowDays) return false
+  return canonicalIsoMatches(fromMs, from) && canonicalIsoMatches(toMs, to)
+}
+
+function validObservedEvent(event: unknown): event is ObservedEvent {
+  if (typeof event !== "object" || event === null || Array.isArray(event)) return false
+  if (!("nodeId" in event) || !("sourceNodeId" in event) || !("kind" in event) || !("actorId" in event) || !("actorKind" in event) || !("pullRequestAuthorId" in event) || !("atMs" in event) || !("mergedAtMs" in event) || !("repeatLowValue" in event)) return false
+  if (!validPermanentId(event.nodeId) || !validPermanentId(event.sourceNodeId) || !validPermanentId(event.actorId)) return false
+  if (event.pullRequestAuthorId !== null && !validPermanentId(event.pullRequestAuthorId)) return false
+  if (!validEventKind(event.kind) || !validActorKind(event.actorKind) || typeof event.repeatLowValue !== "boolean") return false
+  if (!validTimestampMs(event.atMs)) return false
+  return event.mergedAtMs === null || validTimestampMs(event.mergedAtMs)
+}
+
+function safeNodeLabel(event: unknown): string {
+  const nodeId = typeof event === "object" && event !== null && "nodeId" in event ? event.nodeId : undefined
+  if (typeof nodeId !== "string") return "<invalid>"
+  const cleaned = nodeId.toWellFormed().replace(/[\p{Cc}\u2028\u2029]+/gu, " ").trim()
+  return cleaned === "" ? "<invalid>" : Array.from(cleaned).slice(0, 128).join("")
+}
+
+function fallbackEvent(event: unknown): LedgerEvent {
+  const kind = typeof event === "object" && event !== null && "kind" in event && validEventKind(event.kind) ? event.kind : "CommentEvent"
+  const actorKind = typeof event === "object" && event !== null && "actorKind" in event && validActorKind(event.actorKind) ? event.actorKind : "Bot"
+  const repeatLowValue = typeof event === "object" && event !== null && "repeatLowValue" in event && typeof event.repeatLowValue === "boolean" ? event.repeatLowValue : false
+  return { id: 0, source: 0, kind, actor: 0, actorKind, prAuthor: 0, at: 0, mergedAt: 0, repeatLowValue }
+}
+
 export effect function windowBounds(nowMs: number) {
-  if (!Number.isSafeInteger(nowMs) || nowMs < windowDays * dayMs) throw new WindowRefused({ message: "The window end must be an exact instant after the first window" })
+  if (!Number.isSafeInteger(nowMs) || nowMs < windowDays * dayMs || nowMs > maxDateMillis) throw new WindowRefused({ message: "The window end must be an exact instant after the first window" })
   const upper = upperDay(nowMs)
   const fromMs = nowMs - windowDays * dayMs
   return { days: windowDays, from: try isoAt(fromMs), to: try isoAt(nowMs), fromMs, toMs: nowMs, upper, lowerDay: upper - windowDays } satisfies WindowBounds
 }
 
 export function ledgerEvent(bounds: WindowBounds, ids: Identities, event: ObservedEvent): LedgerEvent {
+  if (!validWindowBounds(bounds) || !validObservedEvent(event)) return fallbackEvent(event)
   const at = dayOf(bounds.upper, bounds.toMs, event.atMs)
   return {
     id: ids.id(event.nodeId),
@@ -70,9 +134,11 @@ export function ledgerEvent(bounds: WindowBounds, ids: Identities, event: Observ
 
 effect function keptWindow(previous: PublishedWindow) {
   const refused = new WindowRefused({ message: "The previous snapshot window is not an exact 35-day rolling window" })
+  if (typeof previous !== "object" || previous === null || Array.isArray(previous)) throw refused
+  if (typeof previous.from !== "string" || typeof previous.to !== "string") throw refused
   const fromMs = millisOf(previous.from)
   const toMs = millisOf(previous.to)
-  if (!Number.isSafeInteger(fromMs) || !Number.isSafeInteger(toMs) || toMs - fromMs !== windowDays * dayMs || fromMs < 0 || !Number.isSafeInteger(previous.count) || previous.count < 0) throw refused
+  if (!validTimestampMs(fromMs) || !validTimestampMs(toMs) || toMs - fromMs !== windowDays * dayMs || !Number.isSafeInteger(previous.count) || previous.count < 0) throw refused
   if ((try isoAt(fromMs)) !== previous.from || (try isoAt(toMs)) !== previous.to) throw refused
   const upper = upperDay(toMs)
   return decodeState({ ...initial, phase: "Failed", from: upper - windowDays, to: upper, publishedFrom: upper - windowDays, publishedTo: upper, publishedCount: previous.count }) catch effect () => {
@@ -87,20 +153,30 @@ export effect function windowRun(previous?: PublishedWindow) {
 }
 
 export effect function startWindow(run: Machine.Shape, bounds: WindowBounds) {
+  if (!validWindowBounds(bounds)) {
+    throw new WindowRefused({ message: "snapshot.window must be the exact rolling window ending no later than generation" })
+  }
   return run.send({ type: "start", upper: bounds.upper }) catch effect () => {
     throw new WindowRefused({ message: "snapshot.window must be the exact rolling window ending no later than generation" })
   }
 }
 
 export effect function observe(run: Machine.Shape, bounds: WindowBounds, ids: Identities, event: ObservedEvent) {
-  const sent = run.send({ type: "observe", e: ledgerEvent(bounds, ids, event) }) catch effect () => {
-    throw new WindowRefused({ message: `Ledger event ${event.nodeId} cannot be recorded in this window` })
+  const refused = () => new WindowRefused({ message: `Ledger event ${safeNodeLabel(event)} cannot be recorded in this window` })
+  if (!validWindowBounds(bounds) || !validObservedEvent(event)) throw refused()
+  const current = try run.get()
+  if (current.phase !== "Building" || current.from !== bounds.lowerDay || current.to !== bounds.upper) throw refused()
+  const mapped = ledgerEvent(bounds, ids, event)
+  const sent = run.send({ type: "observe", e: mapped }, (state) => state.from === bounds.lowerDay && state.to === bounds.upper) catch effect () => {
+    throw refused()
   }
-  return sent.records.find((record) => record.id === ids.id(event.nodeId))
+  return sent.records.find((record) => record.id === mapped.id)
 }
 
 effect function failRefresh(run: Machine.Shape) {
-  try orDie(run.send({ type: "failRefresh" }))
+  if ((try run.get()).phase === "Building") {
+    try orDie(run.send({ type: "failRefresh" }))
+  }
 }
 
 export interface Refreshed {
@@ -108,16 +184,21 @@ export interface Refreshed {
 }
 
 export effect function publishRefresh<T extends Refreshed, E, R, A, WE, WR>(run: Machine.Shape, refresh: T!E!R, write: (refreshed: T, window: Window) => A!WE!WR) {
+  const before = try run.get()
+  if (before.phase !== "Building" || before.censusTotal >= 0) {
+    throw new WindowRefused({ message: "snapshot.window must be the exact rolling window ending no later than generation" })
+  }
   const refreshed = refresh catch effect (error) => {
     try failRefresh(run)
     throw error
   }
-  const complete: Event = { type: "completeCensus", censuses: [...refreshed.censuses] }
-  if (!enabled(try run.get(), complete)) {
+  const censuses = typeof refreshed === "object" && refreshed !== null && Array.isArray(refreshed.censuses) ? [...refreshed.censuses] : undefined
+  const parsed: Event | undefined = censuses === undefined ? undefined : parseEvent({ type: "completeCensus", censuses })
+  if (parsed === undefined || parsed.type !== "completeCensus" || !enabled(try run.get(), parsed)) {
     try failRefresh(run)
     throw new WindowRefused({ message: "Every source census of the refresh must be verified complete for this window; the previous window stays published" })
   }
-  const ready = try orDie(run.send(complete))
+  const ready = try orDie(run.send(parsed))
   if (!enabled(ready, { type: "publish" })) {
     try failRefresh(run)
     throw new WindowRefused({ message: "Every recorded ledger event must belong to the source census" })
