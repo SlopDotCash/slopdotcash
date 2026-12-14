@@ -4,7 +4,7 @@ import { replyTextOf } from "../src/bluesky/replyText.ts";
 import { showsNothing } from "../src/client/visibleText.ts";
 import { cleanText } from "../src/projects/feed/text.ts";
 
-const invisible = ["\uFFFC", "\uFFF0", "\uFFF8", "\uFDD0", "\uFDEF", "\uFFFE", "\uFFFF", "\u{1FFFE}", "\u{1FFFF}", "\u{10FFFE}", "\u{10FFFF}"];
+const invisible = ["\uFFFC", "\uFFF0", "\uFFF8", "\uFFF9", "\uFFFB", "\uFDD0", "\uFDEF", "\uFFFE", "\uFFFF", "\u{1FFFE}", "\u{1FFFF}", "\u{10FFFE}", "\u{10FFFF}"];
 
 describe("visible text", () => {
   it("treats noncharacters, specials and the object replacement character as showing nothing", () => {
