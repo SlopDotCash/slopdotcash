@@ -27,14 +27,9 @@ describe("X OAuth emulator client authentication", () => {
       return response.status;
     };
 
-    // RFC 6749 Appendix B: the client form-encodes each credential before
-    // base64, so a space arrives as "+" and a literal "+" or "%" arrives
-    // percent-encoded.
     expect(await revoke(basic(formComponent("client id"), formComponent("s3cr3t value+100%")))).toBe(200);
     expect(await revoke(basic("plain", "secret"))).toBe(200);
     expect(await revoke(basic("plain", "wrong"))).toBe(401);
-    // A malformed percent escape in either credential is an invalid client,
-    // not a server error.
     expect(await revoke(basic("plain", "100%zz"))).toBe(401);
     expect(await revoke(basic("plain", "%FF"))).toBe(401);
     expect(await revoke(basic("%zz", "secret"))).toBe(401);
