@@ -62,8 +62,6 @@ const readSave = (key: string): SaveState => ({ ...IDLE, ...readState<Partial<Sa
 /**
  * Pure. Stale when there is no image, when it was saved before images had
  * facts, when Node, setup or provision differ, when the box holds 500 more
- * spec results than the image or a fifth more, when the image is older
- * than three days, or when its recorded save time is in the future.
  */
 export function debt(image: ImageFacts | null, box: BoxFacts, now: number): ImageDebt {
   const stale = (why: Stale): ImageDebt => ({ kind: "stale", why });
