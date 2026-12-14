@@ -1,0 +1,14 @@
+// spec/settlement/directBounty.md, "Paid legs and prior intent generations remain permanent"
+import { assert, describe, it } from "@effect/vitest"
+import { legsOf } from "../src/direct/port.vibe"
+import type { Journal } from "../src/direct/journal.vibe"
+
+const citation = `spec/settlement/directBounty.md, "Paid legs and prior intent generations remain permanent"`
+
+describe("legsOf", () => {
+  it(`shows no legs for an unnamed chain (${citation})`, () => {
+    const journal = { caseId: "c1", network: undefined, preparedAt: undefined, original: { chain: "toString", asset: { address: "0x0000000000000000000000000000000000000001" }, transfers: [{ amountBase: "5" }] }, revisions: [], legs: [], consents: [], paid: false } as unknown as Journal
+    const named = { ...journal, original: { chain: "base", asset: { address: "0x0000000000000000000000000000000000000001" }, transfers: [{ amountBase: "5" }] } } as unknown as Journal
+    assert.deepStrictEqual([legsOf(journal).length, legsOf(named).length, legsOf(named)[0]?.network], [0, 1, "Base"])
+  })
+})
