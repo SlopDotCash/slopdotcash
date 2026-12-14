@@ -74,7 +74,7 @@ export const ManagedManifest = Schema.Struct({
           Schema.Struct({
             organizer: Schema.String,
             rulesUrl: Schema.String,
-            rulesSha256: Schema.NullOr(Schema.String),
+            rulesSha256: Schema.NullOr(Schema.String.check(Schema.isPattern(/^[0-9a-f]{64}$/u))),
           }),
         ),
       ),
