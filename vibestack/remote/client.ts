@@ -70,9 +70,14 @@ const keptBy = (provider: Provider, worktree: Worktree) => (provider.images ? wo
  * With `keep`, a box that woke as a copy of the repository's image then drops what was the saved box's
  * alone, before anything runs on it.
  */
+/** Length-framed digest of home files: name and raw bytes, so no boundary or lossy-utf8 collision can skip a re-upload. */
+export const homeFilesDigest = (files: readonly (readonly [string, Buffer])[]): string =>
+  digest(Buffer.concat(files.flatMap(([file, bytes]) =>
+    [Buffer.from(file), Buffer.from([0]), Buffer.from(String(bytes.length)), Buffer.from([0]), bytes, Buffer.from([0])])));
+
 async function installAgent(box: Box, machine: MachineConfig, force: boolean, keep: string | null, files = agentFiles(), agent = agentDigest(files)) {
   const homeFiles = boxHomeFiles(machine);
-  const homeDigest = digest(homeFiles.map(([file, bytes]) => file + bytes.toString("utf8")).join("\0"));
+  const homeDigest = homeFilesDigest(homeFiles);
   const bootDigest = digest(`${bootstrapDigest(files)}\0${BOX_NODE}`);
   const due = () => {
     const known = readState<BoxInstall>("box", digest(box.name));

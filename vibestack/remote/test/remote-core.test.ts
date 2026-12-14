@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { jobKey as jobKeyOf } from "../client.ts";
+import { homeFilesDigest, jobKey as jobKeyOf } from "../client.ts";
 import { findWorktree } from "../machine.ts";
 import { admitsRun, BOX_NODE, heldByRuns, oomAdvice, parseRemoteProject, requirementsFor, route, scriptOf, spareLimit, type Requirements } from "../project.ts";
 import { applyDelta, planDelta, safePath, snapshot } from "../tree.ts";
@@ -165,6 +165,14 @@ describe("applyDelta", () => {
     expect(read(box, "dup-b.txt")).toBe("same-body\n");
     expect(fs.statSync(path.join(box, "bin/run.sh")).mode & 0o111).not.toBe(0);
     expect(fs.readlinkSync(path.join(box, "link.txt"))).toBe("dup-a.txt");
+  });
+});
+
+describe("homeFilesDigest", () => {
+  it("frames name and bytes so boundary and binary changes cannot collide", () => {
+    expect(homeFilesDigest([["ab", Buffer.from("c")]])).not.toBe(homeFilesDigest([["a", Buffer.from("bc")]]));
+    expect(homeFilesDigest([[".npmrc", Buffer.from([0xff])]])).not.toBe(homeFilesDigest([[".npmrc", Buffer.from([0xfe])]]));
+    expect(homeFilesDigest([[".npmrc", Buffer.from("x")]])).toBe(homeFilesDigest([[".npmrc", Buffer.from("x")]]));
   });
 });
 
