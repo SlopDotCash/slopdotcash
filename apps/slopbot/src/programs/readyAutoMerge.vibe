@@ -278,7 +278,7 @@ effect function optionalEnv(name: string) {
 
 export effect function readyAutoMergeCommand(args: ReadonlyArray<string>) {
   const dryRun = args.includes("--dry-run")
-  const unknown = args.filter((arg) => arg !== "--dry-run")
+  const unknown = args.filter((arg, index) => arg !== "--dry-run" || index !== args.indexOf("--dry-run"))
   if (unknown.length > 0) {
     try Console.error(`Unknown argument: ${unknown[0]}`)
     return usageFailure
