@@ -51,7 +51,7 @@ export interface Coverage {
 const versions: Readonly<Record<string, number>> = { "slopbot-penalties-v1": 1, [penaltyTableVersion]: currentTableVersion }
 
 export function tableVersionOf(text: string) {
-  return versions[text] ?? 0
+  return Object.hasOwn(versions, text) ? versions[text] ?? 0 : 0
 }
 
 function seconds(iso: string) {
