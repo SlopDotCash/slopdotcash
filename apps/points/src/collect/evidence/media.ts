@@ -281,7 +281,7 @@ export function jpegMedia(bytes: Uint8Array, complete: boolean): Media {
         const frameHeight = be16(bytes, segmentAt + 3);
         const frameWidth = be16(bytes, segmentAt + 5);
         const components = byteAt(bytes, segmentAt + 7);
-        if ((precision !== 8 && precision !== 12) || !useful(frameWidth, frameHeight) || components < 1 || components > 4 || segmentLength < 8 + components * 3) return none();
+        if ((precision !== 8 && precision !== 12) || !useful(frameWidth, frameHeight) || components < 1 || components > 4 || segmentLength !== 8 + components * 3) return none();
         width = frameWidth;
         height = frameHeight;
         frameComponents = [];
@@ -290,7 +290,8 @@ export function jpegMedia(bytes: Uint8Array, complete: boolean): Media {
           //@ invariant 0 <= component && component <= components
           //@ decreases components - component
           const id = byteAt(bytes, segmentAt + 8 + component * 3);
-          if (oneOf(frameComponents, id)) return none();
+          const quantizer = byteAt(bytes, segmentAt + 10 + component * 3);
+          if (oneOf(frameComponents, id) || quantizer < 0 || quantizer > 3) return none();
           frameComponents.push(id);
           component = component + 1;
         }

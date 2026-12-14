@@ -146,11 +146,11 @@ function jpegMetadata(bytes: Uint8Array, complete: boolean): Dimensions | null {
       width = ((bytes[offset + 5] ?? 0) << 8) | (bytes[offset + 6] ?? 0);
       const components = bytes[offset + 7] ?? 0;
       const precision = bytes[offset + 2];
-      if ((precision !== 8 && precision !== 12) || !usefulImageDimensions(width, height) || components < 1 || components > 4 || segmentLength < 8 + components * 3) {
+      if ((precision !== 8 && precision !== 12) || !usefulImageDimensions(width, height) || components < 1 || components > 4 || segmentLength !== 8 + components * 3) {
         return null;
       }
       frameComponents = Array.from({ length: components }, (_, index) => bytes[offset + 8 + index * 3] ?? -1);
-      if (new Set(frameComponents).size !== components) return null;
+      if (new Set(frameComponents).size !== components || frameComponents.some((_, index) => (bytes[offset + 10 + index * 3] ?? 4) > 3)) return null;
     }
     if (marker === 0xda) {
       const scanComponents = bytes[offset + 2] ?? 0;
