@@ -16,7 +16,7 @@ const assetAmount = /^(0|[1-9]\d{0,12})(?:\.(\d{1,36}))?$/u;
 const zeroAmount = /^0(?:\.0+)?$/u;
 const repositoryPath = /^(?!\.{1,2}\/)[A-Za-z0-9_.-]+\/(?!\.{1,2}$)[A-Za-z0-9_.-]+$/u;
 const repositoryLink = /^(?:https?:\/\/)?(?:www\.)?github\.com\/([^/\s?#]+)\/([^/\s?#]+?)(?:\.git)?(?:\/[^\s]*)?(?:[?#][^\s]*)?$/iu;
-const repositorySsh = /^(?:ssh:\/\/)?git@github\.com[:/]([^/\s]+)\/([^/\s]+?)(?:\.git)?\/?$/iu;
+const repositorySsh = /^(?:ssh:\/\/(?:git@)?(?:ssh\.)?github\.com(?::\d+)?\/|git@github\.com[:/])([^/\s]+)\/([^/\s]+?)(?:\.git)?\/?$/iu;
 const repositoryBare = /^([A-Za-z0-9_-]+)\/([A-Za-z0-9_.-]+)\/$/u;
 
 export const emptyProposal = Object.freeze({
