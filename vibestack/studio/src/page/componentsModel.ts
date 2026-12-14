@@ -267,13 +267,17 @@ function showActionArg(a: unknown): string {
   if (typeof a === "bigint") return `${a}n`;
   if (a === undefined) return "undefined";
   if (typeof a === "function" || typeof a === "symbol") return String(a);
-  const seen = new Set<object>();
+  // Only ancestors count as circular: a merely shared object referenced from
+  // two branches is printed in full both times. The replacer's holder (`this`)
+  // names the branch being walked, so the stack is pruned back to it.
+  const ancestors: object[] = [];
   try {
-    return JSON.stringify(a, (_key, value: unknown) => {
+    return JSON.stringify(a, function (this: unknown, _key, value: unknown) {
       if (typeof value === "bigint") return `${value}n`;
       if (value !== null && typeof value === "object") {
-        if (seen.has(value)) return "[Circular]";
-        seen.add(value);
+        while (ancestors.length > 0 && ancestors[ancestors.length - 1] !== this) ancestors.pop();
+        if (ancestors.includes(value)) return "[Circular]";
+        ancestors.push(value);
       }
       return value;
     }) ?? String(a);
