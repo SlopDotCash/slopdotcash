@@ -1,0 +1,19 @@
+// spec/settlement/usdInvoices.md, "Public attribution lists only VaultFunded invoices and omits all secret payment references"
+import { assert, describe, it } from "@effect/vitest"
+import { validHttpsUrl } from "../src/invoices/store.vibe"
+
+const citation = 'spec/settlement/usdInvoices.md, "Public attribution lists only VaultFunded invoices and omits all secret payment references"'
+
+describe("validHttpsUrl", () => {
+  it(`reads the https scheme in any letter case (${citation})`, () => {
+    for (const raw of ["https://example.com/funder", "HTTPS://example.com/funder", "Https://EXAMPLE.com/funder"]) {
+      assert.strictEqual(validHttpsUrl(raw), true, raw)
+    }
+  })
+
+  it(`refuses another scheme, credentials, and spellings the URL parser would rewrite (${citation})`, () => {
+    for (const raw of ["http://example.com", "https://user@example.com", "https:\\\\example.com", "https://exa\tmple.com", "https://example.com/a b", "https://"]) {
+      assert.strictEqual(validHttpsUrl(raw), false, raw)
+    }
+  })
+})
