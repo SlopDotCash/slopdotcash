@@ -512,11 +512,6 @@ export effect function deferParked(target: Target) {
   }
 }
 
-effect function checkedTarget(target: Target) {
-  const { observation } = try observe(try atCurrentPath(target))
-  return (try checkParked(target, observation)) ?? 0
-}
-
 export effect function resumeParked(limit = parkedChecksPerRun) {
   const targets = try rows(ParkedRow, sql`SELECT parked.repository_id, parked.owner, parked.repo FROM (
       SELECT DISTINCT r.repository_id, r.owner, r.repo FROM slopbot_value_processing p
@@ -524,19 +519,27 @@ export effect function resumeParked(limit = parkedChecksPerRun) {
     ) parked LEFT JOIN slopbot_value_parked_checks c
       ON c.repository_id = parked.repository_id AND c.owner = parked.owner AND c.repo = parked.repo
     ORDER BY c.checked_at IS NOT NULL, c.checked_at, parked.repository_id, parked.owner, parked.repo LIMIT ${limit}`)
-  const results = try Effect.forEach(targets, (row) => effect {
+  const observed = try Effect.forEach(targets, (row) => effect {
     const target: Target = { repositoryId: row.repository_id, owner: row.owner, repo: row.repo }
-    const outcome = try exit(checkedTarget(target))
-    if (Exit.isSuccess(outcome)) return { resumed: outcome.value, failedId: undefined } as const
-    try Effect.logError("slopbot parked check failed", { repository: row.repository_id }, outcome.cause)
-    try deferParked(target)
-    return { resumed: 0, failedId: row.repository_id } as const
+    return { row, target, outcome: try exit(observe(try atCurrentPath(target))) } as const
   }, { concurrency: 4 })
   let resumed = 0
   const failed: number[] = []
-  for (const entry of results) {
-    resumed += entry.resumed
-    if (entry.failedId !== undefined) failed.push(entry.failedId)
+  for (const { row, target, outcome } of observed) {
+    if (!Exit.isSuccess(outcome)) {
+      try Effect.logError("slopbot parked check failed", { repository: row.repository_id }, outcome.cause)
+      try deferParked(target)
+      failed.push(row.repository_id)
+      continue
+    }
+    const checked = try exit(checkParked(target, outcome.value.observation))
+    if (Exit.isSuccess(checked)) {
+      resumed += checked.value ?? 0
+      continue
+    }
+    try Effect.logError("slopbot parked check failed", { repository: row.repository_id }, checked.cause)
+    try deferParked(target)
+    failed.push(row.repository_id)
   }
   if (failed.length > 0) throw new ParkedChecksFailed({ repositories: failed })
   return resumed

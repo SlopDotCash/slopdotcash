@@ -344,6 +344,21 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
       { delivery_id: "vr-week2", state: "completed", outcome: "missing", retry_at: null, attempts: 2, incomplete_since: null },
     ] })
   })
+  it.effect(`One run checks every parked repository in rotation, not only the first (spec/slopbot/valueRequests.md, "A parked request resumes when its repository is active again, checked in rotation")`, () => effect {
+    const targets = [1, 2, 3, 4, 5, 6, 7, 8]
+    try batch(targets.flatMap((index) => [
+      ...requested(`vr-park-${index}`, index, at(40_000), 7200 + index, `parked-${index}`),
+      sql`INSERT INTO slopbot_value_processing (delivery_id, claim_token, lease_until, state, outcome, retry_at, updated_at, attempts, incomplete_since) VALUES (${`vr-park-${index}`}, '', '', 'waiting', 'parked', NULL, ${at(40_000)}, 0, NULL)`,
+      sql`INSERT INTO slopbot_value_parked_checks (repository_id, owner, repo, checked_at) VALUES (${7200 + index}, 'ada', ${`parked-${index}`}, ${at(index * 100)})`,
+    ]))
+    clock.set(t0 + 50_000_000)
+    const resumed = try resumeParked()
+    const checked = try (try D1).all(sql`SELECT repository_id, checked_at FROM slopbot_value_parked_checks WHERE repository_id BETWEEN 7201 AND 7208 ORDER BY repository_id`)
+    try same({ resumed, checked }, {
+      resumed: 0,
+      checked: targets.map((index) => ({ repository_id: 7200 + index, checked_at: at(50_000) })),
+    })
+  })
   it.effect(`A blocked delivery counts from the pull request's highest attempt count, so a fresh delivery for a pull request blocked once ends both, an eighth retry in a row ends too, and stored rows that are not a state are skipped (spec/slopbot/valueRequests.md, "Blocked and transient outcomes back off per pull request, final ones stop"; spec/slopbot/valueRequests.md, "A ten-minute claim needs a due row and no other live claim on the same pull request")`, () => effect {
     try batch([
       sql`INSERT OR IGNORE INTO slopbot_installations (installation_id, account_id, account_login, account_type, created_at, source_updated_at) VALUES (501, 101, 'ada', 'User', ${seededAt}, 1)`,
