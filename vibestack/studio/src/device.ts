@@ -42,9 +42,11 @@ const DEFAULT_APP = "apps/app";
 
 function parseCommandPort(command: string | undefined): number | undefined {
   if (!command) return undefined;
-  const match = /(?:^|\s)(?:--port|-p)(?:\s+|=)(\d+)\b/.exec(command);
-  if (!match) return undefined;
-  const port = Number(match[1]);
+  const flag = /(?:^|\s)(?:--port|-p)(?:\s+|=)(\d+)(?=\s|;|&|\||$)/.exec(command);
+  const assigned = /(?:^|&&|;)\s*(?:env\s+|export\s+)?(?:[A-Za-z_][A-Za-z0-9_]*=(?:"[^"]*"|'[^']*'|\S+)\s+)*?PORT=(?:"(\d+)"|'(\d+)'|(\d+))(?=\s|;|&|\||$)/.exec(command);
+  const digits = flag?.[1] ?? assigned?.[1] ?? assigned?.[2] ?? assigned?.[3];
+  if (digits === undefined) return undefined;
+  const port = Number(digits);
   return Number.isInteger(port) && port > 0 && port <= 65535 ? port : undefined;
 }
 
