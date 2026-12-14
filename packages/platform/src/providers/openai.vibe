@@ -31,7 +31,8 @@ export function responsesExchange(body: unknown): Exchange | undefined {
   const total = count(usage?.input_tokens)
   const cached = count(recordOf(usage?.input_tokens_details)?.cached_tokens)
   const output = count(usage?.output_tokens)
-  if (id === undefined || model === undefined || total === undefined || cached === undefined || output === undefined || total < cached) return undefined
+  const reasoning = count(recordOf(usage?.output_tokens_details)?.reasoning_tokens ?? 0)
+  if (id === undefined || model === undefined || total === undefined || cached === undefined || output === undefined || reasoning === undefined || total < cached || reasoning > output) return undefined
   return { id, model, usage: { input: total - cached, output, cacheRead: cached, cacheWrite: 0 } }
 }
 

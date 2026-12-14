@@ -1,0 +1,12 @@
+// spec/security/screening.md, "The fixed private route treats missing and partial provider evidence as unavailable"
+import { assert, describe, it } from "@effect/vitest"
+import { responsesExchange } from "../src/providers/openai.vibe"
+
+const citation = `spec/security/screening.md, "The fixed private route treats missing and partial provider evidence as unavailable"`
+
+describe("responsesExchange", () => {
+  it(`reads only usage whose reasoning stays within its output (${citation})`, () => {
+    const body = (reasoning: number) => ({ id: "resp_1", model: "m", usage: { input_tokens: 10, input_tokens_details: { cached_tokens: 2 }, output_tokens: 5, output_tokens_details: { reasoning_tokens: reasoning } } })
+    assert.deepStrictEqual([responsesExchange(body(6)), responsesExchange(body(5))?.usage], [undefined, { input: 8, output: 5, cacheRead: 2, cacheWrite: 0 }])
+  })
+})
