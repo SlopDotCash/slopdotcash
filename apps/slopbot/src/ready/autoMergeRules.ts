@@ -114,7 +114,7 @@ export function parseLabelledPullNumbers(issues: ReadonlyArray<unknown>): ParseR
     if (!number.ok) return number;
     numbers.push(number.value);
   }
-  return ok(numbers.sort((a, b) => a - b));
+  return ok([...new Set(numbers)].sort((a, b) => a - b));
 }
 
 /** @throws {never} */
