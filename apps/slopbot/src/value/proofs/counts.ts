@@ -8,7 +8,7 @@ export interface LineCounts {
   deletions: number;
 }
 
-export const unresolved: LineCounts = { complete: false, additions: 0, deletions: 0 };
+export const unresolved: Readonly<LineCounts> = Object.freeze({ complete: false, additions: 0, deletions: 0 });
 
 /** @throws {never} */
 export function linesWithTerminators(text: string): string[] {
@@ -67,7 +67,7 @@ export function myersCounts(beforeText: string, afterText: string): LineCounts {
   const after = afterLines.slice(start, afterEnd);
   const n = before.length;
   const m = after.length;
-  if (n + m > comparedLineLimit) return unresolved;
+  if (n + m > comparedLineLimit) return { ...unresolved };
   const maximum = n + m;
   const offset = maximum + 1;
   const furthest = filled(2 * maximum + 3, -1);
@@ -84,13 +84,13 @@ export function myersCounts(beforeText: string, afterText: string): LineCounts {
       //@ invariant furthest.length === 2 * maximum + 3
       //@ decreases distance + 2 - diagonal
       comparisons = comparisons + 1;
-      if (comparisons > comparisonStepLimit) return unresolved;
+      if (comparisons > comparisonStepLimit) return { ...unresolved };
       const slot = offset + diagonal;
       let x = diagonal === -distance || (diagonal !== distance && furthest[slot - 1] < furthest[slot + 1])
         ? furthest[slot + 1]
         : furthest[slot - 1] + 1;
       let y = x - diagonal;
-      if (x < 0 || y < 0) return unresolved;
+      if (x < 0 || y < 0) return { ...unresolved };
       while (x < n && y < m && before[x] === after[y]) {
         //@ invariant 0 <= x && 0 <= y && y === x - diagonal
         //@ decreases n - x
@@ -101,12 +101,12 @@ export function myersCounts(beforeText: string, afterText: string): LineCounts {
       if (x >= n && y >= m) {
         const deletions = Math.floor((distance + n - m) / 2);
         const additions = distance - deletions;
-        if (deletions < 0 || additions < 0) return unresolved;
+        if (deletions < 0 || additions < 0) return { ...unresolved };
         return { complete: true, additions: additions, deletions: deletions };
       }
       diagonal = diagonal + 2;
     }
     distance = distance + 1;
   }
-  return unresolved;
+  return { ...unresolved };
 }
