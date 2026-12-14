@@ -363,7 +363,9 @@ export async function diffTrees(worktree: string, base: Sha, target: Sha): Promi
     const meta = parts[i]!.replace(/^:/, "").split(" ");
     const file = parts[i + 1]!;
     const [oldMode, newMode, oldBlob, newBlob] = meta as [string, string, string, string];
-    if (oldMode === "160000" || newMode === "160000") continue;
+    // Both-gitlink changes are left to git; a one-sided transition (submodule
+    // replaced by a file or vice versa) is a real change and must not vanish.
+    if (oldMode === "160000" && newMode === "160000") continue;
     const entry = (mode: string, blob: string): Entry | null => (/^0+$/.test(mode) ? null : { mode, blob });
     out.push({ path: file, base: entry(oldMode, oldBlob), target: entry(newMode, newBlob) });
   }
@@ -591,6 +593,9 @@ export async function applyDelta(worktree: string, base: Sha, target: Sha, prior
   const steps = planDelta(delta, (file) => disk.get(file) ?? null, priority, ours);
   const root = path.resolve(worktree);
   const realRoot = fs.realpathSync(root);
+  // Refuse the direction streamBlobs cannot write, before mutating anything.
+  const gitlinkWrite = steps.find((s) => s.kind === "write" && s.entry.mode === "160000");
+  if (gitlinkWrite) throw new Error(`refusing to replace ${JSON.stringify(gitlinkWrite.path)} with a submodule; check it out with git instead`);
   const targetsByBlob = new Map<Sha, BlobTargets>();
   const targetFor = (blob: Sha): BlobTargets => {
     let entry = targetsByBlob.get(blob);

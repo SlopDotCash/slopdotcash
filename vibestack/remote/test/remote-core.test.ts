@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import { jobKey as jobKeyOf } from "../client.ts";
 import { findWorktree } from "../machine.ts";
 import { admitsRun, BOX_NODE, heldByRuns, oomAdvice, parseRemoteProject, requirementsFor, route, scriptOf, spareLimit, type Requirements } from "../project.ts";
-import { applyDelta, planDelta, safePath, snapshot } from "../tree.ts";
+import { applyDelta, diffTrees, planDelta, safePath, snapshot } from "../tree.ts";
 import { decodeFromBox, decodeToBox, encode, lineReader, type RunRequest } from "../wire.ts";
 import { dirs, git, jobKey, opts, read, registerCleanup, repo, write } from "./helpers.ts";
 
@@ -165,6 +165,27 @@ describe("applyDelta", () => {
     expect(read(box, "dup-b.txt")).toBe("same-body\n");
     expect(fs.statSync(path.join(box, "bin/run.sh")).mode & 0o111).not.toBe(0);
     expect(fs.readlinkSync(path.join(box, "link.txt"))).toBe("dup-a.txt");
+  });
+});
+
+describe("gitlink transitions", () => {
+  it("diffs submodule<->file transitions and refuses file->submodule before mutating", async () => {
+    const dir = repo({ "seed.txt": "seed\n", "gone.txt": "gone\n" });
+    const head = git(dir, "rev-parse", "HEAD");
+    git(dir, "update-index", "--add", "--cacheinfo", `160000,${head},sub`);
+    git(dir, "commit", "-qm", "gitlink");
+    const withGitlink = git(dir, "rev-parse", "HEAD");
+    git(dir, "rm", "-q", "--cached", "sub");
+    write(dir, "sub", "now a file\n");
+    fs.rmSync(path.join(dir, "gone.txt"));
+    git(dir, "add", "-A"); git(dir, "commit", "-qm", "file");
+    const withFile = git(dir, "rev-parse", "HEAD");
+    expect((await diffTrees(dir, withGitlink, withFile)).map((d) => d.path).sort()).toEqual(["gone.txt", "sub"]);
+    expect((await diffTrees(dir, withFile, withGitlink)).map((d) => d.path).sort()).toEqual(["gone.txt", "sub"]);
+    git(dir, "reset", "--hard", withFile);
+    await expect(applyDelta(dir, withFile, withGitlink, "target-wins")).rejects.toThrow(/submodule/);
+    expect(read(dir, "sub")).toBe("now a file\n");
+    expect(fs.existsSync(path.join(dir, "gone.txt"))).toBe(false);
   });
 });
 
