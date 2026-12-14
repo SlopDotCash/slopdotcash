@@ -169,7 +169,7 @@ describe("applyDelta", () => {
 });
 
 describe("gitlink transitions", () => {
-  it("diffs submodule<->file transitions and refuses file->submodule before mutating", async () => {
+  it("diffs submodule<->file transitions, satisfies an added submodule, and removes a checked-out one", async () => {
     const dir = repo({ "seed.txt": "seed\n", "gone.txt": "gone\n" });
     const head = git(dir, "rev-parse", "HEAD");
     git(dir, "update-index", "--add", "--cacheinfo", `160000,${head},sub`);
@@ -183,9 +183,24 @@ describe("gitlink transitions", () => {
     expect((await diffTrees(dir, withGitlink, withFile)).map((d) => d.path).sort()).toEqual(["gone.txt", "sub"]);
     expect((await diffTrees(dir, withFile, withGitlink)).map((d) => d.path).sort()).toEqual(["gone.txt", "sub"]);
     git(dir, "reset", "--hard", withFile);
-    await expect(applyDelta(dir, withFile, withGitlink, "target-wins")).rejects.toThrow(/submodule/);
-    expect(read(dir, "sub")).toBe("now a file\n");
-    expect(fs.existsSync(path.join(dir, "gone.txt"))).toBe(false);
+    // File -> submodule: the file is cleared so git's submodule update can
+    // check the gitlink out; the rest of the delta still applies.
+    await applyDelta(dir, withFile, withGitlink, "target-wins");
+    expect(fs.existsSync(path.join(dir, "sub"))).toBe(false);
+    expect(read(dir, "gone.txt")).toBe("gone\n");
+    // Added submodule with a directory already there (checked out): the
+    // step is satisfied, the directory is left alone, no refusal loop.
+    fs.mkdirSync(path.join(dir, "sub"));
+    write(dir, "sub/checked.txt", "checked out\n");
+    await applyDelta(dir, withFile, withGitlink, "target-wins");
+    expect(read(dir, "sub/checked.txt")).toBe("checked out\n");
+    // Submodule removal with a checked-out directory deletes it instead of
+    // throwing EISDIR mid-apply.
+    git(dir, "rm", "-q", "--cached", "sub");
+    git(dir, "commit", "-qm", "remove submodule");
+    const withoutGitlink = git(dir, "rev-parse", "HEAD");
+    await applyDelta(dir, withGitlink, withoutGitlink, "target-wins");
+    expect(fs.existsSync(path.join(dir, "sub"))).toBe(false);
   });
 });
 

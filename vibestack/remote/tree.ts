@@ -590,12 +590,20 @@ export async function applyDelta(worktree: string, base: Sha, target: Sha, prior
   if (unsafe) throw new Error(`refusing to write ${JSON.stringify(unsafe.path)}`);
   const algo = target.length === 64 ? "sha256" : "sha1";
   const disk = onDisk(worktree, delta.map((d) => d.path), algo);
-  const steps = planDelta(delta, (file) => disk.get(file) ?? null, priority, ours);
+  const planned = planDelta(delta, (file) => disk.get(file) ?? null, priority, ours);
   const root = path.resolve(worktree);
   const realRoot = fs.realpathSync(root);
-  // Refuse the direction streamBlobs cannot write, before mutating anything.
-  const gitlinkWrite = steps.find((s) => s.kind === "write" && s.entry.mode === "160000");
-  if (gitlinkWrite) throw new Error(`refusing to replace ${JSON.stringify(gitlinkWrite.path)} with a submodule; check it out with git instead`);
+  // A gitlink target is left to git's submodule update, never streamed: an
+  // existing directory (a checked-out submodule) or an absent path already
+  // satisfies it, so the step is "same" and the delta can advance; a regular
+  // file/symlink in the way is deleted so the checkout can land. Refusing
+  // instead blocked every later run, since onDisk never reports a gitlink.
+  const steps = planned.map((step): Step => {
+    if (step.kind !== "write" || step.entry.mode !== "160000") return step;
+    const stat = fs.lstatSync(path.join(root, step.path), { throwIfNoEntry: false });
+    return !stat || stat.isDirectory() ? { kind: "same", path: step.path } : { kind: "delete", path: step.path };
+  });
+  const gitlinkDeletes = new Set(delta.filter((d) => d.base?.mode === "160000" && d.target === null).map((d) => d.path));
   const targetsByBlob = new Map<Sha, BlobTargets>();
   const targetFor = (blob: Sha): BlobTargets => {
     let entry = targetsByBlob.get(blob);
@@ -606,7 +614,9 @@ export async function applyDelta(worktree: string, base: Sha, target: Sha, prior
     if (step.kind !== "delete") continue;
     assertNoSymlinkAncestors(root, step.path);
     const full = path.resolve(root, step.path);
-    fs.rmSync(full, { force: true });
+    // Removing a submodule deletes its checked-out directory; a plain
+    // rmSync on the non-empty directory throws EISDIR mid-apply.
+    fs.rmSync(full, { force: true, recursive: gitlinkDeletes.has(step.path) });
     removeEmptyParents(root, path.dirname(full));
   }
   for (const step of steps) {
