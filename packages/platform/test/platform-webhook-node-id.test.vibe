@@ -1,0 +1,12 @@
+import { assert, it } from "@effect/vitest"
+import { signedDelivery } from "../src/testing/github/webhooks.ts"
+
+it('a signed delivery carries the installation node_id GitHub would send (spec/slopbot/webhookDelivery.md, "Bounded bytes and strict object decoding are required")', () => {
+  const app = { id: "1", webhookSecret: "secret" } as Parameters<typeof signedDelivery>[0]
+  const request = signedDelivery(app, "installation", {}, { installationId: 12345 })
+  return request.text().then((text) => {
+    const body = JSON.parse(text) as { installation: { id: number; node_id: string } }
+    assert.strictEqual(body.installation.id, 12345)
+    assert.strictEqual(Buffer.from(body.installation.node_id, "base64").toString(), "023:IntegrationInstallation12345")
+  })
+})
