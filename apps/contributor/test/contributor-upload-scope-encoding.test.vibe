@@ -1,0 +1,13 @@
+// spec/contributor/traceServer.md, "An upload intent is a five-minute one-time capability that only its exact retry renews"
+import { assert, describe, it } from "@effect/vitest"
+import { capabilityScopeText } from "../src/runs/capability.vibe"
+
+const citation = `spec/contributor/traceServer.md, "An upload intent is a five-minute one-time capability that only its exact retry renews"`
+
+describe("capabilityScopeText", () => {
+  it(`keeps scope fields apart (${citation})`, () => {
+    const left = capabilityScopeText({ actor: "a:b", runId: "c", key: "k", digest: "d" })
+    const right = capabilityScopeText({ actor: "a", runId: "b:c", key: "k", digest: "d" })
+    assert.deepStrictEqual([left === right, left === capabilityScopeText({ actor: "a:b", runId: "c", key: "k", digest: "d" })], [false, true])
+  })
+})
