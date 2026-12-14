@@ -245,7 +245,6 @@ function parseXmlAttributes(rawAttrs: string): Record<string, string> {
   return attrs;
 }
 
-/** Index of the `>` closing the tag that starts at `start`, ignoring `>` inside quoted attribute values (legal XML, e.g. name="test_cmp[2>1]"). */
 function scanTagEnd(xml: string, start: number): number {
   let quote: string | undefined;
   for (let i = start; i < xml.length; i++) {
@@ -261,7 +260,6 @@ function scanTagEnd(xml: string, start: number): number {
   return -1;
 }
 
-/** The next `</tag>` at or after `from`, skipping CDATA sections and XML comments whose text may name the close tag. */
 function findCloseTag(xml: string, from: number, tag: string): { index: number; end: number } | undefined {
   const close = `</${tag}>`;
   let at = from;
@@ -279,7 +277,6 @@ function findCloseTag(xml: string, from: number, tag: string): { index: number; 
   }
 }
 
-/** The same text with CDATA sections and XML comments blanked to spaces, so tag searches skip their contents at unchanged offsets. */
 function blankCdataAndComments(xml: string): string {
   return xml.replace(/<!--[\s\S]*?-->|<!\[CDATA\[[\s\S]*?\]\]>/g, (section) => " ".repeat(section.length));
 }
