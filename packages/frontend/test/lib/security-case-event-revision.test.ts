@@ -38,3 +38,9 @@ it('refuses a security case where security case event revision counts revisions 
   expect(caseOf(caseRecordOf({ events: [{ revision: 1.5, kind: "submit", at: "2026-12-01T00:00:00.000Z", reason: null }] }))).toBeUndefined();
   expect(caseOf(caseRecordOf({ events: [{ revision: -1, kind: "submit", at: "2026-12-01T00:00:00.000Z", reason: null }] }))).toBeUndefined();
 });
+
+it('refuses a case revision that does not count revisions (review follow-up)', () => {
+  expect(caseOf(caseRecordOf({ revision: 0 }))).toBeUndefined();
+  expect(caseOf(caseRecordOf({ revision: 1.5 }))).toBeUndefined();
+  expect(caseOf(caseRecordOf({ revision: -1 }))).toBeUndefined();
+});
