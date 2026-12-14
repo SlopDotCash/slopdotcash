@@ -88,7 +88,7 @@ effect function updateOptInHandler(actor: Actor) {
   if (projects === undefined) throw badRequest(`projects must contain at most ${maxProjects} valid project slugs.`)
   const note = input.note === undefined ? existing.note : input.note.trim()
   if ([...note].length > 160) throw badRequest("note must be at most 160 characters.")
-  if (!existing.optedIn && !input.optedIn && sameTokens(existing.languages, languages) && sameTokens(existing.projects, projects) && existing.note === note) {
+  if (existing.optedIn === input.optedIn && sameTokens(existing.languages, languages) && sameTokens(existing.projects, projects) && existing.note === note) {
     return json(existing, 200, privateHeaders)
   }
   const saved = try saveOptInState(

@@ -86,6 +86,12 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "24
       json: { optedIn: true, languages: ["TypeScript", "Rust"], projects: ["slop", "vibestack"], note: "Interested in formal tools" },
       headers: { cookie: alice.cookie },
     })
+    const aliceEventsAfterEnable = try area.sql("SELECT opted_in FROM recruiting_opt_in_events WHERE github_id = ? ORDER BY id ASC", alice.githubId)
+    const aliceEnabledAgain = try area.request("/api/v1/recruiting/opt-in", {
+      json: { optedIn: true, languages: ["TypeScript", "Rust"], projects: ["slop", "vibestack"], note: "Interested in formal tools" },
+      headers: { cookie: alice.cookie },
+    })
+    const aliceEventsAfterRepeatEnable = try area.sql("SELECT opted_in FROM recruiting_opt_in_events WHERE github_id = ? ORDER BY id ASC", alice.githubId)
     const bobEnabled = try area.request("/api/v1/recruiting/opt-in", {
       json: { optedIn: true, languages: ["Go"], projects: ["other-proj"], note: "Backend Go" },
       headers: { cookie: bob.cookie },
@@ -217,6 +223,9 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "24
       aliceDisabledAgainStatus: aliceDisabledAgain.status,
       aliceAuditEvents: aliceEventsAfterDisable.map((row) => row.opted_in),
       aliceAuditEventsUnchanged: aliceEventsAfterRepeatDisable.length === aliceEventsAfterDisable.length,
+      aliceRepeatEnableStatus: aliceEnabledAgain.status,
+      aliceAuditEventsUnchangedOnRepeatEnable: aliceEventsAfterRepeatEnable.length === aliceEventsAfterEnable.length,
+      aliceUpdatedAtUnchangedOnRepeatEnable: fields(aliceEnabledAgain).updatedAt === fields(aliceEnabled).updatedAt,
       afterOptOutCount: (afterOptOutDir.members as ReadonlyArray<unknown>).length,
       introAfterOptOut,
       walletRefusals: [walletGetRefused, walletPostRefused, walletIntroRefused],
@@ -263,6 +272,9 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "24
       aliceDisabledAgainStatus: 200,
       aliceAuditEvents: [1, 0],
       aliceAuditEventsUnchanged: true,
+      aliceRepeatEnableStatus: 200,
+      aliceAuditEventsUnchangedOnRepeatEnable: true,
+      aliceUpdatedAtUnchangedOnRepeatEnable: true,
       afterOptOutCount: 0,
       introAfterOptOut: [404, "recruiting_not_opted_in"],
       walletRefusals: [401, 401, 401],
