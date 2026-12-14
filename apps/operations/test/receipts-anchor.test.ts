@@ -83,6 +83,24 @@ function build(payments: VaultPayment[], prevItems: ReceiptItem[], rewardAsset: 
 }
 
 describe("receipt anchors", () => {
+  it(`groups one EVM asset reported checksummed and lowercase as one receipt (${citation})`, () => {
+    const checksummed = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913";
+    const items = build([payment("a", checksummed, 1), payment("b", assets.stable, 2)], [], assets.stable);
+    expect(items).toHaveLength(1);
+    expect(items[0]?.assetAddress).toBe(assets.stable);
+    expect(items[0]?.contributors).toBe(2);
+    expect(items[0]?.total).toBe("200");
+  });
+
+  it(`publishes nothing when rows for one asset disagree on decimals (${citation})`, () => {
+    const items = build(
+      [payment("a", assets.stable, 1), { ...payment("b", assets.stable, 2), decimals: 18 }],
+      [],
+      assets.stable,
+    );
+    expect(items).toEqual([]);
+  });
+
   it(`drops payments whose network is only an Object.prototype key (${citation})`, () => {
     const items = build([{ ...payment("a", assets.stable, 1), network: "constructor" }], [], assets.stable);
     expect(items).toEqual([]);

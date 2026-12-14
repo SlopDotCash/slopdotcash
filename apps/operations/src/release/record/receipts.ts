@@ -83,7 +83,13 @@ function assetKey(network: string, address: string): string {
 }
 
 export function groupKey(projectId: string, month: string, network: string, assetAddress: string): string {
-  return `${projectId}|${month}|${network}|${assetAddress}`;
+  // One EVM asset, two spellings (checksummed vs lowercase), is one group: key by the normalised asset,
+  // as assetKey/STABLE/heldOnLatest already do. Solana addresses stay case-sensitive.
+  return `${projectId}|${month}|${assetKey(network, assetAddress)}`;
+}
+
+function normalisedAsset(network: string, address: string): string {
+  return networkOf(network)?.kind === "solana" ? address : address.toLowerCase();
 }
 
 export function amount(minorUnits: bigint | number | string, decimals: number): string {
@@ -135,7 +141,7 @@ export function payment(input: unknown): VaultPayment | null {
     projectId: p.projectId,
     network: p.network,
     month,
-    asset: p.assetAddress,
+    asset: normalisedAsset(p.network, p.assetAddress),
     decimals: dec,
     net,
     tx: p.transactionId,
@@ -270,7 +276,7 @@ export function receiptsFrom(input: ReceiptsFromInput): ReadonlyArray<ReceiptIte
   const groups = new Map<string, VaultPayment[]>();
   const publicByAsset = new Map<string, VaultPayment[]>();
   for (const p of payments) {
-    const ak = `${p.projectId}|${p.network}|${p.asset}`;
+    const ak = `${p.projectId}|${assetKey(p.network, p.asset)}`;
     const existingPublic = publicByAsset.get(ak);
     if (existingPublic === undefined) publicByAsset.set(ak, [p]);
     else existingPublic.push(p);
@@ -296,7 +302,10 @@ export function receiptsFrom(input: ReceiptsFromInput): ReadonlyArray<ReceiptIte
       );
     const firstRow = rows[0];
     if (firstRow === undefined || firstRow.month === null) continue;
-    const { projectId, month, network, asset, decimals } = firstRow;
+    const { projectId, month, network, decimals } = firstRow;
+    const asset = normalisedAsset(network, firstRow.asset);
+    // Rows for one asset that disagree on decimals cannot be summed in minor units: publish nothing.
+    if (rows.some((row) => row.decimals !== decimals)) continue;
     const net = networkOf(network);
     if (net === undefined) continue;
     const project = projects.get(projectId);
@@ -319,7 +328,7 @@ export function receiptsFrom(input: ReceiptsFromInput): ReadonlyArray<ReceiptIte
     }
     if (outside.length === 0) continue;
     const known = assetOf(project, network, asset);
-    const tot = totals.get(`${projectId}|${network}|${asset}`);
+    const tot = totals.get(`${projectId}|${assetKey(network, asset)}`);
     const isFinal = (p: VaultPayment) => confirmed.has(`${network}:${p.tx}`);
     const prev = before.get(key);
     if (prev === undefined) {
@@ -354,7 +363,7 @@ export function receiptsFrom(input: ReceiptsFromInput): ReadonlyArray<ReceiptIte
     );
     const totalMinor = finalPayments.reduce((sum, p) => sum + p.net, 0n);
     const feeMinor = finalPayments.reduce((sum, p) => sum + feeOn(p.net), 0n);
-    const allPublic = publicByAsset.get(`${projectId}|${network}|${asset}`) ?? [];
+    const allPublic = publicByAsset.get(`${projectId}|${assetKey(network, asset)}`) ?? [];
     const publicNet = allPublic.reduce((sum, p) => sum + p.net, 0n);
     const publicFees = allPublic.reduce((sum, p) => sum + feeOn(p.net), 0n);
     const privateRecords = tot !== undefined ? tot.paid > publicNet : Boolean(prev?.privateRecords);
@@ -558,13 +567,13 @@ export async function loadReceipts(
         confirmed.add(id);
       }
     }
-    const tk = `${p.projectId}|${p.network}|${p.asset}`;
+    const tk = `${p.projectId}|${assetKey(p.network, p.asset)}`;
     if (totals.has(tk)) continue;
     try {
       const data = asRecord(await fetchJson(`${PAY_API}/projects/${p.projectId}/totals`));
       for (const entry of Array.isArray(data?.assets) ? data.assets : []) {
         const a = asRecord(entry);
-        if (a === null || a.network !== p.network || a.assetAddress !== p.asset) continue;
+        if (a === null || a.network !== p.network || typeof a.assetAddress !== "string" || normalisedAsset(p.network, a.assetAddress) !== p.asset) continue;
         const paid = minor(a.totalNetPaidBase);
         if (paid !== null) {
           totals.set(tk, {
