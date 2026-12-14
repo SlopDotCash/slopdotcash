@@ -160,7 +160,7 @@ export function repositoryIdFromUrl(registry: Registry, url: string): string | u
 }
 
 export function sameActor(left: GitHubActor, right: GitHubActor): boolean {
-  return left.login === right.login && left.avatarUrl === right.avatarUrl && left.url === right.url && left.kind === right.kind
+  return left.login.toLowerCase() === right.login.toLowerCase() && left.avatarUrl === right.avatarUrl && left.url.toLowerCase() === right.url.toLowerCase() && left.kind === right.kind
 }
 
 const actorKindNames: ReadonlyArray<string> = ["Bot", "Mannequin", "Organization", "User", "Unknown"]
