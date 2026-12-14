@@ -1,0 +1,11 @@
+// spec/operations/release.md, "Every required check binds the same source and built artifact"
+import { assert, describe, it } from "@effect/vitest"
+import { recordsJsonOf } from "../src/release/evidence/agentClients.vibe"
+
+const citation = `spec/operations/release.md, "Every required check binds the same source and built artifact"`
+
+describe("recordsJsonOf", () => {
+  it(`refuses agent-client records naming one field twice (${citation})`, () => {
+    assert.deepStrictEqual([recordsJsonOf('{"a":1}'), recordsJsonOf('{"a":1,"a":2}'), recordsJsonOf('{"a":1,"\\u0061":2}'), recordsJsonOf('{"a":{"b":1,"b":2}}'), recordsJsonOf('{"a":"\\"a\\":1"}'), recordsJsonOf('[{"a":1},{"a":2}]')], [{ a: 1 }, undefined, undefined, undefined, { a: '"a":1' }, [{ a: 1 }, { a: 2 }]])
+  })
+})
