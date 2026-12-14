@@ -49,8 +49,14 @@ export interface Summary {
 
 const evidencePath = /^([a-zA-Z0-9_.-]+(?:\/[a-zA-Z0-9_.-]+)*)(?::\d+(?::\d+)?)?$/u;
 
+function hasDotSegment(filePath: string): boolean {
+  const normalized = filePath.trim().replace(/^(?:\.\/)+/u, "");
+  return normalized.split("/").some((segment) => segment === "." || segment === "..");
+}
+
 function pathOf(evidence: string): string | null {
-  return evidencePath.exec(evidence.trim())?.[1] ?? null;
+  const path = evidencePath.exec(evidence.trim())?.[1] ?? null;
+  return path === null || hasDotSegment(path) ? null : path;
 }
 
 function isTemplatePath(filePath: string): boolean {
@@ -59,12 +65,12 @@ function isTemplatePath(filePath: string): boolean {
 }
 
 /** @throws {never} */
-export function findingsLocationOf(result: RecordedResult | undefined): FindingsLocation | undefined {
+export function findingsLocationOf(result: Pick<RecordedResult, "artifacts" | "findings"> | undefined): FindingsLocation | undefined {
   if (result === undefined) return undefined;
   const held = result.artifacts.filter((artifact) => artifact.state !== "released");
-  let template = held.some((artifact) => isTemplatePath(artifact.path));
-  let repository = held.some((artifact) => !isTemplatePath(artifact.path));
-  let unknown = false;
+  let template = held.some((artifact) => !hasDotSegment(artifact.path) && isTemplatePath(artifact.path));
+  let repository = held.some((artifact) => !hasDotSegment(artifact.path) && !isTemplatePath(artifact.path));
+  let unknown = held.some((artifact) => hasDotSegment(artifact.path));
   for (const finding of result.findings) {
     const path = pathOf(finding.evidence);
     if (path === null) unknown = true;
