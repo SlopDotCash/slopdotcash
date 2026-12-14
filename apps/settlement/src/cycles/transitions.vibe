@@ -115,6 +115,11 @@ export function repeatsKey(source: string) {
   return false
 }
 
+export function rowsNameOneIntentEach(rows: ReadonlyArray<{ readonly intentId: string }>): boolean {
+  const intents = rows.map((row) => row.intentId)
+  return intents.every((intent) => intent !== "") && new Set(intents).size === intents.length
+}
+
 function periodOf(cycleId: string) {
   return Number(cycleId.slice(0, 4)) * 100 + Number(cycleId.slice(5, 7))
 }
@@ -199,6 +204,7 @@ effect function parsedManifest(bytes: Uint8Array, actors: Map<string, number>) {
     const row = manifest.allocations[index]
     if (row !== undefined) rows.push(try rowOf(row, index, actors))
   }
+  if (!rowsNameOneIntentEach(rows)) throw refusal("Cycle manifest rows must each name one intent")
   const model: Manifest = {
     project: manifest.projectId,
     period,

@@ -1,0 +1,11 @@
+// spec/settlement/unsafeDestinations.md, "An existing cycle manifest keeps its identity"
+import { assert, describe, it } from "@effect/vitest"
+import { rowsNameOneIntentEach } from "../src/cycles/transitions.vibe"
+
+const citation = `spec/settlement/unsafeDestinations.md, "An existing cycle manifest keeps its identity"`
+
+describe("rowsNameOneIntentEach", () => {
+  it(`keeps one cycle row per stated intent (${citation})`, () => {
+    assert.deepStrictEqual([rowsNameOneIntentEach([{ intentId: "a" }, { intentId: "b" }]), rowsNameOneIntentEach([{ intentId: "a" }, { intentId: "a" }]), rowsNameOneIntentEach([{ intentId: "" }])], [true, false, false])
+  })
+})
