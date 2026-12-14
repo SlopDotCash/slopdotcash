@@ -1,0 +1,14 @@
+// spec/security/enforcement.md, "Flag evidence text is readable only by its reporter and administrators, and the public sees only the restriction"
+import { assert, describe, it } from "@effect/vitest"
+import { evidenceUrlOf } from "../src/enforcement/routes.vibe"
+
+const citation = 'spec/security/enforcement.md, "Flag evidence text is readable only by its reporter and administrators, and the public sees only the restriction"'
+
+describe("evidenceUrlOf", () => {
+  it.effect(`reads an evidence URL host spelled with the DNS root dot as the same host (${citation})`, () => effect {
+    const rooted = try evidenceUrlOf("https://github.com./owner/repo/issues/1")
+    const doubled = evidenceUrlOf("https://github.com../owner/repo/issues/1") catch effect () => { return "refused" }
+    const lookalike = evidenceUrlOf("https://github.com.evil.example/owner/repo") catch effect () => { return "refused" }
+    assert.deepStrictEqual([rooted, doubled, lookalike], ["https://github.com/owner/repo/issues/1", "refused", "refused"])
+  })
+})

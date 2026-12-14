@@ -95,12 +95,14 @@ effect function evidenceOf(value: unknown) {
   return evidence
 }
 
-effect function evidenceUrlOf(value: unknown) {
+export effect function evidenceUrlOf(value: unknown) {
   if (value === undefined || value === null || value === "") return null
   if (typeof value !== "string" || value.length > 500) throw refused(postProjectFlagsById.invalidRequestEvidenceUrlMustBeA)
   const url = URL.parse(value)
   if (url === null) throw refused(postProjectFlagsById.invalidRequestEvidenceUrlMustBeA)
-  if (url.protocol !== "https:" || url.hostname !== "github.com" || url.username !== "" || url.password !== "" || url.port !== "" || url.href.length < 20) throw refused(postProjectFlagsById.invalidRequestEvidenceUrlMustBeAn)
+  const hostname = url.hostname.endsWith(".") ? url.hostname.slice(0, -1) : url.hostname
+  if (url.protocol !== "https:" || hostname !== "github.com" || url.username !== "" || url.password !== "" || url.port !== "" || url.href.length < 20) throw refused(postProjectFlagsById.invalidRequestEvidenceUrlMustBeAn)
+  url.hostname = hostname
   return url.href
 }
 
