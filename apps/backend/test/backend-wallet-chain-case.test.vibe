@@ -1,0 +1,14 @@
+// spec/backend/wallets.md, "Registration appends an immutable successor or returns the current registry row"
+import { assert, describe, it } from "@effect/vitest"
+import { chainOf } from "../src/wallets/records.vibe"
+
+const citation = 'spec/backend/wallets.md, "Registration appends an immutable successor or returns the current registry row"'
+
+describe("chainOf", () => {
+  it(`reads a wallet chain name in any letter case (${citation})`, () => {
+    assert.deepStrictEqual(
+      ["solana", "Solana", "BASE", " Robinhood ", "ethereum", "bitcoin", "", 7].map((value) => chainOf(value)),
+      ["Solana", "Solana", "Base", "Robinhood", "Ethereum", undefined, undefined, undefined],
+    )
+  })
+})

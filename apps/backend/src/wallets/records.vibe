@@ -15,7 +15,9 @@ export function chainName(chain: WalletChain): ChainName {
 }
 
 export function chainOf(value: unknown): WalletChain | undefined {
-  return typeof value === "string" && Object.hasOwn(chainsByName, value) ? chainsByName[value] : undefined
+  if (typeof value !== "string") return undefined
+  const folded = value.trim().toLowerCase()
+  return Object.hasOwn(chainsByName, folded) ? chainsByName[folded] : undefined
 }
 
 export const walletClaimRepository = "SlopDotCash/slopdotcash"
