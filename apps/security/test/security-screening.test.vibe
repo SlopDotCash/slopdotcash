@@ -291,6 +291,11 @@ effect function outcomes(screened: Screened.Shape) {
   const j = try submit(world, "41010", "screening-case-j-0001", reportA)
   try screen(screened, "41010", j.id, 3)
   const callsWithoutSpend = fake.calls.length - callsBeforeKeyless
+  // spec/security/screening.md, "The fixed private route treats missing and partial provider evidence as unavailable"
+  const reportM = reportOf("Vault share price inflates through a first-deposit donation", "A first depositor donates to inflate the share price so later deposits mint no shares.")
+  const m = try submit(world, "41011", "screening-case-m-0001", reportM)
+  fake.reply(screeningOf(reportM.summary), { ...decided("legitimate", "Concrete first-deposit inflation with a safe reproduction."), model: "claude-haiku-4.5" })
+  try screen(screened, "41011", m.id, 3)
 
   fake.reply(screeningOf(reportE.summary), decided("legitimate", "Concrete reentrancy with a safe reproduction."))
   fake.reply(analysisOf(reportE.summary), assessed("Claims pay before they are marked spent."))
@@ -313,6 +318,7 @@ effect function outcomes(screened: Screened.Shape) {
     h: try intakeOf(world, h.id),
     i: try intakeOf(world, i.id),
     j: try intakeOf(world, j.id),
+    m: try intakeOf(world, m.id),
     callsWithoutSpend,
     retriedE: retriedE.status,
     unanswered: fake.unanswered.length,
@@ -338,6 +344,7 @@ effect function outcomes(screened: Screened.Shape) {
     h: intake(1, "unavailable", unavailableReason, 5),
     i: intake(1, "unavailable", unavailableReason, 5, { provider: null, model: null }),
     j: intake(1, "needs-information", duplicateReason, 3, { provider: null, model: null }),
+    m: intake(1, "unavailable", unavailableReason, 5),
     callsWithoutSpend: 0,
     retriedE: 200,
     unanswered: 0,

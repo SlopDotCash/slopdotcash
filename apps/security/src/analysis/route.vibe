@@ -53,5 +53,6 @@ export effect function privateCall(system: string, content: string, timeoutMs: n
     accept: "allText",
   }) catch (failure) => failure.category
   if (typeof reply === "string") return { kind: "failed", failure: reply } satisfies RouteOutcome
+  if (reply.model !== privateModel) return { kind: "failed", failure: "Malformed" } satisfies RouteOutcome
   return { kind: "answered", text: reply.text } satisfies RouteOutcome
 }
