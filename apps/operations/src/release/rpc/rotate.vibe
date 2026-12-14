@@ -100,6 +100,10 @@ const unreadJournal: FeeJournal = { reviewedDatabase: false, readable: false, op
 const unreadBoundary: Boundary = { onlyActive: 0, latest: 0, deployment: 0, liveMain: false }
 const unreadVersion: CandidateCheck = { successor: false, tagged: false, lineage: false, sameCode: false, sameRuntime: false, sameBindings: false }
 
+export function robinhoodRotationReleaseOf(value: string) {
+  return value.trim().toLowerCase() === "enabled"
+}
+
 function refused(message: string) {
   return new RotationRefused({ message })
 }
@@ -304,7 +308,7 @@ effect function admitRun(run: RotationRun) {
   const trustedMain = sourceSha.test(sha) && ref === "refs/heads/main"
   const verifiedTls = (try text("NODE_TLS_REJECT_UNAUTHORIZED")) !== "0"
   const manualDispatch = rotationAdmitted("RpcRotationRun", runRef)
-  const releaseEnabled = (try text("SLOP_FEE_CONVERTER_RELEASE")) === "enabled"
+  const releaseEnabled = robinhoodRotationReleaseOf(try text("SLOP_FEE_CONVERTER_RELEASE"))
   const runnerPaths = files.isAbsolute(summary) && files.isAbsolute(runnerTemp)
   const order = [
     { passed: trustedMain && verifiedTls, message: "The fee-converter release requires trusted main and verified TLS." },

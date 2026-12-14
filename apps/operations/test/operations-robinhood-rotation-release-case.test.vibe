@@ -1,0 +1,11 @@
+// spec/operations/robinhoodRpcRotation.md, "A rotation is admitted only on trusted main from a manual dispatch with the release enabled and an exact expected version"
+import { assert, describe, it } from "@effect/vitest"
+import { robinhoodRotationReleaseOf } from "../src/release/rpc/rotate.vibe"
+
+const citation = `spec/operations/robinhoodRpcRotation.md, "A rotation is admitted only on trusted main from a manual dispatch with the release enabled and an exact expected version"`
+
+describe("robinhoodRotationReleaseOf", () => {
+  it(`reads the Robinhood rotation release switch in any letter case (${citation})`, () => {
+    assert.deepStrictEqual(["enabled", "ENABLED", " Enabled ", "disabled", "off", ""].map((value) => robinhoodRotationReleaseOf(value)), [true, true, true, false, false, false])
+  })
+})
