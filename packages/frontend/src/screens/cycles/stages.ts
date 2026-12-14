@@ -71,7 +71,7 @@ function paymentDescription(facts: CycleFacts): string {
     case "PayStageDue":
       return `Pay day ${payDayText}`;
     case "PayStageLate":
-      return `Late, pay day was ${payDayText}, still owed`;
+      return `Late, pay day was ${payDayText}, still due`;
     case "PayStageReady":
       return "Ready";
     case "PayStageUnverified":

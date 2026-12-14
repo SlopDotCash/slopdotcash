@@ -15701,7 +15701,7 @@
     },
     {
       "path": "spec/frontend/recordPages.md",
-      "sha256": "761911fb28a3f7c5063a3e06f649cd01813d903b4609064e3e4db7a0362be2a4",
+      "sha256": "27ced71714c8ce15ce4c1e2229e394e10254c057d4f26d78bf326b26f2dd7548",
       "module": "frontend__recordPages",
       "stories": [
         {
@@ -16611,7 +16611,7 @@
     },
     {
       "path": "spec/frontend/views.md",
-      "sha256": "ebd68b98509fafff124defb5e65f97d610bc1e3c7279e2aa3d423a5d408f296e",
+      "sha256": "e05cee16305fab69b8807e1df1f239912fc6353664d5ee819279f5bc59a55551",
       "module": "frontend__views",
       "stories": [
         {
