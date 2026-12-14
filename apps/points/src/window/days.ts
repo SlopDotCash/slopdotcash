@@ -8,7 +8,7 @@ export const dayMs = 86400000;
 export function upperDay(nowMs: number): number {
   //@ requires nowMs >= 0
   //@ ensures (\result - 1) * 86400000 < nowMs && nowMs <= \result * 86400000
-  return Math.floor((nowMs + dayMs - 1) / dayMs);
+  return Number.isFinite(nowMs) && nowMs >= 0 ? Math.floor((nowMs + dayMs - 1) / dayMs) : 0;
 }
 
 export function dayOf(upper: number, toMs: number, millis: number): number {
@@ -16,11 +16,13 @@ export function dayOf(upper: number, toMs: number, millis: number): number {
   //@ ensures millis === toMs - windowDays * 86400000 ==> \result === upper - windowDays
   //@ ensures millis >= toMs <==> \result >= upper
   //@ ensures millis >= toMs - windowDays * 86400000 <==> \result >= upper - windowDays
-  return upper + Math.floor((millis - toMs) / dayMs);
+  if (!Number.isFinite(upper)) return 0;
+  return Number.isFinite(millis) && Number.isFinite(toMs) ? upper + Math.floor((millis - toMs) / dayMs) : upper;
 }
 
 export function mergedDay(at: number, atMs: number, mergedAtMs: number): number {
   //@ ensures at > 0 ==> \result > 0
   //@ ensures at >= \result <==> atMs >= mergedAtMs
-  return atMs < mergedAtMs ? at + 1 : at;
+  if (!Number.isFinite(at)) return 0;
+  return Number.isFinite(atMs) && Number.isFinite(mergedAtMs) && atMs < mergedAtMs ? at + 1 : at;
 }
