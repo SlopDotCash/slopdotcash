@@ -1,0 +1,11 @@
+// spec/slopbot/valueEvidence.md, "Evidence is complete only when every listed page was read; a page cap never implies coverage"
+import { assert, describe, it } from "@effect/vitest"
+import { isOid } from "../src/value/workUnits/source.vibe"
+
+const citation = `spec/slopbot/valueEvidence.md, "Evidence is complete only when every listed page was read; a page cap never implies coverage"`
+
+describe("isOid", () => {
+  it(`reads a commit id in either hex case (${citation})`, () => {
+    assert.deepStrictEqual([isOid("A".repeat(40)), isOid("a".repeat(40)), isOid("g".repeat(40)), isOid("a".repeat(39))], [true, true, false, false])
+  })
+})

@@ -5,7 +5,7 @@ import { read } from "../evidence/collect.vibe"
 
 export const listingLimitBytes = 16 * 1024 * 1024
 
-const objectIdPattern = /^[a-f0-9]{40}$/u
+const objectIdPattern = /^[a-f0-9]{40}$/iu
 
 export function isOid(value: unknown): value is string {
   return typeof value === "string" && objectIdPattern.test(value)
