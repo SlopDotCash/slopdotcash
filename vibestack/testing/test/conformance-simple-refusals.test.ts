@@ -17,7 +17,7 @@ describe("planModel simple strategy refusals", () => {
     });
     expect(plan.paths).toHaveLength(1);
     expect(plan.paths[0]!.steps.map((step) => [step.event.type, step.allowed])).toEqual([["poke", false]]);
-    expect(plan.coverage.refused).toEqual(["poke"]);
+    expect(plan.coverage.transitions.refused).toEqual(["poke"]);
   });
 
   it("keeps an accepted simple path, and no path where refusals were not asked for", () => {
