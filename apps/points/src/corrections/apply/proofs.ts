@@ -10,6 +10,9 @@ export function relabeled(labels: readonly number[], from: number, to: number): 
 
 /** @throws {never} */
 export function connectedLabels(candidates: number, members: readonly number[], sources: readonly number[], sourceCount: number): number[] {
+  if (!Number.isSafeInteger(candidates) || candidates < 0 || !Number.isSafeInteger(sourceCount) || sourceCount < 0 || members.length !== sources.length) return [];
+  if (members.some((member) => !Number.isSafeInteger(member) || member < 0 || member >= candidates)) return [];
+  if (sources.some((source) => !Number.isSafeInteger(source) || source < 0 || source >= sourceCount)) return [];
   //@ requires candidates >= 0 && sourceCount >= 0
   //@ requires members.length === sources.length
   //@ requires forall(k, 0 <= k && k < members.length ==> 0 <= members[k] && members[k] < candidates)
@@ -84,6 +87,7 @@ export function planClashes(owners: readonly number[], commits: readonly number[
 
 /** @throws {never} */
 export function ambiguousPlans(plans: number, owners: readonly number[], commits: readonly number[], paths: readonly number[]): boolean[] {
+  if (!Number.isSafeInteger(plans) || plans < 0 || owners.length !== commits.length || commits.length !== paths.length) return [];
   //@ requires plans >= 0
   //@ requires owners.length === commits.length && commits.length === paths.length
   //@ ensures \result.length === plans
