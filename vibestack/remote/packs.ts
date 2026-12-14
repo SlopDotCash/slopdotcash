@@ -457,10 +457,13 @@ async function readSlots(round: Round, keys: readonly string[]): Promise<(PackRe
  */
 async function list(round: Round, key: string, listed: readonly PackRef[], mine: readonly PackRef[], retired: ReadonlySet<string>, now: number): Promise<void> {
   let held = listed;
-  for (let write = 0; write < SLOT_WRITES; write++) {
+  // One more turn than there are writes: the read after the last write gets the same
+  // already-as-desired check as every other read, instead of falling into the failure below.
+  for (let write = 0; ; write++) {
     const packs = union([mine, held.filter((ref) => !retired.has(ref.sha256))], now).slice(-SLOT_REFS);
     const there = new Set(held.map((ref) => ref.sha256));
     if (packs.length === held.length && packs.every((ref) => there.has(ref.sha256))) return;
+    if (write === SLOT_WRITES) break;
     if (write > 0) await pause(round, SETTLE_MS * 2 ** write * Math.random());
     const put = await send(round, "PUT", `/${key}`, Buffer.from(JSON.stringify({ v: 1, packs })));
     if (put?.status !== 200) {
@@ -469,7 +472,10 @@ async function list(round: Round, key: string, listed: readonly PackRef[], mine:
     }
     await pause(round, SETTLE_MS * (0.5 + Math.random()));
     const read = await send(round, "GET", `/${key}`, undefined, SLOT_BYTES);
-    if (read?.status !== 200) return;
+    if (read?.status !== 200) {
+      if (read) round.failures.push(`GET HTTP ${read.status}`);
+      return;
+    }
     held = parseSlot(read.body);
   }
   round.failures.push(`another box kept replacing this box's slot through ${SLOT_WRITES} writes`);

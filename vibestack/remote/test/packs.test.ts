@@ -381,6 +381,24 @@ describe("packs", () => {
     expect(held(c.pool, mine)).toEqual(mine);
   });
 
+  it("reports no trouble when the fourth slot write is the one that sticks", async () => {
+    const id = idFor(6);
+    const a = box(id);
+    const b = box(id, a.repo);
+    const theirs = computed(b.pool, ".spec-cache", 2);
+    await b.exchange(theirs);
+    const stale = cache.objects.get(slotObject(a.repo, 6))!;
+    const slotPut = `PUT /v8/artifacts/${slotKey(a.repo, CLASS, "keyed", 6)}?slug=vibestack`;
+    let replaced = 0;
+    cache.stored = (line) => { if (line === slotPut && replaced++ < 3) cache.objects.set(slotObject(a.repo, 6), stale); };
+    const mine = computed(a.pool, ".spec-cache", 2);
+    const result = await a.exchange(mine);
+    expect(replaced).toBe(4);
+    expect(result.trouble).toBeNull();
+    expect(listed(a.repo, 6).sort()).toEqual([...a.ledger.published, ...b.ledger.published].map((ref) => ref.sha256).sort());
+    expect(a.lines.join("")).not.toContain("failed");
+  }, 60_000);
+
   it("retries a request the cache fails, and keeps what it could not publish for the next round", async () => {
     const a = box(idFor(8));
     const items = computed(a.pool, ".spec-cache", 2);
