@@ -42,11 +42,11 @@ function keyHolds(award: Award) {
   return (award.category === "merged-pull-request" || award.category === "trace-doubling") && workUnitPattern.test(award.workUnitId) && award.key === keyDigest({ ...parts, workUnitId: award.workUnitId })
 }
 
-function sourceFault(award: Award): string {
+export function sourceFault(award: Pick<Award, "category" | "sourceUrl">): string {
   const url = URL.parse(award.sourceUrl)
   if (url === null || url.protocol !== "https:" || url.username !== "" || url.password !== "") return "source"
   if (award.category !== "slopbot-penalty") return ""
-  return url.origin === "https://github.com" && pullPath.test(url.pathname) ? "" : "penalty"
+  return url.hostname.replace(/\.$/u, "") === "github.com" && url.port === "" && pullPath.test(url.pathname) ? "" : "penalty"
 }
 
 interface Digested {

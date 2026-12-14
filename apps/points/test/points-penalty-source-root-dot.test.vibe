@@ -1,0 +1,11 @@
+// spec/points/journal.md, "Revisions bind a key, a recorded rule and a reconciling decision"
+import { assert, describe, it } from "@effect/vitest"
+import { sourceFault } from "../src/kernels/records/ids.vibe"
+
+const citation = `spec/points/journal.md, "Revisions bind a key, a recorded rule and a reconciling decision"`
+
+describe("sourceFault", () => {
+  it(`reads a penalty source on the root-dot GitHub host (${citation})`, () => {
+    assert.deepStrictEqual(["https://github.com/acme/widget/pull/7", "https://github.com./acme/widget/pull/7", "https://github.com../acme/widget/pull/7", "https://github.com.evil.example/acme/widget/pull/7", "https://github.com:8443/acme/widget/pull/7"].map((sourceUrl) => sourceFault({ category: "slopbot-penalty", sourceUrl })), ["", "", "penalty", "penalty", "penalty"])
+  })
+})
