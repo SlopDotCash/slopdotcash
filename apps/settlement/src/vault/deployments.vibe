@@ -34,11 +34,16 @@ function policyValue(manifest: Fields, scope: PolicyScope): unknown {
   return scope === "security-bounty" ? fieldsOf(manifest.securityBounty)?.settlement : manifest.escrow
 }
 
+export function servedNetworkName(value: unknown): string | undefined {
+  return typeof value === "string" ? value.trim().toLowerCase() : undefined
+}
+
 export effect function servedNetworks(text: string | undefined) {
   const names = Effect.try(() => JSON.parse(text ?? "") as unknown) catch () => undefined
-  if (!Array.isArray(names) || names.length === 0 || new Set(names).size !== names.length || !names.every((name) => typeof name === "string" && isNetworkKey(name)))
+  const folded = Array.isArray(names) ? names.map((name) => servedNetworkName(name)) : []
+  if (!Array.isArray(names) || folded.length === 0 || new Set(folded).size !== folded.length || !folded.every((name) => name !== undefined && isNetworkKey(name)))
     throw new ConfigInvalid({ name: "PAYMENT_NETWORKS", issue: "must be a JSON array of unique registry networks" })
-  return names.filter((name): name is NetworkKey => typeof name === "string" && isNetworkKey(name))
+  return folded.filter((name): name is NetworkKey => name !== undefined && isNetworkKey(name))
 }
 
 export effect function projectDeployments(project: RegistryManifest, scope: PolicyScope) {

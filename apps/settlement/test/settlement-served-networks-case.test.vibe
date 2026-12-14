@@ -1,0 +1,11 @@
+// spec/settlement/vaultSnapshots.md, "Only a reviewed registry binding can obtain totals"
+import { assert, describe, it } from "@effect/vitest"
+import { servedNetworkName } from "../src/vault/deployments.vibe"
+
+const citation = `spec/settlement/vaultSnapshots.md, "Only a reviewed registry binding can obtain totals"`
+
+describe("servedNetworkName", () => {
+  it(`reads the served network names in any case (${citation})`, () => {
+    assert.deepStrictEqual(["base-mainnet", "Base-Mainnet", " SOLANA-MAINNET ", "unknown", 7].map((value) => servedNetworkName(value)), ["base-mainnet", "base-mainnet", "solana-mainnet", "unknown", undefined])
+  })
+})
