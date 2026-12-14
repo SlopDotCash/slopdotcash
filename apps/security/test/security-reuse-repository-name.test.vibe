@@ -1,0 +1,12 @@
+// spec/security/admission.md, "A reused clean result cites one original clean scan of the same repository and commit"
+import { assert, describe, it } from "@effect/vitest"
+import { sameEvidence } from "../src/admission/gates.ts"
+
+const citation = `spec/security/admission.md, "A reused clean result cites one original clean scan of the same repository and commit"`
+
+describe("sameEvidence", () => {
+  it(`reuses a clean result for the same repository name (${citation})`, () => {
+    const evidence = { inputManifestSha256: "a", sourceInventorySha256: "b", templateSha256: "c", hasExecution: false, artifactCount: 0, policyVersion: "1", runId: "r", reportSha256: "d" }
+    assert.deepStrictEqual([sameEvidence(evidence, evidence, "Owner/Repo", "owner/repo"), sameEvidence(evidence, evidence, "owner/repo", "owner/other")], [true, false])
+  })
+})
