@@ -1,0 +1,13 @@
+// spec/slopbot/historicalImport.md, "The import needs an administrator, a deployed producer and registered accepted work before the API start"
+import { assert, describe, it } from "@effect/vitest"
+import { activeWorker, workerIdOf } from "../src/programs/inspectValueIntake.vibe"
+
+const citation = `spec/slopbot/historicalImport.md, "The import needs an administrator, a deployed producer and registered accepted work before the API start"`
+
+describe("workerIdOf", () => {
+  it(`reads an intake Worker deployment id spelled in any case (${citation})`, () => {
+    const id = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
+    assert.deepStrictEqual([id, id.toUpperCase(), "gggggggg-bbbb-cccc-dddd-eeeeeeeeeeee", "aaaaaaaa-bbbb-cccc-dddd", 42].map((value) => workerIdOf(value)), [id, id, undefined, undefined, undefined])
+    assert.deepStrictEqual(activeWorker({ deployments: [{ id: id.toUpperCase(), versions: [{ version_id: id.toUpperCase(), percentage: 100 }] }] }), { deploymentId: id, versionId: id })
+  })
+})

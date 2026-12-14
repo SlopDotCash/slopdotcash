@@ -30,6 +30,10 @@ const structuredLimit = 8192
 const messageLimit = 4096
 const accountPattern = /^[a-f0-9]{32}$/u
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/u
+
+export function workerIdOf(value: unknown): string | undefined {
+  return typeof value === "string" && /^[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}$/u.test(value) ? value.toLowerCase() : undefined
+}
 const tailId = /^[a-zA-Z0-9-]{1,128}$/u
 const digest = /^[a-f0-9]{64}$/u
 
@@ -246,16 +250,16 @@ export function activeWorker(value: unknown) {
   const current = Array.isArray(deployments) ? fieldsOf(deployments[0]) : undefined
   const versions = current?.versions
   const selected = Array.isArray(versions) && versions.length === 1 ? fieldsOf(versions[0]) : undefined
-  const deploymentId = current?.id
-  const versionId = selected?.version_id
-  if (typeof deploymentId !== "string" || !uuid.test(deploymentId) || selected?.percentage !== 100 || typeof versionId !== "string" || !uuid.test(versionId)) return undefined
+  const deploymentId = workerIdOf(current?.id)
+  const versionId = workerIdOf(selected?.version_id)
+  if (deploymentId === undefined || !uuid.test(deploymentId) || selected?.percentage !== 100 || versionId === undefined || !uuid.test(versionId)) return undefined
   return { deploymentId, versionId }
 }
 
 function activePages(value: unknown) {
   const deployment = fieldsOf(fieldsOf(value)?.canonical_deployment)
-  const deploymentId = deployment?.id
-  if (typeof deploymentId !== "string" || !uuid.test(deploymentId) || deployment?.environment !== "production") return undefined
+  const deploymentId = workerIdOf(deployment?.id)
+  if (deploymentId === undefined || !uuid.test(deploymentId) || deployment?.environment !== "production") return undefined
   return { deploymentId }
 }
 
