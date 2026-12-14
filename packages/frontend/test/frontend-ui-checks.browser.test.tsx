@@ -281,14 +281,14 @@ describe("Only an independent, eligible human checker claims a check", () => {
     await site.select(within(assigned, named("combobox", "Verdict")), "Needs changes");
     await site.fill(within(assigned, named("textbox", "Notes")), "The deep link opens the browser instead of the app on Android.");
     await site.click(within(assigned, named("button", "Deliver")));
-    await shown(within(assigned, { text: "Give the evidence SHA-256 in lowercase hexadecimal and its size in bytes." })).toMatchObject({ visible: true });
-    await site.fill(within(assigned, named("textbox", "Recording or step log SHA-256")), hex("9"));
+    await shown(within(assigned, { text: "Give the evidence SHA-256 in hexadecimal and its size in bytes." })).toMatchObject({ visible: true });
+    await site.fill(within(assigned, named("textbox", "Recording or step log SHA-256")), "A".repeat(64));
     await site.fill(within(assigned, named("textbox", "Recording or step log size in bytes")), "52428800");
     const before = await sentTransactions();
     await site.click(within(assigned, named("button", "Deliver")));
     await shown(sentNotice).toMatchObject({ visible: true });
     expect(await sentTransactions()).toBe(before + 1);
-    expect(await site.sql("SELECT verdict, evidence_bytes FROM human_check_deliveries WHERE check_id = ?", assignedId)).toEqual([{ verdict: "NeedsChanges", evidence_bytes: 52428800 }]);
+    expect(await site.sql("SELECT verdict, evidence_bytes, evidence_digest FROM human_check_deliveries WHERE check_id = ?", assignedId)).toEqual([{ verdict: "NeedsChanges", evidence_bytes: 52428800, evidence_digest: "a".repeat(64) }]);
   });
 });
 
