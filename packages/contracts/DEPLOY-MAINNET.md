@@ -371,6 +371,64 @@ it unpinned as a versioned upload, and Cloudflare refuses that upload (code
 publication and the static site. This
 is the 8 December 2026 lesson, met by all four EVM prize Workers.
 
+### Solana prize program deployment
+
+Operator decision, 13 December 2026. The `slop-prize` program was deployed on
+Solana mainnet on 13 December 2026 by `docs/solana-prize-deploy-runbook.md`, and
+its upgrade authority was removed the same day, so it cannot be changed or closed.
+
+| Fact | Value |
+| --- | --- |
+| Program | `5wBYk7hCGgrba6rePE3JaFT32AXJPYKKF5TkKrzyPdYK` |
+| Program data account | `CUpmSczLT31RP6tQPwS6qRHZLS8gecYGSWteRFenpWj8` |
+| Source commit | `f7a4a2e8f36fc4af936db758a1972065091be7f9` |
+| Program SHA-256 (730,288 bytes, sBPF v3) | `5c3d7b2e5837cc642441b3afb45ee2c19b50f6e3fa88843ca00d7262ef6b1aec` |
+| Config account | `4tf59dctSxzeEDVVjtpiHsYuaTBZNaj7dFvJP5u3dwMj` |
+| Registrar (Squads v4 vault, index 0) | `AciUoYYGpQvWh12ECkZrqoLE8ATV7FJiKeuLnfvL6xcK` |
+| Identity authority (Worker `slop-prizes-solana-mainnet-attester`) | `B4uX7xY7v5CJc79HJdoj7GGS81Vaa6VcJCQhrKQz9YzL` |
+| Split signer (Worker `slop-prize-solana-mainnet-split-signer`) | `8tEiUw5CUTJCXz396m6jFq4hb9mEbmT8LMhip3wgpBzy` |
+| Fee recipient (Solana account of the S.P. operating wallet) | `9G6ipHDLRPXpNWnBog6poarvZLjucXfwTBNtd1BGerAG` |
+| Network domain | `9153d7c5242e94d5db756dc24bb60b5eca792c7bc7b9e847c05c9ce004b66a8f` |
+| Binding delay | 0 |
+| Allowed mint | USDC `EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v` (allowed-mint account `jqjcuCh3RgYh9uCvQEDiHeoKPmHKcKdE9wJX2RkHHun`) |
+| Deployer (throwaway, no role after the last step) | `BqtGhjbN9DPJK3Lu1dtaJ3GC8UQuD9Uv7NtfedNUfRcg` |
+
+| Step | Transaction | Slot |
+| --- | --- | --- |
+| Deploy | `4ui1BRmcJS65iUYZW2LsLXZiw9zErzTJopjRJ3XkKRiCDA1XsJwfVWfBVPQU6Y6bS29KrUExZ9feAJixr8iQKHH7` | 481164783 |
+| `initialize_config` | `wet3zXmijSYQoi7MDkFQjxSgkCcmYD5GJJ4oZLBbTTrgRMaTJwevtebsitJS4nmGEKk75rek8JWxdoUDQQ6uWZc` | 481165813 |
+| Allow USDC (executed by the Squads vault) | `2ipgm1MuGkNSYaP9LBsQHrsfyAXVRJLCGRuCi8hxSGVTR2DS1LPkCZuobqjaxL56Z9zM4tgWPfyNNyWooxhbECxQ` | 481167747 |
+| Remove the upgrade authority | `2ivMna1u2bEJF15aoG1eGmpXLipBBedWB58cv9zSYkJT8ms7vSFPfrcQBfyjjCHxtY8EFAjcTLUwUkyoFiXvtsfa` | 481169537 |
+
+The deployed bytes were dumped from mainnet and are byte-identical to the
+program built by the `contracts` workflow at the source commit (run
+49126307039, artifact `solana-verifiable-f7a4a2e8f36fc4af936db758a1972065091be7f9`)
+and to a local build in the same pinned image; that build's manifest is kept at
+`packages/contracts/solana/reviewed/slop-prize.solana-mainnet.manifest.json`.
+The comparison was by SHA-256 and `cmp`; `solana-verify` was not run.
+
+The registrar is a Squads v4 multisig, account
+`JAueRu1LpffYRtxxUfDD9Tnk14gVD7ZDhBvPon4jpx2V`, threshold 2 of 2, no time lock
+and no config authority. Its members are
+`5C71fZhZ1AffQ6X7JfN3fMQZct1mTEvysNYanEviGJVz` and
+`FQwMv8fJVPAEQihvwTcFWunVBUiU7vcrjJqkrcNsrxoH`, both wallets of the operator.
+With two of two, a lost member key means the program can never again be frozen
+or have a key rotated. The identity-authority and split-signer keys were
+generated on 13 December 2026 and stored straight into the Workers; neither was
+displayed. The USDC mint was taken from Circle's published contract addresses.
+
+Smoke test, 13 December 2026, a picks prize of 100 base units of USDC owned by
+the deployer (prize `6MfKtPiMztKDnCxyQzzDkS9KDayyLrySFDnvHLS6Cptq`): create
+`tMfGSU7u9sRtv42uZTNFfhajUus1J7BCah5EFo1pvMZQZwXYjmEPFeDqMzSm6bC9CFQMyaPK6CYbTqdZQUExQSU`,
+bind `3e4L45kb6YX4KaeUmhP7nSNm8kghqUdgoyDNzKSboHAmu9qrPmYTpp1Cx1Rb7c9K4MGp8aBcdmyJxpogm8XLtE7n`,
+stage `2aHKoCZGtYyX3Cop6yx96MbgGnHB8XQ3y8Y45HzmnCgdzfbMtdtDAmhKDyvToCePy7ChRB4NeRMsPCYvjdjHAEGg`,
+commit picks `3gkyhGQUwTbXEXiavBtifh8NyS5r5nn6dMdLGeKb3W72hpQLDQCbek81mwGDEFzUqjcUbwEuU1GyLR6Bcf29LyEV`,
+pay `2toQYZtQkkQhZBAmYZTKtfgWF4uZs2wkaQz11M6b5ASugDSNbVmJ3EcWAYikWfTUjT5Xro5CUcDqBVrsHeyXwxDC`.
+The test wallet received 48 base units and the fee recipient 2, as planned.
+The test signed with key files. No sponsor step has been signed with a browser
+wallet through the site, a split prize was exercised only on devnet, and the
+program has had AI-assisted reviews and no independent audit.
+
 ### Solana prize program operations
 
 The `slop-prize` program is deployed by `docs/solana-prize-deploy-runbook.md`.
@@ -1099,12 +1157,18 @@ before creating a vault; it does not establish vault or payment readiness.
 
 ### First Solana vault: reviewed program infrastructure
 
-`contracts/solana/programs.ts` holds the program review. It contains no project,
-owner, mint or vault inventory. The mainnet pin records the owner-approved Token-2022 upgrade at slot
-462466131 from source `c9564479a65523756fd2998e04d192be3f88579a`.
-The 731,040 ProgramData bytes after the 45-byte header have SHA-256
-`f250228d87493c024737de9dea4290ed0d28ed777eaddf17b874d493b77274a6`.
-The deployed region and retained artifact have the same length and digest.
+`packages/platform/src/chain/reviewed.ts` holds the program review. It contains no
+project, owner, mint or vault inventory. The [December upgrade](https://solscan.io/tx/2tAdHkHVXAGkyDQrfciqtxmUHXHgTfiGnkXq33mvu5q29YDSdaWgKbxqXVikusMJTApkgV6HWNg9Q9awCVfFp8xe)
+finalized at slot 480394377. The 743,088 ProgramData bytes after the 45-byte
+header match the [verified sBPFv3 build](https://github.com/SlopDotCash/slopdotcash/actions/runs/48786626095)
+from `f489a679aea1ece4b54a5ed1154774b73cae06d8` with SHA-256
+`acbf80a759a3ee33794e0fc51d4cd5cddaa72a040da2849555761044550084e3`.
+The program address and upgrade authority stayed the same. The
+[project migration](https://solscan.io/tx/5zzWiYPFm4VDcBp9vAjVLZX2dUWtSXMRRThQh9P4hDaV5S5nJHP5A66EeY356Sg6ZhM34uoG6f8YpgaPCbmMwxvY)
+finalized at slot 480394393. All six existing project accounts retained their
+332-byte prefixes and gained eight zero bytes for the open pledge total.
+The migration preserved the token vaults and existing monthly accounts.
+
 New mainnet projects use the reviewed replay domain
 `SHA256("slop-escrow:solana-mainnet")`. This first-vault infrastructure choice
 does not change any existing project's recorded domain. Each signed message
