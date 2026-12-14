@@ -203,7 +203,10 @@ function trustedArtifact(reference: UrlReference, paths: RepositoryPaths): Trust
   const hostname = url.hostname.toLowerCase();
   const extension = extensionFromPath(url.pathname);
   if (extension === null || extension === ".zip") return null;
-  const normalized = { presentation: reference.presentation, url: url.href, identity: `${url.origin}${url.pathname}`, extension };
+  const identityPath = hostname === githubAuthorityHost
+    ? url.pathname.split("/").map((segment, index) => index <= 2 || new RegExp(`^${uuidPath}$`, "i").test(segment) ? segment.toLowerCase() : segment).join("/")
+    : url.pathname;
+  const normalized = { presentation: reference.presentation, url: url.href, identity: `${url.origin}${identityPath}`, extension };
   if (hostname === githubAuthorityHost) {
     if (userAttachmentPath.test(url.pathname) || paths.asset?.test(url.pathname) === true) return { ...normalized, kind: "opaque-upload" };
     if (paths.release?.test(url.pathname) === true) return { ...normalized, kind: "release-upload" };
