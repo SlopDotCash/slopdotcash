@@ -1,3 +1,4 @@
+// spec/slopbot/valueEvidence.md, "Story: Value only evidence that is complete and hash-verified"
 import { describe, expect, it } from "vitest";
 import { jsonDigest } from "../src/value/proofs/jsonDigest.ts";
 
