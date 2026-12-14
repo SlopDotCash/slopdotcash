@@ -229,11 +229,6 @@ function routeShells(): string[] {
   });
 }
 
-/**
- * Write a shim and make it executable. `writeFileSync`'s mode only applies when the file is created, so a shim that
- * lost its executable bit (a copied or synced bin directory) would keep it through setup, and the shell block's
- * `[ -x ... ]` test would silently run the local tool instead of the box.
- */
 function writeShim(file: string, text: string): void {
   fs.writeFileSync(file, text, { mode: 0o755 });
   fs.chmodSync(file, 0o755);
