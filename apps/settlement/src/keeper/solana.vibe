@@ -146,9 +146,14 @@ export effect function solanaRoles(deployment: SolanaDeployment, verified: Verif
   return [project.identityAuthority, project.pendingIdentityAuthority ?? "", deployment.owner, deployment.identityAuthority, deployment.feeRecipient, deployment.upgradeAuthority ?? "", deployment.rotationAuthority].filter((role) => role !== "")
 }
 
+export function solanaSeedHex(text: string | undefined): string | undefined {
+  const trimmed = text?.trim()
+  return trimmed !== undefined && /^[0-9a-fA-F]{64}$/u.test(trimmed) ? trimmed.toLowerCase() : undefined
+}
+
 effect function signWithSolanaSeed(signer: Address, message: Uint8Array) {
-  const text = (try OperatorSolanaSeed).read()
-  if (text === undefined || !/^[0-9a-f]{64}$/u.test(text)) throw keyUnavailable("Dedicated operator Solana seed unavailable")
+  const text = solanaSeedHex((try OperatorSolanaSeed).read())
+  if (text === undefined) throw keyUnavailable("Dedicated operator Solana seed unavailable")
   const seed = try Effect.try({ try: () => hexToBytes(text), catch: () => keyUnavailable("Dedicated operator Solana seed unavailable") })
   const publicKey = try Effect.try({ try: () => ed25519.getPublicKey(seed), catch: () => keyUnavailable("Dedicated operator Solana seed unavailable") })
   if (addressOf(publicKey) !== signer) throw keyUnavailable("Operator key does not match configured signer")

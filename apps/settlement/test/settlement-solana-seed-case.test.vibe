@@ -1,0 +1,11 @@
+// spec/settlement/keeperLifecycle.md, "Off and failed preflight settle without invoking a signer"
+import { assert, describe, it } from "@effect/vitest"
+import { solanaSeedHex } from "../src/keeper/solana.vibe"
+
+const citation = `spec/settlement/keeperLifecycle.md, "Off and failed preflight settle without invoking a signer"`
+
+describe("solanaSeedHex", () => {
+  it(`reads an operator Solana seed in any hex case (${citation})`, () => {
+    assert.deepStrictEqual(["a".repeat(64), "A".repeat(64), ` ${"bB".repeat(32)} `, "a".repeat(63), "g".repeat(64), undefined].map((value) => solanaSeedHex(value)), ["a".repeat(64), "a".repeat(64), "b".repeat(64), undefined, undefined, undefined])
+  })
+})
