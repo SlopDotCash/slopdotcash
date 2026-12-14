@@ -36,7 +36,13 @@ export interface WarmReport {
   readonly store: "linked" | "copied";
 }
 
-const entriesIn = (dir: string) => { try { return fs.readdirSync(dir).filter((name) => ENTRY_FILE.test(name)); } catch { return []; } };
+const plainDir = (dir: string) => { try { return fs.lstatSync(dir).isDirectory(); } catch { return false; } };
+/** True when `dir` really sits inside `root`, following no link out of it: a symlinked package directory is not a place to seed into. */
+const inside = (root: string, dir: string) => {
+  try { const real = fs.realpathSync(root), held = fs.realpathSync(dir); return held === real || held.startsWith(real + path.sep); } catch { return false; }
+};
+/** Entry names in a plain directory only: a cache directory that is itself a symlink holds whatever it points at, outside the cache. */
+const entriesIn = (dir: string) => { try { return plainDir(dir) ? fs.readdirSync(dir).filter((name) => ENTRY_FILE.test(name)) : []; } catch { return []; } };
 const namesIn = (dir: string) => { try { return new Set(fs.readdirSync(dir)); } catch { return new Set<string>(); } };
 const statOf = (file: string) => fs.statSync(file, { throwIfNoEntry: false }) ?? null;
 const giveTimes = (file: string, of: fs.Stats) => { try { fs.utimesSync(file, of.atimeMs / 1000, of.mtimeMs / 1000); } catch { /* gone meanwhile */ } };
@@ -93,6 +99,7 @@ export function seedPool(pool: string, worktree: string, store: Depot["store"]):
     if (!statOf(path.join(worktree, ...parts.slice(0, parts.indexOf(SPEC_CACHE))))?.isDirectory()) continue;
     const to = path.join(worktree, dir);
     try { fs.mkdirSync(to, { recursive: true }); } catch { continue; }
+    if (!plainDir(to) || !inside(worktree, to)) continue;
     const have = namesIn(to);
     for (const name of names) if (!have.has(name) && place(path.join(pool, slug, name), path.join(to, name), { store, replace: false })) seeded++;
   }
@@ -183,6 +190,7 @@ export async function harvest(paths: DepotPaths, worktree: string, store: Depot[
     if (dirOfSlug(slug) !== dir) continue;
     const to = path.join(paths.pool, slug);
     fs.mkdirSync(to, { recursive: true });
+    if (!plainDir(to)) continue;
     const have = namesIn(to);
     const made: string[] = [];
     for (const name of names) {

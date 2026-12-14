@@ -392,6 +392,45 @@ describe("depot", () => {
     expect(fs.existsSync(path.join(other, ".spec-cache", entry))).toBe(false);
   });
 
+  it("never pools or seeds through a spec cache directory that is itself a symlink", async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "vsr-symlink-dir-"));
+    dirs.push(root);
+    const entry = "action-0123456789abcdef01234567.json.zst";
+
+    const fromPaths = depotPaths({ root: path.join(root, "depot-from"), store: "copied" }, "r");
+    const outside = path.join(root, "outside");
+    fs.mkdirSync(outside);
+    fs.writeFileSync(path.join(outside, entry), "outside the pool");
+    fs.mkdirSync(fromPaths.pool, { recursive: true });
+    fs.symlinkSync(outside, path.join(fromPaths.pool, ".spec-cache"));
+    const worktree = path.join(root, "wt");
+    fs.mkdirSync(worktree);
+    expect(seedPool(fromPaths.pool, worktree, "copied")).toBe(0);
+    expect(fs.existsSync(path.join(worktree, ".spec-cache", entry))).toBe(false);
+
+    const intoPaths = depotPaths({ root: path.join(root, "depot-into"), store: "copied" }, "r");
+    fs.mkdirSync(path.join(intoPaths.pool, ".spec-cache"), { recursive: true });
+    fs.writeFileSync(path.join(intoPaths.pool, ".spec-cache", entry), "pooled result");
+    const target = path.join(root, "target");
+    fs.mkdirSync(target);
+    const other = path.join(root, "wt2");
+    fs.mkdirSync(other);
+    fs.symlinkSync(target, path.join(other, ".spec-cache"));
+    expect(seedPool(intoPaths.pool, other, "copied")).toBe(0);
+    expect(fs.readdirSync(target)).toEqual([]);
+
+    const harvestPaths = depotPaths({ root: path.join(root, "depot-harvest"), store: "copied" }, "r");
+    const held = path.join(root, "held");
+    fs.mkdirSync(held);
+    fs.mkdirSync(harvestPaths.pool, { recursive: true });
+    fs.symlinkSync(held, path.join(harvestPaths.pool, ".spec-cache"));
+    const third = path.join(root, "wt3");
+    fs.mkdirSync(path.join(third, ".spec-cache"), { recursive: true });
+    fs.writeFileSync(path.join(third, ".spec-cache", entry), "worktree result");
+    expect(await harvest(harvestPaths, third, "copied", "rw")).toBe(0);
+    expect(fs.readdirSync(held)).toEqual([]);
+  });
+
   it("copies spec results where the depot is on another device, whole and with their times, and takes none back that it forgot", async () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "vsr-copied-"));
     dirs.push(root);
