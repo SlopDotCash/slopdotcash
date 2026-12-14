@@ -92,7 +92,8 @@ function pngMetadata(bytes: Uint8Array, complete: boolean): Dimensions | null {
         type === "IHDR" ||
         (/^[A-Z]/.test(type) && type !== "PLTE" && type !== "IDAT" && type !== "IEND") ||
         (type === "IEND" && length !== 0) ||
-        !/^[A-Za-z]{4}$/.test(type)
+        !/^[A-Za-z]{4}$/.test(type) ||
+        type[2] !== type[2]?.toUpperCase()
       ) {
         return null;
       }
@@ -100,6 +101,7 @@ function pngMetadata(bytes: Uint8Array, complete: boolean): Dimensions | null {
       return idatBytes + availableIdat >= 256 ? image : null;
     }
     if (view.getUint32(dataEnd) !== crc32(bytes.subarray(offset + 4, dataEnd))) return null;
+    if (!/^[A-Za-z]{4}$/.test(type) || type[2] !== type[2]?.toUpperCase()) return null;
     if (/^[A-Z]/.test(type) && type !== "IHDR" && type !== "PLTE" && type !== "IDAT" && type !== "IEND") return null;
     if (offset === 8) {
       if (type !== "IHDR" || length !== 13) return null;

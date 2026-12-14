@@ -184,6 +184,18 @@ function pngSignature(bytes: Uint8Array): boolean {
   return be32(bytes, 0) === 2303741511 && be32(bytes, 4) === 218765834;
 }
 
+function asciiLetter(byte: number): boolean {
+  return (byte >= 65 && byte <= 90) || (byte >= 97 && byte <= 122);
+}
+
+function pngChunkTypeValid(tag: number): boolean {
+  const first = Math.floor(tag / 16777216);
+  const second = Math.floor(tag / 65536) - first * 256;
+  const third = Math.floor(tag / 256) - Math.floor(tag / 65536) * 256;
+  const fourth = tag - Math.floor(tag / 256) * 256;
+  return asciiLetter(first) && asciiLetter(second) && third >= 65 && third <= 90 && asciiLetter(fourth);
+}
+
 export function pngMedia(bytes: Uint8Array, complete: boolean): Media {
   //@ type bytes number[]
   //@ requires forall(i, 0 <= i && i < bytes.length ==> 0 <= bytes[i] && bytes[i] <= 255)
@@ -209,6 +221,7 @@ export function pngMedia(bytes: Uint8Array, complete: boolean): Media {
       if (!complete && tag === idat && width > 0 && bytes.length - dataStart >= 256) return image(width, height, checks);
       return none();
     }
+    if (!pngChunkTypeValid(tag)) return none();
     const firstLetter = Math.floor(tag / 16777216);
     if (firstLetter >= 65 && firstLetter <= 90 && tag !== ihdr && tag !== plte && tag !== idat && tag !== iend) return none();
     checks.push({ start: offset + 4, end: dataEnd, crcAt: dataEnd });
