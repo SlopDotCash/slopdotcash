@@ -1,0 +1,14 @@
+// spec/security/cases.md, "Authority snapshots advance and triager membership is audited at the next revision"
+import { assert, describe, it } from "@effect/vitest"
+import { sameRoles } from "../src/caseAuthority/snapshot.vibe"
+
+const citation = `spec/security/cases.md, "Authority snapshots advance and triager membership is audited at the next revision"`
+
+describe("sameRoles", () => {
+  it(`compares authority roles apart from statement order (${citation})`, () => {
+    const left = { epoch: 1, technical: [2, 1], moderators: [3], banned: [], relatedParties: [1, 2, 3], financial: [], programRestricted: false } as never
+    const right = { programRestricted: false, financial: [], relatedParties: [3, 2, 1], banned: [], moderators: [3], technical: [1, 2], epoch: 9 } as never
+    const changed = { epoch: 1, technical: [1, 4], moderators: [3], banned: [], relatedParties: [1, 2, 3], financial: [], programRestricted: false } as never
+    assert.deepStrictEqual([sameRoles(left, right), sameRoles(left, changed)], [true, false])
+  })
+})

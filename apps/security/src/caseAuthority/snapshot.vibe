@@ -115,5 +115,6 @@ export effect function caseAuthority(scope: CaseScope, epoch: number) {
 }
 
 export function sameRoles(left: Authority, right: Authority) {
-  return JSON.stringify({ ...left, epoch: 0 }) === JSON.stringify({ ...right, epoch: 0 })
+  const canonical = (value: unknown): string => Array.isArray(value) ? `[${value.map(canonical).sort().join(",")}]` : typeof value === "object" && value !== null ? `{${Object.entries(value).sort(([first], [second]) => first < second ? -1 : 1).map(([key, item]) => `${JSON.stringify(key)}:${canonical(item)}`).join(",")}}` : JSON.stringify(value) ?? "null"
+  return canonical({ ...left, epoch: 0 }) === canonical({ ...right, epoch: 0 })
 }
