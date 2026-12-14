@@ -1,5 +1,11 @@
 # Contributor distribution of acquired SLOP
 
+Operator decision, 14 December 2026: the contributor distribution is
+withdrawn. The [purchase pool](./buybackPool.md) burns half of all acquired
+SLOP and its contributor share is always zero, so every month's amount is
+zero, and `SLOP_DISTRIBUTION_MODE` is `off` in production and staging. This
+specification records the withdrawn design; nothing it describes moves SLOP.
+
 The repository owner's request of 6 December 2026 replaces burning with
 distribution: the share of acquired SLOP that the [purchase
 pool](./buybackPool.md) used to burn is shared once a month among the

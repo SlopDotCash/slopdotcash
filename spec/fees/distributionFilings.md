@@ -1,5 +1,11 @@
 # Stored SLOP distribution filings and the distributor binding
 
+Operator decision, 14 December 2026: the contributor distribution is
+withdrawn. The [purchase pool](./buybackPool.md) burns half of all acquired
+SLOP and its contributor share is always zero, so every month's amount is
+zero, and `SLOP_DISTRIBUTION_MODE` is `off` in production and staging. This
+specification records the withdrawn design; nothing it describes moves SLOP.
+
 PRD section 6 ("SLOP contributor distribution", BUY-13 to BUY-18) stores
 each closed month's [distribution](./buybackDistribution.md) once and binds
 the program to its own distributor deployment. Owner decision, 11 December

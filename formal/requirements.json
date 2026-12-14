@@ -5,7 +5,7 @@
     "resolvedBranch": "main",
     "commit": "1ab0580604d66f57f662a6b47fab89b2a11e7da3",
     "path": "docs/slop-product-requirements.md",
-    "sha256": "3b364f72e5a62627aa23203eb1f311a4f03a3f939b9c3204bdeb1fd10d9f0cd2",
+    "sha256": "aef85e68c032e4003071d26c800f9077df037fcb61467bb2b890c8b568a313f0",
     "matchingMainCommit": null
   },
   "meaning": "Every source subsection is retained. Domain mapping is not transition equivalence or implementation acceptance.",
@@ -1982,7 +1982,7 @@
           "spec": "spec/fees/buybackPool.md",
           "rules": [
             "Story: Buy SLOP only within one set of caps and only from receipts",
-            "Story: Keep a quarter of everything acquired for contributors",
+            "Story: Burn half of everything acquired, once",
             "Story: Credit each proven arrival and each Robinhood share once"
           ]
         },
