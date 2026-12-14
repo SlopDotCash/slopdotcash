@@ -41,6 +41,7 @@ export function nextMonthStart(at: number): number {
   //@ requires at >= 0
   //@ ensures \result > at
   //@ ensures \result - 2678400000 <= at
+  if (!Number.isFinite(at) || at < 0) return at;
   return monthStartAfter(at, 1970, 1, 0);
 }
 
@@ -48,7 +49,7 @@ export function nextMonthStart(at: number): number {
 export function secondFloor(millis: number): number {
   //@ requires millis >= 0
   //@ ensures \result <= millis && millis < \result + 1000 && \result % 1000 === 0 && \result >= 0
-  return millis - millis % 1000;
+  return Number.isFinite(millis) ? Math.floor(millis / 1000) * 1000 : 0;
 }
 
 //@ pure
@@ -93,6 +94,7 @@ export function censusParts(start: number, end: number): MonthPart[] {
   //@ ensures forall(k, 0 <= k && k < \result.length ==> start <= \result[k].from && \result[k].to <= end)
   //@ ensures forall(k, 0 <= k && k < \result.length ==> \result[k].to === (nextMonthStart(\result[k].from) < end ? nextMonthStart(\result[k].from) : end))
   //@ ensures forall(k, 0 < k && k < \result.length ==> \result[k].from === \result[k - 1].to)
+  if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end <= start) return [];
   const parts: MonthPart[] = [];
   let from = start;
   while (from < end) {
