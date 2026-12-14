@@ -1,0 +1,14 @@
+// spec/slopbot/historicalImport.md, "The import needs an administrator, a deployed producer and registered accepted work before the API start"
+import { assert, it } from "@effect/vitest"
+import { importMediaTypeOf } from "../src/import/routes.vibe"
+
+it.effect('The historical import reads its media type in any case (spec/slopbot/historicalImport.md, "The import needs an administrator, a deployed producer and registered accepted work before the API start")', () => effect {
+  try Effect.try(() => {
+    assert.strictEqual(importMediaTypeOf("application/json; charset=utf-8"), "application/json")
+    assert.strictEqual(importMediaTypeOf("Application/JSON; charset=utf-8"), "application/json")
+    assert.strictEqual(importMediaTypeOf(" application/json ; charset=utf-8"), "application/json")
+    assert.strictEqual(importMediaTypeOf("Multipart/Form-Data; boundary=abc"), "multipart/form-data")
+    assert.strictEqual(importMediaTypeOf("text/plain"), "text/plain")
+    assert.strictEqual(importMediaTypeOf(undefined), "")
+  })
+})
