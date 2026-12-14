@@ -1,0 +1,19 @@
+// spec/settlement/reviewFund.md, "Settlement emits one receipt per counted decision, stops cleanly at cap or budget, and totals each maintainer's payouts"
+import { assert, describe, it } from "@effect/vitest"
+import { pageParamsOf } from "../src/reviewFund/routes.vibe"
+
+const citation = "spec/settlement/reviewFund.md, \"Settlement emits one receipt per counted decision, stops cleanly at cap or budget, and totals each maintainer's payouts\""
+
+describe("pageParamsOf", () => {
+  it(`refuses a repeated after or limit parameter (${citation})`, () => {
+    assert.strictEqual(pageParamsOf(new URLSearchParams("after=1&after=2")), undefined)
+    assert.strictEqual(pageParamsOf(new URLSearchParams("limit=10&limit=20")), undefined)
+    assert.strictEqual(pageParamsOf(new URLSearchParams("after=1&after=1")), undefined)
+  })
+
+  it(`still reads a single after and limit (${citation})`, () => {
+    assert.deepStrictEqual(pageParamsOf(new URLSearchParams("after=5&limit=10")), { after: 5, limit: 10 })
+    assert.deepStrictEqual(pageParamsOf(new URLSearchParams("")), { after: 0, limit: 100 })
+    assert.strictEqual(pageParamsOf(new URLSearchParams("limit=101")), undefined)
+  })
+})

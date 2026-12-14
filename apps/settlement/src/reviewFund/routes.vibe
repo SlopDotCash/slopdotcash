@@ -77,15 +77,19 @@ effect function periodOf(raw: string | undefined) {
   return value
 }
 
-effect function pageParams(query: URLSearchParams) {
+export function pageParamsOf(query: URLSearchParams): { readonly after: number; readonly limit: number } | undefined {
+  if (query.getAll("after").length > 1 || query.getAll("limit").length > 1) return undefined
   const rawAfter = query.get("after")
   const rawLimit = query.get("limit")
   const after = rawAfter === null || rawAfter === "" ? 0 : (nonNegativeIntPattern.test(rawAfter) ? Number(rawAfter) : -1)
   const limit = rawLimit === null || rawLimit === "" ? maxReceiptPage : (positiveIntPattern.test(rawLimit) ? Number(rawLimit) : -1)
-  if (!Number.isSafeInteger(after) || after < 0 || !Number.isSafeInteger(limit) || limit < 1 || limit > maxReceiptPage) {
-    throw new Refused(refusals.cursor)
-  }
-  return { after, limit }
+  return Number.isSafeInteger(after) && after >= 0 && Number.isSafeInteger(limit) && limit >= 1 && limit <= maxReceiptPage ? { after, limit } : undefined
+}
+
+effect function pageParams(query: URLSearchParams) {
+  const params = pageParamsOf(query)
+  if (params === undefined) throw new Refused(refusals.cursor)
+  return params
 }
 
 function otherMethods(read: AnyRoute) {
