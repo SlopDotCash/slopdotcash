@@ -75,7 +75,9 @@ export const TREASURY_DEPOSITORS: ReadonlyArray<string> = [
 export const treasuryReason = "treasury-funded pool: the paying vault received a deposit from the Slop Cash S.P. treasury"
 
 export function holdDetail(id: string, reason: string): string {
-  return `${id}: ${reason}`.slice(0, 500)
+  const text = `${id}: ${reason}`.slice(0, 500)
+  const last = text.charCodeAt(text.length - 1)
+  return last >= 0xd800 && last <= 0xdbff ? text.slice(0, -1) : text
 }
 
 export function canonical(rows: ReadonlyArray<SourceRow>): boolean {

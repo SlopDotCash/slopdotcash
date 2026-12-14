@@ -1,0 +1,12 @@
+// spec/settlement/referralHolds.md, "An operator hold zeroes a project's later accruals until its single lift, and no hold is ever deleted"
+import { assert, describe, it } from "@effect/vitest"
+import { holdDetail } from "../src/referrals/source.vibe"
+
+const citation = `spec/settlement/referralHolds.md, "An operator hold zeroes a project's later accruals until its single lift, and no hold is ever deleted"`
+
+describe("holdDetail", () => {
+  it(`does not split a character at the limit (${citation})`, () => {
+    const detail = holdDetail("hold", `${"x".repeat(493)}\u{1f600}tail`)
+    assert.deepStrictEqual([detail.length, detail.isWellFormed()], [499, true])
+  })
+})
