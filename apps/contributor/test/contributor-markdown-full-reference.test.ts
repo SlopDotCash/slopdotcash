@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { markdownReferenceUrls } from "../src/artifacts/policy.ts";
 
 describe("markdownReferenceUrls", () => {
-  it("counts a full reference once while keeping collapsed and shortcut references", () => {
+  it("counts a full reference once while keeping collapsed and shortcut references (spec/contributor/artifactTransport.md, "Story: Fetch evidence without leaking the credential or accepting partial documents")", () => {
     const text = [
       "[see][evidence] ![alt][shot] [collapsed][] [shortcut] [see] [evidence]",
       "",
