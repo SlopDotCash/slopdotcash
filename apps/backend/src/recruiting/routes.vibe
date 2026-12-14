@@ -98,17 +98,22 @@ effect function updateOptInHandler(actor: Actor) {
   return json(saved, 200, privateHeaders)
 }
 
-effect function directoryHandler(query: URLSearchParams) {
+export function directoryFilters(query: URLSearchParams): { readonly language: string | undefined; readonly project: string | undefined } | { readonly invalid: string } {
+  if (query.getAll("language").length > 1) return { invalid: "language filter is invalid." }
+  if (query.getAll("project").length > 1) return { invalid: "project filter is invalid." }
   const rawLanguage = query.get("language")
   const rawProject = query.get("project")
   const language = rawLanguage === null || rawLanguage.trim() === "" ? undefined : rawLanguage.trim()
   const project = rawProject === null || rawProject.trim() === "" ? undefined : rawProject.trim().toLowerCase()
-  if (language !== undefined && !languagePattern.test(language)) {
-    return json({ error: "invalid_request", message: "language filter is invalid." }, 400, { "cache-control": "no-store" })
-  }
-  if (project !== undefined && !projectIdPattern.test(project)) {
-    return json({ error: "invalid_request", message: "project filter is invalid." }, 400, { "cache-control": "no-store" })
-  }
+  if (language !== undefined && !languagePattern.test(language)) return { invalid: "language filter is invalid." }
+  if (project !== undefined && !projectIdPattern.test(project)) return { invalid: "project filter is invalid." }
+  return { language, project }
+}
+
+effect function directoryHandler(query: URLSearchParams) {
+  const filters = directoryFilters(query)
+  if ("invalid" in filters) return json({ error: "invalid_request", message: filters.invalid }, 400, { "cache-control": "no-store" })
+  const { language, project } = filters
   const listed = try queryDirectory(language, project)
   return json(listed, 200, publicHeaders)
 }

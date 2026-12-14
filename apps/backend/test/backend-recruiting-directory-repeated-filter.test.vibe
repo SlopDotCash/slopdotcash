@@ -1,0 +1,11 @@
+// spec/backend/recruitingOptIn.md, "Introductions reach only opted-in open contributors through Slop Inbox with zero emails"
+import { assert, describe, it } from "@effect/vitest"
+import { directoryFilters } from "../src/recruiting/routes.vibe"
+
+const citation = `spec/backend/recruitingOptIn.md, "Introductions reach only opted-in open contributors through Slop Inbox with zero emails"`
+
+describe("directoryFilters", () => {
+  it(`refuses a recruiting filter named twice (${citation})`, () => {
+    assert.deepStrictEqual(["", "language=Rust&project=Alpha", "language=Rust&language=Go", "project=a&project=b", "other=1&other=2", "language=%21"].map((text) => directoryFilters(new URLSearchParams(text))), [{ language: undefined, project: undefined }, { language: "Rust", project: "alpha" }, { invalid: "language filter is invalid." }, { invalid: "project filter is invalid." }, { language: undefined, project: undefined }, { invalid: "language filter is invalid." }])
+  })
+})
