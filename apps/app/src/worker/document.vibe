@@ -83,15 +83,25 @@ const blogFileTypes: Readonly<Record<BlogFile, string>> = { "/blog/sitemap.xml":
 
 const homeAddress = `https://${cashDomain}/`
 
-function addressHead(pathname: string, search: string) {
+export function addressHead(pathname: string, search: string) {
   const segments = segmentsOf(pathname)
   if (segments === undefined) return undefined
   const withX = new URLSearchParams(search).has("x")
   const normalizedPath = segments.length === 0 ? "/" : `/${segments.join("/")}`
   const extraRoute = extraRouteOf(normalizedPath)
   const extra = extraRoute === undefined ? undefined : extraRouteHead(extraRoute)
-  const canonical = extra === undefined ? documentHead(open(initial, segments, withX, false).route, undefined)?.canonical : extra.canonical
-  if (canonical === undefined || canonical === homeAddress) return undefined
+  const head = extra ?? documentHead(open(initial, segments, withX, false).route, undefined)
+  if (head === undefined || head.canonical === homeAddress) return undefined
+  if (head.canonical === undefined) {
+    const title = attribute(head.title)
+    return [
+      ["<title>Slop: ship and maintain open source</title>", `<title>${title}</title>`, 1],
+      ['content="Slop: ship and maintain open source"', `content="${title}"`, 2],
+      [canonicalLink, '<meta name="robots" content="noindex" />', 1],
+      ['<meta property="og:url" content="https://slop.cash/" />', "", 1],
+    ] satisfies Array<Replacement>
+  }
+  const canonical = head.canonical
   const base: Array<Replacement> = [['href="https://slop.cash/"', `href="${canonical}"`, 1], ['content="https://slop.cash/"', `content="${canonical}"`, 1]]
   if (extra !== undefined) {
     base.push(

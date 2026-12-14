@@ -1,0 +1,15 @@
+import { assert, it } from "@effect/vitest"
+import { addressHead } from "../src/worker/document.vibe"
+
+it('a known route with no canonical is served noindex, not with the home canonical (spec/frontend/routes.md, "Each route has one title, canonical and index policy, and private routes never name a private identifier")', () => {
+  const deposit = addressHead("/deposit", "")
+  const manage = addressHead("/blog/manage", "")
+  assert.ok(deposit !== undefined && manage !== undefined)
+  assert.ok(deposit.some(([, replacement]) => replacement === '<meta name="robots" content="noindex" />'))
+  assert.ok(deposit.some(([, replacement]) => replacement === "<title>Standing deposit \u00b7 Slop</title>"))
+  assert.ok(deposit.some(([source, replacement]) => source.includes("og:url") && replacement === ""))
+  assert.ok(manage.some(([, replacement]) => replacement === '<meta name="robots" content="noindex" />'))
+  assert.strictEqual(addressHead("/", ""), undefined)
+  const record = addressHead("/record", "")
+  assert.ok(record !== undefined && record.some(([, replacement]) => replacement === 'href="https://slop.cash/record"'))
+})
