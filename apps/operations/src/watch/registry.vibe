@@ -67,7 +67,14 @@ export function evaluateVault(expected: RegisteredVault, response: unknown, now:
   if (typeof staleAfterMs !== "number" || !Number.isSafeInteger(staleAfterMs) || staleAfterMs <= 0) return fail("response publishes no staleAfterMs")
   const snapshots = fieldOf(response, "snapshots")
   if (fieldOf(response, "projectId") !== expected.projectId || !Array.isArray(snapshots)) return fail("response does not describe this project")
-  const snapshot = snapshots.find((listed) => sameVault(expected, listed))
+  const matching = snapshots.filter((listed) => sameVault(expected, listed))
+  const snapshot = matching.reduce<unknown>((newest, listed) => {
+    const at = fieldOf(listed, "observedAt")
+    const millis = typeof at === "string" ? millisOf(at) : Number.NaN
+    const newestAt = fieldOf(newest, "observedAt")
+    const newestMillis = typeof newestAt === "string" ? millisOf(newestAt) : Number.NaN
+    return Number.isFinite(millis) && (!Number.isFinite(newestMillis) || millis > newestMillis) ? listed : newest
+  }, undefined)
   if (snapshot === undefined) return fail("no cached snapshot for this vault")
   const observedAt = fieldOf(snapshot, "observedAt")
   const observed = typeof observedAt === "string" ? millisOf(observedAt) : Number.NaN
