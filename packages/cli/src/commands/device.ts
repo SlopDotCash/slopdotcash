@@ -544,7 +544,7 @@ export async function runDeviceWith(
     localUrl,
     networkUrls,
     reused,
-    ...(networkUrls.length > 0 ? { exposureWarning: EXPOSURE } : {}),
+    ...(!isLoopback ? { exposureWarning: EXPOSURE } : {}),
     ...(openedOn ? { openedOn } : {}),
     ...(chosenTarget ? { target: chosenTarget } : {}),
     ...(adbReversed.length > 0 ? { adbReversed } : {}),
