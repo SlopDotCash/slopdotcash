@@ -1,0 +1,11 @@
+// spec/points/quotaRecovery.md, "Only trusted production runs can restore the original campaign"
+import { assert, describe, it } from "@effect/vitest"
+import { registryLoopback } from "../src/corrections/collect/published.vibe"
+
+const citation = `spec/points/quotaRecovery.md, "Only trusted production runs can restore the original campaign"`
+
+describe("registryLoopback", () => {
+  it(`reads every loopback spelling as the published registry host (${citation})`, () => {
+    assert.deepStrictEqual(["127.0.0.1", "localhost", "app.localhost", "localhost.", "[::1]", "127.0.0.2", "example.com", "localhost.evil.example", ".localhost"].map((host) => registryLoopback(host)), [true, true, true, true, true, true, false, false, false])
+  })
+})
