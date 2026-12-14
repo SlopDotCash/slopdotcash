@@ -5,7 +5,7 @@ import type { Statement } from "@repo/platform/d1"
 import { partBytes, retentionBucket } from "@repo/platform/r2"
 import { type Decision, load, update } from "@repo/platform/stored"
 import { canBeginCleanup, canQueueDay, cycleOpen, nextCycleDay } from "../../gen/operations__backup.effect.vibe"
-import { CompleteReceipt, type Copy, type CycleRow, type Digests, type PageJob, PageReceipt, type Recorded, StartReceipt, cleanupJob, currentCycle, cycleState, digests, firstPage, pageObjects, pageTokens, startBytes } from "./codec.vibe"
+import { CompleteReceipt, type Copy, type CycleRow, type Digests, type PageJob, PageReceipt, type Recorded, StartReceipt, cleanupJob, currentCycle, cycleState, digests, firstPage, pageObjects, pageTokens, sha256Pattern, startBytes } from "./codec.vibe"
 import { cleanupBegun, cycleFinished, cycleStarted, dayQueued, heldCycle, observed, pageCopied, pageVerified, retentionReleased } from "./cycle.vibe"
 import { dayOfMillis, dayText } from "./days.ts"
 import {
@@ -136,6 +136,26 @@ function priorPages(job: PageJob, known: Digests) {
   return pageTokens(job.day, job.page, known).map((token, index) => index === job.page - 1 && job.previous !== null ? known.of(job.previous) : token)
 }
 
+// An existing page receipt is completed into the manifest totals, so its
+// objects must satisfy everything copiedPage guarantees before they count:
+// the page cap, the vetting/ prefix, the copy key for this day, a real
+// sha256, a bounded non-negative size, and no duplicate keys.
+export function pageObjectsProblem(objects: ReadonlyArray<Copy>, copyPrefix: string): string | undefined {
+  if (objects.length > pageObjects) return "Invalid backup page receipt"
+  const keys = new Set<string>()
+  for (const object of objects) {
+    if (
+      !object.key.startsWith("vetting/") || object.key.length <= "vetting/".length ||
+      object.backupKey !== `${copyPrefix}${object.key}` ||
+      !sha256Pattern.test(object.sha256) ||
+      !Number.isSafeInteger(object.sizeBytes) || object.sizeBytes < 0 || object.sizeBytes > partBytes ||
+      keys.has(object.key)
+    ) return "Invalid backup page receipt"
+    keys.add(object.key)
+  }
+  return undefined
+}
+
 effect function verifiedPage(job: PageJob, start: Recorded<StartReceipt>, rows: ReadonlyArray<CycleRow>) {
   const backups = (try EvidenceBackups).binding
   const known = digests()
@@ -144,6 +164,10 @@ effect function verifiedPage(job: PageJob, start: Recorded<StartReceipt>, rows: 
   provide heldCycle(try cycleState({ ...facts, rows }, known, chain)) {
     const key = try pageKey(job.day, job.page)
     const existing = try recorded(PageReceipt, backups, key)
+    if (existing !== undefined) {
+      const problem = pageObjectsProblem(existing.value.objects, try copyKey(job.day, ""))
+      if (problem !== undefined) throw new BackupRefused({ issue: problem })
+    }
     const written = existing === undefined ? try copiedPage(job, start.value) : existing
     try pageCopied(known.of(written.sha256))
     const read = try recorded(PageReceipt, backups, key)
@@ -161,6 +185,7 @@ export effect function backupPage(job: PageJob) {
   if (row.phase === "complete") return
   if (row.phase === "cleanup") return try enqueue(cleanupJob(job.day))
   if (!Number.isSafeInteger(job.page) || job.page < 0) throw new BackupRefused({ issue: "Invalid backup page" })
+  if (!Number.isSafeInteger(job.objects) || job.objects < 0 || !Number.isSafeInteger(job.bytes) || job.bytes < 0) throw new BackupRefused({ issue: "Invalid backup page" })
   const backups = (try EvidenceBackups).binding
   const start = try recorded(StartReceipt, backups, try startKey(job.day))
   if (start === undefined || start.value.day !== job.day || !Number.isFinite(millisOf(start.value.startedAt))) throw new BackupRefused({ issue: "Missing backup start receipt" })

@@ -1,0 +1,26 @@
+import { assert, it } from "@effect/vitest"
+import { pageObjectsProblem } from "../src/backup/pages.vibe"
+
+const prefix = "daily/2026-12-14/objects/"
+const copy = (key: string, sizeBytes = 3) => ({ key, backupKey: `${prefix}${key}`, sha256: "a".repeat(64), sizeBytes })
+
+it.effect('An existing backup page receipt is validated before its objects complete the manifest (spec/operations/backup.md, "One cycle copies an ordered verified prefix and completes one manifest")', () => effect {
+  const wanted = copy("vetting/case/run/evidence")
+  const junk = { key: "evil", backupKey: "daily/2026-12-13/complete.json", sha256: "zz", sizeBytes: -500 }
+  const many = Array.from({ length: 33 }, (_, index) => copy(`vetting/case-${index}/run/evidence`))
+  try Effect.try(() => assert.deepStrictEqual({
+    valid: pageObjectsProblem([wanted], prefix),
+    junkObject: pageObjectsProblem([junk], prefix),
+    duplicate: pageObjectsProblem([wanted, wanted], prefix),
+    wrongDayKey: pageObjectsProblem([{ ...wanted, backupKey: "daily/2026-12-13/objects/vetting/case/run/evidence" }], prefix),
+    fractionalSize: pageObjectsProblem([copy("vetting/a/run/evidence", 1.5)], prefix),
+    oversizedPage: pageObjectsProblem(many, prefix),
+  }, {
+    valid: undefined,
+    junkObject: "Invalid backup page receipt",
+    duplicate: "Invalid backup page receipt",
+    wrongDayKey: "Invalid backup page receipt",
+    fractionalSize: "Invalid backup page receipt",
+    oversizedPage: "Invalid backup page receipt",
+  }))
+}))
