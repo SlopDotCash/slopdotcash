@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
-import { durableEngine, fileEngine, type TransactionalStorage } from "../src/journalEngine.ts";
+import { durableEngine, fileEngine, messageOf, type TransactionalStorage } from "../src/journalEngine.ts";
 
 const tempDirs: string[] = [];
 
@@ -31,6 +31,19 @@ function createTable(dbPath: string) {
   expect(setup).toEqual({ kind: "settled", exit: Exit.succeed(undefined) });
   return engine;
 }
+
+describe("messageOf", () => {
+  it("never throws, even on a null-prototype cause", () => {
+    expect(messageOf(new Error("boom"))).toBe("boom");
+    expect(messageOf("raw failure")).toBe("raw failure");
+    expect(messageOf(Object.create(null))).toBe("unknown failure");
+    const engine = createTable(join(makeTempDir(), "journal.sqlite"));
+    const result = engine.atomically(() => {
+      throw Object.create(null);
+    });
+    expect(result).toEqual({ kind: "unavailable", message: "unknown failure" });
+  });
+});
 
 describe("fileEngine lifecycle and atomic rollback", () => {
   it("rolls back and returns unavailable when work throws synchronously without bricking subsequent transactions", () => {

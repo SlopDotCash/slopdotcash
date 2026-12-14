@@ -21,7 +21,13 @@ export interface SqlEngine {
 
 /** @throws {never} */
 export function messageOf(cause: unknown): string {
-  return cause instanceof Error ? cause.message : String(cause);
+  if (cause instanceof Error) return cause.message;
+  // String() itself throws on a null-prototype object; the never-throws contract wins over the detail.
+  try {
+    return String(cause);
+  } catch {
+    return "unknown failure";
+  }
 }
 
 const rollback = new Error("rollback");
