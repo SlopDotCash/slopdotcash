@@ -70,7 +70,7 @@ const CaseEvent = Schema.Struct({
   detail: Schema.optional(Schema.NullOr(Schema.Struct({ redactedContentDigest: Schema.optional(Schema.NullOr(Schema.String)), embargoChange: Schema.optional(Schema.NullOr(Schema.String)) }))),
 });
 
-const Triager = Schema.Struct({ githubId: Schema.String, githubLogin: Schema.String, revokedAt: Schema.NullOr(Schema.String) });
+const Triager = Schema.Struct({ githubId: Schema.String, githubLogin: Schema.String, addedAt: Schema.optional(Schema.String), revokedAt: Schema.NullOr(Schema.String) });
 
 export const SecurityCase = Schema.Struct({
   id: Schema.String,
@@ -113,7 +113,7 @@ export const SecurityCase = Schema.Struct({
   triagers: Schema.optional(Schema.Array(Triager)),
   events: Schema.optional(Schema.Array(CaseEvent)),
   deposit: Schema.optional(Schema.NullOr(Schema.Unknown)),
-});
+}).check(Schema.makeFilter((record) => record.triagers === undefined || record.triagers.every((triager) => triager.addedAt === undefined || (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/.test(triager.addedAt) && Number.isFinite(Date.parse(triager.addedAt)))), { expected: "a security case triager added time is an exact UTC time" }));
 
 export const CaseList = Schema.Struct({
   viewer: Schema.Struct({ githubId: Schema.String, githubLogin: Schema.String }),
