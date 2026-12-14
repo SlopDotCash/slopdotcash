@@ -79,17 +79,18 @@ export function hasDirectorySegment(path: string, segment: string): boolean {
 }
 
 /** @throws {never} */
-export function isExcludedLineWeightPath(path: string): boolean {
+export function isExcludedLineWeightPath(rawPath: string): boolean {
+  const path = rawPath.toLowerCase();
   return hasExactBasename(path, "pnpm-lock.yaml")
     || hasExactBasename(path, "package-lock.json")
     || hasExactBasename(path, "yarn.lock")
     || hasExactBasename(path, "bun.lock")
     || hasExactBasename(path, "bun.lockb")
-    || hasExactBasename(path, "Cargo.lock")
+    || hasExactBasename(path, "cargo.lock")
     || hasExactBasename(path, "go.sum")
     || hasExactBasename(path, "poetry.lock")
     || hasExactBasename(path, "composer.lock")
-    || hasExactBasename(path, "Gemfile.lock")
+    || hasExactBasename(path, "gemfile.lock")
     || hasDirectorySegment(path, "gen")
     || hasDirectorySegment(path, "dist")
     || hasDirectorySegment(path, "vendor")
