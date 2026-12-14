@@ -107,6 +107,8 @@ export function commitMonthlyCalldata(period: Period, entries: ReadonlyArray<Mon
 
 /** @throws {RangeError} */
 export function sumNode(left: AllocationNode, right: AllocationNode): AllocationNode {
+  checked(left.total, U128_MAX, "Monthly amount exceeds chain range");
+  checked(right.total, U128_MAX, "Monthly amount exceeds chain range");
   const total = checked(left.total + right.total, U128_MAX, "Monthly amount exceeds chain range");
   return { hash: keccak256(`0x01${left.hash.slice(2)}${left.total.toString(16).padStart(32, "0")}${right.hash.slice(2)}${right.total.toString(16).padStart(32, "0")}`) as Bytes32, total };
 }
