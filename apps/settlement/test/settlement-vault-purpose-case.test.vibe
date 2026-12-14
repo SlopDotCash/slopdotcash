@@ -1,0 +1,11 @@
+// spec/settlement/vaultSnapshots.md, "Retry recognizes the exact creation transaction before checking a revision"
+import { assert, describe, it } from "@effect/vitest"
+import { vaultPurposeOf } from "../src/owner/vaultSetup.vibe"
+
+const citation = 'spec/settlement/vaultSnapshots.md, "Retry recognizes the exact creation transaction before checking a revision"'
+
+describe("vaultPurposeOf", () => {
+  it(`reads the vault purpose in any letter case (${citation})`, () => {
+    assert.deepStrictEqual([null, "ordinary", "Ordinary", "SECURITY-BOUNTY", " Security-Bounty ", "bounty", ""].map((value) => vaultPurposeOf(value)), ["ordinary", "ordinary", "ordinary", "security-bounty", "security-bounty", undefined, undefined])
+  })
+})
