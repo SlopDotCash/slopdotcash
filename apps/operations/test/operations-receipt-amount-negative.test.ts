@@ -1,3 +1,4 @@
+// spec/operations/recordPublication.md, "Every release rebuilds /data/record.json without failing the release and never drops a published receipt"
 import { describe, expect, it } from "vitest";
 import { amount } from "../src/release/record/receipts.ts";
 
