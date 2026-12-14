@@ -516,8 +516,6 @@ describe("emulate/fixtures", () => {
         rules: [{ tool: "get_weather", textContains: ["weather", "tokyo"], respond: "hit" }],
       });
 
-    // Gemini/Vertex: text lives in contents[].parts and systemInstruction,
-    // and declared tools in tools[].functionDeclarations.
     expect(
       matcher().match({
         contents: [{ role: "user", parts: [{ text: "What is the weather in Tokyo?" }] }],
@@ -525,7 +523,6 @@ describe("emulate/fixtures", () => {
         tools: [{ functionDeclarations: [{ name: "get_weather" }] }, { googleSearch: {} }],
       }),
     ).toBe("hit");
-    // A Gemini tool-loop turn names the tool in functionCall/functionResponse parts.
     expect(
       matcher().match({
         contents: [
@@ -534,7 +531,6 @@ describe("emulate/fixtures", () => {
         ],
       }),
     ).toBe("hit");
-    // Bedrock Converse: modelId, system text blocks, toolConfig.tools[].toolSpec.
     const bedrock = createCannedMatcher<Record<string, unknown>, string>({
       strict: false,
       fallback: () => "miss",
@@ -548,7 +544,6 @@ describe("emulate/fixtures", () => {
         toolConfig: { tools: [{ toolSpec: { name: "get_weather" } }] },
       }),
     ).toBe("hit");
-    // Responses: instructions carry text and input items carry function_call names.
     expect(
       matcher().match({
         model: "gpt-5",
@@ -559,7 +554,6 @@ describe("emulate/fixtures", () => {
         ],
       }),
     ).toBe("hit");
-    // An Anthropic tool-loop turn names the tool in a tool_use content block.
     expect(
       matcher().match({
         model: "claude-x",
@@ -569,7 +563,6 @@ describe("emulate/fixtures", () => {
         ],
       }),
     ).toBe("hit");
-    // Other tools and other text still miss in every shape.
     expect(
       matcher().match({
         contents: [{ role: "user", parts: [{ text: "What is the weather in Osaka?" }] }],

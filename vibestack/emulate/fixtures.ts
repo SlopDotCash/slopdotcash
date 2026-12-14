@@ -31,9 +31,7 @@ export interface CannedRule<TReq, TRes> {
   readonly textContains?: string | readonly string[];
   /** When true, `textContains` matching is case-sensitive (default: false). */
   readonly caseSensitive?: boolean;
-  /** Match against `req.model`/`req.modelId` (or the same under `req.body`). */
   readonly model?: string | RegExp;
-  /** Match against declared tools (`req.tool`, `req.tools`, `req.toolConfig.tools`) or tool calls in `req.messages`/`req.contents`/`req.input`. */
   readonly tool?: string;
   /** Match against `req.path`, `req.pathname`, or `req.url`. */
   readonly path?: string | RegExp;
@@ -140,9 +138,6 @@ function extractTools(req: unknown): readonly string[] {
   const addName = (value: unknown): void => {
     if (typeof value === "string" && value) names.add(value);
   };
-  // One content block or part, in the shapes providers send tool calls in:
-  // Anthropic `tool_use`, Bedrock `toolUse`, Responses `function_call`, and
-  // Gemini `functionCall`/`functionResponse` parts.
   const inspectBlock = (block: unknown): void => {
     const rec = asRecord(block);
     if (!rec) return;
