@@ -72,7 +72,7 @@ export function readTotals(answers: TotalsAnswers): VaultTotalsRead | TotalsRefu
   if (counters === undefined) return "MalformedTotals";
   const asset = decodeAddress(answers.token);
   const decimals = decodeUint(answers.decimals, U256_MAX);
-  if (asset === undefined || decimals === undefined || decimals > 255n) return "MalformedAsset";
+  if (asset === undefined || decimals === undefined || decimals > 36n) return "MalformedAsset";
   return { counters, asset, decimals: Number(decimals), native: isZero(asset) };
 }
 
