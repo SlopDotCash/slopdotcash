@@ -82,8 +82,10 @@ export function payingVaultFreeMinor(
   for (const vault of vaults) {
     const key = vaultKey(vault.network, vault.vault);
     if (!recorded.has(key) || seen.has(key)) continue;
-    seen.add(key);
+    // A null read is unknown, not a counted vault: marking it seen would
+    // hide a later duplicate read of the same vault that carries the balance.
     if (vault.freeBalance === null) continue;
+    seen.add(key);
     found = true;
     total += vault.freeBalance;
   }
