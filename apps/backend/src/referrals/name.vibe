@@ -29,7 +29,10 @@ const GitHubUser = Schema.Struct({ id: Schema.optionalKey(Schema.Unknown) })
 
 effect function ownerOf(login: string) {
   const user = try (try GitHub).json(`/users/${login}`, GitHubUser, { limitBytes: lookupBytes })
-  return String(user.id)
+  const id = user.id
+  if (typeof id === "number" && Number.isSafeInteger(id) && id > 0) return String(id)
+  if (typeof id === "string" && /^[1-9][0-9]*$/u.test(id)) return id
+  throw new Error("GitHub user answer has no usable id")
 }
 
 export effect function githubEvidence(text: string, actor: string, decided: boolean) {

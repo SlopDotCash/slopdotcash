@@ -1,0 +1,9 @@
+// spec/backend/referralCodes.md, "Write admission binds an authenticated member and the reviewed name bytes"
+import { assert, describe, it } from "@effect/vitest"
+import { nameEvidence } from "../src/referrals/name.vibe"
+
+describe("referral name evidence", () => {
+  it.effect('a well-formed code is syntax-valid and not reserved (spec/backend/referralCodes.md, "Write admission binds an authenticated member and the reviewed name bytes")', () => effect {
+    assert.deepStrictEqual(nameEvidence("gondal"), { text: "gondal", key: "gondal", syntaxValid: true, reserved: false })
+  }))
+})
