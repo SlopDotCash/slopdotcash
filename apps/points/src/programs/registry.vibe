@@ -139,7 +139,7 @@ export effect function repositoryRegistry(projects: ReadonlyArray<SnapshotProjec
 
 export effect function registry(args: ReadonlyArray<string>) {
   const [input, output] = args
-  if (args.length !== 2 || input === undefined || output === undefined) {
+  if (args.length !== 2 || input === undefined || output === undefined || input.trim() === "" || output.trim() === "") {
     throw new RegistryUsage({ message: "Usage: registry <registry/snapshot.json> <repository-registry.json>" })
   }
   const files = try Path.Path
