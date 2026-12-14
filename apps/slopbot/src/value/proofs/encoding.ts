@@ -19,6 +19,10 @@ export function base64Text(bytes: Uint8Array): string {
 
 /** @throws {never} */
 export function contentsPath(repository: string, path: string, ref: string): string | undefined {
+  const [owner, repo, ...rest] = repository.split("/");
+  const segment = /^[A-Za-z0-9_.-]+$/u;
+  if (rest.length > 0 || owner === undefined || repo === undefined || !segment.test(owner) || !segment.test(repo) || owner === "." || owner === ".." || repo === "." || repo === "..") return undefined;
+  if (path.split("/").some((part) => part === "" || part === "." || part === "..")) return undefined;
   try {
     return `/repos/${repository}/contents/${path.split("/").map(encodeURIComponent).join("/")}?ref=${encodeURIComponent(ref)}`;
   } catch {
