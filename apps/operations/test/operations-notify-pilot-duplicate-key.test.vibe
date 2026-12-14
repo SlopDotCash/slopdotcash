@@ -1,0 +1,11 @@
+// spec/operations/notifications.md, "Preparation rechecks authority, consent and destination before any provider call"
+import { assert, describe, it } from "@effect/vitest"
+import { repeatedJsonKey } from "../src/notify/config.vibe"
+
+const citation = `spec/operations/notifications.md, "Preparation rechecks authority, consent and destination before any provider call"`
+
+describe("repeatedJsonKey", () => {
+  it(`refuses a mail pilot naming one field twice (${citation})`, () => {
+    assert.deepStrictEqual(['{"inboxUrl":"a","inboxUrl":"b"}', '{"inboxUrl":"a","inbox\\u0055rl":"b"}', '{"recipients":{"1":{"email":"a","email":"b"}}}', '{"inboxUrl":"a","recipients":{}}', '{"a":{"email":"a"},"b":{"email":"b"}}', '{"note":"\\"email\\":1"}'].map((text) => repeatedJsonKey(text)), [true, true, true, false, false, false])
+  })
+})
