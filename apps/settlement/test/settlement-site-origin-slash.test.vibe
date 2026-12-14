@@ -1,0 +1,11 @@
+// spec/settlement/keeperScan.md, "A deployment progresses through preflight, authority, gas, scanning and local state checks"
+import { assert, describe, it } from "@effect/vitest"
+import { siteOrigin } from "../src/keeper/registry.vibe"
+
+const citation = `spec/settlement/keeperScan.md, "A deployment progresses through preflight, authority, gas, scanning and local state checks"`
+
+describe("siteOrigin", () => {
+  it(`names the site for the production api origin in either spelling (${citation})`, () => {
+    assert.deepStrictEqual([siteOrigin("https://api.slop.cash/"), siteOrigin("https://api.slop.cash"), siteOrigin("https://staging.slop.cash/")], ["https://slop.cash", "https://slop.cash", "https://staging.slop.cash"])
+  })
+})
