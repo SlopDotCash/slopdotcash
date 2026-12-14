@@ -52,7 +52,7 @@ const DOMAIN_TYPEHASH = keccak256(stringToHex(`EIP712Domain(${DOMAIN_FIELDS.map(
 
 /** @throws {RangeError} */
 function domainChecked(domain: EscrowDomain): EscrowDomain {
-  if (domain.chainId === 0n) throw new RangeError("Invalid escrow domain");
+  if (domain.chainId === 0n || !/^0x[0-9a-fA-F]{40}$/u.test(domain.vault) || isZero(domain.vault)) throw new RangeError("Invalid escrow domain");
   checked(domain.chainId, U64_MAX, "Invalid escrow domain");
   return domain;
 }
