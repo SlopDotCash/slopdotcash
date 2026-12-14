@@ -526,3 +526,38 @@ for (const entry of ["./registry.effect-ts.ts", "./registry.effect.vibe"]) {
     expect(run.status, run.stderr).toBe(0);
   });
 });
+
+describe("exact parser extras", () => {
+  const exactMd = `# Vault
+
+## Entries
+
+### State holds items and entries
+
+\`\`\`quint
+type State = { items: List[int], entries: str -> int }
+pure val initial: State = { items: List(), entries: Map() }
+\`\`\`
+
+### Replacing the state
+
+\`\`\`quint
+pure def replace(s: State, items: List[int]): State = { items: items, entries: s.entries }
+\`\`\`
+`;
+  it("parseState refuses symbol-keyed, non-enumerable, and array-extra fields", async () => {
+    const projectDir = makeTempDir("vs-exact-proj-");
+    const specs = readSpecs(projectDir, { "spec/vault.md": exactMd });
+    const { modules } = await compileAndLoad(specs);
+    const mod = modules.get("vault")!;
+    expect(mod.parseState({ items: [1, 2], entries: { a: 1 } })).toEqual({ items: [1, 2], entries: { a: 1 } });
+    expect(mod.parseState({ items: [1], entries: {}, [Symbol("x")]: 1 })).toBeUndefined();
+    const hidden: Record<string, unknown> = { items: [1], entries: {} };
+    Object.defineProperty(hidden, "extra", { value: 1, enumerable: false });
+    expect(mod.parseState(hidden)).toBeUndefined();
+    const listExtra: unknown[] & { extra?: number } = [1, 2];
+    listExtra.extra = 3;
+    expect(mod.parseState({ items: listExtra, entries: {} })).toBeUndefined();
+    expect(mod.parseState({ items: [1], entries: { a: 1, [Symbol("k")]: 2 } })).toBeUndefined();
+  });
+});

@@ -127,7 +127,7 @@ function buildParsers(ctx: ParserContext, exact = false, supportLegacyMapKeys = 
       return [
         `if (typeof ${v} !== "object" || ${v} === null || Array.isArray(${v})) return undefined;`,
         `const ${o} = ${v} as Record<string, unknown>;`,
-        ...(exact ? [`if (Object.keys(${o}).length !== ${fs.length}) return undefined;`] : []),
+        ...(exact ? [`if (Object.getOwnPropertyNames(${o}).length !== ${fs.length} || Object.getOwnPropertySymbols(${o}).length !== 0) return undefined;`] : []),
         ...recFields(t, `f${depth}_`),
         `return { ${recLit(t, `f${depth}_`)} };`,
       ].join(" ");
@@ -139,7 +139,7 @@ function buildParsers(ctx: ParserContext, exact = false, supportLegacyMapKeys = 
         const count = 1 + (carried ? fields(carried).length : 0);
         const prefix = `a${depth}_${armIdx}_`;
         const armBody = [
-          ...(exact ? [`if (Object.keys(${o}).length !== ${count}) return undefined;`] : []),
+          ...(exact ? [`if (Object.getOwnPropertyNames(${o}).length !== ${count} || Object.getOwnPropertySymbols(${o}).length !== 0) return undefined;`] : []),
           ...(carried ? recFields(carried, prefix) : []),
           `return { ${[`tag: ${JSON.stringify(f.fieldName)}`, ...(carried ? [recLit(carried, prefix)] : [])].join(", ")} };`,
         ];
@@ -157,6 +157,7 @@ function buildParsers(ctx: ParserContext, exact = false, supportLegacyMapKeys = 
       const elemType = tsType(t.elem);
       return [
         `if (!Array.isArray(${v})) return undefined;`,
+        ...(exact ? [`if (Object.keys(${v}).length !== ${v}.length || Object.getOwnPropertySymbols(${v}).length !== 0) return undefined;`] : []),
         `const ${res}: ${elemType}[] = new Array(${v}.length);`,
         ...(t.kind === "set" ? [`const ${seen} = new Set<${elemType}>();`] : []),
         `for (let ${i} = 0; ${i} < ${v}.length; ${i}++) {`,
@@ -186,6 +187,7 @@ function buildParsers(ctx: ParserContext, exact = false, supportLegacyMapKeys = 
       return [
         `if (typeof ${v} !== "object" || ${v} === null || Array.isArray(${v})) return undefined;`,
         `const ${o} = ${v} as Record<string, unknown>;`,
+        `if (Object.getOwnPropertyNames(${o}).length !== Object.keys(${o}).length || Object.getOwnPropertySymbols(${o}).length !== 0) return undefined;`,
         `const ${res}: Record<string, ${resType}> = Object.create(null);`,
         `for (const ${k} of Object.keys(${o})) {`,
         ...(keyOk ? [`if (!(${keyOk})) return undefined;`] : []),
