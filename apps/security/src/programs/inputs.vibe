@@ -26,7 +26,7 @@ export effect function scannerInputsDocument(root: string) {
 }
 
 export effect function publishScannerInputs(args: ReadonlyArray<string>) {
-  if (args.length !== 2 || args[0] !== "--out" || (args[1] ?? "") === "") throw new ScannerInputsUsage({ message: "usage: scanner-inputs --out <dir>" })
+  if (args.length !== 2 || args[0] !== "--out" || (args[1] ?? "").trim() === "") throw new ScannerInputsUsage({ message: "usage: scanner-inputs --out <dir>" })
   const path = try Path.Path
   const fs = try FileSystem.FileSystem
   const out = path.resolve(args[1] ?? "")
