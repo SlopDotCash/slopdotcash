@@ -85,7 +85,7 @@ export function tickerOf({ kind, symbol }: AssetTicker): TickerView {
 
 /** @throws {never} */
 export function tickerText({ available, prefixDollars, body }: TickerView): string | undefined {
-  return available && Number.isSafeInteger(prefixDollars) && prefixDollars >= 0 ? "$".repeat(prefixDollars) + body.join("") : undefined;
+  return available && Number.isSafeInteger(prefixDollars) && prefixDollars >= 0 && prefixDollars <= 1 ? "$".repeat(prefixDollars) + body.join("") : undefined;
 }
 
 /** @throws {never} */

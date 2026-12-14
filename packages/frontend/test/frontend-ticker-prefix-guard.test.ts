@@ -14,5 +14,7 @@ describe("tickerText", () => {
     expect(tickerText({ available: true, prefixDollars: 1.5, body: ["S"] })).toBeUndefined();
     expect(tickerText({ available: true, prefixDollars: Number.NaN, body: ["S"] })).toBeUndefined();
     expect(tickerText({ available: true, prefixDollars: Number.POSITIVE_INFINITY, body: ["S"] })).toBeUndefined();
+    expect(tickerText({ available: true, prefixDollars: 2 ** 31, body: ["S"] })).toBeUndefined();
+    expect(tickerText({ available: true, prefixDollars: Number.MAX_SAFE_INTEGER, body: ["S"] })).toBeUndefined();
   });
 });
