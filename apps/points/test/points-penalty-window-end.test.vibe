@@ -1,0 +1,29 @@
+import { assert, layer } from "@effect/vitest"
+import { webCrypto } from "@repo/platform/crypto"
+import { validateSnapshot } from "../src/client/snapshot/validate.vibe"
+import { legacyHeldReview } from "./support/u9/fixtures.ts"
+
+layer(webCrypto, { excludeTestServices: true, timeout: "900 seconds" })((it) => {
+  it.effect('A penalty at the window end is outside the snapshot window (spec/points/window.md, "Each permanent ID is recorded once with the reason it counts or not")', () => effect {
+    const fixture = try promise(() => legacyHeldReview())
+    const targets = fixture.before.repositories.map((repository) => ({
+      ...repository, nodeId: fixture.before.source.repositories.find((row) => row.id === repository.id)?.repositoryId ?? "",
+      aliases: repository.id === `${repository.owner}/${repository.name}` ? [] : [`${repository.owner}/${repository.name}`],
+    }))
+    const compatible = { registered: targets, targets, projects: targets.map((repository) => ({ id: repository.projectId, skillSourcePath: "SKILL.md" })) }
+    try validateSnapshot(fixture.before, compatible)
+    const actor = fixture.before.ledger[0]?.actor ?? { id: "MDQ6VXNlcjQy", login: "author", avatarUrl: "https://avatars.githubusercontent.com/u/42?v=4", url: "https://github.com/author", kind: "User" as const }
+    const penalty = {
+      id: "PR_window_end:penalty",
+      actor,
+      repository: "elizaOS/eliza",
+      occurredAt: fixture.before.window.to,
+      category: "spam",
+      tableVersion: "slop-penalties:v1",
+      debitThirds: 30,
+      source: { kind: "pull-request" as const, id: "PR_window_end", title: "Spam", number: 999001, url: "https://github.com/elizaOS/eliza/pull/999001" },
+    }
+    const refused = Effect.as(validateSnapshot({ ...fixture.before, penalties: [penalty] }, compatible), "") catch (error) => error.message
+    try Effect.try(() => assert.deepStrictEqual(refused, "snapshot.penalties[0].occurredAt is outside the snapshot window"))
+  })
+})

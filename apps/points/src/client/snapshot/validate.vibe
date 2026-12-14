@@ -503,7 +503,7 @@ function penaltiesProblem(registry: Registry, penalties: ReadonlyArray<Published
     if (penalty.actor.kind === "Bot") return `${path}.actor cannot be a bot`
     const shape = oneOf(penalty.repository, repositoryIds, `${path}.repository`) ?? iso(penalty.occurredAt, `${path}.occurredAt`)
     if (shape !== undefined) return shape
-    if (millis(penalty.occurredAt) < millis(from) || millis(penalty.occurredAt) > millis(to)) return `${path}.occurredAt is outside the snapshot window`
+    if (millis(penalty.occurredAt) < millis(from) || millis(penalty.occurredAt) >= millis(to)) return `${path}.occurredAt is outside the snapshot window`
     const fields = nonEmpty(penalty.category, `${path}.category`) ?? nonEmpty(penalty.tableVersion, `${path}.tableVersion`) ?? positiveInteger(penalty.debitThirds, `${path}.debitThirds`)
       ?? nonEmpty(penalty.source.id, `${path}.source.id`) ?? nonEmpty(penalty.source.title, `${path}.source.title`) ?? positiveInteger(penalty.source.number, `${path}.source.number`)
     if (fields !== undefined) return fields
