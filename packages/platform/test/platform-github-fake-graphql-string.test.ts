@@ -27,17 +27,12 @@ describe("GitHub fake GraphQL string literals", () => {
     };
     const count = async (query: string): Promise<number | undefined> => (await ask(query)).data?.search.issueCount;
 
-    // An escaped triple quote is content, not the end of the block string.
     expect(await count('query { search(query: """say \\"""hi\\""" repo:maintainer/app is:issue""", type: ISSUE) { issueCount } }')).toBe(1);
-    // The common indentation of the lines after the first is removed.
     expect(await count('query {\n  search(query: """\n    repo:maintainer/app\n    is:issue\n    """, type: ISSUE) { issueCount }\n}')).toBe(1);
-    // A raw tab is a GraphQL source character inside a single-line string.
     expect(await count('query { search(query: "repo:maintainer/app\tis:issue", type: ISSUE) { issueCount } }')).toBe(1);
-    // Spaces on a single-line block string are kept, so this names no repository.
     const spaced = await ask('query { repository(owner: "maintainer", name: """  app  """) { name } }');
     expect(spaced.data).toEqual({ repository: null });
     expect(spaced.errors?.[0]?.message).toContain("'maintainer/  app  '");
-    // A bad escape is a GraphQL parse error in the answer, not a thrown SyntaxError.
     const bad = await ask('query { search(query: "a \\x b", type: ISSUE) { issueCount } }');
     expect(bad.data).toBeUndefined();
     expect(bad.errors?.[0]?.message).toContain("Parse error");

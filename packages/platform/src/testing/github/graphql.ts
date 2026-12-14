@@ -63,7 +63,6 @@ class Obj {
 
 const lexeme = /[\s,]+|#[^\n\r]*|(\.\.\.|[!$&():=@[\]{|}])|(-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)|("""(?:\\"""|[\s\S])*?"""|"(?:[^"\\\n]|\\.)*")|([_A-Za-z][_0-9A-Za-z]*)/uy;
 
-/** The value of a block string, by the GraphQL BlockStringValue algorithm: dedent by the common indentation of the lines after the first, drop leading and trailing blank lines, and unescape `\"""`. */
 function blockStringValue(raw: string): string {
   const lines = raw.split(/\r\n|[\n\r]/u);
   let commonIndent: number | undefined;
@@ -77,7 +76,6 @@ function blockStringValue(raw: string): string {
   return dedented.join("\n").replaceAll('\\"""', '"""');
 }
 
-/** The value of a single-line string; a raw tab is a GraphQL source character even though JSON forbids it, and anything else JSON refuses is a parse error, not a throw. */
 function stringValue(text: string, at: Location): string {
   try {
     // Match existing escape pairs first; a raw tab after an unescaped backslash
