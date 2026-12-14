@@ -8,4 +8,9 @@ describe("tangled arguments", () => {
     await expect(Effect.runPromise(tangled(["prepare", "charter", "   ", "out.json"]))).resolves.toBe(2)
     await expect(Effect.runPromise(tangled(["finalize", "", "https://example.com/pr/1", "2026-12-14T00:00:00.000Z"]))).resolves.toBe(2)
   })
+  it("refuses zero-width-only clone and award paths with usage", async () => {
+    await expect(Effect.runPromise(tangled(["prepare", "charter", "\u200B", "out.json"]))).resolves.toBe(2)
+    await expect(Effect.runPromise(tangled(["finalize", " \u2060 ", "https://example.com/pr/1", "2026-12-14T00:00:00.000Z"]))).resolves.toBe(2)
+    await expect(Effect.runPromise(tangled(["prepare", "charter", "clone", "\u00AD"]))).resolves.toBe(2)
+  })
 })
