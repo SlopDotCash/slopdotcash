@@ -29,6 +29,9 @@ export const rewardAssetsAreTheReviewedCoinOrAValidToken = vectors<Choice, Asset
 
 export const amountsBecomeExactBaseUnits = vectors<readonly [string, number], BaseUnits>([
   [["12.5", 6], { kind: "units", minor: "12500000" }],
+  [[" 12.5 ", 6], { kind: "units", minor: "12500000" }],
+  [["\t12.5\n", 6], { kind: "units", minor: "12500000" }],
+  [["  ", 6], { kind: "invalid", message: "amount must be a plain decimal number" }],
   [["0", 18], { kind: "units", minor: "0" }],
   [["1", 0], { kind: "units", minor: "1" }],
   [["9999999999999.000000000000000000000000000000000001", 36], { kind: "units", minor: "9999999999999000000000000000000000000000000000001" }],
