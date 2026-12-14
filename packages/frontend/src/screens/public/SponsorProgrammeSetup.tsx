@@ -205,7 +205,7 @@ function SponsorProgrammeSetupForm({
               </Select>
             </Field>
             <Field label="Programme slug (optional)">
-              <Input value={slug} placeholder="acme-alpha-q1" maxLength={64} onChange={(event) => setSlug(event.target.value)} />
+              <Input value={slug} placeholder="acme-alpha-q1" onChange={(event) => setSlug(event.target.value)} />
             </Field>
           </div>
 
@@ -214,7 +214,7 @@ function SponsorProgrammeSetupForm({
               <Input value={rulesUrl} type="url" placeholder="https://acme.example/sponsor-rules-v1.md" required onChange={(event) => setRulesUrl(event.target.value)} />
             </Field>
             <Field label="Rules SHA-256 digest">
-              <Input value={rulesSha256} placeholder="64 lowercase hex characters" required minLength={64} maxLength={64} onChange={(event) => setRulesSha256(event.target.value)} />
+              <Input value={rulesSha256} placeholder="64 lowercase hex characters" required minLength={64} onChange={(event) => setRulesSha256(event.target.value)} />
             </Field>
           </div>
 
