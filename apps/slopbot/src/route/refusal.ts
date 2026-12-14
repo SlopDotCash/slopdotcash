@@ -52,6 +52,7 @@ function walk(value: unknown, schema: JsonSchema, path: string): string | undefi
     if (typeof schema.pattern === "string" && patternRefuses(schema.pattern, value)) return `${at(path)} does not match its pattern`;
   }
   if (typeof value === "number") {
+    if (!Number.isFinite(value)) return `${at(path)} is not a finite number`;
     if (typeof schema.minimum === "number" && value < schema.minimum) return `${at(path)} is below ${schema.minimum}`;
     if (typeof schema.maximum === "number" && value > schema.maximum) return `${at(path)} is above ${schema.maximum}`;
   }
