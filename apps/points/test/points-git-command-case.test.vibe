@@ -1,0 +1,11 @@
+// spec/points/localGitObjects.md, "Story: Read immutable Git objects without spending the GitHub allowance"
+import { assert, describe, it } from "@effect/vitest"
+import { gitCommand } from "../src/programs/main.vibe"
+
+const citation = `spec/points/localGitObjects.md, "Story: Read immutable Git objects without spending the GitHub allowance"`
+
+describe("gitCommand", () => {
+  it(`reads the git command in any case (${citation})`, () => {
+    assert.deepStrictEqual(["install", "Install", " BUNDLE ", "Compare-Local", "unknown"].map((value) => gitCommand(value)), ["install", "install", "bundle", "compare-local", "unknown"])
+  })
+})
