@@ -36,8 +36,8 @@ describe("usd-invoice issue --funder-url", () => {
       expect(posted.map((body) => (body as { readonly funderUrl: unknown }).funderUrl)).toEqual(["https://acme.example/Docs?q=1#Top", "https://acme.example"]);
 
       for (const refused of [
-        "https://exa​mple.com/",
-        "https://example.com/‮txt",
+        "https://exa\u200bmple.com/",
+        "https://example.com/\u202etxt",
         "https://user:pass@example.com/",
         "https://example.com\\docs",
         "https://a.com\\@b.com/x",
