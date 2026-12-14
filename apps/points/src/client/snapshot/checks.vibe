@@ -129,7 +129,7 @@ export function secureUrl(value: string, path: string): URL | string {
   return parsed
 }
 
-const itemPath = /^\/([^/]+)\/([^/]+)\/(issues|pull)\/([1-9][0-9]*)\/?$/u
+const itemPath = /^\/([^/]+)\/([^/]+)\/(issues|pull)\/([1-9][0-9]*)\/?$/iu
 
 export type UrlKind = "comment" | "issue" | "pull-request" | "review"
 
