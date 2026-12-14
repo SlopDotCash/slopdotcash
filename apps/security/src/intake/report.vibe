@@ -40,6 +40,7 @@ const cvss3Metrics: Readonly<Record<string, ReadonlyArray<string>>> = {
   MAV: ["X", "N", "A", "L", "P"], MAC: ["X", "L", "H"], MPR: ["X", "N", "L", "H"], MUI: ["X", "N", "R"],
   MS: ["X", "U", "C"], MC: ["X", "N", "L", "H"], MI: ["X", "N", "L", "H"], MA: ["X", "N", "L", "H"],
 }
+// FIRST CVSS v4.0 §7, Table 23: these metric keys are in canonical vector order.
 const cvss4Metrics: Readonly<Record<string, ReadonlyArray<string>>> = {
   AV: ["N", "A", "L", "P"], AC: ["L", "H"], AT: ["N", "P"], PR: ["N", "L", "H"], UI: ["N", "P", "A"],
   VC: ["H", "L", "N"], VI: ["H", "L", "N"], VA: ["H", "L", "N"],
@@ -53,23 +54,32 @@ const cvss4Metrics: Readonly<Record<string, ReadonlyArray<string>>> = {
   S: ["X", "N", "P"], AU: ["X", "N", "Y"], R: ["X", "A", "U", "I"], V: ["X", "D", "C"],
   RE: ["X", "L", "M", "H"], U: ["X", "Clear", "Green", "Amber", "Red"],
 }
+const cvss4Order: ReadonlyArray<string> = Object.keys(cvss4Metrics)
 const cvss3Base: ReadonlyArray<string> = ["AV", "AC", "PR", "UI", "S", "C", "I", "A"]
 const cvss4Base: ReadonlyArray<string> = ["AV", "AC", "AT", "PR", "UI", "VC", "VI", "VA", "SC", "SI", "SA"]
 
 /** A CVSS vector string names each metric of its version at most once, with a
- * value that version defines, and always carries every Base metric. */
+ * value that version defines, and always carries every Base metric. Version
+ * 4.0 also requires the metrics to appear in canonical order. */
 export function isCvssVectorString(vector: string) {
   const match = /^CVSS:(3\.[01]|4\.0)\/(.+)$/u.exec(vector)
   if (match === null) return false
-  const table = match[1] === "4.0" ? cvss4Metrics : cvss3Metrics
+  const v4 = match[1] === "4.0"
+  const table = v4 ? cvss4Metrics : cvss3Metrics
   const seen = new Set<string>()
+  let last = -1
   for (const part of (match[2] ?? "").split("/")) {
     const [key = "", value = "", ...rest] = part.split(":")
     const allowed = Object.hasOwn(table, key) ? table[key] : undefined
     if (rest.length > 0 || allowed === undefined || !allowed.includes(value) || seen.has(key)) return false
+    if (v4) {
+      const index = cvss4Order.indexOf(key)
+      if (index <= last) return false
+      last = index
+    }
     seen.add(key)
   }
-  const base = match[1] === "4.0" ? cvss4Base : cvss3Base
+  const base = v4 ? cvss4Base : cvss3Base
   return base.every((key) => seen.has(key))
 }
 const cwe = /^CWE-[1-9]\d{0,4}$/u

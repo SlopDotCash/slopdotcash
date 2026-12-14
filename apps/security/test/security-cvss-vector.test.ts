@@ -50,6 +50,19 @@ describe("CVSS vector strings in security reports", () => {
     }
   });
 
+  it(`requires the CVSS 4.0 order but still accepts reordered CVSS 3.1 (${citation})`, () => {
+    const base4 = "AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:H/SI:H/SA:H";
+    expect(reportWith(`CVSS:4.0/${base4}/U:Clear`).kind).toBe("report");
+    for (const vector of [
+      `CVSS:4.0/${base4.split("/").reverse().join("/")}`,
+      `CVSS:4.0/U:Clear/${base4}`,
+      `CVSS:4.0/${base4}/U:Clear/E:P`,
+    ]) {
+      expect(reportWith(vector)).toEqual({ kind: "refused", refusal: "vector" });
+    }
+    expect(reportWith(`CVSS:3.1/${critical3.split("/").slice(1).reverse().join("/")}`).kind).toBe("report");
+  });
+
   it(`does not let a repeated metric talk a critical advisory down (${citation})`, () => {
     expect(analysisOf({ severity: null, cvss: critical3 })).toEqual({
       severityHint: "critical",
