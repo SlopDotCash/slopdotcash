@@ -347,7 +347,6 @@ describe("U7: configurable remote-cache prefix and vite preview explore command"
     settle();
     expect(isFreshDist(dir)).toBe(true);
 
-    // A symlinked file or directory under src/ is a build input judged by its target.
     write(path.join(outside, "linked.ts"), future);
     fs.symlinkSync(path.join(outside, "linked.ts"), path.join(dir, "src", "linked.ts"));
     settle();
@@ -358,13 +357,10 @@ describe("U7: configurable remote-cache prefix and vite preview explore command"
     settle();
     expect(isFreshDist(dir)).toBe(false);
     fs.rmSync(path.join(dir, "src", "shared"));
-    // A link whose target is gone cannot match the built dist either.
     fs.symlinkSync(path.join(outside, "gone.ts"), path.join(dir, "src", "gone.ts"));
     settle();
     expect(isFreshDist(dir)).toBe(false);
     fs.rmSync(path.join(dir, "src", "gone.ts"));
-    // A symlink loop cannot be stat'ed at all (ELOOP, not ENOENT): it stales
-    // the dist instead of throwing out of isFreshDist.
     fs.symlinkSync(path.join(dir, "src", "loop-b.ts"), path.join(dir, "src", "loop-a.ts"));
     fs.symlinkSync(path.join(dir, "src", "loop-a.ts"), path.join(dir, "src", "loop-b.ts"));
     settle();
@@ -374,13 +370,11 @@ describe("U7: configurable remote-cache prefix and vite preview explore command"
     settle();
     expect(isFreshDist(dir)).toBe(true);
 
-    // The mode-local env files and the cjs/cts config forms are build inputs too.
     for (const name of [".env.development.local", ".env.production.local", "vite.config.cjs", "vite.config.cts"]) {
       write(path.join(dir, name), future);
       expect(isFreshDist(dir)).toBe(false);
       fs.rmSync(path.join(dir, name));
     }
-    // A proxy in a cjs config disables the preview shortcut like any other config.
     write(path.join(dir, "vite.config.cjs"), past, 'module.exports = { server: { proxy: { "/api": "http://localhost:8787" } } };\n');
     expect(isFreshDist(dir)).toBe(false);
   });

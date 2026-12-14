@@ -605,9 +605,6 @@ async function bombadil(root: string, bombadilExe: string, origin: string, how: 
   return r.stopped ? { kind: "failed", why: r.stopped, output: `${r.stdout}${r.stderr}`.trim().split("\n").slice(-40).join("\n") } : explored(r.status, r.stdout, r.stderr, "reproduce" in how);
 }
 
-// Stat that distinguishes a missing path (undefined) from one that exists but
-// cannot be stat'ed at all (null: symlink loop, permission) -- throwIfNoEntry
-// only suppresses ENOENT, so a loop would otherwise throw out of isFreshDist.
 function statOrNull(file: string): fs.Stats | undefined | null {
   try { return fs.statSync(file, { throwIfNoEntry: false }); } catch { return null; }
 }
@@ -624,8 +621,6 @@ function newestMtimeIn(dir: string, limitMs: number, seen: Set<string> = new Set
   for (const entry of entries) {
     if (entry.name === "node_modules" || entry.name === "dist" || entry.name === ".cache" || entry.name === ".spec-cache" || entry.name === ".turbo") continue;
     const full = path.join(dir, entry.name);
-    // A symlinked source is still a build input: judge it by its target, and a
-    // link whose target is gone leaves the dist unable to match the sources.
     const stat = entry.isSymbolicLink() ? statOrNull(full) : undefined;
     if (entry.isSymbolicLink() && !stat) return false;
     if (entry.isDirectory() || stat?.isDirectory()) {
