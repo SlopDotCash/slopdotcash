@@ -18,11 +18,11 @@ import {
 
 export type { Abi, Address, Hex, TypedDataDefinition };
 
-const QUANTITY = /^0x(?:0|[1-9a-fA-F][0-9a-fA-F]*)$/u;
-const HASH = /^0x[0-9a-fA-F]{64}$/u;
-const DATA = /^0x(?:[0-9a-fA-F]{2})*$/u;
-const ADDRESS = /^0x[0-9a-fA-F]{40}$/u;
-const SIGNATURE = /^0x[0-9a-fA-F]{130}$/u;
+const QUANTITY = /^0[xX](?:0|[1-9a-fA-F][0-9a-fA-F]*)$/u;
+const HASH = /^0[xX][0-9a-fA-F]{64}$/u;
+const DATA = /^0[xX](?:[0-9a-fA-F]{2})*$/u;
+const ADDRESS = /^0[xX][0-9a-fA-F]{40}$/u;
+const SIGNATURE = /^0[xX][0-9a-fA-F]{130}$/u;
 const CURVE_ORDER = BigInt("0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141");
 const HALF_ORDER = BigInt("0x7fffffffffffffffffffffffffffffff5d576e7357a4501ddfe92f46681b20a0");
 
@@ -55,7 +55,7 @@ export function hexData(value: unknown): Hex | undefined {
 export function checksum(address: unknown): Address | undefined {
   if (typeof address !== "string" || !ADDRESS.test(address)) return undefined;
   try {
-    return getAddress(address);
+    return getAddress(`0x${address.slice(2)}`);
   } catch {
     return undefined;
   }
