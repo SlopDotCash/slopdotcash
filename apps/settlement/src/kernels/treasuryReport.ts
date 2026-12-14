@@ -28,7 +28,7 @@ const maxReportProjects = 500;
 const maxDepositPages = 2000;
 
 const projectId = /^[a-z0-9][a-z0-9-]*$/u;
-const evmWallet = /^0x[0-9a-fA-F]{40}$/u;
+const evmWallet = /^0x[0-9a-fA-F]{40}$/iu;
 const solanaWallet = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/u;
 const base58Alphabet = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
 const baseUnits = /^(?:0|[1-9][0-9]*)$/u;
@@ -108,7 +108,7 @@ function micro(text: string, field: string): number {
 
 /** @throws {never} */
 function walletKey(address: string): string {
-  return address.startsWith("0x") ? address.toLowerCase() : address;
+  return /^0x/iu.test(address) ? address.toLowerCase() : address;
 }
 
 /** @throws {never} */
