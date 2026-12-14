@@ -1,0 +1,18 @@
+// spec/operations/releaseCoverage.md, "Source-bound receipts satisfy only the lanes they actually ran"
+import { assert, describe, it } from "@effect/vitest"
+import { gateReceiptRepeatsKey } from "../src/release/run/receipts.vibe"
+
+const citation = 'spec/operations/releaseCoverage.md, "Source-bound receipts satisfy only the lanes they actually ran"'
+
+describe("gateReceiptRepeatsKey", () => {
+  it(`finds a receipt field named twice, plain or escaped (${citation})`, () => {
+    assert.strictEqual(gateReceiptRepeatsKey('{"schemaVersion":1,"sourceSha":"aaa","sourceSha":"bbb","manifestSha256":"ccc","gates":[]}'), true)
+    assert.strictEqual(gateReceiptRepeatsKey('{"sourceSha":"aaa","\\u0073ourceSha":"bbb"}'), true)
+    assert.strictEqual(gateReceiptRepeatsKey('{"gates":[{"lane":"Unit","lane":"Types"}]}'), true)
+  })
+
+  it(`does not count a key spelling inside a string value or another object (${citation})`, () => {
+    assert.strictEqual(gateReceiptRepeatsKey('{"sourceSha":"\\"sourceSha\\":x","manifestSha256":"ccc"}'), false)
+    assert.strictEqual(gateReceiptRepeatsKey('{"a":{"a":1},"b":{"a":2}}'), false)
+  })
+})
