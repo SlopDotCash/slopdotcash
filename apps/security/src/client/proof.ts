@@ -17,7 +17,7 @@ export const FORWARDED_TOO_LONG = "The description and proof file together must 
 /** @throws {never} */
 //@ pure
 export function isNameStart(code: number): boolean {
-  return (48 <= code && code <= 57) || (65 <= code && code <= 90) || (97 <= code && code <= 122);
+  return Number.isInteger(code) && ((48 <= code && code <= 57) || (65 <= code && code <= 90) || (97 <= code && code <= 122));
 }
 
 /** @throws {never} */
@@ -29,19 +29,19 @@ export function isNameCode(code: number): boolean {
 /** @throws {never} */
 //@ pure
 export function isTrimmedSpace(code: number): boolean {
-  return (9 <= code && code <= 13) || code === 32 || code === 160 || code === 5760 || (8192 <= code && code <= 8202) || code === 8232 || code === 8233 || code === 8239 || code === 8287 || code === 12288 || code === 65279;
+  return (Number.isInteger(code) && 9 <= code && code <= 13) || code === 32 || code === 160 || code === 5760 || (Number.isInteger(code) && 8192 <= code && code <= 8202) || code === 8232 || code === 8233 || code === 8239 || code === 8287 || code === 12288 || code === 65279;
 }
 
 /** @throws {never} */
 //@ pure
 export function isHighSurrogate(code: number): boolean {
-  return 55296 <= code && code <= 56319;
+  return Number.isInteger(code) && 55296 <= code && code <= 56319;
 }
 
 /** @throws {never} */
 //@ pure
 export function isLowSurrogate(code: number): boolean {
-  return 56320 <= code && code <= 57343;
+  return Number.isInteger(code) && 56320 <= code && code <= 57343;
 }
 
 /** @throws {never} */
