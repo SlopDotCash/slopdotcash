@@ -13,6 +13,7 @@ import type { Held } from "../../kinds.ts";
 import { generateTests } from "../../testing/generate.ts";
 import { isKind, readSpecs } from "../../parse.ts";
 import { tsTarget } from "../ts.ts";
+import { typescript } from "../../gen/typescript.ts";
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "../../../../..");
 const MACHINE_SRC = path.join(REPO_ROOT, "packages/vibestack/src/machine.ts");
@@ -216,6 +217,30 @@ async function emitAndTypecheckGen(dir: string, files: Record<string, string>): 
 }
 
 describe("Wave 1C TypeScript & VibeLang faces", () => {
+  it("emits prototype-free opaque and admits tables, so inherited names read as unset", () => {
+    const tsType = (t: { kind?: string; name?: string }) => t?.kind === "const" ? t.name : "number";
+    const types = { tsType, declared: tsType, declaration: () => "", hasWideInt: () => false, named: () => undefined,
+      parsers: () => ({ lines: () => [], parse: () => "undefined", readsLegacyMapKeys: () => false }) };
+    const print = { proof: false, prepare: () => undefined, constant: () => "0", body: () => ["return current;"],
+      helpers: new Set(), lookups: [], nthOrs: [], removeAts: [], unions: [], typings: [], usesBigInt: false };
+    const source = { header: ["// gen"], typedefs: [], vals: [], funs: [],
+      sig: () => ({ params: [], result: { kind: "int" } }), typeOf: () => ({ kind: "int" }),
+      doc: () => "", local: (n: string) => n, source: "x.md", module: "x" };
+    const roles = {
+      transitions: [{ name: "__proto__", params: [], guard: undefined, guardParams: [], emits: false }],
+      always: [], steps: [], laws: [],
+      opaques: ["constructor", "toString", "__proto__"].map((name) => ({ name, params: [], result: { kind: "int" }, laws: [] })),
+      sender: { kind: "const", name: "Sender" }, output: undefined, refines: undefined,
+      admits: { senders: ["Admin"], steps: [{ name: "__proto__", admitted: ["Admin"], exact: true }] },
+      subsets: [], checks: [], stateType: { kind: "const", name: "State" },
+    };
+    const out = typescript(source as never, roles as never, types as never, print as never, (w) => `${w}_x`);
+    // Unset, `constructor`/`toString` must not read as the inherited Object members the wrapper would call.
+    expect(out).toContain("export const opaque: { constructor?: () => number; toString?: () => number; __proto__?: () => number } = Object.create(null);");
+    // A computed key, so the transition is an own property instead of setting the table's prototype.
+    expect(out).toContain('export const admits: { readonly __proto__: readonly ["Admin"] } = { ["__proto__"]: ["Admin"] };');
+  });
+
   it.concurrent("reserves StandardSchemas and StandardJsonSchemas in ADAPTER", () => {
     expect(ADAPTER).toContain("StandardSchemas");
     expect(ADAPTER).toContain("StandardJsonSchemas");

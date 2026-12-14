@@ -76,7 +76,8 @@ export function typescript({ header, typedefs, vals, funs, sig, typeOf, doc, loc
     ``,
     `/** The spec's opaque functions, which the program sets before it calls anything that uses them. */`,
     `//@ skip`,
-    `export const ${L("opaque")}: { ${opaques.map((o) => `${o.name}?: ${signature(o, " =>")}`).join("; ")} } = {};`,
+    // Prototype-free: an opaque named `constructor`/`toString`/`__proto__` must read unset until the program sets it.
+    `export const ${L("opaque")}: { ${opaques.map((o) => `${o.name}?: ${signature(o, " =>")}`).join("; ")} } = Object.create(null);`,
   );
   for (const o of opaques) out.push(
     ``,
@@ -235,7 +236,7 @@ export function typescript({ header, typedefs, vals, funs, sig, typeOf, doc, loc
   if (roles.admits && !print.proof) out.push(
     ``,
     `/** Who each transition's guard can admit: the senders that its conditions on \`${SENDER}\` alone do not refuse. */`,
-    `export const ${L("admits")}: { ${roles.admits.steps.map((s) => `readonly ${s.name}: readonly [${s.admitted.map((v) => JSON.stringify(v)).join(", ")}]`).join("; ")} } = { ${roles.admits.steps.map((s) => `${s.name}: [${s.admitted.map((v) => JSON.stringify(v)).join(", ")}]`).join(", ")} };`,
+    `export const ${L("admits")}: { ${roles.admits.steps.map((s) => `readonly ${s.name}: readonly [${s.admitted.map((v) => JSON.stringify(v)).join(", ")}]`).join("; ")} } = { ${roles.admits.steps.map((s) => `${s.name === "__proto__" ? `["__proto__"]` : s.name}: [${s.admitted.map((v) => JSON.stringify(v)).join(", ")}]`).join(", ")} };`,
   );
   if (sender) out.push(
     ``,
