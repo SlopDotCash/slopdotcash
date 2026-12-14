@@ -123,9 +123,6 @@ export function parseTokens(input: unknown): Tokens {
     .concat(taken.flatMap(([at, utilities, reserved]) => names(at).filter((name) => reserved.test(name))
       .map((name) => `${at}.${name}: Tailwind's ${utilities} already takes ${name}, so the class would be ambiguous; rename it`)))
     .concat(names("color.light").includes("focus") && group("focus").width !== undefined ? ["color.light.focus: also the focus ring width, so outline-focus would be ambiguous; rename one"] : [])
-    // A name that spells a variable the generator also writes would overwrite it, or be overwritten by it: a
-    // color `safe-top` and the safe-area inset, a radius `sm` and the derived one, a size `sm--line-height`
-    // and the line height of `sm`.
     .concat(names("color.light").filter((name) => /^(?:safe-(?:top|bottom|left|right)|native-inset-(?:top|bottom|left|right)|outline-(?:width|offset)-focus|(?:text|breakpoint|blur|animate|leading|tracking|transition-duration|z-index|drop-shadow)-.+)$/.test(name))
       .map((name) => `color.light.${name}: also the generated CSS variable --${name}, so one would overwrite the other; rename it`))
     .concat(names("rounded").filter((name) => /^(?:sm|md|lg|xl)$/.test(name))
