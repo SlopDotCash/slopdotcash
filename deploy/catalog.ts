@@ -649,6 +649,10 @@ export function verifyReleaseManifest(
   };
 }
 
+function releaseEnabled(value: string | undefined): boolean {
+  return value?.trim().toLowerCase() === "enabled";
+}
+
 export function isServiceReleaseEnabled(
   service: SlopService,
   tier: SlopEnvironment,
@@ -656,23 +660,23 @@ export function isServiceReleaseEnabled(
 ): boolean {
   switch (service) {
     case "Slopbot":
-      return tier === "Production" && env.SLOPBOT_RELEASE === "enabled";
+      return tier === "Production" && releaseEnabled(env.SLOPBOT_RELEASE);
     case "RepositoryAccess":
       return tier === "Staging";
     case "Notify":
       return tier === "Production"
-        ? env.SLOP_NOTIFY_RELEASE === "enabled"
-        : env.SLOP_NOTIFY_STAGING_RELEASE === "enabled" || env.SLOP_NOTIFY_RELEASE === "enabled";
+        ? releaseEnabled(env.SLOP_NOTIFY_RELEASE)
+        : releaseEnabled(env.SLOP_NOTIFY_STAGING_RELEASE) || releaseEnabled(env.SLOP_NOTIFY_RELEASE);
     case "FeeConverter":
-      return tier === "Production" ? env.SLOP_FEE_CONVERTER_RELEASE === "enabled" : true;
+      return tier === "Production" ? releaseEnabled(env.SLOP_FEE_CONVERTER_RELEASE) : true;
     case "VettingBackup":
       return tier === "Production"
-        ? env.SLOP_VETTING_BACKUP_RELEASE === "enabled"
-        : env.SLOP_VETTING_BACKUP_STAGING_RELEASE === "enabled" || env.SLOP_VETTING_BACKUP_RELEASE === "enabled";
+        ? releaseEnabled(env.SLOP_VETTING_BACKUP_RELEASE)
+        : releaseEnabled(env.SLOP_VETTING_BACKUP_STAGING_RELEASE) || releaseEnabled(env.SLOP_VETTING_BACKUP_RELEASE);
     case "VettingRetention":
       return tier === "Production"
-        ? env.SLOP_VETTING_RETENTION_RELEASE === "enabled"
-        : env.SLOP_VETTING_RETENTION_STAGING_RELEASE === "enabled" || env.SLOP_VETTING_RETENTION_RELEASE === "enabled";
+        ? releaseEnabled(env.SLOP_VETTING_RETENTION_RELEASE)
+        : releaseEnabled(env.SLOP_VETTING_RETENTION_STAGING_RELEASE) || releaseEnabled(env.SLOP_VETTING_RETENTION_RELEASE);
     case "SubmissionFee":
     case "Referral":
       return tier === "Production";
