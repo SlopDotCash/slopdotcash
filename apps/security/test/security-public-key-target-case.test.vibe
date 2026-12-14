@@ -1,0 +1,11 @@
+// spec/security/admission.md, "A signed service request binds method, path, timestamp and body digest and is refused outside a five-minute window"
+import { assert, describe, it } from "@effect/vitest"
+import { publicKeyTargetOf } from "../src/programs/publicKey.vibe"
+
+const citation = `spec/security/admission.md, "A signed service request binds method, path, timestamp and body digest and is refused outside a five-minute window"`
+
+describe("publicKeyTargetOf", () => {
+  it(`reads the public-key target in any letter case (${citation})`, () => {
+    assert.deepStrictEqual([["staging"], ["Staging"], [" PRODUCTION "], ["prod"], [], ["staging", "extra"]].map((value) => publicKeyTargetOf(value)), ["staging", "staging", "production", undefined, undefined, undefined])
+  })
+})
