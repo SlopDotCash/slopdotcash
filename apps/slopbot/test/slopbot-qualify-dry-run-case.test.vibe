@@ -1,0 +1,11 @@
+// spec/slopbot/valueInference.md, "Usage precedes retained output and explicit completion"
+import { assert, describe, it } from "@effect/vitest"
+import { dryRunFlag } from "../src/programs/qualify.vibe"
+
+const citation = `spec/slopbot/valueInference.md, "Usage precedes retained output and explicit completion"`
+
+describe("dryRunFlag", () => {
+  it(`reads the qualify dry-run flag in any case (${citation})`, () => {
+    assert.deepStrictEqual([["--dry-run"], ["--DRY-RUN"], [" --Dry-Run "], [], ["--dry-run", "extra"], ["--live"]].map((args) => dryRunFlag(args)), [true, true, true, false, false, false])
+  })
+})

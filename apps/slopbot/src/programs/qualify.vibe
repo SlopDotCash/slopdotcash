@@ -311,8 +311,12 @@ effect function protectedRelease() {
   return (try variable("GITHUB_ACTIONS")) === "true" && (try variable("GITHUB_REF")) === "refs/heads/main" && ["push", "workflow_dispatch"].includes((try variable("GITHUB_EVENT_NAME")) ?? "")
 }
 
+export function dryRunFlag(args: ReadonlyArray<string>): boolean {
+  return args.length === 1 && (args[0] ?? "").trim().toLowerCase() === "--dry-run"
+}
+
 export effect function qualifyValueModelsCommand(args: ReadonlyArray<string>) {
-  const dryRun = args.join() === "--dry-run"
+  const dryRun = dryRunFlag(args)
   if (args.length > 0 && !dryRun) throw new QualificationFailed({ message: usage })
   const orbio = try secret("ORBIO_API_KEY")
   const surplus = try secret("SURPLUS_API_KEY")
