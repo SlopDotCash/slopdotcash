@@ -419,6 +419,27 @@ describe("packs", () => {
     expect(await a.exchange()).toMatchObject({ pushed: 1, ledger: { fresh: [] } });
   }, 60_000);
 
+  it("stops unpacking at its deadline, leaving the pack unsettled for the next round to finish", async () => {
+    const a = box(idFor(10, "bx_deadline-unpack"));
+    const heavy = () => {
+      const { name } = entry();
+      return { name, bytes: zstdCompressSync(`${why("prove").split("\n")[0]}\n${JSON.stringify({ data: "x".repeat(4_000_000) })}`) };
+    };
+    const items = computed(a.pool, ".spec-cache", 60, heavy);
+    expect(await a.exchange(items)).toMatchObject({ pushed: 1 });
+
+    const b = box(idFor(11, "bx_deadline-unpack"), a.repo);
+    const began = Date.now();
+    const cut = await b.exchange([], "rw", began + 250);
+    expect(cut).toMatchObject({ pulled: 0, trouble: expect.stringContaining("stopped at its deadline") });
+    expect(cut.landed).toBeLessThan(items.length);
+    expect(b.ledger.imported).toEqual({});
+    expect(Date.now() - began).toBeLessThan(10_000);
+
+    expect(await b.exchange()).toMatchObject({ pulled: 1 });
+    expect(held(b.pool, items)).toEqual(items);
+  }, 120_000);
+
   it("merges a box's small packs into one, so a slot lists a few packs however many rounds published", async () => {
     const a = box(idFor(11));
     const early = box(idFor(12), a.repo);

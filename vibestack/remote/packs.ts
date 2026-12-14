@@ -564,7 +564,13 @@ export async function exchange(
             return;
           }
           let unplaced: string | null = null;
+          let cut = false;
           for (const entry of fetched.entries) {
+            // The deadline bounds unpacking too, not just requests: admit() decompresses and
+            // parses each entry, so a pack fetched just before the deadline could otherwise
+            // hold an exiting caller for every entry it carries. Unsettled, the next round
+            // re-fetches and finishes; entries already placed are idempotent.
+            if (over(round)) { cut = true; break; }
             const where = poolPath(entry.name);
             if (where && (ledger.reads[where.slug] ?? format) !== format) continue;
             await breathe();
@@ -578,6 +584,7 @@ export async function exchange(
             }
           }
           if (unplaced !== null) { round.failures.push(`unpacking: ${unplaced}`); return; }
+          if (cut) return;
           settle([ref]);
           pulled++;
           pulledBytes += fetched.bytes;
