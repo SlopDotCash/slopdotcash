@@ -66,6 +66,7 @@ export const maximumSafe = 9007199254740991;
 const ihdr = 1229472850;
 const idat = 1229209940;
 const iend = 1229278788;
+const plte = 1347179589;
 const riff = 1380533830;
 const webp = 1464156752;
 const vp8x = 1448097880;
@@ -208,6 +209,8 @@ export function pngMedia(bytes: Uint8Array, complete: boolean): Media {
       if (!complete && tag === idat && width > 0 && bytes.length - dataStart >= 256) return image(width, height, checks);
       return none();
     }
+    const firstLetter = Math.floor(tag / 16777216);
+    if (firstLetter >= 65 && firstLetter <= 90 && tag !== ihdr && tag !== plte && tag !== idat && tag !== iend) return none();
     checks.push({ start: offset + 4, end: dataEnd, crcAt: dataEnd });
     if (offset === 8) {
       if (tag !== ihdr || length !== 13) return none();
