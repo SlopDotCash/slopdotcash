@@ -21,6 +21,13 @@ const chunkIndex = /^(?:0|[1-9][0-9]{0,8})$/u
 const kinds = new Set(["trace", "stdout", "stderr", "network", "artifact", "lineage", "manifest", "disk-diff"])
 const contentTypes = ["text/plain", "application/x-ndjson", "application/json", "application/octet-stream"]
 const grantCookie = "__Secure-vetting-read-grant="
+
+export function grantCookieTokens(header: string | undefined): ReadonlyArray<string> {
+  return (header ?? "").split(";").map((part) => part.trim()).filter((part) => part.startsWith(grantCookie)).map((part) => {
+    const token = part.slice(grantCookie.length)
+    return token.length >= 2 && token.startsWith("\"") && token.endsWith("\"") ? token.slice(1, -1) : token
+  })
+}
 const privateHeaders = { "cache-control": "private, no-store", "x-robots-tag": "noindex" }
 
 function answer(body: unknown, status = 200) {
@@ -333,7 +340,7 @@ const bodyRoute = handleRaw(readEvidenceBody, (input) => effect {
 const downloadRoute = handleRaw(downloadEvidence, (input) => effect {
   const { assessment, runId, sha } = try objectIdentity(input.params)
   const request = try HttpServerRequest.HttpServerRequest
-  const cookies = (request.headers.cookie ?? "").split(";").map((part) => part.trim()).filter((part) => part.startsWith(grantCookie))
+  const cookies = grantCookieTokens(request.headers.cookie)
   const shape = downloadRefusal({
     method: request.method === "GET" ? "DownloadGet" : request.method === "HEAD" ? "DownloadHead" : "DownloadOther",
     sameOrigin: request.headers["sec-fetch-site"] === "same-origin",
@@ -343,7 +350,7 @@ const downloadRoute = handleRaw(downloadEvidence, (input) => effect {
   if (shape === "MethodNotAllowed") throw refused(rows.downloadMethod)
   if (shape === "OriginForbidden") throw refused(rows.downloadShape)
   if (shape === "GrantInvalid") throw refused(rows.downloadCookies)
-  const token = (cookies[0] ?? "").slice(grantCookie.length)
+  const token = cookies[0] ?? ""
   const { actor, reason, access } = try consume(assessment, runId, sha, token)
   const current = try run(assessment, runId)
   const row = try object(assessment, runId, sha)

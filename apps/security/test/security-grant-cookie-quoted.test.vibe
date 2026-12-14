@@ -1,0 +1,11 @@
+// spec/security/privacy.md, "A scanner evidence grant is redeemed once, and a download needs exactly one grant cookie, a same-origin GET and no range"
+import { assert, describe, it } from "@effect/vitest"
+import { grantCookieTokens } from "../src/evidence/routes.vibe"
+
+const citation = `spec/security/privacy.md, "A scanner evidence grant is redeemed once, and a download needs exactly one grant cookie, a same-origin GET and no range"`
+
+describe("grantCookieTokens", () => {
+  it(`reads a quoted grant cookie value (${citation})`, () => {
+    assert.deepStrictEqual([grantCookieTokens("__Secure-vetting-read-grant=abc"), grantCookieTokens("__Secure-vetting-read-grant=\"abc\"; other=1"), grantCookieTokens("__Secure-vetting-read-grant=\"abc"), grantCookieTokens("other=1"), grantCookieTokens(undefined)], [["abc"], ["abc"], ["\"abc"], [], []])
+  })
+})
