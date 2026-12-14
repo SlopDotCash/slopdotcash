@@ -58,11 +58,20 @@ export function restrictionOf(projectId: string, source: RestrictionFacts): Publ
 }
 
 export effect function publicRestrictions(projects: ReadonlyArray<StoredProject>, current: Standing) {
-  const restrictions = current.restricted.map((facts) => restrictionOf(facts.projectId, facts))
+  const restrictions: PublicRestriction[] = []
+  const listed = new Set<string>()
+  for (const facts of current.restricted) {
+    if (listed.has(facts.projectId)) continue
+    listed.add(facts.projectId)
+    restrictions.push(restrictionOf(facts.projectId, facts))
+  }
   for (const project of projects) {
-    if (current.byProject.has(project.id)) continue
+    if (listed.has(project.id)) continue
     const source = try sourceOf(project, current)
-    if (source !== undefined) restrictions.push(restrictionOf(project.id, source))
+    if (source !== undefined) {
+      listed.add(project.id)
+      restrictions.push(restrictionOf(project.id, source))
+    }
   }
   return restrictions
 }

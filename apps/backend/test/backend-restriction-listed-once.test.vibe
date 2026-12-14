@@ -1,0 +1,14 @@
+// spec/backend/listing.md, "A restricted project is closed on every public route and a paused one stays listed"
+import { assert, describe, it } from "@effect/vitest"
+import { publicRestrictions } from "../src/listing/view.vibe"
+
+const citation = `spec/backend/listing.md, "A restricted project is closed on every public route and a paused one stays listed"`
+const facts = { projectId: "p1", restriction: "ServiceBan", appeal: "NoAppeal", since: "2026-12-15T00:00:00.000Z", repositoryGithubId: "42", repositoryKeys: [] } as const
+
+describe("publicRestrictions", () => {
+  it.effect(`lists a restricted project once (${citation})`, () => effect {
+    const current = { restricted: [facts, facts], byProject: new Map([["p1", facts]]) }
+    const listed = try publicRestrictions([{ id: "p1", revision: 1, manifest: "{}" }, { id: "p1", revision: 1, manifest: "{}" }], current)
+    assert.deepStrictEqual(listed.map((row) => row.projectId), ["p1"])
+  })
+})
