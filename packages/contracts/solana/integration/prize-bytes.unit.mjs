@@ -158,3 +158,20 @@ test("numbers out of range are refused, not wrapped", () => {
   assert.equal(prize.feeFor(1), 1n);
   assert.equal(prize.feeFor(1_000_000), 20_000n);
 });
+
+// spec/contracts/solanaPrize.md, "The signer becomes the owner of a prize over an allowed mint whose window ends in the future and whose payout deadline falls 14 to 90 days after it"
+test("createPrize refuses a rule that is neither split nor sponsorPicks", () => {
+  const base = {
+    owner: Keypair.generate().publicKey,
+    mint: Keypair.generate().publicKey,
+    prizeId: "11".repeat(32),
+    windowStart: 1_800_000_000,
+    windowEnd: 1_800_086_400,
+    payoutDeadline: 1_801_296_000,
+    statedAmount: 100,
+  };
+  for (const rule of ["toString", "constructor", "__proto__", "hasOwnProperty"])
+    assert.throws(() => prize.createPrize({ ...base, rule }), /rule is split or sponsorPicks/);
+  assert.ok(prize.createPrize({ ...base, rule: "split" }));
+  assert.ok(prize.createPrize({ ...base, rule: "sponsorPicks" }));
+});
