@@ -10,9 +10,10 @@ export function workspaceGlobs(rootDir: string): readonly string[] {
 
 export function workspaceDirs(rootDir: string, globs: readonly string[]): readonly string[] {
   const manifest = (glob: string) => `${glob.replace(/^(?:\.\/)+/, "").replace(/\/+$/, "")}/package.json`;
-  const include = globs.filter((glob) => !glob.startsWith("!")).map(manifest);
+  const inside = (glob: string) => !path.isAbsolute(glob) && !glob.split("/").includes("..");
+  const include = globs.filter((glob) => !glob.startsWith("!") && inside(glob)).map(manifest);
   if (include.length === 0) return [];
-  const exclude = ["**/node_modules/**", ...globs.filter((glob) => glob.startsWith("!")).map((glob) => manifest(glob.slice(1)))];
+  const exclude = ["**/node_modules/**", ...globs.filter((glob) => glob.startsWith("!") && inside(glob.slice(1))).map((glob) => manifest(glob.slice(1)))];
   const dirs = fs.globSync(include, { cwd: rootDir, exclude }).map((file) => path.dirname(file).split(path.sep).join("/"));
-  return [...new Set(dirs)].filter((dir) => dir !== ".").sort();
+  return [...new Set(dirs)].filter((dir) => dir !== "." && !dir.startsWith("../") && dir !== "..").sort();
 }
