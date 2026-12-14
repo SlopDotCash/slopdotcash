@@ -17,4 +17,13 @@ describe("loadReviewedConfigs", () => {
     const configs = loadReviewedConfigs(root);
     expect(configs.map((config) => [config.environment, config.template])).toEqual([["Staging", false], [undefined, true]]);
   });
+
+  it(`refuses reviewed configs whose names differ only by letter case (${citation})`, () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "slop-reviewed-"));
+    const dir = path.join(root, "apps", "fee", "wrangler");
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, "fee.staging.jsonc"), JSON.stringify({ name: "fee", vars: { SLOP_ENVIRONMENT: "staging" } }));
+    fs.writeFileSync(path.join(dir, "fee.Staging.JSONC"), JSON.stringify({ name: "fee", vars: { SLOP_ENVIRONMENT: "Staging" } }));
+    expect(() => loadReviewedConfigs(root)).toThrow(/differ only by letter case/u);
+  });
 });

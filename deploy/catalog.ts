@@ -268,6 +268,7 @@ export function loadReviewedConfigs(rootDir: string): readonly ReviewedConfig[] 
   const appsDir = path.join(rootDir, "apps");
   const appNames = fs.readdirSync(appsDir).sort(byteOrder);
   const configs: ReviewedConfig[] = [];
+  const seenPaths = new Map<string, string>();
 
   for (const app of appNames) {
     const wranglerDir = path.join(appsDir, app, "wrangler");
@@ -275,6 +276,12 @@ export function loadReviewedConfigs(rootDir: string): readonly ReviewedConfig[] 
     for (const fileName of fs.readdirSync(wranglerDir).sort(byteOrder)) {
       if (!fileName.toLowerCase().endsWith(".jsonc")) continue;
       const relPath = `apps/${app}/wrangler/${fileName}`;
+      const foldedPath = relPath.toLowerCase();
+      const seenPath = seenPaths.get(foldedPath);
+      if (seenPath !== undefined) {
+        throw new Error(`${relPath} and ${seenPath} differ only by letter case`);
+      }
+      seenPaths.set(foldedPath, relPath);
       const absPath = path.join(rootDir, relPath);
       const bytes = fs.readFileSync(absPath);
       if (bytes.byteLength > MAX_CONFIG_BYTES) {
