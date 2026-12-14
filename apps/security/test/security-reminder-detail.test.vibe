@@ -1,0 +1,11 @@
+// spec/security/reportNotices.md, "Each ISO week a project with reports undecided 7+ days sends its reviewers one Inbox notice"
+import { assert, describe, it } from "@effect/vitest"
+import { ownerReminderDetail } from "../src/operator/reminders.vibe"
+
+const citation = `spec/security/reportNotices.md, "Each ISO week a project with reports undecided 7+ days sends its reviewers one Inbox notice"`
+
+describe("ownerReminderDetail", () => {
+  it(`names no count or date a waiting reminder cannot read (${citation})`, () => {
+    assert.deepStrictEqual([ownerReminderDetail(1, "2026-12-01T00:00:00.000Z"), ownerReminderDetail(3, "2026-12-01T00:00:00.000Z"), ownerReminderDetail(Number.NaN, "2026-12-01T00:00:00.000Z"), ownerReminderDetail(2, "not-a-date")], ["1 private report has waited more than 7 days for a decision. It was received on 1 December 2026.", "3 private reports have waited more than 7 days for a decision. The oldest was received on 1 December 2026.", "Private reports have waited more than 7 days for a decision.", "Private reports have waited more than 7 days for a decision."])
+  })
+})
