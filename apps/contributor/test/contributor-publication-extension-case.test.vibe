@@ -1,0 +1,11 @@
+// spec/contributor/publication.md, "Every artifact response is uncached, cross-origin readable, framed nowhere and has no body on HEAD"
+import { assert, describe, it } from "@effect/vitest"
+import { contentTypeOf, skillDownloadPath } from "../src/publication/routes.vibe"
+
+const citation = `spec/contributor/publication.md, "Every artifact response is uncached, cross-origin readable, framed nowhere and has no body on HEAD"`
+
+describe("contentTypeOf", () => {
+  it(`serves a publication artifact spelled with an uppercase extension (${citation})`, () => {
+    assert.deepStrictEqual([contentTypeOf("guide.MD"), contentTypeOf("terms.JSON"), contentTypeOf("sum.SHA256"), contentTypeOf("guide.mdx"), skillDownloadPath("downloads/x.SKILL"), skillDownloadPath("x.skill")], ["text/markdown; charset=utf-8", "application/json; charset=utf-8", "text/plain; charset=utf-8", "application/octet-stream", true, false])
+  })
+})

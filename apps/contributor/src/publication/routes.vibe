@@ -76,15 +76,20 @@ function methodOf(method: string): HttpMethod {
   return method === "HEAD" ? "HeadMethod" : "OtherMethod"
 }
 
-function contentTypeOf(path: string): string {
-  if (path.endsWith(".md")) return "text/markdown; charset=utf-8"
-  if (path.endsWith(".json")) return jsonType
-  if (path.endsWith(".sha256")) return plainText
+export function contentTypeOf(path: string): string {
+  const lower = path.toLowerCase()
+  if (lower.endsWith(".md")) return "text/markdown; charset=utf-8"
+  if (lower.endsWith(".json")) return jsonType
+  if (lower.endsWith(".sha256")) return plainText
   return "application/octet-stream"
 }
 
+export function skillDownloadPath(path: string): boolean {
+  return path.startsWith("downloads/") && path.toLowerCase().endsWith(".skill")
+}
+
 function served(path: string, bytes: Uint8Array): Reply {
-  const download = path.startsWith("downloads/") && path.endsWith(".skill")
+  const download = skillDownloadPath(path)
   return { answer: "Served", contentType: contentTypeOf(path), headers: download ? { ...artifactHeaders, "content-disposition": "attachment" } : artifactHeaders, bytes }
 }
 
