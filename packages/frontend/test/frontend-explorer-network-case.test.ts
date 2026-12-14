@@ -10,5 +10,10 @@ describe("frontend explorer links", () => {
     expect(evmExplorerOrigin("BASE")).toBe("https://basescan.org");
     expect(evmExplorerOrigin("Robinhood")).toBe("https://robinhoodchain.blockscout.com");
     expect(transactionUrl("nowhere", "0xabc")).toBeUndefined();
+    expect(evmExplorerOrigin(" Base ")).toBe("https://basescan.org");
+    expect(evmExplorerOrigin("\tRobinhood\n")).toBe("https://robinhoodchain.blockscout.com");
+    expect(transactionUrl(" base-mainnet ", "0xabc")).toBe("https://basescan.org/tx/0xabc");
+    expect(transactionUrl(" SOLANA-DEVNET ", "sig")).toBe("https://explorer.solana.com/tx/sig?cluster=devnet");
+    expect(transactionUrl(" nowhere ", "0xabc")).toBeUndefined();
   });
 });
