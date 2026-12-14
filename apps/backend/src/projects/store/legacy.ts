@@ -16,11 +16,11 @@ export const legacyProjects: ReadonlyArray<LegacyProject> = projects;
 
 /** @throws {never} */
 export function legacyHolder(key: string): string | undefined {
-  const lowered = key.toLowerCase();
+  const lowered = key.trim().toLowerCase();
   return legacyProjects.find((project) => project.repositories.some((repository) => [repository.id, ...repository.aliases].some((path) => path.toLowerCase() === lowered)))?.id;
 }
 
 /** @throws {never} */
 export function isLegacyProject(projectId: string): boolean {
-  return legacyProjects.some((project) => project.id === projectId);
+  return legacyProjects.some((project) => project.id === projectId.trim().toLowerCase());
 }
