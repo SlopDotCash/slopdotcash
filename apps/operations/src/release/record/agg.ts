@@ -481,10 +481,15 @@ export function aggregateMonths(
         counts.calendarMerged += snap.calendarMerged;
         counts.calendarReviews += snap.calendarReviews;
       }
+      const poolCounts = new Map<string, number>();
+      for (const pool of pools) {
+        for (const actor of new Set(pool.actors)) poolCounts.set(actor, (poolCounts.get(actor) ?? 0) + 1);
+      }
       return {
         month,
         counts: complete ? counts : null,
-        uniqueContributors: new Set(pools.flatMap((c) => c.actors)).size,
+        uniqueContributors: poolCounts.size,
+        overlappingContributors: [...poolCounts.values()].filter((count) => count > 1).length,
         pools: pools.map(({ actors: _a, sourceSnapshotSha256: _s, kind: _k, settlement, ...rest }) => ({
           ...rest,
           settlement: settlement === null
