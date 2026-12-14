@@ -113,7 +113,7 @@ export const SecurityCase = Schema.Struct({
   triagers: Schema.optional(Schema.Array(Triager)),
   events: Schema.optional(Schema.Array(CaseEvent)),
   deposit: Schema.optional(Schema.NullOr(Schema.Unknown)),
-}).check(Schema.makeFilter((record) => record.view === "financial" || record.remediationState !== undefined, { expected: "a non-financial view carries its remediation state" }));
+}).check(Schema.makeFilter((record) => record.view === "financial" || (record.remediationState !== undefined && record.remediationState.trim().length > 0), { expected: "a non-financial view carries its remediation state" }));
 
 export const CaseList = Schema.Struct({
   viewer: Schema.Struct({ githubId: Schema.String, githubLogin: Schema.String }),
