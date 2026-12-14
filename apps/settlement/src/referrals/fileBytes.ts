@@ -62,6 +62,11 @@ export interface AssembledFile {
 
 /** @throws {TypeError | RangeError} */
 export function assembleFile(input: FileInput): AssembledFile {
+  const referrerIds = new Set<string>();
+  for (const referrer of input.referrers) {
+    if (referrerIds.has(referrer.githubId)) throw new TypeError(`Duplicate referrer github id ${referrer.githubId}`);
+    referrerIds.add(referrer.githubId);
+  }
   const leaves = input.referrers.flatMap((referrer) => (referrer.wallet === null ? [] : [{ address: referrer.wallet, cumulativeBase: referrer.cumulativeBase }]));
   const tree = buildTree(leaves);
   const proofs = new Map((tree?.leaves ?? []).map((leaf) => [leaf.address, { hash: leaf.hash, proof: leaf.proof }]));
