@@ -1,0 +1,28 @@
+// spec/backend/accounts.md, "Public reads show only public open members and never publish anything"
+import { assert, describe, it } from "@effect/vitest"
+import { peoplePageOf } from "../src/accounts/routes/membership.vibe"
+
+const citation = 'spec/backend/accounts.md, "Public reads show only public open members and never publish anything"'
+
+describe("peoplePageOf", () => {
+  it(`refuses a people page naming its cursor or limit twice (${citation})`, () => {
+    assert.deepStrictEqual(
+      {
+        plain: peoplePageOf(new URLSearchParams("")),
+        paged: peoplePageOf(new URLSearchParams("after=abcd&limit=10")),
+        cursorTwice: peoplePageOf(new URLSearchParams("after=abcd&after=efgh")),
+        limitTwice: peoplePageOf(new URLSearchParams("limit=10&limit=20")),
+        badCursor: peoplePageOf(new URLSearchParams("after=!!")),
+        badLimit: peoplePageOf(new URLSearchParams("limit=0")),
+      },
+      {
+        plain: { after: "", pageSize: 25 },
+        paged: { after: "abcd", pageSize: 10 },
+        cursorTwice: "invalidCursor",
+        limitTwice: "invalidLimit",
+        badCursor: "invalidCursor",
+        badLimit: "invalidLimit",
+      },
+    )
+  })
+})

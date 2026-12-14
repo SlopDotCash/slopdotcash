@@ -224,12 +224,21 @@ effect function closeAccount() {
   return pointsJson({ closed: true, closedAt: at }, clearedSession)
 }
 
+export function peoplePageOf(query: URLSearchParams): { readonly after: string; readonly pageSize: number } | "invalidCursor" | "invalidLimit" {
+  const afters = query.getAll("after")
+  const after = afters[0] ?? ""
+  if (afters.length > 1 || (after !== "" && !cursorShape.test(after))) return "invalidCursor"
+  const limits = query.getAll("limit")
+  const limit = limits[0] ?? null
+  if (limits.length > 1 || (limit !== null && (!pageSizeShape.test(limit) || Number(limit) > maxPageSize))) return "invalidLimit"
+  return { after, pageSize: limit === null ? defaultPageSize : Number(limit) }
+}
+
 effect function people(query: URLSearchParams) {
-  const after = query.get("after") ?? ""
-  if (after !== "" && !cursorShape.test(after)) return bare(getPointsPeople.invalidCursor)
-  const limit = query.get("limit")
-  if (limit !== null && (!pageSizeShape.test(limit) || Number(limit) > maxPageSize)) return bare(getPointsPeople.invalidLimit)
-  const pageSize = limit === null ? defaultPageSize : Number(limit)
+  const page = peoplePageOf(query)
+  if (page === "invalidCursor") return bare(getPointsPeople.invalidCursor)
+  if (page === "invalidLimit") return bare(getPointsPeople.invalidLimit)
+  const { after, pageSize } = page
   const row = try first(ItemsRow, sql`SELECT json_group_array(json(item)) AS items FROM (SELECT json_object('actor', json_object('id', m.actor_id, 'login', m.login), 'welcome', CASE WHEN m.joined_at < ${participationPointsEnd} THEN m.welcome ELSE 0 END, 'socialPoints', COALESCE(a.points, 0), 'x', CASE WHEN l.public = 1 THEN json_object('id', l.x_id, 'username', l.username, 'verifiedAt', l.verified_at) ELSE NULL END) AS item FROM points_members m LEFT JOIN points_x_awards a ON a.actor_id = m.actor_id AND a.awarded_at < ${participationPointsEnd} LEFT JOIN points_x_links l ON l.actor_id = m.actor_id WHERE m.public = 1 AND m.actor_id > ${after} ORDER BY m.actor_id LIMIT ${pageSize + 1})`)
   const parsed: unknown = try orDie(Effect.try(() => JSON.parse(row?.items ?? "[]") as unknown))
   const items = (try orDie(Schema.decodeUnknownEffect(People)({ people: parsed, next: null }))).people
