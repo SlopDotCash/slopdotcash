@@ -12,7 +12,7 @@ const line = (id: string, finalizedAt: string) => ({
   explorerUrl: null,
 });
 const ledger = (lines: ReturnType<typeof line>[], next: string | null = null) => ({
-schemaVersion: "1" as const,
+  schemaVersion: "1" as const,
   lines,
   bought: "0",
   burned: "0",
@@ -35,6 +35,15 @@ describe("burn ledger page", () => {
     assert.isUndefined(ledgerView(ledger([line("1", at(10)), line("2", at(20))])));
     assert.isUndefined(ledgerView(ledger([line("1", "1970-01-01T00:00:00.000Z")])));
     assert.isUndefined(ledgerView(ledger([line("1", "not-a-time")])));
+  });
+
+  it("orders equal finalized times by sequence descending and refuses a next the server would refuse", () => {
+    assert.isDefined(ledgerView(ledger([line("2", at(10)), line("1", at(10))])));
+    assert.isUndefined(ledgerView(ledger([line("1", at(10)), line("2", at(10))])));
+    const full = Array.from({ length: 100 }, (_, i) => line(String(100 - i), at(1000 - i)));
+    const last = full[99]!;
+    const before = Date.parse(last.finalizedAt);
+    assert.isUndefined(ledgerView(ledger(full, String(before - 1) + "." + String(before) + "." + last.id)));
   });
 
   it("refuses an overlong page and a next that is not a full page ending at its last send", () => {
