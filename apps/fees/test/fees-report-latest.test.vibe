@@ -1,0 +1,106 @@
+import { layer } from "@effect/vitest"
+import { Request as WebRequest, Response as WebResponse } from "miniflare"
+import { CallerLive } from "@repo/backend/caller"
+import type { D1Database, ExecutionContext, Fetcher } from "@repo/platform/bindings"
+import { isoAt } from "@repo/platform/clock"
+import { webCrypto } from "@repo/platform/crypto"
+import { D1, type Statement, d1, sql } from "@repo/platform/d1"
+import { outbound } from "@repo/platform/http"
+import { rolesFrom } from "@repo/platform/roles"
+import { signedUp } from "@repo/platform/testing/members"
+import { paymentRpc } from "@repo/settlement/live"
+import { area, pages } from "@repo/platform/worker"
+import { feeConversionsPath, reportApi } from "../src/client/report.vibe"
+import { feeReportRoutes } from "../src/report/routes.vibe"
+import { same } from "./support/checks.vibe"
+import { journalDatabase } from "./support/journal.ts"
+
+interface Env {
+  readonly SLOP_DB: D1Database
+  readonly ASSETS: Fetcher
+}
+
+service Fixture {
+  readonly db: D1Database
+}
+
+const origin = "https://slop.test"
+const admin = "9400000011"
+const context: ExecutionContext = { waitUntil: () => undefined }
+const assets: Fetcher = { fetch: () => Promise.resolve(new WebResponse("static asset", { status: 404 }) as unknown as globalThis.Response) }
+const wallet = `0x${"a".repeat(40)}`
+const token = `0x${"1".repeat(40)}`
+
+const Started = Layer.unwrap(effect {
+  const started = try acquireRelease(promise(() => journalDatabase("fees-report-latest")), (opened) => promise(() => opened[Symbol.asyncDispose]()))
+  return Layer.mergeAll(d1(started.db), webCrypto, Layer.succeed(Fixture, { db: started.db }))
+})
+
+function tokenOf(githubId: string) {
+  return `fees-report-latest-session-${githubId}`.padEnd(48, "x")
+}
+
+function seeded(kind: string, id: string, at: string): Statement {
+  return sql`INSERT INTO fee_conversions (kind, id, run_id, network, mode, fee_wallet, token, target_token, amount_in, route, quote_amount_out, min_amount_out,
+      quote_value_micro, price_impact_bps, quote, approval_tx_id, landed_tx_id, tx_id, raw_tx, evm_nonce, expires_at, amount_out, token_balance_before,
+      target_balance_before, target_balance_after, state, reason, created_at, updated_at, submitted_at, finalized_at, native_gas_id)
+    VALUES (${kind}, ${id}, 'report-latest-run', 'base', 'dry_run', ${wallet}, ${token}, ${token}, '1', NULL, NULL, NULL,
+      NULL, NULL, '{}', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'failed', 'seeded failure', ${at}, ${at}, NULL, NULL, NULL)`
+}
+
+effect function ask() {
+  const { db } = try Fixture
+  const site = pages({
+    areas: [area({ name: "fees", api: reportApi, routes: feeReportRoutes, provides: Layer.empty })],
+    services: (env: Env) => Layer.provideMerge(CallerLive, Layer.mergeAll(d1(env.SLOP_DB), webCrypto, outbound,
+      paymentRpc(JSON.stringify({}), undefined),
+      rolesFrom({ ADMIN_GITHUB_IDS: admin, PROJECT_MODERATOR_GITHUB_IDS: "" }),
+    )),
+    assets: "ASSETS",
+  })
+  const headers = { cookie: `__Host-slop_points=${tokenOf(admin)}` }
+  const request = try orDie(Effect.try(() => new WebRequest(`${origin}${feeConversionsPath}`, { headers })))
+  const response = try promise(() => site.fetch(request as unknown as globalThis.Request, { SLOP_DB: db, ASSETS: assets }, context))
+  const text = try promise(() => response.text())
+  const body: unknown = text === "" ? null : try orDie(Effect.try(() => JSON.parse(text) as unknown))
+  return { status: response.status, body }
+}
+
+layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
+  it.effect(`The latest fee report rows are the newest journal records even when a later record was created earlier (spec/fees/feeReport.md, "The report shows the latest 100 rows, finalized live totals per token as decimal strings, 24-hour state counts and each network's target"; spec/fees/feeReport.md, "The buyback block shows the latest orders, purchases and burns with their outcomes and live totals"; spec/fees/feeReport.md, "The claims block shows the latest 100 claim attempts, finalized live claim totals per network, fee wallet and token, and 24-hour claim state counts")`, () => effect {
+    const now = try Clock.currentTimeMillis
+    const database = try D1
+    for (const kind of ["conversion", "bridge", "claim"]) {
+      const rows: Statement[] = []
+      for (let index = 0; index < 101; index++) {
+        const at = try isoAt(index === 100 ? now - 49 * 3_600_000 : now - 48 * 3_600_000 + index * 1000)
+        rows.push(seeded(kind, `${kind}-latest-${index}`, at))
+      }
+      try database.batch(rows.slice(0, 51))
+      try database.batch(rows.slice(51))
+    }
+    try signedUp([admin], { joinedAt: "2026-11-01T00:00:00.000Z", tokenOf })
+    const report = try ask()
+    const body = report.body as {
+      readonly recent: ReadonlyArray<{ readonly id: string }>
+      readonly buyback: { readonly recent: ReadonlyArray<{ readonly id: string }> }
+      readonly claims: { readonly recent: ReadonlyArray<{ readonly id: string }> }
+    }
+    const shown = (rows: ReadonlyArray<{ readonly id: string }>) => ({
+      count: rows.length,
+      first: rows[0]?.id,
+      last: rows[rows.length - 1]?.id,
+    })
+    try same({
+      status: report.status,
+      conversions: shown(body.recent),
+      buyback: shown(body.buyback.recent),
+      claims: shown(body.claims.recent),
+    }, {
+      status: 200,
+      conversions: { count: 100, first: "conversion-latest-100", last: "conversion-latest-1" },
+      buyback: { count: 100, first: "bridge-latest-100", last: "bridge-latest-1" },
+      claims: { count: 100, first: "claim-latest-100", last: "claim-latest-1" },
+    })
+  })
+})

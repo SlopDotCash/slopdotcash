@@ -53,9 +53,9 @@ effect function reportRows(now: number) {
       c.finalized_at, json_extract(c.quote, '$.orderId') AS order_id, o.outcome, NULL AS arrival_amount, c.fee_wallet,
       json_extract(c.quote, '$.projectId') AS project_id, json_extract(c.quote, '$.vault') AS vault
     FROM fee_conversions c LEFT JOIN fee_bridge_outcomes o ON o.bridge_id = c.id
-    WHERE c.rowid IN (SELECT rowid FROM fee_conversions WHERE kind = 'conversion' ORDER BY created_at DESC, rowid DESC LIMIT ${recentLimit})
-      OR c.rowid IN (SELECT rowid FROM fee_conversions WHERE kind IN ('bridge', 'buyback', 'burn') ORDER BY created_at DESC, rowid DESC LIMIT ${recentLimit})
-      OR c.rowid IN (SELECT rowid FROM fee_conversions WHERE kind = 'claim' ORDER BY created_at DESC, rowid DESC LIMIT ${recentLimit})
+    WHERE c.rowid IN (SELECT rowid FROM fee_conversions WHERE kind = 'conversion' ORDER BY rowid DESC LIMIT ${recentLimit})
+      OR c.rowid IN (SELECT rowid FROM fee_conversions WHERE kind IN ('bridge', 'buyback', 'burn') ORDER BY rowid DESC LIMIT ${recentLimit})
+      OR c.rowid IN (SELECT rowid FROM fee_conversions WHERE kind = 'claim' ORDER BY rowid DESC LIMIT ${recentLimit})
       OR (c.mode = 'live' AND c.state = 'finalized' AND c.kind IN ('conversion', 'claim', 'bridge', 'buyback', 'burn'))
       OR (c.kind IN ('conversion', 'claim') AND c.created_at >= ${since})
     ORDER BY c.rowid`)
