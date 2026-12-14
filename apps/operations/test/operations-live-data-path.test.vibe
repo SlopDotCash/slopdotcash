@@ -1,0 +1,11 @@
+// spec/operations/release.md, "Served bytes are verified against the deployment's own source"
+import { assert, describe, it } from "@effect/vitest"
+import { liveDataPath } from "../src/release/manifest/pages.vibe"
+
+const citation = `spec/operations/release.md, "Served bytes are verified against the deployment's own source"`
+
+describe("liveDataPath", () => {
+  it(`keeps only plain paths inside the live data tree (${citation})`, () => {
+    assert.deepStrictEqual([liveDataPath("data/cycles/index.json"), liveDataPath("data/../index.html"), liveDataPath("data//index.json"), liveDataPath("index.html")], [true, false, false, false])
+  })
+})
