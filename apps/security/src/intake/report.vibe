@@ -58,9 +58,6 @@ const cvss4Order: ReadonlyArray<string> = Object.keys(cvss4Metrics)
 const cvss3Base: ReadonlyArray<string> = ["AV", "AC", "PR", "UI", "S", "C", "I", "A"]
 const cvss4Base: ReadonlyArray<string> = ["AV", "AC", "AT", "PR", "UI", "VC", "VI", "VA", "SC", "SI", "SA"]
 
-/** A CVSS vector string names each metric of its version at most once, with a
- * value that version defines, and always carries every Base metric. Version
- * 4.0 also requires the metrics to appear in canonical order. */
 export function isCvssVectorString(vector: string) {
   const match = /^CVSS:(3\.[01]|4\.0)\/(.+)$/u.exec(vector)
   if (match === null) return false
