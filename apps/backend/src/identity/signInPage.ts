@@ -34,15 +34,19 @@ function safeSiteHref(site: string): string {
   }
 }
 
+function cleanNonce(nonce: string): string {
+  return nonce.replace(/[^A-Za-z0-9+/=_-]/gu, "");
+}
+
 /** @throws {never} */
 export function contentSecurityPolicy(nonce: string): string {
-  return `default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${nonce}'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`;
+  return `default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${cleanNonce(nonce)}'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`;
 }
 
 /** @throws {never} */
 export function signedInPage(site: string, nonce: string): string {
   const resume = site.startsWith("http:") ? `queueMicrotask(() => window.location.replace(${escapeInlineJson(site)}));` : "";
-  return `<!doctype html><html><head><meta charset="utf-8"><title></title></head><body><script nonce="${escapeHtml(nonce)}">window.close();${resume}</script></body></html>`;
+  return `<!doctype html><html><head><meta charset="utf-8"><title></title></head><body><script nonce="${escapeHtml(cleanNonce(nonce))}">window.close();${resume}</script></body></html>`;
 }
 
 /** @throws {never} */
