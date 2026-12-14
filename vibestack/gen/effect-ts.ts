@@ -263,8 +263,11 @@ export function schemaLines(
   };
   const of = (type: string): string => {
     const trimmed = type.trim();
-    const flavor = trimmed.match(NAMED)?.[1];
-    const t = trimmed.replace(NAMED, "");
+    // A bounded wide integer carries its kind in a comment mark (gen/types.ts wideMark):
+    // a user alias's flavor ("ledger.Amount") and a nested plain `bigint` name no bounds.
+    const mark = trimmed.match(/^\/\* (num\.\w+) \*\/ /)?.[1];
+    const flavor = mark ?? trimmed.match(NAMED)?.[1];
+    const t = trimmed.replace(/^\/\* num\.\w+ \*\/ /, "").replace(NAMED, "");
     if (t === "number") {
       usesInt = true;
       return INT;
@@ -274,15 +277,19 @@ export function schemaLines(
     if (t === "string") return `${CODEC}.String`;
     if (t.endsWith("[]")) {
       const inner = t.slice(0, -2).trim();
+      const markedInner = mark ? `/* ${mark} */ ${inner}` : inner;
       return inner.startsWith(SET_MARK) && !inner.endsWith("[]")
         ? `${CODEC}.mutable(${CODEC}.UniqueArray(${of(inner.slice(SET_MARK.length))}))`
-        : `${CODEC}.mutable(${CODEC}.Array(${of(inner)}))`;
+        : `${CODEC}.mutable(${CODEC}.Array(${of(markedInner)}))`;
     }
     const map = t.match(/^Record<(.*)>$/);
     if (!map) return named(t);
     usesMap = true;
     const [key, held] = splitTopLevel(map[1], ",");
     const value = of(held);
+    const keyMark = key.match(/^\/\* (num\.\w+) \*\/ string$/)?.[1];
+    const keyBounds = keyMark ? WIDE_BOUNDS[keyMark] : undefined;
+    if (keyBounds) return `(${MAP_CODEC}(${CODEC}.String.check(${CODEC}.isPattern(/^(?:0|-?[1-9][0-9]*)$/)).check(${CODEC}.makeFilter((k) => /^(?:0|-?[1-9][0-9]*)$/.test(k) && BigInt(k) >= ${keyBounds.min} && BigInt(k) <= ${keyBounds.max})), ${value}) as unknown as ${CODEC}.Codec<any>)`;
     if (key === "string") return `${MAP_CODEC}(${CODEC}.String, ${value})`;
     if (key === "number") return `(${MAP_CODEC}(${CODEC}.String.check(${CODEC}.isPattern(/^(?:0|-?[1-9][0-9]{0,14})$/)), ${value}) as unknown as ${CODEC}.Codec<any>)`;
     if (key === "bigint") return `(${MAP_CODEC}(${CODEC}.String.check(${CODEC}.isPattern(/^(?:0|-?[1-9][0-9]*)$/)), ${value}) as unknown as ${CODEC}.Codec<any>)`;

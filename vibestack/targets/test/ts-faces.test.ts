@@ -30,10 +30,11 @@ const LEDGER_TS = `// GENERATED from spec/ledger.md by vibestack/spec.ts. Do not
 import { type Meta as shared_Meta } from "./shared.ts";
 
 export type Role = "Admin" | "User";
-export type Amount = bigint & { readonly __named?: "num.U256" };
+export type Amount = /* num.U256 */ bigint & { readonly __named?: "ledger.Amount" };
 export type EffectItem =
   | { tag: "Logged"; delta: Amount };
-export interface Ledger { total: Amount; balances: Record<string, number>; roleCounts: Record<Role, number>; byId: Record<number, string>; tags: /* set */ string[]; meta: shared_Meta }
+export type Balances = Record</* num.U256 */ string, number>;
+export interface Ledger { total: /* num.U256 */ bigint; balances: Record<string, number>; roleCounts: Record<Role, number>; byId: Record<number, string>; tags: /* set */ string[]; meta: shared_Meta }
 export interface Stepped { state: Ledger; out: EffectItem[] }
 
 export type Event =
@@ -259,8 +260,14 @@ describe("Wave 1C TypeScript & VibeLang faces", () => {
       expect(decoded.balances.constructor).toBe(7);
       expect(Object.getPrototypeOf(decoded.roleCounts)).toBeNull();
 
-      // Out-of-range U256 rejected
+      // Out-of-range U256 rejected: the alias (flavor ledger.Amount), the nested
+      // field, and a wide map key all carry their bounds in the comment mark.
       expect(() => Schema.decodeUnknownSync(mod.Schemas.Amount)("-1")).toThrow();
+      expect(() => Schema.decodeUnknownSync(mod.Schemas.Amount)((2n ** 256n).toString())).toThrow();
+      expect(() => Schema.decodeUnknownSync(mod.Schemas.Ledger)({ ...rawLedger, total: "-1" })).toThrow();
+      expect(() => Schema.decodeUnknownSync(mod.Schemas.Balances)({ abc: 1 })).toThrow();
+      expect(() => Schema.decodeUnknownSync(mod.Schemas.Balances)({ "-1": 1 })).toThrow();
+      expect(Schema.decodeUnknownSync(mod.Schemas.Balances)({ "7": 1 })).toMatchObject({ "7": 1 });
 
       // StandardSchemas + StandardJsonSchemas
       const stdValid = mod.StandardSchemas.Ledger["~standard"].validate(rawLedger);

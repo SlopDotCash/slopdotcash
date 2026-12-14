@@ -348,6 +348,7 @@ interface SpellingOps {
   readonly sealed: boolean;
   readonly isSecret: (t: Json | undefined) => boolean;
   readonly isWideInt: (t: Json | undefined) => boolean;
+  readonly numericKind: (t: Json | undefined) => NumericKind | undefined;
   readonly fields: (t: Json) => Json[];
   readonly typedef: (n: string) => Json;
   readonly resolve: (t: Json) => Json;
@@ -359,7 +360,7 @@ interface SpellingOps {
 }
 
 function buildTypeSpellings(ops: SpellingOps) {
-  const { module, prefix, sealed, isSecret, isWideInt, fields, typedef, resolve, payload, tagged, setElem, keyOf, named } = ops;
+  const { module, prefix, sealed, isSecret, isWideInt, numericKind, fields, typedef, resolve, payload, tagged, setElem, keyOf, named } = ops;
   const typeName = (d: Json): string => (d.module === module ? prefix + d.name : `${d.module}_${d.base}`);
   const mapKeyTsType = (t: Json): string => (isWideInt(t.arg) ? "string" : tsType(keyOf(t)));
   const tsType = (t: Json): string => {
@@ -379,12 +380,21 @@ function buildTypeSpellings(ops: SpellingOps) {
    * A type as a declaration spells it in the module Node runs: `tsType`, with each set marked. An array does not say
    * whether it may hold a value twice, and the Schema of gen/<name>.effect.vibe is read off these declarations (gen/vibe.ts).
    */
+  // A bounded wide integer's kind, marked in a comment the Schema reader (gen/effect-ts.ts)
+  // picks up, like SET_MARK: spelled plain `bigint` (or a user alias's flavor), the bounds
+  // were lost and the Schema accepted values parseState refuses. The unbounded BigInt
+  // kind stays unmarked. A comment changes no assignability and no nominal distinction.
+  const wideMark = (t: Json): string => {
+    const kind = numericKind(t);
+    return kind && kind !== "BigInt" && BOUNDS_TABLE[kind].wide ? `/* num.${kind} */ ` : "";
+  };
   const declared = (t: Json, own = false): string => {
     // What an event carries keeps the name the spec gave an integer or a string, so that one kind is not sent for another.
     if (own && t.kind === "const" && (isWideInt(t) || (typedef(t.name).type.kind !== "const" && ["int", "str"].includes(typedef(t.name).type.kind)))) return typeName(typedef(t.name));
-    if (t.kind === "set") return `${SET_MARK} ${tsType(t)}`;
+    if (t.kind === "set") return `${SET_MARK} ${declared(setElem(t))}[]`;
     if (t.kind === "list") return `${declared(t.elem)}[]`;
-    if (t.kind === "fun") return `Record<${mapKeyTsType(t)}, ${declared(t.res)}>`;
+    if (t.kind === "fun") return `Record<${wideMark(t.arg)}${mapKeyTsType(t)}, ${declared(t.res)}>`;
+    if (isWideInt(t) && !(sealed && isSecret(t))) return `${wideMark(t)}bigint`;
     return tsType(t);
   };
   /** The TypeScript declaration of one of the module's own types; `marked` for the module Node runs, never for the prover's. */
@@ -397,12 +407,12 @@ function buildTypeSpellings(ops: SpellingOps) {
     const literals = () => fields(t).map((f) => JSON.stringify(f.fieldName)).join(" | ");
     // A secret holds what its type declares, behind a brand of its own (`Secret` in machine.ts), on one line.
     if (sealed && isSecret({ kind: "const", name: d.name }))
-      return `export type ${prefix}${d.name} = Secret<${JSON.stringify(`${d.module}.${d.name}`)}, ${tagged(t) ? fields(t).map(variant).join(" | ") : t.kind === "sum" ? literals() : t.kind === "rec" ? record() : selfWide ? "bigint" : PRIMITIVE[t.kind] ?? spelled(t)}>;`;
+      return `export type ${prefix}${d.name} = Secret<${JSON.stringify(`${d.module}.${d.name}`)}, ${tagged(t) ? fields(t).map(variant).join(" | ") : t.kind === "sum" ? literals() : t.kind === "rec" ? record() : selfWide ? `${marked ? wideMark({ kind: "const", name: d.name }) : ""}bigint` : PRIMITIVE[t.kind] ?? spelled(t)}>;`;
     if (tagged(t)) return `export type ${prefix}${d.name} =\n${fields(t).map((f) => `  | ${variant(f)}`).join("\n")};`;
     if (t.kind === "sum") return `export type ${prefix}${d.name} = ${literals()};`;
     if (t.kind === "rec") return `export interface ${prefix}${d.name} ${record()}`;
     // An integer or a string under a name of its own is told from every other, and still takes and gives a bare one.
-    if (marked && (selfWide || t.kind === "int" || t.kind === "str")) return `export type ${d.name} = ${selfWide ? "bigint" : PRIMITIVE[t.kind]} & { readonly ${FLAVOR}?: ${JSON.stringify(`${d.module}.${d.name}`)} };`;
+    if (marked && (selfWide || t.kind === "int" || t.kind === "str")) return `export type ${d.name} = ${selfWide ? `${wideMark({ kind: "const", name: d.name })}bigint` : PRIMITIVE[t.kind]} & { readonly ${FLAVOR}?: ${JSON.stringify(`${d.module}.${d.name}`)} };`;
     if (selfWide) return `export type ${prefix}${d.name} = bigint;`;
     return `export type ${prefix}${d.name} = ${spelled(t)};`;
   };
@@ -669,7 +679,7 @@ export function typeWalks(typedefs: Json[], module: string, prefix = "", sealed 
 
   // --- spellings -------------------------------------------------------------
   const { typeName, mapKeyTsType, tsType, declared, declaration, qType, comparison } = buildTypeSpellings({
-    module, prefix, sealed, isSecret, isWideInt, fields, typedef, resolve, payload, tagged, setElem, keyOf, named,
+    module, prefix, sealed, isSecret, isWideInt, numericKind, fields, typedef, resolve, payload, tagged, setElem, keyOf, named,
   });
 
   // --- untrusted values --------------------------------------------------------
