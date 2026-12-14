@@ -1,0 +1,282 @@
+// spec/points/historicalImport.md, "Story: Release historical rescoring only after it reconciles"; spec/points/historicalImport.md, "Each import has its own hold and published rules stay prior until a release"; spec/points/historicalImport.md, "Every source is assessed or explicitly held before reconciliation"; spec/points/historicalImport.md, "Reconciliation binds the exact changes to the current journal and the release follows it"
+import { assert, it } from "@effect/vitest"
+import { noImport } from "../gen/points__historicalImport.effect.vibe"
+import {
+  type Holds,
+  type ImportRecord,
+  HoldRecordInvalid,
+  holdsOf,
+  publicationHeld,
+} from "../src/historicalImport/hold.vibe"
+
+effect function same(actual: unknown, expected: unknown) {
+  try Effect.try(() => assert.deepStrictEqual(actual, expected))
+}
+
+effect function invalidTag<A, E extends { readonly _tag: string }>(work: A!E) {
+  const outcome = try exit(work)
+  if (Exit.isSuccess(outcome)) return "Succeeded"
+  const failure = Cause.findErrorOption(outcome.cause)
+  return Option.isSome(failure) ? failure.value._tag : "Died"
+}
+
+effect function invalidId<A, E extends { readonly _tag: string }>(work: A!E) {
+  const outcome = try exit(work)
+  if (Exit.isSuccess(outcome)) return -999
+  const failure = Cause.findErrorOption(outcome.cause)
+  if (Option.isNone(failure)) return -998
+  return failure.value instanceof HoldRecordInvalid ? failure.value.id : -997
+}
+
+it.effect('holdsOf rejects non-safe-integer import identities and non-integer or overflowing completion counts with HoldRecordInvalid (spec/points/historicalImport.md, "Each import has its own hold and published rules stay prior until a release"; spec/points/historicalImport.md, "Every source is assessed or explicitly held before reconciliation")', () => effect {
+  const fractionalId = try invalidTag(holdsOf([{ id: 1.5, sources: ["PR_1"] }], "journal-1"))
+  const infiniteId = try invalidTag(holdsOf([{ id: Number.POSITIVE_INFINITY, sources: ["PR_1"] }], "journal-1"))
+  const unsafeId = try invalidTag(holdsOf([{ id: Number.MAX_SAFE_INTEGER + 1, sources: ["PR_1"] }], "journal-1"))
+  const nanIdValue = try invalidId(holdsOf([{ id: Number.NaN, sources: ["PR_1"] }], "journal-1"))
+  const nonPositiveIdValue = try invalidId(holdsOf([{ id: -4, sources: ["PR_1"] }], "journal-1"))
+
+  const fractionalSumInteger = try invalidTag(holdsOf([
+    { id: 1, sources: ["PR_1", "PR_2"], completion: { assessed: 1.5, held: 0.5, coverageComplete: true } },
+  ], "journal-1"))
+  const fractionalSumRange = try invalidTag(holdsOf([
+    { id: 1, sources: ["PR_1", "PR_2"], completion: { assessed: 1.2, held: 0.5, coverageComplete: true } },
+  ], "journal-1"))
+  const overflowSum = try invalidTag(holdsOf([
+    { id: 1, sources: ["PR_1"], completion: { assessed: Number.MAX_SAFE_INTEGER, held: 1, coverageComplete: true } },
+  ], "journal-1"))
+
+  const valid = try holdsOf([
+    { id: 1, sources: ["PR_1", "PR_2"], completion: { assessed: 1, held: 1, coverageComplete: true } },
+  ], "journal-1")
+
+  try same({
+    fractionalId,
+    infiniteId,
+    unsafeId,
+    nanIdValue,
+    nonPositiveIdValue,
+    fractionalSumInteger,
+    fractionalSumRange,
+    overflowSum,
+    validPhase: valid.state.imports[1]?.phase,
+    validHeld: publicationHeld(valid),
+  }, {
+    fractionalId: "HoldRecordInvalid",
+    infiniteId: "HoldRecordInvalid",
+    unsafeId: "HoldRecordInvalid",
+    nanIdValue: 0,
+    nonPositiveIdValue: -4,
+    fractionalSumInteger: "HoldRecordInvalid",
+    fractionalSumRange: "HoldRecordInvalid",
+    overflowSum: "HoldRecordInvalid",
+    validPhase: "Assessed",
+    validHeld: true,
+  })
+})
+
+it.effect('holdsOf rejects blank, whitespace-padded, control-character, and Unicode-format source identifiers and malformed record shapes with HoldRecordInvalid (spec/points/historicalImport.md, "Each import has its own hold and published rules stay prior until a release")', () => effect {
+  const emptySource = try invalidTag(holdsOf([{ id: 1, sources: [""] }], "journal-1"))
+  const whitespaceSource = try invalidTag(holdsOf([{ id: 1, sources: ["   "] }], "journal-1"))
+  const paddedSource = try invalidTag(holdsOf([{ id: 1, sources: [" PR_1 "] }], "journal-1"))
+  const crlfSource = try invalidTag(holdsOf([{ id: 1, sources: ["PR_1\r\n"] }], "journal-1"))
+  const nulSource = try invalidTag(holdsOf([{ id: 1, sources: ["PR_1\u0000"] }], "journal-1"))
+  const zwspSource = try invalidTag(holdsOf([{ id: 1, sources: ["PR_1\u200b"] }], "journal-1"))
+  const nonArraySources = try invalidTag(holdsOf([{ id: 2, sources: "PR_1" as unknown as ReadonlyArray<string> }], "journal-1"))
+  const nullRecord = try invalidTag(holdsOf([null as unknown as ImportRecord], "journal-1"))
+
+  const inheritedRelease = Object.assign(Object.create({ released: true }) as Record<string, unknown>, {
+    id: 1,
+    sources: ["PR_10", "PR_2"],
+    completion: { assessed: 2, held: 0, coverageComplete: true },
+    reconciliation: { changesDigest: "changes-1", journalDigest: "journal-1", duplicateChecked: true, fundedChecked: true },
+  }) as unknown as ImportRecord
+  const prototypeRecord = try invalidTag(holdsOf([inheritedRelease], "journal-1"))
+
+  const nullProtoValid = Object.assign(Object.create(null) as Record<string, unknown>, {
+    id: 1,
+    sources: ["PR_10", "PR_2"],
+    completion: { assessed: 2, held: 0, coverageComplete: true },
+    reconciliation: { changesDigest: "changes-1", journalDigest: "journal-1", duplicateChecked: true, fundedChecked: true },
+  }) as unknown as ImportRecord
+  const validHolds = try holdsOf([nullProtoValid], "journal-1")
+
+  try same({
+    emptySource,
+    whitespaceSource,
+    paddedSource,
+    crlfSource,
+    nulSource,
+    zwspSource,
+    nonArraySources,
+    nullRecord,
+    prototypeRecord,
+    validPhase: validHolds.state.imports[1]?.phase,
+    validHeld: publicationHeld(validHolds),
+    orderedSources: [...validHolds.sourceNumbers.entries()],
+  }, {
+    emptySource: "HoldRecordInvalid",
+    whitespaceSource: "HoldRecordInvalid",
+    paddedSource: "HoldRecordInvalid",
+    crlfSource: "HoldRecordInvalid",
+    nulSource: "HoldRecordInvalid",
+    zwspSource: "HoldRecordInvalid",
+    nonArraySources: "HoldRecordInvalid",
+    nullRecord: "HoldRecordInvalid",
+    prototypeRecord: "HoldRecordInvalid",
+    validPhase: "Reconciled",
+    validHeld: true,
+    orderedSources: [["PR_10", 1], ["PR_2", 2]],
+  })
+})
+
+it.effect('holdsOf rejects blank, untrimmed, control-character, and Unicode-format digests while preserving released imports across later journal digests (spec/points/historicalImport.md, "Reconciliation binds the exact changes to the current journal and the release follows it")', () => effect {
+  const reconciledRecord: ImportRecord = {
+    id: 1,
+    sources: ["PR_1"],
+    completion: { assessed: 1, held: 0, coverageComplete: true },
+    reconciliation: { changesDigest: "changes-1", journalDigest: "journal-v1", duplicateChecked: true, fundedChecked: true },
+  }
+
+  const emptyCurrent = try invalidTag(holdsOf([reconciledRecord], ""))
+  const whitespaceCurrent = try invalidTag(holdsOf([reconciledRecord], "   "))
+  const paddedCurrent = try invalidTag(holdsOf([reconciledRecord], " journal-v1 "))
+  const bomCurrent = try invalidTag(holdsOf([reconciledRecord], "\ufeffjournal-v1"))
+
+  const blankChanges = try invalidTag(holdsOf([{
+    ...reconciledRecord,
+    reconciliation: { changesDigest: "   ", journalDigest: "journal-v1", duplicateChecked: true, fundedChecked: true },
+    released: true,
+  }], "journal-v1"))
+  const paddedJournalDigest = try invalidTag(holdsOf([{
+    ...reconciledRecord,
+    reconciliation: { changesDigest: "changes-1", journalDigest: " journal-v1 ", duplicateChecked: true, fundedChecked: true },
+    released: true,
+  }], "journal-v1"))
+  const zwspJournalDigest = try invalidTag(holdsOf([{
+    ...reconciledRecord,
+    reconciliation: { changesDigest: "changes-1", journalDigest: "journal-v1\u200b", duplicateChecked: true, fundedChecked: true },
+    released: true,
+  }], "journal-v1"))
+  const badReleasedFlag = try invalidTag(holdsOf([{
+    ...reconciledRecord,
+    released: "true" as unknown as true,
+  }], "journal-v1"))
+  const badRefusedFlag = try invalidTag(holdsOf([{
+    id: 1,
+    sources: ["PR_1"],
+    refused: false as unknown as true,
+  }], "journal-v1"))
+
+  const laterJournal = try holdsOf([
+    { ...reconciledRecord, released: true },
+    {
+      id: 2,
+      sources: ["PR_2"],
+      completion: { assessed: 1, held: 0, coverageComplete: true },
+      reconciliation: { changesDigest: "changes-2", journalDigest: "journal-v1", duplicateChecked: true, fundedChecked: true },
+    },
+  ], "journal-v2")
+
+  try same({
+    emptyCurrent,
+    whitespaceCurrent,
+    paddedCurrent,
+    bomCurrent,
+    blankChanges,
+    paddedJournalDigest,
+    zwspJournalDigest,
+    badReleasedFlag,
+    badRefusedFlag,
+    releasedIds: laterJournal.state.released,
+    firstPhase: laterJournal.state.imports[1]?.phase,
+    secondPhase: laterJournal.state.imports[2]?.phase,
+    overallHeld: publicationHeld(laterJournal),
+  }, {
+    emptyCurrent: "HoldRecordInvalid",
+    whitespaceCurrent: "HoldRecordInvalid",
+    paddedCurrent: "HoldRecordInvalid",
+    bomCurrent: "HoldRecordInvalid",
+    blankChanges: "HoldRecordInvalid",
+    paddedJournalDigest: "HoldRecordInvalid",
+    zwspJournalDigest: "HoldRecordInvalid",
+    badReleasedFlag: "HoldRecordInvalid",
+    badRefusedFlag: "HoldRecordInvalid",
+    releasedIds: [1],
+    firstPhase: "Released",
+    secondPhase: "Assessed",
+    overallHeld: true,
+  })
+})
+
+it.effect('publicationHeld fails closed on tampered, unlisted, or invariant-violating Holds states while returning false for empty and validly released states (spec/points/historicalImport.md, "Each import has its own hold and published rules stay prior until a release"; spec/points/historicalImport.md, "Reconciliation binds the exact changes to the current journal and the release follows it")', () => effect {
+  const validReleased = try holdsOf([
+    {
+      id: 1,
+      sources: ["PR_1"],
+      completion: { assessed: 1, held: 0, coverageComplete: true },
+      reconciliation: { changesDigest: "changes-1", journalDigest: "journal-1", duplicateChecked: true, fundedChecked: true },
+      released: true,
+    },
+  ], "journal-2")
+  const emptyHolds = try holdsOf([], "journal-1")
+  const refusedHolds = try holdsOf([{ id: 1, sources: ["PR_1"], refused: true }], "journal-1")
+
+  const forgedCollectingReleased: Holds = {
+    state: {
+      ids: [1],
+      released: [1],
+      imports: { 1: { ...noImport, phase: "Collecting", sources: 1, sourceIds: [1] } },
+    },
+    sourceNumbers: new Map([["PR_1", 1]]),
+  }
+  const forgedUncheckedReleased: Holds = {
+    state: {
+      ids: [1],
+      released: [1],
+      imports: {
+        1: {
+          phase: "Released",
+          sources: 1,
+          sourceIds: [1],
+          assessed: 1,
+          held: 0,
+          coverageComplete: true,
+          duplicateChecked: false,
+          fundedChecked: true,
+          changesDigest: "changes-1",
+          journalDigest: "journal-1",
+        },
+      },
+    },
+    sourceNumbers: new Map([["PR_1", 1]]),
+  }
+  const unlistedImport: Holds = {
+    state: {
+      ids: [1],
+      released: [1],
+      imports: {
+        ...validReleased.state.imports,
+        2: { ...noImport, phase: "Collecting", sources: 1, sourceIds: [2] },
+      },
+    },
+    sourceNumbers: new Map([["PR_1", 1], ["PR_2", 2]]),
+  }
+
+  try same({
+    emptyHeld: publicationHeld(emptyHolds),
+    validReleasedHeld: publicationHeld(validReleased),
+    refusedHeld: publicationHeld(refusedHolds),
+    forgedCollectingHeld: publicationHeld(forgedCollectingReleased),
+    forgedUncheckedHeld: publicationHeld(forgedUncheckedReleased),
+    unlistedImportHeld: publicationHeld(unlistedImport),
+    nullHoldsHeld: publicationHeld(null as unknown as Holds),
+  }, {
+    emptyHeld: false,
+    validReleasedHeld: false,
+    refusedHeld: true,
+    forgedCollectingHeld: true,
+    forgedUncheckedHeld: true,
+    unlistedImportHeld: true,
+    nullHoldsHeld: true,
+  })
+})

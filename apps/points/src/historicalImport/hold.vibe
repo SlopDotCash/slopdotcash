@@ -2,7 +2,7 @@
 import type { Journal } from "../kernels/records/canonical.ts"
 import { batchDigest } from "../kernels/records/ids.vibe"
 import { compareCodeUnits } from "../client/snapshot/checks.vibe"
-import { type Completion, type Event, type Imports, type Reconciliation, Machine, canInvalidate, held, initial, machineOver } from "../../gen/points__historicalImport.effect.vibe"
+import { type Completion, type Event, type Imports, type Reconciliation, Machine, canInvalidate, held, initial, machineOver, parseEvent, parseState } from "../../gen/points__historicalImport.effect.vibe"
 
 export error HoldRecordInvalid { id: number; message: string }
 
@@ -22,8 +22,76 @@ export interface Holds {
 
 export const reviewedImports: ReadonlyArray<ImportRecord> = []
 
+const forbiddenTokenChars = /[\p{Cc}\p{Cf}\s]/u
+
+function isPlainObject(value: unknown): value is Readonly<Record<string, unknown>> {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return false
+  const proto = Object.getPrototypeOf(value)
+  return proto === Object.prototype || proto === null
+}
+
+function isCleanToken(value: unknown): value is string {
+  return typeof value === "string" && value.length > 0 && !forbiddenTokenChars.test(value)
+}
+
+function errorIdOf(value: unknown): number {
+  if (!isPlainObject(value)) return 0
+  const raw = Object.hasOwn(value, "id") ? value.id : undefined
+  return typeof raw === "number" && Number.isSafeInteger(raw) ? raw + 0 : 0
+}
+
+effect function validatedRecord(value: unknown) {
+  if (!isPlainObject(value)) {
+    throw new HoldRecordInvalid({ id: 0, message: "An import names a new positive identity and distinct accepted sources" })
+  }
+  const rawId = Object.hasOwn(value, "id") ? value.id : undefined
+  if (typeof rawId !== "number" || !Number.isSafeInteger(rawId) || rawId <= 0) {
+    throw new HoldRecordInvalid({ id: errorIdOf(value), message: "An import names a new positive identity and distinct accepted sources" })
+  }
+  const id = rawId + 0
+  const rawSources = Object.hasOwn(value, "sources") ? value.sources : undefined
+  if (!Array.isArray(rawSources) || rawSources.length === 0) {
+    throw new HoldRecordInvalid({ id, message: "An import names a new positive identity and distinct accepted sources" })
+  }
+  const sources: string[] = []
+  for (let index = 0; index < rawSources.length; index++) {
+    const source = index in rawSources ? rawSources[index] : undefined
+    if (!isCleanToken(source)) {
+      throw new HoldRecordInvalid({ id, message: "An import names a new positive identity and distinct accepted sources" })
+    }
+    sources.push(source)
+  }
+  const completion = Object.hasOwn(value, "completion") ? value.completion as Completion | undefined : undefined
+  const reconciliation = Object.hasOwn(value, "reconciliation") ? value.reconciliation as Reconciliation | undefined : undefined
+  const refused = Object.hasOwn(value, "refused") ? value.refused : undefined
+  const released = Object.hasOwn(value, "released") ? value.released : undefined
+  if (refused !== undefined && refused !== true) {
+    throw new HoldRecordInvalid({ id, message: "Only a collecting or assessed import is refused" })
+  }
+  if (released !== undefined && released !== true) {
+    throw new HoldRecordInvalid({ id, message: "Only a reconciled import is released" })
+  }
+  if (reconciliation !== undefined) {
+    if (
+      !isPlainObject(reconciliation)
+      || !isCleanToken(Object.hasOwn(reconciliation, "changesDigest") ? reconciliation.changesDigest : undefined)
+      || !isCleanToken(Object.hasOwn(reconciliation, "journalDigest") ? reconciliation.journalDigest : undefined)
+    ) {
+      throw new HoldRecordInvalid({ id, message: "A reconciliation binds checked changes to a journal digest" })
+    }
+  }
+  return {
+    id,
+    sources,
+    ...(completion === undefined ? {} : { completion }),
+    ...(reconciliation === undefined ? {} : { reconciliation }),
+    ...(refused === true ? { refused: true as const } : {}),
+    ...(released === true ? { released: true as const } : {}),
+  } satisfies ImportRecord
+}
+
 export effect function importsRun(start: Imports = initial) {
-  const kept = try Ref.make(start)
+  const kept = try Ref.make(start === initial ? initial : parseState(start) ?? start)
   return try machineOver(() => Ref.get(kept), (next) => Ref.set(kept, next))
 }
 
@@ -44,15 +112,32 @@ export effect function importsState() {
 }
 
 effect function recorded(run: Machine.Shape, record: ImportRecord, event: Event, message: string) {
-  run.send(event) catch effect () => {
+  const parsed = parseEvent(event)
+  if (parsed === undefined || (parsed.type === "complete" && !Number.isSafeInteger(parsed.c.assessed + parsed.c.held))) {
+    throw new HoldRecordInvalid({ id: record.id, message })
+  }
+  run.send(parsed) catch effect () => {
     throw new HoldRecordInvalid({ id: record.id, message })
   }
 }
 
 export effect function holdsOf(records: ReadonlyArray<ImportRecord>, currentJournal: string) {
-  const sourceNumbers = new Map([...new Set(records.flatMap((record) => record.sources))].sort(compareCodeUnits).map((source, position) => [source, position + 1] as const))
+  if (!Array.isArray(records)) {
+    throw new HoldRecordInvalid({ id: 0, message: "An import names a new positive identity and distinct accepted sources" })
+  }
+  if (!isCleanToken(currentJournal)) {
+    throw new HoldRecordInvalid({ id: errorIdOf(records[0]), message: "A reconciliation binds checked changes to a journal digest" })
+  }
+  const checked: ImportRecord[] = []
+  for (let index = 0; index < records.length; index++) {
+    if (!(index in records)) {
+      throw new HoldRecordInvalid({ id: 0, message: "An import names a new positive identity and distinct accepted sources" })
+    }
+    checked.push(try validatedRecord(records[index]))
+  }
+  const sourceNumbers = new Map([...new Set(checked.flatMap((record) => record.sources))].sort(compareCodeUnits).map((source, position) => [source, position + 1] as const))
   const run = try importsRun()
-  for (const record of records) {
+  for (const record of checked) {
     try recorded(run, record, { type: "begin", id: record.id, sourceIds: record.sources.map((source) => sourceNumbers.get(source) ?? 0) }, "An import names a new positive identity and distinct accepted sources")
     if (record.completion !== undefined) try recorded(run, record, { type: "complete", id: record.id, c: record.completion }, "Every source of an import is assessed or explicitly held")
     if (record.refused === true) try recorded(run, record, { type: "refuse", id: record.id }, "Only a collecting or assessed import is refused")
@@ -73,5 +158,8 @@ export effect function historicalHolds(journal: Journal, records: ReadonlyArray<
 }
 
 export function publicationHeld(holds: Holds) {
-  return holds.state.ids.some((id) => held(holds.state, id))
+  if (!isPlainObject(holds) || !Object.hasOwn(holds, "state")) return true
+  const parsed = parseState(holds.state)
+  if (parsed === undefined || Object.keys(parsed.imports).length !== parsed.ids.length) return true
+  return parsed.ids.some((id) => held(parsed, id))
 }
