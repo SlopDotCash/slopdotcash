@@ -15,7 +15,7 @@ export function feeOnTop(award: bigint): bigint {
   //@ requires award > 0
   //@ ensures 1 <= \result && \result <= award
   //@ ensures (\result - 1) * basisPointsScale < award * securityFeeOnTopBasisPoints && award * securityFeeOnTopBasisPoints <= \result * basisPointsScale
-  return (award * BigInt(securityFeeOnTopBasisPoints) + BigInt(basisPointsScale) - 1n) / BigInt(basisPointsScale);
+  return award <= 0n ? 0n : (award * BigInt(securityFeeOnTopBasisPoints) + BigInt(basisPointsScale) - 1n) / BigInt(basisPointsScale);
 }
 
 /** @throws {never} */
@@ -24,7 +24,7 @@ export function researcherShare(gross: bigint, full: boolean): bigint {
   //@ requires gross > 0 && (full || gross % 4 === 0)
   //@ ensures full ==> \result === gross
   //@ ensures !full ==> \result * 4 === gross * 3
-  return full ? gross : (gross / 4n) * 3n;
+  return gross <= 0n ? 0n : full ? gross : (gross / 4n) * 3n;
 }
 
 /** @throws {never} */
@@ -33,5 +33,5 @@ export function platformShare(gross: bigint, full: boolean): bigint {
   //@ requires gross > 0 && (full || gross % 4 === 0)
   //@ ensures \result >= 0
   //@ ensures researcherShare(gross, full) + \result === gross
-  return full ? 0n : gross / 4n;
+  return gross <= 0n || full ? 0n : gross / 4n;
 }
