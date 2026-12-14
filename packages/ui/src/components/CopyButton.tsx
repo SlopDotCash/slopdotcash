@@ -1,5 +1,5 @@
 // spec/ui/copy.md, "Copying starts from ready and reports the browser's answer"; spec/ui/copy.md, "Success settles back to ready; failure stays until the next attempt"
-import { useCallback, useEffect, useReducer, useRef, useState } from "react";
+import { useCallback, useReducer, useRef } from "react";
 import { Clipboard } from "lucide-react";
 import { type CopyStatus, canRest, copyAnnouncement, enabled, initial, step } from "../../gen/ui__copy.ts";
 import { cn } from "../lib/cn.ts";
@@ -36,24 +36,14 @@ const accessibleLabel = (label: string, shown: string | undefined, iconOnly: boo
  * a layout that draws the control differently once a copy failed.
  * @model spec/ui/copy.md
  */
-export function CopyButton({ text, onCopy = (value) => navigator.clipboard.writeText(value), label = "Copy", variant = "icon", labels, tone = "quiet", restAfter = 2000, disabled, className, ...props }: CopyButtonProps) {
-  const [state, send] = useReducer(
-    (current: Parameters<typeof step>[0], event: { type: "reset" } | Parameters<typeof step>[1]) =>
-      event.type === "reset" ? initial : step(current, event),
-    initial,
-  );
-  // The result belongs to the text it was copied from: a new text starts ready, and an
-  // answer for the old text never marks the new one copied or failed.
-  const [boundText, setBoundText] = useState(text);
-  const textRef = useRef(text); const attemptRef = useRef(0);
-  textRef.current = text;
-  if (text !== boundText) { attemptRef.current++;
-    setBoundText(text);
-    send({ type: "reset" });
-  }
+export function CopyButton(props: CopyButtonProps) {
+  return <BoundCopyButton key={props.text} {...props} />;
+}
+
+function BoundCopyButton({ text, onCopy = (value) => navigator.clipboard.writeText(value), label = "Copy", variant = "icon", labels, tone = "quiet", restAfter = 2000, disabled, className, ...props }: CopyButtonProps) {
+  const [state, send] = useReducer(step, initial);
   const mountedRef = useRef(true);
   const restingRef = useRef<AbortController | null>(null);
-  useEffect(() => restingRef.current?.abort(), [text]);
   const failed = state.status === "CopyFailed";
   const copied = state.status === "Copied";
   const iconOnly = variant === "icon" && !labels;
@@ -69,9 +59,8 @@ export function CopyButton({ text, onCopy = (value) => navigator.clipboard.write
     restingRef.current?.abort();
     restingRef.current = null;
     send({ type: "copy" });
-    const pressedText = text; const attempt = ++attemptRef.current;
-    const written = await Promise.resolve(pressedText).then(onCopy).then(() => true, () => false);
-    if (!mountedRef.current || textRef.current !== pressedText || attemptRef.current !== attempt) return;
+    const written = await Promise.resolve(text).then(onCopy).then(() => true, () => false);
+    if (!mountedRef.current) return;
     send({ type: "answer", written });
     const next = step(step(state, { type: "copy" }), { type: "answer", written });
     if (!canRest(next)) return;
