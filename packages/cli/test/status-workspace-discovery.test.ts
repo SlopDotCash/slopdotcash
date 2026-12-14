@@ -3,6 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { describe, expect, test } from "vitest";
 import { commands, runCli, type CliIo } from "../src/index.ts";
+import { workspaceDirs } from "../src/workspace.ts";
 
 interface StatusPayload {
   readonly ok: boolean;
@@ -227,6 +228,30 @@ describe("status workspace discovery and --package path normalization", () => {
       } finally {
         fs.rmSync(scratch, { recursive: true, force: true });
       }
+    }
+  });
+
+  test("a negated workspace pattern excludes the packages nested under it too", () => {
+    const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "slop-cli-workspace-nested-excluded-"));
+    try {
+      for (const dir of ["packages/keep", "packages/excluded", "packages/excluded/nested", "packages/old-x", "packages/old-x/nested", "apps/app"]) {
+        fs.mkdirSync(path.join(scratch, dir), { recursive: true });
+        fs.writeFileSync(path.join(scratch, dir, "package.json"), JSON.stringify({ name: dir }));
+      }
+      expect(workspaceDirs(scratch, ["packages/**", "apps/*", "!packages/excluded"])).toEqual([
+        "apps/app",
+        "packages/keep",
+        "packages/old-x",
+        "packages/old-x/nested",
+      ]);
+      expect(workspaceDirs(scratch, ["packages/**", "!packages/old-*"])).toEqual([
+        "packages/excluded",
+        "packages/excluded/nested",
+        "packages/keep",
+      ]);
+      expect(workspaceDirs(scratch, ["packages/*", "!packages/excluded"])).toEqual(["packages/keep", "packages/old-x"]);
+    } finally {
+      fs.rmSync(scratch, { recursive: true, force: true });
     }
   });
 });
