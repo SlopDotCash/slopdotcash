@@ -231,8 +231,11 @@ function bech32Polymod(values: ReadonlyArray<number>): number {
   return checksum >>> 0;
 }
 
-function validBitcoinAddress(value: unknown): boolean {
-  if (typeof value !== "string" || value !== value.toLowerCase() || !value.startsWith("bc1")) return false;
+/** @throws {never} */
+export function validBitcoinAddress(value: unknown): boolean {
+  if (typeof value !== "string" || (value !== value.toLowerCase() && value !== value.toUpperCase())) return false;
+  value = value.toLowerCase();
+  if (!value.startsWith("bc1")) return false;
   if (value.lastIndexOf("1") !== 2 || value.length < 14 || value.length > 90) return false;
   const data = [...value.slice(3)].map((character) => "qpzry9x8gf2tvdw0s3jn54khce6mua7l".indexOf(character));
   if (data.some((entry) => entry < 0) || data.length < 7) return false;
@@ -286,7 +289,7 @@ function assertFundingAddresses(value: unknown, field: string): void {
     const effectiveAt = timestamp(route.effectiveAt, `${routeField}.effectiveAt`);
     const replacedAt = route.replacedAt === null ? null : timestamp(route.replacedAt, `${routeField}.replacedAt`);
     if (replacedAt !== null && Date.parse(replacedAt) <= Date.parse(effectiveAt)) fail(`${routeField}.replacedAt must follow effectiveAt`);
-    const addressKey = `${String(route.network)}:${asset}:${String(route.address)}`;
+    const addressKey = `${String(route.network)}:${asset}:${route.network === "bitcoin" ? String(route.address).toLowerCase() : String(route.address)}`;
     if (seen.has(addressKey)) fail(`${field} contain a duplicate receiving address`);
     seen.add(addressKey);
     const historyKey = `${String(route.network)}:${asset}`;
