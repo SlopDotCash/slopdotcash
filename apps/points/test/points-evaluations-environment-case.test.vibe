@@ -1,0 +1,11 @@
+// spec/points/evaluations.md, "A manifest is admitted only with a review, a bounded award and evidence in time order"
+import { assert, describe, it } from "@effect/vitest"
+import { registryEnvironmentOf } from "../src/evaluations/check.vibe"
+
+const citation = `spec/points/evaluations.md, "A manifest is admitted only with a review, a bounded award and evidence in time order"`
+
+describe("registryEnvironmentOf", () => {
+  it(`reads the evaluations check environment in any letter case (${citation})`, () => {
+    assert.deepStrictEqual(["production", "Production", " STAGING ", "prod", "", undefined].map((value) => registryEnvironmentOf(value)), ["production", "production", "staging", undefined, undefined, undefined])
+  })
+})

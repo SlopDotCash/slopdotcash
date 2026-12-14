@@ -53,8 +53,9 @@ export effect function evaluationInputs(root: string) {
 
 export type RegistryEnvironment = keyof typeof registryDatabases
 
-function isEnvironment(text: string | undefined): text is RegistryEnvironment {
-  return text === "production" || text === "staging"
+export function registryEnvironmentOf(text: string | undefined): RegistryEnvironment | undefined {
+  const folded = text?.trim().toLowerCase()
+  return folded === "production" || folded === "staging" ? folded : undefined
 }
 
 effect function repositoriesFrom(registryPath: string) {
@@ -76,8 +77,9 @@ effect function admittedFrom(inputs: ReadonlyArray<ManifestInput>, repositories:
 }
 
 export effect function evaluations(args: ReadonlyArray<string>) {
-  const [command, registryPath, environment, ...rest] = args
-  if (command !== "check" || registryPath === undefined || !isEnvironment(environment) || rest.length > 0) throw new EvaluationsUsage({ message: `Usage: ${usage}` })
+  const [command, registryPath, named, ...rest] = args
+  const environment = registryEnvironmentOf(named)
+  if (command !== "check" || registryPath === undefined || environment === undefined || rest.length > 0) throw new EvaluationsUsage({ message: `Usage: ${usage}` })
   const repositories = try repositoriesFrom(registryPath)
   const inputs = try evaluationInputs((try Path.Path).resolve("."))
   const admitted = try admittedFrom(inputs, repositories, environment)
