@@ -1,0 +1,19 @@
+// spec/points/window.md, "A hosted feed outage is read again on the configured delays; any other failure stops at once"
+import { assert, describe, it } from "@effect/vitest"
+import { parseFeedRetryDelays } from "../src/collect/feeds/authoritative.vibe"
+
+const citation = 'spec/points/window.md, "A hosted feed outage is read again on the configured delays; any other failure stops at once"'
+
+describe("parseFeedRetryDelays", () => {
+  it(`reads a canonical decimal delay list (${citation})`, () => {
+    assert.deepStrictEqual(parseFeedRetryDelays("0"), [0])
+    assert.deepStrictEqual(parseFeedRetryDelays("2000,10000,30000"), [2000, 10000, 30000])
+    assert.deepStrictEqual(parseFeedRetryDelays(" 2000 , 10000 "), [2000, 10000])
+  })
+
+  it(`refuses a delay spelled in another numeric form or an empty entry (${citation})`, () => {
+    for (const raw of ["0x10", "1e3", "05", "+5", "-5", "100,,200", "100,", ",100", "1.5", "9007199254740993"]) {
+      assert.strictEqual(parseFeedRetryDelays(raw), undefined, raw)
+    }
+  })
+})
