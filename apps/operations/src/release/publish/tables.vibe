@@ -5,7 +5,11 @@ import { declaredWrites } from "./declared.ts"
 
 const Writes = Schema.Array(Schema.String)
 
-const internal = /^(?:sqlite_|_cf_|d1_migrations$)/u
+const internal = /^(?:sqlite_|_cf_|d1_migrations$)/iu
+
+function folded(table: string) {
+  return table.replace(/[A-Z]/gu, (letter) => letter.toLowerCase())
+}
 
 export effect function tableOwners(root: string) {
   const fs = try FileSystem.FileSystem
@@ -25,14 +29,16 @@ export effect function tableOwners(root: string) {
       throw new ConfigRefused({ message: `apps/${app}/src/tables.ts must export writes as a list of table names` })
     }
     for (const table of tables) {
-      const owner = owners.get(table)
+      const key = folded(table)
+      const owner = owners.get(key)
       if (owner !== undefined && owner !== app) throw new ConfigRefused({ message: `table ${table} is declared by both ${owner} and ${app}` })
-      owners.set(table, app)
+      owners.set(key, app)
     }
   }
   return owners
 }
 
 export function undeclaredTable(owners: ReadonlyMap<string, string>, tables: ReadonlyArray<string>) {
-  return tables.find((table) => !internal.test(table) && !owners.has(table))
+  const declared = new Set([...owners.keys()].map(folded))
+  return tables.find((table) => !internal.test(table) && !declared.has(folded(table)))
 }
