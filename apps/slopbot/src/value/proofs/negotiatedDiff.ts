@@ -60,7 +60,7 @@ function completeHunks(lines: ReadonlyArray<string>): boolean {
 
 /** @throws {never} */
 export function modifiedDiffSection(diff: string, path: string): DiffSection | undefined {
-  if (!/^[\w./-]+$/u.test(path) || !diff.endsWith("\n") || diff.includes("\0")) return undefined;
+  if (!/^[\w./-]+$/u.test(path) || path.split("/").some((segment) => segment === "" || segment === "." || segment === "..") || !diff.endsWith("\n") || diff.includes("\0")) return undefined;
   const lines = diff.slice(0, -1).split("\n");
   if (lines.some((line) => line.startsWith("diff --git ") && line.includes('"'))) return undefined;
   const expected = `diff --git a/${path} b/${path}`;
