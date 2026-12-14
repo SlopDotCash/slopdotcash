@@ -1,0 +1,23 @@
+// spec/fees/diagnostics.md, "A fee diagnostic starts only on protected main, reads the exact active Worker before and after, and writes nothing"
+import { assert, describe, it } from "@effect/vitest"
+import { feeTailTransportAccepted } from "../src/programs/feeOperations.vibe"
+
+const citation = 'spec/fees/diagnostics.md, "A fee diagnostic starts only on protected main, reads the exact active Worker before and after, and writes nothing"'
+
+describe("feeTailTransportAccepted", () => {
+  it(`reads a fee tail host spelled with a root dot (${citation})`, () => {
+    assert.deepStrictEqual(
+      [
+        "wss://tail.workers.dev/socket",
+        "wss://tail.workers.dev./socket",
+        "wss://tail.cloudflare.com./socket",
+        "wss://tail.workers.dev../socket",
+        "wss://workers.dev./socket",
+        "wss://tail.workers.dev.example.com/socket",
+        "ws://tail.workers.dev./socket",
+        "wss://user@tail.workers.dev./socket",
+      ].map((url) => feeTailTransportAccepted(url)),
+      [true, true, true, false, false, false, false, false],
+    )
+  })
+})

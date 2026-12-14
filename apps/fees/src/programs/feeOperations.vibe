@@ -227,9 +227,15 @@ function tailEnded(error: Cause.TimeoutError | Socket.SocketError) {
   return error._tag === "TimeoutError" || error.reason._tag === "SocketCloseError"
 }
 
-effect function tailObservations(url: string, worker: string) {
+export function feeTailTransportAccepted(url: string): boolean {
   const transport = URL.parse(url)
-  if (transport === null || transport.protocol !== "wss:" || !(transport.hostname.endsWith(".cloudflare.com") || transport.hostname.endsWith(".workers.dev")) || transport.username !== "" || transport.password !== "") {
+  if (transport === null) return false
+  const host = transport.hostname.endsWith(".") ? transport.hostname.slice(0, -1) : transport.hostname
+  return transport.protocol === "wss:" && (host.endsWith(".cloudflare.com") || host.endsWith(".workers.dev")) && transport.username === "" && transport.password === ""
+}
+
+effect function tailObservations(url: string, worker: string) {
+  if (!feeTailTransportAccepted(url)) {
     throw step("Unexpected fee tail transport")
   }
   const safe: TailObservation[] = []
