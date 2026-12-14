@@ -1,0 +1,11 @@
+// spec/slopbot/workUnits.md, "A claim is one changed path in one commit and belongs to its first accepted carrier"
+import { assert, describe, it } from "@effect/vitest"
+import { claimKey } from "../src/value/workUnits/types.vibe"
+
+const citation = `spec/slopbot/workUnits.md, "A claim is one changed path in one commit and belongs to its first accepted carrier"`
+
+describe("claimKey", () => {
+  it(`keys a claim by its one commit and path (${citation})`, () => {
+    assert.deepStrictEqual([claimKey("repo", "ABC123", "src/a.ts") === claimKey("repo", "abc123", "./src//a.ts"), claimKey("repo", "abc123", "src/a.ts") === claimKey("repo", "abc124", "src/a.ts")], [true, false])
+  })
+})

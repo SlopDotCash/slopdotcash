@@ -96,7 +96,8 @@ export interface GroupFacts {
 }
 
 export function claimKey(repositoryNodeId: string, commitSha: string, path: string) {
-  return JSON.stringify([repositoryNodeId, commitSha, path])
+  const statedPath = path.replace(/^(?:\.\/)+/u, "").replace(/\/{2,}/gu, "/")
+  return JSON.stringify([repositoryNodeId, commitSha.toLowerCase(), statedPath])
 }
 
 export function occurredAt(evidence: Evidence) {
