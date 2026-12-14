@@ -187,12 +187,10 @@ export class PayloadTooLargeError extends Error {
   }
 }
 
-/** A bracketed IPv6 host as `listen` takes it: brackets belong to the URL form only. */
 function bareEmulatorHost(host: string): string {
   return host.startsWith("[") && host.endsWith("]") ? host.slice(1, -1) : host;
 }
 
-/** The origin a client fetches for a server bound to `host`: an IPv6 literal needs brackets in a URL, though `listen` takes it bare. */
 export function emulatorOrigin(host: string, port: number): string {
   const bare = bareEmulatorHost(host);
   return `http://${bare.includes(":") ? `[${bare}]` : bare}:${port}`;
