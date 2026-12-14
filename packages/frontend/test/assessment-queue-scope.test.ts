@@ -31,6 +31,14 @@ describe("assessment queue scope", () => {
     assert.strictEqual(queueValid(queue(full, JSON.stringify(["alpha", 7, 24])), "alpha", null), false)
     assert.strictEqual(queueValid(queue(full, JSON.stringify(["alpha", 7, 25])), "alpha", null), true)
   })
+  it("rejects a page starting before its cursor, a cursor from another project, and non-positive cursor ids", () => {
+    assert.strictEqual(queueValid(queue([item("alpha", 2)]), "alpha", JSON.stringify(["alpha", 7, 5])), false)
+    assert.strictEqual(queueValid(queue([item("beta", 1)]), "beta", JSON.stringify(["alpha", 7, 1])), false)
+    assert.strictEqual(queueValid(queue([item("alpha", 2)]), "alpha", JSON.stringify(["alpha", 0, 1])), false)
+    assert.strictEqual(queueValid(queue([item("alpha", 2)]), "alpha", JSON.stringify(["alpha", 7, -1])), false)
+    const full = Array.from({ length: 25 }, (_, i) => item("alpha", i + 1))
+    assert.strictEqual(queueValid(queue(full, JSON.stringify(["alpha", 0, 25])), "alpha", null), false)
+  })
   it("rejects a page repeating its cursor", () => {
     const cursor = JSON.stringify(["alpha", 7, 1])
     assert.strictEqual(queueValid(queue([item("alpha", 1)]), "alpha", cursor), false)
