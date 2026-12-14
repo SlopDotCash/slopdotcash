@@ -236,8 +236,12 @@ effect function people(query: URLSearchParams) {
   return pointsJson({ people: items.slice(0, pageSize), next: items.length > pageSize ? items[pageSize - 1]?.actor.id ?? null : null })
 }
 
+export function memberLoginOf(query: URLSearchParams) {
+  return query.getAll("login").length > 1 ? undefined : query.get("login") ?? ""
+}
+
 effect function lookUpMember(query: URLSearchParams) {
-  const login = query.get("login") ?? ""
+  const login = memberLoginOf(query) ?? ""
   if (!githubLogin.test(login)) return bare(getPointsMember.invalidLogin)
   const row = try first(LookupRow, sql`SELECT CASE WHEN COUNT(*) = 1 AND m.public = 1 THEN json_object('actor', json_object('id', m.actor_id, 'login', m.login), 'joinedAt', m.joined_at, 'public', json('true'), 'welcome', CASE WHEN m.joined_at < ${participationPointsEnd} THEN m.welcome ELSE 0 END, 'socialPoints', COALESCE((SELECT points FROM points_x_awards a WHERE a.actor_id = m.actor_id AND a.awarded_at < ${participationPointsEnd}), 0)) ELSE NULL END AS member FROM points_members m WHERE lower(m.login) = lower(${login})`)
   const text = row?.member ?? null

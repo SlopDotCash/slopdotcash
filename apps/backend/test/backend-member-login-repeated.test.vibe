@@ -1,0 +1,11 @@
+// spec/backend/accounts.md, "Public reads show only public open members and never publish anything"
+import { assert, describe, it } from "@effect/vitest"
+import { memberLoginOf } from "../src/accounts/routes/membership.vibe"
+
+const citation = `spec/backend/accounts.md, "Public reads show only public open members and never publish anything"`
+
+describe("memberLoginOf", () => {
+  it(`refuses a repeated member login field (${citation})`, () => {
+    assert.deepStrictEqual(["login=alice", "login=alice&login=bob", ""].map((value) => memberLoginOf(new URLSearchParams(value))), ["alice", undefined, ""])
+  })
+})
