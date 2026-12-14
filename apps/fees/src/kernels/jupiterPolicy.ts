@@ -83,6 +83,7 @@ export function routeBindingError(bindings: readonly RouteBinding[], expected: R
   //@ ensures \result == "" ==> lastRouteValue(bindings, "destination_token_account", bindings.length) == "" || lastRouteValue(bindings, "destination_token_account", bindings.length) == expected.destination || lastRouteValue(bindings, "destination_token_account", bindings.length) == expected.program
   //@ ensures \result == "" ==> lastRouteValue(bindings, "platform_fee_account", bindings.length) == "" || lastRouteValue(bindings, "platform_fee_account", bindings.length) == expected.program
   //@ ensures \result == "" ==> lastRouteValue(bindings, "token_2022_program", bindings.length) == "" || lastRouteValue(bindings, "token_2022_program", bindings.length) == expected.program || lastRouteValue(bindings, "token_2022_program", bindings.length) == expected.inputProgram || lastRouteValue(bindings, "token_2022_program", bindings.length) == expected.outputProgram
+  if (bindings.some((binding, index) => bindings.some((other, otherIndex) => otherIndex < index && other.name === binding.name && other.value !== binding.value))) return "Jupiter route names one account role with two different accounts";
   if (routeValue(bindings, "user_transfer_authority") !== expected.wallet) return "Jupiter route user_transfer_authority differs from the reviewed swap";
   const userSource = routeValue(bindings, "user_source_token_account");
   if (userSource !== "") {
