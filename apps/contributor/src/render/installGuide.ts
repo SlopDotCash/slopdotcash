@@ -27,7 +27,7 @@ export interface GuideRequest {
 
 export type InstallGuide = { readonly kind: "guide"; readonly text: string } | { readonly kind: "refused"; readonly message: string };
 
-const originPattern = /^https:\/\/slop\.cash\/projects\/[a-z0-9-]+$/u;
+const originPattern = /^https:\/\/slop\.cash\/projects\/[a-z0-9-]+$/iu;
 const skillPattern = /^[a-z0-9][a-z0-9-]{0,63}$/u;
 const templateSourcePattern = /^skills\/project-(contributor|reviewer)-template$/u;
 
@@ -37,14 +37,20 @@ export function isInstallClient(value: string): value is InstallClient {
 }
 
 /** @throws {never} */
+export function installGuideOriginOf(value: string) {
+  return originPattern.test(value) ? value.toLowerCase() : undefined;
+}
+
+/** @throws {never} */
 export function renderInstallGuide({ artifactOrigin, client, skillName, skillRepositoryPath }: GuideRequest): InstallGuide {
   if (!isInstallClient(client)) return { kind: "refused", message: "client must be codex, claude-code, cursor, hermes, or manual" };
   if (!skillPattern.test(skillName)) return { kind: "refused", message: "skill name is invalid" };
   if (skillRepositoryPath !== `skills/${skillName}` && !templateSourcePattern.test(skillRepositoryPath))
     return { kind: "refused", message: "skill source path must match its name" };
-  if (!originPattern.test(artifactOrigin)) return { kind: "refused", message: "artifact origin must be a canonical slop.cash project URL" };
+  const canonicalOrigin = installGuideOriginOf(artifactOrigin);
+  if (canonicalOrigin === undefined) return { kind: "refused", message: "artifact origin must be a canonical slop.cash project URL" };
   const { skillsRoot, clientName } = clientConfig[client];
-  const command = createInstallCommand({ artifactOrigin, skillsRoot, skillName, skillRepositoryPath, authority: productionAuthority });
+  const command = createInstallCommand({ artifactOrigin: canonicalOrigin, skillsRoot, skillName, skillRepositoryPath, authority: productionAuthority });
   if (command.kind === "refused") return command;
   return {
     kind: "guide",
