@@ -208,7 +208,8 @@ export const decodeFromBox = (line: string): Numbered<FromBox> | Link => numbere
 const isMs = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value) && value > 0;
 /** Canonical padded base64, as every sender emits (`chunk.toString("base64")`); "" is an empty chunk. */
 const isBase64 = (value: unknown): value is string =>
-  typeof value === "string" && /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(value);
+  // Pad bits are zero in canonical base64: the last character before `==` carries 2 bits, before `=` carries 4.
+  typeof value === "string" && /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/][AQgw]==|[A-Za-z0-9+/]{2}[AEIMQUYcgkosw048]=)?$/.test(value);
 
 function isLifetime(value: unknown): value is Lifetime {
   if (!isRecord(value)) return false;

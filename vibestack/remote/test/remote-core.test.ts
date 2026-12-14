@@ -353,7 +353,7 @@ describe("wire", () => {
     expect(decodeToBox(encode({ t: "stdin", data: "aGVsbG8=" }, 5))).toEqual({ n: 5, frame: { t: "stdin", data: "aGVsbG8=" } });
     expect(decodeFromBox(encode({ t: "out", data: "" }, 6))).toEqual({ n: 6, frame: { t: "out", data: "" } });
     expect(decodeFromBox(encode({ t: "err", data: "aGk=" }, 7))).toEqual({ n: 7, frame: { t: "err", data: "aGk=" } });
-    for (const data of ["####", "a", "aGVsbG8", "aGVs bG8="]) {
+    for (const data of ["####", "a", "aGVsbG8", "aGVs bG8=", "AB==", "aGVsbG9="]) { // non-zero pad bits are not canonical either
       expect(() => decodeToBox(encode({ t: "stdin", data }, 5))).toThrow();
       expect(() => decodeFromBox(encode({ t: "out", data }, 6))).toThrow();
       expect(() => decodeFromBox(encode({ t: "err", data }, 7))).toThrow();
