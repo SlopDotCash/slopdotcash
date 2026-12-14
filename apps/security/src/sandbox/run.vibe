@@ -83,6 +83,16 @@ effect function health() {
   return jsonText({ service: "vetting-sandbox", ok: true, revision: release.revision, imageSha256: release.imageSha256 })
 }
 
+export function artifactBytes(text: string): Uint8Array | undefined {
+  try {
+    const binary = atob(text)
+    if (btoa(binary) !== text) return undefined
+    return Uint8Array.from(binary, (character) => character.charCodeAt(0))
+  } catch {
+    return undefined
+  }
+}
+
 effect function artifactRequest() {
   const request = try HttpServerRequest.HttpServerRequest
   const buffer = provideService(request.arrayBuffer, HttpServerRequest.MaxBodySize, ByteSize.bytes(requestLimit)) catch () => undefined
@@ -90,7 +100,7 @@ effect function artifactRequest() {
   const value: unknown = Effect.try(() => JSON.parse(new TextDecoder().decode(new Uint8Array(buffer))) as unknown) catch () => undefined
   const shaped = Schema.decodeUnknownEffect(ArtifactRequest)(value, { onExcessProperty: "error" }) catch () => undefined
   if (shaped === undefined || !digestPattern.test(shaped.artifactSha256)) return undefined
-  const bytes = Effect.try(() => Uint8Array.from(atob(shaped.artifactBase64), (character) => character.charCodeAt(0))) catch () => undefined
+  const bytes = artifactBytes(shaped.artifactBase64)
   if (bytes === undefined || bytes.length === 0 || bytes.length > artifactLimit) return undefined
   return { request: shaped, matches: (try sha256Hex(bytes)) === shaped.artifactSha256 }
 }

@@ -1,0 +1,12 @@
+// spec/security/sandbox.md, "Story: Execute one verified artifact in isolation and always destroy the sandbox"
+import { assert, describe, it } from "@effect/vitest"
+import { artifactBytes } from "../src/sandbox/run.vibe"
+
+const citation = `spec/security/sandbox.md, "Story: Execute one verified artifact in isolation and always destroy the sandbox"`
+
+describe("artifactBytes", () => {
+  it(`reads sandbox artifact bytes only from canonical base64 (${citation})`, () => {
+    assert.deepStrictEqual(["QQ==", "QUE=", "QUFB"].map((text) => artifactBytes(text)?.length), [1, 2, 3])
+    assert.deepStrictEqual(["QR==", "QUF=", "QQ", "Q Q==", "QQ==="].map((text) => artifactBytes(text)), [undefined, undefined, undefined, undefined, undefined])
+  })
+})
