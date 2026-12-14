@@ -117,8 +117,13 @@ effect function finalize(file: string, decisionUrl: string, reviewedAt: string) 
   try atomicWrite(file, utf8(input.text))
 }
 
+export function tangledCommand(value: string | undefined): string | undefined {
+  return value?.trim().toLowerCase()
+}
+
 export effect function tangled(args: ReadonlyArray<string>) {
-  const [command, first, second, ...rest] = args
+  const [rawCommand, first, second, ...rest] = args
+  const command = tangledCommand(rawCommand)
   if (command === "prepare" && first !== undefined && second !== undefined) {
     const copy = tangledCopy(first)
     const [out, ...flags] = rest

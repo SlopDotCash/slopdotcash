@@ -1,0 +1,11 @@
+// spec/points/tangledAwards.md, "Story: Credit a merge on Charter's Tangled copy through a reviewed award"
+import { assert, describe, it } from "@effect/vitest"
+import { tangledCommand } from "../src/programs/tangled.vibe"
+
+const citation = `spec/points/tangledAwards.md, "Story: Credit a merge on Charter's Tangled copy through a reviewed award"`
+
+describe("tangledCommand", () => {
+  it(`reads the tangled command in any case (${citation})`, () => {
+    assert.deepStrictEqual(["prepare", "Prepare", " FINALIZE ", "unknown"].map((value) => tangledCommand(value)), ["prepare", "prepare", "finalize", "unknown"])
+  })
+})
