@@ -56,14 +56,17 @@ effect function readSolana(vault: string, sequence: number | undefined) {
 
 type Target = { readonly kind: "evm"; readonly vault: string; readonly network: string } | { readonly kind: "solana"; readonly vault: string; readonly sequence: number | undefined }
 
-function targetOf(params: Readonly<Record<string, string>>, query: URLSearchParams): Target | undefined {
+export function targetOf(params: Readonly<Record<string, string>>, query: URLSearchParams): Target | undefined {
   const network = params.network ?? ""
   const given = params.vault ?? ""
+  const sequences = query.getAll("sequence")
+  if (sequences.length > 1) return undefined
   if (network === "solana-mainnet") {
-    const asked = query.get("sequence")
+    const asked = sequences[0] ?? null
     if (address(given) !== given || (asked !== null && !sequencePattern.test(asked))) return undefined
     return { kind: "solana", vault: given, sequence: asked === null ? undefined : Number(asked) }
   }
+  if (sequences.length > 0) return undefined
   const vault = given.toLowerCase()
   return vaultPattern.test(vault) && prizeNetworks.includes(network) ? { kind: "evm", vault, network } : undefined
 }
