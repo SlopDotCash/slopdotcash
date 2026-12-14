@@ -50,6 +50,8 @@ export function privateJwkOf(text: string): PrivateJwk | undefined {
   const { d, x, y } = value;
   if (typeof d !== "string" || typeof x !== "string" || typeof y !== "string") return undefined;
   if (!coordinate.test(d) || !coordinate.test(x) || !coordinate.test(y)) return undefined;
+  const zero = "A".repeat(43);
+  if (d === zero || x === zero || y === zero) return undefined;
   return { kty: "EC", crv: "P-256", x, y, d };
 }
 
