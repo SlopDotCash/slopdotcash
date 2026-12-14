@@ -376,11 +376,6 @@ function resolveDepBase(dirs: string[], dep: string): string | undefined {
   return dirs.find((dir) => fs.existsSync(path.join(dir, "node_modules", dep)));
 }
 
-/**
- * A path as a CSS string: a quote in the path must not end the string early,
- * and control characters take CSS hex escapes — JSON's \n, \t and \u00XX
- * spellings read back as different characters in CSS.
- */
 const cssPath = (file: string) =>
   `"${file
     .replaceAll("\\", "/")
@@ -400,7 +395,6 @@ export function loadThemeCss(root: string, dirs: string[], useTailwind: boolean)
     ? `@import ${cssPath(path.join(twBase, "node_modules", "tailwindcss", "index.css"))} source(none);`
     : '@import "tailwindcss" source(none);';
   if (!cached) return `${twImport}\n${sources}\n`;
-  // Function replacements: a path holding $&, $', $` or $$ is the path, not a replacement pattern.
   const body = cached.themeCssText
     .replace(/@import "tailwindcss"(?:\s+source\([^)]*\))?;/, () => twImport)
     .replace('@import "./tokens.css";', () => sources);
