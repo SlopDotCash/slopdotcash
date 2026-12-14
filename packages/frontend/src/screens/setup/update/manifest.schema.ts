@@ -27,7 +27,7 @@ export const ManagedReward = Schema.Struct({
   paymentMode: Schema.optional(Schema.String),
   rewardStartAt: Schema.optional(Schema.String),
   honorSystem: Schema.optional(Schema.Boolean),
-  maintainerShare: Schema.optional(Schema.Number),
+  maintainerShare: Schema.optional(Schema.Number.check(Schema.isInt(), Schema.isBetween({ minimum: 1, maximum: 3000 }))),
   externalOpportunity: Schema.optional(ManagedExternalOpportunity),
 });
 
