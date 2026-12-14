@@ -1,0 +1,22 @@
+// spec/security/forwarding.md, "A complete matching listing chooses the earliest copy or permits retry after the quiet window"
+import { assert, describe, it } from "@effect/vitest"
+import { nextPage } from "../src/forwarding/advisories.vibe"
+
+const citation = 'spec/security/forwarding.md, "A complete matching listing chooses the earliest copy or permits retry after the quiet window"'
+const first = new URL("https://api.github.com/repos/o/r/security-advisories?per_page=100")
+const target = "https://api.github.com/repos/o/r/security-advisories?per_page=100&after=abc"
+
+describe("advisory next page link", () => {
+  it(`reads the next relation in its quoted, unquoted, multi-value and differently-cased forms (${citation})`, () => {
+    for (const link of [`<${target}>; rel="next"`, `<${target}>; rel=next`, `<${target}>; rel="prev next"`, `<${target}>; REL="Next"`, `<${target}>; title="a,b"; rel="next"`]) {
+      const page = nextPage(link, first)
+      assert.strictEqual(page === null || page === "refused" ? page : page.href, target, link)
+    }
+  })
+
+  it(`does not read another relation as next (${citation})`, () => {
+    assert.strictEqual(nextPage(`<${target}>; rel="nextish"`, first), null)
+    assert.strictEqual(nextPage(`<${target}>; rel="prev"`, first), null)
+    assert.strictEqual(nextPage(undefined, first), null)
+  })
+})

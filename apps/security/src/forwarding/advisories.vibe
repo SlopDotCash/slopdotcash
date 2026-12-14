@@ -204,8 +204,33 @@ export effect function getAdvisory(app: IntakeAppConfig, grant: ReporterGrant, r
   return { kind: "found", facts } satisfies AdvisoryLookup
 }
 
-function nextPage(link: string | undefined, first: URL) {
-  const part = link?.split(",").find((entry) => /;\s*rel="next"(?:\s*;|\s*$)/u.test(entry))
+export function nextPage(link: string | undefined, first: URL) {
+  const entries: string[] = []
+  let entry = ""
+  let quoted = false
+  let angled = false
+  for (let index = 0; index < (link ?? "").length; index += 1) {
+    const character = (link ?? "")[index] ?? ""
+    if (quoted && character === "\\") {
+      entry += character + ((link ?? "")[index + 1] ?? "")
+      index += 1
+      continue
+    }
+    if (character === '"' && !angled) quoted = !quoted
+    if (!quoted && character === "<") angled = true
+    if (!quoted && character === ">") angled = false
+    if (character === "," && !quoted && !angled) {
+      entries.push(entry)
+      entry = ""
+      continue
+    }
+    entry += character
+  }
+  if (entry !== "") entries.push(entry)
+  const part = entries.find((candidate) => {
+    const parameters = candidate.slice(candidate.indexOf(">") + 1)
+    return [...parameters.matchAll(/;\s*rel\s*=\s*(?:"([^"]*)"|([^;\s]+))/giu)].some((match) => (match[1] ?? match[2] ?? "").toLowerCase().split(/\s+/u).includes("next"))
+  })
   if (part === undefined) return null
   const target = /^\s*<([^<>]+)>/u.exec(part)?.[1]
   const url = target === undefined ? null : URL.parse(target)
