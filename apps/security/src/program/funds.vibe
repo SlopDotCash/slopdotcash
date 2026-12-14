@@ -1,32 +1,204 @@
 // spec/security/program.md, "Funding state comes only from a fresh finalized bounty-vault snapshot"; spec/security/bounty.md, "A vault reservation needs a fresh finalized snapshot that still covers the award"
 import { millisOf } from "@repo/platform/clock"
-import { type ProgramFundsRead, type ProgramTerms, SecurityProgramFunds } from "@repo/ports/security"
+import type { Statement } from "@repo/platform/d1"
+import { type AwardAssetTerms, type ProgramAsset, type ProgramDeployment, type ProgramFundsRead, type ProgramFundsView, type ProgramTerms, SecurityProgramFunds } from "@repo/ports/security"
 import type { FundingSnapshot } from "../../gen/security__program.ts"
 import { zero } from "../../gen/settlement__money.effect.vibe"
 import { limbsOf } from "../terms/asset.ts"
-import { modelAsset, programTermsOf } from "./manifest.ts"
+import { fundsCompatible, modelAsset, programTermsOf } from "./manifest.ts"
 
 export interface ProgramFunds {
   readonly snapshot: FundingSnapshot
   readonly observedAt: string | undefined
 }
 
+const controlOrFormat = /[\p{Cc}\p{Cf}]/u
+const canonicalDecimal = /^(?:0|[1-9]\d*)$/u
+const canonicalUtcIso = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/u
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  if (typeof value !== "object" || value === null) return false
+  try {
+    if (Array.isArray(value)) return false
+    const proto: unknown = Object.getPrototypeOf(value)
+    return proto === Object.prototype || proto === null
+  } catch {
+    return false
+  }
+}
+
+function isArraySafe(value: unknown): value is ReadonlyArray<unknown> {
+  try {
+    return Array.isArray(value)
+  } catch {
+    return false
+  }
+}
+
+function ownIndexData(list: ReadonlyArray<unknown>, index: number): { readonly ok: boolean; readonly value: unknown } {
+  try {
+    const descriptor = Object.getOwnPropertyDescriptor(list, index)
+    return descriptor !== undefined && "value" in descriptor ? { ok: true, value: descriptor.value } : { ok: false, value: undefined }
+  } catch {
+    return { ok: false, value: undefined }
+  }
+}
+
+function ownData(record: Record<string, unknown>, key: string): unknown {
+  try {
+    const descriptor = Object.getOwnPropertyDescriptor(record, key)
+    return descriptor !== undefined && "value" in descriptor ? descriptor.value : undefined
+  } catch {
+    return undefined
+  }
+}
+
+function cleanText(value: unknown): string | undefined {
+  return typeof value === "string" && value.length > 0 && value === value.trim() && !controlOrFormat.test(value) ? value : undefined
+}
+
+function nonNegativeSafeInt(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : undefined
+}
+
+function canonicalMillis(value: unknown): number | undefined {
+  if (typeof value !== "string" || !canonicalUtcIso.test(value)) return undefined
+  const millis = millisOf(value)
+  if (!Number.isSafeInteger(millis) || millis < 0) return undefined
+  const canonical = new Date(millis).toISOString()
+  return value === canonical || (value.length === 20 && value === `${canonical.slice(0, 19)}Z` && canonical.endsWith(".000Z")) ? millis : undefined
+}
+
+function parseProgramAsset(raw: unknown): ProgramAsset | undefined {
+  if (!isPlainObject(raw)) return undefined
+  const network = cleanText(ownData(raw, "network"))
+  const symbol = cleanText(ownData(raw, "symbol"))
+  const decimals = nonNegativeSafeInt(ownData(raw, "decimals"))
+  const address = cleanText(ownData(raw, "address"))
+  if (network === undefined || symbol === undefined || decimals === undefined || address === undefined) return undefined
+  return { network, symbol, decimals, address }
+}
+
+function parseAwardAssetTerms(raw: unknown): AwardAssetTerms | undefined {
+  if (!isPlainObject(raw)) return undefined
+  const currency = cleanText(ownData(raw, "currency"))
+  const decimals = nonNegativeSafeInt(ownData(raw, "decimals"))
+  const rawNetwork = ownData(raw, "network")
+  const network = rawNetwork === null ? null : cleanText(rawNetwork)
+  if (currency === undefined || decimals === undefined || network === undefined) return undefined
+  const rawAsset = ownData(raw, "asset")
+  if (rawAsset === undefined) return { currency, decimals, network }
+  const asset = parseProgramAsset(rawAsset)
+  return asset === undefined ? undefined : { currency, decimals, network, asset }
+}
+
+function parseProgramTerms(raw: unknown): ProgramTerms | undefined {
+  if (!isPlainObject(raw)) return undefined
+  const amount = parseAwardAssetTerms(ownData(raw, "amount"))
+  const rawDeployments = ownData(raw, "deployments")
+  if (amount === undefined || !isArraySafe(rawDeployments)) return undefined
+  const deployments: Array<ProgramDeployment> = []
+  for (let index = 0; index < rawDeployments.length; index++) {
+    const slot = ownIndexData(rawDeployments, index)
+    if (!slot.ok) return undefined
+    const entry = slot.value
+    if (!isPlainObject(entry)) return undefined
+    const network = cleanText(ownData(entry, "network"))
+    const vault = cleanText(ownData(entry, "vault"))
+    const asset = cleanText(ownData(entry, "asset"))
+    if (network === undefined || vault === undefined || asset === undefined) return undefined
+    deployments.push({ network, vault, asset })
+  }
+  return { amount, deployments }
+}
+
+function parseGuards(raw: unknown): ReadonlyArray<Statement> | undefined {
+  if (!isArraySafe(raw)) return undefined
+  const guards: Array<Statement> = []
+  for (let index = 0; index < raw.length; index++) {
+    const slot = ownIndexData(raw, index)
+    if (!slot.ok) return undefined
+    const entry: unknown = slot.value
+    if (typeof entry !== "object" || entry === null || isArraySafe(entry)) return undefined
+    guards.push(entry as Statement)
+  }
+  return guards
+}
+
+function parseFundsView(raw: unknown): ProgramFundsView | undefined {
+  if (!isPlainObject(raw)) return undefined
+  const currency = cleanText(ownData(raw, "currency"))
+  const decimals = nonNegativeSafeInt(ownData(raw, "decimals"))
+  const rawNetwork = ownData(raw, "network")
+  const network = rawNetwork === null ? null : cleanText(rawNetwork)
+  const freeMinor = ownData(raw, "freeMinor")
+  const availableMinor = ownData(raw, "availableMinor")
+  const snapshotAt = ownData(raw, "snapshotAt")
+  const assetAddress = cleanText(ownData(raw, "assetAddress"))
+  const deploymentNetwork = cleanText(ownData(raw, "deploymentNetwork"))
+  if (currency === undefined || decimals === undefined || network === undefined || assetAddress === undefined || deploymentNetwork === undefined) return undefined
+  if (typeof freeMinor !== "string" || !canonicalDecimal.test(freeMinor)) return undefined
+  if (typeof availableMinor !== "string" || !canonicalDecimal.test(availableMinor)) return undefined
+  if (availableMinor.length > freeMinor.length || (availableMinor.length === freeMinor.length && availableMinor > freeMinor)) return undefined
+  if (typeof snapshotAt !== "string" || canonicalMillis(snapshotAt) === undefined) return undefined
+  return { currency, decimals, network, freeMinor, snapshotAt, availableMinor, assetAddress, deploymentNetwork }
+}
+
+function parseFundsRead(raw: unknown): ProgramFundsRead | undefined {
+  if (!isPlainObject(raw)) return undefined
+  const guards = parseGuards(ownData(raw, "guards"))
+  if (guards === undefined) return undefined
+  const rawFunds = ownData(raw, "funds")
+  if (rawFunds === undefined) return { funds: undefined, guards }
+  const funds = parseFundsView(rawFunds)
+  return funds === undefined ? undefined : { funds, guards }
+}
+
 function amountOf(terms: unknown): unknown {
-  return typeof terms === "object" && terms !== null && !Array.isArray(terms) ? Object.getOwnPropertyDescriptor(terms, "amount")?.value : undefined
+  if (!isPlainObject(terms)) return undefined
+  const amount = ownData(terms, "amount")
+  return isPlainObject(amount) ? amount : undefined
+}
+
+function safeProgramTermsOf(terms: unknown): ProgramTerms | undefined {
+  if (!isPlainObject(terms) || amountOf(terms) === undefined) return undefined
+  try {
+    return programTermsOf(terms)
+  } catch {
+    return undefined
+  }
+}
+
+function safeModelAsset(amount: unknown): string {
+  try {
+    return modelAsset(amount)
+  } catch {
+    return ""
+  }
 }
 
 export effect function programFundsOf(projectId: string, terms: ProgramTerms | undefined) {
   const none: ProgramFundsRead = { funds: undefined, guards: [] }
+  const checkedProjectId = cleanText(projectId)
+  const checkedTerms = terms === undefined ? undefined : parseProgramTerms(terms)
   const provider = try Effect.serviceOption(SecurityProgramFunds)
-  if (terms === undefined || Option.isNone(provider)) return none
-  return try provider.value.read({ projectId, terms })
+  if (checkedProjectId === undefined || checkedTerms === undefined || Option.isNone(provider)) return none
+  const raw = try provider.value.read({ projectId: checkedProjectId, terms: checkedTerms })
+  return parseFundsRead(raw) ?? none
 }
 
 export effect function programFunds(projectId: string, terms: unknown) {
-  const { funds } = try programFundsOf(projectId, programTermsOf(terms))
-  if (funds === undefined) return { snapshot: { finalized: false, observedAt: 0, asset: "", free: zero }, observedAt: undefined } satisfies ProgramFunds
+  const parsedTerms = safeProgramTermsOf(terms)
+  const amount = amountOf(terms)
+  const { funds } = try programFundsOf(projectId, parsedTerms)
+  if (funds === undefined || parsedTerms === undefined || amount === undefined) return { snapshot: { finalized: false, observedAt: 0, asset: "", free: zero }, observedAt: undefined } satisfies ProgramFunds
+  const observedAt = canonicalMillis(funds.snapshotAt)
+  const asset = safeModelAsset(amount)
+  if (observedAt === undefined || asset === "" || !fundsCompatible(parsedTerms.amount, funds)) {
+    return { snapshot: { finalized: false, observedAt: 0, asset: "", free: zero }, observedAt: undefined } satisfies ProgramFunds
+  }
   return {
-    snapshot: { finalized: true, observedAt: millisOf(funds.snapshotAt), asset: modelAsset(amountOf(terms)), free: limbsOf(funds.availableMinor) },
+    snapshot: { finalized: true, observedAt, asset, free: limbsOf(funds.availableMinor) },
     observedAt: funds.snapshotAt,
   } satisfies ProgramFunds
 }
