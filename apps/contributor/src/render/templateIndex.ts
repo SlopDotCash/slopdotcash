@@ -172,10 +172,46 @@ function parsed(text: string): unknown {
   }
 }
 
+function hasDuplicateKey(text: string): boolean {
+  const stack: Array<{ readonly keys: Set<string> | undefined; expectKey: boolean }> = [];
+  let index = 0;
+  while (index < text.length) {
+    const character = text[index] ?? "";
+    if (character === '"') {
+      let end = index + 1;
+      while (end < text.length && text[end] !== '"') end += text[end] === "\\" ? 2 : 1;
+      const frame = stack[stack.length - 1];
+      if (frame?.keys !== undefined && frame.expectKey) {
+        const key = JSON.parse(text.slice(index, end + 1)) as string;
+        if (frame.keys.has(key)) return true;
+        frame.keys.add(key);
+        frame.expectKey = false;
+      }
+      index = end + 1;
+    } else if (character === "{") {
+      stack.push({ keys: new Set(), expectKey: true });
+      index += 1;
+    } else if (character === "[") {
+      stack.push({ keys: undefined, expectKey: false });
+      index += 1;
+    } else if (character === "}" || character === "]") {
+      stack.pop();
+      index += 1;
+    } else if (character === ",") {
+      const frame = stack[stack.length - 1];
+      if (frame?.keys !== undefined) frame.expectKey = true;
+      index += 1;
+    } else {
+      index += 1;
+    }
+  }
+  return false;
+}
+
 /** @throws {never} */
 export function decodeTemplateIndex(text: string): DecodedIndex {
   const json = parsed(text);
-  if (json === undefined) return { kind: "notJson" };
+  if (json === undefined || hasDuplicateKey(text)) return { kind: "notJson" };
   const decoded = Schema.decodeUnknownOption(TemplateIndex)(json);
   if (Option.isNone(decoded)) return { kind: "invalidShape" };
   const index = decoded.value;
