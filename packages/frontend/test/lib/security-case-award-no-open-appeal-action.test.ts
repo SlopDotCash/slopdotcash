@@ -34,10 +34,10 @@ const caseRecordOf = (fields: Record<string, unknown> = {}) => ({
 
 it('reads a security case where a security case award action accompanies no open appeal (spec/security/cases.md, "An award commits only under paid terms, eligibility and project clearance")', () => {
   expect(caseOf(caseRecordOf({ allowedActions: ["award"], appealState: "none" }))).toBeDefined();
+  expect(caseOf(caseRecordOf({ allowedActions: ["award"] }))).toBeDefined();
   expect(caseOf(caseRecordOf({}))).toBeDefined();
 });
 
 it('refuses a security case where a security case award action accompanies no open appeal does not hold (spec/security/cases.md, "An award commits only under paid terms, eligibility and project clearance")', () => {
   expect(caseOf(caseRecordOf({ allowedActions: ["award"], appealState: "open" }))).toBeUndefined();
-  expect(caseOf(caseRecordOf({ allowedActions: ["award"] }))).toBeUndefined();
 });

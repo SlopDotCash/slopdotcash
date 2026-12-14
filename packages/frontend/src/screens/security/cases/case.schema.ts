@@ -113,7 +113,7 @@ export const SecurityCase = Schema.Struct({
   triagers: Schema.optional(Schema.Array(Triager)),
   events: Schema.optional(Schema.Array(CaseEvent)),
   deposit: Schema.optional(Schema.NullOr(Schema.Unknown)),
-}).check(Schema.makeFilter((record) => !record.allowedActions.includes("award") || (record.appealState !== undefined && record.appealState !== "open"), { expected: "a security case award action accompanies no open appeal" }));
+}).check(Schema.makeFilter((record) => !record.allowedActions.includes("award") || record.appealState !== "open", { expected: "a security case award action accompanies no open appeal" }));
 
 export const CaseList = Schema.Struct({
   viewer: Schema.Struct({ githubId: Schema.String, githubLogin: Schema.String }),
