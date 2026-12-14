@@ -296,7 +296,8 @@ export effect function verifyTransactionSignatures(transaction: DecodedTransacti
 export function hostedSolanaOperator(endpoint: string): string | undefined {
   const url = URL.parse(endpoint)
   if (url === null || url.protocol !== "https:") return undefined
-  const host = url.hostname.toLowerCase()
+  const named = url.hostname.toLowerCase()
+  const host = named.endsWith(".") && !named.endsWith("..") ? named.slice(0, -1) : named
   if (host === "api.mainnet-beta.solana.com") return "solana-public"
   if (host === "solana-rpc.publicnode.com") return "allnodes-publicnode"
   if (host === "public.rpc.solanavibestation.com") return "solana-vibe-station"

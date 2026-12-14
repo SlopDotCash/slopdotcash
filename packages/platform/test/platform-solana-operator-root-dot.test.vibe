@@ -1,0 +1,30 @@
+// spec/settlement/solanaScan.md, "A fresh scan invocation verifies the selected endpoint's network"
+import { assert, describe, it } from "@effect/vitest"
+import { hostedSolanaOperator } from "../src/chain/solana.vibe"
+
+const citation = 'spec/settlement/solanaScan.md, "A fresh scan invocation verifies the selected endpoint\'s network"'
+
+describe("hostedSolanaOperator", () => {
+  it(`names a hosted operator spelled with a DNS root dot (${citation})`, () => {
+    assert.deepStrictEqual(
+      {
+        plain: hostedSolanaOperator("https://api.mainnet-beta.solana.com"),
+        rootDot: hostedSolanaOperator("https://api.mainnet-beta.solana.com."),
+        alchemy: hostedSolanaOperator("https://solana-mainnet.g.alchemy.com."),
+        helius: hostedSolanaOperator("https://mainnet.helius-rpc.com."),
+        doubleDot: hostedSolanaOperator("https://api.mainnet-beta.solana.com.."),
+        lookalike: hostedSolanaOperator("https://api.mainnet-beta.solana.com.example.com"),
+        http: hostedSolanaOperator("http://api.mainnet-beta.solana.com."),
+      },
+      {
+        plain: "solana-public",
+        rootDot: "solana-public",
+        alchemy: "alchemy",
+        helius: "helius",
+        doubleDot: undefined,
+        lookalike: undefined,
+        http: undefined,
+      },
+    )
+  })
+})
