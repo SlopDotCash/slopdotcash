@@ -245,7 +245,12 @@ export function decodeMonthlyReserve(answers: { readonly root: string; readonly 
   if (root === undefined || words === undefined) return undefined;
   const [total, remaining, count, admittedAt] = [wordUint(words[1], U128_MAX), wordUint(words[2], U128_MAX), wordUint(words[3], U32_MAX), wordUint(words[4], U64_MAX)];
   if (total === undefined || remaining === undefined || count === undefined || admittedAt === undefined) return undefined;
-  return { root, allocationDigest: wordBytes32(words[0]), total, remaining, count: Number(count), admittedAt };
+  const allocationDigest = wordBytes32(words[0]);
+  if (remaining > total || (count === 0n) !== (total === 0n)) return undefined;
+  if (isZero(allocationDigest)) {
+    if (total !== 0n || remaining !== 0n || count !== 0n || admittedAt !== 0n) return undefined;
+  } else if (isZero(root) || admittedAt === 0n) return undefined;
+  return { root, allocationDigest, total, remaining, count: Number(count), admittedAt };
 }
 
 export interface ReleaseCapture {
