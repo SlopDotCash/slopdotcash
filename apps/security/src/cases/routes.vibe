@@ -358,10 +358,14 @@ export type Performed =
   | { readonly kind: "changed"; readonly caseId: string }
   | { readonly kind: "triage"; readonly caseId: string; readonly starter: Starter }
 
+export function caseAction(value: unknown): string {
+  return typeof value === "string" ? value.trim().toLowerCase() : ""
+}
+
 export effect function performed(actor: Actor, id: string, body: Body) {
   const observed = try current(id, actor)
   const { row } = observed.record
-  const action = typeof body.action === "string" ? body.action : ""
+  const action = caseAction(body.action)
   const idempotencyKey = try stringField(body, "idempotencyKey", idempotencyPattern, actionRows.invalidRequestInvalidIdempotencyKey)
   const replay = try first(Replay, sql`SELECT kind, actor_github_id FROM security_case_events WHERE case_id = ${row.id} AND idempotency_key = ${idempotencyKey}`)
   if (replay !== undefined) {

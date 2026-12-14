@@ -1,0 +1,11 @@
+// spec/security/cases.md, "A claimed link settles against GitHub when its reporter or a maintainer checks the receipt"
+import { assert, describe, it } from "@effect/vitest"
+import { caseAction } from "../src/cases/routes.vibe"
+
+const citation = `spec/security/cases.md, "A claimed link settles against GitHub when its reporter or a maintainer checks the receipt"`
+
+describe("caseAction", () => {
+  it(`reads the case action in any case (${citation})`, () => {
+    assert.deepStrictEqual(["analyze", "Analyze", " TRIAGE-APPEAL ", "Check-Receipt", "unknown", 7].map((value) => caseAction(value)), ["analyze", "analyze", "triage-appeal", "check-receipt", "unknown", ""])
+  })
+})
