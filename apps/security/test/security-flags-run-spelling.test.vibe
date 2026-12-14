@@ -1,0 +1,11 @@
+// spec/security/enforcement.md, "Story: Two eligible contributors pause a project and a fresh clean scan resumes it"
+import { assert, describe, it } from "@effect/vitest"
+import { flagsRun, isFlagsRun } from "../src/qualification/flags/plan.vibe"
+
+const citation = `spec/security/enforcement.md, "Story: Two eligible contributors pause a project and a fresh clean scan resumes it"`
+
+describe("flagsRun", () => {
+  it(`states one run number one way (${citation})`, () => {
+    assert.deepStrictEqual([flagsRun("12", "1"), flagsRun("0012", "1"), flagsRun("12", "01"), isFlagsRun("slop-vet-flags-0-0")], ["slop-vet-flags-12-1", undefined, undefined, true])
+  })
+})
