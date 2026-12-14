@@ -13,7 +13,6 @@ import { EvidenceRefused } from "../src/payments/terms.vibe";
 import { awardFeeAccepted } from "../src/vault/policy.vibe";
 import { createEvmFixture, hexAddress, hexHash, paymentPorts, routedFetcher, seedVaultSnapshot } from "./support/payments/rpc.ts";
 
-// Operator decision, 14 December 2026: the pool fee stays 2%, the rate the deployed vaults charge, in every month.
 const at = "2027-02-04T00:00:00.000Z";
 const rpc = "https://pool-fee-rpc.conformance.invalid";
 const project = "pool-fee";
