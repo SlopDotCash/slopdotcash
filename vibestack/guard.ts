@@ -209,16 +209,19 @@ export function segments(command: string, cwd: string): Segment[] {
       if (tag) { heredocs.push(tag[2]!); i += tag[0].length - 1; }
       continue;
     }
-    if (c === "<" && command[i + 1] !== ">" && command[i + 1] !== "(") {
-      if (/^\d+$/.test(word)) word = "";
+    if (c === "<" && command[i + 1] !== "(") {
+      if (/^\d+$/.test(word) || /^\{[A-Za-z_]\w*\}$/.test(word)) word = "";
       endWord();
-      if (command[i + 1] === "<") i += 2;
-      else if (command[i + 1] === "&") i++;
-      reading = true;
+      if (command[i + 1] === ">") { i++; redirect = true; }
+      else {
+        if (command[i + 1] === "<") i += 2;
+        else if (command[i + 1] === "&") i++;
+        reading = true;
+      }
       continue;
     }
     if (c === ">") {
-      if (/^\d+$/.test(word) || word === "&") word = "";
+      if (/^\d+$/.test(word) || word === "&" || /^\{[A-Za-z_]\w*\}$/.test(word)) word = "";
       endWord();
       if (command[i + 1] === ">") i++;
       if (command[i + 1] === "&") {
