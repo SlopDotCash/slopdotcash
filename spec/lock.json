@@ -724,6 +724,10 @@
         "66d9b31fa173",
         "fe0657632064"
       ],
+      "Story: Replace a payout wallet without losing the current destination / Public reuse requires an explicit choice for the effective signed claim": [
+        "9f04f4a91f81",
+        "cde562afd961"
+      ],
       "Story: Replace a payout wallet without losing the current destination / Claim and proof history remains bound to one partition": [
         "dac05e92e1da",
         "e64e9d53b27a",
@@ -770,7 +774,7 @@
         "71adfccb8354"
       ],
       "Story: Consent to bind the authorized payout wallet to a project vault / Execution may use only the latest unexpired consent for the current claim and version": [
-        "2d4dca639504",
+        "1b5cf6fb8c21",
         "68cb098aaf03",
         "17a25771e065"
       ],
@@ -780,8 +784,8 @@
         "71adfccb8354"
       ],
       "Story: Consent to bind the authorized payout wallet to a project vault / A Solana prepare opens the obligation's first attempt for the current claim under a ready outbox": [
-        "c49a51942ea7",
-        "a75c275db7f6",
+        "5bbbf711d96a",
+        "b95a5e0fec72",
         "bb11381f95f0"
       ],
       "Story: Consent to bind the authorized payout wallet to a project vault / The wallet registries move underneath through their own guarded events": [
@@ -1674,7 +1678,7 @@
         "1ab0694e5029"
       ],
       "Story: Every part reads the same published fee terms / The submission fee terms are published constants that change only by a reviewed change": [
-        "f2d7676adfdf",
+        "7cec7282a681",
         "2b0abf51a914"
       ],
       "Story: Every part reads the same published fee terms / A SLOP rate is in force from its own hour, and the previous one still counts for 48 hours": [
@@ -1691,7 +1695,7 @@
         "ec16e892f69b"
       ],
       "Story: Owners turn the submission fee on within fixed bounds / Submission fee settings are exact, bounded and off unless enabled with a valid amount": [
-        "0a536029fcd2",
+        "deb1e9030cff",
         "464943f46d8f",
         "b11709a30227"
       ]
@@ -1997,14 +2001,14 @@
         "e3b0c44298fc"
       ],
       "Story: Bind each actor's destination with the attester and the wallet / The identity authority binds a wallet that co-signed the exact binding, activating it at once": [
-        "e0e09a5eeb2d",
-        "7d93548a6567",
+        "eb8cdfebf065",
+        "c3b42847b464",
         "c174a495eae2"
       ],
       "Story: Bind each actor's destination with the attester and the wallet / The owner cancels the latest unpaid binding only inside a review window and within the cap": [
         "1fdc0ff27c88",
         "f1357cf567a1",
-        "88b2020ce7b3"
+        "697959fada69"
       ],
       "## Story: Pay, refund and claim fees exactly": [
         "e3b0c44298fc"
@@ -2012,7 +2016,7 @@
       "Story: Pay, refund and claim fees exactly / Anyone pays a matured award to its actor's latest uncancelled binding": [
         "a46fbb7ebd4a",
         "c35a3e70e2bf",
-        "881a243debe6"
+        "282b4d6146b9"
       ],
       "Story: Pay, refund and claim fees exactly / The owner withdraws free funds to itself less the 2% fee": [
         "bc2384d0c3df",
@@ -2211,20 +2215,20 @@
     },
     "spec/contracts/solanaEscrow.md": {
       "@document": [
-        "b64905c680f4"
+        "2adaad48ec33"
       ],
       "## Story: Pin the program's authorities": [
         "e3b0c44298fc"
       ],
       "Story: Pin the program's authorities / The program upgrade authority writes the Config once with three distinct keys": [
         "7126f79eb0b3",
-        "c3157d77386a",
+        "10f9db6e1b20",
         "6db4aead7c35"
       ],
       "Story: Pin the program's authorities / Block time is positive": [
         "827a2310a84a",
         "df6bf0880c83",
-        "14654ec49d74"
+        "aeac0c1240b0"
       ],
       "## Story: Admit only the supported asset behavior": [
         "e3b0c44298fc"
@@ -2232,7 +2236,7 @@
       "Story: Admit only the supported asset behavior / A Token-2022 mint has at most metadata extensions and no active authority, and its token accounts at most ImmutableOwner": [
         "b5d95df819aa",
         "6038c46267fa",
-        "35d52d3b065a"
+        "3e8fe1d4202b"
       ],
       "## Story: Create one project per owner, project ID and purpose": [
         "e3b0c44298fc"
@@ -2240,17 +2244,17 @@
       "Story: Create one project per owner, project ID and purpose / The owner creates a token or native project with the Config's identity authority and fee recipient": [
         "36991cd8f223",
         "5ee56a5bc77b",
-        "8e90db12eecb"
+        "69ef1bf868f9"
       ],
       "Story: Create one project per owner, project ID and purpose / The earlier build's project grows to the current layout with new counters at zero": [
         "a45323bb20ee",
         "e6ca210f757e",
-        "14654ec49d74"
+        "aeac0c1240b0"
       ],
       "Story: Create one project per owner, project ID and purpose / The pre-pledge build's 332-byte project grows to the current layout with no open pledges": [
         "89c58256144c",
         "1756e54b3383",
-        "06a0f8a1fedb"
+        "e3e104655a48"
       ],
       "## Story: Rotate the identity authority with the owner and the rotation authority": [
         "e3b0c44298fc"
@@ -2258,7 +2262,7 @@
       "Story: Rotate the identity authority with the owner and the rotation authority / The owner proposes, the rotation authority confirms and anyone executes after the delay": [
         "edeb26b8352e",
         "a2e42543f0d5",
-        "14654ec49d74"
+        "aeac0c1240b0"
       ],
       "## Story: Hold funds in one vault": [
         "e3b0c44298fc"
@@ -2266,12 +2270,12 @@
       "Story: Hold funds in one vault / Anyone deposits the exact amount, and only credited deposits enter the free balance": [
         "59dc9bef828a",
         "e8eca9fce312",
-        "cccc0efea8ab"
+        "6b4a8ccd681f"
       ],
       "Story: Hold funds in one vault / The vault holds exactly the free, reserved and accrued funds plus uncredited transfers, above its rent reserve": [
         "e8ed9d789a93",
         "a9b17704b65e",
-        "ad552c3870c2"
+        "69e3d37cf8c6"
       ],
       "## Story: Commit awards from free funds": [
         "e3b0c44298fc"
@@ -2279,17 +2283,17 @@
       "Story: Commit awards from free funds / The owner commits an ordinary award with the 2% fee or a bounty award with the 75/25 split": [
         "cef3492c2813",
         "90c3939bdb8b",
-        "576582646bd3"
+        "9080ddeda254"
       ],
       "Story: Commit awards from free funds / The owner commits a sponsored bounty award with the security fee charged on top": [
         "d96e8408d3e8",
         "ce5428d8573c",
-        "ff5e0937ed47"
+        "823e7c96c9c0"
       ],
       "Story: Commit awards from free funds / Reserves are exactly the unpaid awards plus outstanding monthly gross, and paid totals are exactly the paid awards": [
         "57950029bea9",
         "4abae8a445f2",
-        "ad552c3870c2"
+        "69e3d37cf8c6"
       ],
       "## Story: Admit one funded monthly allocation per period within the owner's cap": [
         "e3b0c44298fc"
@@ -2297,32 +2301,32 @@
       "Story: Admit one funded monthly allocation per period within the owner's cap / The owner sets the cap and turns monthly commitments on or off": [
         "10a484be4a5c",
         "27f144e88815",
-        "8cc3b497c3d3"
+        "a5ccac5ba87a"
       ],
       "Story: Admit one funded monthly allocation per period within the owner's cap / Anyone records a signed, fully funded allocation once per period inside its window": [
         "34162aef8281",
         "b6572a4fced9",
-        "ea2f2dcec720"
+        "b0fe3c61bf08"
       ],
       "Story: Admit one funded monthly allocation per period within the owner's cap / Anyone commits a proved leaf from its month's reserve": [
         "0abe5de335c3",
         "46cfe21d56ee",
-        "84943d3253df"
+        "eb84458e5a07"
       ],
       "Story: Admit one funded monthly allocation per period within the owner's cap / Anyone returns a leaf that can never commit, and never a selective refund": [
         "aeb190a9a664",
         "f62c3068d8b0",
-        "fa7d9ec7f1d8"
+        "47b768174f36"
       ],
       "Story: Admit one funded monthly allocation per period within the owner's cap / The owner releases the whole untouched reserve of a wrong-total month once, with the attester's signature": [
         "8b890d324ac7",
         "727959d033eb",
-        "576582646bd3"
+        "9080ddeda254"
       ],
       "Story: Admit one funded monthly allocation per period within the owner's cap / Each period has one month within the cap at admission, and outstanding gross is the sum of unsettled totals": [
         "cf43c3d20a41",
         "07ef00eaf76a",
-        "576582646bd3"
+        "9080ddeda254"
       ],
       "## Story: Pledge free funds to future months irrevocably": [
         "59465453f407"
@@ -2330,40 +2334,45 @@
       "Story: Pledge free funds to future months irrevocably / The owner pledges free funds to one period from the current one to eleven months ahead, raising and never lowering": [
         "220239219855",
         "7c8383869bc6",
-        "d24c5d383410"
+        "64985d929e09"
       ],
       "Story: Pledge free funds to future months irrevocably / Anyone closes an open pledge once its period is committed or the period's window has closed": [
         "450c463e88b4",
         "621c466e1d86",
-        "1db7c8bff41a"
+        "e1e09c4476eb"
       ],
       "Story: Pledge free funds to future months irrevocably / The owner deletes a closed pledge account for its rent, and its ended period is never pledged again": [
         "3a6108229a4c",
         "40bc9ce98aa5",
-        "576582646bd3"
+        "9080ddeda254"
       ],
       "Story: Pledge free funds to future months irrevocably / Open pledges never exceed the free balance, and a closed pledge's period was committed or its window closed": [
         "ad8ac9de2a26",
         "9a53e49f4bbf",
-        "576582646bd3"
+        "9080ddeda254"
       ],
       "Story: Pledge free funds to future months irrevocably / A pledge's open amount never falls, and only a commit, a lapse or the owner's deletion ends it": [
         "ecfcf13abd59",
         "00a2cb816892",
-        "576582646bd3"
+        "9080ddeda254"
       ],
       "## Story: Bind each actor's wallet with the attester and the wallet": [
         "e3b0c44298fc"
       ],
       "Story: Bind each actor's wallet with the attester and the wallet / The identity authority and the destination both sign a binding for the project's network": [
-        "2b29b5b7458d",
-        "e459e71cad26",
-        "8cc3b497c3d3"
+        "7da150dc7d3c",
+        "a6df96499e64",
+        "a5ccac5ba87a"
+      ],
+      "Story: Bind each actor's wallet with the attester and the wallet / One Solana payout authorization binds once per ordinary project and claim": [
+        "b2a5dab9a53e",
+        "10db82a4799c",
+        "2e37b62fd8ad"
       ],
       "Story: Bind each actor's wallet with the attester and the wallet / The owner vetoes the latest unpaid binding version once, inside a review window and within the cap": [
         "ae860dc90687",
         "5a213176c670",
-        "fed87f1c1442"
+        "102b64c282d3"
       ],
       "## Story: Pay, refund and claim fees exactly": [
         "e3b0c44298fc"
@@ -2371,22 +2380,22 @@
       "Story: Pay, refund and claim fees exactly / Anyone pays a matured obligation to its actor's latest unvetoed binding": [
         "da7cde3bd14f",
         "360dbddc505b",
-        "60a2c06d7cf8"
+        "8745f78cf708"
       ],
       "Story: Pay, refund and claim fees exactly / The owner withdraws free funds to its own account less the 2% fee": [
         "fc7130738273",
         "820d73bfb2ed",
-        "576582646bd3"
+        "9080ddeda254"
       ],
       "Story: Pay, refund and claim fees exactly / Anyone moves all accrued fees to the fee recipient": [
         "eb6e5eed82b5",
         "87b8d7f8803b",
-        "cccc0efea8ab"
+        "6b4a8ccd681f"
       ],
       "Story: Pay, refund and claim fees exactly / Simulation samples cover admitted and refused assets, windows, allocations and signers": [
         "ddd25949b115",
-        "f0075f9c3e2d",
-        "14654ec49d74"
+        "e43c646308c8",
+        "aeac0c1240b0"
       ]
     },
     "spec/contracts/solanaPrize.md": {
@@ -2801,8 +2810,8 @@
         "7c48f9a52e51"
       ],
       "Story: Distinguish an award decision from its funding and payment / Payment states keep award, funding and settlement apart": [
-        "c5147b5fb2e7",
-        "78968485ba9c",
+        "cdf9ce9f3525",
+        "be0802fdfd66",
         "7ea10271fa48"
       ],
       "Story: Distinguish an award decision from its funding and payment / A contributor's projected amount leaves out the month's published maintainer share": [
@@ -2926,7 +2935,7 @@
         "454b269aec76"
       ],
       "Story: Read a project's rewards and activity at a glance / A cycle page publishes the month's pay day, and reads late only when a published record shows the month unsettled after it": [
-        "d50409b4200a",
+        "e554fb7bc179",
         "e330062f62bb",
         "c4987f7bd88c"
       ],
@@ -3174,8 +3183,8 @@
         "d62de37beb8e"
       ],
       "Story: Serve funded work, project skills, and authenticated earnings over MCP / Public tools read only public data and check_earnings requires an authenticated contributor": [
-        "0e329f2d50bc",
-        "b33ce32d2119",
+        "2f3cab74c6be",
+        "66cc3cd4b687",
         "43d20dab9f00"
       ],
       "Story: Serve funded work, project skills, and authenticated earnings over MCP / Project skill and discovery reads through MCP obey the exact publication gate": [
@@ -3199,7 +3208,7 @@
         "45fcbc1e1155"
       ],
       "Story: Connect an agent with a personal read key / An account holds at most one agent key in use, and creating one revokes the previous": [
-        "5d83e4c0988a",
+        "d4c84cac353c",
         "c498bb54921b"
       ],
       "Story: Connect an agent with a personal read key / A key is accepted only on an MCP read tool, only while in use, and only for an open, unrestricted account": [
@@ -3210,7 +3219,7 @@
       "Story: Connect an agent with a personal read key / An agent key that fails never falls back to the session cookie, and the refusal says where to get one": [
         "cd3799345464",
         "d925002d965d",
-        "bbfb351c0d45"
+        "dbbdcd282d81"
       ],
       "Story: Connect an agent with a personal read key / Simulation samples": [
         "e3b0c44298fc",
@@ -4420,7 +4429,7 @@
         "e3b0c44298fc"
       ],
       "Story: Decide an award under the terms that accompanied the report / Paid terms carry their split, funding policy, eligibility class and asset": [
-        "849a4f13723f",
+        "7e53056927b6",
         "f11390ce755a",
         "b24a108d7e7a"
       ],
@@ -4481,7 +4490,7 @@
         "6b3d2c9cc0ce"
       ],
       "Story: Obtain a human decision on every report the routine pass leaves open / A technical decision records the finding, duplicate identity and relatedness": [
-        "18d118f29ce5",
+        "bec26f1eba33",
         "4e636a22c691",
         "9d4170bb0754"
       ],
@@ -5044,7 +5053,7 @@
         "32ef3843b3cd"
       ],
       "Story: Isolate Solana failed sends and configuration errors / A Solana deposit whose send landed and failed goes alone, and a failed single send is parked and sent last": [
-        "31290856da11",
+        "244adfb80bd4",
         "be37e9224bb2",
         "88238e425c5f"
       ],
@@ -5463,7 +5472,7 @@
         "d5e4eddc754f"
       ],
       "Story: Pay a refundable deposit for a pull request or a private report from any wallet / A pay page offers a way to pay only from a record that equals the published terms": [
-        "ce004b0aff82",
+        "b9764213b20f",
         "170e206bc5f0",
         "14963df508b9"
       ],
@@ -5590,6 +5599,11 @@
         "e855d34a9a75",
         "c234efa17d74",
         "2de9ee434e99"
+      ],
+      "Story: Propose one month once from accepted work / A month is proposed only from a batch a strict collection produced": [
+        "063c73c5ea55",
+        "a2d542a9e605",
+        "4a1467977971"
       ],
       "Story: Propose one month once from accepted work / A month proposed neither in its window nor late gets no proposal": [
         "4fbcc4baec14",
@@ -5765,7 +5779,7 @@
         "8a4bba7632f0"
       ],
       "Story: Keep a project setup draft per browser document / A project setup draft belongs to one live document slot that a duplicated tab cannot take": [
-        "ebf39001f29a",
+        "2b1e72a8c5a6",
         "c6e953ead6b1"
       ],
       "Story: Keep a project setup draft per browser document / Each saved setup draft has a strictly greater revision than the record it replaces": [
@@ -5936,7 +5950,7 @@
         "a4265af30072"
       ],
       "Story: Read how every archived month ended, or what it still awaits / An archived pool that was never approved awaits the owner's close-out unless it committed nothing": [
-        "2cb210258641",
+        "d45cbcdb543d",
         "22566a012361"
       ],
       "## Story: See what members earned each month": [
@@ -6111,6 +6125,13 @@
       "@document": [
         "9cbbb1e47d85"
       ],
+      "## Story: Authorize automatic contributor payouts once per chain": [
+        "0a4e3bbc92a4"
+      ],
+      "Story: Authorize automatic contributor payouts once per chain / Only an effective account authorization can be used by a reviewed ordinary vault": [
+        "10681a13662a",
+        "ed28699eeb0e"
+      ],
       "## Story: Journal one binding intent and keep both possible winners": [
         "e3b0c44298fc"
       ],
@@ -6171,7 +6192,7 @@
         "d2634bc446a4"
       ],
       "Story: Restrict every service operation / One binding consent spends at most one nonce per vault and actor": [
-        "2435b95d19e9",
+        "7420e288efd5",
         "03602fe75257"
       ],
       "Story: Restrict every service operation / Each attester run tries at most ten bindings, least recently checked first, then by first reserved obligation, actor and claim": [
@@ -6210,7 +6231,7 @@
         "e3b0c44298fc"
       ],
       "Story: Sign exactly the binding the server prepared / The prepared and signed bytes must equal the server's message before posting": [
-        "2501aa6eb239",
+        "cc71e7e37698",
         "f2c6e8d8401c",
         "262fee10d439"
       ],
@@ -6225,10 +6246,10 @@
         "d7647e165205"
       ],
       "## Story: Claim a reserved award from one link": [
-        "e418e907c693"
+        "e4a3600925f2"
       ],
       "Story: Claim a reserved award from one link / Payouts offers Claim on a reserved vault award while its network has no confirmed wallet": [
-        "0c1c44708787",
+        "0ced0f0db0ee",
         "73190ead4bef",
         "fe0657632064"
       ],
@@ -6238,8 +6259,12 @@
         "183da4d08e0b"
       ],
       "Story: Claim a reserved award from one link / A claim signs the binding only for the address confirmed on the award's network": [
-        "e0f8fdc4cda1",
-        "d8736e013fe9"
+        "7975504d6074",
+        "8cd441c0f9da"
+      ],
+      "Story: Claim a reserved award from one link / A member chooses public reuse once for the confirmed wallet on each signed network": [
+        "eb1248766fff",
+        "dfb86c373b5c"
       ],
       "Story: Claim a reserved award from one link / Each claim attempt starts from the registry, so a retry never registers a network that confirmed the address": [
         "714a7b9ae19d",
@@ -6261,6 +6286,10 @@
       "Story: Choose a wallet without a lookalike taking its place / A prompt uses the selected provider object and refuses after an account or chain change": [
         "515d4576d1dd",
         "6e065f3e8bc8"
+      ],
+      "Story: Choose a wallet without a lookalike taking its place / A prize offers only wallets of its network's family": [
+        "99fe55ea6729",
+        "5165517cd0f4"
       ]
     },
     "spec/governance.md": {
@@ -6362,7 +6391,7 @@
     },
     "spec/operations/dailyCollection.md": {
       "@document": [
-        "05fd3be383b3"
+        "e082a080deae"
       ],
       "## Story: Keep published contribution data fresh without a person watching it": [
         "3b5af1b85471"
@@ -6703,7 +6732,7 @@
         "0e7d915a7c79"
       ],
       "Story: Admit only a trusted run of the exact environment branch / Every required check binds the same source and built artifact": [
-        "47eb98ff1537",
+        "c0a80e9086ef",
         "83972eee83cd",
         "4fa190af64c0"
       ],
@@ -6718,17 +6747,17 @@
       "Story: Publish under the shared environment lock only while the tested source may still be deployed / Production publishes only the current main head; staging publishes a checked ancestor and never rolls back": [
         "05474376d0ea",
         "7ea108c2aa2b",
-        "e46e227209a2"
+        "cd43c58d21e9"
       ],
       "Story: Publish under the shared environment lock only while the tested source may still be deployed / Workers publish before the static site, each only when its own release variable is enabled": [
-        "51f9f585fd4b",
-        "eccb772911af",
+        "1ddfa99a6588",
+        "d820ac92c5a9",
         "75c5b3f4515f"
       ],
       "Story: Publish under the shared environment lock only while the tested source may still be deployed / The submission-fee Worker publishes only its reviewed private configuration, and live mode only with every contract and the resolver key": [
         "89220e9fea50",
         "2783e00b9c64",
-        "ccdf10243bfb"
+        "1349beda02e9"
       ],
       "Story: Publish under the shared environment lock only while the tested source may still be deployed / Paid human checks publish one mode across Slopbot, the site and the resolver, and only off until the tier's contract is published": [
         "014d3efb43c2",
@@ -6738,22 +6767,22 @@
       "Story: Publish under the shared environment lock only while the tested source may still be deployed / A production fee-converter release keeps the RPC rotation of every active version": [
         "4310ad63fdf8",
         "6dd10605aac8",
-        "2e5551f554fb"
+        "88d070200b80"
       ],
       "Story: Publish under the shared environment lock only while the tested source may still be deployed / The static site publishes last and a lost response is reconciled from the provider": [
         "b0578facedf8",
         "9bacb36968a5",
-        "32a468c21f9e"
+        "b5b07f6b4cde"
       ],
       "Story: Publish under the shared environment lock only while the tested source may still be deployed / Served bytes are verified against the deployment's own source": [
         "3e669d4617c8",
         "1118296dfc12",
-        "32a468c21f9e"
+        "b5b07f6b4cde"
       ],
       "Story: Publish under the shared environment lock only while the tested source may still be deployed / Simulation samples exercise admitted and refused runs and conflicting evidence": [
         "cd0dfbc523e6",
         "4d0b7c0e335d",
-        "aef4eb4a88c5"
+        "7ab7ab13f00d"
       ]
     },
     "spec/operations/rpcRotationRun.md": {
@@ -7076,7 +7105,7 @@
         "e3b0c44298fc"
       ],
       "Story: Read a merged pull request's references from the census source / A counted discussion read binds the census source and never replaces the retained-copy proof": [
-        "9159c4a03e4a",
+        "dc427e6a55f8",
         "b386a857fd90"
       ]
     },
@@ -7156,8 +7185,8 @@
         "8e367b45d967"
       ],
       "Story: Collect a complete inventory and a decision for every item / Pages follow the cursor chain and a changed count stops the pass": [
-        "f91fbebeba43",
-        "7cc94f734140",
+        "db5163ad4816",
+        "12b7105b65a0",
         "d53c88f37801"
       ],
       "Story: Collect a complete inventory and a decision for every item / Every retained item has a deterministic, fail-closed selection decision with all its reasons": [
@@ -7166,7 +7195,7 @@
         "d53c88f37801"
       ],
       "Story: Collect a complete inventory and a decision for every item / Only a complete census is ready for publication": [
-        "e3b0c44298fc",
+        "a00a68bc536f",
         "8687c17008cf",
         "25149a43ce36"
       ],
@@ -7176,11 +7205,11 @@
         "d53c88f37801"
       ],
       "Story: Collect a complete inventory and a decision for every item / A live collection spends at most 9,900 GraphQL cost points per rate-limit window, keeps a 100-point reserve and recollects a changed review census once within the same budget": [
-        "122d1895e16c",
+        "3e5993498f26",
         "045edb5d098a"
       ],
       "Story: Collect a complete inventory and a decision for every item / A split Search range whose children disagree with the parent count is repeated once": [
-        "9a4a9e1e479c",
+        "1b36fe8de493",
         "7b9ad3d6b470"
       ],
       "Story: Collect a complete inventory and a decision for every item / An optional discussion probe starts only with two available points and never waits for quota to probe": [
@@ -7200,6 +7229,38 @@
         "17d191d313a1",
         "af9f5fcd7ac0",
         "a9b416479cd0"
+      ],
+      "## Story: Delta collection": [
+        "e3b0c44298fc"
+      ],
+      "Story: Delta collection / A base is used only when its digests match and its last full read is under 8 days old": [
+        "19f07266b1a5",
+        "312518179a3e"
+      ],
+      "Story: Delta collection / A delta reads every item that search, the event log, the open list or the dirty list names as changed since the base, and every item a base record relates to one": [
+        "e9b2fb212233",
+        "7a565ae6ee2f"
+      ],
+      "Story: Delta collection / A delta replaces every item it read again by node id, carries the rest of the base and drops what left the window": [
+        "192bacc662b5",
+        "8af3d9ee9b45"
+      ],
+      "Story: Delta collection / A delta reuses an unchanged item's saved answers and reads its journals, registry and feeds fresh": [
+        "0d4d3ec506a9",
+        "a16c948d0d57"
+      ],
+      "Story: Delta collection / A collection reads a base only for a delta, reads everything when the base cannot serve it, and saves a base only after it succeeded": [
+        "45a74f69543b",
+        "465d125d5148"
+      ],
+      "Story: Delta collection / A verify run compares a delta with a full read at the same cutoff and publishes the full read": [
+        "6d5629b82b2b",
+        "8391b06dcfd6"
+      ],
+      "Story: Delta collection / A delta reads one in fifty unchanged merged pull requests live and saves no base when one scores differently": [
+        "b8dbbe1fcdf5",
+        "ea95a8e53c7b",
+        "f959bbb22aae"
       ]
     },
     "spec/points/collectionMemo.md": {
@@ -7643,6 +7704,19 @@
         "d6cf67c31977",
         "d65cd0d7a472"
       ],
+      "Story: Preserve accepted work and correct unpaid attribution / A batch records the collection mode that produced it, and payout readers take only strict batches": [
+        "d87d011fa832",
+        "b30654bd84e9"
+      ],
+      "Story: Preserve accepted work and correct unpaid attribution / Only a strict snapshot records repository coverage; a full or delta snapshot records one marker": [
+        "ae290abc5573",
+        "9e741d45fab8",
+        "a7ea16a1a8fe"
+      ],
+      "Story: Preserve accepted work and correct unpaid attribution / An import stages only the revisions after a stored batch whose revisions are an exact prefix of the journal": [
+        "8bb999aacd6b",
+        "c611f9dc9221"
+      ],
       "Story: Preserve accepted work and correct unpaid attribution / Public totals are views of the latest revisions, with penalties bounded by the month's credit": [
         "15986d02082d",
         "79f9018d96a2",
@@ -7783,21 +7857,21 @@
         "fe12d9010e0b"
       ],
       "Story: Remind contributors whose funded award is still reserved / Each row names one account, project and network and what it still needs, and never an amount, address, award or month": [
-        "444c08eb415c",
-        "48e7438de19f"
+        "b8a55a6e1b5f",
+        "7dc154254531"
       ],
       "## Story: Tell each contributor once that an award waits on them": [
         "768d1ef919d6"
       ],
       "Story: Tell each contributor once that an award waits on them / An award still waiting seven days after it was reserved gets one Inbox reminder, emailed only where activity consent holds": [
-        "b855dffc2219",
-        "0e79f620bc6e",
-        "fcfda8074dcf"
+        "6e4551f307ba",
+        "528cacf05cc2",
+        "c611059591f2"
       ],
       "Story: Tell each contributor once that an award waits on them / The feed counts the listed awards whose contributor has not been reached and shows when each row was last reminded": [
         "265f8cee011a",
-        "cdd040fa23fa",
-        "5f6cd5ad8c05"
+        "303446c3b2a1",
+        "e0114dd96cdc"
       ]
     },
     "spec/points/protectedMonths.md": {
@@ -7950,7 +8024,7 @@
         "b81a5d5f2a64"
       ],
       "Story: A retained release never moves production back to older data / A manual main release on retained data prepares in its own concurrency group": [
-        "06c071c65b32",
+        "20ac036f1593",
         "8ec8e4a2b30a",
         "9b4b64673ecd"
       ],
@@ -7982,7 +8056,7 @@
     },
     "spec/points/reverts.md": {
       "@document": [
-        "01d16786822f"
+        "3b4c8385cc1e"
       ],
       "## Story: Take back credit for a merge that a later merge reverts": [
         "eab0b22cd4f8"
@@ -8185,7 +8259,7 @@
         "6d4ea569e958"
       ],
       "Story: Publish one complete window with exact counts / Publication needs a verified complete census; a failure keeps the previous window": [
-        "599ca41a36e2",
+        "1c4ae345ee3e",
         "41bbdcc591c0",
         "3264fdaf63d7"
       ],
@@ -8222,7 +8296,7 @@
         "e3b0c44298fc"
       ],
       "Story: Assess the current qualified report version once at a time / Attempts are permanent, version-bound and finish once": [
-        "3156efc588bc",
+        "866255d4038c",
         "490c20dc2d47",
         "2c6a75878976"
       ],
@@ -8232,7 +8306,7 @@
         "9c358140de4c"
       ],
       "Story: Assess the current qualified report version once at a time / A case received without Slop intake is qualified at its receipt version": [
-        "7ea77fe5ab8c",
+        "58aa27e4747d",
         "fa43b758e7b1",
         "9c358140de4c"
       ],
@@ -8342,7 +8416,7 @@
         "e3b0c44298fc"
       ],
       "Story: Pay one obligation exactly once / An approved obligation retains its immutable amount and purpose": [
-        "075eb93ddcdc",
+        "30e4176bf6c3",
         "ad1429ae1c8f",
         "60c2b7eec8f0"
       ],
@@ -8866,7 +8940,7 @@
         "a0724255087f"
       ],
       "Story: Decide routine reports with an audit record and leave the rest to the owner / The pass reads only an unappealed undecided report once per case revision and mode": [
-        "f7ec0034f94a",
+        "99dfd9f605af",
         "eca38cea9f06",
         "a30aa2c4381f"
       ],
@@ -8909,7 +8983,7 @@
         "da490c1c9cf6"
       ],
       "Story: Hold a private report until its refundable deposit is recorded / Unpaid asks are released when the switch or the project turns the deposit off": [
-        "5f587d52f841",
+        "f7416afe4008",
         "0ab70d3b8150",
         "b8830496ac24"
       ],
@@ -9513,8 +9587,8 @@
         "0f89cab96922"
       ],
       "Story: Carry a prize vault from its signed split to payment / Only an expected wait in the split step is waiting; any other fault fails the run": [
-        "d575e3cc20df",
-        "4f61651c7123"
+        "ede1e28d424d",
+        "171d515a3ad1"
       ]
     },
     "spec/settlement/monthlyCommitment.md": {
@@ -9971,12 +10045,12 @@
         "e15b871eecde"
       ],
       "Story: Register the vault of a prize pot / Registration reads the creation at a finalized block and clears a mismatch back to draft": [
-        "2260e61ef6bc",
+        "0282a48d288e",
         "618cb07ebfb1",
         "c68dd52615f7"
       ],
       "Story: Register the vault of a prize pot / Registered deployments reach the attesters, binding consent and the keeper": [
-        "809466ed0c18",
+        "61b62812e3ca",
         "4a5ce28c9f73",
         "c68dd52615f7"
       ],
@@ -9992,7 +10066,7 @@
         "cacc2db3d19d"
       ],
       "Story: Sponsor picks name their source / A pick's source digest binds the vault, the batch and the winner": [
-        "334ab74c7488",
+        "386716bfa446",
         "a5448d1901bf"
       ],
       "Story: Sponsor picks name their source / A picks batch is refused with one fixed code": [
@@ -10011,11 +10085,11 @@
         "446ab7378776"
       ],
       "Story: Score a split pot's window into a ready award list / At most the 500 highest weights share the free balance": [
-        "6850c1025284",
+        "f2d1b384421e",
         "35b5e75fbafd"
       ],
       "Story: Score a split pot's window into a ready award list / A list is written only once the window is over and its data is complete": [
-        "a1e0294551f3",
+        "cdd21ad23476",
         "c492c9dc0bf6",
         "c68dd52615f7"
       ],
@@ -10030,11 +10104,27 @@
       "Story: Anyone sees a split pot's standings and its proposed split / Standings are labelled not final, and a written list is shown as it is": [
         "91b96c144a68",
         "ce89aea08c18"
+      ],
+      "## Story: A Solana prize step is prepared by the server and checked by the page": [
+        "6cfa5c5f0a9b"
+      ],
+      "Story: A Solana prize step is prepared by the server and checked by the page / Slop prepares one unsigned step and the page signs it only when its own rebuild is identical": [
+        "afb0a0eab495",
+        "8f2e1eae4fdd",
+        "b399328de6d9"
+      ],
+      "Story: A Solana prize step is prepared by the server and checked by the page / Deposit steps are limited for each caller address": [
+        "314c48b4baf9",
+        "1dd4ea78edd0"
+      ],
+      "Story: A Solana prize step is prepared by the server and checked by the page / Picks resume from the sponsor's staging account": [
+        "2552055e86d4",
+        "59475b274bba"
       ]
     },
     "spec/settlement/prizeSigner.md": {
       "@document": [
-        "f965f9e789f9"
+        "9dfa98e1564a"
       ],
       "## Story: Sign a ready prize award list once": [
         "6470638bb920"
@@ -10072,7 +10162,7 @@
         "d490be22301b"
       ],
       "Story: Sign a ready prize award list once / A prize vault is never a project's monthly vault": [
-        "71a4f87413c8",
+        "bc0fec631608",
         "25fb5caebcb2"
       ]
     },
@@ -10612,7 +10702,7 @@
         "e3b0c44298fc"
       ],
       "Story: Register the reviewed deployment before observing its balances / Retry recognizes the exact creation transaction before checking a revision": [
-        "4d150f636a39",
+        "803e5471a04a",
         "acf1b6cbe909",
         "2f245daa45c7"
       ],
@@ -11044,7 +11134,7 @@
         "108013d43fd1"
       ],
       "Story: Record the delivery and make independent routing decisions / Current registration determines valuation and queue scope": [
-        "db9e727739d5",
+        "e819e560f07e",
         "3d357356465e",
         "fbd485481c2f"
       ],
@@ -11405,7 +11495,7 @@
         "b889ad56eaa9"
       ],
       "Story: Merge verified ready pull requests through this repository's workflow / The pilot workflow merges only on Slop's own repository when switched on, into the registered integration branch, and never touches `.github/`": [
-        "e45e1392d7aa",
+        "d51a92a97d88",
         "0d44d73485d8"
       ]
     },
@@ -11718,7 +11808,7 @@
         "e3b0c44298fc"
       ],
       "Story: Hold paid attempts until exact usage reconciles / Admit at most three unresolved or non-free attempts for the same key": [
-        "2283f228b28e",
+        "e90c031a3560",
         "830aad297f3a",
         "9f752c424b78"
       ],
@@ -11731,7 +11821,7 @@
         "b9d4755b6d05"
       ],
       "Story: Retain only a proposal the collected evidence supports / A proposal is retained only with an allowed band, review bands only for eligible reviews, and citations found in the collected evidence": [
-        "ff04693f4d83",
+        "1052ddf578e4",
         "825bd3d183c0",
         "d3225f76dc02"
       ],
@@ -11752,7 +11842,7 @@
         "e3b0c44298fc"
       ],
       "Story: Prepare a group whose every claim is credited once / A claim is one changed path in one commit and belongs to its first accepted carrier": [
-        "92e907c10cd9",
+        "47d14cfd235c",
         "b8a8c7f19ac9"
       ],
       "Story: Prepare a group whose every claim is credited once / A referenced pull request that can never join the group is left out instead of holding it": [
@@ -12006,7 +12096,7 @@
     "packages/frontend/src/screens/projects/history.ts": "f95cc5a501d2",
     "packages/frontend/src/session/identityPoll.ts": "bd504dc633d8",
     "packages/frontend/src/wallets/bounty/attempts.ts": "62611cbdfd17",
-    "packages/frontend/src/wallets/core/solanaWire.ts": "a0fdcea5364c",
+    "packages/frontend/src/wallets/core/solanaWire.ts": "e99729a11688",
     "packages/frontend/src/wallets/owner/ownerDecisions.ts": "c19e181c1a0c"
   },
   "unproved": {}
