@@ -36,18 +36,23 @@ export function prizeCreationsIn(fetched: FetchedTransaction, at: PrizeAddresses
     if (data.length !== CREATE_PRIZE_BYTES || !sameBytes(data.subarray(0, 8), CREATE_PRIZE)) continue;
     const [owner, , , mint, prize] = resolved.accounts;
     const rule = data[64];
+    const windowStart = readI64(data, 40);
+    const windowEnd = readI64(data, 48);
+    const payoutDeadline = readI64(data, 56);
+    const statedAmount = readU64(data, 65);
     if (owner === undefined || mint === undefined || prize === undefined || (rule !== 0 && rule !== 1)) continue;
+    if (windowStart < 0n || windowEnd <= windowStart || payoutDeadline - windowEnd < 14n * 86_400n || payoutDeadline - windowEnd > 90n * 86_400n || statedAmount === 0n) continue;
     found.push({
       owner,
       signed: signers.includes(owner),
       mint,
       prize,
       prizeId: bytes32Of(data.slice(8, 40)),
-      windowStart: readI64(data, 40),
-      windowEnd: readI64(data, 48),
-      payoutDeadline: readI64(data, 56),
+      windowStart,
+      windowEnd,
+      payoutDeadline,
       rule: rule === 0 ? "split" : "picks",
-      statedAmount: readU64(data, 65),
+      statedAmount,
     });
   }
   return found;
