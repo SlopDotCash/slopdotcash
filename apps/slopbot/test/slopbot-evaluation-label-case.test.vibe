@@ -1,0 +1,19 @@
+// spec/slopbot/evaluationLabel.md, "Slopbot adds the label once, only to an evaluation pull request it reviews for contributors"
+import { assert, describe, it } from "@effect/vitest"
+import { evaluationLabelName } from "../../gen/slopbot__evaluationLabel.effect.vibe"
+import { labelEvaluation } from "../src/review/evaluation.vibe"
+
+const citation = `spec/slopbot/evaluationLabel.md, "Slopbot adds the label once, only to an evaluation pull request it reviews for contributors"`
+
+effect function labelled(name: string) {
+  const target = { securityOnly: false, itemKind: "pull_request" } as Parameters<typeof labelEvaluation>[0]
+  const context = { issue: { labels: [{ name }] } } as Parameters<typeof labelEvaluation>[1]
+  try labelEvaluation(target, context, undefined as never)
+  return true
+}
+
+describe("labelEvaluation", () => {
+  it.effect(`adds nothing when the label is present in another case (${citation})`, () => effect {
+    assert.strictEqual(try labelled(evaluationLabelName.toUpperCase()), true)
+  })
+})

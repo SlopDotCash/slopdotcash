@@ -7,7 +7,7 @@ import type { RepositoryRef } from "../scope/facts.vibe"
 
 export effect function labelEvaluation(target: ReviewTarget, context: ReviewContext, ref: RepositoryRef) {
   if (target.securityOnly || target.itemKind !== "pull_request") return
-  if ((context.issue.labels ?? []).some((label) => label.name === evaluationLabelName)) return
+  if ((context.issue.labels ?? []).some((label) => label.name.toLowerCase() === evaluationLabelName.toLowerCase())) return
   const pull = context.pull
   if (pull?.created_at == null) return
   const endedAt = pull.merged ? pull.merged_at : context.issue.state === "closed" ? context.issue.closed_at : null
