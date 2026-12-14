@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { scopeMemory } from "../box.ts";
+import { heldOpen, scopeMemory } from "../box.ts";
 import { requirementsFor } from "../project.ts";
 import { decodeFromBox, encode, isJobKey, lineReader, type FromBox, type Link, type Numbered, type RunRequest, type ToBox } from "../wire.ts";
 
@@ -61,6 +61,26 @@ async function runOnBox(script: string, memoryBytes: number) {
   const ports = frames().flatMap((frame) => (frame.t === "port" && frame.open ? [frame.port] : []));
   return { record: exit.t === "exit" ? exit.record : null, out: text("out"), err: text("err"), files, ports };
 }
+
+describe("heldOpen", () => {
+  it("sees a lock held open through a symlinked path, so it is not deleted as stale", () => {
+    const base = fs.mkdtempSync("/tmp/vsb-held-");
+    dirs.push(base);
+    const real = path.join(base, "real");
+    fs.mkdirSync(real);
+    const lock = path.join(real, "index.lock");
+    fs.writeFileSync(lock, "");
+    const linked = path.join(base, "linked");
+    fs.symlinkSync(real, linked);
+    const fd = fs.openSync(lock, "r");
+    try {
+      expect(heldOpen(path.join(linked, "index.lock"))).toBe(true);
+      expect(heldOpen(lock)).toBe(true);
+    } finally {
+      fs.closeSync(fd);
+    }
+  });
+});
 
 describe("box memory", () => {
   it("reads a scope's peak and the processes the kernel killed in it from its cgroup files, and nothing from files that are gone", () => {

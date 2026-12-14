@@ -703,11 +703,21 @@ const STALE_GIT_LOCK_MS = 5 * 60_000;
 const bootedAt = () => Number(/^btime (\d+)$/m.exec(readText("/proc/stat"))?.[1] ?? 0) * 1000;
 
 /** Whether a process has `file` open; false where there is no /proc to ask. */
-function heldOpen(file: string): boolean {
+export function heldOpen(file: string): boolean {
   let pids: string[];
   try { pids = fs.readdirSync("/proc").filter((name) => /^\d+$/.test(name)); } catch { return false; }
+  // /proc fd targets are canonical paths; `file` may reach the lock through a
+  // symlinked home or worktree path, and a lexical compare would call a live
+  // git's lock stale and delete it. Compare canonical forms (and the raw path).
+  let canonical = file;
+  try { canonical = fs.realpathSync(file); } catch { /* gone: the raw path still compares */ }
   return pids.some((pid) => {
-    try { return fs.readdirSync(`/proc/${pid}/fd`).some((fd) => fs.readlinkSync(`/proc/${pid}/fd/${fd}`) === file); } catch { return false; }
+    try {
+      return fs.readdirSync(`/proc/${pid}/fd`).some((fd) => {
+        const target = fs.readlinkSync(`/proc/${pid}/fd/${fd}`).replace(/ \(deleted\)$/, "");
+        return target === file || target === canonical;
+      });
+    } catch { return false; }
   });
 }
 
