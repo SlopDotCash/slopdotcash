@@ -1,0 +1,11 @@
+// spec/points/retainedFreshness.md, "The site serves each data file from the live generation, and otherwise from its own release"
+import { assert, it } from "@effect/vitest"
+import { addressOf } from "../src/publication/liveDataFormat.vibe"
+
+it('reads a deployment host written with its root dot as a deployment address (spec/points/retainedFreshness.md, "The site serves each data file from the live generation, and otherwise from its own release")', () => {
+  assert.strictEqual(addressOf(new URL("https://slop.pages.dev/data/record.json")), "DeploymentAddress")
+  assert.strictEqual(addressOf(new URL("https://slop.pages.dev./data/record.json")), "DeploymentAddress")
+  assert.strictEqual(addressOf(new URL("https://slop.cash/data/record.json")), "SiteDomain")
+  assert.strictEqual(addressOf(new URL("https://slop.cash./data/record.json")), "SiteDomain")
+  assert.strictEqual(addressOf(new URL("https://pages.dev.example.com/data/record.json")), "SiteDomain")
+})
