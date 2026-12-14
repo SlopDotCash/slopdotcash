@@ -11,10 +11,11 @@ export interface AwardShares {
 export type SplitOutcome = { readonly kind: "split"; readonly shares: AwardShares } | { readonly kind: "indivisible"; readonly message: string };
 
 const baseUnits = /^[0-9]+$/u;
+const maxBaseUnits = (1n << 128n) - 1n;
 
 /** @throws {never} */
 export function limbsOf(base: string): number[] {
-  if (!baseUnits.test(base)) return [];
+  if (base.length > 39 || !baseUnits.test(base) || BigInt(base) > maxBaseUnits) return [];
   const digits = base.replace(/^0+(?=.)/u, "");
   const parts: number[] = [];
   for (let end = digits.length; end > 0; end -= 3) parts.push(Number(digits.slice(Math.max(0, end - 3), end)));
@@ -23,8 +24,9 @@ export function limbsOf(base: string): number[] {
 
 /** @throws {never} */
 export function awardSplit(grossMinor: string, split: AwardSplit): SplitOutcome {
-  if (!baseUnits.test(grossMinor)) return { kind: "indivisible", message: "gross amount must be positive integer minor units" };
+  if (grossMinor.length > 39 || !baseUnits.test(grossMinor)) return { kind: "indivisible", message: "gross amount must be positive integer minor units" };
   const gross = BigInt(grossMinor);
+  if (gross > maxBaseUnits) return { kind: "indivisible", message: "gross amount must be positive integer minor units" };
   const canonicalGross = gross.toString();
   if (split === "FeeOnTop")
     return gross > 0n ? { kind: "split", shares: { grossMinor: canonicalGross, researcherMinor: canonicalGross, slopMinor: feeOnTop(gross).toString() } } : { kind: "indivisible", message: "gross amount must be positive integer minor units" };
