@@ -1,0 +1,11 @@
+// spec/operations/escrowQualification.md, "Story: Qualify escrow one network at a time with an explicitly approved scope"
+import { assert, describe, it } from "@effect/vitest"
+import { qualifyScope } from "../src/programs/qualify.vibe"
+
+const citation = `spec/operations/escrowQualification.md, "Story: Qualify escrow one network at a time with an explicitly approved scope"`
+
+describe("qualifyScope", () => {
+  it(`reads the qualify scope in any case (${citation})`, () => {
+    assert.deepStrictEqual(["escrow", "Escrow", " UPGRADE ", "Funding", "Recovery", "run", undefined].map((value) => qualifyScope(value)), ["escrow", "escrow", "upgrade", "funding", "recovery", "run", ""])
+  })
+})

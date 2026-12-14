@@ -10,8 +10,13 @@ export error QualifyUsage { message: string }
 
 const usage = "usage: qualify escrow <command> … | qualify upgrade plan|verify … | qualify funding <network> <address> [https-rpc-url] | qualify recovery [--mode plan|execute] | qualify production-restore <command> …"
 
+export function qualifyScope(value: string | undefined): string {
+  return (value ?? "").trim().toLowerCase()
+}
+
 export effect function qualify(args: ReadonlyArray<string>, registry: Registry = reviewedRegistry) {
-  const [scope, ...rest] = args
+  const [, ...rest] = args
+  const scope = qualifyScope(args[0])
   if (scope === "funding" && (rest.length === 2 || rest.length === 3)) {
     const [network = "", holder = "", endpoint] = rest
     try Console.log(JSON.stringify(try checkTestFunding(network, holder, endpoint), null, 2))
