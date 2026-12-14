@@ -50,4 +50,12 @@ describe('PNG palette media kind (spec/points/scoringPolicy.md, "A scored source
     expect(mediaOf(concatBytes([pngSignature, ihdrChunk(0), plte, idat, iend]), true).kind).toBe(noKind);
     expect(mediaOf(concatBytes([pngSignature, ihdrChunk(6), idat, iend]), true).kind).toBe(imageKind);
   });
+
+  it("refuses ranged prefixes the whole file would refuse (complete=false)", () => {
+    expect(mediaOf(concatBytes([pngSignature, ihdrChunk(3), idat.subarray(0, 268)]), false).kind).toBe(noKind);
+    expect(mediaOf(concatBytes([pngSignature, ihdrChunk(3), plte, idat, plte.subarray(0, 10)]), false).kind).toBe(noKind);
+    expect(mediaOf(concatBytes([pngSignature, ihdrChunk(6), idat, plte.subarray(0, 10)]), false).kind).toBe(noKind);
+    expect(mediaOf(concatBytes([pngSignature, ihdrChunk(0), idat, plte.subarray(0, 10)]), false).kind).toBe(noKind);
+    expect(mediaOf(concatBytes([pngSignature, ihdrChunk(3), plte, idat.subarray(0, 268)]), false).kind).toBe(imageKind);
+  });
 });

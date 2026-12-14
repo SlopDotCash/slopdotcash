@@ -94,6 +94,7 @@ function pngMetadata(bytes: Uint8Array, complete: boolean): Dimensions | null {
         width === 0 ||
         length > 0x7fffffff ||
         type === "IHDR" ||
+        (type === "PLTE" && (seenPlte || seenIdat || colorType === 0 || colorType === 4)) ||
         (type === "IEND" && length !== 0) ||
         !/^[A-Za-z]{4}$/.test(type)
       ) {
