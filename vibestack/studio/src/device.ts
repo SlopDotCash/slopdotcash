@@ -125,7 +125,7 @@ const VITE_CONFIG_FILES = ["vite.config.ts", "vite.config.mts", "vite.config.js"
 function dirHasVite(dir: string): boolean {
   if (VITE_CONFIG_FILES.some((f) => fs.existsSync(path.join(dir, f)))) return true;
   const scripts = packageScripts(dir);
-  if (scripts.cli !== undefined || (scripts.dev !== undefined && /(?:^|[\s/])vite(?:\s|$)/.test(scripts.dev))) return true;
+  if (scripts.cli !== undefined || (scripts.dev !== undefined && /(?:^|[\s/"';&|()])vite(?:\s|$|[;&|)"'])/.test(scripts.dev))) return true;
   try {
     const raw = JSON.parse(fs.readFileSync(path.join(dir, "package.json"), "utf8")) as Record<string, Record<string, string> | undefined>;
     return ["vite", "vibelang-vite", "react"].some((dep) => raw.dependencies?.[dep] !== undefined || raw.devDependencies?.[dep] !== undefined);

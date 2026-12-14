@@ -24,5 +24,8 @@ describe("candidatePortsFor dev script detection", () => {
   it("still probes the Vite ports for a Vite dev script", () => {
     expect(candidatePortsFor(project("vite --host"))).toEqual([5173, 5174, 5175, 5176, 5177, 5178, 5179, 5180]);
     expect(candidatePortsFor(project("npx vite"))).toEqual([5173, 5174, 5175, 5176, 5177, 5178, 5179, 5180]);
+    expect(candidatePortsFor(project('concurrently "vite" "node server.js"'))).toEqual([5173, 5174, 5175, 5176, 5177, 5178, 5179, 5180]);
+    expect(candidatePortsFor(project("vite; echo done"))).toEqual([5173, 5174, 5175, 5176, 5177, 5178, 5179, 5180]);
+    expect(candidatePortsFor(project("(vite)"))).toEqual([5173, 5174, 5175, 5176, 5177, 5178, 5179, 5180]);
   });
 });
