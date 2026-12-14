@@ -358,23 +358,33 @@ function tokenizeSimpleCommand(command: string): string[] | undefined {
   if (!trimmed || /[;&|<>()$`\r\n]/.test(trimmed)) return undefined;
   const tokens: string[] = [];
   let cur = "";
+  let started = false;
   let quote: '"' | "'" | undefined;
   for (let i = 0; i < trimmed.length; i++) {
     const ch = trimmed[i];
     if (quote) {
       if (ch === quote) quote = undefined;
-      else if (ch === "\\" && quote === '"' && i + 1 < trimmed.length) cur += trimmed[++i];
-      else cur += ch;
+      else if (ch === "\" && quote === '"' && i + 1 < trimmed.length) {
+      const next = trimmed[++i];
+      cur += next === '"' || next === "\" ? next : `\\${next}`;
+    }
+    else cur += ch;
     } else if (ch === '"' || ch === "'") {
       quote = ch;
-    } else if (/\s/.test(ch)) {
-      if (cur) { tokens.push(cur); cur = ""; }
+        started = true;
+    } else if (ch === "\") {
+        if (i + 1 >= trimmed.length) return undefined;
+        cur += trimmed[++i];
+        started = true;
+      } else if (/\s/.test(ch)) {
+      if (started) { tokens.push(cur); cur = ""; started = false; }
     } else {
-      cur += ch;
+        cur += ch;
+        started = true;
     }
   }
   if (quote) return undefined;
-  if (cur) tokens.push(cur);
+  if (started) tokens.push(cur);
   return tokens;
 }
 
@@ -445,6 +455,7 @@ export function resolveCargoTargetExecutable(
 }
 
 function shellQuoteArg(arg: string): string {
+    if (arg === "") return process.platform === "win32" ? '""' : "''";
   if (process.platform === "win32") {
     return /[\s"]/.test(arg) ? `"${arg.replaceAll('"', '\\"')}"` : arg;
   }
