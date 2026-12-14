@@ -1,0 +1,11 @@
+// spec/contributor/rendering.md, "A template that carries project.json or lacks SKILL.md, or a manifest that fails the field checks, refuses"
+import { assert, describe, it } from "@effect/vitest"
+import { isIntegrationBranch } from "../src/render/fields.ts"
+
+const citation = `spec/contributor/rendering.md, "A template that carries project.json or lacks SKILL.md, or a manifest that fails the field checks, refuses"`
+
+describe("isIntegrationBranch", () => {
+  it(`refuses a lock suffix in any case (${citation})`, () => {
+    assert.deepStrictEqual([isIntegrationBranch("main"), isIntegrationBranch("feature/x.lock"), isIntegrationBranch("feature/x.LOCK"), isIntegrationBranch("feature/x.Lock")], [true, false, false, false])
+  })
+})
