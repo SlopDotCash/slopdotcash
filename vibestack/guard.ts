@@ -158,13 +158,55 @@ export function simple(words: string[]): string[] {
   return rest;
 }
 
+/**
+ * The command string a `flock … -c <command>` in these words runs through the shell, past any wrappers before flock
+ * (`doas flock …`), flock's own options and its lock file: `-c` and `--command` before or after the lock file, and
+ * `--command=<command>`. A `-c` that belongs to the command flock runs (`flock file echo -c …`) is not flock's.
+ */
+function flockCommand(words: string[]): string | undefined {
+  const commandAt = (at: number) => {
+    const word = words[at] ?? "";
+    if (word === "-c" || word === "--command") return words[at + 1];
+    return word.startsWith("--command=") ? word.slice("--command=".length) : undefined;
+  };
+  let at = 0;
+  for (;;) {
+    if (/^[A-Za-z_]\w*=/.test(words[at] ?? "")) { at++; continue; }
+    const name = path.basename(words[at] ?? "");
+    if (name !== "flock") {
+      const wrapper = Object.hasOwn(WRAPPERS, name) ? WRAPPERS[name]! : undefined;
+      if (!wrapper) return undefined;
+      for (at++; at < words.length; at++) {
+        const word = words[at]!;
+        if (/^[A-Za-z_]\w*=/.test(word)) continue;
+        if (!wrapper.options || !word.startsWith("-")) break;
+        if (word === "--") { at++; break; }
+        if (takesValue(word, wrapper)) at++;
+      }
+      if (wrapper.operand && at < words.length) at++;
+      continue;
+    }
+    for (at++; at < words.length; at++) {
+      const word = words[at]!;
+      if (/^[A-Za-z_]\w*=/.test(word)) continue;
+      if (!word.startsWith("-")) break;
+      const command = commandAt(at);
+      if (command !== undefined || word === "-c" || word === "--command") return command;
+      if (word === "--") { at++; break; }
+      if (takesValue(word, WRAPPERS.flock!)) at++;
+    }
+    return at < words.length ? commandAt(at + 1) : undefined;
+  }
+}
+
 /** One simple command of a shell line: its words with quotes taken off, where it runs, and the files its redirections write. */
 export interface Segment { words: string[]; dir: string; writes: string[] }
 
 /**
  * The simple commands of a shell line, split only on operators outside quotes, with heredoc bodies left out, `$(…)`
  * and backticks kept inside their word, and each command's directory after the `cd`s before it, a subshell's `cd` kept inside it.
- */
+  * The string `flock … -c` runs through the shell is read as its own commands, in the directory flock runs in.
+*/
 export function segments(command: string, cwd: string): Segment[] {
   const out: Segment[] = [];
   let dir: string = cwd, words: string[] = [], writes: string[] = [], word = "", quoted = false, redirect = false, heredocs: string[] = [];
@@ -177,8 +219,10 @@ export function segments(command: string, cwd: string): Segment[] {
   };
   const endSegment = () => {
     endWord();
+    const inner = flockCommand(words);
     words = simple(words);
     if (words.length || writes.length) out.push({ words, dir, writes });
+    if (inner) out.push(...segments(inner, dir));
     if (words[0] === "cd") {
       let operand: string | undefined;
       for (let at = 1; at < words.length; at++) {
