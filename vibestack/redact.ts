@@ -321,7 +321,7 @@ function redactParamString(raw: string): string {
     if (isSecretParamName(k)) {
       next.append(k, v === "" ? "" : REDACTED);
     } else {
-      next.append(k, redactPatternMatches(v));
+      next.append(k, redactInlineParamsAndPatterns(v));
     }
   }
   return next.toString().replaceAll("%5BREDACTED%5D", REDACTED);
@@ -389,7 +389,7 @@ function redactParsedUrl(rawUrl: string): string | undefined {
         if (isSecretParamName(key)) {
           nextParams.append(key, value === "" ? "" : REDACTED);
         } else {
-          nextParams.append(key, redactPatternMatches(value));
+          nextParams.append(key, redactInlineParamsAndPatterns(value));
         }
       }
       const serialized = nextParams.toString().replaceAll("%5BREDACTED%5D", REDACTED);
