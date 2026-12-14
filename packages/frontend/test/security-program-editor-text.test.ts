@@ -1,7 +1,7 @@
 // spec/security/program.md, "A program revision needs current owner authority and exact split rules"; spec/security/terms.md, "Paid terms carry their split, funding policy, eligibility class and asset"
 import { describe, expect, it } from "vitest";
-import { type EditorForm, initialForm, programProblem } from "../src/screens/security/settings/editor.ts";
-import { published } from "../src/screens/security/settings/fixtures.ts";
+import { type EditorForm, initialForm, programProblem, proposedProgram } from "../src/screens/security/settings/editor.ts";
+import { actor, published } from "../src/screens/security/settings/fixtures.ts";
 
 const formWith = (text: Partial<EditorForm["text"]>): EditorForm => {
   const form = initialForm(published);
@@ -26,5 +26,11 @@ describe("security program editor text", () => {
 
   it("keeps empty optional lists and padded valid text acceptable", () => {
     expect(programProblem(published, formWith({ excludedDependencies: "", excludedFindings: "", testingPermission: "  Local forks only, please.  " }))).toBeUndefined();
+  });
+
+  it("reads a source commit pasted in either hex case, padded or not", () => {
+    const form = { ...formWith({}), commit: ` ${"AB".repeat(20)} ` };
+    const proposed = proposedProgram(published, form, actor) as { scope: { sourceRevisions: Array<{ commit: string }> } };
+    expect(proposed.scope.sourceRevisions[0]?.commit).toBe("ab".repeat(20));
   });
 });
