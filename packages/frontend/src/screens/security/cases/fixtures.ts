@@ -91,4 +91,5 @@ export const reporterCase: SecurityCase = {
   nextStep: "Waiting for the project owner's response.",
   analysis: undefined,
   triagers: undefined,
+  deposit: null,
 };

@@ -112,8 +112,8 @@ export const SecurityCase = Schema.Struct({
   duplicateOf: Schema.optional(Schema.NullOr(Schema.String)),
   triagers: Schema.optional(Schema.Array(Triager)),
   events: Schema.optional(Schema.Array(CaseEvent)),
-  deposit: Schema.optional(Schema.NullOr(Schema.Unknown)),
-});
+  deposit: Schema.optional(Schema.NullOr(Schema.Struct({ state: Schema.optional(Schema.String), amount: Schema.optional(Schema.String), payPath: Schema.optional(Schema.String) }))),
+}).check(Schema.makeFilter((record) => record.deposit === undefined || record.deposit === null || (record.deposit.amount !== undefined && /^[1-9][0-9]*$/.test(record.deposit.amount)), { expected: "a reporter security case view deposit carries its amount" }));
 
 export const CaseList = Schema.Struct({
   viewer: Schema.Struct({ githubId: Schema.String, githubLogin: Schema.String }),
