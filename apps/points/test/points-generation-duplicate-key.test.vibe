@@ -1,0 +1,11 @@
+// spec/points/retainedFreshness.md, "A generation goes live only from the operator key, complete, and not older than the live data"
+import { assert, describe, it } from "@effect/vitest"
+import { repeatedGenerationKey } from "../src/publication/liveData.vibe"
+
+const citation = `spec/points/retainedFreshness.md, "A generation goes live only from the operator key, complete, and not older than the live data"`
+
+describe("repeatedGenerationKey", () => {
+  it(`refuses a generation manifest naming one field twice (${citation})`, () => {
+    assert.deepStrictEqual(['{"format":"a"}', '{"format":"a","format":"b"}', '{"format":"a","\\u0066ormat":"b"}', '{"files":[{"path":"a","path":"b"}]}', '{"a":{"path":"x"},"b":{"path":"y"}}'].map((value) => repeatedGenerationKey(value)), [false, true, true, true, false])
+  })
+})
