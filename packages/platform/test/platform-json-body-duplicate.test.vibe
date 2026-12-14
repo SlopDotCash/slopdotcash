@@ -1,0 +1,32 @@
+// spec/slopbot/webhookDelivery.md, "Bounded bytes and strict object decoding are required"
+import { assert, describe, it } from "@effect/vitest"
+import { jsonObjectOf } from "../src/http.vibe"
+
+const citation = 'spec/slopbot/webhookDelivery.md, "Bounded bytes and strict object decoding are required"'
+
+describe("jsonObjectOf", () => {
+  it(`refuses a JSON object naming a key twice at any depth (${citation})`, () => {
+    assert.deepStrictEqual(
+      {
+        plain: jsonObjectOf('{"a":1,"b":{"a":2}}'),
+        repeated: jsonObjectOf('{"a":1,"a":2}'),
+        escaped: jsonObjectOf('{"a":1,"\\u0061":2}'),
+        nested: jsonObjectOf('{"b":{"a":1,"a":2}}'),
+        inArray: jsonObjectOf('{"b":[{"a":1,"a":2}]}'),
+        inString: jsonObjectOf('{"a":"\\"a\\":1,\\"a\\":2"}'),
+        separate: jsonObjectOf('{"b":[{"a":1},{"a":2}]}'),
+        notObject: jsonObjectOf("[1,2]"),
+      },
+      {
+        plain: { a: 1, b: { a: 2 } },
+        repeated: undefined,
+        escaped: undefined,
+        nested: undefined,
+        inArray: undefined,
+        inString: { a: '"a":1,"a":2' },
+        separate: { b: [{ a: 1 }, { a: 2 }] },
+        notObject: undefined,
+      },
+    )
+  })
+})

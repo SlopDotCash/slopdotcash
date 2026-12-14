@@ -96,6 +96,82 @@ export effect function sameOriginWrite() {
   return sameOriginJson(try HttpServerRequest.HttpServerRequest)
 }
 
+export function jsonObjectOf(text: string): Readonly<Record<string, unknown>> | undefined {
+  let value: unknown
+  try {
+    value = JSON.parse(text) as unknown
+  } catch {
+    return undefined
+  }
+  if (!isJsonObject(value)) return undefined
+  let index = 0
+  const skipSpace = () => {
+    while (index < text.length && " \t\n\r".includes(text[index] ?? "")) index += 1
+  }
+  const readString = (): string => {
+    const start = index
+    index += 1
+    while (index < text.length) {
+      const ch = text[index] ?? ""
+      index += ch === "\\" ? 2 : 1
+      if (ch === "\"") break
+    }
+    return JSON.parse(text.slice(start, index)) as string
+  }
+  const readValue = (): boolean => {
+    skipSpace()
+    const ch = text[index] ?? ""
+    if (ch === "{") {
+      index += 1
+      const keys = new Set<string>()
+      skipSpace()
+      if (text[index] === "}") {
+        index += 1
+        return true
+      }
+      for (;;) {
+        skipSpace()
+        const key = readString()
+        if (keys.has(key)) return false
+        keys.add(key)
+        skipSpace()
+        index += 1
+        if (!readValue()) return false
+        skipSpace()
+        const next = text[index] ?? ""
+        index += 1
+        if (next === "}") return true
+      }
+    }
+    if (ch === "[") {
+      index += 1
+      skipSpace()
+      if (text[index] === "]") {
+        index += 1
+        return true
+      }
+      for (;;) {
+        if (!readValue()) return false
+        skipSpace()
+        const next = text[index] ?? ""
+        index += 1
+        if (next === "]") return true
+      }
+    }
+    if (ch === "\"") {
+      readString()
+      return true
+    }
+    while (index < text.length && !" \t\n\r,}]".includes(text[index] ?? "")) index += 1
+    return true
+  }
+  try {
+    return readValue() ? value : undefined
+  } catch {
+    return undefined
+  }
+}
+
 export effect function jsonBody(limitKib: number) {
   const request = try HttpServerRequest.HttpServerRequest
   const limitBytes = limitKib * 1024
@@ -103,8 +179,9 @@ export effect function jsonBody(limitKib: number) {
     if (tooLarge(error)) throw refusedBy(payloadTooLarge(limitBytes))
     throw refusedBy(admission.invalidJson)
   }
-  const value: unknown = try Effect.try({ try: () => JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(new Uint8Array(buffer))), catch: () => refusedBy(admission.invalidJson) })
-  if (!isJsonObject(value)) throw refusedBy(admission.invalidJson)
+  const text = try Effect.try({ try: () => new TextDecoder("utf-8", { fatal: true }).decode(new Uint8Array(buffer)), catch: () => refusedBy(admission.invalidJson) })
+  const value = jsonObjectOf(text)
+  if (value === undefined) throw refusedBy(admission.invalidJson)
   return value
 }
 
@@ -143,8 +220,9 @@ export effect function requestBytes(limitBytes: number) {
 export effect function strictBody<S extends Schema.Constraint>(schema: S, limitBytes: number, invalid?: Refusal) {
   const request = try HttpServerRequest.HttpServerRequest
   const bytes = try boundedBytes(request, limitBytes)
-  const value: unknown = try Effect.try({ try: () => JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)), catch: () => refusedBy(admission.invalidUtf8Json) })
-  if (!isJsonObject(value)) throw refusedBy(admission.invalidJson)
+  const text = try Effect.try({ try: () => new TextDecoder("utf-8", { fatal: true }).decode(bytes), catch: () => refusedBy(admission.invalidUtf8Json) })
+  const value = jsonObjectOf(text)
+  if (value === undefined) throw refusedBy(admission.invalidJson)
   return try shaped(schema, value, invalid)
 }
 
