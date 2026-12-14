@@ -1,0 +1,11 @@
+// spec/fees/conversion.md, "A same-nonce EVM replacement changes only its fees, in bounded steps"
+import { assert, describe, it } from "@effect/vitest"
+import { replacementCeiling } from "../src/replacement/ceiling.vibe"
+
+const citation = `spec/fees/conversion.md, "A same-nonce EVM replacement changes only its fees, in bounded steps"`
+
+describe("replacementCeiling", () => {
+  it(`holds a negative fee at nothing (${citation})`, () => {
+    assert.deepStrictEqual([replacementCeiling("Base", { gas: 21000n, maxFeePerGas: -5n }), replacementCeiling("Base", { gas: 21000n, maxFeePerGas: 0n })], [0n, 0n])
+  })
+})

@@ -7,6 +7,6 @@ import { weiOfMegawei } from "../kernels/verified.vibe"
 export function replacementCeiling(network: EvmNetwork, original: Pick<Type2, "gas" | "maxFeePerGas">): bigint {
   const allowance = wholeBig(transactionCeilingOf(network) - additionalReserve(network)) ?? 0n
   const perGas = weiOfMegawei(allowance / (original.gas > 0n ? original.gas : 1n))
-  const tripled = original.maxFeePerGas * 3n
+  const tripled = original.maxFeePerGas > 0n ? original.maxFeePerGas * 3n : 0n
   return tripled < perGas ? tripled : perGas
 }
