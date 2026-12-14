@@ -90,10 +90,72 @@ function formatPeriodOf(value: number) {
   return isPeriod(value) ? formatPeriod(value) : ""
 }
 
+export function repeatedJsonKey(text: string): boolean {
+  const stack: Array<Set<string> | null> = []
+  let index = 0
+  const readString = (): string | undefined => {
+    let value = ""
+    index += 1
+    while (index < text.length) {
+      const char = text[index] ?? ""
+      if (char === '"') {
+        index += 1
+        return value
+      }
+      if (char === "\\") {
+        const next = text[index + 1] ?? ""
+        if (next === "u") {
+          const code = Number.parseInt(text.slice(index + 2, index + 6), 16)
+          if (!Number.isFinite(code)) return undefined
+          value += String.fromCharCode(code)
+          index += 6
+        } else {
+          value += next === "b" ? "\b" : next === "f" ? "\f" : next === "n" ? "\n" : next === "r" ? "\r" : next === "t" ? "\t" : next
+          index += 2
+        }
+      } else {
+        value += char
+        index += 1
+      }
+    }
+    return undefined
+  }
+  while (index < text.length) {
+    const char = text[index] ?? ""
+    if (char === "{") {
+      stack.push(new Set<string>())
+      index += 1
+    } else if (char === "[") {
+      stack.push(null)
+      index += 1
+    } else if (char === "}" || char === "]") {
+      stack.pop()
+      index += 1
+    } else if (char === '"') {
+      const value = readString()
+      if (value === undefined) return false
+      let next = index
+      while (next < text.length && " \t\n\r".includes(text[next] ?? "")) next += 1
+      const top = stack.at(-1)
+      if (text[next] === ":" && top instanceof Set) {
+        if (top.has(value)) return true
+        top.add(value)
+      }
+    } else {
+      index += 1
+    }
+  }
+  return false
+}
+
 export effect function reviewedPacket(bytes: Uint8Array, packetDigest: string, snapshotSha256: string) {
   try digest(packetDigest)
   if ((try sha256Hex(bytes)) !== packetDigest) throw refusal("Reviewed ASI packet digest does not match.")
-  const value = Effect.try(() => JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)) as unknown) catch effect () => {
+  const text = Effect.try(() => new TextDecoder("utf-8", { fatal: true }).decode(bytes)) catch effect () => {
+    throw refusal("The reviewed ASI packet is not UTF-8 JSON.")
+  }
+  if (repeatedJsonKey(text)) throw refusal("The reviewed ASI packet is not UTF-8 JSON.")
+  const value = Effect.try(() => JSON.parse(text) as unknown) catch effect () => {
     throw refusal("The reviewed ASI packet is not UTF-8 JSON.")
   }
   const packet = Schema.decodeUnknownEffect(ReviewedPacketFields)(value, { onExcessProperty: "error" }) catch effect () => {
