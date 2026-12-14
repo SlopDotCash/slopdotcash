@@ -17,6 +17,7 @@ export type WireStop = "dry-run" | "request-bound" | "price-bound" | "total-over
 export interface WireGate {
   stop: WireStop | undefined;
   sent: boolean;
+  started?: boolean;
 }
 
 const demoVault = `// SPDX-License-Identifier: MIT
@@ -92,7 +93,8 @@ export function boundedFetch(gate: WireGate, dryRun: boolean, spentMicroUsd: num
       gate.stop = reason;
       throw new Error(reason);
     };
-    if (request.url !== screeningEndpoint || request.method !== "POST" || gate.sent) stop("request-bound");
+    if (request.url !== screeningEndpoint || request.method !== "POST" || gate.sent || gate.started) stop("request-bound");
+    gate.started = true;
     const body = await request.text();
     const wire = wireOf(body);
     if (wire?.model !== screeningModel || wire.max_tokens !== outputTokens) stop("request-bound");
