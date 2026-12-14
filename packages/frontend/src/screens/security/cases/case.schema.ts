@@ -114,7 +114,7 @@ export const SecurityCase = Schema.Struct({
   triagers: Schema.optional(Schema.Array(Triager)),
   events: Schema.optional(Schema.Array(CaseEvent)),
   deposit: Schema.optional(Schema.NullOr(Schema.Unknown)),
-}).check(Schema.makeFilter((record) => record.view !== "restricted" || record.events === undefined || record.events.every((event) => event.actorRole !== undefined && event.actorRole.trim().length > 0), { expected: "a restricted security case view event names its actor role" }));
+}).check(Schema.makeFilter((record) => record.view !== "restricted" || record.events === undefined || record.events.every((event) => event.actorRole !== undefined && /[^\s\p{Cf}]/u.test(event.actorRole)), { expected: "a restricted security case view event names its actor role" }));
 
 export const CaseList = Schema.Struct({
   viewer: Schema.Struct({ githubId: Schema.String, githubLogin: Schema.String }),

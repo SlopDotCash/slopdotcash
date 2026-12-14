@@ -30,6 +30,7 @@ const caseRecordOf = (fields: Record<string, unknown> = {}) => ({
 
 it('reads a security case where a restricted security case view event names its actor role (spec/security/privacy.md, "Read authorization comes from the current case roles and is audited before delivery")', () => {
   expect(caseOf(caseRecordOf())).toBeDefined();
+  expect(caseOf(caseRecordOf({ events: [{ revision: 1, kind: "submit", at: "2026-12-01T00:00:00.000Z", reason: null, actorRole: "security-\u200Bmaintainer" }] }))).toBeDefined();
   expect(caseOf(caseRecordOf({ view: "reporter", viewerRoles: ["reporter"], events: [{ revision: 1, kind: "submit", at: "2026-12-01T00:00:00.000Z", reason: null }] }))).toBeDefined();
   expect(caseOf(caseRecordOf({ view: "financial", viewerRoles: ["financial"], payee: { githubLogin: "octocat" }, events: undefined }))).toBeDefined();
 });
@@ -37,4 +38,5 @@ it('reads a security case where a restricted security case view event names its 
 it('refuses a security case where a restricted security case view event names its actor role does not hold (spec/security/privacy.md, "Read authorization comes from the current case roles and is audited before delivery")', () => {
   expect(caseOf(caseRecordOf({ events: [{ revision: 1, kind: "submit", at: "2026-12-01T00:00:00.000Z", reason: null }] }))).toBeUndefined();
   expect(caseOf(caseRecordOf({ events: [{ revision: 1, kind: "submit", at: "2026-12-01T00:00:00.000Z", reason: null, actorRole: "   " }] }))).toBeUndefined();
+  for (const actorRole of ["\u200B", "\u2060", "\u00AD", " \u200B "]) expect(caseOf(caseRecordOf({ events: [{ revision: 1, kind: "submit", at: "2026-12-01T00:00:00.000Z", reason: null, actorRole }] }))).toBeUndefined();
 });
