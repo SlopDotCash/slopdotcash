@@ -113,7 +113,7 @@ export const SecurityCase = Schema.Struct({
   triagers: Schema.optional(Schema.Array(Triager)),
   events: Schema.optional(Schema.Array(CaseEvent)),
   deposit: Schema.optional(Schema.NullOr(Schema.Unknown)),
-});
+}).check(Schema.makeFilter((record) => !record.allowedActions.includes("prepare-payment") || (record.submissionState === "verified" && record.awardState === "approved" && (record.viewerRoles.includes("security-maintainer") || record.viewerRoles.includes("financial"))), { expected: "a security case prepare-payment action names a payer on an approved award" }));
 
 export const CaseList = Schema.Struct({
   viewer: Schema.Struct({ githubId: Schema.String, githubLogin: Schema.String }),
