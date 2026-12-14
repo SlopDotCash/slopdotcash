@@ -1,0 +1,13 @@
+// spec/settlement/composition.md, "An exact finalized event records one receipt and consumes the matching reserve"
+import { assert, describe, it } from "@effect/vitest"
+import { sameEvidence } from "../src/payments/terms.vibe"
+
+const citation = `spec/settlement/composition.md, "An exact finalized event records one receipt and consumes the matching reserve"`
+
+describe("sameEvidence", () => {
+  it(`matches finalized evidence only on its stated facts (${citation})`, () => {
+    const full = { kind: "paid", transactionId: "tx", eventIndex: 0, blockId: "block", obligationId: "ob", projectId: "p", network: "base-mainnet", chain: "base", vault: "0x1", githubUserId: "7", grossMicro: "10", netMicro: "9", feeMicro: "1", sourceDigest: "digest" }
+    const { sourceDigest: _dropped, ...partial } = full
+    assert.deepStrictEqual([sameEvidence(full, { ...full }), sameEvidence({}, {}), sameEvidence(partial, { ...partial })], [true, false, false])
+  })
+})

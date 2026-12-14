@@ -165,7 +165,7 @@ function fact(record: Readonly<Record<string, unknown>>, name: (typeof facts)[nu
 }
 
 export function sameEvidence(stored: Readonly<Record<string, unknown>>, incoming: Readonly<Record<string, unknown>>) {
-  return facts.every((name) => fact(stored, name) === fact(incoming, name))
+  return facts.every((name) => (name === "destination" || (stored[name] !== undefined && incoming[name] !== undefined)) && fact(stored, name) === fact(incoming, name))
 }
 
 export function sameStoredAsset(stored: Readonly<Record<string, unknown>>, asset: VaultAsset) {
