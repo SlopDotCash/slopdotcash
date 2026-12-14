@@ -435,12 +435,17 @@ export function webpMedia(bytes: Uint8Array, complete: boolean): Media {
     const paddedEnd = dataEnd + size % 2;
     const reachable = smaller(dataEnd, bytes.length) - dataStart;
     const available = reachable < 0 ? 0 : reachable;
-    if (tag === vp8x && available >= 10) {
-      canvasWidth = 1 + byteAt(bytes, dataStart + 4) + byteAt(bytes, dataStart + 5) * 256 + byteAt(bytes, dataStart + 6) * 65536;
-      canvasHeight = 1 + byteAt(bytes, dataStart + 7) + byteAt(bytes, dataStart + 8) * 256 + byteAt(bytes, dataStart + 9) * 65536;
-      if (hasPayload && (width !== canvasWidth || height !== canvasHeight)) return none();
-      width = canvasWidth;
-      height = canvasHeight;
+    if (tag === vp8x) {
+      if (size !== 10) return none();
+      if (available >= 10) {
+        const flags = byteAt(bytes, dataStart);
+        if (flags < 0 || flags % 2 === 1 || Math.floor(flags / 64) !== 0 || byteAt(bytes, dataStart + 1) !== 0 || byteAt(bytes, dataStart + 2) !== 0 || byteAt(bytes, dataStart + 3) !== 0) return none();
+        canvasWidth = 1 + byteAt(bytes, dataStart + 4) + byteAt(bytes, dataStart + 5) * 256 + byteAt(bytes, dataStart + 6) * 65536;
+        canvasHeight = 1 + byteAt(bytes, dataStart + 7) + byteAt(bytes, dataStart + 8) * 256 + byteAt(bytes, dataStart + 9) * 65536;
+        if (hasPayload && (width !== canvasWidth || height !== canvasHeight)) return none();
+        width = canvasWidth;
+        height = canvasHeight;
+      }
     } else if (tag === vp8l && available >= 5 && byteAt(bytes, dataStart) === 47) {
       const bits = le32(bytes, dataStart + 1);
       width = bits % 16384 + 1;

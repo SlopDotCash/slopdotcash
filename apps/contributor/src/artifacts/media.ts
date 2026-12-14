@@ -275,12 +275,16 @@ function webpMetadata(bytes: Uint8Array, complete: boolean): Dimensions | null {
     const paddedEnd = dataEnd + (size % 2);
     const available = Math.max(0, Math.min(dataEnd, bytes.length) - dataStart);
     const at = (index: number) => bytes[dataStart + index] ?? 0;
-    if (type === "VP8X" && available >= 10) {
-      canvasWidth = 1 + at(4) + (at(5) << 8) + (at(6) << 16);
-      canvasHeight = 1 + at(7) + (at(8) << 8) + (at(9) << 16);
-      if (hasStillPayload && (width !== canvasWidth || height !== canvasHeight)) return null;
-      width = canvasWidth;
-      height = canvasHeight;
+    if (type === "VP8X") {
+      if (size !== 10) return null;
+      if (available >= 10) {
+        if ((at(0) & 0xc1) !== 0 || at(1) !== 0 || at(2) !== 0 || at(3) !== 0) return null;
+        canvasWidth = 1 + at(4) + (at(5) << 8) + (at(6) << 16);
+        canvasHeight = 1 + at(7) + (at(8) << 8) + (at(9) << 16);
+        if (hasStillPayload && (width !== canvasWidth || height !== canvasHeight)) return null;
+        width = canvasWidth;
+        height = canvasHeight;
+      }
     } else if (type === "VP8L" && available >= 5 && at(0) === 0x2f) {
       const bits = view.getUint32(dataStart + 1, true);
       width = (bits & 0x3fff) + 1;
