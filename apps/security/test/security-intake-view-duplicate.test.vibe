@@ -1,0 +1,21 @@
+// spec/security/privacy.md, "Read authorization comes from the current case roles and is audited before delivery"
+import { assert, describe, it } from "@effect/vitest"
+import { receiptViewRequested } from "../src/intake/list.vibe"
+
+const citation = 'spec/security/privacy.md, "Read authorization comes from the current case roles and is audited before delivery"'
+
+describe("receiptViewRequested", () => {
+  it(`does not answer the receipt view when the view parameter is named twice (${citation})`, () => {
+    assert.deepStrictEqual(
+      {
+        single: receiptViewRequested(new URLSearchParams("view=receipt")),
+        absent: receiptViewRequested(new URLSearchParams("")),
+        other: receiptViewRequested(new URLSearchParams("view=full")),
+        receiptThenFull: receiptViewRequested(new URLSearchParams("view=receipt&view=full")),
+        fullThenReceipt: receiptViewRequested(new URLSearchParams("view=full&view=receipt")),
+        twice: receiptViewRequested(new URLSearchParams("view=receipt&view=receipt")),
+      },
+      { single: true, absent: false, other: false, receiptThenFull: false, fullThenReceipt: false, twice: false },
+    )
+  })
+})

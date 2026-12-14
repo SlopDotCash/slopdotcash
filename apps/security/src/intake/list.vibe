@@ -227,9 +227,14 @@ effect function reportBody(actor: Actor, stored: StoredIntake, observed: Observe
   return parsed.report
 }
 
+export function receiptViewRequested(query: URLSearchParams): boolean {
+  const values = query.getAll("view")
+  return values.length === 1 && values[0] === "receipt"
+}
+
 effect function read(actor: Actor, id: string, query: URLSearchParams) {
   const { stored, row, observed } = try readable(actor, id)
-  if (query.get("view") === "receipt") {
+  if (receiptViewRequested(query)) {
     try (try D1).run(sql`INSERT INTO security_intake_access_log(submission_id,actor_github_id,action,at) VALUES(${id},${actor.githubId},'read',${try isoNow()})`)
     return answer({ recipientGithubId: actor.githubId, submission: try shownRead(row, stored, observed) })
   }
