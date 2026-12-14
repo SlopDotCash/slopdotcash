@@ -40,7 +40,7 @@ export function isEvmAccount(value: string): boolean {
 }
 
 export function isSolanaAddressText(value: string): boolean {
-  //@ ensures \result <==> 32 <= value.length && value.length <= 44 && forall(i, 0 <= i && i < value.length ==> isBase58Code(value.charCodeAt(i)))
+  //@ ensures \result ==> 32 <= value.length && value.length <= 44 && forall(i, 0 <= i && i < value.length ==> isBase58Code(value.charCodeAt(i)))
   if (value.length < 32 || value.length > 44) return false;
   let i = 0;
   while (i < value.length) {
@@ -50,7 +50,13 @@ export function isSolanaAddressText(value: string): boolean {
     if (!isBase58Code(value.charCodeAt(i))) return false;
     i += 1;
   }
-  return true;
+  const alphabet = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+  let leading = 0;
+  while (leading < value.length && value.charCodeAt(leading) === 49) leading += 1;
+  let numeric = 0n;
+  for (const char of value) numeric = numeric * 58n + BigInt(alphabet.indexOf(char));
+  const bytes = numeric === 0n ? 0 : Math.ceil(numeric.toString(2).length / 8);
+  return leading + bytes === 32;
 }
 
 export function isCanonicalSignatureText(value: string): boolean {

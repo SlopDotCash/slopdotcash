@@ -1,0 +1,11 @@
+// spec/backend/wallets.md, "Registration appends an immutable successor or returns the current registry row"
+import { assert, describe, it } from "@effect/vitest"
+import { isSolanaAddressText } from "../src/wallets/verify.ts"
+
+const citation = `spec/backend/wallets.md, "Registration appends an immutable successor or returns the current registry row"`
+
+describe("isSolanaAddressText", () => {
+  it(`accepts only text that decodes to one Solana key (${citation})`, () => {
+    assert.deepStrictEqual([isSolanaAddressText("EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"), isSolanaAddressText("1".repeat(32)), isSolanaAddressText("1".repeat(44)), isSolanaAddressText("z".repeat(44))], [true, true, false, false])
+  })
+})
