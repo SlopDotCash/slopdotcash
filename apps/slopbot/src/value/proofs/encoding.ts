@@ -3,8 +3,10 @@ import { sha256Of } from "@repo/platform/git/bytes";
 
 /** @throws {never} */
 export function base64Bytes(text: string): Uint8Array | undefined {
+  if (text.length % 4 !== 0 || !/^[A-Za-z0-9+/]*={0,2}$/u.test(text)) return undefined;
   try {
-    return Uint8Array.from(atob(text), (character) => character.charCodeAt(0));
+    const bytes = Uint8Array.from(atob(text), (character) => character.charCodeAt(0));
+    return base64Text(bytes) === text ? bytes : undefined;
   } catch {
     return undefined;
   }
