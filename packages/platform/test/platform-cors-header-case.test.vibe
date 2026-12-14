@@ -1,0 +1,18 @@
+import { assert, it } from "@effect/vitest"
+import { corsHeadersOf, route } from "../src/route.vibe"
+
+it("a CORS header declared in another case is the same header", () => {
+  const declared = route({
+    method: "POST",
+    path: "/api/v1/fixture",
+    access: "bearer",
+    limitKib: 1,
+    request: undefined,
+    answer: Schema.String,
+    rejected: "rejected",
+    cache: "no-store",
+    cors: ["https://slop.cash"],
+    corsHeaders: ["Authorization", "Content-Type", "authorization"],
+  })
+  assert.deepStrictEqual(corsHeadersOf(declared), ["authorization", "content-type"])
+})
