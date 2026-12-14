@@ -1,7 +1,11 @@
+import path from "node:path";
+import { pathToFileURL } from "node:url";
 import type { CliContext, CommandResult } from "../runner.ts";
 import { buildDelegatedArgs, runDelegatedTool } from "./delegate.ts";
 
 interface EmulateFlags {
+  readonly run: string | undefined;
+  readonly browse: boolean;
   readonly manifest: string | undefined;
   readonly "strict-verified": boolean;
   readonly service: string | undefined;
@@ -25,12 +29,30 @@ function parsePositiveTimeout(raw: string): string | undefined {
   return Number.isSafeInteger(parsed) && parsed >= 1 ? String(parsed) : undefined;
 }
 
+// spec/governance.md, "Story: Complete the approved MVP with auditable evidence"
+async function runWebsites(sites: readonly string[], flags: EmulateFlags): Promise<CommandResult> {
+  for (const [name, value] of Object.entries(flags)) {
+    if (name === "run" || name === "browse" || value === undefined || value === false || (Array.isArray(value) && value.length === 0)) continue;
+    return { ok: false, message: `--${name} is unavailable for website twins. Use VIBESTACK_TWINS_URL for the loopback server.`, exitCode: 2 };
+  }
+  const root = process.env.VIBESTACK_EMULATORS_DIR;
+  if (!root || !path.isAbsolute(root)) {
+    return { ok: false, message: "Set VIBESTACK_EMULATORS_DIR to the absolute path of a trusted vibestack-emulators checkout.", exitCode: 2 };
+  }
+  const client: {
+    websiteCommand(options: { sites: readonly string[]; run: string | undefined; browse: boolean }): Promise<CommandResult>;
+  } = await import(pathToFileURL(path.join(root, "qa/consumer.mjs")).href);
+  return client.websiteCommand({ sites, run: flags.run, browse: flags.browse });
+}
+
 export async function runEmulate(
   { flags, positionals }: { readonly flags: EmulateFlags; readonly positionals: readonly string[] },
   ctx: CliContext,
 ): Promise<CommandResult> {
-  const { findUnexpectedEmulatePositional, runEmulateCommand } = await import("vibestack/emulate");
   const subcommand = positionals[0];
+  if (subcommand === "twins") return runWebsites(positionals.slice(1), flags);
+  if (flags.browse || flags.run !== undefined) return { ok: false, message: "--run and --browse require emulate twins.", exitCode: 2 };
+  const { findUnexpectedEmulatePositional, runEmulateCommand } = await import("vibestack/emulate");
   if (subcommand !== undefined) {
     const unexpected = findUnexpectedEmulatePositional(subcommand, positionals.slice(1), flags.service);
     if (unexpected !== undefined) {
