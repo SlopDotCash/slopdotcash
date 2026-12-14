@@ -1,0 +1,11 @@
+// spec/points/evaluations.md, "A manifest is admitted only with a review, a bounded award and evidence in time order"
+import { assert, describe, it } from "@effect/vitest"
+import { avatarHost } from "../src/evaluations/manifests.vibe"
+
+const citation = `spec/points/evaluations.md, "A manifest is admitted only with a review, a bounded award and evidence in time order"`
+
+describe("avatarHost", () => {
+  it(`reads an evaluation avatar on the root-dot host (${citation})`, () => {
+    assert.deepStrictEqual(["avatars.githubusercontent.com", "avatars.githubusercontent.com.", "avatars.githubusercontent.com..", "github.com", "avatars.githubusercontent.com.evil.example"].map((host) => avatarHost(host)), [true, true, false, false, false])
+  })
+})

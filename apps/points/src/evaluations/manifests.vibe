@@ -91,9 +91,14 @@ function canonicalGitHubUrl(value: string, paths: ReadonlyArray<string>, hash?: 
   return hash === undefined ? url.hash === "" : hash.test(url.hash)
 }
 
+export function avatarHost(hostname: string): boolean {
+  return hostname === "avatars.githubusercontent.com" || hostname === "avatars.githubusercontent.com."
+}
+
 function canonicalAvatar(value: string) {
   const url = value.length <= 512 ? parsedUrl(value) : undefined
-  if (url === undefined || url.protocol !== "https:" || url.hostname !== "avatars.githubusercontent.com" || url.username !== "" || url.password !== "" || url.port !== "") return undefined
+  if (url === undefined || url.protocol !== "https:" || !avatarHost(url.hostname) || url.username !== "" || url.password !== "" || url.port !== "") return undefined
+  url.hostname = "avatars.githubusercontent.com"
   const version = url.searchParams.get("v")
   url.search = version === null ? "" : `v=${version}`
   return url.toString()
