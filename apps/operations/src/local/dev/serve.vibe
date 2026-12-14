@@ -147,13 +147,17 @@ export function mailSink(desk: MailDesk): MailSink {
   }
 }
 
+export function pendingMigrations(names: ReadonlyArray<string>, done: ReadonlySet<string>): ReadonlyArray<string> {
+  return names.filter((name) => name.toLowerCase().endsWith(".sql") && !done.has(name)).sort()
+}
+
 export effect function migrated(directory: string) {
   const fs = try FileSystem.FileSystem
   const path = try Path.Path
   const db = try D1
   try db.run(sql`CREATE TABLE IF NOT EXISTS dev_migrations (name TEXT PRIMARY KEY) STRICT`)
   const done = new Set((try rows(Applied, sql`SELECT name FROM dev_migrations`)).map((row) => row.name))
-  const files = (try fs.readDirectory(directory)).filter((name) => name.endsWith(".sql") && !done.has(name)).sort()
+  const files = pendingMigrations(try fs.readDirectory(directory), done)
   for (const file of files) {
     const source = try fs.readFileString(path.join(directory, file))
     const parts = try Effect.try({ try: () => statements(source), catch: (cause) => new LocalUnavailable({ reason: `${file}: ${reasonOf(cause)}` }) })

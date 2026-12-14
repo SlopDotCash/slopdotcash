@@ -1,0 +1,11 @@
+// spec/backend/local.md, "A handoff binds one actor, exact loopback origin and environment"
+import { assert, describe, it } from "@effect/vitest"
+import { pendingMigrations } from "../src/local/dev/serve.vibe"
+
+const citation = `spec/backend/local.md, "A handoff binds one actor, exact loopback origin and environment"`
+
+describe("pendingMigrations", () => {
+  it(`runs local dev migrations with any-case .sql extension (${citation})`, () => {
+    assert.deepStrictEqual(pendingMigrations(["0002_b.SQL", "0001_a.sql", "0003_c.Sql", "notes.md", "0004_d.sqlx"], new Set(["0001_a.sql"])), ["0002_b.SQL", "0003_c.Sql"])
+  })
+})
