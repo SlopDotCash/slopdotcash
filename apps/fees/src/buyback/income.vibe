@@ -30,6 +30,10 @@ function same(network: Network, column: Statement, value: string): Statement {
   return network === "Solana" ? sql`${column} = ${value}` : sql`lower(${column}) = lower(${value})`
 }
 
+export function receiptKey(network: Network, receipt: string): string {
+  return network === "Solana" ? receipt : receipt.toLowerCase()
+}
+
 function earlier(a: IncomeEntry, b: IncomeEntry) {
   return a.chainTime - b.chainTime
 }
@@ -43,8 +47,8 @@ export effect function incomeEvidence(query: IncomeQuery, booked: ReadonlyArray<
     const amount = try exactAmount(row.amount_out, `fee journal row ${row.id}`)
     if (amount > 0n) entries.push({ kind: row.kind === "conversion" ? "ConversionOutput" : "UsdcClaim", text: row.id, amount: amountOf(amount), chainTime: millisOf(row.finalized_at) - offset })
   }
-  const claimed = new Set(found.flatMap((row) => row.kind === "claim" ? [row.tx_id, row.landed_tx_id].flatMap((tx) => tx === null ? [] : [tx.toLowerCase()]) : []))
-  const doubled = booked.find((fee) => claimed.has(fee.receipt.toLowerCase()))
+  const claimed = new Set(found.flatMap((row) => row.kind === "claim" ? [row.tx_id, row.landed_tx_id].flatMap((tx) => tx === null ? [] : [receiptKey(network, tx)]) : []))
+  const doubled = booked.find((fee) => claimed.has(receiptKey(network, fee.receipt)))
   if (doubled !== undefined) throw new RowMismatch({ text: `direct-award fee ${doubled.receipt}`, issue: "a USDC direct-award receipt is also a payout-fee claim" })
   for (const fee of booked) if (fee.amount > 0n && fee.chainTime >= buybackStart) entries.push({ kind: "DirectFee", text: fee.receipt, amount: amountOf(fee.amount), chainTime: fee.chainTime })
   const escrow = escrowNetworks[network]

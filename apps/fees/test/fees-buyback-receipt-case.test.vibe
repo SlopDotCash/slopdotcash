@@ -1,0 +1,11 @@
+// spec/fees/buyback.md, "Only finalized income from a named source at or after activation increases the budget"
+import { assert, describe, it } from "@effect/vitest"
+import { receiptKey } from "../src/buyback/income.vibe"
+
+const citation = `spec/fees/buyback.md, "Only finalized income from a named source at or after activation increases the budget"`
+
+describe("receiptKey", () => {
+  it(`tells two Solana receipts apart in any letter case (${citation})`, () => {
+    assert.deepStrictEqual([receiptKey("Solana", "AbC"), receiptKey("Solana", "aBc"), receiptKey("Base", "0xAbC")], ["AbC", "aBc", "0xabc"])
+  })
+})
