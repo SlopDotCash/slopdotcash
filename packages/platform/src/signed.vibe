@@ -74,7 +74,7 @@ export effect function verifySigned(request: SignedRequest, keys: ReadonlyMap<st
   const now = try Clock.currentTimeMillis
   if (now - at > windowSeconds * 1000) throw new SignatureRefused({ reason: "expired" })
   if (at - now > windowSeconds * 1000) throw new SignatureRefused({ reason: "future" })
-  const keyId = request.headers[signatureHeaders.key] ?? ""
+  const keyId = (request.headers[signatureHeaders.key] ?? "").trim().toLowerCase()
   const publicKey = keys.get(keyId)
   if (publicKey === undefined) throw new SignatureRefused({ reason: "unknownKey" })
   const signature = base64Bytes(request.headers[signatureHeaders.signature] ?? "")

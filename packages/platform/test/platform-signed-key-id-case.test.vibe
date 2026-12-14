@@ -1,0 +1,31 @@
+// spec/security/admission.md, "A signed service request binds method, path, timestamp and body digest and is refused outside a five-minute window"
+import { assert, layer } from "@effect/vitest"
+import * as Base64 from "effect/encoding/Base64"
+import * as Hex from "effect/encoding/Hex"
+import { TestClock } from "effect/testing"
+import { base64url, utf8, webCrypto } from "../src/crypto.vibe"
+import { serviceKeys, signedHeaders, verifySigned } from "../src/signed.vibe"
+
+const citation = 'spec/security/admission.md, "A signed service request binds method, path, timestamp and body digest and is refused outside a five-minute window"'
+const seed = "9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60"
+const publicKey = "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a"
+
+function bytes(hex: string) {
+  return Result.getOrUndefined(Hex.decode(hex)) ?? new Uint8Array()
+}
+
+layer(webCrypto)((it) => {
+  it.effect(`A signed service request naming its key digest in uppercase hex is verified under the same key (${citation})`, () => effect {
+    const key = Redacted.make(JSON.stringify({ kty: "OKP", crv: "Ed25519", d: base64url(bytes(seed)), x: base64url(bytes(publicKey)) }))
+    const keys = try serviceKeys(Base64.encode(bytes(publicKey)))
+    const body = utf8("{}")
+    const path = "/api/v1/vetting/results?attempt=1"
+    try TestClock.setTime(1794830400000)
+    const headers = try signedHeaders({ key, method: "POST", path, body })
+    const upper = { ...headers, "x-slop-vetting-key": (headers["x-slop-vetting-key"] ?? "").toUpperCase() }
+    const accepted = try verifySigned({ method: "POST", path, headers: upper, body }, keys)
+    const unknown = verifySigned({ method: "POST", path, headers: { ...upper, "x-slop-vetting-key": "AB".repeat(32) }, body }, keys) catch (error) => error.reason
+    try Effect.try(() => assert.strictEqual(accepted.keyId, headers["x-slop-vetting-key"]))
+    try Effect.try(() => assert.strictEqual(unknown, "unknownKey"))
+  })
+})
