@@ -181,15 +181,12 @@ function mergeShapes(a: ShapeNode, b: ShapeNode): ShapeNode {
       return { kind: "array", item: mergeShapes(a.item, b.item) };
     }
     if (a.kind === "object" && b.kind === "object") {
-      const fields: Record<string, ShapeNode> = {};
       const keys = new Set([...Object.keys(a.fields), ...Object.keys(b.fields)]);
-      for (const key of [...keys].sort()) {
+      const fields = Object.fromEntries([...keys].sort().map((key) => {
         const left = a.fields[key];
         const right = b.fields[key];
-        if (left && right) fields[key] = mergeShapes(left, right);
-        else if (left) fields[key] = mergeShapes(left, { kind: "null" });
-        else if (right) fields[key] = mergeShapes({ kind: "null" }, right);
-      }
+        return [key, left && right ? mergeShapes(left, right) : left ? mergeShapes(left, { kind: "null" }) : mergeShapes({ kind: "null" }, right!)];
+      }));
       return { kind: "object", fields };
     }
   }
@@ -231,13 +228,12 @@ export function extractShape(value: unknown, options?: ExtractShapeOptions): Sha
       return { kind: "array", item: merged };
     }
     if (typeof val === "object") {
-      const fields: Record<string, ShapeNode> = {};
-      for (const fieldKey of Object.keys(val as Record<string, unknown>).sort()) {
-        const lower = fieldKey.toLowerCase();
-        if (ignore.has(lower)) continue;
-        if (stripVolatileKeys && DEFAULT_VOLATILE_KEYS.has(lower)) continue;
-        fields[fieldKey] = visit((val as Record<string, unknown>)[fieldKey], fieldKey);
-      }
+      const fields = Object.fromEntries(Object.keys(val as Record<string, unknown>).sort()
+        .filter((fieldKey) => {
+          const lower = fieldKey.toLowerCase();
+          return !ignore.has(lower) && !(stripVolatileKeys && DEFAULT_VOLATILE_KEYS.has(lower));
+        })
+        .map((fieldKey) => [fieldKey, visit((val as Record<string, unknown>)[fieldKey], fieldKey)]));
       return { kind: "object", fields };
     }
     return { kind: "unknown" };
@@ -278,13 +274,12 @@ function describeShape(node: ShapeNode): string {
 
 function stripIgnoredFromNode(node: ShapeNode, ignore: ReadonlySet<string>, stripVolatileKeys: boolean): ShapeNode {
   if (node.kind === "object") {
-    const fields: Record<string, ShapeNode> = {};
-    for (const [k, v] of Object.entries(node.fields)) {
-      const lower = k.toLowerCase();
-      if (ignore.has(lower)) continue;
-      if (stripVolatileKeys && DEFAULT_VOLATILE_KEYS.has(lower)) continue;
-      fields[k] = stripIgnoredFromNode(v, ignore, stripVolatileKeys);
-    }
+    const fields = Object.fromEntries(Object.entries(node.fields)
+      .filter(([k]) => {
+        const lower = k.toLowerCase();
+        return !ignore.has(lower) && !(stripVolatileKeys && DEFAULT_VOLATILE_KEYS.has(lower));
+      })
+      .map(([k, v]) => [k, stripIgnoredFromNode(v, ignore, stripVolatileKeys)]));
     return { kind: "object", fields };
   }
   if (node.kind === "array") {
