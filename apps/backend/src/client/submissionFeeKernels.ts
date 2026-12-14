@@ -30,6 +30,7 @@ export function slopFeeUnits(stableMinor: bigint, rateScaled: bigint, shareBps: 
   //@ requires stableMinor > 0 && rateScaled > 0 && shareBps > 0 && stableUnit > 0
   //@ ensures \result >= 0
   //@ ensures \result === 0 <==> stableMinor * rateScaled * shareBps < stableUnit * 10000
+  if (stableMinor <= 0n || rateScaled <= 0n || shareBps <= 0n || stableUnit <= 0n) return 0n;
   const exact = (stableMinor * rateScaled * shareBps) / (stableUnit * basisPoints);
   return exact > 0n ? twoSignificant(exact) : 0n;
 }
