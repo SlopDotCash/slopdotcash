@@ -57,8 +57,12 @@ effect function messageOf(response: HttpClientResponse.HttpClientResponse) {
   return typeof message === "string" ? message : ""
 }
 
+export function jsonMediaType(header: string | undefined): boolean {
+  return (header ?? "").split(";")[0]?.trim().toLowerCase() === "application/json"
+}
+
 export effect function refusalMessage(response: HttpClientResponse.HttpClientResponse) {
-  if (!(response.headers["content-type"] ?? "").startsWith("application/json")) return ""
+  if (!jsonMediaType(response.headers["content-type"])) return ""
   return timeout(messageOf(response), Duration.millis(refusalMessageTimeoutMs)) catch () => ""
 }
 

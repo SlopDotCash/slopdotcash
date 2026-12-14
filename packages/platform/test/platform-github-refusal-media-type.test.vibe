@@ -1,0 +1,22 @@
+// spec/points/ingestion.md, "A read classifies each response and waits only for a rate limit, a retried page or a gateway error"
+import { assert, describe, it } from "@effect/vitest"
+import { jsonMediaType } from "../src/github/errors.vibe"
+
+const citation = 'spec/points/ingestion.md, "A read classifies each response and waits only for a rate limit, a retried page or a gateway error"'
+
+describe("jsonMediaType", () => {
+  it(`reads the JSON media type in any letter case with parameters (${citation})`, () => {
+    assert.deepStrictEqual(
+      {
+        plain: jsonMediaType("application/json"),
+        charset: jsonMediaType("application/json; charset=utf-8"),
+        upper: jsonMediaType("Application/JSON; Charset=UTF-8"),
+        spaced: jsonMediaType(" application/json "),
+        longer: jsonMediaType("application/jsonx"),
+        text: jsonMediaType("text/plain"),
+        absent: jsonMediaType(undefined),
+      },
+      { plain: true, charset: true, upper: true, spaced: true, longer: false, text: false, absent: false },
+    )
+  })
+})
