@@ -113,7 +113,8 @@ export const SecurityCase = Schema.Struct({
   triagers: Schema.optional(Schema.Array(Triager)),
   events: Schema.optional(Schema.Array(CaseEvent)),
   deposit: Schema.optional(Schema.NullOr(Schema.Unknown)),
-});
+  relatedPartyReviewerGithubId: Schema.optional(Schema.NullOr(Schema.String)),
+}).check(Schema.makeFilter((record) => record.view !== "restricted" || record.relatedPartyReviewerGithubId === null || (record.relatedPartyReviewerGithubId !== undefined && record.relatedPartyReviewerGithubId.trim().length > 0), { expected: "a restricted security case view carries its related-party reviewer" }));
 
 export const CaseList = Schema.Struct({
   viewer: Schema.Struct({ githubId: Schema.String, githubLogin: Schema.String }),
