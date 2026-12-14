@@ -90,6 +90,8 @@ export function needsPendingMonthly(counters: VaultCounters): boolean {
 export function conservedTotals(read: VaultTotalsRead, observed: { readonly pendingMonthly: string | undefined; readonly nativeBalance: bigint | undefined }): TotalsOutcome {
   const { counters } = read;
   if (read.native && (read.decimals !== 18 || observed.nativeBalance !== counters.balance)) return refused("NativeBalanceMismatch");
+  // EscrowMath.payoutFee is ceil(gross / 50) and withdrawUnused reverts on gross 0, so every withdrawal the
+  // vault records charges at least 1: gross withdrawn with zero withdrawal fees is a state it cannot hold.
   if (counters.withdrawalFees > counters.grossWithdrawn || (counters.grossWithdrawn > 0n && counters.withdrawalFees === 0n) || counters.accruedFees > counters.payoutFees + counters.withdrawalFees) return refused("NotConserved");
   const pending = needsPendingMonthly(counters) ? (observed.pendingMonthly === undefined ? undefined : decodeUint(observed.pendingMonthly, U256_MAX)) : 0n;
   if (pending === undefined) return refused("NotConserved");

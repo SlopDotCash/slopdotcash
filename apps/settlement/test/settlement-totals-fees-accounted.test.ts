@@ -15,11 +15,15 @@ describe("conservedTotals", () => {
     expect(read(counters({})).kind).toBe("Totals");
     expect(read(counters({ accruedFees: 0n, balance: 594n })).kind).toBe("Totals");
     expect(read({ deposited: 1n, paid: 0n, payoutFees: 0n, grossWithdrawn: 1n, withdrawalFees: 1n, free: 0n, reservedPrincipal: 0n, reservedFees: 0n, accruedFees: 1n, balance: 1n }).kind).toBe("Totals");
+    // The withdrawal fee is ceil(gross / 50) (EscrowMath.payoutFee), so the smallest withdrawals still
+    // charge 1: gross 49 with fee 1 is holdable, gross 49 with fee 0 is not.
+    expect(read({ deposited: 49n, paid: 0n, payoutFees: 0n, grossWithdrawn: 49n, withdrawalFees: 1n, free: 0n, reservedPrincipal: 0n, reservedFees: 0n, accruedFees: 1n, balance: 1n }).kind).toBe("Totals");
   });
 
   it("refuses fee counters the vault cannot hold", () => {
     expect(read(counters({ withdrawalFees: 101n })).kind).toBe("Refused");
     expect(read(counters({ accruedFees: 9n, balance: 603n })).kind).toBe("Refused");
     expect(read(counters({ withdrawalFees: 0n, accruedFees: 6n, balance: 600n })).kind).toBe("Refused");
+    expect(read({ deposited: 49n, paid: 0n, payoutFees: 0n, grossWithdrawn: 49n, withdrawalFees: 0n, free: 0n, reservedPrincipal: 0n, reservedFees: 0n, accruedFees: 0n, balance: 0n }).kind).toBe("Refused");
   });
 });
