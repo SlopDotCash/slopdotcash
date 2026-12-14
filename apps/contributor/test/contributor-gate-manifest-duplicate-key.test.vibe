@@ -1,0 +1,11 @@
+// spec/contributor/publication.md, "Skill artifacts need published skill fields and current clearance, and an unverified clearance answers retry"
+import { assert, describe, it } from "@effect/vitest"
+import { repeatedJsonKey } from "../src/publication/gate.vibe"
+
+const citation = `spec/contributor/publication.md, "Skill artifacts need published skill fields and current clearance, and an unverified clearance answers retry"`
+
+describe("repeatedJsonKey", () => {
+  it(`refuses a project manifest naming one field twice (${citation})`, () => {
+    assert.deepStrictEqual(['{"skill":{"publishAtRoot":true},"skill":{"publishAtRoot":false}}', '{"skill":{},"ski\\u006cl":{}}', '{"skill":{"publishAtRoot":true,"publishAtRoot":false}}', '{"skill":{"publishAtRoot":true}}', '{"a":{"id":"x"},"b":{"id":"y"}}', '{"note":"\\"skill\\":1"}'].map((text) => repeatedJsonKey(text)), [true, true, true, false, false, false])
+  })
+})
