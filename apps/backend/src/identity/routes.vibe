@@ -39,12 +39,16 @@ effect function failed(row: PageRow) {
   return try htmlAnswer(row.status, () => failurePage(row.html, site))
 }
 
+export function repeatedIdentityField(query: URLSearchParams): boolean {
+  return ["flow_id", "state", "code", "error"].some((name) => query.getAll(name).length > 1)
+}
+
 effect function authorize() {
   const gated = try publicGate()
   if (gated !== undefined) return gated
   const settings = try IdentitySettings
   const query = new URL((try HttpServerRequest.HttpServerRequest).originalUrl).searchParams
-  const flowId = query.get("flow_id")
+  const flowId = repeatedIdentityField(query) ? null : query.get("flow_id")
   const state = query.get("state")
   if (flowId === null || !flowShape.test(flowId) || state === null || !capabilityShape.test(state)) throw refusedBy(authorizeRows.invalidRequestInvalidAuthorizationLink)
   const flow = try authorizable(flowId, state)
@@ -78,7 +82,7 @@ effect function callback() {
   if (gated !== undefined) return gated
   const request = try HttpServerRequest.HttpServerRequest
   const query = new URL(request.originalUrl).searchParams
-  const state = query.get("state")
+  const state = repeatedIdentityField(query) ? null : query.get("state")
   const code = query.get("code") ?? ""
   const refusedByGitHub = query.has("error")
   const cookie = request.cookies[stateCookie]
