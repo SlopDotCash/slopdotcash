@@ -720,8 +720,21 @@ function buildTemplate(name: string, source: string, text: string, options: Effe
   const prove = `adapter_prove_${name}`;
   const step = funs.find((f) => f.name === "step");
 
+  // The helpers and imports the adapter itself declares: a definition with one of these names would be
+  // declared twice in the generated file (consts are not INTERNAL-filtered the way funs are).
+  const generated = [
+    ...(names.length || instances.length ? ["M"] : []),
+    ...(step || instances.length ? [RUNTIME] : []),
+    ...(step ? [`snapshot_${name}`, `snapshot_in_${name}`, `snapshot_frozen_${name}`, `snapshot_copy_${name}`,
+      `snapshot_cache_${name}`, `snapshot_cache_set_${name}`, prove, `snapshot_machine_${name}`] : []),
+    ...instances.map(held),
+    CODEC,
+    ...declared.filter((d) => d.shape.kind !== "instance").map((d) => `adapter_schema_${d.name}`),
+    ...[...new Set([...foreignTypes.values()].map((f) => `adapter_schemas_${f.module}`))],
+  ];
   const reserved = (step ? [...OWN, SCHEMAS, STANDARD_SCHEMAS, STANDARD_JSON_SCHEMAS] : types.length ? [SCHEMAS, STANDARD_SCHEMAS, STANDARD_JSON_SCHEMAS] : [])
-    .find((n) => names.includes(n) || types.includes(n)) ?? (types.length && names.includes("T") ? "T" : undefined);
+    .find((n) => names.includes(n) || types.includes(n)) ?? generated.find((n) => names.includes(n))
+    ?? (types.length && names.includes("T") ? "T" : undefined);
   if (reserved) fail(`${source}: \`${reserved}\` is a name of the generated Effect adapter (gen/${name}.effect.ts); name the definition otherwise`);
 
   const schemas = schemaLines(name, declared, foreignTypes, options);

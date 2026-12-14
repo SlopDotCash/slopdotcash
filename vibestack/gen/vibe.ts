@@ -59,8 +59,21 @@ function buildVibeTemplate(name: string, source: string, text: string): CachedTe
   const step = funs.find((f) => f.name === "step");
   const storageCodec = names.includes("parseStoredState");
 
+  // The helpers and imports the adapter itself declares: a definition with one of these names would be
+  // declared twice in the generated file (consts are not INTERNAL-filtered the way funs are).
+  const generated = [
+    ...(names.length || instances.length ? ["M"] : []),
+    ...(step || instances.length ? [RUNTIME] : []),
+    ...(step ? [freeze, capture, `snapshot_frozen_${name}`, `snapshot_copy_${name}`, storedCache, cacheSet, prove,
+      stringify, `snapshot_machine_${name}`, "KeyValueStore", "PreventSchedulerYield"] : []),
+    ...instances.map(held),
+    "adapter_codec",
+    ...declared.filter((d) => d.shape.kind !== "instance").map((d) => `adapter_schema_${d.name}`),
+    ...[...new Set([...foreignTypes.values()].map((f) => `adapter_schemas_${f.module}`))],
+  ];
   const reserved = (step ? [...OWN, SCHEMAS, STANDARD_SCHEMAS, STANDARD_JSON_SCHEMAS] : types.length ? [SCHEMAS, STANDARD_SCHEMAS, STANDARD_JSON_SCHEMAS] : [])
-    .find((n) => names.includes(n) || types.includes(n)) ?? (types.length && names.includes("T") ? "T" : undefined);
+    .find((n) => names.includes(n) || types.includes(n)) ?? generated.find((n) => names.includes(n))
+    ?? (types.length && names.includes("T") ? "T" : undefined);
   if (reserved) fail(`${source}: \`${reserved}\` is a name of the generated Effect adapter (gen/${name}.effect.vibe); name the definition otherwise`);
 
   const schemas = schemaLines(name, declared, foreignTypes, { foreignSuffix: ".effect.vibe" });
