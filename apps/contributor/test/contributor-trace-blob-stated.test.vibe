@@ -1,0 +1,13 @@
+// spec/contributor/traceServer.md, "The run, its intents, reservation, objects and events are separate records"
+import { assert, describe, it } from "@effect/vitest"
+import { sameBlob } from "../src/traces/codec.vibe"
+
+const citation = `spec/contributor/traceServer.md, "The run, its intents, reservation, objects and events are separate records"`
+
+describe("sameBlob", () => {
+  it(`matches a trace blob only on its stated facts (${citation})`, () => {
+    const blob = (digest: string, size: number) => ({ digest, size, contentType: "TextPlain" as const })
+    const digest = "a".repeat(64)
+    assert.deepStrictEqual([sameBlob(blob(digest, 3), blob(digest, 3)), sameBlob(blob(digest, -1), blob(digest, -1)), sameBlob(blob("x", 3), blob("x", 3))], [true, false, false])
+  })
+})
