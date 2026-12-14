@@ -15,7 +15,7 @@ effect function optionsOf(args: ReadonlyArray<string>) {
   for (let index = 0; index < args.length; index += 2) {
     const flag = args[index] ?? ""
     const value = args[index + 1] ?? ""
-    if ((flag !== "--out" && flag !== "--registry") || value === "" || values.has(flag)) throw refused(usage)
+    if ((flag !== "--out" && flag !== "--registry") || value.trim() === "" || values.has(flag)) throw refused(usage)
     values.set(flag, value)
   }
   const out = values.get("--out")
