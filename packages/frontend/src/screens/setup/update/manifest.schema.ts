@@ -6,7 +6,7 @@ export const ListedRepository = Schema.Struct({
   aliases: Schema.optional(Schema.Array(Schema.String)),
   githubUrl: Schema.optional(Schema.String),
   integrationBranch: Schema.optional(Schema.String),
-  countsFrom: Schema.optional(Schema.String),
+  countsFrom: Schema.optional(Schema.String.check(Schema.isPattern(/^[0-9]{4}-(?:0[1-9]|1[0-2])-01T00:00:00\.000Z$/u))),
 });
 
 export const ManagedExternalOpportunity = Schema.Struct({
