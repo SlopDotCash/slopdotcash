@@ -1807,6 +1807,9 @@ export const gradleRunner: QaRunner = {
       }
     }
 
+    const reportsBefore = new Map(findGradleJunitXmlFiles(req.ownerDir).map((xmlPath) => {
+      try { return [xmlPath, fs.readFileSync(xmlPath, "utf8")] as const; } catch { return [xmlPath, ""] as const; }
+    }));
     const started = performance.now();
     const args = ["test", ...testFilterArgs, "--continue"];
     const res = await spawnSafe(gradlew, args, req.ownerDir);
@@ -1816,6 +1819,7 @@ export const gradleRunner: QaRunner = {
     for (const xmlPath of findGradleJunitXmlFiles(req.ownerDir)) {
       let xml: string;
       try { xml = fs.readFileSync(xmlPath, "utf8"); } catch { continue; }
+      if (res.exitCode !== 0 && reportsBefore.get(xmlPath) === xml) continue;
       appendJunitClassAssertions(xml, req.testFiles, assertionsByFile);
     }
     return finalizeClassJunitBatch("gradle", req.testFiles, assertionsByFile, res, durationMs);
