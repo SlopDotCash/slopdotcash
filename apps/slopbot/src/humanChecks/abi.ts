@@ -128,7 +128,7 @@ export function depositIdOf(requester: string, checkId: string, keccak: (data: `
 export function fieldsOf(name: string, args: unknown): { readonly name: CheckEventName; readonly depositId: string; readonly fields: CheckEventFields } | undefined {
   if (typeof args !== "object" || args === null) return undefined;
   const raw = args as Readonly<Record<string, unknown>>;
-  const amountText = typeof raw.amount === "bigint" ? raw.amount.toString() : undefined;
+  const amountText = typeof raw.amount === "bigint" && raw.amount >= 0n ? raw.amount.toString() : undefined;
   if (name === "CreditWithdrawn") {
     const from = lower(raw.from, address);
     return from === undefined || amountText === undefined ? undefined : { name, depositId: "", fields: { from, amount: amountText } };
@@ -140,8 +140,8 @@ export function fieldsOf(name: string, args: unknown): { readonly name: CheckEve
     case "Deposited": {
       const checkId = lower(raw.checkId, word);
       const requester = lower(raw.requester, address);
-      const amount = typeof raw.amount === "bigint" ? raw.amount : undefined;
-      const shareBps = typeof raw.shareBps === "number" ? raw.shareBps : undefined;
+      const amount = typeof raw.amount === "bigint" && raw.amount >= 0n ? raw.amount : undefined;
+      const shareBps = typeof raw.shareBps === "number" && Number.isSafeInteger(raw.shareBps) && raw.shareBps >= 0 && raw.shareBps <= 10_000 ? raw.shareBps : undefined;
       if (checkId === undefined || requester === undefined || amount === undefined || shareBps === undefined) return undefined;
       return { name, depositId, fields: { checkId, requester, amount: amount.toString(), shareBps } };
     }
@@ -202,7 +202,46 @@ export function eventNameOf(text: string): CheckEventName | undefined {
 export function storedFields(text: string): CheckEventFields | undefined {
   try {
     const parsed: unknown = JSON.parse(text);
-    return typeof parsed === "object" && parsed !== null && !Array.isArray(parsed) ? parsed : undefined;
+    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return undefined;
+    // Persisted text is untrusted shape: validate every known field the way fieldsOf does, and
+    // refuse unknown keys, instead of casting any JSON object to CheckEventFields.
+    const raw = parsed as Readonly<Record<string, unknown>>;
+    const fields: { -readonly [K in keyof CheckEventFields]: CheckEventFields[K] } = {};
+    for (const [key, value] of Object.entries(raw)) {
+      switch (key) {
+        case "checkId":
+        case "digest": {
+          const checked = lower(value, word);
+          if (checked === undefined) return undefined;
+          fields[key] = checked;
+          break;
+        }
+        case "requester":
+        case "checker":
+        case "payee":
+        case "from": {
+          const checked = lower(value, address);
+          if (checked === undefined) return undefined;
+          fields[key] = checked;
+          break;
+        }
+        case "amount":
+          if (typeof value !== "string" || !/^[0-9]+$/u.test(value)) return undefined;
+          fields.amount = value;
+          break;
+        case "shareBps":
+          if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0 || value > 10_000) return undefined;
+          fields.shareBps = value;
+          break;
+        case "refund":
+          if (typeof value !== "boolean") return undefined;
+          fields.refund = value;
+          break;
+        default:
+          return undefined;
+      }
+    }
+    return fields;
   } catch {
     return undefined;
   }
