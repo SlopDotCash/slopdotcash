@@ -19,7 +19,8 @@ schema ManifestRow { id: string; status: "active" | "paused"; revision: number; 
 const networks: Readonly<Record<string, Network>> = { base: "Base", ethereum: "Ethereum", robinhood: "Robinhood", solana: "Solana" }
 
 export function networkNamedOf(text: string | undefined): Network | undefined {
-  return networks[text?.trim().toLowerCase() ?? ""]
+  const name = text?.trim().toLowerCase() ?? ""
+  return Object.hasOwn(networks, name) ? networks[name] : undefined
 }
 
 function networkOf(manifest: Manifest): Network | undefined {
