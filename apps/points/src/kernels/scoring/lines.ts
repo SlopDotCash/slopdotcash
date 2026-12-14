@@ -232,7 +232,9 @@ export function completeCount(count: number): boolean {
 export function implementationLineWeights(sourceAuthor: CommitActor | null, commits: AuthoredCommit[]): LineWeights {
   let weights: LineWeight[] = [];
   for (const commit of commits) {
-    if (!completeCount(commit.additions) || !completeCount(commit.deletions)) return { kind: "incomplete" };
+    const additionsComplete = completeCount(commit.additions);
+    const deletionsComplete = completeCount(commit.deletions);
+    if (!additionsComplete || !deletionsComplete) return { kind: "incomplete" };
     const actors = implementationCreditActors(sourceAuthor, [commit.author]);
     if (actors.length > 0) {
       weights = addLines(weights, actors[0].id, lineWeight(commit.additions, commit.deletions));
