@@ -93,10 +93,11 @@ function validateOptionalHttpsUrl(raw: string | undefined): { readonly ok: true;
   }
 }
 
-function isLoopbackOrigin(origin: string): boolean {
+export function isLoopbackOrigin(origin: string): boolean {
   const rawHost = new URL(origin).hostname.toLowerCase();
   const host = rawHost.startsWith("[") && rawHost.endsWith("]") ? rawHost.slice(1, -1) : rawHost;
-  if (host === "localhost" || host === "localhost.") return true;
+  const bareHost = host.endsWith(".") ? host.slice(0, -1) : host;
+  if (bareHost === "localhost" || bareHost.endsWith(".localhost")) return true;
   if (net.isIPv4(host)) return host.startsWith("127.");
   return host === "::1" || host.startsWith("::ffff:7f");
 }
