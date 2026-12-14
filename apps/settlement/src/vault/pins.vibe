@@ -131,7 +131,7 @@ export effect function pinsOf(env: object, name: "PAYMENT_DEPLOYMENTS" | "SECURI
   const vars = env as Readonly<Record<string, unknown>>
   const value = vars[name]
   const prefix = `${name}_PART_`
-  const partNames = Object.keys(vars).filter((key) => key.startsWith(prefix))
+  const partNames = Object.keys(vars).filter((key) => new RegExp(`^${prefix}[1-9][0-9]*$`, "u").test(key))
   if (value !== undefined && typeof value !== "string") throw framingInvalid(name)
   if (!(typeof value === "string" && value.startsWith("pins:")) && partNames.length === 0) return value
   const frame = pinFrame.exec(typeof value === "string" ? value : "")
