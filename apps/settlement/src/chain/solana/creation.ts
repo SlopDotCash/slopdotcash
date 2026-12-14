@@ -54,7 +54,8 @@ export interface ReviewedProgramTerms {
 
 /** @throws {never} */
 export function matchesReviewedProgram(creation: SolanaCreation, reviewed: ReviewedProgramTerms): boolean {
-  return creation.program === reviewed.program && creation.networkDomain === reviewed.networkDomain && creation.identityAuthority === reviewed.identityAuthority
+  const domain = (value: string) => value.replace(/^0x/iu, "").toLowerCase();
+  return creation.program === reviewed.program && domain(creation.networkDomain) === domain(reviewed.networkDomain) && creation.identityAuthority === reviewed.identityAuthority
     && creation.feeRecipient === reviewed.feeRecipient && creation.bindingDelay === reviewed.bindingDelay && creation.rotationDelay === reviewed.rotationDelay;
 }
 

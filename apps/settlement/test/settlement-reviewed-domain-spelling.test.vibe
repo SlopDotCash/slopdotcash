@@ -1,0 +1,16 @@
+// spec/contracts/solanaEscrow.md, "The owner creates a token or native project with the Config's identity authority and fee recipient"
+import { assert, describe, it } from "@effect/vitest"
+import type { Address } from "@repo/platform/chain/solanaWire"
+import type { Digest, U64 } from "../src/chain/solana/bytes.ts"
+import { type SolanaCreation, matchesReviewedProgram } from "../src/chain/solana/creation.ts"
+
+const citation = `spec/contracts/solanaEscrow.md, "The owner creates a token or native project with the Config's identity authority and fee recipient"`
+
+describe("matchesReviewedProgram", () => {
+  it(`reads a network domain in either hex spelling (${citation})`, () => {
+    const owner = "SysvarRent111111111111111111111111111111111" as Address
+    const creation: SolanaCreation = { program: owner, owner, asset: { kind: "Native" }, projectDigest: "a".repeat(64) as Digest, networkDomain: `0X${"AB".repeat(32)}` as Digest, identityAuthority: owner, feeRecipient: owner, bindingDelay: 1n as U64, rotationDelay: 2n as U64, purpose: "Ordinary", monthly: { cap: 1n as U64, enabled: true } }
+    const reviewed = { program: owner, networkDomain: "ab".repeat(32) as Digest, identityAuthority: owner, feeRecipient: owner, bindingDelay: 1n as U64, rotationDelay: 2n as U64 }
+    assert.deepStrictEqual([matchesReviewedProgram(creation, reviewed), matchesReviewedProgram(creation, { ...reviewed, networkDomain: "cd".repeat(32) as Digest })], [true, false])
+  })
+})
