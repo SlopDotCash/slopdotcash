@@ -41,7 +41,7 @@ export effect function rotateRobinhoodRpc(root: string, probe: ContractProbe) {
 
 export effect function rpc(args: ReadonlyArray<string>) {
   const [command, root = ".", ...rest] = args
-  if (rest.length > 0 || command !== "inherit") throw new RpcUsage({ message: `usage: ${usage}` })
+  if (rest.length > 0 || command !== "inherit" || root.trim() === "") throw new RpcUsage({ message: `usage: ${usage}` })
   provide cloudflare({ root, wrangler: pinnedWrangler(root) }) {
     try Console.log(try inheritedMessage())
   }
