@@ -110,11 +110,16 @@ function endOfSubstitution(s: string, i: number): number {
 
 /**
  * Words that run the command after them: each wrapper's options that take the next word as their value, and whether it
- * takes options at all. Keywords such as `then` take none; `--` ends any wrapper's options.
+ * takes options at all, and whether one operand of its own (flock's lock file, taskset's mask or cpu list) stands
+ * between its options and the command. Keywords such as `then` take none; `--` ends any wrapper's options.
  */
-const WRAPPERS: Record<string, { options: boolean; values: Set<string>; letters: string }> = {
+const WRAPPERS: Record<string, { options: boolean; values: Set<string>; letters: string; operand?: boolean }> = {
   env: { options: true, values: new Set(["--unset", "--chdir", "--split-string"]), letters: "uCS" },
   sudo: { options: true, values: new Set(["--user", "--group", "--prompt", "--host", "--chdir", "--other-user", "--role", "--type"]), letters: "ugphCUrtD" },
+  doas: { options: true, values: new Set(), letters: "Cu" },
+  pkexec: { options: true, values: new Set(["--user"]), letters: "" },
+  flock: { options: true, values: new Set(["--timeout", "--conflict-exit-code", "--command"]), letters: "wEc", operand: true },
+  taskset: { options: true, values: new Set(), letters: "", operand: true },
   nice: { options: true, values: new Set(["--adjustment"]), letters: "n" },
   exec: { options: true, values: new Set(), letters: "a" },
   ...Object.fromEntries(["command", "time", "nohup"].map((name) => [name, { options: true, values: new Set<string>(), letters: "" }])),
@@ -146,6 +151,7 @@ export function simple(words: string[]): string[] {
       if (word === "--") { at++; break; }
       if (takesValue(word, wrapper)) at++;
     }
+    if (wrapper.operand && at < words.length) at++;
   }
   const rest = words.slice(at);
   if (rest[0]?.includes("/")) rest[0] = path.basename(rest[0]);
