@@ -24,7 +24,10 @@ function graphemeCount(text: string): number {
 export function replyTextOf(input: unknown): ReplyText {
   if (typeof input !== "string") return { kind: "refused", reason: "empty" };
   const text = input.replace(lineEnds, "\n").replaceAll("\t", " ").trim();
-  if (text.length > 3000) return { kind: "refused", reason: hidden.test(text) ? "hidden" : "tooLong" };
+  if (text.length > 3000) {
+    if (showsNothing(text)) return { kind: "refused", reason: "empty" };
+    return { kind: "refused", reason: hidden.test(text) ? "hidden" : "tooLong" };
+  }
   const length = graphemeCount(text);
   const bytes = new TextEncoder().encode(text).length;
   const concealed = hidden.test(text);
