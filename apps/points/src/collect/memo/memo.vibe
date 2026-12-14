@@ -811,12 +811,17 @@ export effect function readCollectionMemo(path: string) {
   return try parseCollectionMemo(new TextDecoder().decode(bytes), bytes.length)
 }
 
+export function collectionFullOf(value: string): boolean | undefined {
+  const folded = value.trim().toLowerCase()
+  return folded === "true" ? true : folded === "false" ? false : undefined
+}
+
 export effect function openMemoFromEnv(codeDigest: string, rulesVersion = attributionRulesVersion) {
   const input = try environment("SLOP_COLLECTION_MEMO")
   const output = try environment("SLOP_COLLECTION_MEMO_OUT")
-  const full = (try environment("SLOP_COLLECTION_FULL")) || "false"
+  const full = collectionFullOf((try environment("SLOP_COLLECTION_FULL")) || "false")
   if (input === "" && output === "") return undefined
-  if (full !== "true" && full !== "false") throw new MemoRefused({ message: "SLOP_COLLECTION_FULL must be true or false" })
+  if (full === undefined) throw new MemoRefused({ message: "SLOP_COLLECTION_FULL must be true or false" })
   const context: RunContext = { actions: (try environment("GITHUB_ACTIONS")) === "true", gitRef: try environment("GITHUB_REF"), eventName: try environment("GITHUB_EVENT_NAME") }
   if (!trustedMemoUse(context)) throw new MemoRefused({ message: untrustedMemoUse })
   let memo: CollectionMemoFile | null = null
@@ -826,7 +831,7 @@ export effect function openMemoFromEnv(codeDigest: string, rulesVersion = attrib
       return null
     }
   }
-  const session = try openSession({ memo, forceFull: full === "true", nowMs: try Clock.currentTimeMillis, codeDigest, rulesVersion, context })
+  const session = try openSession({ memo, forceFull: full, nowMs: try Clock.currentTimeMillis, codeDigest, rulesVersion, context })
   try Console.error(`[slop.cash] collection mode: ${session.mode} (${session.reason})`)
   return { session, output: output === "" ? undefined : output } satisfies OpenedMemo
 }

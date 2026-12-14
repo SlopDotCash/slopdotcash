@@ -1,0 +1,11 @@
+// spec/points/collectionMemo.md, "A collection runs in full without a usable memo, when forced or when the attribution rules changed"
+import { assert, describe, it } from "@effect/vitest"
+import { collectionFullOf } from "../src/collect/memo/memo.vibe"
+
+const citation = 'spec/points/collectionMemo.md, "A collection runs in full without a usable memo, when forced or when the attribution rules changed"'
+
+describe("collectionFullOf", () => {
+  it(`reads the full-collection switch in any letter case (${citation})`, () => {
+    assert.deepStrictEqual(["true", "TRUE", " False ", "yes", ""].map((value) => collectionFullOf(value)), [true, true, false, undefined, undefined])
+  })
+})
