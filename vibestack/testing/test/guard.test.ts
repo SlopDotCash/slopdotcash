@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { decide, shellWrites } from "../../guard.ts";
+import { decide, shellDeletes, shellWrites } from "../../guard.ts";
 
 describe("shellWrites", () => {
   it("counts >&file as a write, like &>file and >file", () => {
@@ -51,3 +51,22 @@ describe("shell comments", () => {
     expect(shellWrites("echo ok # note\necho x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
   });
 });
+
+describe("command substitutions", () => {
+  it("counts writes and deletes a substitution runs, in the directory it runs in", () => {
+    expect(shellWrites("echo $(echo x > gen/f)", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("echo `echo x > gen/f`", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites('echo "$(echo x > gen/f)"', "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("x=$(echo y > gen/f)", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("echo $(echo $(echo x > gen/f))", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("cd gen && echo $(echo x > f)", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellDeletes("echo $(rm test/a.test.ts)", "/repo")).toEqual(["/repo/test/a.test.ts"]);
+    expect(decide({ tool: "Bash", command: "echo $(vibestack accept unproved)", cwd: "/repo" }).kind).toBe("ask");
+  });
+  it("does not count a substitution the shell does not run", () => {
+    expect(shellWrites("echo '$(echo x > gen/f)'", "/repo")).toEqual([]);
+    expect(shellWrites('echo "\\$(echo x > gen/f)"', "/repo")).toEqual([]);
+    expect(shellWrites("echo $((x > 1))", "/repo")).toEqual([]);
+  });
+});
+
