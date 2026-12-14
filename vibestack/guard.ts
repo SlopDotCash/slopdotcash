@@ -108,6 +108,24 @@ function endOfSubstitution(s: string, i: number): number {
   return s.length;
 }
 
+/** The command substitutions a double-quoted body runs: `$(…)` and backticks that are not escaped, arithmetic left out. */
+function substitutionsIn(body: string): string[] {
+  const found: string[] = [];
+  for (let i = 0; i < body.length; i++) {
+    if (body[i] === "\\") i++;
+    else if (body[i] === "$" && body[i + 1] === "(") {
+      const close = endOfSubstitution(body, i + 1);
+      if (body[i + 2] !== "(") found.push(body.slice(i + 2, close));
+      i = close;
+    } else if (body[i] === "`") {
+      const close = endOfBackticks(body, i);
+      found.push(body.slice(i + 1, close));
+      i = close;
+    }
+  }
+  return found;
+}
+
 /**
  * Words that run the command after them: each wrapper's options that take the next word as their value, and whether it
  * takes options at all. Keywords such as `then` take none; `--` ends any wrapper's options.
@@ -157,11 +175,12 @@ export interface Segment { words: string[]; dir: string; writes: string[] }
 
 /**
  * The simple commands of a shell line, split only on operators outside quotes, with heredoc bodies left out, `$(…)`
- * and backticks kept inside their word, and each command's directory after the `cd`s before it, a subshell's `cd` kept inside it.
+ * and backticks kept inside their word and also read as the commands they run, and each command's directory after
+ * the `cd`s before it, a subshell's `cd` kept inside it.
  */
 export function segments(command: string, cwd: string): Segment[] {
   const out: Segment[] = [];
-  let dir: string = cwd, words: string[] = [], writes: string[] = [], word = "", quoted = false, redirect = false, heredocs: string[] = [];
+  let dir: string = cwd, words: string[] = [], writes: string[] = [], word = "", quoted = false, redirect = false, heredocs: string[] = [], inners: string[] = [];
   const subshells: string[] = [];
   const endWord = () => {
     if (word !== "" || quoted) {
@@ -172,6 +191,7 @@ export function segments(command: string, cwd: string): Segment[] {
   const endSegment = () => {
     endWord();
     words = simple(words);
+    for (const inner of inners) out.push(...segments(inner, dir));
     if (words.length || writes.length) out.push({ words, dir, writes });
     if (words[0] === "cd") {
       let operand: string | undefined;
@@ -184,7 +204,7 @@ export function segments(command: string, cwd: string): Segment[] {
       const target = operand === undefined ? os.homedir() : operand.replace(/^~(?=$|\/)/, os.homedir());
       if (!/[$`]/.test(target) && target !== "-") dir = path.resolve(dir, target);
     }
-    words = []; writes = [];
+    words = []; writes = []; inners = [];
   };
   for (let i = 0; i < command.length; i++) {
     const c = command[i]!;
@@ -192,6 +212,7 @@ export function segments(command: string, cwd: string): Segment[] {
     if (c === "'" || c === '"') {
       const close = c === "'" ? endOfSingle(command, i) : endOfDouble(command, i);
       const body = command.slice(i + 1, close);
+      if (c === '"') inners.push(...substitutionsIn(body));
       word += c === '"' ? body.replace(/\\(["\\$`])/g, "$1") : body;
       quoted = true;
       i = close;
@@ -199,6 +220,8 @@ export function segments(command: string, cwd: string): Segment[] {
     }
     if (c === "`" || (c === "$" && command[i + 1] === "(")) {
       const close = c === "`" ? endOfBackticks(command, i) : endOfSubstitution(command, i + 1);
+      if (c === "`") inners.push(command.slice(i + 1, close));
+      else if (command[i + 2] !== "(") inners.push(command.slice(i + 2, close));
       word += command.slice(i, close + 1);
       i = close;
       continue;
