@@ -55,7 +55,7 @@ export function snapshotModeOf(snapshot: unknown): CollectionMode | undefined {
 }
 
 export function collectionModeOf(label: CollectionMode, flag: string | undefined): CollectionMode | undefined {
-  const namedMode = collectionModes.find((mode) => mode === flag)
+  const namedMode = collectionModes.find((mode) => mode === flag?.trim().toLowerCase())
   if (flag !== undefined && namedMode === undefined) return undefined
   return importAccepted(batchModes[label], flag !== undefined, batchModes[namedMode ?? label]) ? label : undefined
 }

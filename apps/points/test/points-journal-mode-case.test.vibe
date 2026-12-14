@@ -1,0 +1,11 @@
+// spec/points/journal.md, "A batch records the collection mode that produced it, and payout readers take only strict batches"
+import { assert, describe, it } from "@effect/vitest"
+import { collectionModeOf } from "../src/publication/import.vibe"
+
+const citation = `spec/points/journal.md, "A batch records the collection mode that produced it, and payout readers take only strict batches"`
+
+describe("collectionModeOf", () => {
+  it(`reads the journal import mode in any letter case (${citation})`, () => {
+    assert.deepStrictEqual([collectionModeOf("strict", "strict"), collectionModeOf("strict", "Strict"), collectionModeOf("full", " FULL "), collectionModeOf("delta", "Delta"), collectionModeOf("strict", "full"), collectionModeOf("strict", "unknown")], ["strict", "strict", "full", "delta", undefined, undefined])
+  })
+})
