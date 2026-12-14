@@ -525,6 +525,32 @@ export const meta = {
       expect(Array.isArray(written) && written[0]).toBe("vibestack.state/1");
       expect(written[1].balances).toMatchObject({ alice: 5, bob: 3 });
 
+      // Upgrade from the previous plain writer, which stored unversioned snapshots
+      // with literal keys: "alice" must survive the upgrade, not read as NotAState.
+      const plainRaw = JSON.stringify({ total: "5", balances: { alice: 5 }, roleCounts: {}, byId: {}, tags: [], meta: { tag: "A", note: "old" } });
+      const plainKv = new Map<string, string>([["plain", plainRaw]]);
+      const plainStorage = { get: (k: string) => Promise.resolve(plainKv.get(k)), set: (k: string, v: string) => { plainKv.set(k, v); return Promise.resolve(); } };
+      const plainRes = await storeMod.createStoredMachine(plainStorage, "plain");
+      expect(plainRes.ok).toBe(true);
+      if (!plainRes.ok) throw new Error("expected ok");
+      expect((await plainRes.value.get()).balances).toMatchObject({ alice: 5 });
+
+      // An account literally named "$alice" written by the previous plain writer is
+      // indistinguishable from a legacy key, so it needs the documented migration
+      // before opening: validate with parseState, rewrite via encodeStoredState.
+      const dollarRaw = JSON.stringify({ total: "5", balances: { $alice: 5 }, roleCounts: {}, byId: {}, tags: [], meta: { tag: "A", note: "old" } });
+      const dollarKv = new Map<string, string>([["dollar", dollarRaw]]);
+      const dollarStorage = { get: (k: string) => Promise.resolve(dollarKv.get(k)), set: (k: string, v: string) => { dollarKv.set(k, v); return Promise.resolve(); } };
+      const dollarPlain = storeMod.parseState(JSON.parse(dollarRaw));
+      expect(dollarPlain).toBeDefined();
+      await dollarStorage.set("dollar", storeMod.encodeStoredState(dollarPlain));
+      const dollarRes = await storeMod.createStoredMachine(dollarStorage, "dollar");
+      expect(dollarRes.ok).toBe(true);
+      if (!dollarRes.ok) throw new Error("expected ok");
+      const dollarState = await dollarRes.value.get();
+      expect(dollarState.balances).toMatchObject({ $alice: 5 });
+      expect(Object.hasOwn(dollarState.balances, "alice")).toBe(false);
+
       // Zero-dep StandardSchemas
       const validEvent = storeMod.StandardSchemas.Event["~standard"].validate({ type: "credit", account: "x", amount: "42" });
       expect("value" in validEvent).toBe(true);
