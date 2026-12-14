@@ -174,15 +174,54 @@ effect function served<T>(query: FeedQuery, refusals: FeedRefusals, lookup: (T |
   return plainJson(body, 200, { "cache-control": "no-store", "x-content-type-options": "nosniff" })
 }
 
+function repeatedParameter(query: URLSearchParams, names: ReadonlyArray<string>): boolean {
+  return names.some((name) => query.getAll(name).length > 1)
+}
+
+export function penaltyFeedQuery(query: URLSearchParams): FeedQuery {
+  const after = query.get("after") ?? ""
+  return {
+    ...asked,
+    route: "PenaltiesFeed",
+    cursorWellFormed: cursorPattern.test(after) && !repeatedParameter(query, ["project", "after", "history"]),
+    historyFlag: historyFlagOf(query.get("history")),
+  }
+}
+
 effect function penaltyFeed(query: URLSearchParams) {
   const project = query.get("project") ?? ""
   const after = query.get("after") ?? ""
   const history = historyFlagOf(query.get("history"))
-  const facts: FeedQuery = { ...asked, route: "PenaltiesFeed", cursorWellFormed: cursorPattern.test(after), historyFlag: history }
+  const facts = penaltyFeedQuery(query)
   const lookup = effect { return (try registeredProject(project)) ? project : undefined }
   return try served(facts, penaltyRefusals, lookup, (projectId, schemaId) => effect {
     return { schemaVersion: schemaId, project: projectId, ...(try penaltyPage(projectId, after, history === "FlagOne")) }
   })
+}
+
+export function historyFeedQuery(route: FeedRoute, query: URLSearchParams): FeedQuery {
+  const joint = route === "WorkUnitHistoryFeed"
+  const journal = historyFlagOf(query.get("journal"))
+  const pull = integerOf(query.get("pull") ?? "", positivePattern)
+  const after = integerOf(query.get("after") ?? "0", naturalPattern)
+  const throughText = joint || journal === "FlagOne" ? query.get("through") : null
+  const through = throughText === null ? undefined : integerOf(throughText, naturalPattern)
+  const nodeId = query.get("repositoryNodeId")
+  return {
+    ...asked,
+    route,
+    nodeIdConflict: repeatedParameter(query, ["repository", "repositoryNodeId", "pull", "after", "through", "journal"])
+      || (nodeId !== null && (query.has("repository") || !nodeIdPattern.test(nodeId))),
+    pullWellFormed: pull !== undefined,
+    pull: pull ?? 0,
+    afterWellFormed: after !== undefined,
+    after: after ?? 0,
+    throughPresent: throughText !== null,
+    throughWellFormed: through !== undefined,
+    through: through ?? 0,
+    journalFlag: journal,
+    pullPresent: query.has("pull"),
+  }
 }
 
 effect function historyFeed(route: FeedRoute, query: URLSearchParams) {
@@ -195,20 +234,7 @@ effect function historyFeed(route: FeedRoute, query: URLSearchParams) {
   const pull = integerOf(pullText, positivePattern)
   const after = integerOf(afterText, naturalPattern)
   const through = throughText === null ? undefined : integerOf(throughText, naturalPattern)
-  const facts: FeedQuery = {
-    ...asked,
-    route,
-    nodeIdConflict: nodeId !== null && (query.has("repository") || !nodeIdPattern.test(nodeId)),
-    pullWellFormed: pull !== undefined,
-    pull: pull ?? 0,
-    afterWellFormed: after !== undefined,
-    after: after ?? 0,
-    throughPresent: throughText !== null,
-    throughWellFormed: through !== undefined,
-    through: through ?? 0,
-    journalFlag: journal,
-    pullPresent: query.has("pull"),
-  }
+  const facts = historyFeedQuery(route, query)
   return try served(facts, historyRefusals, registeredRepository(query.get("repository") ?? "", nodeId), (repository, schemaId) => effect {
     const number = pull ?? 0
     const from = after ?? 0
