@@ -1,0 +1,12 @@
+// spec/settlement/asiNovemberCloseout.md, "The closeout base binds the cutoff-specific source, the Points checkpoint and the registry revision"
+import { assert, describe, it } from "@effect/vitest"
+import { countedRepositories } from "../src/closeout/heldSources.vibe"
+
+const citation = `spec/settlement/asiNovemberCloseout.md, "The closeout base binds the cutoff-specific source, the Points checkpoint and the registry revision"`
+
+describe("countedRepositories", () => {
+  it(`counts one repository once in any case (${citation})`, () => {
+    const project = { id: "p1", repositories: [{ id: "o/r" }, { id: "O/R" }, { id: "o/other" }] }
+    assert.deepStrictEqual(countedRepositories(project, 202611 as Parameters<typeof countedRepositories>[1]).map((repository) => repository.id), ["o/r", "o/other"])
+  })
+})
