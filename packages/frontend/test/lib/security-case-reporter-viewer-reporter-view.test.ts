@@ -34,6 +34,7 @@ const caseRecordOf = (fields: Record<string, unknown> = {}) => ({
 
 it('reads a security case where a security case reporter viewer receives a reporter view (spec/security/privacy.md, "Read authorization comes from the current case roles and is audited before delivery")', () => {
   expect(caseOf(caseRecordOf({ viewerRoles: ["reporter"], view: "reporter" }))).toBeDefined();
+  expect(caseOf(caseRecordOf({ view: "restricted", viewerRoles: ["reporter", "security-maintainer"] }))).toBeDefined();
   expect(caseOf(caseRecordOf({}))).toBeDefined();
 });
 
