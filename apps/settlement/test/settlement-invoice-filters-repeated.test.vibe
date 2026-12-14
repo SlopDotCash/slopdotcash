@@ -1,0 +1,11 @@
+// spec/settlement/usdInvoices.md, "Public attribution lists only VaultFunded invoices and omits all secret payment references"
+import { assert, describe, it } from "@effect/vitest"
+import { invoiceFiltersOf } from "../src/invoices/routes.vibe"
+
+const citation = `spec/settlement/usdInvoices.md, "Public attribution lists only VaultFunded invoices and omits all secret payment references"`
+
+describe("invoiceFiltersOf", () => {
+  it(`refuses a repeated invoice list filter field (${citation})`, () => {
+    assert.deepStrictEqual(["project=slop&status=issued", "project=slop&project=other", "status=issued&status=voided", ""].map((value) => invoiceFiltersOf(new URLSearchParams(value))), [{ project: "slop", status: "issued" }, undefined, undefined, { project: undefined, status: undefined }])
+  })
+})

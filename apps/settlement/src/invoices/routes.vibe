@@ -179,11 +179,18 @@ effect function mapped<A, E extends { readonly _tag: string }, R>(program: A!E!R
   }
 }
 
+export function invoiceFiltersOf(query: URLSearchParams) {
+  if (query.getAll("project").length > 1 || query.getAll("status").length > 1) return undefined
+  return { project: query.get("project") ?? undefined, status: query.get("status") ?? undefined }
+}
+
 export const usdInvoiceRoutes = Layer.mergeAll(
   handleRaw(operatorInvoiceListRoute, (input) => effect {
     try requireOperator(operatorInvoiceListRoute, false)
-    const project = input.query.get("project") ?? undefined
-    const status = input.query.get("status") ?? undefined
+    const filters = invoiceFiltersOf(input.query)
+    if (filters === undefined) throw refuse(400, "invalid_request", "Invalid invoice filter")
+    const project = filters.project
+    const status = filters.status
     if (project !== undefined && !projectIdPattern.test(project)) throw refuse(400, "invalid_request", "Invalid project filter")
     if (status !== undefined && !allowedStatuses.has(status)) throw refuse(400, "invalid_request", "Invalid status filter")
     const nowIso = try isoNow()
