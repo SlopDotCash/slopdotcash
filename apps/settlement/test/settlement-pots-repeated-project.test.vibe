@@ -5,10 +5,10 @@ import { prizePotProjectOf } from "../src/prizes/pots.vibe"
 const citation = 'spec/settlement/prizePots.md, "Story: List funded prize pots"'
 
 describe("prizePotProjectOf", () => {
-  it(`does not list one project when the project parameter is named twice (${citation})`, () => {
+  it(`refuses a repeated project parameter instead of listing generally (${citation})`, () => {
     assert.deepStrictEqual(
       ["project=slop", "", "project=slop&project=other", "project=other&project=slop", "project=slop&project=slop"].map((query) => prizePotProjectOf(new URLSearchParams(query))),
-      ["slop", null, null, null, null],
+      ["slop", null, undefined, undefined, undefined],
     )
   })
 })

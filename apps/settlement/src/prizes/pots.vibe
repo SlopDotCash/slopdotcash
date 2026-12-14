@@ -595,9 +595,10 @@ export effect function prizePicksStatusFor(actor: { readonly githubId: string },
   }
 }
 
-export function prizePotProjectOf(query: URLSearchParams): string | null {
+export function prizePotProjectOf(query: URLSearchParams): string | null | undefined {
   const values = query.getAll("project")
-  return values.length === 1 ? values[0] ?? null : null
+  if (values.length > 1) return undefined
+  return values[0] ?? null
 }
 
 export const prizePotRoutes = Layer.mergeAll(
@@ -618,9 +619,10 @@ export const prizePotRoutes = Layer.mergeAll(
     return json({ listId: answer.listId, status: answer.status }, answer.created ? 201 : 200)
   }),
   handle(prizePicksList, (input) => prizePicksStatusFor({ githubId: input.actor.githubId }, input.params.id ?? "", Number(input.params.batch ?? ""))),
-  handle(prizePots, (input) => {
+  handle(prizePots, (input) => effect {
     const project = prizePotProjectOf(input.query)
-    return project === null ? prizePotList(input.query.get("all") === "1") : eventPoolList(project)
+    if (project === undefined) throw refusal(400, "invalid_project", "Name one project at most.")
+    return project === null ? try prizePotList(input.query.get("all") === "1") : try eventPoolList(project)
   }),
   handle(prizePot, (input) => effect {
     const viewer = (try Caller).current() catch () => undefined
