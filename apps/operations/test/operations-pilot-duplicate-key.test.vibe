@@ -1,0 +1,17 @@
+// spec/operations/notifications.md, "Preparation rechecks authority, consent and destination before any provider call"
+import { assert, describe, it } from "@effect/vitest"
+import { pilotJsonRepeatsKey } from "../src/notify/config.vibe"
+
+const citation = 'spec/operations/notifications.md, "Preparation rechecks authority, consent and destination before any provider call"'
+
+describe("pilotJsonRepeatsKey", () => {
+  it(`finds a recipient or field named twice, plain or escaped (${citation})`, () => {
+    assert.strictEqual(pilotJsonRepeatsKey('{"recipients":{"1":{"email":"a@example.com"},"1":{"email":"b@example.com"}}}'), true)
+    assert.strictEqual(pilotJsonRepeatsKey('{"inboxUrl":"https://example.com/inbox","\\u0069nboxUrl":"https://example.com/inbox"}'), true)
+  })
+
+  it(`does not count a key spelling inside a string value or another object (${citation})`, () => {
+    assert.strictEqual(pilotJsonRepeatsKey('{"recipients":{"1":{"email":"\\"1\\":x"},"2":{"email":"b@example.com"}}}'), false)
+    assert.strictEqual(pilotJsonRepeatsKey('{"a":{"a":1}}'), false)
+  })
+})
