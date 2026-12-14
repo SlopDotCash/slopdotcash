@@ -28,11 +28,13 @@ export const FundingDeployment = Schema.Struct({
   kind: Schema.optional(Schema.String),
 });
 
-export const FundingAsset = Schema.Struct({ network: Schema.String, address: Schema.String, decimals: Schema.Number });
+const FundingChain = Schema.Literals(["base", "ethereum", "robinhood", "solana"]);
+
+export const FundingAsset = Schema.Struct({ network: FundingChain, address: Schema.String, decimals: Schema.Number });
 
 export const FundingReward = Schema.Struct({
   kind: Schema.String,
-  chain: Schema.optional(Schema.String),
+  chain: Schema.optional(FundingChain),
   monthlyCapMinor: Schema.optional(Schema.String),
   monthlyCapDisplay: Schema.optional(Schema.String),
   cycleCaps: Schema.optional(Schema.Array(Schema.Struct({ cycleId: Schema.String, monthlyCapMinor: Schema.String }))),
@@ -43,7 +45,7 @@ export const FundingProject = Schema.Struct({
   id: Schema.String,
   slug: Schema.String,
   reward: FundingReward,
-  escrow: Schema.optional(Schema.Struct({ chain: Schema.optional(Schema.String), feeMode: Schema.optional(Schema.Literals(["deduct-from-gross", "charged-on-top"])), deployments: Schema.Array(FundingDeployment) })),
+  escrow: Schema.optional(Schema.Struct({ chain: Schema.optional(FundingChain), feeMode: Schema.optional(Schema.Literals(["deduct-from-gross", "charged-on-top"])), deployments: Schema.Array(FundingDeployment) })),
 });
 
 export type FundingDeployment = typeof FundingDeployment.Type;
