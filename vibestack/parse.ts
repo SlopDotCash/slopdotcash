@@ -99,15 +99,6 @@ export function parseSpec(root: string, file: string, text = fs.readFileSync(loc
   return parseSpecInternal(root, file, text, specDir, false);
 }
 
-/**
- * The spec links a spec's prose makes, inline (`[Payments](./payments/)`) or by reference, as Markdown reads them:
- * full (`[Payments][pay]`), collapsed (`[Payments][]`) and shortcut (`[pay]`) forms against a definition
- * (`[pay]: ./payments/`) anywhere in the prose, a label matched without case or runs of space, the first definition
- * of a label winning, and a definition's destination in angle brackets, bare, or on the line after its label. A
- * reference with no definition, an image, and a footnote definition are not links here, as an inline image is not.
- * Only a target that could name a spec is a reference: an outside address, an anchor, or a file of another kind is
- * prose. Headings are prose for this: a link in a story or rule heading is followed like any other.
- */
 function referencesOf(lines: { text: string; line: number }[]): SpecReference[] {
   const labelOf = (label: string) => label.trim().replace(/\s+/g, " ").toLowerCase();
   const definitions = new Map<string, string>();
