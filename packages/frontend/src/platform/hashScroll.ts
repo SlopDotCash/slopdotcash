@@ -180,6 +180,7 @@ export function listenForFragments(decide: (alignment: HashAlignment) => AlignTo
   open(traversedHere())
 
   return () => {
+    active = undefined
     settle()
     removeEventListener("popstate", traversed)
     removeEventListener("hashchange", onAddressChange)
