@@ -31,6 +31,7 @@ function encodeCanonical(value: unknown): string | undefined {
     }
     return `{${entries.join(",")}}`;
   }
+  if (typeof value === "number" && !Number.isFinite(value)) return String(value);
   return JSON.stringify(value);
 }
 
