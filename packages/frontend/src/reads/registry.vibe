@@ -127,11 +127,13 @@ export function listedProjects(boot: RegistryBoot): ReadonlyArray<RegistryProjec
 export function findProject(boot: RegistryBoot, value: string): RegistryProject | undefined {
   const wanted = value.trim().toLowerCase()
   const listed = listedProjects(boot)
-  return listed.find((project) => project.id === wanted) ?? listed.find((project) => text(project.slug)?.toLowerCase() === wanted)
+  return listed.find((project) => text(project.id)?.toLowerCase() === wanted) ?? listed.find((project) => text(project.slug)?.toLowerCase() === wanted)
 }
 
 export function findHistoricalProject(boot: RegistryBoot, projectId: string): RegistryProject | undefined {
-  return historicalProjects(boot).find((project) => project.id === projectId)
+  const wanted = projectId.trim().toLowerCase()
+  const historical = historicalProjects(boot)
+  return historical.find((project) => text(project.id)?.toLowerCase() === wanted) ?? historical.find((project) => text(project.slug)?.toLowerCase() === wanted)
 }
 
 function lastOwner(projects: ReadonlyArray<RegistryProject>, repositoryId: string): RegistryProject | undefined {
@@ -148,7 +150,7 @@ export function findHistoricalProjectByRepositoryId(boot: RegistryBoot, reposito
 }
 
 export function isHistoricalProjectId(boot: RegistryBoot, projectId: string): boolean {
-  return findHistoricalProject(boot, projectId) !== undefined || isLegacyProject(projectId)
+  return findHistoricalProject(boot, projectId) !== undefined || isLegacyProject(projectId.trim().toLowerCase())
 }
 
 function historyOf(project: RegistryProject): ReadonlyArray<HistoryProject> {
