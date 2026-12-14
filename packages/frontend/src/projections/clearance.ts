@@ -71,7 +71,7 @@ function checksOf(facts: ScanClearanceFacts, assessment: ScannedAssessment): { r
     const open = facts.openFindings.find((finding) => finding.category === threat)?.count ?? 0;
     return badge("danger", "fail", `${words(threat)} flagged${counted(open) ? ` · ${open} high` : ""}`);
   });
-  const findings = facts.openFindings.filter((finding) => counted(finding.count) && !facts.flaggedChecks.includes(finding.category)).map((finding) => badge("danger", "fail", `${words(finding.category)} · ${finding.count} high`));
+  const findings = facts.openFindings.filter((finding) => !facts.flaggedChecks.includes(finding.category)).map((finding) => badge("danger", "fail", `${words(finding.category)}${counted(finding.count) ? ` · ${finding.count} high` : ""}`));
   const notRun = facts.checksNotRun.map((threat) => badge("neutral", "skip", `${words(threat)} not run`));
   return { checks: [...clear, ...flagged, ...findings, ...notRun], slopSide };
 }
