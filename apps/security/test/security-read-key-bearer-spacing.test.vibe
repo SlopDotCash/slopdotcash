@@ -1,0 +1,11 @@
+// spec/security/privacy.md, "A read key reads only what its account reads, on two GET routes, and nothing else"
+import { assert, describe, it } from "@effect/vitest"
+import { bearerSecretOf } from "../src/readKey/routes.vibe"
+
+const citation = `spec/security/privacy.md, "A read key reads only what its account reads, on two GET routes, and nothing else"`
+
+describe("bearerSecretOf", () => {
+  it(`reads a read-key bearer header with wider spacing (${citation})`, () => {
+    assert.deepStrictEqual(["Bearer abc", "bearer  abc", "BEARER   abc", "Basic abc", "Bearer abc def", "Bearer"].map((header) => bearerSecretOf(header)), ["abc", "abc", "abc", undefined, undefined, undefined])
+  })
+})
