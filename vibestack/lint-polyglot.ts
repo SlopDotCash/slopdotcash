@@ -1350,8 +1350,9 @@ function lintRustFile(
     const tok = code[i]!;
 
     if (isSrc) {
-      const afterUnsafe = code[i + 1]?.text ?? "";
-      if (tok.text === "unsafe" && ["{", "fn", "impl", "trait", "extern", "("].includes(afterUnsafe)) {
+      const next = code[i + 1]?.text ?? "";
+      const afterUnsafe = next === "auto" && code[i + 2]?.text === "trait" ? "auto trait" : next;
+      if (tok.text === "unsafe" && ["{", "fn", "impl", "trait", "auto trait", "extern", "("].includes(afterUnsafe)) {
         issues.push({
           rule: "rust/unsafe",
           file: rel,

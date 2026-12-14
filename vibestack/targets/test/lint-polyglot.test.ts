@@ -387,6 +387,8 @@ describe("lintPolyglotOwner (Rust & Solana lexer linter)", () => {
         '#[cfg_attr(feature = "ffi", allow(unsafe_code))]',
         'pub unsafe extern "C" fn ffi_entry() {}',
         'unsafe extern "C" { fn puts(s: *const u8) -> i32; }',
+        "pub unsafe auto trait Marker {}",
+        "pub auto trait SafeMarker {}",
         "#[unsafe(no_mangle)]",
         'pub extern "C" fn exported() {}',
         "#[cfg_attr(test, allow(clippy::unwrap_used))]",
@@ -405,10 +407,11 @@ describe("lintPolyglotOwner (Rust & Solana lexer linter)", () => {
       "#[allow(unsafe_code)] is forbidden in src/",
       "unsafe extern is forbidden in src/",
       "unsafe extern is forbidden in src/",
+      "unsafe auto trait is forbidden in src/",
       "unsafe attribute is forbidden in src/",
     ]);
     expect(res.issues.filter((i) => i.rule === "rust/hygiene").length).toBe(2);
-    expect(res.issues.length).toBe(6);
+    expect(res.issues.length).toBe(7);
   });
 });
 
