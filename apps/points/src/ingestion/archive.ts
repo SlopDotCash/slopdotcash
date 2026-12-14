@@ -24,6 +24,10 @@ export function zipEntries(bytes: Uint8Array): ReadonlyArray<ZipEntry> {
 export function zipContent(bytes: Uint8Array, entry: ZipEntry): Uint8Array {
   const span = entryData(bytes, entry);
   if (span.error !== 0) throw new Error(entryRefusals[span.error] ?? "archive entry is invalid");
+  const localNameLength = (bytes[entry.localOffset + 26] ?? 0) + (bytes[entry.localOffset + 27] ?? 0) * 256;
+  const localName = bytes.subarray(entry.localOffset + 30, entry.localOffset + 30 + localNameLength);
+  const centralName = bytes.subarray(entry.nameStart, entry.nameEnd);
+  if (localName.length !== centralName.length || localName.some((byte, index) => byte !== centralName[index])) throw new Error("archive entry local header names another file");
   const stored = bytes.subarray(span.start, span.end);
   const content = entry.method === 0 ? stored.slice() : entry.method === 8 ? new Uint8Array(inflateRawSync(stored, { maxOutputLength: Math.max(1, entry.size) })) : undefined;
   if (content === undefined) throw new Error("archive entry uses an unsupported compression method");
