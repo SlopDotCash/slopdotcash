@@ -320,7 +320,6 @@ describe("eslint.ts security, bypass, and false-positive fixes", () => {
     const badBackslashKey = await hits({ ".": "./src/index.ts", "./a\\..\\styles.css": "./styles.css" });
     expect(badBackslashKey.some((m) => m.includes("inside its package"))).toBe(true);
 
-    // The same verdict keeps the asset out of the import allowlist.
     writeTree(root, {
       "packages/ui/package.json": JSON.stringify({
         name: "@repo/ui",
