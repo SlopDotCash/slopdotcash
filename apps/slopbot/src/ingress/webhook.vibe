@@ -96,13 +96,71 @@ function isFormEncoded(contentType: string | undefined) {
   return contentType !== undefined && contentType.split(";", 1)[0]?.trim().toLowerCase() === "application/x-www-form-urlencoded"
 }
 
+export function repeatedJsonKey(text: string): boolean {
+  const stack: Array<Set<string> | null> = []
+  let index = 0
+  const readString = (): string | undefined => {
+    let value = ""
+    index += 1
+    while (index < text.length) {
+      const char = text[index] ?? ""
+      if (char === '"') {
+        index += 1
+        return value
+      }
+      if (char === "\\") {
+        const next = text[index + 1] ?? ""
+        if (next === "u") {
+          const code = Number.parseInt(text.slice(index + 2, index + 6), 16)
+          if (!Number.isFinite(code)) return undefined
+          value += String.fromCharCode(code)
+          index += 6
+        } else {
+          value += next === "b" ? "\b" : next === "f" ? "\f" : next === "n" ? "\n" : next === "r" ? "\r" : next === "t" ? "\t" : next
+          index += 2
+        }
+      } else {
+        value += char
+        index += 1
+      }
+    }
+    return undefined
+  }
+  while (index < text.length) {
+    const char = text[index] ?? ""
+    if (char === "{") {
+      stack.push(new Set<string>())
+      index += 1
+    } else if (char === "[") {
+      stack.push(null)
+      index += 1
+    } else if (char === "}" || char === "]") {
+      stack.pop()
+      index += 1
+    } else if (char === '"') {
+      const value = readString()
+      if (value === undefined) return false
+      let next = index
+      while (next < text.length && " \t\n\r".includes(text[next] ?? "")) next += 1
+      const top = stack.at(-1)
+      if (text[next] === ":" && top instanceof Set) {
+        if (top.has(value)) return true
+        top.add(value)
+      }
+    } else {
+      index += 1
+    }
+  }
+  return false
+}
+
 effect function decodedPayload(bytes: Uint8Array, deliveryId: string, contentType: string | undefined) {
   if (deliveryId === "") return { strictUtf8: true, jsonObject: true, payload: undefined, refusal: refusals.missingDeliveryId } satisfies Decoded
   const text = Effect.try(() => new TextDecoder("utf-8", { fatal: true }).decode(bytes)) catch () => undefined
   if (text === undefined) return { strictUtf8: false, jsonObject: false, payload: undefined, refusal: refusals.invalidBody } satisfies Decoded
   const jsonText = isFormEncoded(contentType) ? new URLSearchParams(text).get("payload") : text
   if (jsonText === null) return { strictUtf8: true, jsonObject: false, payload: undefined, refusal: refusals.invalidJSON } satisfies Decoded
-  const value = Effect.try(() => JSON.parse(jsonText) as unknown) catch () => undefined
+  const value = repeatedJsonKey(jsonText) ? undefined : Effect.try(() => JSON.parse(jsonText) as unknown) catch () => undefined
   if (value === undefined) return { strictUtf8: true, jsonObject: false, payload: undefined, refusal: refusals.invalidJSON } satisfies Decoded
   const payload = typeof value === "object" && value !== null && !Array.isArray(value) ? value as Readonly<Record<string, unknown>> : undefined
   return { strictUtf8: true, jsonObject: payload !== undefined, payload, refusal: refusals.invalidPayload } satisfies Decoded
