@@ -38,6 +38,16 @@ const STATUS_VALUES = [
 const PROJECT_ID_PATTERN = /^[a-z0-9][a-z0-9-]{0,79}$/u;
 const MAX_OPERATOR_RESPONSE_BYTES = 4 * 1024 * 1024;
 
+export function invoiceActionName(value: string | undefined): InvoiceAction | undefined {
+  const folded = value?.trim().toLowerCase();
+  return ACTIONS.find((action) => action === folded);
+}
+
+export function invoiceStatusName(value: string): string | undefined {
+  const folded = value.trim().toLowerCase();
+  return STATUS_VALUES.find((status) => status === folded);
+}
+
 function isAction(value: string | undefined): value is InvoiceAction {
   return value !== undefined && ACTIONS.some((action) => action === value);
 }
@@ -382,7 +392,7 @@ export const usdInvoiceCommand = defineCommand({
     },
   },
   run: async ({ flags, positionals }) => {
-    const action = positionals[0];
+    const action = invoiceActionName(positionals[0]);
     if (positionals.length > 1) {
       return {
         ok: false,
@@ -437,7 +447,7 @@ export const usdInvoiceCommand = defineCommand({
           params.set("project", project);
         }
         if (flags.status !== undefined) {
-          const status = flags.status.trim();
+          const status = invoiceStatusName(flags.status) ?? flags.status.trim();
           if (!isStatus(status)) {
             return { ok: false, message: `Invalid --status. Expected one of: ${STATUS_VALUES.join(", ")}.`, exitCode: 2 };
           }
