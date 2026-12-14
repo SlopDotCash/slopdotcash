@@ -1,9 +1,37 @@
 // spec/backend/referralCodes.md, "Write admission binds an authenticated member and the reviewed name bytes"
 import { assert, describe, it } from "@effect/vitest"
-import { nameEvidence } from "../src/referrals/name.vibe"
+import { GitHub } from "@repo/platform/github"
+import { githubEvidence, nameEvidence } from "../src/referrals/name.vibe"
+
+effect function evidence(user: unknown) {
+  provide Layer.succeed(GitHub, { json: () => succeed(user) } as never) {
+    return try githubEvidence("someone", "42", false)
+  }
+}
 
 describe("referral name evidence", () => {
   it.effect('a well-formed code is syntax-valid and not reserved (spec/backend/referralCodes.md, "Write admission binds an authenticated member and the reviewed name bytes")', () => effect {
     assert.deepStrictEqual(nameEvidence("gondal"), { text: "gondal", key: "gondal", syntaxValid: true, reserved: false })
+  }))
+
+  it.effect('a GitHub answer with a missing or malformed id is lookup-unavailable, never the string "undefined" (spec/backend/referralCodes.md, "Write admission binds an authenticated member and the reviewed name bytes")', () => effect {
+    assert.deepStrictEqual(
+      {
+        missing: try evidence({}),
+        malformed: try evidence({ id: "undefined" }),
+        zero: try evidence({ id: 0 }),
+        fractional: try evidence({ id: 4.2 }),
+        actor: try evidence({ id: 42 }),
+        elsewhere: try evidence({ id: "43" }),
+      },
+      {
+        missing: { evidence: "LookupUnavailable", limited: false },
+        malformed: { evidence: "LookupUnavailable", limited: false },
+        zero: { evidence: "LookupUnavailable", limited: false },
+        fractional: { evidence: "LookupUnavailable", limited: false },
+        actor: { evidence: "LoginBelongsToActor", limited: false },
+        elsewhere: { evidence: "LoginElsewhere", limited: false },
+      },
+    )
   }))
 })
