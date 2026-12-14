@@ -6,7 +6,7 @@ import { database, migrate, startWorker } from "@repo/platform/testing"
 import { type Answer, Area, areaLayer } from "@repo/platform/testing/area"
 import { migrationsDir } from "@repo/platform/testing/paths"
 import { Response } from "miniflare"
-import { listReceipts, loadProgrammeRow, syncRotationState } from "../src/sponsors/store.vibe"
+import { listProgrammes, listReceipts, loadProgrammeRow, syncRotationState } from "../src/sponsors/store.vibe"
 import { SPONSOR_PROGRAMME_TERMS } from "../src/sponsors/terms.ts"
 
 const origin = "http://localhost:8787"
@@ -513,6 +513,41 @@ layer(Layer.merge(DirectDb, webCrypto), { excludeTestServices: true, timeout: "1
       firstOut: 1,
       secondOut: 1,
       kinds: ["out_of_rotation"],
+    })
+  })
+
+  it.effect(`listProgrammes reads a project's rotation state once however many of its programmes it lists (${storyOut})`, () => effect {
+    const db = try D1
+    const manifest = JSON.stringify({
+      id: "proj-list",
+      status: "active",
+      listingTier: "community",
+      reward: { kind: "monthly-pool", monthlyCapMinor: "1000000000" },
+      repositories: [{ id: "owner/proj-list", githubUrl: "https://github.com/owner/proj-list" }],
+    })
+    const digest = "c".repeat(64)
+    const nowMs = Date.parse("2026-12-08T12:00:00.000Z")
+    const nowIso = "2026-12-08T12:00:00.000Z"
+    try db.run(sql`INSERT INTO project_revisions (project_id, revision, manifest, manifest_sha256, reason, created_at) VALUES ('proj-list', 1, ${manifest}, ${digest}, 'Registered', ${nowIso})`)
+    try db.run(sql`INSERT INTO projects (id, status, revision, manifest, manifest_sha256, created_at, updated_at) VALUES ('proj-list', 'active', 1, ${manifest}, ${digest}, ${nowIso}, ${nowIso})`)
+    for (const id of ["prog-list-a", "prog-list-b", "prog-list-c"]) {
+      try db.run(sql`INSERT INTO sponsor_programmes (id, project_id, sponsor_github_id, sponsor_login, sponsor_name, sponsor_website, start_month, months, monthly_budget_minor, asset, network, rules_url, rules_sha256, terms_version, terms_sha256, terms_accepted_at, fee_basis_points, deposited_minor, spent_minor, reallocated_minor, refunded_minor, out_of_rotation, created_at, updated_at) VALUES (${id}, 'proj-list', '200', 'sponsor-200', 'Acme', NULL, '2026-12', 3, '1000000', 'USDC', 'base', 'https://acme.example/rules', ${digest}, '2026-12-01', ${digest}, ${nowIso}, 1000, '1000000', '0', '0', '0', 0, ${nowIso}, ${nowIso})`)
+    }
+    try db.run(sql`INSERT INTO repository_merge_activity (project_id, repository, observed_at, attempted_at, failure, waiting_outside, waiting_capped, merged_outside_30d, last_merged_at) VALUES ('proj-list', 'owner/proj-list', ${nowIso}, ${nowIso}, NULL, 55, 0, 0, NULL)`)
+    const reads = { project: 0, mergeActivity: 0 }
+    const counting = {
+      all: (statement: { readonly text: string; readonly params: ReadonlyArray<unknown> }) => {
+        if (statement.text.includes("FROM projects WHERE id = ?")) reads.project += 1
+        if (statement.text.includes("FROM repository_merge_activity")) reads.mergeActivity += 1
+        return db.all(statement as never)
+      },
+      run: (statement: never) => db.run(statement),
+      batch: (statements: never) => db.batch(statements),
+    }
+    const summaries = try provideService(listProgrammes("proj-list", nowMs), D1, counting)
+    try same({ listed: summaries.map((entry) => [entry.id, entry.outOfRotation]), reads }, {
+      listed: [["prog-list-a", true], ["prog-list-b", true], ["prog-list-c", true]],
+      reads: { project: 1, mergeActivity: 1 },
     })
   })
 })

@@ -178,8 +178,8 @@ export effect function liveOutOfRotation(projectId: string, nowMs: number) {
   return computed.outOfRotation
 }
 
-export effect function syncRotationState(row: ProgrammeRow, nowMs: number) {
-  const out = try liveOutOfRotation(row.project_id, nowMs)
+export effect function syncRotationState(row: ProgrammeRow, nowMs: number, knownOut?: boolean) {
+  const out = knownOut ?? (try liveOutOfRotation(row.project_id, nowMs))
   const wanted = out ? 1 : 0
   if (wanted === row.out_of_rotation) return row
   const at = try isoAt(nowMs)
@@ -204,8 +204,14 @@ export effect function listProgrammes(projectId: string | undefined, nowMs: numb
     ? try rows(ProgrammeRow, sql`SELECT ${programmeColumns} FROM sponsor_programmes ORDER BY created_at DESC, id ASC LIMIT 100`)
     : try rows(ProgrammeRow, sql`SELECT ${programmeColumns} FROM sponsor_programmes WHERE project_id = ${projectId} ORDER BY created_at DESC, id ASC LIMIT 100`)
   const summaries: SponsorProgrammeSummary[] = []
+  const rotationByProject = new Map<string, boolean>()
   for (const row of found) {
-    const synced = try syncRotationState(row, nowMs)
+    let out = rotationByProject.get(row.project_id)
+    if (out === undefined) {
+      out = try liveOutOfRotation(row.project_id, nowMs)
+      rotationByProject.set(row.project_id, out)
+    }
+    const synced = try syncRotationState(row, nowMs, out)
     summaries.push(summaryOfRow(synced))
   }
   return summaries
