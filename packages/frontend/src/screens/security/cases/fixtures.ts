@@ -47,7 +47,7 @@ export const maintainerCase: SecurityCase = {
   appealTriage: null,
   rootCauseKey: null,
   duplicateOf: null,
-  triagers: [{ githubId: "583231", githubLogin: "hubot", revokedAt: null }],
+  triagers: [{ githubId: "583231", githubLogin: "hubot", addedAt: "2026-11-17T10:00:00.000Z", revokedAt: null }],
   events: [
     { revision: 1, kind: "submit", at: "2026-11-17T09:00:00.000Z", reason: null },
     { revision: 2, kind: "assign-triager", at: "2026-11-17T10:00:00.000Z", reason: null },
