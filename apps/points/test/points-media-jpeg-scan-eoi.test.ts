@@ -42,4 +42,21 @@ describe('JPEG scan termination (spec/points/scoringPolicy.md, "A scored source 
     expect(mediaOf(jpeg([scan(0x11, 300)]), false).kind).toBe(imageKind);
     expect(mediaOf(jpeg([scan(0x11, 300)]), true).kind).toBe(noKind);
   });
+
+  it("accepts a ranged progressive read wherever the boundary falls after a scan", () => {
+    // A table segment declaring 31 bytes with only 6 present: the
+    // read ends inside the segment after the scan.
+    const truncatedDht = Uint8Array.of(0xff, 0xc4, 0, 31, 0, 0);
+    expect(mediaOf(jpeg([scan(0x11, 300), truncatedDht]), false).kind).toBe(imageKind);
+    // The read ends in the next segment header.
+    expect(mediaOf(jpeg([scan(0x11, 300), Uint8Array.of(0xff, 0xc4, 0)]), false).kind).toBe(imageKind);
+    // The read ends exactly after a complete table segment.
+    const dht = Uint8Array.of(0xff, 0xc4, 0, 4, 0, 0);
+    expect(mediaOf(jpeg([scan(0x11, 300), dht]), false).kind).toBe(imageKind);
+    // Below 256 scan bytes the same boundaries still refuse.
+    expect(mediaOf(jpeg([scan(0x11, 100), truncatedDht]), false).kind).toBe(noKind);
+    expect(mediaOf(jpeg([scan(0x11, 100), Uint8Array.of(0xff, 0xc4, 0)]), false).kind).toBe(noKind);
+    // A complete file ending in a table segment still needs its EOI.
+    expect(mediaOf(jpeg([scan(0x11, 300), truncatedDht]), true).kind).toBe(noKind);
+  });
 });
