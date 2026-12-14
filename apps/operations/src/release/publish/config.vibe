@@ -347,7 +347,9 @@ export function databaseOf(reviewed: ReadonlyArray<Reviewed>, environment: Envir
 }
 
 export function mappedScripts(reviewed: ReadonlyArray<Reviewed>): ReadonlySet<string> {
-  return new Set(reviewed.filter((entry) => !isPages(entry)).map((entry) => entry.file.name))
+  // Templates publish nothing, so they map nothing: counting one would let a live script
+  // escape the unmapped-script audit behind a config that never deploys it.
+  return new Set(reviewed.filter((entry) => !entry.template && !isPages(entry)).map((entry) => entry.file.name))
 }
 
 export interface SecretDrift {
