@@ -39,4 +39,5 @@ it('refuses a security case where a restricted security case view carries its re
   expect(caseOf(caseRecordOf({ relatedPartyReviewerGithubId: undefined }))).toBeUndefined();
   expect(caseOf(caseRecordOf({ relatedPartyReviewerGithubId: "" }))).toBeUndefined();
   expect(caseOf(caseRecordOf({ relatedPartyReviewerGithubId: "   " }))).toBeUndefined();
+  for (const relatedPartyReviewerGithubId of [" 583231 ", "0583231", "+583231", "583231.0", "0", "-1", "octocat"]) expect(caseOf(caseRecordOf({ relatedPartyReviewerGithubId }))).toBeUndefined();
 });
