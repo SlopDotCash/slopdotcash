@@ -248,7 +248,7 @@ export function proposedProgram(project: EditorProject, form: EditorForm, actor:
     funding: form.assetChanged ? { state: "pledged" } : (raw.funding ?? { state: "pledged" }),
     capacity: { awards: later && form.awards === "" ? null : Number(form.awards), closesAt: terms?.capacity.closesAt ?? null, exhaustionRule: text.exhaustionRule.trim() },
     scope: {
-      sourceRevisions: [{ repository: terms?.scope.sourceRevisions[0]?.repository ?? project.repository, commit: form.commit.trim() }, ...(terms?.scope.sourceRevisions.slice(1) ?? [])],
+      sourceRevisions: [{ repository: terms?.scope.sourceRevisions[0]?.repository ?? project.repository, commit: form.commit.trim().toLowerCase() }, ...(terms?.scope.sourceRevisions.slice(1) ?? [])],
       deployments: rawScope.deployments ?? [],
       includedAssets: lines(text.includedAssets),
       excludedDependencies: lines(text.excludedDependencies),
