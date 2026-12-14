@@ -1,0 +1,14 @@
+// spec/points/collectionMemo.md, "Only a trusted main collection may use a collection memo, and a memo produced after now fails the collection"
+import { assert, describe, it } from "@effect/vitest"
+import { discussionsWanted } from "../src/collect/memo/restore.vibe"
+
+const citation = 'spec/points/collectionMemo.md, "Only a trusted main collection may use a collection memo, and a memo produced after now fails the collection"'
+
+describe("discussionsWanted", () => {
+  it(`reads the restore-discussions switch in any letter case (${citation})`, () => {
+    assert.deepStrictEqual(
+      ["true", "TRUE", " True ", "false", "", undefined, "yes"].map((text) => discussionsWanted(text)),
+      [true, true, true, false, false, false, false],
+    )
+  })
+})

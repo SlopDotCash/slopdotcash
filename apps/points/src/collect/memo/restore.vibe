@@ -5,6 +5,10 @@ import { zipContent, zipEntries } from "../../ingestion/archive.ts"
 import { CheckpointInvalid } from "../../ingestion/discussions.vibe"
 import { ArtifactListing, type RestoreOptions, type WorkflowRun, checkpointDirectoryName, downloaded, extracted, git, selectedArtifact } from "../../ingestion/restore.vibe"
 
+export function discussionsWanted(text: string | undefined): boolean {
+  return (text ?? "").trim().toLowerCase() === "true"
+}
+
 export const memoFileName = "collection-memo.json"
 export const implementationMemoFileName = "accepted-implementation-memo.json"
 export const maxMemoArchiveBytes = maxMemoBytes + 1024 * 1024
@@ -189,7 +193,7 @@ export effect function restoreMemo(options: RestoreOptions) {
   if (checkedOut.status !== 0 || checkedOut.stdout.trim() !== currentSha) throw new MemoRestoreRefused({ message: "Restore checkout is not the event commit" })
   const output = try Config.String("RESTORE_OUTPUT")
   const resultFile = try Config.String("GITHUB_OUTPUT")
-  const wantDiscussions = (try environment("RESTORE_DISCUSSIONS")) === "true"
+  const wantDiscussions = discussionsWanted(try environment("RESTORE_DISCUSSIONS"))
   const now = try Clock.currentTimeMillis
   const fs = try FileSystem.FileSystem
   const search = effect {
