@@ -1,0 +1,11 @@
+// spec/backend/repoRequests.md, "The public board counts active flags per repository, never names who flagged, and leaves out a repository on Slop"
+import { assert, describe, it } from "@effect/vitest"
+import { parseRepoInput } from "../src/client/repoRequests.vibe"
+
+const citation = `spec/backend/repoRequests.md, "The public board counts active flags per repository, never names who flagged, and leaves out a repository on Slop"`
+
+describe("parseRepoInput", () => {
+  it(`reads a repository link with a DNS root dot host (${citation})`, () => {
+    assert.deepStrictEqual(["https://github.com/Owner/Repo", "https://github.com./Owner/Repo", "https://www.github.com./Owner/Repo.GIT", "github.com./Owner/Repo", "https://github.com../Owner/Repo", "https://github.example/Owner/Repo"].map((value) => parseRepoInput(value)), ["Owner/Repo", "Owner/Repo", "Owner/Repo", "Owner/Repo", undefined, undefined])
+  })
+})
