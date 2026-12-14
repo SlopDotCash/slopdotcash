@@ -234,9 +234,6 @@ interface EarningsReport {
 
 /** @throws {never} */
 export function formatEarningsReport(account: PaymentsAccount): EarningsReport {
-  const authorizedChains = new Set(
-    account.wallets.filter((wallet) => wallet.authorized).map((wallet) => wallet.chain),
-  );
   const paymentAwards: ReadonlyArray<AwardSummary> = account.payments.map((payment) => {
     const claimStatus = mcpClaimStatus(
       payment.state === "paid",
@@ -277,7 +274,7 @@ export function formatEarningsReport(account: PaymentsAccount): EarningsReport {
     netBase: award.netBase,
     state: award.state,
     deliveryState: null,
-    claimed: authorizedChains.has(award.chain),
+    claimed: false,
     claimStatus: award.state,
     transactionId: null,
   }));
