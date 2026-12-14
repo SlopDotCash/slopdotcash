@@ -10,17 +10,18 @@ const renewers = { release: "ReleaseJob", operator: "OperatorScript" } as const
 
 const usage = "usage: health renew production|staging release|operator"
 
-function isEnvironment(text: string | undefined): text is keyof typeof registryDatabases {
-  return text === "production" || text === "staging"
-}
-
-function isRenewer(text: string | undefined): text is keyof typeof renewers {
-  return text === "release" || text === "operator"
+export function healthCommand(args: ReadonlyArray<string>): { readonly environment: keyof typeof registryDatabases; readonly renewer: keyof typeof renewers } | undefined {
+  const [action, environment, renewer, ...rest] = args.map((value) => value.trim().toLowerCase())
+  if (action !== "renew" || rest.length > 0) return undefined
+  const namedEnvironment = (["production", "staging"] as const).find((value) => value === environment)
+  const namedRenewer = (["release", "operator"] as const).find((value) => value === renewer)
+  return namedEnvironment === undefined || namedRenewer === undefined ? undefined : { environment: namedEnvironment, renewer: namedRenewer }
 }
 
 export effect function health(args: ReadonlyArray<string>) {
-  const [action, environment, renewer, ...rest] = args
-  if (action !== "renew" || !isEnvironment(environment) || !isRenewer(renewer) || rest.length > 0) throw new HealthArguments({ message: usage })
+  const command = healthCommand(args)
+  if (command === undefined) throw new HealthArguments({ message: usage })
+  const { environment, renewer } = command
   const accountId = try Config.String("CLOUDFLARE_ACCOUNT_ID")
   const apiToken = try Config.Redacted("CLOUDFLARE_API_TOKEN")
   const githubToken = Option.getOrUndefined(try Config.option(Config.Redacted("GITHUB_TOKEN")))
