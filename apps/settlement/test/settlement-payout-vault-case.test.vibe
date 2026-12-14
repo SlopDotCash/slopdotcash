@@ -1,0 +1,12 @@
+// spec/settlement/bindingAuthority.md, "Payouts reopens with the current wallet authorization or finalized binding"
+import { assert, describe, it } from "@effect/vitest"
+import { sameVaultAddress } from "../src/public/payoutConsent.vibe"
+
+const citation = `spec/settlement/bindingAuthority.md, "Payouts reopens with the current wallet authorization or finalized binding"`
+
+describe("sameVaultAddress", () => {
+  it(`finds a payout binding vault in any address case (${citation})`, () => {
+    const vault = "0xAbC0000000000000000000000000000000000001"
+    assert.deepStrictEqual([sameVaultAddress(vault, vault.toLowerCase()), sameVaultAddress(vault, vault.toUpperCase().replace("0X", "0x")), sameVaultAddress(vault, "0xabc0000000000000000000000000000000000002")], [true, true, false])
+  })
+})

@@ -27,6 +27,10 @@ export function payoutBindingKey(project: string, network: string, vault: string
   return `${project}\n${network}\n${vault.toLowerCase()}`
 }
 
+export function sameVaultAddress(left: string, right: string): boolean {
+  return left.toLowerCase() === right.toLowerCase()
+}
+
 effect function bindingAtFinality(deployment: EvmDeployment, actor: bigint) {
   const vault = evmAddress(deployment.vault)
   if (vault === undefined) return undefined
@@ -45,7 +49,7 @@ effect function readBinding(row: PayoutConsentRow, actor: bigint) {
   const urls = try networks.value.urls(row.network)
   const manifest = try registry.value.project(row.projectId)
   if (urls === undefined || manifest === undefined) return undefined
-  const deployment = (try projectDeployments(manifest, "ordinary")).find((entry) => entry.family === "evm" && entry.network === row.network && entry.vault.toLowerCase() === row.vault)
+  const deployment = (try projectDeployments(manifest, "ordinary")).find((entry) => entry.family === "evm" && entry.network === row.network && sameVaultAddress(entry.vault, row.vault))
   if (deployment?.family !== "evm" || deployment.chainId.toString() !== row.chainId) return undefined
   return try Effect.provide(bindingAtFinality(deployment, actor), evmRpc({ urls, chainId: deployment.chainId }))
 }
