@@ -44,7 +44,39 @@ function parsed(text: string): unknown {
 }
 
 /** @throws {never} */
+function hasDuplicateTopLevelKey(text: string): boolean {
+  const keys = new Set<string>();
+  let depth = 0;
+  let index = 0;
+  while (index < text.length) {
+    const character = text[index] ?? "";
+    if (character === '"') {
+      let end = index + 1;
+      while (end < text.length && text[end] !== '"') end += text[end] === "\\" ? 2 : 1;
+      if (depth === 1) {
+        let next = end + 1;
+        while (next < text.length && /\s/u.test(text[next] ?? "")) next += 1;
+        if (text[next] === ":") {
+          const key = parsed(text.slice(index, end + 1));
+          if (typeof key === "string") {
+            if (keys.has(key)) return true;
+            keys.add(key);
+          }
+        }
+      }
+      index = end + 1;
+      continue;
+    }
+    if (character === "{" || character === "[") depth += 1;
+    if (character === "}" || character === "]") depth -= 1;
+    index += 1;
+  }
+  return false;
+}
+
+/** @throws {never} */
 export function privateJwkOf(text: string): PrivateJwk | undefined {
+  if (hasDuplicateTopLevelKey(text)) return undefined;
   const value = parsed(text);
   if (!isRecord(value) || value.kty !== "EC" || value.crv !== "P-256") return undefined;
   const { d, x, y } = value;
