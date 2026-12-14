@@ -38,3 +38,8 @@ it('refuses a security case where security case analysis remediation is bounded 
   expect(caseOf(caseRecordOf({ analysis: { state: "complete", summary: null, proposedSeverity: null, potentialLoss: null, duplicateCaseIds: [], rootCauseKey: null, remediation: " Round down." } }))).toBeUndefined();
   expect(caseOf(caseRecordOf({ analysis: { state: "complete", summary: null, proposedSeverity: null, potentialLoss: null, duplicateCaseIds: [], rootCauseKey: null, remediation: "x".repeat(4001) } }))).toBeUndefined();
 });
+
+it('refuses bounded text made only of format characters (review follow-up)', () => {
+  expect(caseOf(caseRecordOf({ analysis: { state: "complete", summary: null, proposedSeverity: null, potentialLoss: null, duplicateCaseIds: [], rootCauseKey: null, remediation: "\u200B\u200B" } }))).toBeUndefined();
+  expect(caseOf(caseRecordOf({ analysis: { state: "complete", summary: null, proposedSeverity: null, potentialLoss: null, duplicateCaseIds: [], rootCauseKey: null, remediation: "\u2060" } }))).toBeUndefined();
+});
