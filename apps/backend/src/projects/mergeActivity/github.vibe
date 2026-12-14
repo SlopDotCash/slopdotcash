@@ -286,12 +286,20 @@ effect function searchedMerges(repository: string, nowMillis: number) {
   return found
 }
 
+/** The UTC hour the merged search starts covering: its since-date at midnight. */
+export function searchStartHourOf(nowMillis: number, windowHours: number): number {
+  return Math.floor((nowMillis - windowHours * hourMillis) / (24 * hourMillis)) * 24
+}
+
 effect function pullsOf(repository: string, owner: string, name: string, nowMillis: number, label: string) {
   const { open, capped, latest, countAfter } = try openPulls(owner, name, nowMillis)
   const { countedBeyond, countCapped } = try countedPulls(owner, name, countAfter)
   const searched = try searchedMerges(repository, nowMillis)
-  const windowStart = hourOf(nowMillis) - medianWindowHours
-  const olderLatest = latest.filter((node) => typeof node.mergedAt === "string" && hourOf(millisOf(node.mergedAt)) < windowStart)
+  // The search covers merged:>= the UTC date the window starts on, so the
+  // latest-before-window supplement must stop at that date, not at the
+  // window-start hour, or boundary-date merges are counted twice.
+  const searchStartHour = searchStartHourOf(nowMillis, medianWindowHours)
+  const olderLatest = latest.filter((node) => typeof node.mergedAt === "string" && hourOf(millisOf(node.mergedAt)) < searchStartHour)
   const merged: MergedPull[] = []
   const mergedAt: string[] = []
   for (const node of [...searched, ...olderLatest]) {

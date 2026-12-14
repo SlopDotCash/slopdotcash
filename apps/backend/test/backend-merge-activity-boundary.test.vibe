@@ -1,0 +1,11 @@
+import { assert, describe, it } from "@effect/vitest"
+import { hourOf, searchStartHourOf } from "../src/projects/mergeActivity/github.vibe"
+
+describe("merge activity search window", () => {
+  it.effect("the supplement stops at the search since-date, so boundary merges count once", () => effect {
+    const now = Date.parse("2026-12-14T12:00:00Z")
+    const boundary = Date.parse("2026-11-14T06:00:00Z")
+    assert.isTrue(hourOf(boundary) >= searchStartHourOf(now, 720))
+    assert.isTrue(hourOf(Date.parse("2026-11-13T23:00:00Z")) < searchStartHourOf(now, 720))
+  }))
+})
