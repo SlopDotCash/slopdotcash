@@ -130,12 +130,21 @@ function linkAnswer(route: ReferralRoute, origin: string) {
   }
 }
 
+export function referralCodeOf(pathname: string): string {
+  const raw = pathname.slice(linkPrefix.length).replace(/\/$/u, "")
+  try {
+    return decodeURIComponent(raw)
+  } catch {
+    return ""
+  }
+}
+
 effect function followLink() {
   const request = try HttpServerRequest.HttpServerRequest
   const url = new URL(request.originalUrl)
   const path = pathOf(url.pathname)
   const safeMethod = request.method === "GET" || request.method === "HEAD"
-  const code = path === "NamedReferral" ? url.pathname.slice(linkPrefix.length).replace(/\/$/u, "") : ""
+  const code = path === "NamedReferral" ? referralCodeOf(url.pathname) : ""
   const syntaxValid = referralCode.test(code)
   const key = syntaxValid ? code.toLowerCase() : ""
   const link = try followed(safeMethod && syntaxValid ? key : undefined)

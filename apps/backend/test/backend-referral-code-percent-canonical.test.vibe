@@ -1,0 +1,11 @@
+// spec/backend/referralCodes.md, "Story: Follow a referral link to the project form"
+import { assert, describe, it } from "@effect/vitest"
+import { referralCodeOf } from "../src/referrals/routes.vibe"
+
+const citation = `spec/backend/referralCodes.md, "Story: Follow a referral link to the project form"`
+
+describe("referralCodeOf", () => {
+  it(`follows a referral link naming its code percent-encoded (${citation})`, () => {
+    assert.deepStrictEqual(["/referral/alice", "/referral/%61lice", "/referral/alice%2D1/", "/referral/alice%2Fbob", "/referral/%252Falice", "/referral/%ZZalice"].map((path) => referralCodeOf(path)), ["alice", "alice", "alice-1", "alice/bob", "%2Falice", ""])
+  })
+})
