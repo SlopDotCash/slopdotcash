@@ -39,4 +39,5 @@ it('refuses a security case where a restricted security case view carries its ow
   expect(caseOf(caseRecordOf({ ownerGithubId: undefined }))).toBeUndefined();
   expect(caseOf(caseRecordOf({ ownerGithubId: "" }))).toBeUndefined();
   expect(caseOf(caseRecordOf({ ownerGithubId: "   " }))).toBeUndefined();
+  for (const ownerGithubId of [" 583231 ", "0583231", "+583231", "583231.0", "0", "-1", "octocat"]) expect(caseOf(caseRecordOf({ ownerGithubId }))).toBeUndefined();
 });
