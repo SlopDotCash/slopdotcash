@@ -1144,30 +1144,19 @@ function parseTomlSectionStringArray(text: string, sectionRe: RegExp, key: strin
 function expandWorkspacePattern(root: string, pattern: string): string[] {
   const norm = pattern.trim().replaceAll("\\", "/").replace(/^(?:\.\/)+/, "").replace(/\/+$/, "");
   if (!norm || norm.startsWith("/") || norm.includes("..")) return [];
-  const parts = norm.split("/").filter(Boolean);
-  let frontier = [""];
-  for (const part of parts) {
-    const next: string[] = [];
-    const hasWild = part.includes("*");
-    const re = hasWild ? new RegExp(`^${part.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replaceAll("*", "[^/]*")}$`) : undefined;
-    for (const rel of frontier) {
-      const base = rel ? path.join(root, rel) : root;
-      if (!hasWild) {
-        const candidate = rel ? `${rel}/${part}` : part;
-        if (fs.statSync(path.join(root, candidate), { throwIfNoEntry: false })?.isDirectory()) next.push(candidate);
-      } else {
-        let entries: fs.Dirent[];
-        try { entries = fs.readdirSync(base, { withFileTypes: true }); } catch { continue; }
-        for (const entry of entries) {
-          if (!entry.isDirectory() || entry.name.startsWith(".") || !re!.test(entry.name)) continue;
-          next.push(rel ? `${rel}/${entry.name}` : entry.name);
-        }
-      }
-    }
-    frontier = next;
-    if (!frontier.length) break;
-  }
-  return frontier;
+  // Cargo member patterns are real globs (**, ?, [...] included), the same
+  // way qa/stories.ts and the pnpm workspace expansion already treat them;
+  // a hand-rolled *-only matcher silently dropped nested members.
+  let hits: string[];
+  try { hits = fs.globSync(norm, { cwd: root }); } catch { return []; }
+  const staticPrefix = norm.split("/").findIndex((part) => /[*?[]/.test(part));
+  const prefix = staticPrefix === -1 ? norm : norm.split("/").slice(0, staticPrefix).join("/");
+  const dotAllowed = norm.startsWith(".") || norm.includes("/.");
+  return [...new Set(hits.map((hit) => hit.split(path.sep).join("/")))]
+    .filter((hit) => hit !== "." && hit !== prefix)
+    .filter((hit) => dotAllowed || !hit.split("/").some((segment) => segment.startsWith(".")))
+    .filter((hit) => fs.statSync(path.join(root, hit), { throwIfNoEntry: false })?.isDirectory())
+    .sort((a, b) => a.localeCompare(b));
 }
 
 export function cargoWorkspaceMemberDirs(dir: string): Set<string> {
