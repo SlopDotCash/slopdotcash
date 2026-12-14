@@ -254,8 +254,9 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function parseTier(value: string | undefined): SlopEnvironment | undefined {
-  if (value === "production") return "Production";
-  if (value === "staging") return "Staging";
+  const folded = value?.trim().toLowerCase();
+  if (folded === "production") return "Production";
+  if (folded === "staging") return "Staging";
   return undefined;
 }
 
@@ -272,7 +273,7 @@ export function loadReviewedConfigs(rootDir: string): readonly ReviewedConfig[] 
     const wranglerDir = path.join(appsDir, app, "wrangler");
     if (!fs.existsSync(wranglerDir) || !fs.statSync(wranglerDir).isDirectory()) continue;
     for (const fileName of fs.readdirSync(wranglerDir).sort(byteOrder)) {
-      if (!fileName.endsWith(".jsonc")) continue;
+      if (!fileName.toLowerCase().endsWith(".jsonc")) continue;
       const relPath = `apps/${app}/wrangler/${fileName}`;
       const absPath = path.join(rootDir, relPath);
       const bytes = fs.readFileSync(absPath);
@@ -300,7 +301,7 @@ export function loadReviewedConfigs(rootDir: string): readonly ReviewedConfig[] 
         path: relPath,
         app,
         worker,
-        template: suffix === "template",
+        template: suffix.toLowerCase() === "template",
         environment: named ?? stated,
         file,
       });
