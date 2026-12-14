@@ -288,7 +288,7 @@ function boundRowBlock(block: string): string {
       started = true;
       out.push(line);
       detailsDepth += (line.match(/<details\b/gi) ?? []).length;
-      detailsDepth -= (line.match(/<\/details>/gi) ?? []).length;
+      detailsDepth -= (line.match(/<\/details\s*>/gi) ?? []).length;
       detailsDepth = Math.max(0, detailsDepth);
       continue;
     }
@@ -310,7 +310,7 @@ function boundRowBlock(block: string): string {
     if (detailsDepth === 0 && /^[-*]\s/.test(line) && !/^\s/.test(line)) break;
     out.push(line);
     detailsDepth += (line.match(/<details\b/gi) ?? []).length;
-    detailsDepth -= (line.match(/<\/details>/gi) ?? []).length;
+    detailsDepth -= (line.match(/<\/details\s*>/gi) ?? []).length;
     detailsDepth = Math.max(0, detailsDepth);
   }
   return out.join("\n").trim();
