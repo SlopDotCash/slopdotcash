@@ -19,5 +19,7 @@ describe("repositoryUrl item segment case", () => {
   it("keeps a mismatched kind and an unknown segment refused", () => {
     expect(repositoryUrl(registry, "https://github.com/acme/widgets/PULL/7", "url", "issue", 7)).toContain("kind does not match");
     expect(repositoryUrl(registry, "https://github.com/acme/widgets/discussions/7", "url")).toContain("must identify");
+    expect(repositoryUrl(registry, "https://github.com/acme/widgets/iſſues/7", "url", "pull-request", 7)).toContain("must identify");
+    expect(repositoryUrl(registry, "https://github.com/acme/widgets/iſſues/7", "url", "issue", 7)).toContain("must identify");
   });
 });
