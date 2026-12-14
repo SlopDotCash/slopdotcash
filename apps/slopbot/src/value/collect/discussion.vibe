@@ -16,7 +16,7 @@ export interface DiscoveryTarget {
 
 export function attributionSourceMatches(pull: Pull, outcome: CensusOutcome, mergedAt: string) {
   return pull.node_id === outcome.id && pull.number === outcome.number && pull.html_url === outcome.url
-    && pull.head.sha === outcome.headRefOid && pull.merged_at === mergedAt && Date.parse(pull.updated_at) === Date.parse(outcome.updatedAt)
+    && pull.head.sha === outcome.headRefOid && pull.merged_at !== null && Number.isFinite(Date.parse(pull.merged_at)) && Date.parse(pull.merged_at) === Date.parse(mergedAt) && Date.parse(pull.updated_at) === Date.parse(outcome.updatedAt)
 }
 
 effect function assertAttributionSource(pull: Pull, target: DiscoveryTarget) {

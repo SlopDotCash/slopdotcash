@@ -1,0 +1,15 @@
+// spec/points/referenceDiscussion.md, "A counted discussion read binds the census source and never replaces the retained-copy proof"
+import { assert, describe, it } from "@effect/vitest"
+import type { CensusOutcome } from "@repo/ports/points"
+import { attributionSourceMatches } from "../src/value/collect/discussion.vibe"
+import type { Pull } from "../src/value/evidence/types.vibe"
+
+const citation = `spec/points/referenceDiscussion.md, "A counted discussion read binds the census source and never replaces the retained-copy proof"`
+
+describe("attributionSourceMatches", () => {
+  it(`reads a merged time as an instant (${citation})`, () => {
+    const pull = { node_id: "n1", number: 7, html_url: "https://github.com/o/r/pull/7", head: { sha: "a".repeat(40) }, merged_at: "2027-01-01T00:00:00Z", updated_at: "2027-01-02T00:00:00Z" } as unknown as Pull
+    const outcome = { id: "n1", number: 7, url: "https://github.com/o/r/pull/7", headRefOid: "a".repeat(40), updatedAt: "2027-01-02T00:00:00.000Z", mergedAt: "2027-01-01T00:00:00Z" } as CensusOutcome
+    assert.deepStrictEqual([attributionSourceMatches(pull, outcome, "2027-01-01T09:00:00+09:00"), attributionSourceMatches(pull, outcome, "2027-01-01T01:00:00Z")], [true, false])
+  })
+})
