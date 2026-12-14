@@ -553,7 +553,9 @@ const isKotlinFile = (name: string): boolean =>
   || name === "gradle.lockfile";
 
 function collectKotlinFiles(dir: string): string[] {
-  return collectOwnerFiles(dir, KOTLIN_SKIP_DIRS, isKotlinFile);
+  const resources = collectOwnerFiles(dir, KOTLIN_SKIP_DIRS, () => true)
+    .filter((file) => /(?:^|\/)src\/[^/]+\/resources\//.test(path.relative(dir, file).replaceAll(path.sep, "/")));
+  return [...new Set([...collectOwnerFiles(dir, KOTLIN_SKIP_DIRS, isKotlinFile), ...resources])];
 }
 
 function findGradleExecutable(ownerDir: string): string | undefined {

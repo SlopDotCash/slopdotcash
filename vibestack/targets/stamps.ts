@@ -177,7 +177,11 @@ export function collectTargetFastStamps(
       return stampPaths(root, files, clock, undefined, SWIFT_BINS.map((name) => ({ name, path: locateExecutable(name) })));
     }
     case "kotlin": {
-      const files = walkMatchingFiles(ownerDir, KOTLIN_SKIP, (n) => n.endsWith(".kt") || n.endsWith(".kts") || n === "build.gradle" || n === "settings.gradle" || n === "gradle.lockfile");
+      const files = [
+        ...walkMatchingFiles(ownerDir, KOTLIN_SKIP, (n) => n.endsWith(".kt") || n.endsWith(".kts") || n === "build.gradle" || n === "settings.gradle" || n === "gradle.lockfile"),
+        ...walkMatchingFiles(ownerDir, KOTLIN_SKIP, () => true)
+          .filter((file) => /(?:^|\/)src\/[^/]+\/resources\//.test(path.relative(ownerDir, file).replaceAll(path.sep, "/"))),
+      ];
       return stampPaths(root, files, clock, undefined, KOTLIN_BINS.map((name) => ({ name, path: locateExecutable(name) })));
     }
     case "vibelang":
