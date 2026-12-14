@@ -33,6 +33,7 @@ error MigrationFailed { file: string }
 schema Failure { project_id: string; repository: string; failure: string }
 schema Notice { event_key: string; recipient_github_id: string; kind: string; subject: string; detail: string; action_path: string }
 schema Latest { revision: number }
+schema Observed { project_id: string; repository: string; observed_at: string }
 
 function iso(hours: number) {
   return new Date(start + hours * hour).toISOString()
@@ -280,5 +281,20 @@ layer(Layer.provideMerge(Shell, Started), { excludeTestServices: true, timeout: 
     try Effect.try(() => assert.deepStrictEqual(capNotices.map((row) => ({ event_key: row.event_key, subject: row.subject })), [
       { event_key: "backlog-rule:cap-judged:out:backlog:2026-11-20T00:00:00.000Z", subject: "cap-judged" },
     ]))
+  })
+
+  it.effect('One unreadable project manifest does not stop the merge activity refresh for every other project (spec/backend/mergeActivity.md, "A bounded daily run reads due repositories of active projects")', () => effect {
+    const db = try D1
+    const digest = "b".repeat(64)
+    try db.run(sql`INSERT INTO project_revisions (project_id, revision, manifest, manifest_sha256, reason, actor_github_id, actor_github_login, created_at) VALUES ('aaa-broken', 1, '{"id":"aaa-broken","status":"active"}', ${digest}, 'Seeded', '1', 'member-1', ${t0})`)
+    try db.run(sql`INSERT INTO projects (id, status, revision, manifest, manifest_sha256, created_at, updated_at) VALUES ('aaa-broken', 'active', 1, '{"id":"aaa-broken","status":"active"}', ${digest}, ${t0}, ${t0})`)
+    try project("zeta", "active", [`${owner}/beta`])
+    const counts = try refreshed(0)
+    const zeta = try rows(Observed, sql`SELECT project_id, repository, observed_at FROM repository_merge_activity WHERE project_id = 'zeta' AND observed_at IS NOT NULL`)
+    try Effect.try(() => {
+      assert.isAtLeast(counts.read, 1)
+      assert.strictEqual(zeta.length, 1)
+      assert.strictEqual(zeta[0]?.repository, `${owner}/beta`)
+    })
   })
 })

@@ -89,7 +89,9 @@ pure def lawOpenCountCoversWaiting(open: List[OpenPull], now: int): bool =
 
 The registry decides whether the repository is measured: it belongs to an
 active, listed project; a paused or retired project's repositories are not
-read. A repository is due when it has no row; after a failed attempt, an
+read. A project whose stored manifest cannot be read as a listing is skipped
+for that run, with the failure logged; it never stops the run reading the
+due repositories of every other project, and its stored rows are kept. A repository is due when it has no row; after a failed attempt, an
 hour later (45 minutes for a project with an intake cap); otherwise when the
 project has a wanted label on that differs from the stored row's (turning the
 label off waits for the normal refresh interval), or 45 minutes after its

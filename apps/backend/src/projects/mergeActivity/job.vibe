@@ -73,7 +73,12 @@ effect function registered() {
   const found = try rows(ProjectManifest, sql`SELECT id, manifest FROM projects ORDER BY id`)
   const projects: Registered[] = []
   for (const row of found) {
-    const listing = try listingOf(row)
+    const outcome = try exit(listingOf(row))
+    if (Exit.isFailure(outcome)) {
+      try Effect.logError("merge activity: project manifest unreadable, project skipped", { projectId: row.id })
+      continue
+    }
+    const listing = outcome.value
     projects.push({
       projectId: row.id,
       listed: listing.repositories.map(pathOf).filter(validRepositoryPath),
