@@ -92,7 +92,7 @@ export function matchesNativeRecipient(correction: PacketRecipientCorrection, so
     proof.claimIds.length === correction.claimIds.length && proof.claimIds.every((id) => correction.claimIds.includes(id)) &&
     proof.recipients.length > 0 && new Set(proof.recipients.map(({ actor }) => actor.id)).size === proof.recipients.length &&
     proof.recipients.length === correction.recipients.length &&
-    proof.recipients.every(({ actor, weight }) => correction.recipients.some((row) => row.actor.id === actor.id && row.actor.login === actor.login && row.weight === weight))
+    proof.recipients.every(({ actor, weight }) => correction.recipients.some((row) => row.actor.id === actor.id && row.actor.login.toLowerCase() === actor.login.toLowerCase() && row.weight === weight))
 }
 
 effect function observedSources(packet: NativeCorrectionScope, expected: ReadonlyMap<string, AuditedSource>) {
