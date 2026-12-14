@@ -54,7 +54,11 @@ export effect function dueRows(channel: Channel, at: string) {
 export effect function expireStale(channel: Channel, release: Release) {
   let expired = 0
   for (const row of try staleClaims(channel)) {
-    const found = try located(channel, row, release)
+    const found = located(channel, row, release) catch effect (error) => {
+      try Effect.logError("notification stale claim could not be read", { channel, deliveryId: row.id, failure: typeof error === "object" && error !== null && "_tag" in error ? String(error._tag) : "unknown" })
+      return undefined
+    }
+    if (found === undefined) continue
     const changed = send(found.scope, { type: "expireClaim", id: found.id }, "", release) catch effect (error) => match (error) {
       when Rejected: undefined;
       default: throw error;

@@ -667,4 +667,21 @@ layer(World, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
       concurrent: [1, ["delivered", "provider-accepted"]],
     })
   })
+
+  it.effect('One outbox row with no notice does not stop later due mail (spec/operations/notifications.md, "Story: Deliver each attempt once and never resend an uncertain one")', () => effect {
+    plans.delete("first@slop.test")
+    try (try D1).run(sql`INSERT INTO projects (id, status, revision, manifest, manifest_sha256, created_at, updated_at) VALUES (${projectId}, 'paused', 1, ${JSON.stringify({ id: projectId, status: "paused" })}, ${"a".repeat(64)}, ${seededAt}, ${seededAt}) ON CONFLICT(id) DO NOTHING`)
+    try (try D1).run(sql`INSERT INTO security_cases (id, project_id, advisory_repository, advisory_ghsa, reporter_github_id, reporter_github_login, submission_state,
+        receipt_state, remediation_state, award_state, payment_state, disclosure_state, recognition, appeal_state, revision, created_at, updated_at)
+      VALUES (${caseId}, ${projectId}, 'example/delivery', 'GHSA-dddd-eeee-ffff', '7', 'reporter', 'claimed',
+        'received', 'not-started', 'not-applicable', 'not-applicable', 'embargoed', 'private', 'none', 1, ${seededAt}, ${seededAt})
+      ON CONFLICT(id) DO NOTHING`)
+    try (try D1).run(sql`INSERT INTO security_notification_outbox (id, event_key, recipient_github_id, case_id, state, next_attempt_at, created_at, updated_at)
+      VALUES ('orphan-outbox-1', 'security-case:orphan-1', ${first}, ${caseId}, 'queued', ${seededAt}, ${seededAt}, ${seededAt})
+      ON CONFLICT(id) DO NOTHING`)
+    try save([caseNotice("security-case:after-orphan-1", first)])
+    try dispatchSecurity()
+    const notice = try outbox("security-case:after-orphan-1", first)
+    try same([notice.state, sentTo(notice.id).length], ["provider-accepted", 1])
+  })
 })

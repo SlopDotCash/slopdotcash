@@ -101,7 +101,10 @@ export effect function deliver(claimed: Claimed, pilot: Configured, from: string
 }
 
 effect function deliverDue(channel: Channel, row: OutboxRow, pilot: Configured, from: string, release: Release) {
-  const claimed = try claimOne(channel, row, release)
+  const claimed = claimOne(channel, row, release) catch effect (error) => {
+    try Effect.logError("notification delivery could not be read", { channel, deliveryId: row.id, failure: typeof error === "object" && error !== null && "_tag" in error ? String(error._tag) : "unknown" })
+    return undefined
+  }
   if (claimed !== undefined) try deliver(claimed, pilot, from, release)
 }
 

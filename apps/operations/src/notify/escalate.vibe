@@ -53,7 +53,11 @@ export effect function escalationScan(release: Release) {
   let escalated = 0
   for (const row of try waitingNotices()) {
     try db.run(sql`UPDATE security_notification_outbox SET escalation_checked_at = ${try isoNow()} WHERE id = ${row.id}`)
-    const found = try located("security", row, release)
+    const found = located("security", row, release) catch effect (error) => {
+      try Effect.logError("notification escalation candidate could not be read", { deliveryId: row.id, failure: typeof error === "object" && error !== null && "_tag" in error ? String(error._tag) : "unknown" })
+      return undefined
+    }
+    if (found === undefined) continue
     const access = try currentAccess(caseOf(found), found.recipient)
     if (!allowed(access)) continue
     const held = heldNotice(found.projection, found.id)
