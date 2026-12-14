@@ -152,6 +152,13 @@ it.effect('Name each page in the served shell head (spec/frontend/routes.md, "Ea
       count(sponsorProgrammeDetail, 'href="https://slop.cash/sponsor-programmes/acme-alpha-q1"'), sponsorProgrammeDetail.includes("<title>Sponsor programme · Slop</title>")],
     [0, 1, 1, 1, true, 1, true, 0, 1, 1, 1, 1, true, true, true, true, 1, 1, true, 2, true, 1, 1, 1, 1, 1, 1, 1, true, 1, true, 1, true],
   ))
+  // spec/frontend/presentation.md, "A blocked or failed beacon cannot block the page or its actions"; spec/frontend/routes.md, "Each route has one title, canonical and index policy, and private routes never name a private identifier"
+  const { db } = try Blog
+  const beaconless = source.replace("</body>", "")
+  const renamed = source.replace('content="slop.cash"', 'content="renamed.example"')
+  const beaconlessServed = try Effect.promise(() => documents(shellAssets(beaconless), "production", undefined, blogReadsOf(db)).fetch(pageRequest("/")).then((response) => response.text()))
+  const renamedServed = try Effect.promise(() => documents(shellAssets(renamed), "local", undefined, blogReadsOf(db)).fetch(pageRequest("/", undefined, "slop.tech")).then((response) => response.text()))
+  try Effect.try(() => assert.deepStrictEqual([beaconlessServed === beaconless, renamedServed === renamed], [true, true]))
 })
 
 it.effect('Refuse a method other than GET or HEAD on a data file, naming the allowed methods (spec/points/retainedFreshness.md, "The site serves each data file from the live generation, and otherwise from its own release")', () => effect {

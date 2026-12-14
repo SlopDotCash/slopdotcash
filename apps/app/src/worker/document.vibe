@@ -31,8 +31,6 @@ export interface BlogReads {
   readonly file: (path: BlogFile) => (string | undefined)!!
 }
 
-export error ShellChanged { source: string; expected: number; found: number }
-
 const cashDomain = "slop.cash"
 const techDomain = "slop.tech"
 const transformedLimit = 1024 * 1024
@@ -160,24 +158,14 @@ function blogHead(head: BlogPostHead): ReadonlyArray<Replacement> {
   ]
 }
 
-effect function replacedExactly(contents: string, replacements: ReadonlyArray<Replacement>) {
-  let html = contents
-  for (const [source, replacement, expected] of replacements) {
-    const found = occurrences(html, source)
-    if (found !== expected) throw new ShellChanged({ source, expected, found })
-    html = html.replaceAll(source, () => replacement)
-  }
-  return html
-}
-
 function withHead(contents: string, replacements: ReadonlyArray<Replacement>) {
   if (replacements.some(([source, , expected]) => occurrences(contents, source) !== expected)) return contents
   return replacements.reduce((html, [source, replacement]) => html.replaceAll(source, () => replacement), contents)
 }
 
-effect function withBeacon(contents: string) {
+function withBeacon(contents: string) {
   if (contents.includes("static.cloudflareinsights.com")) return contents
-  return try replacedExactly(contents, beaconBody)
+  return withHead(contents, beaconBody)
 }
 
 effect function htmlOf(request: globalThis.Request, response: globalThis.Response) {
@@ -223,11 +211,11 @@ effect function served(assets: Fetcher, environment: string | undefined, data: R
   const beacon = try Effect.orDie(Effect.try({ try: () => analyticsMayLoad(tier, host, beaconEvidence), catch: (error) => error }))
   if (beacon) {
     const html = try htmlOf(request, response)
-    return document(response, headers, try withBeacon(rewrite(html)))
+    return document(response, headers, withBeacon(rewrite(html)))
   }
   if (sponsor || head !== undefined) return document(response, headers, rewrite(try htmlOf(request, response)))
   if (cash) return document(response, headers)
-  return document(response, headers, try replacedExactly(try htmlOf(request, response), techShell))
+  return document(response, headers, withHead(try htmlOf(request, response), techShell))
 }
 
 export function blogReadsOf(db: D1Database): BlogReads {

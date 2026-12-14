@@ -38,17 +38,17 @@ export function xmlOf(text: string) {
 }
 
 /** @throws {never} */
-export function shellAssets(): Fetcher {
+export function shellAssets(source: string = shellSource()): Fetcher {
   return {
     fetch: (request) => {
       const headers = { "content-type": "text/html; charset=utf-8", etag: '"shell"' };
       const unchanged = request.headers.get("if-none-match") === headers.etag;
-      return Promise.resolve(unchanged ? new Response(null, { status: 304, headers }) : new Response(shellSource(), { headers }));
+      return Promise.resolve(unchanged ? new Response(null, { status: 304, headers }) : new Response(source, { headers }));
     },
   };
 }
 
 /** @throws {never} */
-export function pageRequest(path: string, init?: RequestInit): Request {
-  return new Request(`https://slop.cash${path}`, init);
+export function pageRequest(path: string, init?: RequestInit, host: string = "slop.cash"): Request {
+  return new Request(`https://${host}${path}`, init);
 }
