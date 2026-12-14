@@ -275,7 +275,16 @@ export function jpegMedia(bytes: Uint8Array, complete: boolean): Media {
     } else {
       if (marker === 217 || segmentAt + 2 > bytes.length) return none();
       const segmentLength = be16(bytes, segmentAt);
-      if (segmentLength < 2 || segmentAt + segmentLength > bytes.length) return none();
+      if (segmentLength < 2) return none();
+      if (segmentAt + segmentLength > bytes.length) {
+        // The read ends inside a segment after a scan (a progressive
+        // file interleaves table segments between scans): the same
+        // ranged evidence that accepts a read ending inside the scan
+        // accepts this one. A length below 2 is malformed, not
+        // truncated, and still refuses above.
+        if (!complete && width !== 0 && scanBytes >= 256) return image(width, height, []);
+        return none();
+      }
       if (startOfFrame(marker)) {
         if (width !== 0 || segmentLength < 8) return none();
         const precision = byteAt(bytes, segmentAt + 2);
@@ -358,6 +367,11 @@ export function jpegMedia(bytes: Uint8Array, complete: boolean): Media {
       }
     }
   }
+  // The walk ran out of buffer at a segment boundary: the read ends
+  // in the next segment header, or exactly after an inter-scan
+  // segment. scanBytes only grows inside a scan, so the ranged
+  // check still refuses every pre-scan truncation.
+  if (!complete && width !== 0 && scanBytes >= 256) return image(width, height, []);
   return none();
 }
 
