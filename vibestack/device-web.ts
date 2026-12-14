@@ -296,7 +296,7 @@ function patchServerArgs(args: readonly string[], host: string, port: number): s
   if (!setHost && /(?:mini_llm\.server|vaultbound|server\.ts|uvicorn|vite)/.test(joined)) {
     out.push("--host", host);
   }
-  if (!setPort && /(?:mini_llm\.server|vaultbound|server\.ts|uvicorn)/.test(joined)) {
+  if (!setPort && /(?:mini_llm\.server|vaultbound|server\.ts|uvicorn|vite)/.test(joined)) {
     out.push("--port", String(port));
   }
   return out;
