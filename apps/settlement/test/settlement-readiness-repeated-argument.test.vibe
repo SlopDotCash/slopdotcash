@@ -1,0 +1,23 @@
+// spec/settlement/signer.md, "A signer stack signs only for its own networks, and production signs only enabled mainnets as the attester"
+import { assert, describe, it } from "@effect/vitest"
+import { optionsOf } from "../src/programs/readiness.vibe"
+
+const citation = 'spec/settlement/signer.md, "A signer stack signs only for its own networks, and production signs only enabled mainnets as the attester"'
+
+describe("optionsOf", () => {
+  it.effect(`refuses a repeated readiness argument (${citation})`, () => effect {
+    const read = (args: ReadonlyArray<string>) => effect {
+      return try optionsOf(args) catch () => undefined
+    }
+    assert.deepStrictEqual(
+      [
+        (try read(["--registry", "r.json", "--probe", "--require", "base-mainnet"]))?.required,
+        try read(["--registry", "r.json", "--probe", "--probe"]),
+        try read(["--registry", "r.json", "--config", "a.json", "--config", "a.json"]),
+        try read(["--registry", "r.json", "--probe", "--require", "base-mainnet", "--require", "base-mainnet"]),
+        (try read(["--registry", "r.json", "--config", "a.json", "--config", "b.json"]))?.configs,
+      ],
+      [["base-mainnet"], undefined, undefined, undefined, ["a.json", "b.json"]],
+    )
+  })
+})

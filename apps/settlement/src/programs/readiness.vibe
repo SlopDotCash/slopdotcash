@@ -48,7 +48,7 @@ function refused(message: string) {
   return new ReadinessRefused({ message })
 }
 
-effect function optionsOf(args: ReadonlyArray<string>) {
+export effect function optionsOf(args: ReadonlyArray<string>) {
   const configs: string[] = []
   const required: NetworkKey[] = []
   let registry: string | undefined = undefined
@@ -57,12 +57,12 @@ effect function optionsOf(args: ReadonlyArray<string>) {
   for (let index = 0; index < args.length; index++) {
     const flag = args[index] ?? ""
     const value = args[index + 1]
-    if (flag === "--probe") probe = true
+    if (flag === "--probe" && !probe) probe = true
     else if (flag === "--extended-testnets" && !extended) extended = true
     else if ((flag === "--config" || flag === "--require" || flag === "--registry") && value !== undefined && !value.startsWith("--")) {
       index++
-      if (flag === "--config") configs.push(value)
-      else if (flag === "--require" && isNetworkKey(value)) required.push(value)
+      if (flag === "--config" && !configs.includes(value)) configs.push(value)
+      else if (flag === "--require" && isNetworkKey(value) && !required.includes(value)) required.push(value)
       else if (flag === "--registry" && registry === undefined) registry = value
       else throw refused(usage)
     } else throw refused(usage)
