@@ -293,6 +293,14 @@ effect function exchangedToken(href: string) {
   return typeof token === "string" && token !== "" ? token : undefined
 }
 
+export function previewExchangeHost(exchange: string): string | undefined {
+  const url = URL.parse(exchange)
+  if (url === null) return undefined
+  const hostname = url.hostname.endsWith(".") ? url.hostname.slice(0, -1) : url.hostname
+  if (url.protocol !== "https:" || url.username !== "" || url.password !== "" || ![".workers.dev", ".cloudflareworkers.com"].some((suffix) => hostname.endsWith(suffix))) return undefined
+  return previewName + hostname.slice(hostname.indexOf("."))
+}
+
 effect function previewSession(account: string, token: Redacted.Redacted<string>, text: string, key: Uint8Array) {
   if (!/^[a-f0-9]{32}$/u.test(account) || Redacted.value(token) === "") throw new PreviewRefused({ operation: "session", status: null })
   const base = `${cloudflare}/${account}`
@@ -303,12 +311,12 @@ effect function previewSession(account: string, token: Redacted.Redacted<string>
   let hostname = `${previewName}.${subdomain}.workers.dev`
   const exchange = fieldOf(session, "exchange_url")
   if (typeof exchange === "string" && exchange !== "") {
-    const url = URL.parse(exchange)
-    if (url === null || url.protocol !== "https:" || url.username !== "" || url.password !== "" || ![".workers.dev", ".cloudflareworkers.com"].some((suffix) => url.hostname.endsWith(suffix))) {
+    const exchangedHost = previewExchangeHost(exchange)
+    if (exchangedHost === undefined) {
       throw new PreviewRefused({ operation: "session", status: null })
     }
-    hostname = previewName + url.hostname.slice(url.hostname.indexOf("."))
-    sessionToken = (try exchangedToken(url.href)) ?? sessionToken
+    hostname = exchangedHost
+    sessionToken = (try exchangedToken(exchange)) ?? sessionToken
   }
   if (typeof sessionToken !== "string" || sessionToken === "") throw new PreviewRefused({ operation: "session", status: null })
   const uploadToken: string = sessionToken

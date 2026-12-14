@@ -1,0 +1,11 @@
+// spec/points/corrections.md, "Chunks are verified by digest, assembled only when complete, and applied only under the owner-reviewed digest"
+import { assert, describe, it } from "@effect/vitest"
+import { previewExchangeHost } from "../src/corrections/reviewed/transport.vibe"
+
+const citation = 'spec/points/corrections.md, "Chunks are verified by digest, assembled only when complete, and applied only under the owner-reviewed digest"'
+
+describe("previewExchangeHost", () => {
+  it(`reads a preview exchange host spelled with the DNS root dot as the same host (${citation})`, () => {
+    assert.deepStrictEqual(["https://x.workers.dev./exchange", "https://x.cloudflareworkers.com./exchange", "https://workers.dev./exchange", "https://x.workers.dev../exchange", "https://x.workers.dev.evil.example/exchange", "http://x.workers.dev./exchange"].map((value) => previewExchangeHost(value)), ["slop-reviewed-packet-preview.workers.dev", "slop-reviewed-packet-preview.cloudflareworkers.com", undefined, undefined, undefined, undefined])
+  })
+})
