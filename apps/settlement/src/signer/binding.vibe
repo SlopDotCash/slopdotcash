@@ -4,7 +4,7 @@ import { millisOf, nowSeconds } from "@repo/platform/clock"
 import { type Statement, first, rows, sql } from "@repo/platform/d1"
 import { type Bindings, canBind, initial as unprojected } from "../../gen/settlement__bindingAuthority.effect.vibe"
 import { type BindingCandidate as RunOrder, bindingsPerRun, candidateBefore, permitsAccountProof, initial as unbound } from "../../gen/settlement__signer.effect.vibe"
-import { type BindingState, type EvmAddress, U64_MAX, awardCall, bindingCall, bytes32, decodeAward, decodeBinding, evmAddress } from "../chain/evm/abi.ts"
+import { type BindingState, type EvmAddress, U64_MAX, awardCall, bindingCall, bytes32, decodeAward, decodeBinding, evmAddress, isZero } from "../chain/evm/abi.ts"
 import { type SignedType2, contractSignature, readSignedType2 } from "../chain/evm/transactions.ts"
 import { bindCalldata, bindingDigest } from "../chain/evm/typedData.ts"
 import { parseBaseUnits } from "../kernels/amounts.ts"
@@ -21,6 +21,7 @@ export { type PaymentTables, ordinaryTables }
 const submissionWindow = 600
 const automaticSubmissionSeconds = 3600
 const candidatePage = 500
+const MAX_SAFE_BIGINT = 9_007_199_254_740_991n
 const obligationPattern = /^0x[0-9a-fA-F]{64}$/u
 const digestPattern = /^[0-9a-f]{64}$/u
 
@@ -88,6 +89,11 @@ effect function wholeNumber(text: string) {
   return value
 }
 
+effect function safeBlockHeight(block: bigint) {
+  if (block <= 0n || block > MAX_SAFE_BIGINT) throw held("Malformed contract state")
+  return Number(block)
+}
+
 export effect function bindingCandidates(tables: PaymentTables, pins: ReadonlyArray<PinnedDeployment>) {
   const cutoff = (try nowSeconds()) + submissionWindow
   const found: BindingCandidate[] = []
@@ -95,11 +101,11 @@ export effect function bindingCandidates(tables: PaymentTables, pins: ReadonlyAr
     const consent = pin.walletAuthorization === "automatic-v1" && tables === ordinaryTables
       ? sql`EXISTS (SELECT 1 FROM effective_payment_wallet_public_reuse reuse WHERE reuse.claim_id = w.id AND reuse.github_user_id = w.github_user_id AND reuse.chain = w.chain)
         AND o.paid_transaction IS NULL AND NOT EXISTS (SELECT 1 FROM payment_outbox q WHERE q.obligation_id = o.id AND q.state <> 'ready')`
-      : sql`EXISTS (SELECT 1 FROM payment_binding_authorizations b WHERE b.claim_id = w.id AND b.github_user_id = o.github_user_id AND b.network = o.network AND b.vault = lower(o.vault) AND CAST(b.expires_at AS INTEGER) > ${cutoff})`
+      : sql`EXISTS (SELECT 1 FROM payment_binding_authorizations b WHERE b.claim_id = w.id AND b.github_user_id = o.github_user_id AND b.network = o.network AND lower(b.vault) = lower(o.vault) AND CAST(CAST(b.expires_at AS INTEGER) AS TEXT) = b.expires_at AND CAST(b.expires_at AS INTEGER) <= ${Number.MAX_SAFE_INTEGER} AND CAST(b.expires_at AS INTEGER) > ${cutoff})`
     let after: BindingCandidate | undefined = undefined
     for (;;) {
       const keyset: Statement = after === undefined ? sql`1 = 1` : sql`(MIN(o.created_at), o.github_user_id, w.id) > (${after.firstCreatedAt}, ${after.githubUserId}, ${after.claimId})`
-      const page: ReadonlyArray<BindingCandidate> = try rows(BindingCandidate, sql`SELECT MIN(o.id) AS obligationId, o.network AS network, o.vault AS vault, o.github_user_id AS githubUserId, w.id AS claimId, w.record_sha256 AS claimDigest, w.wallet_address AS destination, MIN(o.created_at) AS firstCreatedAt FROM ${tables.obligations} o JOIN effective_payment_wallet_claims w ON w.github_user_id = o.github_user_id AND w.chain = o.chain JOIN payment_wallet_authorizations a ON a.claim_id = w.id AND a.github_user_id = o.github_user_id WHERE o.state = 'reserved' AND o.network = ${pin.network} AND lower(o.vault) = ${pin.vault.toLowerCase()} AND w.source = 'd1_registry' AND ${consent} GROUP BY o.github_user_id, w.id HAVING ${keyset} ORDER BY MIN(o.created_at), o.github_user_id, w.id LIMIT ${candidatePage}`)
+      const page: ReadonlyArray<BindingCandidate> = try rows(BindingCandidate, sql`SELECT MIN(o.id) AS obligationId, o.network AS network, o.vault AS vault, o.github_user_id AS githubUserId, w.id AS claimId, w.record_sha256 AS claimDigest, w.wallet_address AS destination, MIN(o.created_at) AS firstCreatedAt FROM ${tables.obligations} o JOIN effective_payment_wallet_claims w ON w.github_user_id = o.github_user_id AND w.chain = o.chain JOIN payment_wallet_authorizations a ON a.claim_id = w.id AND a.github_user_id = o.github_user_id WHERE o.state = 'reserved' AND o.network = ${pin.network} AND o.chain = ${pin.chain} AND lower(o.vault) = ${pin.vault.toLowerCase()} AND w.source = 'd1_registry' AND ${consent} GROUP BY o.github_user_id, w.id HAVING ${keyset} ORDER BY MIN(o.created_at), o.github_user_id, w.id LIMIT ${candidatePage}`)
       found.push(...page)
       const last: BindingCandidate | undefined = page[page.length - 1]
       if (last === undefined || page.length < candidatePage) break
@@ -121,6 +127,9 @@ export effect function registryAuthorization(tables: PaymentTables, candidate: C
   if (requireReuse && row.publicReuse !== 1) throw held("Public wallet proof reuse is disabled")
   const fields = ["obligationId", "network", "vault", "githubUserId", "claimId", "claimDigest", "destination"] as const
   if (fields.some((field) => row[field] !== candidate[field])) throw held("Payout request differs from approved registry")
+  const consumedMs = millisOf(row.consumedAt)
+  const expiresMs = millisOf(row.expiresAt)
+  if (!Number.isFinite(consumedMs) || !Number.isFinite(expiresMs) || consumedMs <= 0 || consumedMs >= expiresMs) throw held("Current approved wallet/attempt unavailable")
   const message = paymentWalletMessage({ actorId: candidate.githubUserId, chain, address: candidate.destination, claimId: candidate.claimId, claimDigest: candidate.claimDigest, nonce: row.challengeId, expiresAt: row.expiresAt })
   if (row.message !== message || recoverPersonalSign(row.message, row.signature)?.toLowerCase() !== candidate.destination.toLowerCase()) throw held("Wallet authorization signature rejected")
   return row
@@ -132,14 +141,14 @@ function lineage(claim: Claimed, chain: string) {
 
 effect function bindingVersionAuthorized(tables: PaymentTables, candidate: Claimed, current: BindingState, chain: string) {
   if (current.version === 0n) {
-    const claim = try first(IdRow, sql`SELECT w.id AS id FROM wallet_claims w JOIN payment_wallet_authorizations a ON a.claim_id = w.id AND a.github_user_id = w.github_user_id WHERE w.id = ${candidate.claimId} AND w.github_user_id = ${candidate.githubUserId}`)
+    const claim = try first(IdRow, sql`SELECT w.id AS id FROM wallet_claims w JOIN payment_wallet_authorizations a ON a.claim_id = w.id AND a.github_user_id = w.github_user_id WHERE w.id = ${candidate.claimId} AND w.github_user_id = ${candidate.githubUserId} AND w.chain = ${chain} AND w.source = 'd1_registry'`)
     if (claim === undefined) throw held("Wallet authorization missing")
     return
   }
-  const claimed = try first(ChainRow, sql`SELECT w.chain AS chain FROM wallet_claims w JOIN payment_wallet_authorizations a ON a.claim_id = w.id AND a.github_user_id = w.github_user_id WHERE w.id = ${candidate.claimId} AND w.github_user_id = ${candidate.githubUserId}`)
+  const claimed = try first(ChainRow, sql`SELECT w.chain AS chain FROM wallet_claims w JOIN payment_wallet_authorizations a ON a.claim_id = w.id AND a.github_user_id = w.github_user_id WHERE w.id = ${candidate.claimId} AND w.github_user_id = ${candidate.githubUserId} AND w.source = 'd1_registry'`)
   if (claimed === undefined || claimed.chain !== chain) throw held("Wallet rotation authorization missing")
   try registryAuthorization(tables, candidate, chain)
-  const predecessor = try first(IdRow, sql`${lineage(candidate, chain)} SELECT id FROM lineage WHERE record_sha256 = ${current.claimDigest.slice(2)} AND depth > 0`)
+  const predecessor = try first(IdRow, sql`${lineage(candidate, chain)} SELECT id FROM lineage WHERE record_sha256 = ${current.claimDigest.slice(2).toLowerCase()} AND depth > 0`)
   if (predecessor === undefined) throw held("Wallet rotation is not a successor of the on-chain binding")
   const pending = try first(IdRow, sql`${lineage(candidate, chain)} SELECT a.id AS id FROM ${tables.attempts} a JOIN lineage l ON l.id = a.claim_id JOIN ${tables.obligations} o ON o.id = a.obligation_id WHERE l.depth > 0 AND a.state IN ('prepared', 'unknown', 'submitted') AND o.state = 'reserved' LIMIT 1`)
   if (pending !== undefined) throw held("Wallet rotation held until earlier payment attempts are reconciled")
@@ -177,10 +186,12 @@ effect function automaticConsent(authorization: AuthorizationRow, deployment: De
   const claimDigest = bytes32(`0x${authorization.claimDigest}`)
   const walletSignature = canonicalSignature(authorization.signature)
   if (!deployment.consentNonceLimit || deployment.bounty || deployment.review.kind === "prize" || deployment.pin.walletAuthorization !== "automatic-v1"
-    || destination === undefined || destination === deployment.identityAuthority || claimDigest === undefined || walletSignature === undefined)
+    || destination === undefined || isZero(destination) || destination === deployment.identityAuthority || claimDigest === undefined || walletSignature === undefined)
     throw held("Automatic payout wallet authorization is invalid")
+  const parsedUser = parseBaseUnits(authorization.githubUserId, MAX_SAFE_BIGINT)
+  if (parsedUser === undefined || parsedUser === 0n) throw held("Account proof not valid for this vault")
   const active = {
-    user: Number(authorization.githubUserId), chain: deployment.pin.chain, address: authorization.destination.toLowerCase(), digest: authorization.claimDigest,
+    user: Number(parsedUser), chain: deployment.pin.chain, address: authorization.destination.toLowerCase(), digest: authorization.claimDigest,
     valid: true, consumed: millisOf(authorization.consumedAt), expires: millisOf(authorization.expiresAt),
   }
   const proof = { ...active, address: destination, digest: claimDigest.slice(2), chain: deployment.review.chain }
@@ -190,7 +201,9 @@ effect function automaticConsent(authorization: AuthorizationRow, deployment: De
   if (blocked !== undefined) throw held("Earlier payment requires reconciliation")
   const now = try nowSeconds()
   const expiresAt = exact === undefined ? try wholeNumber(String(now + automaticSubmissionSeconds)) : try wholeNumber(exact.expiresAt)
-  if (Number(expiresAt) <= now || Number(expiresAt) > now + automaticSubmissionSeconds) return undefined
+  const nowBig = try Effect.try({ try: () => BigInt(now), catch: () => held("Invalid actor/version") })
+  const windowBig = try Effect.try({ try: () => BigInt(automaticSubmissionSeconds), catch: () => held("Invalid actor/version") })
+  if (expiresAt <= nowBig || expiresAt > nowBig + windowBig || expiresAt > MAX_SAFE_BIGINT) return undefined
   const actor = try wholeNumber(authorization.githubUserId)
   const data = try Effect.try({
     try: () => bindCalldata({ actor, destination, expectedVersion, claimDigest, expiresAt, walletSignature, authorizationMessage: authorization.message }),
@@ -207,11 +220,11 @@ effect function storedConsent(deployment: Deployment, authorization: Authorizati
   const candidate = authorization
   const destination = evmAddress(candidate.destination)
   const claimDigest = bytes32(`0x${candidate.claimDigest}`)
-  if (destination === undefined || claimDigest === undefined) throw held("Invalid payout request")
+  if (destination === undefined || isZero(destination) || claimDigest === undefined) throw held("Invalid payout request")
   if (destination === deployment.identityAuthority) throw held("The identity authority cannot be a payout destination")
   const cutoff = (try nowSeconds()) + submissionWindow
   const exactly = exact === undefined ? sql`` : sql`AND expires_at = ${exact.expiresAt} AND lower(signature) = ${exact.signature.toLowerCase()}`
-  const row = try first(ConsentRow, sql`SELECT expires_at AS expiresAt, signature FROM payment_binding_authorizations WHERE claim_id = ${candidate.claimId} AND github_user_id = ${candidate.githubUserId} AND network = ${candidate.network} AND vault = ${deployment.vault} AND chain_id = ${deployment.chainId.toString()} AND expected_version = ${expectedVersion.toString()} AND CAST(expires_at AS INTEGER) > ${cutoff} ${exactly} ORDER BY CAST(expires_at AS INTEGER) DESC LIMIT 1`)
+  const row = try first(ConsentRow, sql`SELECT expires_at AS expiresAt, signature FROM payment_binding_authorizations WHERE claim_id = ${candidate.claimId} AND github_user_id = ${candidate.githubUserId} AND network = ${candidate.network} AND lower(vault) = ${deployment.vault} AND chain_id = ${deployment.chainId.toString()} AND expected_version = ${expectedVersion.toString()} AND CAST(CAST(expires_at AS INTEGER) AS TEXT) = expires_at AND CAST(expires_at AS INTEGER) <= ${Number.MAX_SAFE_INTEGER} AND CAST(expires_at AS INTEGER) > ${cutoff} ${exactly} ORDER BY CAST(expires_at AS INTEGER) DESC LIMIT 1`)
   if (row === undefined) return undefined
   const input = { actor: try wholeNumber(candidate.githubUserId), destination, expectedVersion, claimDigest, expiresAt: try wholeNumber(row.expiresAt) }
   const walletSignature = contractSignature(row.signature)
@@ -224,7 +237,11 @@ effect function storedConsent(deployment: Deployment, authorization: Authorizati
 
 effect function bindingAllowed(deployment: Deployment, authority: EvmAddress, current: BindingState, candidate: Claimed, consent: StoredConsent) {
   const latest = try (try EvmRpc).head("latest")
-  const actor = Number(candidate.githubUserId)
+  if (!Number.isSafeInteger(latest.timestamp) || latest.timestamp <= 0) throw held("Malformed contract state")
+  const parsedActor = parseBaseUnits(candidate.githubUserId, MAX_SAFE_BIGINT)
+  if (parsedActor === undefined || parsedActor === 0n || current.version > MAX_SAFE_BIGINT || current.activatesAt > MAX_SAFE_BIGINT || consent.expiresAt > MAX_SAFE_BIGINT)
+    throw held("The authority in force cannot bind this consent")
+  const actor = Number(parsedActor)
   const bound = { actor, destination: current.destination, version: Number(current.version), claimDigest: current.claimDigest, activatesAt: Number(current.activatesAt), cancelled: current.cancelled }
   const projection = {
     ...unprojected,
@@ -319,27 +336,33 @@ export effect function storedBindingIntent(tables: PaymentTables, deployment: De
   const fingerprint = attempt.bindingConsentBudgetKey !== undefined
     ? (try consentIdentity(deployment, signed.request.data)).fingerprint
     : textDigest(JSON.stringify([deployment.chainId.toString(), row.vault.toLowerCase(), row.githubUserId, row.claimId, row.claimDigest, row.destination.toLowerCase(), call.version.toString()]))
-  if (fingerprint !== attempt.fingerprint || key !== `${STORED_BINDING}${fingerprint.slice(2)}` || row.network !== attempt.network || row.vault.toLowerCase() !== attempt.vault.toLowerCase()) throw held("Stored binding differs from its recorded authorization")
+  if (fingerprint !== attempt.fingerprint || key !== `${STORED_BINDING}${fingerprint.slice(2)}` || row.network !== attempt.network || row.network !== deployment.network || row.vault.toLowerCase() !== attempt.vault.toLowerCase() || row.vault.toLowerCase() !== deployment.vault) throw held("Stored binding differs from its recorded authorization")
   return { candidate: row, signed, expiresAt: call.expiresAt, version: call.version, signature: call.walletSignature } satisfies StoredIntent
 }
 
 effect function authorizeStoredBroadcast(tables: PaymentTables, deployment: Deployment, key: string, attempt: Attempt) {
   const intent = try storedBindingIntent(tables, deployment, key, attempt)
   const authorization = try registryAuthorization(tables, intent.candidate, deployment.pin.chain, automaticProof(intent.signature))
-  if ((try authorityInForce(deployment)) !== deployment.identityAuthority) throw held("Wrong identity signer")
+  if (deployment.pin.projectId !== authorization.projectId) throw held("Reviewed project deployment mismatch")
+  const authority = try authorityInForce(deployment)
+  if (authority !== deployment.identityAuthority) throw held("Wrong identity signer")
   if ((try awardState(deployment, authorization)).paid) throw held("Award already paid; signed binding held")
   const current = try bindingOf(deployment, try wholeNumber(intent.candidate.githubUserId))
   if (current.version !== intent.version) throw held("Stored binding version is no longer current; signed attempt held")
   try bindingVersionAuthorized(tables, intent.candidate, current, deployment.pin.chain)
   const consent = try storedConsent(deployment, authorization, current.version, { expiresAt: intent.expiresAt.toString(), signature: intent.signature }, tables)
   if (consent === undefined || consent.data.toLowerCase() !== intent.signed.request.data.toLowerCase()) throw held("Stored binding consent unavailable or expired; signed attempt held")
+  try bindingAllowed(deployment, authority, current, intent.candidate, consent)
   try registryAuthorization(tables, intent.candidate, deployment.pin.chain, automaticProof(intent.signature))
 }
 
 effect function deliver(scope: Scope, tables: PaymentTables, deployment: Deployment, key: string, attempt: Attempt) {
-  const receipt = try (try EvmRpc).receipt(attempt.transactionId as Hex)
+  const rpc = try EvmRpc
+  const receipt = try rpc.receipt(attempt.transactionId as Hex)
   if (receipt !== undefined) {
     if (receipt.status !== "success") throw held("Recorded transaction reverted; operator reconciliation required")
+    const finalized = try rpc.finalizedReceipt(attempt.transactionId as Hex)
+    if (finalized !== undefined && finalized.status !== "success") throw held("Recorded transaction reverted; operator reconciliation required")
     return attempt.transactionId
   }
   const signed = try signedWithin(deployment, attempt.rawTransaction, attempt, true)
@@ -350,17 +373,25 @@ effect function deliver(scope: Scope, tables: PaymentTables, deployment: Deploym
   return attempt.transactionId
 }
 
-effect function retireRevertedAttempt(scope: Scope, deployment: Deployment, key: string, attempt: Attempt) {
-  const receipt = try (try EvmRpc).finalizedReceipt(attempt.transactionId as Hex)
+interface ObservedReceipt {
+  readonly status: string
+  readonly transactionHash: string
+  readonly blockHash: string
+  readonly blockNumber: bigint
+}
+
+effect function retireRevertedAttempt(scope: Scope, deployment: Deployment, key: string, attempt: Attempt, observed?: ObservedReceipt) {
+  const receipt = observed ?? (try (try EvmRpc).finalizedReceipt(attempt.transactionId as Hex))
   if (receipt === undefined || receipt.status !== "reverted") return false
+  const block = try safeBlockHeight(receipt.blockNumber)
   return try within(scope, (entries) => effect {
     const current = try readAttempt(entries, key)
     if (current === undefined || current === null || current.transactionId !== attempt.transactionId) return false
     try entries.put(revertedKey(key, attempt.transactionId), { ...current, revert: { transactionId: receipt.transactionHash, blockHash: receipt.blockHash, blockNumber: receipt.blockNumber.toString() } })
     const record = try adoptedBinding(entries, deployment, key, current)
     const retiring = record === undefined ? 0 : attemptOf(record, attempt.transactionId)
+    if (record !== undefined && retiring === 0) throw held("Stored binding identity differs")
     if (record !== undefined && !record.state.retired.includes(retiring)) {
-      const block = Number(receipt.blockNumber)
       try advance(entries, key, record, [{ event: { type: "retireReverted", receipt: { attempt: retiring, reverted: true, block, canonicalBlock: block, bindingLanded: false } }, by: "attester" }])
     }
     if (deployment.consentNonceLimit || current.bindingConsentBudgetKey !== undefined) return false
@@ -370,13 +401,16 @@ effect function retireRevertedAttempt(scope: Scope, deployment: Deployment, key:
 }
 
 effect function finalizeOriginal(entries: Entries, deployment: Deployment, key: string, attempt: Attempt, block: bigint) {
+  const height = try safeBlockHeight(block)
   const record = try adoptedBinding(entries, deployment, key, attempt)
   if (record === undefined || (record.state.phase !== "BindingPending" && record.state.phase !== "CancellationPending")) return
-  try advance(entries, key, record, [{ event: { type: "finalizeBinding", attempt: attemptOf(record, attempt.transactionId), height: Number(block) }, by: "attester" }])
+  const finalizedAttempt = attemptOf(record, attempt.transactionId)
+  if (finalizedAttempt === 0) throw held("Stored binding identity differs")
+  try advance(entries, key, record, [{ event: { type: "finalizeBinding", attempt: finalizedAttempt, height }, by: "attester" }])
 }
 
 effect function successorClaim(deployment: Deployment, intent: ObsoleteIntent) {
-  const row = try first(IdRow, sql`SELECT w.id AS id FROM effective_payment_wallet_claims w JOIN payment_wallet_authorizations a ON a.claim_id = w.id AND a.github_user_id = w.github_user_id WHERE w.id != ${intent.candidate.claimId} AND w.github_user_id = ${intent.candidate.githubUserId} AND w.chain = ${deployment.pin.chain}`)
+  const row = try first(IdRow, sql`SELECT w.id AS id FROM effective_payment_wallet_claims w JOIN payment_wallet_authorizations a ON a.claim_id = w.id AND a.github_user_id = w.github_user_id WHERE w.id != ${intent.candidate.claimId} AND w.github_user_id = ${intent.candidate.githubUserId} AND w.chain = ${deployment.pin.chain} AND w.source = 'd1_registry'`)
   return row?.id
 }
 
@@ -412,17 +446,18 @@ export effect function reconcileStoredBinding(scope: Scope, tables: PaymentTable
     const rpc = try EvmRpc
     const receipt = try rpc.receipt(attempt.transactionId as Hex)
     if (receipt !== undefined) {
-      if (receipt.status !== "success") {
-        if (try retireRevertedAttempt(scope, deployment, key, attempt)) return settlement(true)
+      const finalized = try rpc.finalizedReceipt(attempt.transactionId as Hex)
+      if (finalized !== undefined) {
+        if (finalized.status === "success") {
+          try within(scope, (entries) => finalizeOriginal(entries, deployment, key, attempt, finalized.blockNumber))
+          return settlement(true)
+        }
+        if (try retireRevertedAttempt(scope, deployment, key, attempt, finalized)) return settlement(true)
         throw held("Recorded binding reverted; operator reconciliation required")
       }
-      const finalized = try rpc.finalizedReceipt(attempt.transactionId as Hex)
-      if (finalized === undefined) {
-        if (receipt.blockNumber <= (try rpc.head("finalized")).number) throw held("Recorded binding receipt is not canonical")
-        return settlement(false)
-      }
-      try within(scope, (entries) => finalizeOriginal(entries, deployment, key, attempt, finalized.blockNumber))
-      return settlement(true)
+      if (receipt.status !== "success") throw held("Recorded binding reverted; operator reconciliation required")
+      if (receipt.blockNumber <= (try rpc.head("finalized")).number) throw held("Recorded binding receipt is not canonical")
+      return settlement(false)
     }
     try within(scope, (entries) => retainedConsent(entries, deployment, attempt, deployment.consentNonceLimit))
     const cancelled = try cancelObsoleteStoredBinding(scope, deployment, key, attempt, facts)
@@ -435,7 +470,8 @@ export type BindingOutcome = { readonly state: "current" } | { readonly state: "
 
 export effect function bindStoredDestination(scope: Scope, tables: PaymentTables, candidate: BindingCandidate) {
   const reviewed = try reviewedDeployment(candidate.network, candidate.vault, "BindDestination")
-  if (!obligationPattern.test(candidate.obligationId) || evmAddress(candidate.destination) === undefined || !digestPattern.test(candidate.claimDigest)) throw held("Invalid payout request")
+  const parsedDestination = evmAddress(candidate.destination)
+  if (!obligationPattern.test(candidate.obligationId) || parsedDestination === undefined || isZero(parsedDestination) || !digestPattern.test(candidate.claimDigest)) throw held("Invalid payout request")
   const authorization = try registryAuthorization(tables, candidate, reviewed.pin.chain, reviewed.pin.walletAuthorization === "automatic-v1")
   return try onChain(reviewed, effect {
     const deployment = preflight(reviewed) catch effect (error) => match (error) {
@@ -447,6 +483,7 @@ export effect function bindStoredDestination(scope: Scope, tables: PaymentTables
     const authority = try authorityInForce(deployment)
     if (authority !== deployment.identityAuthority) throw held("Wrong identity signer")
     const actor = try wholeNumber(candidate.githubUserId)
+    if (actor === 0n || actor > MAX_SAFE_BIGINT) throw held("Invalid actor/version")
     const current = try bindingOf(deployment, actor)
     if (!current.cancelled && current.version !== 0n && current.destination === candidate.destination.toLowerCase() && current.claimDigest.slice(2) === candidate.claimDigest) return { state: "current" } satisfies BindingOutcome
     if (deployment.pin.walletAuthorization === "automatic-v1" && current.version !== 0n && current.claimDigest.slice(2) === candidate.claimDigest) return { state: "waiting" } satisfies BindingOutcome
@@ -510,7 +547,12 @@ export effect function rankedCandidates(scope: Scope, candidates: ReadonlyArray<
   const ranked: Ranked[] = []
   for (const candidate of candidates) {
     const checked = try within(scope, (entries) => entries.get(checkedKey(candidate.network, candidate.vault, candidate.githubUserId)))
-    ranked.push({ order: { lastChecked: typeof checked === "number" ? checked : 0, firstObligationAt: Math.floor(millisOf(candidate.firstCreatedAt) / 1000), actor: Number(candidate.githubUserId), claim: claims.indexOf(candidate.claimId) }, candidate })
+    const lastChecked = typeof checked === "number" && Number.isFinite(checked) && checked >= 0 ? Math.floor(checked) : 0
+    const createdMs = millisOf(candidate.firstCreatedAt)
+    const firstObligationAt = Number.isFinite(createdMs) ? Math.floor(createdMs / 1000) : Number.MAX_SAFE_INTEGER
+    const parsedActor = parseBaseUnits(candidate.githubUserId, MAX_SAFE_BIGINT)
+    const actor = parsedActor === undefined ? Number.MAX_SAFE_INTEGER : Number(parsedActor)
+    ranked.push({ order: { lastChecked, firstObligationAt, actor, claim: claims.indexOf(candidate.claimId) }, candidate })
   }
   return chosenForRun(ranked)
 }
