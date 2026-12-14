@@ -378,8 +378,14 @@ effect function plan(access: Access, pinsPath: string, outPath: string) {
   try Console.log(JSON.stringify({ plan: outPath, review: (try fileDigest(outPath)).sha256, steps: built.steps.map((step) => step.key) }))
 }
 
+export function escrowCommandOf(value: string | undefined) {
+  const folded = value?.trim().toLowerCase()
+  return folded !== undefined && ["init", "plan", "status", "approve", "admit", "attempt", "retransmit", "reconcile", "historical", "resume", "complete", "activate", "solana-history"].includes(folded) ? folded : undefined
+}
+
 export effect function escrow(args: ReadonlyArray<string>, access: Access) {
-  const [command, ledger = "", ...rest] = args
+  const [named, ledger = "", ...rest] = args
+  const command = escrowCommandOf(named)
   const at = (count: number) => rest.length === count
   if (command === "init" && at(0) && ledger !== "") {
     try createLedger(ledger)
