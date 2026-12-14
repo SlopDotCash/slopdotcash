@@ -1,3 +1,4 @@
+// spec/backend/blog.md, "A video post shares its video, and any other post shares its title"
 import { describe, expect, it } from "vitest";
 import { postingJson } from "../src/blog/feed.ts";
 
