@@ -42,8 +42,13 @@ effect function lineValue(line: string) {
   return Effect.try(() => JSON.parse(line) as unknown) catch () => undefined
 }
 
+const instantPattern = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/u
+
 function instantOf(at: string | null) {
-  return at === null ? Number.NaN : Date.parse(at)
+  if (at === null || !instantPattern.test(at)) return Number.NaN
+  const millis = Date.parse(at)
+  const exact = at.includes(".") ? at : `${at.slice(0, -1)}.000Z`
+  return Number.isFinite(millis) && new Date(millis).toISOString() === exact ? millis : Number.NaN
 }
 
 export effect function structureOf(bytes: Uint8Array, run: Pick<RunRow, "provider" | "model" | "client" | "repository">, finalizedAt: number) {
