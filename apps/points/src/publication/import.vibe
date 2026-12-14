@@ -159,8 +159,8 @@ export function importStatements(digest: string, journal: Journal, holds: Readon
 interface ImportStep { readonly name: string; readonly end: number }
 
 function stagingStatements(digest: string, journal: Journal, holds: ReadonlyArray<AssemblyHold>, from: number) {
-  const revisions = stagedRows(digest, journal.revisions.slice(from).map(revisionText), (values) => sql`INSERT INTO points_staging(batch_id, sequence, payload) VALUES ${values} ON CONFLICT(batch_id, sequence) DO NOTHING`, from)
-  const coverage = stagedRows(digest, journal.coverage.map(coverageText), (values) => sql`INSERT INTO points_coverage_staging(batch_id, sequence, entry) VALUES ${values} ON CONFLICT(batch_id, sequence) DO NOTHING`)
+  const revisions = stagedRows(digest, journal.revisions.slice(from).map(revisionText), (values) => sql`INSERT INTO points_staging(batch_id, sequence, payload) VALUES ${values} ON CONFLICT(batch_id, sequence) DO UPDATE SET payload=NULL WHERE points_staging.payload IS NOT excluded.payload`, from)
+  const coverage = stagedRows(digest, journal.coverage.map(coverageText), (values) => sql`INSERT INTO points_coverage_staging(batch_id, sequence, entry) VALUES ${values} ON CONFLICT(batch_id, sequence) DO UPDATE SET entry=NULL WHERE points_coverage_staging.entry IS NOT excluded.entry`)
   return { revisions, coverage, held: heldStatements(digest, holds) }
 }
 
