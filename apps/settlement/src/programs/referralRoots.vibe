@@ -25,7 +25,7 @@ effect function optionsOf(args: ReadonlyArray<string>) {
   for (let index = 0; index < args.length; index += 2) {
     const flag = args[index]
     const value = args[index + 1]
-    if (value === undefined || value.trim() === "" || value.startsWith("--") || (flag !== undefined && seen.has(flag))) throw new ReferralWatchUsage({ message: usage })
+    if (value === undefined || value !== value.trim() || value.startsWith("--") || (flag !== undefined && seen.has(flag))) throw new ReferralWatchUsage({ message: usage })
     if (flag !== undefined) seen.add(flag)
     if (flag === "--config") options = { ...options, config: value }
     else if (flag === "--origin") options = { ...options, origin: value }
