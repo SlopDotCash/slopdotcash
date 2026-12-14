@@ -101,9 +101,10 @@ async function fillForm(host: HTMLElement) {
   const rulesUrl = host.querySelector<HTMLInputElement>('input[placeholder="https://acme.example/sponsor-rules-v1.md"]');
   const rulesSha = host.querySelector<HTMLInputElement>('input[placeholder="64 lowercase hex characters"]');
   const slug = host.querySelector<HTMLInputElement>('input[placeholder="acme-alpha-q1"]');
-  if (!select || !name || !rulesUrl || !rulesSha || !slug) throw new Error("form fields missing");
+  const custom = host.querySelector<HTMLInputElement>('input[placeholder="project-slug"]');
+  if (!select || !custom || !name || !rulesUrl || !rulesSha || !slug) throw new Error("form fields missing");
   await act(() => {
-    setValue(select, "proj-alpha");
+    setValue(custom, "Proj-Alpha");
     setValue(name, "Acme Foundation");
     setValue(rulesUrl, "https://acme.example/rules.md");
     setValue(rulesSha, "A".repeat(64));
