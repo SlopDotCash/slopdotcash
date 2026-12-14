@@ -34,7 +34,7 @@ export function exactModelKey(identifier: string): string | null {
   if (separator <= 0) return null;
   const provider = identifier.slice(0, separator).trim();
   const model = identifier.slice(separator + 1).trim();
-  if (provider === "" || model === "" || isUnavailableModelIdentifier(model)) return null;
+  if (provider === "" || model === "" || (/\s/u.test(provider) || [...provider].some((char) => char.charCodeAt(0) < 32 || char.charCodeAt(0) === 127)) || (/\s/u.test(model) || [...model].some((char) => char.charCodeAt(0) < 32 || char.charCodeAt(0) === 127)) || model.split("/").some((segment) => segment === "") || isUnavailableModelIdentifier(model)) return null;
   const identity = modelIdentityKey(provider, model);
   return identity.model === "" || isUnavailableModelIdentifier(identity.model) ? null : identity.key;
 }
