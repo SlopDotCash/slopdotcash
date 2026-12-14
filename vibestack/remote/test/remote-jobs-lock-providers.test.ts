@@ -96,6 +96,21 @@ describe("jobs", () => {
     read.close();
   });
 
+  it("counts a final partial line in a journal tail, and keeps a line split across frames whole", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vsr-journal-tail-"));
+    dirs.push(dir);
+    const journal = openJournal(dir, 8192);
+    const out = (text: string): FromBox => ({ t: "out", data: Buffer.from(text).toString("base64") });
+    const shown = (tail: number) => [...journal.read(0, tail)].flatMap(({ line }) => { const { frame } = decodeFromBox(line) as Numbered<FromBox>; return frame.t === "out" ? [Buffer.from(frame.data, "base64").toString()] : []; });
+    journal.append(out("old\n"));
+    journal.append(out("partial"));
+    expect(shown(1)).toEqual(["partial"]);
+    expect(journal.trims(0, 1)).toBe(true);
+    journal.append(out(" continued\n"));
+    expect(shown(1)).toEqual(["partial", " continued\n"]);
+    journal.close();
+  });
+
   it("replaces a job by the start of the same check on other files, or of the same dev server script, in one worktree and directory", () => {
     const check: Replacing = { key: "k", cwd: "", script: "check", argv: ["pnpm", "check"], tree: "a".repeat(40), kind: "result" };
     const dev: Replacing = { ...check, script: "dev", argv: ["pnpm", "dev"], kind: "service" };
