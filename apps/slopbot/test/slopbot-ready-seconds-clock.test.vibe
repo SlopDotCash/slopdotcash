@@ -1,0 +1,11 @@
+// spec/slopbot/readyLabel.md, "A due row is claimed before its check is sent, every 10 minutes while pending for 14 days a head and every hour while ready"
+import { assert, describe, it } from "@effect/vitest"
+import { secondsOf } from "../src/ready/store.vibe"
+
+const citation = `spec/slopbot/readyLabel.md, "A due row is claimed before its check is sent, every 10 minutes while pending for 14 days a head and every hour while ready"`
+
+describe("secondsOf", () => {
+  it(`reads only a real clock reading (${citation})`, () => {
+    assert.deepStrictEqual([secondsOf(Number.NaN), secondsOf(Number.POSITIVE_INFINITY), secondsOf(0), secondsOf(61_500)], [1, 1, 1, 61])
+  })
+})

@@ -53,7 +53,7 @@ export function rowStateOf(row: ReadyRowRead | undefined): RowState {
 }
 
 export function secondsOf(millis: number) {
-  return Math.max(1, Math.floor(millis / 1000))
+  return Number.isFinite(millis) ? Math.max(1, Math.floor(millis / 1000)) : 1
 }
 
 function storedSeconds(iso: string | null) {
