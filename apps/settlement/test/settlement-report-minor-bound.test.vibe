@@ -1,0 +1,11 @@
+// spec/settlement/unsafeDestinations.md, "A new or changed cycle row keeps every trusted unsafe-destination report as an append-only prefix"
+import { assert, describe, it } from "@effect/vitest"
+import { minorValid } from "../src/cycles/reportProof.vibe"
+
+const citation = `spec/settlement/unsafeDestinations.md, "A new or changed cycle row keeps every trusted unsafe-destination report as an append-only prefix"`
+
+describe("minorValid", () => {
+  it(`reads only a minor amount the vault word can hold (${citation})`, () => {
+    assert.deepStrictEqual([minorValid("340282366920938463463374607431768211455"), minorValid("340282366920938463463374607431768211456"), minorValid("9".repeat(512)), minorValid("0")], [true, false, false, true])
+  })
+})

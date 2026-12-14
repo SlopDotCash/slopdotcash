@@ -108,7 +108,7 @@ export effect function utc(value: string) {
 }
 
 export function minorValid(value: string) {
-  return bounded(value, 512, canonicalUint)
+  return bounded(value, 39, canonicalUint) && BigInt(value) <= 340282366920938463463374607431768211455n
 }
 
 export effect function reportOf(value: unknown, actorId: string, path: string) {
