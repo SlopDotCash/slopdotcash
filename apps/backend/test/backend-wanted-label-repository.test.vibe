@@ -1,0 +1,11 @@
+// spec/backend/mergeActivity.md, "Wanted issues are read with the activity and their label is created once"
+import { assert, describe, it } from "@effect/vitest"
+import { repositoryParts } from "../src/projects/mergeActivity/wantedLabel.vibe"
+
+const citation = `spec/backend/mergeActivity.md, "Wanted issues are read with the activity and their label is created once"`
+
+describe("repositoryParts", () => {
+  it(`names exactly one repository (${citation})`, () => {
+    assert.deepStrictEqual([repositoryParts("octo/repo"), repositoryParts("octo/repo/extra"), repositoryParts("octo/"), repositoryParts("/repo"), repositoryParts("octo/..")], [{ owner: "octo", name: "repo" }, undefined, undefined, undefined, undefined])
+  })
+})
