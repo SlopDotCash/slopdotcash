@@ -1,0 +1,11 @@
+// spec/slopbot/publicFeeds.md, "Feeds serve only registered history repositories with strictly validated cursors, 100 items per page and no-store"
+import { assert, describe, it } from "@effect/vitest"
+import { historyFeedFieldsOf } from "../src/feeds/routes.vibe"
+
+const citation = `spec/slopbot/publicFeeds.md, "Feeds serve only registered history repositories with strictly validated cursors, 100 items per page and no-store"`
+
+describe("historyFeedFieldsOf", () => {
+  it(`refuses a repeated history feed field (${citation})`, () => {
+    assert.deepStrictEqual(["repository=acme%2Fwidgets&pull=7&after=0", "repository=acme%2Fwidgets&pull=7&pull=8", "repository=acme%2Fwidgets&after=0&after=9", "repository=acme%2Fwidgets&journal=1&journal=0", ""].map((value) => historyFeedFieldsOf(new URLSearchParams(value))?.pull), ["7", undefined, undefined, undefined, ""])
+  })
+})

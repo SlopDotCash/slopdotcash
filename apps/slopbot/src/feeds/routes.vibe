@@ -185,13 +185,20 @@ effect function penaltyFeed(query: URLSearchParams) {
   })
 }
 
+export function historyFeedFieldsOf(query: URLSearchParams) {
+  const names = ["journal", "pull", "after", "through", "repositoryNodeId", "repository"]
+  if (names.some((name) => query.getAll(name).length > 1)) return undefined
+  return { journal: query.get("journal"), pull: query.get("pull") ?? "", after: query.get("after") ?? "0", through: query.get("through"), nodeId: query.get("repositoryNodeId"), repository: query.get("repository") ?? "" }
+}
+
 effect function historyFeed(route: FeedRoute, query: URLSearchParams) {
   const joint = route === "WorkUnitHistoryFeed"
-  const journal = historyFlagOf(query.get("journal"))
-  const pullText = query.get("pull") ?? ""
-  const afterText = query.get("after") ?? "0"
-  const throughText = joint || journal === "FlagOne" ? query.get("through") : null
-  const nodeId = query.get("repositoryNodeId")
+  const fields = historyFeedFieldsOf(query)
+  const journal = historyFlagOf(fields?.journal ?? null)
+  const pullText = fields?.pull ?? ""
+  const afterText = fields?.after ?? "0"
+  const throughText = joint || journal === "FlagOne" ? fields?.through ?? null : null
+  const nodeId = fields?.nodeId ?? null
   const pull = integerOf(pullText, positivePattern)
   const after = integerOf(afterText, naturalPattern)
   const through = throughText === null ? undefined : integerOf(throughText, naturalPattern)
@@ -199,7 +206,7 @@ effect function historyFeed(route: FeedRoute, query: URLSearchParams) {
     ...asked,
     route,
     nodeIdConflict: nodeId !== null && (query.has("repository") || !nodeIdPattern.test(nodeId)),
-    pullWellFormed: pull !== undefined,
+    pullWellFormed: fields !== undefined && pull !== undefined,
     pull: pull ?? 0,
     afterWellFormed: after !== undefined,
     after: after ?? 0,
@@ -209,7 +216,7 @@ effect function historyFeed(route: FeedRoute, query: URLSearchParams) {
     journalFlag: journal,
     pullPresent: query.has("pull"),
   }
-  return try served(facts, historyRefusals, registeredRepository(query.get("repository") ?? "", nodeId), (repository, schemaId) => effect {
+  return try served(facts, historyRefusals, registeredRepository(fields?.repository ?? "", nodeId), (repository, schemaId) => effect {
     const number = pull ?? 0
     const from = after ?? 0
     if (journal === "FlagOne") {
