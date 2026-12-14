@@ -66,11 +66,16 @@ function redirect(location: string) {
   return HttpServerResponse.empty({ status: 302, headers: { ...privateJson, location } })
 }
 
+export function inboxCursorTextOf(query: URLSearchParams): string | undefined | null {
+  const values = query.getAll("cursor")
+  return values.length === 0 ? undefined : values.length === 1 ? values[0] : null
+}
+
 effect function listed(query: URLSearchParams) {
   const actor = try member(true)
-  const text = query.get("cursor")
-  const cursor = text === null ? undefined : try cursorOf(text)
-  if (text !== null && cursor === undefined) throw refused(refusals.invalidCursor)
+  const text = inboxCursorTextOf(query)
+  const cursor = text === undefined || text === null ? undefined : try cursorOf(text)
+  if (text !== undefined && cursor === undefined) throw refused(refusals.invalidCursor)
   return try inboxPage(actor.githubId, try moderator(actor.githubId), cursor)
 }
 

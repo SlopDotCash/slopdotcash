@@ -1,0 +1,14 @@
+// spec/operations/notifications.md, "Story: Read, acknowledge and escalate private case notices"
+import { assert, describe, it } from "@effect/vitest"
+import { inboxCursorTextOf } from "../src/inbox/routes.vibe"
+
+const citation = 'spec/operations/notifications.md, "Story: Read, acknowledge and escalate private case notices"'
+
+describe("inboxCursorTextOf", () => {
+  it(`refuses a repeated inbox cursor (${citation})`, () => {
+    assert.deepStrictEqual(
+      ["", "cursor=abc", "cursor=abc&cursor=def", "cursor=abc&cursor=abc"].map((query) => inboxCursorTextOf(new URLSearchParams(query))),
+      [undefined, "abc", null, null],
+    )
+  })
+})
