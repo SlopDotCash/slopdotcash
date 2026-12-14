@@ -487,7 +487,7 @@ export async function runDeviceWith(
   let chosenTarget = flags.target;
 
   if (flags.android) {
-    const devices = ops.listAndroidDevices();
+    const devices = [...new Set(ops.listAndroidDevices())];
     if (devices.length === 0) {
       return fail("No Android device or emulator is attached. Start an emulator or connect a device with adb.", 1);
     }
@@ -530,7 +530,7 @@ export async function runDeviceWith(
       openedOn = "ios";
     }
   } else if (!flags["dry-run"]) {
-    for (const serial of ops.listAndroidDevices()) {
+    for (const serial of new Set(ops.listAndroidDevices())) {
       const reversed = ops.adbReverse(serial, activePort);
       if (reversed.ok) adbReversed.push(serial);
     }
