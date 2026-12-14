@@ -114,7 +114,7 @@ export const SecurityCase = Schema.Struct({
   events: Schema.optional(Schema.Array(CaseEvent)),
   deposit: Schema.optional(Schema.NullOr(Schema.Unknown)),
   ownerGithubId: Schema.optional(Schema.NullOr(Schema.String)),
-}).check(Schema.makeFilter((record) => record.view === "restricted" || record.ownerGithubId === undefined, { expected: "a non-restricted security case view carries no owner GitHub id" }));
+}).check(Schema.makeFilter((record) => (record.view === "restricted") === (record.ownerGithubId !== undefined), { expected: "a non-restricted security case view carries no owner GitHub id" }));
 
 export const CaseList = Schema.Struct({
   viewer: Schema.Struct({ githubId: Schema.String, githubLogin: Schema.String }),
