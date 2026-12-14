@@ -1,0 +1,23 @@
+// spec/points/localGitObjects.md, "Story: Read immutable Git objects without spending the GitHub allowance"
+import { assert, describe, it } from "@effect/vitest"
+import { compareCountsOf } from "../src/programs/gitCompare.vibe"
+
+const citation = 'spec/points/localGitObjects.md, "Story: Read immutable Git objects without spending the GitHub allowance"'
+
+describe("compareCountsOf", () => {
+  it(`reads only canonical decimal compare counts (${citation})`, () => {
+    assert.deepStrictEqual(
+      [
+        compareCountsOf("40", "3"),
+        compareCountsOf("40", "0"),
+        compareCountsOf("abc", "3"),
+        compareCountsOf("0", "3"),
+        compareCountsOf("0x10", "3"),
+        compareCountsOf("1e2", "3"),
+        compareCountsOf("05", "3"),
+        compareCountsOf("40", "-1"),
+      ],
+      [{ count: 40, walk: 3 }, { count: 40, walk: 0 }, undefined, undefined, undefined, undefined, undefined, undefined],
+    )
+  })
+})

@@ -5,6 +5,14 @@ import { localGitObjects } from "../ingestion/localGit.vibe"
 import { transportLimitBytes } from "../ingestion/read.vibe"
 
 error CompareToken { message: string }
+error CompareArguments { message: string }
+
+export function compareCountsOf(commitArg: string, walkArg: string): { readonly count: number; readonly walk: number } | undefined {
+  if (!/^[1-9][0-9]*$/u.test(commitArg) || !/^(?:0|[1-9][0-9]*)$/u.test(walkArg)) return undefined
+  const count = Number(commitArg)
+  const walk = Number(walkArg)
+  return Number.isSafeInteger(count) && Number.isSafeInteger(walk) ? { count, walk } : undefined
+}
 error LocalGitMismatch { message: string }
 
 const historyLimitBytes = 256 * 1024 * 1024
@@ -33,6 +41,8 @@ effect function gitLines(gitDir: string, args: ReadonlyArray<string>) {
 
 export effect function compareLocal(args: ReadonlyArray<string>) {
   const [root = "", repository = "", commitArg = "40", walkArg = "3"] = args
+  const counts = compareCountsOf(commitArg, walkArg)
+  if (counts === undefined) throw new CompareArguments({ message: "commit and walk counts must be canonical decimal counts" })
   const primary = try Config.withDefault(Config.String("GITHUB_TOKEN"), "")
   const token = primary !== "" ? primary : try Config.withDefault(Config.String("GH_TOKEN"), "")
   if (token === "") throw new CompareToken({ message: "GITHUB_TOKEN is required" })
@@ -72,14 +82,14 @@ export effect function compareLocal(args: ReadonlyArray<string>) {
       }
 
       const all = (try gitLines(gitDir, ["rev-list", "--all"])).split("\n")
-      const count = Number(commitArg)
+      const count = counts.count
       const step = Math.max(1, Math.floor(all.length / count))
       const commits = all.filter((_, index) => index % step === 0).slice(0, count)
       for (const sha of commits) {
         try compare(`/repos/${repository}/git/commits/${sha}`, remoteOnly)
       }
 
-      for (const sha of commits.slice(0, Number(walkArg))) {
+      for (const sha of commits.slice(0, counts.walk)) {
         const tree = try gitLines(gitDir, ["rev-parse", `${sha}^{tree}`])
         try compare(`/repos/${repository}/git/trees/${tree}?recursive=1`)
         const queue = [tree]
