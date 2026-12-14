@@ -113,7 +113,7 @@ export const SecurityCase = Schema.Struct({
   triagers: Schema.optional(Schema.Array(Triager)),
   events: Schema.optional(Schema.Array(CaseEvent)),
   deposit: Schema.optional(Schema.NullOr(Schema.Unknown)),
-});
+}).check(Schema.makeFilter((record) => record.settlement === null || record.settlement.recovery === undefined || record.settlement.recovery === null || (record.settlement.recovery.target !== undefined && record.settlement.recovery.consented !== undefined && (record.settlement.recovery.mode !== "wallet-required" || (record.settlement.recovery.target === null && record.settlement.recovery.consented === false && record.settlement.recovery.role === undefined && record.settlement.recovery.legIndex === undefined))), { expected: "a wallet-required security case recovery lists no leg" }));
 
 export const CaseList = Schema.Struct({
   viewer: Schema.Struct({ githubId: Schema.String, githubLogin: Schema.String }),
