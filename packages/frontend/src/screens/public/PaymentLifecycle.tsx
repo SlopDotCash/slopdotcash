@@ -33,7 +33,7 @@ export const payoutTimeline: ReadonlyArray<Milestone> = [
   { name: "Month ends", detail: "UTC" },
   { name: "72h review", detail: "Owner adjusts" },
   { name: "Locks", detail: "Automatically" },
-  { name: "Pay day", detail: `${payDay} of the next month · On chain · 2% fee` },
+  { name: "Pay day", detail: `${payDay} of the next month · On chain` },
 ];
 
 const awardMilestones: ReadonlyArray<Milestone> = [{ name: "Projected" }, { name: "Under review" }, { name: "Approved" }, { name: "Paid" }];
