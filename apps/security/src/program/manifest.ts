@@ -208,18 +208,25 @@ function assertRewardAsset(value: unknown, field: string): Fields {
   return asset;
 }
 
+/** @throws {never} */
+export function repeatedApprover(entries: ReadonlyArray<unknown>): boolean {
+  const ids = entries.map((entry) => member(entry, "githubId"));
+  const logins = entries.map((entry) => String(member(entry, "githubLogin")).toLowerCase());
+  return new Set(ids).size !== ids.length || new Set(logins).size !== logins.length;
+}
+
 /** @throws {ManifestProblem} */
 function validateApprovers(value: unknown): void {
   const approvers = record(value, "approvers");
   exactKeys(approvers, ["dispute", "financial", "technical"], "approvers");
   for (const role of ["technical", "financial", "dispute"]) {
-    const ids = list(approvers[role], `approvers.${role}`, 1, 10, (entry, field) => {
+    const entries = list(approvers[role], `approvers.${role}`, 1, 10, (entry, field) => {
       const person = record(entry, field);
       exactKeys(person, ["githubId", "githubLogin"], field);
       text(person.githubId, `${field}.githubId`, 20, 1, githubIdPattern);
       text(person.githubLogin, `${field}.githubLogin`, 39, 1, githubLoginPattern);
-    }).map((entry) => member(entry, "githubId"));
-    if (new Set(ids).size !== ids.length) fail(`approvers.${role}`, "contains duplicates");
+    });
+    if (repeatedApprover(entries)) fail(`approvers.${role}`, "contains duplicates");
   }
 }
 
