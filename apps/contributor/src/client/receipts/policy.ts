@@ -95,6 +95,8 @@ export function usageVerdict(u: UsageFigures): UsageVerdict {
       || u.totalTokens !== 0 || !u.costIsZero || u.sessionCount !== 0) return "UnavailableNotZero";
     return "Consistent";
   }
-  if (!u.measured || u.totalTokens === 0 || u.sessionCount === 0) return "AvailableEmpty";
+  if (!u.measured || !(u.totalTokens > 0) || !(u.sessionCount > 0)
+    || !(u.inputTokens >= 0) || !(u.outputTokens >= 0)
+    || !(u.cacheCreationTokens >= 0) || !(u.cacheReadTokens >= 0)) return "AvailableEmpty";
   return "Consistent";
 }
