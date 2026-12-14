@@ -37,7 +37,10 @@ interface Fresh {
 
 const scopes: Readonly<Record<Scope, RepositoryScope>> = { Unregistered: "Unregistered", Contributor: "Active", SecurityOnly: "SecurityOnly", ReversalOnly: "ReversalOnly" }
 const passiveEvents = new Set(["mentioned", "subscribed", "unsubscribed"])
-const timelinePages = 30
+const timelinePageSize = 100
+const timelineWindowPages = 30
+const timelineProbeLimit = 4096
+const TimelinePage = Schema.Array(TimelineEntry)
 const freshSeq = 1
 
 function freshOf(fresh: Omit<Fresh, "unreadable">): Fresh {
@@ -89,14 +92,61 @@ effect function freshSource(scope: HoldScope, observed: Observed) {
   })
 }
 
+function entryMillis(entry: typeof TimelineEntry.Type) {
+  const at = entry.submitted_at ?? entry.created_at
+  return at === undefined ? Number.NaN : millisOf(at)
+}
+
 export effect function maintainerActedSince(job: MaintainerHoldJob, owner: typeof Account.Type, since: string, appUserId: string) {
-  const entries = try (try GitHub).pages(`/repositories/${job.repositoryId}/issues/${job.number}/timeline`, TimelineEntry, { maxPages: timelinePages, perPage: 100 })
-  const actors = new Map<number, typeof TimelineActor.Type>()
+  const github = try GitHub
   const start = millisOf(since)
+  const cache = new Map<number, ReadonlyArray<typeof TimelineEntry.Type>>()
+  const readPage = effect (page: number) => {
+    const cached = cache.get(page)
+    if (cached !== undefined) return cached
+    const entries = try github.json(`/repositories/${job.repositoryId}/issues/${job.number}/timeline?per_page=${timelinePageSize}&page=${page}`, TimelinePage)
+    cache.set(page, entries)
+    return entries
+  }
+  const entries: Array<typeof TimelineEntry.Type> = []
+  let windowComplete = true
+  const first = try readPage(1)
+  if (first.length < timelinePageSize) entries.push(...first)
+  else {
+    let full = 1
+    let probe = 2
+    while (probe <= timelineProbeLimit && (try readPage(probe)).length === timelinePageSize) {
+      full = probe
+      probe *= 2
+    }
+    if (probe > timelineProbeLimit) return "TimelineUnknown" satisfies MaintainerTimeline
+    let lo = full
+    let hi = probe
+    while (hi - lo > 1) {
+      const mid = Math.floor((lo + hi) / 2)
+      if ((try readPage(mid)).length === timelinePageSize) lo = mid
+      else hi = mid
+    }
+    const last = (try readPage(hi)).length === 0 ? lo : hi
+    windowComplete = false
+    for (let page = last, read = 0; page >= 1 && read < timelineWindowPages; page -= 1, read += 1) {
+      const chunk = try readPage(page)
+      entries.push(...chunk)
+      let newest = Number.NaN
+      for (const entry of chunk) {
+        const atMillis = entryMillis(entry)
+        if (Number.isFinite(atMillis) && (!Number.isFinite(newest) || atMillis > newest)) newest = atMillis
+      }
+      if (page === 1 || (Number.isFinite(newest) && newest < start)) {
+        windowComplete = true
+        break
+      }
+    }
+  }
+  const actors = new Map<number, typeof TimelineActor.Type>()
   for (const entry of entries) {
-    const at = entry.submitted_at ?? entry.created_at
     const actor = entry.actor ?? entry.user
-    const atMillis = at === undefined ? Number.NaN : millisOf(at)
+    const atMillis = entryMillis(entry)
     if (!Number.isFinite(atMillis) || passiveEvents.has(entry.event ?? "") || atMillis < start || actor == null || String(actor.id) === appUserId) continue
     actors.set(actor.id, actor)
   }
@@ -105,7 +155,7 @@ export effect function maintainerActedSince(job: MaintainerHoldJob, owner: typeo
     if (exemption === "ExemptionUnknown") return "TimelineUnknown" satisfies MaintainerTimeline
     if (exemption === "Exempt") return "MaintainerAction" satisfies MaintainerTimeline
   }
-  return "NoMaintainerAction" satisfies MaintainerTimeline
+  return windowComplete ? "NoMaintainerAction" satisfies MaintainerTimeline : "TimelineUnknown" satisfies MaintainerTimeline
 }
 
 function gateOf(source: SourceObservation): GateObservation {

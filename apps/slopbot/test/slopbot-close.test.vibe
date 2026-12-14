@@ -432,6 +432,12 @@ layer(Closing, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
     const last = Math.max(...heldAt.values())
     try Effect.try(() => fake.world.addComment(repo.path, items.act, { author: "ada", body: "I will decide this one myself." }))
     try Effect.try(() => fake.world.addComment(repo.path, items.who, { author: "kim", body: "Looks like spam to me." }))
+    try Effect.try(() => {
+      for (const login of ["wait", "act"] as const) {
+        const item = fake.world.item(repo.path, items[login])
+        for (let index = 0; index < 3001; index += 1) fake.world.record(item, "assigned", fake.world.account("ada"), {}, new Date(first - day).toISOString())
+      }
+    })
     const early = (try area.post("/test/holds/dispatch", { now: first + holdMillis - 1000 })).body
     const queuedEarly = try area.sql("SELECT count(*) AS n FROM close_jobs WHERE kind = 'maintainer_hold'")
     const [waitHeld] = try area.sql("SELECT job_json FROM slopbot_maintainer_holds WHERE item_node_id = ?", (try itemOf("wait")).nodeId)
