@@ -14,6 +14,11 @@ export interface SwapDescription {
   readonly minReturnAmount: bigint;
   readonly feeReceivers: number;
   readonly feeAmounts: number;
+  readonly srcReceivers: number;
+  readonly srcAmounts: ReadonlyArray<bigint>;
+  readonly flags: bigint;
+  readonly permit: string;
+  readonly caller: string | undefined;
 }
 
 const lower = (value: string) => value.toLowerCase();
@@ -32,10 +37,30 @@ export function decodedSwap(data: Hex): SwapDescription | undefined {
       minReturnAmount: desc.minReturnAmount,
       feeReceivers: desc.feeReceivers.length,
       feeAmounts: desc.feeAmounts.length,
+      srcReceivers: desc.srcReceivers.length,
+      srcAmounts: desc.srcAmounts,
+      flags: desc.flags,
+      permit: desc.permit,
+      caller: decoded.functionName === "swapSimpleMode" ? lower(decoded.args[0]) : undefined,
     };
   } catch {
     return undefined;
   }
+}
+
+/**
+ * The build request asks for none of a permit, flags, a source-receiver split
+ * or the simple-mode entry, so a description carrying any of them was not
+ * built from that request. An empty source split is the genuine shape; a
+ * non-empty one must account for the whole amount.
+ * @throws {never}
+ */
+export function swapBound(description: SwapDescription, wallet: string): boolean {
+  const split = description.srcAmounts;
+  return description.permit === "0x" && description.flags === 0n
+    && description.srcReceivers === split.length
+    && (split.length === 0 || split.reduce((sum, part) => sum + part, 0n) === description.amount)
+    && (description.caller === undefined || description.caller === wallet.toLowerCase());
 }
 
 /** @throws {never} */

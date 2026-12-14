@@ -7,7 +7,7 @@ import { definitions } from "../runtime/networks.vibe"
 import { kyberswap } from "../runtime/pins.ts"
 import { decimal, wholeBig } from "../evm/abi.ts"
 import { noteProviderFailure } from "../kernels/providerFailure.ts"
-import { type SwapDescription, buildSlippage, decodedSwap, hopsOf, impactBps, usdMicro } from "./swap.ts"
+import { type SwapDescription, buildSlippage, decodedSwap, hopsOf, impactBps, swapBound, usdMicro } from "./swap.ts"
 import { errorText, minimumOutput } from "../kernels/verified.vibe"
 
 export error KyberUnavailable { path: string; detail: string }
@@ -175,7 +175,7 @@ const hexData = /^0x(?:[0-9a-fA-F]{2})+$/u
 export function swapMatches(description: SwapDescription | undefined, request: SwapRequest) {
   return description !== undefined && description.srcToken === request.token.toLowerCase() && description.dstToken === request.target.toLowerCase()
     && description.dstReceiver === request.wallet.toLowerCase() && description.amount === request.amountIn
-    && description.feeReceivers === 0 && description.feeAmounts === 0
+    && description.feeReceivers === 0 && description.feeAmounts === 0 && swapBound(description, request.wallet)
 }
 
 export effect function builtSwap(request: SwapRequest) {
