@@ -1,0 +1,11 @@
+// spec/operations/escrowQualification.md, "Qualification requires launch, exact network and vault evidence, a reviewed plan, and current owner authorization"
+import { assert, describe, it } from "@effect/vitest"
+import { repeatedJsonKey } from "../src/qualification/escrow/ledger.vibe"
+
+const citation = `spec/operations/escrowQualification.md, "Qualification requires launch, exact network and vault evidence, a reviewed plan, and current owner authorization"`
+
+describe("repeatedJsonKey", () => {
+  it(`refuses an escrow ledger naming one field twice (${citation})`, () => {
+    assert.deepStrictEqual(['{"entries":[]}', '{"entries":[],"entries":[]}', '{"entries":[],"\\u0065ntries":[]}', '{"rows":[{"sequence":1,"sequence":2}]}', '{"a":{"sequence":1},"b":{"sequence":2}}', '{"note":"entries"}'].map((value) => repeatedJsonKey(value)), [false, true, true, true, false, false])
+  })
+})
