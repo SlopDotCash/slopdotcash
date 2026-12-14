@@ -1,0 +1,11 @@
+// spec/backend/projects.md, "Authority is one read bound to the acting account and the stored repository"
+import { assert, describe, it } from "@effect/vitest"
+import { repeatedJsonKey } from "../src/authority/live.vibe"
+
+const citation = `spec/backend/projects.md, "Authority is one read bound to the acting account and the stored repository"`
+
+describe("repeatedJsonKey", () => {
+  it(`refuses a stored manifest naming one field twice (${citation})`, () => {
+    assert.deepStrictEqual(['{"authority":{"repositoryId":1},"authority":{"repositoryId":2}}', '{"authority":{},"auth\\u006frity":{}}', '{"authority":{"repositoryId":1,"repositoryId":2}}', '{"authority":{"repositoryId":1}}', '{"a":{"repositoryId":1},"b":{"repositoryId":2}}', '{"note":"\\"authority\\":1"}'].map((text) => repeatedJsonKey(text)), [true, true, true, false, false, false])
+  })
+})
