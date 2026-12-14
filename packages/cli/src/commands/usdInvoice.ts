@@ -46,6 +46,18 @@ function isStatus(value: string): boolean {
   return STATUS_VALUES.some((status) => status === value);
 }
 
+const APPLICABLE_FLAGS: Readonly<Record<InvoiceAction, ReadonlySet<string>>> = {
+  list: new Set(["url", "cookie", "project", "status"]),
+  inspect: new Set(["url", "cookie", "id"]),
+  attributions: new Set(["url", "project"]),
+  issue: new Set(["url", "cookie", "id", "invoice-number", "project", "programme", "funder-name", "funder-url", "amount-cents", "gap-limit-seconds"]),
+  "record-payment": new Set(["url", "cookie", "id", "payment-ref"]),
+  "link-funding": new Set(["url", "cookie", "id", "network", "vault", "tx-id", "event-index"]),
+  "request-refund": new Set(["url", "cookie", "id"]),
+  "complete-refund": new Set(["url", "cookie", "id", "refund-ref"]),
+  void: new Set(["url", "cookie", "id"]),
+};
+
 function parsePositiveInt(raw: string | undefined, flagName: string): { readonly ok: true; readonly value: number } | { readonly ok: false; readonly message: string } {
   if (raw === undefined || !/^[1-9]\d{0,15}$/u.test(raw.trim())) {
     return { ok: false, message: `Pass ${flagName} as a positive integer.` };
@@ -389,6 +401,15 @@ export const usdInvoiceCommand = defineCommand({
         message: `Pass a subcommand: ${ACTIONS.join(", ")}.`,
         exitCode: 2,
       };
+    }
+    for (const [name, value] of Object.entries(flags)) {
+      if (value !== undefined && !APPLICABLE_FLAGS[action].has(name)) {
+        return {
+          ok: false,
+          message: `--${name} does not apply to the ${action} subcommand.`,
+          exitCode: 2,
+        };
+      }
     }
 
     const rawUrl = flags.url ?? "https://slop.cash";
