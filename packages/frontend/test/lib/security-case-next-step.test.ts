@@ -36,3 +36,9 @@ it('refuses a security case where security case next step is unpadded text does 
   expect(caseOf(caseRecordOf({ nextStep: " No action needed. " }))).toBeUndefined();
   expect(caseOf(caseRecordOf({ nextStep: "   " }))).toBeUndefined();
 });
+
+it('refuses a next step made only of format characters (review follow-up)', () => {
+  expect(caseOf(caseRecordOf({ nextStep: "\u200B" }))).toBeUndefined();
+  expect(caseOf(caseRecordOf({ nextStep: "\u2060" }))).toBeUndefined();
+  expect(caseOf(caseRecordOf({ nextStep: "\u00AD" }))).toBeUndefined();
+});
