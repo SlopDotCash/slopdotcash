@@ -1,5 +1,4 @@
-import { type ComponentProps, type ReactElement, type ReactNode, useId } from "react";
-import { Slot } from "@radix-ui/react-slot";
+import { cloneElement, type ComponentProps, type ReactElement, type ReactNode, useId } from "react";
 import { describedBy } from "../../gen/ui__controls.ts";
 import { cn } from "../lib/cn.ts";
 import { Label } from "./Label.tsx";
@@ -48,12 +47,19 @@ export type FieldProps = Omit<ComponentProps<"div">, "children"> & {
  */
 export function Field({ label, error, hint, className, children, ...props }: FieldProps) {
   const { id, control, messages } = useDescription(error, hint);
+  const childProps = children.props as { id?: unknown; "aria-describedby"?: unknown };
+  const controlId = typeof childProps.id === "string" && childProps.id !== "" ? childProps.id : id;
+  const descriptionIds = [childProps["aria-describedby"], control["aria-describedby"]]
+    .filter((value): value is string => typeof value === "string" && value !== "")
+    .join(" ");
   return (
     <div className={cn("flex flex-col gap-2", className)} {...props}>
-      <Label htmlFor={id}>{label}</Label>
-      <Slot id={id} {...control}>
-        {children}
-      </Slot>
+      <Label htmlFor={controlId}>{label}</Label>
+      {cloneElement(children as ReactElement<Record<string, unknown>>, {
+        id: controlId,
+        ...(descriptionIds ? { "aria-describedby": descriptionIds } : {}),
+        ...(control["aria-invalid"] ? { "aria-invalid": true } : {}),
+      })}
       {messages}
     </div>
   );
