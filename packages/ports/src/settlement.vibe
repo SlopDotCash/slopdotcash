@@ -367,6 +367,7 @@ export schema AccountWallet {
   readonly claimId: string
   readonly address: string
   readonly authorized: boolean
+  readonly publicReuse?: boolean
   readonly firstAuthorizedAt: string | null
 }
 
