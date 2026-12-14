@@ -46,9 +46,18 @@ export interface SteppedClock {
 /** @throws {never} */
 export function steppedClock(startNanos: bigint, stepped: (duration: Duration.Duration) => Effect.Effect<boolean>): SteppedClock {
   let nanos = startNanos;
-  const millis = () => Number(nanos / 1_000_000n);
+  // Floor, not truncation toward zero, so -1.5ms reads -2 like a real clock.
+  const millis = () => Number(nanos >= 0n ? nanos / 1_000_000n : -((-nanos + 999_999n) / 1_000_000n));
   const live = Clock.Clock.defaultValue();
-  const advance = (duration: Duration.Duration) => Effect.sync(() => { nanos += Option.getOrElse(Duration.toNanos(duration), () => 0n); });
-  const clock = clockOf(millis, () => nanos, (duration) => Effect.flatMap(stepped(duration), (step) => step ? advance(duration) : live.sleep(duration)));
+  const advance = (duration: Duration.Duration) => Effect.sync(() => {
+    const step = Option.getOrElse(Duration.toNanos(duration), () => 0n);
+    if (step > 0n) nanos += step;
+  });
+  const clock = clockOf(millis, () => nanos, (duration) =>
+    // An infinite sleep never completes on a real clock; stepping it must
+    // not resolve it either, whatever the stepped predicate says.
+    Option.isNone(Duration.toNanos(duration))
+      ? Effect.never
+      : Effect.flatMap(stepped(duration), (step) => step ? advance(duration) : live.sleep(duration)));
   return { clock, layer: Layer.succeed(Clock.Clock, clock), now: millis };
 }

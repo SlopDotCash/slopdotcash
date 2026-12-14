@@ -1,0 +1,15 @@
+import { assert, it } from "@effect/vitest"
+import { Duration, Effect, Fiber, Option } from "effect"
+import { steppedClock } from "../src/testing/clock.ts"
+
+it('a stepped clock never completes an infinite sleep and never moves backwards (spec/backend/identity.md, "Time advances and the hourly job removes only expired rows")', () =>
+  Effect.gen(function* () {
+    const clock = steppedClock(0n, () => Effect.succeed(true))
+    yield* clock.clock.sleep(Duration.millis(-5))
+    assert.strictEqual(clock.now(), 0)
+    const fiber = yield* Effect.fork(clock.clock.sleep(Duration.infinity))
+    yield* Effect.yieldNow()
+    assert.strictEqual(Option.isNone(yield* Fiber.poll(fiber)), true)
+    yield* Fiber.interrupt(fiber)
+    assert.strictEqual(steppedClock(-1_500_000n, () => Effect.succeed(true)).now(), -2)
+  }))
