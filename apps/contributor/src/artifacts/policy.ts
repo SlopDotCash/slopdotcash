@@ -197,13 +197,18 @@ function urlReferences(text: string): ReadonlyArray<UrlReference> {
   return references;
 }
 
+function canonicalHost(hostname: string): string {
+  const lowered = hostname.toLowerCase();
+  return lowered.endsWith(".") ? lowered.slice(0, -1) : lowered;
+}
+
 function trustedArtifact(reference: UrlReference, paths: RepositoryPaths): TrustedArtifact | null {
   const url = URL.parse(reference.url);
   if (url === null || url.protocol !== "https:" || url.username || url.password || url.port || url.hash) return null;
-  const hostname = url.hostname.toLowerCase();
+  const hostname = canonicalHost(url.hostname);
   const extension = extensionFromPath(url.pathname);
   if (extension === null || extension === ".zip") return null;
-  const normalized = { presentation: reference.presentation, url: url.href, identity: `${url.origin}${url.pathname}`, extension };
+  const normalized = { presentation: reference.presentation, url: url.href, identity: `https://${hostname}${url.pathname}`, extension };
   if (hostname === githubAuthorityHost) {
     if (userAttachmentPath.test(url.pathname) || paths.asset?.test(url.pathname) === true) return { ...normalized, kind: "opaque-upload" };
     if (paths.release?.test(url.pathname) === true) return { ...normalized, kind: "release-upload" };
@@ -237,7 +242,7 @@ function artifactCanBeEvidenceFile(artifact: Pick<TrustedArtifact, "extension" |
 /** @throws {never} */
 export function trustedDownloadUrl(rawUrl: string, base?: string): URL | null {
   const url = URL.parse(rawUrl, base);
-  if (url === null || url.protocol !== "https:" || url.username || url.password || url.port || !trustedDownloadHosts.has(url.hostname.toLowerCase())) {
+  if (url === null || url.protocol !== "https:" || url.username || url.password || url.port || !trustedDownloadHosts.has(canonicalHost(url.hostname))) {
     return null;
   }
   return url;
@@ -246,7 +251,7 @@ export function trustedDownloadUrl(rawUrl: string, base?: string): URL | null {
 /** @throws {never} */
 export function carriesGitHubCredential(url: string): boolean {
   const parsed = URL.parse(url);
-  return parsed !== null && parsed.protocol === "https:" && !parsed.username && !parsed.password && !parsed.port && parsed.hostname.toLowerCase() === githubAuthorityHost;
+  return parsed !== null && parsed.protocol === "https:" && !parsed.username && !parsed.password && !parsed.port && canonicalHost(parsed.hostname) === githubAuthorityHost;
 }
 
 function substantiveTrajectoryValue(value: unknown, minimumLength: number): boolean {
