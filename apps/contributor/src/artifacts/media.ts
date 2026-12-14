@@ -651,7 +651,6 @@ function byteCount(value: string): number | null {
 interface ByteRange {
   readonly start: number;
   readonly end: number;
-  /** The complete length, or null when the server does not know it (`bytes 0-499/*`). */
   readonly total: number | null;
 }
 
