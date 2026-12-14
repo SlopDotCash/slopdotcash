@@ -145,8 +145,19 @@ effect function importAnswer() {
   return HttpServerResponse.stream(Stream.map(frames(outcome, observe), (frame) => encoder.encode(frame)), { status: 200, headers: streamHeaders, contentType: importStreamMediaType })
 }
 
+export function acceptsImportStream(accept: string | undefined): boolean {
+  return (accept ?? "").split(",").some((range) => {
+    const [mediaType, ...params] = range.split(";")
+    if ((mediaType ?? "").trim().toLowerCase() !== importStreamMediaType) return false
+    return !params.some((param) => {
+      const [name, value] = param.split("=")
+      return (name ?? "").trim().toLowerCase() === "q" && Number((value ?? "").trim()) === 0
+    })
+  })
+}
+
 function acceptsStream(request: HttpServerRequest.HttpServerRequest) {
-  return (request.headers.accept ?? "").split(",").some((type) => type.trim() === importStreamMediaType)
+  return acceptsImportStream(request.headers.accept)
 }
 
 const notPublished: Terminal = { status: 409, body: { error: postSlopbotValueImport.assessmentNotPublished.error } }

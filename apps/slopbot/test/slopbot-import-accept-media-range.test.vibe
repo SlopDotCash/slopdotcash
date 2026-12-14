@@ -1,0 +1,20 @@
+// spec/slopbot/historicalImport.md, "The import needs an administrator, a deployed producer and registered accepted work before the API start"
+import { assert, describe, it } from "@effect/vitest"
+import { acceptsImportStream } from "../src/import/routes.vibe"
+
+const citation = 'spec/slopbot/historicalImport.md, "The import needs an administrator, a deployed producer and registered accepted work before the API start"'
+
+describe("acceptsImportStream", () => {
+  it(`reads the stream media range in any case with its parameters (${citation})`, () => {
+    for (const accept of ["application/x-ndjson", "Application/X-Ndjson", "application/x-ndjson; q=0.9", "text/html, application/x-ndjson;q=0.5"]) {
+      assert.strictEqual(acceptsImportStream(accept), true, accept)
+    }
+  })
+
+  it(`keeps a zero quality value and another media type unaccepted (${citation})`, () => {
+    for (const accept of ["application/x-ndjson;q=0", "application/x-ndjson; Q=0.0", "text/html"]) {
+      assert.strictEqual(acceptsImportStream(accept), false, accept)
+    }
+    assert.strictEqual(acceptsImportStream(undefined), false)
+  })
+})
