@@ -1,0 +1,11 @@
+// spec/contributor/publication.md, "The agent-skills index keeps the three global skills first and appends each cleared project a contributor can be paid on with its pool state"
+import { assert, describe, it } from "@effect/vitest"
+import { cleanText } from "../src/publication/routes.vibe"
+
+const citation = `spec/contributor/publication.md, "The agent-skills index keeps the three global skills first and appends each cleared project a contributor can be paid on with its pool state"`
+
+describe("cleanText", () => {
+  it(`keeps a truncated project description well-formed (${citation})`, () => {
+    assert.deepStrictEqual([cleanText("short", 64), cleanText(`${"a".repeat(60)}\u{1f600}tail`, 64), cleanText(`${"a".repeat(61)}\u{1f600}tail`, 64), cleanText("<b> spaced </b>", 64)], ["short", `${"a".repeat(60)}\u{1f600}...`, `${"a".repeat(61)}...`, "b spaced /b"])
+  })
+})

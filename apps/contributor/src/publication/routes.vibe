@@ -276,10 +276,13 @@ interface RankedSkillEntry {
 
 const minorDigitsPattern = /^\d+$/u
 
-function cleanText(value: unknown, limit: number): string {
+export function cleanText(value: unknown, limit: number): string {
   if (typeof value !== "string") return ""
   const collapsed = value.replace(/[<>]/gu, "").replace(/\s+/gu, " ").trim()
-  return collapsed.length > limit ? `${collapsed.slice(0, limit - 3).trimEnd()}...` : collapsed
+  if (collapsed.length <= limit) return collapsed
+  const cut = collapsed.slice(0, limit - 3)
+  const last = cut.charCodeAt(cut.length - 1)
+  return `${(last >= 0xd800 && last <= 0xdbff ? cut.slice(0, -1) : cut).trimEnd()}...`
 }
 
 function poolDescriptionSuffix(pool: ProjectPoolSummary): string {
