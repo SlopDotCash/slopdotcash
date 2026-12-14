@@ -1688,8 +1688,8 @@ const connectTo = (file: string) => new Promise<net.Socket | null>((resolve) => 
 });
 
 /** Listens on the run's socket; false when a live owner already holds it. */
-async function listen(server: net.Server, file: string): Promise<boolean> {
-  for (let tries = 0; tries < 2; tries++) {
+export async function listen(server: net.Server, file: string): Promise<boolean> {
+  for (let tries = 0; tries < 3; tries++) {
     const error = await new Promise<NodeJS.ErrnoException | null>((resolve) => {
       server.once("error", resolve);
       server.listen(file, () => { server.off("error", resolve); resolve(null); });
@@ -1698,7 +1698,14 @@ async function listen(server: net.Server, file: string): Promise<boolean> {
     if (error.code !== "EADDRINUSE") throw error;
     const probe = await connectTo(file);
     if (probe) { probe.destroy(); return false; }
-    fs.rmSync(file, { force: true });
+    // Break the stale socket by renaming it aside, not rm: two owners racing
+    // a dead owner's socket could both probe-fail, and the second rm would
+    // delete the first's fresh socket path, leaving two live owners with
+    // clients reaching only the second. Only one renamer wins; the loser
+    // retries and finds the winner listening.
+    const aside = `${file}.stale-${process.pid}-${Math.random().toString(36).slice(2, 8)}`;
+    try { fs.renameSync(file, aside); } catch { continue; }
+    fs.rmSync(aside, { force: true });
   }
   return false;
 }

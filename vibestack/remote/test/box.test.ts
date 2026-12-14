@@ -1,9 +1,10 @@
 import { execFileSync, spawn } from "node:child_process";
+import net from "node:net";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { scopeMemory } from "../box.ts";
+import { listen, scopeMemory } from "../box.ts";
 import { requirementsFor } from "../project.ts";
 import { decodeFromBox, encode, isJobKey, lineReader, type FromBox, type Link, type Numbered, type RunRequest, type ToBox } from "../wire.ts";
 
@@ -61,6 +62,24 @@ async function runOnBox(script: string, memoryBytes: number) {
   const ports = frames().flatMap((frame) => (frame.t === "port" && frame.open ? [frame.port] : []));
   return { record: exit.t === "exit" ? exit.record : null, out: text("out"), err: text("err"), files, ports };
 }
+
+describe("listen", () => {
+  it("admits exactly one of two owners racing a stale socket file", async () => {
+    const base = fs.mkdtempSync("/tmp/vsb-listen-");
+    dirs.push(base);
+    const file = path.join(base, "run.sock");
+    fs.writeFileSync(file, "");
+    const a = net.createServer();
+    const b = net.createServer();
+    try {
+      const results = await Promise.all([listen(a, file), listen(b, file)]);
+      expect(results.filter(Boolean)).toHaveLength(1);
+    } finally {
+      a.close();
+      b.close();
+    }
+  });
+});
 
 describe("box memory", () => {
   it("reads a scope's peak and the processes the kernel killed in it from its cgroup files, and nothing from files that are gone", () => {
