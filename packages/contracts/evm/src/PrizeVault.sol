@@ -760,7 +760,9 @@ contract PrizeFactory {
             registrar_ == address(0) || identityAuthority_ == address(0) || splitSigner_ == address(0)
                 || feeRecipient_ == address(0) || registrar_ == identityAuthority_ || registrar_ == splitSigner_
                 || registrar_ == feeRecipient_ || identityAuthority_ == splitSigner_
-                || identityAuthority_ == feeRecipient_ || splitSigner_ == feeRecipient_
+                || identityAuthority_ == feeRecipient_ || splitSigner_ == feeRecipient_ || registrar_ == address(this)
+                || identityAuthority_ == address(this) || splitSigner_ == address(this)
+                || feeRecipient_ == address(this)
         ) revert PrizeVault.InvalidInput();
         if (bindingDelay_ > MAX_BINDING_DELAY || bindingDelay_ > MAX_FACTORY_BINDING_DELAY) {
             revert PrizeVault.InvalidInput();
@@ -832,9 +834,9 @@ contract PrizeFactory {
     }
 
     function distinctKey(address next) private view returns (bool) {
-        return next != address(0) && next != identityAuthority && next != splitSigner && next != registrar
-            && next != feeRecipient && next != pendingIdentityAuthority && next != pendingSplitSigner
-            && next != pendingRegistrar;
+        return next != address(0) && next != address(this) && next != identityAuthority && next != splitSigner
+            && next != registrar && next != feeRecipient && next != pendingIdentityAuthority
+            && next != pendingSplitSigner && next != pendingRegistrar;
     }
 
     /// @notice The registrar proposes its successor, distinct from every other key, effective after the same notice
