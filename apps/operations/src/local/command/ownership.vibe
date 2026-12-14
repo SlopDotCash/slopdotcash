@@ -27,7 +27,11 @@ export function parsedTable(text: string): ReadonlyArray<ProcessRow> | undefined
     if (line.trim() === "") continue
     const match = rowPattern.exec(line)
     if (match === null) return undefined
-    rows.push({ pid: Number(match[1]), parent: Number(match[2]), group: Number(match[3]), state: match[4] ?? "", started: match[5] ?? "" })
+    const pid = Number(match[1])
+    const parent = Number(match[2])
+    const group = Number(match[3])
+    if (![pid, parent, group].every((value) => Number.isSafeInteger(value)) || pid <= 0 || parent < 0 || group <= 0 || rows.some((row) => row.pid === pid)) return undefined
+    rows.push({ pid, parent, group, state: match[4] ?? "", started: match[5] ?? "" })
   }
   return rows
 }

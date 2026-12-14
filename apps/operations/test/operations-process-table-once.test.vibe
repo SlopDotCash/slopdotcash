@@ -1,0 +1,12 @@
+// spec/operations/localCommand.md, "Cancellation or expiry requests graceful interruption before escalation"
+import { assert, describe, it } from "@effect/vitest"
+import { parsedTable } from "../src/local/command/ownership.vibe"
+
+const citation = `spec/operations/localCommand.md, "Cancellation or expiry requests graceful interruption before escalation"`
+
+describe("parsedTable", () => {
+  it(`refuses a process table that names one process twice (${citation})`, () => {
+    const row = "  10 1 10 S Mon Jan  1 00:00:00 2026"
+    assert.deepStrictEqual([parsedTable(`${row}\n${row}`), parsedTable("  0 1 10 S Mon Jan  1 00:00:00 2026"), parsedTable(row)?.length], [undefined, undefined, 1])
+  })
+})
