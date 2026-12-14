@@ -35,14 +35,14 @@ effect function same(actual: unknown, expected: unknown) {
   try Effect.try(() => assert.deepStrictEqual(actual, expected))
 }
 
-effect function manifest(projectId: string, id: string, contentSha256: string) {
+effect function manifest(projectId: string, id: string, contentSha256: string, actorId: string = userNodeId(1101)) {
   return {
     schemaVersion: "1",
     kind: "evaluated-contribution",
     id,
     projectId,
     repository: `acme/${projectId}`,
-    actor: { id: userNodeId(1101), login: "ada", avatarUrl: "https://avatars.githubusercontent.com/u/1101?v=4", url: "https://github.com/ada", kind: "User" },
+    actor: { id: actorId, login: "ada", avatarUrl: "https://avatars.githubusercontent.com/u/1101?v=4", url: "https://github.com/ada", kind: "User" },
     occurredAt: "2026-10-10T00:00:00.000Z",
     points: 2,
     source: {
@@ -58,8 +58,8 @@ effect function manifest(projectId: string, id: string, contentSha256: string) {
   }
 }
 
-effect function input(projectId: string, name: string, id: string, contentSha256: string) {
-  return { path: `evaluations/${projectId}/${name}`, text: JSON.stringify(try manifest(projectId, id, contentSha256)) }
+effect function input(projectId: string, name: string, id: string, contentSha256: string, actorId?: string) {
+  return { path: `evaluations/${projectId}/${name}`, text: JSON.stringify(try manifest(projectId, id, contentSha256, actorId)) }
 }
 
 effect function outcome(inputs: ReadonlyArray<ManifestInput>) {
@@ -83,6 +83,19 @@ it.live(`Award one external source once across projects (spec/points/evaluations
     const sameProject = try outcome([alpha, alphaCopy])
     const crossProject = try outcome([alpha, beta])
     try same({ baseline, sameProject, crossProject }, { baseline: "admitted", sameProject: repeated, crossProject: repeated })
+  }
+  }
+})
+
+it.live(`Refuse an evaluated award whose actor id is not a GitHub user node id (spec/points/evaluations.md, "A manifest is admitted only with a review, a bounded award and evidence in time order")`, () => effect {
+  const optedIn = JSON.stringify({ id: "alpha", reward: { externalEvaluations: { enabled: true } } })
+  provide webCrypto {
+  const layers = snapshotRegistry([
+    { projectId: "alpha", active: true, revision: 1, manifest: optedIn, manifestSha256: try sha256Hex(optedIn), updatedAt: "2026-10-01T00:00:00.000Z" },
+  ])
+  provide layers {
+    const invalid = try input("alpha", "award-invalid-actor.json", "award_invalid_actor", "d".repeat(64), "U_not-a-github-user")
+    try same(try outcome([invalid]), "evaluator award.actor is invalid")
   }
   }
 })
