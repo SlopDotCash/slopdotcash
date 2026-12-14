@@ -38,6 +38,13 @@ const omittedOutsideWindow = "review-credit-outside-window"
 const valueDecision = /^value:[a-f0-9]{64}$/u
 const zeroingCoverage = new Set(["assessed", "human-ratified", "legacy-policy", "reverted", "revert"])
 const pullUrl = /^\/([^/]+)\/([^/]+)\/pull\/([1-9][0-9]*)$/u
+
+export function sourcePullMatch(sourceUrl: string): ReadonlyArray<string> | undefined {
+  const url = URL.parse(sourceUrl)
+  if (url === null || url.protocol !== "https:" || url.hostname.toLowerCase().replace(/\.$/u, "") !== "github.com" || url.port !== "") return undefined
+  const match = pullUrl.exec(url.pathname)
+  return match === null ? undefined : [match[1] ?? "", match[2] ?? "", match[3] ?? ""]
+}
 const coverageStates: Readonly<Record<string, SourceCoverage>> = {
   assessed: "CoverageAssessed",
   "human-ratified": "CoverageRatified",
@@ -374,8 +381,7 @@ effect function supersessions(store: Store, repositories: Repositories, snapshot
       continue
     }
     const own = merged && (try unitNameOf(award)) === ownUnit(award.projectId, award.sourceId)
-    const url = URL.parse(award.sourceUrl)
-    const match = url?.origin === "https://github.com" ? pullUrl.exec(url.pathname) : null
+    const match = sourcePullMatch(award.sourceUrl) ?? null
     let coverageState: SourceCoverage = "CoverageNotApplicable"
     let absorbed: Superseding | undefined
     let absorbs = false
