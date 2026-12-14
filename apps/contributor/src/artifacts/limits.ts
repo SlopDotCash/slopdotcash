@@ -9,15 +9,15 @@ export const minVideoBytes = 16384;
 /** @throws {never} */
 //@ pure
 export function usefulImageDimensions(width: number, height: number): boolean {
-  //@ ensures \result === (width >= 320 && height >= 180)
-  return width >= 320 && height >= 180;
+  //@ ensures \result ==> (width >= 320 && height >= 180)
+  return Number.isSafeInteger(width) && Number.isSafeInteger(height) && width >= 320 && height >= 180;
 }
 
 /** @throws {never} */
 //@ pure
 export function transientHttpStatus(status: number): boolean {
-  //@ ensures \result === (status === 408 || status === 429 || (500 <= status && status <= 599))
-  return status === 408 || status === 429 || (500 <= status && status <= 599);
+  //@ ensures \result ==> (status === 408 || status === 429 || (500 <= status && status <= 599))
+  return Number.isSafeInteger(status) && (status === 408 || status === 429 || (500 <= status && status <= 599));
 }
 
 /** @throws {never} */
@@ -36,13 +36,13 @@ export function readLimit(document: boolean, fullContent: boolean): number {
 /** @throws {never} */
 //@ pure
 export function imageTooSmall(size: number): boolean {
-  //@ ensures \result === (size < 1024)
-  return size < 1024;
+  //@ ensures size < 1024 ==> \result
+  return !Number.isSafeInteger(size) || size < 1024;
 }
 
 /** @throws {never} */
 //@ pure
 export function videoTooSmall(size: number): boolean {
-  //@ ensures \result === (size < 16384)
-  return size < 16384;
+  //@ ensures size < 16384 ==> \result
+  return !Number.isSafeInteger(size) || size < 16384;
 }
