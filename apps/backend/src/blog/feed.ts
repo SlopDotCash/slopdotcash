@@ -6,7 +6,7 @@ export const siteOrigin = "https://slop.cash";
 export const siteImage = { url: `${siteOrigin}/og-slop-cash.png`, width: 1200, height: 630 } as const;
 const blogAddress = `${siteOrigin}/blog`;
 const blogLine = "Guides, explainers and news from Slop.";
-const inlineMarks = /\*\*([^*]+)\*\*|\*([^*]+)\*|`([^`]+)`|\[([^\]]+)\]\(https:\/\/[^\s)]+\)/gu;
+const inlineMarks = /\*\*([^*]+)\*\*|\*([^*]+)\*|`([^`]+)`|!\[([^\]]*)\]\([^)]*\)|\[([^\]]+)\]\(https:\/\/[^\s)]+(?:\s+"[^"]*")?\)/gu;
 
 type ListedPost = Pick<BlogPostSummary, "slug" | "title" | "summary" | "authorName" | "publishedAt" | "updatedAt" | "cover" | "video">;
 type LivePost = ListedPost & { readonly publishedAt: string };
@@ -121,7 +121,7 @@ ${live.map(feedItem).join("\n")}
 
 /** @throws {never} */
 function plainText(text: string): string {
-  return text.replace(inlineMarks, (whole: string, bold?: string, italic?: string, code?: string, label?: string) => bold ?? italic ?? code ?? label ?? whole);
+  return text.replace(inlineMarks, (whole: string, bold?: string, italic?: string, code?: string, alt?: string, label?: string) => bold ?? italic ?? code ?? alt ?? label ?? whole);
 }
 
 /** @throws {never} */
