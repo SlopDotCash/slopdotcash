@@ -12,4 +12,14 @@ describe("backend blog posting text", () => {
     const posting = JSON.parse(postingJson(post)) as { articleBody: string };
     expect(posting.articleBody).toBe("See the diagram and the guide today.");
   });
+  it("a titled image reads as its alt and unmatched image text stays intact", () => {
+    const post = {
+      id: "1", slug: "hello-world", title: "Hello", summary: "Summary", authorName: "Ada",
+      body: [{ kind: "paragraph" as const, text: '![map](https://example.com/map.png "Map (2026)") and ![draft](see [the guide](https://example.com/g) before publishing)' }],
+      status: "published" as const, everPublished: true, revision: 1,
+      publishedAt: "2026-12-01T00:00:00.000Z", updatedAt: "2026-12-01T00:00:00.000Z", cover: null, video: null,
+    };
+    const posting = JSON.parse(postingJson(post)) as { articleBody: string };
+    expect(posting.articleBody).toBe("map and ![draft](see the guide before publishing)");
+  });
 });
