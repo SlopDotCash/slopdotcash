@@ -37,4 +37,6 @@ it('reads a security case where a restricted security case view event carries it
 
 it('refuses a security case where a restricted security case view event carries its evidence reference does not hold (spec/security/privacy.md, "Read authorization comes from the current case roles and is audited before delivery")', () => {
   expect(caseOf(caseRecordOf({ events: [{ revision: 1, kind: "submit", at: "2026-12-01T00:00:00.000Z", reason: null, detail: {} }] }))).toBeUndefined();
+  expect(caseOf(caseRecordOf({ events: [{ revision: 1, kind: "submit", at: "2026-12-01T00:00:00.000Z", reason: null, evidenceReference: "", detail: {} }] }))).toBeUndefined();
+  expect(caseOf(caseRecordOf({ events: [{ revision: 1, kind: "submit", at: "2026-12-01T00:00:00.000Z", reason: null, evidenceReference: "   ", detail: {} }] }))).toBeUndefined();
 });

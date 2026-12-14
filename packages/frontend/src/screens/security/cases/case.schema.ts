@@ -113,7 +113,7 @@ export const SecurityCase = Schema.Struct({
   triagers: Schema.optional(Schema.Array(Triager)),
   events: Schema.optional(Schema.Array(CaseEvent)),
   deposit: Schema.optional(Schema.NullOr(Schema.Unknown)),
-}).check(Schema.makeFilter((record) => record.view !== "restricted" || record.events === undefined || record.events.every((event) => event.evidenceReference !== undefined), { expected: "a restricted view event carries its evidence reference" }));
+}).check(Schema.makeFilter((record) => record.view !== "restricted" || record.events === undefined || record.events.every((event) => event.evidenceReference === null || (event.evidenceReference !== undefined && event.evidenceReference.trim().length > 0)), { expected: "a restricted view event carries its evidence reference" }));
 
 export const CaseList = Schema.Struct({
   viewer: Schema.Struct({ githubId: Schema.String, githubLogin: Schema.String }),
