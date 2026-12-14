@@ -1,0 +1,36 @@
+// spec/operations/release.md, "Normal releases need verified registry and GitHub collections for this environment"
+import { assert, describe, it } from "@effect/vitest"
+import { registryOriginOf } from "../src/release/run/collect.vibe"
+
+const citation = 'spec/operations/release.md, "Normal releases need verified registry and GitHub collections for this environment"'
+
+describe("registryOriginOf", () => {
+  it(`reads a loopback registry origin in its other spellings (${citation})`, () => {
+    assert.deepStrictEqual(
+      [
+        "https://api.slop.cash",
+        "http://127.0.0.1:8787",
+        "http://localhost:8787",
+        "http://app.localhost:8787",
+        "http://localhost.:8787",
+        "http://127.0.0.2:8787",
+        "http://[::1]:8787",
+        "http://example.com:8787",
+        "http://localhost.example.com:8787",
+        "http://.localhost:8787",
+      ].map((origin) => registryOriginOf(origin)),
+      [
+        "https://api.slop.cash",
+        "http://127.0.0.1:8787",
+        "http://localhost:8787",
+        "http://app.localhost:8787",
+        "http://localhost.:8787",
+        "http://127.0.0.2:8787",
+        "http://[::1]:8787",
+        undefined,
+        undefined,
+        undefined,
+      ],
+    )
+  })
+})
