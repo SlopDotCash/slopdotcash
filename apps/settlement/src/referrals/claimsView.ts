@@ -30,9 +30,9 @@ export interface EpochWindow {
 export function claimableAmount(leaf: bigint, claimed: bigint, distributorPaused: boolean): bigint {
   //@ ensures \result >= 0
   //@ ensures distributorPaused ==> \result === 0
-  //@ ensures !distributorPaused && leaf >= claimed ==> \result === leaf - claimed
+  //@ ensures !distributorPaused && claimed >= 0 && leaf >= claimed ==> \result === leaf - claimed
   //@ ensures leaf < claimed ==> \result === 0
-  if (distributorPaused || leaf < claimed) return 0n;
+  if (distributorPaused || claimed < 0n || leaf < claimed) return 0n;
   return leaf - claimed;
 }
 
