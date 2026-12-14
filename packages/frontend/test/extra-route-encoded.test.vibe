@@ -6,6 +6,8 @@ it('an extra route address names the same route percent-encoded as plain (spec/a
   assert.deepStrictEqual(extraRouteOf("/sponsor-programmes/A"), { kind: "SponsorProgrammes", programmeId: "A" })
   assert.deepStrictEqual(extraRouteOf("/%62log"), { kind: "Blog", target: { view: "BlogIndex" } })
   assert.deepStrictEqual(extraRouteOf("/blog/hello%2Dworld"), { kind: "Blog", target: { view: "BlogPost", slug: "hello-world" } })
+  assert.deepStrictEqual(extraRouteOf("/blog/hello%2Fworld"), { kind: "Blog", target: { view: "BlogPost", slug: "hello/world" } })
+  assert.strictEqual(extraRouteOf("/sponsor-programmes/a%2Fb"), undefined)
   assert.strictEqual(extraRouteOf("/%zz"), undefined)
   assert.strictEqual(extraRouteOf("/sponsor-programmes/%2541"), undefined)
   assert.deepStrictEqual(extraRouteOf("/record"), { kind: "Record" })

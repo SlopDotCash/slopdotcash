@@ -39,15 +39,20 @@ const termsTitles: Readonly<Record<TermsPageName, string>> = {
 const sponsorProgrammeIdPattern = /^[A-Za-z0-9_-]{1,80}$/u;
 
 export function extraRouteOf(pathname: string): ExtraRoute | undefined {
-  let decoded: string;
+  let segments: string[];
   try {
-    decoded = pathname.replace(/\/+$/u, "").split("/").map(decodeURIComponent).join("/");
+    segments = pathname.replace(/\/+$/u, "").split("/").filter((segment) => segment !== "").map(decodeURIComponent);
   } catch {
     return undefined;
   }
-  const normalized = decoded || "/";
-  const blog = blogTargetOf(normalized.split("/").filter((segment) => segment !== ""));
+  // Match on the decoded segment array, not a re-joined string: an
+  // encoded slash (%2F) is one segment naming e.g. a blog slug with a
+  // slash in it, and re-joining would silently split it into two
+  // segments the client router never saw.
+  const blog = blogTargetOf(segments);
   if (blog !== undefined) return { kind: "Blog", target: blog };
+  if (segments.some((segment) => segment.includes("/"))) return undefined;
+  const normalized = `/${segments.join("/")}`;
   if (normalized.startsWith("/sponsor-programmes/")) {
     const id = normalized.slice("/sponsor-programmes/".length);
     if (sponsorProgrammeIdPattern.test(id)) return { kind: "SponsorProgrammes", programmeId: id };
