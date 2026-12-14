@@ -1,0 +1,11 @@
+// spec/points/ingestion.md, "A read classifies each response and waits only for a rate limit, a retried page or a gateway error"
+import { assert, describe, it } from "@effect/vitest"
+import { jsonContentType } from "../src/github/errors.vibe"
+
+const citation = `spec/points/ingestion.md, "A read classifies each response and waits only for a rate limit, a retried page or a gateway error"`
+
+describe("jsonContentType", () => {
+  it(`reads a GitHub refusal body under a mixed-case content type (${citation})`, () => {
+    assert.deepStrictEqual(["application/json", "Application/JSON; charset=utf-8", " application/json ; charset=utf-8", "application/jsonx", "text/html", undefined].map((value) => jsonContentType(value)), [true, true, true, false, false, false])
+  })
+})
