@@ -173,7 +173,11 @@ export function collectTargetFastStamps(
       return stampPaths(root, files, clock, undefined, SOLANA_BINS.map((name) => ({ name, path: locateExecutable(name, extraDirs) })));
     }
     case "swift": {
-      const files = walkMatchingFiles(ownerDir, SWIFT_SKIP, (n) => n.endsWith(".swift") || n === "Package.swift" || n === "Package.resolved");
+      const files = [
+        ...walkMatchingFiles(ownerDir, SWIFT_SKIP, (n) => n.endsWith(".swift") || n === "Package.swift" || n === "Package.resolved"),
+        ...walkMatchingFiles(ownerDir, SWIFT_SKIP, () => true)
+          .filter((file) => /(?:^|\/)Sources\/[^/]+\/Resources\//.test(path.relative(ownerDir, file).replaceAll(path.sep, "/")) || /(?:^|\/)Tests\/[^/]+\/Resources\//.test(path.relative(ownerDir, file).replaceAll(path.sep, "/"))),
+      ];
       return stampPaths(root, files, clock, undefined, SWIFT_BINS.map((name) => ({ name, path: locateExecutable(name) })));
     }
     case "kotlin": {
