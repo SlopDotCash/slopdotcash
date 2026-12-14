@@ -273,8 +273,11 @@ async function runAttributions(origin: string, rawProject: string | undefined): 
       readJson(origin, attrPath),
       readJson(origin, depositsPath),
     ]);
-    const attributions = isRecord(attrRaw) && Array.isArray(attrRaw.attributions) ? attrRaw.attributions : [];
-    const deposits = isRecord(depositsRaw) && Array.isArray(depositsRaw.deposits) ? depositsRaw.deposits : [];
+    if (!isRecord(attrRaw) || !Array.isArray(attrRaw.attributions) || !isRecord(depositsRaw) || !Array.isArray(depositsRaw.deposits)) {
+      return { ok: false, message: "Invoice attributions answered with an unexpected response shape (expected attributions and deposits arrays).", exitCode: 1 };
+    }
+    const attributions = attrRaw.attributions;
+    const deposits = depositsRaw.deposits;
     const linkedDepositCount = deposits.filter((item) => isRecord(item) && isRecord(item.invoiceAttribution)).length;
     const lines = [
       `Project ${project}: ${String(attributions.length)} vaulted USD invoice attribution(s), ${String(linkedDepositCount)} linked in Funded by deposits (${String(deposits.length)} deposits shown)`,
@@ -447,7 +450,15 @@ export const usdInvoiceCommand = defineCommand({
         const pathname = `/api/v1/operator/usd-invoices${query.length > 0 ? `?${query}` : ""}`;
         const call = await callOperatorApi({ origin, method: "GET", pathname, cookie });
         if (!call.ok) return errorResultFromCall(call, pathname);
-        const invoices = isRecord(call.payload) && Array.isArray(call.payload.invoices) ? call.payload.invoices : [];
+        if (!isRecord(call.payload) || !Array.isArray(call.payload.invoices)) {
+          return {
+            ok: false,
+            message: `${pathname} answered ${String(call.status)} with an unexpected response shape (expected an object with an invoices array).`,
+            exitCode: 1,
+            data: { status: call.status, response: call.payload },
+          };
+        }
+        const invoices = call.payload.invoices;
         const lines = [
           `USD invoices (${String(invoices.length)}):`,
           ...invoices.filter(isRecord).map(summarizeInvoiceLine),
@@ -460,8 +471,16 @@ export const usdInvoiceCommand = defineCommand({
         const pathname = `/api/v1/operator/usd-invoices/${String(id.value)}`;
         const call = await callOperatorApi({ origin, method: "GET", pathname, cookie });
         if (!call.ok) return errorResultFromCall(call, pathname);
-        const invoice = isRecord(call.payload) && isRecord(call.payload.invoice) ? call.payload.invoice : undefined;
-        const events = isRecord(call.payload) && Array.isArray(call.payload.events) ? call.payload.events : [];
+        if (!isRecord(call.payload) || !isRecord(call.payload.invoice) || !Array.isArray(call.payload.events)) {
+          return {
+            ok: false,
+            message: `${pathname} answered ${String(call.status)} with an unexpected response shape (expected an object with an invoice object and an events array).`,
+            exitCode: 1,
+            data: { status: call.status, response: call.payload },
+          };
+        }
+        const invoice = call.payload.invoice;
+        const events = call.payload.events;
         const lines = [
           invoice ? summarizeInvoiceLine(invoice).trimStart() : `Invoice #${String(id.value)}`,
           `Events (${String(events.length)}):`,
