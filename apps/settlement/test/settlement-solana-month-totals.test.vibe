@@ -1,0 +1,24 @@
+// spec/settlement/monthlyCommitment.md, "Solana signs one freeze time and refuses a month whose source is already consumed"
+import { assert, describe, it } from "@effect/vitest"
+import { SYSTEM_PROGRAM } from "@repo/platform/chain/solanaWire"
+import { type U64, u64le } from "../src/chain/solana/bytes.ts"
+import { MONTH_SIZE, accountDiscriminator, decodeMonth } from "../src/chain/solana/accounts.ts"
+
+const month = (committed: bigint, total: bigint, released: bigint) => {
+  const data = new Uint8Array(MONTH_SIZE)
+  data.set(accountDiscriminator("MonthlyAllocation"), 0)
+  data.set(u64le(committed as U64), 76)
+  data.set(u64le(total as U64), 84)
+  data.set(u64le(released as U64), 92)
+  return decodeMonth({ owner: SYSTEM_PROGRAM, lamports: 1n, executable: false, data }, SYSTEM_PROGRAM)
+}
+
+describe("decodeMonth totals", () => {
+  it.effect('a month whose committed or released exceeds its total is malformed (spec/settlement/monthlyCommitment.md, "Solana signs one freeze time and refuses a month whose source is already consumed")', () => effect {
+    const whole = month(100n, 100n, 100n)
+    assert.strictEqual(whole.kind, "decoded")
+    assert.strictEqual(month(0n, 0n, 0n).kind, "decoded")
+    assert.deepStrictEqual(month(150n, 100n, 0n), { kind: "malformed", issue: "invalidMonth" })
+    assert.deepStrictEqual(month(0n, 100n, 150n), { kind: "malformed", issue: "invalidMonth" })
+  }))
+})

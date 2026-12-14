@@ -22,6 +22,7 @@ export type AccountIssue =
   | "wrongSize"
   | "wrongDiscriminator"
   | "invalidFlag"
+  | "invalidMonth"
   | "invalidPurpose"
   | "wrongMint"
   | "wrongAuthority"
@@ -248,7 +249,7 @@ export interface MonthAccount {
 export function decodeMonth(account: Account | undefined, program: Address): Decoded<MonthAccount, AccountIssue> {
   return decodedBy(() => {
     const data = anchored(account, program, MONTH_SIZE, "MonthlyAllocation");
-    return {
+    const month: MonthAccount = {
       project: key(data, 8),
       period: readU32(data, 40),
       allocationRoot: hash(data, 44),
@@ -258,6 +259,8 @@ export function decodeMonth(account: Account | undefined, program: Address): Dec
       frozenAt: readI64(data, 100),
       expired: flag(data, 108),
     };
+    if (month.committed > month.total || month.released > month.total) throw new Refused("invalidMonth");
+    return month;
   });
 }
 
