@@ -66,7 +66,7 @@ function walkPythonFiles(dir: string, relBase: string, out: string[]): void {
 
 function collectOwnerFiles(ownerDir: string): string[] {
   const files: string[] = [];
-  for (const name of [...PY_MANIFESTS, ...PY_LOCKFILES, "pyrightconfig.json", "ruff.toml", ".ruff.toml"]) {
+  for (const name of [...PY_MANIFESTS, ...PY_LOCKFILES, "pyrightconfig.json", "ruff.toml", ".ruff.toml", ".basedpyright/baseline.json"]) {
     if (fs.existsSync(path.join(ownerDir, name))) files.push(name);
   }
   walkPythonFiles(ownerDir, "", files);
