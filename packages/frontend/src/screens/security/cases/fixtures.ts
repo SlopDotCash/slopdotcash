@@ -34,6 +34,7 @@ export const maintainerCase: SecurityCase = {
   severity: null,
   lossFinding: null,
   appealState: "none",
+  receiptEvidenceDigest: null,
   reporter: { githubLogin: "octocat" },
   analysis: {
     state: "complete",
@@ -91,4 +92,5 @@ export const reporterCase: SecurityCase = {
   nextStep: "Waiting for the project owner's response.",
   analysis: undefined,
   triagers: undefined,
+  receiptEvidenceDigest: undefined,
 };
