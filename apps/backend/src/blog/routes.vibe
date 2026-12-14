@@ -303,14 +303,22 @@ export function postSlugOf(address: string): string | undefined {
   return match?.[1]
 }
 
-effect function oembed(query: URLSearchParams) {
+export function oembedQueryOf(query: URLSearchParams) {
+  if (["url", "format", "maxwidth", "maxheight"].some((name) => query.getAll(name).length > 1)) return undefined
   const format = query.get("format") ?? "json"
-  if (format === "xml") return json({ error: "not_implemented", message: "Only JSON oEmbed is served." }, 501, { "cache-control": "no-store" })
-  if (format !== "json") return json({ error: "not_implemented", message: "Only JSON oEmbed is served." }, 501, { "cache-control": "no-store" })
   const slug = postSlugOf(query.get("url") ?? "")
   const maxwidth = numberParam(query, "maxwidth")
   const maxheight = numberParam(query, "maxheight")
-  if (slug === undefined || maxwidth === undefined || maxheight === undefined || !validSlug(slug)) throw notFound()
+  return slug === undefined || maxwidth === undefined || maxheight === undefined || !validSlug(slug)
+    ? undefined
+    : { format, slug, maxwidth, maxheight }
+}
+
+effect function oembed(query: URLSearchParams) {
+  const asked = oembedQueryOf(query)
+  if (asked === undefined) throw notFound()
+  const { format, slug, maxwidth, maxheight } = asked
+  if (format !== "json") return json({ error: "not_implemented", message: "Only JSON oEmbed is served." }, 501, { "cache-control": "no-store" })
   const post = try publishedPost(slug)
   if (post === undefined) throw notFound()
   const thumbnail = post.cover === null ? siteImage : { url: absolute(post.cover.url), width: post.cover.width, height: post.cover.height }
