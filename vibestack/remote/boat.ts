@@ -43,7 +43,7 @@ export function parseBoatLimits(value: unknown): BoatPlan {
   const machineTypes = Array.isArray(top.machineTypes) ? (top.machineTypes as unknown[]) : null;
   return {
     plan: [top.sandboxPlanKey, top.planName, top.plan].find((v): v is string => typeof v === "string") ?? null,
-    available: BOAT_TYPES.map((t) => t.type).filter((type) => !machineTypes || machineTypes.some((m) => findKey(m, "type") === type && findKey(m, "available") === true)),
+    available: BOAT_TYPES.map((t) => t.type).filter((type) => !machineTypes?.length || machineTypes.some((m) => findKey(m, "type") === type && findKey(m, "available") === true)),
     remainingHours: numberOf(top.creditBalanceHours, findKey(top.planIncluded, "vmHoursRemaining")),
     activeSandboxes: numberOf(top.activeSandboxes),
     maxActiveSandboxes: numberOf(top.maxActiveSandboxes, findKey(top.currentLimits, "activeSandboxes")),
