@@ -1,0 +1,13 @@
+// spec/settlement/solanaScan.md, "A fresh scan invocation verifies the selected endpoint's network"
+import { assert, describe, it } from "@effect/vitest"
+import { paymentDeploymentOf } from "../src/scan/index.vibe"
+
+const citation = `spec/settlement/solanaScan.md, "A fresh scan invocation verifies the selected endpoint's network"`
+
+describe("paymentDeploymentOf", () => {
+  it(`serves a Solana deployment only with its genesis pin (${citation})`, () => {
+    const deployment = { projectId: "p1", network: "solana-mainnet", vault: "v", owner: "o", feeRecipient: "f", scope: "ordinary", family: "solana", programId: "prog", projectPda: "proj", asset: "mint", revision: 1 } as Parameters<typeof paymentDeploymentOf>[0]
+    const urls = { "solana-mainnet": Redacted.make(["https://rpc.example"]) }
+    assert.deepStrictEqual([paymentDeploymentOf(deployment, { urls, genesis: {} }), paymentDeploymentOf(deployment, { urls, genesis: { "solana-mainnet": "genesis" } })?.family], [undefined, "solana"])
+  })
+})

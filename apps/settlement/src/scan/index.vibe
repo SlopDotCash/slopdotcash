@@ -38,6 +38,7 @@ export error ScanRefused { message: string }
 export function paymentDeploymentOf(deployment: RegisteredDeployment, rpc: PaymentRpc.Shape): PaymentDeployment | undefined {
   const urls = rpc.urls[deployment.network]
   if (urls === undefined) return undefined
+  if (deployment.family === "solana" && (rpc.genesis[deployment.network] === undefined || rpc.genesis[deployment.network] === "")) return undefined
   const common = {
     projectId: deployment.projectId,
     network: deployment.network,
