@@ -34,7 +34,7 @@ export service Containers {
 }
 
 export function profileOf(isolation: Isolation, filterLoaded: boolean): Profile {
-  return { filterLoaded, internetDisabled: !isolation.enableInternet, secretsProvided: Object.keys(isolation.envVars).length > 0 }
+  return { filterLoaded, internetDisabled: !isolation.enableInternet, secretsProvided: Object.values(isolation.envVars).some((value) => value !== "") }
 }
 
 export effect function settled<A>(run: () => Promise<A>) {
