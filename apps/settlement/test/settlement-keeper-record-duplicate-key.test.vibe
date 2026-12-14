@@ -1,0 +1,11 @@
+// spec/settlement/keeperLifecycle.md, "Native fee liability and nonce become durable with the exact signed bytes"
+import { assert, describe, it } from "@effect/vitest"
+import { repeatedJsonKey } from "../src/keeper/store.vibe"
+
+const citation = `spec/settlement/keeperLifecycle.md, "Native fee liability and nonce become durable with the exact signed bytes"`
+
+describe("repeatedJsonKey", () => {
+  it(`refuses a keeper record naming one field twice (${citation})`, () => {
+    assert.deepStrictEqual(['{"a":1}', '{"a":1,"a":2}', '{"a":1,"\\u0061":2}', '{"a":{"b":1,"b":2}}', '{"a":"\\"a\\":1"}', '[{"a":1},{"a":2}]'].map((text) => repeatedJsonKey(text)), [false, true, true, true, false, false])
+  })
+})
