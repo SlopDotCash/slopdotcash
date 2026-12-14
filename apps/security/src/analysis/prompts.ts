@@ -172,7 +172,23 @@ export function jsonValue(text: string): unknown {
 
 /** @throws {never} */
 export function firstObjectText(raw: string): string | undefined {
-  return /\{[\s\S]*\}/u.exec(raw)?.[0];
+  const start = raw.indexOf("{");
+  if (start === -1) return undefined;
+  let depth = 0;
+  let quoted = false;
+  for (let index = start; index < raw.length; index += 1) {
+    const char = raw[index] ?? "";
+    if (quoted) {
+      if (char === "\\") index += 1;
+      else if (char === '"') quoted = false;
+    } else if (char === '"') quoted = true;
+    else if (char === "{") depth += 1;
+    else if (char === "}") {
+      depth -= 1;
+      if (depth === 0) return raw.slice(start, index + 1);
+    }
+  }
+  return undefined;
 }
 
 /** @throws {never} */
