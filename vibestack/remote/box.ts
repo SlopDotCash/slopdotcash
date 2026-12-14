@@ -679,12 +679,20 @@ async function fetchOrigin(session: Session, run: RunRequest, bare: string) {
  * The laptop's path when the box can host it, so error output names real
  * local files. A directory the agent did not create is never taken over.
  */
-function worktreeDir(run: RunRequest, stateDir: string): string {
+export function worktreeDir(run: RunRequest, stateDir: string): string {
   const fallback = path.join(HOME, "vs", run.key);
   const wanted = path.resolve(run.worktree);
   const ownedFile = path.join(stateDir, "owned");
   const owned = fs.existsSync(ownedFile) ? fs.readFileSync(ownedFile, "utf8") : null;
-  if (owned) return owned;
+  if (owned) {
+    // The recorded path is the agent's only while it still holds the agent's
+    // worktree (or nothing): if the user deleted it and recreated the path
+    // with their own files and no .git, it is theirs again — materialize
+    // would rm -rf it. Fall back and record the new choice.
+    try {
+      if (fs.existsSync(path.join(owned, ".git")) || fs.readdirSync(owned).length === 0) return owned;
+    } catch { return owned; }
+  }
   let chosen = fallback;
   if (wanted === run.worktree && wanted !== "/" && wanted !== HOME) {
     try {
@@ -739,6 +747,11 @@ async function materialize(run: RunRequest, bare: string, wt: string, state: Sha
   const inRef = `refs/vs/${run.key}/in`;
   clearStaleGitLocks(bare, wt, run.key);
   if (!fs.existsSync(path.join(wt, ".git"))) {
+    // Never delete a populated directory that is not the agent's worktree:
+    // worktreeDir revalidates the recorded path, and this is the last guard.
+    let populated = false;
+    try { populated = fs.readdirSync(wt).length > 0; } catch { /* absent: nothing to lose */ }
+    if (populated) throw new Error(`refusing to replace ${wt}: it holds files and no .git, so it is not the agent's worktree`);
     send({ t: "phase", phase: "worktree", detail: `checking out ${wt}` });
     await git(bare, ["worktree", "prune"]);
     fs.rmSync(wt, { recursive: true, force: true });

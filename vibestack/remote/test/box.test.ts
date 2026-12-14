@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { scopeMemory } from "../box.ts";
+import { scopeMemory, worktreeDir } from "../box.ts";
 import { requirementsFor } from "../project.ts";
 import { decodeFromBox, encode, isJobKey, lineReader, type FromBox, type Link, type Numbered, type RunRequest, type ToBox } from "../wire.ts";
 
@@ -61,6 +61,24 @@ async function runOnBox(script: string, memoryBytes: number) {
   const ports = frames().flatMap((frame) => (frame.t === "port" && frame.open ? [frame.port] : []));
   return { record: exit.t === "exit" ? exit.record : null, out: text("out"), err: text("err"), files, ports };
 }
+
+describe("worktreeDir", () => {
+  it("does not reclaim a recorded path the user repurposed with their own files", () => {
+    const base = fs.mkdtempSync("/tmp/vsb-owned-");
+    dirs.push(base);
+    const stateDir = path.join(base, "state");
+    fs.mkdirSync(stateDir, { recursive: true });
+    const mine = path.join(base, "mine");
+    fs.mkdirSync(mine);
+    fs.writeFileSync(path.join(mine, "mine.txt"), "keep me\n");
+    fs.writeFileSync(path.join(stateDir, "owned"), mine);
+    const run = { key: "k", worktree: mine } as RunRequest;
+    const chosen = worktreeDir(run, stateDir);
+    expect(chosen).not.toBe(mine);
+    expect(fs.readFileSync(path.join(mine, "mine.txt"), "utf8")).toBe("keep me\n");
+    expect(fs.readFileSync(path.join(stateDir, "owned"), "utf8")).toBe(chosen);
+  });
+});
 
 describe("box memory", () => {
   it("reads a scope's peak and the processes the kernel killed in it from its cgroup files, and nothing from files that are gone", () => {
