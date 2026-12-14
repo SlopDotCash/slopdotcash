@@ -1,7 +1,7 @@
 // spec/slopbot/valueRequests.md, "A request claimed three times without an outcome ends as exhausted attempts"; spec/slopbot/valueRequests.md, "A retry or incomplete source keeps one fixed reason code"; spec/slopbot/valueRequests.md, "A ten-minute claim needs a due row and no other live claim on the same pull request"; spec/slopbot/valueRequests.md, "Every other claim of a run goes to the oldest never-started request"; spec/slopbot/valueRequests.md, "The outcome follows the consumer's checks in order"; spec/slopbot/valueRequests.md, "Blocked and transient outcomes back off per pull request, final ones stop"; spec/slopbot/valueRequests.md, "A parked request resumes when its repository is active again, checked in rotation"; spec/slopbot/valueRequests.md, "A run claims for an installation only within its remaining GitHub allowance"
 import { isoAt, nowSeconds } from "@repo/platform/clock"
 import { randomId } from "@repo/platform/crypto"
-import { D1, RowMismatch, type Statement, decoded, list, rows, sql } from "@repo/platform/d1"
+import { D1, RowMismatch, type Statement, decoded, rows, sql } from "@repo/platform/d1"
 import { type Aggregate, Conflict, type Decision, type Rows, load, update } from "@repo/platform/stored"
 import type { RegistryObservation } from "../../../gen/slopbot__repositoryScope.effect.vibe"
 import { active } from "../../../gen/slopbot__installation.effect.vibe"
@@ -262,12 +262,10 @@ export interface DueRequests {
 
 type DueKind = "unread" | "waiting" | "expired"
 
-const maxPaused = 60
 const dueKinds: ReadonlyArray<DueKind> = ["unread", "waiting", "expired"]
 
 export function dueRead(kind: DueKind, now: string, limit: number, paused: ReadonlyArray<number>, after?: DueRow): Statement {
-  const [head, ...rest] = paused
-  const unpaused = head === undefined ? sql`` : sql` AND r.installation_id NOT IN ${list([head, ...rest])}`
+  const unpaused = paused.length === 0 ? sql`` : sql` AND r.installation_id NOT IN (SELECT value FROM json_each(${JSON.stringify(paused)}))`
   const past = (at: Statement, id: Statement) => after === undefined ? sql`1` : sql`(${at}, ${id}) > (${after.due_at}, ${after.delivery_id})`
   if (kind === "unread") {
     return sql`SELECT r.delivery_id, r.installation_id, r.repository_id, r.owner, r.repo, r.pull_request_number, r.received_at AS due_at
@@ -315,7 +313,7 @@ function byDue(left: DueRow, right: DueRow) {
 export effect function dueRequests(limit: number, pausedInstallations: ReadonlyArray<number> = [], until = Number.POSITIVE_INFINITY) {
   const now = try isoAt((try nowSeconds()) * 1000)
   const read = limit * 2
-  const paused = pausedInstallations.slice(0, maxPaused)
+  const paused = pausedInstallations
   const states = new Map<string, PullRow>()
   effect function learn(found: ReadonlyArray<DueRow>) {
     const pairs = [...new Map(found.filter((row) => !states.has(pullKey(row.repository_id, row.pull_request_number))).map((row) => [pullKey(row.repository_id, row.pull_request_number), [row.repository_id, row.pull_request_number]])).values()]
