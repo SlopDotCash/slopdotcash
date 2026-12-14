@@ -39,4 +39,8 @@ it('refuses a security case where a restricted security case view carries its re
   expect(caseOf(caseRecordOf({ receiptEvidenceDigest: undefined }))).toBeUndefined();
   expect(caseOf(caseRecordOf({ receiptEvidenceDigest: "" }))).toBeUndefined();
   expect(caseOf(caseRecordOf({ receiptEvidenceDigest: "   " }))).toBeUndefined();
+  expect(caseOf(caseRecordOf({ receiptEvidenceDigest: " receipt-digest-1 " }))).toBeUndefined();
+  expect(caseOf(caseRecordOf({ receiptEvidenceDigest: "Receipt-Digest-1" }))).toBeUndefined();
+  expect(caseOf(caseRecordOf({ receiptEvidenceDigest: "receipt-digest-1\u200B" }))).toBeUndefined();
+  expect(caseOf(caseRecordOf({ receiptEvidenceDigest: "\u200B" }))).toBeUndefined();
 });
