@@ -1,0 +1,11 @@
+// spec/backend/listing.md, "A restricted project is closed on every public route and a paused one stays listed"
+import { assert, describe, it } from "@effect/vitest"
+import { repeatedJsonKey } from "../src/projects/public/reads.vibe"
+
+const citation = `spec/backend/listing.md, "A restricted project is closed on every public route and a paused one stays listed"`
+
+describe("repeatedJsonKey", () => {
+  it(`refuses a project manifest naming one field twice (${citation})`, () => {
+    assert.deepStrictEqual(['{"a":1}', '{"a":1,"a":2}', '{"a":1,"\\u0061":2}', '{"a":{"b":1,"b":2}}', '{"a":"\\"a\\":1"}', '[{"a":1},{"a":2}]'].map((text) => repeatedJsonKey(text)), [false, true, true, true, false, false])
+  })
+})
