@@ -72,6 +72,7 @@ export function expiryTraversalStep(txId: string, anchorHash: string, anchorSlot
   //@ ensures \result.kind != "advance" ==> \result.nextSlot == current && \result.expectedHash == expectedHash
   //@ ensures \result.kind != "refused" ==> forall(i, 0 <= i && i < block.signatures.length ==> block.signatures[i] != txId)
   //@ ensures \result.kind != "refused" ==> (\result.kind == "complete" <==> current == anchorSlot)
+  if (!Number.isSafeInteger(anchorSlot) || anchorSlot < 0 || !Number.isSafeInteger(current) || current < 0 || !Number.isSafeInteger(block.parentSlot) || block.parentSlot < 0) return { kind: "refused", nextSlot: current, expectedHash };
   if (block.blockhash !== expectedHash || current < anchorSlot || containsExpirySignature(block.signatures, txId)) return { kind: "refused", nextSlot: current, expectedHash };
   if (current === anchorSlot) {
     if (block.blockhash !== anchorHash) return { kind: "refused", nextSlot: current, expectedHash };
