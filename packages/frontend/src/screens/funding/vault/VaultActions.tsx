@@ -299,7 +299,7 @@ export function VaultActions({ project, deployment, period, account, loginHref, 
                 <ReviewFacts review={shown} operation={operation} formatted={formatted} />
                 <p className="text-sm text-foreground">
                   {operation === "deposit"
-                    ? "This deposit joins the project's free funds. Only the vault owner can award them, or withdraw them less a 2% withdrawal fee to the refund destination below. Depositors have no refund right."
+                    ? "This deposit joins the project's free funds. Only the vault owner can award them, or withdraw them less the pool fee for the month of the withdrawal (2% through December 2026, 10% from January 2027) to the refund destination below. Depositors have no refund right."
                     : "Reserved awards cannot be withdrawn. Funds go only to the refund destination below."}
                 </p>
                 <Address value={deployment.owner} label="Refund destination" />
