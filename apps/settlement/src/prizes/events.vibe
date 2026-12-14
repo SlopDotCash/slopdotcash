@@ -29,8 +29,24 @@ export effect function prizeFounders(projectIds: ReadonlyArray<string>) {
   return (try rewardsOf(projectIds)).flatMap((reward) => reward.externalOpportunity?.founderPledge?.githubId ?? [])
 }
 
+function instantSeconds(text: string): number | undefined {
+  const written = /^(\d{4}-\d{2}-\d{2})T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$/u.exec(text)
+  const day = written?.[1]
+  if (day === undefined) return undefined
+  const midnight = Date.parse(`${day}T00:00:00Z`)
+  if (!Number.isFinite(midnight) || new Date(midnight).toISOString().slice(0, 10) !== day) return undefined
+  const millis = Date.parse(text)
+  return Number.isFinite(millis) ? Math.floor(millis / 1000) : undefined
+}
+
+export function prizeEventWindow(startAt: string, deadlineAt: string): PrizeEvent | undefined {
+  const start = instantSeconds(startAt)
+  const deadline = instantSeconds(deadlineAt)
+  return start === undefined || deadline === undefined || deadline <= start ? undefined : { start, deadline }
+}
+
 export effect function prizeEvent(projectId: string) {
   const [reward] = try rewardsOf([projectId])
   if (reward?.rewardStartAt === undefined || reward.externalOpportunity?.deadlineAt === undefined || reward.externalOpportunity.founderPledge === undefined) return undefined
-  return { start: Math.floor(Date.parse(reward.rewardStartAt) / 1000), deadline: Math.floor(Date.parse(reward.externalOpportunity.deadlineAt) / 1000) } satisfies PrizeEvent
+  return prizeEventWindow(reward.rewardStartAt, reward.externalOpportunity.deadlineAt)
 }
