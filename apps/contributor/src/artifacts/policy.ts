@@ -138,7 +138,7 @@ function referenceUsages(text: string): ReadonlyArray<{ readonly label: string; 
   };
   for (const match of text.matchAll(/(!?)\[[^\]]*\]\[([^\]]+)\]/g)) push(match[2] ?? "", match[1] === "!" ? "image" : "link");
   for (const match of text.matchAll(/(!?)\[([^\]]+)\]\[\]/g)) push(match[2] ?? "", match[1] === "!" ? "image" : "link");
-  for (const match of text.matchAll(/(!?)\[([^\]]+)\](?![[(:])/g)) push(match[2] ?? "", match[1] === "!" ? "image" : "link");
+  for (const match of text.matchAll(/(!?)(?<!\])\[([^\]]+)\](?![[(:])/g)) push(match[2] ?? "", match[1] === "!" ? "image" : "link");
   return usages;
 }
 
