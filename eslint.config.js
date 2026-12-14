@@ -35,12 +35,6 @@ const signing = {
 const curves = ["ed25519", "ed25519ph", "ed25519ctx", "secp256k1", "schnorr", "p256"]
 const signingProperties = ["sign", "keygen", "getPublicKey"]
 const signs = curves.flatMap((object) => signingProperties.map((property) => ({ object, property, message: custody })))
-// The restricted-import and restricted-property rules above see only a static import and a curve
-// under its own name. This rule covers the same boundary written dynamically or through an alias:
-// import() and require() of a restricted module, and sign/keygen/getPublicKey reached through an
-// aliased or namespace curve binding. A curve under its own name stays with the rules above, so
-// nothing is reported twice — except destructuring a signing function off it, which the property
-// rule cannot see.
 const custodyRule = {
   meta: {
     type: "problem",
@@ -64,8 +58,6 @@ const custodyRule = {
     const namespaceAliases = []
     const members = []
     const destructures = []
-    // A specifier or property written as concatenated or templated constants is still
-    // statically decidable, so fold it; a genuinely dynamic form stays unresolved.
     const constantText = (node) => {
       if (node?.type === "Literal" && typeof node.value === "string") return node.value
       if (node?.type === "TemplateLiteral") {
@@ -167,8 +159,6 @@ const custodyRule = {
           }
         }
         for (const { node, init } of destructures) {
-          // Destructuring is invisible to no-restricted-properties, so a curve under its own
-          // name is reported here too, not only through an alias.
           if (init?.type === "Identifier" && curveLocals.has(init.name)) context.report({ node, message: custody })
           else if (init?.type === "MemberExpression" && curves.includes(propertyName(init))
             && (nobleSource(init.object)

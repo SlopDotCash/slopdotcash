@@ -1,7 +1,5 @@
 import { describe, expect, it } from "vitest";
 
-// The root config is plain JavaScript without declarations, so it is loaded
-// through a variable specifier and read structurally.
 async function custodyRule() {
   const specifier = "../../../eslint.config.js";
   const loaded = (await import(specifier)) as { default: readonly Record<string, unknown>[] };
