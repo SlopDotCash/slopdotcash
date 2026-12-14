@@ -6,6 +6,12 @@ import { surfacesOf } from "../src/scanner/inspect/surfaces.ts";
 const utf8 = (text: string) => new TextEncoder().encode(text);
 
 describe('CI automation surfaces (spec/security/admission.md, "Every reviewed batch covers the next unreviewed inventory entries")', () => {
+  it("statically classifies Drone Jsonnet and Starlark configurations", () => {
+    assert.deepStrictEqual(surfacesOf(".drone.jsonnet"), ["installScripts", "source"]);
+    assert.deepStrictEqual(surfacesOf(".drone.star"), ["installScripts", "source"]);
+    assert.notInclude(surfacesOf("docs/example.star"), "installScripts");
+  });
+
   it("vets CI and hook automation configs as install scripts so their downloads stay visible", () => {
     const paths = [
       ".github/workflows/ci.yml",
