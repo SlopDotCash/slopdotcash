@@ -1,8 +1,8 @@
-// spec/backend/recruitingOptIn.md, "Story: Manage recruiting opt-in, sends, and my introductions"
+// spec/backend/recruitingOptIn.md, "Story: Manage recruiting opt-in on account settings"
 import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it } from "vitest";
 
-const citation = 'spec/backend/recruitingOptIn.md, "Story: Manage recruiting opt-in, sends, and my introductions"';
+const citation = 'spec/backend/recruitingOptIn.md, "Story: Manage recruiting opt-in on account settings"';
 
 function deliver(optedIn: number, closedAt: string | null, isPublic: number): number {
   const db = new DatabaseSync(":memory:");
