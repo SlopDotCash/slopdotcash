@@ -67,7 +67,7 @@ export function validGithubUrl(value: unknown): value is string {
   const authority = value.replace(/[\t\n\r]/gu, "").replace(/^[^:]*:[/\\]*/u, "").split(/[/?#\\]/u, 1)[0] ?? "";
   if (authority.includes("@")) return false;
   const url = new URL(value);
-  return url.protocol === "https:" && url.hostname === "github.com" && url.username === "" && url.password === "" && url.port === "";
+  return url.protocol === "https:" && (url.hostname === "github.com" || url.hostname === "github.com.") && url.username === "" && url.password === "" && url.port === "";
 }
 
 /** @throws {never} */
