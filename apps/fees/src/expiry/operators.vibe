@@ -14,7 +14,7 @@ export function recoveryOperator(endpoint: string, genesis: string): string | un
   if (hosted !== undefined) return hosted
   const url = URL.parse(endpoint)
   if (url === null) return undefined
-  if (genesis !== solanaGenesis && url.protocol === "http:" && loopback.has(url.hostname)) return `local-validator:${url.host}`
+  if (genesis !== solanaGenesis && url.protocol === "http:" && loopback.has(url.hostname) && url.username === "" && url.password === "" && url.search === "" && url.hash === "") return `local-validator:${url.host}`
   return undefined
 }
 

@@ -1,0 +1,11 @@
+// spec/fees/conversion.md, "An unknown send is rebroadcast unchanged; only proven expiry retires it"
+import { assert, describe, it } from "@effect/vitest"
+import { recoveryOperator } from "../src/expiry/operators.vibe"
+
+const citation = `spec/fees/conversion.md, "An unknown send is rebroadcast unchanged; only proven expiry retires it"`
+
+describe("recoveryOperator", () => {
+  it(`names a local validator only for its plain loopback endpoint (${citation})`, () => {
+    assert.deepStrictEqual([recoveryOperator("http://user:pass@localhost:8899", "local"), recoveryOperator("http://localhost:8899/?key=1", "local"), recoveryOperator("http://localhost:8899", "local")], [undefined, undefined, "local-validator:localhost:8899"])
+  })
+})
