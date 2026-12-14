@@ -1,0 +1,12 @@
+// spec/points/retainedFreshness.md, "The site serves each data file from the live generation, and otherwise from its own release"
+import { assert, describe, it } from "@effect/vitest"
+import { partDigestOf } from "../src/publication/liveData.vibe"
+
+const citation = `spec/points/retainedFreshness.md, "The site serves each data file from the live generation, and otherwise from its own release"`
+
+describe("partDigestOf", () => {
+  it(`reads a live data part digest spelled in any case (${citation})`, () => {
+    const digest = "ab".repeat(32)
+    assert.deepStrictEqual([`/data/leaderboard/${digest}.part`, `/data/leaderboard/${digest.toUpperCase()}.part`, `/data/leaderboard/${"ag".repeat(32)}.part`, `/data/leaderboard/${"ab".repeat(31)}.part`, `/data/other/${digest}.part`].map((path) => partDigestOf(path)), [digest, digest, undefined, undefined, undefined])
+  })
+})

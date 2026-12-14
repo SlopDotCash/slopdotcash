@@ -80,9 +80,14 @@ effect function storedFile(binding: R2Bucket, file: DataFile, withBody: boolean)
   return undefined
 }
 
+export function partDigestOf(path: string): string | undefined {
+  const named = path.startsWith(partsDirectory) && path.endsWith(".part") ? path.slice(partsDirectory.length, -".part".length).toLowerCase() : ""
+  return digestPattern.test(named) ? named : undefined
+}
+
 effect function contentAddressedPart(binding: R2Bucket, path: string) {
-  const sha256 = path.startsWith(partsDirectory) && path.endsWith(".part") ? path.slice(partsDirectory.length, -".part".length) : ""
-  if (!digestPattern.test(sha256)) return undefined
+  const sha256 = partDigestOf(path)
+  if (sha256 === undefined) return undefined
   const head = tryPromise(() => binding.head(dataFileKey(sha256))) catch () => null
   return head === null ? undefined : { path, size: head.size, sha256 }
 }
