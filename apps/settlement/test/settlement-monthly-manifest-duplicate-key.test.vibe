@@ -1,0 +1,11 @@
+// spec/settlement/monthly.md, "Only a current owner, steward or repository administrator changes another recipient's amount"
+import { assert, describe, it } from "@effect/vitest"
+import { repeatedJsonKey } from "../src/monthly/owner.vibe"
+
+const citation = `spec/settlement/monthly.md, "Only a current owner, steward or repository administrator changes another recipient's amount"`
+
+describe("repeatedJsonKey", () => {
+  it(`refuses a monthly manifest naming one field twice (${citation})`, () => {
+    assert.deepStrictEqual(['{"steward":{"github":{"type":"User","type":"Organization"}}}', '{"name":"a","na\\u006de":"b"}', '{"name":"a","rewardAsset":{"symbol":"X"}}', '{"a":{"name":"x"},"b":{"name":"y"}}', '{"note":"\\"name\\":1"}'].map((text) => repeatedJsonKey(text)), [true, true, false, false, false])
+  })
+})
