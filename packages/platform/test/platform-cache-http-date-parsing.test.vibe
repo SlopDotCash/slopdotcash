@@ -1,0 +1,11 @@
+// spec/backend/listing.md, "A restricted project is closed on every public route and a paused one stays listed"
+import { assert, describe, it } from "@effect/vitest"
+import { httpDateMillis } from "../src/cache.vibe"
+
+const citation = `spec/backend/listing.md, "A restricted project is closed on every public route and a paused one stays listed"`
+
+describe("httpDateMillis", () => {
+  it(`reads cache validators only as HTTP dates (${citation})`, () => {
+    assert.deepStrictEqual(["Sun, 06 Nov 1994 08:49:37 GMT", "Sunday, 06-Nov-94 08:49:37 GMT", "Sun Nov  6 08:49:37 1994", "1994-11-06T08:49:37.000Z", "tomorrow", "Mon, 06 Nov 1994 08:49:37 GMT", "Sun, 31 Feb 1994 08:49:37 GMT", undefined].map((value) => httpDateMillis(value)), [784111777000, 784111777000, 784111777000, undefined, undefined, undefined, undefined, undefined])
+  })
+})
