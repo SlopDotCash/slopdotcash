@@ -15,9 +15,9 @@ describe("revisionBodyText", () => {
     expect(revisionBodyText(body(-42))).toContain('"amount":-42');
   });
 
-  it("refuses a non-finite or fractional amount instead of truncating or recursing", () => {
-    expect(() => revisionBodyText(body(Number.NaN))).toThrow(RangeError);
-    expect(() => revisionBodyText(body(Number.POSITIVE_INFINITY))).toThrow(RangeError);
-    expect(() => revisionBodyText(body(1.5))).toThrow(RangeError);
+  it("writes a non-finite or fractional amount as null instead of truncating or recursing", () => {
+    expect(revisionBodyText(body(Number.NaN))).toContain('"amount":null');
+    expect(revisionBodyText(body(Number.POSITIVE_INFINITY))).toContain('"amount":null');
+    expect(revisionBodyText(body(1.5))).toContain('"amount":null');
   });
 });

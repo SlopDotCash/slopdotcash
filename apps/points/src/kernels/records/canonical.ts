@@ -85,7 +85,7 @@ function quoted(text: string): string {
 
 function numberText(value: number): string {
   //@ ensures \result.length >= 1
-  if (!Number.isSafeInteger(value)) throw new RangeError("a canonical record number is a safe integer");
+  if (!Number.isSafeInteger(value)) return "null";
   return value < 0 ? "-" + digits(-value) : digits(value);
 }
 
@@ -136,12 +136,12 @@ function bodyFields(previous: string | null, recordedAt: string, sourceDigest: s
   return text;
 }
 
-/** @throws {RangeError} */
+/** @throws {never} */
 export function revisionBodyText(body: RevisionBody): string {
   return "{" + bodyFields(body.previous, body.recordedAt, body.sourceDigest, body.sourceRule, body.award, body.penalty, body.decision) + "}";
 }
 
-/** @throws {RangeError} */
+/** @throws {never} */
 export function revisionText(revision: Revision): string {
   return "{\"id\":" + quoted(revision.id) + "," + bodyFields(revision.previous, revision.recordedAt, revision.sourceDigest, revision.sourceRule, revision.award, revision.penalty, revision.decision) + "}";
 }
@@ -180,7 +180,7 @@ function revisionListText(revisions: readonly Revision[]): string {
   return out;
 }
 
-/** @throws {RangeError} */
+/** @throws {never} */
 export function journalText(journal: Journal): string {
   return "{\"schemaVersion\":" + quoted(journal.schemaVersion)
     + ",\"ruleVersion\":" + quoted(journal.ruleVersion)
