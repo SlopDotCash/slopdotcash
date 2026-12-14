@@ -19,7 +19,11 @@ export { invalidateCheckInputs, parsePnpmWorkspacePackages, shellQuote, workspac
 /** Quote an executable path for a shell command on the current platform; undefined on Windows when it holds shell metacharacters. */
 export function quoteCommandBin(binPath: string): string | undefined {
   if (process.platform === "win32") {
-    if (/["%&^]/.test(binPath)) return undefined;
+    // NTFS-legal names can still hold cmd/sh breakers: ; , = are cmd
+    // delimiters, ( ) break parenthesised blocks, and $ ` ' break in sh.
+    // The caller falls back to the original launch command on undefined,
+    // so refusing costs only the direct-vite fast path.
+    if (/["%&^;()$`',=\r\n]/.test(binPath)) return undefined;
     return /\s/.test(binPath) ? `"${binPath}"` : binPath;
   }
   return shellQuote(binPath);
