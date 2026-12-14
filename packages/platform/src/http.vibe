@@ -447,7 +447,7 @@ function corsPreflightHeaders(origin: string, route: AnyRoute, allowed: Readonly
 }
 
 export function preflightMethod(value: string | undefined): string | undefined {
-  return value?.trim().toUpperCase()
+  return value?.trim().replaceAll("İ", "I").toUpperCase()
 }
 
 effect function preflighted(group: ReadonlyArray<AnyRoute>) {
