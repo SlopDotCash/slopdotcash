@@ -1,3 +1,4 @@
+// spec/contributor/skillRendering.md, "Rendering depends only on the template commit and the approved revision"
 import { describe, expect, it } from "vitest";
 import { storedZip } from "../src/render/archive.ts";
 
