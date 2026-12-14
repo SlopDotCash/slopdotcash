@@ -65,6 +65,7 @@ const binaryExtensions: ReadonlySet<string> = new Set([
   "whl", "egg", "node", "zip", "tar", "gz", "tgz", "bz2", "xz", "zst", "7z", "rar", "iso", "dmg", "pkg", "deb",
   "rpm", "apk", "ipa", "msi", "png", "jpg", "jpeg", "gif", "webp", "ico", "bmp", "tif", "tiff", "pdf", "woff",
   "woff2", "ttf", "otf", "eot", "mp3", "mp4", "mov", "wav", "ogg", "webm", "sqlite", "db",
+  "avif", "heic", "heif", "flac", "m4a", "mkv", "avi", "epub", "parquet", "safetensors", "gguf", "onnx",
 ]);
 
 export interface GitHubFile {
