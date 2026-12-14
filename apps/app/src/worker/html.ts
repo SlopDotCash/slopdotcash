@@ -19,7 +19,7 @@ export function documentHeaders(response: Response, perHost: boolean): Headers {
 /** @throws {never} */
 export function unconditional(request: Request): Request {
   const headers = new Headers(request.headers);
-  for (const name of ["if-none-match", "if-modified-since"]) headers.delete(name);
+  for (const name of ["if-none-match", "if-modified-since", "range", "if-range", "if-match", "if-unmodified-since"]) headers.delete(name);
   return new Request(request, { headers });
 }
 
