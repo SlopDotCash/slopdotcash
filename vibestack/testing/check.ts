@@ -80,7 +80,7 @@ function tsconfigChain(root: string): [string, string][] {
 }
 
 const isVitestScript = (script: string) =>
-  /^(?:[A-Za-z_]\w*=\S+\s+)*(?:(?:pnpm\s+exec|npx|pnpx)\s+)?(?:(?:[^\s;&|]*\/)?vitest)(?:\s|$)/.test(script.trim())
+  /^(?:[A-Za-z_]\w*=\S+\s+)*(?:(?:(?:pnpm|yarn)(?:\s+exec)?|npx|pnpx|bunx)\s+)?(?:(?:[^\s;&|]*\/)?vitest)(?:\s|$)/.test(script.trim())
   && !/[;&|]/.test(script)
   && !/(?:^|\s)--max-?[Ww]orkers(?:=|\s|$)/.test(script);
 
@@ -190,7 +190,7 @@ export async function tests(
     const runTests = async (): Promise<Reported<"tests">> => {
       const { NODE_TEST_CONTEXT: _, ...env } = process.env;
       const extraArgs: string[] = [];
-      if (mode === "nightly") extraArgs.push("--mode", "nightly");
+      if (mode === "nightly" && isVitestScript(script)) extraArgs.push("--mode", "nightly");
       if (options?.maxWorkers && options.maxWorkers > 0 && isVitestScript(script)) {
         extraArgs.push("--maxWorkers", String(options.maxWorkers));
       }
