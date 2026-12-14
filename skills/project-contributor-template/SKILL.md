@@ -176,7 +176,7 @@ submitting a duplicate. Never publish the report or email its body.
 
 The owner decides validity and any award. An approved award is paid by the
 program's published split; private bounties default to 75% to the researcher
-and 25% to slop.cash. The ordinary 2% fee does not apply. Never promise an
+and 25% to slop.cash. The ordinary pool fee does not apply. Never promise an
 award, sign payments or mark one paid. A fix, payment or expired deadline does
 not authorize disclosure.
 
