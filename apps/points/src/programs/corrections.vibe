@@ -176,9 +176,15 @@ effect function collect<E, R>(args: ReadonlyArray<string>, prove: ProveCandidate
   }
 }
 
+export function correctionsSubcommand(value: string | undefined): "collect" | "apply" | undefined {
+  const folded = value?.trim().toLowerCase()
+  return folded === "collect" || folded === "apply" ? folded : undefined
+}
+
 export function corrections<PE, PR, AE, AR>(commands: CorrectionCommands<PE, PR, AE, AR>) {
   return (args: ReadonlyArray<string>) => effect {
-    const [subcommand, ...rest] = args
+    const [named, ...rest] = args
+    const subcommand = correctionsSubcommand(named)
     if (subcommand === "collect") return try collect(rest, commands.prove)
     if (subcommand === "apply") return try commands.apply(rest)
     throw refused(`Usage: ${usage}`)

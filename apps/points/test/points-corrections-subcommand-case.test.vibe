@@ -1,0 +1,11 @@
+// spec/points/quotaRecovery.md, "Story: Preserve the same campaign while live quota recovers"
+import { assert, describe, it } from "@effect/vitest"
+import { correctionsSubcommand } from "../src/programs/corrections.vibe"
+
+const citation = `spec/points/quotaRecovery.md, "Story: Preserve the same campaign while live quota recovers"`
+
+describe("correctionsSubcommand", () => {
+  it(`reads the corrections subcommand in any case (${citation})`, () => {
+    assert.deepStrictEqual(["collect", " COLLECT ", "Apply", "APPLY", "unknown", undefined].map((value) => correctionsSubcommand(value)), ["collect", "collect", "apply", "apply", undefined, undefined])
+  })
+})
