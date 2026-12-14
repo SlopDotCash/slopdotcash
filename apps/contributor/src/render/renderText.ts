@@ -23,13 +23,14 @@ export function backtickRunEndingAt(value: string, end: number): number {
   //@ requires 0 <= end && end <= value.length
   //@ ensures \result >= 0
   //@ decreases end
-  if (end === 0) {
-    return 0;
+  if (!Number.isFinite(end)) return 0;
+  let at = Math.min(Math.max(Math.trunc(end), 0), value.length);
+  let run = 0;
+  while (at > 0 && value.charCodeAt(at - 1) === 96) {
+    at = at - 1;
+    run = run + 1;
   }
-  if (value.charCodeAt(end - 1) === 96) {
-    return backtickRunEndingAt(value, end - 1) + 1;
-  }
-  return 0;
+  return run;
 }
 
 /** @throws {never} */
@@ -39,12 +40,15 @@ export function longestBacktickRun(value: string, end: number): number {
   //@ ensures \result >= 0
   //@ ensures \result === 0 <==> forall(j, (0 <= j && j < end) ==> value.charCodeAt(j) !== 96)
   //@ decreases end
-  if (end === 0) {
-    return 0;
+  if (!Number.isFinite(end)) return 0;
+  const limit = Math.min(Math.max(Math.trunc(end), 0), value.length);
+  let longest = 0;
+  let run = 0;
+  for (let at = 0; at < limit; at = at + 1) {
+    run = value.charCodeAt(at) === 96 ? run + 1 : 0;
+    if (run > longest) longest = run;
   }
-  const run = backtickRunEndingAt(value, end);
-  const before = longestBacktickRun(value, end - 1);
-  return run > before ? run : before;
+  return longest;
 }
 
 /** @throws {never} */
