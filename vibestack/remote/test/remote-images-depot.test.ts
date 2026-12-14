@@ -357,6 +357,19 @@ describe("depot", () => {
     expect(await gcDepot(root, Date.now())).toBeNull();
   });
 
+  it("breaks a stale gc claim for exactly one of two racing passes", async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "vsr-gcclaim-"));
+    dirs.push(root);
+    const claim = path.join(root, "gc-claim");
+    fs.writeFileSync(claim, "dead-owner");
+    const stale = new Date(Date.now() - 11 * 60_000);
+    fs.utimesSync(claim, stale, stale);
+    const results = await Promise.all([gcDepot(root, Date.now()), gcDepot(root, Date.now())]);
+    expect(results.filter((r) => r === null)).toHaveLength(1);
+    expect(results.find((r) => r !== null)).toEqual({ freedBytes: 0, finished: true });
+    expect(fs.existsSync(claim)).toBe(false);
+  });
+
   it("never pools a spec cache whose directory name would slug-collide with another directory", async () => {
     expect(dirOfSlug(slugOf("a/b/.spec-cache"))).toBe("a/b/.spec-cache");
     expect(dirOfSlug(slugOf("a~b/.spec-cache"))).not.toBe("a~b/.spec-cache");

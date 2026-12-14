@@ -244,19 +244,40 @@ async function trim(share: Share, now: number, until: number, startedWall: numbe
 
 const younger = (file: string, now: number, ms: number) => { try { return now - fs.statSync(file).mtimeMs < ms; } catch { return false; } };
 
-function acquireGcClaim(claim: string, now: number): boolean {
-  for (let tries = 0; tries < 2; tries++) {
+/**
+ * The claim carries an owner token. Breaking a stale claim renames it aside
+ * atomically — only one breaker wins the rename, and a claim replaced between
+ * the age check and the rename is recognised fresh in the aside and restored —
+ * where check-then-rm let two passes both break it and run concurrently, each
+ * finally deleting the other's claim and admitting a third. A heartbeat keeps
+ * a long pass's claim young; the finally deletes only its own token.
+ */
+function acquireGcClaim(claim: string, now: number): string | null {
+  const token = `${process.pid}:${Date.now()}:${Math.random().toString(36).slice(2)}`;
+  for (let tries = 0; tries < 3; tries++) {
     try {
       const fd = fs.openSync(claim, "wx");
+      fs.writeSync(fd, token);
       fs.closeSync(fd);
-      return true;
+      return token;
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
-      if (younger(claim, now, GC_CLAIM_MS)) return false;
-      fs.rmSync(claim, { force: true });
+      if (younger(claim, now, GC_CLAIM_MS)) return null;
+      const aside = `${claim}.stale-${token.replaceAll(":", "-")}`;
+      try { fs.renameSync(claim, aside); } catch { continue; }
+      if (younger(aside, now, GC_CLAIM_MS)) {
+        try { fs.linkSync(aside, claim); } catch { /* a fresh claim already stands */ }
+        fs.rmSync(aside, { force: true });
+        return null;
+      }
+      fs.rmSync(aside, { force: true });
     }
   }
-  return false;
+  return null;
+}
+
+function releaseGcClaim(claim: string, token: string) {
+  try { if (fs.readFileSync(claim, "utf8") === token) fs.rmSync(claim, { force: true }); } catch { /* already gone */ }
 }
 
 /**
@@ -271,7 +292,12 @@ export async function gcDepot(root: string, now: number, until = now + GC_MS): P
   const claim = path.join(root, "gc-claim");
   if (younger(stamp, now, DAY_MS) || younger(claim, now, GC_CLAIM_MS)) return null;
   fs.mkdirSync(root, { recursive: true });
-  if (!acquireGcClaim(claim, now)) return null;
+  const claimToken = acquireGcClaim(claim, now);
+  if (!claimToken) return null;
+  const heartbeat = setInterval(() => {
+    try { if (fs.readFileSync(claim, "utf8") === claimToken) fs.utimesSync(claim, new Date(), new Date()); } catch { /* claim gone */ }
+  }, 60_000);
+  heartbeat.unref();
   const startedWall = Date.now();
   try {
     const repos = async (kind: string) => { try { return await fs.promises.readdir(path.join(root, kind)); } catch { return []; } };
@@ -292,7 +318,8 @@ export async function gcDepot(root: string, now: number, until = now + GC_MS): P
     fs.writeFileSync(stamp, "");
     return { freedBytes, finished: true };
   } finally {
-    fs.rmSync(claim, { force: true });
+    clearInterval(heartbeat);
+    releaseGcClaim(claim, claimToken);
   }
 }
 
