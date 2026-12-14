@@ -197,6 +197,31 @@ contract PrizeFactoryDeployTest {
         script.deploy(REGISTRAR, authority(), REGISTRAR, FEES, 0);
     }
 
+    function test_RefusesItsOwnAddressAsAKeyAndOnRotation() public {
+        address[] memory allowed = new address[](0);
+        address self = vm.computeCreateAddress(address(this), vm.getNonce(address(this)));
+        vm.expectRevert(PrizeVault.InvalidInput.selector);
+        new PrizeFactory(self, authority(), signer(), FEES, 0, allowed);
+        self = vm.computeCreateAddress(address(this), vm.getNonce(address(this)));
+        vm.expectRevert(PrizeVault.InvalidInput.selector);
+        new PrizeFactory(REGISTRAR, self, signer(), FEES, 0, allowed);
+        self = vm.computeCreateAddress(address(this), vm.getNonce(address(this)));
+        vm.expectRevert(PrizeVault.InvalidInput.selector);
+        new PrizeFactory(REGISTRAR, authority(), self, FEES, 0, allowed);
+        self = vm.computeCreateAddress(address(this), vm.getNonce(address(this)));
+        vm.expectRevert(PrizeVault.InvalidInput.selector);
+        new PrizeFactory(REGISTRAR, authority(), signer(), self, 0, allowed);
+        PrizeFactory factory = new PrizeFactory(REGISTRAR, authority(), signer(), FEES, 0, allowed);
+        vm.startPrank(REGISTRAR);
+        vm.expectRevert(PrizeVault.InvalidInput.selector);
+        factory.proposeRegistrar(address(factory));
+        vm.expectRevert(PrizeVault.InvalidInput.selector);
+        factory.proposeIdentityAuthority(address(factory));
+        vm.expectRevert(PrizeVault.InvalidInput.selector);
+        factory.proposeSplitSigner(address(factory));
+        vm.stopPrank();
+    }
+
     function test_ForkBaseLifecycleWithRealUsdc() public {
         lifecycle("BASE_RPC_URL", 8453, BASE_USDC, ROBINHOOD_USDG);
     }
