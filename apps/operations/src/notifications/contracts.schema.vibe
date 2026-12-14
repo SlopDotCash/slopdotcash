@@ -65,7 +65,7 @@ export function stripHeaderControls(value: string): string {
     const code = character.codePointAt(0) ?? 0
     if (code < 0x20 || (code >= 0x7f && code <= 0x9f)) continue
     if (code === 0x2028 || code === 0x2029) continue
-    if (code === 0x00ad || code === 0x061c || (code >= 0x200b && code <= 0x200f) || (code >= 0x202a && code <= 0x202e) || code === 0x2060 || (code >= 0x2066 && code <= 0x2069) || code === 0xfeff) continue
+    if (code === 0x00ad || code === 0x034f || code === 0x061c || code === 0x180e || (code >= 0x200b && code <= 0x200f) || (code >= 0x202a && code <= 0x202e) || code === 0x2060 || (code >= 0x2066 && code <= 0x206f) || code === 0xfeff || code === 0xe0001 || (code >= 0xe0020 && code <= 0xe007f)) continue
     clean += character
   }
   return clean
