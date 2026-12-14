@@ -28,7 +28,9 @@ const HALF_ORDER = BigInt("0x7fffffffffffffffffffffffffffffff5d576e7357a4501ddfe
 
 /** @throws {never} */
 export function quantity(value: unknown): bigint | undefined {
-  return typeof value === "string" && QUANTITY.test(value) ? BigInt(value) : undefined;
+  if (typeof value !== "string" || !QUANTITY.test(value)) return undefined;
+  const parsed = BigInt(value);
+  return parsed <= (1n << 256n) - 1n ? parsed : undefined;
 }
 
 /** @throws {never} */
