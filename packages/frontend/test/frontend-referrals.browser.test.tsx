@@ -214,6 +214,22 @@ describe("Edit and save the current account's referral name", () => {
     expect(link()).toBe(`${location.origin}/referral/DrewBuilds`);
   });
 
+  it("a pasted 32-character link name with surrounding spaces is saved whole", async () => {
+    const member: Account = { githubId: "900000098", login: "link-test", code: null };
+    const backend = fakeBackend([member]);
+    await openSettings(backend);
+    await expect.element(nameBox()).toHaveValue("");
+    expect(document.querySelector("#referral input")?.getAttribute("maxlength")).toBeNull();
+    const name = "a".repeat(32);
+    await userEvent.fill(nameBox(), ` ${name} `);
+    await expect.element(saveButton()).toBeEnabled();
+    await userEvent.click(saveButton());
+    await expect.poll(savedShown).toBe(true);
+    expect(backend.posted.map((sent) => sent.code)).toEqual([name]);
+    await userEvent.fill(nameBox(), "a".repeat(33));
+    await expect.element(saveButton()).toBeDisabled();
+  });
+
   it("a refused save keeps the saved link, and a reply that lands after the account changed is dropped", async () => {
     const alice: Account = { githubId: "900000098", login: "link-test", code: "DrewBuilds" };
     const bob: Account = { githubId: "900000099", login: "other-test", code: "BobLink" };
