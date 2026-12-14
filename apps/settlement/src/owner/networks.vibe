@@ -20,9 +20,9 @@ effect function parsed(text: string | undefined) {
   return Effect.try(() => JSON.parse(text ?? "") as unknown) catch () => undefined
 }
 
-function httpsUrl(value: unknown): string | undefined {
-  if (typeof value !== "string" || !/^https:\/\/[^\s/]+(?:\/\S*)?$/u.test(value)) return undefined
-  return value
+export function httpsUrl(value: unknown): string | undefined {
+  if (typeof value !== "string" || !/^https:\/\/[^\s/]+(?:\/\S*)?$/iu.test(value)) return undefined
+  return `https://${value.slice("https://".length)}`
 }
 
 effect function configuredNetworks(text: string | undefined) {
