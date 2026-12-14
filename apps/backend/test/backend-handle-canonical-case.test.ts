@@ -7,6 +7,7 @@ describe("backend feed handle", () => {
     expect(handleOf("alice.bsky.social")).toBe("alice.bsky.social");
     expect(handleOf("Alice.Bsky.Social")).toBe("alice.bsky.social");
     expect(handleOf("ALICE.BSKY.SOCIAL.")).toBe("alice.bsky.social");
+    expect(handleOf("mar\u212A.example.com")).toBe("someone");
     expect(handleOf("handle.invalid")).toBe("someone");
     expect(handleOf("HANDLE.INVALID")).toBe("someone");
     expect(handleOf("not a handle")).toBe("someone");
