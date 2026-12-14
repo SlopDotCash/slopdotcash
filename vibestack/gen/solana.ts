@@ -1,5 +1,5 @@
 import { SENDER } from "./classify.ts";
-import { emitRustOwner, rustModName, toPascalCase } from "./rust.ts";
+import { emitRustOwner, rustModName, rustTypeIdent, toPascalCase } from "./rust.ts";
 import type { Json } from "./types.ts";
 import { collectQuintErrorVariants, normalizeName } from "../targets/solana-idl.ts";
 import type { EmitContext, EmitResult, EmittedFile, ModuleIR } from "../targets/types.ts";
@@ -144,27 +144,73 @@ function rewriteSolanaLibRs(libRs: string, specModNames: readonly string[]): str
   return [...kept, ...specLines, ""].join("\n");
 }
 
+const RUST_PRIMITIVES = new Set([
+  "bool", "i8", "i16", "i32", "i64", "i128", "isize",
+  "u8", "u16", "u32", "u64", "u128", "usize", "str", "mut",
+]);
+
 function qualifyModType(rawType: string, modPath: string): string {
-  const trimmed = rawType.trim();
-  const refPrefix = trimmed.startsWith("&") ? "&" : "";
-  const inner = refPrefix ? trimmed.slice(1).trim() : trimmed;
-  const primitiveOrStd = /^(?:bool|i8|i16|i32|i64|i128|isize|u8|u16|u32|u64|u128|usize|str|alloc::|core::|ruint::|crate::)/.test(inner);
-  if (primitiveOrStd) return trimmed;
-  return `${refPrefix}${modPath}::${inner}`;
+  // The wrapper module imports only {Event, enabled, initial, inv, step, step_inv} from the model
+  // module, so every module-local type named in a scraped state/sender type must be qualified —
+  // including the ones nested inside generics (`alloc::collections::BTreeMap<Pubkey, Vault>`),
+  // which a leading-ident check leaves bare. Path segments (either side of `::`) and primitives
+  // are already reachable as written.
+  return rawType.replace(/(r#)?[A-Za-z_][A-Za-z0-9_]*/g, (ident, _raw, offset: number, whole: string) => {
+    if (whole.slice(Math.max(0, offset - 2), offset) === "::") return ident;
+    if (whole.slice(offset + ident.length, offset + ident.length + 2) === "::") return ident;
+    if (RUST_PRIMITIVES.has(ident)) return ident;
+    return `${modPath}::${ident}`;
+  });
+}
+
+// Read a scraped signature piece up to a top-level delimiter, so generic commas and angle
+// brackets in a state/sender type do not truncate it.
+function scrapedUntil(rs: string, start: number, stops: string): string | undefined {
+  let depth = 0;
+  for (let i = start; i < rs.length; i++) {
+    const ch = rs[i]!;
+    if (ch === "<" || ch === "(" || ch === "[") depth++;
+    else if (ch === ">" || ch === ")" || ch === "]") {
+      if (depth === 0 && stops.includes(ch)) return rs.slice(start, i);
+      depth--;
+    } else if (depth === 0 && stops.includes(ch)) return rs.slice(start, i);
+  }
+  return undefined;
+}
+
+function scrapedStateType(rs: string): string | undefined {
+  const m = /pub fn initial\(\)\s*->\s*/.exec(rs);
+  return m ? scrapedUntil(rs, m.index + m[0].length, "{")?.trim() : undefined;
+}
+
+function scrapedSenderType(rs: string): string | undefined {
+  const m = /pub fn enabled\(/.exec(rs);
+  if (!m) return undefined;
+  let i = m.index + m[0].length;
+  for (;;) {
+    const param = scrapedUntil(rs, i, ",)");
+    if (param === undefined) return undefined;
+    const by = /^\s*by\s*:\s*(.+)$/s.exec(param);
+    if (by) return by[1]!.trim();
+    i += param.length;
+    if (rs[i] !== ",") return undefined;
+    i++;
+  }
 }
 
 export function emitSolanaSpecWrapper(ir: ModuleIR, modIdent: string, emittedModRs: string): string {
   const modPath = `crate::${rustModName(modIdent)}`;
-  const initialMatch = /pub fn initial\(\)\s*->\s*([^{]+)\{/.exec(emittedModRs);
-  const stateType = initialMatch ? qualifyModType(initialMatch[1]!, modPath) : undefined;
-  const enabledMatch = /pub fn enabled\([^)]*,\s*by:\s*([^),]+)\)/.exec(emittedModRs);
-  const senderParamType = enabledMatch ? qualifyModType(enabledMatch[1]!, modPath) : undefined;
+  const scrapedState = scrapedStateType(emittedModRs);
+  const stateType = scrapedState ? qualifyModType(scrapedState, modPath) : undefined;
+  const scrapedSender = scrapedSenderType(emittedModRs);
+  const senderParamType = scrapedSender ? qualifyModType(scrapedSender, modPath) : undefined;
 
   const errorVariants: { readonly name: string; readonly code: number; readonly msg: string }[] = [];
   const seenErrs = new Set<string>();
   let nextCode = 6000;
   const pushError = (rawName: string, msg: string) => {
-    const pascal = toPascalCase(rawName);
+    // `Self` (and friends) cannot name an enum variant; rust.ts maps such type idents to `Self_`.
+    const pascal = rustTypeIdent(toPascalCase(rawName));
     if (seenErrs.has(pascal) || pascal === "Rejected") return;
     seenErrs.add(pascal);
     errorVariants.push({ name: pascal, code: nextCode++, msg });
@@ -221,7 +267,8 @@ export function emitSolanaSpecWrapper(ir: ModuleIR, modIdent: string, emittedMod
       const vName = toPascalCase(t.name);
       const carried = t.params.filter((p) => p.name !== SENDER);
       const pat = carried.length ? `Event::${vName} { .. }` : `Event::${vName}`;
-      const errVar = t.guard && seenErrs.has(toPascalCase(t.guard)) ? toPascalCase(t.guard) : "Rejected";
+      const guardVar = t.guard ? rustTypeIdent(toPascalCase(t.guard)) : undefined;
+      const errVar = guardVar && seenErrs.has(guardVar) ? guardVar : "Rejected";
       return `                ${pat} => SpecError::${errVar},`;
     });
 

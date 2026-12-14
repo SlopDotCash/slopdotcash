@@ -11,6 +11,7 @@ import {
   type CodamaRootNode,
 } from "../solana-idl.ts";
 import { checkAnchorIdlDrift, parseCargoAuditJson, solanaTarget } from "../solana.ts";
+import { emitSolanaSpecWrapper } from "../../gen/solana.ts";
 import {
   compileSpecMarkdown,
   createTempTracker,
@@ -238,6 +239,38 @@ function validAnchor030Idl() {
     ],
   };
 }
+
+describe("Solana spec wrapper", () => {
+  it("qualifies module-local types inside generic state/sender types and keeps the by param", () => {
+    const ir = {
+      source: "vault.md",
+      roles: {
+        transitions: [{ name: "go", guard: "canGo", params: [{ name: "by" }] }],
+        opaques: [],
+        output: undefined,
+      },
+      localTypedefs: [{ name: "VaultError", base: "VaultError", type: {} }],
+      types: {
+        resolve: () => ({ kind: "sum" }),
+        fields: () => [{ fieldName: "Self" }, { fieldName: "Unauthorized" }],
+      },
+    } as never;
+    const emitted = [
+      "pub fn initial() -> alloc::collections::BTreeMap<Pubkey, Vault> { todo!() }",
+      "pub fn enabled(current: &alloc::collections::BTreeMap<Pubkey, Vault>, event: &Event, by: alloc::collections::BTreeMap<Pubkey, Role>) -> bool { true }",
+    ].join("\n");
+    const wrapper = emitSolanaSpecWrapper(ir, "vault", emitted);
+    expect(wrapper).toContain(
+      "pub type SpecState = alloc::collections::BTreeMap<crate::vault::Pubkey, crate::vault::Vault>;",
+    );
+    expect(wrapper).toContain("by: alloc::collections::BTreeMap<crate::vault::Pubkey, crate::vault::Role>");
+    expect(wrapper).toContain("enabled(&self.state, event, by)");
+    // An error variant named Self cannot name the SpecError variant; rust.ts calls it Self_.
+    expect(wrapper).toContain("    Self_ = ");
+    expect(wrapper).not.toContain("    Self = ");
+    expect(wrapper).toContain("Self::Self_ =>");
+  });
+});
 
 describe("Solana Codama IDL parity and TargetBackend", () => {
   it("passes all 6 structural parity checks for valid Codama v1 and Anchor 0.30+ IDLs", async () => {
