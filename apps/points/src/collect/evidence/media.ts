@@ -610,6 +610,7 @@ export function isoVideoMedia(bytes: Uint8Array, complete: boolean): Media {
       if (box.truncated || movie.ok) return none();
       movie = box;
     }
+    if (box.tag === ftyp) return none();
     if (box.tag === mdat && box.end - box.payloadStart >= 1024 && box.availableEnd - box.payloadStart >= 1024) hasMedia = true;
     if (box.truncated) {
       if (box.tag !== mdat || complete) return none();
