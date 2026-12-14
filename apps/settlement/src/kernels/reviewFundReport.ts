@@ -493,6 +493,14 @@ export function verifyGivingReport(
         verdictIndependence = false;
         violations.push(`Unpaid receipt #${String(receipt.sequence)} (${receipt.status}) has non-zero amount ${receipt.amountBase}`);
       }
+      if (fee !== undefined && budget !== undefined && receipt.status === "stopped_at_fund_budget" && receiptSum + fee <= budget) {
+        monthlyBudget = false;
+        violations.push(`Receipt #${String(receipt.sequence)} stopped at a fund budget that does not bind`);
+      }
+      if (fee !== undefined && cap !== undefined && receipt.status === "stopped_at_maintainer_cap" && (paidByDecider.get(receipt.deciderGithubId) ?? 0n) + fee <= cap) {
+        maintainerCap = false;
+        violations.push(`Receipt #${String(receipt.sequence)} stopped at a maintainer cap that does not bind`);
+      }
     }
   }
 
