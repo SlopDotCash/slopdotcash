@@ -91,11 +91,19 @@ export effect function productionWatch() {
   return [...results, ...try vaultChecks(registered.vaults)]
 }
 
-function publishedObservation(body: unknown): Observation {
+const exactInstant = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/u
+const futureSkewMs = 300_000
+
+// The producer writes one canonical instant shape (isoAt output). Anything
+// Date.parse merely tolerates, and any stamp further than the spec's five
+// minutes into the future, is not an observation: a far-future verifiedAt
+// would satisfy clock - verifiedAt <= 3h forever and suppress the alert.
+export function publishedObservation(body: unknown, now: number): Observation {
   const enabled = fieldOf(body, "enabled")
   const verifiedAt = fieldOf(body, "verifiedAt")
-  const millis = typeof verifiedAt === "string" ? millisOf(verifiedAt) : Number.NaN
+  const millis = typeof verifiedAt === "string" && exactInstant.test(verifiedAt) ? millisOf(verifiedAt) : Number.NaN
   if (typeof enabled !== "boolean" || !Number.isSafeInteger(millis)) return { tag: "NoObservation" }
+  if (typeof verifiedAt !== "string" || new Date(millis).toISOString() !== verifiedAt || millis - now > futureSkewMs) return { tag: "NoObservation" }
   return { tag: "Observed", enabled, verifiedAt: millis }
 }
 
@@ -112,8 +120,9 @@ export effect function intakeWatch() {
   if (!answer.ok) {
     return [{ ok: false, check: intakeCheck, detail: `Optional trace intake is unavailable (${answer.detail}). GitHub contribution remains open. The slop-identity Worker renews the observation hourly through slop-notify.` }] satisfies ReadonlyArray<CheckResult>
   }
-  const observation = publishedObservation(answer.body)
-  const health: Health = { ...initial, clock: try Clock.currentTimeMillis, observation }
+  const now = try Clock.currentTimeMillis
+  const observation = publishedObservation(answer.body, now)
+  const health: Health = { ...initial, clock: now, observation }
   const watched = try watchedHealth(health)
   if (watched.alerts === health.alerts) return [{ ok: true, check: intakeCheck, detail: answer.detail }] satisfies ReadonlyArray<CheckResult>
   const detail = observation.tag === "Observed" && observation.enabled

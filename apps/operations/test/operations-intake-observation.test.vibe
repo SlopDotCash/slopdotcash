@@ -1,0 +1,26 @@
+import { assert, it } from "@effect/vitest"
+import { publishedObservation } from "../src/watch/checks.vibe"
+
+it.effect('The intake watch treats a future or non-canonical verifiedAt as no observation instead of a fresh one (spec/operations/intakeHealth.md, "The hourly watch only reads and alerts after three hours")', () => effect {
+  const now = Date.parse("2026-12-14T16:00:00.000Z")
+  const observed = (verifiedAt: unknown) => publishedObservation({ enabled: true, verifiedAt }, now).tag
+  try Effect.try(() => assert.deepStrictEqual({
+    fresh: observed("2026-12-14T15:30:00.000Z"),
+    slightSkew: observed("2026-12-14T16:04:00.000Z"),
+    farFuture: observed("2999-01-01T00:00:00.000Z"),
+    beyondSkew: observed("2026-12-14T16:06:00.000Z"),
+    proseDate: observed("Dec 14 2999"),
+    dateOnly: observed("2026-12-14"),
+    offsetForm: observed("2026-12-14T23:00:00+07:00"),
+    impossibleDay: observed("2026-02-30T00:00:00.000Z"),
+  }, {
+    fresh: "Observed",
+    slightSkew: "Observed",
+    farFuture: "NoObservation",
+    beyondSkew: "NoObservation",
+    proseDate: "NoObservation",
+    dateOnly: "NoObservation",
+    offsetForm: "NoObservation",
+    impossibleDay: "NoObservation",
+  }))
+}))
