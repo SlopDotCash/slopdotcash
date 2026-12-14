@@ -26,7 +26,14 @@ export const Digest32 = Schema.String.check(Schema.isPattern(/^0x[0-9a-f]{64}$/u
 
 export const BaseUnits = Schema.String.check(Schema.makeFilter((text: string) => /^(0|[1-9][0-9]{0,77})$/u.test(text) && (text.length < uint256Bound.length || text < uint256Bound)))
 
-export const Instant = Schema.String.check(Schema.makeFilter((text: string) => Number.isFinite(Date.parse(text))))
+const instantShape = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{3})?Z$/u
+export function referralInstant(text: string): boolean {
+  if (!instantShape.test(text)) return false
+  const millis = Date.parse(text)
+  const canonical = text.includes(".") ? text : `${text.slice(0, -1)}.000Z`
+  return Number.isFinite(millis) && new Date(millis).toISOString() === canonical
+}
+export const Instant = Schema.String.check(Schema.makeFilter(referralInstant))
 
 const programNetworks = { "robinhood-mainnet": 4663, "robinhood-testnet": 46630 } as const
 
@@ -41,7 +48,7 @@ export const ReferralProgramSchema = Schema.Struct({
 export type ReferralProgram = typeof ReferralProgramSchema.Type
 
 const ReferralClaimSchema = Schema.Struct({
-  period: Schema.String.check(Schema.isPattern(/^\d{4}-\d{2}$/u)),
+  period: Schema.String.check(Schema.isPattern(/^\d{4}-(0[1-9]|1[0-2])$/u)),
   epoch: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: Number.MAX_SAFE_INTEGER })),
   root: Digest32,
   cumulativeBase: BaseUnits,
