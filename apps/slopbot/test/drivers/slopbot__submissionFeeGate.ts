@@ -344,7 +344,7 @@ async function dispatched(key: string, event: Event): Promise<"accepted" | "refu
       if (event.commentId <= 0 || before?.state !== "asking") return "refused";
       const exit = await run(state, Effect.gen(function* () {
         yield* addLabels({ ref: pullOf(state), projectId, number: state.number, itemNodeId: "" }, [feeNeededLabel]);
-        yield* markAsked(pullOf(state), event.commentId, iso(state.now));
+        yield* markAsked(pullOf(state), event.commentId, before.updated_at);
       }));
       return verdict(exit._tag === "Success" && (await gateRow(state))?.state === "asked");
     }
