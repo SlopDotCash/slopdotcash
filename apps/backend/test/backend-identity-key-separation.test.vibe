@@ -1,0 +1,15 @@
+// spec/backend/identity.md, "A flow starts pending, carries its audience and mode, and expires after five minutes"
+import { assert, describe, it } from "@effect/vitest"
+import { IdentitySettings, identitySettings } from "../src/identity/config.vibe"
+
+const citation = `spec/backend/identity.md, "A flow starts pending, carries its audience and mode, and expires after five minutes"`
+const vars = (assertionKey: string) => ({ GITHUB_APP_CLIENT_ID: "client", GITHUB_APP_CLIENT_SECRET: "secret", IDENTITY_STATE_KEY: "A".repeat(43), IDENTITY_ASSERTION_KEY: assertionKey })
+const read = effect { const settings = try IdentitySettings; return settings.publicOrigin }
+
+describe("identitySettings", () => {
+  it.effect(`refuses one key for the flow state and the assertion (${citation})`, () => effect {
+    const refused = Exit.isFailure(try exit(Effect.provide(read, identitySettings(vars("A".repeat(43))))))
+    const served = try Effect.provide(read, identitySettings(vars("B".repeat(43))))
+    assert.deepStrictEqual([refused, served], [true, "https://identity.slop.cash"])
+  })
+})

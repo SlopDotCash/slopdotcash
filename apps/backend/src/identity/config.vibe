@@ -40,12 +40,15 @@ effect function publicOrigins(vars: IdentityVars) {
 
 export function identitySettings(vars: IdentityVars) {
   return Layer.effect(IdentitySettings, effect {
+    const stateKey = try identityKey("IDENTITY_STATE_KEY", vars.IDENTITY_STATE_KEY)
+    const assertionKey = try identityKey("IDENTITY_ASSERTION_KEY", vars.IDENTITY_ASSERTION_KEY)
+    if (Redacted.value(stateKey) === Redacted.value(assertionKey)) throw new ConfigInvalid({ name: "IDENTITY_ASSERTION_KEY", issue: "must differ from IDENTITY_STATE_KEY" })
     return {
       ...(try publicOrigins(vars)),
       clientId: try secret("GITHUB_APP_CLIENT_ID", vars.GITHUB_APP_CLIENT_ID),
       clientSecret: try secret("GITHUB_APP_CLIENT_SECRET", vars.GITHUB_APP_CLIENT_SECRET),
-      stateKey: try identityKey("IDENTITY_STATE_KEY", vars.IDENTITY_STATE_KEY),
-      assertionKey: try identityKey("IDENTITY_ASSERTION_KEY", vars.IDENTITY_ASSERTION_KEY),
+      stateKey,
+      assertionKey,
     }
   })
 }
