@@ -43,6 +43,7 @@ export const aPreparedPrizeBindingHasOneAttesterSignatureAndAnEmptyWalletSlot = 
 
 export const onlyTheWalletSlotChangesWhenTheDestinationSigns = vectors<readonly [Uint8Array, Uint8Array, Uint8Array], boolean>([
   [[prepared, signed, destination], true],
+  [[prepared, prepared, destination], false],
   [[prepared, reSigned, destination], false],
   [[prepared, signed, otherDestination], false],
   [[prepared, signed.slice(0, signed.length - 1), destination], false],
