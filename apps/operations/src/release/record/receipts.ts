@@ -97,6 +97,12 @@ export function amount(minorUnits: bigint | number | string, decimals: number): 
   return frac === "00" ? whole : `${whole}.${frac}`;
 }
 
+/** @throws {never} */
+export function txAlreadyListed(txs: ReadonlyArray<string>, tx: string): boolean {
+  const key = (value: string): string => (/^0[xX][0-9a-fA-F]+$/u.test(value) ? value.toLowerCase() : value);
+  return txs.some((entry) => key(entry) === key(tx));
+}
+
 export function feeOn(net: bigint | number | string, month: string | null): bigint {
   const rate = BigInt(poolFeeBasisPoints(Number(month?.replace("-", "") ?? 0)));
   const kept = BigInt(basisPointsScale) - rate;
@@ -347,7 +353,7 @@ export function receiptsFrom(input: ReceiptsFromInput): ReadonlyArray<ReceiptIte
         byActor.set(who.actor, entry);
       }
       entry.minor += p.net;
-      if (!entry.txs.includes(p.tx)) entry.txs.push(p.tx);
+      if (!txAlreadyListed(entry.txs, p.tx)) entry.txs.push(p.tx);
     }
     const people = [...byActor].map(([actor, recipient]) => ({ actor, ...recipient })).sort((a, b) =>
       a.minor > b.minor ? -1 : a.minor < b.minor ? 1 : String(a.login).localeCompare(String(b.login)),
