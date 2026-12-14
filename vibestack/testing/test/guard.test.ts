@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { decide, shellWrites } from "../../guard.ts";
+import { decide, shellDeletes, shellWrites } from "../../guard.ts";
 
 describe("shellWrites", () => {
   it("counts >&file as a write, like &>file and >file", () => {
@@ -26,6 +26,21 @@ describe("shellWrites", () => {
     expect(shellWrites("cd -L gen && echo x > f", "/repo")).toEqual(["/repo/gen/f"]);
     expect(shellWrites("cd -- gen && echo x > f", "/repo")).toEqual(["/repo/gen/f"]);
     expect(shellWrites("cd gen && echo x > f", "/repo")).toEqual(["/repo/gen/f"]);
+  });
+});
+
+describe("timeout wrapper", () => {
+  it("reads the command after timeout's duration as the command that runs", () => {
+    expect(shellDeletes("timeout 5 rm test/x.test.ts", "/repo")).toEqual(["/repo/test/x.test.ts"]);
+    expect(shellWrites("echo x | timeout 5 tee gen/f", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellDeletes("timeout -s TERM 5s rm test/x.test.ts", "/repo")).toEqual(["/repo/test/x.test.ts"]);
+    expect(shellDeletes("timeout --signal=TERM --kill-after=2 5 rm test/x.test.ts", "/repo")).toEqual(["/repo/test/x.test.ts"]);
+    expect(shellDeletes("/usr/bin/timeout 5 rm test/x.test.ts", "/repo")).toEqual(["/repo/test/x.test.ts"]);
+    expect(shellDeletes("sudo timeout 5 rm test/x.test.ts", "/repo")).toEqual(["/repo/test/x.test.ts"]);
+    expect(shellDeletes("timeout 5 sudo rm test/x.test.ts", "/repo")).toEqual(["/repo/test/x.test.ts"]);
+    expect(shellDeletes("timeout -- 5 rm test/x.test.ts", "/repo")).toEqual(["/repo/test/x.test.ts"]);
+    expect(shellDeletes("timeout 5", "/repo")).toEqual([]);
+    expect(shellDeletes("timeout 5 ls test", "/repo")).toEqual([]);
   });
 });
 
