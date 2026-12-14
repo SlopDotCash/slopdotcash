@@ -213,8 +213,10 @@ function isLifetime(value: unknown): value is Lifetime {
   return value.kind === "service" && isMs(value.orphanMs);
 }
 
+// The one-second floor on `everyMs`: a failed renewal retries after `everyMs / 10`, so a near-zero
+// interval would respawn the stay-on command as fast as it can fail for the job's whole life.
 const isStayOn = (value: unknown): value is StayOn => isRecord(value) && Array.isArray(value.argv) && value.argv.length > 0 &&
-  value.argv.every((arg) => typeof arg === "string") && isMs(value.everyMs) && isMs(value.idleMs);
+  value.argv.every((arg) => typeof arg === "string") && isMs(value.everyMs) && value.everyMs >= 1000 && isMs(value.idleMs);
 
 const isPackRemote = (value: unknown): value is PackRemote =>
   isRecord(value) && typeof value.apiUrl === "string" && typeof value.token === "string" && (value.mode === "rw" || value.mode === "r");

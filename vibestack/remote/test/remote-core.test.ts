@@ -341,6 +341,9 @@ describe("wire", () => {
     expect(() => decodeToBox(start({ home: 42 }))).toThrow();
     expect(() => decodeToBox(start({ packs: { apiUrl: "https://x", token: "t", mode: "off" } }))).toThrow();
     expect(() => decodeToBox(start({ stayOn: { argv: [], everyMs: 1, idleMs: 1 } }))).toThrow();
+    expect(() => decodeToBox(start({ stayOn: { argv: ["boat", "extend"], everyMs: 1, idleMs: 1_800_000 } }))).toThrow();
+    expect(() => decodeToBox(start({ stayOn: { argv: ["boat", "extend"], everyMs: 999, idleMs: 1_800_000 } }))).toThrow();
+    expect(decodeToBox(start({ stayOn: { argv: ["boat", "extend"], everyMs: 1000, idleMs: 1_800_000 } }))).toMatchObject({ n: 1 });
     expect(() => decodeToBox(start({ needs: { ...run.needs, lifetime: { kind: "service" } } }))).toThrow();
     expect(() => decodeToBox(encode({ t: "pushed", state: sha, ref: "refs/heads/main" }, 1))).toThrow();
     expect(() => decodeToBox(encode({ t: "stdin-end" }))).toThrow();
