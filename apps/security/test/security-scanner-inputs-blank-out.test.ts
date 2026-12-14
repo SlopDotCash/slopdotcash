@@ -7,4 +7,10 @@ describe("publishScannerInputs arguments", () => {
   it("refuses a blank output directory with usage", async () => {
     await expect(Effect.runPromise(publishScannerInputs(["--out", "   "]))).rejects.toThrow(/usage: scanner-inputs/)
   })
+
+  it("refuses an output directory of only zero-width characters with usage", async () => {
+    await expect(Effect.runPromise(publishScannerInputs(["--out", "\u200B"]))).rejects.toThrow(/usage: scanner-inputs/)
+    await expect(Effect.runPromise(publishScannerInputs(["--out", " \u2060 "]))).rejects.toThrow(/usage: scanner-inputs/)
+    await expect(Effect.runPromise(publishScannerInputs(["--out", "\u00AD"]))).rejects.toThrow(/usage: scanner-inputs/)
+  })
 })
