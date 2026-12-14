@@ -165,15 +165,6 @@ interface SpawnResult {
   readonly stderr: string;
 }
 
-/**
- * Run a QA tool and return what it wrote. With `limits` the tool runs in its own
- * process group (POSIX) so the timeout ends everything it started, the way
- * `startGroup` and the remote `git` helper end their trees: signalling only the
- * direct child leaves a descendant (a test worker, a server a test started)
- * holding the output pipes, and `close` then waits for that descendant, so the
- * timeout never settles the run. The grace expiry and a child exit whose pipes
- * stay open both settle the run instead of waiting on a descendant.
- */
 export async function spawnSafe(
   bin: string,
   args: readonly string[],
@@ -218,11 +209,6 @@ export async function spawnSafe(
       if (parentSignal) process.kill(process.pid, parentSignal);
     };
     const onParentSignal = (name: NodeJS.Signals) => {
-      // A grouped child no longer shares the terminal's signal, so an interrupted
-      // QA run ends the tree itself before ending the way it was asked to. A
-      // descendant that ignores SIGTERM gets the same grace and SIGKILL
-      // escalation as the timeout path instead of surviving as an orphan; a
-      // second interrupt forces the kill at once.
       if (parentSignal) {
         signalTree("SIGKILL");
         endOnParentSignal();
@@ -289,8 +275,6 @@ export async function spawnSafe(
       reject(error);
     });
     child.once("exit", (code) => {
-      // `close` also waits for the pipes, which a descendant can hold open long
-      // after the tool itself ended; give output a short drain, then settle.
       drainTimer = setTimeout(() => abandonPipes(code), timedOut ? graceMs : PIPE_DRAIN_MS);
       drainTimer.unref();
     });
