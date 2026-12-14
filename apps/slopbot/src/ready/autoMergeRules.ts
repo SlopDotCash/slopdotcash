@@ -202,7 +202,7 @@ export function parseRegisteredIntegrationBranch(data: unknown, repository: stri
   const declaredRepo = asRecord(declared.value.repository, `${projectFilePath} repository`);
   if (!declaredRepo.ok) return declaredRepo;
   return ok(
-    declaredRepo.value.fullName === repository &&
+    typeof declaredRepo.value.fullName === "string" && declaredRepo.value.fullName.toLowerCase() === repository.toLowerCase() &&
       declaredRepo.value.id === String(pilotRepositoryId) &&
       declaredRepo.value.integrationBranch === baseRef,
   );
