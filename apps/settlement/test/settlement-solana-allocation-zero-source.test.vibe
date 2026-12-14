@@ -1,0 +1,14 @@
+// spec/settlement/monthlyCommitment.md, "Solana signs one freeze time and refuses a month whose source is already consumed"
+import { assert, describe, it } from "@effect/vitest"
+import type { Digest, U64 } from "../src/chain/solana/bytes.ts"
+import { solanaAllocationRoot } from "../src/chain/solana/allocationRoot.ts"
+
+const entry = (source: string) => ({ actor: 7n as U64, gross: 100n as U64, source: source as Digest })
+
+describe("solanaAllocationRoot source digest", () => {
+  it.effect('a zero source digest is an invalid award, not a leaf (spec/settlement/monthlyCommitment.md, "Solana signs one freeze time and refuses a month whose source is already consumed")', () => effect {
+    assert.strictEqual(solanaAllocationRoot([entry("a".repeat(64))]).kind, "built")
+    assert.deepStrictEqual(solanaAllocationRoot([entry("0".repeat(64))]), { kind: "refused", issue: "invalidAward" })
+    assert.deepStrictEqual(solanaAllocationRoot([entry("a".repeat(64)), entry("0".repeat(64))]), { kind: "refused", issue: "invalidAward" })
+  }))
+})

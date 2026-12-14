@@ -1,6 +1,6 @@
 // spec/settlement/monthlyCommitment.md, "Solana signs one freeze time and refuses a month whose source is already consumed"; spec/settlement/escrow.md, "On Solana an uncommittable leaf returns to free funds and a later hand commit strands it"
 import { sha256 } from "@noble/hashes/sha2.js";
-import { type Digest, type U64, concat, digestBytes, digestOf, u32le, u64, u64le } from "./bytes.ts";
+import { type Digest, type U64, concat, digestBytes, digestOf, isZeroDigest, u32le, u64, u64le } from "./bytes.ts";
 
 export interface MonthlyEntry {
   readonly actor: U64;
@@ -43,7 +43,7 @@ export function sumNode(left: AllocationNode, right: AllocationNode): Allocation
 export function solanaAllocationRoot(entries: ReadonlyArray<MonthlyEntry>): Allocation {
   if (entries.length === 0) return { kind: "refused", issue: "empty" };
   if (entries.length > MAX_LEAVES) return { kind: "refused", issue: "tooManyLeaves" };
-  if (entries.some((entry) => entry.actor === 0n || entry.gross === 0n)) return { kind: "refused", issue: "invalidAward" };
+  if (entries.some((entry) => entry.actor === 0n || entry.gross === 0n || isZeroDigest(entry.source))) return { kind: "refused", issue: "invalidAward" };
   if (new Set(entries.map((entry) => entry.source)).size !== entries.length) return { kind: "refused", issue: "repeatedSource" };
   const levels: AllocationNode[][] = [entries.map(leafNode)];
   for (let level = levels[0]; level.length > 1; level = levels[levels.length - 1]) {
