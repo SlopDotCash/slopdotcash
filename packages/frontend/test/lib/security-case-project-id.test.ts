@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { caseOf } from "../../src/screens/security/cases/case.schema.ts";
+import { caseListOf, caseOf } from "../../src/screens/security/cases/case.schema.ts";
 
 const caseRecordOf = (fields: Record<string, unknown> = {}) => ({
   id: "sc_probe0001",
@@ -37,4 +37,12 @@ it('refuses a security case where security case project id names a project does 
   expect(caseOf(caseRecordOf({ projectId: "acme_vault" }))).toBeUndefined();
   expect(caseOf(caseRecordOf({ projectId: "-acme" }))).toBeUndefined();
   expect(caseOf(caseRecordOf({ projectId: "" }))).toBeUndefined();
+});
+
+it('refuses a case list program that does not name a project (review follow-up)', () => {
+  const listOf = (projectId: string) => ({ viewer: { githubId: "583231", githubLogin: "hubot" }, programs: [{ projectId, roles: ["security-maintainer"] }], cases: [caseRecordOf()] });
+  expect(caseListOf(listOf("slopdotcash"))).toBeDefined();
+  expect(caseListOf(listOf("Acme_Vault"))).toBeUndefined();
+  expect(caseListOf(listOf(""))).toBeUndefined();
+  expect(caseListOf(listOf("-acme"))).toBeUndefined();
 });
