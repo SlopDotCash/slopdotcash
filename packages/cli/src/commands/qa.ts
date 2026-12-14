@@ -22,6 +22,9 @@ export async function runQa(
   if (positionals[0] !== undefined && positionals[0].trim() === "") {
     return { ok: false, message: "Subcommand must not be empty.", exitCode: 2 };
   }
+  if (positionals[0] !== undefined && positionals[0].trim().startsWith("-")) {
+    return { ok: false, message: 'Subcommand must not start with "-".', exitCode: 2 };
+  }
   if (positionals.length > 2) {
     return { ok: false, message: `Unexpected positional argument "${positionals[2] ?? ""}".`, exitCode: 2 };
   }
