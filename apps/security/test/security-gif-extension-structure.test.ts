@@ -52,5 +52,7 @@ describe('GIF extension structure (spec/security/admission.md, "Every reviewed b
     expect(wellFormedImage("frame.gif", gif(graphicControl(0x00, 5)))).toBeNull();
     expect(wellFormedImage("frame.gif", gif(extension(0xff, new TextEncoder().encode("abc"))))).toBeNull();
     expect(wellFormedImage("frame.gif", gif(extension(0xff, new Uint8Array(12))))).toBeNull();
+    expect(wellFormedImage("frame.gif", gif(extension(0x01, new Uint8Array(3))))).toBeNull();
+    expect(wellFormedImage("frame.gif", gif(Uint8Array.of(0x21, 0xf9, 4, 0, 10, 0, 0, 1, 0x55, 0)))).toBeNull();
   });
 });
