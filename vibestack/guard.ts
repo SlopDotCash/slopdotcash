@@ -281,10 +281,31 @@ export function shellWrites(line: string, cwd: string): string[] {
   });
 }
 
-/** The files a shell command line deletes: the operands of `rm`, `git rm` and `unlink`, each resolved where it runs. */
+/** `find` predicates whose next word is a value, so a `-delete` there is a pattern, not the action. */
+const FIND_VALUES = new Set(["-name", "-iname", "-path", "-ipath", "-regex", "-iregex", "-type", "-maxdepth", "-mindepth", "-mtime", "-mmin", "-size", "-perm", "-user", "-group", "-newer", "-fprint", "-fls"]);
+
+/** The files a shell command line deletes: the operands of `rm`, `git rm` and `unlink`, and the paths a `find … -delete` walks, each resolved where it runs. */
 export function shellDeletes(line: string, cwd: string): string[] {
   return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir }) => {
     let base = dir, args = rest;
+    if (verb === "find") {
+      let deletes = false;
+      for (let at = 0; at < args.length; at++) {
+        if (FIND_VALUES.has(args[at]!)) at++;
+        else if (args[at] === "-fprintf") at += 2;
+        else if (args[at] === "-delete") deletes = true;
+      }
+      if (!deletes) return [];
+      const paths: string[] = [];
+      for (let at = 0; at < args.length; at++) {
+        const word = args[at]!;
+        if (/^-[HLP]+$/.test(word)) continue;
+        if (/^-[DO]/.test(word)) { if (word.length === 2) at++; continue; }
+        if (word.startsWith("-") || word === "(" || word === "!" || word === ",") break;
+        paths.push(word);
+      }
+      return (paths.length ? paths : ["."]).map((target) => path.resolve(base, target));
+    }
     if (verb === "git") {
       for (; args[0]?.startsWith("-"); args = args.slice(args[0] === "-C" || args[0] === "-c" ? 2 : 1)) if (args[0] === "-C" && args[1]) base = path.resolve(base, args[1]);
       if (args[0] !== "rm") return [];
@@ -347,9 +368,9 @@ function decideCommand(line: string, cwd: string): Verdict {
   }
   for (const file of shellDeletes(line, cwd)) {
     if (EVIDENCE.test(file)) return { kind: "ask", reason: EVIDENCE_REASON };
-    const root = projectOf(file);
-    const inProject = root && path.relative(root, file);
-    if (inProject && !inProject.startsWith("..") && !inProject.split(path.sep).includes("node_modules") && TEST_FILE.test(inProject)) return { kind: "ask", reason: DELETE_TEST_REASON };
+    const root = projectOf(path.join(file, "-"));
+    const inProject = root ? path.relative(root, file) : undefined;
+    if (inProject !== undefined && !inProject.startsWith("..") && !inProject.split(path.sep).includes("node_modules") && (inProject === "" || TEST_FILE.test(inProject))) return { kind: "ask", reason: DELETE_TEST_REASON };
   }
   return ALLOW;
 }
