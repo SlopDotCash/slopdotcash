@@ -1,0 +1,11 @@
+// spec/backend/identity.md, "A flow starts pending, carries its audience and mode, and expires after five minutes"
+import { assert, describe, it } from "@effect/vitest"
+import { repeatedJsonKey } from "../src/identity/flows.vibe"
+
+const citation = `spec/backend/identity.md, "A flow starts pending, carries its audience and mode, and expires after five minutes"`
+
+describe("repeatedJsonKey", () => {
+  it(`refuses an identity body naming one field twice (${citation})`, () => {
+    assert.deepStrictEqual(['{"audience":"web","audience":"local"}', '{"audience":"web","audien\\u0063e":"local"}', '{"a":{"mode":"x","mode":"y"}}', '{"audience":"web","mode":"x"}', '{"a":{"mode":"x"},"b":{"mode":"y"}}', '{"note":"\\"mode\\":1"}'].map((text) => repeatedJsonKey(text)), [true, true, true, false, false, false])
+  })
+})
