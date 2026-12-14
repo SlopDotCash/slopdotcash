@@ -1,0 +1,11 @@
+// spec/slopbot/submissionFeeGate.md, "Only a live fee with a published contract asks, and only a new outside pull request of a project with the setting on"
+import { assert, describe, it } from "@effect/vitest"
+import { repeatedJsonKey } from "../src/fee/gate.vibe"
+
+const citation = `spec/slopbot/submissionFeeGate.md, "Only a live fee with a published contract asks, and only a new outside pull request of a project with the setting on"`
+
+describe("repeatedJsonKey", () => {
+  it(`refuses a stored manifest naming one field twice (${citation})`, () => {
+    assert.deepStrictEqual(['{"slopbot":{}}', '{"slopbot":{},"slopbot":{}}', '{"slopbot":{"submissionFee":{},"\\u0073ubmissionFee":{}}}', '{"slopbot":"\\"slopbot\\":1"}', '[{"slopbot":{}},{"slopbot":{}}]'].map((text) => repeatedJsonKey(text)), [false, true, true, false, false])
+  })
+})
