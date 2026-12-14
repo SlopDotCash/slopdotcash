@@ -36,8 +36,8 @@ effect function optionsOf(args: ReadonlyArray<string>) {
   for (let index = 0; index < rest.length; index++) {
     const flag = rest[index] ?? ""
     const value = rest[index + 1]
-    if (flag === "--security-bounty") scope = "security-bounty"
-    else if ((flag === "--registry" || flag === "--network") && value !== undefined && !values.has(flag)) {
+    if (flag === "--security-bounty" && scope === "ordinary") scope = "security-bounty"
+    else if ((flag === "--registry" || flag === "--network") && value !== undefined && value.trim() !== "" && !value.startsWith("--") && !values.has(flag)) {
       values.set(flag, value)
       index++
     } else throw refused(usage)
@@ -185,7 +185,7 @@ effect function snapshotAt(path: string) {
 export effect function deploymentsCommand(args: ReadonlyArray<string>) {
   if (args[0] === "attesters") {
     const [, environment, flag, registry, ...extra] = args
-    if ((environment !== "testnet" && environment !== "mainnet") || flag !== "--registry" || registry === undefined || extra.length > 0) throw refused(usage)
+    if ((environment !== "testnet" && environment !== "mainnet") || flag !== "--registry" || registry === undefined || registry.trim() === "" || extra.length > 0) throw refused(usage)
     try Console.log(JSON.stringify(try attesterPlan(try snapshotAt(registry), environment === "testnet")))
     return
   }
