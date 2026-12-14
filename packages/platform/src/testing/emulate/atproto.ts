@@ -426,7 +426,7 @@ function handleDataServer(state: AtprotoState, req: ParsedRequest, res: ServerRe
       return;
     }
     const authorization = ownGet(req.headers, "authorization") ?? "";
-    const token = authorization.startsWith("DPoP ") ? authorization.slice("DPoP ".length) : "";
+    const token = /^dpop /i.test(authorization) ? authorization.slice("DPoP ".length) : "";
     const account = ownGet(state.accessTokens, token);
     if (!account || state.refusedTokens.includes(token)) {
       sendJson(res, 401, { error: "InvalidToken" });
