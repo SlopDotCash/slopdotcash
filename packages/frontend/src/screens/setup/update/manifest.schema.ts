@@ -33,7 +33,7 @@ export const ManagedReward = Schema.Struct({
 
 export const ManagedAsset = Schema.Struct({
   network: Schema.String,
-  kind: Schema.String,
+  kind: Schema.Literals(["native", "stablecoin", "token"]),
   address: Schema.String,
   symbol: Schema.String,
   decimals: Schema.Number,
