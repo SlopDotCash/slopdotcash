@@ -1,0 +1,11 @@
+// spec/backend/projectRegistry.md, "Each permanent repository id and each path key belongs to at most one project"
+import { assert, describe, it } from "@effect/vitest"
+import { claimIdentityOf } from "../src/projectRegistry/claims.vibe"
+
+const citation = `spec/backend/projectRegistry.md, "Each permanent repository id and each path key belongs to at most one project"`
+
+describe("claimIdentityOf", () => {
+  it(`matches a repository claim by its plain id and keys (${citation})`, () => {
+    assert.deepStrictEqual([claimIdentityOf(" 00123 ", [" Acme/Widget ", "acme/widget", ""]), claimIdentityOf("123", ["acme/widget"])], [{ githubIds: ["123"], keys: ["acme/widget"] }, { githubIds: ["123"], keys: ["acme/widget"] }])
+  })
+})

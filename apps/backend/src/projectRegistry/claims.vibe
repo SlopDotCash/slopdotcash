@@ -66,14 +66,23 @@ export effect function listedByKeys(keys: ReadonlyArray<string>) {
   return [...new Set(found.map((row) => row.project_id))]
 }
 
+export function claimIdentityOf(repositoryId: string, keys: ReadonlyArray<string>): Identity {
+  const plain = repositoryId.trim()
+  return {
+    githubIds: [/^[0-9]+$/u.test(plain) ? plain.replace(/^0+(?=[0-9])/u, "") : plain],
+    keys: [...new Set(keys.map((key) => key.trim().toLowerCase()).filter((key) => key !== ""))],
+  }
+}
+
 export effect function repositoryClaim(claim: { readonly projectId: string; readonly repositoryId: string; readonly keys: ReadonlyArray<string> }) {
-  const keys = [...new Set(claim.keys.map((key) => key.toLowerCase()))]
-  const listed = [...try listedById(claim.repositoryId), ...try listedByKeys(keys)].filter((projectId) => projectId !== claim.projectId)
+  const identity = claimIdentityOf(claim.repositoryId, claim.keys)
+  const keys = identity.keys
+  const listed = [...try listedById(identity.githubIds[0] ?? ""), ...try listedByKeys(keys)].filter((projectId) => projectId !== claim.projectId)
   const legacy = keys.flatMap((key) => {
     const holder = legacyHolder(key)
     return holder === undefined || holder === claim.projectId ? [] : [holder]
   })
-  const restriction = restrictionFor({ githubIds: [claim.repositoryId], keys }, try activeRestrictions())
+  const restriction = restrictionFor(identity, try activeRestrictions())
   return { listedBy: listed[0] ?? legacy[0], restrictedBy: restriction?.projectId } satisfies RepositoryClaim
 }
 
