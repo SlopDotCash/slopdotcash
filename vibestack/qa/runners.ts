@@ -357,7 +357,6 @@ function findSpanBraceEnd(lines: readonly string[], startIdx: number): number {
 const JVM_TEST_ANNOTATIONS = new Set(["Test", "ParameterizedTest", "RepeatedTest", "TestFactory", "TestTemplate"]);
 const JVM_ANNOTATION_NAME_RE = /^@([A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*)/;
 
-/** Test methods of a Gradle test file: Kotlin `fun` and Java method declarations under a JUnit test annotation. */
 function scanJvmTestFns(lines: readonly string[]): { name: string; lineIdx: number }[] {
   const found: { name: string; lineIdx: number }[] = [];
   let sawTestAnno = false;
@@ -509,7 +508,6 @@ function parsePolyglotTestSpans(lines: readonly string[], runnerId: QaRunnerId):
 }
 
 /**
- * Map each selected story in a shared polyglot test file (`.rs`, `.py`, `.t.sol`, `.swift`, `.kt`, `.java`)
  * to the specific test functions citing that story or its rules for per-story pass/fail attribution.
  */
 export function resolvePolyglotStoryTests(
