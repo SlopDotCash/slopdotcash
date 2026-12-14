@@ -982,7 +982,7 @@ describe("project CLI", () => {
 
       partRequests.length = 0;
       record["/data/leaderboard.json"] = { ...index, parts: parts.map((part, i) => i === parts.length - 1 ? { ...part, bytes: part.bytes - 1 } : part) };
-      expect(await tableFor()).toMatchObject({ code: 1, payload: { error: "Invalid leaderboard part in multipart manifest" } });
+      expect(await tableFor()).toMatchObject({ code: 1, payload: { error: "Invalid leaderboard part" } });
       expect(partRequests).toEqual([]);
 
       record["/data/leaderboard.json"] = { ...index, sha256: "0".repeat(64) };
@@ -993,10 +993,10 @@ describe("project CLI", () => {
       if (firstPath === undefined) throw new Error("Expected a multipart fixture");
       const firstBody = Buffer.from(bytes.subarray(0, partSize));
       partBodies.set(firstPath, firstBody.subarray(0, -1));
-      expect(await tableFor()).toMatchObject({ code: 1, payload: { error: `Leaderboard part size or digest mismatch: ${firstPath}` } });
+      expect(await tableFor()).toMatchObject({ code: 1, payload: { error: "Leaderboard part size or digest mismatch" } });
       firstBody[0] = 0x09;
       partBodies.set(firstPath, firstBody);
-      expect(await tableFor()).toMatchObject({ code: 1, payload: { error: `Leaderboard part size or digest mismatch: ${firstPath}` } });
+      expect(await tableFor()).toMatchObject({ code: 1, payload: { error: "Leaderboard part size or digest mismatch" } });
       expect(await tableFor("--leaderboard", withoutOutcomes)).toEqual(unavailable);
       record["/data/leaderboard.json"] = snapshot;
 

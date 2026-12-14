@@ -1,9 +1,10 @@
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { maxSnapshotBytes } from "@repo/points/kernels/leaderboardParts";
 import { defineCommand } from "../runner.ts";
 import { inBatches, maxPublicJsonBytes, readJson, readText } from "./publicRead.ts";
-import { maxLeaderboardBytes, readSeasonLeaderboard } from "./seasonLeaderboard.ts";
+import { readSeasonLeaderboard } from "./seasonLeaderboard.ts";
 import { normalizeOrigin } from "./verifyLive.ts";
 
 const maxShardBytes = 8 * 1024 * 1024;
@@ -106,7 +107,7 @@ export const seasonTableCommand = defineCommand({
     }
     let localLeaderboardText: string | undefined;
     if (flags.leaderboard !== undefined) {
-      const read = readLocalFile(ctx.cwd, "--leaderboard", flags.leaderboard, maxLeaderboardBytes);
+      const read = readLocalFile(ctx.cwd, "--leaderboard", flags.leaderboard, maxSnapshotBytes);
       if (!read.ok) return read;
       localLeaderboardText = read.text;
     }
