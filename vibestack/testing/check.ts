@@ -756,20 +756,42 @@ function parsePolyglotTestFunctions(lines: readonly string[], ext: string): Poly
   }
   if (ext === ".swift" || ext === ".kt") {
     const annotatedRe = ext === ".swift"
-      ? /^(?:(?:public|internal|private|override|async)\s+)*func\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(/
+      ? /^(?:(?:public|internal|private|fileprivate|open|final|static|class|override|mutating|nonmutating|async)\s+)*func\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(/
       : /^(?:(?:public|internal|override|suspend)\s+)*fun\s+([A-Za-z_][A-Za-z0-9_]*|`[^`]+`)\s*\(/;
     const unannotatedRe = ext === ".swift"
-      ? /^(?:(?:public|internal|private|override|async)\s+)*func\s+(test[A-Za-z0-9_]*)\s*\(/
+      ? /^(?:(?:public|internal|private|fileprivate|open|final|static|class|override|mutating|nonmutating|async)\s+)*func\s+(test[A-Za-z0-9_]*)\s*\(/
       : undefined;
     let sawTestAttr = false;
     for (let i = 0; i < lines.length; i += 1) {
       const trimmed = lines[i]!.trim();
-      if (/^@Test\b/.test(trimmed)) { sawTestAttr = true; continue; }
-      const m = sawTestAttr ? annotatedRe.exec(trimmed) : unannotatedRe?.exec(trimmed);
+      let rest = trimmed;
+      if (ext === ".swift") {
+        while (rest.startsWith("@")) {
+          const head = /^@([A-Za-z_][A-Za-z0-9_]*)/.exec(rest);
+          if (!head) break;
+          if (head[1] === "Test") sawTestAttr = true;
+          rest = rest.slice(head[0].length).trimStart();
+          if (!rest.startsWith("(")) continue;
+          let depth = 0;
+          let quote = "";
+          let at = 0;
+          for (; at < rest.length; at += 1) {
+            const ch = rest[at]!;
+            if (quote) {
+              if (ch === "\\") at += 1;
+              else if (ch === quote) quote = "";
+            } else if (ch === '"' || ch === "'") quote = ch;
+            else if (ch === "(") depth += 1;
+            else if (ch === ")" && (depth -= 1) === 0) { at += 1; break; }
+          }
+          rest = rest.slice(at).trimStart();
+        }
+      } else if (/^@Test\b/.test(trimmed)) { sawTestAttr = true; continue; }
+      const m = sawTestAttr ? annotatedRe.exec(rest) : unannotatedRe?.exec(rest);
       if (m) {
         fns.push({ name: m[1]!, line: i + 1, endLine: findBraceBlockEnd(lines, i) });
         sawTestAttr = false;
-      } else if (trimmed && !trimmed.startsWith("@") && !trimmed.startsWith("//")) {
+      } else if (rest && !rest.startsWith("@") && !rest.startsWith("//")) {
         sawTestAttr = false;
       }
     }
