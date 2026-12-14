@@ -114,7 +114,7 @@ export function backlogFigures(rows: ReadonlyArray<BacklogCountRow> | undefined,
     const merged = row.lastMergedAt;
     const mergedMs = merged === null ? Number.NaN : Date.parse(merged);
     if (!Number.isNaN(mergedMs)) {
-      const effectiveMerged = mergedMs > nowMs ? new Date(nowMs).toISOString() : merged;
+      const effectiveMerged = mergedMs > observed ? new Date(observed).toISOString() : merged;
       if (effectiveMerged !== null && (lastMergedAt === null || Date.parse(effectiveMerged) > Date.parse(lastMergedAt))) {
         lastMergedAt = effectiveMerged;
       }
