@@ -1,0 +1,11 @@
+// spec/settlement/vaultSnapshots.md, "Only a reviewed registry binding can obtain totals"
+import { assert, describe, it } from "@effect/vitest"
+import { rpcUrlAllowed } from "../src/worker/pages.vibe"
+
+const citation = `spec/settlement/vaultSnapshots.md, "Only a reviewed registry binding can obtain totals"`
+
+describe("rpcUrlAllowed", () => {
+  it(`reads every loopback spelling of an RPC URL (${citation})`, () => {
+    assert.deepStrictEqual(["https://rpc.example.com", "http://127.0.0.1:8545", "http://localhost:8545", "http://app.localhost:8545", "http://localhost.:8545", "http://[::1]:8545", "http://127.0.0.2:8545", "http://example.com", "http://localhost.example.com", "http://.localhost", "not a url"].map((value) => rpcUrlAllowed(value)), [true, true, true, true, true, true, true, false, false, false, false])
+  })
+})
