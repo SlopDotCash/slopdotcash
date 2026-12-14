@@ -89,7 +89,6 @@ interface Layout {
   readonly valid: (event: EscrowEvent) => boolean;
 }
 
-const always = () => true;
 const positive = (...values: ReadonlyArray<bigint>) => values.every((value) => value > 0n);
 const purposeOf = (value: number): 0 | 1 | 2 => {
   if (value !== 0 && value !== 1 && value !== 2) throw new Rejected("OutOfRange");
@@ -109,7 +108,7 @@ const layouts: ReadonlyArray<Layout> = [
     valid: (e) => e.name === "DestinationBound" && positive(e.actor, e.version) && !isZero(e.destination) && !isZero(e.claimDigest),
   },
   { signature: "BindingCancelled(uint64,uint64)", indexed: 1, data: 1, read: (t, d) => ({ name: "BindingCancelled", actor: t.uint(U64_MAX), version: d.uint(U64_MAX) }), valid: (e) => e.name === "BindingCancelled" && positive(e.actor, e.version) },
-  { signature: "FeesClaimed(address,uint128)", indexed: 1, data: 1, read: (t, d) => ({ name: "FeesClaimed", recipient: t.address(), amount: d.uint(U128_MAX) }), valid: always },
+  { signature: "FeesClaimed(address,uint128)", indexed: 1, data: 1, read: (t, d) => ({ name: "FeesClaimed", recipient: t.address(), amount: d.uint(U128_MAX) }), valid: (e) => e.name === "FeesClaimed" && positive(e.amount) && !isZero(e.recipient) },
   {
     signature: "Paid(bytes32,uint64,address,uint64,uint128,uint128,uint128)", indexed: 3, data: 4,
     read: (t, d) => ({ name: "Paid", id: t.bytes32(), actor: t.uint(U64_MAX), destination: t.address(), version: d.uint(U64_MAX), gross: d.uint(U128_MAX), net: d.uint(U128_MAX), fee: d.uint(U128_MAX) }),
@@ -141,7 +140,7 @@ const layouts: ReadonlyArray<Layout> = [
     valid: (e) => e.name === "MonthlyReserveReleased" && positive(e.releasedGross) && e.releasedGross <= e.remainingGross,
   },
   { signature: "MonthPledged(uint32,uint128)", indexed: 1, data: 1, read: (t, d) => ({ name: "MonthPledged", period: t.small(U32_MAX), amount: d.uint(U128_MAX) }), valid: (e) => e.name === "MonthPledged" && positive(e.amount) },
-  { signature: "PledgeClosed(uint32,uint128,bool)", indexed: 1, data: 2, read: (t, d) => ({ name: "PledgeClosed", period: t.small(U32_MAX), amount: d.uint(U128_MAX), reserved: d.bool() }), valid: always },
+  { signature: "PledgeClosed(uint32,uint128,bool)", indexed: 1, data: 2, read: (t, d) => ({ name: "PledgeClosed", period: t.small(U32_MAX), amount: d.uint(U128_MAX), reserved: d.bool() }), valid: (e) => e.name === "PledgeClosed" && positive(e.amount) },
   { signature: "Upgraded(address)", indexed: 1, data: 0, read: (t) => ({ name: "Upgraded", implementation: t.address() }), valid: (e) => e.name === "Upgraded" && !isZero(e.implementation) },
   {
     signature: "VaultCreated(bytes32,address,address,address,uint8,uint8)", indexed: 3, data: 3,
@@ -153,7 +152,7 @@ const layouts: ReadonlyArray<Layout> = [
     read: (t, d) => ({ name: "IdentityAuthorityRotationProposed", current: t.address(), proposed: t.address(), effectiveAt: d.uint(U64_MAX) }),
     valid: (e) => e.name === "IdentityAuthorityRotationProposed" && !isZero(e.proposed),
   },
-  { signature: "IdentityAuthorityRotationCancelled(address)", indexed: 1, data: 0, read: (t) => ({ name: "IdentityAuthorityRotationCancelled", proposed: t.address() }), valid: always },
+  { signature: "IdentityAuthorityRotationCancelled(address)", indexed: 1, data: 0, read: (t) => ({ name: "IdentityAuthorityRotationCancelled", proposed: t.address() }), valid: (e) => e.name === "IdentityAuthorityRotationCancelled" && !isZero(e.proposed) },
   {
     signature: "IdentityAuthorityRotated(address,address)", indexed: 2, data: 0,
     read: (t) => ({ name: "IdentityAuthorityRotated", previous: t.address(), current: t.address() }),
