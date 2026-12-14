@@ -119,11 +119,32 @@ function resolveRequestTimeoutSeconds(options: InstallCommandOptions): number {
   return override;
 }
 
+function validateSkillsRoot(skillsRoot: string): string {
+  // The root is interpolated into the generated shell script as
+  // SKILLS_ROOT="..." because callers legitimately pass expansions such
+  // as ${HOME}/.agents/skills or ${CLAUDE_CONFIG_DIR:-${HOME}/.claude}/skills.
+  // Only that shape is allowed: strip well-formed ${NAME} and
+  // ${NAME:-default} expansions (innermost first) and require what
+  // remains to be a plain path, so $(...), backticks, quotes or a bare
+  // $VAR can never execute or expand inside the install shell.
+  let rest = skillsRoot;
+  for (;;) {
+    const stripped = rest.replace(/\$\{[A-Z_][A-Z0-9_]*(?::-[^{}"]*)?\}/gu, "");
+    if (stripped === rest) break;
+    rest = stripped;
+  }
+  if (!/^[A-Za-z0-9_./-]*$/u.test(rest) || rest === "") {
+    throw new TypeError("[Slop] skills root must be a plain path with optional ${NAME} expansions");
+  }
+  return skillsRoot;
+}
+
 export function createInstallCommand(
   origin: string,
   skillsRoot: string,
   options: InstallCommandOptions,
 ): string {
+  validateSkillsRoot(skillsRoot);
   const artifactOrigin = validateArtifactOrigin(origin);
   const authority = resolveAuthorityOrigins(options, artifactOrigin);
   const requestTimeoutSeconds = resolveRequestTimeoutSeconds(options);
