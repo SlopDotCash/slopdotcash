@@ -1,0 +1,212 @@
+// spec/points/modelAttribution.md, "A trace bonus needs a finalized run that Slop recorded"
+import { assert, it } from "@effect/vitest"
+import type { TraceClaim } from "../gen/points__modelAttribution.effect.vibe"
+import {
+  type FinalizedIndex,
+  type FinalizedTraceRun,
+  FinalizedTraces,
+  currentFinalizedIndex,
+  finalizedIndex,
+  supportedTrace,
+} from "../src/score/attribution/finalizedTraces.vibe"
+
+const validDigest = "e".repeat(64)
+const validServerRun = "srv_widgets_fixture"
+const validClientRun = `run_${"0".repeat(25)}1`
+
+effect function same(actual: unknown, expected: unknown) {
+  try Effect.try(() => assert.deepStrictEqual(actual, expected))
+}
+
+effect function providedIndex(service: FinalizedTraces.Shape) {
+  provide Layer.succeed(FinalizedTraces, service) {
+    return try currentFinalizedIndex()
+  }
+}
+
+it.effect('finalizedIndex and supportedTrace reject blank, whitespace-padded, control-character, and Unicode-format run identifiers while matching valid runs case-insensitively (spec/points/modelAttribution.md, "A trace bonus needs a finalized run that Slop recorded")', () => effect {
+  const dirtyRuns: ReadonlyArray<FinalizedTraceRun> = [
+    { serverRunId: "", clientRunId: validClientRun, githubLogin: "grace", sha256: validDigest },
+    { serverRunId: "   ", clientRunId: validClientRun, githubLogin: "grace", sha256: validDigest },
+    { serverRunId: ` ${validServerRun} `, clientRunId: validClientRun, githubLogin: "grace", sha256: validDigest },
+    { serverRunId: `${validServerRun}\r\n`, clientRunId: validClientRun, githubLogin: "grace", sha256: validDigest },
+    { serverRunId: `${validServerRun}\u0000`, clientRunId: validClientRun, githubLogin: "grace", sha256: validDigest },
+    { serverRunId: `${validServerRun}\u200b`, clientRunId: validClientRun, githubLogin: "grace", sha256: validDigest },
+    { serverRunId: validServerRun, clientRunId: "", githubLogin: "grace", sha256: validDigest },
+    { serverRunId: validServerRun, clientRunId: "   ", githubLogin: "grace", sha256: validDigest },
+    { serverRunId: validServerRun, clientRunId: ` ${validClientRun} `, githubLogin: "grace", sha256: validDigest },
+    { serverRunId: validServerRun, clientRunId: `\ufeff${validClientRun}`, githubLogin: "grace", sha256: validDigest },
+    { serverRunId: "srv_overlong_" + "x".repeat(160), clientRunId: validClientRun, githubLogin: "grace", sha256: validDigest },
+  ]
+  const rejectedIndex = finalizedIndex(dirtyRuns)
+
+  const cleanIndex = finalizedIndex([
+    { serverRunId: validServerRun, clientRunId: validClientRun, githubLogin: "Grace", sha256: validDigest },
+  ])
+
+  try same({
+    rejectedSize: rejectedIndex.size,
+    whitespaceMatch: supportedTrace(rejectedIndex, { serverRunId: "   ", sha256: validDigest }, validClientRun, "grace"),
+    zwspMatch: supportedTrace(rejectedIndex, { serverRunId: `${validServerRun}\u200b`, sha256: validDigest }, validClientRun, "grace"),
+    bomClientMatch: supportedTrace(cleanIndex, { serverRunId: validServerRun, sha256: validDigest }, `\ufeff${validClientRun}`, "grace"),
+    paddedServerMatch: supportedTrace(cleanIndex, { serverRunId: ` ${validServerRun} `, sha256: validDigest }, validClientRun, "grace"),
+    exactLowerMatch: supportedTrace(cleanIndex, { serverRunId: validServerRun, sha256: validDigest }, validClientRun, "grace"),
+    exactUpperMatch: supportedTrace(cleanIndex, { serverRunId: validServerRun, sha256: validDigest }, validClientRun, "GRACE"),
+    otherLoginMatch: supportedTrace(cleanIndex, { serverRunId: validServerRun, sha256: validDigest }, validClientRun, "linus"),
+  }, {
+    rejectedSize: 0,
+    whitespaceMatch: false,
+    zwspMatch: false,
+    bomClientMatch: false,
+    paddedServerMatch: false,
+    exactLowerMatch: true,
+    exactUpperMatch: true,
+    otherLoginMatch: false,
+  })
+})
+
+it.effect('finalizedIndex and supportedTrace enforce 64-character lowercase hexadecimal SHA-256 digests and GitHub login boundaries (spec/points/modelAttribution.md, "A trace bonus needs a finalized run that Slop recorded")', () => effect {
+  const maxLogin = "a" + "b".repeat(37) + "9"
+  const invalidDigestAndLoginRuns: ReadonlyArray<FinalizedTraceRun> = [
+    { serverRunId: validServerRun, clientRunId: validClientRun, githubLogin: "ada", sha256: "e" },
+    { serverRunId: validServerRun, clientRunId: validClientRun, githubLogin: "ada", sha256: "g".repeat(64) },
+    { serverRunId: validServerRun, clientRunId: validClientRun, githubLogin: "ada", sha256: "E".repeat(64) },
+    { serverRunId: validServerRun, clientRunId: validClientRun, githubLogin: "ada", sha256: ` ${validDigest} ` },
+    { serverRunId: validServerRun, clientRunId: validClientRun, githubLogin: "ada", sha256: `${validDigest}\u200b` },
+    { serverRunId: validServerRun, clientRunId: validClientRun, githubLogin: "", sha256: validDigest },
+    { serverRunId: validServerRun, clientRunId: validClientRun, githubLogin: "   ", sha256: validDigest },
+    { serverRunId: validServerRun, clientRunId: validClientRun, githubLogin: " ada ", sha256: validDigest },
+    { serverRunId: validServerRun, clientRunId: validClientRun, githubLogin: "-ada", sha256: validDigest },
+    { serverRunId: validServerRun, clientRunId: validClientRun, githubLogin: "ada-", sha256: validDigest },
+    { serverRunId: validServerRun, clientRunId: validClientRun, githubLogin: "a".repeat(40), sha256: validDigest },
+    { serverRunId: validServerRun, clientRunId: validClientRun, githubLogin: "ada\u200b", sha256: validDigest },
+    { serverRunId: validServerRun, clientRunId: validClientRun, githubLogin: "ada\n", sha256: validDigest },
+  ]
+  const invalidIndex = finalizedIndex(invalidDigestAndLoginRuns)
+
+  const validIndex = finalizedIndex([
+    { serverRunId: "srv_1", clientRunId: "run_1", githubLogin: "X", sha256: validDigest },
+    { serverRunId: "srv_2", clientRunId: "run_2", githubLogin: "Ada-Lovelace", sha256: validDigest },
+    { serverRunId: "srv_3", clientRunId: "run_3", githubLogin: maxLogin, sha256: validDigest },
+  ])
+
+  try same({
+    invalidSize: invalidIndex.size,
+    shortDigestMatch: supportedTrace(invalidIndex, { serverRunId: validServerRun, sha256: "e" }, validClientRun, "ada"),
+    upperDigestMatch: supportedTrace(validIndex, { serverRunId: "srv_1", sha256: "E".repeat(64) }, "run_1", "x"),
+    paddedLoginMatch: supportedTrace(validIndex, { serverRunId: "srv_1", sha256: validDigest }, "run_1", " x "),
+    zwspLoginMatch: supportedTrace(validIndex, { serverRunId: "srv_1", sha256: validDigest }, "run_1", "x\u200b"),
+    singleCharMatch: supportedTrace(validIndex, { serverRunId: "srv_1", sha256: validDigest }, "run_1", "x"),
+    hyphenLoginMatch: supportedTrace(validIndex, { serverRunId: "srv_2", sha256: validDigest }, "run_2", "ada-lovelace"),
+    maxLoginMatch: supportedTrace(validIndex, { serverRunId: "srv_3", sha256: validDigest }, "run_3", maxLogin.toUpperCase()),
+  }, {
+    invalidSize: 0,
+    shortDigestMatch: false,
+    upperDigestMatch: false,
+    paddedLoginMatch: false,
+    zwspLoginMatch: false,
+    singleCharMatch: true,
+    hyphenLoginMatch: true,
+    maxLoginMatch: true,
+  })
+})
+
+it.effect('finalizedIndex, currentFinalizedIndex, and supportedTrace handle non-array, nullish, non-plain, and prototype-inherited inputs without throwing (spec/points/modelAttribution.md, "A trace bonus needs a finalized run that Slop recorded")', () => effect {
+  const inheritedRun = Object.create({
+    serverRunId: validServerRun,
+    clientRunId: validClientRun,
+    githubLogin: "ada",
+    sha256: validDigest,
+  }) as FinalizedTraceRun
+  const dateCarrierRun = Object.assign(new Date(0), {
+    serverRunId: validServerRun,
+    clientRunId: validClientRun,
+    githubLogin: "ada",
+    sha256: validDigest,
+  }) as unknown as FinalizedTraceRun
+  const nullProtoRun = Object.assign(Object.create(null) as Record<string, unknown>, {
+    serverRunId: validServerRun,
+    clientRunId: validClientRun,
+    githubLogin: "Ada",
+    sha256: validDigest,
+  }) as unknown as FinalizedTraceRun
+
+  const nullRunsIndex = finalizedIndex(null as unknown as ReadonlyArray<FinalizedTraceRun>)
+  const mixedIndex = finalizedIndex([
+    null as unknown as FinalizedTraceRun,
+    inheritedRun,
+    dateCarrierRun,
+    nullProtoRun,
+  ])
+
+  const defaultServiceIndex = try currentFinalizedIndex()
+  const badServiceIndex = try providedIndex({ runs: null as unknown as ReadonlyArray<FinalizedTraceRun> })
+  const goodServiceIndex = try providedIndex({ runs: [nullProtoRun] })
+
+  const inheritedUpload = Object.create({ serverRunId: validServerRun, sha256: validDigest }) as {
+    readonly serverRunId: string
+    readonly sha256: string
+  }
+
+  try same({
+    nullRunsSize: nullRunsIndex.size,
+    mixedCount: mixedIndex.get(validServerRun)?.length,
+    defaultServiceSize: defaultServiceIndex.size,
+    badServiceSize: badServiceIndex.size,
+    goodServiceMatch: supportedTrace(goodServiceIndex, { serverRunId: validServerRun, sha256: validDigest }, validClientRun, "ada"),
+    nonMapIndex: supportedTrace({} as unknown as FinalizedIndex, { serverRunId: validServerRun, sha256: validDigest }, validClientRun, "ada"),
+    nullIndex: supportedTrace(null as unknown as FinalizedIndex, { serverRunId: validServerRun, sha256: validDigest }, validClientRun, "ada"),
+    nullUpload: supportedTrace(mixedIndex, null as unknown as { readonly serverRunId: string; readonly sha256: string }, validClientRun, "ada"),
+    inheritedUploadMatch: supportedTrace(mixedIndex, inheritedUpload, validClientRun, "ada"),
+    undefinedLogin: supportedTrace(mixedIndex, { serverRunId: validServerRun, sha256: validDigest }, validClientRun, undefined),
+    numericLogin: supportedTrace(mixedIndex, { serverRunId: validServerRun, sha256: validDigest }, validClientRun, 42 as unknown as string),
+  }, {
+    nullRunsSize: 0,
+    mixedCount: 1,
+    defaultServiceSize: 0,
+    badServiceSize: 0,
+    goodServiceMatch: true,
+    nonMapIndex: false,
+    nullIndex: false,
+    nullUpload: false,
+    inheritedUploadMatch: false,
+    undefinedLogin: false,
+    numericLogin: false,
+  })
+})
+
+it.effect('finalizedIndex freezes stored claim buckets and supportedTrace rejects unnormalized or bucket-mismatched claims in externally constructed Maps (spec/points/modelAttribution.md, "A trace bonus needs a finalized run that Slop recorded")', () => effect {
+  const built = finalizedIndex([
+    { serverRunId: validServerRun, clientRunId: validClientRun, githubLogin: "Ada", sha256: validDigest },
+    { serverRunId: validServerRun, clientRunId: validClientRun, githubLogin: "ADA", sha256: validDigest },
+  ])
+  const bucket = built.get(validServerRun) ?? []
+
+  const forgedMap = new Map<string, ReadonlyArray<TraceClaim>>([
+    ["srv_mismatch", [{ serverRun: validServerRun, clientRun: validClientRun, login: "ada", digest: validDigest }]],
+    ["srv_unnormalized", [{ serverRun: "srv_unnormalized", clientRun: validClientRun, login: "Ada", digest: validDigest }]],
+    ["srv_bad_digest", [{ serverRun: "srv_bad_digest", clientRun: validClientRun, login: "ada", digest: "short" }]],
+    ["srv_inherited", [Object.create({ serverRun: "srv_inherited", clientRun: validClientRun, login: "ada", digest: validDigest }) as TraceClaim]],
+    ["srv_valid", [{ serverRun: "srv_valid", clientRun: validClientRun, login: "ada", digest: validDigest }]],
+  ])
+
+  try same({
+    dedupedLength: bucket.length,
+    bucketFrozen: Object.isFrozen(bucket),
+    claimFrozen: bucket[0] !== undefined && Object.isFrozen(bucket[0]),
+    mismatchBucket: supportedTrace(forgedMap, { serverRunId: "srv_mismatch", sha256: validDigest }, validClientRun, "ada"),
+    unnormalizedBucket: supportedTrace(forgedMap, { serverRunId: "srv_unnormalized", sha256: validDigest }, validClientRun, "ada"),
+    badDigestBucket: supportedTrace(forgedMap, { serverRunId: "srv_bad_digest", sha256: "short" }, validClientRun, "ada"),
+    inheritedBucket: supportedTrace(forgedMap, { serverRunId: "srv_inherited", sha256: validDigest }, validClientRun, "ada"),
+    validExternalBucket: supportedTrace(forgedMap, { serverRunId: "srv_valid", sha256: validDigest }, validClientRun, "Ada"),
+  }, {
+    dedupedLength: 1,
+    bucketFrozen: true,
+    claimFrozen: true,
+    mismatchBucket: false,
+    unnormalizedBucket: false,
+    badDigestBucket: false,
+    inheritedBucket: false,
+    validExternalBucket: true,
+  })
+})

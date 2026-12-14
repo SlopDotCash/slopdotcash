@@ -14,25 +14,93 @@ export service FinalizedTraces {
 
 export type FinalizedIndex = ReadonlyMap<string, ReadonlyArray<TraceClaim>>
 
-function claimOf(serverRun: string, clientRun: string, login: string, digest: string): TraceClaim {
-  return { serverRun, clientRun, login: login.toLowerCase(), digest }
+const maxRunTokenLength = 160
+const forbiddenTokenChars = /[\p{Cc}\p{Cf}\s]/u
+const loginPattern = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$/u
+const normalizedLoginPattern = /^[a-z0-9](?:[a-z0-9-]{0,37}[a-z0-9])?$/u
+const sha256Pattern = /^[0-9a-f]{64}$/u
+
+function isPlainObject(value: unknown): value is Readonly<Record<string, unknown>> {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return false
+  const proto = Object.getPrototypeOf(value)
+  return proto === Object.prototype || proto === null
+}
+
+function ownProperty(record: Readonly<Record<string, unknown>>, key: string): unknown {
+  return Object.hasOwn(record, key) ? record[key] : undefined
+}
+
+function isRunToken(value: unknown): value is string {
+  return typeof value === "string" && value.length > 0 && value.length <= maxRunTokenLength && !forbiddenTokenChars.test(value)
+}
+
+function validClaim(serverRun: unknown, clientRun: unknown, login: unknown, digest: unknown): TraceClaim | undefined {
+  if (!isRunToken(serverRun) || !isRunToken(clientRun)) return undefined
+  if (typeof login !== "string" || !loginPattern.test(login)) return undefined
+  if (typeof digest !== "string" || !sha256Pattern.test(digest)) return undefined
+  return Object.freeze({ serverRun, clientRun, login: login.toLowerCase(), digest })
+}
+
+function validStoredClaim(value: unknown, expectedServerRun: string): TraceClaim | undefined {
+  if (!isPlainObject(value)) return undefined
+  const serverRun = ownProperty(value, "serverRun")
+  const clientRun = ownProperty(value, "clientRun")
+  const login = ownProperty(value, "login")
+  const digest = ownProperty(value, "digest")
+  if (serverRun !== expectedServerRun || !isRunToken(serverRun) || !isRunToken(clientRun)) return undefined
+  if (typeof login !== "string" || !normalizedLoginPattern.test(login)) return undefined
+  if (typeof digest !== "string" || !sha256Pattern.test(digest)) return undefined
+  return { serverRun, clientRun, login, digest }
 }
 
 export function finalizedIndex(runs: ReadonlyArray<FinalizedTraceRun>): FinalizedIndex {
-  const index = new Map<string, TraceClaim[]>()
-  for (const run of runs) {
-    const claims = index.get(run.serverRunId) ?? []
-    claims.push(claimOf(run.serverRunId, run.clientRunId, run.githubLogin, run.sha256))
-    index.set(run.serverRunId, claims)
+  const buckets = new Map<string, TraceClaim[]>()
+  const seen = new Set<string>()
+  if (Array.isArray(runs)) {
+    for (let position = 0; position < runs.length; position++) {
+      if (!(position in runs)) continue
+      const run = runs[position]
+      if (!isPlainObject(run)) continue
+      const claim = validClaim(
+        ownProperty(run, "serverRunId"),
+        ownProperty(run, "clientRunId"),
+        ownProperty(run, "githubLogin"),
+        ownProperty(run, "sha256"),
+      )
+      if (claim === undefined) continue
+      const key = `${claim.serverRun}\0${claim.clientRun}\0${claim.login}\0${claim.digest}`
+      if (seen.has(key)) continue
+      seen.add(key)
+      const claims = buckets.get(claim.serverRun) ?? []
+      claims.push(claim)
+      buckets.set(claim.serverRun, claims)
+    }
+  }
+  const index = new Map<string, ReadonlyArray<TraceClaim>>()
+  for (const [serverRun, claims] of buckets) {
+    index.set(serverRun, Object.freeze([...claims]))
   }
   return index
 }
 
 export effect function currentFinalizedIndex() {
   const found = try Effect.serviceOption(FinalizedTraces)
-  return finalizedIndex(Option.isSome(found) ? found.value.runs : [])
+  if (Option.isNone(found) || !isPlainObject(found.value)) return finalizedIndex([])
+  const runs = ownProperty(found.value, "runs")
+  return finalizedIndex(Array.isArray(runs) ? runs as ReadonlyArray<FinalizedTraceRun> : [])
 }
 
 export function supportedTrace(index: FinalizedIndex, upload: { readonly serverRunId: string; readonly sha256: string }, clientRunId: string, login: string | undefined) {
-  return login !== undefined && traceSupported(claimOf(upload.serverRunId, clientRunId, login, upload.sha256), [...index.get(upload.serverRunId) ?? []])
+  if (!(index instanceof Map) || !isPlainObject(upload)) return false
+  const claim = validClaim(ownProperty(upload, "serverRunId"), clientRunId, login, ownProperty(upload, "sha256"))
+  if (claim === undefined) return false
+  const stored = index.get(claim.serverRun)
+  if (!Array.isArray(stored)) return false
+  const verified: TraceClaim[] = []
+  for (let position = 0; position < stored.length; position++) {
+    if (!(position in stored)) continue
+    const entry = validStoredClaim(stored[position], claim.serverRun)
+    if (entry !== undefined) verified.push(entry)
+  }
+  return traceSupported(claim, verified)
 }
