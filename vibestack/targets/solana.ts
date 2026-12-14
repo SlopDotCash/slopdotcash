@@ -79,6 +79,7 @@ const isSolanaFile = (name: string): boolean =>
   || name === "Cargo.toml"
   || name === "Cargo.lock"
   || name === "codama.json"
+  || name === ".deny.toml"
   || name.endsWith("_spec_meta.json");
 
 function collectSolanaFiles(dir: string): string[] {
@@ -765,8 +766,9 @@ export async function runCargoSecurityAudit(req: VerifyRequest, explicit: boolea
     return { ok: true, summary: "Cargo security audit skipped (no Cargo.lock found)", detail: "", cacheable: false };
   }
 
-  const hasDenyCfg = fs.existsSync(path.join(req.ownerDir, "deny.toml"))
-    || fs.existsSync(path.join(resolveCargoWorkspaceRoot(req.ownerDir), "deny.toml"));
+  const denyConfigNames = ["deny.toml", ".deny.toml", ".cargo/deny.toml", ".config/deny.toml"];
+  const hasDenyCfg = denyConfigNames.some((name) => fs.existsSync(path.join(req.ownerDir, name)))
+    || denyConfigNames.some((name) => fs.existsSync(path.join(resolveCargoWorkspaceRoot(req.ownerDir), name)));
   const denyExe = hasDenyCfg ? findBinary("cargo-deny") : undefined;
   const auditExe = findBinary("cargo-audit");
 
