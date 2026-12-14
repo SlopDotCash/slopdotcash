@@ -3,13 +3,6 @@
 /** What one line of a spec is: a story or rule heading, a fence that opens or closes, a line inside a fence, or prose. */
 export type LineKind = "story" | "rule" | "open" | "open quint" | "close" | "quint" | "fenced" | "prose";
 
-/**
- * The ATX heading a line is, as a Markdown viewer reads it: up to three spaces of indent, one to six `#`, then a
- * space, a tab or the end of the line, and a closing run of `#`s after a space or tab is no part of the title.
- * Four spaces of indent is an indented code block, and `##Story` is prose, to a viewer and here alike. A trailing
- * `\r` is the rest of a CRLF line ending, not part of the heading: the studio outline reads a spec's raw text, so
- * its lines keep that `\r` for the byte-for-byte round-trip, and a viewer reads the heading either way.
- */
 export function headingOf(line: string): { level: number; title: string } | undefined {
   const match = /^ {0,3}(#{1,6})(?:[ \t]+(.*))?$/.exec(line.endsWith("\r") ? line.slice(0, -1) : line);
   if (!match) return undefined;
@@ -23,13 +16,10 @@ export function headingOf(line: string): { level: number; title: string } | unde
  * the same character at least as long and nothing after it; `##` and `###` inside a fence are not headings. A fence
  * indented four spaces or more is no fence to a Markdown viewer, which reads it as an indented code block, so it
  * neither opens nor closes one here: an indented example stays prose instead of running as Quint. A story or rule
- * heading is read in every ATX form a viewer reads ({@link headingOf}), so the story a reviewer sees is the story
- * the tools key.
  */
 export function scanSpec(text: string): { text: string; kind: LineKind }[] {
   let fence: { mark: string; quint: boolean } | undefined;
   return text.split("\n").map((text) => {
-    // A CRLF line keeps its `\r` in `text` for the outline's round-trip; it is no part of a fence or a heading.
     const line = text.endsWith("\r") ? text.slice(0, -1) : text;
     const marker = line.match(/^ {0,3}(`{3,}|~{3,})(.*)$/);
     if (fence && marker && marker[1][0] === fence.mark[0] && marker[1].length >= fence.mark.length && !marker[2].trim()) {
