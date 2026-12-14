@@ -42,7 +42,7 @@ export function octoberAcceptedWork(
 
   const totals = new Map<string, bigint>();
   function count(award: Award): void {
-    if (award.category === "payout-received" || award.occurredAt < from || award.occurredAt >= octoberThrough) return;
+    if (award.category === "payout-received" || award.category === "evidence" || award.occurredAt < from || award.occurredAt >= octoberThrough) return;
     totals.set(award.actor.id, (totals.get(award.actor.id) ?? 0n) + BigInt(award.amount));
   }
   const winningMergedPulls: Revision[] = [];
