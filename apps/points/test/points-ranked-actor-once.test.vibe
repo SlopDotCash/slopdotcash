@@ -1,0 +1,12 @@
+// spec/frontend/projections.md, "Monthly and lifetime standings sum the same accepted-work history"
+import { assert, describe, it } from "@effect/vitest"
+import { ranked } from "../src/score/ranks.vibe"
+
+const citation = `spec/frontend/projections.md, "Monthly and lifetime standings sum the same accepted-work history"`
+
+describe("ranked", () => {
+  it(`holds one place per actor (${citation})`, () => {
+    const rows = ranked([{ actor: { id: "a" }, scoreThirds: 30 }, { actor: { id: "a" }, scoreThirds: 30 }, { actor: { id: "b" }, scoreThirds: 10 }])
+    assert.deepStrictEqual(rows.map((row) => [row.standing.actor.id, row.rank]), [["a", 1], ["b", 2]])
+  })
+})

@@ -17,8 +17,14 @@ export interface Ranked<T> {
 }
 
 export function ranked<T extends Standing>(standings: ReadonlyArray<T>): ReadonlyArray<Ranked<T>> {
-  const totals = standings.map((standing) => Math.round(standing.scoreThirds * 10))
-  return [...standings].sort(compareStandings).map((standing) => ({ rank: rankOf(totals, Math.round(standing.scoreThirds * 10)), standing }))
+  const seen = new Set<string>()
+  const unique = [...standings].sort(compareStandings).filter((standing) => {
+    if (seen.has(standing.actor.id)) return false
+    seen.add(standing.actor.id)
+    return true
+  })
+  const totals = unique.map((standing) => Math.round(standing.scoreThirds * 10))
+  return unique.map((standing) => ({ rank: rankOf(totals, Math.round(standing.scoreThirds * 10)), standing }))
 }
 
 export function sortedModels(models: Iterable<string>) {
