@@ -22,10 +22,11 @@ function refused(row: { readonly status: number; readonly error: string }) {
   return json({ error: row.error }, row.status)
 }
 
-function validReviewUrl(value: string, tier: Tier): boolean {
+export function validReviewUrl(value: string, tier: Tier): boolean {
   const parsed = URL.parse(value)
   if (parsed === null) return false
-  return parsed.href === value && parsed.origin === siteOrigins[tier] && parsed.username === "" && parsed.password === "" && (parsed.pathname === "/admin" || parsed.pathname.startsWith("/admin/"))
+  const site = new URL(siteOrigins[tier])
+  return parsed.href === value && parsed.protocol === site.protocol && parsed.hostname.toLowerCase().replace(/\.$/u, "") === site.hostname && parsed.port === site.port && parsed.username === "" && parsed.password === "" && (parsed.pathname === "/admin" || parsed.pathname.startsWith("/admin/"))
 }
 
 effect function tierHere() {

@@ -1,0 +1,11 @@
+// spec/backend/blog.md, "The administrators are emailed once, when a post is first live, and never again"
+import { assert, describe, it } from "@effect/vitest"
+import { validReviewUrl } from "../src/notify/admin.vibe"
+
+const citation = `spec/backend/blog.md, "The administrators are emailed once, when a post is first live, and never again"`
+
+describe("validReviewUrl", () => {
+  it(`reads an admin review host with its root dot (${citation})`, () => {
+    assert.deepStrictEqual(["https://slop.cash/admin", "https://slop.cash./admin/x", "https://slop.cash../admin", "https://slop.cash.evil.example/admin", "https://staging.slop.cash/admin", "https://slop.cash/other"].map((url) => validReviewUrl(url, "production")), [true, true, false, false, false, false])
+  })
+})
