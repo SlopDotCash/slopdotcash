@@ -37,7 +37,6 @@ export interface CodamaTypeNode {
   readonly type?: CodamaTypeNode;
   readonly fields?: readonly CodamaStructFieldNode[];
   readonly variants?: readonly CodamaEnumVariantNode[];
-  /** Fixed byte size, fixed array count, COption tag, and defined-type generics: wire layout the IDL hash must not lose. */
   readonly size?: number;
   readonly count?: number;
   readonly fixed?: boolean;
@@ -233,7 +232,6 @@ function normalizeAnchorType(raw: unknown): CodamaTypeNode {
   if (typeof raw.kind === "string") return raw as unknown as CodamaTypeNode;
   if ("vec" in raw) return { kind: "arrayTypeNode", item: normalizeAnchorType(raw.vec) };
   if ("coption" in raw) {
-    // COption carries a 4-byte tag where Option carries 1 byte: not the same wire layout.
     return { kind: "optionTypeNode", item: normalizeAnchorType(raw.coption), fixed: true };
   }
   if ("option" in raw) {
