@@ -410,6 +410,12 @@ export effect function exactMainHead(message: string) {
   try require(checkout === (try environment("GITHUB_SHA")) && current === checkout, message)
 }
 
+export function packetChunkIndex(text: string): number | undefined {
+  if (!/^(?:0|[1-9][0-9]*)$/u.test(text)) return undefined
+  const index = Number(text)
+  return Number.isSafeInteger(index) ? index : undefined
+}
+
 effect function staged(setPhase: (phase: StagingPhase) => void) {
   try trustedMain("Require trusted main packet staging")
   setPhase("source-check")
@@ -421,7 +427,7 @@ effect function staged(setPhase: (phase: StagingPhase) => void) {
   setPhase("manifest")
   const manifestText = try environment("PRIVATE_PACKET_MANIFEST")
   const manifest = try parsePacketManifest(manifestText)
-  const index = Number(try environment("PRIVATE_PACKET_CHUNK_INDEX"))
+  const index = packetChunkIndex(try environment("PRIVATE_PACKET_CHUNK_INDEX")) ?? -1
   setPhase("chunk-stage")
   const result = try stageChunk<ReviewedStorageError, ReviewedStorageServices>(storage, manifestText, index, parts.join(""))
   const complete = index === manifest.chunks.length - 1
