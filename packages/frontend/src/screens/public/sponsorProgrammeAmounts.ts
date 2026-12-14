@@ -26,7 +26,7 @@ export function parseStableDisplayToMinor(raw: string): string | undefined {
   const whole = (matched.groups.whole ?? "").replaceAll(",", "");
   const fraction = (matched.groups.fraction ?? "").padEnd(stableDecimals, "0");
   const minor = BigInt(whole) * 1_000_000n + BigInt(fraction);
-  return minor > 0n ? minor.toString() : undefined;
+  return minor > 0n && minor <= (1n << 128n) - 1n ? minor.toString() : undefined;
 }
 
 export function defaultStartMonth(nowMs: number): string {
