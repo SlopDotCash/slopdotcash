@@ -41,4 +41,7 @@ it('refuses a security case where a security case intake carries its revise perm
   expect(caseOf(caseRecordOf({ intake: intakeOf({ canRevise: null }) }))).toBeUndefined();
   expect(caseOf(caseRecordOf({ intake: intakeOf({ canRevise: "true" }) }))).toBeUndefined();
   expect(caseOf(caseRecordOf({ intake: intakeOf({ canRevise: 1 }) }))).toBeUndefined();
+  expect(caseOf(caseRecordOf({ intake: { canRevise: true } }))).toBeUndefined();
+  expect(caseOf(caseRecordOf({ intake: intakeOf({ state: undefined }) }))).toBeUndefined();
+  expect(caseOf(caseRecordOf({ intake: intakeOf({ canAuthorize: undefined }) }))).toBeUndefined();
 });
