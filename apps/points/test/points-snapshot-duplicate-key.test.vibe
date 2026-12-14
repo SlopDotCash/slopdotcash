@@ -1,0 +1,11 @@
+// spec/points/journal.md, "History is append-only, chained and never moves an occurrence time"
+import { assert, describe, it } from "@effect/vitest"
+import { snapshotJsonOf } from "../src/journal/build.vibe"
+
+const citation = `spec/points/journal.md, "History is append-only, chained and never moves an occurrence time"`
+
+describe("snapshotJsonOf", () => {
+  it(`refuses a snapshot naming one field twice (${citation})`, () => {
+    assert.deepStrictEqual([snapshotJsonOf('{"a":1}'), snapshotJsonOf('{"a":1,"a":2}'), snapshotJsonOf('{"a":1,"\\u0061":2}'), snapshotJsonOf('{"a":{"b":1,"b":2}}'), snapshotJsonOf('{"a":"\\"a\\":1"}'), snapshotJsonOf('[{"a":1},{"a":2}]')], [{ a: 1 }, undefined, undefined, undefined, { a: '"a":1' }, [{ a: 1 }, { a: 2 }]])
+  })
+})
