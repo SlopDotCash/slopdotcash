@@ -13,7 +13,7 @@ const contentsPath = /^contents\/[^?]*(?:\?(.*))?$/u
 const exactRef = /^ref=[a-f0-9]{40}$/u
 const pullPath = /^pulls\/([1-9]\d*)$/u
 const discussionPath = /^(?:pulls\/([1-9]\d*)\/(?:reviews|comments|files|commits)|issues\/([1-9]\d*)\/comments)(?:\?.*)?$/u
-const pullUrl = /^https:\/\/github\.com\/([^/]+\/[^/]+)\/pull\/[1-9]\d*$/u
+const pullUrl = /^https:\/\/github\.com\.?\/([^/]+\/[^/]+)\/pull\/[1-9]\d*$/iu
 const maxReasons = 8
 const readLimitBytes = 16 * 1024 * 1024
 const readConcurrency = 8
@@ -60,6 +60,10 @@ interface ObservedPull {
   readonly repository: string
 }
 
+export function pullRepositoryOf(url: string) {
+  return pullUrl.exec(url)?.[1]?.toLowerCase()
+}
+
 function observedPull(value: unknown): ObservedPull | undefined {
   const pull = fieldsOf(value)
   const state = pull === undefined ? undefined : pullState(pull)
@@ -67,7 +71,7 @@ function observedPull(value: unknown): ObservedPull | undefined {
   const updatedAt = pull?.["updated_at"]
   const url = pull?.["html_url"]
   const number = pull?.["number"]
-  const repository = typeof url === "string" ? pullUrl.exec(url)?.[1] : undefined
+  const repository = typeof url === "string" ? pullRepositoryOf(url) : undefined
   if (state === undefined || typeof id !== "string" || typeof updatedAt !== "string" || !Number.isFinite(Date.parse(updatedAt))
     || typeof url !== "string" || typeof number !== "number" || repository === undefined) return undefined
   return { dependency: { id, updatedAt: isoOf(updatedAt), state, url }, number, repository }

@@ -1,0 +1,11 @@
+// spec/points/collectionMemo.md, "A collection reuses an earlier answer only while every input it was derived from is unchanged"
+import { assert, describe, it } from "@effect/vitest"
+import { pullRepositoryOf } from "../src/value/collect/attributionMemo.vibe"
+
+const citation = `spec/points/collectionMemo.md, "A collection reuses an earlier answer only while every input it was derived from is unchanged"`
+
+describe("pullRepositoryOf", () => {
+  it(`reads an attribution pull request URL in any host case (${citation})`, () => {
+    assert.deepStrictEqual(["https://github.com/Acme/Widgets/pull/7", "HTTPS://GitHub.COM/Acme/Widgets/pull/7", "https://github.com./Acme/Widgets/pull/7", "https://github.com../Acme/Widgets/pull/7", "http://github.com/Acme/Widgets/pull/7", "https://github.example/Acme/Widgets/pull/7"].map((value) => pullRepositoryOf(value)), ["acme/widgets", "acme/widgets", "acme/widgets", undefined, undefined, undefined])
+  })
+})
