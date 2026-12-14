@@ -180,11 +180,13 @@ export function composeScanResult(input: {
 }): ScanComposition {
   const { inspection } = input;
   for (const scanner of [input.primary, input.specialist]) if (scanner !== null && scanner.review.inputManifestSha256 !== inspection.inventorySha256) throw new ReviewInventoryMismatch("A review read another inventory");
-  const truncationNotes = [
+  const uniqueGaps = [...new Set([...inspection.visibilityGaps, ...input.primary.visibilityGaps, ...(input.specialist?.visibilityGaps ?? [])])];
+  const overflowNotes = [
     ...(inspection.dependencyLocks.length > 200 ? ["More than 200 dependency locks"] : []),
     ...(inspection.findings.length > 200 ? ["More than 200 scan findings"] : []),
     ...(inspection.artifacts.length > 500 ? ["More than 500 scan artifacts"] : []),
   ];
+  const truncationNotes = [...overflowNotes, ...(uniqueGaps.length + overflowNotes.length > 50 ? ["More than 50 visibility gaps"] : [])];
   const report = encoder.encode(
     JSON.stringify({
       schemaVersion: "slop-scan-report-v2",
@@ -218,7 +220,7 @@ export function composeScanResult(input: {
     scan: { runId: input.runId, startedAt: input.startedAt, completedAt: input.completedAt, reportSha256: sha256Of(report) },
     coverage: inspection.coverage,
     checks: inspection.checks,
-    visibilityGaps: [...[...new Set([...inspection.visibilityGaps, ...input.primary.visibilityGaps, ...(input.specialist?.visibilityGaps ?? [])])].slice(0, 50 - truncationNotes.length), ...truncationNotes].map(truncateVisibilityGap),
+    visibilityGaps: [...uniqueGaps.slice(0, 50 - truncationNotes.length), ...truncationNotes].map(truncateVisibilityGap),
     execution: input.execution,
     reusedAssessmentId: null,
     primaryReview: scanReview(input.primary),
