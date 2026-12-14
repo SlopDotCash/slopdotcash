@@ -15,8 +15,9 @@ export type PayoutAmountProps = {
 
 const exact = "max-w-full overflow-x-auto whitespace-nowrap tabular-nums";
 
-/** @throws {RangeError} */
+/** @throws {never} */
 export function exactAmount(base: string, decimals: number): string {
+  if (!/^(?:0|[1-9][0-9]*)$/u.test(base) || !Number.isInteger(decimals) || decimals < 0 || decimals > 36) return "unknown";
   return formatBaseUnits({ value: BigInt(base), decimals });
 }
 
