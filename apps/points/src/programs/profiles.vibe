@@ -61,6 +61,7 @@ effect function extendProfiles(path: string) {
 
 export effect function profiles(args: ReadonlyArray<string>) {
   const [command, first = "", second = "", ...flags] = args
+  if (args.some((argument) => argument.trim() === "")) throw new ProfilesUsage({ message: `Usage: ${usage}` })
   if (command === "collect" && args.length === 3) {
     const token = try actionsToken()
     provide collectorRenewal() {
