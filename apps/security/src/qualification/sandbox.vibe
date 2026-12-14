@@ -51,10 +51,16 @@ export function sandboxPlan() {
   return { mode: "plan", origin: stagingOrigin, worker: stagingSandbox, probes: sandboxProbes, changes: "Only harmless disposable sandbox executions; no model, case or evidence publication" }
 }
 
-export effect function qualificationMode(args: ReadonlyArray<string>, usage: string) {
+export function qualificationModeOf(args: ReadonlyArray<string>) {
   if (args.length === 0) return "plan"
   const [flag, mode, ...rest] = args
-  if (flag !== "--mode" || (mode !== "plan" && mode !== "execute") || rest.length !== 0) throw new QualificationRefused({ message: usage })
+  const folded = mode?.trim().toLowerCase()
+  return flag === "--mode" && (folded === "plan" || folded === "execute") && rest.length === 0 ? folded : undefined
+}
+
+export effect function qualificationMode(args: ReadonlyArray<string>, usage: string) {
+  const mode = qualificationModeOf(args)
+  if (mode === undefined) throw new QualificationRefused({ message: usage })
   return mode
 }
 

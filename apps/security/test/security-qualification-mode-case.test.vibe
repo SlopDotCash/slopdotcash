@@ -1,0 +1,11 @@
+// spec/security/sandbox.md, "Story: Execute one verified artifact in isolation and always destroy the sandbox"
+import { assert, describe, it } from "@effect/vitest"
+import { qualificationModeOf } from "../src/qualification/sandbox.vibe"
+
+const citation = `spec/security/sandbox.md, "Story: Execute one verified artifact in isolation and always destroy the sandbox"`
+
+describe("qualificationModeOf", () => {
+  it(`reads the qualification mode in any letter case (${citation})`, () => {
+    assert.deepStrictEqual([[], ["--mode", "plan"], ["--mode", "Execute"], ["--mode", " PLAN "], ["--mode", "run"], ["--mode"], ["--mode", "plan", "extra"]].map((value) => qualificationModeOf(value)), ["plan", "plan", "execute", "plan", undefined, undefined, undefined])
+  })
+})
