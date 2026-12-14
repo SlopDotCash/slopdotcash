@@ -1696,6 +1696,11 @@ export async function listen(server: net.Server, file: string): Promise<boolean>
     });
     if (!error) return true;
     if (error.code !== "EADDRINUSE") throw error;
+    // Capture the stale file's identity before probing: a racer delayed
+    // between its failed probe and its rename must not rename aside (and
+    // delete) the winner's fresh live socket, which would leave two owners.
+    const stale = fs.statSync(file, { throwIfNoEntry: false });
+    if (!stale) continue;
     const probe = await connectTo(file);
     if (probe) { probe.destroy(); return false; }
     // Break the stale socket by renaming it aside, not rm: two owners racing
@@ -1705,6 +1710,14 @@ export async function listen(server: net.Server, file: string): Promise<boolean>
     // retries and finds the winner listening.
     const aside = `${file}.stale-${process.pid}-${Math.random().toString(36).slice(2, 8)}`;
     try { fs.renameSync(file, aside); } catch { continue; }
+    const moved = fs.statSync(aside, { throwIfNoEntry: false });
+    if (!moved || moved.dev !== stale.dev || moved.ino !== stale.ino) {
+      // Not the file we probed: it is a live owner's socket (or a newer
+      // stale one). Put it back when the path is free and retry, where the
+      // probe finds the winner listening; never delete it.
+      try { if (!fs.existsSync(file)) fs.renameSync(aside, file); } catch { /* a newer owner holds the path */ }
+      continue;
+    }
     fs.rmSync(aside, { force: true });
   }
   return false;

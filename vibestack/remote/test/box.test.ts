@@ -74,6 +74,15 @@ describe("listen", () => {
     try {
       const results = await Promise.all([listen(a, file), listen(b, file)]);
       expect(results.filter(Boolean)).toHaveLength(1);
+      // The winner's live socket path is intact: a third owner is refused
+      // and must not rename or delete it.
+      const c = net.createServer();
+      try {
+        expect(await listen(c, file)).toBe(false);
+        expect(fs.existsSync(file)).toBe(true);
+      } finally {
+        c.close();
+      }
     } finally {
       a.close();
       b.close();
