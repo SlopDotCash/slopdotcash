@@ -67,6 +67,7 @@ function record(v: Variant, id: string): SecurityCase {
     disclosureState: "embargoed",
     recognition: "private",
     appealState: "none",
+    technicalDeciderGithubId: null,
     events: [],
   });
   if (decoded === undefined) throw new Error(`fixture did not decode for ${v.key}`);
