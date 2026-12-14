@@ -861,18 +861,24 @@ export function parseSlitherJson(stdout: string): SolidityAuditResult {
   if (start < 0) return { ok: false, tool: "slither", findings: [] };
   try {
     const parsed = JSON.parse(trimmed.slice(start)) as {
+      success?: boolean;
+      error?: unknown;
       results?: { detectors?: { impact?: string; check?: string; description?: string }[] };
     };
     const detectors = parsed.results?.detectors;
-    if (!Array.isArray(detectors)) return { ok: false, tool: "slither", findings: [] };
-    const findings: SolidityAuditFinding[] = detectors
+    if (detectors !== undefined && !Array.isArray(detectors)) return { ok: false, tool: "slither", findings: [] };
+    if (detectors === undefined && !(parsed.success === true && parsed.error == null && parsed.results)) {
+      return { ok: false, tool: "slither", findings: [] };
+    }
+    const findings: SolidityAuditFinding[] = (detectors ?? [])
       .filter((d) => d.impact === "High" || d.impact === "Medium")
       .map((d) => ({
         severity: String(d.impact ?? "High"),
         check: String(d.check ?? "slither"),
         description: String(d.description ?? "").trim(),
       }));
-    return { ok: findings.length === 0, tool: "slither", findings };
+    const toolFailed = parsed.success === false || parsed.error != null;
+    return { ok: !toolFailed && findings.length === 0, tool: "slither", findings };
   } catch {
     return { ok: false, tool: "slither", findings: [] };
   }
@@ -1159,7 +1165,11 @@ async function verifySolidityOwner(req: VerifyRequest): Promise<StageOutcome | u
     });
     return {
       ok: false,
-      summary: parsed.failed ? `Halmos found ${parsed.failed} counterexample(s)` : "Halmos ran no check_* harnesses",
+      summary: parsed.failed
+        ? `Halmos found ${parsed.failed} counterexample(s)`
+        : parsed.passed === 0
+          ? "Halmos ran no check_* harnesses"
+          : "Halmos verification failed",
       detail: cited.length ? cited.join("\n\n") : output,
       cacheable: false,
     };

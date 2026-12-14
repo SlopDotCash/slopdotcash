@@ -883,7 +883,14 @@ describe("Mode-2 EVM/Solidity emitter and TargetBackend", () => {
     expect(parseHalmosOutput("[PASS] check_a(uint256) (paths: 2)").ok).toBe(true);
     expect(parseSlitherJson("compilation finished").ok).toBe(false);
     expect(parseSlitherJson("{}").ok).toBe(false);
-    expect(parseSlitherJson(JSON.stringify({ results: { detectors: [] } })).ok).toBe(true);
+    expect(parseSlitherJson(JSON.stringify({ success: true, error: null, results: {} })).ok).toBe(true);
+    expect(parseSlitherJson(JSON.stringify({ success: false, error: "compilation failed", results: {} })).ok).toBe(false);
+    expect(parseSlitherJson(JSON.stringify({ success: false, error: "compilation failed", results: { detectors: [] } })).ok).toBe(false);
+    expect(parseSlitherJson(JSON.stringify({
+      success: true,
+      error: null,
+      results: { detectors: [{ impact: "Low", check: "naming-convention", description: "name" }] },
+    })).ok).toBe(true);
     expect(parseAderynJson("{}").ok).toBe(false);
     expect(parseAderynJson("not json").ok).toBe(false);
     expect(parseAderynJson(JSON.stringify({ high_issues: { issues: [] } })).ok).toBe(true);
@@ -934,6 +941,45 @@ describe("Mode-2 EVM/Solidity emitter and TargetBackend", () => {
       fs.writeFileSync(vaultPath, "// SPDX-License-Identifier: MIT\ncontract Vault { uint256 public total; }\n", "utf8");
       const stale = await runAderyn();
       expect(stale?.ok).toBe(false);
+
+      fs.mkdirSync(path.join(contractsDir, "test"), { recursive: true });
+      fs.writeFileSync(
+        path.join(contractsDir, "test", "Check.halmos.t.sol"),
+        "// SPDX-License-Identifier: MIT\npragma solidity ^0.8.28;\ncontract Check {\n    function check_ok() public pure {}\n}\n",
+        "utf8",
+      );
+      fs.writeFileSync(
+        path.join(fakeBin, "halmos"),
+        [
+          "#!/bin/sh",
+          'if [ "$1" = "--version" ]; then echo "halmos 0.2.0"; exit 0; fi',
+          `if [ -f "${failMarker}" ]; then echo "[PASS] check_ok() (paths: 1)"; exit 1; fi`,
+          'echo "Running 0 tests for test/Check.halmos.t.sol:Check"',
+          "exit 0",
+          "",
+        ].join("\n"),
+        { mode: 0o755 },
+      );
+      const runHalmos = () =>
+        solidityTarget.verify?.({
+          root,
+          ownerDir: contractsDir,
+          dirPrefix: "contracts",
+          owner: makeSolidityOwnerConfig({
+            stages: { types: "forge", tests: "forge", explore: "skip", verify: "halmos" },
+          }),
+          specs: [],
+          models: new Map(),
+          memory: makeMemory(root),
+        });
+      const stopped = await runHalmos();
+      expect(stopped?.ok).toBe(false);
+      expect(stopped?.summary).toBe("Halmos verification failed");
+
+      fs.rmSync(failMarker);
+      const noHarnesses = await runHalmos();
+      expect(noHarnesses?.ok).toBe(false);
+      expect(noHarnesses?.summary).toBe("Halmos ran no check_* harnesses");
     } finally {
       process.env.PATH = prevPath;
     }
