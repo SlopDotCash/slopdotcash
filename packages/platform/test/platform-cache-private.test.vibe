@@ -1,0 +1,22 @@
+import { assert, it } from "@effect/vitest"
+import { storableRepresentation } from "../src/cache.vibe"
+
+it.effect('The edge cache never stores a private, no-store or Set-Cookie response as a public representation (spec/backend/listing.md, "A restricted project is closed on every public route and a paused one stays listed")', () => effect {
+  try Effect.try(() => assert.deepStrictEqual({
+    plain: storableRepresentation({}),
+    publicControl: storableRepresentation({ "cache-control": "public, max-age=0, s-maxage=60" }),
+    privateControl: storableRepresentation({ "cache-control": "private, no-store" }),
+    noCache: storableRepresentation({ "cache-control": "No-Cache" }),
+    noStoreWithValue: storableRepresentation({ "cache-control": "max-age=0, no-store=1" }),
+    setCookie: storableRepresentation({ "set-cookie": "session=secret; HttpOnly" }),
+    setCookiePublic: storableRepresentation({ "cache-control": "public", "set-cookie": "session=secret" }),
+  }, {
+    plain: true,
+    publicControl: true,
+    privateControl: false,
+    noCache: false,
+    noStoreWithValue: false,
+    setCookie: false,
+    setCookiePublic: false,
+  }))
+}))
