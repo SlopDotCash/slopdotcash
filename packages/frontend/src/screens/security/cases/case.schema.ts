@@ -113,7 +113,7 @@ export const SecurityCase = Schema.Struct({
   triagers: Schema.optional(Schema.Array(Triager)),
   events: Schema.optional(Schema.Array(CaseEvent)),
   deposit: Schema.optional(Schema.NullOr(Schema.Unknown)),
-});
+}).check(Schema.makeFilter((record) => !record.allowedActions.includes("remediation") || record.viewerRoles.includes("security-maintainer") || record.viewerRoles.includes("triager"), { expected: "a security case remediation action names a maintainer or triager" }));
 
 export const CaseList = Schema.Struct({
   viewer: Schema.Struct({ githubId: Schema.String, githubLogin: Schema.String }),
