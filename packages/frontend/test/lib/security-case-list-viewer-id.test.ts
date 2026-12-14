@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { caseListOf } from "../../src/screens/security/cases/case.schema.ts";
+import { caseListOf, caseOf } from "../../src/screens/security/cases/case.schema.ts";
 
 const caseRecordOf = (fields: Record<string, unknown> = {}) => ({
   id: "sc_probe0001",
@@ -37,4 +37,11 @@ it('refuses a security case where security case list viewer names a GitHub id do
   expect(caseListOf(listOf({ viewer: { githubId: "0583231", githubLogin: "hubot" } }))).toBeUndefined();
   expect(caseListOf(listOf({ viewer: { githubId: "hubot", githubLogin: "hubot" } }))).toBeUndefined();
   expect(caseListOf(listOf({ viewer: { githubId: "", githubLogin: "hubot" } }))).toBeUndefined();
+});
+
+it('refuses a triager that does not name a GitHub id (review follow-up)', () => {
+  expect(caseOf(caseRecordOf({ triagers: [{ githubId: "583231", githubLogin: "hubot", revokedAt: null }] }))).toBeDefined();
+  expect(caseOf(caseRecordOf({ triagers: [{ githubId: "hubot", githubLogin: "hubot", revokedAt: null }] }))).toBeUndefined();
+  expect(caseOf(caseRecordOf({ triagers: [{ githubId: "", githubLogin: "hubot", revokedAt: null }] }))).toBeUndefined();
+  expect(caseOf(caseRecordOf({ triagers: [{ githubId: "0583231", githubLogin: "hubot", revokedAt: null }] }))).toBeUndefined();
 });
