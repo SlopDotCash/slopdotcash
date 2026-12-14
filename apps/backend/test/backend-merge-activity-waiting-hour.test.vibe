@@ -1,0 +1,88 @@
+// spec/backend/mergeActivity.md, "Outside pull requests come from authors who cannot merge, never bots or drafts"; spec/backend/mergeActivity.md, "A bounded daily run reads due repositories of active projects"
+import { assert, layer } from "@effect/vitest"
+import type { D1Database, Fetcher } from "@repo/platform/bindings"
+import { webCrypto } from "@repo/platform/crypto"
+import { D1, d1, rows, sql } from "@repo/platform/d1"
+import { noRetry } from "@repo/platform/github"
+import { githubApp } from "@repo/platform/github/app"
+import { outboundVia } from "@repo/platform/http"
+import { type Handler, database, migrate, startWorker } from "@repo/platform/testing"
+import { type SettableClock, settableClock } from "@repo/platform/testing/clock"
+import { type GitHubFake, githubFake } from "@repo/platform/testing/github"
+import { migrationsDir } from "@repo/platform/testing/paths"
+import { refreshMergeActivity } from "../src/projects/mergeActivity/job.vibe"
+import { mergeActivityAnswer } from "../src/projects/mergeActivity/routes.vibe"
+
+const hour = 3_600_000
+const start = 1_794_916_800_000
+const t0 = "2026-11-17T12:00:00.000Z"
+const owner = "slop-test"
+
+service World {
+  readonly fake: GitHubFake
+  readonly clock: SettableClock
+  readonly db: D1Database
+}
+
+error MigrationFailed { file: string }
+
+schema Latest { revision: number }
+
+function iso(millis: number) {
+  return new Date(millis).toISOString()
+}
+
+const Started = Layer.effect(World, effect {
+  const mf = try acquireRelease(sync(() => startWorker({ d1: { SLOP_DB: "merge-activity-waiting-hour" } })), (running) => promise(() => running.dispose()))
+  const applied = try promise(() => migrate(mf, "SLOP_DB", migrationsDir))
+  const broken = applied.find((file) => file.error !== undefined)
+  if (broken !== undefined) throw new MigrationFailed({ file: broken.file })
+  const db = try promise(() => database(mf, "SLOP_DB"))
+  const clock = settableClock(start + hour / 2)
+  const fake = try orDie(Effect.try(() => githubFake({ now: () => clock.now() })))
+  try orDie(Effect.try(() => {
+    const world = fake.world
+    world.addOrg({ id: 5000, login: owner })
+    world.addUser({ id: 5001, login: "maint" })
+    world.addUser({ id: 5002, login: "alice" })
+    world.addMember(owner, "maint")
+    world.addRepo({ id: 7001, owner, name: "alpha" })
+    world.addInstallation({ id: 77, account: owner, repositories: "all", permissions: { pull_requests: "read", issues: "write" } })
+    const boundary = start - 168 * hour
+    for (let index = 0; index < 50; index++) world.addPull({ repo: `${owner}/alpha`, author: "alice", createdAt: iso(boundary + 45 * 60_000) })
+    world.addPull({ repo: `${owner}/alpha`, author: "alice", createdAt: iso(boundary + 50 * 60_000) })
+  }))
+  return { fake, clock, db }
+})
+
+const Shell = Layer.unwrap(effect {
+  const { fake, clock, db } = try World
+  const viaFake: Fetcher = { fetch: (sent) => Promise.resolve(fake.handler(sent as unknown as Parameters<Handler>[0])) as unknown as ReturnType<Fetcher["fetch"]> }
+  const http = outboundVia(viaFake)
+  const app = Layer.provide(githubApp({ appId: fake.app.id, privateKey: Redacted.make(fake.app.privateKeyPem), authority: fake.authority, userAgent: "slop.cash-merge-activity", retry: noRetry }), Layer.mergeAll(http, webCrypto, clock.layer))
+  return Layer.mergeAll(d1(db), http, app)
+})
+
+layer(Layer.provideMerge(Shell, Started), { excludeTestServices: true, timeout: "180 seconds" })((it) => {
+  it.effect('The waiting walk keeps paging through the boundary hour it counts as a week old (spec/backend/mergeActivity.md, "Outside pull requests come from authors who cannot merge, never bots or drafts"; spec/backend/mergeActivity.md, "A bounded daily run reads due repositories of active projects")', () => effect {
+    const { clock } = try World
+    const db = try D1
+    const manifest = JSON.stringify({ id: "alpha", status: "active", listingTier: "community", repositories: [{ id: `${owner}/alpha`, githubUrl: `https://github.com/${owner}/alpha` }] })
+    const digest = "a".repeat(64)
+    try db.run(sql`INSERT INTO project_revisions (project_id, revision, manifest, manifest_sha256, reason, actor_github_id, actor_github_login, created_at) VALUES ('alpha', 1, ${manifest}, ${digest}, 'Seeded', '1', 'member-1', ${t0})`)
+    try db.run(sql`INSERT INTO projects (id, status, revision, manifest, manifest_sha256, created_at, updated_at) VALUES ('alpha', 'active', 1, ${manifest}, ${digest}, ${t0}, ${t0})`)
+    const [latest] = try rows(Latest, sql`SELECT coalesce(max(revision), 0) AS revision FROM project_revisions WHERE project_id = 'alpha'`)
+    provide clock.layer {
+      const refreshed = try refreshMergeActivity()
+      const served = try mergeActivityAnswer()
+      const repository = served.projects[0]?.repositories[0]
+      try Effect.try(() => assert.deepStrictEqual({
+        revision: latest?.revision,
+        refreshed,
+        waitingOutside: repository?.waitingOutside,
+        waitingCapped: repository?.waitingCapped,
+        openOutside: repository?.openOutside,
+      }, { revision: 1, refreshed: { read: 1, failed: 0 }, waitingOutside: 51, waitingCapped: false, openOutside: 51 }))
+    }
+  })
+})

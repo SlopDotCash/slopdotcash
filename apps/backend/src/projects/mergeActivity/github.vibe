@@ -176,7 +176,7 @@ effect function maintainerResponded(owner: string, name: string, node: OpenNode)
 }
 
 effect function openPulls(owner: string, name: string, nowMillis: number) {
-  const waitingBefore = nowMillis - waitingHours * hourMillis
+  const waitingThroughHour = hourOf(nowMillis) - waitingHours
   const open: OpenPull[] = []
   const latest: MergedNode[] = []
   let after: string | null = null
@@ -189,11 +189,11 @@ effect function openPulls(owner: string, name: string, nowMillis: number) {
     if (page === 1) latest.push(...repository.latest.nodes)
     let reachedRecent = false
     for (const node of repository.pullRequests.nodes) {
-      if (millisOf(node.createdAt) > waitingBefore) reachedRecent = true
       const association = associationOf(node)
       const bot = botOf(node)
       const openedAt = hourOf(millisOf(node.createdAt))
-      const waitingEligible = outsideAuthor(association, bot) && !node.isDraft && openedAt <= hourOf(nowMillis) - waitingHours
+      if (openedAt > waitingThroughHour) reachedRecent = true
+      const waitingEligible = outsideAuthor(association, bot) && !node.isDraft && openedAt <= waitingThroughHour
       const response = waitingEligible ? try maintainerResponded(owner, name, node) : { responded: false, capped: false }
       if (response.capped) capped = true
       open.push({
