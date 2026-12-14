@@ -5,5 +5,5 @@
 export function scanNeedsSpecialist(verdict: string, risk: string, flaggedThreat: boolean, seriousFinding: boolean, unreleasedArtifact: boolean): boolean {
   //@ ensures \result <==> (verdict !== "no-findings" || risk !== "low" || flaggedThreat || seriousFinding || unreleasedArtifact)
   //@ ensures (verdict === "no-findings" && risk === "low" && !flaggedThreat && !seriousFinding && !unreleasedArtifact) ==> !\result
-  return verdict !== "no-findings" || risk !== "low" || flaggedThreat || seriousFinding || unreleasedArtifact;
+  return verdict.toLowerCase() !== "no-findings" || risk.toLowerCase() !== "low" || flaggedThreat || seriousFinding || unreleasedArtifact;
 }

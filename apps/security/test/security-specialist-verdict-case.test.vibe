@@ -1,0 +1,11 @@
+// spec/security/admission.md, "The primary review decides and an ambiguous or high-risk finding needs the specialist"
+import { assert, describe, it } from "@effect/vitest"
+import { scanNeedsSpecialist } from "../src/admission/specialist.ts"
+
+const citation = `spec/security/admission.md, "The primary review decides and an ambiguous or high-risk finding needs the specialist"`
+
+describe("scanNeedsSpecialist", () => {
+  it(`reads a clear verdict in either case (${citation})`, () => {
+    assert.deepStrictEqual([scanNeedsSpecialist("No-Findings", "Low", false, false, false), scanNeedsSpecialist("no-findings", "high", false, false, false), scanNeedsSpecialist("findings", "low", false, false, false)], [false, true, true])
+  })
+})
