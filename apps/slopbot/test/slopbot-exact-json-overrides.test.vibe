@@ -1,0 +1,19 @@
+import { assert, it } from "@effect/vitest"
+import { exactJsonIdentity } from "../src/value/proofs/manifest.ts"
+
+it.effect('Reordering overrides keeps manifest identity even with nested-object values (spec/slopbot/valueEvidence.md, "Line counts come from the exact patch or from hash-verified file text, and must sum to the commit's totals")', () => effect {
+  const same = (a: string, b: string) => exactJsonIdentity(a) === exactJsonIdentity(b)
+  try Effect.try(() => assert.deepStrictEqual({
+    stringReorder: same('{"overrides":{"a":"1","b":"2"}}', '{"overrides":{"b":"2","a":"1"}}'),
+    nestedReorder: same('{"overrides":{"a":"1","b":{"c":"2"}}}', '{"overrides":{"b":{"c":"2"},"a":"1"}}'),
+    mixedReorder: same('{"overrides":{"a":{"x":"1"},"b":"2","c":{"y":"3"}}}', '{"overrides":{"c":{"y":"3"},"b":"2","a":{"x":"1"}}}'),
+    changedVersion: same('{"overrides":{"a":"1","b":{"c":"2"}}}', '{"overrides":{"a":"1","b":{"c":"3"}}}'),
+    duplicateKey: exactJsonIdentity('{"overrides":{"a":"1","a":"1"}}'),
+  }, {
+    stringReorder: true,
+    nestedReorder: true,
+    mixedReorder: true,
+    changedVersion: false,
+    duplicateKey: null,
+  }))
+}))
