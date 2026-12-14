@@ -78,7 +78,7 @@ function reviewIdentity(url: string | undefined): string | undefined {
     } catch {
       return undefined;
     }
-    if (!/^[A-Za-z0-9._-]+$/u.test(decoded)) return undefined;
+    if (!/^[A-Za-z0-9._+-]+$/u.test(decoded)) return undefined;
     segments.push(decoded);
   }
   return `${`${segments[0] ?? ""}/${segments[1] ?? ""}`.toLowerCase()}/pull/${path[3]}`;
