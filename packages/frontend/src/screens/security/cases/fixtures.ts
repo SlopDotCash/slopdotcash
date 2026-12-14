@@ -47,6 +47,7 @@ export const maintainerCase: SecurityCase = {
   appealTriage: null,
   rootCauseKey: null,
   duplicateOf: null,
+  receiptEvidenceDigest: null,
   triagers: [{ githubId: "583231", githubLogin: "hubot", revokedAt: null }],
   events: [
     { revision: 1, kind: "submit", at: "2026-11-17T09:00:00.000Z", reason: null },
@@ -91,4 +92,5 @@ export const reporterCase: SecurityCase = {
   nextStep: "Waiting for the project owner's response.",
   analysis: undefined,
   triagers: undefined,
+  receiptEvidenceDigest: undefined,
 };
