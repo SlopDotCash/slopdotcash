@@ -80,7 +80,10 @@ export const bigNumberInteger = (v: any): bigint | undefined => {
   if ((sign !== "1" && sign !== "-1") || exponent === undefined || groups.some((g: string | undefined) => g === undefined || g.startsWith("-") || g.length > 14)) return undefined;
   const coefficient = groups.map((g: string, i: number) => (i === 0 ? g : g.padStart(14, "0"))).join("");
   const shift = BigInt(exponent) - BigInt(coefficient.length - 1);
-  return shift < 0n ? undefined : BigInt(sign) * BigInt(coefficient) * 10n ** shift;
+  // A trace integer is bounded like every other decode: an exponent (or coefficient) asking for more
+  // than 100k digits is refused here instead of materialising 10n ** shift and hanging the replay.
+  if (shift < 0n || shift > 100_000n || coefficient.length > 100_000) return undefined;
+  return BigInt(sign) * BigInt(coefficient) * 10n ** shift;
 };
 
 interface ParserContext {
