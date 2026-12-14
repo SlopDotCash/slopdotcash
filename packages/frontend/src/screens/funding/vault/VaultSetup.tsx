@@ -413,7 +413,7 @@ export function ProvisionalDeposit({ deployment, wallets, address, amount, revie
                   </div>
                 ))}
               </dl>
-              <p className="text-sm text-foreground">This deposit joins the project's free funds. Only the vault owner can award them, or withdraw them less a 2% withdrawal fee to the refund destination below. Depositors have no refund right.</p>
+              <p className="text-sm text-foreground">This deposit joins the project's free funds. Only the vault owner can award them, or withdraw them less a withdrawal fee (10% from January 2027, 2% before) to the refund destination below. Depositors have no refund right.</p>
               <Address value={deployment.owner} label="Refund destination" />
               {step === "reset" ? <p className="text-sm text-muted-foreground">{resetNote}</p> : null}
               <Button className="self-start" loading={busy} onClick={onDeposit}>

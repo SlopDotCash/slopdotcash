@@ -732,7 +732,7 @@ monthly amount, which only the owner sets.
 ```quint
 type SavedFunding = NoSavedRequest | SavedDeposit | SavedWithdrawal
 type PublicFunding = OfferNothing | OfferDeposit | CheckSavedRequest
-pure val noRefundDisclosure = "Anyone can fund this project from their own wallet. Depositors have no refund right. The project owner can withdraw free funds, less a 2% fee."
+pure val noRefundDisclosure = "Anyone can fund this project from their own wallet. Depositors have no refund right. The project owner can withdraw free funds, less a fee: 10% from January 2027, 2% before."
 pure def publicFunding(active: bool, countersOnRecord: bool, saved: SavedFunding): PublicFunding =
   if (not(active) or not(countersOnRecord)) OfferNothing
   else if (saved == NoSavedRequest) OfferDeposit else CheckSavedRequest

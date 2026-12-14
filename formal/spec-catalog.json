@@ -5031,7 +5031,7 @@
     },
     {
       "path": "spec/contracts/evmEscrow.md",
-      "sha256": "92b79d4616821f11a5dea7eb3295636b59b021095cc9a46879c08cb25a12e3e5",
+      "sha256": "9786b719462a22a555508eb57589c12b5af2701b2c3ffdaf648b992495a89f5b",
       "module": "contracts__evmEscrow",
       "stories": [
         {
@@ -5400,7 +5400,7 @@
         },
         {
           "heading": "Story: Pay, refund and claim fees exactly / Anyone moves all accrued fees to the fee recipient",
-          "line": 825,
+          "line": 828,
           "definitions": [
             "canClaimFees",
             "claimFees",
@@ -5409,7 +5409,7 @@
         },
         {
           "heading": "Story: Pay, refund and claim fees exactly / Simulation samples cover distinct and colliding keys, windows, allocations and signatures",
-          "line": 838,
+          "line": 841,
           "definitions": [
             "byValues",
             "registrarValues",
@@ -5473,7 +5473,12 @@
         "contracts__ledger",
         "settlement__money"
       ],
-      "references": []
+      "references": [
+        {
+          "target": "../settlement/money.md",
+          "line": 803
+        }
+      ]
     },
     {
       "path": "spec/contracts/evmPrize.md",
@@ -6104,7 +6109,7 @@
     },
     {
       "path": "spec/contracts/ledger.md",
-      "sha256": "3c15a5eae271a65166a5397941408e932ac1bbb8b99f42c8dfd11cee5fefcf43",
+      "sha256": "67dc3bba74e219aa2ae198c7bf63c47abee9d83fc210f518aec47d3bac356c15",
       "module": "contracts__ledger",
       "stories": [
         {
@@ -6113,15 +6118,15 @@
         },
         {
           "heading": "Story: Reserve each award until it is paid",
-          "line": 83
+          "line": 91
         },
         {
           "heading": "Story: Bound the owner's binding cancellations",
-          "line": 138
+          "line": 146
         },
         {
           "heading": "Story: Admit one monthly allocation per period inside its window",
-          "line": 158
+          "line": 166
         }
       ],
       "rules": [
@@ -6141,7 +6146,7 @@
         },
         {
           "heading": "Story: Charge the published fee once per award or withdrawal / A sponsored bounty award reserves the whole award plus the fee on top and pays the award in full",
-          "line": 48,
+          "line": 56,
           "definitions": [
             "sponsoredGross",
             "lawSponsoredBountyPaysTheAward",
@@ -6152,7 +6157,7 @@
         },
         {
           "heading": "Story: Charge the published fee once per award or withdrawal / The ordinary fee never exceeds the gross and splitting never lowers it",
-          "line": 71,
+          "line": 79,
           "definitions": [
             "lawFeeWithinGross",
             "lawSplitNeverLowersFee"
@@ -6160,7 +6165,7 @@
         },
         {
           "heading": "Story: Reserve each award until it is paid / An award reserves its principal and fee and is paid at most once",
-          "line": 85,
+          "line": 93,
           "definitions": [
             "Award",
             "Leaf",
@@ -6179,7 +6184,7 @@
         },
         {
           "heading": "Story: Reserve each award until it is paid / Paying one unique unpaid award moves exactly its principal and fee from reserved to paid",
-          "line": 115,
+          "line": 123,
           "definitions": [
             "lawPayMovesOneAward",
             "sourceValues",
@@ -6190,7 +6195,7 @@
         },
         {
           "heading": "Story: Bound the owner's binding cancellations / An owner cancels at most three bindings of an actor between payments unless a rotation is pending",
-          "line": 140,
+          "line": 148,
           "definitions": [
             "maxCancels",
             "cancelAllowed",
@@ -6201,7 +6206,7 @@
         },
         {
           "heading": "Story: Admit one monthly allocation per period inside its window / A period's window opens 72 hours after its month ends and closes 72 hours after the next month ends",
-          "line": 160,
+          "line": 168,
           "definitions": [
             "cutoffDelay",
             "validPeriod",
@@ -6217,7 +6222,7 @@
         },
         {
           "heading": "Story: Admit one monthly allocation per period inside its window / The November 2026 window opens on 4 December 2026 and closes on 4 January 2027",
-          "line": 190,
+          "line": 198,
           "definitions": [
             "lawNovember2026Window"
           ]
@@ -6230,12 +6235,16 @@
         {
           "target": "../settlement/money.md",
           "line": 10
+        },
+        {
+          "target": "../settlement/money.md",
+          "line": 21
         }
       ]
     },
     {
       "path": "spec/contracts/solanaEscrow.md",
-      "sha256": "8715ebe3a48a9dabf7a8e40e47438e0f288b87bdc7795ff1dc0b5d0e1e6c285f",
+      "sha256": "eba04b83222285c11aa8a4e90ff2b330f8b9a00f578794622f00fdef913f057b",
       "module": "contracts__solanaEscrow",
       "stories": [
         {
@@ -6627,7 +6636,7 @@
         },
         {
           "heading": "Story: Pay, refund and claim fees exactly / Anyone moves all accrued fees to the fee recipient",
-          "line": 864,
+          "line": 868,
           "definitions": [
             "feesClaimed",
             "canClaimFees",
@@ -6639,7 +6648,7 @@
         },
         {
           "heading": "Story: Pay, refund and claim fees exactly / Simulation samples cover admitted and refused assets, windows, allocations and signers",
-          "line": 881,
+          "line": 885,
           "definitions": [
             "byValues",
             "successorValues",
@@ -6701,7 +6710,12 @@
         "contracts__ledger",
         "settlement__money"
       ],
-      "references": []
+      "references": [
+        {
+          "target": "../settlement/money.md",
+          "line": 847
+        }
+      ]
     },
     {
       "path": "spec/contracts/solanaPrize.md",
@@ -16404,7 +16418,7 @@
     },
     {
       "path": "spec/frontend/projections.md",
-      "sha256": "40a6faec09f6f39fb7407dafc3057e0a730452cb021351daa33fdb4005704a1d",
+      "sha256": "863e72aed5746d19ce54bb25e612d47fb10242255cd861a4666e7c421c13c757",
       "module": "frontend__projections",
       "stories": [
         {
@@ -33776,7 +33790,7 @@
     },
     {
       "path": "spec/settlement/money.md",
-      "sha256": "e446f9b3017213dddd4cc72ef0de16a3f2cd82dad73a6f73e9d830cdbd9d545a",
+      "sha256": "fc9d3726a9207bbef1c95c25fc96e0a9144b5d6fd1da8535b1c0e238f93c0379",
       "module": "settlement__money",
       "stories": [
         {
@@ -34011,7 +34025,7 @@
         },
         {
           "heading": "Story: Multiply and divide full-width monetary values / The legacy floor fee is exactly one base unit below the ordinary fee when 50 does not divide the gross, and equal to it otherwise",
-          "line": 445,
+          "line": 452,
           "definitions": [
             "legacyFloorFeeAmount",
             "ordinaryFeeEvidenceMatches",
@@ -34020,7 +34034,7 @@
         },
         {
           "heading": "Story: Multiply and divide full-width monetary values / Multiplication, division and derived fees preserve valid limb representations",
-          "line": 478,
+          "line": 485,
           "definitions": [
             "lawMultiplySmallValid",
             "lawMultiplyValid",
@@ -34031,7 +34045,7 @@
         },
         {
           "heading": "Story: Multiply and divide full-width monetary values / Simulation samples exercise missing, matching and conflicting evidence",
-          "line": 497,
+          "line": 504,
           "definitions": [
             "assetValues",
             "decimalsValues",
@@ -34055,11 +34069,11 @@
       "references": [
         {
           "target": "../contracts/evmEscrow.md",
-          "line": 451
+          "line": 458
         },
         {
           "target": "./payment.md",
-          "line": 462
+          "line": 469
         }
       ]
     },

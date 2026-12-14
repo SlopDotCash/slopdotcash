@@ -40,7 +40,7 @@ contract FableBase {
     ProjectEscrow internal vault;
 
     function setUp() public virtual {
-        vm.warp(1_800_000_000);
+        vm.warp(1_795_000_000); // 18 November 2026 UTC: the 2% pool fee months
         usdc = new TestDollar();
         vm.prank(REGISTRAR);
         factory = DeployFactory.create(REGISTRAR, FEE, AUTHORITY, DELAY);
@@ -414,7 +414,7 @@ contract FableOddTokenTest is FableBase {
     ProjectEscrow internal oddVault;
 
     function setUp() public override {
-        vm.warp(1_800_000_000);
+        vm.warp(1_795_000_000); // 18 November 2026 UTC: the 2% pool fee months
         odd = new OddToken();
         vm.prank(REGISTRAR);
         EscrowFactory f = DeployFactory.create(REGISTRAR, FEE, AUTHORITY, DELAY);

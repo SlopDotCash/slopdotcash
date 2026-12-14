@@ -53,7 +53,7 @@ effect function withdrawalFeeAccepted(verified: VerifiedDeployment, fetched: Fet
   if (fee < 0n || fee > gross) return false
   if (verified.scope === "ordinary" && fetched.blockTime === undefined) throw refused("Finalized block time is unavailable.")
   const month = withdrawalMonth(verified, fetched.blockTime ?? 0)
-  if (month >= poolFeeRaisedFrom) return fee === poolFeeBase(gross, month)
+  if (month >= poolFeeRaisedFrom && fee === poolFeeBase(gross, month)) return true
   const amounts = Effect.try(() => [toAmount(gross), toAmount(fee)] as const) catch () => undefined
   return amounts !== undefined && ordinaryFeeEvidenceMatches(amounts[0], amounts[1], true)
 }

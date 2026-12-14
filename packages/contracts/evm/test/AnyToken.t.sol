@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.30;
+
+import {EscrowMath} from "../src/EscrowMath.sol";
 import {ERC1967Proxy} from "../src/ProjectEscrow.sol";
 import {DeployFactory} from "./DeployFactory.sol";
 
@@ -111,8 +113,7 @@ contract AnyTokenTest is OpusBase {
         vm.prank(OWNER);
         vault.withdrawUnused(withdrawal);
         uint128 withdrawalFee = (withdrawal + 49) / 50;
-        check(vault.withdrawalFee(withdrawal) == withdrawalFee, "withdrawalFee view");
-        check(vault.withdrawalFee(withdrawal) == vault.payoutFee(withdrawal), "withdrawal fee equals payout fee");
+        check(withdrawalFee == EscrowMath.payoutFee(withdrawal), "withdrawal fee equals payout fee");
         check(token.balanceOf(OWNER) - ownerBefore == withdrawal - withdrawalFee, "refund minus 2%");
         check(vault.totalWithdrawalFees() == withdrawalFee, "withdrawal fee is 2%");
         uint128 accrued = vault.accruedFees();
@@ -141,9 +142,12 @@ contract AnyTokenTest is OpusBase {
     }
 
     function test_feeRoundsUpPerAwardAtAnyScale() public view {
-        check(escrow.payoutFee(1) == 1 && escrow.payoutFee(49) == 1 && escrow.payoutFee(50) == 1, "ceil(gross/50)");
-        check(escrow.payoutFee(51) == 2 && escrow.payoutFee(100) == 2, "ceil(gross/50) above 50");
-        check(escrow.payoutFee(type(uint128).max) == type(uint128).max / 50 + 1, "no overflow at uint128 max");
+        check(
+            EscrowMath.payoutFee(1) == 1 && EscrowMath.payoutFee(49) == 1 && EscrowMath.payoutFee(50) == 1,
+            "ceil(gross/50)"
+        );
+        check(EscrowMath.payoutFee(51) == 2 && EscrowMath.payoutFee(100) == 2, "ceil(gross/50) above 50");
+        check(EscrowMath.payoutFee(type(uint128).max) == type(uint128).max / 50 + 1, "no overflow at uint128 max");
     }
 
     function test_countersRevertOnUint128Overflow() public {
@@ -196,7 +200,8 @@ contract AnyTokenTest is OpusBase {
         escrow.withdrawUnused(49);
         vm.stopPrank();
         check(escrow.totalWithdrawalFees() == 17_000_000 + 2 + 1, "99 pays 2, 49 pays 1");
-        check(escrow.withdrawalFee(type(uint128).max) == type(uint128).max / 50 + 1, "no overflow at uint128 max");
+        check(EscrowMath.payoutFee(type(uint128).max) == type(uint128).max / 50 + 1, "no overflow at uint128 max");
+        check(EscrowMath.poolFee(type(uint128).max, 202701) == type(uint128).max / 10 + 1, "raised fee no overflow");
     }
 
     function test_feeOnTransferDepositReverts() public {

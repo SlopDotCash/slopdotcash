@@ -1839,3 +1839,90 @@ Use a separately reviewed forward repair if a defect prevents completion.
 Preserve pending reserve data, stored award fees, source-use maps and signed
 attempt journals. Rehearse recovery against the affected state before
 signing. Append its implementation review and history as another revision.
+
+## 5. Raised project pool fee upgrade (January 2027)
+
+Operator decision, 14 December 2026: every project pool pays Slop 10% from
+reward month 2027-01 (`spec/settlement/money.md`, "The project pool fee
+follows the reward month"). The vault contracts compute the fee themselves,
+so the rate changes only when the live vaults run the new logic. Until then
+every vault charges 2%, and the off-chain readers refuse a January monthly
+award charged 2% (they hold a monthly award to its period's rate), which
+stalls that vault's January payouts. Upgrade every live ordinary vault, EVM
+and Solana, before the first January monthly commitment: the January window
+opens 72 hours after January ends, 00:00 UTC on 4 February 2027. Upgrading
+before 1 January also makes January withdrawals and hand awards 10% from the
+first day; the site accepts a 2027 withdrawal or hand award at either rate.
+
+### 5.1 What changes
+
+- Monthly awards (`commitMonthly`, `commitMonthlyLeaf`, `commit_monthly_award`)
+  charge `ceil(gross / 10)` when the allocation's period is 202701 or later,
+  else `ceil(gross / 50)` (`EscrowMath.poolFee`, `pool_fee`).
+- An owner's hand award (`commitAward`, `commit`) and an ordinary vault's
+  withdrawal (`withdrawUnused`, `withdraw`, `withdraw_native`) charge the rate
+  of the UTC month of their block, so self-awarding is never cheaper than
+  withdrawing (#907). Bounty and sponsored-bounty vaults keep their rates and
+  a 2% withdrawal fee. Prize vaults are separate contracts and are untouched.
+- `commitMonthly` counts an award already recorded for an entry's source as
+  the same obligation when its fee is anywhere from `floor(gross / 50)` to
+  `ceil(gross / 10)`.
+- EVM: the public `payoutFee(uint128)` and `withdrawalFee(uint128)` getters are
+  removed (no service calls them; the vault was at the 24,576-byte limit).
+- Existing awards keep their stored fee. No storage field changes: the EVM
+  layout only appends to the `7fdedd35` layout (slots 22 to 24 were added by
+  the month-lock change); Solana accounts are unchanged. No initializer and no
+  migration call.
+
+### 5.2 Upgrade keys (read on chain 14 December 2026)
+
+| Network | Key | Holder |
+| --- | --- | --- |
+| Base, Robinhood Chain, Ethereum | factory `0xe51A...4aAb` `upgradeAuthority()` = `0x2Ad20Afa352Ec70E43A6d0E7794cf305c9Cbe35D` | recorded as Shaw's (deployer and upgrade authority, section 4.2) |
+| Solana | program `7E5ZRh5y6Xgg7k3kdS75CMiTE2efoq9PqNWR5fCVDavQ` upgrade authority `EmMRRFhjZmr2SN5RdhV98WPnUhgJxKMoE1itSwUsU8tr` | recorded as Shaw's |
+
+### 5.3 EVM: what the upgrade authority signs
+
+1. Anyone deploys the implementation on Base (8453), Robinhood Chain (4663)
+   and Ethereum (1) with `script/DeployUpgradeImplementations.s.sol` from the
+   merged source. CREATE2 makes the address the same everywhere; from the
+   source of this change it is `0xa4e69ed6E0D174f2792dB7611EFEBDF70Dd1154c`
+   (creation-code keccak `0xe411ff04...10d9da`). Recompute it from the merged
+   commit before signing; any later contract change moves it.
+2. The upgrade authority `0x2Ad2...e35D` sends, value zero, one transaction
+   per live ordinary vault to the vault itself:
+   `upgradeToAndCall(0xa4e69ed6E0D174f2792dB7611EFEBDF70Dd1154c, 0x)`, calldata
+   `0x4f1ef286000000000000000000000000a4e69ed6e0d174f2792db7611efebdf70dd1154c00000000000000000000000000000000000000000000000000000000000000400000000000000000000000000000000000000000000000000000000000000000`.
+   Live vaults on 14 December 2026: Base slopdotcash
+   `0x6c1297c3b96a00347cb501f572cb5811c2a8ed36`, charter
+   `0xe5a5f112da6e128c2cd304762449c58d12007b71`, toon-plugins (retired, still
+   holding fees) `0x4f891b8c3d3fab9150fcdc94176b96863cd02899`; Robinhood Chain
+   thenetwork `0xff77d3f1ca375b03fe12536c8d8111bb6a08805f` (now on an
+   unrecorded implementation `0x69da8f8e...c321` with month locks), fly-ai
+   `0x6fab5c484af57ab54dfe0d7ec628e05f2a813c89`, asi
+   `0x333fe4657bcd7aa348f3452299606f091575c609`. Re-read the registry for
+   vaults created after this date.
+3. On each network the same key calls the factory
+   `setVaultImplementation(0xa4e69ed6E0D174f2792dB7611EFEBDF70Dd1154c)`, so new
+   vaults start on the new logic.
+4. Read back at a finalized block: each vault's ERC-1967 slot names the new
+   implementation, `currentPeriod()` answers, and a test withdrawal is not
+   needed. Then record the upgrade: append the new implementation to each
+   project's `evmUpgrade` review with the outgoing one in `history`
+   (`supersededAtBlock` = that vault's upgrade block) by an admin revision,
+   update `packages/platform/src/chain/reviewed.ts`, and copy the same
+   `evmUpgrade` into the executor's `PAYMENT_DEPLOYMENTS` (section 4.7).
+
+### 5.4 Solana: what the upgrade authority signs
+
+1. Build the program in the pinned image from the merged commit (the
+   `contracts` workflow artifact) and compare its SHA-256 with a local build.
+2. Write it to a buffer (anyone pays), set the buffer authority to
+   `EmMR...U8tr`, and if the artifact is longer than the 743,088-byte program
+   data, extend the program first (`solana program extend`, anyone pays).
+3. `EmMR...U8tr` signs `solana program upgrade <buffer>
+   7E5ZRh5y6Xgg7k3kdS75CMiTE2efoq9PqNWR5fCVDavQ`. No account migration.
+4. The same hour, replace `codeSha256` and `sourceCommit` of the
+   `solana-mainnet` entry in `REVIEWED_SOLANA_PROGRAMS` and release: the
+   attesters, keeper and owner setup verify the exact code and refuse it
+   until the review names it.

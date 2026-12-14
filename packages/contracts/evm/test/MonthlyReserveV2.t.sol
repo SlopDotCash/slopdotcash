@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.30;
+
+import {EscrowMath} from "../src/EscrowMath.sol";
 import {DeployFactory} from "./DeployFactory.sol";
 import {MonthlyTree} from "./MonthlyTree.sol";
 
@@ -498,7 +500,7 @@ contract MonthlyReserveV2Test {
         require(vault.pendingMonthlyGross() == e[2].gross, "only the faulty gross stays reserved");
         bytes32 id = vault.awardId(e[1].sourceDigest);
         address wallet = bindAndPay(id, e[1].actorId);
-        require(usdc.balanceOf(wallet) == e[1].gross - vault.payoutFee(e[1].gross), "settled leaf pays exactly");
+        require(usdc.balanceOf(wallet) == e[1].gross - EscrowMath.payoutFee(e[1].gross), "settled leaf pays exactly");
     }
 
     function test_aRotatedIdentityAuthoritySignsTheRelease() public {

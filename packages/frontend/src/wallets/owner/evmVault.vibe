@@ -371,7 +371,7 @@ export effect function checkTransfer(connection: EvmConnection, vault: EvmVault,
   const seconds = blockSecondsOf(try evmRequest(connection, "eth_getBlockByNumber", [hexQuantity(read.receipt.blockNumber), false]))
   if (seconds === undefined) throw new WalletFailed({ message: "Your wallet returned an invalid block." })
   if (events.length !== 1 || found === undefined || found.event.name !== "UnusedWithdrawn" || found.event.gross !== gross || !same(found.event.destination, vault.owner)
-    || !payoutFeeAccepted(gross, found.event.fee, false, withdrawalMonth(vault, seconds)) || found.event.net !== gross - found.event.fee) throw refused(evmVaultMessages.notRequest)
+    || !(payoutFeeAccepted(gross, found.event.fee, false, withdrawalMonth(vault, seconds)) || payoutFeeAccepted(gross, found.event.fee, false, 0)) || found.event.net !== gross - found.event.fee) throw refused(evmVaultMessages.notRequest)
   return "finalized" satisfies TransferCheck
 }
 

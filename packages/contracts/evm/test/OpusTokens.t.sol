@@ -81,7 +81,7 @@ contract OpusTokensTest is OpusBase {
     OpusOddToken odd;
 
     function setUpOdd(uint8 m) internal {
-        vm.warp(1_800_000_000);
+        vm.warp(1_795_000_000); // 18 November 2026 UTC: the 2% pool fee months
         odd = new OpusOddToken();
         walletKeys[ALICE_WALLET] = OpusWallets.ALICE_KEY;
         vm.prank(REGISTRAR);

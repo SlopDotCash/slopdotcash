@@ -843,7 +843,11 @@ pure def sometimesBountyPaid(p: Program): bool = p.purpose == L::Bounty and p.pa
 to the owner's key. Both refuse a zero gross and a gross that the free
 balance or the vault above its holdings cannot cover, and one that exceeds
 the unpledged free funds (`PledgedFunds`). The fee stays in the
-vault as accrued fees.
+vault as accrued fees. In an ordinary project from January 2027 the fee is
+the raised [project pool fee](../settlement/money.md) of the block's UTC
+month, `ceil(gross / 10)`, as is the fee of an owner's hand award, and a
+monthly award pays the fee of its period (`pool_fee`; operator decision,
+14 December 2026). The model states the rate of months before 2027.
 
 ```quint
 pure def refundable(p: Program, gross: int, transferOk: bool): bool = live(p) and gross > 0

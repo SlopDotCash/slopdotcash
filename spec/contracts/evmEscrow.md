@@ -799,7 +799,10 @@ pure def stepPaidToLiveBinding(before: Escrow, after: Escrow): bool = after.vaul
 
 `withdrawUnused` refuses a zero gross and a gross above the unpledged free
 balance; pledged, reserved, pending and accrued funds cannot be withdrawn. The fee is
-`ceil(gross / 50)` and stays in the vault as accrued fees; the rest goes
+`ceil(gross / 50)`, or in an ordinary vault from January 2027 the raised
+[project pool fee](../settlement/money.md) of the block's UTC month,
+`ceil(gross / 10)` (operator decision, 14 December 2026; the model states the
+earlier rate), and stays in the vault as accrued fees; the rest goes
 only to the owner. Only a deposit or a whole reserve release raises the
 free balance, and only the owner's awards and withdrawals and a monthly
 commit or reservation lower it; closing a pledge raises only the unpledged

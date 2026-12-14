@@ -87,7 +87,7 @@ export function SponsorsView({ projects, mergeLine, networkPays, whoBuilds, live
             Add a project
           </a>
         </div>
-        <p className="mb-2 max-w-[70ch] leading-prose text-muted-foreground">Anyone can deposit from their own wallet into a project's registered vault. Deposits are public. Depositors have no refund right, and the project owner can withdraw free funds, less a 2% fee.</p>
+        <p className="mb-2 max-w-[70ch] leading-prose text-muted-foreground">Anyone can deposit from their own wallet into a project's registered vault. Deposits are public. Depositors have no refund right, and the project owner can withdraw free funds, less a fee: 10% from January 2027, 2% before.</p>
         <DataState status={projects.status} onRetry={projects.onRetry} skeleton={<Skeleton shape="lines" count={6} />}>
           <ul aria-label="Project funding pools" className="grid gap-x-10 gap-y-3 md:grid-cols-2">
             {listed.filter(onSponsors).map((project) => (
@@ -101,14 +101,14 @@ export function SponsorsView({ projects, mergeLine, networkPays, whoBuilds, live
           <div>
             <h2 className={panelTitle}>Fees</h2>
             <p className="mb-3.5 text-sm leading-prose">
-              <Chip>2% fee</Chip>
+              <Chip>10% fee from January 2027</Chip> <Chip>2% through December 2026</Chip>
             </p>
           </div>
           <dl aria-label="Example: $5,000 in gross escrow awards" className="grid gap-3 rounded-lg border border-border p-6">
             {[
               ["Awards", "$5,000"],
-              ["Fee 2%", "$100"],
-              ["Paid out", "$4,900"],
+              ["Fee 10%", "$500"],
+              ["Paid out", "$4,500"],
             ].map(([term, value]) => (
               <div key={term} className="flex flex-wrap items-baseline justify-between gap-2">
                 <dt className="text-ui font-semibold">{term}</dt>
@@ -121,7 +121,7 @@ export function SponsorsView({ projects, mergeLine, networkPays, whoBuilds, live
           <h2 className={panelTitle}>Custody and keys</h2>
           <ul className={twoColumns}>
             <li>Held in the project vault contract.</li>
-            <li>Owner withdrawals: 2% fee. Reserved awards locked.</li>
+            <li>Owner withdrawals: 10% fee from January 2027, 2% before. Reserved awards locked.</li>
             <li>
               <ExternalLink className={recordLink} href={`${SOURCE_REPOSITORY}/blob/${branch}/docs/slop-product-requirements.md#11-source-delivery-and-acceptance`}>
                 Key risks

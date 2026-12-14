@@ -61,7 +61,8 @@ test.each([
   ["2027-01", 20_001n, "Chain event mismatch"],
   ["2027-01", 20_000n, "Chain event mismatch"],
   [undefined, 20_001n, "Recorded Ordinary"],
-  [undefined, 100_001n, "Chain event mismatch"],
+  [undefined, 100_001n, "Recorded RaisedOrdinary"],
+  [undefined, 50_000n, "Chain event mismatch"],
 ] as const)("an award of reward month %s reserved with fee %s in February 2027 is %s", async (month, fee, outcome) => {
   expect(await reserved(month, fee)).toBe(outcome);
 });

@@ -437,7 +437,7 @@ Operator decision, 18 November 2026: a project owner may set a maintainer share 
 
 ### Fees and payment evidence
 
-For ordinary awards and free-fund withdrawals, the fee is `ceil(gross / 50)`: 2%, rounded up. A 100 USDC award pays 98 to the contributor and 2 in fees. A one-base-unit award pays that unit in fees and zero net. Splitting must not reduce the fee.
+For ordinary awards and free-fund withdrawals, the fee is `ceil(gross / 50)`: 2%, rounded up, for reward months through December 2026, and `ceil(gross / 10)`: 10%, rounded up, from January 2027 (operator decision, 14 December 2026). A monthly award pays the rate of its reward month; an owner's hand award and a withdrawal pay the rate of the UTC month of their block. The vault contracts charge it, so the raised rate needs their upgrade. A 100 USDC award pays 98 to the contributor and 2 in fees for December 2026, and 90 and 10 for January 2027. A one-base-unit award pays that unit in fees and zero net. Splitting must not reduce the fee.
 
 Pay token fees in the same token. Do not charge again at claim or retry. Preserve funded awards' original fees through upgrades. Private bounties use section 8's split instead.
 

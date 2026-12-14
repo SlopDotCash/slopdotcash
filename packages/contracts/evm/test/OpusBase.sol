@@ -69,7 +69,7 @@ abstract contract OpusBase {
     ProjectEscrow internal escrow;
 
     function deployWithDelay(uint64 delay) internal {
-        vm.warp(1_800_000_000);
+        vm.warp(1_795_000_000); // 18 November 2026 UTC: the 2% pool fee months
         walletKeys[ALICE_WALLET] = OpusWallets.ALICE_KEY;
         walletKeys[ATTACKER] = OpusWallets.ATTACKER_KEY;
         walletKeys[vm.addr(OpusWallets.NEW_WALLET_KEY)] = OpusWallets.NEW_WALLET_KEY;

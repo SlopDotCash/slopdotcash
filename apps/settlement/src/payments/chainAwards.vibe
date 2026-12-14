@@ -36,8 +36,8 @@ export function holdsAward(chain: ChainAward | undefined, award: FrozenAward, mo
 schema RewardMonthRow { readonly period: string }
 
 export effect function rewardMonthOf(network: string, vault: string, sourceDigest: string) {
-  const row = try first(RewardMonthRow, sql`SELECT period FROM monthly_payment_obligations WHERE network = ${network} AND vault = ${vault} AND source_digest = ${sourceDigest} UNION SELECT period FROM review_fund_payouts WHERE network = ${network} AND vault = ${vault} AND source_digest = ${sourceDigest}`)
-  return row === undefined ? 0 : feeMonthOf(row.period)
+  const row = try first(RewardMonthRow, sql`SELECT period FROM monthly_payment_obligations WHERE network = ${network} AND vault = ${vault} AND source_digest = ${sourceDigest}`)
+  return row === undefined ? undefined : feeMonthOf(row.period)
 }
 
 export effect function chainAwards(network: string, vault: string) {

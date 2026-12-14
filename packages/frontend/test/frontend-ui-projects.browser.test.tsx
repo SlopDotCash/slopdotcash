@@ -1133,7 +1133,7 @@ describe("Fund, reserve and pay one month through its own vault", () => {
     const escrow = named("region", "Project escrow");
     const card: Target = { label: "Fund this project ·", exact: false };
     await shown({ text: "Depositors have no refund right.", within: escrow }).toMatchObject({ visible: true });
-    await shown({ text: "The project owner can withdraw free funds, less a 2% fee.", within: escrow }).toMatchObject({ visible: true });
+    await shown({ text: "The project owner can withdraw free funds, less a fee: 10% from January 2027, 2% before.", within: escrow }).toMatchObject({ visible: true });
     await shown(card).toMatchObject({ count: 0 });
     await site.click(named("button", "Fund this project", { exact: false, within: escrow }));
     await shown(card).toMatchObject({ visible: true });

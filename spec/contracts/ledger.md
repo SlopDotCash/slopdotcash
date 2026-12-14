@@ -15,8 +15,16 @@ reach.
 
 ### An ordinary award or withdrawal pays ceil(gross / 50) and a bounty award pays a quarter
 
-`payoutFee` and `withdrawalFee` in `ProjectEscrow.sol` and `fee_for` in
-`lib.rs` round 2% up once per award or withdrawal. `commitBountyAward` and
+`EscrowMath.payoutFee` in `ProjectEscrow.sol` and `fee_for` in
+`lib.rs` round 2% up once per award or withdrawal. From reward month 2027-01
+an ordinary vault charges the raised
+[project pool fee](../settlement/money.md) instead, 10% rounded up once
+(`EscrowMath.poolFee`, `pool_fee`; operator decision, 14 December 2026): a
+monthly award pays the fee of its allocation's period, and a hand award and a
+withdrawal pay the fee of the UTC month of their block, so the #907 parity
+between awarding free funds to oneself and withdrawing them holds at either
+rate. A bounty or sponsored bounty vault withdrawal keeps 2%. The models
+below state the rate of months before 2027. `commitBountyAward` and
 `commit_bounty` require a gross divisible by four and keep a quarter for
 Slop, with no ordinary fee added, leaving three quarters net. The purpose
 is fixed when the vault is created and keys it, so ordinary, bounty and
