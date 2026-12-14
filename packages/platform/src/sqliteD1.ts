@@ -63,11 +63,17 @@ export function openMemoryD1(migrations: ReadonlyArray<SqlMigration>): MemoryD1 
     const statement = raw.prepare(query);
     // last_insert_rowid() is connection state, not this statement's result: report it only when this
     // statement inserted (the rowid moved, or an INSERT/REPLACE changed rows — an explicit rowid can
-    // repeat the previous one), never as a phantom id after an UPDATE or DELETE.
+    // repeat the previous one, and a CTE can precede the INSERT), never as a phantom id after an
+    // UPDATE or DELETE. An INSERT … ON CONFLICT DO UPDATE that updates an existing row also leaves
+    // the rowid unmoved, so for that shape only a moved rowid counts as an insert; an upsert that
+    // inserts an explicit rowid equal to the previous one is indistinguishable from the update case
+    // through rowid/changes alone and reports 0.
     const rowIdBefore = integerField(lastRowId.get(), "id");
+    const insertLike = /(?:^|[\s(])(?:insert|replace)\s+(?:or\s+\w+\s+)?into\b/i.test(query);
+    const upsertUpdate = /\bon\s+conflict\b[\s\S]*\bdo\s+update\b/i.test(query);
     const inserted = (changes: number): number => {
       const rowIdAfter = integerField(lastRowId.get(), "id");
-      return rowIdAfter !== rowIdBefore || (changes > 0 && /^\s*(?:insert|replace)\b/i.test(query)) ? rowIdAfter : 0;
+      return rowIdAfter !== rowIdBefore || (changes > 0 && insertLike && !upsertUpdate) ? rowIdAfter : 0;
     };
     if (statement.columns().length > 0) {
       const before = integerField(totalChanges.get(), "count");

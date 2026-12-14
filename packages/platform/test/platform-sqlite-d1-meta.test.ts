@@ -21,5 +21,24 @@ describe("openMemoryD1 meta.last_row_id", () => {
     expect(deleteReturning.meta).toEqual({ changes: 1, last_row_id: 0 });
     const third = await database.prepare("INSERT INTO t (v) VALUES (?)").bind("c").run();
     expect(third.meta).toEqual({ changes: 1, last_row_id: 3 });
+    // An upsert that updates the existing row inserted nothing: no phantom id. One that inserts
+    // reports its row.
+    const upsertUpdate = await database
+      .prepare("INSERT INTO t (id, v) VALUES (3, ?) ON CONFLICT(id) DO UPDATE SET v = excluded.v")
+      .bind("e")
+      .run();
+    expect(upsertUpdate.meta).toEqual({ changes: 1, last_row_id: 0 });
+    const upsertInsert = await database
+      .prepare("INSERT INTO t (id, v) VALUES (4, ?) ON CONFLICT(id) DO UPDATE SET v = excluded.v")
+      .bind("f")
+      .run();
+    expect(upsertInsert.meta).toEqual({ changes: 1, last_row_id: 4 });
+    // A CTE-prefixed INSERT is still an insert, even when its explicit rowid repeats the previous one.
+    await database.prepare("DELETE FROM t WHERE id = 4").run();
+    const cteInsert = await database
+      .prepare("WITH x AS (SELECT 4 AS id) INSERT INTO t (id, v) SELECT id, ? FROM x")
+      .bind("d")
+      .run();
+    expect(cteInsert.meta).toEqual({ changes: 1, last_row_id: 4 });
   });
 });
