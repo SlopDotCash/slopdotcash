@@ -67,7 +67,7 @@ function buildVibeTemplate(name: string, source: string, text: string): CachedTe
     ...(step ? [freeze, capture, `snapshot_frozen_${name}`, `snapshot_copy_${name}`, storedCache, cacheSet, prove,
       stringify, `snapshot_machine_${name}`, "KeyValueStore", "PreventSchedulerYield"] : []),
     ...instances.map(held),
-    "adapter_codec",
+    "adapter_codec", "adapter_transform", "adapter_int", "adapter_bigint", "adapter_null_proto", "adapter_map",
     ...declared.filter((d) => d.shape.kind !== "instance").map((d) => `adapter_schema_${d.name}`),
     ...[...new Set([...foreignTypes.values()].map((f) => `adapter_schemas_${f.module}`))],
   ];

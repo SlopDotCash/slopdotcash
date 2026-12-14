@@ -726,9 +726,11 @@ function buildTemplate(name: string, source: string, text: string, options: Effe
     ...(names.length || instances.length ? ["M"] : []),
     ...(step || instances.length ? [RUNTIME] : []),
     ...(step ? [`snapshot_${name}`, `snapshot_in_${name}`, `snapshot_frozen_${name}`, `snapshot_copy_${name}`,
-      `snapshot_cache_${name}`, `snapshot_cache_set_${name}`, prove, `snapshot_machine_${name}`] : []),
+      `snapshot_cache_${name}`, `snapshot_cache_set_${name}`, prove, `snapshot_machine_${name}`,
+      "Context", "Data", "Effect", "Layer", "Ref", "Stream", "SubscriptionRef", "KeyValueStore",
+      "PreventSchedulerYield"] : []),
     ...instances.map(held),
-    CODEC,
+    CODEC, TRANSFORM, INT, BIGINT, NULL_PROTO, MAP_CODEC,
     ...declared.filter((d) => d.shape.kind !== "instance").map((d) => `adapter_schema_${d.name}`),
     ...[...new Set([...foreignTypes.values()].map((f) => `adapter_schemas_${f.module}`))],
   ];
