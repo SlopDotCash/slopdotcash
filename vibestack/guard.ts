@@ -273,17 +273,61 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+/** A `cp`, `mv` or `install` command's sources and the files it writes: its destination, or each source's name inside it when the destination is a directory it copies into (`-t`, or a directory that is already there). */
+function copy(verb: string | undefined, rest: string[], dir: string): { sources: string[]; writes: string[] } | undefined {
+  if (verb !== "cp" && verb !== "mv" && verb !== "install") return undefined;
+  const operands: string[] = [];
+  const valueLetters = verb === "install" ? "mogtS" : "St";
+  const valueLong = new Set(["--suffix", ...(verb === "install" ? ["--mode", "--owner", "--group", "--strip-program"] : [])]);
+  let targetDir: string | undefined, directories = false, parents = false, options = true;
+  for (let i = 0; i < rest.length; i++) {
+    const word = rest[i]!;
+    if (!options || word === "-" || !word.startsWith("-")) { operands.push(word); continue; }
+    if (word === "--") { options = false; continue; }
+    if (word.startsWith("--")) {
+      const eq = word.indexOf("=");
+      const name = eq < 0 ? word : word.slice(0, eq);
+      if (name === "--directory") directories = true;
+      else if (name === "--parents") parents = true;
+      else if (name === "--target-directory") targetDir = eq < 0 ? rest[++i] : word.slice(eq + 1);
+      else if (eq < 0 && valueLong.has(name)) i++;
+      continue;
+    }
+    for (let j = 1; j < word.length; j++) {
+      const letter = word[j]!;
+      if (verb === "install" && letter === "d") directories = true;
+      if (!valueLetters.includes(letter)) continue;
+      const value = j + 1 < word.length ? word.slice(j + 1) : rest[++i];
+      if (letter === "t") targetDir = value;
+      break;
+    }
+  }
+  if (directories && verb === "install") return { sources: [], writes: operands.map((target) => path.resolve(dir, target)) };
+  const sources = targetDir !== undefined ? operands : operands.slice(0, -1);
+  const destination = targetDir ?? operands.at(-1);
+  if (!destination || !sources.length) return { sources: [], writes: [] };
+  const resolved = path.resolve(dir, destination);
+  let intoDirectory = targetDir !== undefined;
+  if (!intoDirectory) { try { intoDirectory = fs.statSync(resolved).isDirectory(); } catch { /* a destination that is not there is the file written */ } }
+  const writes = parents ? sources.map((source) => path.join(resolved, source.replace(/^\/+/, "")))
+    : intoDirectory ? sources.map((source) => { const base = path.basename(source); return base && base !== "." && base !== ".." ? path.join(resolved, base) : resolved; })
+    : [resolved];
+  return { sources, writes };
+}
+
+/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and where `cp`, `mv` and `install` put their sources, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
   return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target))
+      .concat(copy(verb, rest, dir)?.writes ?? []);
   });
 }
 
-/** The files a shell command line deletes: the operands of `rm`, `git rm` and `unlink`, each resolved where it runs. */
+/** The files a shell command line deletes: the operands of `rm`, `git rm` and `unlink`, and the sources `mv` moves away, each resolved where it runs. */
 export function shellDeletes(line: string, cwd: string): string[] {
   return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir }) => {
+    if (verb === "mv") return (copy(verb, rest, dir)?.sources ?? []).map((target) => path.resolve(dir, target));
     let base = dir, args = rest;
     if (verb === "git") {
       for (; args[0]?.startsWith("-"); args = args.slice(args[0] === "-C" || args[0] === "-c" ? 2 : 1)) if (args[0] === "-C" && args[1]) base = path.resolve(base, args[1]);
