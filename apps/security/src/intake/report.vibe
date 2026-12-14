@@ -99,7 +99,7 @@ export function parseReport(value: unknown): ParsedReport {
   const severity = value.severity
   if (severity !== undefined && (typeof severity !== "string" || !severities.includes(severity))) return refused("severity")
   const vector = value.cvssVectorString
-  if (vector !== undefined && (typeof vector !== "string" || vector.length > 200 || !cvss.test(vector))) return refused("vector")
+  if (vector !== undefined && (typeof vector !== "string" || vector.length > 200 || !cvss.test(vector) || new Set(vector.split("/").slice(1).map((part) => part.split(":")[0])).size !== vector.split("/").length - 1)) return refused("vector")
   const cweIds = value.cweIds
   if (cweIds !== undefined && (!Array.isArray(cweIds) || cweIds.length > 10 || cweIds.some((id) => typeof id !== "string" || !cwe.test(id)))) return refused("cwe")
   const listed = value.vulnerabilities

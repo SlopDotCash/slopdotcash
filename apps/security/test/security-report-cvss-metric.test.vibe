@@ -1,0 +1,12 @@
+// spec/security/intake.md, "A report body holds between 1 and 262,144 bytes and any other size creates nothing"
+import { assert, describe, it } from "@effect/vitest"
+import { parseReport } from "../src/intake/report.vibe"
+
+const citation = `spec/security/intake.md, "A report body holds between 1 and 262,144 bytes and any other size creates nothing"`
+
+describe("parseReport", () => {
+  it(`refuses a vector naming one metric twice (${citation})`, () => {
+    const base = { summary: "A clear summary", description: "A description long enough to pass intake checks" }
+    assert.deepStrictEqual([parseReport({ ...base, cvssVectorString: "CVSS:3.1/AV:N/AC:L" }).kind, parseReport({ ...base, cvssVectorString: "CVSS:3.1/AV:N/AV:L" }).kind], ["report", "refused"])
+  })
+})
