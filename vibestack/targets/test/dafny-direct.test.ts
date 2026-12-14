@@ -380,6 +380,43 @@ describe("direct Quint IR -> Dafny 4.11 proof spine", () => {
     }
   }, 180_000);
 
+  it.concurrent("emits a set map and a listMap whose binder shadows the match binder it sits under", async () => {
+    const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "vibestack-dafny-shadow-"));
+    try {
+      const specDir = path.join(scratch, "spec");
+      fs.mkdirSync(specDir, { recursive: true });
+      fs.writeFileSync(path.join(specDir, "parcel.md"), [
+        "# Parcel",
+        "",
+        "## Mapping under a match",
+        "",
+        "### The comprehension binder x shadows the Packed arm's x",
+        "",
+        "```quint",
+        "type Parcel = Packed({ weight: int }) | Lost",
+        "type Row = { f: int }",
+        "type State = { n: int }",
+        "pure val initial: State = { n: 0 }",
+        "pure def mapped(p: Parcel, rs: Set[int]): Set[int] = match p { | Packed(x) => rs.map(x => x + 1) | _ => Set() }",
+        "pure def listed(p: Parcel, rows: List[Row]): List[int] = match p { | Packed(x) => rows.listMap(x => x.f) | _ => List() }",
+        "pure def alwaysNonNeg(s: State): bool = s.n >= 0",
+        "```",
+        "",
+      ].join("\n"));
+
+      const { models } = await buildProjectModels(scratch);
+      const units = proofUnits(scratch, [...models.values()], []);
+      const u = units.find((x) => x.unit === "parcel.ts")!;
+      expect(u.backend).toBe("direct-dafny");
+      // The element x, not the match subject p: no refusal, and no `p.f`.
+      expect(u.dfy).toContain("var x := rs[i_map]; (x + 1)");
+      expect(u.dfy).toContain("x.f");
+      expect(u.dfy).not.toContain("p.f");
+    } finally {
+      fs.rmSync(scratch, { recursive: true, force: true });
+    }
+  }, 180_000);
+
   it.concurrent("mutateSpec distinguishes load-bearing (killed) vs redundant (survived) conjuncts", async () => {
     const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "vibestack-mutate-test-"));
     try {

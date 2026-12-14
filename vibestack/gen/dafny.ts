@@ -269,6 +269,14 @@ function withScope<T>(st: ExprState, names: string[], render: () => T): T {
   try { return render(); } finally { st.locals = outer; }
 }
 
+/** A comprehension binder shadows a match binder of the same name: hide the arm's renaming while its body is emitted, as a lambda does. */
+function shadowed<T>(st: ExprState, name: string, render: () => T): T {
+  const outer = [st.renamed.get(name), st.matchedAs.get(name)] as const;
+  st.renamed.delete(name);
+  st.matchedAs.delete(name);
+  try { return render(); } finally { restore(st.renamed, name, outer[0]); restore(st.matchedAs, name, outer[1]); }
+}
+
 function emitLambdaExpr(ctx: EmitCtx, st: ExprState, emitExpr: (e: Json) => string, params: Json[], body: Json, paramTypes?: (Json | undefined)[]): string {
   const hidden = params.map((p) => [p.name, st.renamed.get(p.name), st.matchedAs.get(p.name)] as const);
   for (const [n] of hidden) { st.renamed.delete(n); st.matchedAs.delete(n); }
@@ -344,7 +352,7 @@ function emitFoldlExpr(
     if (st.inConst) {
       const accName = escapeDafny(acc.name);
       const itemName = escapeDafny(item.name);
-      const mappedBody = withScope(st, [item.name], () => emitExpr(inner));
+      const mappedBody = shadowed(st, item.name, () => withScope(st, [item.name], () => emitExpr(inner)));
       return `Std.Collections.Seq.FoldLeft((${accName}: seq<${dafnyType(outElem)}>, ${itemName}: ${dafnyType(elemType)}) => (${accName} + [${mappedBody}]), [], ${emitExpr(a[0])})`;
     }
     const isSimpleVar = a[0].kind === "name" && !ir.variants.has(a[0].name);
@@ -353,7 +361,7 @@ function emitFoldlExpr(
     const sVar = isSimpleVar ? xsText : freshLocal("s_map", taken);
     const iVar = freshLocal("i_map", (n) => taken(n) || n === sVar);
     const pName = escapeDafny(item.name);
-    const mappedBody = withScope(st, [item.name], () => emitExpr(inner));
+    const mappedBody = shadowed(st, item.name, () => withScope(st, [item.name], () => emitExpr(inner)));
     const comp = `seq(|${sVar}|, ${iVar} requires 0 <= ${iVar} < |${sVar}| => var ${pName} := ${sVar}[${iVar}]; ${mappedBody})`;
     return isSimpleVar ? comp : `(var ${sVar} := ${xsText}; ${comp})`;
   }
@@ -401,7 +409,7 @@ function emitSetOpExpr(
         const taken = (n: string) => usesIdent(x, n) || usesIdent(y.expr, n) || p.name === n;
         const sVar = isSimpleVar ? aText : freshLocal("s_map", taken);
         const iVar = freshLocal("i_map", (n) => taken(n) || n === sVar);
-        const body = withScope(st, [p.name], () => emitExpr(y.expr));
+        const body = shadowed(st, p.name, () => withScope(st, [p.name], () => emitExpr(y.expr)));
         const comp = `seq(|${sVar}|, ${iVar} requires 0 <= ${iVar} < |${sVar}| => var ${escapeDafny(p.name)} := ${sVar}[${iVar}]; ${body})`;
         mapped = isSimpleVar ? comp : `(var ${sVar} := ${aText}; ${comp})`;
       } else {
