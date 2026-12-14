@@ -46,6 +46,13 @@ effect function answered(read: FeedRead) {
   return bytes
 }
 
+export function feedRetryDelaysOf(raw: string): number[] | undefined {
+  const parts = raw.split(",").map((part) => part.trim())
+  if (parts.some((part) => !/^(0|[1-9][0-9]*)$/u.test(part))) return undefined
+  const delays = parts.map((part) => Number(part))
+  return delays.every((delay) => Number.isSafeInteger(delay)) ? delays : undefined
+}
+
 effect function feedRetryDelays(fallback: ReadonlyArray<number>) {
   const invalid = new FeedRefused({ feed: feedRetryDelaysVariable, reason: `${feedRetryDelaysVariable} is invalid` })
   const configured: string = Config.withDefault(Config.String(feedRetryDelaysVariable), "") catch effect () => {
@@ -53,8 +60,8 @@ effect function feedRetryDelays(fallback: ReadonlyArray<number>) {
   }
   const raw = configured.trim()
   if (raw === "") return [...fallback]
-  const delays = raw.split(",").map((part) => Number(part.trim()))
-  if (!delays.every((delay) => Number.isSafeInteger(delay)) || !feedDelaysValid(delays)) throw invalid
+  const delays = feedRetryDelaysOf(raw)
+  if (delays === undefined || !feedDelaysValid(delays)) throw invalid
   return delays
 }
 
