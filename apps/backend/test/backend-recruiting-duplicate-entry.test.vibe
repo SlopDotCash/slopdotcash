@@ -1,0 +1,11 @@
+// spec/backend/recruitingOptIn.md, "Introductions reach only opted-in open contributors through Slop Inbox with zero emails"
+import { assert, describe, it } from "@effect/vitest"
+import { stringArrayOf } from "../src/recruiting/store.vibe"
+
+const citation = `spec/backend/recruitingOptIn.md, "Introductions reach only opted-in open contributors through Slop Inbox with zero emails"`
+
+describe("stringArrayOf", () => {
+  it(`lists a recruiting entry once (${citation})`, () => {
+    assert.deepStrictEqual([stringArrayOf(["en", "EN", "fr"]), stringArrayOf(["slop", "Slop", "feed"]), stringArrayOf("en"), stringArrayOf([1, "en", null])], [["en", "fr"], ["slop", "feed"], [], ["en"]])
+  })
+})
