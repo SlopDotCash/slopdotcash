@@ -168,13 +168,17 @@ effect function read(address: string, accept: string) {
   return try sent(HttpClientRequest.make("GET")(address, { headers: { accept } }))
 }
 
+export function dnsDidOf(records: ReadonlyArray<unknown>) {
+  const dids = [...new Set(records.flatMap((record) => isRecord(record) && record.type === 16 && typeof record.data === "string" ? [record.data.replaceAll("\"", "")] : [])
+    .filter((text) => text.startsWith("did=")).map((text) => text.slice("did=".length)))]
+  const [only] = dids
+  return dids.length === 1 && only !== undefined && didAccepted(only) ? only : undefined
+}
+
 effect function dnsDid(handle: string) {
   const answer = try read(`${dnsOverHttps}?${new URLSearchParams({ name: `_atproto.${handle}`, type: "TXT" }).toString()}`, "application/dns-json")
   const records: ReadonlyArray<unknown> = answer?.status === 200 && isRecord(answer.value) && Array.isArray(answer.value.Answer) ? answer.value.Answer : []
-  const dids = records.flatMap((record) => isRecord(record) && record.type === 16 && typeof record.data === "string" ? [record.data.replaceAll("\"", "")] : [])
-    .filter((text) => text.startsWith("did=")).map((text) => text.slice("did=".length))
-  const [only] = dids
-  return dids.length === 1 && only !== undefined && didAccepted(only) ? only : undefined
+  return dnsDidOf(records)
 }
 
 effect function wellKnownDid(handle: string) {

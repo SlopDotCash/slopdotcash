@@ -1,0 +1,16 @@
+// spec/backend/blueskyReply.md, "An account is found from its handle, and only one whose data server names a single authorization server is signed in"
+import { assert, it } from "@effect/vitest"
+import { dnsDidOf } from "../src/bluesky/oauth.vibe"
+
+const first = "did:plc:aaaaaaaaaaaaaaaaaaaaaaaa"
+const second = "did:plc:bbbbbbbbbbbbbbbbbbbbbbbb"
+const txt = (did: string) => ({ type: 16, data: `"did=${did}"` })
+
+it.effect('A handle whose DNS answer repeats one DID is found, and conflicting DIDs are not (spec/backend/blueskyReply.md, "An account is found from its handle, and only one whose data server names a single authorization server is signed in")', () => effect {
+  try Effect.try(() => {
+    assert.strictEqual(dnsDidOf([txt(first)]), first)
+    assert.strictEqual(dnsDidOf([txt(first), txt(first)]), first)
+    assert.strictEqual(dnsDidOf([txt(first), txt(second)]), undefined)
+    assert.strictEqual(dnsDidOf([{ type: 16, data: "\"other=value\"" }, txt(first), txt(first)]), first)
+  })
+})
