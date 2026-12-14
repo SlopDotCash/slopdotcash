@@ -128,7 +128,7 @@ schema Listed { authority: ListedAuthority; repositories: ReadonlyArray<ListedEn
 
 export function currentPath(githubUrl: string | undefined): string | undefined {
   if (githubUrl === undefined) return undefined
-  const path = URL.parse(githubUrl)?.pathname.replace(/^\/|\/$/gu, "")
+  const path = URL.parse(githubUrl)?.pathname.replace(/^\/|\/$/gu, "").replace(/\.git$/iu, "")
   return path === undefined || path === "" ? undefined : path
 }
 
