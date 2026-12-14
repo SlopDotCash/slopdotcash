@@ -516,6 +516,13 @@ function scanProblems(result: ScanResult): string[] {
   const problems: string[] = [];
   if (result.disposition === "malicious") {
     if (result.confirmation === null) problems.push("A malicious disposition needs reproducible behavior or verified source evidence");
+    if (result.primaryReview.status !== "completed") problems.push("The primary review did not complete");
+    else if (result.primaryReview.inputManifestSha256 !== result.assessed.inputManifestSha256) problems.push("The primary review did not read the assessed inventory");
+    if (specialistRequired(result)) {
+      if (result.specialistReview === null) problems.push("An ambiguous or high-risk result needs a specialist review");
+      else if (result.specialistReview.status !== "completed") problems.push("The specialist review did not complete");
+      else if (result.specialistReview.inputManifestSha256 !== result.assessed.inputManifestSha256) problems.push("The specialist review did not read the assessed inventory");
+    }
     return problems;
   }
   if (result.confirmation !== null) problems.push("Only a malicious disposition carries a confirmation");
