@@ -160,9 +160,6 @@ function canonicalizeAbiParam(param: Record<string, unknown>): string {
       .map(canonicalizeAbiParam)
       .join(",")})`
     : base;
-  // `indexed` decides whether an event argument is a topic, and the name is part of the
-  // generated call shape; `internalType` is source-dependent (forge writes it, other ABI
-  // sources omit it), so it is not part of an entry's identity.
   const indexed = param.indexed === true ? " indexed" : "";
   const name = typeof param.name === "string" && param.name ? ` ${param.name}` : "";
   return `${core}${indexed}${name}`;

@@ -520,8 +520,6 @@ describe("Mode-2 EVM/Solidity emitter and TargetBackend", () => {
     );
     expect(checkWagmiAbiSync(root, contractsDir).ok).toBe(true);
 
-    // Mutability, event indexing/anonymity, and parameter names are part of an entry's
-    // identity: a generated file that only differs there is still out of sync.
     fs.writeFileSync(
       path.join(contractsDir, "out", "Vault.sol", "Vault.abi.json"),
       JSON.stringify([
