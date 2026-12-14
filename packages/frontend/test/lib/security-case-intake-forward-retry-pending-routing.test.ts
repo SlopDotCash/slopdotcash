@@ -41,3 +41,8 @@ it('refuses a security case where a security case intake forward and retry permi
   expect(caseOf(caseRecordOf({ intake: intakeOf({ routingState: "routed" }) }))).toBeUndefined();
   expect(caseOf(caseRecordOf({ intake: { canForward: true } }))).toBeUndefined();
 });
+
+it('reads the remaining intake permission combinations (review follow-up)', () => {
+  expect(caseOf(caseRecordOf({ intake: intakeOf({ canForward: false, canRetryScreening: true, routingState: "routed" }) }))).toBeDefined();
+  expect(caseOf(caseRecordOf())).toBeDefined();
+});
