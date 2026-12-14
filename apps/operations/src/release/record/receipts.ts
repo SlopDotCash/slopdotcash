@@ -127,7 +127,7 @@ export function payment(input: unknown): VaultPayment | null {
   if (typeof p.transactionId !== "string") return null;
   if (typeof dec !== "number" || !Number.isInteger(dec) || dec < 0 || dec > 36) return null;
   if (net === null || net <= 0n) return null;
-  if (typeof p.indexedAt !== "string" || Number.isNaN(Date.parse(p.indexedAt))) return null;
+  if (typeof p.indexedAt !== "string" || !Number.isFinite(Date.parse(p.indexedAt)) || new Date(p.indexedAt).toISOString() !== p.indexedAt) return null;
   const month = p.contributionMonth ?? null;
   if (month !== null && !(typeof month === "string" && MONTH.test(month))) return null;
   return {
