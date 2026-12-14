@@ -24,10 +24,12 @@ const icons: Record<Icon, LucideIcon> = {
 
 export type StatusIconProps = Omit<ComponentProps<"svg">, "children"> & { icon: Icon };
 
-/** The one glyph of each icon of a presentation. Decorative unless named by `aria-label`: the word beside it says what it means. */
+const named = (value: string | undefined) => value !== undefined && value.trim() !== "";
+
+/** The one glyph of each icon of a presentation. Decorative unless named by `aria-label` or `aria-labelledby`: the word beside it says what it means. */
 export function StatusIcon({ icon, className, ...props }: StatusIconProps) {
   const Glyph = icons[icon];
-  return <Glyph aria-hidden={props["aria-label"] ? undefined : true} className={cn("size-4 shrink-0", icon === "Spinner" && "motion-safe:animate-spin", icon === "Placeholder" && "motion-safe:animate-pulse", className)} {...props} />;
+  return <Glyph aria-hidden={named(props["aria-label"]) || named(props["aria-labelledby"]) ? undefined : true} className={cn("size-4 shrink-0", icon === "Spinner" && "motion-safe:animate-spin", icon === "Placeholder" && "motion-safe:animate-pulse", className)} {...props} />;
 }
 
 export type StatusProps = Omit<ComponentProps<"span">, "children"> & {
