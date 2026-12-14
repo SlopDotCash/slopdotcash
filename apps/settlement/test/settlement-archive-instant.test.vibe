@@ -1,0 +1,18 @@
+// spec/settlement/octoberImport.md, "An apply run writes only under the reviewed digest, current main and the production lock"
+import { assert, describe, it } from "@effect/vitest"
+import { bindOctoberArchive } from "../src/october/archiveEvidence.ts"
+
+const citation = `spec/settlement/octoberImport.md, "An apply run writes only under the reviewed digest, current main and the production lock"`
+
+describe("bindOctoberArchive", () => {
+  it(`binds an archived source only at a stated instant (${citation})`, () => {
+    const bind = (mergedAt: string) => {
+      const row = { id: "s1", number: 7, headSha: "a".repeat(40), acceptedSha: "b".repeat(40), mergedAt, winners: [{ key: "k1", revisionId: "rev1" }] }
+      const review = { sourceCommit: "c", reference: { qualificationSha256: "q" }, pointsBatch: "p", registryRevision: 1, manifestSha256: "m", enforcementGeneration: 1, cut: { pointsRevisionCount: 1, jointThrough: "jt", legacyThrough: "lt" } }
+      const receipt = { schemaVersion: "1", mode: "assessment-replay", projectId: "slopdotcash", sourceCommit: "c", sourceRepositoryNodeId: "n", sourceFrom: "2025-01-01T00:00:00Z", sourceThrough: "2026-01-01T00:00:00Z", sourceDigest: "d", sourceCount: 1, expectedPointsDigest: "p", baselineRevisionCount: 1, registryRevision: 1, registryManifestSha256: "m", enforcementGeneration: 1, jointThrough: "jt", legacyThrough: "lt", jointRecords: 1, legacyRecords: 1, replay: { qualificationSha256: "q", privateReviewManifest: "x", archivedOrdinary: { evidenceSha256: "a".repeat(64), sources: [row] } }, receiptDigest: "b".repeat(64) }
+      const scope = { sourceDigest: "d", sourceAudit: { repository: "o/r", repositoryNodeId: "n", from: "2025-01-01T00:00:00Z", through: "2026-01-01T00:00:00Z", sources: [{}] }, official: [], winning: [{ id: "rev1", award: { sourceId: "s1", sourceUrl: "https://github.com/o/r/pull/7", occurredAt: mergedAt, key: "k1" } }] }
+      try { bindOctoberArchive(review as never, receipt as never, scope as never, { jointRecords: 1, legacyRecords: 1 } as never); return "bound" } catch { return "refused" }
+    }
+    assert.deepStrictEqual([bind("2025-99-99T99:99:99Z"), bind("2025-06-01T00:00:00Z")], ["refused", "bound"])
+  })
+})

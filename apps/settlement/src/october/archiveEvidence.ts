@@ -14,6 +14,7 @@ interface ArchiveReview {
 
 const objectId = /^[a-f0-9]{40}$/u;
 const digest = /^[a-f0-9]{64}$/u;
+const instant = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$/u;
 
 function archivedWinnerKeys(row: ArchivedOrdinarySource, scope: SlopOctoberArchiveScope) {
   const { repository } = scope.sourceAudit;
@@ -55,7 +56,7 @@ export function bindOctoberArchive(review: ArchiveReview, receipt: HistoricalRep
   for (const row of archive.sources) {
     if (!missing.delete(row.id) || liveNumbers.has(row.number) || accepted.has(row.acceptedSha) ||
       !Number.isSafeInteger(row.number) || row.number <= 0 || !objectId.test(row.headSha) || !objectId.test(row.acceptedSha) ||
-      row.headSha === row.acceptedSha || row.mergedAt < audit.from || row.mergedAt >= audit.through) {
+      row.headSha === row.acceptedSha || !instant.test(row.mergedAt) || Number.isNaN(Date.parse(row.mergedAt)) || row.mergedAt < audit.from || row.mergedAt >= audit.through) {
       throw new Error("An authenticated archived Slop source conflicts with the canonical census.");
     }
     liveNumbers.add(row.number);
