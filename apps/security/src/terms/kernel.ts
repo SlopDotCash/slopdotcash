@@ -12,26 +12,28 @@ export function splitPossible(gross: bigint, full: boolean): boolean {
 /** @throws {never} */
 //@ pure
 export function feeOnTop(award: bigint): bigint {
-  //@ requires award > 0
-  //@ ensures 1 <= \result && \result <= award
-  //@ ensures (\result - 1) * basisPointsScale < award * securityFeeOnTopBasisPoints && award * securityFeeOnTopBasisPoints <= \result * basisPointsScale
+  //@ ensures award <= 0 ==> \result === 0
+  //@ ensures award > 0 ==> 1 <= \result && \result <= award
+  //@ ensures award > 0 ==> (\result - 1) * basisPointsScale < award * securityFeeOnTopBasisPoints && award * securityFeeOnTopBasisPoints <= \result * basisPointsScale
   return award <= 0n ? 0n : (award * BigInt(securityFeeOnTopBasisPoints) + BigInt(basisPointsScale) - 1n) / BigInt(basisPointsScale);
 }
 
 /** @throws {never} */
 //@ pure
 export function researcherShare(gross: bigint, full: boolean): bigint {
-  //@ requires gross > 0 && (full || gross % 4 === 0)
-  //@ ensures full ==> \result === gross
-  //@ ensures !full ==> \result * 4 === gross * 3
+  //@ requires gross <= 0 || full || gross % 4 === 0
+  //@ ensures gross <= 0 ==> \result === 0
+  //@ ensures gross > 0 && full ==> \result === gross
+  //@ ensures gross > 0 && !full ==> \result * 4 === gross * 3
   return gross <= 0n ? 0n : full ? gross : (gross / 4n) * 3n;
 }
 
 /** @throws {never} */
 //@ pure
 export function platformShare(gross: bigint, full: boolean): bigint {
-  //@ requires gross > 0 && (full || gross % 4 === 0)
+  //@ requires gross <= 0 || full || gross % 4 === 0
   //@ ensures \result >= 0
-  //@ ensures researcherShare(gross, full) + \result === gross
+  //@ ensures gross <= 0 ==> \result === 0
+  //@ ensures gross > 0 ==> researcherShare(gross, full) + \result === gross
   return gross <= 0n || full ? 0n : gross / 4n;
 }

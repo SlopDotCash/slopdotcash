@@ -8,6 +8,10 @@ describe("security terms shares", () => {
     expect(feeOnTop(0n)).toBe(0n);
     expect(researcherShare(-100n, false)).toBe(0n);
     expect(platformShare(-100n, false)).toBe(0n);
+    expect(researcherShare(-100n, true)).toBe(0n);
+    expect(platformShare(-100n, true)).toBe(0n);
+    expect(researcherShare(0n, true)).toBe(0n);
+    expect(platformShare(0n, false)).toBe(0n);
     expect(researcherShare(100n, false)).toBe(75n);
     expect(platformShare(100n, false)).toBe(25n);
   });
