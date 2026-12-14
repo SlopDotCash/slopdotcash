@@ -145,10 +145,10 @@ effect function awardOf(row: AwardRow) {
   return { ...row, assetDecimals: decimals, chain: network.chain } satisfies AccountMonthlyAward
 }
 
-function balancesOf(payments: ReadonlyArray<{ readonly payment: AccountPayment; readonly net: bigint }>): ReadonlyArray<AccountBalance> {
+export function balancesOf(payments: ReadonlyArray<{ readonly payment: Pick<AccountPayment, "chain" | "network" | "assetAddress" | "assetDecimals" | "state">; readonly net: bigint }>): ReadonlyArray<AccountBalance> {
   const byAsset = new Map<string, { readonly chain: PaymentChain; readonly network: string; readonly assetAddress: string; readonly assetDecimals: number; net: bigint }>()
   for (const { payment, net } of payments) {
-    const key = `${payment.chain}\u0000${payment.network}\u0000${payment.assetAddress}`
+    const key = `${payment.chain}\u0000${payment.network}\u0000${payment.chain === "solana" ? payment.assetAddress : payment.assetAddress.toLowerCase()}`
     const found = byAsset.get(key) ?? { chain: payment.chain, network: payment.network, assetAddress: payment.assetAddress, assetDecimals: payment.assetDecimals, net: 0n }
     if (payment.state === "reserved") found.net += net
     byAsset.set(key, found)

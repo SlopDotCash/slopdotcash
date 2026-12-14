@@ -1,0 +1,12 @@
+// spec/settlement/publicRecords.md, "Disclosed direct transfers are paged and never counted as vault payments"
+import { assert, describe, it } from "@effect/vitest"
+import { balancesOf } from "../src/public/account.vibe"
+
+const citation = `spec/settlement/publicRecords.md, "Disclosed direct transfers are paged and never counted as vault payments"`
+
+describe("balancesOf", () => {
+  it(`totals a reserved balance per asset in any address case (${citation})`, () => {
+    const payment = (assetAddress: string) => ({ payment: { chain: "base" as const, network: "base-mainnet", assetAddress, assetDecimals: 6, state: "reserved" as const }, net: 5n })
+    assert.deepStrictEqual(balancesOf([payment("0xAbC0000000000000000000000000000000000001"), payment("0xabc0000000000000000000000000000000000001")]).map((row) => row.netBase), ["10"])
+  })
+})
