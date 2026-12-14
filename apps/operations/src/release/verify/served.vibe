@@ -57,6 +57,7 @@ export interface ServedDifference {
 
 export effect function servedDifferences(origin: string, records: ReadonlyArray<FileRecord>, token: string, patience: Patience) {
   if (!tokenPattern.test(token)) return records.map((record): ServedDifference => ({ path: record.path, answer: "an unusable verification token" }))
+  if (!Number.isSafeInteger(patience.rounds) || patience.rounds < 1 || patience.rounds > 1000 || !Number.isFinite(patience.delaySeconds) || patience.delaySeconds < 0 || patience.delaySeconds > 3600) return records.map((record): ServedDifference => ({ path: record.path, answer: "an unusable verification patience" }))
   let pending: ReadonlyArray<ServedDifference & { readonly record: FileRecord }> = records.map((record) => ({ path: record.path, answer: "unchecked", record }))
   for (let round = 1; round <= patience.rounds && pending.length > 0; round += 1) {
     const failed: Array<ServedDifference & { readonly record: FileRecord }> = []
