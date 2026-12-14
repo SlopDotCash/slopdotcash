@@ -43,6 +43,11 @@ const responseLimit = 1024 * 1024
 const defaultSeconds = 300
 const apiSeconds = 30
 const accountPattern = /^[0-9a-f]{32}$/u
+
+export function cloudflareAccountIdOf(value: string): string | undefined {
+  const lowered = value.toLowerCase()
+  return accountPattern.test(lowered) ? lowered : undefined
+}
 const inherited = ["HOME", "PATH", "TMPDIR", "XDG_CONFIG_HOME", "DOCKER_HOST", "DOCKER_CONFIG"] as const
 
 schema Envelope {
@@ -148,7 +153,8 @@ export function cloudflare(options: CloudflareOptions) {
     const files = try Path.Path
     const root = files.resolve(options.root)
     const wrangler = options.wrangler.includes("/") ? files.resolve(options.wrangler) : options.wrangler
-    const accountId = try Config.String("CLOUDFLARE_ACCOUNT_ID")
+    const configuredAccountId = try Config.String("CLOUDFLARE_ACCOUNT_ID")
+    const accountId = cloudflareAccountIdOf(configuredAccountId) ?? configuredAccountId
     if (!accountPattern.test(accountId)) throw new ToolFailed({ tool: "cloudflare", step: "credentials", message: "CLOUDFLARE_ACCOUNT_ID must be a 32-character hexadecimal account id" })
     const token = try Config.Redacted("CLOUDFLARE_API_TOKEN")
     if (Redacted.value(token).trim() === "") throw new ToolFailed({ tool: "cloudflare", step: "credentials", message: "CLOUDFLARE_API_TOKEN is empty" })
