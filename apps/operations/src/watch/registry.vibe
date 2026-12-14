@@ -33,7 +33,11 @@ export function registeredVaults(registry: unknown): Registered {
   for (const project of projects) {
     const projectId = fieldOf(project, "id")
     if (!filled(projectId)) return { error: "Registry project has no id" }
-    const deployments = fieldOf(fieldOf(project, "escrow"), "deployments") ?? []
+    // Absent escrow/deployments means none; a present-but-null (or otherwise malformed)
+    // escrow or deployments is a broken registry answer, not an empty watch set.
+    const escrow = fieldOf(project, "escrow")
+    if (escrow !== undefined && (typeof escrow !== "object" || escrow === null || Array.isArray(escrow))) return { error: `Registry project ${projectId} has invalid deployments` }
+    const deployments = fieldOf(escrow, "deployments") ?? (escrow !== undefined && "deployments" in escrow ? null : [])
     if (!Array.isArray(deployments)) return { error: `Registry project ${projectId} has invalid deployments` }
     for (const deployment of deployments) {
       if (fieldOf(deployment, "kind") === "prize") continue
