@@ -11,6 +11,8 @@ interface HumanCheckVm {
     function expectRevert(bytes calldata) external;
     function expectEmit(bool, bool, bool, bool, address) external;
     function addr(uint256) external pure returns (address);
+    function getNonce(address) external view returns (uint64);
+    function computeCreateAddress(address, uint256) external pure returns (address);
     function sign(uint256, bytes32) external pure returns (uint8, bytes32, bytes32);
 }
 
@@ -131,6 +133,15 @@ contract HumanCheckDepositsTest is HumanCheckDepositsBase {
         new HumanCheckDeposits(address(usd), OWNER, OWNER, RESOLVER);
         vm.expectRevert(HumanCheckDeposits.InvalidInput.selector);
         new HumanCheckDeposits(address(usd), RESOLVER, OWNER, RESOLVER);
+        address selfAsFeeWallet = vm.computeCreateAddress(address(this), vm.getNonce(address(this)));
+        vm.expectRevert(HumanCheckDeposits.InvalidInput.selector);
+        new HumanCheckDeposits(address(usd), selfAsFeeWallet, OWNER, RESOLVER);
+        address selfAsOwner = vm.computeCreateAddress(address(this), vm.getNonce(address(this)));
+        vm.expectRevert(HumanCheckDeposits.InvalidInput.selector);
+        new HumanCheckDeposits(address(usd), FEE_WALLET, selfAsOwner, RESOLVER);
+        address selfAsResolver = vm.computeCreateAddress(address(this), vm.getNonce(address(this)));
+        vm.expectRevert(HumanCheckDeposits.InvalidInput.selector);
+        new HumanCheckDeposits(address(usd), FEE_WALLET, OWNER, selfAsResolver);
     }
 
     // spec/contracts/humanCheckDeposits.md, "Only the owner pauses and unpauses new deposits, rotates the resolver and hands over ownership, and none of these moves a deposit"
