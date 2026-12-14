@@ -185,6 +185,14 @@ describe("jobs", () => {
     end();
     await done;
     expect(fs.readFileSync(log, "utf8")).toBe("start\nend\nstart\nend\n");
+
+    // A renewal that throws instead of returning a failure string still
+    // settles: the last renewal runs and keepOn resolves.
+    let endRefused: () => void = () => undefined;
+    const endedRefused = new Promise<void>((resolve) => { endRefused = resolve; });
+    const refused = keepOn({ argv: [""], everyMs: 600_000, idleMs: 1_800_000 }, endedRefused, () => undefined);
+    endRefused();
+    await refused;
   }, 30_000);
 });
 

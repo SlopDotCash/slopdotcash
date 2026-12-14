@@ -575,7 +575,12 @@ export function keepOn(stayOn: StayOn, ended: Promise<void>, report: (by: Stayed
     let timer: NodeJS.Timeout | undefined;
     let inFlight: Promise<void> | undefined;
     const round = async () => {
-      const failure = await renew(stayOn, timeoutMs);
+      let failure: string | null;
+      try {
+        failure = await renew(stayOn, timeoutMs);
+      } catch (error) {
+        failure = error instanceof Error ? error.message : String(error);
+      }
       if (over) return;
       if ((failure !== null) !== failing) {
         failing = failure !== null;
