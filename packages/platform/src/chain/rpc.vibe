@@ -87,9 +87,19 @@ export const JsonRpcSchedule = Context.Reference<JsonRpcSchedule>("platform/chai
   defaultValue: () => ({ run: (_request, exchange) => exchange }),
 })
 
-const Envelope = Schema.Struct({ id: Schema.Unknown, result: Schema.optionalKey(Schema.Unknown), error: Schema.optionalKey(Schema.Unknown) })
+const Envelope = Schema.Struct({ jsonrpc: Schema.Literal("2.0"), id: Schema.Unknown, result: Schema.optionalKey(Schema.Unknown), error: Schema.optionalKey(Schema.Unknown) })
 
-const WireError = Schema.Struct({ code: Schema.Number, message: Schema.String, data: Schema.optionalKey(Schema.Unknown) })
+const WireError = Schema.Struct({
+  code: Schema.Int.check(Schema.isBetween({ minimum: Number.MIN_SAFE_INTEGER, maximum: Number.MAX_SAFE_INTEGER })),
+  message: Schema.String,
+  data: Schema.optionalKey(Schema.Unknown),
+})
+
+// Hex revert data is carried through exactly; any other string data gets the
+// same endpoint-secret scrubbing as the error message.
+function scrubbedData(data: string, urls: ReadonlyArray<string>) {
+  return /^0x[0-9a-fA-F]*$/u.test(data) ? data : scrubbed(data, urls)
+}
 
 function retryAfterMillis(header: string | undefined) {
   const value = header?.trim() ?? ""
@@ -127,8 +137,9 @@ effect function request(client: HttpClient.HttpClient, url: string, endpoint: nu
   const envelope = Schema.decodeUnknownEffect(Envelope)(parsed) catch effect () => { throw new RpcMalformed({ method, issue: "answer is not a JSON-RPC object" }) }
   if (envelope.id !== 1) throw new RpcMalformed({ method, issue: "answer id does not match the request" })
   if (envelope.error !== undefined && envelope.error !== null) {
+    if ("result" in envelope) throw new RpcMalformed({ method, issue: "answer carries both a result and an error" })
     const wire = Schema.decodeUnknownEffect(WireError)(envelope.error) catch effect () => { throw new RpcMalformed({ method, issue: "error object is malformed" }) }
-    throw new RpcRefused({ method, code: wire.code, message: scrubbed(wire.message, urls), data: typeof wire.data === "string" ? wire.data : undefined, dataAbsent: !("data" in wire) })
+    throw new RpcRefused({ method, code: wire.code, message: scrubbed(wire.message, urls), data: typeof wire.data === "string" ? scrubbedData(wire.data, urls) : undefined, dataAbsent: !("data" in wire) })
   }
   if (!("result" in envelope)) throw new RpcMalformed({ method, issue: "answer has no result" })
   return envelope.result
