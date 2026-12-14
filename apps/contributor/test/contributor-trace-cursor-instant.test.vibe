@@ -1,0 +1,11 @@
+// spec/contributor/traceServer.md, "The run, its intents, reservation, objects and events are separate records"
+import { assert, describe, it } from "@effect/vitest"
+import { traceCursor } from "../src/traces/collection.vibe"
+
+const citation = `spec/contributor/traceServer.md, "The run, its intents, reservation, objects and events are separate records"`
+
+describe("traceCursor", () => {
+  it(`reads a trace cursor instant at zero offset (${citation})`, () => {
+    assert.deepStrictEqual([null, "2026-01-02T03:04:05.000Z|run-1", "2026-01-02T03:04:05+00:00|run-1", "2026-01-02T03:04:05.120000Z|run-1", "2026-01-02T03:04:05+01:00|run-1", "2026-01-02T03:04:05.1234Z|run-1", "2026-02-30T03:04:05Z|run-1", "2026-01-02|run-1"].map((value) => traceCursor(value)), [null, { at: "2026-01-02T03:04:05.000Z", runId: "run-1" }, { at: "2026-01-02T03:04:05.000Z", runId: "run-1" }, { at: "2026-01-02T03:04:05.120Z", runId: "run-1" }, "invalid", "invalid", "invalid", "invalid"])
+  })
+})

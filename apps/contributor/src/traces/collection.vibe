@@ -77,18 +77,22 @@ effect function refuseClosed(githubId: string) {
   if (row?.yes === 1) throw refuse(403, "account_closed", "This account is closed.")
 }
 
-function parseCursor(raw: string | null): { readonly at: string; readonly runId: string } | null | "invalid" {
+export function traceCursor(raw: string | null): { readonly at: string; readonly runId: string } | null | "invalid" {
   if (raw === null) return null
   const split = raw.lastIndexOf("|")
-  const at = raw.slice(0, split)
+  const written = raw.slice(0, split)
   const runId = raw.slice(split + 1)
+  const match = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(?:\.(\d{1,6}))?(?:Z|[+-]00:00)$/u.exec(written)
+  const fraction = match?.[2] ?? ""
+  if (split < 1 || match === null || !runIdPattern.test(runId) || /[^0]/u.test(fraction.slice(3))) return "invalid"
+  const at = `${match[1] ?? ""}.${fraction.padEnd(3, "0").slice(0, 3)}Z`
   const parsed = Date.parse(at)
-  if (split < 1 || !runIdPattern.test(runId) || Number.isNaN(parsed) || new Date(parsed).toISOString() !== at) return "invalid"
+  if (Number.isNaN(parsed) || new Date(parsed).toISOString() !== at) return "invalid"
   return { at, runId }
 }
 
 effect function cursorOf(query: URLSearchParams) {
-  const cursor = parseCursor(query.get("cursor"))
+  const cursor = traceCursor(query.get("cursor"))
   if (cursor === "invalid") throw refuse(400, "invalid_cursor", "The page cursor is invalid.")
   return cursor
 }
