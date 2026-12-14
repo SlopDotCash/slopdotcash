@@ -1,0 +1,11 @@
+// spec/operations/slopbotRuntime.md, "Story: Observe the Slopbot runtime only from three agreeing reads of the expected source"
+import { assert, describe, it } from "@effect/vitest"
+import { inspectTargetOf } from "../src/programs/inspect.vibe"
+
+const citation = `spec/operations/slopbotRuntime.md, "Story: Observe the Slopbot runtime only from three agreeing reads of the expected source"`
+
+describe("inspectTargetOf", () => {
+  it(`reads the inspect target in any letter case (${citation})`, () => {
+    assert.deepStrictEqual([["slopbot-runtime"], ["SLOPBOT-RUNTIME", "--validate-selection"], [" Slopbot-App-Quota "], ["runtime"], []].map((value) => inspectTargetOf(value)?.target), ["slopbot-runtime", "slopbot-runtime", "slopbot-app-quota", undefined, undefined])
+  })
+})

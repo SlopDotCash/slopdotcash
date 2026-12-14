@@ -49,9 +49,15 @@ effect function slopbotAppQuota(rest: ReadonlyArray<string>) {
   }), refused)
 }
 
-export effect function inspect(args: ReadonlyArray<string>) {
+export function inspectTargetOf(args: ReadonlyArray<string>) {
   const [target, ...rest] = args
-  if (target === "slopbot-runtime") return try slopbotRuntime(rest)
-  if (target === "slopbot-app-quota") return try slopbotAppQuota(rest)
+  const folded = target?.trim().toLowerCase()
+  return folded === "slopbot-runtime" || folded === "slopbot-app-quota" ? { target: folded, rest } : undefined
+}
+
+export effect function inspect(args: ReadonlyArray<string>) {
+  const selected = inspectTargetOf(args)
+  if (selected?.target === "slopbot-runtime") return try slopbotRuntime(selected.rest)
+  if (selected?.target === "slopbot-app-quota") return try slopbotAppQuota(selected.rest)
   throw new InspectUsage({ message: usage })
 }
