@@ -182,6 +182,13 @@ export function checkedReservation(reservation: MonthlyReservation): MonthlyRese
 export function monthlyReservation(input: { readonly allocationDigest: Bytes32; readonly entries: ReadonlyArray<MonthlyEntry>; readonly awards: ReadonlyArray<AwardState>; readonly sourceSequence: bigint }): { readonly reservation: MonthlyReservation; readonly remaining: ReadonlyArray<MonthlyEntry>; readonly tree: SumTree } {
   const { entries, awards } = input;
   if (awards.length !== entries.length) throw new RangeError("Every monthly source needs its award state");
+  for (const [index, entry] of entries.entries()) {
+    const award = awards[index];
+    if (award === undefined) throw new RangeError("Every monthly source needs its award state");
+    const empty = award.actor === 0n && award.gross === 0n && award.fee === 0n && isZero(award.sourceDigest) && award.committedAt === 0n && !award.paid;
+    if (!empty && (award.actor !== entry.actor || award.gross !== entry.gross || award.sourceDigest.toLowerCase() !== entry.sourceDigest.toLowerCase()))
+      throw new RangeError("Monthly award state differs from its entry");
+  }
   sumTree(entries);
   const wholeGross = entries.reduce((sum, entry) => checked(sum + entry.gross, U128_MAX, "Monthly amount exceeds chain range"), 0n);
   const remaining = entries.filter((_, index) => awards[index]?.actor === 0n);
