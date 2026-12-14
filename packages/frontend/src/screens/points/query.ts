@@ -1,5 +1,6 @@
 // spec/frontend/navigation.md, "The browser remembers its requested page independently of authentication"
 import { useSyncExternalStore } from "react";
+import { notifyAddressChange } from "../../app/useAddress.ts";
 
 const listeners = new Set<() => void>();
 
@@ -7,10 +8,12 @@ const subscribe = (notify: () => void) => {
   listeners.add(notify);
   addEventListener("popstate", notify);
   addEventListener("hashchange", notify);
+  addEventListener("slop:address", notify);
   return () => {
     listeners.delete(notify);
     removeEventListener("popstate", notify);
     removeEventListener("hashchange", notify);
+    removeEventListener("slop:address", notify);
   };
 };
 
@@ -32,5 +35,8 @@ export function writeQuery(values: Readonly<Record<string, string>>, notify = tr
   }
   if (url.href === location.href) return;
   history.replaceState(history.state, "", url);
-  if (notify) for (const listener of listeners) listener();
+  if (notify) {
+    for (const listener of listeners) listener();
+    notifyAddressChange();
+  }
 }
