@@ -1,0 +1,11 @@
+// spec/security/admission.md, "Publication records its intent, sends once, keeps uncertainty and records the result exactly once"
+import { assert, describe, it } from "@effect/vitest"
+import { repeatedJsonKey } from "../src/admission/journal.vibe"
+
+const citation = `spec/security/admission.md, "Publication records its intent, sends once, keeps uncertainty and records the result exactly once"`
+
+describe("repeatedJsonKey", () => {
+  it(`refuses an admission journal naming one field twice (${citation})`, () => {
+    assert.deepStrictEqual(['{"operation":"has","operation":"reserve"}', '{"operation":"has","oper\\u0061tion":"reserve"}', '{"meta":{"operation":"has","operation":"reserve"}}', '{"operation":"has"}', '{"a":{"operation":"x"},"b":{"operation":"y"}}', '{"note":"\\"operation\\":1"}'].map((text) => repeatedJsonKey(text)), [true, true, true, false, false, false])
+  })
+})
