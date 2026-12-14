@@ -245,8 +245,8 @@ effect function checkedPlan(plan: EscrowPlan, registry: Registry) {
   return plan
 }
 
-function exactPins(sourceDigest: string, bindingVersion: number) {
-  return digest.test(sourceDigest.replace(/^0x/u, "")) && Number.isSafeInteger(bindingVersion) && bindingVersion >= 1
+export function exactPins(sourceDigest: string, bindingVersion: number): boolean {
+  return digest.test(sourceDigest.toLowerCase().replace(/^0x/u, "")) && Number.isSafeInteger(bindingVersion) && bindingVersion >= 1
 }
 
 export effect function buildEvmPlan(pins: EvmPins, awardId: Hex, registry: Registry) {

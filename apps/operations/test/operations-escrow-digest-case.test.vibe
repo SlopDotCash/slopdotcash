@@ -1,0 +1,11 @@
+// spec/operations/escrowQualification.md, "Qualification requires launch, exact network and vault evidence, a reviewed plan, and current owner authorization"
+import { assert, describe, it } from "@effect/vitest"
+import { exactPins } from "../src/qualification/escrow/plan.vibe"
+
+const citation = `spec/operations/escrowQualification.md, "Qualification requires launch, exact network and vault evidence, a reviewed plan, and current owner authorization"`
+
+describe("exactPins", () => {
+  it(`reads an escrow source digest in any hex case (${citation})`, () => {
+    assert.deepStrictEqual([["a".repeat(64), 1], ["0x" + "ab".repeat(32), 1], ["0X" + "AB".repeat(32), 2], ["AB".repeat(32), 1], ["ab".repeat(31), 1], ["zz".repeat(32), 1], ["a".repeat(64), 0]].map(([value, version]) => exactPins(String(value), Number(version))), [true, true, true, true, false, false, false])
+  })
+})
