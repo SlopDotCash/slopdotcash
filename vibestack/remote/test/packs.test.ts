@@ -504,6 +504,21 @@ describe("packs", () => {
     expect(listed(a.repo, 2)).toEqual([kept.sha256]);
   });
 
+  it("does not settle a pack whose pool slug is blocked by a file, and lands it once the way is clear", async () => {
+    const a = box(idFor(2));
+    const items = computed(a.pool, ".spec-cache", 2);
+    await a.exchange(items);
+    const reader = box(idFor(4), a.repo);
+    fs.writeFileSync(path.join(reader.pool, ".spec-cache"), "in the way\n");
+    const blocked = await reader.exchange();
+    expect(blocked).toMatchObject({ pulled: 0, landed: 0, rejected: 0 });
+    expect(blocked.trouble).toContain("unpacking");
+    expect(reader.ledger.imported).toEqual({});
+    fs.rmSync(path.join(reader.pool, ".spec-cache"));
+    expect(await reader.exchange()).toMatchObject({ pulled: 1, landed: 2 });
+    expect(held(reader.pool, items)).toEqual(items);
+  });
+
   it("a read-only box imports and never writes, and holds no list of results to publish", async () => {
     const a = box(idFor(2));
     const reader = box(idFor(4), a.repo);

@@ -475,19 +475,29 @@ async function list(round: Round, key: string, listed: readonly PackRef[], mine:
   round.failures.push(`another box kept replacing this box's slot through ${SLOT_WRITES} writes`);
 }
 
-/** Links `bytes` into <pool>/<slug>/<name> through a scratch file; false when that name is already there. */
+/** Links `bytes` into <pool>/<slug>/<name> through a scratch file; false when that name is already there as a file. */
 function place(pool: string, scratch: string, slug: string, name: string, bytes: Uint8Array): boolean {
   const target = path.join(pool, slug, name);
-  if (fs.existsSync(target)) return false;
+  const blocked = () => Object.assign(new Error(`${target} is in the way of a pooled result`), { code: "EEXIST" });
+  try {
+    if (fs.lstatSync(target).isFile()) return false;
+    throw blocked();
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+  }
   const staged = path.join(scratch, name);
   fs.writeFileSync(staged, bytes);
   try {
+    // Outside the link's EEXIST catch: a slug path blocked by a file is not "already there".
     fs.mkdirSync(path.dirname(target), { recursive: true });
-    fs.linkSync(staged, target);
+    try {
+      fs.linkSync(staged, target);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+      if (!fs.lstatSync(target).isFile()) throw blocked();
+      return false;
+    }
     return true;
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "EEXIST") return false;
-    throw error;
   } finally {
     fs.rmSync(staged, { force: true });
   }
@@ -573,7 +583,10 @@ export async function exchange(
               if (place(repo.pool, incoming, where.slug, where.name, entry.bytes)) landed++;
               elsewhere.add(entry.name);
             } catch (error) {
-              if (CLEARS_UP.has((error as NodeJS.ErrnoException).code ?? "")) { unplaced = (error as Error).message; break; }
+              const code = (error as NodeJS.ErrnoException).code ?? "";
+              // A blocked pool path (EEXIST/ENOTDIR) is not a refused entry: leave the pack
+              // unsettled so the next round, once the way is clear, lands it.
+              if (CLEARS_UP.has(code) || code === "EEXIST" || code === "ENOTDIR") { unplaced = (error as Error).message; break; }
               rejected++;
             }
           }
