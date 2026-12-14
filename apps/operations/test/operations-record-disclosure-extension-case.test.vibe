@@ -1,0 +1,11 @@
+// spec/operations/recordPublication.md, "Every release rebuilds /data/record.json without failing the release and never drops a published receipt"
+import { assert, describe, it } from "@effect/vitest"
+import { disclosureFileName } from "../src/release/record/agg.ts"
+
+const citation = `spec/operations/recordPublication.md, "Every release rebuilds /data/record.json without failing the release and never drops a published receipt"`
+
+describe("disclosureFileName", () => {
+  it(`lists a record disclosure named with an uppercase extension (${citation})`, () => {
+    assert.deepStrictEqual(["funding.json", "Funding.JSON", "funding.Json", "funding.jsonx", "json"].map((name) => disclosureFileName(name)), [true, true, true, false, false])
+  })
+})

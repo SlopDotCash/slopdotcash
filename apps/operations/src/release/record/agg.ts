@@ -502,6 +502,10 @@ export function aggregateMonths(
     });
 }
 
+export function disclosureFileName(name: string): boolean {
+  return name.toLowerCase().endsWith(".json");
+}
+
 export async function discover(fetchJson: JsonFetcher): Promise<RecordSources> {
   const ls = async (path: string): Promise<ReadonlyArray<RawRecord>> =>
     asArray(await fetchJson(`${SOURCES.api}${path}?ref=${ARCHIVE_REF}`))
@@ -517,7 +521,7 @@ export async function discover(fetchJson: JsonFetcher): Promise<RecordSources> {
   const projectSource = registry.length > 0 ? "registry" : "archive";
   const projects = registry.length > 0 ? registry : dirs(await ls("projects"));
   const disclosures = (await ls("disclosures"))
-    .filter((x) => x.type === "file" && typeof x.name === "string" && x.name.endsWith(".json"))
+    .filter((x) => x.type === "file" && typeof x.name === "string" && disclosureFileName(x.name))
     .map((x) => x.name as string)
     .sort();
   const cycles: RecordCycleSource[] = [];
