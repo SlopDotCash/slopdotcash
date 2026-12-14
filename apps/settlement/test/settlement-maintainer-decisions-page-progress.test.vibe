@@ -1,0 +1,81 @@
+// spec/settlement/maintainerShare.md, "A change starts with the next UTC month, and a month is proposed only from a complete read"
+import { assert, it } from "@effect/vitest"
+import { GitHub } from "@repo/platform/github"
+import { GitHubApp } from "@repo/platform/github/app"
+import { parsePeriod } from "../src/kernels/calendar.ts"
+import { MaintainerDecisions, maintainerDecisions } from "../src/monthly/maintainerDecisions.vibe"
+
+const at = "2027-01-05T10:00:00.000Z"
+
+function node(number: number) {
+  return {
+    number,
+    updatedAt: at,
+    closedAt: at,
+    mergedAt: at,
+    authorAssociation: "MEMBER",
+    author: { __typename: "User", login: "maintainer" },
+    mergedBy: { __typename: "User", login: "maintainer" },
+    isCrossRepository: false,
+    headRepository: { id: "R_head" },
+    headRepositoryOwner: null,
+    timelineItems: { nodes: [] },
+    refDeletions: { totalCount: 0, nodes: [] },
+  }
+}
+
+function pageOf(nodes: ReadonlyArray<unknown>, hasNextPage: boolean, endCursor: string | null) {
+  return { repository: { id: "R_1", pullRequests: { pageInfo: { hasNextPage, endCursor }, nodes } } }
+}
+
+effect function checked(read: (after: string | null, reads: number) => unknown) {
+  let reads = 0
+  const github = Layer.succeed(GitHub, {
+    graphql: (_query: string, variables: Readonly<Record<string, unknown>>) => effect {
+      reads += 1
+      return read(typeof variables.after === "string" ? variables.after : null, reads)
+    },
+  } as unknown as GitHub.Shape)
+  const app = Layer.succeed(GitHubApp, {
+    appJwt: () => Effect.die(new Error("roles must not be read")),
+    installationToken: () => Effect.die(new Error("roles must not be read")),
+    installationFor: () => Effect.die(new Error("roles must not be read")),
+    asInstallation: () => Effect.die(new Error("roles must not be read")),
+  } as unknown as GitHubApp.Shape)
+  const http = Layer.succeed(HttpClient.HttpClient, HttpClient.make(() => effect {
+    return try die(new Error("the decision read must not call HTTP directly"))
+  }))
+  const layer = Layer.provide(maintainerDecisions, Layer.mergeAll(github, app, http))
+  provide layer {
+    const period = parsePeriod("2027-01")
+    if (period === undefined) return try die(new Error("period must parse"))
+    const result = (try MaintainerDecisions).read({
+      projectId: "demo",
+      period,
+      repositories: [{ id: "acme/demo", nodeId: "R_1" }],
+    }) catch (error) => `${error._tag}: ${error.reason}`
+    return { outcome: typeof result === "string" ? result : "ok", reads }
+  }
+}
+
+it.effect('Maintainer decision read refuses a page with no new pull requests, an empty cursor, or a cycling cursor instead of paging to the page cap (spec/settlement/maintainerShare.md, "A change starts with the next UTC month, and a month is proposed only from a complete read")', () => effect {
+  const empty = try checked((_after, reads) => pageOf([], true, `empty-${reads}`))
+  const repeated = try checked((after, reads) => pageOf([node(1)], true, after === null ? "first" : `repeated-${reads}`))
+  const emptyCursor = try checked(() => pageOf([node(1)], true, ""))
+  const cycle = try checked((after) => after === null
+    ? pageOf([node(1)], true, "a")
+    : after === "a" ? pageOf([node(2)], true, "b") : pageOf([node(3)], true, "a"))
+  const honest = try checked((after) => after === null
+    ? pageOf([node(1), node(2)], true, "first")
+    : pageOf([node(3)], false, null))
+  try Effect.try(() => assert.deepStrictEqual(
+    { empty, repeated, emptyCursor, cycle, honest },
+    {
+      empty: { outcome: "DecisionsUnread: Repository acme/demo page added no new pull requests but claims another page", reads: 1 },
+      repeated: { outcome: "DecisionsUnread: Repository acme/demo page added no new pull requests but claims another page", reads: 2 },
+      emptyCursor: { outcome: "DecisionsUnread: Repository acme/demo page cursor did not advance", reads: 1 },
+      cycle: { outcome: "DecisionsUnread: Repository acme/demo page cursor did not advance", reads: 3 },
+      honest: { outcome: "ok", reads: 4 },
+    },
+  ))
+})
