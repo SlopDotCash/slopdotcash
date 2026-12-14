@@ -5,10 +5,7 @@ import { describe, expect, it } from "vitest";
 const citation =
   'spec/security/reportNotices.md, "Each ISO week a project with reports undecided 7+ days sends its reviewers one Inbox notice"';
 
-// The steward-fallback predicate from reminders.vibe: a project with no
-// technical approvers names the steward, whether the list is missing,
-// empty, or null.
-const fallback = `NOT EXISTS (SELECT 1 FROM json_each(manifest, '$.securityBounty.approvers.technical') a WHERE typeof(json_extract(a.value, '$.githubId')) = 'text' AND length(json_extract(a.value, '$.githubId')) BETWEEN 1 AND 20 AND json_extract(a.value, '$.githubId') GLOB '[1-9]*' AND json_extract(a.value, '$.githubId') NOT GLOB '*[^0-9]*')`;
+const fallback = `NOT EXISTS (SELECT 1 FROM json_each(manifest, '$.securityBounty.approvers.technical') a WHERE json_valid(a.value) AND json_type(a.value) = 'object' AND typeof(json_extract(a.value, '$.githubId')) = 'text' AND length(json_extract(a.value, '$.githubId')) BETWEEN 1 AND 20 AND json_extract(a.value, '$.githubId') GLOB '[1-9]*' AND json_extract(a.value, '$.githubId') NOT GLOB '*[^0-9]*')`;
 
 describe("security reminder steward fallback", () => {
   it(`names the steward when technical approvers are missing, empty, or null (${citation})`, () => {
