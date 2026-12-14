@@ -42,7 +42,7 @@ export const TARGET_PRESETS: Readonly<Record<TargetPresetId, RemoteProject>> = {
   },
   solana: {
     setup: ["cargo fetch --locked"],
-    setupInputs: ["Anchor.toml", "Cargo.toml", "Cargo.lock", "**/Cargo.toml"],
+    setupInputs: ["Anchor.toml", "Cargo.toml", "Cargo.lock", "**/Cargo.toml", ".cargo/config.toml", ".cargo/config"],
     lazyOutputs: ["target/**", "**/target/**", "gen/traces/**", "**/gen/traces/**"],
     provision: [
       "which sccache || cargo install sccache --locked",
