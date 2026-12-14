@@ -1,5 +1,8 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { parseTomlStringArray } from "../../util.ts";
+import { parseTomlStringArray, readRawCargoPackageName } from "../../util.ts";
 
 const workspace = /^\[workspace\]$/i;
 
@@ -10,5 +13,22 @@ describe("parseTomlStringArray", () => {
     expect(parseTomlStringArray("[workspace]\nmembers = ['crates/quo\"te', \"crates/plain\"]", workspace, "members")).toEqual(['crates/quo"te', "crates/plain"]);
     expect(parseTomlStringArray('[workspace]\nmembers = [\n  "crates/a#b",\n  "crates/plain",\n]', workspace, "members")).toEqual(["crates/a#b", "crates/plain"]);
     expect(parseTomlStringArray('[workspace]\nmembers = ["crates/a", "crates/b"] # comment', workspace, "members")).toEqual(["crates/a", "crates/b"]);
+  });
+
+  it("reads arrays under section headers spaced the way TOML allows", () => {
+    expect(parseTomlStringArray('[ workspace ]\nmembers = ["crates/a"]', workspace, "members")).toEqual(["crates/a"]);
+    expect(parseTomlStringArray("[\tworkspace\t]\nmembers = [\"crates/a\"]", workspace, "members")).toEqual(["crates/a"]);
+    expect(parseTomlStringArray('[ tool . setuptools ]\npackages = ["src"]', /^\[tool\.setuptools\]$/i, "packages")).toEqual(["src"]);
+    expect(parseTomlStringArray('[ workspace . metadata ]\nmembers = ["crates/x"]\n[workspace]\nmembers = ["crates/a"]', workspace, "members")).toEqual(["crates/a"]);
+    expect(parseTomlStringArray('[ "my section" ]\nmembers = ["crates/x"]', workspace, "members")).toEqual([]);
+  });
+});
+
+describe("readRawCargoPackageName", () => {
+  it("reads the name under a spaced [ package ] header", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vibestack-toml-"));
+    const cargo = path.join(dir, "Cargo.toml");
+    fs.writeFileSync(cargo, '[ package ]\nname = "foo-bar"\n');
+    expect(readRawCargoPackageName(cargo)).toBe("foo-bar");
   });
 });
