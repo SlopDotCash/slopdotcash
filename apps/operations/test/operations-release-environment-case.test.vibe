@@ -1,0 +1,11 @@
+// spec/operations/release.md, "Normal releases need verified registry and GitHub collections for this environment"
+import { assert, describe, it } from "@effect/vitest"
+import { releaseEnvironmentNameOf } from "../src/programs/release.vibe"
+
+const citation = 'spec/operations/release.md, "Normal releases need verified registry and GitHub collections for this environment"'
+
+describe("releaseEnvironmentNameOf", () => {
+  it(`reads the environment name in any letter case (${citation})`, () => {
+    assert.deepStrictEqual(["production", "Production", " STAGING ", "prod", "", undefined].map((value) => releaseEnvironmentNameOf(value)), ["production", "production", "staging", undefined, undefined, undefined])
+  })
+})
