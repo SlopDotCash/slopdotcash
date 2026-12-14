@@ -70,9 +70,15 @@ export effect function verifyRecognitionSuffix(checkpoint: Journal, projection: 
   return suffix.length
 }
 
+export function recognitionRepairMode(value: string | undefined): "preview" | "apply" | undefined {
+  const mode = value?.trim().toLowerCase()
+  return mode === "preview" || mode === "apply" ? mode : undefined
+}
+
 export effect function repairRecognitions(args: ReadonlyArray<string>) {
-  const [mode, checkpointDigest, projectionDigest] = args
-  if (args.length !== 3 || (mode !== "preview" && mode !== "apply") || checkpointDigest === undefined || projectionDigest === undefined
+  const [rawMode, checkpointDigest, projectionDigest] = args
+  const mode = recognitionRepairMode(rawMode)
+  if (args.length !== 3 || mode === undefined || checkpointDigest === undefined || projectionDigest === undefined
     || !digestPattern.test(checkpointDigest) || !digestPattern.test(projectionDigest) || checkpointDigest === projectionDigest) {
     throw new RecognitionRepairRefused({ message: "Usage: journal repair-recognitions <preview|apply> <checkpoint sha256> <projection sha256>" })
   }

@@ -1,0 +1,11 @@
+// spec/points/recovery.md, "Recover an already published payout-recognition suffix"
+import { assert, describe, it } from "@effect/vitest"
+import { recognitionRepairMode } from "../src/programs/recognitionRepair.vibe"
+
+const citation = `spec/points/recovery.md, "Recover an already published payout-recognition suffix"`
+
+describe("recognitionRepairMode", () => {
+  it(`reads the recognition repair mode in any letter case (${citation})`, () => {
+    assert.deepStrictEqual(["preview", "Preview", " APPLY ", "apply", "publish", "", undefined].map((value) => recognitionRepairMode(value)), ["preview", "preview", "apply", "apply", undefined, undefined, undefined])
+  })
+})
