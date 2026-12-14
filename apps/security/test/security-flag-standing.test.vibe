@@ -42,6 +42,8 @@ function fixtures(world: World) {
     db.prepare("INSERT INTO test_authority_reads(actor_github_id,repository_id,permission,installation) VALUES('601','7202','PermissionVerified','Installed')"),
     db.prepare("INSERT INTO test_authority_reads(actor_github_id,repository_id,permission,installation) VALUES('602','7201','PermissionDenied','Installed')"),
     db.prepare("INSERT INTO test_authority_reads(actor_github_id,repository_id,permission,installation) VALUES('602','7202','PermissionUnavailable','InstallationUnavailable')"),
+    db.prepare("INSERT INTO test_authority_reads(actor_github_id,repository_id,permission,installation) VALUES('603','7201','PermissionDenied','Installed')"),
+    db.prepare("INSERT INTO test_authority_reads(actor_github_id,repository_id,permission,installation) VALUES('603','7202','PermissionDenied','Installed')"),
     ...listed(twoRepositories, [
       { id: "slop-test/standing-first", integrationBranch: "main" },
       { id: "slop-test/standing-second", githubId: String(secondRepository), nodeId: `R_${secondRepository}`, integrationBranch: "main" },
@@ -86,5 +88,11 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
       [maintainer, unavailable, invisible].map((answer) => [answer.status, answer.error]),
       [[403, "maintainer_cannot_flag"], [503, "flagger_standing_unavailable"], [400, "invalid_request"]],
     ))
+  })
+
+  it.effect('A flagger whose accepted contribution sits beyond a thousand newer closed items still files (spec/security/enforcement.md, "Flagger standing is read at filing time and bound to the current revision")', () => effect {
+    const { world } = try Standing
+    const prolific = try posted(world, `/api/v1/project-flags/${twoRepositories}`, { category: "wallet-drainer", evidence }, "603")
+    try Effect.try(() => assert.deepStrictEqual([prolific.status, prolific.error], [201, null]))
   })
 })

@@ -89,6 +89,9 @@ async function boot(keys: string): Promise<World> {
       },
       GITHUB: (request) => {
         const path = new URL(request.url).pathname;
+        if (path === "/user/603") return answer({ id: 603, login: "member-603", type: "User", created_at: "2020-01-01T00:00:00Z" });
+        if (path === "/repos/slop-test/standing-first/issues") return answer(Array.from({ length: 100 }, () => ({ user: { id: 603 }, pull_request: { merged_at: null } })));
+        if (path === "/search/issues") return answer({ total_count: 1, incomplete_results: false, items: [{ number: 7, user: { id: 603 }, pull_request: { merged_at: "2026-01-01T00:00:00Z" } }] });
         const repository = /^\/repositories\/(\d+)$/u.exec(path)?.[1];
         if (repository !== undefined) return answer({ id: Number(repository), node_id: repository === "4101" ? "R_admission" : `R_${repository}` });
         const branch = /^\/repos\/([^/]+\/[^/]+)\/branches\/main$/u.exec(path);
