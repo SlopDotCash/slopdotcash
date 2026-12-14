@@ -37,7 +37,7 @@ const AppealTriage = Schema.Struct({
 const Recovery = Schema.Struct({
   generation: Schema.Number,
   mode: Schema.String,
-  target: Schema.optional(Schema.NullOr(Schema.Struct({ id: Schema.optional(Schema.String), address: Schema.String, digest: Schema.optional(Schema.String) }))),
+  target: Schema.optional(Schema.NullOr(Schema.Struct({ id: Schema.optional(Schema.String), address: Schema.String.check(Schema.makeFilter((text: string) => /^(?:0[xX][0-9a-fA-F]{40}|[1-9A-HJ-NP-Za-km-z]{32,44})$/u.test(text), { expected: "a recovery target wallet address" })), digest: Schema.optional(Schema.String) }))),
   consented: Schema.optional(Schema.Boolean),
   cancellationRequest: Schema.optional(Schema.Unknown),
   payer: Schema.optional(Schema.String),
