@@ -46,7 +46,12 @@ function validPage(value: unknown, sha: string) {
   if (!lineCount(additions) || !lineCount(deletions) || typeof additions !== "number" || typeof deletions !== "number" || stats["total"] !== additions + deletions) return false
   if (!Array.isArray(files) || files.length > 100 || !files.every(validFile)) return false
   const listed: ReadonlyArray<unknown> = files
-  return new Set(listed.map((file) => fieldsOf(file)?.["filename"])).size === listed.length
+  return listedFilenamesUnique(listed)
+}
+
+export function listedFilenamesUnique(listed: ReadonlyArray<unknown>): boolean {
+  const names = listed.map((file) => fieldsOf(file)?.["filename"])
+  return new Set(names.map((name) => typeof name === "string" ? name.normalize("NFC").toLowerCase() : name)).size === listed.length
 }
 
 function validContents(value: unknown) {

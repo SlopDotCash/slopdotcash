@@ -1,0 +1,11 @@
+// spec/slopbot/valueEvidence.md, "Evidence is complete only when every listed page was read; a page cap never implies coverage"
+import { assert, describe, it } from "@effect/vitest"
+import { listedFilenamesUnique } from "../src/import/commitPages.vibe"
+
+const citation = `spec/slopbot/valueEvidence.md, "Evidence is complete only when every listed page was read; a page cap never implies coverage"`
+
+describe("listedFilenamesUnique", () => {
+  it(`refuses a commit page listing one file twice (${citation})`, () => {
+    assert.deepStrictEqual([listedFilenamesUnique([{ filename: "src/a.ts" }, { filename: "src/b.ts" }]), listedFilenamesUnique([{ filename: "src/a.ts" }, { filename: "SRC/A.TS" }]), listedFilenamesUnique([{ filename: "src/a.ts" }, { filename: "src/a.ts" }])], [true, false, false])
+  })
+})
