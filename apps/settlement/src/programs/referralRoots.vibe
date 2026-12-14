@@ -21,10 +21,12 @@ interface Options {
 
 effect function optionsOf(args: ReadonlyArray<string>) {
   let options: Options = { config: "apps/settlement/wrangler/referralAccrual.production.jsonc", origin: "https://slop.cash" }
+  const seen = new Set<string>()
   for (let index = 0; index < args.length; index += 2) {
     const flag = args[index]
     const value = args[index + 1]
-    if (value === undefined) throw new ReferralWatchUsage({ message: usage })
+    if (value === undefined || value.trim() === "" || value.startsWith("--") || (flag !== undefined && seen.has(flag))) throw new ReferralWatchUsage({ message: usage })
+    if (flag !== undefined) seen.add(flag)
     if (flag === "--config") options = { ...options, config: value }
     else if (flag === "--origin") options = { ...options, origin: value }
     else throw new ReferralWatchUsage({ message: usage })
@@ -60,7 +62,8 @@ function codeOf(error: unknown) {
 }
 
 export effect function referralRoots(args: ReadonlyArray<string>) {
-  const outcome = try exit(watchOnce(try optionsOf(args)))
+  const options = try optionsOf(args)
+  const outcome = try exit(watchOnce(options))
   if (Exit.isSuccess(outcome)) return
   const code = codeOf(Cause.squash(outcome.cause))
   try Console.error(`::error::${code}`)
