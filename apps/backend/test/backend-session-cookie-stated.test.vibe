@@ -1,0 +1,12 @@
+// spec/backend/accounts.md, "Members are keyed by an immutable actor and numeric GitHub ID, and sessions by server-issued IDs"
+import { assert, describe, it } from "@effect/vitest"
+import { sessionCookieHeader } from "../src/session.vibe"
+
+const citation = `spec/backend/accounts.md, "Members are keyed by an immutable actor and numeric GitHub ID, and sessions by server-issued IDs"`
+
+describe("sessionCookieHeader", () => {
+  it(`states a session cookie only as issued (${citation})`, () => {
+    const token = "a".repeat(43)
+    assert.deepStrictEqual([sessionCookieHeader(token, 600).includes(`=${token};`), sessionCookieHeader(token, Number.NaN).includes("Max-Age=0"), sessionCookieHeader("a; Domain=evil", 600).includes("Domain"), sessionCookieHeader(token, 1.9).includes("Max-Age=1")], [true, true, false, true])
+  })
+})

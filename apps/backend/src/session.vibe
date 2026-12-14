@@ -15,7 +15,9 @@ export const sessionCookie = "__Host-slop_points"
 export schema SessionMember { actor_id: string; github_id: string; login: string; token_hash: string }
 
 export function sessionCookieHeader(token: string, seconds: number) {
-  return `${sessionCookie}=${token}; Path=/; Max-Age=${seconds}; Secure; HttpOnly; SameSite=Strict`
+  const stated = tokenLengthAllowed(token.length) && /^[A-Za-z0-9_-]+$/u.test(token)
+  const maxAge = stated && Number.isFinite(seconds) && seconds > 0 ? Math.min(Math.floor(seconds), 34_560_000) : 0
+  return `${sessionCookie}=${stated ? token : ""}; Path=/; Max-Age=${maxAge}; Secure; HttpOnly; SameSite=Strict`
 }
 
 export function presentedToken(cookies: Readonly<Record<string, string | undefined>>) {
