@@ -85,8 +85,12 @@ function keyBytes(text: string): Uint8Array {
   return Uint8Array.from(text.match(/../gu) ?? [], (pair) => Number.parseInt(pair, 16))
 }
 
+export function generalEmailEnabled(text: string | undefined): boolean {
+  return text?.trim().toLowerCase() === "true"
+}
+
 effect function pilotOf(vars: NotifyVars, raw: string | undefined, backup: boolean) {
-  const generalEmail = vars.NOTIFY_GENERAL_EMAIL_ENABLED === "true"
+  const generalEmail = generalEmailEnabled(vars.NOTIFY_GENERAL_EMAIL_ENABLED)
   if ((raw === undefined || raw === "") && !generalEmail) return { kind: "off" } satisfies Pilot
   const key = vars.NOTIFY_UNSUBSCRIBE_KEY
   const keyValid = key !== undefined && unsubscribeKey.test(key)

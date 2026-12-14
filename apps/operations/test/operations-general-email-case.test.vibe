@@ -1,0 +1,21 @@
+// spec/operations/notifications.md, "Preparation rechecks authority, consent and destination before any provider call"
+import { assert, describe, it } from "@effect/vitest"
+import { generalEmailEnabled } from "../src/notify/config.vibe"
+
+const citation = 'spec/operations/notifications.md, "Preparation rechecks authority, consent and destination before any provider call"'
+
+describe("generalEmailEnabled", () => {
+  it(`reads the general email switch in any letter case (${citation})`, () => {
+    assert.deepStrictEqual(
+      {
+        plain: generalEmailEnabled("true"),
+        upper: generalEmailEnabled("TRUE"),
+        mixed: generalEmailEnabled(" True "),
+        off: generalEmailEnabled("false"),
+        absent: generalEmailEnabled(undefined),
+        other: generalEmailEnabled("yes"),
+      },
+      { plain: true, upper: true, mixed: true, off: false, absent: false, other: false },
+    )
+  })
+})
