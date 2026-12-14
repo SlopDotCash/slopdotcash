@@ -24,8 +24,10 @@ function laterRestriction(loaded: Loaded, cached: Assessment) {
 }
 
 function same(left: string | number | null, right: string | number | null) {
-  return left !== null && left === right ? 1 : 2
+  return left !== null && left !== "" && left !== 0 && left === right ? 1 : 2
 }
+
+export const sameStated = same
 
 export effect function reusable(assessment: Assessment, cached: Assessment | undefined, result: ScanResult, loaded: Loaded) {
   const prior = cached?.result

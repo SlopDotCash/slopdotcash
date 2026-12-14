@@ -1,0 +1,11 @@
+// spec/security/admission.md, "A reused clean result cites one original clean scan of the same repository and commit"
+import { assert, describe, it } from "@effect/vitest"
+import { sameStated } from "../src/admission/reuse.vibe"
+
+const citation = `spec/security/admission.md, "A reused clean result cites one original clean scan of the same repository and commit"`
+
+describe("sameStated", () => {
+  it(`reuses a clean scan only on stated identity facts (${citation})`, () => {
+    assert.deepStrictEqual([sameStated("abc", "abc"), sameStated("", ""), sameStated(0, 0), sameStated(null, null)], [1, 2, 2, 2])
+  })
+})
