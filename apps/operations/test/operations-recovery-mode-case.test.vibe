@@ -1,0 +1,11 @@
+// spec/operations/backup.md, "Restoration verifies the whole chain and reads back the exact bytes, never over live evidence"
+import { assert, describe, it } from "@effect/vitest"
+import { modeOf } from "../src/qualification/recovery/plan.vibe"
+
+const citation = 'spec/operations/backup.md, "Restoration verifies the whole chain and reads back the exact bytes, never over live evidence"'
+
+describe("modeOf", () => {
+  it(`reads the recovery mode in any letter case (${citation})`, () => {
+    assert.deepStrictEqual([[], ["--mode", "plan"], ["--mode", "Execute"], ["--mode", " PLAN "], ["--mode", "apply"], ["--mode"], ["plan"]].map((value) => modeOf(value)), ["plan", "plan", "execute", "plan", undefined, undefined, undefined])
+  })
+})

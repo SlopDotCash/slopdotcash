@@ -64,7 +64,8 @@ export function modeOf(args: ReadonlyArray<string>): Mode | undefined {
   if (args.length === 0) return "plan"
   const [flag, mode, ...rest] = args
   if (flag !== "--mode" || rest.length > 0) return undefined
-  return mode === "plan" || mode === "execute" ? mode : undefined
+  const folded = mode?.trim().toLowerCase()
+  return folded === "plan" || folded === "execute" ? folded : undefined
 }
 
 effect function variable(name: string) {
