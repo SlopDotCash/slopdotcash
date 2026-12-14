@@ -1,0 +1,11 @@
+// spec/slopbot/eventLog.md, "The public page answers at most 1,000 records after a sequence, oldest first, with the newest sequence"
+import { assert, describe, it } from "@effect/vitest"
+import { eventBoundsOf } from "../src/events/routes.vibe"
+
+const citation = 'spec/slopbot/eventLog.md, "The public page answers at most 1,000 records after a sequence, oldest first, with the newest sequence"'
+
+describe("eventBoundsOf", () => {
+  it(`refuses a repeated cursor or limit field (${citation})`, () => {
+    assert.deepStrictEqual(["after=5&limit=10", "after=5&after=9", "limit=10&limit=20", "after=-1"].map((value) => eventBoundsOf(new URLSearchParams(value))), [{ after: 5, limit: 10 }, undefined, undefined, undefined])
+  })
+})

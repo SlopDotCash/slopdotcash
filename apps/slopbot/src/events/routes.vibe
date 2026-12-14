@@ -13,8 +13,13 @@ function json(body: unknown, status: number) {
   return HttpServerResponse.jsonUnsafe(body, { status, headers, contentType: "application/json" })
 }
 
+export function eventBoundsOf(query: URLSearchParams) {
+  if (query.getAll("after").length > 1 || query.getAll("limit").length > 1) return undefined
+  return pageBounds(query.get("after"), query.get("limit"))
+}
+
 effect function answered(query: URLSearchParams) {
-  const bounds = pageBounds(query.get("after"), query.get("limit"))
+  const bounds = eventBoundsOf(query)
   if (bounds === undefined) return json({ error: "Invalid event-log query" }, 400)
   const page = eventPage(bounds.after, bounds.limit) catch () => undefined
   if (page === undefined) return json({ error: "Event log is unavailable" }, 503)
