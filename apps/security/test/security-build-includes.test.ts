@@ -177,4 +177,27 @@ describe('build include scanners (spec/security/admission.md, "Every reviewed ba
     ]);
       expect([...included]).toEqual(["real.gni"]);
   });
+
+  it("does not guess a GN path from a literal prefix of a concatenated argument", () => {
+    const included = gnIncludedPaths([
+      {
+        path: "BUILD.gn",
+        bytes: bytes(
+          [
+            'exec_script("//tools/run" + ext, [])',
+            'import("//build/defs" + "$suffix.gni")',
+            'exec_script("//tools/gen" + ".py", [])',
+            'import("local/" + "defs.gni")',
+          ].join("\n"),
+        ),
+      },
+      { path: "tools/run", bytes: bytes("") },
+      { path: "tools/run.py", bytes: bytes("") },
+      { path: "build/defs", bytes: bytes("") },
+      { path: "build/defs.gni", bytes: bytes("") },
+      { path: "tools/gen.py", bytes: bytes("") },
+      { path: "local/defs.gni", bytes: bytes("") },
+    ]);
+    expect([...included].sort()).toEqual(["local/defs.gni", "tools/gen.py"]);
+  });
 });

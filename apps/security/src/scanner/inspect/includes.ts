@@ -690,6 +690,7 @@ function gnIncludeSpecifiers(text: string): string[] {
       let value = "";
       let interpolated = false;
       let literal = false;
+      let complete = false;
       while (true) {
         const part = readGnString(text, arg);
         if (part === null) break;
@@ -697,10 +698,14 @@ function gnIncludeSpecifiers(text: string): string[] {
         value += part.value;
         interpolated = interpolated || part.interpolated;
         arg = skipGnSpaceAndComments(text, part.next);
-        if (text[arg] !== "+") break;
-        arg = skipGnSpaceAndComments(text, arg + 1);
+        if (text[arg] === "+") {
+          arg = skipGnSpaceAndComments(text, arg + 1);
+          continue;
+        }
+        complete = text[arg] === "," || text[arg] === ")";
+        break;
       }
-      if (literal && !interpolated && value !== "") specifiers.push(value);
+      if (literal && complete && !interpolated && value !== "") specifiers.push(value);
       i = Math.max(arg, i);
       continue;
     }
