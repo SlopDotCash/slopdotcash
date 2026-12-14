@@ -1,6 +1,7 @@
 // spec/frontend/projections.md, "Monthly and lifetime standings sum the same accepted-work history"; spec/frontend/projections.md, "A public ranking leaves out the owner accounts and ranks everyone else among themselves"; spec/points/penalties.md, "Standing is the month's accepted-work credits minus active debits, never below zero, whatever the order"
 import { githubUserIdFromNodeId } from "@repo/backend/nodeId";
 import { compareCodeUnits, eventThirds, type GitHubActor, type LeaderboardSnapshot, type PenaltyDeductions, penaltyDeductions, pointsOf, type PublishedPenalty, type RepositoryRegistry, registryOf, type ScoreEvent } from "@repo/points/client";
+import { parseBaseUnits } from "@repo/settlement/kernels/amounts";
 import { parsePeriod } from "@repo/settlement/kernels/calendar";
 import { type LoginKey, ownerAccount, pointsFor, rankAt, type StandingEntry } from "../../gen/frontend__projections.ts";
 import { compareActors, type ProjectCycleView, type ProjectTerms } from "./projectView.ts";
@@ -186,7 +187,9 @@ function talliesOf(request: GlobalRequest): { readonly tallies: ReadonlyArray<Ta
       const entry = tally(current.get(row.actor.id) ?? actorFromCycle(row.actor), "cycle");
       const thirds = row.scoreThirds ?? row.score * 3;
       credit(entry, cycle.cycleId, pointsOf(thirds));
-      entry.paidMinor += BigInt(row.paidMinor);
+      const paidMinor = parseBaseUnits(row.paidMinor);
+      if (paidMinor === undefined) throw new RangeError(`Closed cycle ${cycle.cycleId} paid amount is not a canonical base-unit amount`);
+      entry.paidMinor += paidMinor;
       if (thirds > 0 || row.state !== "excluded") {
         entry.projects.add(cycle.projectId);
         entry.cycles.add(cycleKey(cycle.projectId, cycle.cycleId));
