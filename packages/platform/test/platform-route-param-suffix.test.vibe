@@ -1,0 +1,12 @@
+// spec/frontend/navigation.md, "Every existing product route is one Page and only private destinations need an account"
+import { assert, describe, it } from "@effect/vitest"
+import { type AnyRoute, duplicateRoutes } from "../src/route.vibe"
+
+const citation = `spec/frontend/navigation.md, "Every existing product route is one Page and only private destinations need an account"`
+
+describe("duplicateRoutes", () => {
+  it(`keeps a parameter suffix in the route identity (${citation})`, () => {
+    const routes = [{ method: "GET", path: "/a/:id" }, { method: "GET", path: "/a/:name.json" }, { method: "GET", path: "/a/:other.json" }] as unknown as ReadonlyArray<AnyRoute>
+    assert.deepStrictEqual(duplicateRoutes(routes), ["GET /a/:.json"])
+  })
+})
