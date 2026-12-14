@@ -26,7 +26,11 @@ export interface SolanaPrizeFacts {
   readonly rotationPending: boolean
 }
 
-const PRIZE_ID = /^0x[0-9a-f]{64}$/u
+const PRIZE_ID = /^0x[0-9a-fA-F]{64}$/u
+
+export function prizeIdOf(text: string): Bytes32 | undefined {
+  return PRIZE_ID.test(text) ? text.toLowerCase() as Bytes32 : undefined
+}
 const SOLANA_PRIZE_NETWORK = "solana-mainnet"
 
 effect function refuse(reason: string): never!DeploymentRefused {
@@ -55,8 +59,8 @@ export effect function verifySolanaPrize(pin: SolanaPrizePin, reviews: ReadonlyA
   if ((try sha256Hex(code)) !== review.codeSha256) return try refuse("Solana prize program bytes differ from the review")
   const owner = try key(pin.owner, "owner")
   const mint = try key(pin.mint, "mint")
-  if (!PRIZE_ID.test(pin.prizeId)) return try refuse("Invalid prize ID")
-  const prizeId = pin.prizeId as Bytes32
+  const prizeId = prizeIdOf(pin.prizeId)
+  if (prizeId === undefined) return try refuse("Invalid prize ID")
   const at = prizeAddresses(program)
   const prize = at.prize(owner, prizeId)
   const read = try (try SolanaRpc).accounts([at.config(), prize], "finalized")

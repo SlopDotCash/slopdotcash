@@ -1,0 +1,11 @@
+// spec/settlement/prizePots.md, "Registered deployments reach the attesters, binding consent and the keeper"
+import { assert, describe, it } from "@effect/vitest"
+import { prizeIdOf } from "../src/vault/solanaPrize.vibe"
+
+const citation = `spec/settlement/prizePots.md, "Registered deployments reach the attesters, binding consent and the keeper"`
+
+describe("prizeIdOf", () => {
+  it(`reads a prize identifier in any letter case (${citation})`, () => {
+    assert.deepStrictEqual([prizeIdOf(`0x${"AB".repeat(32)}`), prizeIdOf(`0x${"ab".repeat(32)}`), prizeIdOf("0xzz")], [`0x${"ab".repeat(32)}`, `0x${"ab".repeat(32)}`, undefined])
+  })
+})
