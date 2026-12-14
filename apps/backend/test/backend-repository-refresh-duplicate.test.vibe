@@ -1,0 +1,21 @@
+// spec/backend/projects.md, "Authority is one read bound to the acting account and the stored repository"
+import { assert, describe, it } from "@effect/vitest"
+import { refreshRequested } from "../src/projects/owner/routes.vibe"
+
+const citation = 'spec/backend/projects.md, "Authority is one read bound to the acting account and the stored repository"'
+
+describe("refreshRequested", () => {
+  it(`does not refresh when the refresh parameter is named twice (${citation})`, () => {
+    assert.deepStrictEqual(
+      {
+        single: refreshRequested("https://slop.cash/api?refresh=1"),
+        absent: refreshRequested("https://slop.cash/api"),
+        off: refreshRequested("https://slop.cash/api?refresh=0"),
+        onThenOff: refreshRequested("https://slop.cash/api?refresh=1&refresh=0"),
+        offThenOn: refreshRequested("https://slop.cash/api?refresh=0&refresh=1"),
+        twice: refreshRequested("https://slop.cash/api?refresh=1&refresh=1"),
+      },
+      { single: true, absent: false, off: false, onThenOff: false, offThenOn: false, twice: false },
+    )
+  })
+})
