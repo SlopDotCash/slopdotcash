@@ -1,0 +1,11 @@
+// spec/points/localGitObjects.md, "A Git tree or commit read is answered from a local clone only when the answer is certain to equal GitHub's"
+import { assert, describe, it } from "@effect/vitest"
+import { localRepositoryName } from "../src/ingestion/localGit.vibe"
+
+const citation = `spec/points/localGitObjects.md, "A Git tree or commit read is answered from a local clone only when the answer is certain to equal GitHub's"`
+
+describe("localRepositoryName", () => {
+  it(`reads a local clone directory with any-case .git suffix (${citation})`, () => {
+    assert.deepStrictEqual(["widgets.git", "widgets.GIT", "Widgets.Git", "widgets", ".git", "widgets.gitx"].map((entry) => localRepositoryName("Owner", entry)), ["Owner/widgets", "Owner/widgets", "Owner/Widgets", undefined, undefined, undefined])
+  })
+})
