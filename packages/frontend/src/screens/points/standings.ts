@@ -209,7 +209,7 @@ export interface SummaryContributor {
 export function summaryHistory(contributors: ReadonlyArray<SummaryContributor>): StandingHistory {
   return {
     members: contributors.map(({ actor }) => ({ actor, logins: [actor.login], awards: [] })),
-    entries: contributors.map(({ total }, actor) => ({ actor, period: 0, points: total })),
+    entries: contributors.map(({ total }, actor) => ({ actor, period: 0, points: Number.isSafeInteger(total) ? total : 0 })),
     collectedThrough: null,
   };
 }
