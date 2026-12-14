@@ -34,7 +34,7 @@ export type Amount = /* num.U256 */ bigint & { readonly __named?: "ledger.Amount
 export type EffectItem =
   | { tag: "Logged"; delta: Amount };
 export type Balances = Record</* num.U256 */ string, number>;
-export interface Ledger { total: /* num.U256 */ bigint; balances: Record<string, number>; roleCounts: Record<Role, number>; byId: Record<number, string>; tags: /* set */ string[]; meta: shared_Meta }
+export interface Ledger { total: /* num.U256 */ Amount; balances: Record<string, number>; roleCounts: Record<Role, number>; byId: Record<number, string>; tags: /* set */ string[]; meta: shared_Meta }
 export interface Stepped { state: Ledger; out: EffectItem[] }
 
 export type Event =

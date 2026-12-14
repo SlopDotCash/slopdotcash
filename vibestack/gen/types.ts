@@ -394,7 +394,10 @@ function buildTypeSpellings(ops: SpellingOps) {
     if (t.kind === "set") return `${SET_MARK} ${declared(setElem(t))}[]`;
     if (t.kind === "list") return `${declared(t.elem)}[]`;
     if (t.kind === "fun") return `Record<${wideMark(t.arg)}${mapKeyTsType(t)}, ${declared(t.res)}>`;
-    if (isWideInt(t) && !(sealed && isSecret(t))) return `${wideMark(t)}bigint`;
+    // A user alias keeps its name in field position (mark on the alias, whose own
+    // declaration carries the mark for the Schema reader): spelling it plain bigint
+    // would drop the nominal flavor, letting another kind be sent for this one.
+    if (isWideInt(t) && !(sealed && isSecret(t))) return t.kind === "const" && typedef(t.name).module !== "num" ? `${wideMark(t)}${typeName(typedef(t.name))}` : `${wideMark(t)}bigint`;
     return tsType(t);
   };
   /** The TypeScript declaration of one of the module's own types; `marked` for the module Node runs, never for the prover's. */
