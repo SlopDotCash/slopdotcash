@@ -979,10 +979,10 @@ export function parsePnpmWorkspacePackages(yamlText: string): string[] | undefin
   for (const rawLine of lines) {
     const line = stripYamlComment(rawLine);
     if (!inPackages) {
-      const header = /^packages\s*:(.*)$/.exec(line);
+      const header = /^(['"]?)packages\1\s*:(.*)$/.exec(line);
       if (!header) continue;
       inPackages = true;
-      const rest = header[1]!.trim();
+      const rest = header[2]!.trim();
       if (rest.startsWith("[")) {
         inFlow = true;
         flowBuffer = rest;
