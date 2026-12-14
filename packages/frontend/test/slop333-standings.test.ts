@@ -43,6 +43,16 @@ describe("slop333 standings counted totals", () => {
       row("k-r2", "substantive-review", 20, { sourceId: "PRR_2", sourceUrl: "https://github.com/SlopDotCash/slopdotcash/pull/1#pullrequestreview-2", workUnitId: "wu-r2", provisional: false }),
     ])).toEqual([["alice", 30]]);
   });
+    it("a review address with a percent-encoded repository segment names the same pull request (spec/points/journal.md, \"Public totals are views of the latest revisions, with penalties bounded by the month's credit\")", () => {
+      expect(points([
+        row("k-r1", "substantive-review", 30, { sourceId: "PRR_1", sourceUrl: "https://github.com/SlopDotCash/slopdotcash/pull/1#pullrequestreview-1", workUnitId: "wu-r1", provisional: false }),
+        row("k-r2", "substantive-review", 20, { sourceId: "PRR_2", sourceUrl: "https://github.com/SlopDotCash/slop%64otcash/pull/1#pullrequestreview-2", workUnitId: "wu-r2", provisional: false }),
+    ])).toEqual([["alice", 30]]);
+      expect(points([
+        row("k-review", "substantive-review", 30, { sourceId: "PRR_1", sourceUrl: "https://github.com/SlopDotCash/slopdotcash/pull/1#pullrequestreview-1", workUnitId: "wu-r1", provisional: false }),
+        row("k-eval", "evaluated-contribution", 60, { sourceId: "eval-1", sourceUrl: "https://github.com/SlopDotCash/slop%64otcash/pull/1#pullrequestreview-1", workUnitId: "wu-e1", provisional: false }),
+    ])).toEqual([["alice", 60]]);
+    });
 
   it("a review and an evaluated award for different pull requests both count (spec/points/journal.md, \"Public totals are views of the latest revisions, with penalties bounded by the month's credit\")", () => {
     expect(points([
