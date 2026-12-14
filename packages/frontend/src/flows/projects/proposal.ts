@@ -157,8 +157,8 @@ export function safeProposalHttpsUrl(value: string): boolean {
 export function immutableProposalTermsUrl(value: string, repository: string, commit: string): boolean {
   const parsed = safeProposalHttpsUrl(value) ? parsedUrl(value) : undefined;
   if (parsed === undefined) return false;
-  const prefix = `/${repository}/blob/${commit}/`;
-  return parsed.origin === "https://github.com" && !parsed.search && parsed.pathname.startsWith(prefix) && parsed.pathname.length > prefix.length;
+  const prefix = `/${repository}/blob/${commit}/`.toLowerCase();
+  return parsed.origin === "https://github.com" && !parsed.search && parsed.pathname.toLowerCase().startsWith(prefix) && parsed.pathname.length > prefix.length;
 }
 
 type ParsedAmount = { readonly minor: bigint } | { readonly error: string };
