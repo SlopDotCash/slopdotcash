@@ -52,6 +52,59 @@ effect function poolsOf(row: Row | undefined, snapshot: string, groups: Reviewed
   })
 }
 
+function poolText(pool: PoolKey) {
+  return JSON.stringify([pool.project, pool.kind, pool.id, pool.snapshot])
+}
+
+export function heldRevisionIds(published: ReadonlyArray<CandidateRevision>, protection: Protection, candidates: ReadonlyArray<CandidateRevision>): ReadonlySet<number> {
+  const parent = candidates.map((_, index) => index)
+  const root = (index: number): number => {
+    let at = index
+    while (parent[at] !== at) at = parent[at] ?? at
+    let walk = index
+    while (parent[walk] !== at) {
+      const next = parent[walk] ?? at
+      parent[walk] = at
+      walk = next
+    }
+    return at
+  }
+  const join = (left: number, right: number) => {
+    const [a, b] = [root(left), root(right)]
+    if (a !== b) parent[Math.max(a, b)] = Math.min(a, b)
+  }
+  const positions = new Map(candidates.map((candidate, index) => [candidate.id, index] as const))
+  const firstWithPool = new Map<string, number>()
+  for (const [index, candidate] of candidates.entries()) {
+    const previous = positions.get(candidate.previous)
+    if (candidate.previous > 0 && previous !== undefined) join(index, previous)
+    for (const pool of candidate.pools) {
+      const text = poolText(pool)
+      const seen = firstWithPool.get(text)
+      if (seen === undefined) firstWithPool.set(text, index)
+      else join(index, seen)
+    }
+  }
+  const groups = new Map<number, CandidateRevision[]>()
+  for (const [index, candidate] of candidates.entries()) {
+    const group = root(index)
+    const members = groups.get(group)
+    if (members === undefined) groups.set(group, [candidate])
+    else members.push(candidate)
+  }
+  const knownById = new Map(published.map((row) => [row.id, row] as const))
+  const held = new Set<number>()
+  for (const members of groups.values()) {
+    const predecessors = new Set(members.map((member) => member.previous))
+    const known = [...predecessors].flatMap((id) => {
+      const row = id > 0 ? knownById.get(id) : undefined
+      return row === undefined ? [] : [row]
+    })
+    for (const id of heldRevisions(known, protection, members)) held.add(id)
+  }
+  return held
+}
+
 export effect function holdProtected(store: Store, known: ReadonlySet<string>, protection: Protection, groups: ReviewedMergeGroups = new Map(), revertFlags: ReadonlyMap<string, string> = new Map()) {
   const unseen = store.revisions.filter((row) => !known.has(row.id))
   if (unseen.length === 0) return 0
@@ -76,7 +129,7 @@ export effect function holdProtected(store: Store, known: ReadonlySet<string>, p
     if (fresh) candidates.push(candidate)
     else published.push(candidate)
   }
-  const held = new Set(heldRevisions(published, protection, candidates))
+  const held = heldRevisionIds(published, protection, candidates)
   if (held.size === 0) return 0
   for (const row of store.revisions) {
     const flag = revertFlags.get(row.award.sourceId)

@@ -5,7 +5,8 @@ a split or a batch of sponsor picks only with an attestation from the
 factory's live split signer. The split signer is its own Worker per network,
 with its own key (`SPLIT_SIGNER_PRIVATE_KEY`) and its own journal
 (`prize-split-signer-v1`). It sends no transaction and answers no HTTP
-request. Later work writes award lists into `prize_award_lists` with status
+request. The sponsor's picks route and the split scoring job write award lists
+into `prize_award_lists` with status
 `ready`; the signer is the only writer of `signed` and `refused`. A list that
 cannot be signed yet stays `ready` for a later run; a refusal is final for the
 signer, though the list's writer may correct and reopen it. Each
@@ -184,9 +185,9 @@ promises, vault snapshots and totals, keeper escrow discovery, the fee
 converter's vault list, the project's recorded-vault and funded flags, and
 vault registration, which keeps prize entries when it records the escrow
 vault. A prize vault takes no network slot from the project's one escrow per
-network. Plan 3 must write each prize deployment from one prize record that
-feeds both the release (`snapshot.prizes[].deployment`) and the backend's
-binding consent, so the two can never disagree.
+network. Binding consent reads the registered deployment directly from
+`prize_pots`. The release takes `snapshot.prizes[].deployment` from the same
+record for each pot included in that snapshot.
 
 ```quint
 pure def escrowReader(kind: str): bool = kind != "prize"

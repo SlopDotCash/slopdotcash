@@ -22,7 +22,7 @@ import { installQuintEvaluator } from "../../doctor.ts";
 import { machineRules, vibestackConfig, withWorkspaceBarrels } from "../../eslint.ts";
 import { explored, isFreshDist } from "../../explore.ts";
 import { prove } from "../../machine.ts";
-import { findSecrets, redactPayload, redactStringSecrets, redactUrl } from "../../redact.ts";
+import { findSecrets, redactHeaders, redactPayload, redactStringSecrets, redactUrl } from "../../redact.ts";
 import remoteCache, { resolvePrefix } from "../../remote-cache.ts";
 import { upgradeProject, MANIFEST_PATH } from "../../upgrade.ts";
 import { filesUnder, pruneSidecars, servedAt, tokenize } from "../../util.ts";
@@ -127,6 +127,22 @@ describe("redact.ts secret leak and DAG fixes", () => {
     expect(cleanedAws).not.toContain("AKIA123");
     expect(cleanedAws).not.toContain("stoken99");
     expect(cleanedAws).not.toContain("oauthcode123");
+  });
+
+  it("redacts session credentials and inline auth params the URL path already catches", () => {
+    const value = "opaque123456";
+    expect(redactHeaders({ "x-session-id": value, "x-request-id": "req1" })).toEqual({
+      "x-session-id": "[REDACTED]",
+      "x-request-id": "req1",
+    });
+    expect(redactUrl(`https://example.test/cb?session_id=${value}&sid=${value}&page=2`)).not.toContain(value);
+    const inline = redactStringSecrets(
+      `callback?auth_token=${value}&jwt=${value}&private_key=${value}&session_id=${value}&page=2`,
+    );
+    expect(inline).not.toContain(value);
+    expect(inline).toContain("page=2");
+    expect(findSecrets({ session_id: value }).length).toBeGreaterThan(0);
+    expect(redactPayload({ session_count: 3 })).toEqual({ session_count: 3 });
   });
 });
 

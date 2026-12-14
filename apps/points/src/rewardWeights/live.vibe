@@ -1,4 +1,4 @@
-// spec/points/rewardWeights.md, "One month's weights follow the journal until settlement freezes them"; spec/points/window.md, "The snapshot lists every pull request held at assembly with the month it counts in, and the import stores the list with its batch"; spec/points/rewardWeights.md, "A month's net weight is its accepted-work credit less its applied debits"; spec/points/rewardWeights.md, "Payout exclusions cover whole months and leave every other weight unchanged"
+// spec/points/rewardWeights.md, "One month's weights follow the journal until settlement freezes them"; spec/points/window.md, "The snapshot lists every pull request held at assembly with the month it counts in, and the import stores the list with its batch"; spec/points/rewardWeights.md, "A month's net weight is its accepted-work credit less its applied debits"; spec/points/rewardWeights.md, "Payout exclusions cover whole months and leave every other weight unchanged"; spec/points/journal.md, "A batch records the collection mode that produced it, and payout readers take only strict batches"; spec/settlement/monthly.md, "A month is proposed only from a batch a strict collection produced"; spec/points/journal.md, "Only a strict snapshot records repository coverage; a full or delta snapshot records one marker"
 import { isoNow } from "@repo/platform/clock"
 import { sha256Hex } from "@repo/platform/crypto"
 import { D1, RowMismatch, first, rows, sql } from "@repo/platform/d1"
@@ -8,6 +8,7 @@ import { revisionText } from "../kernels/records/canonical.ts"
 import { instantOf } from "../kernels/records/instants.ts"
 import { RegistryRepository } from "../census/projects.vibe"
 import { PointRevision } from "../kernels/records/records.schema.ts"
+import { deltaCollectionMarker, fullCollectionMarker } from "../../gen/points__journal.effect.vibe"
 import { periodOf } from "../../gen/points__periods.effect.vibe"
 import { exclusionsOf, monthWeights, periodOfCycle, projectionOf } from "./weights.vibe"
 
@@ -36,6 +37,14 @@ export effect function currentPointsBatch() {
   return try first(CurrentBatchRow, sql`SELECT digest, generated_at, revision_count FROM points_batches ORDER BY revision_count DESC, generated_at DESC, digest DESC LIMIT 1`)
 }
 
+export effect function currentStrictPointsBatch() {
+  return try first(CurrentBatchRow, sql`SELECT digest, generated_at, revision_count FROM points_batches WHERE collection_mode = 'strict' ORDER BY revision_count DESC, generated_at DESC, digest DESC LIMIT 1`)
+}
+
+export function batchRevisionBound(revisionCount: number) {
+  return revisionCount > 0 ? sql`(SELECT rowid FROM points_revisions ORDER BY rowid LIMIT 1 OFFSET ${revisionCount - 1})` : sql`0`
+}
+
 effect function firstCountedAt(repository: RegistryRepository, from: string) {
   const countsFrom = repository.countsFrom
   if (countsFrom !== undefined && instantOf(countsFrom) === null) {
@@ -55,6 +64,10 @@ export effect function heldIn(batch: string, repository: RegistryRepository, fro
   return held.map((row) => row.pull_request_id)
 }
 
+export function afterLastMarker(from: string, until: string) {
+  return sql`c.key > COALESCE((SELECT MAX(m.key) FROM json_each(b.coverage) m WHERE json_extract(m.value, '$.repository') IN (${fullCollectionMarker}, ${deltaCollectionMarker}) AND json_extract(m.value, '$.from') < ${until} AND json_extract(m.value, '$.to') > ${from}), -1)`
+}
+
 export effect function coversWindow(batch: string, repository: RegistryRepository, from: string, until: string) {
   const firstCounted = try firstCountedAt(repository, from)
   if (firstCounted >= until) return true
@@ -65,6 +78,8 @@ export effect function coversWindow(batch: string, repository: RegistryRepositor
       FROM points_batches b, json_each(b.coverage) c
       WHERE b.digest = ${batch}
         AND lower(json_extract(c.value, '$.repository')) IN (SELECT lower(value) FROM json_each(${identities}))
+        AND json_extract(c.value, '$.repository') NOT IN (${fullCollectionMarker}, ${deltaCollectionMarker})
+        AND ${afterLastMarker(firstCounted, until)}
         AND json_extract(c.value, '$.from') < ${until}
         AND json_extract(c.value, '$.to') > ${firstCounted}
     ),
@@ -84,7 +99,7 @@ export effect function closedLedger(month: ProjectMonth) {
   if (period === undefined || today === null || period >= periodOf(today)) return undefined
   const from = monthStart(period)
   const until = monthStart(period + 1)
-  const batch = try currentPointsBatch()
+  const batch = try currentStrictPointsBatch()
   if (batch === undefined || batch.generated_at < until) return undefined
   const registered = try (try RegistryManifests).project(month.projectId)
   if (registered === undefined) return undefined
@@ -98,10 +113,11 @@ export effect function closedLedger(month: ProjectMonth) {
   }
   const opens = rewardStartAt !== undefined && rewardStartAt > from ? rewardStartAt : from
   for (const repository of manifest.repositories) if (!(try coversWindow(batch.digest, repository, opens, until))) return undefined
-  const stored = try rows(PayloadRow, sql`SELECT r.payload FROM points_revisions r WHERE json_extract(r.payload, '$.award.projectId') = ${month.projectId} AND json_extract(r.payload, '$.award.occurredAt') >= ${opens} AND json_extract(r.payload, '$.award.occurredAt') < ${until} AND NOT EXISTS (SELECT 1 FROM points_revisions s WHERE s.previous = r.id) ORDER BY r.source_key`)
+  const bound = batchRevisionBound(batch.revision_count)
+  const stored = try rows(PayloadRow, sql`SELECT r.payload FROM points_revisions r WHERE r.rowid <= ${bound} AND json_extract(r.payload, '$.award.projectId') = ${month.projectId} AND json_extract(r.payload, '$.award.occurredAt') >= ${opens} AND json_extract(r.payload, '$.award.occurredAt') < ${until} AND NOT EXISTS (SELECT 1 FROM points_revisions s WHERE s.previous = r.id AND s.rowid <= ${bound}) ORDER BY r.source_key`)
   const revisions = []
   for (const row of stored) revisions.push(try revisionOf(row.payload))
-  if ((try currentPointsBatch())?.digest !== batch.digest) return undefined
+  if ((try currentStrictPointsBatch())?.digest !== batch.digest) return undefined
   const held = new Set<string>()
   for (const repository of manifest.repositories) for (const id of try heldIn(batch.digest, repository, opens, until)) held.add(id)
   const exclusions = try exclusionsOf(month.projectId, registered.manifest)

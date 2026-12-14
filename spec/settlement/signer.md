@@ -1,9 +1,17 @@
 # Signer boundaries and binding transaction journal
 
-PRD sections 3, 6 and 11 restrict application-service signers. Slop AGENTS
-allows exactly three kinds of application-service key: the escrow identity
-attester, one fee-wallet hot key per fee wallet, and the referral
-root-posting key. Slop operates no payment key or payment relayer in
+PRD sections 3, 6 and 11 restrict application-service signers. The Slop agent policy
+(`docs/slop-agent-policy-source.md`) names every kind of application-service
+key. This document models the escrow identity attester, one fee-wallet hot key
+per fee wallet, the root-posting keys (the referral poster and, under the owner
+decision of 11 December 2026, the separate SLOP distribution poster) and the
+human-check dispute-resolver key (owner decision, 11 December 2026). The
+submission-fee resolver keys of the EVM `SubmissionDeposits` contracts and of
+the Solana deposit program (operator decisions of 18 and 25 November 2026, PRD
+section 6) are bounded by [submission-fee sends](../fees/submissionFeeSends.md),
+not by the `Signer` type below; their fixed refund-or-kept outcomes are
+bounded there. Apart from those outcomes, the dispute resolver's two fixed
+outcomes and the fee wallet's distributor funding, Slop operates no payment key or payment relayer in
 production. Source models include `binding_cancellation`,
 `stored_binding_broadcast_authority`, `authority_rotation`,
 `inactive_attester` and `fee_nonce_reuse`. Development anchors are
@@ -15,6 +23,102 @@ external effects that require exact-byte tests.
 [Binding authority](./bindingAuthority.md) owns the on-chain binding state;
 this unit is the attester's journal of one binding intent and its
 transactions.
+
+## Story: Authorize automatic contributor payouts once per chain
+
+> As a contributor I want one wallet signature to cover my current and future
+> ordinary project awards on that chain. A wallet change still requires my
+> signature, and I retain control of each other chain.
+
+### Only an effective account authorization can be used by a reviewed ordinary vault
+
+The registry records the signed Slop automatic contributor payout message.
+The wallet signs the audience, GitHub actor, chain, address, claim identifier,
+digest, nonce and challenge expiry. The challenge must have been consumed
+before expiry. A fresh vault submission deadline applies to the attester's
+transaction. An expired enrollment challenge cannot be used to enroll again.
+The signed enrollment message and signature become public when a binding
+is sent. The attester checks the effective claim, signature and explicit
+permission to publish that exact claim before forwarding the proof to an
+RPC for gas estimation, before signing and before sending,
+including every retry of a stored transaction. No choice means no permission.
+After withdrawal the attester can neither sign nor send another binding
+using that proof. Previously published bindings remain on-chain. A new claim or another network has its own choice. One
+choice covers all reviewed ordinary projects for that signed claim. The actor's pending or uncertain attempts take precedence.
+Each vault still requires its current identity authority, a verified unpaid
+reservation, a matching predecessor and an unused proof. An unchanged,
+active binding needs no transaction. A veto never triggers an automatic
+retry of the same claim. The keeper remains the only automated payer.
+
+Before signing or broadcasting an automatic Solana binding, reconcile
+every prepared wallet request for the same actor, vault, network and
+current claim across all reserved awards. Match each request to its own
+award, exact attester-signed transaction and journal history. A request
+that can still land or lacks conclusive evidence holds the entire group.
+Only after all earlier requests are proven expired without a successful
+transaction may the signer retire them together. A retry must match the
+retained retirement evidence.
+
+A wallet-signed legacy binding stays on hold unless both the configured
+Solana provider and an independent full-history provider selected by the
+operator through `SOLANA_RECOVERY_RPC_URL` prove expiry and non-inclusion.
+Require HTTPS endpoints with distinct recognized operators in production
+and the pinned genesis on both.
+Verify both signatures on the original message, the current destination
+and the exact journaled attempt. A blank wallet slot is valid only on
+a request still waiting for that cosigner. Neither signature authorizes
+a new message.
+
+Each provider must cover history from genesis, report finalized height
+strictly past the last valid height and reject the exact blockhash at
+finalized commitment. Require both historical signature status and
+finalized transaction to be absent. Even a reported failure holds this
+signed request for separate review. Recheck the unpaid award and unchanged
+binding on both providers. The status response and finalized snapshot of
+the project, award and binding must be at least as recent as the blockhash
+check. Unavailable or conflicting evidence leaves every
+request in the group untouched. Retain the old signed bytes only in the
+private journal. Never resend them as part of this reconciliation.
+
+The `automatic-v1` protocol is part of a deployment review. It requires
+verified runtime code. A prize, a private bounty or a deployment with no
+such review continues to require its original proof. The on-chain
+transaction contains the signed authorization, never the login credentials.
+The original account authorization can cover multiple projects without
+giving a project authority access to another project's funds.
+
+```quint
+type HandoffHistory = { expired: bool, complete: bool, absent: bool, unchanged: bool }
+pure def provesHandoffExpiry(observation: HandoffHistory): bool =
+  observation.expired and observation.complete and observation.absent and observation.unchanged
+pure def permitsSignedHandoffRetirement(primaryRead: HandoffHistory, recoveryRead: HandoffHistory, separateProviders: bool): bool =
+  separateProviders and provesHandoffExpiry(primaryRead) and provesHandoffExpiry(recoveryRead)
+pure def lawSignedHandoffNeedsBothHistories(primaryRead: HandoffHistory, recoveryRead: HandoffHistory, separateProviders: bool): bool =
+  permitsSignedHandoffRetirement(primaryRead, recoveryRead, separateProviders) implies
+    (separateProviders and primaryRead == recoveryRead and primaryRead.expired and primaryRead.absent
+      and primaryRead.complete and primaryRead.unchanged)
+pure val absentHandoff: HandoffHistory = { expired: true, complete: true, absent: true, unchanged: true }
+pure val primaryReadValues = Set(absentHandoff, { ...absentHandoff, expired: false }, { ...absentHandoff, complete: false },
+  { ...absentHandoff, absent: false }, { ...absentHandoff, unchanged: false })
+pure val recoveryReadValues = primaryReadValues
+pure val separateProvidersValues = Set(false, true)
+type AccountProof = { user: int, chain: str, address: str, digest: str, valid: bool, consumed: int, expires: int }
+pure def permitsAccountProof(proof: AccountProof, active: AccountProof, ordinaryVault: bool, reviewedCode: bool, publicReuse: bool): bool =
+  publicReuse and ordinaryVault and reviewedCode and proof == active and proof.valid and proof.user > 0
+  and proof.address != "" and proof.digest != "" and proof.chain != ""
+  and proof.consumed > 0 and proof.consumed < proof.expires
+pure def lawOnlyCurrentPayoutProof(proof: AccountProof, active: AccountProof, ordinaryVault: bool, reviewedCode: bool, publicReuse: bool): bool =
+  permitsAccountProof(proof, active, ordinaryVault, reviewedCode, publicReuse) implies
+    (publicReuse and ordinaryVault and reviewedCode and proof.valid and proof == active and proof.consumed < proof.expires)
+pure val enrolledWallet: AccountProof = { user: 1, chain: "base", address: "w1", digest: "a", valid: true, consumed: 1, expires: 2 }
+pure val proofValues = Set(enrolledWallet, { ...enrolledWallet, valid: false }, { ...enrolledWallet, consumed: 2 })
+pure val activeValues = Set(enrolledWallet, { ...enrolledWallet, user: 2 }, { ...enrolledWallet, chain: "solana" }, { ...enrolledWallet, digest: "b" })
+pure val ordinaryVaultValues = Set(true, false)
+pure def lawPrivateProofNeverPublished(proof: AccountProof, active: AccountProof, ordinaryVault: bool, reviewedCode: bool): bool =
+  not(permitsAccountProof(proof, active, ordinaryVault, reviewedCode, false))
+pure val publicReuseValues = Set(false, true)
+pure val reviewedCodeValues = Set(true, false)
+```
 
 ## Story: Journal one binding intent and keep both possible winners
 
@@ -212,38 +316,114 @@ pure def sometimesRetiredThenRebound(b: Binding): bool = b.phase == Bound and b.
 
 ## Story: Restrict every service operation
 
-### Each service key permits only its named operations and none can pay, withdraw or upgrade
+### Each service key permits only its named operations, and only the approved exceptions move funds
 
 The identity attester binds, cancels its own obsolete binding transaction,
 signs monthly roots and approves whole-reserve release. Each fee-wallet key
-claims and converts fees and runs the buyback inside its own wallet. The
-referral poster posts roots. Payments, withdrawals, deposits, release
-submission and upgrades belong to the owner or to anyone the contract
-permits, never to a Slop service key.
+claims and converts fees and runs the buyback purchases inside its own
+wallet. Under the repository owner's request of 6 December 2026 no service
+key signs a SLOP burn: the [purchase pool](../fees/buybackPool.md) keeps the
+burn share for contributors, and a burn the fee wallet signed earlier keeps
+only its same-nonce fee replacement, with unchanged content. The referral
+poster posts roots. The dispute resolver (owner decision, 11 December 2026)
+only settles a disputed [human-check deposit](../contracts/humanCheckDeposits.md)
+to one of its two fixed outcomes, a whole refund to the requester or the fixed
+split to the assigned checker and the contract's immutable fee wallet, and
+only after a recorded decision ([human checks](../slopbot/humanChecks.md)).
+That settlement pays up to 500 USDC per deposit out of escrow, so it is money
+movement: the dispute resolver is a payment-capable service key, an
+exception the next rule bounds. Apart from it, payments, withdrawals, deposits,
+release submission and upgrades belong to the owner or to anyone the contract
+permits, never to a Slop service key this model types; the submission-fee
+resolvers' fixed refund-or-kept outcomes are bounded separately by
+[submission-fee sends](../fees/submissionFeeSends.md). Owner decision, 11 December 2026: this
+rule's law (`lawServiceKeysNeverMoveFunds`) now exempts exactly the dispute
+resolver's `DisputeResolution` and the fee wallet's `DistributionFunding`
+below; before the decision no service key moved funds.
+
+Owner decision, 11 December 2026 ("Approve both, dry_run"): the Robinhood
+Chain fee-wallet key may also transfer SLOP, and only SLOP, to the pinned
+[contributor distributor](./slopDistribution.md) in exactly the amount the
+next filed root needs ([distributor funding](../fees/distributionFunding.md)),
+and a new distribution root-posting key, separate from the referral poster,
+the fee-wallet key, the attester and the distributor owner, posts that
+distributor's roots and nothing else. Both stay in dry run until the owner's
+explicit activation change. Funding a contract whose only purpose is to pay
+members is a movement of funds toward a payment, so `DistributionFunding`
+is money movement: `lawServiceKeysNeverMoveFunds` names this approved
+exception, beside the dispute resolver's, instead of reclassifying it, and
+every other service-key fund movement stays refused. Together the two keys can direct funded SLOP to the
+accounts a posted root names; the off-chain filing bounds and the
+contract's growth cap limit what a stolen pair can take, and the owner's
+void before the first claim and pause are detection, not prevention.
 
 ```quint
 type Operation = Bind | CancelOwnBinding | MonthlyRoot | ReserveReleaseApproval | FeeClaim | FeeConversion
   | FeeReplacement | BuybackBridge | BuybackPurchase | BuybackBurn | ReferralRoot | Pay | Withdraw | Deposit
-  | ReleaseSubmission | Upgrade | ManualAward
-type Signer = IdentityAttester | FeeWallet | ReferralPoster | ProjectOwner | Anyone
+  | ReleaseSubmission | Upgrade | ManualAward | DisputeResolution | DistributionFunding | DistributionRoot
+type Signer = IdentityAttester | FeeWallet | ReferralPoster | DistributionPoster | DisputeResolver | ProjectOwner | Anyone
 pure def permittedOperation(signer: Signer, operation: Operation): bool =
   if (signer == IdentityAttester) operation == Bind or operation == CancelOwnBinding or operation == MonthlyRoot or operation == ReserveReleaseApproval
   else if (signer == FeeWallet) operation == FeeClaim or operation == FeeConversion or operation == FeeReplacement
-    or operation == BuybackBridge or operation == BuybackPurchase or operation == BuybackBurn
+    or operation == BuybackBridge or operation == BuybackPurchase or operation == DistributionFunding
   else if (signer == ReferralPoster) operation == ReferralRoot
+  else if (signer == DistributionPoster) operation == DistributionRoot
+  else if (signer == DisputeResolver) operation == DisputeResolution
   else if (signer == ProjectOwner) operation == Withdraw or operation == ReleaseSubmission or operation == Upgrade
     or operation == ManualAward or operation == Deposit or operation == Pay or operation == MonthlyRoot
   else operation == Deposit or operation == Pay or operation == MonthlyRoot or operation == FeeClaim
 pure def serviceSigner(signer: Signer): bool = signer == IdentityAttester or signer == FeeWallet or signer == ReferralPoster
+  or signer == DistributionPoster or signer == DisputeResolver
 pure def moneyMovement(operation: Operation): bool =
   operation == Pay or operation == Withdraw or operation == Upgrade or operation == ManualAward or operation == ReleaseSubmission
+    or operation == DisputeResolution or operation == DistributionFunding
+pure def ownerApprovedPayment(signer: Signer, operation: Operation): bool =
+  signer == DisputeResolver and operation == DisputeResolution
+pure def approvedFundMovement(signer: Signer, operation: Operation): bool =
+  ownerApprovedPayment(signer, operation) or (signer == FeeWallet and operation == DistributionFunding)
 pure def lawServiceKeysNeverMoveFunds(signer: Signer, operation: Operation): bool =
-  (serviceSigner(signer) and moneyMovement(operation)) implies not(permittedOperation(signer, operation))
+  (serviceSigner(signer) and moneyMovement(operation) and not(approvedFundMovement(signer, operation)))
+    implies not(permittedOperation(signer, operation))
+pure def lawOnlyFeeWalletFundsDistributor(signer: Signer): bool =
+  (serviceSigner(signer) and permittedOperation(signer, DistributionFunding)) implies signer == FeeWallet
+pure def lawDistributionPosterOnlyPostsRoots(operation: Operation): bool =
+  permittedOperation(DistributionPoster, operation) implies operation == DistributionRoot
+pure def lawRootPostersStaySeparate(signer: Signer): bool =
+  (permittedOperation(signer, ReferralRoot) implies signer == ReferralPoster)
+    and (permittedOperation(signer, DistributionRoot) implies signer == DistributionPoster)
 pure def lawOnlyAttesterSignsRoots(signer: Signer): bool =
   (serviceSigner(signer) and permittedOperation(signer, MonthlyRoot)) implies signer == IdentityAttester
-pure val signerValues = Set(IdentityAttester, FeeWallet, ReferralPoster, ProjectOwner, Anyone)
+pure def lawNoServiceKeyBurns(signer: Signer): bool = serviceSigner(signer) implies not(permittedOperation(signer, BuybackBurn))
+pure val signerValues = Set(IdentityAttester, FeeWallet, ReferralPoster, DistributionPoster, DisputeResolver, ProjectOwner, Anyone)
 pure val operationValues = Set(Bind, CancelOwnBinding, MonthlyRoot, ReserveReleaseApproval, FeeClaim, FeeConversion,
-  FeeReplacement, BuybackBridge, BuybackPurchase, BuybackBurn, ReferralRoot, Pay, Withdraw, Deposit, ReleaseSubmission, Upgrade, ManualAward)
+  FeeReplacement, BuybackBridge, BuybackPurchase, BuybackBurn, ReferralRoot, Pay, Withdraw, Deposit, ReleaseSubmission, Upgrade, ManualAward,
+  DisputeResolution, DistributionFunding, DistributionRoot)
+```
+
+### The dispute resolver only settles a disputed human-check deposit, and the distributor funding is the only other service-key payment this model types
+
+Owner decision, 11 December 2026 (PRD sections 5 and 6, HC-07 and HC-09):
+the dispute resolver's only operation is `DisputeResolution`, the contract's
+`resolve` of a deposit in the Disputed state to a whole refund to its
+requester or the fixed split to its assigned checker and the immutable fee
+wallet. It is money movement chosen by a recorded decision, which may be
+Slopbot's alone for an obviously one-sided dispute; for exactly that outcome
+the owner's decision supersedes the rule that no automation moves money. The
+fee wallet's `DistributionFunding` (owner decision, 11 December 2026,
+"Approve both, dry_run") is the only other money movement a service key this
+model types may sign; the submission-fee resolvers' fixed refund-or-kept
+outcomes are bounded separately. No other service key may perform either, and the resolver holds no
+other power.
+
+```quint
+pure def lawOnlyTheDisputeResolverResolvesChecks(signer: Signer): bool =
+  permittedOperation(signer, DisputeResolution) implies signer == DisputeResolver
+pure def lawDisputeResolverHasNoOtherPower(operation: Operation): bool =
+  permittedOperation(DisputeResolver, operation) iff operation == DisputeResolution
+pure def lawDisputeResolutionIsTheOnlyServicePayment(signer: Signer, operation: Operation): bool =
+  (serviceSigner(signer) and moneyMovement(operation) and permittedOperation(signer, operation)) implies
+    ((signer == DisputeResolver and operation == DisputeResolution)
+      or (signer == FeeWallet and operation == DistributionFunding))
 ```
 
 ### Every attester EVM transaction stays under its deployment gas ceiling, a 10 gwei fee cap and its frozen native-cost cap
@@ -314,6 +494,11 @@ pure val gasCeilingValues = Set(20000, 500000)
 ```
 
 ### One binding consent spends at most one nonce per vault and actor
+
+For automatic EVM payouts the consent identity includes the chain, vault,
+actor, wallet, claim and predecessor version. A fresh deadline must never
+create a second budget. Legacy vault-specific consents retain their original
+identity, including the signed expiry.
 
 When the deployment limits a consent to one nonce, the first signature of a
 binding reserves that consent's nonce budget for its vault and actor in the

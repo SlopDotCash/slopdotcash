@@ -87,6 +87,19 @@ it.live('A changed attribution source fails the run before any retained-copy pro
   try same({ pull: requested(world, /^GET \/repos\/ada\/widgets\/pulls\/1$/u), commitPages: requested(world, /^GET \/repos\/ada\/widgets\/commits\//u), feed: feed.asked.length }, { pull: 1, commitPages: 0, feed: 0 })
 })
 
+it.live('Outside strict mode a changed attribution source holds that pull request, puts it on the dirty list and lets the run go on (spec/points/referenceDiscussion.md, "A counted discussion read binds the census source and never replaces the retained-copy proof")', () => effect {
+  const world = try seeded()
+  const feed: Feed = { status: 200, asked: [] }
+  const stale = try outcomeOf(world, { updatedAt: "2026-11-01T00:00:00Z", commits: [{ oid: world.head, author: null, parentCount: 1 }] })
+  const dirty = new Map<string, string>()
+  const list = { add: (nodeId: string, reason: string) => { dirty.set(nodeId, reason) } }
+  provide inputsOver(world, feed) {
+    const read = try (try ValueInputs).load({ value: [], attribution: [stale], dirty: list })
+    try same({ holds: read.attributionHolds, credits: read.retainedCommitCredits.length, dirty: [...dirty] }, { holds: [{ sourceId: stale.id, limitations: [attributionSourceChanged] }], credits: 0, dirty: [[stale.id, attributionSourceChanged]] })
+  }
+  try same({ commitPages: requested(world, /^GET \/repos\/ada\/widgets\/commits\//u), feed: feed.asked.length }, { commitPages: 0, feed: 0 })
+})
+
 it.live('GitHub read failures report a safe stage and endpoint family (spec/points/window.md, "Publication needs a verified complete census; a failure keeps the previous window")', () => effect {
   const world = try seeded()
   const feed: Feed = { status: 200, asked: [] }

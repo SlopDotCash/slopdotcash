@@ -11,6 +11,9 @@
 /verification/ /how-it-works 301
 /login / 200
 /login/ / 200
+/blog / 200
+/blog/ / 200
+/blog/* / 200
 /admin / 200
 /admin/ / 200
 /admin/* / 200
@@ -28,6 +31,8 @@
 /earnings-board/ / 200
 /recruiting / 200
 /recruiting/ / 200
+/checks / 200
+/checks/ / 200
 /deposit / 200
 /deposit/ / 200
 /seasons / 200
@@ -59,8 +64,8 @@
 /sponsor-programmes / 200
 /sponsor-programmes/ / 200
 /sponsor-programmes/* / 200
-/x-sec /secure-your-repo 302
-/x-sec/ /secure-your-repo 302
+/x-sec /secure-your-repo?src=x-sec 302
+/x-sec/ /secure-your-repo?src=x-sec 302
 /list/:owner/:repo https://slop.cash/projects/new 302
 /list/:owner/:repo/ https://slop.cash/projects/new 302
 /go/:src/* https://slop.cash/:splat 302

@@ -277,8 +277,11 @@ who rejects a report may mark it as spam (`spam`, only with `rejected`: 400
 `invalid_request` "Only a rejected report can be marked spam" otherwise;
 `planDecision` in `backend/security/handler.ts`, development commits
 `c04752ccf` and `a381f7591`). The mark is the latest decision's: each
-decision records its own, and the routine pass never sets one. Only a
-person's spam mark lets the [report deposit](./reportDeposit.md) be kept.
+decision records its own, and the routine pass never sets one. Keeping a
+[report deposit](./reportDeposit.md) for spam requires a person's mark.
+The decision form offers the mark for "Rejected" only while
+`REPORT_DEPOSIT_SWITCHED_ON` is true (operator decision, 21 November 2026).
+The action accepts it on a rejection regardless of that display switch.
 
 ```quint
 type Decision = { finding: Receipt, severity: T::Severity, loss: T::LossFinding, inScope: bool, rootCause: int, duplicateOf: int, declareRelated: bool,

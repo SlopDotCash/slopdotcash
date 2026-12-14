@@ -12,13 +12,17 @@ import { GitHubWorld } from "@repo/platform/testing/github"
 import { migrationsDir } from "@repo/platform/testing/paths"
 import type { Journal, Revision } from "../src/kernels/records/canonical.ts"
 import { batchDigest, pointKey, pointRevisionId } from "../src/kernels/records/ids.vibe"
-import { type SourceAudit, digestText, require } from "../src/corrections/reviewed/packet.vibe"
+import { type HistoricalPacket, type SourceAudit, digestText, require } from "../src/corrections/reviewed/packet.vibe"
 import { type HistoricalAssessmentCatalog, type HistoricalAssessmentJournalHeads, type HistoricalAssessmentScope, historicalAssessmentFreshness, historicalAssessmentRecordingConditions, historicalPointsBaselineCondition, readHistoricalAssessmentCatalog, readHistoricalAssessmentJournalHeads } from "../src/corrections/reviewed/audit/catalog.vibe"
 import { classifyHistoricalAssessmentScope } from "../src/corrections/reviewed/audit/reconcile.vibe"
 import { type AuditPhase, auditedScope, capturedCut, historicalReplayRequiresCollection, sealedCut } from "../src/corrections/reviewed/audit/run.vibe"
 import { historicalClosedContextBindings, historicalEmptyLegacyClosureBindings, historicalEvidence } from "../src/corrections/reviewed/replay/bindings.vibe"
 import { phased, reviewedOwnerApp } from "../src/corrections/reviewed/replay/services.vibe"
-import { type OwnerAuthorityFailure, type OwnerAuthorityStep, verifyOwnerAuthority } from "../src/corrections/reviewed/verify.vibe"
+import { type HistoricalReplayReceipt } from "../src/corrections/reviewed/replay/receipt.vibe"
+import { verifyHistoricalReplayQualification } from "../src/corrections/reviewed/replay/qualification.vibe"
+import { verifyHistoricalValueReplay } from "../src/corrections/reviewed/replay/value.vibe"
+import { repositoriesOf } from "../src/journal/build.vibe"
+import { type OwnerAuthorityFailure, type OwnerAuthorityStep, historicalStatements, verifyOwnerAuthority } from "../src/corrections/reviewed/verify.vibe"
 import { reviewed } from "../src/programs/reviewed.vibe"
 import { jsonReply } from "./support/catchup3-e2/replies.ts"
 
@@ -57,17 +61,20 @@ effect function same(actual: unknown, expected: unknown) {
   try Effect.try(() => assert.deepStrictEqual(actual, expected))
 }
 
-effect function seeded() {
+effect function seeded(digest = baselineDigest) {
   const db = try D1
   try db.run(sql`INSERT INTO project_revisions (project_id, revision, manifest, manifest_sha256, reason, created_at) VALUES ('fixture', ${scope.revision}, ${manifest}, ${scope.manifestSha256}, 'fixture', ${recordedAt})`)
   try db.run(sql`INSERT INTO projects (id, status, revision, manifest, manifest_sha256, created_at, updated_at) VALUES ('fixture', 'active', ${scope.revision}, ${manifest}, ${scope.manifestSha256}, ${recordedAt}, ${recordedAt})`)
-  try db.run(sql`INSERT INTO points_batches (digest, generated_at, coverage, revision_count) VALUES (${baselineDigest}, ${recordedAt}, '[]', 0)`)
+  try db.run(sql`INSERT INTO points_batches (digest, generated_at, coverage, revision_count) VALUES (${digest}, ${recordedAt}, '[]', 0)`)
 }
 
 interface LegacyOptions {
   readonly project?: string
   readonly repository?: string
   readonly producerRevision?: string
+  readonly headSha?: string
+  readonly occurredAt?: string
+  readonly assessedAt?: string
   readonly number?: number
   readonly mergeSha?: string | null
   readonly assessment?: unknown
@@ -82,29 +89,86 @@ function legacyRecord(pull: string, options: LegacyOptions = {}) {
     repositoryDatabaseId: 42,
     pullRequestNodeId: pull,
     pullRequestNumber: options.number ?? 7,
-    headSha,
+    headSha: options.headSha ?? headSha,
     mergeSha: options.mergeSha ?? null,
     policySha,
     sourceDigest,
-    occurredAt,
+    occurredAt: options.occurredAt ?? occurredAt,
     supersedes: null,
     revisionReason: null,
     assessment: options.assessment ?? { status: "assessed", reviews: [] },
     model: { provider: "surplus", requested: "claude-opus-5.5", reported: "claude-opus-5.5" },
     producerRevision: options.producerRevision ?? "f".repeat(40),
-    assessedAt: "2026-10-06T00:00:00.000Z",
+    assessedAt: options.assessedAt ?? "2026-10-06T00:00:00.000Z",
     rubricVersion: "slop-value-2026-10-01",
   })
 }
 
-effect function legacy(pull: string, options: { readonly project?: string; readonly repository?: string } = {}) {
+effect function legacy(pull: string, options: LegacyOptions = {}) {
   const raw = legacyRecord(pull, options)
-  try (try D1).run(sql`INSERT INTO slopbot_value_journal (record_digest, assessment_key, repository_node_id, pull_request_node_id, head_sha, source_digest, supersedes, record_json, recorded_at) VALUES (${sha256Of(raw)}, ${sha256Of(`legacy ${raw}`)}, ${options.repository ?? "R_audit"}, ${pull}, ${headSha}, ${sourceDigest}, NULL, ${raw}, ${recordedAt})`)
+  try (try D1).run(sql`INSERT INTO slopbot_value_journal (record_digest, assessment_key, repository_node_id, pull_request_node_id, head_sha, source_digest, supersedes, record_json, recorded_at) VALUES (${sha256Of(raw)}, ${sha256Of(`legacy ${raw}`)}, ${options.repository ?? "R_audit"}, ${pull}, ${options.headSha ?? headSha}, ${sourceDigest}, NULL, ${raw}, ${recordedAt})`)
 }
 
 effect function joint(pull: string) {
   const raw = JSON.stringify({ schemaVersion: "slop-work-unit-record:v1", projectId: "fixture", sourceDigest, sources: [{ repositoryNodeId: "R_audit", pullRequestNodeId: pull }], claims: [], supersedes: [], legacyPredecessors: [], revisionReason: null })
   try (try D1).run(sql`INSERT INTO slopbot_work_unit_journal (record_digest, assessment_key, project_id, source_digest, record_json, recorded_at) VALUES (${sha256Of(raw)}, ${sha256Of(`joint ${raw}`)}, 'fixture', ${sourceDigest}, ${raw}, ${recordedAt})`)
+}
+
+const later = "2026-11-10T00:00:00.000Z"
+const laterClaim = { repositoryNodeId: audit.repositoryNodeId, commitSha: "8".repeat(40), path: "feature.ts" }
+const laterId = sha256Of(JSON.stringify([laterClaim.repositoryNodeId, laterClaim.commitSha, laterClaim.path]))
+const laterMember = { repository: audit.repository, repositoryNodeId: audit.repositoryNodeId, repositoryDatabaseId: 42,
+  pullRequestNodeId: "PR_later", pullRequestNumber: 12, headSha: "9".repeat(40), mergeSha: "4".repeat(40), policySha, sourceDigest, occurredAt: later }
+
+effect function laterJoint(changes: Readonly<Record<string, unknown>> = {}) {
+  const claimIds = [laterId]
+  const raw = JSON.stringify({
+    schemaVersion: "slop-work-unit-record:v1", projectId: scope.projectId, sourceDigest,
+    sources: [laterMember], claims: [{ id: laterId, ...laterClaim, carrierPullRequestIds: ["PR_later"], creditPullRequestId: "PR_later", implementationActorNodeIds: ["U_author"] }],
+    units: [{ workUnitId: `wu_${sha256Of(JSON.stringify(["implementation", claimIds]))}`, claimIds,
+      assessment: { status: "assessed", tier: "micro", reviews: [], relatedPullRequests: ["https://github.com/fixture/repo/pull/12"] } }],
+    supersedes: [], legacyPredecessors: [], revisionReason: null,
+    model: { provider: "surplus", requested: "claude-opus-5.5", reported: "claude-opus-5.5" },
+    producerRevision: "f".repeat(40), assessedAt: recordedAt, rubricVersion: "slop-value-2026-10-01", ...changes,
+  })
+  const digest = sha256Of(raw)
+  try (try D1).run(sql`INSERT INTO slopbot_work_unit_journal (record_digest, assessment_key, project_id, source_digest, record_json, recorded_at) VALUES (${digest}, ${sha256Of(`joint ${raw}`)}, 'fixture', ${sourceDigest}, ${raw}, ${recordedAt})`)
+  return digest
+}
+
+effect function frozenReview() {
+  const baseline = emptyBaseline()
+  const digest = try batchDigest(baseline)
+  try seeded(digest)
+  try legacy(closedPull, { number: 10, assessment: { status: "assessed", tier: null, reviews: [] } })
+  const frozen = try readHistoricalAssessmentCatalog({ ...scope, expectedPointsDigest: digest })
+  const { receipt } = try classifyHistoricalAssessmentScope(frozen, audit, project.id, historicalEvidence({ baseline, integrationBranch: "develop" }, project.id))
+  const { heads } = frozen
+  const registry = { registered: [], targets: [], projects: [] }
+  const pin = { projectId: project.id, repository: audit.repository, repositoryNodeId: audit.repositoryNodeId, manifestSha256: scope.manifestSha256 }
+  const context = { registry, repositories: repositoriesOf(registry, {}), protection: [], pin, project, now: Date.parse(recordedAt) }
+  const value = { projectId: project.id, sourceAudit: audit, revision: scope.revision, manifestSha256: scope.manifestSha256,
+    baselineDigest: digest, baselineRevisionCount: 0, valueSnapshot: null, valueKeys: [] }
+  const qualificationSha256 = try verifyHistoricalValueReplay(value, baseline, receipt, null, new Map(), context)
+  const packet = {
+    ...value, schemaVersion: "1", producerGithubId: "1", reviewerGithubId: "2", reviewedAt: recordedAt,
+    candidateDigest: sourceDigest, recipientCorrections: [],
+    corrections: { schemaVersion: "1", rule: "historical-implementation-allocation-v1", generatedAt: recordedAt,
+      baseline: { revisionCount: 0, revisionIdsDigest: sha256Of("[]") }, candidates: [] },
+    replayQualification: { runId: 1, attempt: 1, artifactId: 1, qualificationSha256 },
+  } satisfies HistoricalPacket
+  const donor = {
+    schemaVersion: "1", projectId: project.id, mode: "assessment-replay", status: "no-scoped-active-assessments",
+    sourceCommit: policySha, sourceDigest: receipt.scope.sourceAuditSha256, sourceCount: audit.sources.length,
+    sourceRepositoryNodeId: audit.repositoryNodeId, sourceFrom: audit.from, sourceThrough: audit.through,
+    expectedPointsDigest: digest, baselineRevisionCount: 0, registryRevision: scope.revision, registryManifestSha256: scope.manifestSha256,
+    enforcementGeneration: heads.enforcementGeneration, jointThrough: heads.jointThrough, legacyThrough: heads.legacyThrough,
+    jointRecords: heads.jointScopedCount, legacyRecords: heads.legacyRepoCount, receiptDigest: receipt.receiptSha256,
+    replay: { snapshotSha256: null, valueCoverageCount: 0, closedUnmergedCoverageCount: 0, valueEventCount: 0, qualificationSha256 },
+  } satisfies HistoricalReplayReceipt
+  const qualify = (source: HistoricalReplayReceipt = donor, reviewed: HistoricalPacket = packet) =>
+    verifyHistoricalReplayQualification(reviewed, baseline, source, policySha, heads.enforcementGeneration, context, "develop")
+  return { packet, donor, qualify, receipt }
 }
 
 function withJointAssessment(catalog: HistoricalAssessmentCatalog, assessedAt: string): HistoricalAssessmentCatalog {
@@ -425,6 +489,73 @@ layer(Layer.mergeAll(Started, webCrypto, NodeServices.layer), { excludeTestServi
       try joint("PR_new")
       try same([try historicalAssessmentFreshness(scope, active.heads), try recordable(heads)], [false, false])
       try same(try conclusion(active, try historicalAssessmentFreshness(scope, active.heads)), { receipt: "requires-value-replay", blockers: [], sealed: "ReviewedRefused" })
+    }
+  })
+
+  it.effect('Only a complete later cut with disjoint assessments can retain a qualified empty replay (spec/points/reviewedHistory.md, "A reviewed packet applies only to the baseline it was reviewed on and only as reviewed"; spec/points/assessmentAudit.md, "A read-only assessment audit reports a conclusion only at a complete, current journal cut")', () => effect {
+    const links: Readonly<Record<string, string>> = {
+      pull: "https://github.com/FiXtUrE/rEpO/pull/7#pullrequestreview-12",
+      issue: "https://github.com/fixture/repo/issues/7",
+      redirect: "https://github.com/fixture/repo/pull/11?redirect_url=%2Ffixture%2Frepo%2Fpull%2F7",
+      slug: "https://github.com/fixture/repo.git/pull/7",
+      escaped: "https://github.com/fixture/repo/%70ull/7",
+      commit: `https://github.com/fixture/repo/commit/${headSha}`,
+    }
+    for (const scenario of ["unchanged", "race", "scoped", "stale", "conflicting", "superseded", "linked", "malformed", "closed", "date", "foreign-review", ...Object.keys(links)]) {
+      provide Layer.fresh(Started) {
+        const world = try World
+        provide d1(world.db), closedContextApi([], graph, restPull(null)) {
+          const { packet, donor, qualify, receipt } = try frozenReview()
+          try same(receipt.emptyLegacyClosures?.length, 1)
+          try same((try qualify()).heads, receipt.heads)
+          const link = links[scenario] ?? "https://github.com/fixture/repo/blob/2222222222222222222222222222222222222222/src%2Ffile.ts"
+          try legacy("PR_later_legacy", { number: 11, mergeSha: "1".repeat(40), headSha: "2".repeat(40), occurredAt: later, assessedAt: recordedAt,
+            assessment: { status: "assessed", tier: "micro", evidenceUrls: [link], reviews: [
+              { sourceId: "PRR_later", duplicateOf: null },
+              { sourceId: "PRR_second", duplicateOf: scenario === "foreign-review" ? "PRR_other" : "PRR_later" },
+            ] } })
+          if (scenario === "scoped") try legacy("PR_known")
+          if (scenario === "stale") try legacy("PR_known", { headSha: "5".repeat(40), mergeSha: policySha })
+          if (scenario === "conflicting") try legacy("PR_relabelled", { occurredAt: later, assessedAt: recordedAt, mergeSha: policySha })
+          if (scenario === "superseded") {
+            const original = try laterJoint({ sources: [{ ...laterMember, occurredAt }] })
+            try laterJoint({ supersedes: [original], revisionReason: "New date for the same source" })
+          } else if (scenario === "linked") {
+            try laterJoint({ claims: [{ ...laterClaim, id: laterId, carrierPullRequestIds: ["PR_later", "PR_known"], creditPullRequestId: "PR_known", implementationActorNodeIds: ["U_author"] }] })
+          } else if (scenario === "date") {
+            try laterJoint({ sources: [{ ...laterMember, occurredAt: "bad-date" }] })
+          } else if (scenario === "malformed") {
+            try laterJoint({ producerRevision: "broken" })
+          } else if (scenario === "closed") {
+            try laterJoint({ sources: [{ ...laterMember, pullRequestNumber: 10 }] })
+          } else try laterJoint()
+          if (scenario !== "unchanged" && scenario !== "race") {
+            const refused = try Effect.flip(qualify())
+            try same(refused._tag, "ReviewedRefused")
+            continue
+          }
+          const forged = try Effect.flip(qualify({ ...donor, receiptDigest: sourceDigest }))
+          try same(forged.message, "Trusted replay differs from the protected assessment catalog")
+          const overlap = try Effect.flip(qualify(donor, { ...packet, recipientCorrections: [{
+            sourceId: "PR_known", workUnitId: "wu_fixture", recipients: [], evidenceSha256: sourceDigest, evidence: "fixture",
+            expectedAfter: [], claimIds: [laterId], expectedPredecessors: [],
+          }] }))
+          try same(overlap.message, "Historical assessment scope changed")
+          const current = try qualify()
+          try same([current.heads.jointThrough, current.heads.legacyThrough, current.receipt.receiptSha256, current.closedReviews.size], [1, 2, donor.receiptDigest, 0])
+          const candidate = try reviewAwarded("https://github.com/fixture/repo/pull/7#pullrequestreview-123")
+          const prepared = try historicalStatements(packet, candidate, donor.enforcementGeneration, () => "42", current.heads)
+          const db = try D1
+          const index = prepared.statements.length - 3
+          for (const statement of prepared.statements.slice(0, index)) try db.run(statement)
+          if (scenario === "race") try legacy("PR_after_cut", { number: 13, occurredAt: later, assessedAt: recordedAt, mergeSha: policySha })
+          const activate = prepared.statements[index]
+          if (activate === undefined) return try Effect.die("Missing historical activation")
+          const imported = Effect.as(db.run(activate), true) catch () => false
+          const stored = try db.all(sql`SELECT digest FROM points_batches WHERE digest=${prepared.digest}`)
+          try same([imported, stored.length], scenario === "race" ? [false, 0] : [true, 1])
+        }
+      }
     }
   })
 

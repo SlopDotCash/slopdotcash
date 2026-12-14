@@ -18,6 +18,7 @@ type SlopStateBackend =
   | { readonly kind: "cloudflare"; readonly accountId?: string }
   | { readonly kind: "r2"; readonly config: R2BucketConfig; readonly prefix: string };
 
+/** @throws {Error} */
 export function describeSlopStateBackend(
   stageTarget: StageTarget,
   env: Readonly<Record<string, string | undefined>> = process.env,
@@ -26,7 +27,11 @@ export function describeSlopStateBackend(
     return { kind: "local" };
   }
   const accountId = env.CLOUDFLARE_ACCOUNT_ID?.trim();
-  if (env.ALCHEMY_STATE_STORE === "cloudflare") {
+  const store = env.ALCHEMY_STATE_STORE?.trim().toLowerCase();
+  if (store) {
+    if (store !== "cloudflare") {
+      throw new Error(`ALCHEMY_STATE_STORE must be "cloudflare" when set, not "${env.ALCHEMY_STATE_STORE}"`);
+    }
     return { kind: "cloudflare", ...(accountId ? { accountId } : {}) };
   }
   const bucket = env.R2_STATE_BUCKET?.trim();
@@ -47,6 +52,16 @@ export function describeSlopStateBackend(
       config: { kind: "api", accountId, bucket, apiToken },
       prefix,
     };
+  }
+  if (bucket || accessKeyId || secretAccessKey) {
+    const missing = [
+      ...(bucket ? [] : ["R2_STATE_BUCKET"]),
+      ...(accountId ? [] : ["CLOUDFLARE_ACCOUNT_ID"]),
+      ...(accessKeyId && !secretAccessKey ? ["R2_STATE_SECRET_ACCESS_KEY"] : []),
+      ...(secretAccessKey && !accessKeyId ? ["R2_STATE_ACCESS_KEY_ID"] : []),
+      ...(!accessKeyId && !secretAccessKey && !apiToken ? ["R2_STATE_ACCESS_KEY_ID/R2_STATE_SECRET_ACCESS_KEY or CLOUDFLARE_API_TOKEN"] : []),
+    ];
+    throw new Error(`Remote Alchemy state is partially configured; missing ${missing.join(", ")}`);
   }
   return { kind: "local" };
 }

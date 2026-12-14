@@ -1,5 +1,5 @@
 //@ backend dafny
-// spec/settlement/signer.md, "Each service key permits only its named operations and none can pay, withdraw or upgrade"; spec/settlement/referrals.md, "Poster gas has transaction and UTC-day ceilings"; spec/settlement/referrals.md, "Program configuration starts off and posting requires independent activation"
+// spec/settlement/signer.md, "Each service key permits only its named operations, and only the approved exceptions move funds"; spec/settlement/referrals.md, "Poster gas has transaction and UTC-day ceilings"; spec/settlement/referrals.md, "Program configuration starts off and posting requires independent activation"
 
 export const ROBINHOOD_TESTNET_CHAIN_ID = 46630n;
 export const ROBINHOOD_MAINNET_CHAIN_ID = 4663n;

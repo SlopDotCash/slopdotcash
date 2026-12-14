@@ -1,6 +1,6 @@
 // spec/contracts/solanaEscrow.md, "The vault holds exactly the free, reserved and accrued funds plus uncredited transfers, above its rent reserve"; spec/contracts/solanaEscrow.md, "Reserves are exactly the unpaid awards plus outstanding monthly gross, and paid totals are exactly the paid awards"; spec/contracts/solanaEscrow.md, "Each period has one month within the cap at admission, and outstanding gross is the sum of unsettled totals"; spec/contracts/solanaEscrow.md, "Open pledges never exceed the free balance, and a closed pledge's period was committed or its window closed"
 import { base58Encode } from "@repo/platform/chain/solanaWire";
-import type { AccountFacts, MintFacts, Pledge, Program, SolBinding, SolMonth, Veto } from "../../gen/contracts__solanaEscrow.ts";
+import type { AccountFacts, MintFacts, Pledge, Program, SolBinding, SolMonth, Veto, WalletProof } from "../../gen/contracts__solanaEscrow.ts";
 import type { Award, Purpose } from "../../gen/contracts__ledger.ts";
 import {
   type Address,
@@ -44,6 +44,7 @@ export interface Walk {
   readonly leaves: Map<number, ReadonlyArray<{ readonly actor: number; readonly gross: number; readonly source: number }>>;
   readonly sources: Set<number>;
   readonly actors: Set<number>;
+  readonly walletProofs: Map<Address, WalletProof>;
   readonly paid: Map<number, { readonly paidTo: string; readonly paidVersion: number }>;
   readonly ata: Map<string, AccountFacts>;
   claimedFees: number;
@@ -52,7 +53,7 @@ export interface Walk {
 
 export const freshWalk = (): Walk => ({
   now: startOfWalk, project: undefined, roots: new Map(), leaves: new Map(), sources: new Set(), actors: new Set(), paid: new Map(), ata: new Map(),
-  claimedFees: 0, ownerRefunded: 0,
+  claimedFees: 0, ownerRefunded: 0, walletProofs: new Map(),
 });
 
 const numeric = (a: number, b: number) => a - b;
@@ -66,6 +67,7 @@ export function view(state: Program): Observed {
     months: months.map(({ cap: _cap, leaves: _leaves, settled, ...month }) => ({ ...month, settled: [...settled].sort(numeric) })).sort((a, b) => a.period - b.period),
     bindings: bindings.map(({ walletSigned: _signed, ...binding }) => binding).sort((a, b) => a.actor - b.actor),
     vetoes: [...vetoes].sort((a, b) => a.actor - b.actor || a.version - b.version),
+    walletProofs: [...state.walletProofs].sort((a, b) => a.actor - b.actor || a.claim - b.claim),
     pledges: [...pledges].sort((a, b) => a.period - b.period),
   };
 }
@@ -143,7 +145,7 @@ export async function observe(chain: Chain, walk: Walk, mints: ReadonlyMap<Addre
       ...common, layout: "NoProject", owner: "", project: "", network: "", purpose: "Ordinary", native: false, mint: noMint, rent: 0,
       identityAuthority: "", feeRecipient: "", bindingDelay: 0, rotationDelay: 0, pendingIdentity: "", rotationEffectiveAt: 0, rotationConfirmed: false,
       reserved: 0, deposited: 0, paid: 0, payoutFees: 0, withdrawnGross: 0, withdrawalFees: 0, accruedFees: 0, monthlyOutstanding: 0, monthlyCap: 0,
-      monthlyEnabled: false, vaultAmount: 0, awards: [], monthlySources: [], months: [], bindings: [], vetoes: [], pledges: [], pledged: 0,
+      monthlyEnabled: false, vaultAmount: 0, awards: [], monthlySources: [], months: [], bindings: [], vetoes: [], walletProofs: [], pledges: [], pledged: 0,
     };
   }
   const address = walk.project;
@@ -186,6 +188,9 @@ export async function observe(chain: Chain, walk: Walk, mints: ReadonlyMap<Addre
     });
   }
   const actors = [...walk.actors];
+  const proofs = [...walk.walletProofs];
+  const recorded = await exists(proofs.map(([key]) => key));
+  const walletProofs = proofs.flatMap(([, proof], index) => recorded[index] ? [proof] : []);
   const bindingAccounts = await chain.accounts(actors.map((actor) => bindingAddress(address, actor)));
   const bindings: ObservedBinding[] = [];
   const vetoes: Veto[] = [];
@@ -215,6 +220,6 @@ export async function observe(chain: Chain, walk: Walk, mints: ReadonlyMap<Addre
     monthlyCap: field(307), monthlyEnabled: project.data[315] === 1, accruedFees: field(316), monthlyOutstanding: field(324), pledged: field(332),
     vaultAmount, unsolicited: 0, awards, monthlySources,
     months: months.map((month) => ({ ...month, cap: 0, leaves: [] })),
-    bindings: bindings.map((binding) => ({ ...binding, walletSigned: true })), vetoes, pledges,
+    bindings: bindings.map((binding) => ({ ...binding, walletSigned: true })), vetoes, walletProofs, pledges,
   });
 }

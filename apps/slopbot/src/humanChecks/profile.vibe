@@ -1,0 +1,57 @@
+// spec/slopbot/humanChecks.md, "Eligibility requires a standing verified human account, no restriction, no strike freeze, a Base payout wallet and an identity distinct from the requester"; spec/slopbot/humanChecks.md, "Only a member who takes the request's kind is offered it open, and the requester sees no checker before a claim"
+import { first, sql } from "@repo/platform/d1"
+import { Members, Registry, Restrictions, Wallets } from "@repo/ports/backend"
+import { type CheckKind, type CheckerOptIn, allCheckKinds } from "../../gen/backend__checkerOptIn.effect.vibe"
+import type { CheckerProfile } from "../../gen/slopbot__humanChecks.effect.vibe"
+
+schema OptInRow {
+  readonly opted_in: number
+  readonly kinds_json: string
+  readonly changes: number
+}
+
+schema StrikeCount { readonly strikes: number }
+
+effect function savedOptIn(githubId: string) {
+  const member = Number(githubId)
+  const row = try first(OptInRow, sql`SELECT opted_in, kinds_json, changes FROM checker_opt_in WHERE github_id = ${githubId}`)
+  if (row === undefined) return { member, optedIn: false, kinds: [], changes: 0 } satisfies CheckerOptIn
+  const parsed: unknown = Effect.try(() => JSON.parse(row.kinds_json) as unknown) catch () => []
+  const listed = Array.isArray(parsed) ? parsed : []
+  const kinds: CheckKind[] = allCheckKinds.filter((kind) => listed.includes(kind))
+  return { member, optedIn: row.opted_in === 1, kinds, changes: row.changes } satisfies CheckerOptIn
+}
+
+export effect function walletOf(githubId: string) {
+  const wallet = try (try Wallets).effective({ githubId, network: "Base" })
+  return wallet === undefined ? "" : wallet.address.toLowerCase()
+}
+
+export effect function authorizedWallets(githubId: string) {
+  const wallets = try (try Wallets).authorized({ githubId, network: "Base" })
+  return wallets.map((wallet) => wallet.address.toLowerCase())
+}
+
+export effect function upheldStrikes(githubId: string) {
+  const row = try first(StrikeCount, sql`SELECT count(*) AS strikes FROM human_checks
+    WHERE checker_github_id = ${githubId} AND json_extract(state_json, '$.checkerStrikeRecorded') = 1`)
+  return row?.strikes ?? 0
+}
+
+export effect function repositoryQualified(repositoryId: number) {
+  const project = try (try Registry).byRepository(String(repositoryId))
+  return project !== undefined && project.rowStatus === "Active" && project.manifestStatus === "Active" && project.retirement === "NotRetired"
+}
+
+export effect function checkerProfile(githubId: string, repositoryId: number) {
+  const status = try (try Members).status(githubId)
+  const standing = try (try Restrictions).account(githubId)
+  return {
+    verifiedHuman: status === "MemberActive",
+    restricted: standing.banned,
+    activeStrikes: try upheldStrikes(githubId),
+    repositoryQualified: try repositoryQualified(repositoryId),
+    optIn: try savedOptIn(githubId),
+    baseWallet: try walletOf(githubId),
+  } satisfies CheckerProfile
+}

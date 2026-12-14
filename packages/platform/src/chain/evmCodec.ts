@@ -32,8 +32,13 @@ export function quantity(value: unknown): bigint | undefined {
 }
 
 /** @throws {never} */
-export function toQuantity(value: bigint): Hex {
-  return `0x${value.toString(16)}`;
+export function toQuantity(value: bigint): Hex | undefined {
+  return value < 0n ? undefined : `0x${value.toString(16)}`;
+}
+
+/** @throws {never} */
+export function countQuantity(value: number): Hex | undefined {
+  return Number.isSafeInteger(value) && value >= 0 ? toQuantity(BigInt(value)) : undefined;
 }
 
 /** @throws {never} */

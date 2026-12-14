@@ -303,6 +303,9 @@ test("smoke-create prints create_prize and the 100-unit deposit with a window fr
   d.w.token(source, mint, owner, 99n);
   await assert.rejects(plan.smokeCreatePlan(d.input, d.runtime(), d.w.chain), /less than 100/);
   d.w.token(source, mint, owner, 100n);
+  d.w.now = null;
+  await assert.rejects(plan.smokeCreatePlan(d.input, d.runtime(), d.w.chain), /Cluster time is unavailable/);
+  d.w.now = NOW;
   const out = await plan.smokeCreatePlan(d.input, d.runtime(), d.w.chain);
   const prizeId = createHash("sha256").update("slop-prize:deployment-smoke-test:prize:1").digest();
   const address = prize.addresses.prize(owner, prizeId);

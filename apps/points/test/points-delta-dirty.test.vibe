@@ -1,0 +1,458 @@
+// spec/points/census.md, "Pages follow the cursor chain and a changed count stops the pass"; spec/points/census.md, "A live collection spends at most 9,900 GraphQL cost points per rate-limit window, keeps a 100-point reserve and recollects a changed review census once within the same budget"; spec/points/census.md, "A split Search range whose children disagree with the parent count is repeated once"; spec/points/referenceDiscussion.md, "A counted discussion read binds the census source and never replaces the retained-copy proof"
+import { assert, describe, it } from "@effect/vitest"
+import * as NodeServices from "@effect/platform-node/NodeServices"
+import { webCrypto } from "@repo/platform/crypto"
+import { systemGit } from "@repo/platform/git"
+import { github } from "@repo/platform/github"
+import { outboundVia } from "@repo/platform/http"
+import type { Fetcher } from "@repo/platform/bindings"
+import { type ValueCensus, ValueInputs } from "@repo/ports/points"
+import { decodeBase, encodeBase } from "../src/collect/base/base.vibe"
+import { type DirtyList, searchRangeMarker } from "../src/collect/delta/dirty.vibe"
+import { openEvidenceCurrent } from "../src/census/collect.vibe"
+import { withoutItems } from "../src/collect/merged/collection.vibe"
+import { type Collection, type CollectRequest, SnapshotAssembly, collectSnapshot } from "../src/collect/run/pipeline.vibe"
+import { graphqlClient } from "../src/ingestion/graphql.vibe"
+import { snapshotAssembly } from "../src/score/assemble/assemble.vibe"
+import { acceptedReviewHistoryJson, repositoryRegistry } from "./support/catchup3-e1/world.ts"
+import { scoringInputs } from "./support/catchup3-e1/scoring.vibe"
+import { commitsChangingWhileRead, headChangesDuringReviews, issueChangingWhileRead, mergedWhileHydrating, mergedWithoutMergeTime, openCountDrift, pullChangingWhileRead, reopenedWhileRead, replayingFeeds, reviewCountDrift, searchCountDrift, searchCountDriftOnce } from "./support/delta/churn.ts"
+import { deltaWorld, nodeIdOf, openItems, touch } from "./support/delta/world.ts"
+import { type Seeded, day, repository, seeded, start } from "./support/u5/github.ts"
+
+error NoCollection { message: string }
+
+const pages = 'spec/points/census.md, "Pages follow the cursor chain and a changed count stops the pass"'
+const reviews = 'spec/points/census.md, "A live collection spends at most 9,900 GraphQL cost points per rate-limit window, keeps a 100-point reserve and recollects a changed review census once within the same budget"'
+const search = 'spec/points/census.md, "A split Search range whose children disagree with the parent count is repeated once"'
+const attribution = 'spec/points/referenceDiscussion.md, "A counted discussion read binds the census source and never replaces the retained-copy proof"'
+const missing = { status: "missing", history: [], latestDigest: null, implementationActorNodeIds: [] }
+const minute = 60_000
+const iso = (millis: number) => new Date(millis).toISOString()
+const after = (minutes: number) => iso(start + minutes * minute)
+const cutoff = start + 60 * minute
+
+interface Run {
+  readonly collection: Collection
+  readonly raw: unknown
+  readonly valueDirty: boolean
+}
+
+interface Recording extends DirtyList {
+  readonly reasons: Map<string, string>
+}
+
+function recording(): Recording {
+  const reasons = new Map<string, string>()
+  return {
+    reasons,
+    add: (nodeId, reason) => {
+      if (nodeId !== "" && !reasons.has(nodeId)) reasons.set(nodeId, reason)
+    },
+    ids: () => [...reasons.keys()].sort(),
+  }
+}
+
+function collectionLayers(world: Seeded, fetcher: Fetcher, runs: Array<Run>, sawDirty: { value: boolean }) {
+  const via = outboundVia(fetcher)
+  return Layer.mergeAll(
+    via,
+    Layer.provide(graphqlClient({ token: Redacted.make(world.token), sleep: () => Effect.void }), via),
+    Layer.provide(github({ token: Redacted.make(world.token), userAgent: "slopbot" }), via),
+    Layer.succeed(ValueInputs, {
+      load: (census: ValueCensus) => effect {
+        if (census.dirty !== undefined) sawDirty.value = true
+        return {
+          valueDecisions: census.value.map((outcome) => ({ sourceId: outcome.id, decision: missing })),
+          jointValueDecisions: [],
+          valueActors: [],
+          retainedCommitCredits: [],
+          attributionHolds: [],
+          heldWorkUnits: [],
+        }
+      },
+    }),
+    Layer.provide(Layer.effect(SnapshotAssembly, effect {
+      const real = try SnapshotAssembly
+      return { assemble: (collection: Collection) => effect {
+        const raw = try real.assemble(collection)
+        runs.push({ collection, raw, valueDirty: sawDirty.value })
+        return raw
+      } }
+    }), snapshotAssembly),
+  )
+}
+
+effect function collected(world: Seeded, cutoffMs: number, extra: Partial<CollectRequest> = {}, wrap: (fetcher: Fetcher) => Fetcher = (fetcher) => fetcher) {
+  const fs = try FileSystem.FileSystem
+  const directory = try fs.makeTempDirectoryScoped()
+  try fs.makeDirectory(`${directory}/data`, { recursive: true })
+  try fs.writeFileString(`${directory}/data/accepted-review-history.json`, acceptedReviewHistoryJson)
+  try fs.writeFileString(`${directory}/registry.json`, JSON.stringify(repositoryRegistry(world)))
+  const runs: Run[] = []
+  const request: CollectRequest = { registryPath: `${directory}/registry.json`, cutoffMs, dataRoot: directory, output: `${directory}/leaderboard.json`, ...extra }
+  provide collectionLayers(world, wrap(replayingFeeds(deltaWorld(world).fetcher)), runs, { value: false }) {
+    try collectSnapshot(request)
+  }
+  const run = runs.at(-1)
+  if (run === undefined) throw new NoCollection({ message: "the run assembled no collection" })
+  return run
+}
+
+effect function savedBase(collection: Collection) {
+  return try decodeBase(try encodeBase(collection, {
+    producedAt: iso(start),
+    cutoffAt: iso(start),
+    lastFullAt: iso(start),
+    mode: "full",
+    codeDigest: "code",
+    rulesDigest: "rules",
+    registryDigest: "registry",
+    eventLogSeq: 0,
+    dirty: [],
+  }))
+}
+
+function scored(raw: unknown) {
+  const snapshot = raw as { readonly leaders: unknown; readonly ledger: unknown; readonly attributions: unknown }
+  return { leaders: snapshot.leaders, ledger: snapshot.ledger, attributions: snapshot.attributions }
+}
+
+function tagOf(error: unknown) {
+  return typeof error === "object" && error !== null && "_tag" in error && typeof error._tag === "string" ? error._tag : ""
+}
+
+function messageOf(error: unknown) {
+  return typeof error === "object" && error !== null && "message" in error && typeof error.message === "string" ? error.message : ""
+}
+
+function layers(world: Seeded) {
+  return Layer.mergeAll(NodeServices.layer, Layer.provide(systemGit, NodeServices.layer), webCrypto, scoringInputs(world))
+}
+
+effect function check(assertions: () => void) {
+  try Effect.try(assertions)
+}
+
+effect function deltaBase(world: Seeded) {
+  const base = try savedBase((try collected(world, start)).collection)
+  try Effect.try(() => touch(world, world.pulls.stacked, after(10)))
+  return base
+}
+
+describe(`A changed count while reading stops only a strict run (${pages})`, () => {
+  it.live("an open listing whose count never settles stops a strict run; a full run keeps the items it listed and puts them on the dirty list", () => effect {
+    const world = try Effect.try(() => seeded())
+    provide layers(world) {
+      try scoped(effect {
+        const open = try Effect.try(() => openItems(world))
+        const clean = try collected(world, cutoff)
+        const strict = try Effect.flip(collected(world, cutoff, {}, openCountDrift))
+        const dirty = recording()
+        const full = try collected(world, cutoff, { mode: "full", dirty }, openCountDrift)
+        try check(() => {
+          assert.strictEqual(tagOf(strict), "OpenSetChanged")
+          assert.deepStrictEqual(full.collection.openPullRequests, clean.collection.openPullRequests)
+          assert.deepStrictEqual(scored(full.raw), scored(clean.raw))
+          assert.match(dirty.reasons.get(nodeIdOf(world, open.pull)) ?? "", /open pullRequests .* changed while listing/u)
+        })
+      })
+    }
+  })
+
+  it.live("in a delta an open count that never settles is listed as read and its items go on the dirty list", () => effect {
+    const world = try Effect.try(() => seeded())
+    provide layers(world) {
+      try scoped(effect {
+        const open = try Effect.try(() => openItems(world))
+        const base = try deltaBase(world)
+        const dirty = recording()
+        const delta = try collected(world, cutoff, { mode: "delta", base, dirty }, openCountDrift)
+        try check(() => {
+          assert.isTrue(delta.collection.openPullRequests.some((pull) => pull.id === nodeIdOf(world, open.pull)))
+          assert.isTrue(dirty.reasons.has(nodeIdOf(world, open.pull)))
+        })
+      })
+    }
+  })
+})
+
+describe(`A search count that changes between cursor pages stops only a strict run (${search})`, () => {
+  it.live("a strict run stops; full and delta runs keep the references read and put them on the dirty list", () => effect {
+    const world = try Effect.try(() => seeded())
+    provide layers(world) {
+      try scoped(effect {
+        const clean = try collected(world, cutoff)
+        const strict = try Effect.flip(collected(world, cutoff, {}, searchCountDrift))
+        const fullDirty = recording()
+        const full = try collected(world, cutoff, { mode: "full", dirty: fullDirty }, searchCountDrift)
+        const base = try deltaBase(world)
+        try Effect.try(() => touch(world, world.pulls.bulk, after(11)))
+        const deltaDirty = recording()
+        const delta = try collected(world, cutoff, { mode: "delta", base, dirty: deltaDirty }, searchCountDrift)
+        try check(() => {
+          assert.strictEqual(tagOf(strict), "SearchCountChanged")
+          assert.deepStrictEqual(new Set(full.collection.work.outcomes.map(({ id }) => id)), new Set(clean.collection.work.outcomes.map(({ id }) => id)))
+          assert.deepStrictEqual(scored(full.raw), scored(clean.raw))
+          assert.match(fullDirty.reasons.get(world.ids.stacked) ?? "", /search .* changed while listing/u)
+          assert.isTrue(fullDirty.ids().some((id) => id.startsWith("search-range|")))
+          assert.isTrue(delta.collection.work.outcomes.some((outcome) => outcome.id === world.ids.stacked))
+          assert.match(deltaDirty.reasons.get(world.ids.stacked) ?? "", /search .* changed while listing/u)
+        })
+      })
+    }
+  })
+})
+
+describe(`A review census that changes before assembly stops only a strict run (${reviews})`, () => {
+  it.live("a strict run stops; full and delta runs keep the reviews they hydrated and put the pull requests on the dirty list", () => effect {
+    const world = try Effect.try(() => seeded())
+    provide layers(world) {
+      try scoped(effect {
+        const clean = try collected(world, cutoff)
+        const strict = try Effect.flip(collected(world, cutoff, {}, reviewCountDrift))
+        const fullDirty = recording()
+        const full = try collected(world, cutoff, { mode: "full", dirty: fullDirty }, reviewCountDrift)
+        const base = try deltaBase(world)
+        const deltaDirty = recording()
+        try collected(world, cutoff, { mode: "delta", base, dirty: deltaDirty }, reviewCountDrift)
+        try check(() => {
+          assert.match(messageOf(strict), /Review census changed/u)
+          assert.deepStrictEqual(scored(full.raw), scored(clean.raw))
+          assert.match(fullDirty.reasons.get(world.ids.stacked) ?? "", /review census changed/u)
+          assert.match(deltaDirty.reasons.get(world.ids.stacked) ?? "", /review census changed/u)
+        })
+      })
+    }
+  })
+
+  it.live("a pull request search listed as closed without a merge but hydrated as merged stops a strict run and is left out of a full or delta run's closed pull requests", () => effect {
+    const world = try Effect.try(() => seeded())
+    provide layers(world) {
+      try scoped(effect {
+        const merging = (fetcher: Fetcher) => mergedWhileHydrating(fetcher, world.ids.closed)
+        const strict = try Effect.flip(collected(world, cutoff, {}, merging))
+        const fullDirty = recording()
+        const full = try collected(world, cutoff, { mode: "full", dirty: fullDirty }, merging)
+        const base = try savedBase((try collected(world, start)).collection)
+        try Effect.try(() => touch(world, world.pulls.closed, after(10)))
+        const deltaDirty = recording()
+        const delta = try collected(world, cutoff, { mode: "delta", base, dirty: deltaDirty }, merging)
+        try check(() => {
+          assert.strictEqual(tagOf(strict), "MergedRecordInvalid")
+          assert.isFalse(full.collection.work.closedUnmergedPullRequests.some((pull) => pull.id === world.ids.closed))
+          assert.match(fullDirty.reasons.get(world.ids.closed) ?? "", /changed during hydration/u)
+          assert.isFalse(delta.collection.work.closedUnmergedPullRequests.some((pull) => pull.id === world.ids.closed))
+          assert.match(deltaDirty.reasons.get(world.ids.closed) ?? "", /changed during hydration/u)
+        })
+      })
+    }
+  })
+})
+
+describe(`Value inputs learn the dirty list only outside strict mode (${attribution})`, () => {
+  it.live("a strict run gives value inputs no dirty list; full and delta runs do", () => effect {
+    const world = try Effect.try(() => seeded())
+    provide layers(world) {
+      try scoped(effect {
+        const strict = try collected(world, cutoff)
+        const full = try collected(world, cutoff, { mode: "full", dirty: recording() })
+        const base = try deltaBase(world)
+        const delta = try collected(world, cutoff, { mode: "delta", base, dirty: recording() })
+        try check(() => assert.deepStrictEqual([strict.valueDirty, full.valueDirty, delta.valueDirty], [false, true, true]))
+      })
+    }
+  })
+})
+
+describe(`A search range that changes twice is marked and listed again by the next delta (${search})`, () => {
+  it.live("a delta whose base carries a range marker lists that range again and reads the pull request the base missed", () => effect {
+    const world = try Effect.try(() => seeded())
+    provide layers(world) {
+      try scoped(effect {
+        const read = (try collected(world, start)).collection
+        const saved = try savedBase({ ...read, work: withoutItems(read.work, new Set([world.ids.bulk])) })
+        const marker = searchRangeMarker({ repositoryNodeId: world.repositoryNodeId, qualifier: "merged", kindQualifier: "is:pr is:merged", fromMs: start - 35 * day, toMs: start })
+        const full = try collected(world, cutoff)
+        const unmarked = try collected(world, cutoff, { mode: "delta", base: saved, dirty: recording() })
+        const marked = try collected(world, cutoff, { mode: "delta", base: { ...saved, dirty: [marker] }, dirty: recording() })
+        const has = (run: Run) => run.collection.work.outcomes.some((outcome) => outcome.id === world.ids.bulk)
+        try check(() => {
+          assert.isFalse(has(unmarked))
+          assert.isTrue(has(marked))
+          assert.deepStrictEqual(scored(marked.raw), scored(full.raw))
+        })
+      })
+    }
+  })
+})
+
+describe(`A single item whose own pages change while it is read is read again alone (${pages})`, () => {
+  it.live("a pull request whose nested totals change once is read again and scores as a clean run; one that keeps changing is left out of a full run and dirtied; strict fails as today", () => effect {
+    const world = try Effect.try(() => seeded())
+    provide layers(world) {
+      try scoped(effect {
+        const once = (fetcher: Fetcher) => pullChangingWhileRead(fetcher, world.ids.stacked, 1)
+        const always = (fetcher: Fetcher) => pullChangingWhileRead(fetcher, world.ids.stacked, 100)
+        const clean = try collected(world, cutoff)
+        const strict = try Effect.flip(collected(world, cutoff, {}, once))
+        const recovered = try collected(world, cutoff, { mode: "full", dirty: recording() }, once)
+        const persistentDirty = recording()
+        const persistent = try collected(world, cutoff, { mode: "full", dirty: persistentDirty }, always)
+        try check(() => {
+          assert.match(messageOf(strict), /changed during collection; review connection totals no longer match/u)
+          assert.deepStrictEqual(scored(recovered.raw), scored(clean.raw))
+          assert.isFalse(persistent.collection.work.outcomes.some((outcome) => outcome.id === world.ids.stacked))
+          assert.isFalse([...persistent.collection.work.mergedPullRequests, ...persistent.collection.work.reviewedMergedPullRequests].some((record) => record.id === world.ids.stacked))
+          assert.match(persistentDirty.reasons.get(world.ids.stacked) ?? "", /changed while .* read/u)
+        })
+      })
+    }
+  })
+
+  it.live("in a delta a pull request that keeps changing keeps the base's version and is dirtied; one that changes once is read again", () => effect {
+    const world = try Effect.try(() => seeded())
+    provide layers(world) {
+      try scoped(effect {
+        const base = try deltaBase(world)
+        const savedAt = base.collection.work.outcomes.find((outcome) => outcome.id === world.ids.stacked)?.updatedAt
+        const dirty = recording()
+        const kept = try collected(world, cutoff, { mode: "delta", base, dirty }, (fetcher) => pullChangingWhileRead(fetcher, world.ids.stacked, 100))
+        const reread = try collected(world, cutoff, { mode: "delta", base, dirty: recording() }, (fetcher) => pullChangingWhileRead(fetcher, world.ids.stacked, 1))
+        const full = try collected(world, cutoff)
+        try check(() => {
+          assert.strictEqual(kept.collection.work.outcomes.find((outcome) => outcome.id === world.ids.stacked)?.updatedAt, savedAt)
+          assert.match(dirty.reasons.get(world.ids.stacked) ?? "", /changed while .* read/u)
+          assert.strictEqual(reread.collection.work.outcomes.find((outcome) => outcome.id === world.ids.stacked)?.updatedAt, after(10))
+          assert.deepStrictEqual(scored(reread.raw), scored(full.raw))
+        })
+      })
+    }
+  })
+
+  it.live("a pull request whose commits change while they are paged is read again; one that keeps changing is left out and dirtied; strict fails as today", () => effect {
+    const world = try Effect.try(() => seeded())
+    provide layers(world) {
+      try scoped(effect {
+        const clean = try collected(world, cutoff)
+        const strict = try Effect.flip(collected(world, cutoff, {}, (fetcher) => commitsChangingWhileRead(fetcher, 1)))
+        const recovered = try collected(world, cutoff, { mode: "full", dirty: recording() }, (fetcher) => commitsChangingWhileRead(fetcher, 1))
+        const dirty = recording()
+        const persistent = try collected(world, cutoff, { mode: "full", dirty }, (fetcher) => commitsChangingWhileRead(fetcher, 100))
+        try check(() => {
+          assert.match(messageOf(strict), /changed during commit collection/u)
+          assert.deepStrictEqual(scored(recovered.raw), scored(clean.raw))
+          assert.isFalse(persistent.collection.work.outcomes.some((outcome) => outcome.id === world.ids.bulk))
+          assert.match(dirty.reasons.get(world.ids.bulk) ?? "", /changed while its commits were read/u)
+        })
+      })
+    }
+  })
+})
+
+describe(`Open evidence verification dirties a changed pull request outside strict mode (${pages})`, () => {
+  it.live("a pull request with evidence whose live version differs stops strict verification and is dirtied otherwise", () => effect {
+    const world = try Effect.try(() => seeded())
+    provide layers(world) {
+      try scoped(effect {
+        const open = try Effect.try(() => openItems(world))
+        const id = nodeIdOf(world, open.pull)
+        const stale = [{ id, updatedAt: "2000-01-01T00:00:00Z", headRefOid: "0".repeat(40) }]
+        const [owner = "", name = ""] = repository.split("/")
+        const dirty = recording()
+        provide collectionLayers(world, replayingFeeds(deltaWorld(world).fetcher), [], { value: false }) {
+          const strict = try Effect.flip(openEvidenceCurrent({ owner, name }, world.repositoryNodeId, stale))
+          try openEvidenceCurrent({ owner, name }, world.repositoryNodeId, stale, 100, dirty)
+          try check(() => {
+            assert.strictEqual(messageOf(strict), "An open pull request with evidence changed during verification")
+            assert.strictEqual(dirty.reasons.get(id), "open pull request with evidence changed during verification")
+          })
+        }
+      })
+    }
+  })
+})
+
+describe(`Every kind of single-item change is read again, and a malformed answer still stops the run (${pages})`, () => {
+  it.live("an open issue whose nested totals change once is read again; strict fails with the old message", () => effect {
+    const world = try Effect.try(() => seeded())
+    provide layers(world) {
+      try scoped(effect {
+        const open = try Effect.try(() => openItems(world))
+        const id = nodeIdOf(world, open.issue)
+        const clean = try collected(world, cutoff)
+        const strict = try Effect.flip(collected(world, cutoff, {}, (fetcher) => issueChangingWhileRead(fetcher, id, 1)))
+        const full = try collected(world, cutoff, { mode: "full", dirty: recording() }, (fetcher) => issueChangingWhileRead(fetcher, id, 1))
+        try check(() => {
+          assert.match(messageOf(strict), /changed during collection; nested connection totals no longer match/u)
+          assert.deepStrictEqual(full.collection.openIssues, clean.collection.openIssues)
+          assert.deepStrictEqual(scored(full.raw), scored(clean.raw))
+        })
+      })
+    }
+  })
+
+  it.live("a closed pull request found reopened is read again; one that stays reopened is left out and dirtied; strict fails with the old message", () => effect {
+    const world = try Effect.try(() => seeded())
+    provide layers(world) {
+      try scoped(effect {
+        const strict = try Effect.flip(collected(world, cutoff, {}, (fetcher) => reopenedWhileRead(fetcher, world.ids.closed, 1)))
+        const once = try collected(world, cutoff, { mode: "full", dirty: recording() }, (fetcher) => reopenedWhileRead(fetcher, world.ids.closed, 1))
+        const dirty = recording()
+        const always = try collected(world, cutoff, { mode: "full", dirty }, (fetcher) => reopenedWhileRead(fetcher, world.ids.closed, 100))
+        try check(() => {
+          assert.match(messageOf(strict), /changed state during collection; expected closed/u)
+          assert.isTrue(once.collection.work.closedUnmergedPullRequests.some((pull) => pull.id === world.ids.closed))
+          assert.isFalse(always.collection.work.closedUnmergedPullRequests.some((pull) => pull.id === world.ids.closed))
+          assert.match(dirty.reasons.get(world.ids.closed) ?? "", /changed while it was read as closed/u)
+        })
+      })
+    }
+  })
+
+  it.live("a head that changes during review pagination is read again alone and is consistent; strict fails with the old message", () => effect {
+    const world = try Effect.try(() => seeded())
+    provide layers(world) {
+      try scoped(effect {
+        const clean = try collected(world, cutoff)
+        const strict = try Effect.flip(collected(world, cutoff, {}, (fetcher) => headChangesDuringReviews(fetcher, world.ids.stacked)))
+        const full = try collected(world, cutoff, { mode: "full", dirty: recording() }, (fetcher) => headChangesDuringReviews(fetcher, world.ids.stacked))
+        try check(() => {
+          assert.match(messageOf(strict), /changed head during review pagination/u)
+          assert.deepStrictEqual(scored(full.raw), scored(clean.raw))
+        })
+      })
+    }
+  })
+
+  it.live("a search count that changes once is read again from scratch and leaves no marker", () => effect {
+    const world = try Effect.try(() => seeded())
+    provide layers(world) {
+      try scoped(effect {
+        const clean = try collected(world, cutoff)
+        const dirty = recording()
+        const full = try collected(world, cutoff, { mode: "full", dirty }, searchCountDriftOnce)
+        try check(() => {
+          assert.deepStrictEqual(dirty.ids(), [])
+          assert.deepStrictEqual(scored(full.raw), scored(clean.raw))
+        })
+      })
+    }
+  })
+
+  it.live("a merged pull request answered without a merge time stops full and delta runs", () => effect {
+    const world = try Effect.try(() => seeded())
+    provide layers(world) {
+      try scoped(effect {
+        const malformed = (fetcher: Fetcher) => mergedWithoutMergeTime(fetcher, world.ids.stacked)
+        const full = try Effect.flip(collected(world, cutoff, { mode: "full", dirty: recording() }, malformed))
+        const base = try deltaBase(world)
+        const delta = try Effect.flip(collected(world, cutoff, { mode: "delta", base, dirty: recording() }, malformed))
+        try check(() => {
+          assert.match(messageOf(full), /changed state during collection; expected merged/u)
+          assert.match(messageOf(delta), /changed state during collection; expected merged/u)
+        })
+      })
+    }
+  })
+})

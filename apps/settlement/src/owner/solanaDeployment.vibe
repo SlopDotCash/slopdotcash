@@ -1,5 +1,5 @@
 // spec/settlement/vaultSnapshots.md, "Only a reviewed registry binding can obtain totals"; spec/settlement/ownerTransactions.md, "A request is reviewed against current authority and becomes a fixed plan"; spec/settlement/money.md, "Each fee rate is named once"
-import { sha256Hex } from "@repo/platform/crypto"
+import { sha256Hex, utf8 } from "@repo/platform/crypto"
 import { type Account, type Address, SYSTEM_PROGRAM, SolanaRpc, TOKEN_2022_PROGRAM, TOKEN_PROGRAM, address, addressOf } from "@repo/platform/chain/solana"
 import { decodeConfig, decodeProject, decodeVault } from "../chain/solana/accounts.ts"
 import { digest, readU32, readU64 } from "../chain/solana/bytes.ts"
@@ -17,6 +17,7 @@ const BPF_LOADER_2 = "BPFLoader2111111111111111111111111111111111"
 const NATIVE_DECIMALS = 9
 
 export interface VerifiedDeployment {
+  readonly automaticWalletBinding?: boolean
   readonly program: Address
   readonly project: Address
   readonly vault: Address
@@ -92,15 +93,32 @@ export effect function reviewedDeployment(projectId: string, scope: PolicyScope,
   return deployment
 }
 
-export effect function verifiedDeployment(deployment: SolanaDeployment, executedAtSlot?: number) {
+// spec/contracts/solanaEscrow.md, "One Solana payout authorization binds once per ordinary project and claim"
+const automaticBindingMarker = utf8("slop:bind_authorized_wallet:v1")
+
+function supportsAutomaticBinding(code: Uint8Array) {
+  for (let offset = code.indexOf(automaticBindingMarker[0]); offset !== -1; offset = code.indexOf(automaticBindingMarker[0], offset + 1)) {
+    if (automaticBindingMarker.every((byte, index) => code[offset + index] === byte)) return true
+  }
+  return false
+}
+
+export effect function verifiedProgram(deployment: SolanaDeployment, executedAtSlot?: number) {
   if (executedAtSlot !== undefined && (!Number.isSafeInteger(executedAtSlot) || executedAtSlot < 0)) throw unverified("Invalid receipt slot")
   const program = try key(deployment.programId, "program")
   const code = try programCode(deployment.upgradeAuthority, program, executedAtSlot)
   if ((try sha256Hex(code)) !== deployment.codeSha256) throw unverified("Deployed program bytes differ from reviewed digest")
+  const automaticWalletBinding = deployment.walletAuthorization === "automatic-v1"
+  if (automaticWalletBinding && (deployment.scope !== "ordinary" || !supportsAutomaticBinding(code))) throw unverified("Program lacks reviewed automatic wallet authorization")
   const config = decodeConfig(try finalizedAccount(configAddress(program)), program)
   if (config.kind !== "decoded") throw unverified("Escrow Config missing")
   if (config.value.feeRecipient !== deployment.feeRecipient || config.value.identityAuthority !== deployment.identityAuthority || config.value.rotationAuthority !== deployment.rotationAuthority)
     throw unverified("Authorities differ from the pinned escrow Config")
+  return { program, automaticWalletBinding }
+}
+
+export effect function verifiedDeployment(deployment: SolanaDeployment, executedAtSlot?: number) {
+  const { program, automaticWalletBinding } = try verifiedProgram(deployment, executedAtSlot)
   const owner = try key(deployment.owner, "owner")
   const purpose: Purpose = deployment.scope === "security-bounty" ? (deployment.feeMode === "charged-on-top" ? "SponsoredBounty" : "Bounty") : "Ordinary"
   const projectId = registryProjectDigest(deployment.projectId)
@@ -110,11 +128,12 @@ export effect function verifiedDeployment(deployment: SolanaDeployment, executed
   const decoded = decodeProject(try finalizedAccount(project), program)
   if (decoded.kind !== "decoded" || decoded.value.projectId !== projectId || decoded.value.purpose !== purpose) throw unverified("The vault belongs to a different registry project.")
   const state = decoded.value
+  if (automaticWalletBinding && state.pledgedOpen === undefined) throw unverified("Automatic wallet authorization requires a migrated Project account")
   if (state.bindingDelay !== parseBaseUnits(deployment.bindingDelaySeconds) || state.rotationDelay !== parseBaseUnits(deployment.rotationDelaySeconds)
     || state.owner !== deployment.owner || state.feeRecipient !== deployment.feeRecipient || state.mint !== deployment.asset || state.network !== digest(deployment.networkDomain))
     throw unverified("Reviewed project authorities or asset mismatch")
   const { asset, decimals } = try assetOf(deployment.asset)
-  return { program, project, vault, owner, asset, decimals, scope: deployment.scope } satisfies VerifiedDeployment
+  return { program, project, vault, owner, asset, decimals, scope: deployment.scope, automaticWalletBinding } satisfies VerifiedDeployment
 }
 
 export effect function finalizedFunds(verified: VerifiedDeployment) {

@@ -1,5 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
 import { canonicalJson } from "../src/admission/binding.ts";
+import { ownerChangeOf } from "../src/program/manifest.ts";
 
 describe("canonicalJson", () => {
   it('omits undefined object entries, maps sparse or undefined array elements to null, and orders keys by UTF-16 code units (spec/security/admission.md, "An assessment is bound to its queued revision, commit and template")', () => {
@@ -20,5 +21,35 @@ describe("canonicalJson", () => {
         topLevelDistinct: true,
       },
     );
+  });
+});
+
+describe("program manifest canonical comparison", () => {
+  it('treats key-reordered settlement and approvers as unchanged (spec/security/program.md, "A program revision needs current owner authority and exact split rules")', () => {
+    const previous = {
+      settlement: { chain: "base", deployments: [{ network: "base-mainnet", vault: "0x1", asset: "0x2" }] },
+      approvers: { technical: [{ githubId: "1", login: "a" }] },
+      sponsor: { githubId: "1" },
+    };
+    const next = {
+      settlement: { deployments: [{ asset: "0x2", vault: "0x1", network: "base-mainnet" }], chain: "base" },
+      approvers: { technical: [{ login: "a", githubId: "1" }] },
+      sponsor: { githubId: "1" },
+    };
+    const change = ownerChangeOf({
+      previous, next, effectiveStatus: "open", actorGithubId: "1",
+      canManageContacts: false, splitApprover: false, fundsAvailable: true,
+    });
+    assert.deepStrictEqual(
+      { settlementChanged: change.settlementChanged, contactsChanged: change.contactsChanged },
+      { settlementChanged: false, contactsChanged: false },
+    );
+    const semantic = ownerChangeOf({
+      previous,
+      next: { ...next, settlement: { chain: "base", deployments: [{ network: "base-mainnet", vault: "0x9", asset: "0x2" }] } },
+      effectiveStatus: "open", actorGithubId: "1",
+      canManageContacts: false, splitApprover: false, fundsAvailable: true,
+    });
+    assert.strictEqual(semantic.settlementChanged, true);
   });
 });

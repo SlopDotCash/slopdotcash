@@ -1,9 +1,10 @@
-// spec/backend/accounts.md, "A web sign-in consumes one web assertion and opens a public membership"; spec/backend/projects.md, "Authority is one read bound to the acting account and the stored repository"; spec/backend/rewardAsset.md, "The reward asset's decimals come from one chain read when it is submitted or changed, never from the request"; spec/backend/bindingConsent.md, "Authorization stores a consent the attester can still submit and never edits an earlier one"; spec/backend/blueskyReply.md, "The feature is on only when its setting says on and both secrets are present"
+// spec/backend/accounts.md, "A web sign-in consumes one web assertion and opens a public membership"; spec/backend/projects.md, "Authority is one read bound to the acting account and the stored repository"; spec/backend/rewardAsset.md, "The reward asset's decimals come from one chain read when it is submitted or changed, never from the request"; spec/backend/bindingConsent.md, "Authorization stores a consent the attester can still submit and never edits an earlier one"; spec/backend/blueskyReply.md, "The feature is on only when its setting says on and both secrets are present"; spec/backend/blog.md, "An upload is reserved for its size, sent in numbered parts by the holder of its upload address, and completes only with every part"
 import type { Fetcher } from "@repo/platform/bindings"
 import { deploymentTier } from "@repo/platform/config"
 import { outbound } from "@repo/platform/http"
 import { type AccountVars, accountSettings } from "./accounts/routes/index.vibe"
 import { slopbotAccess } from "./authority/live.vibe"
+import { type MediaBucket, blogMedia } from "./blog/media.vibe"
 import { type BindingEnv, bindingServices } from "./bindingConsent/deployments.vibe"
 import { type BlueskyVars, blueskySettings } from "./bluesky/settings.vibe"
 import { publicGitHub } from "./projects/github/lookup.vibe"
@@ -13,6 +14,7 @@ export interface BackendVars extends AccountVars, BindingEnv, RewardRpcVars, Blu
   readonly SLOP_GITHUB_READ_TOKEN?: string
   readonly SLOP_GITHUB_API_ORIGIN?: string
   readonly SLOPBOT?: Fetcher
+  readonly BLOG_MEDIA?: MediaBucket
 }
 
 export function backendServices(env: BackendVars) {
@@ -24,5 +26,6 @@ export function backendServices(env: BackendVars) {
     Layer.provide(publicGitHub({ token: env.SLOP_GITHUB_READ_TOKEN, apiOrigin: env.SLOP_GITHUB_API_ORIGIN }), outbound),
     rewardRpc(env),
     slopbotAccess(env.SLOPBOT),
+    blogMedia(env.BLOG_MEDIA),
   )
 }

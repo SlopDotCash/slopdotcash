@@ -551,7 +551,7 @@ export function parseTomlStringArray(content: string, sectionHeaderRe: RegExp, k
   const results: string[] = [];
 
   for (const rawLine of lines) {
-    const line = rawLine.replace(/#.*$/, "").trim();
+    const line = stripTomlComment(rawLine).trim();
     if (!line) continue;
     if (line.startsWith("[")) {
       if (collecting) break;
@@ -567,10 +567,10 @@ export function parseTomlStringArray(content: string, sectionHeaderRe: RegExp, k
     } else {
       buffer += ` ${line}`;
     }
-    if (collecting && buffer.includes("]")) {
-      const slice = buffer.slice(0, buffer.indexOf("]") + 1);
-      for (const strMatch of slice.matchAll(/["']([^"']+)["']/g)) {
-        const val = strMatch[1]!.trim().replaceAll("\\", "/").replace(/^\.\//, "").replace(/\/+$/, "");
+    const end = tomlArrayEnd(buffer);
+    if (collecting && end >= 0) {
+      for (const value of tomlStrings(buffer.slice(0, end + 1))) {
+        const val = value.trim().replaceAll("\\", "/").replace(/^\.\//, "").replace(/\/+$/, "");
         if (val) results.push(val);
       }
       collecting = false;
@@ -578,6 +578,45 @@ export function parseTomlStringArray(content: string, sectionHeaderRe: RegExp, k
     }
   }
   return results;
+}
+
+function stripTomlComment(line: string): string {
+  let quote = "";
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i]!;
+    if (quote === "\"" && ch === "\\") i++;
+    else if (quote && ch === quote) quote = "";
+    else if (!quote && (ch === "\"" || ch === "'")) quote = ch;
+    else if (!quote && ch === "#") return line.slice(0, i);
+  }
+  return line;
+}
+
+function tomlArrayEnd(buffer: string): number {
+  let quote = "";
+  for (let i = 0; i < buffer.length; i++) {
+    const ch = buffer[i]!;
+    if (quote === "\"" && ch === "\\") i++;
+    else if (quote && ch === quote) quote = "";
+    else if (!quote && (ch === "\"" || ch === "'")) quote = ch;
+    else if (!quote && ch === "]") return i;
+  }
+  return -1;
+}
+
+function tomlStrings(slice: string): string[] {
+  const values: string[] = [];
+  for (let i = 0; i < slice.length; i++) {
+    const quote = slice[i]!;
+    if (quote !== "\"" && quote !== "'") continue;
+    let value = "";
+    for (i++; i < slice.length && slice[i] !== quote; i++) {
+      if (quote === "\"" && slice[i] === "\\" && i + 1 < slice.length) value += slice[++i];
+      else value += slice[i];
+    }
+    if (value) values.push(value);
+  }
+  return values;
 }
 
 /** Which of `codeDirs` a path from the root is in. */

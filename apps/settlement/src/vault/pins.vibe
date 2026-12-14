@@ -52,6 +52,7 @@ export schema PinnedDeployment {
   readonly evmUpgrade?: PinnedUpgrade
   readonly maxNativeCostWei?: string
   readonly bindingConsentNonceLimit?: number
+  readonly walletAuthorization?: "automatic-v1"
   readonly payoutPolicy?: "ordinary" | "security-bounty"
   readonly feeMode?: "deduct-from-gross" | "charged-on-top"
   readonly kind?: "escrow" | "prize"
@@ -79,6 +80,7 @@ export schema SolanaPin {
   readonly sourceCommit: string
   readonly codeSha256: string
   readonly genesisHash: string
+  readonly walletAuthorization?: "automatic-v1"
   readonly payoutPolicy?: "ordinary" | "security-bounty"
   readonly feeMode?: "deduct-from-gross" | "charged-on-top"
 }

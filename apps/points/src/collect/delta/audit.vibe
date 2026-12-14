@@ -1,0 +1,129 @@
+// spec/points/census.md, "A delta reads one in fifty unchanged merged pull requests live and saves no base when one scores differently"
+import { millisOf } from "@repo/platform/clock"
+import { auditSampled, differenceVerdict } from "../../../gen/points__census.effect.vibe"
+import { executeNodeBatch, reviewDetailBatchSize } from "../../ingestion/graphql.vibe"
+import type { ImplementationMemo } from "../implementation/memo.vibe"
+import { auditSample } from "../memo/memo.vibe"
+import { arrayAt, chunks } from "../merged/wire.vibe"
+import type { Collection } from "../run/pipeline.vibe"
+import { compareScored } from "./compare.vibe"
+
+export interface AuditMismatch {
+  readonly nodeId: string
+  readonly paths: ReadonlyArray<string>
+}
+
+export interface DeltaAudit {
+  readonly sampled: number
+  readonly mismatches: ReadonlyArray<AuditMismatch>
+  readonly excused: number
+  readonly failed?: string
+}
+
+const updatedAtQuery = `
+  query LeaderboardDeltaAuditUpdates($ids: [ID!]!) {
+    nodes(ids: $ids) {
+      __typename
+      ... on PullRequest { id updatedAt }
+    }
+    rateLimit { cost limit remaining resetAt }
+  }
+`
+
+export effect function auditSampleOf(collection: Collection, unchanged: (id: string) => boolean, cutoffAt: string) {
+  const sample = new Set<string>()
+  for (const outcome of collection.work.outcomes) {
+    if (unchanged(outcome.id) && auditSampled(try auditSample(outcome.id, cutoffAt))) sample.add(outcome.id)
+  }
+  return sample
+}
+
+export function readingOnly(memo: ImplementationMemo | undefined, live: ReadonlySet<string>): ImplementationMemo | undefined {
+  if (memo === undefined) return undefined
+  return {
+    auditOneIn: 0,
+    stats: { ...memo.stats },
+    effect audits() {
+      return false
+    },
+    effect auditPrevious() {},
+    effect auditDigest() {},
+    previous: (repositoryNodeId, prior) => memo.previous(repositoryNodeId, prior),
+    effect rememberPrevious() {},
+    digest: (repositoryNodeId, source) => (live.has(source.id) ? undefined : memo.digest(repositoryNodeId, source)),
+    effect rememberDigest() {},
+    lineProof: (repositoryNodeId, source) => (live.has(source.id) ? undefined : memo.lineProof(repositoryNodeId, source)),
+    effect rememberLineProof() {},
+    effect auditLineProof() {},
+    beginPass() {},
+    serialize: (codeDigest, producedAt) => memo.serialize(codeDigest, producedAt),
+  }
+}
+
+function canonical(value: unknown): string {
+  if (value instanceof Map) return canonical([...value.entries()])
+  if (value instanceof Set) return canonical([...value.values()])
+  if (Array.isArray(value)) return `[${value.map(canonical).join(",")}]`
+  if (value === null || typeof value !== "object") return JSON.stringify(value) ?? "undefined"
+  const fields = Object.entries(value).filter(([, item]) => item !== undefined).sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0))
+  return `{${fields.map(([key, item]) => `${JSON.stringify(key)}:${canonical(item)}`).join(",")}}`
+}
+
+function same(left: unknown, right: unknown) {
+  return canonical(left) === canonical(right)
+}
+
+function implementationPaths(first: Collection["implementation"], live: Collection["implementation"], id: string) {
+  const paths: string[] = []
+  if (!same(first?.acceptanceNodes?.get(id), live?.acceptanceNodes?.get(id))) paths.push("acceptance answer")
+  if (!same(first?.history.acceptedTextAttribution?.get(id), live?.history.acceptedTextAttribution?.get(id))) paths.push("line proof")
+  if (!same(first?.history.acceptedImplementationDigests.get(id), live?.history.acceptedImplementationDigests.get(id))) paths.push("implementation digest")
+  return paths
+}
+
+function differingPaths(first: Collection, live: Collection, id: string) {
+  const paths = implementationPaths(first.implementation, live.implementation, id)
+  const credits = (collection: Collection) => [collection.value.retainedCommitCredits.filter((credit) => credit.pullRequestId === id), collection.value.attributionHolds.filter((hold) => hold.sourceId === id)]
+  if (!same(credits(first), credits(live))) paths.push("attribution memo entry")
+  if (!same(first.value.valueDecisions.filter((row) => row.sourceId === id), live.value.valueDecisions.filter((row) => row.sourceId === id))) paths.push("single value decision")
+  if (!same(first.value.jointValueDecisions.filter((row) => row.sourceId === id), live.value.jointValueDecisions.filter((row) => row.sourceId === id))) paths.push("joint value decision")
+  return paths
+}
+
+effect function updatedAts(ids: ReadonlyArray<string>) {
+  const found = new Map<string, string>()
+  for (const batch of chunks(ids, reviewDetailBatchSize)) {
+    const nodes = arrayAt((try executeNodeBatch(updatedAtQuery, batch)).nodes, "delta audit updates") catch () => []
+    for (const node of nodes) {
+      if (node === null || typeof node !== "object") continue
+      const { id, updatedAt } = node as { readonly id?: unknown; readonly updatedAt?: unknown }
+      if (typeof id === "string" && typeof updatedAt === "string") found.set(id, updatedAt)
+    }
+  }
+  return found
+}
+
+effect function verdicts(differing: ReadonlyArray<string>, pathsOf: (id: string) => ReadonlyArray<string>, sampled: number, sinceMs: number, excusedIds: ReadonlySet<string>) {
+  const updated: ReadonlyMap<string, string> = differing.length === 0 ? new Map<string, string>() : updatedAts(differing) catch () => new Map<string, string>()
+  const mismatches: AuditMismatch[] = []
+  let excused = 0
+  for (const nodeId of differing) {
+    const at = updated.get(nodeId)
+    const since = excusedIds.has(nodeId) || (at !== undefined && millisOf(at) > sinceMs)
+    if (differenceVerdict(true, since) === "Differs") {
+      const paths = pathsOf(nodeId)
+      mismatches.push({ nodeId, paths: paths.length === 0 ? ["scored result only"] : paths })
+    } else excused += 1
+  }
+  return { sampled, mismatches, excused } satisfies DeltaAudit
+}
+
+export effect function implementationVerdicts(first: Collection, live: Collection["implementation"], sample: ReadonlySet<string>, sinceMs: number) {
+  const pathsOf = (id: string) => implementationPaths(first.implementation, live, id)
+  return try verdicts([...sample].filter((id) => pathsOf(id).length > 0).sort(), pathsOf, sample.size, sinceMs, new Set())
+}
+
+export effect function auditVerdicts(firstRaw: unknown, liveRaw: unknown, first: Collection, live: Collection, sample: ReadonlySet<string>, sinceMs: number, excusedIds: ReadonlySet<string>) {
+  const differing = [...new Set(compareScored(firstRaw, liveRaw, new Set()).map((difference) => difference.nodeId).filter((id) => sample.has(id)))].sort()
+  return try verdicts(differing, (id) => differingPaths(first, live, id), sample.size, sinceMs, excusedIds)
+}

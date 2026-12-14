@@ -1081,11 +1081,11 @@ describe("Know when a month is due to be paid", () => {
     };
 
     await index([record(null)]);
-    await stage("2026-12-08T12:00:00.000Z", "Pay day Dec 10, 2026", ["still owed"]);
-    await stage("2026-12-10T00:00:00.000Z", "Late, pay day was Dec 10, 2026, still owed", []);
+    await stage("2026-12-08T12:00:00.000Z", "Pay day Dec 10, 2026", ["still due"]);
+    await stage("2026-12-10T00:00:00.000Z", "Late, pay day was Dec 10, 2026, still due", []);
 
     await index([record("2026-12-09T00:00:00.000Z")]);
-    await stage("2026-12-11T00:00:00.000Z", "Paid Dec 9, 2026", ["still owed", "Pay day"]);
+    await stage("2026-12-11T00:00:00.000Z", "Paid Dec 9, 2026", ["still due", "Pay day"]);
     await accessible();
   });
 });
@@ -1635,7 +1635,7 @@ describe("Keep browsing on the last published registry when", () => {
 
 // spec/backend/submissionFeeTerms.md, "Story: Every part reads the same published fee terms"; spec/settlement/maintainerShare.md, "Story: Take the maintainer share out of the monthly amount"; spec/security/reportDeposit.md, "Story: Hold a private report until its refundable deposit is recorded"
 describe("Every part reads the same published fee terms", () => {
-  // spec/settlement/maintainerShare.md, "The share is a floor of the monthly amount and is split by decisions with ties to the lower account"; spec/settlement/maintainerShare.md, "A change starts with the next UTC month, and a month is proposed only from a complete read"; spec/backend/submissionFeeTerms.md, "The submission fee terms are published constants that change only by a reviewed change"; spec/security/reportDeposit.md, "A paid deposit is sent back on a first response and kept only after a keeping close stood seven days"
+  // spec/settlement/maintainerShare.md, "The share is a floor of the monthly amount and is split by decisions with ties to the lower account"; spec/settlement/maintainerShare.md, "A change starts with the next UTC month, and a month is proposed only from a complete read"; spec/backend/submissionFeeTerms.md, "The submission fee terms are published constants that change only by a reviewed change"; spec/security/reportDeposit.md, "A paid deposit is sent back on a first response and kept only after a keeping close stood seven days"; spec/settlement/money.md, "The project pool fee follows the reward month: 2% through December 2026 and 10% from January 2027"; spec/fees/buybackPool.md, "A quarter of all acquired SLOP is the contributor share, the treasury holds the rest, and no burn is decided or signed after the release that ends burns"; spec/settlement/prizePots.md, "A pot pays in the network's stablecoin or a reviewed project token"; spec/security/terms.md, "Paid terms carry their split, funding policy, eligibility class and asset"
   it("How it works answers whether maintainers are paid", async () => {
     await opened("/how-it-works#faq", "How Slop works");
     const faq = named("region", "Questions");
@@ -1656,13 +1656,22 @@ describe("Every part reads the same published fee terms", () => {
       "The report is stored at once and screened once the deposit is recorded",
       "A report is never closed or deleted for an unpaid deposit.",
       "divided by all Points on that project in that UTC month",
-      "The 2% fee comes off the share.",
+      "2% through December 2026 and 10% from January 2027, even if payment comes later",
+      "Security awards and prizes have their own fee terms",
+      "A maintainer decides whether to approve an award",
+      "Fees received in SLOP count directly",
+      "The other quarter, less any burns already committed, is the contributor share",
+      "Contributors cannot claim it until the owner activates the distributor",
+      "when a contributor run opens exactly one new pull request",
+      "permanent private storage",
       "Slop does not convert it or give it a dollar value",
       "Slopbot sizes each merged pull request",
       "then press Authorize on the award in",
       "it never lapses for a missing wallet",
     ];
     for (const answer of answers) await shown({ text: answer, within: faq }).toMatchObject({ visible: true });
+    await shown(named("link", "See current security programs", { within: faq })).toMatchObject({ visible: true, href: "/#security-bounties" });
+    await shown(named("link", "How prizes work", { within: faq })).toMatchObject({ visible: true, href: "/prizes" });
   });
 });
 

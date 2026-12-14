@@ -1,6 +1,6 @@
 // spec/settlement/keeperScan.md, "A deployment progresses through preflight, authority, gas, scanning and local state checks"; spec/settlement/prizePots.md, "Registered deployments reach the attesters, binding consent and the keeper"; spec/settlement/keeperScan.md, "Returning to scanning requires successful receipt verification and indexing"; spec/settlement/keeperRpc.md, "Exact chain preflight on the selected endpoint precedes any keeper work"; spec/settlement/keeperLifecycle.md, "Off and failed preflight settle without invoking a signer"; spec/settlement/keeperLifecycle.md, "Core completion and per-request result delivery have independent lifetimes"; spec/settlement/monthlyCommitment.md, "An admitted month stays resumable after opt-out or the window closes"
-import { EvmRpc, evmRpc } from "@repo/platform/chain/evm"
-import { jsonRpc } from "@repo/platform/chain/rpc"
+import { EvmRpc, type SelectedEvmRpc, selectedEvmRpc } from "@repo/platform/chain/evm"
+import { WrongChain } from "@repo/platform/chain/rpc"
 import { type D1 } from "@repo/platform/d1"
 import type { Journal } from "@repo/platform/journal"
 import type { ClassifiedError } from "../../gen/settlement__keeperDiagnostics.effect.vibe"
@@ -8,12 +8,12 @@ import type { KeeperMode } from "../../gen/settlement__keeperLifecycle.effect.vi
 import type { Chain } from "../../gen/settlement__keeperRpc.effect.vibe"
 import { type Machine as ScanMachine, failureResult } from "../../gen/settlement__keeperScan.effect.vibe"
 import { decodeAddress, factoryGetter, evmAddress } from "../chain/evm/abi.ts"
-import { finalizedVerifier } from "../payments/verify.vibe"
+import { finalizedEvmVerifier, finalizedVerifier } from "../payments/verify.vibe"
 import type { EvmPaymentDeployment, EventReference, FinalizedPaymentEvent, PaymentDeployment, SolanaPaymentDeployment } from "../payments/terms.vibe"
-import { scanEvmPayments } from "../scan/evm.vibe"
+import { scanEvmPaymentsWith } from "../scan/evm.vibe"
 import { scanSolanaPayments } from "../scan/solana.vibe"
 import { IndexUnavailable, PaymentIndexer } from "../scan/index.vibe"
-import { verifyEvmDeployment } from "../vault/evmTotals.vibe"
+import { verifyEvmDeploymentWith } from "../vault/evmTotals.vibe"
 import { type EvmDeployment, type ReviewedDeployment, type SolanaDeployment, reviewedPolicy } from "../vault/policy.vibe"
 import type { RegisteredDeployment } from "../vault/deployments.vibe"
 import { PaymentRpc } from "../vault/rpc.vibe"
@@ -31,7 +31,6 @@ import { rpcSession, scanSession } from "./sessions.vibe"
 import { type SolanaContext, type SolanaPayOutcome, type SolanaScope, observedSolanaChain, observedSolanaPrizeChain, onKeeperSolana, readSolanaPayment, solanaCause, solanaRoles, solanaUrls, submitSolanaPayment, verifiedSolana } from "./solana.vibe"
 import { submitSolanaMonthly } from "./solanaMonthly.vibe"
 import { bindIdentity, indexPaid, indexReserved, indexedAward, keeperD1, markChecked, reservedSource, unpaidAwards } from "./store.vibe"
-import { quantityOf } from "./units.ts"
 
 export interface KeeperRun {
   readonly mode: "off" | "dry_run" | "execute"
@@ -119,8 +118,7 @@ function evidenceText(event: FinalizedPaymentEvent) {
 
 type IndexerServices = D1 | Journal | Experimental.Crypto.Crypto | HttpClient.HttpClient
 
-function keeperIndexer(target: PaymentDeployment, scope: string, scan: ScanMachine.Shape, services: Context.Context<IndexerServices>, classify: (error: unknown) => ClassifiedError) {
-  const verify = finalizedVerifier(target)
+function keeperIndexer(target: PaymentDeployment, verify: ReturnType<typeof finalizedVerifier>, scope: string, scan: ScanMachine.Shape, services: Context.Context<IndexerServices>, classify: (error: unknown) => ClassifiedError) {
   return {
     index: (event) => Effect.mapError(Effect.provide(effect {
       try scan.send({ type: "beginReceipt" })
@@ -143,16 +141,12 @@ function keeperIndexer(target: PaymentDeployment, scope: string, scan: ScanMachi
   } satisfies PaymentIndexer.Shape
 }
 
-effect function observedChain(config: EvmKeeperConfig) {
-  const raw = try jsonRpc({ urls: Redacted.make([Redacted.value(config.rpcUrl)]), timeoutMs: 20_000, maxBytes: 1024 })
-  const answer = try raw.call("eth_chainId", [], Schema.String)
-  const id = quantityOf(answer)
-  const chain = id === undefined ? undefined : chainOfId(id)
+function observedChain(config: EvmKeeperConfig, connection: SelectedEvmRpc) {
   const other: Chain = config.chain === "EthereumMainnet" ? "BaseMainnet" : "EthereumMainnet"
-  return chain ?? other
+  return chainOfId(connection.chainId) ?? other
 }
 
-effect function preflightRpc<E, R>(config: KeeperConfig, observation: Chain!E!R) {
+effect function preflightRpc<A, E, R>(config: KeeperConfig, observation: A!E!R, chainOf: (observation: A) => Chain) {
   const rpc = try rpcSession(config.chain)
   if (config.overridden) try rpc.send({ type: "chooseOverride", kind: "HttpsOverride", overrideEndpoint: 2, selectionId: 1 })
   const resolved = try rpc.send({ type: "resolve" })
@@ -161,11 +155,26 @@ effect function preflightRpc<E, R>(config: KeeperConfig, observation: Chain!E!R)
     rpc.send({ type: "preflight", endpointId: resolved.endpoint, selectionId: resolved.selection, observedChain: config.chain, observationAvailable: false }) catch () => undefined
     return try Effect.failCause(observed.cause)
   }
-  return try rpc.send({ type: "preflight", endpointId: resolved.endpoint, selectionId: resolved.selection, observedChain: observed.value, observationAvailable: true })
+  const state = try rpc.send({ type: "preflight", endpointId: resolved.endpoint, selectionId: resolved.selection, observedChain: chainOf(observed.value), observationAvailable: true })
+  return { state, observation: observed.value }
 }
 
 interface RunState {
   gasReconciled: boolean
+  evm?: Extract<SelectedEvmRpc, { kind: "Authenticated" }>
+}
+
+effect function evmConnection(run: RunState, config: EvmKeeperConfig) {
+  if (run.evm !== undefined) return run.evm
+  const connection = try selectedEvmRpc(config.rpcUrl, config.chainId)
+  if (connection.kind === "Authenticated") run.evm = connection
+  return connection
+}
+
+effect function preflightEvm(config: EvmKeeperConfig, run: RunState) {
+  const { state, observation: connection } = try preflightRpc(config, evmConnection(run, config), (checked) => observedChain(config, checked))
+  if (connection.kind === "WrongChain") throw new WrongChain({ expected: config.chainId.toString(), actual: connection.chainId.toString() })
+  return { state, evm: connection.rpc }
 }
 
 effect function authorityRoles(deployment: EvmDeployment) {
@@ -241,10 +250,10 @@ effect function serveDeployment(scope: KeeperScope & Pick<RunScope, "award">, de
   const context = { ...scope, deployment } satisfies SendContext
   const execute = mode === "Execute"
   const work = effect {
-    const rpc = try preflightRpc(config, observedChain(config))
+    const { state: rpc, evm } = try preflightEvm(config, run)
     try scan.send({ type: "begin", identity: rpc.identity, endpoint: rpc.endpoint, selection: rpc.selection })
-    provide evmRpc({ urls: rpcUrls, chainId: config.chainId }) {
-      try verifyEvmDeployment(deployment, "finalized")
+    provide EvmRpc = evm {
+      try verifyEvmDeploymentWith(evm, deployment, "finalized")
       try scan.send({ type: "confirmPreflight", rpc, deploymentVerified: true })
       const roles = try authorityRoles(deployment)
       try scan.send({ type: "advance", checkPassed: true })
@@ -256,10 +265,10 @@ effect function serveDeployment(scope: KeeperScope & Pick<RunScope, "award">, de
       }
       try scan.send({ type: "advance", checkPassed: true })
       const target = { projectId: deployment.projectId, network: deployment.network, vault: deployment.vault, owner: deployment.owner, feeRecipient: deployment.feeRecipient, scope: deployment.scope === "security-bounty" ? "PrivateBounty" as const : "Ordinary" as const, ...(deployment.feeMode === "charged-on-top" ? { feeMode: "charged-on-top" as const } : {}), rpc: rpcUrls, family: "evm" as const, chain: deployment.chain, chainId: deployment.chainId, review: deployment } satisfies EvmPaymentDeployment
-      provide Layer.mergeAll(Layer.succeed(PaymentIndexer, keeperIndexer(target, awardScope, scan, services, classifyFailure)), Layer.succeed(PaymentRpc, { urls: { [deployment.network]: rpcUrls }, genesis: {} })) {
+      provide PaymentIndexer = keeperIndexer(target, finalizedEvmVerifier(target, evm), awardScope, scan, services, classifyFailure) {
         const registered = { ...deployment, projectId: awardScope, revision: 0 }
         try indexSelectedReservation(scope.award, registered)
-        try scanEvmPayments(registered)
+        try scanEvmPaymentsWith(registered, evm)
       }
       try scan.send({ type: "advance", checkPassed: true })
       const months = scope.award === undefined && deployment.scope === "ordinary"
@@ -286,7 +295,7 @@ effect function serveSolanaDeployment(scope: SolanaScope & Pick<RunScope, "award
   const rpcUrls = solanaUrls(config)
   const execute = mode === "Execute"
   const work = effect {
-    const rpc = try preflightRpc(config, observedSolanaChain(config, deployment))
+    const { state: rpc } = try preflightRpc(config, observedSolanaChain(config, deployment), (chain) => chain)
     try scan.send({ type: "begin", identity: rpc.identity, endpoint: rpc.endpoint, selection: rpc.selection })
     return try onKeeperSolana(config, () => effect {
       const verified = try verifiedSolana(deployment)
@@ -304,7 +313,7 @@ effect function serveSolanaDeployment(scope: SolanaScope & Pick<RunScope, "award
       const target = { projectId: deployment.projectId, network: deployment.network, vault: deployment.vault, owner: deployment.owner, feeRecipient: deployment.feeRecipient, scope: deployment.scope === "security-bounty" ? "PrivateBounty" as const : "Ordinary" as const, ...(deployment.feeMode === "charged-on-top" ? { feeMode: "charged-on-top" as const } : {}), rpc: rpcUrls, family: "solana" as const, chain: "solana" as const, program: deployment.programId, project: deployment.projectPda, mint: deployment.asset, genesis: config.genesis } satisfies SolanaPaymentDeployment
       const mayStart = scanDeadline === undefined ? undefined : () => Effect.map(Clock.monotonicTimeNanos, (now) => now < scanDeadline)
       const reservationScan = effect {
-        provide Layer.mergeAll(Layer.succeed(PaymentIndexer, keeperIndexer(target, awardScope, scan, services, solanaCause)), Layer.succeed(PaymentRpc, { urls: { [deployment.network]: rpcUrls }, genesis: { [deployment.network]: config.genesis } })) {
+        provide Layer.mergeAll(Layer.succeed(PaymentIndexer, keeperIndexer(target, finalizedVerifier(target), awardScope, scan, services, solanaCause)), Layer.succeed(PaymentRpc, { urls: { [deployment.network]: rpcUrls }, genesis: { [deployment.network]: config.genesis } })) {
           const registered = { ...deployment, projectId: awardScope, revision: 0 }
           try indexSelectedReservation(scope.award, registered)
           return try scanSolanaPayments(registered, mayStart)
@@ -338,8 +347,8 @@ effect function serveReviewed(scope: RunScope, deployment: ReviewedDeployment, l
 effect function servePrize(scope: KeeperScope, entry: EvmPrizeVaultEntry, run: RunState) {
   const { config } = scope
   const work = effect {
-    try preflightRpc(config, observedChain(config))
-    provide evmRpc({ urls: Redacted.make([Redacted.value(config.rpcUrl)]), chainId: config.chainId }) {
+    const { evm } = try preflightEvm(config, run)
+    provide EvmRpc = evm {
       return try servePrizeVault(scope, entry, run)
     }
   }
@@ -349,7 +358,7 @@ effect function servePrize(scope: KeeperScope, entry: EvmPrizeVaultEntry, run: R
 effect function serveSolanaPrizeVault(scope: SolanaScope, entry: SolanaPrizeVaultEntry, run: RunState) {
   const { config } = scope
   const work = effect {
-    try preflightRpc(config, observedSolanaPrizeChain(config))
+    try preflightRpc(config, observedSolanaPrizeChain(config), (chain) => chain)
     return try onKeeperSolana(config, () => serveSolanaPrize(scope, entry, run))
   }
   return work catch effect (error) => [{ projectId: entry.prizeId, vault: entry.prize, operation: "prize", state: "unavailable", error: reasonOf(error) }] satisfies KeeperResult[]

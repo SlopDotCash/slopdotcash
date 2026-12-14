@@ -5972,3 +5972,22 @@ lemma expireSolana_ensures(f: Fee, runId: int, id: int, proof: ExpiryProof, by_:
     PreserveStepsOther(f, "expireSolana", after);
   }
 }
+
+lemma NonceFloorAboveBounds(floor: int, nonces: seq<int>)
+  ensures nonceFloorAbove(floor, nonces) >= floor
+  ensures forall n :: n in nonces ==> n < nonceFloorAbove(floor, nonces)
+  decreases |nonces|
+{
+  if |nonces| > 0 {
+    var t := if nonces[0] >= floor then nonces[0] + 1 else floor;
+    assert nonceFloorAbove(floor, nonces) == nonceFloorAbove(t, nonces[1..]);
+    NonceFloorAboveBounds(t, nonces[1..]);
+    assert forall n :: n in nonces ==> n == nonces[0] || n in nonces[1..];
+  }
+}
+
+lemma lawFloorAboveEveryHeldNonce_ensures(floor: int, nonces: seq<int>)
+  ensures (lawFloorAboveEveryHeldNonce(floor, nonces) == true)
+{
+  NonceFloorAboveBounds(floor, nonces);
+}

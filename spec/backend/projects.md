@@ -149,7 +149,14 @@ in or whose account is closed is refused (422 `invalid_referrer`), as a
 closed account's referral link already leads to the form without a referral.
 A stored applicant publishes a pending application through the same checks,
 and becomes the listing account; a cancelled application can never publish.
-Funding readiness never controls creation.
+Funding readiness never controls creation. A creation request may carry a
+`source` tag (lowercase letters, digits and hyphens, at most 32), which the
+site takes from a `src` address parameter seen earlier in the browser tab, such
+as an ad link; it is written to `project_arrivals` after the creation commits,
+best effort, and never changes, delays or refuses the creation; a malformed tag
+is ignored (operator decision, 12 December 2026). The operator reads the
+recorded tags, newest 500, through `GET /api/v1/operator/project-arrivals`
+with the operator feed secret; any other request answers 404.
 
 ```quint
 type RepositoryFacts = { repository: int, owner: int, public: bool, archived: bool, fork: bool, branch: int }
