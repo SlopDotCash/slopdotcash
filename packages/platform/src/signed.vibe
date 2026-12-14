@@ -68,6 +68,11 @@ export effect function signedHeaders(request: { readonly key: Redacted.Redacted<
 }
 
 export effect function verifySigned(request: SignedRequest, keys: ReadonlyMap<string, Uint8Array>, windowSeconds = 300) {
+  // A NaN or infinite window makes both comparisons below false and would
+  // silently disable expiry; the path binding is re-checked here so it does
+  // not rest entirely on callers routing only vetting paths to verification.
+  if (!Number.isFinite(windowSeconds) || windowSeconds <= 0) throw new SignatureRefused({ reason: "expired" })
+  if (!signable(request.path)) throw new SignatureRefused({ reason: "signature" })
   const timestamp = request.headers[signatureHeaders.timestamp] ?? ""
   const at = parseTimestamp(timestamp)
   if (!Number.isFinite(at)) throw new SignatureRefused({ reason: "missing" })

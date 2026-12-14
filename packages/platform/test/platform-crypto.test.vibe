@@ -3,7 +3,7 @@ import * as Base64 from "effect/encoding/Base64"
 import * as Hex from "effect/encoding/Hex"
 import { TestClock } from "effect/testing"
 import { aesGcmOpen, aesGcmSeal, base64url, ed25519Sign, ed25519Verify, fromBase64url, hmacSha256, hmacSha256Hex, minimumOperatorSecretLength, operatorBearerAuthorized, rs256Sign, sha256Hex, timingSafeEqual, utf8, webCrypto } from "../src/crypto.vibe"
-import { serviceKeys, signedHeaders, verifySigned } from "../src/signed.vibe"
+import { serviceKeys, signedHeaders, signedMessage, verifySigned } from "../src/signed.vibe"
 import { generatedRsaKey } from "./support/rsaKey.ts"
 
 function bytes(hex: string) {
@@ -178,10 +178,19 @@ layer(webCrypto)((it) => {
     const expired = try verdict(request, keys)
     try TestClock.setTime(signedAt - 300_001)
     const future = try verdict(request, keys)
+    try TestClock.setTime(signedAt)
+    const windowed = effect (windowSeconds: number) => verifySigned(request, keys, windowSeconds) catch (error) => error.reason
+    const nanWindow = try windowed(Number.NaN)
+    const infiniteWindow = try windowed(Number.POSITIVE_INFINITY)
+    const zeroWindow = try windowed(0)
+    const negativeWindow = try windowed(-1)
+    const outsidePath = "/api/v1/projects/p1"
+    const outsideSignature = try ed25519Sign(key, try signedMessage("POST", outsidePath, headers["x-slop-vetting-timestamp"] ?? "", body))
+    const outside = try verdict({ ...request, path: outsidePath, headers: { ...headers, "x-slop-vetting-signature": Base64.encode(outsideSignature) } }, keys)
     const unsignable = signedHeaders({ key, method: "POST", path: "/api/v1/projects/p1", body }) catch (error) => error._tag
     const malformedPath = signedHeaders({ key, method: "POST", path: "http://[invalid", body }) catch (error) => error._tag
     try same(
-      { headers: Object.keys(headers).sort(), timestamp: headers["x-slop-vetting-timestamp"], keyCount: keys.size, broken: broken.size, accepted, changedBody, otherPath, otherMethod, unknownKey, missing, rolledOverDate, lastMoment, expired, future, unsignable, malformedPath },
+      { headers: Object.keys(headers).sort(), timestamp: headers["x-slop-vetting-timestamp"], keyCount: keys.size, broken: broken.size, accepted, changedBody, otherPath, otherMethod, unknownKey, missing, rolledOverDate, lastMoment, expired, future, nanWindow, infiniteWindow, zeroWindow, negativeWindow, outside, unsignable, malformedPath },
       {
         headers: ["x-slop-vetting-key", "x-slop-vetting-signature", "x-slop-vetting-timestamp"],
         timestamp: "2026-11-16T12:00:00.000Z",
@@ -197,6 +206,11 @@ layer(webCrypto)((it) => {
         lastMoment: { keyId: try sha256Hex(bytes(first.publicKey)) },
         expired: "expired",
         future: "future",
+        nanWindow: "expired",
+        infiniteWindow: "expired",
+        zeroWindow: "expired",
+        negativeWindow: "expired",
+        outside: "signature",
         unsignable: "UnsignablePath",
         malformedPath: "UnsignablePath",
       },
