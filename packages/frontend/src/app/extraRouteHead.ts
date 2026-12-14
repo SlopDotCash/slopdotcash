@@ -40,14 +40,20 @@ const sponsorProgrammeIdPattern = /^[A-Za-z0-9_-]{1,80}$/u;
 
 export function extraRouteOf(pathname: string): ExtraRoute | undefined {
   const normalized = pathname.replace(/\/+$/u, "") || "/";
-  const blog = blogTargetOf(normalized.split("/").filter((segment) => segment !== ""));
+  let decodedParts: string[];
+  try {
+    decodedParts = normalized.split("/").map((segment) => decodeURIComponent(segment));
+  } catch {
+    return undefined;
+  }
+  const blog = blogTargetOf(decodedParts.filter((segment) => segment !== ""));
   if (blog !== undefined) return { kind: "Blog", target: blog };
-  if (normalized.startsWith("/sponsor-programmes/")) {
-    const id = normalized.slice("/sponsor-programmes/".length);
+  if (decodedParts[1] === "sponsor-programmes" && decodedParts.length > 2) {
+    const id = decodedParts.slice(2).join("/");
     if (sponsorProgrammeIdPattern.test(id)) return { kind: "SponsorProgrammes", programmeId: id };
     return undefined;
   }
-  switch (normalized) {
+  switch (decodedParts.join("/")) {
     case "/deposit":
       return { kind: "Deposit" };
     case "/record":
