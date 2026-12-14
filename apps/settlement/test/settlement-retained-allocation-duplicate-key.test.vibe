@@ -1,0 +1,11 @@
+// spec/settlement/reserveRelease.md, "Only complete, untouched, finalized retained evidence admits an allocation"
+import { assert, describe, it } from "@effect/vitest"
+import { repeatedJsonKey } from "../src/reserveRelease/evidence.vibe"
+
+const citation = `spec/settlement/reserveRelease.md, "Only complete, untouched, finalized retained evidence admits an allocation"`
+
+describe("repeatedJsonKey", () => {
+  it(`refuses a retained allocation naming one field twice (${citation})`, () => {
+    assert.deepStrictEqual(['{"plan":{}}', '{"plan":{},"plan":{}}', '{"plan":{"request":{"projectId":"a","\\u0070rojectId":"b"}}}', '{"plan":"\\"plan\\":1"}', '[{"plan":{}},{"plan":{}}]'].map((text) => repeatedJsonKey(text)), [false, true, true, false, false])
+  })
+})
