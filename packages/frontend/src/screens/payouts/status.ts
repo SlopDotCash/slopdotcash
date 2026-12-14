@@ -55,6 +55,9 @@ export function paymentRowStatus(payment: AccountPayment, wallets: PaymentsAccou
 
 /** @throws {never} */
 export function awardStatus(award: Pick<AccountMonthlyAward, "state">): { readonly presentation: Presentation; readonly title: string } {
+  if (!Object.hasOwn(unreserved, award.state)) {
+    return { presentation: { tone: "Neutral", icon: "Dot", label: award.state }, title: award.state };
+  }
   return { presentation: presented(unreserved[award.state]), title: unreservedTitles[award.state] };
 }
 
