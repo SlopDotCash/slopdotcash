@@ -44,4 +44,8 @@ it('refuses a security case where a security case intake names its received time
   expect(caseOf(caseRecordOf({ intake: intakeOf({ receivedAt: " 2026-12-01T00:00:00.000Z " }) }))).toBeUndefined();
   expect(caseOf(caseRecordOf({ intake: intakeOf({ receivedAt: "2026-13-40T99:99:99Z" }) }))).toBeUndefined();
   expect(caseOf(caseRecordOf({ intake: intakeOf({ receivedAt: "2026-12-01T00:00:00.000Z\u200B" }) }))).toBeUndefined();
+  expect(caseOf(caseRecordOf({ intake: { receivedAt: "2026-12-01T00:00:00.000Z" } }))).toBeUndefined();
+  expect(caseOf(caseRecordOf({ intake: intakeOf({ state: undefined }) }))).toBeUndefined();
+  expect(caseOf(caseRecordOf({ intake: intakeOf({ receivedAt: "2026-02-30T00:00:00.000Z" }) }))).toBeUndefined();
+  expect(caseOf(caseRecordOf({ intake: intakeOf({ receivedAt: "2026-12-01T24:00:00Z" }) }))).toBeUndefined();
 });
