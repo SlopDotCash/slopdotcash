@@ -220,7 +220,7 @@ export function ProgramEditor({ project, actor, onPublish }: ProgramEditorProps)
               <Input type="number" min="1" max="1000" required={!later} placeholder={later ? "No limit" : undefined} value={form.awards} onChange={(event) => update({ awards: event.target.value })} />
             </Field>
             <Field label={`Source commit (${existing?.scope.sourceRevisions[0]?.repository ?? project.repository})`}>
-              <Input required minLength={40} maxLength={40} pattern="[0-9a-f]{40}" value={form.commit} onChange={(event) => update({ commit: event.target.value })} />
+              <Input required pattern="\s*[0-9a-fA-F]{40}\s*" value={form.commit} onChange={(event) => update({ commit: event.target.value })} />
             </Field>
           </fieldset>
           {textGroups.map(([title, keys]) => (
