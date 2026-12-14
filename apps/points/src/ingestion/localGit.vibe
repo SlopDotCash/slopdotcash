@@ -386,6 +386,10 @@ effect function isDirectory(path: string) {
   return (try fs.stat(path)).type === "Directory"
 }
 
+export function bareRepositoryName(entry: string): string | undefined {
+  return entry.length > 4 && entry.toLowerCase().endsWith(".git") ? entry.slice(0, -4) : undefined
+}
+
 export effect function localGitObjects(root: string) {
   const fs = try FileSystem.FileSystem
   const outer = try Scope.fork(try Effect.scope)
@@ -396,10 +400,11 @@ export effect function localGitObjects(root: string) {
     if (!(try isDirectory(ownerDir))) continue
     const entries = try fs.readDirectory(ownerDir)
     for (const entry of entries) {
-      if (!entry.endsWith(".git")) continue
+      const name = bareRepositoryName(entry)
+      if (name === undefined) continue
       const gitDir = `${ownerDir}/${entry}`
       if (!(try isDirectory(gitDir))) continue
-      const fullName = `${owner}/${entry.slice(0, -".git".length)}`
+      const fullName = `${owner}/${name}`
       repositories.set(fullName.toLowerCase(), try repositoryAt(fullName, gitDir, outer))
     }
   }
