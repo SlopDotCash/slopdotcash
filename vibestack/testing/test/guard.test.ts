@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { decide, shellWrites } from "../../guard.ts";
+import { decide, shellDeletes, shellWrites } from "../../guard.ts";
 
 describe("shellWrites", () => {
   it("counts >&file as a write, like &>file and >file", () => {
@@ -49,5 +49,34 @@ describe("shell comments", () => {
     expect(shellWrites("echo a#b > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
     expect(shellWrites("echo '# > gen/f'", "/repo")).toEqual([]);
     expect(shellWrites("echo ok # note\necho x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
+  });
+});
+
+describe("command wrappers", () => {
+  it("reads the command flock, taskset, doas and pkexec run, past their options and operands", () => {
+    const deletes = (command: string) => shellDeletes(command, "/repo");
+    expect(deletes("doas rm test/a.test.ts")).toEqual(["/repo/test/a.test.ts"]);
+    expect(deletes("doas -u root rm test/a.test.ts")).toEqual(["/repo/test/a.test.ts"]);
+    expect(deletes("doas -C /etc/doas.conf -n rm test/a.test.ts")).toEqual(["/repo/test/a.test.ts"]);
+    expect(deletes("pkexec rm test/a.test.ts")).toEqual(["/repo/test/a.test.ts"]);
+    expect(deletes("pkexec --user root rm test/a.test.ts")).toEqual(["/repo/test/a.test.ts"]);
+    expect(deletes("flock /tmp/x.lock rm test/a.test.ts")).toEqual(["/repo/test/a.test.ts"]);
+    expect(deletes("flock -w 5 /tmp/x.lock rm test/a.test.ts")).toEqual(["/repo/test/a.test.ts"]);
+    expect(deletes("flock --timeout 5 -- /tmp/x.lock rm test/a.test.ts")).toEqual(["/repo/test/a.test.ts"]);
+    expect(deletes("taskset 0x1 rm test/a.test.ts")).toEqual(["/repo/test/a.test.ts"]);
+    expect(deletes("taskset -c 0,3 rm test/a.test.ts")).toEqual(["/repo/test/a.test.ts"]);
+    expect(deletes("doas flock /tmp/x.lock rm test/a.test.ts")).toEqual(["/repo/test/a.test.ts"]);
+    expect(shellWrites("pkexec tee gen/f", "/repo")).toEqual(["/repo/gen/f"]);
+  });
+
+  it("leaves a wrapper with no command, or a benign one, alone", () => {
+    const kind = (command: string) => decide({ tool: "Bash", command, cwd: "/repo" }).kind;
+    expect(kind("doas ls -la")).toBe("allow");
+    expect(kind("pkexec ls")).toBe("allow");
+    expect(kind("flock /tmp/x.lock ls")).toBe("allow");
+    expect(kind("flock -x 200")).toBe("allow");
+    expect(kind("taskset -p 123")).toBe("allow");
+    expect(kind("taskset -pc 0,3 123")).toBe("allow");
+    expect(kind("taskset -c 0 ls")).toBe("allow");
   });
 });
