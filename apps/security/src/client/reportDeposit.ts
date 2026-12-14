@@ -63,7 +63,7 @@ export function reportDepositOnManifest(text: string): boolean {
 
 /** @throws {never} */
 export function depositAmountText(baseUnits: string): string {
-  const value = /^[0-9]{1,78}$/u.test(baseUnits) ? BigInt(baseUnits) : 0n;
+  const value = /^[0-9]+$/u.test(baseUnits) ? BigInt(baseUnits) : 0n;
   const fraction = (value % oneSlop).toString().padStart(slopDecimals, "0").replace(/0+$/u, "");
   return `${value / oneSlop}${fraction === "" ? "" : `.${fraction}`} SLOP`;
 }

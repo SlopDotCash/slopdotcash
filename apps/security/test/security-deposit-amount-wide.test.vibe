@@ -1,0 +1,12 @@
+// spec/security/reportDeposit.md, "A report that waits for its deposit belongs to its reporter alone"
+import { assert, describe, it } from "@effect/vitest"
+import { depositAmountText } from "../src/client/reportDeposit.ts"
+
+const citation = `spec/security/reportDeposit.md, "A report that waits for its deposit belongs to its reporter alone"`
+
+describe("depositAmountText", () => {
+  it(`states a wide amount in full (${citation})`, () => {
+    const wide = depositAmountText(`1${"0".repeat(78)}`)
+    assert.deepStrictEqual([wide === "0 SLOP", wide.startsWith("1"), depositAmountText("0")], [false, true, "0 SLOP"])
+  })
+})
