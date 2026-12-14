@@ -1,6 +1,7 @@
 // spec/security/admission.md, "Every reviewed batch covers the next unreviewed inventory entries"
 import { describe, expect, it } from "vitest";
-import { cmakeIncludedPaths, gypIncludedPaths } from "../src/scanner/inspect/includes.ts";
+import { cmakeIncludedPaths, gypIncludedPaths, wafIncludedPaths } from "../src/scanner/inspect/includes.ts";
+import { surfacesOf } from "../src/scanner/inspect/surfaces.ts";
 
 const bytes = (text: string) => new TextEncoder().encode(text);
 
@@ -126,5 +127,67 @@ describe('build include scanners (spec/security/admission.md, "Every reviewed ba
       { path: "other", bytes: bytes("") },
     ]);
     expect([...included]).toEqual([]);
+  });
+  it("follows Waf load() tools from a repo tooldir, transitively", () => {
+    expect(surfacesOf("wscript")).toContain("installScripts");
+    expect(surfacesOf("tools/mytool.py")).not.toContain("installScripts");
+
+    const included = wafIncludedPaths([
+      {
+        path: "wscript",
+        bytes: bytes(
+          [
+            "def configure(conf):",
+            "    conf.load('compiler_c')",
+            "    conf.load('mytool helper', tooldir='tools')",
+            "def options(opt):",
+            "    opt.load('opts', tooldir=['tools', 'vendor/tools'])",
+          ].join("\n"),
+        ),
+      },
+      { path: "tools/mytool.py", bytes: bytes("def configure(ctx):\n    ctx.load('nested', tooldir='more')\n") },
+      { path: "tools/helper.py", bytes: bytes("") },
+      { path: "tools/more/nested.py", bytes: bytes("") },
+      { path: "vendor/tools/opts.py", bytes: bytes("") },
+      { path: "compiler_c.py", bytes: bytes("") },
+    ]);
+    expect([...included].sort()).toEqual([
+      "tools/helper.py",
+      "tools/more/nested.py",
+      "tools/mytool.py",
+      "vendor/tools/opts.py",
+    ]);
+  });
+  it("resolves Waf tooldir relative to a subdirectory wscript_build", () => {
+    const included = wafIncludedPaths([
+      { path: "sub/wscript_build", bytes: bytes("def build(bld):\n    bld.load('gen', tooldir='../tools')\n") },
+      { path: "tools/gen.py", bytes: bytes("") },
+      { path: "sub/tools/gen.py", bytes: bytes("") },
+    ]);
+    expect([...included]).toEqual(["tools/gen.py"]);
+  });
+  it("does not guess Waf load() tools from comments, strings, variables, or partial literals", () => {
+    const included = wafIncludedPaths([
+      {
+        path: "wscript",
+        bytes: bytes(
+          [
+            "# conf.load('commented', tooldir='tools')",
+            "DOC = \"conf.load('instring', tooldir='tools')\"",
+            "def configure(conf):",
+            "    conf.load(name, tooldir='tools')",
+            "    conf.load('partial' + suffix, tooldir='tools')",
+            "    conf.load('vartdir', tooldir=TOOL_DIR)",
+            "    conf.load('concat' 'enated', tooldir='tools')",
+          ].join("\n"),
+        ),
+      },
+      { path: "tools/commented.py", bytes: bytes("") },
+      { path: "tools/instring.py", bytes: bytes("") },
+      { path: "tools/partial.py", bytes: bytes("") },
+      { path: "tools/vartdir.py", bytes: bytes("") },
+      { path: "tools/concatenated.py", bytes: bytes("") },
+    ]);
+    expect([...included]).toEqual(["tools/concatenated.py"]);
   });
 });

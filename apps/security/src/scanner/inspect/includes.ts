@@ -1,6 +1,6 @@
 // spec/security/admission.md, "Every reviewed batch covers the next unreviewed inventory entries"
 import type { ScanInputFile } from "./model.ts";
-import { CMAKE_SOURCE, GYP_SOURCE } from "./surfaces.ts";
+import { CMAKE_SOURCE, GYP_SOURCE, WAF_SOURCE } from "./surfaces.ts";
 
 type GypLiteral =
   | { readonly kind: "string"; readonly value: string }
@@ -618,6 +618,224 @@ export function cmakeIncludedPaths(files: ReadonlyArray<ScanInputFile>): Readonl
       if (resolved === null || !byPath.has(resolved) || seen.has(resolved)) continue;
       included.add(resolved);
       queue.push(resolved);
+    }
+  }
+  return included;
+}
+
+/** @throws {never} */
+function readPythonString(
+  text: string,
+  start: number,
+): { readonly value: string | null; readonly next: number } | null {
+  let i = start;
+  let raw = false;
+  let literal = true;
+  while (i < text.length && i - start < 2 && /[rRbBuUfF]/u.test(text[i] ?? "")) {
+    const prefix = (text[i] ?? "").toLowerCase();
+    if (prefix === "r") raw = true;
+    if (prefix === "b" || prefix === "f") literal = false;
+    i += 1;
+  }
+  const quote = text[i];
+  if (quote !== "'" && quote !== '"') return null;
+  const triple = text.startsWith(quote.repeat(3), i);
+  const bodyStart = i + (triple ? 3 : 1);
+  let value = "";
+  let j = bodyStart;
+  while (j < text.length) {
+    if (triple ? text.startsWith(quote.repeat(3), j) : text[j] === quote)
+      return { value: literal ? value : null, next: j + (triple ? 3 : 1) };
+    const char = text[j] ?? "";
+    if (!triple && char === "\n") return { value: null, next: j };
+    if (char === "\\" && j + 1 < text.length) {
+      const escaped = text[j + 1] ?? "";
+      if (raw) {
+        value += char + escaped;
+        j += 2;
+        continue;
+      }
+      if (escaped === "\n") {
+        j += 2;
+        continue;
+      }
+      const hex = escaped === "x" ? 2 : escaped === "u" ? 4 : escaped === "U" ? 8 : 0;
+      if (hex > 0 && /^[0-9A-Fa-f]+$/u.test(text.slice(j + 2, j + 2 + hex)) && text.slice(j + 2, j + 2 + hex).length === hex) {
+        value += String.fromCodePoint(Number.parseInt(text.slice(j + 2, j + 2 + hex), 16));
+        j += 2 + hex;
+        continue;
+      }
+      value +=
+        escaped === "n" ? "\n" : escaped === "t" ? "\t" : escaped === "r" ? "\r" : "\\'\"".includes(escaped) ? escaped : `\\${escaped}`;
+      j += 2;
+      continue;
+    }
+    value += char;
+    j += 1;
+  }
+  return { value: null, next: text.length };
+}
+
+/** @throws {never} */
+function skipPythonSpaceAndComments(text: string, start: number): number {
+  let i = start;
+  for (;;) {
+    while (i < text.length && /\s/u.test(text[i] ?? "")) i += 1;
+    if (text[i] !== "#") return i;
+    const newline = text.indexOf("\n", i + 1);
+    i = newline < 0 ? text.length : newline + 1;
+  }
+}
+
+/** @throws {never} */
+function pythonLiteralValue(segment: string): string | null {
+  let i = skipPythonSpaceAndComments(segment, 0);
+  let value: string | null = null;
+  for (;;) {
+    const literal = readPythonString(segment, i);
+    if (literal === null || literal.value === null) return null;
+    value = (value ?? "") + literal.value;
+    i = skipPythonSpaceAndComments(segment, literal.next);
+    if (i >= segment.length) return value;
+    if (readPythonString(segment, i) === null) return null;
+  }
+}
+
+/** @throws {never} */
+function pythonLiteralList(segment: string): string[] | null {
+  const single = pythonLiteralValue(segment);
+  if (single !== null) return [single];
+  const trimmed = segment.trim();
+  if (!((trimmed.startsWith("[") && trimmed.endsWith("]")) || (trimmed.startsWith("(") && trimmed.endsWith(")"))))
+    return null;
+  const values: string[] = [];
+  for (const part of splitPythonArguments(trimmed.slice(1, -1))) {
+    if (part.trim() === "") continue;
+    const value = pythonLiteralValue(part);
+    if (value === null) return null;
+    values.push(value);
+  }
+  return values;
+}
+
+/** @throws {never} */
+function splitPythonArguments(text: string): string[] {
+  const parts: string[] = [];
+  let depth = 0;
+  let start = 0;
+  let i = 0;
+  while (i < text.length) {
+    const char = text[i] ?? "";
+    if (char === "#") {
+      const newline = text.indexOf("\n", i + 1);
+      i = newline < 0 ? text.length : newline;
+      continue;
+    }
+    const literal = readPythonString(text, i);
+    if (literal !== null) {
+      i = literal.next;
+      continue;
+    }
+    if ("([{".includes(char)) depth += 1;
+    else if (")]}".includes(char)) depth -= 1;
+    else if (char === "," && depth === 0) {
+      parts.push(text.slice(start, i));
+      start = i + 1;
+    }
+    i += 1;
+  }
+  parts.push(text.slice(start));
+  return parts;
+}
+
+/** @throws {never} */
+function wafLoadSpecifiers(text: string): { readonly tools: string; readonly tooldirs: string[] }[] {
+  const specifiers: { readonly tools: string; readonly tooldirs: string[] }[] = [];
+  let i = 0;
+  while (i < text.length) {
+    i = skipPythonSpaceAndComments(text, i);
+    if (i >= text.length) break;
+    const literal = readPythonString(text, i);
+    if (literal !== null) {
+      i = literal.next;
+      continue;
+    }
+    const word = /^[A-Za-z_][A-Za-z0-9_]*/u.exec(text.slice(i));
+    if (word === null) {
+      i += 1;
+      continue;
+    }
+    const nameStart = i;
+    i += word[0].length;
+    if (word[0] !== "load") continue;
+    let before = nameStart - 1;
+    while (before >= 0 && /\s/u.test(text[before] ?? "")) before -= 1;
+    if (text[before] !== ".") continue;
+    const open = skipPythonSpaceAndComments(text, i);
+    if (text[open] !== "(") continue;
+    let depth = 0;
+    let j = open;
+    while (j < text.length) {
+      const char = text[j] ?? "";
+      if (char === "#") {
+        const newline = text.indexOf("\n", j + 1);
+        j = newline < 0 ? text.length : newline;
+        continue;
+      }
+      const inner = readPythonString(text, j);
+      if (inner !== null) {
+        j = inner.next;
+        continue;
+      }
+      if ("([{".includes(char)) depth += 1;
+      else if (")]}".includes(char)) {
+        depth -= 1;
+        if (depth === 0) break;
+      }
+      j += 1;
+    }
+    const args = splitPythonArguments(text.slice(open + 1, j));
+    i = Math.max(j + 1, i);
+    const positional = args.filter((arg) => !/^\s*[A-Za-z_][A-Za-z0-9_]*\s*=(?!=)/u.test(arg));
+    const tools = positional.length > 0 ? pythonLiteralValue(positional[0] ?? "") : null;
+    if (tools === null) continue;
+    let tooldirs: string[] | null = null;
+    for (const arg of args) {
+      const keyword = /^\s*tooldir\s*=(?!=)/u.exec(arg);
+      if (keyword !== null) tooldirs = pythonLiteralList(arg.slice(keyword[0].length));
+    }
+    if (tooldirs === null && positional.length > 1) tooldirs = pythonLiteralList(positional[1] ?? "");
+    if (tooldirs !== null && tooldirs.length > 0) specifiers.push({ tools, tooldirs });
+  }
+  return specifiers;
+}
+
+/** @throws {never} */
+export function wafIncludedPaths(files: ReadonlyArray<ScanInputFile>): ReadonlySet<string> {
+  const byPath = new Map(files.map((file) => [file.path, file]));
+  const included = new Set<string>();
+  const seen = new Set<string>();
+  const queue = files.filter((file) => WAF_SOURCE.test(file.path)).map((file) => file.path);
+  while (queue.length > 0) {
+    const path = queue.pop();
+    if (path === undefined || seen.has(path)) continue;
+    seen.add(path);
+    const file = byPath.get(path);
+    if (!file) continue;
+    const text = decodeText(file.bytes);
+    if (text === null) continue;
+    for (const specifier of wafLoadSpecifiers(text)) {
+      for (const tool of specifier.tools.split(/\s+/u).filter((name) => name !== "")) {
+        if (!/^[A-Za-z0-9_][A-Za-z0-9_.-]*$/u.test(tool) || tool.split("/").includes("..")) continue;
+        const toolFile = tool.endsWith(".py") ? tool : `${tool}.py`;
+        for (const tooldir of specifier.tooldirs) {
+          if (tooldir.trim() === "") continue;
+          const resolved = resolveBuildInclude(path, `${tooldir.replace(/\/+$/u, "")}/${toolFile}`);
+          if (resolved === null || !byPath.has(resolved) || seen.has(resolved)) continue;
+          included.add(resolved);
+          queue.push(resolved);
+      }
+      }
     }
   }
   return included;
