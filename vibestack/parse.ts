@@ -405,7 +405,7 @@ export function expandListHelpers(text: string): string {
       const item = m[1] === "includes" || !lambda ? `std_x_${n}` : (lambda[2] ?? lambda[3]);
       const body = m[1] === "includes" ? `${item} == (${arg})`
         : lambda ? breaks(lambda[1]) + lambda[4]
-        : `${breaks(arg.match(/^\s*/)![0])}${arg.trim()}(${item})${breaks(arg.match(/\s*$/)![0])}`;
+        : `${breaks(arg.match(/^\s*/)![0])}(${arg.trim()})(${item})${breaks(arg.match(/\s*$/)![0])}`;
       out += `${text.slice(at, m.index)}${breaks(m[2])}.foldl(${LIST_HELPERS[m[1]].init}, (${acc}, ${item}) => ${LIST_HELPERS[m[1]].step(acc, body)})`;
       at = pos = end;
     }
