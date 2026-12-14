@@ -1,6 +1,6 @@
 // spec/security/admission.md, "Every reviewed batch covers the next unreviewed inventory entries"
 import type { ScanInputFile } from "./model.ts";
-import { CMAKE_SOURCE, GYP_SOURCE } from "./surfaces.ts";
+import { CMAKE_SOURCE, GYP_SOURCE, QMAKE_SOURCE } from "./surfaces.ts";
 
 type GypLiteral =
   | { readonly kind: "string"; readonly value: string }
@@ -618,6 +618,94 @@ export function cmakeIncludedPaths(files: ReadonlyArray<ScanInputFile>): Readonl
       if (resolved === null || !byPath.has(resolved) || seen.has(resolved)) continue;
       included.add(resolved);
       queue.push(resolved);
+    }
+  }
+  return included;
+}
+
+/** @throws {never} */
+function qmakeIncludeSpecifiers(text: string): string[] {
+  const specifiers: string[] = [];
+  let i = 0;
+  while (i < text.length) {
+    const char = text[i] ?? "";
+    if (char === "#") {
+      const end = text.indexOf("\n", i);
+      i = end < 0 ? text.length : end + 1;
+      continue;
+    }
+    if (char === '"' || char === "'") {
+      const end = text.indexOf(char, i + 1);
+      i = end < 0 ? text.length : end + 1;
+      continue;
+    }
+    const match = /^include[ \t]*\(/iu.exec(text.slice(i, i + 32));
+    const before = i === 0 ? "" : (text[i - 1] ?? "");
+    if (match === null || /[A-Za-z0-9_.]/u.test(before)) {
+      i += 1;
+      continue;
+    }
+    let j = i + match[0].length;
+    let depth = 1;
+    let argument = "";
+    while (j < text.length && depth > 0) {
+      const inner = text[j] ?? "";
+      if (inner === '"' || inner === "'") {
+        const end = text.indexOf(inner, j + 1);
+        const stop = end < 0 ? text.length : end + 1;
+        argument += text.slice(j, stop);
+        j = stop;
+        continue;
+      }
+      if (inner === "#") {
+        const end = text.indexOf("\n", j);
+        j = end < 0 ? text.length : end;
+        continue;
+      }
+      if (inner === "(") depth += 1;
+      if (inner === ")") {
+        depth -= 1;
+        if (depth === 0) {
+          j += 1;
+          break;
+        }
+      }
+      argument += inner;
+      j += 1;
+    }
+    let specifier = argument.trim();
+    if (
+      specifier.length >= 2 &&
+      ((specifier.startsWith('"') && specifier.endsWith('"')) || (specifier.startsWith("'") && specifier.endsWith("'")))
+    )
+      specifier = specifier.slice(1, -1).trim();
+    specifier = specifier.replace(/^\$\$(?:\{)?(?:_PRO_FILE_PWD|PWD)(?:\})?(?=[\\/])/u, ".");
+    if (specifier !== "" && !specifier.includes("$$")) specifiers.push(specifier);
+    i = Math.max(j, i + 1);
+  }
+  return specifiers;
+}
+
+/** @throws {never} */
+export function qmakeIncludedPaths(files: ReadonlyArray<ScanInputFile>): ReadonlySet<string> {
+  const byPath = new Map(files.map((file) => [file.path, file]));
+  const included = new Set<string>();
+  const seen = new Set<string>();
+  const queue = files.filter((file) => QMAKE_SOURCE.test(file.path)).map((file) => file.path);
+  while (queue.length > 0) {
+    const path = queue.pop();
+    if (path === undefined || seen.has(path)) continue;
+    seen.add(path);
+    const file = byPath.get(path);
+    if (!file) continue;
+    const text = decodeText(file.bytes);
+    if (text === null) continue;
+    for (const specifier of qmakeIncludeSpecifiers(text)) {
+      const resolved = resolveBuildInclude(path, specifier);
+      if (resolved !== null && byPath.has(resolved) && !seen.has(resolved)) {
+        included.add(resolved);
+        queue.push(resolved);
+      }
     }
   }
   return included;

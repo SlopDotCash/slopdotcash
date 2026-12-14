@@ -1,6 +1,7 @@
 // spec/security/admission.md, "Every reviewed batch covers the next unreviewed inventory entries"
 import { describe, expect, it } from "vitest";
-import { cmakeIncludedPaths, gypIncludedPaths } from "../src/scanner/inspect/includes.ts";
+import { cmakeIncludedPaths, gypIncludedPaths, qmakeIncludedPaths } from "../src/scanner/inspect/includes.ts";
+import { surfacesOf } from "../src/scanner/inspect/surfaces.ts";
 
 const bytes = (text: string) => new TextEncoder().encode(text);
 
@@ -126,5 +127,48 @@ describe('build include scanners (spec/security/admission.md, "Every reviewed ba
       { path: "other", bytes: bytes("") },
     ]);
     expect([...included]).toEqual([]);
+  });
+  it("classifies qmake project files as install scripts", () => {
+    expect(surfacesOf("app/app.pro")).toContain("installScripts");
+    expect(surfacesOf("app/common.pri")).toContain("installScripts");
+    expect(surfacesOf("mkspecs/features/extra.prf")).toContain("installScripts");
+  });
+
+  it("follows qmake include() transitively to files of any extension", () => {
+    const included = qmakeIncludedPaths([
+      {
+        path: "src/app/app.pro",
+        bytes: bytes("include($$PWD/../../build/common.inc)\nwin32:include(win.txt)\n"),
+      },
+      { path: "build/common.inc", bytes: bytes("include(nested/more.txt)\n") },
+      { path: "build/nested/more.txt", bytes: bytes("SOURCES += x.cpp\n") },
+      { path: "src/app/win.txt", bytes: bytes("DEFINES += WIN\n") },
+    ]);
+    expect([...included].sort()).toEqual(["build/common.inc", "build/nested/more.txt", "src/app/win.txt"]);
+  });
+
+  it("ignores qmake includes in comments, strings, and unresolved variables", () => {
+    const included = qmakeIncludedPaths([
+      {
+        path: "app.pro",
+        bytes: bytes(
+          [
+            "# include(commented.inc)",
+            'message("include(in-string.inc)")',
+            "include($$SOME_DIR/unresolved.inc)",
+            "include($${OTHER}/also-unresolved.inc)",
+            "!include(negated.inc)",
+            'include("dir with space/quoted.inc")',
+          ].join("\n"),
+        ),
+      },
+      { path: "commented.inc", bytes: bytes("") },
+      { path: "in-string.inc", bytes: bytes("") },
+      { path: "unresolved.inc", bytes: bytes("") },
+      { path: "also-unresolved.inc", bytes: bytes("") },
+      { path: "negated.inc", bytes: bytes("") },
+      { path: "dir with space/quoted.inc", bytes: bytes("") },
+    ]);
+    expect([...included].sort()).toEqual(["dir with space/quoted.inc", "negated.inc"]);
   });
 });
