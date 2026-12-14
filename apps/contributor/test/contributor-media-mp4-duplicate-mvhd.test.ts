@@ -53,7 +53,9 @@ describe('MP4 movie header box (spec/contributor/artifactTransport.md, "Each req
     expect(mediaKind(mp4([trak("vide"), mvhd, mvhd]), true)).toBeNull();
     expect(mediaKind(mp4([mvhd, trak("vide"), mvhd]), true)).toBeNull();
     const rangedCut = joined([ftyp, mdat, box("moov", joined([trak("vide"), mvhd, mvhd]))]);
-    expect(mediaKind(rangedCut.subarray(0, rangedCut.length - 50), false)).toBe("video");
+    expect(mediaKind(rangedCut.subarray(0, rangedCut.length - 50), false)).toBeNull();
+    const rangedSingle = joined([ftyp, mdat, box("moov", joined([trak("vide"), mvhd]))]);
+    expect(mediaKind(rangedSingle.subarray(0, rangedSingle.length - 50), false)).toBe("video");
     const rangedDuplicate = joined([ftyp, mdat, box("moov", joined([trak("vide"), mvhd, mvhd, trak("vide")]))]);
     expect(mediaKind(rangedDuplicate.subarray(0, rangedDuplicate.length - 10), false)).toBeNull();
   });

@@ -437,7 +437,12 @@ function isoBmffVideoMetadata(bytes: Uint8Array, complete: boolean): Dimensions 
   if (moov !== null) {
     const children = isoAvailableChildren(bytes, moov.payloadStart, moov.availableEnd);
     if (children === null) return null;
-    if (children.filter((box) => box.type === "mvhd").length > 1) return null;
+    // A truncated box is excluded from the listing, but its visible header
+    // already proves it exists: count a second mvhd cut inside its payload.
+    const next = children.at(-1)?.end ?? moov.payloadStart;
+    const mvhdCount = children.filter((box) => box.type === "mvhd").length +
+      (next + 8 <= moov.availableEnd && ascii(bytes, next + 4, next + 8) === "mvhd" ? 1 : 0);
+    if (mvhdCount > 1) return null;
     const tracks = children.filter((box) => box.type === "trak");
     if (tracks.some((trak) => isoTrackIsVideo(bytes, trak))) return video;
   }
