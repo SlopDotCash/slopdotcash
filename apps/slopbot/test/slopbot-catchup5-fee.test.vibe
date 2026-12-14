@@ -44,6 +44,7 @@ module host {
   export interface Wire {
     readonly fake: GitHubFake
     failLabels: boolean
+    failCommentUpdate: boolean
     unreadLink: boolean
     readonly reports: Map<number, Record<string, unknown>>
   }
@@ -53,6 +54,7 @@ module host {
       const current = wire()
       const path = new URL(request.url).pathname
       if (current.failLabels && request.method === "POST" && path.endsWith("/labels")) return new WorkerResponse("{\"message\":\"unavailable\"}", { status: 500 })
+      if (current.failCommentUpdate && request.method === "PATCH" && /\/issues\/comments\/\d+$/u.test(path)) return new WorkerResponse("{\"message\":\"unavailable\"}", { status: 502 })
       if (current.unreadLink && path.endsWith("/graphql")) return new WorkerResponse("{\"errors\":[{\"message\":\"unavailable\"}]}", { status: 200, headers: { "content-type": "application/json" } })
       const found = /\/pulls\/(\d+)$/u.exec(path)
       const answer = await current.fake.handler(request)
@@ -193,7 +195,7 @@ const World = Layer.effect(FeeWorld, effect {
     return seeded
   })
   const clock = settableClock(t0)
-  const fees: Fees = { fake, db, clock, sent: [], overlap: undefined, mode: "FeeLive", manifest: settingOn(true), paused: false, failLabels: false, unreadLink: false, reports: new Map() }
+  const fees: Fees = { fake, db, clock, sent: [], overlap: undefined, mode: "FeeLive", manifest: settingOn(true), paused: false, failLabels: false, failCommentUpdate: false, unreadLink: false, reports: new Map() }
   const token = try Effect.try(() => fake.tokens.installation(installationId))
   return { fees, services: servicesOf(fees, token) }
 })
@@ -328,6 +330,12 @@ effect function gated(number: number, millis: number, asked: Partial<FeeAsk> = {
 effect function refreshed(number: number, millis: number) {
   const job = { kind: "submission_fee" as const, deliveryId: `fee-${number}-${millis}`, installationId, repositoryId, owner: "ada", repo: "widgets", itemKind: "pull_request" as const, number }
   return try at(millis, refreshSubmissionFee(job))
+}
+
+effect function refreshedExit(number: number, millis: number) {
+  const job = { kind: "submission_fee" as const, deliveryId: `fee-${number}-${millis}`, installationId, repositoryId, owner: "ada", repo: "widgets", itemKind: "pull_request" as const, number }
+  const exit = try Effect.exit(at(millis, refreshSubmissionFee(job)))
+  return exit._tag
 }
 
 effect function seen(number: number) {
@@ -560,6 +568,28 @@ layer(World, { timeout: "240 seconds" })((it) => {
       notReady: "not ready: its submission fee has not been paid",
       refundReview: false,
       earlyReview: false,
+    })
+    const commentFails = try opened("Outcome comment write fails once", t0 - 1000)
+    try gated(commentFails, t0)
+    try paidBy(commentFails, t0 + 1000)
+    try refreshed(commentFails, t0 + 3000)
+    try closed(commentFails, t0 + 4000, true)
+    fees.failCommentUpdate = true
+    const failedOutcomeWrite = try refreshedExit(commentFails, t0 + 5000)
+    fees.failCommentUpdate = false
+    const outcomeAfterFailure = (try seen(commentFails)).item?.outcome ?? null
+    try refreshed(commentFails, t0 + 6000)
+    const outcomeCommentBody = try Effect.try(() => fees.fake.world.pull(repo, commentFails).comments.find((comment) => comment.author.login === fees.fake.app.bot.login)?.body ?? "")
+    try same({
+      failedOutcomeWrite,
+      outcomeAfterFailure,
+      outcomeGate: (try gateOf(commentFails))?.reason ?? null,
+      outcomeCommentSaysRefund: outcomeCommentBody.includes("**Refund due.**"),
+    }, {
+      failedOutcomeWrite: "Failure",
+      outcomeAfterFailure: "refund_due",
+      outcomeGate: "refund_due: merged",
+      outcomeCommentSaysRefund: true,
     })
     try same({
       undecided: { item: (try seen(undecided)).item?.outcome ?? null, gate: (try gateOf(undecided))?.reason ?? null },

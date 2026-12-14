@@ -150,6 +150,14 @@ effect function paid(checked: Checked) {
       commentId = try writeFeeComment(target, commentId, feePaidComment({ ...paidFacts, outcome: note }))
     }
   }
+  if ((outcome === "refund_due" || outcome === "kept_due") && !gate.reason.startsWith(`${outcome}:`)) {
+    pull = try linkedPull(checked)
+    const note = outcomeNoteOf(outcome === "kept_due" ? "KeptDue" : "RefundDue", model.feeItem.paidAt, pull)
+    if (note !== undefined) {
+      reason = `${note.kind}: ${note.why}`
+      commentId = try writeFeeComment(target, commentId, feePaidComment({ ...paidFacts, outcome: note }))
+    }
+  }
   try stepped(model, { type: "refreshPaid", facts, pull, commentId: commentId ?? 0, sendRecorded })
   try keepGate(target.pull, { state: "paid", reason, commentId, nextCheckAt }, at)
   return done(gate.state === "paid" ? `submission fee: ${reason}` : "submission fee paid", review)
