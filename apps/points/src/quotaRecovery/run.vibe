@@ -57,9 +57,18 @@ function secondsHeader(value: string | undefined) {
   return value !== undefined && digits.test(value) ? Number(value) : Number.NaN
 }
 
+const httpDate = /^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun), \d{2} (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{4} \d{2}:\d{2}:\d{2} GMT$/u
+
+export function retryAfterSecondsOf(value: string | undefined, now: number): number {
+  const seconds = secondsHeader(value)
+  if (Number.isFinite(seconds) || value === undefined || !httpDate.test(value) || !Number.isSafeInteger(now)) return seconds
+  const at = Date.parse(value)
+  return Number.isFinite(at) && new Date(at).toUTCString() === value ? Math.max(0, Math.ceil((at - now) / 1000)) : Number.NaN
+}
+
 export function hintOf(facts: ResponseFacts, now: number): Hint {
   const payload = objectOf(facts.payload)
-  const retrySeconds = secondsHeader(facts.headers["retry-after"])
+  const retrySeconds = retryAfterSecondsOf(facts.headers["retry-after"], now)
   const resetSeconds = secondsHeader(facts.headers["x-ratelimit-reset"])
   const errors = payload?.errors
   const rateLimit = objectOf(objectOf(payload?.data)?.rateLimit)

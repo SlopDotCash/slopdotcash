@@ -1,0 +1,12 @@
+// spec/points/quotaRecovery.md, "Quota waits use the strictest safe observation from the drained pass"
+import { assert, describe, it } from "@effect/vitest"
+import { retryAfterSecondsOf } from "../src/quotaRecovery/run.vibe"
+
+const citation = `spec/points/quotaRecovery.md, "Quota waits use the strictest safe observation from the drained pass"`
+
+describe("retryAfterSecondsOf", () => {
+  it(`reads a quota retry time given as an HTTP date (${citation})`, () => {
+    const now = Date.parse("Tue, 15 Dec 2026 00:00:00 GMT")
+    assert.deepStrictEqual(["45", "Tue, 15 Dec 2026 00:01:30 GMT", "Tue, 15 Dec 2026 00:00:00 GMT", "Mon, 14 Dec 2026 23:59:00 GMT", "tomorrow", "Tue, 30 Feb 2027 00:00:00 GMT", undefined].map((value) => retryAfterSecondsOf(value, now)), [45, 90, 0, 0, Number.NaN, Number.NaN, Number.NaN])
+  })
+})
