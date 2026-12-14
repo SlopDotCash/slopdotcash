@@ -663,9 +663,13 @@ effect function valueDecision(repository: RegisteredRepository, source: WorkUnit
   if (run !== undefined) run.dependencies.set(source.evidence.pull.node_id, evidenceDependencies(evidence))
   const read = try recordedReading(evidence, source.policy, repository, latest)
   if (typeof read === "string") return { ...common, status: read }
-  if (!read.produced) throw refused(producerInvalid)
+  const unusable = !read.produced ? producerInvalid : read.assessment === undefined ? assessmentInvalid : undefined
+  if (unusable !== undefined) {
+    if (run !== undefined) try writeDiagnostic(run.options.attributionLog, `[slop.cash] value record not usable, read as stale: ${repository.id}#${source.evidence.pull.number}: ${unusable}\n`)
+    return { ...common, status: "stale" as const }
+  }
   const { assessment } = read
-  if (assessment === undefined) throw refused(assessmentInvalid)
+  if (assessment === undefined) return { ...common, status: "stale" as const }
   return { ...common, status: assessment.status, record: latestJson, assessment }
 }
 
