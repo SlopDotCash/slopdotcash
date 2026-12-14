@@ -1,0 +1,11 @@
+// spec/security/enforcement.md, "The second distinct active flag quarantines a clear project and later flags only record"
+import { assert, describe, it } from "@effect/vitest"
+import { vettingModeOf } from "../src/qualification/vettingControls.vibe"
+
+const citation = 'spec/security/enforcement.md, "The second distinct active flag quarantines a clear project and later flags only record"'
+
+describe("vettingModeOf", () => {
+  it(`reads the scope and mode in any letter case (${citation})`, () => {
+    assert.deepStrictEqual([["--scope", "flags"], ["--scope", "FLAGS", "--mode", "Execute"], ["--scope", "flags", "--mode", "PLAN"], ["--scope", "other"], ["--scope", "flags", "--mode", "apply"], ["--scope", "flags", "--mode", "plan", "extra"]].map((value) => vettingModeOf(value)), ["plan", "execute", "plan", undefined, undefined, undefined])
+  })
+})

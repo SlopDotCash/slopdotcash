@@ -9,15 +9,16 @@ export error VettingControlsRefused { message: string }
 
 const usage = "usage: vetting-controls --scope flags [--mode plan|execute]"
 
-function modeOf(args: ReadonlyArray<string>) {
+export function vettingModeOf(args: ReadonlyArray<string>): "plan" | "execute" | undefined {
   const [scopeFlag, scope, modeFlag, mode, ...rest] = args
-  if (scopeFlag !== "--scope" || scope !== "flags" || rest.length > 0) return undefined
+  if (scopeFlag !== "--scope" || scope?.trim().toLowerCase() !== "flags" || rest.length > 0) return undefined
   if (modeFlag === undefined) return "plan"
-  return modeFlag === "--mode" && (mode === "plan" || mode === "execute") ? mode : undefined
+  const folded = mode?.trim().toLowerCase()
+  return modeFlag === "--mode" && (folded === "plan" || folded === "execute") ? folded : undefined
 }
 
 export effect function vettingControls(args: ReadonlyArray<string>) {
-  const mode = modeOf(args)
+  const mode = vettingModeOf(args)
   if (mode === undefined) throw new VettingControlsRefused({ message: usage })
   const run = flagsRun(try variable("GITHUB_RUN_ID"), try variable("GITHUB_RUN_ATTEMPT"))
   if (run === undefined) throw new VettingControlsRefused({ message: "Invalid qualification run identity" })
