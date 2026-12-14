@@ -62,10 +62,11 @@ export function restrictionPresentation(state: string): Presentation {
 export function availableActions(enforcement: Enforcement): ReadonlyArray<EnforcementAction> {
   const projectAppeal = enforcement.projectAppeal === "requested";
   const accountActions: ReadonlyArray<EnforcementAction> = enforcement.bannedMaintainers.length > 0 ? (enforcement.appeal === "requested" ? ["reinstate_accounts"] : ["request_reinstatement"]) : [];
-  if (enforcement.state === "clear") return [...accountActions, "quarantine", "ban"];
-  if (enforcement.decisionRequired) return projectAppeal ? ["ban", "reinstate"] : ["ban", "request_reinstatement"];
+  const deny: ReadonlyArray<EnforcementAction> = enforcement.appeal === "requested" ? ["deny_reinstatement"] : [];
+  if (enforcement.state === "clear") return [...accountActions, "quarantine", "ban", ...deny];
+  if (enforcement.decisionRequired) return [...new Set<EnforcementAction>(["ban", projectAppeal ? "reinstate" : "request_reinstatement", ...accountActions, ...deny])];
   const escalate: ReadonlyArray<EnforcementAction> = enforcement.state === "quarantined" ? ["ban"] : [];
-  const projectActions: ReadonlyArray<EnforcementAction> = [projectAppeal ? "reinstate" : "request_reinstatement", ...(enforcement.appeal === "requested" ? (["deny_reinstatement"] as const) : [])];
+  const projectActions: ReadonlyArray<EnforcementAction> = [projectAppeal ? "reinstate" : "request_reinstatement", ...deny];
   return [...new Set([...accountActions, ...escalate, ...projectActions])];
 }
 
