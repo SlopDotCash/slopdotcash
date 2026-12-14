@@ -17,6 +17,15 @@ describe("backlogFigures future timestamps", () => {
     ], nowMs)).toEqual({ waiting: 1, lastMergedAt: "2026-12-15T00:00:00.000Z" });
   });
 
+  it("tolerates small writer/reader clock skew but not a read an hour ahead", () => {
+    expect(backlogFigures([
+      { observedAt: "2026-12-15T00:00:00.001Z", waitingOutside: 60, lastMergedAt: null },
+    ], nowMs)).toEqual({ waiting: 60, lastMergedAt: null });
+    expect(backlogFigures([
+      { observedAt: "2026-12-15T01:00:00.000Z", waitingOutside: 60, lastMergedAt: null },
+    ], nowMs)).toBeNull();
+  });
+
   it("keeps current and stale read behaviour", () => {
     expect(backlogFigures([
       { observedAt: "2026-12-15T00:00:00.000Z", waitingOutside: 60, lastMergedAt: "2026-11-01T00:00:00.000Z" },

@@ -7,6 +7,8 @@ export const catchUpMaxDays = catchUpMaxHours / 24;
 export const intakeCountMaxAgeMs = readMaxAgeHours * 60 * 60 * 1000;
 
 const dayMs = 24 * 60 * 60 * 1000;
+/** Writer/reader clock drift a fresh read may carry before it counts as future-dated. */
+const clockSkewMs = 5 * 60 * 1000;
 const ruleFromMs = startsAtHours * 3_600_000;
 const isoInstant = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/u;
 
@@ -101,7 +103,7 @@ export function backlogFigures(rows: ReadonlyArray<BacklogCountRow> | undefined,
     const observed = Date.parse(row.observedAt);
     if (
       !Number.isFinite(observed)
-      || observed > nowMs
+      || observed > nowMs + clockSkewMs
       || nowMs - observed > intakeCountMaxAgeMs
       || row.waitingOutside === null
       || !Number.isSafeInteger(row.waitingOutside)
