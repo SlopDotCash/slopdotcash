@@ -62,6 +62,37 @@ async function runOnBox(script: string, memoryBytes: number) {
   return { record: exit.t === "exit" ? exit.record : null, out: text("out"), err: text("err"), files, ports };
 }
 
+
+/** Serves a finished job owed to two clients from its journal, as a relay link would, and reports how it ended. */
+async function collectFinished(input: string, owed = 2) {
+  const home = fs.mkdtempSync("/tmp/vsb-");
+  dirs.push(home);
+  const dir = path.join(home, ".vibestack", "runs", "run-c");
+  fs.mkdirSync(dir, { recursive: true });
+  const info = { job: "a".repeat(32), key: "k", cwd: "", script: null, argv: ["x"], tree: "b".repeat(40), kind: "result", client: "client-a" };
+  fs.writeFileSync(path.join(dir, "job.json"), JSON.stringify({ s: "finished", startedAt: 1, at: Date.now(), exitCode: 0, owed, collectedAt: null, info }));
+  const env = { ...process.env, HOME: home };
+  delete env.BOAT_ID;
+  const child = spawn(process.execPath, [BOX, "run", "run-c"], { env, stdio: ["pipe", "pipe", "pipe"] });
+  let stderr = "";
+  child.stderr.on("data", (chunk) => { stderr += chunk; });
+  child.stdout.on("data", () => undefined);
+  child.stdin.on("error", () => undefined);
+  const closed = new Promise<number | null>((resolve) => child.on("close", resolve));
+  child.stdin.end(input);
+  const code = await Promise.race([closed, sleep(30_000).then(() => { child.kill("SIGKILL"); return null; })]);
+  let left: number | null = null;
+  try { left = (JSON.parse(fs.readFileSync(path.join(dir, "job.json"), "utf8")) as { owed: number }).owed; } catch { /* forgotten */ }
+  return { code, owed: left, stderr };
+}
+
+describe("box collect", () => {
+  it("ends a collect link cleanly on an oversized line, leaving the exit owed", async () => {
+    const input = encode({ t: "hello", seen: 0, client: "client-a" }) + "x".repeat(17 * 1024 * 1024) + "\n";
+    expect(await collectFinished(input)).toEqual({ code: 0, owed: 2, stderr: "" });
+  }, 120_000);
+});
+
 describe("box memory", () => {
   it("reads a scope's peak and the processes the kernel killed in it from its cgroup files, and nothing from files that are gone", () => {
     const events = "low 0\nhigh 3\nmax 7\noom 2\noom_kill 2\noom_group_kill 0\n";

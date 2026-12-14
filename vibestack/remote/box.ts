@@ -1802,7 +1802,7 @@ function collect(runId: string, startedAt: number, info: JobInfo) {
       out(encode({ t: "ack", n: heard, run: runId }));
       for (const entry of journal.read(message.seen, tail)) out(entry.line);
     } else if (message.t === "ack") out(encode({ t: "ack", n: heard, run: runId }));
-  }));
+  }, { onOverflow: () => process.exit(0) }));
 }
 
 /**
