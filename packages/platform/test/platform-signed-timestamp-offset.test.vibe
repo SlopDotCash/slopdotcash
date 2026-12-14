@@ -1,0 +1,11 @@
+// spec/security/admission.md, "A signed service request binds method, path, timestamp and body digest and is refused outside a five-minute window"
+import { assert, describe, it } from "@effect/vitest"
+import { signedTimestampOf } from "../src/signed.vibe"
+
+const citation = `spec/security/admission.md, "A signed service request binds method, path, timestamp and body digest and is refused outside a five-minute window"`
+
+describe("signedTimestampOf", () => {
+  it(`reads a signed request timestamp spelled with a zero offset (${citation})`, () => {
+    assert.deepStrictEqual(["2026-12-15T00:00:00Z", "2026-12-15T00:00:00.000Z", "2026-12-15T00:00:00+00:00", "2026-12-15T00:00:00.000+00:00", "2026-12-15T09:00:00+09:00", "2026-02-30T00:00:00+00:00", "2026-12-15"].map((value) => signedTimestampOf(value)), [Date.UTC(2026, 11, 15), Date.UTC(2026, 11, 15), Date.UTC(2026, 11, 15), Date.UTC(2026, 11, 15), Number.NaN, Number.NaN, Number.NaN])
+  })
+})

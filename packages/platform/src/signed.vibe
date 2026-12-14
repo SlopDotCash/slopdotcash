@@ -28,11 +28,12 @@ function signable(path: string) {
   return url !== null && url.origin === "https://signer.invalid" && `${url.pathname}${url.search}` === path && url.pathname.startsWith(signablePrefix)
 }
 
-function parseTimestamp(timestamp: string): number {
-  if (!instant.test(timestamp)) return Number.NaN
-  const parsed = Date.parse(timestamp)
+export function signedTimestampOf(timestamp: string): number {
+  const named = timestamp.endsWith("+00:00") ? `${timestamp.slice(0, -6)}Z` : timestamp
+  if (!instant.test(named)) return Number.NaN
+  const parsed = Date.parse(named)
   if (!Number.isFinite(parsed)) return Number.NaN
-  const canonical = timestamp.includes(".") ? timestamp : `${timestamp.slice(0, -1)}.000Z`
+  const canonical = named.includes(".") ? named : `${named.slice(0, -1)}.000Z`
   return new Date(parsed).toISOString() === canonical ? parsed : Number.NaN
 }
 
@@ -69,7 +70,7 @@ export effect function signedHeaders(request: { readonly key: Redacted.Redacted<
 
 export effect function verifySigned(request: SignedRequest, keys: ReadonlyMap<string, Uint8Array>, windowSeconds = 300) {
   const timestamp = request.headers[signatureHeaders.timestamp] ?? ""
-  const at = parseTimestamp(timestamp)
+  const at = signedTimestampOf(timestamp)
   if (!Number.isFinite(at)) throw new SignatureRefused({ reason: "missing" })
   const now = try Clock.currentTimeMillis
   if (now - at > windowSeconds * 1000) throw new SignatureRefused({ reason: "expired" })
