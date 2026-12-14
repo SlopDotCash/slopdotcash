@@ -43,11 +43,11 @@ function wire(requiredSignatures: number, readonlySigned: number): Uint8Array {
 
 describe("solana wire fee payer", () => {
   it(`refuses to decode a message with no fee payer (${citation})`, () => {
-    expect(decodeMessage(wire(0, 0))).toEqual({ kind: "malformed", reason: "invalidSignerHeader" });
+    expect(decodeMessage(wire(0, 0))).toEqual({ kind: "malformed", issue: "invalidSignerHeader" });
   });
 
   it(`refuses to decode a message whose fee payer is readonly (${citation})`, () => {
-    expect(decodeMessage(wire(1, 1))).toEqual({ kind: "malformed", reason: "invalidSignerHeader" });
+    expect(decodeMessage(wire(1, 1))).toEqual({ kind: "malformed", issue: "invalidSignerHeader" });
   });
 
   it(`still decodes a writable fee payer with a readonly second signer (${citation})`, () => {
