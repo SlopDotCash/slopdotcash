@@ -33,11 +33,11 @@ function invalid(message: string) {
 
 export function shardRows(journal: Journal) {
   const shards = Array.from({ length: shardCount }, () => [] as { readonly sequence: number; readonly revision: Row }[])
-  journal.revisions.forEach((revision, sequence) => {
+  for (const [sequence, revision] of journal.revisions.entries()) {
     const shard = shards[Number.parseInt(revision.award.key.slice(0, 1), 16)]
-    if (shard === undefined) throw invalid("Points award key does not name a shard")
+    if (shard === undefined) return undefined
     shard.push({ sequence, revision })
-  })
+  }
   return shards
 }
 
@@ -83,7 +83,9 @@ function summaryText(journal: Journal, indexDigest: string, found: ReadonlyArray
 export effect function projectionFiles(journal: Journal, registry?: Registry) {
   const shards: string[] = []
   const entries: string[] = []
-  for (const [position, rows] of shardRows(journal).entries()) {
+  const rowShards = shardRows(journal)
+  if (rowShards === undefined) throw invalid("Points award key does not name a shard")
+  for (const [position, rows] of rowShards.entries()) {
     const text = `[${rows.map((row) => `{"sequence":${row.sequence},"revision":${revisionText(row.revision)}}`).join(",")}]\n`
     if (new TextEncoder().encode(text).length > maxShardBytes) throw invalid("Points shard exceeds size limit")
     shards.push(text)
