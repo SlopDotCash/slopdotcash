@@ -10,6 +10,13 @@ describe("withReferencedDefinitions angle-bracket destinations", () => {
     expect(markdownReferenceUrls(combined)).toEqual([{ url: "https://example.com/a b", presentation: "link" }]);
   });
 
+  it("percent-encodes an angle bracket inside a whitespace URL instead of emitting it bare", () => {
+    const body = "[spec]: <https://example.com/a <b>\n\nSee [spec].";
+    const combined = withReferencedDefinitions(body, "See [spec].");
+    expect(combined).toBe("[spec]: <https://example.com/a %3Cb>\nSee [spec].");
+    expect(markdownReferenceUrls(combined)).toEqual([{ url: "https://example.com/a %3Cb", presentation: "link" }]);
+  });
+
   it("leaves an ordinary bare definition unchanged", () => {
     const body = "[spec]: https://example.com/ab\n\nSee [spec].";
     expect(withReferencedDefinitions(body, "See [spec].")).toBe("[spec]: https://example.com/ab\nSee [spec].");

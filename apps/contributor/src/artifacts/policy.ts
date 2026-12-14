@@ -162,7 +162,7 @@ export function withReferencedDefinitions(body: string, rowText: string): string
     const url = definitions.get(usage.label);
     if (url !== undefined && present.get(usage.label) !== url && !added.has(usage.label)) {
       added.add(usage.label);
-      additions.push(`[${usage.label}]: ${/\s/u.test(url) && !/[<>]/u.test(url) ? `<${url}>` : url}`);
+      additions.push(`[${usage.label}]: ${/\s/u.test(url) ? `<${url.replace(/</gu, "%3C").replace(/>/gu, "%3E")}>` : url}`);
     }
   }
   return additions.length === 0 ? rowText : `${additions.join("\n")}\n${rowText}`;
