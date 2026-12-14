@@ -87,13 +87,48 @@ const decodeRecord = Schema.decodeUnknownResult(IdentityRecord, { onExcessProper
 
 export type IdentityCheck = { readonly kind: "valid"; readonly record: IdentityRecord } | { readonly kind: "invalid"; readonly reason: string };
 
+function isPinnedIdentityRecord(record: IdentityRecord): boolean {
+  const pinned = IDENTITY_RECORD;
+  const renamedMatches = (
+    actual: { readonly legacy: string; readonly slop: string },
+    expected: { readonly legacy: string; readonly slop: string },
+  ) => actual.legacy === expected.legacy && actual.slop === expected.slop;
+  return (
+    record.schemaVersion === pinned.schemaVersion &&
+    record.identityVersion === pinned.identityVersion &&
+    record.activatedAt === pinned.activatedAt &&
+    record.activationCode.commit === pinned.activationCode.commit &&
+    record.activationCode.tree === pinned.activationCode.tree &&
+    record.legacySnapshot.url === pinned.legacySnapshot.url &&
+    record.legacySnapshot.sha256 === pinned.legacySnapshot.sha256 &&
+    record.legacySnapshot.deploymentCommit === pinned.legacySnapshot.deploymentCommit &&
+    record.legacySnapshot.ruleVersion === pinned.legacySnapshot.ruleVersion &&
+    record.legacySnapshot.generatedAt === pinned.legacySnapshot.generatedAt &&
+    record.legacySnapshot.sourceUpdatedAt === pinned.legacySnapshot.sourceUpdatedAt &&
+    record.legacySnapshot.sourceCutoff === pinned.legacySnapshot.sourceCutoff &&
+    record.finalAcceptedLegacyReleaseLabelEvent === pinned.finalAcceptedLegacyReleaseLabelEvent &&
+    record.identifiers.contributionMarker.legacy.length === pinned.identifiers.contributionMarker.legacy.length &&
+    record.identifiers.contributionMarker.legacy.every(
+      (marker, index) => marker === pinned.identifiers.contributionMarker.legacy[index],
+    ) &&
+    record.identifiers.contributionMarker.slop === pinned.identifiers.contributionMarker.slop &&
+    renamedMatches(record.identifiers.installerAuthorization, pinned.identifiers.installerAuthorization) &&
+    renamedMatches(record.identifiers.localRunState, pinned.identifiers.localRunState) &&
+    renamedMatches(record.identifiers.releaseLabel, pinned.identifiers.releaseLabel) &&
+    renamedMatches(record.identifiers.reviewFence, pinned.identifiers.reviewFence) &&
+    renamedMatches(record.identifiers.scoreRule, pinned.identifiers.scoreRule) &&
+    renamedMatches(record.identifiers.sourceRepository, pinned.identifiers.sourceRepository) &&
+    renamedMatches(record.identifiers.walletMarker, pinned.identifiers.walletMarker) &&
+    record.paymentMode === pinned.paymentMode
+  );
+}
+
 /** @throws {never} */
 export function validateIdentityRecord(value: unknown): IdentityCheck {
   const decoded = decodeRecord(value);
   if (Result.isFailure(decoded)) return { kind: "invalid", reason: decoded.failure.message };
-  const identifiers = (value as { readonly identifiers: unknown }).identifiers;
-  if (JSON.stringify(identifiers) !== JSON.stringify(IDENTITY_RECORD.identifiers)) {
-    return { kind: "invalid", reason: "identifiers does not match slop-identity-v1" };
+  if (!isPinnedIdentityRecord(decoded.success)) {
+    return { kind: "invalid", reason: "identity record does not match slop-identity-v1" };
   }
   return { kind: "valid", record: decoded.success };
 }
