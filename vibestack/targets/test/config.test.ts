@@ -600,4 +600,14 @@ describe("cargo workspace member dirs", () => {
     });
     expect(cargoWorkspaceMemberDirs(notArray)).toEqual(new Set());
   });
+
+  it("decodes TOML basic-string escapes in quoted members the way Cargo reads them", () => {
+    const escaped = makeProject({
+      "Cargo.toml": '[workspace]\nmembers = ["crates/\\u0061", "crates/pl\\u0061in", \'crates/lit\']\n',
+      "crates/a/Cargo.toml": "",
+      "crates/plain/Cargo.toml": "",
+      "crates/lit/Cargo.toml": "",
+    });
+    expect(cargoWorkspaceMemberDirs(escaped)).toEqual(new Set(["crates/a", "crates/plain", "crates/lit"]));
+  });
 });

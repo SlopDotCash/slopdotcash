@@ -1137,8 +1137,19 @@ function tomlStrings(slice: string): string[] {
     if (quote !== "\"" && quote !== "'") continue;
     let value = "";
     for (i++; i < slice.length && slice[i] !== quote; i++) {
-      if (quote === "\"" && slice[i] === "\\" && i + 1 < slice.length) value += slice[++i];
-      else value += slice[i];
+      if (quote === "\"" && slice[i] === "\\" && i + 1 < slice.length) {
+        const esc = slice[++i]!;
+        const simple: Record<string, string> = { b: "\b", t: "\t", n: "\n", f: "\f", r: "\r", "\"": "\"", "\\": "\\" };
+        if (esc === "u" || esc === "U") {
+          const width = esc === "u" ? 4 : 8;
+          const hex = slice.slice(i + 1, i + 1 + width);
+          const code = /^[0-9a-fA-F]+$/.test(hex) && hex.length === width ? Number.parseInt(hex, 16) : Number.NaN;
+          if (Number.isInteger(code) && code <= 0x10ffff && !(code >= 0xd800 && code <= 0xdfff)) {
+            value += String.fromCodePoint(code);
+            i += width;
+          } else value += esc;
+        } else value += simple[esc] ?? esc;
+      } else value += slice[i];
     }
     if (value) values.push(value);
   }
