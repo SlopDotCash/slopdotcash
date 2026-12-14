@@ -33760,7 +33760,7 @@
     },
     {
       "path": "spec/settlement/money.md",
-      "sha256": "81db69143706c8adf46e278f8b4e0bac23a704b89b3674d3512690806f02f788",
+      "sha256": "178f19f5ac6d05f704a35b55880bf8d72011aeaca9200cf77905db288b75e4ab",
       "module": "settlement__money",
       "stories": [
         {

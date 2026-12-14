@@ -40,6 +40,17 @@ const appDistDir = path.join(rootDir, "apps/app/dist");
 const bucketProbeScript = path.join(import.meta.dirname, "bucket-probe.mjs");
 const testStage = resolveStage({ mode: "test", cwd: rootDir, env: {} }).stage;
 
+function expectDistinctTraceAndReportBuckets(reviewed: ReturnType<typeof loadReviewedConfigs>) {
+  for (const tier of ["Production", "Staging"] as const) {
+    const pages = findReviewedConfig(reviewed, "app", "pages", tier);
+    const tracesBucket = pages.file.r2_buckets?.find((b) => b.binding === "PRIVATE_TRACES")?.bucket_name;
+    const reportsBucket = pages.file.r2_buckets?.find((b) => b.binding === "SECURITY_REPORTS")?.bucket_name;
+    expect(tracesBucket).toBeDefined();
+    expect(reportsBucket).toBeDefined();
+    expect(tracesBucket).not.toBe(reportsBucket);
+  }
+}
+
 describe("slopdotcash Alchemy catalog and stage invariants", () => {
   it("loads reviewed configs, enforces stage isolation, and blocks production leakage into staging/dev", () => {
     const reviewed = loadReviewedConfigs(rootDir);
@@ -69,14 +80,7 @@ describe("slopdotcash Alchemy catalog and stage invariants", () => {
       }),
     ).toThrow(StageGuardError);
 
-    for (const tier of ["Production", "Staging"] as const) {
-      const pages = findReviewedConfig(reviewed, "app", "pages", tier);
-      const tracesBucket = pages.file.r2_buckets?.find((b) => b.binding === "PRIVATE_TRACES")?.bucket_name;
-      const reportsBucket = pages.file.r2_buckets?.find((b) => b.binding === "SECURITY_REPORTS")?.bucket_name;
-      expect(tracesBucket).toBeDefined();
-      expect(reportsBucket).toBeDefined();
-      expect(tracesBucket).not.toBe(reportsBucket);
-    }
+    expectDistinctTraceAndReportBuckets(reviewed);
 
     const sharedBucketConfigs = reviewed.map((entry) =>
       entry.app === "app" && entry.worker === "pages" && entry.environment === "Staging"

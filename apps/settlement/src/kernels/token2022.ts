@@ -26,6 +26,7 @@ const fixedMessages = {
   MintNotInitialized: "Mint is not initialized",
   ClassicMintLayout: "Classic mint layout mismatch",
   ClassicAccountLayout: "Classic token account layout mismatch",
+  ClassicAccountNotInitialized: "Classic token account is not initialized",
   BasePadding: "Unexpected Token-2022 base padding",
   TruncatedAccount: "Truncated Token-2022 account",
   AccountType: "Token-2022 account type mismatch",
@@ -232,7 +233,7 @@ export function readTokenAccount({ mint, program, bytes }: { mint: Mint; program
   const extensions = bytes.length === ACCOUNT_SIZE ? [] : program === TOKEN_PROGRAM ? fixed("ClassicAccountLayout") : accountExtensions(bytes);
   if ("kind" in extensions) return extensions;
   if (program !== mint.program) return fixed("ProgramMismatch");
+  if (bytes[ACCOUNT_STATE_OFFSET] !== 1) return fixed(mint.kind === "Classic" ? "ClassicAccountNotInitialized" : "AccountNotInitialized");
   if (mint.kind === "Classic") return { kind: "TokenAccount", program, extensions };
-  if (bytes[ACCOUNT_STATE_OFFSET] !== 1) return fixed("AccountNotInitialized");
   return admissible(mint.facts, extensions) ? { kind: "TokenAccount", program, extensions } : refused(accountRefusal(extensions));
 }
