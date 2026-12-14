@@ -1,3 +1,4 @@
+// spec/slopbot/readyLabel.md, "A changed file is protected when it is deleted, on a default or owner path, or has no text diff"
 import { describe, expect, it } from "vitest";
 import { defaultPathReason } from "../src/ready/protectedPaths.ts";
 
