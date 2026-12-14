@@ -112,7 +112,7 @@ function PicksForm(props: Controls) {
     for (const row of rows) {
       const parsed = parseDecimalAmount({ text: row.amount.trim(), decimals: decimalsOf(pot) });
       if (parsed.kind === "Refused") return setProblem("Enter each amount as a positive number.");
-      picks.push({ login: row.login.trim(), amount: parsed.amount.toString(), reason: row.reason.trim() });
+      picks.push({ login: row.login.trim().replace(/^@/u, ""), amount: parsed.amount.toString(), reason: row.reason.trim() });
     }
     setProblem("");
     act(submitPicks(actor, pot.id, batch, picks), () => setSubmitted({ batch, attempt: (submitted?.attempt ?? 0) + 1 }));
