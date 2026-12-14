@@ -323,9 +323,33 @@ function worktreeTarget(words: string[], dir: string): { target: string; base: s
   return undefined;
 }
 
+/** The script a segment runs in a nested shell: a shell's `-c` operand, or what `eval` joins and runs; undefined when it runs none. */
+function nestedScript(words: string[]): string | undefined {
+  const [verb, ...args] = words;
+  if (verb === "eval") return args.length ? args.join(" ") : undefined;
+  if (!/^(?:sh|bash|zsh|dash|ksh|ash)$/.test(verb ?? "")) return undefined;
+  for (let at = 0; at < args.length; at++) {
+    const arg = args[at]!;
+    if (arg === "--" || !/^[-+]/.test(arg) || arg === "-") return undefined;
+    if (arg.startsWith("--")) { if (/^--(?:rcfile|init-file)$/.test(arg)) at++; continue; }
+    if (!/^[-+][a-zA-Z]+$/.test(arg)) return undefined;
+    const cluster = arg.slice(1);
+    const commandAt = cluster.indexOf("c");
+    const valueAt = cluster.search(/[oO]/);
+    if (commandAt !== -1 && (valueAt === -1 || commandAt < valueAt)) return args[at + 1];
+    if (/[oO]$/.test(cluster)) at++;
+  }
+  return undefined;
+}
+
 /** The guard's decision on one shell command line. */
 function decideCommand(line: string, cwd: string): Verdict {
   for (const { words, dir } of segments(line, cwd)) {
+    const nested = nestedScript(words);
+    if (nested !== undefined) {
+      const verdict = decideCommand(nested, dir);
+      if (verdict.kind !== "allow") return verdict;
+    }
     const [tool, ...args] = command(words);
     if ((tool === "vibestack" || tool === "spec") && args[0] === "accept" && args.some((arg) => /^(?:--)?unproved$/.test(arg))) return { kind: "ask", reason: UNPROVED_REASON };
     const remoteArgs = tool === "vibestack-remote" ? args
