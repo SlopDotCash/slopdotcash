@@ -230,6 +230,7 @@ describe("emulate/polyglot audit & comment stripping", () => {
       "settings.gradle.kts": [
         'pluginManagement { includeBuild("build-logic") }',
         '// include(":old")',
+        '/* Outer note /* inner note */ include(":old") */',
         'include(":app", ":core:net")',
         'project(":app").projectDir = file("apps/android")',
         'project(":core").projectDir = file("libs/core")',

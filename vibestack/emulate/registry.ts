@@ -942,7 +942,7 @@ function parseFoundrySrcDir(root: string): string {
 }
 
 /** Blank out `//` and block comments in a Gradle settings script, leaving string literals intact. */
-function stripGradleComments(text: string): string {
+function stripGradleComments(text: string, nestedBlockComments: boolean): string {
   let out = "";
   let i = 0;
   while (i < text.length) {
@@ -974,8 +974,19 @@ function stripGradleComments(text: string): string {
       continue;
     }
     if (c === "/" && next === "*") {
-      const end = text.indexOf("*/", i + 2);
-      const stop = end < 0 ? text.length : end + 2;
+      let stop = i + 2;
+      let depth = 1;
+      while (stop < text.length && depth > 0) {
+        if (nestedBlockComments && text.startsWith("/*", stop)) {
+          depth += 1;
+          stop += 2;
+        } else if (text.startsWith("*/", stop)) {
+          depth -= 1;
+          stop += 2;
+        } else {
+          stop += 1;
+        }
+      }
       out += text.slice(i, stop).replace(/[^\n]/g, " ");
       i = stop;
       continue;
@@ -1000,7 +1011,7 @@ export function readGradleModuleDirs(root: string): string[] {
     const filePath = path.join(root, name);
     if (!fs.existsSync(filePath)) continue;
     try {
-      const text = stripGradleComments(fs.readFileSync(filePath, "utf8"));
+      const text = stripGradleComments(fs.readFileSync(filePath, "utf8"), name.endsWith(".kts"));
       const remaps = new Map<string, string>();
       const remapRe =
         /\bproject\s*\(\s*["']([^"']+)["']\s*\)\s*(?:\.\s*projectDir\s*=|\.\s*apply\s*\{[^}]*?\bprojectDir\s*=)\s*(?:file\s*\(\s*["']([^"']+)["']\s*\)|new\s+File\s*\(\s*(?:(?:rootDir|settingsDir)\s*,\s*)?["']([^"']+)["']\s*\))/g;
