@@ -33,8 +33,6 @@ export function feedOf<A, E, R>(runtime: ManagedRuntime.ManagedRuntime<R, unknow
     for (const listener of listeners) listener();
   };
   const start = () => {
-    // A superseded run must not publish over its successor: interrupting the fiber is
-    // asynchronous, so the generation decides whose answer may show.
     const run = ++generation;
     const fiber = runtime.runFork(follow((value) => Effect.sync(() => { if (run === generation) show({ value, settled: true, failed: false }); }), () => feed.shown.value));
     fiber.addObserver((exit) => {

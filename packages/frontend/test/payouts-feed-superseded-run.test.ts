@@ -19,13 +19,13 @@ describe("payouts feed superseded run", () => {
       seen.push(feed.shown.value);
     });
     expect(runs).toHaveLength(1);
-    Effect.runSync(runs[0]!("first"));
+    Effect.runSync(runs[0]("first"));
     expect(feed.shown.value).toBe("first");
     feed.restart();
     expect(runs).toHaveLength(2);
-    Effect.runSync(runs[1]!("second"));
+    Effect.runSync(runs[1]("second"));
     expect(feed.shown.value).toBe("second");
-    Effect.runSync(runs[0]!("stale"));
+    Effect.runSync(runs[0]("stale"));
     expect(feed.shown.value).toBe("second");
     expect(seen).not.toContain("stale");
     unsubscribe();
