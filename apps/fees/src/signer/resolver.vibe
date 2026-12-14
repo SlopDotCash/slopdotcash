@@ -1,36 +1,128 @@
 // spec/fees/submissionFeeSends.md, "The resolver signs only resolveMany for due deposits on the published contract, inside its native ceilings"; spec/fees/submissionFeeSends.md, "Off is inert, dry_run signs nothing, live needs the key"
 import { hexToBytes } from "@noble/hashes/utils.js"
+import type { Address, Hex } from "viem"
 import { networkTerms } from "../../gen/backend__submissionFeeTerms.effect.vibe"
 import { resolverMaySign } from "../../gen/fees__submissionFeeSends.effect.vibe"
+import { resolveCalldata } from "../submissionFee/abi.ts"
 import { type ResolveTransaction, type ResolverSigner, ResolverSignRefused, SubmissionFeeSigners } from "../submissionFee/chain.vibe"
 import { SubmissionFeeConfigInvalid } from "../submissionFee/config.vibe"
 import { STANDING_DEPOSIT_CONTRACT, STANDING_DEPOSIT_LEDGER, STANDING_DEPOSIT_NETWORK } from "../submissionFee/standingTerms.ts"
 import { type ResolverKey, resolveManyOf, resolverKey } from "./resolverKey.ts"
 import { solanaSeedKey } from "./solanaKey.ts"
 
+const addressPattern = /^0x[0-9a-fA-F]{40}$/u
+const hexEvenPattern = /^0x(?:[0-9a-fA-F]{2})+$/u
+const solanaSeedPattern = /^[0-9a-fA-F]{64}$/u
+const maxSafeWeiLimit = 9007199254740991n
 
-effect function signWith(network: string, key: ResolverKey, transaction: ResolveTransaction) {
-  const intent = resolveManyOf(network, transaction)
-  const published = network === STANDING_DEPOSIT_LEDGER
-    ? { chainId: networkTerms(STANDING_DEPOSIT_NETWORK).chainId, contract: STANDING_DEPOSIT_CONTRACT.toLowerCase() }
-    : (() => { const terms = networkTerms(network); return { chainId: terms.chainId, contract: terms.contract.toLowerCase() } })()
+interface PublishedTarget {
+  readonly chainId: number
+  readonly contract: string
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  try {
+    if (typeof value !== "object" || value === null || Array.isArray(value)) return false
+    const prototype = Object.getPrototypeOf(value)
+    return prototype === Object.prototype || prototype === null
+  } catch {
+    return false
+  }
+}
+
+function ownData(record: Record<string, unknown>, key: string): unknown {
+  try {
+    const descriptor = Object.getOwnPropertyDescriptor(record, key)
+    if (descriptor === undefined || !("value" in descriptor)) return undefined
+    return descriptor.value
+  } catch {
+    return undefined
+  }
+}
+
+function readRedactedString(value: unknown): string | undefined {
+  try {
+    if (!Redacted.isRedacted(value)) return undefined
+    const unwrapped = Redacted.value(value)
+    return typeof unwrapped === "string" ? unwrapped : undefined
+  } catch {
+    return undefined
+  }
+}
+
+function publishedOf(network: string): PublishedTarget | undefined {
+  if (typeof network !== "string" || network === "") return undefined
+  if (network === STANDING_DEPOSIT_LEDGER) {
+    const base = networkTerms(STANDING_DEPOSIT_NETWORK)
+    if (base.network !== STANDING_DEPOSIT_NETWORK || !Number.isSafeInteger(base.chainId) || base.chainId <= 0 || !addressPattern.test(base.contract)) return undefined
+    if (typeof STANDING_DEPOSIT_CONTRACT !== "string" || !addressPattern.test(STANDING_DEPOSIT_CONTRACT)) return undefined
+    return { chainId: base.chainId, contract: STANDING_DEPOSIT_CONTRACT.toLowerCase() }
+  }
+  const terms = networkTerms(network)
+  if (terms.network !== network || !Number.isSafeInteger(terms.chainId) || terms.chainId <= 0 || !addressPattern.test(terms.contract)) return undefined
+  return { chainId: terms.chainId, contract: terms.contract.toLowerCase() }
+}
+
+function sanitizeTransaction(transaction: ResolveTransaction): ResolveTransaction | undefined {
+  if (!isPlainObject(transaction)) return undefined
+  const chainId = ownData(transaction, "chainId")
+  const to = ownData(transaction, "to")
+  const data = ownData(transaction, "data")
+  const nonce = ownData(transaction, "nonce")
+  const gas = ownData(transaction, "gas")
+  const maxFeePerGas = ownData(transaction, "maxFeePerGas")
+  const maxPriorityFeePerGas = ownData(transaction, "maxPriorityFeePerGas")
+  if (typeof chainId !== "number" || !Number.isSafeInteger(chainId) || chainId <= 0) return undefined
+  if (typeof to !== "string" || !addressPattern.test(to)) return undefined
+  if (typeof data !== "string" || !hexEvenPattern.test(data)) return undefined
+  if (typeof nonce !== "number" || !Number.isSafeInteger(nonce) || nonce < 0) return undefined
+  if (typeof gas !== "bigint" || gas <= 0n) return undefined
+  if (typeof maxFeePerGas !== "bigint" || maxFeePerGas <= 0n) return undefined
+  if (typeof maxPriorityFeePerGas !== "bigint" || maxPriorityFeePerGas < 0n || maxPriorityFeePerGas > maxFeePerGas) return undefined
+  if (gas * maxFeePerGas > maxSafeWeiLimit) return undefined
+  return {
+    chainId,
+    to: to as Address,
+    data: data as Hex,
+    nonce,
+    gas,
+    maxFeePerGas,
+    maxPriorityFeePerGas,
+  }
+}
+
+effect function signWith(network: string, published: PublishedTarget, key: ResolverKey, transaction: ResolveTransaction) {
+  const clean = sanitizeTransaction(transaction)
+  if (clean === undefined) throw new ResolverSignRefused({ issue: "The resolver key signs only resolveMany on the published contract" })
+  const intent = resolveManyOf(network, clean)
   if (intent === undefined || !resolverMaySign(
     { chainId: intent.chainId, contract: intent.contract, ids: [...intent.ids], refunds: [...intent.refunds] },
     published,
   )) throw new ResolverSignRefused({ issue: "The resolver key signs only resolveMany on the published contract" })
+  const canonicalData = resolveCalldata(intent.ids.map((id, index) => ({ id, refund: intent.refunds[index] === true })))
+  if (clean.data.toLowerCase() !== canonicalData.toLowerCase()) throw new ResolverSignRefused({ issue: "The resolver key signs only resolveMany on the published contract" })
   return try tryPromise({ try: () => key.sign(intent), catch: () => new ResolverSignRefused({ issue: "The resolver key could not sign" }) })
 }
 
 export effect function resolverSigner(network: string, secret: Redacted.Redacted<string>) {
-  const key = resolverKey(Redacted.value(secret))
+  const published = publishedOf(network)
+  if (published === undefined) throw new SubmissionFeeConfigInvalid({ issue: "SUBMISSION_FEE_NETWORK is not a published fee network" })
+  const text = readRedactedString(secret)
+  if (text === undefined) throw new SubmissionFeeConfigInvalid({ issue: "SUBMISSION_FEE_RESOLVER_KEY is malformed" })
+  const key = resolverKey(text)
   if (key === undefined) throw new SubmissionFeeConfigInvalid({ issue: "SUBMISSION_FEE_RESOLVER_KEY is malformed" })
-  return { address: key.address, sign: (transaction: ResolveTransaction) => signWith(network, key, transaction) } satisfies ResolverSigner
+  return { address: key.address, sign: (transaction: ResolveTransaction) => signWith(network, published, key, transaction) } satisfies ResolverSigner
 }
 
 export const SubmissionFeeSignersLive = Layer.succeed(SubmissionFeeSigners, {
   evm: (network, secret) => resolverSigner(network, secret),
   solana: (seedHex) => {
-    const text = Redacted.value(seedHex)
-    return /^[0-9a-fA-F]{64}$/u.test(text) ? solanaSeedKey(hexToBytes(text)) : undefined
+    const text = readRedactedString(seedHex)
+    if (text === undefined || !solanaSeedPattern.test(text)) return undefined
+    try {
+      return solanaSeedKey(hexToBytes(text))
+    } catch {
+      return undefined
+    }
   },
 })
