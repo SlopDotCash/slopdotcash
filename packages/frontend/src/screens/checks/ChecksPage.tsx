@@ -153,11 +153,11 @@ function DeliverForm({ shared, check }: { shared: Shared; check: CheckView }) {
     event.preventDefault();
     const size = bytes.trim() === "" ? 0 : Number(bytes.trim());
     if (verdict === "" || notes.trim() === "") return setProblem("Choose a verdict and add your notes.");
-    if ((required || evidence.trim() !== "") && (!/^[0-9a-f]{64}$/u.test(evidence.trim()) || !Number.isSafeInteger(size) || size <= 0))
-      return setProblem("Give the evidence SHA-256 in lowercase hexadecimal and its size in bytes.");
+    if ((required || evidence.trim() !== "") && (!/^[0-9a-f]{64}$/u.test(evidence.trim().toLowerCase()) || !Number.isSafeInteger(size) || size <= 0))
+      return setProblem("Give the evidence SHA-256 in hexadecimal and its size in bytes.");
     if (shared.wallet === undefined) return setProblem("Connect your Base wallet first.");
     setProblem("");
-    shared.act(deliverOnChain(shared.actor, shared.wallet.id, check, verdict, notes.trim(), evidence.trim(), size),
+    shared.act(deliverOnChain(shared.actor, shared.wallet.id, check, verdict, notes.trim(), evidence.trim().toLowerCase(), size),
       (hash) => {
         shared.setNotice(sentNotice(hash));
         shared.reload();
@@ -340,8 +340,8 @@ function RequestForm({ shared, shareBps }: { shared: Shared; shareBps: number })
         ...(kind === "DeviceTest" ? { environment: environment.trim() } : {}),
         repositoryId: repository,
         baseRevision: baseRevision.trim(),
-        diffDigest: diffDigest.trim(),
-        summaryDigest: summaryDigest.trim(),
+        diffDigest: diffDigest.trim().toLowerCase(),
+        summaryDigest: summaryDigest.trim().toLowerCase(),
         packageBytes: size,
         redacted,
         feeMinor: amount.amount.toString(),
