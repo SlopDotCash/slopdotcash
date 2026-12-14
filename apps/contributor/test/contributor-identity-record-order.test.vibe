@@ -1,0 +1,13 @@
+// spec/contributor/workflow.md, "Submission requires exact attribution and a fresh pre-submission read"
+import { assert, describe, it } from "@effect/vitest"
+import { IDENTITY_RECORD, validateIdentityRecord } from "../src/client/identity/record.schema.ts"
+
+const citation = `spec/contributor/workflow.md, "Submission requires exact attribution and a fresh pre-submission read"`
+
+describe("validateIdentityRecord", () => {
+  it(`validates an identity record apart from key order (${citation})`, () => {
+    const reordered = { ...IDENTITY_RECORD, identifiers: Object.fromEntries(Object.entries(IDENTITY_RECORD.identifiers).reverse()) }
+    const changed = { ...IDENTITY_RECORD, identifiers: { ...IDENTITY_RECORD.identifiers, localRunState: { legacy: "gitarmy", slop: "other" } } }
+    assert.deepStrictEqual([validateIdentityRecord(reordered).kind, validateIdentityRecord(changed).kind], ["valid", "invalid"])
+  })
+})

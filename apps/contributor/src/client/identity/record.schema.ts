@@ -92,7 +92,8 @@ export function validateIdentityRecord(value: unknown): IdentityCheck {
   const decoded = decodeRecord(value);
   if (Result.isFailure(decoded)) return { kind: "invalid", reason: decoded.failure.message };
   const identifiers = (value as { readonly identifiers: unknown }).identifiers;
-  if (JSON.stringify(identifiers) !== JSON.stringify(IDENTITY_RECORD.identifiers)) {
+  const canonical = (entry: unknown): string => Array.isArray(entry) ? `[${entry.map(canonical).join(",")}]` : typeof entry === "object" && entry !== null ? `{${Object.entries(entry).sort(([left], [right]) => left < right ? -1 : 1).map(([key, item]) => `${JSON.stringify(key)}:${canonical(item)}`).join(",")}}` : JSON.stringify(entry) ?? "null";
+  if (canonical(identifiers) !== canonical(IDENTITY_RECORD.identifiers)) {
     return { kind: "invalid", reason: "identifiers does not match slop-identity-v1" };
   }
   return { kind: "valid", record: decoded.success };
