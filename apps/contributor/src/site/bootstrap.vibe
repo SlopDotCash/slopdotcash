@@ -28,8 +28,16 @@ export function frontmatterScalar(value: string, field: string): string | undefi
       return undefined
     }
   }
-  if (field === "name") return /^[a-z0-9]+(?:-[a-z0-9]+)*$/u.test(trimmed) ? trimmed : undefined
-  return trimmed.length > 0 && !trimmed.startsWith("#") ? trimmed : undefined
+  if (trimmed.startsWith("'")) {
+    const single = /^'((?:[^']|'')*)'\s*(?:#.*)?$/u.exec(trimmed)
+    const parsed = single?.[1]?.replaceAll("''", "'")
+    return parsed !== undefined && parsed.length > 0 ? parsed : undefined
+  }
+  const comment = /\s+#/u.exec(trimmed)
+  const plain = (comment === null ? trimmed : trimmed.slice(0, comment.index)).trimEnd()
+  if (field === "name") return /^[a-z0-9]+(?:-[a-z0-9]+)*$/u.test(plain) ? plain : undefined
+  if (plain.length === 0 || /^[,[\]{}#&*!|>%@`]/u.test(plain) || /^[-?:](?:\s|$)/u.test(plain) || plain.includes(": ") || plain.endsWith(":")) return undefined
+  return plain
 }
 
 effect function frontmatterValue(source: string, field: keyof typeof frontmatterPatterns) {
