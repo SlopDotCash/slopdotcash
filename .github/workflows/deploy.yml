@@ -1456,8 +1456,12 @@ jobs:
           set -euo pipefail
           wrangler=apps/operations/node_modules/.bin/wrangler
           if ! "$wrangler" r2 bucket info slop-blog-media; then
-            created=$("$wrangler" r2 bucket create slop-blog-media 2>&1) || grep -q 'already exists' <<< "$created" || { echo "$created"; exit 1; }
-            echo "$created"
+            if created=$("$wrangler" r2 bucket create slop-blog-media 2>&1) || grep -q 'already exists' <<< "$created"; then
+              echo "$created"
+            else
+              echo "$created"
+              echo "::warning::Could not read or create R2 bucket slop-blog-media with the release token; the Pages binding check later fails if it is missing."
+            fi
           fi
 
       - name: Publish and verify the production release
