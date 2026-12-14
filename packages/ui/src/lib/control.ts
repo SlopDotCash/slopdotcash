@@ -11,7 +11,7 @@ export function controlState(disabled = false, busy = false) {
   const control = { disabled, busy, named: true };
   return {
     disabled: !focusable(control),
-    ...(activates(control) ? {} : { "aria-disabled": true as const, onClickCapture: refuse }),
+    ...(activates(control) ? {} : { "aria-disabled": true as const, onClickCapture: refuse, onAuxClickCapture: refuse }),
     ...(busy ? { "aria-busy": true as const } : {}),
   };
 }
