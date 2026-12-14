@@ -46,6 +46,7 @@ function record(patch: Patch, id: string): SecurityCase {
     remediationState: "not-started",
     disclosureState: "embargoed",
     recognition: "private",
+    ownerGithubId: null,
     ...(patch.appealState === undefined ? {} : { appealState: patch.appealState }),
   });
   if (decoded === undefined) throw new Error("fixture did not decode");
