@@ -1,0 +1,11 @@
+// spec/points/assessmentAudit.md, "A read-only assessment audit reports a conclusion only at a complete, current journal cut"
+import { assert, describe, it } from "@effect/vitest"
+import { auditSwitchOf } from "../src/corrections/reviewed/audit/run.vibe"
+
+const citation = 'spec/points/assessmentAudit.md, "A read-only assessment audit reports a conclusion only at a complete, current journal cut"'
+
+describe("auditSwitchOf", () => {
+  it(`reads an audit switch in any letter case (${citation})`, () => {
+    assert.deepStrictEqual(["true", "TRUE", " False ", "yes", ""].map((value) => auditSwitchOf(value)), [true, true, false, undefined, undefined])
+  })
+})

@@ -87,28 +87,33 @@ const sealedStatus: Readonly<Record<AuditStatus, ReceiptStatus | undefined>> = {
   AuditIncomplete: "incomplete",
 }
 
+export function auditSwitchOf(value: string): boolean | undefined {
+  const folded = value.trim().toLowerCase()
+  return folded === "true" ? true : folded === "false" ? false : undefined
+}
+
 effect function environment(name: string) {
   return try Config.withDefault(Config.String(name), "")
 }
 
 export effect function historicalAssessmentAuditInputs(replay: boolean) {
-  const applyFlag = try Config.withDefault(Config.String("HISTORICAL_POINTS_APPLY"), "false")
-  try require(applyFlag === "false" && (try environment("REVIEWED_PACKET_SHA256")) === "", "Assessment audit requires a read-only invocation without a packet")
+  const applyFlag = auditSwitchOf(try Config.withDefault(Config.String("HISTORICAL_POINTS_APPLY"), "false"))
+  try require(applyFlag === false && (try environment("REVIEWED_PACKET_SHA256")) === "", "Assessment audit requires a read-only invocation without a packet")
   const projectId = try environment("HISTORICAL_ASSESSMENT_PROJECT")
   const sourceDigest = try environment("HISTORICAL_SOURCE_AUDIT_SHA256")
   const expectedPointsDigest = try environment("HISTORICAL_POINTS_BASELINE_SHA256")
-  const review = try Config.withDefault(Config.String("HISTORICAL_ASSESSMENT_STAGE_REVIEW"), "false")
-  const requireNoActive = try Config.withDefault(Config.String("HISTORICAL_ASSESSMENT_REQUIRE_NO_ACTIVE"), "false")
+  const review = auditSwitchOf(try Config.withDefault(Config.String("HISTORICAL_ASSESSMENT_STAGE_REVIEW"), "false"))
+  const requireNoActive = auditSwitchOf(try Config.withDefault(Config.String("HISTORICAL_ASSESSMENT_REQUIRE_NO_ACTIVE"), "false"))
   try require(projectPattern.test(projectId) && [sourceDigest, expectedPointsDigest].every((digest) => digestPattern.test(digest)), "Assessment audit requires exact scope and baseline digests")
-  try require(requireNoActive === "false" || (requireNoActive === "true" && replay), "The no-active-assessments requirement needs a read-only replay")
-  if (review !== "false") {
+  try require(requireNoActive === false || (requireNoActive === true && replay), "The no-active-assessments requirement needs a read-only replay")
+  if (review !== false) {
     const repository = try environment("GITHUB_REPOSITORY")
     const sha = try environment("GITHUB_SHA")
-    try require(review === "true" && replay && repository !== "" &&
+    try require(review === true && replay && repository !== "" &&
       (try environment("GITHUB_WORKFLOW_REF")) === `${repository}/.github/workflows/reviewed-historical-points.yml@refs/heads/main` &&
       (try environment("GITHUB_WORKFLOW_SHA")) === sha && /^[a-f0-9]{40}$/u.test(sha), "Historical review staging requires the exact replay workflow")
   }
-  return { projectId, sourceDigest, expectedPointsDigest, stageReview: review === "true", requireNoActive: requireNoActive === "true" } satisfies AuditInputs
+  return { projectId, sourceDigest, expectedPointsDigest, stageReview: review === true, requireNoActive: requireNoActive === true } satisfies AuditInputs
 }
 
 export effect function historicalReplayRequiresCollection(status: ReceiptStatus, requireNoActive: boolean) {
