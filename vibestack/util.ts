@@ -6,7 +6,7 @@ import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import type * as TS from "typescript";
-import { cargoWorkspaceMemberDirs, isExcludedSpecPath, loadConfig, OWNER_MANIFEST_FILES, parsePnpmWorkspacePackages, workspaceGlobs, workspaceMemberDirs, type ResolvedVibestackConfig, type WorkspaceGlobs } from "./config.ts";
+import { cargoWorkspaceMemberDirs, isExcludedSpecPath, loadConfig, OWNER_MANIFEST_FILES, parsePnpmWorkspacePackages, stripTomlComment, tomlArrayEnd, tomlStrings, workspaceGlobs, workspaceMemberDirs, type ResolvedVibestackConfig, type WorkspaceGlobs } from "./config.ts";
 import { escapeRegex, formatStamp, writeWhole } from "./run.ts";
 import { currentCheckMemo, evaluatorIdentity, invalidateCheckInputs, lasting } from "./installed.ts";
 import { heading, type Spec } from "./parse.ts";
@@ -578,45 +578,6 @@ export function parseTomlStringArray(content: string, sectionHeaderRe: RegExp, k
     }
   }
   return results;
-}
-
-function stripTomlComment(line: string): string {
-  let quote = "";
-  for (let i = 0; i < line.length; i++) {
-    const ch = line[i]!;
-    if (quote === "\"" && ch === "\\") i++;
-    else if (quote && ch === quote) quote = "";
-    else if (!quote && (ch === "\"" || ch === "'")) quote = ch;
-    else if (!quote && ch === "#") return line.slice(0, i);
-  }
-  return line;
-}
-
-function tomlArrayEnd(buffer: string): number {
-  let quote = "";
-  for (let i = 0; i < buffer.length; i++) {
-    const ch = buffer[i]!;
-    if (quote === "\"" && ch === "\\") i++;
-    else if (quote && ch === quote) quote = "";
-    else if (!quote && (ch === "\"" || ch === "'")) quote = ch;
-    else if (!quote && ch === "]") return i;
-  }
-  return -1;
-}
-
-function tomlStrings(slice: string): string[] {
-  const values: string[] = [];
-  for (let i = 0; i < slice.length; i++) {
-    const quote = slice[i]!;
-    if (quote !== "\"" && quote !== "'") continue;
-    let value = "";
-    for (i++; i < slice.length && slice[i] !== quote; i++) {
-      if (quote === "\"" && slice[i] === "\\" && i + 1 < slice.length) value += slice[++i];
-      else value += slice[i];
-    }
-    if (value) values.push(value);
-  }
-  return values;
 }
 
 /** Which of `codeDirs` a path from the root is in. */

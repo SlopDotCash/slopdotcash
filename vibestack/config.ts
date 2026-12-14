@@ -1106,7 +1106,7 @@ export function workspaceMemberDirs(root: string): string[] {
   return [...new Set(found)].sort((a, b) => a.localeCompare(b));
 }
 
-function stripTomlComment(line: string): string {
+export function stripTomlComment(line: string): string {
   let quote = "";
   for (let i = 0; i < line.length; i++) {
     const ch = line[i]!;
@@ -1118,7 +1118,7 @@ function stripTomlComment(line: string): string {
   return line;
 }
 
-function tomlArrayEnd(buffer: string): number {
+export function tomlArrayEnd(buffer: string): number {
   let quote = "";
   for (let i = 0; i < buffer.length; i++) {
     const ch = buffer[i]!;
@@ -1130,7 +1130,7 @@ function tomlArrayEnd(buffer: string): number {
   return -1;
 }
 
-function tomlStrings(slice: string): string[] {
+export function tomlStrings(slice: string): string[] {
   const values: string[] = [];
   for (let i = 0; i < slice.length; i++) {
     const quote = slice[i]!;
