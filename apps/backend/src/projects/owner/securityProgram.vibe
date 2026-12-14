@@ -24,13 +24,14 @@ const statuses: ReadonlyArray<ProgramStatus> = ["draft", "pending-approval", "op
 
 export function requestedStatus(manifest: Json): ProgramStatus | undefined {
   const status = objectOf(manifest.securityBounty)?.status
-  return statuses.find((known) => known === status)
+  const stated = typeof status === "string" ? status.trim().toLowerCase() : status
+  return statuses.find((known) => known === stated)
 }
 
 export function stagedProgram(manifest: Json): Json {
   const program = objectOf(manifest.securityBounty)
   if (program === undefined) return manifest
-  return { ...manifest, securityBounty: { ...program, status: program.status === "open" ? "paused" : program.status, funding: { state: "pledged" } } }
+  return { ...manifest, securityBounty: { ...program, status: typeof program.status === "string" && program.status.trim().toLowerCase() === "open" ? "paused" : program.status, funding: { state: "pledged" } } }
 }
 
 export function managesContacts(manifest: Json, actor: Actor, checked: Checked): boolean {
