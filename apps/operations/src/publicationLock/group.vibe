@@ -17,10 +17,19 @@ function unquoted(value: string) {
   return /^(['"]).*\1$/u.test(trimmed) ? trimmed.slice(1, -1) : trimmed
 }
 
-function field(lines: ReadonlyArray<string>, name: string) {
-  const prefix = `      ${name}:`
+function field(lines: ReadonlyArray<string>, name: string, indent: string) {
+  const prefix = `${indent}${name}:`
   const line = lines.find((candidate) => candidate.startsWith(prefix))
   return line === undefined ? undefined : unquoted(line.slice(prefix.length))
+}
+
+function declaredBlock(lines: ReadonlyArray<string>, opened: number, indent: string): DeclaredGroup | undefined {
+  const rest = lines.slice(opened + 1)
+  const closed = rest.findIndex((line) => !line.startsWith(indent) && line.trim() !== "")
+  const block = closed < 0 ? rest : rest.slice(0, closed)
+  const group = field(block, "group", indent)
+  const cancelInProgress = field(block, "cancel-in-progress", indent)
+  return group === undefined ? undefined : { group, cancelInProgress: cancelInProgress ?? "false" }
 }
 
 export function declaredGroup(workflow: string, job: string): DeclaredGroup | undefined {
@@ -30,14 +39,10 @@ export function declaredGroup(workflow: string, job: string): DeclaredGroup | un
   const after = lines.slice(start + 1)
   const end = after.findIndex((line) => /^ {0,2}\S/u.test(line))
   const body = end < 0 ? after : after.slice(0, end)
-  const opened = body.indexOf("    concurrency:")
-  if (opened < 0) return undefined
-  const rest = body.slice(opened + 1)
-  const closed = rest.findIndex((line) => !line.startsWith("      ") && line.trim() !== "")
-  const block = closed < 0 ? rest : rest.slice(0, closed)
-  const group = field(block, "group")
-  const cancelInProgress = field(block, "cancel-in-progress")
-  return group === undefined || cancelInProgress === undefined ? undefined : { group, cancelInProgress }
+  const opened = body.findIndex((line) => line.startsWith("    concurrency:"))
+  if (opened >= 0) return declaredBlock(body, opened, "      ")
+  const workflowOpened = lines.indexOf("concurrency:")
+  return workflowOpened < 0 ? undefined : declaredBlock(lines, workflowOpened, "  ")
 }
 
 export effect function observeLock(root: string, workflowPath: string, job: string, environment: Environment) {
