@@ -107,10 +107,20 @@ function minors(values: ReadonlyArray<Minor>): ReadonlyArray<bigint> | undefined
   return parsed.every((value): value is bigint => value !== undefined) ? parsed : undefined;
 }
 
+function instantSeconds(text: string): number | undefined {
+  const millis = Date.parse(text);
+  if (!Number.isFinite(millis)) return undefined;
+  const written = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/u.test(text);
+  if (written && new Date(millis).toISOString().slice(0, 10) !== text.slice(0, 10) && text.endsWith("Z")) return undefined;
+  return Math.floor(millis / 1000);
+}
+
 function eventOf(reward: ProjectRecord["reward"]): ProjectEvent | undefined {
   const { deadlineAt, founderPledge } = reward.externalOpportunity ?? {};
   if (reward.kind !== "external-prize-share" || reward.rewardStartAt === undefined || deadlineAt === undefined || founderPledge === undefined) return undefined;
-  return { start: Math.floor(Date.parse(reward.rewardStartAt) / 1000), deadline: Math.floor(Date.parse(deadlineAt) / 1000) };
+  const start = instantSeconds(reward.rewardStartAt);
+  const deadline = instantSeconds(deadlineAt);
+  return start === undefined || deadline === undefined || deadline <= start ? undefined : { start, deadline };
 }
 
 /** @throws {never} */
