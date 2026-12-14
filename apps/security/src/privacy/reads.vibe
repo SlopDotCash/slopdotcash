@@ -54,11 +54,11 @@ function caseOf(row: CaseRow, roles: CaseAuthority): PrivateCase {
   return {
     ...receivedCase,
     reporter: githubNumber(row.reporter_github_id),
-    submission: submissions[row.submission_state] ?? "NotReceived",
+    submission: Object.hasOwn(submissions, row.submission_state) ? submissions[row.submission_state] : "NotReceived",
     authority: roles.authority,
     triagers: [...roles.triagers],
-    appeal: appeals[row.appeal_state] ?? "NoAppeal",
-    relatedReview: reviews[row.related_party_review] ?? "ReviewNotApplicable",
+    appeal: Object.hasOwn(appeals, row.appeal_state) ? appeals[row.appeal_state] : "NoAppeal",
+    relatedReview: Object.hasOwn(reviews, row.related_party_review) ? reviews[row.related_party_review] : "ReviewNotApplicable",
     depositHeld: row.deposit_held === 1,
   }
 }
