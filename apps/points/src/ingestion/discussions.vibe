@@ -19,7 +19,8 @@ const repositoryNode = /^[A-Za-z0-9_=-]{1,128}$/u
 const etagPattern = /^(?:W\/)?"[!#-~]{1,256}"$/u
 const httpDate = /^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun), \d{2} (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{4} \d{2}:\d{2}:\d{2} GMT$/u
 const discussionPath = /^\/repos\/([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)\/(pulls|issues)\/([1-9]\d*)(?:\/(comments|reviews))?$/u
-const collectionPage = /^\?per_page=100&page=[1-9]\d{0,5}$/u
+const pageValue = /^[1-9]\d{0,5}$/u
+const linkPattern = /^<https:\/\/api\.github\.com\/[!#-~]{1,1024}>; rel="(?:next|last|first|prev)"(?:, <https:\/\/api\.github\.com\/[!#-~]{1,1024}>; rel="(?:next|last|first|prev)"){0,3}$/u
 const repositoryRead = /^\/repos\/([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)\/(.+)$/u
 const commitRead = /^commits\/([a-f0-9]{40})$/u
 const compareRead = /^compare\/([a-f0-9]{40})\.\.\.([a-f0-9]{40})$/u
@@ -58,6 +59,7 @@ export interface DiscussionCacheOptions {
 export interface Validators {
   readonly etag: string
   readonly lastModified?: string
+  readonly link?: string
 }
 
 export interface CachedDiscussion extends Validators {
@@ -115,10 +117,18 @@ interface Immutable {
   valid(value: unknown): boolean
 }
 
+function pageOf(search: string): number | undefined {
+  const params = new URLSearchParams(search)
+  const keys = [...params.keys()]
+  if (params.get("per_page") !== "100" || keys.some((key) => key !== "per_page" && key !== "page") || new Set(keys).size !== keys.length) return undefined
+  const page = params.get("page")
+  return page === null ? 1 : pageValue.test(page) ? Number(page) : undefined
+}
+
 function immutableRead(path: string, search: string): Immutable | undefined {
   const commit = commitRead.exec(path)
   if (commit !== null) {
-    if (!collectionPage.test(search)) return undefined
+    if (pageOf(search) === undefined) return undefined
     return {
       byDate: true,
       valid: (value) => {
@@ -129,7 +139,7 @@ function immutableRead(path: string, search: string): Immutable | undefined {
   }
   const compare = compareRead.exec(path)
   if (compare !== null) {
-    if (search !== "" && !collectionPage.test(search)) return undefined
+    if (search !== "" && pageOf(search) === undefined) return undefined
     return {
       byDate: false,
       valid: (value) => {
@@ -280,9 +290,10 @@ export effect function discussionCache(options: DiscussionCacheOptions) {
           metadata.digest !== try digest(bytes) || !(try validBody(bytes))
         ) return undefined
         const lastModified = metadata.lastModified
+        const link = typeof metadata.link === "string" && linkPattern.test(metadata.link) ? metadata.link : undefined
         return byDate && typeof lastModified === "string" && httpDate.test(lastModified)
-          ? { etag: metadata.etag, lastModified, bytes } satisfies CachedDiscussion
-          : { etag: metadata.etag, bytes } satisfies CachedDiscussion
+          ? { etag: metadata.etag, lastModified, ...(link === undefined ? {} : { link }), bytes } satisfies CachedDiscussion
+          : { etag: metadata.etag, ...(link === undefined ? {} : { link }), bytes } satisfies CachedDiscussion
       })
     }
 
@@ -293,8 +304,9 @@ export effect function discussionCache(options: DiscussionCacheOptions) {
       const { etag } = validators
       if (!etagPattern.test(etag)) return false
       const lastModified = byDate && validators.lastModified !== undefined && httpDate.test(validators.lastModified) ? validators.lastModified : undefined
+      const link = validators.link !== undefined && linkPattern.test(validators.link) ? validators.link : undefined
       const file = try name()
-      const metadata = utf8(`${JSON.stringify({ version: 1, key: file, etag, ...(lastModified === undefined ? {} : { lastModified }), observedAt: try Clock.currentTimeMillis, digest: try digest(bytes) })}\n`)
+      const metadata = utf8(`${JSON.stringify({ version: 1, key: file, etag, ...(lastModified === undefined ? {} : { lastModified }), ...(link === undefined ? {} : { link }), observedAt: try Clock.currentTimeMillis, digest: try digest(bytes) })}\n`)
       const size = metadata.length + bytes.length
       const previous = sizes.get(file) ?? 0
       if ((previous === 0 && sizes.size >= retention.entries) || totalBytes + size - previous > retention.bytes - reserve || writing.has(file)) return false
@@ -351,7 +363,8 @@ export effect function discussionCache(options: DiscussionCacheOptions) {
   function entry(url: string, headers: Readonly<Record<string, string>>): DiscussionEntry | undefined {
     const parsed = URL.parse(url)
     if (parsed === null || parsed.origin !== "https://api.github.com" || parsed.username !== "" || parsed.password !== "" || parsed.hash !== "" || !headersMatch(headers)) return undefined
-    const href = parsed.href
+    const page = pageOf(parsed.search)
+    const href = page === undefined ? parsed.href : `${parsed.origin}${parsed.pathname}?per_page=100&page=${page}`
     const read = repositoryRead.exec(parsed.pathname)
     const immutable = read === null ? undefined : immutableRead(read[2] ?? "", parsed.search)
     if (read !== null && immutable !== undefined) {
@@ -368,7 +381,7 @@ export effect function discussionCache(options: DiscussionCacheOptions) {
     if (
       nodeId === undefined || !Number.isSafeInteger(number) ||
       (section === "issues" && collection !== "comments") ||
-      (collection === undefined ? parsed.search !== "" : !collectionPage.test(parsed.search))
+      (collection === undefined ? parsed.search !== "" : page === undefined)
     ) return undefined
     const fragment: Fragment = collection === "reviews" ? "pullrequestreview-" : collection === "comments" ? section === "issues" ? "issuecomment-" : "discussion_r" : undefined
     const pullUrl = `https://github.com/${repository}/pull/${number}`

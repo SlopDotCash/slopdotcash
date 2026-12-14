@@ -12,10 +12,11 @@ import { Graphql, executeNodeBatch, graphqlClient } from "../src/ingestion/graph
 import { Ingestion, ingestionGitHub } from "../src/ingestion/read.vibe"
 import { checkpointDirectoryName, restoreCheckpoint } from "../src/ingestion/restore.vibe"
 import { type ArchivedFile, type Checkpoint, checkedOutCommit, checkpointOf, resumedRun, servedCheckpoint } from "./support/u3/archive.ts"
-import { failNext, fetcherOf, gatewayText, notModified, pullNodeIds, repository, revalidating, seeded, start, statuses, withEtag, withRateLimit } from "./support/u3/github.ts"
+import { failNext, fetcherOf, gatewayText, notModified, pullNodeIds, repository, revalidating, rewrittenNextLink, seeded, start, statuses, withEtag, withRateLimit } from "./support/u3/github.ts"
 
 schema Repo { id: number; full_name: string }
 schema Commit { sha: string }
+schema Review { id: number; body: string }
 schema Pull { number: number; node_id: string; html_url: string }
 schema Compared { status: string }
 
@@ -210,6 +211,42 @@ it.live('A trusted main run revalidates a checkpointed discussion with its recor
       datedConfirmed: [["date", 304]],
       portableConfirmation: [0, 1, true, true],
       datedLapsed: [["none", 200]],
+    })
+  }
+})
+
+it.live('A discussion page read through the paged client is checkpointed under its page address and revalidated whole, next link included (spec/points/ingestion.md, "A read classifies each response and waits only for a rate limit, a retried page or a gateway error")', () => effect {
+  const clock = settableClock(start)
+  const world = try Effect.try(() => seeded(clock.now))
+  const fake = world.fake
+  try Effect.try(() => {
+    for (let index = 0; index < 101; index += 1) fake.world.addReview(repository, world.pull, { author: "grace", state: "APPROVED", body: `review ${index}` })
+  })
+  try Effect.try(() => rewrittenNextLink(fake, /^GET \/repos\/ada\/widgets\/pulls\/1\/reviews\?per_page=100$/u, `<https://api.github.com/repositories/7001/pulls/1/reviews?page=2&per_page=100>; rel="next", <https://api.github.com/repositories/7001/pulls/1/reviews?page=2&per_page=100>; rel="last"`))
+  const { fetcher: conditional, validators } = revalidating(fake, keptTag)
+  provide NodeServices.layer, webCrypto, clock.layer {
+    const fs = try FileSystem.FileSystem
+    const outcome = try scoped(effect {
+      const directory = try fs.makeTempDirectoryScoped()
+      const repositories = [{ name: repository, nodeId: world.nodeId }]
+
+      effect function pass() {
+        const cache = try discussionCache({ directory, repositories })
+        const live = Layer.provide(ingestionGitHub({ token: Redacted.make(world.token), discussions: cache }), outboundVia(conditional))
+        const before = validators.length
+        provide live {
+          const github = try GitHub
+          try github.json(`${repoPath}/pulls/${world.pull}`, Pull)
+          const reviews = try github.pages(`${repoPath}/pulls/${world.pull}/reviews`, Review)
+          return { reviews: reviews.length, last: reviews.at(-1)?.body, sent: validators.slice(before), stats: cache.stats(), entries: (try fs.readDirectory(directory)).length }
+        }
+      }
+
+      return { first: try pass(), second: try pass() }
+    })
+    try same(outcome, {
+      first: { reviews: 101, last: "review 100", sent: [null, null, null], stats: { saved: 3, reused: 0 }, entries: 3 },
+      second: { reviews: 101, last: "review 100", sent: [keptTag, keptTag, keptTag], stats: { saved: 0, reused: 3 }, entries: 3 },
     })
   }
 })

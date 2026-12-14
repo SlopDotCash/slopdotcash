@@ -454,6 +454,7 @@ export function githubWith(settings: Settings): Layer.Layer<GitHub, never, HttpC
           const target = /^\s*<([^<>]+)>/u.exec(part)?.[1]
           const next = target === undefined ? null : URL.parse(target)
           if (next === null || !continues(first, current, next)) throw new GitHubMalformed({ path, issue: "a next page link is not a continuation of this list" })
+          if (next.pathname !== first.pathname && repositoryPath.test(first.pathname)) next.pathname = first.pathname
           if (page >= maxPages) throw new GitHubMalformed({ path, issue: `the list has more than ${maxPages} pages` })
           current = next
         }

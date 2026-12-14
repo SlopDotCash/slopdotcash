@@ -178,7 +178,7 @@ export function ingestion(options: TransportOptions = {}) {
       const byDate = validator.lastModified
       const answer = try exchanged(byDate === undefined ? HttpClientRequest.setHeader(request, "if-none-match", validator.etag) : HttpClientRequest.setHeader(request, "if-modified-since", byDate))
       if (answer.status !== 304) return { answer, revalidated: undefined, validator }
-      if (byDate !== undefined || opaqueTag(answer.headers.etag) === opaqueTag(validator.etag)) return { answer: { status: 200, headers: { "content-type": "application/json" }, bytes: validator.bytes }, revalidated: validator, validator }
+      if (byDate !== undefined || opaqueTag(answer.headers.etag) === opaqueTag(validator.etag)) return { answer: { status: 200, headers: { "content-type": "application/json", ...(validator.link === undefined ? {} : { link: validator.link }) }, bytes: validator.bytes }, revalidated: validator, validator }
       return { answer: try exchanged(request), revalidated: undefined, validator: undefined }
     }
 
@@ -199,7 +199,8 @@ export function ingestion(options: TransportOptions = {}) {
       if (discussion === undefined) return
       if (revalidated !== undefined) return try discussion.confirm(revalidated)
       const lastModified = answer.headers["last-modified"]
-      if (answer.status === 200 && jsonType.test(answer.headers["content-type"] ?? "")) try discussion.save({ etag: answer.headers.etag ?? "", ...(lastModified === undefined ? {} : { lastModified }) }, answer.bytes)
+      const link = answer.headers.link
+      if (answer.status === 200 && jsonType.test(answer.headers["content-type"] ?? "")) try discussion.save({ etag: answer.headers.etag ?? "", ...(lastModified === undefined ? {} : { lastModified }), ...(link === undefined ? {} : { link }) }, answer.bytes)
     }
 
     effect function stepped(machine: Machine.Shape, event: Event) {

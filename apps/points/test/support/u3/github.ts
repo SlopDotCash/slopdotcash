@@ -105,3 +105,12 @@ export function withRateLimit(fake: GitHubFake, remaining: number, resetAt: numb
     return new Response(JSON.stringify({ ...body, data: { ...body.data, rateLimit } }), { status: response.status, headers: response.headers });
   });
 }
+
+/** @throws {never} */
+export function rewrittenNextLink(fake: GitHubFake, match: RegExp, link: string): void {
+  fake.alterNext(match, (response) => {
+    const headers = new Headers(response.headers);
+    headers.set("link", link);
+    return new Response(response.body, { status: response.status, headers });
+  });
+}
