@@ -7,7 +7,7 @@ describe("standalone emulator raw GitHub paths", () => {
     try {
       await fetch(`${service.origin}/__raw//owner/repo/main/file.txt`);
       await fetch(`${service.origin}/__raw/owner/repo/main/file.txt?plain=1`);
-      const calls = await fetch(`${service.origin}/__control/calls`, { method: "POST" });
+      const calls = await fetch(`${service.origin}/__control/calls`);
       const body = await calls.json() as { githubRequests: Array<{ url: string }> };
       expect(body.githubRequests.map((request) => request.url)).toEqual([
         "https://raw.githubusercontent.com//owner/repo/main/file.txt",
