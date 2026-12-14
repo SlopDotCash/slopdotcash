@@ -41,7 +41,7 @@ export effect function settledOr<A, E, R>(program: A!E!R, conflict: Stated) {
 
 export function localTraceHost(hostname: string): boolean {
   const host = hostname.toLowerCase().replace(/\.$/u, "")
-  return host === "localhost" || host.endsWith(".localhost")
+  return host.split(".").every((label) => label !== "") && (host === "localhost" || host.endsWith(".localhost"))
 }
 
 export effect function offHost() {
