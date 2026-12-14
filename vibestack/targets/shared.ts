@@ -444,7 +444,6 @@ export function resolveCargoTargetExecutable(
     : path.join(targetDir, profileDir, `${parsed.binName}${ext}`);
 }
 
-/** One word of the direct command, quoted for the shell that will read it; undefined when cmd.exe cannot carry it. */
 export function shellQuoteArg(arg: string, platform: string = process.platform): string | undefined {
   if (platform === "win32") {
     try {
