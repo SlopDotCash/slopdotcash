@@ -678,18 +678,18 @@ export function framing(received: Omit<Received, "contentType">): Framing {
   }
   const rangeLength = range === null ? null : range.end - range.start + 1;
   if (contentLength !== null && rangeLength !== null && contentLength !== rangeLength) {
-    return { complete: false, totalBytes: range?.total ?? contentLength, lengthError: "Content-Length does not match Content-Range" };
+    return { complete: false, totalBytes: range !== null ? range.total : contentLength, lengthError: "Content-Length does not match Content-Range" };
   }
   const expected = rangeLength ?? contentLength;
   if (expected !== null && ((received.ended && expected !== length) || expected < length)) {
-    return { complete: false, totalBytes: range?.total ?? contentLength, lengthError: "declared response length does not match the received bytes" };
+    return { complete: false, totalBytes: range !== null ? range.total : contentLength, lengthError: "declared response length does not match the received bytes" };
   }
   return {
     complete:
       range === null
         ? received.ended || (contentLength !== null && contentLength === length)
         : range.end + 1 === range.total && length === range.total,
-    totalBytes: range?.total ?? contentLength,
+    totalBytes: range !== null ? range.total : contentLength,
     lengthError: null,
   };
 }
