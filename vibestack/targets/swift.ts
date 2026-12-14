@@ -1120,7 +1120,9 @@ const isSwiftFile = (name: string): boolean =>
   name.endsWith(".swift") || name === "Package.swift" || name === "Package.resolved";
 
 function collectSwiftFiles(dir: string): string[] {
-  return collectOwnerFiles(dir, SWIFT_SKIP_DIRS, isSwiftFile);
+  const snapshots = collectOwnerFiles(dir, SWIFT_SKIP_DIRS, () => true)
+    .filter((file) => path.relative(dir, file).split(path.sep).includes("__Snapshots__"));
+  return [...new Set([...collectOwnerFiles(dir, SWIFT_SKIP_DIRS, isSwiftFile), ...snapshots])];
 }
 
 function swiftFastStamps(root: string, ownerDir: string, clock?: { maxCtimeMs: number }): readonly [string, string][] {
