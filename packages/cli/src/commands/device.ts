@@ -116,9 +116,10 @@ function isWildcardHost(host: string): boolean {
   return bare === "0.0.0.0" || canonicalIpv6Bracketed(bare) === "[::]";
 }
 
-function isLoopbackHost(host: string): boolean {
+export function isLoopbackHost(host: string): boolean {
   const bare = unbracketHost(host).toLowerCase();
-  if (bare === "localhost" || bare === "localhost.") return true;
+  const name = bare.endsWith(".") ? bare.slice(0, -1) : bare;
+  if (name === "localhost" || (name.length > ".localhost".length && name.endsWith(".localhost"))) return true;
   if (net.isIPv4(bare)) return bare.startsWith("127.");
   const ipv6 = canonicalIpv6Bracketed(bare);
   return ipv6 === "[::1]" || (ipv6 !== undefined && ipv6.startsWith("[::ffff:7f"));
