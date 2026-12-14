@@ -273,11 +273,197 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+/** The output options of `sort`, `curl` and `wget`: the short letters that name the file written, the short letters whose value is only read, and the long forms of each. */
+const OUTPUT_OPTIONS: Record<
+  string,
+  { letters: string; values: string; long: string[]; longValues: string[] }
+> = {
+  sort: {
+    letters: "o",
+    values: "ktST",
+    long: ["output"],
+    longValues: [
+      "key",
+      "field-separator",
+      "buffer-size",
+      "temporary-directory",
+      "parallel",
+      "random-source",
+      "compress-program",
+      "files0-from",
+      "sort",
+      "batch-size",
+    ],
+  },
+  curl: {
+    letters: "o",
+    values: "AbcCdDeEFHKmPQrTuUwXxyz",
+    long: ["output"],
+    longValues: [
+      "user-agent",
+      "cookie",
+      "cookie-jar",
+      "continue-at",
+      "data",
+      "data-raw",
+      "data-binary",
+      "data-urlencode",
+      "dump-header",
+      "referer",
+      "cert",
+      "form",
+      "header",
+      "config",
+      "max-time",
+      "ftp-port",
+      "quote",
+      "range",
+      "upload-file",
+      "user",
+      "proxy-user",
+      "write-out",
+      "request",
+      "proxy",
+      "speed-time",
+      "speed-limit",
+      "time-cond",
+      "output-dir",
+      "url",
+      "resolve",
+      "connect-to",
+      "interface",
+      "limit-rate",
+      "retry",
+      "cacert",
+      "key",
+    ],
+  },
+  wget: {
+    letters: "Ooa",
+    values: "ABDeiIlPQRtTUwX",
+    long: ["output-document", "output-file", "append-output"],
+    longValues: [
+      "accept",
+      "base",
+      "domains",
+      "execute",
+      "input-file",
+      "include-directories",
+      "level",
+      "directory-prefix",
+      "quota",
+      "reject",
+      "tries",
+      "timeout",
+      "user-agent",
+      "wait",
+      "exclude-directories",
+      "header",
+      "post-data",
+      "post-file",
+      "body-data",
+      "body-file",
+      "user",
+      "password",
+      "http-user",
+      "http-password",
+      "ftp-user",
+      "ftp-password",
+      "bind-address",
+      "limit-rate",
+      "restrict-file-names",
+      "save-cookies",
+      "load-cookies",
+      "ca-certificate",
+      "certificate",
+      "private-key",
+      "dns-timeout",
+      "connect-timeout",
+      "read-timeout",
+      "waitretry",
+      "cut-dirs",
+    ],
+  },
+};
+
+/** The files a `sort`, `curl` or `wget` line writes through its output options, skipping the values of its other options and `-` (standard output). */
+function outputFiles(verb: string, rest: string[]): string[] {
+  const config = OUTPUT_OPTIONS[verb];
+  if (!config) return [];
+  const files: string[] = [];
+  let options = true;
+  for (let at = 0; at < rest.length; at++) {
+    const word = rest[at]!;
+    if (!options || word === "-" || !word.startsWith("-")) continue;
+    if (word === "--") {
+      options = false;
+      continue;
+    }
+    if (word.startsWith("--")) {
+      const eq = word.indexOf("=");
+      const name = eq === -1 ? word.slice(2) : word.slice(2, eq);
+      const attached = eq === -1 ? undefined : word.slice(eq + 1);
+      if (config.long.includes(name)) {
+        const target = attached ?? rest[++at];
+        if (target && target !== "-") files.push(target);
+      } else if (attached === undefined && config.longValues.includes(name)) at++;
+      continue;
+    }
+    const letters = word.slice(1);
+    for (let i = 0; i < letters.length; i++) {
+      const letter = letters[i]!;
+      if (config.letters.includes(letter)) {
+        const target = letters.slice(i + 1) || rest[++at];
+        if (target && target !== "-") files.push(target);
+        break;
+      }
+      if (config.values.includes(letter)) {
+        if (i === letters.length - 1) at++;
+        break;
+      }
+    }
+  }
+  return files;
+}
+
+/** The files a `touch` line writes: its operands, past the values of the options it only reads. */
+function touchFiles(rest: string[]): string[] {
+  const files: string[] = [];
+  let options = true;
+  for (let at = 0; at < rest.length; at++) {
+    const word = rest[at]!;
+    if (!options || !word.startsWith("-") || word === "-") {
+      files.push(word);
+      continue;
+    }
+    if (word === "--") {
+      options = false;
+      continue;
+    }
+    if (word.startsWith("--")) {
+      if (!word.includes("=") && ["date", "time", "reference"].includes(word.slice(2))) at++;
+      continue;
+    }
+    const letters = word.slice(1);
+    const valueAt = [...letters].findIndex((letter) => "drt".includes(letter));
+    if (valueAt !== -1 && valueAt === letters.length - 1) at++;
+  }
+  return files;
+}
+
+/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i`, `perl -i` and `touch`, and the output files of `sort`, `curl` and `wget`, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
   return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    const operands =
+      verb === "touch"
+        ? touchFiles(rest)
+        : verb !== undefined && verb in OUTPUT_OPTIONS
+          ? outputFiles(verb, rest)
+          : edits
+            ? rest.filter((word) => !word.startsWith("-"))
+            : [];
+    return [...writes, ...operands].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
