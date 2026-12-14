@@ -77,8 +77,12 @@ function plainReactHook(name: string, source: string): string {
     `    memo.state = nextState;`,
     `    return nextState;`,
     `  }, [machine, select, equals, memo]);`,
-    `  const state = useSyncExternalStore(machine.subscribe, getSnapshot, getSnapshot);`,
-    `  return useMemo(() => ({ state, can: machine.can, send: machine.send }), [state, machine]);`,
+    // Bind the machine's methods: PlainMachine is an interface, and a class
+    // implementation's prototype methods read \`this\` — extracted unbound they throw.
+    // createMachine's arrow properties masked this; the hook must not assume them.
+    `  const subscribe = useMemo(() => machine.subscribe.bind(machine), [machine]);`,
+    `  const state = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);`,
+    `  return useMemo(() => ({ state, can: machine.can.bind(machine), send: machine.send.bind(machine) }), [state, machine]);`,
     `}`,
     ``,
     `export function useMachineSelector<Selected>(`,

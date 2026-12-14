@@ -411,6 +411,11 @@ export const meta = {
       expect(reactCode).not.toMatch(/from\s+["']effect/);
       expect(reactCode).toContain(`from "./ledger.store.ts"`);
       expect(reactCode).toContain("useSyncExternalStore");
+      // A class-implemented PlainMachine's prototype methods read `this`: the hook
+      // binds subscribe/can/send instead of extracting them unbound.
+      expect(reactCode).toContain("machine.subscribe.bind(machine)");
+      expect(reactCode).toContain("machine.can.bind(machine)");
+      expect(reactCode).toContain("machine.send.bind(machine)");
 
       await emitAndTypecheckGen(dir, {
         "gen/ledger.store.ts": storeCode,
