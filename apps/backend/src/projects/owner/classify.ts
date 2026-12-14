@@ -38,7 +38,7 @@ export function classOf(field: string, appended: boolean): ChangeClass {
 
 /** @throws {never} */
 export function classifyRevisionChanges(changed: string[], appended: boolean): RevisionChanges {
-  //@ ensures \result.presentation.length + \result.executable.length + \result.financial.length + \result.restricted.length === changed.length
+  //@ ensures \result.presentation.length + \result.executable.length + \result.financial.length + \result.restricted.length <= changed.length
   //@ ensures forall(k, 0 <= k && k < \result.presentation.length ==> classOf(\result.presentation[k], appended) === "presentation")
   //@ ensures forall(k, 0 <= k && k < changed.length && classOf(changed[k], appended) === "presentation" ==> \result.presentation.includes(changed[k]))
   //@ ensures forall(k, 0 <= k && k < \result.executable.length ==> classOf(\result.executable[k], appended) === "executable")
@@ -51,6 +51,7 @@ export function classifyRevisionChanges(changed: string[], appended: boolean): R
   const executable: string[] = [];
   const financial: string[] = [];
   const restricted: string[] = [];
+  const seen: string[] = [];
   let i = 0;
   while (i < changed.length) {
     //@ invariant 0 <= i && i <= changed.length
@@ -64,6 +65,11 @@ export function classifyRevisionChanges(changed: string[], appended: boolean): R
     //@ invariant forall(k, 0 <= k && k < restricted.length ==> classOf(restricted[k], appended) === "restricted")
     //@ invariant forall(k, 0 <= k && k < i && classOf(changed[k], appended) === "restricted" ==> restricted.includes(changed[k]))
     const kind = classOf(changed[i], appended);
+    if (seen.includes(changed[i])) {
+      i = i + 1;
+      continue;
+    }
+    seen.push(changed[i]);
     if (kind === "presentation") presentation.push(changed[i]);
     else if (kind === "executable") executable.push(changed[i]);
     else if (kind === "financial") financial.push(changed[i]);
