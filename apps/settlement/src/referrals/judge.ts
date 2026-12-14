@@ -20,7 +20,8 @@ export function storedOutcome(outcome: AccrualOutcome): StoredOutcome {
     : outcome === "WindowClosed" ? "window_closed"
     : outcome === "Held" ? "held"
     : outcome === "ReferrerExcluded" ? "referrer_excluded"
-    : "asset_not_eligible";
+    : outcome === "AssetNotEligible" ? "asset_not_eligible"
+    : "held";
 }
 
 /** @throws {never} */
@@ -32,7 +33,8 @@ export function modelOutcome(stored: StoredOutcome): AccrualOutcome {
     : stored === "window_closed" ? "WindowClosed"
     : stored === "held" ? "Held"
     : stored === "referrer_excluded" ? "ReferrerExcluded"
-    : "AssetNotEligible";
+    : stored === "asset_not_eligible" ? "AssetNotEligible"
+    : "Held";
 }
 
 /** @throws {never} */
