@@ -35,7 +35,7 @@ export function latestRevisions<R extends Revision>(revisions: ReadonlyArray<R>)
 export function reviewSuppression(latest: ReadonlyArray<Revision>, reviewIdentity: (url: string) => string | undefined): (award: Award) => boolean {
   const evaluated = new Set<string>();
   for (const { award } of latest) {
-    if (award.amount <= 0 || award.category !== "evaluated-contribution") continue;
+    if (!Number.isSafeInteger(award.amount) || award.amount <= 0 || award.category !== "evaluated-contribution") continue;
     const identity = reviewIdentity(award.sourceUrl);
     if (identity !== undefined) evaluated.add(`${award.actor.id}:${identity}`);
   }
@@ -52,7 +52,7 @@ export function countedAwards<R extends Revision>(latest: ReadonlyArray<R>, revi
   const groups = new Map<string, R>();
   for (const row of latest) {
     const { award, decision } = row;
-    if (award.category === "slopbot-penalty" || award.amount === 0 || suppressed(award)) continue;
+    if (award.category === "slopbot-penalty" || !Number.isSafeInteger(award.amount) || award.amount <= 0 || suppressed(award)) continue;
     const review = award.category === "substantive-review";
     const assessed = decision?.sourceId.startsWith("value:") === true;
     const key = JSON.stringify([
