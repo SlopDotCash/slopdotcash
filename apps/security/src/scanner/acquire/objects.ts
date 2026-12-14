@@ -57,13 +57,18 @@ export function exactPin(repository: string, commitSha: string): boolean {
   return REPOSITORY.test(repository) && !repository.split("/").some((part) => part === "." || part === "..") && SHA.test(commitSha);
 }
 
+function loopbackHost(hostname: string): boolean {
+  const host = hostname.toLowerCase().replace(/\.$/u, "");
+  return host === "localhost" || host.endsWith(".localhost") || host === "[::1]" || /^127(?:\.[0-9]{1,3}){3}$/u.test(host);
+}
+
 /** @throws {never} */
 export function remoteOf(repository: string, testRemote: string | undefined): Remote | undefined {
   if (testRemote === undefined) return { url: `${GITHUB_GIT_ORIGIN}/${repository}.git`, protocol: "https" };
   if (!URL.canParse(testRemote)) return undefined;
   const url = new URL(testRemote);
   if (url.protocol === "file:" && url.host === "") return { url: url.href, protocol: "file" };
-  if (url.protocol === "http:" && url.hostname === "127.0.0.1") return { url: url.href, protocol: "http" };
+  if (url.protocol === "http:" && loopbackHost(url.hostname)) return { url: url.href, protocol: "http" };
   return undefined;
 }
 
