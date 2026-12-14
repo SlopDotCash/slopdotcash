@@ -24,7 +24,9 @@ export function checkSecrets({ funs, vals, sig, inferred, where, variants }: Flo
   const safeTypedef = (n: string): Json | undefined => { try { return typedef(n); } catch { return undefined; } };
   const safeIsSecret = (t: Json | undefined): boolean => {
     if (t?.kind !== "const") return false;
-    try { return isSecret(t); } catch { return /^Secret[A-Z]/.test(t.name.split("::").pop() ?? ""); }
+    // Same name rule types.ts brands with (SECRET = /^Secret[A-Z0-9_]/): Secret1Token and Secret_Token
+    // are secret types there, so the fallback for unknown/imported types must not read them as public.
+    try { return isSecret(t); } catch { return /^Secret[A-Z0-9_]/.test(t.name.split("::").pop() ?? ""); }
   };
   const safeResolve = (t: Json): Json => { try { return resolve(t); } catch { return t; } };
   const secretCache = new WeakMap<object, boolean>();

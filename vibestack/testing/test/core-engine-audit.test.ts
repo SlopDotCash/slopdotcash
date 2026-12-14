@@ -372,6 +372,47 @@ describe("secrecy structural tainting", () => {
   });
 });
 
+describe("secrecy fallback name rule", () => {
+  it("treats imported Secret1Token/Secret_Token as secret, and Secretary as public", () => {
+    const leak = (secretName: string) => {
+      const secretType = { kind: "const", name: secretName };
+      const recType = { kind: "const", name: "Session" };
+      const typedefs = [
+        { kind: "typedef", name: "Session", type: { kind: "rec", fields: { kind: "row", fields: [{ fieldName: "tok", fieldType: secretType }], other: { kind: "empty" } } } },
+      ];
+      const ts = typeWalks(typedefs, "sec");
+      const inferredMap = new Map<number, any>([[1, recType], [2, recType], [3, { kind: "bool" }], [4, recType], [5, recType]]);
+      const fun = {
+        kind: "def", name: "leakEq", qualifier: "puredef",
+        expr: {
+          kind: "lambda",
+          params: [{ id: 1, name: "a" }, { id: 2, name: "b" }],
+          expr: { id: 3, kind: "app", opcode: "eq", args: [{ id: 4, kind: "name", name: "a" }, { id: 5, kind: "name", name: "b" }] },
+        },
+      };
+      const roles = {
+        stateType: undefined, transitions: [], always: [], sometimes: [], steps: [], leadsTo: [],
+        laws: [], opaques: [], sender: undefined, output: undefined, refines: undefined,
+        admits: undefined, subsets: [], checks: [],
+      };
+      return () => checkSecrets(
+        {
+          funs: [fun], vals: [],
+          sig: () => ({ params: [{ name: "a", type: recType }, { name: "b", type: recType }], result: { kind: "bool" } }),
+          inferred: (id) => inferredMap.get(id),
+          where: (def) => `spec/sec.md:1 (${def})`,
+          variants: new Set(),
+        },
+        roles as never,
+        ts,
+      );
+    };
+    expect(leak("Secret1Token")).toThrow(/secret/i);
+    expect(leak("Secret_Token")).toThrow(/secret/i);
+    expect(leak("Secretary")).not.toThrow();
+  });
+});
+
 describe("codegen fixes (vibe, print, kinds)", () => {
   it("wraps single-variant Secret tagged union in Secret.schema", () => {
     const tsText = [
