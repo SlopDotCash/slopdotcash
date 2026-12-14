@@ -19,12 +19,17 @@ const tokenPattern = /^[A-Za-z0-9._-]{1,128}$/u
 
 schema DomainStatus { readonly status: string }
 
+export function servedRoute(encoded: string): string {
+  const lower = encoded.toLowerCase()
+  if (lower === "index.html") return "/"
+  if (lower.endsWith("/index.html")) return `/${encoded.slice(0, -"index.html".length)}`
+  if (lower.endsWith(".html")) return `/${encoded.slice(0, -".html".length)}`
+  return `/${encoded}`
+}
+
 effect function routeOf(path: string) {
   const encoded = try orDie(Effect.try(() => path.split("/").map((part) => encodeURIComponent(part)).join("/")))
-  if (encoded === "index.html") return "/"
-  if (encoded.endsWith("/index.html")) return `/${encoded.slice(0, -"index.html".length)}`
-  if (encoded.endsWith(".html")) return `/${encoded.slice(0, -".html".length)}`
-  return `/${encoded}`
+  return servedRoute(encoded)
 }
 
 effect function fetchedManually(url: string) {

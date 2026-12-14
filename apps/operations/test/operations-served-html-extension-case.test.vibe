@@ -1,0 +1,11 @@
+// spec/operations/release.md, "Served bytes are verified against the deployment's own source"
+import { assert, describe, it } from "@effect/vitest"
+import { servedRoute } from "../src/release/verify/served.vibe"
+
+const citation = `spec/operations/release.md, "Served bytes are verified against the deployment's own source"`
+
+describe("servedRoute", () => {
+  it(`verifies a served page named with an uppercase extension (${citation})`, () => {
+    assert.deepStrictEqual(["index.html", "INDEX.HTML", "guide/index.Html", "Guide.HTML", "guide.htmlx", "style.css"].map((path) => servedRoute(path)), ["/", "/", "/guide/", "/Guide", "/guide.htmlx", "/style.css"])
+  })
+})
