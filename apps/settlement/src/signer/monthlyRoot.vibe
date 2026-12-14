@@ -1,4 +1,4 @@
-// spec/settlement/monthlyCommitment.md, "The attester re-reads the signing facts at the same finalized height and refuses without signing"; spec/settlement/monthlyCommitment.md, "EVM signs the remaining sources at one finalized block; a source change makes a new attempt"; spec/settlement/monthlyCommitment.md, "Every attempt is within the frozen allocation and the cap"; spec/settlement/monthlyCommitment.md, "A finalized admitted root that matches a signed attempt admits the month"; spec/settlement/monthlyCommitment.md, "An admitted month stays resumable after opt-out or the window closes"; spec/settlement/signer.md, "Each service key permits only its named operations, and only the approved exceptions move funds"; spec/settlement/monthPledges.md, "Publication, a newer attempt and on-chain admission need a pledge in the run's own vault or the automatic default on"
+// spec/settlement/monthlyCommitment.md, "The journal reads the chain only at a newer finalized height"; spec/settlement/monthlyCommitment.md, "The attester re-reads the signing facts at the same finalized height and refuses without signing"; spec/settlement/monthlyCommitment.md, "EVM signs the remaining sources at one finalized block; a source change makes a new attempt"; spec/settlement/monthlyCommitment.md, "The first authorization, signed attempts and freeze time are immutable"; spec/settlement/monthlyCommitment.md, "Every attempt is within the frozen allocation and the cap"; spec/settlement/monthlyCommitment.md, "A finalized admitted root that matches a signed attempt admits the month"; spec/settlement/monthlyCommitment.md, "An admitted month stays resumable after opt-out or the window closes"; spec/settlement/signer.md, "Each service key permits only its named operations, and only the approved exceptions move funds"; spec/settlement/monthPledges.md, "Publication, a newer attempt and on-chain admission need a pledge in the run's own vault or the automatic default on"
 import { secp256k1 } from "@noble/curves/secp256k1.js"
 import { bytesToHex, hexToBytes } from "@noble/hashes/utils.js"
 import { EvmRpc, type Hex, recoverDigest } from "@repo/platform/chain/evm"
@@ -80,31 +80,46 @@ export effect function readIntent(entries: Entries, key: string) {
   return try decodedIntent(key, try entries.get(key))
 }
 
+function sameIntentRecord(left: MonthlyIntentRecord, right: MonthlyIntentRecord) {
+  return left.snapshotSha256 === right.snapshotSha256 && left.messageHex === right.messageHex && left.authority === right.authority && left.frozenAt === right.frozenAt
+}
+
+function matchesIntentAuthorization(intent: MonthlyIntentRecord, authorization: { readonly plan: { readonly request: { readonly snapshotSha256: string }; readonly messageHex: string; readonly frozenAt?: string } }) {
+  return authorization.plan.request.snapshotSha256 === intent.snapshotSha256 && authorization.plan.messageHex === intent.messageHex && authorization.plan.frozenAt === intent.frozenAt
+}
+
 export effect function journalIntent(entries: Entries, key: string, expected: MonthlyIntentRecord, allocation: { readonly month: string; readonly snapshotSha256: string } | undefined) {
+  let bindingKey: string | undefined = undefined
   if (allocation !== undefined) {
-    const bindingKey = `${allocation.month}:allocation`
+    if (allocation.snapshotSha256 !== expected.snapshotSha256) throw refusedMonth("Monthly authorization already bound to another allocation")
+    bindingKey = `${allocation.month}:allocation`
     const legacy = try readIntent(entries, allocation.month)
     const bound = try entries.get(bindingKey)
     const boundSnapshot = bound === undefined ? undefined : (Schema.decodeUnknownEffect(Allocation)(bound) catch effect () => { throw refusedMonth("Monthly allocation binding is malformed") }).snapshotSha256
     if ((legacy !== undefined && legacy.snapshotSha256 !== allocation.snapshotSha256) || (boundSnapshot !== undefined && boundSnapshot !== allocation.snapshotSha256))
       throw refusedMonth("Monthly authorization already bound to another allocation")
-    try entries.put(bindingKey, { snapshotSha256: allocation.snapshotSha256 })
   }
   const previous = try readIntent(entries, key)
-  if (previous === undefined) {
-    try entries.put(key, expected)
-    return expected
+  if (previous !== undefined) {
+    if (!sameIntentRecord(previous, expected)) throw refusedMonth("Monthly authorization already bound to another allocation or authority")
+    if (previous.authorization !== undefined && !matchesIntentAuthorization(expected, previous.authorization)) throw refusedMonth("Monthly journal authorization does not match intent")
+    if (bindingKey !== undefined && allocation !== undefined) try entries.put(bindingKey, { snapshotSha256: allocation.snapshotSha256 })
+    return previous
   }
-  if (previous.snapshotSha256 !== expected.snapshotSha256 || previous.messageHex !== expected.messageHex || previous.authority !== expected.authority)
-    throw refusedMonth("Monthly authorization already bound to another allocation or authority")
-  return previous
+  if (bindingKey !== undefined && allocation !== undefined) try entries.put(bindingKey, { snapshotSha256: allocation.snapshotSha256 })
+  try entries.put(key, expected)
+  return expected
 }
 
 export effect function retainSignature(key: string, intent: MonthlyIntentRecord, signed: SignedPlan) {
+  if (!matchesIntentAuthorization(intent, signed)) throw refusedMonth("Monthly authorization does not match intent")
   return try within(ordinaryScope, (entries) => effect {
     const current = try readIntent(entries, key)
-    if (current?.authorization !== undefined) return current.authorization as SignedPlan
-    if (current === undefined || current.messageHex !== intent.messageHex || current.authority !== intent.authority) throw refusedMonth("Monthly journal intent changed during signing")
+    if (current === undefined || !sameIntentRecord(current, intent)) throw refusedMonth("Monthly journal intent changed during signing")
+    if (current.authorization !== undefined) {
+      if (!matchesIntentAuthorization(intent, current.authorization)) throw refusedMonth("Monthly journal authorization does not match intent")
+      return current.authorization as SignedPlan
+    }
     try entries.put(key, { ...current, authorization: signed })
     return signed
   })
@@ -133,9 +148,31 @@ export effect function signingFacts(request: AttestationRequest, options: PlanOp
     default: throw error;
   }
   if (refusal === undefined) return facts
-  const observed = refusedFacts[refusal.code]
+  const observed = Object.hasOwn(refusedFacts, refusal.code) ? refusedFacts[refusal.code] : undefined
   if (observed === undefined) throw refusal
   return observed(facts)
+}
+
+function sameNumbers(left: ReadonlyArray<number>, right: ReadonlyArray<number>) {
+  return left.length === right.length && left.every((value, index) => value === right[index])
+}
+
+function sameStrings(left: ReadonlyArray<string>, right: ReadonlyArray<string>) {
+  return left.length === right.length && left.every((value, index) => value === right[index])
+}
+
+function sameView(left: ChainView, right: ChainView) {
+  return left.height === right.height
+    && left.time === right.time
+    && left.sourceSequence === right.sourceSequence
+    && left.authority === right.authority
+    && left.monthlyEnabled === right.monthlyEnabled
+    && sameNumbers(left.cap, right.cap)
+    && sameStrings(left.consumed, right.consumed)
+    && sameStrings(left.otherMonthSources, right.otherMonthSources)
+    && left.admittedRoot === right.admittedRoot
+    && left.legacyRoot === right.legacyRoot
+    && sameNumbers(left.remaining, right.remaining)
 }
 
 effect function stepped(state: Commitment, events: Event[], event: Event, by: string) {
@@ -146,7 +183,7 @@ effect function stepped(state: Commitment, events: Event[], event: Event, by: st
 export effect function decide(state: Commitment, view: ChainView, facts: SigningFacts, by: string) {
   const events: Event[] = []
   if (!canObserve(state, view)) {
-    if (view.height === state.view.height) return { state, events, sign: false } satisfies Decided
+    if (state.view.height > 0 && sameView(view, state.view)) return { state, events, sign: false } satisfies Decided
     throw refusedMonth("The finalized view regressed or contradicts the monthly journal")
   }
   let current = try stepped(state, events, { type: "observe", view }, by)
@@ -195,12 +232,18 @@ function sameAddress(left: string, right: string) {
   return left.toLowerCase() === right.toLowerCase()
 }
 
+effect function assertMatchesPinned(request: AttestationRequest, plan: AttestationPlan, deployment: Deployment) {
+  const planned = try plannedDeployment(plan)
+  const { pin } = deployment
+  if (pin.kind === "prize") throw refusedMonth("Monthly deployment cannot be a prize vault")
+  if (pin.projectId !== request.projectId || !sameAddress(pin.vault, planned.vault) || !sameAddress(pin.asset, planned.asset) || !sameAddress(pin.owner, planned.owner) || !sameAddress(pin.identityAuthority, planned.identityAuthority) || !sameAddress(pin.feeRecipient, planned.feeRecipient))
+    throw refusedMonth("Monthly deployment differs from pinned configuration")
+}
+
 effect function pinnedFor(request: AttestationRequest, plan: AttestationPlan) {
   const planned = try plannedDeployment(plan)
   const deployment = try reviewedDeployment(request.network, planned.vault, "SignMonthlyRoot")
-  const { pin } = deployment
-  if (pin.projectId !== request.projectId || !sameAddress(pin.asset, planned.asset) || !sameAddress(pin.owner, planned.owner) || !sameAddress(pin.identityAuthority, planned.identityAuthority) || !sameAddress(pin.feeRecipient, planned.feeRecipient))
-    throw refusedMonth("Monthly deployment differs from pinned configuration")
+  try assertMatchesPinned(request, plan, deployment)
   return deployment
 }
 
@@ -262,10 +305,11 @@ effect function finalizedMonth(deployment: Deployment, period: Period, allocatio
   }
   const reserved = try Effect.try({ try: () => monthlyReservation({ allocationDigest, entries, awards, sourceSequence: sequence }), catch: () => refusedMonth("Invalid monthly reservation") })
   const admitted = isZero(root) ? undefined : decodeMonthlyReserve({ root: rootAnswer, reserve: try read(reserveCall) })
-  if (!isZero(root) && admitted === undefined) throw refusedMonth("Malformed monthly chain state")
+  if (!isZero(root) && (admitted === undefined || admitted.remaining > admitted.total || admitted.root.toLowerCase() !== root.toLowerCase())) throw refusedMonth("Malformed monthly chain state")
   const height = safeNumber(block)
   const sourceSequence = safeNumber(sequence)
   if (height === undefined || sourceSequence === undefined) throw refusedMonth("Monthly chain position exceeds the journal range")
+  if (!Number.isSafeInteger(head.timestamp) || head.timestamp <= 0) throw refusedMonth("Invalid finalized block time")
   const view: ChainView = {
     height,
     time: head.timestamp,
@@ -296,7 +340,7 @@ export effect function signEscrowDigest(deployment: Deployment, digest: Bytes32)
   const recovery = signature[0]
   if (recovery !== 0 && recovery !== 1) throw new SignerUnavailable({ reason: "Signing failed" })
   const hex = (try Effect.try({ try: () => `0x${bytesToHex(signature.slice(1, 65))}${(27 + recovery).toString(16)}`, catch: () => new SignerUnavailable({ reason: "Signing failed" }) })) as Hex
-  if (recoverDigest(digest, hex)?.toLowerCase() !== deployment.identityAuthority) throw new SignerUnavailable({ reason: "Wrong identity signer" })
+  if (recoverDigest(digest, hex)?.toLowerCase() !== deployment.identityAuthority.toLowerCase()) throw new SignerUnavailable({ reason: "Wrong identity signer" })
   return hex
 }
 
@@ -328,6 +372,7 @@ effect function evmPlan(planned: Planned, deployment: Deployment, period: Period
 
 effect function preparedEvm(request: AttestationRequest, options: PlanOptions, deployment: Deployment, period: Period) {
   const planned = try preparePlan(request, options)
+  try assertMatchesPinned(request, planned.plan, deployment)
   const allocationDigest = bytes32(`0x${request.snapshotSha256}`)
   if (allocationDigest === undefined) throw refusedMonth("Invalid monthly snapshot digest")
   const entries = try entriesOf(planned.plan)
@@ -335,12 +380,38 @@ effect function preparedEvm(request: AttestationRequest, options: PlanOptions, d
   return { planned, month, signed: try evmPlan(planned, deployment, period, month) }
 }
 
+function verifiedRetainedEvmAuthorization(retained: SignedPlan, request: AttestationRequest, deployment: Deployment, expected: { readonly plan: SignedPlan["plan"]; readonly digest: Bytes32 }) {
+  const retainedReq = retained.plan.request
+  const retainedRes = retained.plan.evmReservation
+  const expectedRes = expected.plan.evmReservation
+  if (retained.plan.family !== "evm"
+    || retainedReq.projectId !== request.projectId
+    || retainedReq.period !== request.period
+    || retainedReq.network !== request.network
+    || retainedReq.snapshotSha256 !== request.snapshotSha256
+    || retained.plan.allocationRoot !== expected.plan.allocationRoot
+    || retained.plan.messageHex !== expected.plan.messageHex
+    || retainedRes === undefined
+    || expectedRes === undefined
+    || retainedRes.version !== expectedRes.version
+    || retainedRes.allocationDigest !== expectedRes.allocationDigest
+    || retainedRes.allocationRoot !== expectedRes.allocationRoot
+    || retainedRes.wholeGross !== expectedRes.wholeGross
+    || retainedRes.remainingGross !== expectedRes.remainingGross
+    || retainedRes.count !== expectedRes.count
+    || retainedRes.sourceSequence !== expectedRes.sourceSequence
+    || !/^[0-9a-fA-F]{130}$/u.test(retained.signatureHex)
+    || recoverDigest(expected.digest, `0x${retained.signatureHex}` as Hex)?.toLowerCase() !== deployment.identityAuthority.toLowerCase()) {
+    return undefined
+  }
+  return retained
+}
+
 export effect function attestEvmMonth(request: AttestationRequest, now: number) {
   const { pins } = try AttesterConfig
   const options: PlanOptions = { served: servedNetworks(pins), now, retainEvmSources: true }
   const period = try periodOf(request.period)
   const first = try preparePlan(request, options)
-  const planned = try plannedDeployment(first.plan)
   const deployment = try pinnedFor(request, first.plan)
   const prepared = try preparedEvm(request, options, deployment, period)
   const key: JournalKey = { projectId: request.projectId, period, network: request.network }
@@ -352,22 +423,46 @@ export effect function attestEvmMonth(request: AttestationRequest, now: number) 
   if (!decided.sign) return { key, context, run: { events: decided.events, by } } satisfies MonthAttestation
   const attemptId = decided.state.attempts.length + 1
   const root = prepared.signed.plan.allocationRoot
-  if (by !== deployment.identityAuthority || !canSignEvm(decided.state, attemptId, root, by)) throw refusedMonth("The identity authority in force cannot sign this monthly attempt")
-  const month = monthKey(request.network, planned.vault, request.period)
+  if (by !== deployment.identityAuthority.toLowerCase() || !canSignEvm(decided.state, attemptId, root, by)) throw refusedMonth("The identity authority in force cannot sign this monthly attempt")
+  const month = monthKey(request.network, deployment.vault, request.period)
   const intentKey = `${month}:v2:${prepared.month.reservation.sourceSequence}`
   const expected: MonthlyIntentRecord = { snapshotSha256: request.snapshotSha256, messageHex: prepared.signed.plan.messageHex, authority: deployment.identityAuthority }
   const intent = try within(ordinaryScope, (entries) => journalIntent(entries, intentKey, expected, { month, snapshotSha256: request.snapshotSha256 }))
-  const signed: SignedPlan = intent.authorization !== undefined
-    ? intent.authorization as SignedPlan
-    : try freshEvmSignature(request, options, deployment, period, prepared.signed, intentKey, intent)
+  let signed: SignedPlan
+  if (intent.authorization !== undefined) {
+    const verified = verifiedRetainedEvmAuthorization(intent.authorization as SignedPlan, request, deployment, prepared.signed)
+    if (verified === undefined) throw refusedMonth("Monthly journal authorization does not match expected attempt")
+    signed = verified
+  } else {
+    signed = try freshEvmSignature(request, options, deployment, period, prepared.signed, prepared.month.view, decided.state, attemptId, root, intentKey, intent)
+  }
   const events: ReadonlyArray<Event> = [...decided.events, { type: "signEvm", attemptId, root }]
   return { key, context, run: { events, by, signed } } satisfies MonthAttestation
 }
 
-effect function freshEvmSignature(request: AttestationRequest, options: PlanOptions, deployment: Deployment, period: Period, prepared: { readonly plan: SignedPlan["plan"]; readonly digest: Bytes32 }, intentKey: string, intent: MonthlyIntentRecord) {
+effect function freshEvmSignature(request: AttestationRequest, options: PlanOptions, deployment: Deployment, period: Period, prepared: { readonly plan: SignedPlan["plan"]; readonly digest: Bytes32 }, initialView: ChainView, initialState: Commitment, attemptId: number, root: string, intentKey: string, intent: MonthlyIntentRecord) {
   const signatureHex = (try signEscrowDigest(deployment, prepared.digest)).slice(2)
   const current = try preparedEvm(request, options, deployment, period)
-  if (current.signed.plan.messageHex !== prepared.plan.messageHex) throw refusedMonth("Monthly authorization changed during signing")
+  const currentView = current.month.view
+  const authority = deployment.identityAuthority.toLowerCase()
+  if (current.signed.plan.messageHex !== prepared.plan.messageHex
+    || current.signed.plan.allocationRoot !== prepared.plan.allocationRoot
+    || currentView.admittedRoot !== ""
+    || currentView.authority !== authority
+    || currentView.height < initialView.height
+    || (currentView.height === initialView.height && !sameView(currentView, initialView))) {
+    throw refusedMonth("Monthly authorization changed during signing")
+  }
+  const currentFacts = try signingFacts(request, options, currentView.height)
+  if (currentView.height === initialView.height) {
+    const rechecked = canObserveFacts(initialState, currentFacts, authority)
+      ? try apply(initialState, { type: "observeFacts", facts: currentFacts }, signedIn(authority))
+      : initialState
+    if (!canSignEvm(rechecked, attemptId, root, authority)) throw refusedMonth("Monthly authorization changed during signing")
+  } else {
+    const redecided = try decide(initialState, currentView, currentFacts, authority)
+    if (!redecided.sign || !canSignEvm(redecided.state, attemptId, root, authority)) throw refusedMonth("Monthly authorization changed during signing")
+  }
   return try retainSignature(intentKey, intent, { plan: prepared.plan, signatureHex })
 }
 
