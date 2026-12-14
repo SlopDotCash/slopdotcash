@@ -11,6 +11,10 @@ function byText(left: unknown, right: unknown): number {
   return a < b ? -1 : a > b ? 1 : 0;
 }
 
+function setOwn(copy: Record<string, unknown>, key: string, item: unknown): void {
+  Object.defineProperty(copy, key, { value: item, enumerable: true, writable: true, configurable: true });
+}
+
 function member(value: unknown, where: string): unknown {
   if (value === undefined) throw new Error(`undefined inside ${where}`);
   return written(value);
@@ -34,7 +38,7 @@ export function written(value: unknown): unknown {
     const copy: Record<string, unknown> = {};
     for (const key of keys) {
       const item = value[key];
-      if (item !== undefined) copy[key] = written(item);
+      if (item !== undefined) setOwn(copy, key, written(item));
     }
     return copy;
   }
@@ -54,6 +58,6 @@ export function revived(value: unknown): unknown {
   const members = value[setTag];
   if (keys.length === 1 && Array.isArray(members)) return new Set(members.map(revived));
   const copy: Record<string, unknown> = {};
-  for (const key of keys) copy[key] = revived(value[key]);
+  for (const key of keys) setOwn(copy, key, revived(value[key]));
   return copy;
 }
