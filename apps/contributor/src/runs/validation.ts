@@ -10,7 +10,6 @@ const gitShaPattern = /^[a-f0-9]{40}$/u;
 const idempotencyPattern = /^[A-Za-z0-9_-]{16,128}$/u;
 const capabilityPattern = /^[A-Za-z0-9_-]{40,128}$/u;
 const assertionPattern = /^[A-Za-z0-9._~-]{32,2048}$/u;
-const isoPattern = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/u;
 const digestPattern = /^sha-256=([a-f0-9]{64})$/u;
 const httpsAddressPattern = /^https:\/\/[^/\\\s]/iu;
 const contentTypes: ReadonlyArray<TraceContentType> = ["text/plain", "application/x-ndjson"];
@@ -54,11 +53,13 @@ export function validAssertion(value: string): boolean {
 
 /** @throws {never} */
 export function validIsoTimestamp(value: unknown): value is string {
-  if (typeof value !== "string" || !isoPattern.test(value)) return false;
-  const milliseconds = Date.parse(value);
-  if (!Number.isFinite(milliseconds)) return false;
-  const canonical = value.includes(".") ? value : `${value.slice(0, -1)}.000Z`;
-  return new Date(milliseconds).toISOString() === canonical;
+  if (typeof value !== "string") return false;
+  const match = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(?:\.(\d{1,6}))?(?:Z|[+-]00:00)$/u.exec(value);
+  const fraction = match?.[2] ?? "";
+  if (match === null || /[^0]/u.test(fraction.slice(3))) return false;
+  const canonical = `${match[1] ?? ""}.${fraction.padEnd(3, "0").slice(0, 3)}Z`;
+  const milliseconds = Date.parse(canonical);
+  return Number.isFinite(milliseconds) && new Date(milliseconds).toISOString() === canonical;
 }
 
 /** @throws {never} */
