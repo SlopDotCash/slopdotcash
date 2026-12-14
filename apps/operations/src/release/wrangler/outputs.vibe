@@ -50,7 +50,13 @@ export interface ExpectedBindings {
 }
 
 const versionPattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u
-const uploadedVersion = /^(?:Worker Version ID|Current Version ID):\s*([0-9a-f-]+)\s*$/gmu
+const uploadedVersion = /^(?:Worker Version ID|Current Version ID):\s*([0-9a-fA-F-]+)\s*$/gmu
+
+export function uploadedVersionIdOf(text: string): string | undefined {
+  const ids = [...text.matchAll(uploadedVersion)].map((match) => (match[1] ?? "").toLowerCase())
+  const [only] = ids
+  return ids.length === 1 && only !== undefined && versionPattern.test(only) ? only : undefined
+}
 
 effect function parsed<S extends Schema.Top>(schema: S, text: string, step: string, label: string) {
   const failed = () => new ToolFailed({ tool: "wrangler", step, message: `${label} is not the expected JSON` })
@@ -68,9 +74,8 @@ export effect function secretNames(text: string, step: string) {
 }
 
 export effect function uploadedVersionId(text: string, step: string) {
-  const ids = [...text.matchAll(uploadedVersion)].map((match) => match[1] ?? "")
-  const [only] = ids
-  if (ids.length !== 1 || only === undefined || !versionPattern.test(only)) throw new ToolFailed({ tool: "wrangler", step, message: "the upload did not report exactly one Worker version" })
+  const only = uploadedVersionIdOf(text)
+  if (only === undefined) throw new ToolFailed({ tool: "wrangler", step, message: "the upload did not report exactly one Worker version" })
   return only
 }
 

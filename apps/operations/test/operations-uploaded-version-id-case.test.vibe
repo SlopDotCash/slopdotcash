@@ -1,0 +1,11 @@
+// spec/operations/release.md, "Workers publish before the static site, each only when its own release variable is enabled"
+import { assert, describe, it } from "@effect/vitest"
+import { uploadedVersionIdOf } from "../src/release/wrangler/outputs.vibe"
+
+const citation = `spec/operations/release.md, "Workers publish before the static site, each only when its own release variable is enabled"`
+
+describe("uploadedVersionIdOf", () => {
+  it(`reads an uploaded Worker version id in uppercase (${citation})`, () => {
+    assert.deepStrictEqual(["Worker Version ID: 123e4567-e89b-12d3-a456-426614174000", "Worker Version ID: 123E4567-E89B-12D3-A456-426614174000", "Current Version ID: 123E4567-E89B-12D3-A456-426614174000", "Worker Version ID: nope", "Worker Version ID: 123e4567-e89b-12d3-a456-426614174000\nWorker Version ID: 123e4567-e89b-12d3-a456-426614174001"].map((text) => uploadedVersionIdOf(text)), ["123e4567-e89b-12d3-a456-426614174000", "123e4567-e89b-12d3-a456-426614174000", "123e4567-e89b-12d3-a456-426614174000", undefined, undefined])
+  })
+})
