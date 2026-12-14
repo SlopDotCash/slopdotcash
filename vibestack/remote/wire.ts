@@ -228,9 +228,12 @@ function isRunRequest(run: unknown): run is RunRequest {
     && isRecord(run.needs) && isLifetime(run.needs.lifetime);
 }
 
+const isVsRef = (ref: unknown): ref is string => typeof ref === "string" && /^refs\/vs\/[A-Za-z0-9._/-]+$/.test(ref)
+  && ref.slice("refs/vs/".length).split("/").every((part) => part !== "" && part !== "." && part !== ".." && !part.endsWith(".lock"));
+
 function toBox(frame: Record<string, unknown>): ToBox {
   if (frame.t === "start" && isRunRequest(frame.run)) return { t: "start", run: frame.run };
-  if (frame.t === "pushed" && isSha(frame.state) && typeof frame.ref === "string" && /^refs\/vs\/[A-Za-z0-9._/-]+$/.test(frame.ref)) return { t: "pushed", state: frame.state, ref: frame.ref };
+  if (frame.t === "pushed" && isSha(frame.state) && isVsRef(frame.ref)) return { t: "pushed", state: frame.state, ref: frame.ref };
   if (frame.t === "stdin" && typeof frame.data === "string") return { t: "stdin", data: frame.data };
   if (frame.t === "stdin-end") return { t: "stdin-end" };
   if (frame.t === "token" && (frame.token === null || typeof frame.token === "string")) return { t: "token", token: frame.token };
@@ -251,7 +254,7 @@ function fromBox(frame: Record<string, unknown>): FromBox {
     case "port": if (Number.isInteger(frame.port) && typeof frame.open === "boolean") return { t: "port", port: frame.port as number, open: frame.open }; break;
     case "synced": if (isSha(frame.state)) return { t: "synced", state: frame.state }; break;
     case "stay-on": if ((frame.by === "self" || frame.by === "laptop") && typeof frame.why === "string") return { t: "stay-on", by: frame.by, why: frame.why }; break;
-    case "result": if (isSha(frame.base) && isSha(frame.result) && typeof frame.ref === "string") return { t: "result", base: frame.base, result: frame.result, ref: frame.ref }; break;
+    case "result": if (isSha(frame.base) && isSha(frame.result) && isVsRef(frame.ref)) return { t: "result", base: frame.base, result: frame.result, ref: frame.ref }; break;
     case "exit": if (isRecord(frame.record) && Number.isInteger(frame.record.exitCode)) return frame as unknown as FromBox; break;
     case "fatal": if (typeof frame.message === "string") return { t: "fatal", message: frame.message }; break;
   }
