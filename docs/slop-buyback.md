@@ -1,35 +1,18 @@
 # SLOP buyback and burn: design, review and evidence
 
 Owner decision, 10 November 2026 ([PRD section 6](slop-product-requirements.md#slop-buyback-and-burn)).
-The original policy used half of fee income to buy SLOP on Robinhood Chain
-and burned half of what it bought. The 5 December 2026 owner decision
-(#4066) allocates all verified fee income to SLOP, burns a quarter of all
-acquired SLOP and keeps three quarters for the treasury. The 6 December 2026
-owner decision replaces that burn: the quarter, less every burn committed,
-is the contributor share, computed for each closed UTC month by project
-weight and Points
-([PRD section 6, "SLOP contributor distribution"](slop-product-requirements.md#slop-contributor-distribution)),
-and no new burn is signed. The share never falls below zero. While committed
-burns stay within the quarter, the three quarters stay treasury-held SLOP;
-burns beyond the quarter are possible only under the half rule still running
-from `main`, and how they are attributed is an open owner decision. Under
-the owner decisions of 11 December 2026 each month's filing is stored from
-December 2026, the first distributed month, which includes the unburned
-quarter acquired since 12 November 2026. The fee-wallet key funds only the
-pinned contributor distributor and a separate distribution root-posting key
-posts its roots ("Approve both, dry_run"); both stay in dry run, and no SLOP
-moves, until the owner's activation (PRD BUY-13 to BUY-16). The deployed production Worker, released from
-`main`, keeps its released behaviour (the 10 November rule, including its
-burn of half of the acquired SLOP) until this change is promoted to `main`.
-The pool that release deploys starts with burns ended
-([the pool specification](../spec/fees/buybackPool.md) models that release
-boundary as `endBurns`; no workflow step sends it); from then the Worker
-decides and signs no new burn. A burn signed
-before that may still land and settles from its finalized receipt.
-[The buyback pool specification](../spec/fees/buybackPool.md) and the buyback
-distribution specification (`spec/fees/buybackDistribution.md`) define the
-current rule. Sections below that describe halves record the original design
-and its evidence.
+Operator decision, 14 December 2026: half of verified fee income buys SLOP
+on Robinhood Chain and half of the SLOP bought is burned once to the dead
+address; the other half stays in the fee wallet. This restores the
+10 November 2026 policy and withdraws the 5 December 2026 owner decision
+(#4066, all income buying SLOP, a quarter burned), the 6 December 2026 owner
+decision (burns ended, the quarter kept as a contributor share) and the
+11 December 2026 contributor distribution (`SLOP_DISTRIBUTION_MODE` is
+`off`). No SLOP had been bought or burned by the buyback when that decision
+was taken. Sections below that describe the quarter, the contributor share or
+the distribution record the withdrawn design.
+[The buyback pool specification](../spec/fees/buybackPool.md) defines the
+current rule.
 This document records the original research, the contract review, the design,
 the state models and the local evidence. The operating instructions are in the
 [fee-converter guide at revision 264744380](https://github.com/SlopDotCash/slopdotcash/blob/264744380dd5ca98fbeffb394b98711be07f4e9b/workers/fee-converter/README.md#slop-buyback),

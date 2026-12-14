@@ -1,5 +1,5 @@
 lemma LocalShareView(p: Pool)
-  ensures alwaysLocalShareBounded(p) == !((exists c :: c in p.credits && !((((((c.asset > 0) && settlement__money_validAmount(c.income)) && settlement__money_validAmount(c.committed)) && (settlement__money_compareAmounts(c.committed, c.income) <= 0)) && (|ProofLib.Filter((x: AssetCredit) => (x.asset == c.asset), p.credits)| == 1)))))
+  ensures alwaysLocalShareBounded(p) == !((exists c :: c in p.credits && !((((((c.asset > 0) && settlement__money_validAmount(c.income)) && settlement__money_validAmount(c.committed)) && (settlement__money_compareAmounts(c.committed, settlement__half_half(c.income).quotient) <= 0)) && (|ProofLib.Filter((x: AssetCredit) => (x.asset == c.asset), p.credits)| == 1)))))
 {
 }
 
@@ -22,7 +22,7 @@ lemma LocalShareFromDistinct(p: Pool)
   requires ProofLib.DistinctBy(p.credits, (x: AssetCredit) => x.asset)
   requires forall c :: c in p.credits ==>
     c.asset > 0 && settlement__money_validAmount(c.income) && settlement__money_validAmount(c.committed)
-      && settlement__money_compareAmounts(c.committed, c.income) <= 0
+      && settlement__money_compareAmounts(c.committed, settlement__half_half(c.income).quotient) <= 0
   ensures alwaysLocalShareBounded(p)
 {
   LocalShareView(p);
@@ -97,9 +97,10 @@ lemma CreditOfUnique(p: Pool, asset: int)
 
 lemma ZeroValidAndHalf()
   ensures settlement__money_validAmount(settlement__money_zero)
-  ensures settlement__money_compareAmounts(settlement__money_zero, settlement__money_zero) <= 0
+  ensures settlement__money_compareAmounts(settlement__money_zero, settlement__half_half(settlement__money_zero).quotient) <= 0
 {
-  settlement__money_lawZeroOrder_ensures(settlement__money_zero);
+  settlement__half_lawHalfValid_ensures(settlement__money_zero);
+  settlement__money_lawZeroOrder_ensures(settlement__half_half(settlement__money_zero).quotient);
 }
 
 lemma WithCreditReplace(p: Pool, after: Pool, c: AssetCredit)
@@ -109,7 +110,7 @@ lemma WithCreditReplace(p: Pool, after: Pool, c: AssetCredit)
   requires after.credits == withCredit(c, p)
   requires c.asset > 0 && c.credit >= 0
   requires settlement__money_validAmount(c.income) && settlement__money_validAmount(c.committed)
-  requires settlement__money_compareAmounts(c.committed, c.income) <= 0
+  requires settlement__money_compareAmounts(c.committed, settlement__half_half(c.income).quotient) <= 0
   ensures alwaysLocalShareBounded(after)
   ensures forall x :: x in after.credits ==> x.credit >= 0
   ensures creditOf(after, c.asset) == c
@@ -128,7 +129,7 @@ lemma WithCreditReplace(p: Pool, after: Pool, c: AssetCredit)
   }
   forall x | x in cs
     ensures x.asset > 0 && x.credit >= 0 && settlement__money_validAmount(x.income) && settlement__money_validAmount(x.committed)
-      && settlement__money_compareAmounts(x.committed, x.income) <= 0
+      && settlement__money_compareAmounts(x.committed, settlement__half_half(x.income).quotient) <= 0
   {
     var i :| 0 <= i < |cs| && cs[i] == x;
     if p.credits[i].asset == c.asset {
@@ -158,7 +159,7 @@ lemma WithCreditAppend(p: Pool, after: Pool, c: AssetCredit)
   requires after.credits == withCredit(c, p)
   requires c.asset > 0 && c.credit >= 0
   requires settlement__money_validAmount(c.income) && settlement__money_validAmount(c.committed)
-  requires settlement__money_compareAmounts(c.committed, c.income) <= 0
+  requires settlement__money_compareAmounts(c.committed, settlement__half_half(c.income).quotient) <= 0
   ensures alwaysLocalShareBounded(after)
   ensures forall x :: x in after.credits ==> x.credit >= 0
   ensures creditOf(after, c.asset) == c
@@ -182,7 +183,7 @@ lemma WithCreditAppend(p: Pool, after: Pool, c: AssetCredit)
   }
   forall x | x in cs
     ensures x.asset > 0 && x.credit >= 0 && settlement__money_validAmount(x.income) && settlement__money_validAmount(x.committed)
-      && settlement__money_compareAmounts(x.committed, x.income) <= 0
+      && settlement__money_compareAmounts(x.committed, settlement__half_half(x.income).quotient) <= 0
   {
     if x != c {
       assert x in p.credits;
@@ -205,7 +206,7 @@ lemma WithCreditPreserves(p: Pool, after: Pool, c: AssetCredit)
   requires after.credits == withCredit(c, p)
   requires c.asset > 0 && c.credit >= 0
   requires settlement__money_validAmount(c.income) && settlement__money_validAmount(c.committed)
-  requires settlement__money_compareAmounts(c.committed, c.income) <= 0
+  requires settlement__money_compareAmounts(c.committed, settlement__half_half(c.income).quotient) <= 0
   ensures alwaysLocalShareBounded(after)
   ensures forall x :: x in after.credits ==> x.credit >= 0
   ensures creditOf(after, c.asset) == c
@@ -245,50 +246,31 @@ lemma SmallDigitsValid(f: (settlement__money_SafeConversion, int) -> settlement_
 
 lemma ShareUnderLargerIncome(committed: seq<int>, income: seq<int>, larger: seq<int>)
   requires settlement__money_validAmount(committed) && settlement__money_validAmount(income) && settlement__money_validAmount(larger)
-  requires settlement__money_compareAmounts(committed, income) <= 0
+  requires settlement__money_compareAmounts(committed, settlement__half_half(income).quotient) <= 0
   requires settlement__money_compareAmounts(income, larger) <= 0
-  ensures settlement__money_compareAmounts(committed, larger) <= 0
+  ensures settlement__money_compareAmounts(committed, settlement__half_half(larger).quotient) <= 0
 {
-  settlement__money_lawNumericOrderTransitive_ensures(committed, income, larger);
+  settlement__half_lawHalfValid_ensures(income);
+  settlement__half_lawHalfValid_ensures(larger);
+  settlement__half_lawHalfOrder_ensures(income, larger);
+  settlement__money_lawNumericOrderTransitive_ensures(committed, settlement__half_half(income).quotient, settlement__half_half(larger).quotient);
 }
 
-lemma QuarterProperties(a: seq<int>)
+lemma BurnShareProperties(a: seq<int>)
   requires settlement__money_validAmount(a)
-  ensures settlement__money_validAmount(quarter(a))
-  ensures settlement__money_compareAmounts(quarter(a), a) <= 0
-  ensures settlement__money_compareAmounts(a, quarter(a)) >= 0
-  ensures settlement__money_validAmount(settlement__money_subtractAmounts(a, quarter(a)))
-  ensures settlement__money_equalAmounts(settlement__money_addAmounts(quarter(a), settlement__money_subtractAmounts(a, quarter(a))), a)
+  ensures settlement__money_validAmount(burnShare(a))
+  ensures settlement__money_compareAmounts(burnShare(a), a) <= 0
+  ensures settlement__money_compareAmounts(a, burnShare(a)) >= 0
+  ensures settlement__money_validAmount(settlement__money_subtractAmounts(a, burnShare(a)))
+  ensures settlement__money_equalAmounts(settlement__money_addAmounts(burnShare(a), settlement__money_subtractAmounts(a, burnShare(a))), a)
 {
-  var h := settlement__half_half(a).quotient;
-  var q := quarter(a);
+  var h := burnShare(a);
   settlement__half_lawHalfValid_ensures(a);
-  settlement__half_lawHalfValid_ensures(h);
   settlement__half_lawHalfAtMost_ensures(a);
-  settlement__half_lawHalfAtMost_ensures(h);
-  settlement__money_lawNumericOrderTransitive_ensures(q, h, a);
-  settlement__money_lawNumericOrderTotal_ensures(q, a);
-  settlement__money_lawSubtractionValid_ensures(a, q);
-  settlement__money_lawSubtractionReconstructs_ensures(a, q);
-  settlement__money_lawAddCommutative_ensures(settlement__money_subtractAmounts(a, q), q);
-}
-
-lemma lawContributorShareSaturates_ensures(total: seq<int>, committed: seq<int>)
-  ensures (lawContributorShareSaturates(total, committed) == true)
-{
-  if settlement__money_validAmount(total) && settlement__money_validAmount(committed) {
-    var q := quarter(total);
-    QuarterProperties(total);
-    if settlement__money_compareAmounts(committed, q) >= 0 {
-      settlement__money_lawZeroOrder_ensures(q);
-      ZeroValidAndHalf();
-    } else {
-      settlement__money_lawNumericOrderTotal_ensures(committed, q);
-      settlement__money_lawSubtractionValid_ensures(q, committed);
-      settlement__money_lawSubtractionAtMost_ensures(q, committed);
-      settlement__money_lawSubtractionReconstructs_ensures(q, committed);
-    }
-  }
+  settlement__money_lawNumericOrderTotal_ensures(h, a);
+  settlement__money_lawSubtractionValid_ensures(a, h);
+  settlement__money_lawSubtractionReconstructs_ensures(a, h);
+  settlement__money_lawAddCommutative_ensures(settlement__money_subtractAmounts(a, h), h);
 }
 
 lemma EqualThrough(a: seq<int>, b: seq<int>, c: seq<int>)
@@ -306,70 +288,16 @@ lemma ZeroLeftIdentity(a: seq<int>)
   settlement__money_lawZeroIdentity_ensures(a);
 }
 
-lemma lawExcessBurnedChargesShare_ensures(total: seq<int>, committed: seq<int>)
-  ensures (lawExcessBurnedChargesShare(total, committed) == true)
-{
-  if settlement__money_validAmount(total) && settlement__money_validAmount(committed) {
-    var q := quarter(total);
-    var z := settlement__money_zero;
-    QuarterProperties(total);
-    ZeroValidAndHalf();
-    settlement__money_lawEqualReflexive_ensures(z);
-    settlement__money_lawNumericOrderTotal_ensures(committed, q);
-    var share := unburnedQuarter(total, committed);
-    var excess := excessOver(total, committed);
-    var left := settlement__money_addAmounts(share, committed);
-    var right := settlement__money_addAmounts(q, excess);
-    if settlement__money_compareAmounts(committed, q) > 0 {
-      assert share == z && excess == settlement__money_subtractAmounts(committed, q);
-      settlement__money_lawSubtractionValid_ensures(committed, q);
-      ZeroLeftIdentity(committed);
-      settlement__money_lawAddCommutative_ensures(q, excess);
-      settlement__money_lawSubtractionReconstructs_ensures(committed, q);
-      settlement__money_lawEqualSymmetric_ensures(right, committed);
-      EqualThrough(left, committed, right);
-    } else if settlement__money_compareAmounts(committed, q) == 0 {
-      assert share == z && excess == z;
-      ZeroLeftIdentity(committed);
-      settlement__money_lawZeroIdentity_ensures(q);
-      settlement__money_lawEqualSymmetric_ensures(right, q);
-      EqualThrough(left, committed, q);
-      EqualThrough(left, q, right);
-    } else {
-      assert share == settlement__money_subtractAmounts(q, committed) && excess == z;
-      settlement__money_lawSubtractionReconstructs_ensures(q, committed);
-      settlement__money_lawZeroIdentity_ensures(q);
-      settlement__money_lawEqualSymmetric_ensures(right, q);
-      EqualThrough(left, q, right);
-    }
-  }
-}
-
-lemma QuarterGrows(c: seq<int>, a: seq<int>, b: seq<int>)
+lemma BurnShareGrows(c: seq<int>, a: seq<int>, b: seq<int>)
   requires settlement__money_validAmount(c) && settlement__money_validAmount(a) && settlement__money_validAmount(b)
   requires settlement__money_compareAmounts(a, b) <= 0
-  requires settlement__money_compareAmounts(c, quarter(a)) <= 0
-  ensures settlement__money_compareAmounts(c, quarter(b)) <= 0
+  requires settlement__money_compareAmounts(c, burnShare(a)) <= 0
+  ensures settlement__money_compareAmounts(c, burnShare(b)) <= 0
 {
-  var ha := settlement__half_half(a).quotient;
-  var hb := settlement__half_half(b).quotient;
   settlement__half_lawHalfValid_ensures(a);
   settlement__half_lawHalfValid_ensures(b);
   settlement__half_lawHalfOrder_ensures(a, b);
-  settlement__half_lawHalfOrder_ensures(ha, hb);
-  QuarterProperties(a);
-  QuarterProperties(b);
-  settlement__money_lawNumericOrderTransitive_ensures(c, quarter(a), quarter(b));
-}
-
-lemma ShareBounded(p: Pool)
-  requires settlement__money_validAmount(p.purchased) && settlement__money_validAmount(p.localSlopCommitted)
-  requires settlement__money_validAmount(p.burnCommitted)
-  ensures settlement__money_validAmount(contributorShare(p))
-  ensures settlement__money_compareAmounts(contributorShare(p), quarter(acquired(p))) <= 0
-{
-  settlement__money_lawAdditionValid_ensures(p.purchased, p.localSlopCommitted);
-  lawContributorShareSaturates_ensures(acquired(p), p.burnCommitted);
+  settlement__money_lawNumericOrderTransitive_ensures(c, burnShare(a), burnShare(b));
 }
 
 lemma Grows(a: seq<int>, b: seq<int>)
@@ -473,8 +401,7 @@ lemma advanceClock_ensures(p: Pool, now: int, by_: fees__runtime_Sender)
   ensures (inv(p) ==> canAdvanceClock(p, now, by_) ==> alwaysPoolBounded(advanceClock(p, now, by_)))
   ensures (inv(p) ==> canAdvanceClock(p, now, by_) ==> alwaysBurnBounded(advanceClock(p, now, by_)))
   ensures (inv(p) ==> canAdvanceClock(p, now, by_) ==> alwaysDecisionsSignNothing(advanceClock(p, now, by_)))
-  ensures (inv(p) ==> canAdvanceClock(p, now, by_) ==> stepBurnsStayEnded(p, "advanceClock", advanceClock(p, now, by_)))
-  ensures (inv(p) ==> canAdvanceClock(p, now, by_) ==> stepBurnsWithinQuarter(p, "advanceClock", advanceClock(p, now, by_)))
+  ensures (inv(p) ==> canAdvanceClock(p, now, by_) ==> stepBurnsWithinShare(p, "advanceClock", advanceClock(p, now, by_)))
   ensures (inv(p) ==> canAdvanceClock(p, now, by_) ==> stepTotalsMonotonic(p, advanceClock(p, now, by_)))
   ensures (inv(p) ==> canAdvanceClock(p, now, by_) ==> stepSignaturesNeedLiveBuyback(p, "advanceClock", advanceClock(p, now, by_)))
   ensures (inv(p) ==> canAdvanceClock(p, now, by_) ==> stepRetained(p, advanceClock(p, now, by_)))
@@ -493,8 +420,7 @@ lemma creditArrival_ensures(p: Pool, arrival: ArrivalCredit, by_: fees__runtime_
   ensures (inv(p) ==> canCreditArrival(p, arrival, by_) ==> alwaysPoolBounded(creditArrival(p, arrival, by_)))
   ensures (inv(p) ==> canCreditArrival(p, arrival, by_) ==> alwaysBurnBounded(creditArrival(p, arrival, by_)))
   ensures (inv(p) ==> canCreditArrival(p, arrival, by_) ==> alwaysDecisionsSignNothing(creditArrival(p, arrival, by_)))
-  ensures (inv(p) ==> canCreditArrival(p, arrival, by_) ==> stepBurnsStayEnded(p, "creditArrival", creditArrival(p, arrival, by_)))
-  ensures (inv(p) ==> canCreditArrival(p, arrival, by_) ==> stepBurnsWithinQuarter(p, "creditArrival", creditArrival(p, arrival, by_)))
+  ensures (inv(p) ==> canCreditArrival(p, arrival, by_) ==> stepBurnsWithinShare(p, "creditArrival", creditArrival(p, arrival, by_)))
   ensures (inv(p) ==> canCreditArrival(p, arrival, by_) ==> stepTotalsMonotonic(p, creditArrival(p, arrival, by_)))
   ensures (inv(p) ==> canCreditArrival(p, arrival, by_) ==> stepSignaturesNeedLiveBuyback(p, "creditArrival", creditArrival(p, arrival, by_)))
   ensures (inv(p) ==> canCreditArrival(p, arrival, by_) ==> stepRetained(p, creditArrival(p, arrival, by_)))
@@ -529,8 +455,7 @@ lemma recordRobinhoodFee_ensures(p: Pool, robinhoodFee: RobinhoodFee, by_: fees_
   ensures (inv(p) ==> canRecordRobinhoodFee(p, robinhoodFee, by_) ==> alwaysPoolBounded(recordRobinhoodFee(p, robinhoodFee, by_)))
   ensures (inv(p) ==> canRecordRobinhoodFee(p, robinhoodFee, by_) ==> alwaysBurnBounded(recordRobinhoodFee(p, robinhoodFee, by_)))
   ensures (inv(p) ==> canRecordRobinhoodFee(p, robinhoodFee, by_) ==> alwaysDecisionsSignNothing(recordRobinhoodFee(p, robinhoodFee, by_)))
-  ensures (inv(p) ==> canRecordRobinhoodFee(p, robinhoodFee, by_) ==> stepBurnsStayEnded(p, "recordRobinhoodFee", recordRobinhoodFee(p, robinhoodFee, by_)))
-  ensures (inv(p) ==> canRecordRobinhoodFee(p, robinhoodFee, by_) ==> stepBurnsWithinQuarter(p, "recordRobinhoodFee", recordRobinhoodFee(p, robinhoodFee, by_)))
+  ensures (inv(p) ==> canRecordRobinhoodFee(p, robinhoodFee, by_) ==> stepBurnsWithinShare(p, "recordRobinhoodFee", recordRobinhoodFee(p, robinhoodFee, by_)))
   ensures (inv(p) ==> canRecordRobinhoodFee(p, robinhoodFee, by_) ==> stepTotalsMonotonic(p, recordRobinhoodFee(p, robinhoodFee, by_)))
   ensures (inv(p) ==> canRecordRobinhoodFee(p, robinhoodFee, by_) ==> stepSignaturesNeedLiveBuyback(p, "recordRobinhoodFee", recordRobinhoodFee(p, robinhoodFee, by_)))
   ensures (inv(p) ==> canRecordRobinhoodFee(p, robinhoodFee, by_) ==> stepRetained(p, recordRobinhoodFee(p, robinhoodFee, by_)))
@@ -568,8 +493,7 @@ lemma reserveLocalShare_ensures(p: Pool, asset: int, amount: int, by_: fees__run
   ensures (inv(p) ==> canReserveLocalShare(p, asset, amount, by_) ==> alwaysPoolBounded(reserveLocalShare(p, asset, amount, by_)))
   ensures (inv(p) ==> canReserveLocalShare(p, asset, amount, by_) ==> alwaysBurnBounded(reserveLocalShare(p, asset, amount, by_)))
   ensures (inv(p) ==> canReserveLocalShare(p, asset, amount, by_) ==> alwaysDecisionsSignNothing(reserveLocalShare(p, asset, amount, by_)))
-  ensures (inv(p) ==> canReserveLocalShare(p, asset, amount, by_) ==> stepBurnsStayEnded(p, "reserveLocalShare", reserveLocalShare(p, asset, amount, by_)))
-  ensures (inv(p) ==> canReserveLocalShare(p, asset, amount, by_) ==> stepBurnsWithinQuarter(p, "reserveLocalShare", reserveLocalShare(p, asset, amount, by_)))
+  ensures (inv(p) ==> canReserveLocalShare(p, asset, amount, by_) ==> stepBurnsWithinShare(p, "reserveLocalShare", reserveLocalShare(p, asset, amount, by_)))
   ensures (inv(p) ==> canReserveLocalShare(p, asset, amount, by_) ==> stepTotalsMonotonic(p, reserveLocalShare(p, asset, amount, by_)))
   ensures (inv(p) ==> canReserveLocalShare(p, asset, amount, by_) ==> stepSignaturesNeedLiveBuyback(p, "reserveLocalShare", reserveLocalShare(p, asset, amount, by_)))
   ensures (inv(p) ==> canReserveLocalShare(p, asset, amount, by_) ==> stepRetained(p, reserveLocalShare(p, asset, amount, by_)))
@@ -607,8 +531,7 @@ lemma publishWorker_ensures(p: Pool, config: fees__runtime_WorkerConfig, by_: fe
   ensures (inv(p) ==> canPublishWorker(p, config, by_) ==> alwaysPoolBounded(publishWorker(p, config, by_)))
   ensures (inv(p) ==> canPublishWorker(p, config, by_) ==> alwaysBurnBounded(publishWorker(p, config, by_)))
   ensures (inv(p) ==> canPublishWorker(p, config, by_) ==> alwaysDecisionsSignNothing(publishWorker(p, config, by_)))
-  ensures (inv(p) ==> canPublishWorker(p, config, by_) ==> stepBurnsStayEnded(p, "publishWorker", publishWorker(p, config, by_)))
-  ensures (inv(p) ==> canPublishWorker(p, config, by_) ==> stepBurnsWithinQuarter(p, "publishWorker", publishWorker(p, config, by_)))
+  ensures (inv(p) ==> canPublishWorker(p, config, by_) ==> stepBurnsWithinShare(p, "publishWorker", publishWorker(p, config, by_)))
   ensures (inv(p) ==> canPublishWorker(p, config, by_) ==> stepTotalsMonotonic(p, publishWorker(p, config, by_)))
   ensures (inv(p) ==> canPublishWorker(p, config, by_) ==> stepSignaturesNeedLiveBuyback(p, "publishWorker", publishWorker(p, config, by_)))
   ensures (inv(p) ==> canPublishWorker(p, config, by_) ==> stepRetained(p, publishWorker(p, config, by_)))
@@ -625,8 +548,7 @@ lemma setReleaseVariable_ensures(p: Pool, variable: bool, by_: fees__runtime_Sen
   ensures (inv(p) ==> canSetReleaseVariable(p, variable, by_) ==> alwaysPoolBounded(setReleaseVariable(p, variable, by_)))
   ensures (inv(p) ==> canSetReleaseVariable(p, variable, by_) ==> alwaysBurnBounded(setReleaseVariable(p, variable, by_)))
   ensures (inv(p) ==> canSetReleaseVariable(p, variable, by_) ==> alwaysDecisionsSignNothing(setReleaseVariable(p, variable, by_)))
-  ensures (inv(p) ==> canSetReleaseVariable(p, variable, by_) ==> stepBurnsStayEnded(p, "setReleaseVariable", setReleaseVariable(p, variable, by_)))
-  ensures (inv(p) ==> canSetReleaseVariable(p, variable, by_) ==> stepBurnsWithinQuarter(p, "setReleaseVariable", setReleaseVariable(p, variable, by_)))
+  ensures (inv(p) ==> canSetReleaseVariable(p, variable, by_) ==> stepBurnsWithinShare(p, "setReleaseVariable", setReleaseVariable(p, variable, by_)))
   ensures (inv(p) ==> canSetReleaseVariable(p, variable, by_) ==> stepTotalsMonotonic(p, setReleaseVariable(p, variable, by_)))
   ensures (inv(p) ==> canSetReleaseVariable(p, variable, by_) ==> stepSignaturesNeedLiveBuyback(p, "setReleaseVariable", setReleaseVariable(p, variable, by_)))
   ensures (inv(p) ==> canSetReleaseVariable(p, variable, by_) ==> stepRetained(p, setReleaseVariable(p, variable, by_)))
@@ -643,8 +565,7 @@ lemma verifyReadiness_ensures(p: Pool, by_: fees__runtime_Sender)
   ensures (inv(p) ==> canVerifyReadiness(p, by_) ==> alwaysPoolBounded(verifyReadiness(p, by_)))
   ensures (inv(p) ==> canVerifyReadiness(p, by_) ==> alwaysBurnBounded(verifyReadiness(p, by_)))
   ensures (inv(p) ==> canVerifyReadiness(p, by_) ==> alwaysDecisionsSignNothing(verifyReadiness(p, by_)))
-  ensures (inv(p) ==> canVerifyReadiness(p, by_) ==> stepBurnsStayEnded(p, "verifyReadiness", verifyReadiness(p, by_)))
-  ensures (inv(p) ==> canVerifyReadiness(p, by_) ==> stepBurnsWithinQuarter(p, "verifyReadiness", verifyReadiness(p, by_)))
+  ensures (inv(p) ==> canVerifyReadiness(p, by_) ==> stepBurnsWithinShare(p, "verifyReadiness", verifyReadiness(p, by_)))
   ensures (inv(p) ==> canVerifyReadiness(p, by_) ==> stepTotalsMonotonic(p, verifyReadiness(p, by_)))
   ensures (inv(p) ==> canVerifyReadiness(p, by_) ==> stepSignaturesNeedLiveBuyback(p, "verifyReadiness", verifyReadiness(p, by_)))
   ensures (inv(p) ==> canVerifyReadiness(p, by_) ==> stepRetained(p, verifyReadiness(p, by_)))
@@ -661,32 +582,13 @@ lemma beginRun_ensures(p: Pool, by_: fees__runtime_Sender)
   ensures (inv(p) ==> canBeginRun(p, by_) ==> alwaysPoolBounded(beginRun(p, by_)))
   ensures (inv(p) ==> canBeginRun(p, by_) ==> alwaysBurnBounded(beginRun(p, by_)))
   ensures (inv(p) ==> canBeginRun(p, by_) ==> alwaysDecisionsSignNothing(beginRun(p, by_)))
-  ensures (inv(p) ==> canBeginRun(p, by_) ==> stepBurnsStayEnded(p, "beginRun", beginRun(p, by_)))
-  ensures (inv(p) ==> canBeginRun(p, by_) ==> stepBurnsWithinQuarter(p, "beginRun", beginRun(p, by_)))
+  ensures (inv(p) ==> canBeginRun(p, by_) ==> stepBurnsWithinShare(p, "beginRun", beginRun(p, by_)))
   ensures (inv(p) ==> canBeginRun(p, by_) ==> stepTotalsMonotonic(p, beginRun(p, by_)))
   ensures (inv(p) ==> canBeginRun(p, by_) ==> stepSignaturesNeedLiveBuyback(p, "beginRun", beginRun(p, by_)))
   ensures (inv(p) ==> canBeginRun(p, by_) ==> stepRetained(p, beginRun(p, by_)))
 {
   if inv(p) && canBeginRun(p, by_) {
     UnchangedTotals(p, beginRun(p, by_));
-  }
-}
-
-lemma endBurns_ensures(p: Pool, by_: fees__runtime_Sender)
-  ensures (inv(p) ==> canEndBurns(p, by_) ==> alwaysArrivalsOnce(endBurns(p, by_)))
-  ensures (inv(p) ==> canEndBurns(p, by_) ==> alwaysLocalShareBounded(endBurns(p, by_)))
-  ensures (inv(p) ==> canEndBurns(p, by_) ==> alwaysRuntimeSound(endBurns(p, by_)))
-  ensures (inv(p) ==> canEndBurns(p, by_) ==> alwaysPoolBounded(endBurns(p, by_)))
-  ensures (inv(p) ==> canEndBurns(p, by_) ==> alwaysBurnBounded(endBurns(p, by_)))
-  ensures (inv(p) ==> canEndBurns(p, by_) ==> alwaysDecisionsSignNothing(endBurns(p, by_)))
-  ensures (inv(p) ==> canEndBurns(p, by_) ==> stepBurnsStayEnded(p, "endBurns", endBurns(p, by_)))
-  ensures (inv(p) ==> canEndBurns(p, by_) ==> stepBurnsWithinQuarter(p, "endBurns", endBurns(p, by_)))
-  ensures (inv(p) ==> canEndBurns(p, by_) ==> stepTotalsMonotonic(p, endBurns(p, by_)))
-  ensures (inv(p) ==> canEndBurns(p, by_) ==> stepSignaturesNeedLiveBuyback(p, "endBurns", endBurns(p, by_)))
-  ensures (inv(p) ==> canEndBurns(p, by_) ==> stepRetained(p, endBurns(p, by_)))
-{
-  if inv(p) && canEndBurns(p, by_) {
-    UnchangedTotals(p, endBurns(p, by_));
   }
 }
 
@@ -697,8 +599,7 @@ lemma purchase_ensures(p: Pool, quote: PurchaseQuote, by_: fees__runtime_Sender)
   ensures (inv(p) ==> canPurchase(p, quote, by_) ==> alwaysPoolBounded(purchase(p, quote, by_)))
   ensures (inv(p) ==> canPurchase(p, quote, by_) ==> alwaysBurnBounded(purchase(p, quote, by_)))
   ensures (inv(p) ==> canPurchase(p, quote, by_) ==> alwaysDecisionsSignNothing(purchase(p, quote, by_)))
-  ensures (inv(p) ==> canPurchase(p, quote, by_) ==> stepBurnsStayEnded(p, "purchase", purchase(p, quote, by_)))
-  ensures (inv(p) ==> canPurchase(p, quote, by_) ==> stepBurnsWithinQuarter(p, "purchase", purchase(p, quote, by_)))
+  ensures (inv(p) ==> canPurchase(p, quote, by_) ==> stepBurnsWithinShare(p, "purchase", purchase(p, quote, by_)))
   ensures (inv(p) ==> canPurchase(p, quote, by_) ==> stepTotalsMonotonic(p, purchase(p, quote, by_)))
   ensures (inv(p) ==> canPurchase(p, quote, by_) ==> stepSignaturesNeedLiveBuyback(p, "purchase", purchase(p, quote, by_)))
   ensures (inv(p) ==> canPurchase(p, quote, by_) ==> stepRetained(p, purchase(p, quote, by_)))
@@ -736,8 +637,7 @@ lemma decidePurchase_ensures(p: Pool, quote: PurchaseQuote, by_: fees__runtime_S
   ensures (inv(p) ==> canDecidePurchase(p, quote, by_) ==> alwaysPoolBounded(decidePurchase(p, quote, by_)))
   ensures (inv(p) ==> canDecidePurchase(p, quote, by_) ==> alwaysBurnBounded(decidePurchase(p, quote, by_)))
   ensures (inv(p) ==> canDecidePurchase(p, quote, by_) ==> alwaysDecisionsSignNothing(decidePurchase(p, quote, by_)))
-  ensures (inv(p) ==> canDecidePurchase(p, quote, by_) ==> stepBurnsStayEnded(p, "decidePurchase", decidePurchase(p, quote, by_)))
-  ensures (inv(p) ==> canDecidePurchase(p, quote, by_) ==> stepBurnsWithinQuarter(p, "decidePurchase", decidePurchase(p, quote, by_)))
+  ensures (inv(p) ==> canDecidePurchase(p, quote, by_) ==> stepBurnsWithinShare(p, "decidePurchase", decidePurchase(p, quote, by_)))
   ensures (inv(p) ==> canDecidePurchase(p, quote, by_) ==> stepTotalsMonotonic(p, decidePurchase(p, quote, by_)))
   ensures (inv(p) ==> canDecidePurchase(p, quote, by_) ==> stepSignaturesNeedLiveBuyback(p, "decidePurchase", decidePurchase(p, quote, by_)))
   ensures (inv(p) ==> canDecidePurchase(p, quote, by_) ==> stepRetained(p, decidePurchase(p, quote, by_)))
@@ -754,8 +654,7 @@ lemma loseSend_ensures(p: Pool, tx: int, by_: fees__runtime_Sender)
   ensures (inv(p) ==> canLoseSend(p, tx, by_) ==> alwaysPoolBounded(loseSend(p, tx, by_)))
   ensures (inv(p) ==> canLoseSend(p, tx, by_) ==> alwaysBurnBounded(loseSend(p, tx, by_)))
   ensures (inv(p) ==> canLoseSend(p, tx, by_) ==> alwaysDecisionsSignNothing(loseSend(p, tx, by_)))
-  ensures (inv(p) ==> canLoseSend(p, tx, by_) ==> stepBurnsStayEnded(p, "loseSend", loseSend(p, tx, by_)))
-  ensures (inv(p) ==> canLoseSend(p, tx, by_) ==> stepBurnsWithinQuarter(p, "loseSend", loseSend(p, tx, by_)))
+  ensures (inv(p) ==> canLoseSend(p, tx, by_) ==> stepBurnsWithinShare(p, "loseSend", loseSend(p, tx, by_)))
   ensures (inv(p) ==> canLoseSend(p, tx, by_) ==> stepTotalsMonotonic(p, loseSend(p, tx, by_)))
   ensures (inv(p) ==> canLoseSend(p, tx, by_) ==> stepSignaturesNeedLiveBuyback(p, "loseSend", loseSend(p, tx, by_)))
   ensures (inv(p) ==> canLoseSend(p, tx, by_) ==> stepRetained(p, loseSend(p, tx, by_)))
@@ -772,8 +671,7 @@ lemma settlePurchase_ensures(p: Pool, swap: SwapReceipt, by_: fees__runtime_Send
   ensures (inv(p) ==> canSettlePurchase(p, swap, by_) ==> alwaysPoolBounded(settlePurchase(p, swap, by_)))
   ensures (inv(p) ==> canSettlePurchase(p, swap, by_) ==> alwaysBurnBounded(settlePurchase(p, swap, by_)))
   ensures (inv(p) ==> canSettlePurchase(p, swap, by_) ==> alwaysDecisionsSignNothing(settlePurchase(p, swap, by_)))
-  ensures (inv(p) ==> canSettlePurchase(p, swap, by_) ==> stepBurnsStayEnded(p, "settlePurchase", settlePurchase(p, swap, by_)))
-  ensures (inv(p) ==> canSettlePurchase(p, swap, by_) ==> stepBurnsWithinQuarter(p, "settlePurchase", settlePurchase(p, swap, by_)))
+  ensures (inv(p) ==> canSettlePurchase(p, swap, by_) ==> stepBurnsWithinShare(p, "settlePurchase", settlePurchase(p, swap, by_)))
   ensures (inv(p) ==> canSettlePurchase(p, swap, by_) ==> stepTotalsMonotonic(p, settlePurchase(p, swap, by_)))
   ensures (inv(p) ==> canSettlePurchase(p, swap, by_) ==> stepSignaturesNeedLiveBuyback(p, "settlePurchase", settlePurchase(p, swap, by_)))
   ensures (inv(p) ==> canSettlePurchase(p, swap, by_) ==> stepRetained(p, settlePurchase(p, swap, by_)))
@@ -785,11 +683,9 @@ lemma settlePurchase_ensures(p: Pool, swap: SwapReceipt, by_: fees__runtime_Send
       settlement__money_lawAdditionValid_ensures(p.purchased, p.localSlopCommitted);
       settlement__money_lawAdditionValid_ensures(after.purchased, p.localSlopCommitted);
       settlement__money_lawAddOrder_ensures(p.purchased, after.purchased, p.localSlopCommitted);
-      QuarterProperties(acquired(after));
-      if !p.burnsEnded {
-        QuarterGrows(p.burnCommitted, acquired(p), acquired(after));
-      }
-      ShareBounded(after);
+      BurnShareProperties(acquired(after));
+      BurnShareGrows(p.burnCommitted, acquired(p), acquired(after));
+      ZeroValidAndHalf();
       settlement__money_lawEqualReflexive_ensures(p.burned);
       settlement__money_lawEqualReflexive_ensures(p.localSlopIncome);
       forall c | c in p.credits
@@ -829,8 +725,7 @@ lemma receiveSlopFee_ensures(p: Pool, fee: SlopFee, by_: fees__runtime_Sender)
   ensures (inv(p) ==> canReceiveSlopFee(p, fee, by_) ==> alwaysPoolBounded(receiveSlopFee(p, fee, by_)))
   ensures (inv(p) ==> canReceiveSlopFee(p, fee, by_) ==> alwaysBurnBounded(receiveSlopFee(p, fee, by_)))
   ensures (inv(p) ==> canReceiveSlopFee(p, fee, by_) ==> alwaysDecisionsSignNothing(receiveSlopFee(p, fee, by_)))
-  ensures (inv(p) ==> canReceiveSlopFee(p, fee, by_) ==> stepBurnsStayEnded(p, "receiveSlopFee", receiveSlopFee(p, fee, by_)))
-  ensures (inv(p) ==> canReceiveSlopFee(p, fee, by_) ==> stepBurnsWithinQuarter(p, "receiveSlopFee", receiveSlopFee(p, fee, by_)))
+  ensures (inv(p) ==> canReceiveSlopFee(p, fee, by_) ==> stepBurnsWithinShare(p, "receiveSlopFee", receiveSlopFee(p, fee, by_)))
   ensures (inv(p) ==> canReceiveSlopFee(p, fee, by_) ==> stepTotalsMonotonic(p, receiveSlopFee(p, fee, by_)))
   ensures (inv(p) ==> canReceiveSlopFee(p, fee, by_) ==> stepSignaturesNeedLiveBuyback(p, "receiveSlopFee", receiveSlopFee(p, fee, by_)))
   ensures (inv(p) ==> canReceiveSlopFee(p, fee, by_) ==> stepRetained(p, receiveSlopFee(p, fee, by_)))
@@ -838,6 +733,7 @@ lemma receiveSlopFee_ensures(p: Pool, fee: SlopFee, by_: fees__runtime_Sender)
   if inv(p) && canReceiveSlopFee(p, fee, by_) {
     var after := receiveSlopFee(p, fee, by_);
     Grows(p.localSlopIncome, fee.quantity);
+    settlement__half_lawHalfValid_ensures(after.localSlopIncome);
     settlement__money_lawEqualReflexive_ensures(after.localSlopCommitted);
     ShareUnderLargerIncome(p.localSlopCommitted, p.localSlopIncome, after.localSlopIncome);
     settlement__money_lawAdditionValid_ensures(p.purchased, p.localSlopCommitted);
@@ -845,11 +741,9 @@ lemma receiveSlopFee_ensures(p: Pool, fee: SlopFee, by_: fees__runtime_Sender)
     settlement__money_lawAddCommutative_ensures(p.purchased, p.localSlopCommitted);
     settlement__money_lawAddCommutative_ensures(p.purchased, after.localSlopCommitted);
     settlement__money_lawAddOrder_ensures(p.localSlopCommitted, after.localSlopCommitted, p.purchased);
-    QuarterProperties(acquired(after));
-    if !p.burnsEnded {
-      QuarterGrows(p.burnCommitted, acquired(p), acquired(after));
-    }
-    ShareBounded(after);
+    BurnShareProperties(acquired(after));
+    BurnShareGrows(p.burnCommitted, acquired(p), acquired(after));
+    ZeroValidAndHalf();
     settlement__money_lawEqualReflexive_ensures(p.purchased);
     settlement__money_lawEqualReflexive_ensures(p.burned);
     forall c | c in p.credits
@@ -868,19 +762,18 @@ lemma burn_ensures(p: Pool, burnRequest: BurnRequest, by_: fees__runtime_Sender)
   ensures (inv(p) ==> canBurn(p, burnRequest, by_) ==> alwaysPoolBounded(burn(p, burnRequest, by_)))
   ensures (inv(p) ==> canBurn(p, burnRequest, by_) ==> alwaysBurnBounded(burn(p, burnRequest, by_)))
   ensures (inv(p) ==> canBurn(p, burnRequest, by_) ==> alwaysDecisionsSignNothing(burn(p, burnRequest, by_)))
-  ensures (inv(p) ==> canBurn(p, burnRequest, by_) ==> stepBurnsStayEnded(p, "burn", burn(p, burnRequest, by_)))
-  ensures (inv(p) ==> canBurn(p, burnRequest, by_) ==> stepBurnsWithinQuarter(p, "burn", burn(p, burnRequest, by_)))
+  ensures (inv(p) ==> canBurn(p, burnRequest, by_) ==> stepBurnsWithinShare(p, "burn", burn(p, burnRequest, by_)))
   ensures (inv(p) ==> canBurn(p, burnRequest, by_) ==> stepTotalsMonotonic(p, burn(p, burnRequest, by_)))
   ensures (inv(p) ==> canBurn(p, burnRequest, by_) ==> stepSignaturesNeedLiveBuyback(p, "burn", burn(p, burnRequest, by_)))
   ensures (inv(p) ==> canBurn(p, burnRequest, by_) ==> stepRetained(p, burn(p, burnRequest, by_)))
 {
   if inv(p) && canBurn(p, burnRequest, by_) {
     var after := burn(p, burnRequest, by_);
-    var q := quarter(acquired(p));
+    var q := burnShare(acquired(p));
     var due := burnDue(p);
     UnchangedTotals(p, after);
     settlement__money_lawAdditionValid_ensures(p.purchased, p.localSlopCommitted);
-    QuarterProperties(acquired(p));
+    BurnShareProperties(acquired(p));
     settlement__money_lawAdditionValid_ensures(p.burnCommitted, burnRequest.quantity);
     settlement__money_lawNumericOrderTotal_ensures(p.burnCommitted, q);
     settlement__money_lawSubtractionValid_ensures(q, p.burnCommitted);
@@ -889,7 +782,7 @@ lemma burn_ensures(p: Pool, burnRequest: BurnRequest, by_: fees__runtime_Sender)
     settlement__money_lawAddCommutative_ensures(p.burnCommitted, burnRequest.quantity);
     settlement__money_lawEqualSubstitution_ensures(after.burnCommitted, settlement__money_addAmounts(due, p.burnCommitted), q);
     settlement__money_lawEqualReflexive_ensures(after.burnCommitted);
-    ShareBounded(after);
+    ZeroValidAndHalf();
   }
 }
 
@@ -900,8 +793,7 @@ lemma settleBurn_ensures(p: Pool, receipt: SendReceipt, by_: fees__runtime_Sende
   ensures (inv(p) ==> canSettleBurn(p, receipt, by_) ==> alwaysPoolBounded(settleBurn(p, receipt, by_)))
   ensures (inv(p) ==> canSettleBurn(p, receipt, by_) ==> alwaysBurnBounded(settleBurn(p, receipt, by_)))
   ensures (inv(p) ==> canSettleBurn(p, receipt, by_) ==> alwaysDecisionsSignNothing(settleBurn(p, receipt, by_)))
-  ensures (inv(p) ==> canSettleBurn(p, receipt, by_) ==> stepBurnsStayEnded(p, "settleBurn", settleBurn(p, receipt, by_)))
-  ensures (inv(p) ==> canSettleBurn(p, receipt, by_) ==> stepBurnsWithinQuarter(p, "settleBurn", settleBurn(p, receipt, by_)))
+  ensures (inv(p) ==> canSettleBurn(p, receipt, by_) ==> stepBurnsWithinShare(p, "settleBurn", settleBurn(p, receipt, by_)))
   ensures (inv(p) ==> canSettleBurn(p, receipt, by_) ==> stepTotalsMonotonic(p, settleBurn(p, receipt, by_)))
   ensures (inv(p) ==> canSettleBurn(p, receipt, by_) ==> stepSignaturesNeedLiveBuyback(p, "settleBurn", settleBurn(p, receipt, by_)))
   ensures (inv(p) ==> canSettleBurn(p, receipt, by_) ==> stepRetained(p, settleBurn(p, receipt, by_)))
@@ -909,14 +801,14 @@ lemma settleBurn_ensures(p: Pool, receipt: SendReceipt, by_: fees__runtime_Sende
   if inv(p) && canSettleBurn(p, receipt, by_) {
     var after := settleBurn(p, receipt, by_);
     var burnedTotal := settlement__money_addAmounts(p.burned, p.burnQuantity);
-    var q := quarter(acquired(p));
+    var q := burnShare(acquired(p));
     ZeroValidAndHalf();
     Grows(p.burned, p.burnQuantity);
     settlement__money_lawAdditionValid_ensures(p.purchased, p.localSlopCommitted);
-    QuarterProperties(acquired(p));
+    BurnShareProperties(acquired(p));
     settlement__money_lawEqualOrder_ensures(p.burnCommitted, burnedTotal, q);
     settlement__money_lawNumericOrderTransitive_ensures(p.burned, burnedTotal, q);
-    ShareBounded(after);
+    ZeroValidAndHalf();
     settlement__money_lawEqualReflexive_ensures(p.purchased);
     settlement__money_lawEqualReflexive_ensures(p.burned);
     settlement__money_lawEqualReflexive_ensures(p.localSlopIncome);
@@ -936,8 +828,7 @@ lemma decideBurn_ensures(p: Pool, burnRequest: BurnRequest, by_: fees__runtime_S
   ensures (inv(p) ==> canDecideBurn(p, burnRequest, by_) ==> alwaysPoolBounded(decideBurn(p, burnRequest, by_)))
   ensures (inv(p) ==> canDecideBurn(p, burnRequest, by_) ==> alwaysBurnBounded(decideBurn(p, burnRequest, by_)))
   ensures (inv(p) ==> canDecideBurn(p, burnRequest, by_) ==> alwaysDecisionsSignNothing(decideBurn(p, burnRequest, by_)))
-  ensures (inv(p) ==> canDecideBurn(p, burnRequest, by_) ==> stepBurnsStayEnded(p, "decideBurn", decideBurn(p, burnRequest, by_)))
-  ensures (inv(p) ==> canDecideBurn(p, burnRequest, by_) ==> stepBurnsWithinQuarter(p, "decideBurn", decideBurn(p, burnRequest, by_)))
+  ensures (inv(p) ==> canDecideBurn(p, burnRequest, by_) ==> stepBurnsWithinShare(p, "decideBurn", decideBurn(p, burnRequest, by_)))
   ensures (inv(p) ==> canDecideBurn(p, burnRequest, by_) ==> stepTotalsMonotonic(p, decideBurn(p, burnRequest, by_)))
   ensures (inv(p) ==> canDecideBurn(p, burnRequest, by_) ==> stepSignaturesNeedLiveBuyback(p, "decideBurn", decideBurn(p, burnRequest, by_)))
   ensures (inv(p) ==> canDecideBurn(p, burnRequest, by_) ==> stepRetained(p, decideBurn(p, burnRequest, by_)))
@@ -953,9 +844,9 @@ lemma initialHolds_ensures()
   var p := initialHolds();
   var z := settlement__money_zero;
   settlement__money_lawAdditionValid_ensures(z, z);
-  QuarterProperties(acquired(p));
+  BurnShareProperties(acquired(p));
   settlement__money_lawZeroOrder_ensures(z);
-  settlement__money_lawZeroOrder_ensures(quarter(acquired(p)));
+  settlement__money_lawZeroOrder_ensures(burnShare(acquired(p)));
   ZeroValidAndHalf();
-  ShareBounded(p);
+  ZeroValidAndHalf();
 }
