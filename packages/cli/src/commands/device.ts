@@ -443,7 +443,7 @@ export async function runDeviceWith(
   }
 
   const protocol: "http" | "https" = flags.https ? "https" : "http";
-  const addresses = ops.lanAddresses();
+  const addresses = [...new Set(ops.lanAddresses())];
   const requestedHost = flags.host ?? (flags.ios || flags.android || addresses.length === 0 ? "127.0.0.1" : "0.0.0.0");
   const bindHost = unbracketHost(requestedHost);
   const isLoopback = isLoopbackHost(bindHost);
