@@ -396,4 +396,26 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "24
     })
     try same([answer.status, fields(answer).error ?? null], [201, null])
   })
+
+  it.effect(`recruitingDirectoryListsEveryOptedInMember: the filtered directory names the oldest opted-in member past two hundred matches (${storyOptIn}; ${storyIntro})`, () => effect {
+    const area = try Area
+    for (let index = 0; index < 201; index += 1) {
+      const githubId = String(20000 + index)
+      const login = `dir-${String(index).padStart(3, "0")}`
+      const at = `2026-11-01T00:${String(Math.floor(index / 60)).padStart(2, "0")}:${String(index % 60).padStart(2, "0")}.000Z`
+      try area.sql("INSERT OR IGNORE INTO points_members (actor_id, github_id, login, joined_at, public, welcome) VALUES (?, ?, ?, ?, 1, 5)", `U_recruiting_${login}`, githubId, login, "2026-11-01T00:00:00.000Z")
+      try area.sql("INSERT OR REPLACE INTO recruiting_opt_in (github_id, opted_in, languages_json, projects_json, note, opted_in_at, updated_at) VALUES (?, 1, ?, ?, '', ?, ?)", githubId, JSON.stringify(["Cobol"]), JSON.stringify(["slop"]), at, at)
+    }
+    const directory = fields(try area.request("/api/v1/recruiting/directory?language=cobol"))
+    const logins = (directory.members as ReadonlyArray<Body>).map((entry) => entry.login)
+    try same({
+      count: logins.length,
+      oldestListed: logins.includes("dir-000"),
+      newestListed: logins.includes("dir-200"),
+    }, {
+      count: 201,
+      oldestListed: true,
+      newestListed: true,
+    })
+  })
 })

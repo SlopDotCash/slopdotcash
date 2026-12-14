@@ -144,8 +144,7 @@ export effect function queryDirectory(languageFilter: string | undefined, projec
       WHERE r.opted_in = 1 AND m.closed_at IS NULL AND m.public = 1
         AND ${languageClause}
         AND ${projectClause}
-      ORDER BY coalesce(r.opted_in_at, r.updated_at) DESC, m.login ASC
-      LIMIT 200`,
+      ORDER BY coalesce(r.opted_in_at, r.updated_at) DESC, m.login ASC`,
   )
   const languageRows = try rows(
     TokenRow,
