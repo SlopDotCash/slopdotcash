@@ -531,7 +531,11 @@ function nextNoteId(notes: readonly PrototypeNote[]): string {
     const match = /^n(\d+)$/.exec(n.id);
     if (match) {
       const value = Number.parseInt(match[1], 10);
-      if (value > max) max = value;
+      // A crafted stored id (n followed by hundreds of digits) parses to
+      // Infinity or past the safe-integer range; counting it would mint
+      // "nInfinity" and then loop forever, since candidate++ cannot move
+      // Infinity. Such ids stay stored but do not seed the counter.
+      if (Number.isSafeInteger(value) && value < Number.MAX_SAFE_INTEGER && value > max) max = value;
     }
   }
   let candidate = max + 1;
