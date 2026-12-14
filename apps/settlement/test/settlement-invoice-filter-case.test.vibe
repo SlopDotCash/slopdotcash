@@ -1,0 +1,28 @@
+// spec/settlement/usdInvoices.md, "Each invoice moves strictly forward across Issued, PaidAwaitingFunding, VaultFunded, RefundRequested, Refunded or Voided"
+import { assert, describe, it } from "@effect/vitest"
+import { invoiceListFilter } from "../src/invoices/routes.vibe"
+
+const citation = 'spec/settlement/usdInvoices.md, "Each invoice moves strictly forward across Issued, PaidAwaitingFunding, VaultFunded, RefundRequested, Refunded or Voided"'
+
+describe("invoiceListFilter", () => {
+  it(`reads the project and status filters in any letter case (${citation})`, () => {
+    assert.deepStrictEqual(
+      {
+        plain: invoiceListFilter(new URLSearchParams("project=slop&status=issued")),
+        upper: invoiceListFilter(new URLSearchParams("project=SLOP&status=ISSUED")),
+        mixed: invoiceListFilter(new URLSearchParams("status=Paid_Awaiting_Funding")),
+        absent: invoiceListFilter(new URLSearchParams("")),
+        badProject: invoiceListFilter(new URLSearchParams("project=slop_cash")),
+        badStatus: invoiceListFilter(new URLSearchParams("status=pending")),
+      },
+      {
+        plain: { project: "slop", status: "issued" },
+        upper: { project: "slop", status: "issued" },
+        mixed: { project: undefined, status: "paid_awaiting_funding" },
+        absent: { project: undefined, status: undefined },
+        badProject: "invalidProject",
+        badStatus: "invalidStatus",
+      },
+    )
+  })
+})

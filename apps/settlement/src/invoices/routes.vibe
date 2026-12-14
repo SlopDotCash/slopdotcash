@@ -179,13 +179,21 @@ effect function mapped<A, E extends { readonly _tag: string }, R>(program: A!E!R
   }
 }
 
+export function invoiceListFilter(query: URLSearchParams): { readonly project: string | undefined; readonly status: string | undefined } | "invalidProject" | "invalidStatus" {
+  const project = query.get("project")?.toLowerCase()
+  const status = query.get("status")?.toLowerCase()
+  if (project !== undefined && !projectIdPattern.test(project)) return "invalidProject"
+  if (status !== undefined && !allowedStatuses.has(status)) return "invalidStatus"
+  return { project, status }
+}
+
 export const usdInvoiceRoutes = Layer.mergeAll(
   handleRaw(operatorInvoiceListRoute, (input) => effect {
     try requireOperator(operatorInvoiceListRoute, false)
-    const project = input.query.get("project") ?? undefined
-    const status = input.query.get("status") ?? undefined
-    if (project !== undefined && !projectIdPattern.test(project)) throw refuse(400, "invalid_request", "Invalid project filter")
-    if (status !== undefined && !allowedStatuses.has(status)) throw refuse(400, "invalid_request", "Invalid status filter")
+    const filter = invoiceListFilter(input.query)
+    if (filter === "invalidProject") throw refuse(400, "invalid_request", "Invalid project filter")
+    if (filter === "invalidStatus") throw refuse(400, "invalid_request", "Invalid status filter")
+    const { project, status } = filter
     const nowIso = try isoNow()
     const invoices = try mapped(operatorInvoiceList(nowIso, {
       ...(project !== undefined ? { projectId: project } : {}),
