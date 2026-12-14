@@ -392,6 +392,7 @@ export function smallEpoch(epoch: bigint): number {
 /** @throws {never} */
 export function canonicalEvent(log: ChainLog, receipt: ChainReceipt | undefined, block: ChainBlock | undefined, distributor: string): boolean {
   if (receipt === undefined || block === undefined || log.removed) return false;
+  const wanted = distributor.toLowerCase();
   const sameTopics = (entry: ChainLog) => JSON.stringify(entry.topics) === JSON.stringify(log.topics);
   return (
     receipt.transactionHash === log.transactionHash &&
@@ -402,7 +403,8 @@ export function canonicalEvent(log: ChainLog, receipt: ChainReceipt | undefined,
     receipt.transactionIndex >= 0 &&
     block.transactions[receipt.transactionIndex] === log.transactionHash &&
     receipt.status === "success" &&
-    receipt.to?.toLowerCase() === distributor &&
+    receipt.to?.toLowerCase() === wanted &&
+    log.address.toLowerCase() === wanted &&
     log.blockHash === receipt.blockHash &&
     log.blockNumber === receipt.blockNumber &&
     log.transactionIndex === receipt.transactionIndex &&
@@ -414,7 +416,7 @@ export function canonicalEvent(log: ChainLog, receipt: ChainReceipt | undefined,
         entry.blockHash === receipt.blockHash &&
         entry.blockNumber === receipt.blockNumber &&
         entry.transactionIndex === receipt.transactionIndex &&
-        entry.address.toLowerCase() === distributor &&
+        entry.address.toLowerCase() === wanted &&
         entry.data === log.data &&
         sameTopics(entry),
     )
