@@ -1,0 +1,30 @@
+// spec/security/cases.md, "A case is received once, from a Slop receipt, a verified GitHub receipt or a confirmed legacy claim"
+import { assert, describe, it } from "@effect/vitest"
+import { canonicalGhsa } from "../src/cases/routes.vibe"
+
+const citation = 'spec/security/cases.md, "A case is received once, from a Slop receipt, a verified GitHub receipt or a confirmed legacy claim"'
+
+describe("canonicalGhsa", () => {
+  it(`reads an advisory id in any letter case as the same case (${citation})`, () => {
+    assert.deepStrictEqual(
+      {
+        plain: canonicalGhsa("GHSA-2345-cfgh-jmpq"),
+        upper: canonicalGhsa("GHSA-2345-CFGH-JMPQ"),
+        lowerPrefix: canonicalGhsa("ghsa-2345-cfgh-jmpq"),
+        mixed: canonicalGhsa("Ghsa-2345-CfGh-JmPq"),
+        badLetter: canonicalGhsa("GHSA-2345-abcd-jmpq"),
+        short: canonicalGhsa("GHSA-2345-cfgh"),
+        nonString: canonicalGhsa(2345),
+      },
+      {
+        plain: "GHSA-2345-cfgh-jmpq",
+        upper: "GHSA-2345-cfgh-jmpq",
+        lowerPrefix: "GHSA-2345-cfgh-jmpq",
+        mixed: "GHSA-2345-cfgh-jmpq",
+        badLetter: undefined,
+        short: undefined,
+        nonString: undefined,
+      },
+    )
+  })
+})

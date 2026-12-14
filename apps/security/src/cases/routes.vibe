@@ -45,7 +45,11 @@ schema ProgramRow { id: string; bounty: number }
 
 const common = ["action", "expectedRevision", "idempotencyKey"]
 const idempotencyPattern = /^[A-Za-z0-9_-]{16,80}$/u
-const ghsa = /^GHSA-[23456789cfghjmpqrvwx]{4}-[23456789cfghjmpqrvwx]{4}-[23456789cfghjmpqrvwx]{4}$/u
+const ghsa = /^GHSA-[23456789cfghjmpqrvwx]{4}-[23456789cfghjmpqrvwx]{4}-[23456789cfghjmpqrvwx]{4}$/iu
+
+export function canonicalGhsa(value: unknown): string | undefined {
+  return typeof value === "string" && ghsa.test(value) ? `GHSA-${value.slice(5).toLowerCase()}` : undefined
+}
 const privateHeaders = { "cache-control": "private, no-store", "x-robots-tag": "noindex" }
 const listLimit = 500
 
@@ -195,7 +199,8 @@ export effect function claimed(actor: Actor, body: Body) {
   if (body.mode !== "claim") throw refused(createRows.invalidRequestInvalidMode)
   try exactKeys(body, ["mode", "projectId", "advisory", "idempotencyKey"])
   const projectId = try stringField(body, "projectId", projectPattern, createRows.invalidRequestInvalidProjectId)
-  const advisory = try stringField(body, "advisory", ghsa, createRows.invalidRequestInvalidAdvisory)
+  const advisory = canonicalGhsa(body.advisory)
+  if (advisory === undefined) throw refused(createRows.invalidRequestInvalidAdvisory)
   const idempotencyKey = try stringField(body, "idempotencyKey", idempotencyPattern, createRows.invalidRequestInvalidIdempotencyKey)
   const program = try (try ReportingPrograms).current(projectId)
   if (program === undefined) throw refused(createRows.programNotFoundThisProjectHasNo)
@@ -275,7 +280,8 @@ schema RecordEvent { ok: number }
 export effect function recorded(actor: Actor, body: Body) {
   try exactKeys(body, ["mode", "projectId", "advisory", "idempotencyKey", "reporterGithubId", "reporterGithubLogin", "receivedAt", "confirmation"])
   const projectId = try stringField(body, "projectId", projectPattern, createRows.invalidRequestInvalidProjectId)
-  const advisory = try stringField(body, "advisory", ghsa, createRows.invalidRequestInvalidAdvisory)
+  const advisory = canonicalGhsa(body.advisory)
+  if (advisory === undefined) throw refused(createRows.invalidRequestInvalidAdvisory)
   const idempotencyKey = try stringField(body, "idempotencyKey", idempotencyPattern, createRows.invalidRequestInvalidIdempotencyKey)
   const program = try openProgram(projectId, createRows.programNotFoundThisProjectHasNo, createRows.projectNotFound)
   const authority = try maintainerAuthority(projectId, program, actor)
