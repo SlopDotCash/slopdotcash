@@ -33760,7 +33760,7 @@
     },
     {
       "path": "spec/settlement/money.md",
-      "sha256": "b78fe966b4bb2d622bd3ec1d915d90a35f3383e2075995c504a194d24334aa10",
+      "sha256": "81db69143706c8adf46e278f8b4e0bac23a704b89b3674d3512690806f02f788",
       "module": "settlement__money",
       "stories": [
         {
@@ -33769,11 +33769,11 @@
         },
         {
           "heading": "Story: Admit the exact supported token behavior",
-          "line": 287
+          "line": 306
         },
         {
           "heading": "Story: Multiply and divide full-width monetary values",
-          "line": 309
+          "line": 328
         }
       ],
       "rules": [
@@ -33873,8 +33873,17 @@
           ]
         },
         {
-          "heading": "Story: Preserve every base unit / Ordinary fees round upward and private splits require exact division",
+          "heading": "Story: Preserve every base unit / The pool fee changes only together with the deployed vaults",
           "line": 200,
+          "definitions": [
+            "deployedVaultFeeDivisor",
+            "deployedVaultFee",
+            "lawPoolFeeMatchesDeployedVaults"
+          ]
+        },
+        {
+          "heading": "Story: Preserve every base unit / Ordinary fees round upward and private splits require exact division",
+          "line": 219,
           "definitions": [
             "ordinaryFee",
             "ordinaryNet",
@@ -33886,7 +33895,7 @@
         },
         {
           "heading": "Story: Preserve every base unit / A security fee charged on top rounds up and leaves the whole award to the researcher",
-          "line": 213,
+          "line": 232,
           "definitions": [
             "securityFeeOnTop",
             "sponsoredReserved",
@@ -33907,7 +33916,7 @@
         },
         {
           "heading": "Story: Preserve every base unit / Contract amounts stay inside the unsigned integer range of their network",
-          "line": 273,
+          "line": 292,
           "definitions": [
             "maxU64",
             "maxU128",
@@ -33917,7 +33926,7 @@
         },
         {
           "heading": "Story: Admit the exact supported token behavior / Token-2022 admission permits only immutable metadata and immutable token ownership",
-          "line": 289,
+          "line": 308,
           "definitions": [
             "AssetKind",
             "token2022Admissible",
@@ -33926,7 +33935,7 @@
         },
         {
           "heading": "Story: Multiply and divide full-width monetary values / Multiplication accumulates shifted limb products without converting the amount to a number",
-          "line": 311,
+          "line": 330,
           "definitions": [
             "multiplySmall",
             "multiplyAmounts",
@@ -33936,7 +33945,7 @@
         },
         {
           "heading": "Story: Multiply and divide full-width monetary values / Full-width products preserve value, distributivity, and exact cancellation",
-          "line": 332,
+          "line": 351,
           "definitions": [
             "lawMultiplyCongruence",
             "lawMultiplyCommutative",
@@ -33948,7 +33957,7 @@
         },
         {
           "heading": "Story: Multiply and divide full-width monetary values / Long division chooses each quotient limb by ten fixed binary decisions",
-          "line": 356,
+          "line": 375,
           "definitions": [
             "quotientBits",
             "quotientCandidate",
@@ -33963,7 +33972,7 @@
         },
         {
           "heading": "Story: Multiply and divide full-width monetary values / Full-width ordinary and private fee calculations conserve every base unit",
-          "line": 387,
+          "line": 406,
           "definitions": [
             "ordinaryFeeAmount",
             "ordinaryNetAmount",
@@ -33976,7 +33985,7 @@
         },
         {
           "heading": "Story: Multiply and divide full-width monetary values / The legacy floor fee is exactly one base unit below the ordinary fee when 50 does not divide the gross, and equal to it otherwise",
-          "line": 403,
+          "line": 422,
           "definitions": [
             "legacyFloorFeeAmount",
             "ordinaryFeeEvidenceMatches",
@@ -33985,7 +33994,7 @@
         },
         {
           "heading": "Story: Multiply and divide full-width monetary values / Multiplication, division and derived fees preserve valid limb representations",
-          "line": 436,
+          "line": 455,
           "definitions": [
             "lawMultiplySmallValid",
             "lawMultiplyValid",
@@ -33996,7 +34005,7 @@
         },
         {
           "heading": "Story: Multiply and divide full-width monetary values / Simulation samples exercise missing, matching and conflicting evidence",
-          "line": 455,
+          "line": 474,
           "definitions": [
             "assetValues",
             "decimalsValues",
@@ -34019,11 +34028,11 @@
       "references": [
         {
           "target": "../contracts/evmEscrow.md",
-          "line": 409
+          "line": 428
         },
         {
           "target": "./payment.md",
-          "line": 420
+          "line": 439
         }
       ]
     },
