@@ -13,10 +13,11 @@ export interface MailCapture {
   reject(next: number): void;
 }
 
-function headersOf(raw: string): Readonly<Record<string, string>> {
+function headersOf(raw: string): { readonly headers: Readonly<Record<string, string>>; readonly duplicates: ReadonlySet<string> } {
   const end = raw.search(/\r?\n\r?\n/u);
   const lines = (end === -1 ? raw : raw.slice(0, end)).split(/\r?\n/u);
   const headers: Record<string, string> = {};
+  const duplicates = new Set<string>();
   let last = "";
   for (const line of lines) {
     if (/^[ \t]/u.test(line) && last !== "") headers[last] = `${headers[last] ?? ""} ${line.trim()}`;
@@ -24,10 +25,11 @@ function headersOf(raw: string): Readonly<Record<string, string>> {
       const colon = line.indexOf(":");
       if (colon <= 0) continue;
       last = line.slice(0, colon).trim().toLowerCase();
-      headers[last] = line.slice(colon + 1).trim();
+      if (last in headers) duplicates.add(last);
+      else headers[last] = line.slice(colon + 1).trim();
     }
   }
-  return headers;
+  return { headers, duplicates };
 }
 
 function addressOf(header: string | undefined): string | undefined {
@@ -40,8 +42,9 @@ export function mailCapture(options: { readonly allowed?: ReadonlyArray<string> 
   let refusals = 0;
   return {
     binding: onlyTo(options.allowed, (mail) => {
-      const headers = headersOf(mail.raw);
-      if (headers["message-id"] === undefined) return "invalid message-id";
+      const { headers, duplicates } = headersOf(mail.raw);
+      if (duplicates.has("from") || duplicates.has("message-id")) return "duplicate From: or Message-ID: header";
+      if (headers["message-id"] === undefined || headers["message-id"] === "") return "invalid message-id";
       if (addressOf(headers.from) !== mail.from) return "From: header does not match mail from";
       if (refusals > 0) {
         refusals -= 1;

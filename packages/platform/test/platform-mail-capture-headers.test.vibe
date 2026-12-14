@@ -1,0 +1,17 @@
+import { assert, it } from "@effect/vitest"
+import { mailCapture } from "../src/testing/mail.ts"
+
+function mail(raw: string) {
+  return { from: "real@example.com", to: "member@slop.test", raw }
+}
+
+it('mail capture refuses duplicate From headers and an empty Message-ID (spec/operations/notifications.md, "Only independent provider evidence for the exact attempt and destination settles a send")', () => {
+  const capture = mailCapture({ allowed: ["member@slop.test"] })
+  const duplicateFrom = ["From: attacker@evil.test", "From: real@example.com", "To: member@slop.test", "Message-ID: <1@slop.test>", "", "hi"].join("\r\n")
+  const emptyId = ["From: real@example.com", "To: member@slop.test", "Message-ID:", "", "hi"].join("\r\n")
+  const good = ["From: real@example.com", "To: member@slop.test", "Message-ID: <1@slop.test>", "", "hi"].join("\r\n")
+  assert.strictEqual(capture.binding(mail(duplicateFrom)), "duplicate From: or Message-ID: header")
+  assert.strictEqual(capture.binding(mail(emptyId)), "invalid message-id")
+  assert.strictEqual(capture.binding(mail(good)), undefined)
+  assert.strictEqual(capture.messages().length, 1)
+})
