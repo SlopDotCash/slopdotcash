@@ -11,7 +11,7 @@ import { type RegisteredRepository, type RepositoryRegistry, paymentReviewBasisO
 import { accountBanFeedUrl, participationBans } from "../src/collect/feeds/bans.vibe"
 import { type ConfirmationWait, type MergedWork, probeUnavailableSources } from "../src/collect/merged/collection.vibe"
 import { type OpenCollection, valueInputs } from "../src/collect/run/pipeline.vibe"
-import { Graphql, type GraphqlFailed, type UnavailableSource, graphqlClient } from "../src/ingestion/graphql.vibe"
+import { Graphql, type GraphqlFailed, SourceNodeUnavailable, type UnavailableSource, graphqlClient } from "../src/ingestion/graphql.vibe"
 import { journalText } from "../src/kernels/records/canonical.ts"
 import { journalFile } from "../src/kernels/records/ids.vibe"
 import { projectionFiles } from "../src/publication/projections.vibe"
@@ -358,5 +358,35 @@ it.live('A step refused inside the joint source probe is reported with its stage
   provide Layer.mergeAll(graph, values) {
     const read: string = Effect.map(valueInputs(work, firstAttempt), () => "loaded") catch (error) => `${error._tag}: ${error.message}`
     try same(read, "ValueEvidenceRefused: Rejected during the joint source probe (event recordPage in state Collected)")
+  }
+})
+
+it.live('An unresolvable joint source in the value read is held on its single probe and the collection goes on (spec/points/census.md, "A live collection spends at most 9,900 GraphQL cost points per rate-limit window, keeps a 100-point reserve and recollects a changed review census once within the same budget")', () => effect {
+  let calls = 0
+  const graph = Layer.succeed(Graphql, {
+    execute: () => {
+      calls += 1
+      return calls === 1
+        ? Effect.fail(new SourceNodeUnavailable({ message: "gone", sources: [{ nodeId: "PR_gone", reason: "NOT_FOUND" }] }))
+        : Effect.fail({ _tag: "GraphqlFailed", message: "a later probe failed otherwise" } as unknown as GraphqlFailed)
+    },
+    compareCommitPage: () => Effect.succeed({}),
+    ensureBudget: () => Effect.void,
+    availableBudget: () => Effect.succeed(5000),
+    tryReferenceDiscussion: () => Effect.succeed(null),
+    requestCount: () => Effect.succeed(0),
+    rateLimit: () => Effect.succeed({ cost: 1, consumedDuringRun: 1, limit: 5000, remaining: 4999, resetAt: "" }),
+  })
+  let returned: ReadonlyArray<string> = []
+  const values = Layer.succeed(ValueInputs, {
+    load: (census: ValueCensus) => effect {
+      if (census.unavailableJointSources !== undefined) returned = try census.unavailableJointSources(["PR_gone"])
+      return { valueDecisions: [], jointValueDecisions: [], valueActors: [], retainedCommitCredits: [], attributionHolds: [], heldWorkUnits: [] }
+    },
+  })
+  const work = { outcomes: [], closedUnmergedPullRequests: [] } as unknown as MergedWork<OpenCollection>
+  provide Layer.mergeAll(graph, values) {
+    const read: string = Effect.map(valueInputs(work, firstAttempt), (result) => `held ${result.held.map((source) => source.nodeId).join(",")}`) catch (error) => `${error._tag}: ${error.message}`
+    try same({ read, returned, calls }, { read: "held PR_gone", returned: ["PR_gone"], calls: 1 })
   }
 })
