@@ -110,6 +110,10 @@ pure def sometimesTurnedOffAfterOptIn(r: RecruitingProfile): bool =
 Only an authenticated employer distinct from the contributor may request an
 introduction, and only while the contributor is opted in with an open public
 account and has not already received a recent request from the same requester.
+The company and role minima (2) and the message minimum count visible
+characters — combining marks, format/control/private-use characters,
+noncharacters, specials and blank fillers show nothing and do not count —
+while the maxima bound the raw length.
 Delivery writes strictly to Slop Inbox (`inboxIntros` increments by one) and
 never enqueues or sends any email (`emailsSent` remains zero). The Inbox
 notification subject always starts with the verified `@requesterLogin`
