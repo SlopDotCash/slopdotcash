@@ -1,0 +1,21 @@
+// spec/fees/solanaRpcRotation.md, "A rotation starts only from protected manual main, the exact pinned active version and byte-identical fee source"
+import { assert, describe, it } from "@effect/vitest"
+import { converterReleaseEnabled } from "../src/programs/solanaRpcRotation.vibe"
+
+const citation = 'spec/fees/solanaRpcRotation.md, "A rotation starts only from protected manual main, the exact pinned active version and byte-identical fee source"'
+
+describe("converterReleaseEnabled", () => {
+  it(`reads the converter release switch in any letter case (${citation})`, () => {
+    assert.deepStrictEqual(
+      {
+        plain: converterReleaseEnabled("enabled"),
+        upper: converterReleaseEnabled("ENABLED"),
+        mixed: converterReleaseEnabled(" Enabled "),
+        disabled: converterReleaseEnabled("disabled"),
+        absent: converterReleaseEnabled(""),
+        other: converterReleaseEnabled("on"),
+      },
+      { plain: true, upper: true, mixed: true, disabled: false, absent: false, other: false },
+    )
+  })
+})
