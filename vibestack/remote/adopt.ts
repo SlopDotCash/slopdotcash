@@ -138,7 +138,7 @@ export const isAdopted = (value: unknown): value is Adopted => isRecord(value) &
 
 const inside = (parent: string, child: string) => {
   const rel = path.relative(parent, child);
-  return rel === "" || (!rel.startsWith("..") && !path.isAbsolute(rel));
+  return rel === "" || (rel !== ".." && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel));
 };
 
 /** Removes a worktree directory and the directories it leaves empty above it, unless one of `kept` lies in it. */
