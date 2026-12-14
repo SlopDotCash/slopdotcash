@@ -204,7 +204,7 @@ function stringFlagTokens(command: RegisteredCommand | undefined): ReadonlySet<s
   return tokens;
 }
 
-function extractGlobalFlags(
+export function extractGlobalFlags(
   argv: readonly string[],
   byName: ReadonlyMap<string, RegisteredCommand>,
 ): { readonly json: boolean; readonly help: boolean; readonly rest: readonly string[] } {
@@ -230,11 +230,11 @@ function extractGlobalFlags(
       rest.push(token);
       continue;
     }
-    if (token === "--json") {
+    if (token.trim().toLowerCase() === "--json") {
       json = true;
       continue;
     }
-    if (token === "--help" || /^-h+$/.test(token)) {
+    if (token.trim().toLowerCase() === "--help" || /^-h+$/iu.test(token)) {
       help = true;
       continue;
     }
