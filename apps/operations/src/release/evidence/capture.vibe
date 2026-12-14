@@ -164,15 +164,23 @@ effect function tlsSession() {
   }
 }
 
+export function apexRedirectTarget(location: string): URL | undefined {
+  const target = URL.parse(location, `http://${productionHostname}`)
+  if (target === null) return undefined
+  const hostname = target.hostname.endsWith(".") ? target.hostname.slice(0, -1) : target.hostname
+  if (target.protocol !== "https:" || hostname !== productionHostname || target.port !== "") return undefined
+  target.hostname = hostname
+  return target
+}
+
 effect function httpsRedirect(cacheKey: string) {
   const answer = try answered(`http://${productionHostname}/?verify=${cacheKey}`, 64 * 1024, "the HTTP apex")
   const status = redirectStatuses.find((code) => code === answer.status)
   if (status === undefined) throw refused(`the HTTP apex returned ${answer.status} instead of a redirect`)
   const location = answer.headers.location
   if (location === undefined) throw refused("the HTTP apex redirect omitted Location")
-  const target = Effect.try(() => new URL(location, `http://${productionHostname}`)) catch () => undefined
-  if (target === undefined) throw refused("the HTTP apex returned an invalid Location")
-  if (target.protocol !== "https:" || target.hostname !== productionHostname || target.port !== "") throw refused(`the HTTP apex redirected outside ${productionOrigin}: ${target.href}`)
+  const target = apexRedirectTarget(location)
+  if (target === undefined) throw refused(`the HTTP apex redirected outside ${productionOrigin}: ${location}`)
   return { status, location: target.href }
 }
 

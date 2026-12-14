@@ -1,0 +1,11 @@
+// spec/operations/release.md, "Served bytes are verified against the deployment's own source"
+import { assert, describe, it } from "@effect/vitest"
+import { apexRedirectTarget } from "../src/release/evidence/capture.vibe"
+
+const citation = `spec/operations/release.md, "Served bytes are verified against the deployment's own source"`
+
+describe("apexRedirectTarget", () => {
+  it(`reads a redirect host spelled with the DNS root dot as the same host (${citation})`, () => {
+    assert.deepStrictEqual(["https://slop.cash./", "https://slop.cash/path", "https://slop.cash../", "https://slop.cash.evil.example/", "http://slop.cash./", "https://slop.cash.:8443/"].map((value) => apexRedirectTarget(value)?.href), ["https://slop.cash/", "https://slop.cash/path", undefined, undefined, undefined, undefined])
+  })
+})
