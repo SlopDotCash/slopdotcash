@@ -1,0 +1,11 @@
+// spec/operations/backup.md, "Retention needs a proven restoration, and never deletes admission evidence or unbacked bytes"
+import { assert, describe, it } from "@effect/vitest"
+import { repeatedJsonKey } from "../src/backup/retention.vibe"
+
+const citation = `spec/operations/backup.md, "Retention needs a proven restoration, and never deletes admission evidence or unbacked bytes"`
+
+describe("repeatedJsonKey", () => {
+  it(`refuses backup slots naming one field twice (${citation})`, () => {
+    assert.deepStrictEqual(['{"a":1}', '{"a":1,"a":2}', '{"a":1,"\\u0061":2}', '{"a":{"b":1,"b":2}}', '{"a":"\\"a\\":1"}', '[{"a":1},{"a":2}]'].map((text) => repeatedJsonKey(text)), [false, true, true, true, false, false])
+  })
+})
