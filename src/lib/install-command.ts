@@ -126,10 +126,15 @@ function validateSkillsRoot(skillsRoot: string): string {
   // Only that shape is allowed: strip well-formed ${NAME} and
   // ${NAME:-default} expansions (innermost first) and require what
   // remains to be a plain path, so $(...), backticks, quotes or a bare
-  // $VAR can never execute or expand inside the install shell.
+  // $VAR can never execute or expand inside the install shell. The
+  // default segment is restricted to plain path characters for the same
+  // reason: ${X:-$(...)} would otherwise strip as a well-formed
+  // expansion and execute when X is unset. Nested defaults still work
+  // because the inner expansion is stripped first, leaving a plain
+  // default behind.
   let rest = skillsRoot;
   for (;;) {
-    const stripped = rest.replace(/\$\{[A-Z_][A-Z0-9_]*(?::-[^{}"]*)?\}/gu, "");
+    const stripped = rest.replace(/\$\{[A-Z_][A-Z0-9_]*(?::-[A-Za-z0-9_./-]*)?\}/gu, "");
     if (stripped === rest) break;
     rest = stripped;
   }

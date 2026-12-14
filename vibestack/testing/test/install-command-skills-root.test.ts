@@ -11,7 +11,7 @@ describe("createInstallCommand skills root", () => {
   });
 
   it("refuses a root that would execute or expand in the install shell", () => {
-    for (const root of ["$(echo INJECTED)/skills", "`echo INJECTED`/skills", '$HOME/skills', '/tmp/my "quoted"/skills', "${HOME}/skills;echo INJECTED"]) {
+    for (const root of ["$(echo INJECTED)/skills", "`echo INJECTED`/skills", '$HOME/skills', '/tmp/my "quoted"/skills', "${HOME}/skills;echo INJECTED", "${X:-$(echo INJECTED)}/skills", "${X:-`echo INJECTED`}/skills", "${X:-$HOME}/skills"]) {
       expect(() => createInstallCommand("https://slop.cash", root, options)).toThrow(/skills root/);
     }
   });
