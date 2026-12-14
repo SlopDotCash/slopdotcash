@@ -179,6 +179,12 @@ function digits(value: string) {
   return value.replaceAll(",", "")
 }
 
+export function providerErrorNameOf(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined
+  const lowered = value.toLowerCase()
+  return /^[a-z][a-z_]{0,47}$/u.test(lowered) ? lowered : undefined
+}
+
 function errorDetail(body: unknown): string | undefined {
   const error = recordOf(recordOf(body)?.error)
   if (error === undefined) return undefined
@@ -188,12 +194,13 @@ function errorDetail(body: unknown): string | undefined {
     const over = /(\d[\d,]*) tokens? > (\d[\d,]*)/u.exec(error.message)
     return over === null ? "input-too-long" : `input-too-long-${digits(over[1] ?? "")}-over-${digits(over[2] ?? "")}`
   }
-  return typeof error.type === "string" && /^[a-z][a-z_]{0,47}$/u.test(error.type) ? error.type : undefined
+  return providerErrorNameOf(error.type)
 }
 
 function errorCodeOf(body: unknown) {
   const code = recordOf(recordOf(body)?.error)?.code
-  return typeof code === "string" && /^[a-z][a-z_]{0,47}$/u.test(code) ? { errorCode: code } : {}
+  const named = providerErrorNameOf(code)
+  return named === undefined ? {} : { errorCode: named }
 }
 
 function refusedByStatus(route: Route, status: number, headers: Headers, body: unknown, receipt: Receipt) {

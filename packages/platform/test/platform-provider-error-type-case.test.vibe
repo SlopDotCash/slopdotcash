@@ -1,0 +1,11 @@
+// spec/slopbot/review.md, "Every call is free, attributed and accounted"
+import { assert, describe, it } from "@effect/vitest"
+import { providerErrorNameOf } from "../src/providers/client.vibe"
+
+const citation = `spec/slopbot/review.md, "Every call is free, attributed and accounted"`
+
+describe("providerErrorNameOf", () => {
+  it(`reads a provider error type spelled in any case (${citation})`, () => {
+    assert.deepStrictEqual(["rate_limit", "Rate_Limit", "RATE_LIMIT", "rate-limit", "9lives", "", 42].map((value) => providerErrorNameOf(value)), ["rate_limit", "rate_limit", "rate_limit", undefined, undefined, undefined, undefined])
+  })
+})
