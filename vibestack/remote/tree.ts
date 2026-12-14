@@ -87,7 +87,6 @@ function groupEnd(glob: string, open: number): number {
   return -1;
 }
 
-/** The alternatives of the brace group spanning `open..close`, or undefined where it holds no top-level comma and is literal. */
 function alternatives(glob: string, open: number, close: number): string[] | undefined {
   const parts: string[] = [];
   let depth = 0, from = open + 1;
@@ -106,7 +105,6 @@ function alternatives(glob: string, open: number, close: number): string[] | und
   return parts;
 }
 
-/** `glob` with every brace or extglob group widened to the segment (or path) it sits in: a listing that names more than the glob, never less. */
 function widened(glob: string): string {
   let out = "";
   for (let i = 0; i < glob.length; i++) {
@@ -120,13 +118,6 @@ function widened(glob: string): string {
   return out;
 }
 
-/**
- * The git pathspec globs that between them list everything `glob` matches. Git's wildmatch has no brace or
- * extglob alternation, which `matchesGlob` — the filter below, and every other glob in the remote config
- * (`outputs`, `lazyOutputs`, `vsr pull`) — reads, so a brace group becomes one pattern per alternative and an
- * extglob group is widened; past a cap of patterns the whole glob is widened instead. The listing may name
- * more than the glob; `filterExpanded` keeps the semantics exact.
- */
 function gitPatterns(glob: string, cap = 128): string[] {
   for (let i = 0; i < glob.length; i++) {
     const ch = glob[i]!;
