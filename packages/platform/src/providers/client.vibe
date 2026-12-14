@@ -220,6 +220,16 @@ effect function parsed(text: string) {
   return decodeJson(text) catch () => undefined
 }
 
+// A reply is only the requested model's answer if it says so. Providers may
+// answer an alias with its dated snapshot id, so that one explicit form is
+// bound too; anything else is a different model than the caller selected.
+export function modelBound(requested: string, answered: string): boolean {
+  if (answered === requested) return true
+  if (!answered.startsWith(`${requested}-`)) return false
+  const suffix = answered.slice(requested.length + 1)
+  return /^\d{8}$/u.test(suffix) || /^\d{4}-\d{2}-\d{2}$/u.test(suffix)
+}
+
 effect function attempt(client: HttpClient.HttpClient, crypto: Experimental.Crypto.Service, endpoint: Endpoint, call: ModelCall, maxReplyBytes: number) {
   const route = call.route
   const body = endpoint.wire === "messages" ? messagesRequest(call) : responsesRequest(call)
@@ -250,6 +260,7 @@ effect function attempt(client: HttpClient.HttpClient, crypto: Experimental.Cryp
       : new ProviderFailure({ route, category: "Malformed", reason: "invalid-response", status: response.status, receipt: answered })
   }
   const receipt: Receipt = { ...answered, model: exchange.model, usage: exchange.usage, responseId: exchange.id }
+  if (!modelBound(call.model, exchange.model)) throw new ProviderFailure({ route, category: "Malformed", reason: "model-mismatch", status: response.status, receipt })
   if (truncated) throw new ProviderFailure({ route, category: "Incomplete", reason: "truncated", status: response.status, receipt })
   const answer = endpoint.wire === "messages" ? messagesAnswer(reply, call.accept ?? "firstText") : responsesAnswer(reply)
   if (answer.kind === "stopped") throw new ProviderFailure({ route, category: answer.category, reason: answer.reason, status: response.status, receipt })

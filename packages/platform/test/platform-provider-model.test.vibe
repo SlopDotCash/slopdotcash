@@ -1,0 +1,22 @@
+import { assert, it } from "@effect/vitest"
+import { modelBound } from "../src/providers/client.vibe"
+
+it.effect('A provider reply is bound to the requested model, allowing only its dated snapshot form (spec/slopbot/review.md, "Every call is free, attributed and accounted")', () => effect {
+  try Effect.try(() => assert.deepStrictEqual({
+    exact: modelBound("claude-sonnet-5.5", "claude-sonnet-5.5"),
+    datedSnapshot: modelBound("claude-sonnet-4-5", "claude-sonnet-4-5-20250929"),
+    datedOpenAi: modelBound("gpt-6.1", "gpt-6.1-2026-12-01"),
+    otherModel: modelBound("claude-sonnet-5.5", "some-other-model"),
+    downgrade: modelBound("claude-sonnet-5.5", "claude-haiku-5.5"),
+    prefixOnly: modelBound("claude-sonnet-5.5", "claude-sonnet-5.5-preview"),
+    empty: modelBound("claude-sonnet-5.5", ""),
+  }, {
+    exact: true,
+    datedSnapshot: true,
+    datedOpenAi: true,
+    otherModel: false,
+    downgrade: false,
+    prefixOnly: false,
+    empty: false,
+  }))
+}))
