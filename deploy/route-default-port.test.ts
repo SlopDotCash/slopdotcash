@@ -21,6 +21,27 @@ describe("findConfigIsolationIssue route sharing", () => {
     expect(issue).toContain("share route:example.com");
   });
 
+  it("keeps the other scheme's default port as another route", () => {
+    expect(
+      findConfigIsolationIssue([
+        config("Production", "prod", "https://example.com/*"),
+        config("Staging", "stage", "https://example.com:80/*"),
+      ]),
+    ).toBeUndefined();
+    expect(
+      findConfigIsolationIssue([
+        config("Production", "prod", "http://example.com/*"),
+        config("Staging", "stage", "http://example.com:443/*"),
+      ]),
+    ).toBeUndefined();
+    expect(
+      findConfigIsolationIssue([
+        config("Production", "prod", "example.com/*"),
+        config("Staging", "stage", "example.com:80/*"),
+      ]),
+    ).toBeUndefined();
+  });
+
   it("keeps a non-default port as another route", () => {
     const issue = findConfigIsolationIssue([
       config("Production", "prod", "https://example.com/*"),

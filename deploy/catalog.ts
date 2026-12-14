@@ -314,9 +314,11 @@ export function loadReviewedConfigs(rootDir: string): readonly ReviewedConfig[] 
 }
 
 function routeKey(pattern: string): string {
-  const bare = pattern.trim().toLowerCase().replace(/^https?:\/\//u, "").replace(/\/\*$/u, "").replace(/\/$/u, "");
+  const lowered = pattern.trim().toLowerCase();
+  const defaultPort = lowered.startsWith("http://") ? /:80$/u : /:443$/u;
+  const bare = lowered.replace(/^https?:\/\//u, "").replace(/\/\*$/u, "").replace(/\/$/u, "");
   const slash = bare.indexOf("/");
-  const host = (slash === -1 ? bare : bare.slice(0, slash)).replace(/:(?:443|80)$/u, "").replace(/\.$/u, "");
+  const host = (slash === -1 ? bare : bare.slice(0, slash)).replace(defaultPort, "").replace(/\.$/u, "");
   return slash === -1 ? host : `${host}${bare.slice(slash)}`;
 }
 
