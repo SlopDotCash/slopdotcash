@@ -57,7 +57,7 @@ export function payCalldata(id: Bytes32, expectedBindingVersion: bigint): Hex {
 
 /** @throws {RangeError} */
 function pledgePeriod(period: number): number {
-  if (!isPeriod(period)) throw new RangeError("Invalid pledge period");
+  if (!isPeriod(period) || period % 100 < 1 || period % 100 > 12) throw new RangeError("Invalid pledge period");
   return period;
 }
 
@@ -103,9 +103,10 @@ export function decodeOpenPledgedGross(data: string): bigint | undefined {
 
 /** @throws {RangeError} */
 export function decodeMonthPledge(period: number, data: string): ChainMonthPledge {
+  const checkedPeriod = pledgePeriod(period);
   const [amountWord, openWord] = answerWords(data, 2) ?? [];
   const pledged = amountWord === undefined ? undefined : wordUint(amountWord, U128_MAX);
   const open = openWord === undefined ? undefined : wordBool(openWord);
   if (pledged === undefined || open === undefined) throw new RangeError("Malformed month pledge");
-  return { period, amount: pledged, open };
+  return { period: checkedPeriod, amount: pledged, open };
 }
