@@ -1,4 +1,4 @@
-// spec/backend/wallets.md, "The server issues an expiring challenge for the exact current registry claim"
+// spec/backend/wallets.md, "The server issues an expiring challenge for the exact current registry claim"; spec/backend/wallets.md, "Registration appends an immutable successor or returns the current registry row"
 import { recoverPersonalSign } from "@repo/platform/chain/evm"
 import { base64Decode, onCurve, publicKey } from "@repo/platform/chain/solana"
 import { isoAt, millisOf } from "@repo/platform/clock"
@@ -44,12 +44,18 @@ export interface PossessionChallenge {
 
 error PossessionProofInvalid { message: string }
 
+function isEvmChain(chain: unknown): boolean {
+  return chain === "Base" || chain === "Ethereum" || chain === "Robinhood"
+}
+
 export function solanaKey(address: string): Uint8Array | undefined {
-  return isSolanaAddressText(address) ? publicKey(address) : undefined
+  return typeof address === "string" && isSolanaAddressText(address) ? publicKey(address) : undefined
 }
 
 export function walletAddressValid(chain: WalletChain, address: string): boolean {
-  return chain === "Solana" ? solanaKey(address) !== undefined : isEvmAccount(address)
+  if (typeof address !== "string") return false
+  if (chain === "Solana") return solanaKey(address) !== undefined
+  return isEvmChain(chain) && isEvmAccount(address)
 }
 
 export function signableSolanaAddress(address: string): boolean {
@@ -76,9 +82,11 @@ effect function solanaSigned(address: string, message: string, signature: string
 }
 
 export effect function paymentSigner(chain: WalletChain, address: string, message: string, signature: string) {
+  if (typeof address !== "string" || typeof message !== "string" || typeof signature !== "string") return ""
   if (chain === "Solana") return (try solanaSigned(address, message, signature)) ? address : ""
+  if (!isEvmChain(chain) || !isEvmAccount(address)) return ""
   const recovered = recoverPersonalSign(message, signature)
-  return recovered !== undefined && recovered.toLowerCase() === address.toLowerCase() ? address : ""
+  return recovered !== undefined && recovered.toLowerCase() === address ? address : ""
 }
 
 export function possessionMessage(challenge: PossessionChallenge): string {
@@ -107,8 +115,33 @@ function invalid(message: string) {
   return new PossessionProofInvalid({ message })
 }
 
-function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
-  return typeof value === "object" && value !== null && !Array.isArray(value)
+function isPlainObject(value: unknown): value is Readonly<Record<string, unknown>> {
+  if (typeof value !== "object" || value === null) return false
+  try {
+    if (Array.isArray(value)) return false
+    const proto: unknown = Object.getPrototypeOf(value)
+    return proto === Object.prototype || proto === null
+  } catch {
+    return false
+  }
+}
+
+function ownEnumerableKeys(record: Readonly<Record<string, unknown>>): ReadonlyArray<string> | undefined {
+  try {
+    return Object.keys(record)
+  } catch {
+    return undefined
+  }
+}
+
+function ownData(record: Readonly<Record<string, unknown>>, key: string): { readonly present: true; readonly value: unknown } | { readonly present: false } {
+  try {
+    const desc = Object.getOwnPropertyDescriptor(record, key)
+    if (desc === undefined || !desc.enumerable || !("value" in desc)) return { present: false }
+    return { present: true, value: desc.value }
+  } catch {
+    return { present: false }
+  }
 }
 
 effect function timestamp(value: unknown, field: string) {
@@ -118,16 +151,33 @@ effect function timestamp(value: unknown, field: string) {
 }
 
 export effect function assertPossessionChallenge(value: unknown) {
-  if (!isRecord(value)) throw invalid("Wallet possession challenge must be an object")
-  if (Object.keys(value).sort().join(",") !== canonicalKeys) throw invalid("Wallet possession challenge has unexpected fields")
-  if (value.kind !== possessionKind || value.schemaVersion !== possessionSchemaVersion || value.audience !== possessionAudience) throw invalid("Wallet possession challenge has an unsupported identity")
-  const { challengeId, claimId, githubActorId, address } = value
+  if (!isPlainObject(value)) throw invalid("Wallet possession challenge must be an object")
+  const keys = ownEnumerableKeys(value)
+  if (keys === undefined || [...keys].sort().join(",") !== canonicalKeys) throw invalid("Wallet possession challenge has unexpected fields")
+  const kindProp = ownData(value, "kind")
+  const schemaVersionProp = ownData(value, "schemaVersion")
+  const audienceProp = ownData(value, "audience")
+  const challengeIdProp = ownData(value, "challengeId")
+  const claimIdProp = ownData(value, "claimId")
+  const githubActorIdProp = ownData(value, "githubActorId")
+  const addressProp = ownData(value, "address")
+  const issuedAtProp = ownData(value, "issuedAt")
+  const expiresAtProp = ownData(value, "expiresAt")
+  if (!kindProp.present || !schemaVersionProp.present || !audienceProp.present || !challengeIdProp.present
+    || !claimIdProp.present || !githubActorIdProp.present || !addressProp.present || !issuedAtProp.present || !expiresAtProp.present) {
+    throw invalid("Wallet possession challenge fields must be own data properties")
+  }
+  if (kindProp.value !== possessionKind || schemaVersionProp.value !== possessionSchemaVersion || audienceProp.value !== possessionAudience) throw invalid("Wallet possession challenge has an unsupported identity")
+  const challengeId = challengeIdProp.value
+  const claimId = claimIdProp.value
+  const githubActorId = githubActorIdProp.value
+  const address = addressProp.value
   if (typeof challengeId !== "string" || !challengeIdPattern.test(challengeId)) throw invalid("Wallet possession challenge id is invalid")
   if (typeof claimId !== "string" || !claimIdPattern.test(claimId)) throw invalid("Wallet possession challenge claim id is invalid")
   if (typeof githubActorId !== "string" || !actorIdPattern.test(githubActorId)) throw invalid("Wallet possession challenge actor id is invalid")
   if (typeof address !== "string" || solanaKey(address) === undefined) throw invalid("Wallet possession challenge address is invalid")
-  const issuedAt = try timestamp(value.issuedAt, "issuedAt")
-  const expiresAt = try timestamp(value.expiresAt, "expiresAt")
+  const issuedAt = try timestamp(issuedAtProp.value, "issuedAt")
+  const expiresAt = try timestamp(expiresAtProp.value, "expiresAt")
   if (expiresAt - issuedAt !== possessionLifetimeMs) throw invalid("Wallet possession challenge does not use the fixed challenge lifetime")
   return {
     kind: possessionKind,
@@ -152,14 +202,34 @@ interface PossessionSubmission {
 }
 
 export effect function verifyPossession(input: PossessionSubmission) {
-  const challenge = try assertPossessionChallenge(input.challenge)
-  if (challenge.claimId !== input.claimId) throw invalid("Wallet possession challenge is bound to another claim")
-  if (challenge.githubActorId !== input.githubActorId) throw invalid("Wallet possession challenge is bound to another actor")
-  if (challenge.address !== input.address) throw invalid("Wallet possession challenge is bound to another address")
-  if (millisOf(challenge.issuedAt) > input.now) throw invalid("Wallet possession challenge was issued in the future")
-  if (input.now >= millisOf(challenge.expiresAt)) throw invalid("Wallet possession challenge has expired")
+  if (!isPlainObject(input)) throw invalid("Wallet possession submission must be an object")
+  const challengeProp = ownData(input, "challenge")
+  const signatureProp = ownData(input, "signature")
+  const claimIdProp = ownData(input, "claimId")
+  const githubActorIdProp = ownData(input, "githubActorId")
+  const addressProp = ownData(input, "address")
+  const nowProp = ownData(input, "now")
+  if (!challengeProp.present || !signatureProp.present || !claimIdProp.present || !githubActorIdProp.present || !addressProp.present || !nowProp.present) {
+    throw invalid("Wallet possession submission fields must be own data properties")
+  }
+  const claimId = claimIdProp.value
+  const githubActorId = githubActorIdProp.value
+  const address = addressProp.value
+  const now = nowProp.value
+  if (typeof claimId !== "string" || typeof githubActorId !== "string" || typeof address !== "string") {
+    throw invalid("Wallet possession submission binding fields must be strings")
+  }
+  if (typeof now !== "number" || !Number.isFinite(now)) {
+    throw invalid("Wallet possession verification requires a finite timestamp")
+  }
+  const challenge = try assertPossessionChallenge(challengeProp.value)
+  if (challenge.claimId !== claimId) throw invalid("Wallet possession challenge is bound to another claim")
+  if (challenge.githubActorId !== githubActorId) throw invalid("Wallet possession challenge is bound to another actor")
+  if (challenge.address !== address) throw invalid("Wallet possession challenge is bound to another address")
+  if (millisOf(challenge.issuedAt) > now) throw invalid("Wallet possession challenge was issued in the future")
+  if (now >= millisOf(challenge.expiresAt)) throw invalid("Wallet possession challenge has expired")
   if (!signableSolanaAddress(challenge.address)) throw invalid("Wallet possession challenge address is not on the Ed25519 curve")
-  const text = input.signature
+  const text = signatureProp.value
   const signature = typeof text === "string" ? solanaSignature(text) : undefined
   if (typeof text !== "string" || signature === undefined) throw invalid("Wallet possession signature must be 64 bytes of canonical padded base64")
   const key = solanaKey(challenge.address)
