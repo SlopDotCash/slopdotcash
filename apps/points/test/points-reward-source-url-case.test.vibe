@@ -6,6 +6,6 @@ const citation = `spec/points/rewardWeights.md, "A month's net weight is its acc
 
 describe("repositoryOfSource", () => {
   it(`reads a reward source repository URL in any host case (${citation})`, () => {
-    assert.deepStrictEqual(["https://github.com/Acme/Widgets", "HTTPS://GitHub.COM/Acme/Widgets/pull/7", "https://github.com./Acme/Widgets", "https://github.com../Acme/Widgets", "http://github.com/Acme/Widgets", "https://github.example/Acme/Widgets"].map((value) => repositoryOfSource(value)), ["acme/widgets", "acme/widgets", "acme/widgets", undefined, undefined, undefined])
+    assert.deepStrictEqual(["https://github.com/Acme/Widgets", "HTTPS://GitHub.COM/Acme/Widgets/pull/7", "https://github.com./Acme/Widgets", "https://github.com../Acme/Widgets", "http://github.com/Acme/Widgets", "https://github.example/Acme/Widgets", "httpſ://github.com/Acme/Widgets"].map((value) => repositoryOfSource(value)), ["acme/widgets", "acme/widgets", "acme/widgets", undefined, undefined, undefined, undefined])
   })
 })
