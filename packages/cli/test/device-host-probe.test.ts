@@ -139,6 +139,43 @@ describe("device host binding, loopback classification, and IPv6 probeAppDir", (
         });
         expect(result.data).not.toHaveProperty("exposureWarning");
       }
+
+      for (const [dottedHost, boundHost, localUrl, networkUrls] of [
+        ["0.0.0.0.", "0.0.0.0", "http://127.0.0.1:5173/", ["http://192.168.1.42:5173/", "http://10.0.0.5:5173/"]],
+        ["127.0.0.2.", "127.0.0.2", "http://127.0.0.2:5173/", []],
+      ] as const) {
+        probedUrls.length = 0;
+        startedHosts.length = 0;
+        const result = await runDeviceWith(
+          {
+            flags: {
+              app: undefined,
+              host: dottedHost,
+              port: "5173",
+              https: false,
+              ios: false,
+              android: false,
+              target: undefined,
+              "dry-run": false,
+            },
+          },
+          ctx,
+          makeOps({
+            probeAppDir: (url) => {
+              probedUrls.push(url);
+              return Promise.resolve(undefined);
+            },
+            startServer: ({ host, port }) => {
+              startedHosts.push(host);
+              return Promise.resolve({ ok: true, port });
+            },
+          }),
+        );
+        expect(result.ok).toBe(true);
+        expect(startedHosts).toEqual([boundHost]);
+        expect(probedUrls).toEqual([localUrl]);
+        expect(result.data).toMatchObject({ host: boundHost, localUrl, networkUrls, reused: false });
+      }
     } finally {
       ws.cleanup();
     }

@@ -112,12 +112,12 @@ function canonicalIpv6Bracketed(bare: string): string | undefined {
 }
 
 function isWildcardHost(host: string): boolean {
-  const bare = unbracketHost(host).replace(/\.$/u, "");
+  const bare = unbracketHost(host);
   return bare === "0.0.0.0" || canonicalIpv6Bracketed(bare) === "[::]";
 }
 
 function isLoopbackHost(host: string): boolean {
-  const bare = unbracketHost(host).toLowerCase().replace(/\.$/u, "");
+  const bare = unbracketHost(host).toLowerCase();
   if (bare === "localhost") return true;
   if (net.isIPv4(bare)) return bare.startsWith("127.");
   const ipv6 = canonicalIpv6Bracketed(bare);
@@ -445,7 +445,7 @@ export async function runDeviceWith(
   const protocol: "http" | "https" = flags.https ? "https" : "http";
   const addresses = ops.lanAddresses();
   const requestedHost = flags.host ?? (flags.ios || flags.android || addresses.length === 0 ? "127.0.0.1" : "0.0.0.0");
-  const bindHost = unbracketHost(requestedHost);
+  const bindHost = unbracketHost(requestedHost).replace(/\.$/u, "");
   const isLoopback = isLoopbackHost(bindHost);
   const isWildcard = isWildcardHost(bindHost);
   const localHost = isWildcard ? (bindHost.includes(":") ? "[::1]" : "127.0.0.1") : urlHost(bindHost);
