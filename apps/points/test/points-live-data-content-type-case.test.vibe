@@ -1,0 +1,17 @@
+// spec/points/retainedFreshness.md, "The site serves each data file from the live generation, and otherwise from its own release"
+import { assert, describe, it } from "@effect/vitest"
+import { contentTypeOf } from "../src/publication/liveData.vibe"
+
+const citation = 'spec/points/retainedFreshness.md, "The site serves each data file from the live generation, and otherwise from its own release"'
+
+describe("live data content type", () => {
+  it(`serves a data file whose extension is spelled in another letter case with its type (${citation})`, () => {
+    assert.strictEqual(contentTypeOf("/data/extra.json"), "application/json; charset=utf-8")
+    assert.strictEqual(contentTypeOf("/data/extra.JSON"), "application/json; charset=utf-8")
+    assert.strictEqual(contentTypeOf("/data/extra.Json"), "application/json; charset=utf-8")
+    assert.strictEqual(contentTypeOf("/data/leaderboard/x.part"), "text/plain; charset=utf-8")
+    assert.strictEqual(contentTypeOf("/data/leaderboard/x.PART"), "text/plain; charset=utf-8")
+    assert.strictEqual(contentTypeOf("/data/extra.jsonx"), "application/octet-stream")
+    assert.strictEqual(contentTypeOf("/data/extra.bin"), "application/octet-stream")
+  })
+})

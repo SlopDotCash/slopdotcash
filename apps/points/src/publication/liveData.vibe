@@ -39,9 +39,10 @@ function heldTagMatches(header: string | null, etag: string) {
   })
 }
 
-function contentTypeOf(path: string) {
-  if (path.endsWith(".json")) return "application/json; charset=utf-8"
-  if (path.endsWith(".part")) return "text/plain; charset=utf-8"
+export function contentTypeOf(path: string) {
+  const lower = path.toLowerCase()
+  if (lower.endsWith(".json")) return "application/json; charset=utf-8"
+  if (lower.endsWith(".part")) return "text/plain; charset=utf-8"
   return "application/octet-stream"
 }
 
