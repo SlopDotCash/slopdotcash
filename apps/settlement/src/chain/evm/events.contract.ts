@@ -16,6 +16,9 @@ const independent = parseAbi([
   "event AwardCommitted(bytes32 indexed id, uint64 indexed actorId, uint128 gross, uint128 fee, bytes32 sourceDigest)",
   "event Paid(bytes32 indexed id, uint64 indexed actorId, address indexed destination, uint64 version, uint128 gross, uint128 net, uint128 fee)",
   "event MonthlyReserved(uint32 indexed period, bytes32 allocationDigest, bytes32 allocationRoot, uint128 wholeGross, uint128 remainingGross, uint32 count, uint256 sourceSequence)",
+  "event FeesClaimed(address indexed recipient, uint128 amount)",
+  "event PledgeClosed(uint32 indexed period, uint128 amount, bool reserved)",
+  "event IdentityAuthorityRotationCancelled(address indexed proposed)",
 ]);
 
 const between = (minimum: bigint, maximum: bigint) => Schema.BigInt.check(Schema.isBetweenBigInt({ minimum, maximum }));
@@ -76,3 +79,45 @@ export const encodedEventsDecodeInCanonicalOrder = contract({
   },
 });
 
+// spec/contracts/evmEscrow.md, "Anyone moves all accrued fees to the fee recipient"; spec/contracts/evmEscrow.md, "Anyone expires a pledge whose period's window closed without admission"; spec/settlement/bindingAuthority.md, "The registrar on EVM, or the project owner on Solana, proposes and may cancel one rotation at a time"
+const zeroValued = Schema.Struct({
+  who: between(0n, (1n << 160n) - 1n),
+  amount: between(0n, U128_MAX),
+  reserved: Schema.Boolean,
+  kind: Schema.Literals(["FeesClaimed", "PledgeClosed", "IdentityAuthorityRotationCancelled"]),
+});
+
+export const zeroValuedEscrowEventsDoNotDecode = contract({
+  input: zeroValued,
+  run: (value) => {
+    const position = { address: vault, blockNumber: 7n, blockHash: word(8n), transactionHash: word(9n), logIndex: 0, removed: false };
+    if (value.kind === "FeesClaimed") {
+      const topics = encodeEventTopics({ abi: independent, eventName: "FeesClaimed", args: { recipient: address(value.who) } });
+      const data = encodeAbiParameters([{ type: "uint128" }], [value.amount]);
+      return decodeEscrowLogs(vault, [{ ...position, topics: topics as ReadonlyArray<Hex>, data }]).map(describe);
+    }
+    if (value.kind === "PledgeClosed") {
+      const topics = encodeEventTopics({ abi: independent, eventName: "PledgeClosed", args: { period: 202611 } });
+      const data = encodeAbiParameters([{ type: "uint128" }, { type: "bool" }], [value.amount, value.reserved]);
+      return decodeEscrowLogs(vault, [{ ...position, topics: topics as ReadonlyArray<Hex>, data }]).map(describe);
+    }
+    const topics = encodeEventTopics({ abi: independent, eventName: "IdentityAuthorityRotationCancelled", args: { proposed: address(value.who) } });
+    return decodeEscrowLogs(vault, [{ ...position, topics: topics as ReadonlyArray<Hex>, data: "0x" }]).map(describe);
+  },
+  invariant: (value, decoded) => {
+    const at = [7n, 0];
+    const expected =
+      value.kind === "FeesClaimed"
+        ? value.amount > 0n && value.who !== 0n
+          ? [{ at, event: { name: "FeesClaimed", recipient: address(value.who), amount: value.amount } }]
+          : [{ at, kind: "malformed" }]
+        : value.kind === "PledgeClosed"
+          ? value.amount > 0n
+            ? [{ at, event: { name: "PledgeClosed", period: 202611, amount: value.amount, reserved: value.reserved } }]
+            : [{ at, kind: "malformed" }]
+          : value.who !== 0n
+            ? [{ at, event: { name: "IdentityAuthorityRotationCancelled", proposed: address(value.who) } }]
+            : [{ at, kind: "malformed" }];
+    return JSON.stringify(decoded, stringify) === JSON.stringify(expected, stringify);
+  },
+});
