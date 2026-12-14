@@ -375,7 +375,7 @@ pure def alwaysPoolBounded(p: Pool): bool = p.credits.every(c => c.credit >= 0) 
 pure def alwaysBurnBounded(p: Pool): bool = M::validAmount(p.burned) and M::validAmount(p.burnCommitted)
   and M::validAmount(p.purchased) and M::validAmount(p.burnQuantity)
   and M::validAmount(p.localSlopIncome) and M::validAmount(p.localSlopCommitted)
-  and M::compareAmounts(p.localSlopCommitted, p.localSlopIncome) <= 0
+  and M::compareAmounts(p.localSlopCommitted, H::half(p.localSlopIncome).quotient) <= 0
   and contributorShare(p) == M::zero and M::validAmount(treasuryHeld(p))
   and M::equalAmounts(M::addAmounts(burnShare(acquired(p)), treasuryHeld(p)), acquired(p))
   and M::compareAmounts(p.burnCommitted, burnShare(acquired(p))) <= 0
