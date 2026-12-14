@@ -58,7 +58,7 @@ export function consume(available: number, debits: number[]): Consumption {
   //@ ensures forall(k, 0 <= k && k < debits.length ==> 0 <= \result.applied[k] && (debits[k] >= 0 ==> \result.applied[k] <= debits[k]))
   //@ ensures forall(k, 0 <= k && k < debits.length ==> \result.applied[k] <= available)
   const applied: number[] = [];
-  let remaining = available;
+  let remaining = Number.isFinite(available) && available > 0 ? available : 0;
   let i = 0;
   while (i < debits.length) {
     //@ invariant 0 <= i && i <= debits.length
@@ -77,6 +77,7 @@ export function consume(available: number, debits: number[]): Consumption {
 /** @throws {never} */
 export function rankOf(totals: number[], points: number): number {
   //@ ensures 1 <= \result && \result <= totals.length + 1
+  if (Number.isNaN(points)) return totals.length + 1;
   let higher = 0;
   let i = 0;
   while (i < totals.length) {
