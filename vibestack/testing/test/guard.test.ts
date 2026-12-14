@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { decide, shellWrites } from "../../guard.ts";
+import { decide, shellDeletes, shellWrites } from "../../guard.ts";
 
 describe("shellWrites", () => {
   it("counts >&file as a write, like &>file and >file", () => {
@@ -21,6 +21,15 @@ describe("shellWrites", () => {
     expect(shellWrites("echo x >&2-foo", "/repo")).toEqual(["/repo/2-foo"]);
   });
 
+  it("reads an input redirect as reading, wherever it sits in the command", () => {
+    expect(shellWrites("< input tee gen/f", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellDeletes("< input rm test/x.test.ts", "/repo")).toEqual(["/repo/test/x.test.ts"]);
+    expect(shellWrites("tee out/f < gen/input", "/repo")).toEqual(["/repo/out/f"]);
+    expect(shellWrites("tee gen/f <<< hello", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("tee gen/f 0< input", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("tee gen/f <&0", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("cat <> gen/f", "/repo")).toEqual(["/repo/gen/f"]);
+  });
   it("resolves writes after cd options in the directory cd names", () => {
     expect(shellWrites("cd -P gen && echo x > f", "/repo")).toEqual(["/repo/gen/f"]);
     expect(shellWrites("cd -L gen && echo x > f", "/repo")).toEqual(["/repo/gen/f"]);
