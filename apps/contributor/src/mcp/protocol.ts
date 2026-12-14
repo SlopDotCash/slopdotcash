@@ -5,7 +5,7 @@ import { type McpTool, mcpClaimStatus } from "../../gen/contributor__mcpServer.t
 
 type ProjectSlug = string & { readonly __brand: "ProjectSlug" };
 
-const projectSlugPattern = /^[a-z0-9](?:[a-z0-9-]{0,41}[a-z0-9])?$/u;
+const projectSlugPattern = /^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$/u;
 
 /** @throws {never} */
 export function isProjectSlug(input: string): input is ProjectSlug {
@@ -111,7 +111,7 @@ export const mcpTools: ReadonlyArray<McpToolDefinition> = [
       properties: {
         projectId: {
           type: "string",
-          pattern: "^[a-z0-9](?:[a-z0-9-]{0,41}[a-z0-9])?$",
+          pattern: "^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$",
           description: "The Slop project identifier (slug), such as the project_id from find_funded_work.",
         },
         role: {
