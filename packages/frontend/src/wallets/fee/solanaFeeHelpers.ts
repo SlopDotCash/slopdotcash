@@ -19,7 +19,6 @@ export function decodeBase64Bytes(value: string): Uint8Array {
   }
 }
 
-/** @throws {never} */
 export function solanaWireBytes(prepared: Uint8Array, payer: string): Uint8Array | undefined {
   const alreadyWire =
     prepared.length > 65 && prepared[0] === 1 && prepared.subarray(1, 65).every((byte) => byte === 0);
