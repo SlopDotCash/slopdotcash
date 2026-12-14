@@ -1,0 +1,16 @@
+// spec/contributor/publication.md, "The agent-skills index keeps the three global skills first and appends each cleared project a contributor can be paid on with its pool state"
+import { assert, describe, it } from "@effect/vitest"
+import { globalAgentSkillsIndex, siteAssets } from "../src/publication/templates.vibe"
+
+const citation = `spec/contributor/publication.md, "The agent-skills index keeps the three global skills first and appends each cleared project a contributor can be paid on with its pool state"`
+const entry = (name: string) => ({ name, type: "skill-md", description: name, url: `https://slop.cash/skills/${name}`, digest: `sha256:${"a".repeat(64)}` })
+const document = (schema: string) => JSON.stringify({ $schema: schema, skills: [entry("slop"), entry("slop-contributor"), entry("slop-maintainer")] })
+const assets = (schema: string) => siteAssets({ fetch: async () => new Response(document(schema)) })
+
+describe("globalAgentSkillsIndex", () => {
+  it.effect(`serves only the discovery schema it states (${citation})`, () => effect {
+    const refused = Exit.isFailure(try exit(Effect.provide(globalAgentSkillsIndex("https://assets.invalid"), assets("https://example.invalid/other.json"))))
+    const served = try Effect.provide(globalAgentSkillsIndex("https://assets.invalid"), assets("https://schemas.agentskills.io/discovery/0.2.0/schema.json"))
+    assert.deepStrictEqual([refused, served.skills.map((skill) => skill.name)], [true, ["slop", "slop-contributor", "slop-maintainer"]])
+  })
+})

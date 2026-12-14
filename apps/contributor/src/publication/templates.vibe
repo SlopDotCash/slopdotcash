@@ -29,6 +29,7 @@ export schema GlobalAgentSkillsDocument {
   readonly skills: ReadonlyArray<GlobalAgentSkillEntry>
 }
 
+const discoverySchema = "https://schemas.agentskills.io/discovery/0.2.0/schema.json"
 const decoder = new TextDecoder("utf-8", { fatal: true })
 const decodeGlobalSkills = Schema.decodeUnknownEffect(GlobalAgentSkillsDocument)
 const expectedGlobalNames = globalRoles.map((role) => roleName(role))
@@ -55,7 +56,8 @@ export effect function globalAgentSkillsIndex(origin: string) {
   const parsed = try Effect.try({ try: (): unknown => JSON.parse(text), catch: () => new TemplateUnavailable({ path, reason: "notJson" }) })
   const decoded = decodeGlobalSkills(parsed) catch effect () => { throw new TemplateUnavailable({ path, reason: "invalidShape" }) }
   if (
-    decoded.skills.length < expectedGlobalNames.length
+    decoded.$schema !== discoverySchema
+    || decoded.skills.length < expectedGlobalNames.length
     || expectedGlobalNames.some((expected, index) => decoded.skills[index]?.name !== expected)
   ) {
     throw new TemplateUnavailable({ path, reason: "missingGlobalSkills" })
