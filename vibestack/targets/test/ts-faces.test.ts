@@ -150,6 +150,23 @@ export const admits: { readonly credit: readonly ["Admin", "User"]; readonly res
 export function parseSender(x: unknown): Role | undefined {
   return x === "Admin" || x === "User" ? x : undefined;
 }
+
+export function parseStoredState(x: unknown): Ledger | undefined {
+  if (Array.isArray(x) && x.length === 2 && x[0] === "vibestack.state/1") return parseState(x[1]);
+  if (typeof x !== "object" || x === null || Array.isArray(x)) return undefined;
+  const raw = x as Record<string, unknown>;
+  if (typeof raw.balances !== "object" || raw.balances === null || Array.isArray(raw.balances)) return undefined;
+  const balances: Record<string, unknown> = {};
+  for (const k of Object.keys(raw.balances)) {
+    if (!k.startsWith("$")) return undefined;
+    balances[k.slice(1)] = (raw.balances as Record<string, unknown>)[k];
+  }
+  return parseState({ ...raw, balances });
+}
+
+export function encodeStoredState(current: Ledger): string {
+  return JSON.stringify(["vibestack.state/1", current], (_k, v) => (typeof v === "bigint" ? v.toString() : v));
+}
 `;
 
 function makeWorkspace(prefix: string, withReact = false): string {
@@ -490,6 +507,23 @@ export const meta = {
       expect(Object.isFrozen(finalState)).toBe(true);
       expect(Object.getPrototypeOf(finalState.balances)).toBeNull();
       expect(finalState.balances).toMatchObject({ a: 10, b: 20, c: 30 });
+
+      // Stored machine: the storage codec reads legacy $-prefixed and versioned
+      // envelopes, and writes the versioned form the other faces read.
+      const legacyRaw = JSON.stringify({ total: "7", balances: { $alice: 5 }, roleCounts: {}, byId: {}, tags: [], meta: { tag: "A", note: "old" } });
+      const legacyKv = new Map<string, string>([["legacy", legacyRaw]]);
+      const legacyStorage = { get: (k: string) => Promise.resolve(legacyKv.get(k)), set: (k: string, v: string) => { legacyKv.set(k, v); return Promise.resolve(); } };
+      const legacyRes = await storeMod.createStoredMachine(legacyStorage, "legacy");
+      expect(legacyRes.ok).toBe(true);
+      if (!legacyRes.ok) throw new Error("expected ok");
+      const legacyState = await legacyRes.value.get();
+      expect(legacyState.balances).toMatchObject({ alice: 5 });
+      expect(Object.hasOwn(legacyState.balances, "$alice")).toBe(false);
+      const legacySend = await legacyRes.value.send({ type: "credit", account: "bob", amount: 3n }, admin);
+      expect(legacySend.ok).toBe(true);
+      const written = JSON.parse(legacyKv.get("legacy")!);
+      expect(Array.isArray(written) && written[0]).toBe("vibestack.state/1");
+      expect(written[1].balances).toMatchObject({ alice: 5, bob: 3 });
 
       // Zero-dep StandardSchemas
       const validEvent = storeMod.StandardSchemas.Event["~standard"].validate({ type: "credit", account: "x", amount: "42" });

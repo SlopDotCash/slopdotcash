@@ -51,9 +51,16 @@ export function plainStoreTs(name: string, source: string, text: string): string
   const passed = sender ? ", by" : "";
   const proven = (event: string) => `Proven<${stepped}, ${JSON.stringify(name)}, ${event}>`;
   const usesBigInt = /\bbigint\b/.test(text);
-  const stringifyExpr = usesBigInt
-    ? `JSON.stringify(next, (_k, v) => (typeof v === "bigint" ? v.toString() : v))`
-    : `JSON.stringify(next)`;
+  // A state with a string-keyed map carries the storage codec (parseStoredState /
+  // encodeStoredState): versioned envelopes and legacy $-prefixed keys. The Effect and
+  // vibe faces branch on it; the plain store must too, or it misreads both forms and
+  // writes a bare state the other faces refuse.
+  const storageCodec = names.includes("parseStoredState");
+  const stringifyExpr = storageCodec
+    ? `M.encodeStoredState(next)`
+    : usesBigInt
+      ? `JSON.stringify(next, (_k, v) => (typeof v === "bigint" ? v.toString() : v))`
+      : `JSON.stringify(next)`;
 
   return [
     `// GENERATED from ${source} by vibestack/spec.ts. Do not edit: change the spec and run \`pnpm gen\`.`,
@@ -169,7 +176,10 @@ export function plainStoreTs(name: string, source: string, text: string): string
     `function parseStored(raw: string): Result<${state}, NotAState> {`,
     `  let parsed: unknown;`,
     `  try { parsed = JSON.parse(raw) as unknown; } catch { return { ok: false, error: { _tag: "NotAState", input: raw } }; }`,
-    `  return decodeState(parsed);`,
+    ...(storageCodec ? [
+      `  const storedState = M.parseStoredState(parsed);`,
+      `  return storedState === undefined ? { ok: false, error: { _tag: "NotAState", input: parsed } } : { ok: true, value: freeze(storedState) };`,
+    ] : [`  return decodeState(parsed);`]),
     `}`,
     ``,
     `export async function createStoredMachine(storage: AsyncStorage, key: string, start: ${state} = M.initial): Promise<Result<AsyncPlainMachine, NotAState>> {`,
