@@ -305,14 +305,16 @@ function indexablePoolStateLabel(stateLabel: ProjectPoolSummary["stateLabel"]): 
   return stateLabel === "points-only" ? undefined : stateLabel
 }
 
-function compareCapDescending(left: string | null, right: string | null): number {
+export function compareCapDescending(left: string | null, right: string | null): number {
   const leftValid = left !== null && minorDigitsPattern.test(left)
   const rightValid = right !== null && minorDigitsPattern.test(right)
   if (!leftValid && !rightValid) return 0
   if (!leftValid) return 1
   if (!rightValid) return -1
-  if (left.length !== right.length) return left.length > right.length ? -1 : 1
-  return left === right ? 0 : left > right ? -1 : 1
+  const leftValue = left.replace(/^0+(?=\d)/u, "")
+  const rightValue = right.replace(/^0+(?=\d)/u, "")
+  if (leftValue.length !== rightValue.length) return leftValue.length > rightValue.length ? -1 : 1
+  return leftValue === rightValue ? 0 : leftValue > rightValue ? -1 : 1
 }
 
 effect function agentSkillsIndexReply(origin: string) {

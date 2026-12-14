@@ -1,0 +1,11 @@
+// spec/contributor/publication.md, "The agent-skills index keeps the three global skills first and appends each cleared project a contributor can be paid on with its pool state"
+import { assert, describe, it } from "@effect/vitest"
+import { compareCapDescending } from "../src/publication/routes.vibe"
+
+const citation = `spec/contributor/publication.md, "The agent-skills index keeps the three global skills first and appends each cleared project a contributor can be paid on with its pool state"`
+
+describe("compareCapDescending", () => {
+  it(`ranks a monthly cap by its value, not its spelling length (${citation})`, () => {
+    assert.deepStrictEqual([compareCapDescending("0001", "99"), compareCapDescending("99", "0001"), compareCapDescending("0100", "100"), compareCapDescending("0", "000"), compareCapDescending(null, "1"), compareCapDescending("1", null), compareCapDescending("x", "y")], [1, -1, 0, 0, 1, -1, 0])
+  })
+})
