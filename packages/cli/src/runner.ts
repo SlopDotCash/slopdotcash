@@ -119,7 +119,16 @@ export function defineCommand<const F extends FlagSpecs = Record<never, never>>(
           options: parseConfig,
           allowPositionals: true,
           strict: true,
+          tokens: true,
         });
+        const seen = new Set<string>();
+        for (const token of parsed.tokens) {
+          if (token.kind !== "option") continue;
+          const flag = flags[token.name];
+          if (flag === undefined || flag.kind !== "string" || flag.multiple === true) continue;
+          if (seen.has(token.name)) return { ok: false, message: `Flag --${token.name} was passed more than once.`, exitCode: 2 };
+          seen.add(token.name);
+        }
       } catch (error: unknown) {
         const message = error instanceof Error ? error.message : String(error);
         return { ok: false, message, exitCode: 2 };
