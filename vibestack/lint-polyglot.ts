@@ -43,7 +43,7 @@ const SKIP_DIRS = new Set([
   "gen",
 ]);
 
-function walkFiles(baseDir: string, ext: string, relBase = "", out: string[] = []): string[] {
+function walkFiles(baseDir: string, ext: string, issues: PolyglotLintIssue[], relBase = "", out: string[] = []): string[] {
   let entries: fs.Dirent[];
   try {
     entries = fs.readdirSync(baseDir, { withFileTypes: true });
@@ -52,11 +52,21 @@ function walkFiles(baseDir: string, ext: string, relBase = "", out: string[] = [
   }
   entries.sort((a, b) => a.name.localeCompare(b.name));
   for (const entry of entries) {
+    const rel = relBase ? `${relBase}/${entry.name}` : entry.name;
     if (entry.isDirectory()) {
       if (SKIP_DIRS.has(entry.name) || entry.name.startsWith(".")) continue;
-      walkFiles(path.join(baseDir, entry.name), ext, relBase ? `${relBase}/${entry.name}` : entry.name, out);
-    } else if (entry.name.endsWith(ext) && (entry.isFile() || (entry.isSymbolicLink() && fs.statSync(path.join(baseDir, entry.name), { throwIfNoEntry: false })?.isFile() === true))) {
-      out.push(relBase ? `${relBase}/${entry.name}` : entry.name);
+      walkFiles(path.join(baseDir, entry.name), ext, issues, rel, out);
+      continue;
+    }
+    if (!entry.name.endsWith(ext)) continue;
+    if (entry.isFile()) {
+      out.push(rel);
+    } else if (entry.isSymbolicLink()) {
+      try {
+        if (fs.statSync(path.join(baseDir, entry.name), { throwIfNoEntry: false })?.isFile() === true) out.push(rel);
+      } catch {
+        issues.push({ rule: "filesystem/unreadable-source", file: rel, line: 1, message: "Cannot resolve linked source for policy checks" });
+      }
     }
   }
   return out;
@@ -815,8 +825,9 @@ function collectPythonOwnerContext(ownerDir: string): { ownMachines: string[]; l
 }
 
 async function lintPythonOwner(ownerDir: string): Promise<PolyglotLintResult> {
-  const files = walkFiles(ownerDir, ".py");
-  if (files.length === 0) return summarize("python", []);
+  const issues: PolyglotLintIssue[] = [];
+  const files = walkFiles(ownerDir, ".py", issues);
+  if (files.length === 0) return summarize("python", issues);
   const pyBin = resolveVenvPython(ownerDir) ?? onPath("python3") ?? onPath("python");
   if (!pyBin) {
     return summarize("python", [{
@@ -824,7 +835,7 @@ async function lintPythonOwner(ownerDir: string): Promise<PolyglotLintResult> {
       file: ".",
       line: 1,
       message: "python3 is not on PATH; cannot run Python AST policy linter",
-    }]);
+    }, ...issues]);
   }
   const { ownMachines, localPkgs } = collectPythonOwnerContext(ownerDir);
   const output = await new Promise<{ code: number; stdout: string; stderr: string }>((resolve, reject) => {
@@ -847,10 +858,10 @@ async function lintPythonOwner(ownerDir: string): Promise<PolyglotLintResult> {
       file: ".",
       line: 1,
       message: `Python AST linter failed: ${output.stderr.trim() || `exit ${output.code}`}`,
-    }]);
+    }, ...issues]);
   }
   const parsed = JSON.parse(output.stdout) as PolyglotLintIssue[];
-  return summarize("python", parsed);
+  return summarize("python", [...issues, ...parsed]);
 }
 
 interface RustToken {
@@ -1433,15 +1444,15 @@ function lintRustFile(
 }
 
 function lintRustOwner(ownerDir: string, lang: "rust" | "solana"): PolyglotLintResult {
-  const files = walkFiles(ownerDir, ".rs");
-  if (files.length === 0) return summarize(lang, []);
+  const issues: PolyglotLintIssue[] = [];
+  const files = walkFiles(ownerDir, ".rs", issues);
+  if (files.length === 0) return summarize(lang, issues);
   const ownCrates = new Set<string>();
   const ownerPkg = readCargoPackageName(path.join(ownerDir, "Cargo.toml"));
   const genPkg = readCargoPackageName(path.join(ownerDir, "gen", "Cargo.toml"));
   if (ownerPkg) ownCrates.add(ownerPkg);
   if (genPkg) ownCrates.add(genPkg);
 
-  const issues: PolyglotLintIssue[] = [];
   for (const rel of files) {
     const source = fs.readFileSync(path.join(ownerDir, rel), "utf8");
     lintRustFile(rel, source, ownCrates, issues);
@@ -1515,10 +1526,9 @@ function tokenizeSolidity(source: string): { codeLines: string[]; commentLines: 
 
 function lintSolidityOwner(ownerDir: string): PolyglotLintResult {
   const srcDir = path.join(ownerDir, "src");
-  const files = fs.existsSync(srcDir) ? walkFiles(srcDir, ".sol", "src") : [];
-  if (files.length === 0) return summarize("solidity", []);
-
   const issues: PolyglotLintIssue[] = [];
+  const files = fs.existsSync(srcDir) ? walkFiles(srcDir, ".sol", issues, "src") : [];
+  if (files.length === 0) return summarize("solidity", issues);
   for (const rel of files) {
     const source = fs.readFileSync(path.join(ownerDir, rel), "utf8");
     const { codeLines, commentLines } = tokenizeSolidity(source);

@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it, vi } from "vitest";
 import { loadConfig, ownerConfigFor } from "../../config.ts";
 import { conformance, shelled } from "../../conform.ts";
 import { checkPolyglotToolchainExtras, checkTargetToolchains } from "../../doctor.ts";
@@ -453,6 +453,24 @@ describe("lintPolyglotOwner (symlinked source files)", () => {
     const cleanRes = await lintPolyglotOwner(clean, "solidity");
     expect(cleanRes.ok).toBe(true);
     expect(cleanRes.issues).toEqual([]);
+  });
+
+  it("reports a source lookup failure and keeps checking the remaining files", async () => {
+    const outside = makeProject("vs-lint-stat-out-", { "Clean.sol": "contract Clean {}\n" });
+    const owner = makeProject("vs-lint-stat-owner-", { "src/Words.sol": "// TODO finish\ncontract Words {}\n" });
+    fs.symlinkSync(path.join(outside, "Clean.sol"), path.join(owner, "src/A.sol"), "file");
+    const stat = vi.spyOn(fs, "statSync").mockImplementationOnce(() => { throw new Error("source lookup failed"); });
+    try {
+      const result = await lintPolyglotOwner(owner, "solidity");
+      expect(stat).toHaveBeenCalledWith(path.join(owner, "src/A.sol"), { throwIfNoEntry: false });
+      expect(result.ok).toBe(false);
+      expect(result.issues.map(({ file, rule }) => [file, rule])).toEqual([
+        ["src/A.sol", "filesystem/unreadable-source"],
+        ["src/Words.sol", "solidity/hygiene"],
+      ]);
+    } finally {
+      stat.mockRestore();
+    }
   });
 });
 
