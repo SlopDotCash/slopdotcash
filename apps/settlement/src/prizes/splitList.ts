@@ -57,7 +57,9 @@ export function splitList(at: SplitVault, freeBalance: bigint, weights: Readonly
 /** @throws {never} */
 export function estimateShare(statedAmount: string, points: number, total: number): string {
   if (!/^[0-9]+$/u.test(statedAmount) || total <= 0 || points <= 0 || !Number.isSafeInteger(points) || !Number.isSafeInteger(total)) return "0";
-  return ((BigInt(statedAmount) * BigInt(points)) / BigInt(total)).toString();
+  const stated = BigInt(statedAmount);
+  const share = (stated * BigInt(points)) / BigInt(total);
+  return (share > stated ? stated : share).toString();
 }
 
 /** @throws {never} */
