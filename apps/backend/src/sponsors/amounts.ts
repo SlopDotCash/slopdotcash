@@ -12,7 +12,9 @@ export function parsePositiveMinor(raw: string): bigint | undefined {
 
 /** @throws {never} */
 export function parseNonNegativeMinor(raw: string): bigint {
-  return nonNegativeMinorPattern.test(raw) ? BigInt(raw) : 0n;
+  if (raw.length > 39 || !nonNegativeMinorPattern.test(raw)) return 0n;
+  const value = BigInt(raw);
+  return value <= maxMinorAmount ? value : 0n;
 }
 
 /** @throws {never} */
