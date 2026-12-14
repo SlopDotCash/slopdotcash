@@ -40,6 +40,7 @@ const entriesIn = (dir: string) => { try { return fs.readdirSync(dir).filter((na
 const namesIn = (dir: string) => { try { return new Set(fs.readdirSync(dir)); } catch { return new Set<string>(); } };
 const statOf = (file: string) => fs.statSync(file, { throwIfNoEntry: false }) ?? null;
 const giveTimes = (file: string, of: fs.Stats) => { try { fs.utimesSync(file, of.atimeMs / 1000, of.mtimeMs / 1000); } catch { /* gone meanwhile */ } };
+const sameBytes = (a: string, b: string) => { try { return fs.readFileSync(a).equals(fs.readFileSync(b)); } catch { return false; } };
 
 /**
  * Puts `from` at `to` whole, never in part: a hard link, or a copy with the
@@ -164,7 +165,7 @@ function recentPool(pool: string, now: number): string[] {
  * deletes a copy it cannot read and recomputes it. An entry unused for
  * SPEC_KEEP_MS stays out. With `sharing`, the ledger learns the format each
  * directory with such entries writes, and with "rw" the entries new to the
- * pool, and replacements of another size, once each, as fresh: without a
+ * pool, and replacements whose bytes differ, once each, as fresh: without a
  * store to publish to nothing would ever take them off that list. A box with
  * no ledger it can read (one upgraded from an older ledger, or sharing for the
  * first time) lists the pool's recent entries too, once: harvests never find
@@ -187,8 +188,12 @@ export async function harvest(paths: DepotPaths, worktree: string, store: Depot[
       const mine = statOf(from);
       const held = mine && have.has(name) ? statOf(path.join(to, name)) : null;
       if (!mine || (held ? Math.floor(mine.mtimeMs) <= Math.floor(held.mtimeMs) || (mine.dev === held.dev && mine.ino === held.ino) : now - mine.mtimeMs > SPEC_KEEP_MS)) continue;
-      if (held && store === "copied" && mine.size === held.size) giveTimes(path.join(to, name), mine);
-      else if (place(from, path.join(to, name), { store, replace: held !== null }) && mine.size !== held?.size) made.push(name);
+      // Same size is not same bytes once the mtime says the entry was made again (a copy the
+      // cache could not read, deleted and recomputed): bumping the pool copy's times alone
+      // would keep the stale bytes and, the mtimes now equal, skip it on every later harvest.
+      const same = held !== null && mine.size === held.size && sameBytes(from, path.join(to, name));
+      if (held && store === "copied" && same) giveTimes(path.join(to, name), mine);
+      else if (place(from, path.join(to, name), { store, replace: held !== null }) && (held === null || mine.size !== held.size || !same)) made.push(name);
     }
     fresh.push(...made.map((name) => `${slug}/${name}`));
     const format = sharing && made.length > 0 ? writtenFormat(to, made) : null;

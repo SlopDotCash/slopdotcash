@@ -398,6 +398,36 @@ describe("depot", () => {
     expect((JSON.parse(read(paths.pool, "ledger.json")) as Ledger).fresh).toEqual([`.spec-cache/${path.basename(entry)}`]);
   });
 
+  it("replaces a same-size recomputed entry whose bytes differ, on a copied store and a linked one, and lists it fresh", async () => {
+    for (const store of ["copied", "linked"] as const) {
+      const root = fs.mkdtempSync(path.join(os.tmpdir(), `vsr-same-size-${store}-`));
+      dirs.push(root);
+      const paths = depotPaths({ root: path.join(root, "depot"), store }, "r");
+      const worktree = path.join(root, "wt");
+      const entry = ".spec-cache/action-0123456789abcdef01234567.json.zst";
+      const remake = (body: string, at: number) => {
+        // Deleted and written whole again, as cache.ts does: a new inode, not the pool's link.
+        fs.rmSync(path.join(worktree, entry), { force: true });
+        write(worktree, entry, body);
+        const when = new Date(at);
+        fs.utimesSync(path.join(worktree, entry), when, when);
+      };
+      const base = Date.now() - 60_000;
+      remake("AAAA", base);
+      expect(await harvest(paths, worktree, store, "rw")).toBe(1);
+      // The pool copy is deleted from the worktree as unreadable and recomputed: same size,
+      // different bytes, newer. It must replace the pool copy and be listed fresh again.
+      fs.writeFileSync(paths.ledger, JSON.stringify(emptyLedger));
+      remake("BBBB", base + 10_000);
+      expect(await harvest(paths, worktree, store, "rw")).toBe(1);
+      expect(read(paths.pool, entry)).toBe("BBBB");
+      expect((JSON.parse(read(paths.pool, "ledger.json")) as Ledger).fresh).toEqual([entry]);
+      // Remade identically, it is not new again.
+      remake("BBBB", base + 20_000);
+      expect(await harvest(paths, worktree, store, "rw")).toBe(0);
+    }
+  });
+
   function aroundFixture() {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "vsr-around-"));
     dirs.push(root);
