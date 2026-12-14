@@ -52,7 +52,8 @@ export const rankedSeverities: ReadonlyArray<RoutineSeverity> = ["unresolved", "
 
 /** @throws {never} */
 export function routineMode(value: string | undefined): RoutineMode {
-  return value === "dry_run" || value === "live" ? value : "off";
+  const mode = value?.trim().toLowerCase();
+  return mode === "dry_run" || mode === "live" ? mode : "off";
 }
 
 /** @throws {never} */
