@@ -773,13 +773,21 @@ export function parseDirectCommitWorkUnitRecord(
     })
   }
   const out: DirectCommitSource[] = []
+  const seenUnits = new Set<string>()
   for (const unit of decoded.units) {
     if (unit.assessment.status !== "assessed" || unit.assessment.tier === null || unit.claimIds.length === 0) continue
+    if (seenUnits.has(unit.workUnitId)) continue
+    const seenPaths = new Set<string>()
     const claims = unit.claimIds.flatMap((id) => {
       const found = claimsById.get(id)
-      return found === undefined ? [] : [found]
+      if (found === undefined) return []
+      const key = `${found.commitSha}\u0000${found.path}`
+      if (seenPaths.has(key)) return []
+      seenPaths.add(key)
+      return [found]
     })
     if (claims.length === 0) continue
+    seenUnits.add(unit.workUnitId)
     const headSha = binding.headSha
     out.push({
       id: binding.pullRequestNodeId,
