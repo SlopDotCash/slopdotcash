@@ -273,17 +273,46 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+/**
+ * What a `shred` overwrites, and whether it also removes it: its operands past `-n`/`-s` and
+ * `--iterations`/`--size`/`--random-source` values, attached or separate, and `--`, with `-`
+ * left out since that shreds standard output. Removal is `-u` in a cluster before any
+ * value-taking letter, or `--remove` with its optional `=HOW`.
+ */
+function shred(rest: string[]): { files: string[]; remove: boolean } {
+  const files: string[] = [];
+  let remove = false, options = true;
+  for (let at = 0; at < rest.length; at++) {
+    const word = rest[at]!;
+    if (!options || word === "-" || !word.startsWith("-")) { if (word !== "-") files.push(word); continue; }
+    if (word === "--") { options = false; continue; }
+    if (word.startsWith("--")) {
+      const [name, attached] = word.slice(2).split("=", 2);
+      if (name === "remove") remove = true;
+      else if (["iterations", "size", "random-source"].includes(name!) && attached === undefined) at++;
+      continue;
+    }
+    const letters = word.slice(1);
+    const valueAt = [...letters].findIndex((letter) => letter === "n" || letter === "s");
+    if ([...(valueAt === -1 ? letters : letters.slice(0, valueAt))].includes("u")) remove = true;
+    if (valueAt !== -1 && valueAt === letters.length - 1) at++;
+  }
+  return { files, remove };
+}
+
+/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i`, `perl -i` and `shred`, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
   return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    const operands = verb === "shred" ? shred(rest).files : edits ? rest.filter((word) => !word.startsWith("-")) : [];
+    return [...writes, ...operands].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
-/** The files a shell command line deletes: the operands of `rm`, `git rm` and `unlink`, each resolved where it runs. */
+/** The files a shell command line deletes: the operands of `rm`, `git rm` and `unlink`, and of `shred -u`/`--remove`, each resolved where it runs. */
 export function shellDeletes(line: string, cwd: string): string[] {
   return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir }) => {
+    if (verb === "shred") { const { files, remove } = shred(rest); return remove ? files.map((target) => path.resolve(dir, target)) : []; }
     let base = dir, args = rest;
     if (verb === "git") {
       for (; args[0]?.startsWith("-"); args = args.slice(args[0] === "-C" || args[0] === "-c" ? 2 : 1)) if (args[0] === "-C" && args[1]) base = path.resolve(base, args[1]);
