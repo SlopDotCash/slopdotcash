@@ -52,7 +52,7 @@ export function units(value: number): bigint {
 
 /** @throws {never} */
 export function wordValue(hex: string): bigint {
-  return /^0x[0-9a-f]{1,64}$/u.test(hex) ? BigInt(hex) : -1n;
+  return /^0x[0-9a-f]{1,64}$/iu.test(hex) ? BigInt(hex) : -1n;
 }
 
 /** @throws {never} */
