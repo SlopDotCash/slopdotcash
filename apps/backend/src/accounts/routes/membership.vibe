@@ -52,6 +52,10 @@ const nodeIdShape = /^[A-Za-z0-9_=-]{4,256}$/u
 const assertionShape = /^slop_assert_v1_[A-Za-z0-9_-]{40,128}$/u
 const cursorShape = /^[A-Za-z0-9_=-]{4,256}$/u
 const revocationShape = /^[a-f0-9]{24}$/u
+
+export function revocationPrefixOf(value: unknown): string | undefined {
+  return typeof value === "string" && /^[a-fA-F0-9]{24}$/u.test(value) ? value.toLowerCase() : undefined
+}
 const defaultPageSize = 25
 const maxPageSize = 500
 const pageSizeShape = /^[1-9][0-9]{0,2}$/u
@@ -180,8 +184,8 @@ effect function revokeSession() {
   if (presented.kind !== "live") return sessionRefusal(presented)
   const value = try boundedObject(1024)
   if (value === undefined) return bare(postPointsSessionsRevoke.invalidRequestV2)
-  const prefix = value.id
-  if (typeof prefix !== "string" || !revocationShape.test(prefix)) return bare(postPointsSessionsRevoke.invalidSession)
+  const prefix = revocationPrefixOf(value.id)
+  if (prefix === undefined || !revocationShape.test(prefix)) return bare(postPointsSessionsRevoke.invalidSession)
   const revoked = send({ kind: "revokeSession", prefix }, { kind: "session", hash: presented.hash }) catch effect (error) => match (error) {
     when Rejected: undefined;
     default: throw error;

@@ -1,0 +1,11 @@
+// spec/backend/accounts.md, "Sign-out ends only the caller's session and revocation never reaches another account"
+import { assert, describe, it } from "@effect/vitest"
+import { revocationPrefixOf } from "../src/accounts/routes/membership.vibe"
+
+const citation = `spec/backend/accounts.md, "Sign-out ends only the caller's session and revocation never reaches another account"`
+
+describe("revocationPrefixOf", () => {
+  it(`reads a session revocation prefix spelled in any case (${citation})`, () => {
+    assert.deepStrictEqual(["ab".repeat(12), "AB".repeat(12), "Ab".repeat(12), "ag".repeat(12), "ab".repeat(11), 42].map((value) => revocationPrefixOf(value)), ["ab".repeat(12), "ab".repeat(12), "ab".repeat(12), undefined, undefined, undefined])
+  })
+})
