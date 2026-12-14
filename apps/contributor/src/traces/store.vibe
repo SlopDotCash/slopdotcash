@@ -36,6 +36,7 @@ export interface Settled {
   readonly event?: EventRow
   readonly put?: Put
   readonly termsConflict?: boolean
+  readonly eventConflict?: boolean
 }
 
 export interface RunRequest {
@@ -414,7 +415,11 @@ export effect function appendEvent(input: AppendEvent) {
       githubObject: input.githubObject ?? "",
     }, signedIn(input.by))
     const prior = loaded.rows.events.find((event) => event.idempotency_key === input.key)
-    if (next.reply !== "ReplyCreated") return unchanged(loaded, next, prior === undefined ? {} : { event: prior })
+    if (next.reply !== "ReplyCreated") {
+      const bodyConflict = next.reply === "ReplyExisting" && prior !== undefined
+        && (prior.github_url !== (input.githubUrl ?? null) || prior.head_sha !== (input.headSha ?? null))
+      return unchanged(loaded, next, prior === undefined ? {} : { event: prior, ...(bodyConflict ? { eventConflict: true } : {}) })
+    }
     const run = try recorded(loaded)
     const event: EventRow = {
       id,

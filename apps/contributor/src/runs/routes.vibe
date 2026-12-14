@@ -200,6 +200,7 @@ effect function appended(input: Admission<"bearer">) {
   const headSha = try optional(fields, "headSha", validGitSha, rows.invalidRequestInvalidHeadSha)
   const key = try idempotencyKey(rows.invalidIdempotencyKey)
   const settled = try settledOr(appendEvent({ run: { runId }, by, key, kind, source, occurredAt, githubObject, githubUrl, headSha }), rows.idempotencyConflictIdempotencyKeyWasReused)
+  if (settled.eventConflict === true) throw refused(rows.idempotencyConflictIdempotencyKeyWasReused)
   const refusal = refusalOf({
     ReplyConflict: rows.idempotencyConflictIdempotencyKeyWasReused,
     ReplyFinalized: rows.runFinalizedRunIsFinalized,

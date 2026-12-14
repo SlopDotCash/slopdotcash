@@ -2725,9 +2725,11 @@ layer(Layer.merge(Running, webCrypto), { excludeTestServices: true, timeout: "30
     const beforeEvent = try runEvidence(probe)
     const t1 = try eventAt(-2)
     const t2 = try eventAt(-1)
-    const firstBody = { kind: "pull_request_opened", occurredAt: t1, source: "agent", githubObjectId: node, githubUrl: "https://github.com/relay-org/relay/pull/41" }
+    const firstBody = { kind: "pull_request_opened", occurredAt: t1, source: "agent", githubObjectId: node, githubUrl: "https://github.com/relay-org/relay/pull/41", headSha: "a".repeat(40) }
     const first = try call(`/api/v1/runs/${runId}/events`, { json: firstBody, headers: signed(token, "pr-opened-story-ev-0001") })
     const firstRetry = try call(`/api/v1/runs/${runId}/events`, { json: firstBody, headers: signed(token, "pr-opened-story-ev-0001") })
+    const urlRetry = try call(`/api/v1/runs/${runId}/events`, { json: { ...firstBody, githubUrl: "https://github.com/relay-org/relay/pull/42" }, headers: signed(token, "pr-opened-story-ev-0001") })
+    const headRetry = try call(`/api/v1/runs/${runId}/events`, { json: { ...firstBody, headSha: "b".repeat(40) }, headers: signed(token, "pr-opened-story-ev-0001") })
     const second = try call(`/api/v1/runs/${runId}/events`, { json: { ...firstBody, occurredAt: t2 }, headers: signed(token, "pr-opened-story-ev-0002") })
     const foreign = try call(`/api/v1/runs/${runId}/events`, { json: firstBody, headers: signed(otherToken, "pr-opened-story-ev-0003") })
     const afterEvent = {
@@ -2750,6 +2752,7 @@ layer(Layer.merge(Running, webCrypto), { excludeTestServices: true, timeout: "30
       created: [created.status, retriedRun.status, text(retriedRun, "serverRunId") === runId, refusalOf(conflictRun)],
       beforeEvent,
       events: [first.status, firstRetry.status, text(firstRetry, "eventId") === text(first, "eventId"), second.status, text(second, "eventId") !== text(first, "eventId")],
+      bodyRetries: [refusalOf(urlRetry), refusalOf(headRetry)],
       foreign: refusalOf(foreign),
       afterEvent,
       finalized: [uploaded.status, finalized.status, refusalOf(afterFinal)],
@@ -2759,6 +2762,7 @@ layer(Layer.merge(Running, webCrypto), { excludeTestServices: true, timeout: "30
       created: [201, 200, true, [409, "idempotency_conflict", "Idempotency key was reused"]],
       beforeEvent: false,
       events: [201, 200, true, 201, true],
+      bodyRetries: [[409, "idempotency_conflict", "Idempotency key was reused"], [409, "idempotency_conflict", "Idempotency key was reused"]],
       foreign: [404, "not_found", "Run not found"],
       afterEvent: { exact: true, otherActor: false, otherNode: false, otherProject: false, otherRepo: false },
       finalized: [201, 200, [409, "run_finalized", "Run is finalized"]],
