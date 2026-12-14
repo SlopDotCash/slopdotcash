@@ -339,7 +339,7 @@ contribution_fields = (
     "maintainerNotes",
 )
 project_id_pattern = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?")
-repository_id_pattern = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
+repository_id_pattern = re.compile(r"(?!\.\.?/)[A-Za-z0-9_.-]+/(?!\.\.?$)[A-Za-z0-9_.-]+")
 max_manifest_bytes = 1_048_576
 
 
