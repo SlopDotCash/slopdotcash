@@ -371,6 +371,27 @@ describe("depot", () => {
     expect(fs.existsSync(path.join(paths.pool, "a~b~.spec-cache"))).toBe(false);
   });
 
+  it("never pools or seeds a spec entry that is a symlink to a file outside the cache", async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "vsr-symlink-"));
+    dirs.push(root);
+    const paths = depotPaths({ root: path.join(root, "depot"), store: "copied" }, "r");
+    const entry = "action-0123456789abcdef01234567.json.zst";
+    const outside = path.join(root, "outside.txt");
+    fs.writeFileSync(outside, "outside the worktree");
+    const worktree = path.join(root, "wt");
+    fs.mkdirSync(path.join(worktree, ".spec-cache"), { recursive: true });
+    fs.symlinkSync(outside, path.join(worktree, ".spec-cache", entry));
+    expect(await harvest(paths, worktree, "copied", "rw")).toBe(0);
+    expect(fs.existsSync(path.join(paths.pool, ".spec-cache", entry))).toBe(false);
+
+    fs.mkdirSync(path.join(paths.pool, ".spec-cache"), { recursive: true });
+    fs.symlinkSync(outside, path.join(paths.pool, ".spec-cache", entry));
+    const other = path.join(root, "wt2");
+    fs.mkdirSync(other);
+    expect(seedPool(paths.pool, other, "copied")).toBe(0);
+    expect(fs.existsSync(path.join(other, ".spec-cache", entry))).toBe(false);
+  });
+
   it("copies spec results where the depot is on another device, whole and with their times, and takes none back that it forgot", async () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "vsr-copied-"));
     dirs.push(root);

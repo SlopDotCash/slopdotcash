@@ -44,13 +44,16 @@ const giveTimes = (file: string, of: fs.Stats) => { try { fs.utimesSync(file, of
 /**
  * Puts `from` at `to` whole, never in part: a hard link, or a copy with the
  * same times where the depot is on another device, made under another name
- * and renamed when it copies or replaces. False when it could not, or when
- * `to` was there and `how.replace` is off.
+ * and renamed when it copies or replaces. False when it could not, when
+ * `from` is not a plain file (an entry name that is a symlink would otherwise
+ * pool or seed whatever it points at, outside the cache), or when `to` was
+ * there and `how.replace` is off.
  */
 function place(from: string, to: string, how: { readonly store: Depot["store"]; readonly replace: boolean }): boolean {
   const crossDevice = (error: unknown) => (error as NodeJS.ErrnoException).code === "EXDEV";
   const staged = `${to}.${process.pid}.${randomBytes(4).toString("hex")}.part`;
   try {
+    if (!fs.lstatSync(from).isFile()) return false;
     let copy = how.store === "copied";
     if (!copy && !how.replace) {
       try { fs.linkSync(from, to); return true; } catch (error) { if (!crossDevice(error)) return false; }
