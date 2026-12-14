@@ -172,7 +172,7 @@ export function coverReading(
   const marked = closed && keepMarked && Number.isFinite(closedAt) && validWindow && closedAt <= windowEnds;
   const graceMs = standingDepositStrikeGraceHours * hourMs;
   const storedStrikeMs = cover.strike_seen_at === null ? Number.NaN : Date.parse(cover.strike_seen_at);
-  const validStoredStrike = isValidDateMs(storedStrikeMs) && isValidDateMs(storedStrikeMs + graceMs);
+  const validStoredStrike = isValidDateMs(storedStrikeMs) && isValidDateMs(storedStrikeMs + graceMs) && storedStrikeMs >= closedAt;
   const strikeSeenAt = marked ? (validStoredStrike ? cover.strike_seen_at : new Date(nowMillis).toISOString()) : null;
   const strikeSeenMs = marked ? (validStoredStrike ? storedStrikeMs : nowMillis) : Number.NaN;
   const prOpen: 0 | 1 = open ? 1 : 0;

@@ -70,3 +70,25 @@ export const readableTimesSchedulePendingGraceAndClampedWatchWindow = contract({
     watch.nextCheckAt === new Date(Math.max(now + 60_000, Math.min(now + dayMs, windowEnds + 60_000))).toISOString() &&
     watch.unreadableTime === null,
 });
+
+export const aStrikeTimeBeforeTheCloseHealsAndStrikesAfterTheGrace = contract({
+  input: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 30 * dayMs })),
+  run: (beforeCloseMs: number) => {
+    const pull = { state: "closed", merged: false, closed_at: "2026-11-25T00:00:00.000Z", labels: [{ name: keepFeeLabel }] };
+    const seenBeforeClose = new Date(Date.parse("2026-11-25T00:00:00.000Z") - beforeCloseMs).toISOString();
+    const first = coverReading({ window_start: "2026-11-20T00:00:00.000Z", state: "pending", strike_seen_at: seenBeforeClose }, pull, now);
+    const afterGrace = coverReading({ window_start: "2026-11-20T00:00:00.000Z", state: first.state, strike_seen_at: first.strikeSeenAt }, pull, now + graceMs);
+    const atClose = coverReading({ window_start: "2026-11-20T00:00:00.000Z", state: "pending", strike_seen_at: "2026-11-25T00:00:00.000Z" }, pull, now);
+    return { first, afterGrace, atClose };
+  },
+  invariant: (_beforeCloseMs: number, { first, afterGrace, atClose }) =>
+    first.state === "pending" &&
+    first.strikeSeenAt === new Date(now).toISOString() &&
+    first.nextCheckAt === new Date(now + graceMs).toISOString() &&
+    first.unreadableTime === "strike_seen_at" &&
+    afterGrace.state === "strike" &&
+    afterGrace.nextCheckAt === null &&
+    afterGrace.unreadableTime === null &&
+    atClose.state === "strike" &&
+    atClose.unreadableTime === null,
+});
