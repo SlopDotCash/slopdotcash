@@ -1,5 +1,6 @@
 // spec/security/bounty.md, "Cases of one project share holds, funds and the route observation"; spec/security/bounty.md, "The earliest human-confirmed eligible report of a root cause qualifies first"; spec/security/bounty.md, "A vault reservation needs a fresh finalized snapshot that still covers the award"; spec/security/bounty.md, "A finalized vault payout settles its hold and keeps the record"; spec/security/bounty.md, "One root cause holds at most one proposal or award obligation"
 import { Cause, Effect, Exit, Layer, ManagedRuntime, Redacted } from "effect";
+import { Crypto, make as makeCrypto } from "vibelang-runtime/experimental/Crypto";
 import type { ExecutionContext, Fetcher } from "@repo/platform/bindings";
 import { webCrypto } from "@repo/platform/crypto";
 import { D1, type Statement, d1, sql } from "@repo/platform/d1";
@@ -62,6 +63,7 @@ let funds: { readonly view: ProgramFundsView | undefined; readonly finalized: bo
 let route: { readonly direct: DirectRoute | undefined; readonly observedAt: number } = { direct: undefined, observedAt: 0 };
 const cases = new Map<number, string>();
 let keys = 0;
+let uuidSequence = 0;
 let receiptTerms: ReceiptTerms | undefined;
 let earlierId: string | undefined;
 
@@ -174,7 +176,7 @@ const shellAsset = (asset: string) => asset === "usdc" ? "USDC" : asset;
 
 async function receive(id: number, event: Extract<Event, { type: "receive" }>): Promise<Outcome> {
   if (cases.has(id) || (id !== 1 && id !== 2)) return "refused";
-  const caseId = `sc_bounty_g${generation}_${id}`;
+  const caseId = `sc_0${id}_bounty_g${generation}`;
   const submissionId = `ss_bounty_g${generation}_${id}`;
   const digest = "b".repeat(64);
   const terms: ReceiptTerms = { ...event.terms, asset: shellAsset(event.terms.asset), receivedAt: base() + event.terms.receivedAt, publishedAt: base() + event.terms.publishedAt };
@@ -219,7 +221,19 @@ function githubUser(actor: number) {
   return `member-${id}`;
 }
 
-async function adopted(id: number, advisory: string, result: Outcome): Promise<Outcome> {
+async function adopted(id: 1 | 2, advisory: string, program: Effect.Effect<unknown, unknown, Services>): Promise<Outcome> {
+  const result = await outcome(Effect.updateService(program, Crypto, (live) => {
+    const ordered = makeCrypto({
+      digest: live.digest.bind(live),
+      randomBytes: (size) => {
+        const bytes = new Uint8Array(size);
+        bytes[0] = id;
+        new DataView(bytes.buffer).setUint32(12, ++uuidSequence);
+        return bytes;
+      },
+    });
+    return { ...live, randomUUIDv4: () => ordered.randomUUIDv4() };
+  }));
   const [found] = (await db.prepare("SELECT id FROM security_cases WHERE project_id=? AND advisory_ghsa=? AND reporter_github_id=?").bind(project, advisory, githubId(1)).all()).results;
   if (result === "accepted" && typeof found?.id === "string") cases.set(id, found.id);
   return result;
@@ -229,7 +243,7 @@ async function claim(id: number, by: unknown): Promise<Outcome> {
   if (cases.has(id) || (id !== 1 && id !== 2) || Number(by ?? 0) !== 1) return "refused";
   const advisory = github.world.addAdvisory(repository, { author: githubUser(1), summary: "Bounty claimed advisory", description: "A conformance advisory that GitHub lists for the claimant." }).ghsaId;
   claimAdvisories.set(id, advisory);
-  return adopted(id, advisory, await outcome(claimed(actorOf(by), { mode: "claim", projectId: project, advisory, idempotencyKey: key() })));
+  return adopted(id, advisory, claimed(actorOf(by), { mode: "claim", projectId: project, advisory, idempotencyKey: key() }));
 }
 
 async function record(id: number, event: Extract<Event, { type: "recordAttested" }>, by: unknown): Promise<Outcome> {
@@ -238,10 +252,10 @@ async function record(id: number, event: Extract<Event, { type: "recordAttested"
   clock.set(Math.max(clock.now(), base() + event.terms.receivedAt + 1));
   const generated = Array.from({ length: 4 }, (_, place) => ghsaAlphabet[Math.floor(generation / 20 ** place) % 20]).join("");
   const advisory = `GHSA-2345-${generated}-${id === 1 ? "rvwx" : "hjmp"}`;
-  return adopted(id, advisory, await outcome(recorded(actorOf(by), {
+  return adopted(id, advisory, recorded(actorOf(by), {
     mode: "record", projectId: project, advisory, idempotencyKey: key(), reporterGithubId: githubId(1), reporterGithubLogin: `member-${githubId(1)}`,
     receivedAt: at(event.terms.receivedAt), confirmation: event.confirmed,
-  })));
+  }));
 }
 
 async function verify(id: number, event: Extract<Event, { type: "verifyLink" }>, by: unknown): Promise<Outcome> {
