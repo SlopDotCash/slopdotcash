@@ -71,7 +71,7 @@ describe("Publish and edit posts", () => {
     await shown(heading("New post")).toMatchObject({ visible: true });
     await shown({ text: "Save the draft to upload media." }).toMatchObject({ visible: true });
     await site.fill(named("textbox", "Title"), "How Slop works");
-    await site.fill(named("textbox", "Slug"), "how-slop-works");
+    await site.fill(named("textbox", "Slug"), " How-Slop-Works ");
     await site.fill(named("textbox", "Summary"), "Contributors earn Points for work maintainers accept.");
     await site.fill(named("textbox", "Block 1 text"), "Point your agent at slop.cash.");
     await site.click(named("button", "Save draft"));
