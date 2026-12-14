@@ -37,7 +37,7 @@ export function programDataAddress(program: Address): Address {
 
 /** @throws {never} */
 export function projectAddress(program: Address, owner: Address, projectId: Digest, purpose: Purpose): Address {
-  return derive([utf8("project"), keyBytes(owner), digestBytes(projectId), Uint8Array.of(PURPOSE_BYTE[purpose])], program);
+  return derive([utf8("project"), keyBytes(owner), digestBytes(projectId), Uint8Array.of(Object.hasOwn(PURPOSE_BYTE, purpose) ? PURPOSE_BYTE[purpose] : 255)], program);
 }
 
 /** @throws {never} */
