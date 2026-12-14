@@ -57,12 +57,13 @@ export function cycleLifecyclePresentation(cycle: Lifecycle, nowMs: number): Sta
 
 /** @throws {never} */
 export function pointsText(thirds: number): string {
+  if (!Number.isFinite(thirds) || thirds < 0) return "unknown";
   return pointsOf(thirds).toLocaleString("en-US");
 }
 
 /** @throws {never} */
 export function percentText(partsPerMillion: number | bigint): string {
-  if (typeof partsPerMillion === "number" && !Number.isFinite(partsPerMillion)) return `${partsPerMillion}%`;
+  if (typeof partsPerMillion === "number" && !Number.isFinite(partsPerMillion)) return "unknown";
   const ppm = typeof partsPerMillion === "bigint" ? partsPerMillion : BigInt(Math.round(partsPerMillion));
   const hundredths = ppm >= 0n ? (ppm + 50n) / 100n : -((-ppm + 50n) / 100n);
   const sign = hundredths < 0n ? "-" : "";
