@@ -1,0 +1,13 @@
+// spec/slopbot/workUnits.md, "A claim is one changed path in one commit and belongs to its first accepted carrier"
+import { assert, describe, it } from "@effect/vitest"
+import { retainedAcknowledgements } from "../src/value/retained/reference.vibe"
+
+const citation = `spec/slopbot/workUnits.md, "A claim is one changed path in one commit and belongs to its first accepted carrier"`
+
+describe("retainedAcknowledgements", () => {
+  it(`reads each acknowledgement once (${citation})`, () => {
+    const comment = (node_id: string) => ({ node_id, html_url: "https://example.invalid", body: "merged", user: null, created_at: "2026-12-15T00:00:00.000Z", updated_at: "2026-12-15T00:00:00.000Z" })
+    const review = (node_id: string) => ({ node_id, id: 1, html_url: "https://example.invalid", body: "merged", user: null, submitted_at: "2026-12-15T00:00:00.000Z", state: "APPROVED", commit_id: "a".repeat(40) })
+    assert.deepStrictEqual(retainedAcknowledgements({ comments: [comment("c1"), comment("c1")], reviews: [review("c1"), review("r1")] }).map((record) => record.node_id), ["c1", "r1"])
+  })
+})

@@ -22,7 +22,12 @@ interface Hinted {
 }
 
 export function retainedAcknowledgements(source: { readonly comments: ReadonlyArray<Comment>; readonly reviews: ReadonlyArray<Review> }): Acknowledgement[] {
-  return [...source.comments, ...source.reviews.filter((review) => review.submitted_at !== null)]
+  const seen = new Set<string>()
+  return [...source.comments, ...source.reviews.filter((review) => review.submitted_at !== null)].filter((record) => {
+    if (seen.has(record.node_id)) return false
+    seen.add(record.node_id)
+    return true
+  })
 }
 
 export function acknowledgementTime(record: Acknowledgement) {
