@@ -123,7 +123,7 @@ export function tierThirds(tier: string): number {
 /** @throws {never} */
 export function distinctNodeIds(ids: string[], limit: number): boolean {
   //@ ensures \result ==> ids.length <= limit
-  if (ids.length > limit) return false;
+  if (!Number.isSafeInteger(limit) || limit < 0 || ids.length > limit) return false;
   let i = 0;
   while (i < ids.length) {
     //@ invariant 0 <= i && i <= ids.length
