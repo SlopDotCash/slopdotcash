@@ -66,7 +66,8 @@ const unavailable = (problem: Unavailable) => ({ kind: "unavailable", problem })
 
 /** @throws {never} */
 export function publishesGeneratedSkills(manifest: unknown): boolean {
-  return fieldOf(fieldOf(manifest, "skill"), "sourcePath") === templatePaths.contributor && fieldOf(manifest, "contribution") !== undefined;
+  const contribution = fieldOf(manifest, "contribution");
+  return fieldOf(fieldOf(manifest, "skill"), "sourcePath") === templatePaths.contributor && typeof contribution === "object" && contribution !== null && !Array.isArray(contribution);
 }
 
 function decoded(file: SkillFile): Decoded {
