@@ -1,0 +1,11 @@
+// spec/backend/sponsorProgrammes.md, "A programme binds its sponsor, project, months, fee rate, rules digest, and signed terms"
+import { assert, describe, it } from "@effect/vitest"
+import { type SponsorNetworkName, sponsorAssetForNetwork } from "../src/sponsors/terms.ts"
+
+const citation = `spec/backend/sponsorProgrammes.md, "A programme binds its sponsor, project, months, fee rate, rules digest, and signed terms"`
+
+describe("sponsorAssetForNetwork", () => {
+  it(`reads the network name in any case (${citation})`, () => {
+    assert.deepStrictEqual([sponsorAssetForNetwork("robinhood"), sponsorAssetForNetwork("Robinhood" as SponsorNetworkName), sponsorAssetForNetwork("base")], ["USDG", "USDG", "USDC"])
+  })
+})
