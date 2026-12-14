@@ -72,6 +72,8 @@ const webp = 1464156752;
 const vp8x = 1448097880;
 const vp8l = 1448097868;
 const vp8 = 1448097824;
+const anim = 1095649613;
+const anmf = 1095650630;
 const ftyp = 1718909296;
 const moov = 1836019574;
 const mdat = 1835295092;
@@ -425,6 +427,11 @@ export function webpMedia(bytes: Uint8Array, complete: boolean): Media {
   let canvasWidth = 0;
   let canvasHeight = 0;
   let hasPayload = false;
+  let framePayload = 0;
+  let seenAnim = false;
+  let seenAnmf = false;
+  let seenStill = false;
+  let vp8xFlags = -1;
   while (offset + 8 <= bytes.length) {
     //@ invariant 12 <= offset
     //@ decreases bytes.length - offset
@@ -436,30 +443,44 @@ export function webpMedia(bytes: Uint8Array, complete: boolean): Media {
     const reachable = smaller(dataEnd, bytes.length) - dataStart;
     const available = reachable < 0 ? 0 : reachable;
     if (tag === vp8x && available >= 10) {
+      vp8xFlags = byteAt(bytes, dataStart);
+      if (vp8xFlags < 0) return none();
+      if ((Math.floor(vp8xFlags / 2) % 2 === 0 && (seenAnim || seenAnmf)) || (Math.floor(vp8xFlags / 2) % 2 === 1 && seenStill)) return none();
       canvasWidth = 1 + byteAt(bytes, dataStart + 4) + byteAt(bytes, dataStart + 5) * 256 + byteAt(bytes, dataStart + 6) * 65536;
       canvasHeight = 1 + byteAt(bytes, dataStart + 7) + byteAt(bytes, dataStart + 8) * 256 + byteAt(bytes, dataStart + 9) * 65536;
       if (hasPayload && (width !== canvasWidth || height !== canvasHeight)) return none();
       width = canvasWidth;
       height = canvasHeight;
     } else if (tag === vp8l && available >= 5 && byteAt(bytes, dataStart) === 47) {
+      if (seenAnim || seenAnmf || (vp8xFlags >= 0 && Math.floor(vp8xFlags / 2) % 2 === 1)) return none();
+      seenStill = true;
       const bits = le32(bytes, dataStart + 1);
       width = bits % 16384 + 1;
       height = Math.floor(bits / 16384) % 16384 + 1;
       if (canvasWidth !== 0 && (width !== canvasWidth || height !== canvasHeight)) return none();
       hasPayload = available >= 256;
     } else if (tag === vp8 && available >= 10 && byteAt(bytes, dataStart + 3) === 157 && byteAt(bytes, dataStart + 4) === 1 && byteAt(bytes, dataStart + 5) === 42) {
+      if (seenAnim || seenAnmf || (vp8xFlags >= 0 && Math.floor(vp8xFlags / 2) % 2 === 1)) return none();
+      seenStill = true;
       width = le16(bytes, dataStart + 6) % 16384;
       height = le16(bytes, dataStart + 8) % 16384;
       if (canvasWidth !== 0 && (width !== canvasWidth || height !== canvasHeight)) return none();
       hasPayload = available >= 256;
+    } else if (tag === anim) {
+      if (seenAnim || seenAnmf || seenStill || size !== 6 || (vp8xFlags >= 0 && Math.floor(vp8xFlags / 2) % 2 === 0)) return none();
+      seenAnim = true;
+    } else if (tag === anmf) {
+      if (!seenAnim || seenStill || size < 16 || (vp8xFlags >= 0 && Math.floor(vp8xFlags / 2) % 2 === 0)) return none();
+      seenAnmf = true;
+      if (available >= 16) framePayload = framePayload + available;
     }
     if (paddedEnd > bytes.length) {
-      if (!complete && hasPayload && useful(width, height)) return image(width, height, []);
+      if (!complete && (hasPayload || framePayload >= 256) && useful(width, height)) return image(width, height, []);
       return none();
     }
     offset = paddedEnd;
   }
-  if (offset === bytes.length && hasPayload && useful(width, height)) return image(width, height, []);
+  if (offset === bytes.length && (hasPayload || framePayload >= 256) && useful(width, height)) return image(width, height, []);
   return none();
 }
 
