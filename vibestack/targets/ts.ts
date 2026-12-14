@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -187,7 +188,13 @@ async function replayTsOwner(req: ReplayRequest): Promise<StageOutcome> {
     return { ok: false, summary: `no generated TypeScript module found for ${req.spec.name}` };
   }
   try {
-    const domain = await import(pathToFileURL(file).href);
+    // Node caches ES modules by URL for the process lifetime, and a regenerated module lands at the same
+    // path: key the import by content (the module and its _machine.ts sibling) so replay runs this
+    // generation, not the previous one still in the cache.
+    const hash = createHash("sha256").update(fs.readFileSync(file));
+    const machine = path.join(path.dirname(file), "_machine.ts");
+    if (fs.existsSync(machine)) hash.update(fs.readFileSync(machine));
+    const domain = await import(`${pathToFileURL(file).href}?v=${hash.digest("hex").slice(0, 16)}`);
     for (const trace of req.traces) replay(domain, [...trace], req.model);
     return {
       ok: true,
