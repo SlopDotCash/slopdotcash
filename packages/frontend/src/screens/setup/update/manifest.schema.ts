@@ -2,7 +2,7 @@
 import { Schema } from "effect";
 
 export const ListedRepository = Schema.Struct({
-  id: Schema.String,
+  id: Schema.String.check(Schema.isPattern(/^(?=.{1,201}$)(?!\.{1,2}\/)[A-Za-z0-9_.-]+\/(?!\.{1,2}$)[A-Za-z0-9_.-]+$/u)),
   aliases: Schema.optional(Schema.Array(Schema.String)),
   githubUrl: Schema.optional(Schema.String),
   integrationBranch: Schema.optional(Schema.String),
