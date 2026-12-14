@@ -419,7 +419,11 @@ class ExprPrinter {
     const bare = (x: Json) => x.kind === "name" && variants.has(x.name) && !this.locals.has(x.name) && types.tagged(types.ownerOf(x.name).type);
     const lone = compares ? a.findIndex(bare) : -1;
     if (lone >= 0) return [`${this.ex(a[1 - lone], ATOM)}.tag ${symbol} ${tagOf(a[lone].name)}`, EQ, false];
-    const sideRaw = (x: Json) => this.withIntMode("auto", () => (compares ? this.at("strings", () => this.exRaw(x)) : this.exRaw(x)));
+    // A wide slot (exSlot/let/foldl set intMode "wide") must reach the operands: resetting to
+    // "auto" here made narrow+narrow arithmetic exact()-throw past 2^53 instead of promoting,
+    // though the slot is wide precisely so the result may pass it. Comparisons stay narrow.
+    const wideSlot = !proof && (prec === ADD || prec === MULTIPLY) && this.intMode === "wide";
+    const sideRaw = (x: Json) => this.withIntMode(wideSlot ? "wide" : "auto", () => (compares ? this.at("strings", () => this.exRaw(x)) : this.exRaw(x)));
     const structural = compares && !types.isScalar(this.typeOf(a[0].id)) && this.comparable(a[0]);
     if (structural && !proof) {
       const [l0] = sideRaw(a[0]);
@@ -428,7 +432,7 @@ class ExprPrinter {
     }
     const [t0, p0, w0] = sideRaw(a[0]);
     const [t1, p1, w1] = sideRaw(a[1]);
-    if (!proof && (w0 || w1)) {
+    if (!proof && (w0 || w1 || wideSlot)) {
       const lhs = this.promoteBig(a[0], t0, p0, w0, prec);
       const rhs = this.promoteBig(a[1], t1, p1, w1, prec + 1);
       return [`${lhs} ${symbol} ${rhs}`, prec, prec === ADD || prec === MULTIPLY];
@@ -443,14 +447,16 @@ class ExprPrinter {
     const recv = () => this.at("none", () => this.withIntMode("auto", () => this.ex(a[0], ATOM)));
     switch (op) {
       case "iuminus": {
-        const [t0, p0, w0] = this.withIntMode("auto", () => this.exRaw(a[0]));
-        if (!proof && w0) return [`0n - ${this.wrapPrec(t0, p0, ADD + 1)}`, ADD, true];
+        const wideSlot = !proof && this.intMode === "wide";
+        const [t0, p0, w0] = this.withIntMode(wideSlot ? "wide" : "auto", () => this.exRaw(a[0]));
+        if (!proof && (w0 || wideSlot)) return [`0n - ${this.promoteBig(a[0], t0, p0, w0, ADD + 1)}`, ADD, true];
         return this.exact(`0 - ${this.wrapPrec(t0, p0, ADD + 1)}`, ADD);
       }
       case "idiv": {
-        const [t0, p0, w0] = this.withIntMode("auto", () => this.exRaw(a[0]));
-        const [t1, p1, w1] = this.withIntMode("auto", () => this.exRaw(a[1]));
-        if (!proof && (w0 || w1)) {
+        const wideSlot = !proof && this.intMode === "wide";
+        const [t0, p0, w0] = this.withIntMode(wideSlot ? "wide" : "auto", () => this.exRaw(a[0]));
+        const [t1, p1, w1] = this.withIntMode(wideSlot ? "wide" : "auto", () => this.exRaw(a[1]));
+        if (!proof && (w0 || w1 || wideSlot)) {
           this.helpers.add("quotientBig");
           return [`${helper("quotientBig")}(${this.promoteBig(a[0], t0, p0, w0, TERNARY)}, ${this.promoteBig(a[1], t1, p1, w1, TERNARY)})`, ATOM, true];
         }
@@ -458,9 +464,10 @@ class ExprPrinter {
         return [`${helper("quotient")}(${this.wrapPrec(t0, p0, TERNARY)}, ${this.wrapPrec(t1, p1, TERNARY)})`, ATOM, false];
       }
       case "imod": {
-        const [t0, p0, w0] = this.withIntMode("auto", () => this.exRaw(a[0]));
-        const [t1, p1, w1] = this.withIntMode("auto", () => this.exRaw(a[1]));
-        if (!proof && (w0 || w1)) {
+        const wideSlot = !proof && this.intMode === "wide";
+        const [t0, p0, w0] = this.withIntMode(wideSlot ? "wide" : "auto", () => this.exRaw(a[0]));
+        const [t1, p1, w1] = this.withIntMode(wideSlot ? "wide" : "auto", () => this.exRaw(a[1]));
+        if (!proof && (w0 || w1 || wideSlot)) {
           this.helpers.add("remainderBig");
           return [`${helper("remainderBig")}(${this.promoteBig(a[0], t0, p0, w0, TERNARY)}, ${this.promoteBig(a[1], t1, p1, w1, TERNARY)})`, ATOM, true];
         }

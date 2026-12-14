@@ -182,6 +182,10 @@ pure def deposit(s: State, user: str, amount: U256): State =
 pure def divWide(a: I256, b: I256): I256 = a / b
 pure def modWide(a: I256, b: I256): I256 = a % b
 pure def withBonus(s: State): U256 = s.balance + WEI + s.count
+pure def sumNarrow(a: int, b: int): U256 = a + b
+pure def sumThreeNarrow(a: int, b: int, c: int): U256 = a + b + c
+pure def negSumNarrow(a: int, b: int): I256 = -(a + b)
+pure def divSumNarrow(a: int, b: int, c: int): I256 = (a + b) / c
 \`\`\`
 `;
 
@@ -213,6 +217,11 @@ pure def withBonus(s: State): U256 = s.balance + WEI + s.count
     expect(s1.byUser.alice).toBe(wei);
     expect(s1.tags[wei.toString()]).toBe("alice");
     expect(mod.withBonus(s1)).toBe(wei + wei + 1n);
+    // A wide slot filled by narrow+narrow arithmetic promotes instead of exact()-throwing past 2^53.
+    expect(mod.sumNarrow(9007199254740991, 2)).toBe(9007199254740993n);
+    expect(mod.sumThreeNarrow(9007199254740991, 2, 3)).toBe(9007199254740996n);
+    expect(mod.negSumNarrow(9007199254740991, 2)).toBe(-9007199254740993n);
+    expect(mod.divSumNarrow(9007199254740991, 2, 2)).toBe(4503599627370496n);
 
     const sMax = mod.step(mod.initial, { type: "deposit", user: "whale", amount: maxU256 });
     expect(sMax.balance).toBe(maxU256);
