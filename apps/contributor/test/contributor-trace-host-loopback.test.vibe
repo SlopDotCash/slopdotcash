@@ -1,0 +1,11 @@
+// spec/contributor/traceServer.md, "The run, its intents, reservation, objects and events are separate records"
+import { assert, describe, it } from "@effect/vitest"
+import { traceHostLocal } from "../src/runs/answers.vibe"
+
+const citation = `spec/contributor/traceServer.md, "The run, its intents, reservation, objects and events are separate records"`
+
+describe("traceHostLocal", () => {
+  it(`reads every loopback spelling of the trace host (${citation})`, () => {
+    assert.deepStrictEqual(["http://localhost", "http://app.localhost", "http://localhost.", "http://127.0.0.1", "http://127.0.0.2", "http://[::1]", "http://example.com", "http://localhost.example.com", "http://.localhost"].map((value) => traceHostLocal(new URL(value))), [true, true, true, true, true, true, false, false, false])
+  })
+})
