@@ -21,6 +21,19 @@ describe("shellWrites", () => {
     expect(shellWrites("echo x >&2-foo", "/repo")).toEqual(["/repo/2-foo"]);
   });
 
+  it("counts dd's of= file and truncate's operands as writes", () => {
+    expect(shellWrites("dd if=/dev/null of=gen/f", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("dd of=spec/lock.json bs=1 count=0", "/repo")).toEqual(["/repo/spec/lock.json"]);
+    expect(shellWrites("dd if=gen/f of=/tmp/out", "/repo")).toEqual(["/tmp/out"]);
+    expect(shellWrites("dd if=gen/f", "/repo")).toEqual([]);
+    expect(shellWrites("truncate -s 0 gen/f", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("truncate --size=0 gen/f", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("truncate -s0 -c gen/f other/f", "/repo")).toEqual(["/repo/gen/f", "/repo/other/f"]);
+    expect(shellWrites("truncate -r ref.txt gen/f", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("truncate --reference=ref.txt -- gen/f", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("truncate -o 2 gen/f", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("cat gen/f", "/repo")).toEqual([]);
+  });
   it("resolves writes after cd options in the directory cd names", () => {
     expect(shellWrites("cd -P gen && echo x > f", "/repo")).toEqual(["/repo/gen/f"]);
     expect(shellWrites("cd -L gen && echo x > f", "/repo")).toEqual(["/repo/gen/f"]);
