@@ -3,6 +3,7 @@ import { millisOf } from "@repo/platform/clock"
 import { D1, first, sql } from "@repo/platform/d1"
 import { type IntakeCount, IntakeCounts, IntakePause, SubmissionFeeSetting } from "@repo/ports/backend"
 import { initial, paused } from "../../gen/backend__intakeCap.effect.vibe"
+import { maxMinor, minMinor } from "../../gen/backend__submissionFeeTerms.effect.vibe"
 import { hourOf } from "./mergeActivity/github.vibe"
 
 schema CapRow { active: number; cap: number | null }
@@ -28,7 +29,19 @@ export function feeSettingSince(projectId: string) {
     WHERE r.project_id = ${projectId} AND r.revision > COALESCE((
       SELECT MAX(off.revision) FROM project_revisions off
       WHERE off.project_id = ${projectId}
-        AND COALESCE(json_extract(off.manifest, '$.slopbot.submissionFee.enabled'), 0) <> 1
+        AND NOT (
+          COALESCE(json_extract(off.manifest, '$.slopbot.submissionFee.enabled'), 0) = 1
+          AND (
+            json_type(off.manifest, '$.slopbot.submissionFee.amountMinor') IS NULL
+            OR json_type(off.manifest, '$.slopbot.submissionFee.amountMinor') = 'null'
+            OR (
+              json_type(off.manifest, '$.slopbot.submissionFee.amountMinor') = 'text'
+              AND json_extract(off.manifest, '$.slopbot.submissionFee.amountMinor') NOT GLOB '*[^0-9]*'
+              AND json_extract(off.manifest, '$.slopbot.submissionFee.amountMinor') NOT GLOB '0*'
+              AND CAST(json_extract(off.manifest, '$.slopbot.submissionFee.amountMinor') AS INTEGER) BETWEEN ${minMinor} AND ${maxMinor}
+            )
+          )
+        )
     ), 0)`
 }
 
