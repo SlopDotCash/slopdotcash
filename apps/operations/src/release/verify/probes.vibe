@@ -155,6 +155,12 @@ export effect function identityClientId(origin: string) {
   return try checkedAuthorization(origin, try checkedStart(origin))
 }
 
+export function boundedRetryAfter(text: string | undefined): number | undefined {
+  if (text === undefined || !/^[1-9][0-9]*$/u.test(text)) return undefined
+  const seconds = Number(text)
+  return seconds <= 60 ? seconds : undefined
+}
+
 effect function checkedLimit(origin: string) {
   const step = "identity rate limit"
   for (let request = 2; request <= startsBeforeLimit; request += 1) {
@@ -165,8 +171,8 @@ effect function checkedLimit(origin: string) {
   if (limited.status !== 429) throw probeFailed(step, `identity start request ${startsBeforeLimit + 1} returned HTTP ${limited.status}; expected 429`)
   const body = try decodedBody(Limited, step, limited.bytes)
   if (body.error !== "rate_limited" || body.message !== "Too many requests. Try again later.") throw probeFailed(step, "identity rate-limit response has an unexpected shape")
-  const retryAfter = Number(limited.headers["retry-after"] ?? "")
-  if (!Number.isSafeInteger(retryAfter) || retryAfter < 1 || retryAfter > 60) throw probeFailed(step, "identity rate-limit response omitted a bounded retry-after")
+  const retryAfter = boundedRetryAfter(limited.headers["retry-after"])
+  if (retryAfter === undefined) throw probeFailed(step, "identity rate-limit response omitted a bounded retry-after")
 }
 
 export effect function identityProbes(origin: string, database: string, config: string) {

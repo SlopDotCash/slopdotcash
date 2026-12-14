@@ -1,0 +1,11 @@
+// spec/operations/release.md, "Served bytes are verified against the deployment's own source"
+import { assert, describe, it } from "@effect/vitest"
+import { boundedRetryAfter } from "../src/release/verify/probes.vibe"
+
+const citation = 'spec/operations/release.md, "Served bytes are verified against the deployment's own source"'
+
+describe("boundedRetryAfter", () => {
+  it(`reads only a canonical decimal bounded retry-after (${citation})`, () => {
+    assert.deepStrictEqual(["60", "1", "0x10", "1e1", "060", "+60", " 60", "0", "61", "", undefined].map((value) => boundedRetryAfter(value)), [60, 1, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined])
+  })
+})
