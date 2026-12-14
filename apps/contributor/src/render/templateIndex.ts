@@ -71,6 +71,7 @@ export type DecodedIndex =
   | { readonly kind: "wrongTemplatePath"; readonly role: Role }
   | { readonly kind: "unboundedTree"; readonly role: Role }
   | { readonly kind: "wrongRendererSources" }
+  | { readonly kind: "wrongAcceptedRevisions" }
   | { readonly kind: "templateSha256Mismatch" };
 
 export type VerifiedFiles =
@@ -186,6 +187,8 @@ export function decodeTemplateIndex(text: string): DecodedIndex {
   const sourcePaths = index.renderer.sources.map((source) => source.path);
   if (sourcePaths.length !== rendererSourcePaths.length || sourcePaths.some((path, n) => path !== rendererSourcePaths[n]))
     return { kind: "wrongRendererSources" };
+  if (index.acceptedRevisions.length !== acceptedRevisions.length || index.acceptedRevisions.some((revision, n) => revision !== acceptedRevisions[n]))
+    return { kind: "wrongAcceptedRevisions" };
   const recomputed = templateSha256({
     contributor: index.contributor,
     reviewer: index.reviewer,
