@@ -28,14 +28,14 @@ export const findingOrder: EvidenceCategory[] = ["domain-artifact", "logs", "scr
 
 /** @throws {never} */
 export function evidenceWeight(category: EvidenceCategory): number {
-  //@ ensures 1 <= \result && \result <= 2
+  //@ ensures 0 <= \result && \result <= 2
   //@ ensures category === "video" ==> \result === 2
-  return category === "video" ? 2 : 1;
+  return category === "video" ? 2 : findingOrder.includes(category) ? 1 : 0;
 }
 
 /** @throws {never} */
 export function evidenceCategoryRank(category: EvidenceCategory): number {
-  //@ ensures 0 <= \result && \result <= 4
+  //@ ensures 0 <= \result && \result <= 5
   switch (category) {
     case "screenshot":
       return 0;
@@ -47,6 +47,8 @@ export function evidenceCategoryRank(category: EvidenceCategory): number {
       return 3;
     case "domain-artifact":
       return 4;
+    default:
+      return 5;
   }
 }
 
