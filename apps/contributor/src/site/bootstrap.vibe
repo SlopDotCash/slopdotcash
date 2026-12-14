@@ -18,16 +18,25 @@ const inlinedTemplatePaths = {
   "src/lib/project-schema.mjs": /export const PROJECT_SKILL_TEMPLATES = Object\.freeze\(\{\n {2}contributor: "([^"\n]*)",\n {2}reviewer: "([^"\n]*)",\n\}\);/u,
 } as const
 
+export function frontmatterScalar(value: string, field: string): string | undefined {
+  const trimmed = value.trim()
+  if (trimmed.startsWith('"')) {
+    try {
+      const parsed: unknown = JSON.parse(trimmed) as unknown
+      return typeof parsed === "string" && parsed.length > 0 ? parsed : undefined
+    } catch {
+      return undefined
+    }
+  }
+  if (field === "name") return /^[a-z0-9]+(?:-[a-z0-9]+)*$/u.test(trimmed) ? trimmed : undefined
+  return trimmed.length > 0 && !trimmed.startsWith("#") ? trimmed : undefined
+}
+
 effect function frontmatterValue(source: string, field: keyof typeof frontmatterPatterns) {
   const match = frontmatterPatterns[field].exec(source)
   if (match === null) throw refused(`global skill omitted ${field}`)
-  const value = (match[1] ?? "").trim()
-  if (value.startsWith('"')) {
-    const parsed: unknown = Effect.try(() => JSON.parse(value) as unknown) catch () => undefined
-    if (typeof parsed === "string" && parsed.length > 0) return parsed
-  } else if (/^[a-z0-9]+(?:-[a-z0-9]+)*$/u.test(value)) {
-    return value
-  }
+  const value = frontmatterScalar(match[1] ?? "", field)
+  if (value !== undefined) return value
   throw refused(`global skill has invalid ${field}`)
 }
 
