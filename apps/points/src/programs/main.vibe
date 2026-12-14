@@ -22,7 +22,7 @@ import { tangled } from "./tangled.vibe"
 const gitUsage = "git install /absolute/installation/directory | git bundle /absolute/repository /absolute/inputs.json /absolute/output.bundle | git compare-local <root> <owner/repo> [commits] [walkCommits]"
 
 export function gitCommand(value: string | undefined): string | undefined {
-  return value?.trim().toLowerCase()
+  return value?.trim().replaceAll("İ", "i").replaceAll("ſ", "s").toLowerCase()
 }
 
 effect function git(args: ReadonlyArray<string>) {
