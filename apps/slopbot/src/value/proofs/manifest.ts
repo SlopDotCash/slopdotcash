@@ -25,6 +25,21 @@ const manifestPath = /(^|\/)package\.json$/u;
 
 class DuplicateKey extends Error {}
 
+const numberPattern = /^(-?)(\d+)(?:\.(\d+))?(?:[eE]([+-]?\d+))?$/u;
+
+/** @throws {never} */
+function canonicalNumber(token: string): string {
+  const match = numberPattern.exec(token);
+  if (match === null || (match[4] ?? "").replace(/^[+-]/u, "").length > 15) return token;
+  const fraction = match[3] ?? "";
+  let digits = `${match[2] ?? ""}${fraction}`.replace(/^0+/u, "");
+  let exponent = Number(match[4] ?? "0") - fraction.length;
+  const trimmed = digits.replace(/0+$/u, "");
+  exponent += digits.length - trimmed.length;
+  digits = trimmed;
+  return digits === "" ? "0" : `${match[1] ?? ""}${digits}e${exponent}`;
+}
+
 /** @throws {never} */
 export function exactJsonIdentity(source: string): string | null {
   try {
@@ -63,7 +78,8 @@ export function exactJsonIdentity(source: string): string | null {
         cursor++;
         return ["array", entries];
       }
-      return token?.startsWith('"') ? ["string", JSON.parse(token)] : ["literal", token];
+      if (token?.startsWith('"')) return ["string", JSON.parse(token)];
+      return token !== undefined && numberPattern.test(token) ? ["number", canonicalNumber(token)] : ["literal", token];
     };
     const identity = value([]);
     return cursor === tokens.length ? JSON.stringify(identity) : null;
