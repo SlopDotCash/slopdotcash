@@ -113,7 +113,7 @@ export const SecurityCase = Schema.Struct({
   triagers: Schema.optional(Schema.Array(Triager)),
   events: Schema.optional(Schema.Array(CaseEvent)),
   deposit: Schema.optional(Schema.NullOr(Schema.Unknown)),
-});
+}).check(Schema.makeFilter((record) => !record.viewerRoles.includes("reporter") || record.view === "reporter", { expected: "a security case reporter viewer receives a reporter view" }));
 
 export const CaseList = Schema.Struct({
   viewer: Schema.Struct({ githubId: Schema.String, githubLogin: Schema.String }),
