@@ -1,0 +1,11 @@
+// spec/settlement/vaultSnapshots.md, "Only a reviewed registry binding can obtain totals"
+import { assert, describe, it } from "@effect/vitest"
+import { vaultKeyOf } from "../src/vault/policy.vibe"
+
+const citation = `spec/settlement/vaultSnapshots.md, "Only a reviewed registry binding can obtain totals"`
+
+describe("vaultKeyOf", () => {
+  it(`keys one vault under one network name (${citation})`, () => {
+    assert.deepStrictEqual([vaultKeyOf({ network: " Base-Mainnet ", vault: "0xABC", family: "evm" }) === vaultKeyOf({ network: "base-mainnet", vault: "0xabc", family: "evm" }), vaultKeyOf({ network: "solana-mainnet", vault: "AbC", family: "solana" }) === vaultKeyOf({ network: "solana-mainnet", vault: "aBc", family: "solana" })], [true, false])
+  })
+})

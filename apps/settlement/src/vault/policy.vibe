@@ -281,5 +281,5 @@ export function awardFeeAccepted(deployment: { readonly scope: PolicyScope; read
 }
 
 export function vaultKeyOf(deployment: { readonly network: string; readonly vault: string; readonly family: "evm" | "solana" }): string {
-  return `${deployment.network}:${deployment.family === "solana" ? deployment.vault : deployment.vault.toLowerCase()}`
+  return `${deployment.network.trim().toLowerCase()}:${deployment.family === "solana" ? deployment.vault.trim() : deployment.vault.trim().toLowerCase()}`
 }
