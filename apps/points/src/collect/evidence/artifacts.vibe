@@ -420,7 +420,7 @@ export effect function verifyReferencedArtifacts(body: string, requiredRows: Rea
 
 export const maxEvidenceSourcesPerSnapshot = 64
 export const maxEvidenceArtifactsPerSnapshot = 64
-export const maxEvidenceArtifactsPerSource = maxEvidenceArtifactsPerSnapshot
+export const maxEvidenceArtifactsPerSource = maximumArtifactsTotal
 export const evidenceVerificationConcurrency = 4
 export const evidenceArtifactTimeoutMs = 5_000
 export const evidenceTransientRetries = 2

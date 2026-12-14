@@ -1,5 +1,6 @@
 // spec/points/scoringPolicy.md, "A scored source records its provenance and keeps the 10-Point minimum"
 import { expect, test } from "vitest";
+import { maxEvidenceArtifactsPerSource, maximumArtifactsTotal } from "../src/collect/evidence/artifacts.vibe";
 import { extractEvidenceRows, trustedArtifacts } from "../src/collect/evidence/policy.vibe";
 
 const logUrl = "https://github.com/user-attachments/assets/12345678-1234-1234-1234-123456789abc";
@@ -37,4 +38,8 @@ test("extractEvidenceRows still stops after a single-line closed <details> block
   const rowText = rows.get("backend-logs") ?? "";
   const artifacts = trustedArtifacts(rowText, ["SlopDotCash/slopdotcash"]);
   expect(artifacts.map((artifact) => artifact.url)).toEqual([logUrl]);
+});
+
+test("evidence selection never selects a source the verifier must refuse for its artifact count", () => {
+  expect(maxEvidenceArtifactsPerSource).toBeLessThanOrEqual(maximumArtifactsTotal);
 });
