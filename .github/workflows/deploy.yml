@@ -1412,6 +1412,11 @@ jobs:
         if: steps.release-input.outputs.superseded != 'true' && (inputs.rotate_robinhood_rpc_from || '') == '' && (inputs.rotate_solana_rpc_from || '') == ''
         env:
           AGENT_CLIENT_RECORDS: ${{ secrets.SLOP_AGENT_CLIENT_RECORDS }}
+          SLOP_DEC14_AGENT_RELEASE: >-
+            ${{ needs.code.result == 'success' && needs.models.result == 'success' && needs.browsers.result == 'success' &&
+                needs.prepare.outputs.code_tests == 'true' && needs.prepare.outputs.browser_complete == 'true' &&
+                needs.prepare.outputs.state_models == 'true' && needs.prepare.outputs.static_proofs == 'true' &&
+                inputs.defer_retained_attribution != true && vars.SLOP_DEC14_AGENT_RELEASE || '' }}
         run: |
           set -euo pipefail
           records="$RUNNER_TEMP/agent-client-records.json"

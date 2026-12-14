@@ -270,6 +270,22 @@ Other workflows and later releases require their usual evidence. An unreadable
 or unrelated served revision requires records for every workflow.
 [Agent-client release gate](../apps/operations/src/release/evidence/agentClients.vibe)
 
+On 14 December 2026 the operator authorized a single release without the
+missing client records for both `slop-skill` and `contributor-skill`. The
+[failed production run](https://github.com/SlopDotCash/slopdotcash/actions/runs/49211010467/job/151407387636)
+stopped before deployment. This exception requires the site to serve
+`b92fa755e68fb881f27bacc4649f4e343a56bcd7` and the release's first parent
+to be `6b72caaa44b0afd4ba6607bc193c98484037fccb`. Only the deploy workflow,
+agent-client gate, evidence test and this document may differ from that parent.
+After PR review, set `SLOP_DEC14_AGENT_RELEASE` in the `slop-production`
+environment to the exact reviewed merge SHA. Delete it after publication.
+The workflow supplies that SHA only when code tests, complete browser tests,
+state models and static proofs all ran successfully and retained attribution
+was not deferred. An unset or different SHA requires the usual records.
+The gate logs the omission and claims zero client results. Supplied records
+must still pass validation. All other checks remain required. A later commit
+or a different served revision cannot use this exception.
+
 ### Native October proposal import
 
 The [native October workflow](../.github/workflows/october-rewards.yml) runs

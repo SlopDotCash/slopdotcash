@@ -103,14 +103,39 @@ export function coveredBy4821(base: string | undefined, parent: string, workflow
     && files.length === exceptionFiles.length && exceptionFiles.every((file) => files.includes(file))
 }
 
+const servedBeforeDecember14 = "b92fa755e68fb881f27bacc4649f4e343a56bcd7"
+const december14Parent = "6b72caaa44b0afd4ba6607bc193c98484037fccb"
+const december14Files = [
+  ".github/workflows/deploy.yml",
+  "apps/operations/src/release/evidence/agentClients.vibe",
+  "apps/operations/test/operations-evidence.test.vibe",
+  "docs/migration.md",
+]
+
+export function coveredByDecember14(base: string | undefined, parent: string, workflows: ReadonlyArray<Workflow>, files: ReadonlyArray<string>,
+  release: { readonly source: string; readonly approved: string; readonly recordsPresent: boolean }) {
+  return !release.recordsPresent && revision.test(release.source) && release.approved === release.source
+    && base === servedBeforeDecember14 && parent === december14Parent
+    && workflows.length === 2 && workflows.includes("slop-skill") && workflows.includes("contributor-skill")
+    && files.length === december14Files.length && december14Files.every((file) => files.includes(file))
+}
+
 export effect function agentClientGate(recordsPath: string, root: string) {
   const sourceSha = try Config.String("GITHUB_SHA")
   if (!revision.test(sourceSha)) throw refused("GITHUB_SHA is not a full commit SHA")
   const { base, workflows } = try releasedWorkflows(root, sourceSha)
   if (workflows.length === 0) return { base, workflows, records: 0 }
-  if (base === servedBefore4821) {
+  if (base === servedBefore4821 || base === servedBeforeDecember14) {
     const bytes = gitBytes({ args: ["-C", root, "rev-parse", "--verify", `${sourceSha}^1`], limit: 128, seconds: 30 }, "release parent unavailable") catch () => undefined
     const parent = new TextDecoder().decode(bytes).trim()
+    if (base === servedBeforeDecember14 && parent === december14Parent) {
+      const fs = try FileSystem.FileSystem
+      const recordsPresent = fs.exists(recordsPath) catch () => true
+      const approved = try Config.withDefault(Config.String("SLOP_DEC14_AGENT_RELEASE"), "")
+      if (coveredByDecember14(base, parent, workflows, try changedFiles(root, parent, sourceSha), { source: sourceSha, approved, recordsPresent })) {
+        return { base, workflows, records: 0, exception: "operator exception for the 14 December 2026 release" }
+      }
+    }
     if (parent === promotion4821 && coveredBy4821(base, parent, workflows, try changedFiles(root, parent, sourceSha))) {
       return { base, workflows, records: 0, exception: "operator exception for #4821" }
     }

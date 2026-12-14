@@ -10,7 +10,7 @@ import { repoRoot } from "@repo/platform/testing/paths"
 import { asFetch, parsedJson } from "@repo/platform/testing/quotes"
 import { FormData, Request as ApiRequest, Response } from "miniflare"
 import { InspectRefused, InspectUsage, inspect } from "../src/programs/inspect.vibe"
-import { AgentClientsRefused, agentClientGate, coveredBy4821, legacyServedRevision, requiredClients, skippedServedRevisions } from "../src/release/evidence/agentClients.vibe"
+import { AgentClientsRefused, agentClientGate, coveredBy4821, coveredByDecember14, legacyServedRevision, requiredClients, skippedServedRevisions } from "../src/release/evidence/agentClients.vibe"
 import { EvidenceRefused, type Verification, sealEvidence, validateEvidence } from "../src/release/evidence/bundle.vibe"
 import { captureEvidence, committedBuild, remoteArtifactPaths, servedArtifacts } from "../src/release/evidence/capture.vibe"
 import { evidence } from "../src/release/evidence/command.vibe"
@@ -462,6 +462,28 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, syste
       currentBuild: sourceSha,
     }))
   }))
+
+  it.effect('The December 14 client exception covers only the reviewed release with both skills and missing records (spec/operations/release.md, "Every required check binds the same source and built artifact")', () => effect {
+    const live = "b92fa755e68fb881f27bacc4649f4e343a56bcd7"
+    const parent = "6b72caaa44b0afd4ba6607bc193c98484037fccb"
+    const both = ["slop-skill", "contributor-skill"] as const
+    const source = "a".repeat(40)
+    const release = { source, approved: source, recordsPresent: false }
+    const files = [".github/workflows/deploy.yml", "docs/migration.md", "apps/operations/test/operations-evidence.test.vibe", "apps/operations/src/release/evidence/agentClients.vibe"]
+    try Effect.try(() => {
+      assert.equal(coveredByDecember14(live, parent, both, files, release), true)
+      assert.equal(coveredByDecember14(undefined, parent, both, files, release), false)
+      assert.equal(coveredByDecember14(parent, parent, both, files, release), false)
+      assert.equal(coveredByDecember14(live, live, both, files, release), false)
+      assert.equal(coveredByDecember14(live, parent, ["slop-skill"], files, release), false)
+      assert.equal(coveredByDecember14(live, parent, ["contributor-skill", "contributor-skill"], files, release), false)
+      assert.equal(coveredByDecember14(live, parent, both, [...files, "skills/slop/SKILL.md"], release), false)
+      assert.equal(coveredByDecember14(live, parent, both, [...files.slice(1), "README.md"], release), false)
+      assert.equal(coveredByDecember14(live, parent, both, files, { ...release, recordsPresent: true }), false)
+      assert.equal(coveredByDecember14(live, parent, both, files, { ...release, approved: "" }), false)
+      assert.equal(coveredByDecember14(live, parent, both, files, { ...release, source: "b".repeat(40) }), false)
+    })
+  })
 
   it.effect('Release without agent-client records, which stay pull-request evidence (spec/operations/release.md, "Every required check binds the same source and built artifact"; spec/operations/releaseCoverage.md, "Pull requests select affected work and nightly verification always runs in full")', () => scoped(effect {
     const fs = try FileSystem.FileSystem
