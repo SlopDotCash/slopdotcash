@@ -1,0 +1,11 @@
+// spec/operations/release.md, "Served bytes are verified against the deployment's own source"
+import { assert, describe, it } from "@effect/vitest"
+import { routeOf } from "../src/release/verify/served.vibe"
+
+const citation = `spec/operations/release.md, "Served bytes are verified against the deployment's own source"`
+
+describe("routeOf", () => {
+  it(`reads a served html route in any letter case (${citation})`, () => {
+    assert.deepStrictEqual(["index.html", "INDEX.HTML", "docs/index.html", "docs/INDEX.HTML", "guide.html", "Guide.HTML", "guide.htm", "assets/app.js"].map((value) => routeOf(value)), ["/", "/", "/docs/", "/docs/", "/guide", "/Guide", "/guide.htm", "/assets/app.js"])
+  })
+})

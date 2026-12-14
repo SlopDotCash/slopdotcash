@@ -19,11 +19,12 @@ const tokenPattern = /^[A-Za-z0-9._-]{1,128}$/u
 
 schema DomainStatus { readonly status: string }
 
-effect function routeOf(path: string) {
-  const encoded = try orDie(Effect.try(() => path.split("/").map((part) => encodeURIComponent(part)).join("/")))
-  if (encoded === "index.html") return "/"
-  if (encoded.endsWith("/index.html")) return `/${encoded.slice(0, -"index.html".length)}`
-  if (encoded.endsWith(".html")) return `/${encoded.slice(0, -".html".length)}`
+export function routeOf(path: string) {
+  const encoded = path.split("/").map((part) => encodeURIComponent(part)).join("/")
+  const folded = encoded.toLowerCase()
+  if (folded === "index.html") return "/"
+  if (folded.endsWith("/index.html")) return `/${encoded.slice(0, -"index.html".length)}`
+  if (folded.endsWith(".html")) return `/${encoded.slice(0, -".html".length)}`
   return `/${encoded}`
 }
 
@@ -33,7 +34,7 @@ effect function fetchedManually(url: string) {
 }
 
 effect function servedAnswer(origin: string, record: FileRecord, token: string) {
-  const response = try fetchedManually(`${origin}${try routeOf(record.path)}?verify=${token}`)
+  const response = try fetchedManually(`${origin}${routeOf(record.path)}?verify=${token}`)
   if (response === undefined) return "no answer"
   if (response.status !== 200) return `HTTP ${response.status}`
   const bytes = boundedBytes(response, record.bytes, record.path) catch () => undefined
