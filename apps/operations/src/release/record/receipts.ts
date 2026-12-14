@@ -168,10 +168,6 @@ export function assetOf(projectInput: unknown, network: string, address: string)
   const project = asRecord(projectInput);
   const asset = asRecord(project?.rewardAsset);
   if (asset !== null && typeof asset.address === "string") {
-    // A reward asset names its network in registry terms ("base"); the same
-    // address on another network is a different asset (the native zero
-    // address exists on every EVM network), so it must not borrow the symbol.
-    // A legacy record without a network keeps the address-only match.
     const named = typeof asset.network === "string" ? asset.network.trim().toLowerCase() : "";
     if (named !== "" && named !== REWARD_NETWORK[network] && named !== network) return null;
     const same = networkOf(network)?.kind === "solana"

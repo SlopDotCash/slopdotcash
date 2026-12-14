@@ -11,6 +11,7 @@ const assets = {
   rotated1: "0x2222222222222222222222222222222222222222",
   rotated2: "0x3333333333333333333333333333333333333333",
   rotated3: "0x4444444444444444444444444444444444444444",
+  native: "0x0000000000000000000000000000000000000000",
 };
 
 function payment(id: string, asset: string, day: number): VaultPayment {
@@ -54,7 +55,7 @@ function previous(assetAddress: string, anchor: string): ReceiptItem {
   };
 }
 
-function build(payments: VaultPayment[], prevItems: ReceiptItem[], rewardAsset: string) {
+function build(payments: VaultPayment[], prevItems: ReceiptItem[], rewardAsset: string, rewardNetwork?: string) {
   return receiptsFrom({
     payments,
     recipients: new Map(payments.map((row, index) => [row.id, { actor: String(55_551 + index), login: `user${index}` }])),
@@ -65,7 +66,7 @@ function build(payments: VaultPayment[], prevItems: ReceiptItem[], rewardAsset: 
           id: "feed",
           name: "Feed",
           steward: { github: { type: "User", actorId: "99999" } },
-          rewardAsset: { address: rewardAsset, symbol: "USDC" },
+          rewardAsset: { address: rewardAsset, symbol: "USDC", ...(rewardNetwork === undefined ? {} : { network: rewardNetwork }) },
         },
       ],
     ]),
@@ -158,5 +159,19 @@ describe("receipt anchors", () => {
     const items = build(months.map((month, index) => ({ ...payment(String(index), assets.reward, 1), month })), [], assets.reward);
     expect(new Map(items.map((item) => [item.month, [item.total, item.fee]]))).toEqual(new Map([["2026-12", ["100", "2.04"]], ["2027-01", ["100", "11.11"]]]));
     expect([null, ...months].map((month) => feeOn(90n, month))).toEqual([2n, 2n, 10n]);
+  });
+
+  it(`does not name another network's coin or token with the reward asset's symbol (${citation})`, () => {
+    for (const address of [assets.native, assets.reward]) {
+      const items = build([payment("a", address, 1), { ...payment("b", address, 2), network: "ethereum" }], [], address, "ethereum");
+      expect(items.map((item) => [item.network, item.asset])).toEqual([["ethereum", "USDC"]]);
+    }
+  });
+
+  it(`keeps the reward symbol when the record names this network in another spelling or not at all (${citation})`, () => {
+    for (const named of [undefined, "", "base", "base-mainnet", "Base", " base "]) {
+      const items = build([payment("a", assets.reward, 1)], [], assets.reward, named);
+      expect(items.map((item) => [item.network, item.asset])).toEqual([["base-mainnet", "USDC"]]);
+    }
   });
 });
