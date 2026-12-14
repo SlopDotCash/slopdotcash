@@ -34,6 +34,17 @@ export function EnforcementPanel({ runtime, project, actorId, onAccessLost, onDo
   const [busy, setBusy] = useState<"preview" | "apply" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const inFlightRef = useRef(false);
+  const identity = `${project.id}:${enforcement.nextSequence}`;
+  const [seenIdentity, setSeenIdentity] = useState(identity);
+  if (seenIdentity !== identity) {
+    setSeenIdentity(identity);
+    setAction(actions[0] ?? "quarantine");
+    setReason("");
+    setEvidence("");
+    setResponsible("");
+    setReview(null);
+    setError(null);
+  }
   const request = enforcementRequest({ action, reason, evidence, revision: project.revision, nextSequence: enforcement.nextSequence, decisionRequired: enforcement.decisionRequired, responsible });
   const requestKey = JSON.stringify({ actorId, projectId: project.id, request });
   const latestKeyRef = useRef(requestKey);
