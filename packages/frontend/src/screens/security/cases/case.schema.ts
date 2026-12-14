@@ -105,7 +105,7 @@ export const SecurityCase = Schema.Struct({
   lossFinding: Schema.optional(Schema.NullOr(Schema.String)),
   appealState: Schema.optional(Schema.String),
   reporter: Schema.optional(Login),
-  payee: Schema.optional(Login),
+  payee: Schema.optional(Schema.Struct({ githubId: Schema.optional(Schema.String), githubLogin: Schema.String })),
   analysis: Schema.optional(Schema.NullOr(Analysis)),
   appealTriage: Schema.optional(Schema.NullOr(AppealTriage)),
   rootCauseKey: Schema.optional(Schema.NullOr(Schema.String)),
@@ -113,7 +113,7 @@ export const SecurityCase = Schema.Struct({
   triagers: Schema.optional(Schema.Array(Triager)),
   events: Schema.optional(Schema.Array(CaseEvent)),
   deposit: Schema.optional(Schema.NullOr(Schema.Unknown)),
-});
+}).check(Schema.makeFilter((record) => record.payee === undefined || record.payee.githubId === undefined, { expected: "a security case payee names no GitHub id" }));
 
 export const CaseList = Schema.Struct({
   viewer: Schema.Struct({ githubId: Schema.String, githubLogin: Schema.String }),
