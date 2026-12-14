@@ -85,8 +85,6 @@ describe('polyglot Studio project metadata (spec/index.md, "Story: Preview the a
     expect(parseCommandString("ONLY_ENV=1")).toBeUndefined();
     expect(parseCommandString('cmd "unterminated arg')).toBeUndefined();
     expect(parseCommandString("cmd 'unterminated arg")).toBeUndefined();
-    // Inside double quotes a backslash only escapes $, `, ", \ or a newline, as in a shell:
-    // a quoted Windows path, regex or \n stays literal instead of losing its backslashes.
     expect(
       parseCommandString('node server.js --root="C:\\sites\\app" --pattern="a\\.b" --label="a\\nb"'),
     ).toEqual({
@@ -101,6 +99,7 @@ describe('polyglot Studio project metadata (spec/index.md, "Story: Preview the a
       args: ['say "hi"', "a\\b", "a\\b"],
       env: { GREETING: "a$b" },
     });
+    expect(parseCommandString('cmd "a\\\nb"')).toEqual({ command: "cmd", args: ["ab"], env: {} });
 
     const configuredDir = makeTempDir("studio-cfg-");
     writeFiles(configuredDir, {

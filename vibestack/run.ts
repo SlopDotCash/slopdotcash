@@ -1170,8 +1170,6 @@ export function parseCommandString(command: string): ParsedCommand | undefined {
     const ch = command[i]!;
     if (quote) {
       if (ch === "\\" && quote === '"' && i + 1 < command.length) {
-        // As in a shell, a backslash inside double quotes only escapes $, `, ", \ or a newline;
-        // before anything else it stays literal, so "C:\sites\app" and "a\.b" keep their meaning.
         const next = command[i + 1]!;
         if (next === "$" || next === "`" || next === '"' || next === "\\") {
           current += next;
