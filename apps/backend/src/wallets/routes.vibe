@@ -1,4 +1,4 @@
-// spec/backend/wallets.md, "Registration appends an immutable successor or returns the current registry row"; spec/backend/wallets.md, "The trace API's bearer claim registers through the same partition line, and current-claim reads change nothing"; spec/backend/wallets.md, "The server issues an expiring challenge for the exact current registry claim"; spec/backend/wallets.md, "A single consumption wins and authorization rechecks the current claim"; spec/backend/wallets.md, "An operator claim is digest-idempotent, keeps the claim line and authorizes nothing"; spec/backend/wallets.md, "A payout claim can only register an address already consistent with its family's confirmed wallets"
+// spec/backend/wallets.md, "Registration appends an immutable successor or returns the current registry row"; spec/backend/wallets.md, "The trace API's bearer claim registers through the same partition line, and current-claim reads change nothing"; spec/backend/wallets.md, "The server issues an expiring challenge for the exact current registry claim"; spec/backend/wallets.md, "A single consumption wins and authorization rechecks the current claim"; spec/backend/wallets.md, "An operator claim is digest-idempotent, keeps the claim line and authorizes nothing"; spec/backend/wallets.md, "A payout claim can only register an address already consistent with its family's confirmed wallets"; spec/backend/wallets.md, "Public reuse requires an explicit choice for the effective signed claim"
 import { isoAt, millisOf } from "@repo/platform/clock"
 import { randomId, sha256Hex } from "@repo/platform/crypto"
 import { ConstraintViolation } from "@repo/platform/d1"
@@ -8,7 +8,8 @@ import { cacheControl } from "@repo/platform/route"
 import { Conflict } from "@repo/platform/stored"
 import { type OperatorClaim, type Registration, type WalletChain, Rejected, authorizationReadback, canReadProof, challengeLifetime, currentClaimRead, operatorOutcome, possessionLifetime, registrationReadback, walletOperator } from "../../gen/backend__wallets.effect.vibe"
 import { getWalletClaimsActorsByGithubIdCurrent, getWalletClaimsById, getWalletClaimsByIdPossession, getWalletClaimsCurrent, postOperatorWalletClaims, postPaymentsWalletsAuthorize, postPaymentsWalletsChallenge, postPaymentsWalletsRegister, postWalletClaims, postWalletClaimsByIdPossession, postWalletClaimsByIdPossessionChallenge } from "../client/refusals.vibe"
-import { AuthorizeFields, BearerClaimFields, ChallengeFields, OperatorClaimFields, PossessionFields, RegisterFields, actorWalletClaim, authorizeWallet, createWalletClaim, currentWalletClaim, operatorWalletClaim, possessionChallenge, possessionProof, registerWallet, walletChallenge, walletClaim, walletPossession } from "../client/wallets.vibe"
+import { AuthorizeFields, BearerClaimFields, ChallengeFields, OperatorClaimFields, PossessionFields, PublicWalletReuseFields, RegisterFields, actorWalletClaim, authorizeWallet, createWalletClaim, currentWalletClaim, operatorWalletClaim, possessionChallenge, possessionProof, publicWalletReuse, registerWallet, walletChallenge, walletClaim, walletPossession } from "../client/wallets.vibe"
+import { setPublicReuse } from "./publicReuse.vibe"
 import { type StoredClaim, chainName, chainOf, operatorDigest, paymentWalletMessage, possessionView, registryDigests, validActorId, validIdentifier, validIsoTimestamp, validLogin, validSha256, walletClaimRepository, walletClaimView } from "./records.vibe"
 import { assertPossessionChallenge, paymentSigner, possessionAudience, possessionKind, possessionMessage, possessionSchemaVersion, signableSolanaAddress, solanaKey, verifyPossession, walletAddressValid } from "./signatures.vibe"
 import { type AttestationFacts, type ClaimFacts, type Context, type Loaded, type Partition, type Step, ClaimWalletChanged, attestationOf, claimAt, claimByDigest, claimById, contextOf, freshContext, loadClaimPartition, loadPartition, noFacts, positionOf, send, sendClaim } from "./store.vibe"
@@ -189,6 +190,20 @@ effect function authorizeForPayments(actor: Actor) {
   }
   if (!authorizationReadback(committed.state, proof.claim, actor.githubId)) throw notCurrent
   return paid({ authorized: true })
+}
+
+effect function choosePublicReuse(actor: Actor) {
+  const invalid = refused(postPaymentsWalletsChallenge.invalidRequestS400)
+  const { claimId, publicReuse } = try paymentBody(PublicWalletReuseFields, invalid)
+  if (!validIdentifier(claimId)) throw invalid
+  const stale = refused(postPaymentsWalletsChallenge.claimNotCurrent)
+  const accepted = setPublicReuse(actor.githubId, claimId, publicReuse) catch effect (error) => match (error) {
+    when Conflict: throw stale;
+    when ConstraintViolation: throw stale;
+    default: throw error;
+  }
+  if (!accepted) throw stale
+  return paid({ publicReuse })
 }
 
 function requestedChain(query: URLSearchParams, invalid: Refused): WalletChain | Refused {
@@ -463,6 +478,7 @@ export const WalletRoutes = Layer.mergeAll(
   handleRaw(registerWallet, (input) => registerForPayments(input.actor)),
   handleRaw(walletChallenge, (input) => challengeForPayments(input.actor)),
   handleRaw(authorizeWallet, (input) => authorizeForPayments(input.actor)),
+  handleRaw(publicWalletReuse, (input) => choosePublicReuse(input.actor)),
   handleRaw(currentWalletClaim, (input) => currentForBearer(input.actor, input.query)),
   handleRaw(actorWalletClaim, (input) => currentForActor(input.params.githubId ?? "", input.query)),
   handleRaw(walletClaim, (input) => publicClaim(input.params.id ?? "")),

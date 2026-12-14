@@ -112,7 +112,7 @@ effect function walletSignIn(signer: Wallet, address: string = signer.address) {
 }
 
 layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "600 seconds" })((it) => {
-  it.effect(`Replace a payout wallet without losing the current destination over HTTP (spec/backend/wallets.md, "Story: Replace a payout wallet without losing the current destination"; spec/backend/wallets.md, "Registration appends an immutable successor or returns the current registry row"; spec/backend/wallets.md, "The server issues an expiring challenge for the exact current registry claim"; spec/backend/wallets.md, "A single consumption wins and authorization rechecks the current claim"; spec/backend/wallets.md, "The effective claim and held deliveries follow the authorized claim"; spec/backend/wallets.md, "A payout claim can only register an address already consistent with its family's confirmed wallets")`, () => effect {
+  it.effect(`Replace a payout wallet without losing the current destination over HTTP (spec/backend/wallets.md, "Story: Replace a payout wallet without losing the current destination"; spec/backend/wallets.md, "Registration appends an immutable successor or returns the current registry row"; spec/backend/wallets.md, "The server issues an expiring challenge for the exact current registry claim"; spec/backend/wallets.md, "A single consumption wins and authorization rechecks the current claim"; spec/backend/wallets.md, "The effective claim and held deliveries follow the authorized claim"; spec/backend/wallets.md, "Public reuse requires an explicit choice for the effective signed claim"; spec/backend/wallets.md, "A payout claim can only register an address already consistent with its family's confirmed wallets")`, () => effect {
     const area = try Area
     const member = try signIn("101")
     const malformed = try pay(member, "register", { chain: "solana", address: "not-a-wallet" })
@@ -121,11 +121,42 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "60
     const retried = try pay(member, "register", { chain: "solana", address: alpha.address })
     const first = text(registered, "claimId")
 
+    const optIn = { claimId: first, publicReuse: true }
+    const reuse = (publicReuse: boolean) => pay(member, "public-reuse", { claimId: first, publicReuse })
+    const effectiveReuse = () => area.sql("SELECT claim_id, chain FROM effective_payment_wallet_public_reuse WHERE github_user_id = ?", member.githubId)
+    const noProof = try reuse(true)
     const challenged = try pay(member, "challenge", { claimId: first })
     const message = text(challenged, "message")
     const wrongKey = try pay(member, "authorize", { claimId: first, challengeId: text(challenged, "challengeId"), signature: try signed(bravo, message) })
     const proof = { claimId: first, challengeId: text(challenged, "challengeId"), signature: try signed(alpha, message) }
     const authorized = try pay(member, "authorize", { ...proof, claimOnly: true })
+    const privateDefault = try effectiveReuse()
+    const invalidReuse = try pay(member, "public-reuse", { claimId: first, publicReuse: "true" })
+    const noChoice = try pay(member, "public-reuse", { claimId: first })
+    const unsolicitedSignature = try pay(member, "public-reuse", { ...optIn, signature: proof.signature })
+    const stranger = try pay(try signIn("105"), "public-reuse", optIn)
+    const crossOrigin = try area.request("/api/v1/payments/wallets/public-reuse", { as: member, json: optIn, headers: { origin: "https://elsewhere.test" } })
+    const consent = try reuse(true)
+    const repeat = try reuse(true)
+    const enabled = try effectiveReuse()
+    const challenges = try area.sql("SELECT id FROM payment_wallet_challenges WHERE claim_id = ?", first)
+    const revoked = try reuse(false)
+    const disabled = try effectiveReuse()
+    const restored = try reuse(true)
+    const choices = try area.sql("SELECT public_reuse FROM payment_wallet_public_reuse WHERE claim_id = ? ORDER BY id", first)
+    try same({
+      refused: [noProof, invalidReuse, noChoice, unsolicitedSignature, stranger, crossOrigin].map(outcome),
+      choices: choices.map((entry) => entry.public_reuse),
+      consent: [consent.headers["cache-control"], consent.body, repeat.body, revoked.body, restored.body],
+      effective: [privateDefault, enabled, disabled],
+      challenges,
+    }, {
+      refused: [[409, "claim_not_current"], [400, "invalid_request"], [400, "invalid_request"], [400, "invalid_request"], [409, "claim_not_current"], [403, "origin_forbidden"]],
+      choices: [1, 0, 1],
+      consent: ["private, no-store", { publicReuse: true }, { publicReuse: true }, { publicReuse: false }, { publicReuse: true }],
+      effective: [[], [{ claim_id: first, chain: "solana" }], []],
+      challenges: [{ id: proof.challengeId }],
+    })
     const replayed = try pay(member, "authorize", proof)
     const signedAgain = try pay(member, "challenge", { claimId: first })
     const reauthorized = try pay(member, "authorize", { claimId: first, challengeId: text(signedAgain, "challengeId"), signature: try signed(alpha, text(signedAgain, "message")) })
@@ -136,11 +167,13 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "60
     const second = text(replaced, "claimId")
     const deniedReadback = try pay(member, "register", { chain: "solana", address: bravo.address, claimOnly: true })
     const whilePending = try area.sql("SELECT id FROM effective_payment_wallet_claims WHERE github_user_id = ?", "101")
+    try same(try effectiveReuse(), [{ claim_id: first, chain: "solana" }])
     const stale = try pay(member, "challenge", { claimId: first })
     const raceChallenge = try pay(member, "challenge", { claimId: second })
     const raceProof = { claimId: second, challengeId: text(raceChallenge, "challengeId"), signature: try signed(bravo, text(raceChallenge, "message")) }
     const deniedAuthorization = try pay(member, "authorize", { ...raceProof, claimOnly: true })
     const raced = try.all [pay(member, "authorize", raceProof), pay(member, "authorize", raceProof)]
+    try same([try effectiveReuse(), outcome(try reuse(true))], [[], [409, "claim_not_current"]])
     const afterwards = try area.sql("SELECT id FROM effective_payment_wallet_claims WHERE github_user_id = ?", "101")
     const authorizations = try area.sql("SELECT claim_id FROM payment_wallet_authorizations WHERE github_user_id = ? ORDER BY rowid", "101")
     const notices = try area.sql("SELECT event_key, kind, subject FROM notifications WHERE recipient_github_id = ? ORDER BY event_key", "101")
@@ -278,6 +311,7 @@ layer(Layer.merge(areaLayer({ ...backendArea, origin: local, vars: { ...backendA
     const claims = try area.sql("SELECT id FROM effective_payment_wallet_claims WHERE github_user_id = ?", "301")
     const reauthorize = try pay(session, "challenge", { claimId: String(claims[0]?.id ?? "") })
     const register = try pay(session, "register", { chain: "solana", address: bravo.address })
+    const publishFromWallet = try pay(session, "public-reuse", { claimId: String(claims[0]?.id ?? ""), publicReuse: true })
     const turnOnFromWallet = try points("wallet-sign-in/setting", { json: { enabled: true }, as: session })
     const signedOut = try points("signout", { json: {}, as: session })
     const afterSignOut = try area.request("/api/v1/project-session", { as: session })
@@ -317,7 +351,7 @@ layer(Layer.merge(areaLayer({ ...backendArea, origin: local, vars: { ...backendA
       projectSession: field(projectSession, "session"),
       me: [me.status, me.body, me.headers["set-cookie"] ?? null],
       allowed: reauthorize.status,
-      refused: [outcome(register), outcome(turnOnFromWallet)],
+      refused: [outcome(register), outcome(turnOnFromWallet), outcome(publishFromWallet)],
       signedOut: [signedOut.status, field(afterSignOut, "session")],
       turnedOff: [field(turnedOff, "enabled"), field(afterOff, "session"), outcome(whileOff.answer), field(turnOnWithGitHub, "enabled")],
       midway: [outcome(midway.answer), midway.answer.headers["set-cookie"] ?? null, midwaySessions],
@@ -334,7 +368,7 @@ layer(Layer.merge(areaLayer({ ...backendArea, origin: local, vars: { ...backendA
       projectSession: { githubId: "301", githubLogin: "member-301", admin: false, wallet: true },
       me: [200, null, null],
       allowed: 200,
-      refused: [[401, "not_signed_in"], [403, "github_session_required"]],
+      refused: [[401, "not_signed_in"], [403, "github_session_required"], [401, "not_signed_in"]],
       signedOut: [200, null],
       turnedOff: [false, null, [403, "wallet_cannot_sign_in"], true],
       midway: [[403, "wallet_cannot_sign_in"], null, []],

@@ -1,17 +1,17 @@
-// spec/settlement/slopDistribution.md, "A member's row says computed, claimable or claimed, and never claimable before live"; spec/frontend/navigation.md, "A private read belongs to the current account and navigation lifetime"; spec/frontend/projections.md, "Award, funding and settlement status are independent facts"; spec/frontend/projections.md, "Payouts shows only the signed-in account's allocation row, and a failed read is unavailable, never absent"; spec/settlement/publicRecords.md, "Disclosed direct transfers are paged and never counted as vault payments"; spec/ui/status.md, "Read states show loading, emptiness, staleness and failure differently"
+// spec/settlement/slopDistribution.md, "A member's row says computed, claimable or claimed, and never claimable before live"; spec/frontend/navigation.md, "A private read belongs to the current account and navigation lifetime"; spec/frontend/projections.md, "Award, funding and settlement status are independent facts"; spec/frontend/projections.md, "Payouts shows only the signed-in account's allocation row, and a failed read is unavailable, never absent"; spec/settlement/publicRecords.md, "Disclosed direct transfers are paged and never counted as vault payments"; spec/ui/status.md, "Read states show loading, emptiness, staleness and failure differently"; spec/frontend/walletConsent.md, "A member chooses public reuse once for the confirmed wallet on each signed network"
 import type { AccountPayment, PaymentsAccount } from "@repo/settlement/client";
 import { Alert, Button, DataState, PageHeader, Skeleton } from "@repo/ui";
 import { Wallet } from "lucide-react";
 import type { ReactNode } from "react";
 import type { PageProps } from "../../app/pages.ts";
 import { PageShell } from "../../app/PageShell.tsx";
+import { AutomaticPayouts } from "../account/AutomaticPayouts.tsx";
 import { DistributionClaims } from "./DistributionClaims.tsx";
 import { ReferralClaims } from "./ReferralClaims.tsx";
 import type { PageRuntime } from "../../app/runtime.vibe";
 import type { AccessLost } from "../../wallets/core/binding.vibe";
 import { loginHrefFor, useSession } from "../../app/useSession.ts";
 import { payoutMessages } from "../../flows/account/payouts.vibe";
-import { CHAIN_NAMES } from "../../kernels/assetText.ts";
 import { transactionUrl } from "../../kernels/explorers.ts";
 import { ContributorAllocationRow } from "./ContributorAllocationRow.tsx";
 import { useFeed } from "./feed.ts";
@@ -19,7 +19,7 @@ import { netAmountProps } from "./PayoutAmount.tsx";
 import { PayoutConsent } from "./PayoutConsent.tsx";
 import { allocationOf, followPayouts, type PayoutsShown } from "./payoutDesk.vibe";
 import { PayoutRow } from "./PayoutRow.tsx";
-import { awardStatus, formatCycleMonth, paymentStatus, receivedStatus } from "./status.ts";
+import { awardStatus, formatCycleMonth, paymentRowStatus, receivedStatus } from "./status.ts";
 
 export type PayoutsViewProps = {
   loading: boolean;
@@ -30,6 +30,7 @@ export type PayoutsViewProps = {
   onRetry: () => void;
   consent?: (payment: AccountPayment) => ReactNode;
   allocation?: ReactNode;
+  automaticPayouts?: ReactNode;
 };
 
 function AwardsAndPayments({ account, consent }: { account: PaymentsAccount; consent?: PayoutsViewProps["consent"] }) {
@@ -65,9 +66,7 @@ function AwardsAndPayments({ account, consent }: { account: PaymentsAccount; con
               projectId={payment.projectId}
               amount={netAmountProps(payment)}
               note={payment.contributionMonth ? formatCycleMonth(payment.contributionMonth) : undefined}
-              status={paymentStatus(payment)}
-              statusTitle={payment.deliveryState === "needs_wallet" ? `Awaiting wallet: add or confirm your ${CHAIN_NAMES[payment.chain]} wallet` : undefined}
-              statusHref={payment.deliveryState === "needs_wallet" ? "/account#wallets" : undefined}
+              {...paymentRowStatus(payment, account.wallets)}
               explorerUrl={transactionUrl(payment.network, payment.transactionId ?? payment.submittedTransactionId)}
             >
               {consent?.(payment)}
@@ -109,7 +108,7 @@ function DirectTransfers({ account }: { account: PaymentsAccount }) {
   );
 }
 
-export function PayoutsView({ loading, signedOut, loginHref, problem, account, onRetry, consent, allocation, distribution, referrals }: PayoutsViewProps & { distribution?: ReactNode; referrals?: ReactNode }) {
+export function PayoutsView({ loading, signedOut, loginHref, problem, account, onRetry, consent, allocation, automaticPayouts, distribution, referrals }: PayoutsViewProps & { distribution?: ReactNode; referrals?: ReactNode }) {
   return (
     <PageShell width="lg" gap="6">
       <PageHeader
@@ -140,6 +139,7 @@ export function PayoutsView({ loading, signedOut, loginHref, problem, account, o
         <>
           <DataState status={problem ? "Stale" : "Current"}>
             <AwardsAndPayments account={account} consent={consent} />
+            {automaticPayouts}
             <DirectTransfers account={account} />
           </DataState>
           {allocation}
@@ -180,6 +180,9 @@ export function PayoutsPage({ runtime }: PageProps) {
       account={account}
       onRetry={feed.restart}
       consent={currentAccount ? (payment) => <PayoutConsent runtime={runtime} account={currentAccount} payment={payment} onAccessLost={(lost) => feed.publish(lostShown(lost))} onRefresh={feed.restart} /> : undefined}
+      automaticPayouts={currentAccount && currentAccount.githubUserId === actor && shown?.view.status === "signedIn" ? (
+        <AutomaticPayouts runtime={runtime} account={currentAccount} viaGithub={shown.view.session.wallet !== true} onRefresh={feed.restart} />
+      ) : undefined}
       allocation={account ? <AllocationSection runtime={runtime} account={account} /> : undefined}
       distribution={actor !== "" ? <DistributionClaims runtime={runtime} githubId={actor} /> : undefined}
       referrals={actor !== "" ? <ReferralClaims runtime={runtime} githubId={actor} /> : undefined}

@@ -11,8 +11,10 @@ import {
   TOKEN_PROGRAM_ID,
 } from "@solana/spl-token";
 import {
+  Ed25519Program,
   Keypair,
   PublicKey,
+  SYSVAR_INSTRUCTIONS_PUBKEY,
   SystemProgram,
   sendAndConfirmTransaction,
   Transaction,
@@ -136,15 +138,15 @@ test("the deployable build permits immediate payment and rotation and rejects in
     null,
     6,
   );
-  const initialize = (delay, rotationDelay = 3600) => {
+  const initialize = async (delay, rotationDelay = 3600, bounty = false) => {
     const id = hash(`production-delay:${delay}:${rotationDelay}`);
     const project = pda(
       Buffer.from("project"),
       payer.publicKey.toBuffer(),
       Buffer.from(id),
-      Buffer.from([0]),
+      Buffer.from([bounty ? 1 : 0]),
     );
-    return program.methods
+    await program.methods
       .initialize(
         id,
         hash("solana:localnet:escrow-v2"),
@@ -152,7 +154,7 @@ test("the deployable build permits immediate payment and rotation and rejects in
         configFees.publicKey,
         new BN(delay),
         new BN(rotationDelay),
-        { ordinary: {} },
+        bounty ? { bounty: {} } : { ordinary: {} },
       )
       .accountsStrict({
         owner: payer.publicKey,
@@ -164,18 +166,13 @@ test("the deployable build permits immediate payment and rotation and rejects in
         config: configAddress(program.programId),
       })
       .rpc();
+    return project;
   };
   await assert.rejects(initialize(-1), /InvalidDelay/);
   await assert.rejects(initialize(30 * 86400 + 1), /InvalidDelay/);
   await assert.rejects(initialize(0, -1), /InvalidDelay/);
   await assert.rejects(initialize(0, 90 * 86400 + 1), /InvalidDelay/);
-  await initialize(0, 0);
-  const project = pda(
-    Buffer.from("project"),
-    payer.publicKey.toBuffer(),
-    Buffer.from(hash("production-delay:0:0")),
-    Buffer.from([0]),
-  );
+  const project = await initialize(0, 0);
   const vault = pda(Buffer.from("vault"), project.toBuffer());
   const wallet = Keypair.generate();
   const source = await createAccount(
@@ -196,42 +193,46 @@ test("the deployable build permits immediate payment and rotation and rejects in
     mint,
     configFees.publicKey,
   );
-  await mintTo(provider.connection, payer, mint, source, payer, 1000n);
-  await program.methods
-    .deposit(new BN(1000))
-    .accountsStrict({
-      depositor: payer.publicKey,
-      project,
-      mint,
-      source,
-      vault,
-      tokenProgram: TOKEN_PROGRAM_ID,
-    })
-    .rpc();
-  const origin = Buffer.from(hash("immediate-payment"));
-  const awardId = createHash("sha256")
-    .update(
-      Buffer.concat([
-        Buffer.from("slop-escrow-award"),
-        project.toBuffer(),
-        origin,
-      ]),
-    )
-    .digest();
   const actorSeed = new BN(101).toArrayLike(Buffer, "le", 8);
-  const obligation = pda(Buffer.from("award"), project.toBuffer(), awardId);
   const binding = pda(Buffer.from("wallet"), project.toBuffer(), actorSeed);
-  const commit = await program.methods
-    .commit([...awardId], [...origin], new BN(101), new BN(1000))
-    .accountsStrict({
-      owner: payer.publicKey,
-      project,
-      vault,
-      obligation,
-      origin: pda(Buffer.from("origin"), project.toBuffer(), origin),
-      systemProgram: SystemProgram.programId,
-    })
-    .instruction();
+  const fundedAward = async (label) => {
+    await mintTo(provider.connection, payer, mint, source, payer, 1000n);
+    await program.methods
+      .deposit(new BN(1000))
+      .accountsStrict({
+        depositor: payer.publicKey,
+        project,
+        mint,
+        source,
+        vault,
+        tokenProgram: TOKEN_PROGRAM_ID,
+      })
+      .rpc();
+    const origin = Buffer.from(hash(label));
+    const awardId = createHash("sha256")
+      .update(
+        Buffer.concat([
+          Buffer.from("slop-escrow-award"),
+          project.toBuffer(),
+          origin,
+        ]),
+      )
+      .digest();
+    const obligation = pda(Buffer.from("award"), project.toBuffer(), awardId);
+    const commit = await program.methods
+      .commit([...awardId], [...origin], new BN(101), new BN(1000))
+      .accountsStrict({
+        owner: payer.publicKey,
+        project,
+        vault,
+        obligation,
+        origin: pda(Buffer.from("origin"), project.toBuffer(), origin),
+        systemProgram: SystemProgram.programId,
+      })
+      .instruction();
+    return { obligation, commit };
+  };
+  const { obligation, commit } = await fundedAward("immediate-payment");
   const bind = await program.methods
     .bindWallet(
       new BN(101),
@@ -303,6 +304,107 @@ test("the deployable build permits immediate payment and rotation and rejects in
     program.methods.pay(new BN(1)).accountsStrict(payAccounts).rpc(),
     /AlreadyPaid/,
   );
+  // spec/contracts/solanaEscrow.md, "One Solana payout authorization binds once per ordinary project and claim"
+  const second = await initialize(3600, 0);
+  const bounty = await initialize(3600, 0, true);
+  const digest = Buffer.from(hash("automatic-claim"));
+  const claim = "a78246fa-4791-43e6-8479-39ee75d74ab6";
+  const nonce = "cfc8e61f-47ec-462b-b743-3b5c87adc17d";
+  const expiry = "2026-11-21T00:42:01.723Z";
+  const signed = Buffer.from(
+    `Authorize Slop automatic contributor payouts\nAudience: slop.cash\nGitHub actor: 101\nChain: solana\nWallet: ${wallet.publicKey}\nClaim: ${claim}\nDigest: ${digest.toString("hex")}\nNonce: ${nonce}\nExpires: ${expiry}`,
+  );
+  const authorization = Ed25519Program.createInstructionWithPrivateKey({
+    privateKey: wallet.secretKey,
+    message: signed,
+  });
+  const automatic = (vaultProject, version, challenge = nonce, proof = [authorization]) =>
+    program.methods
+      .bindAuthorizedWallet(
+        new BN(101),
+        hash("solana:localnet:escrow-v2"),
+        new BN(version),
+        [...digest],
+        new BN(Math.floor(Date.now() / 1000) + 3600),
+        claim,
+        challenge,
+        expiry,
+      )
+      .accountsStrict({
+        payer: payer.publicKey,
+        identityAuthority: configIdentity.publicKey,
+        destination: wallet.publicKey,
+        project: vaultProject,
+        binding: pda(Buffer.from("wallet"), vaultProject.toBuffer(), actorSeed),
+        authorization: pda(Buffer.from("wallet-proof"), vaultProject.toBuffer(), actorSeed, digest),
+        instructions: SYSVAR_INSTRUCTIONS_PUBKEY,
+        systemProgram: SystemProgram.programId,
+      })
+      .preInstructions(proof)
+      .signers([configIdentity])
+      .rpc();
+  await assert.rejects(automatic(bounty, 0), /WrongPurpose/);
+  await assert.rejects(automatic(project, 1, nonce, []), /InvalidAttestation/);
+  await assert.rejects(automatic(project, 1, claim), /InvalidAttestation/);
+  await assert.rejects(automatic(project, 0), /StaleBinding/);
+  await automatic(project, 1);
+  await automatic(second, 0);
+  const secondBinding = pda(Buffer.from("wallet"), second.toBuffer(), actorSeed);
+  for (const [address, version] of [[binding, 2], [secondBinding, 1]]) {
+    const active = await program.account.walletBinding.fetch(address);
+    assert.equal(active.version.toNumber(), version);
+    assert.ok(active.destination.equals(wallet.publicKey));
+    assert.deepEqual(Buffer.from(active.claimDigest), digest);
+  }
+  await program.methods
+    .vetoBinding(new BN(101), new BN(1))
+    .accountsStrict({
+      owner: payer.publicKey,
+      project: second,
+      binding: secondBinding,
+      veto: pda(Buffer.from("veto"), second.toBuffer(), actorSeed, new BN(1).toArrayLike(Buffer, "le", 8)),
+      obligation: null,
+      systemProgram: SystemProgram.programId,
+    })
+    .rpc();
+  await assert.rejects(automatic(second, 1), /already in use|0x0/);
+  const award = await fundedAward("automatic-payment");
+  const automaticPayment = await program.methods
+    .pay(new BN(2))
+    .accountsStrict({
+      ...payAccounts,
+      obligation: award.obligation,
+      veto: pda(Buffer.from("veto"), project.toBuffer(), actorSeed, new BN(2).toArrayLike(Buffer, "le", 8)),
+    })
+    .instruction();
+  await sendAndConfirmTransaction(
+    provider.connection,
+    new Transaction().add(award.commit, automaticPayment),
+    [payer],
+  );
+  assert.equal((await getAccount(provider.connection, destination)).amount, 1960n);
+  assert.equal((await program.account.project.fetch(project)).accruedFees.toNumber(), 20);
+  assert.equal((await program.account.walletBinding.fetch(binding)).paidVersion.toNumber(), 2);
+  await program.methods
+    .bindWallet(
+      new BN(101),
+      hash("solana:localnet:escrow-v2"),
+      new BN(2),
+      hash("replacement-claim"),
+      new BN(Math.floor(Date.now() / 1000) + 3600),
+    )
+    .accountsStrict({
+      payer: payer.publicKey,
+      identityAuthority: configIdentity.publicKey,
+      destination: wallet.publicKey,
+      project,
+      binding,
+      systemProgram: SystemProgram.programId,
+    })
+    .signers([configIdentity, wallet])
+    .rpc();
+  await assert.rejects(automatic(project, 3), /already in use|0x0/);
+  assert.equal((await program.account.walletBinding.fetch(binding)).version.toNumber(), 3);
   const next = Keypair.generate().publicKey;
   const propose = await program.methods
     .proposeAuthorityRotation(next)

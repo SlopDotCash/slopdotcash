@@ -26,6 +26,7 @@ export interface EvmUpgrade extends UpgradeReview {
 }
 
 interface DeploymentCommon {
+  readonly walletAuthorization?: "automatic-v1"
   readonly projectId: string
   readonly scope: PolicyScope
   readonly network: NetworkKey
@@ -156,6 +157,7 @@ function deploymentKeys(entry: Fields, chain: Chain): ReadonlyArray<string> {
   return [
     ...(entry.evmUpgrade === undefined ? [] : ["evmUpgrade"]),
     ...(entry.maxNativeCostWei === undefined ? [] : ["maxNativeCostWei"]),
+    ...(entry.walletAuthorization === undefined ? [] : ["walletAuthorization"]),
     ...(entry.bindingConsentNonceLimit === undefined ? [] : ["bindingConsentNonceLimit"]),
     ...(entry.kind === undefined ? [] : ["kind", "prizeId", ...(entry.splitSigner === undefined ? [] : ["splitSigner"])]),
     ...DEPLOYMENT_KEYS,
@@ -183,6 +185,8 @@ effect function reviewedDeployment(projectId: string, scope: PolicyScope, onTop:
     throw new PolicyInvalid({ message: "Invalid EVM native cost limit" })
   if (entry.bindingConsentNonceLimit !== undefined && (!evm || entry.bindingConsentNonceLimit !== 1))
     throw new PolicyInvalid({ message: "Invalid binding consent nonce limit" })
+  if (entry.walletAuthorization !== undefined && (entry.walletAuthorization !== "automatic-v1" || scope !== "ordinary" || entry.kind !== undefined || (evm && (entry.bindingConsentNonceLimit !== 1 || entry.evmUpgrade === undefined))))
+    throw new PolicyInvalid({ message: "Automatic wallet authorization requires a reviewed ordinary escrow" })
   const prizeId = textOf(entry.prizeId)
   const splitSigner = textOf(entry.splitSigner)
   if (entry.kind !== undefined && (!evm || entry.kind !== "prize" || prizeId === undefined || !PRIZE_ID.test(prizeId) || entry.evmUpgrade !== undefined || (splitSigner !== undefined && !EVM_ACCOUNT.test(splitSigner))))
@@ -233,7 +237,7 @@ effect function reviewedDeployment(projectId: string, scope: PolicyScope, onTop:
   const deploymentTransaction = textOf(entry.deploymentTransaction) ?? ""
   if (!COMMIT.test(sourceCommit) || !DIGEST.test(codeSha256) || !(evm ? EVM_TRANSACTION.test(deploymentTransaction) : base58Length(deploymentTransaction, 64, 88) === 64))
     throw new PolicyInvalid({ message: "Escrow deployment requires immutable source and transaction evidence" })
-  const common = { projectId, scope, network, vault, asset, owner, identityAuthority, feeRecipient, deploymentTransaction, sourceCommit, codeSha256, bindingDelaySeconds, ...onTop ? { feeMode: "charged-on-top" as const } : {} }
+  const common = { ...entry.walletAuthorization === "automatic-v1" ? { walletAuthorization: "automatic-v1" as const } : {}, projectId, scope, network, vault, asset, owner, identityAuthority, feeRecipient, deploymentTransaction, sourceCommit, codeSha256, bindingDelaySeconds, ...onTop ? { feeMode: "charged-on-top" as const } : {} }
   const facts = NETWORKS[network]
   const chainId = facts.family === "evm" ? parseBaseUnits(String(facts.chainId)) : undefined
   if (facts.family === "evm" && chain !== "solana" && chainId !== undefined)

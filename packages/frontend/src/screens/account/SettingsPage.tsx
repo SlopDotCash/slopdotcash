@@ -1,4 +1,4 @@
-// spec/backend/walletSignIn.md, "A wallet session reaches only Payouts, Inbox notices, payout authorization, vault binding consent, sign-out and the wallet sign-in switch"; spec/frontend/presentation.md, "Settings keeps wallet and email controls expanded without account navigation tabs"; spec/frontend/navigation.md, "A signed-out private destination keeps its URL and shows sign-in in place with private reads disabled"; spec/backend/tangledLink.md, "Story: Link a Tangled account to a member"; spec/settlement/publicRecords.md, "A member is named on the earnings board only while their own saved choice is yes and their account is open and public"; spec/backend/recruitingOptIn.md, "Story: Manage recruiting opt-in on account settings"; spec/contributor/agentKey.md, "Story: Connect an agent with a personal read key"; spec/backend/checkerOptIn.md, "Story: Opt in to take paid checks"
+// spec/backend/walletSignIn.md, "A wallet session reaches only Payouts, Inbox notices, payout authorization, vault binding consent, sign-out and the wallet sign-in switch"; spec/frontend/presentation.md, "Settings keeps wallet and email controls expanded without account navigation tabs"; spec/frontend/navigation.md, "A signed-out private destination keeps its URL and shows sign-in in place with private reads disabled"; spec/backend/tangledLink.md, "Story: Link a Tangled account to a member"; spec/settlement/publicRecords.md, "A member is named on the earnings board only while their own saved choice is yes and their account is open and public"; spec/backend/recruitingOptIn.md, "Story: Manage recruiting opt-in on account settings"; spec/contributor/agentKey.md, "Story: Connect an agent with a personal read key"; spec/backend/checkerOptIn.md, "Story: Opt in to take paid checks"; spec/frontend/walletConsent.md, "A member chooses public reuse once for the confirmed wallet on each signed network"
 import { tangledLinkReturnFragment } from "@repo/backend/client";
 import { PageHeader, Skeleton } from "@repo/ui";
 import { UserRound } from "lucide-react";
@@ -27,6 +27,7 @@ import {
   watchOffers,
   watchWallets,
 } from "./runtime.vibe";
+import { AutomaticPayouts } from "./AutomaticPayouts.tsx";
 import { PaidChecksOptIn } from "./PaidChecksOptIn.tsx";
 import { RecruitingOptIn } from "./RecruitingOptIn.tsx";
 import { SecurityReadKey } from "./SecurityReadKey.tsx";
@@ -70,7 +71,7 @@ function run(section: AccountRuntime) {
   };
 }
 
-function Wallets({ section, signInHref }: { section: AccountRuntime; signInHref: string }) {
+function Wallets({ runtime, section, signInHref, githubId }: Pick<PageProps, "runtime"> & { section: AccountRuntime; signInHref: string; githubId: string | undefined }) {
   const panel = useView(section, watchWallets) ?? walletPanelOpened;
   const offers = useView(section, watchOffers) ?? [];
   const send = run(section);
@@ -86,6 +87,9 @@ function Wallets({ section, signInHref }: { section: AccountRuntime; signInHref:
         onKeepSaved={() => send(keepSavedWallet())}
         onCopy={writeClipboard}
       />
+      {panel.account && panel.account.githubUserId === githubId && !panel.loading && !panel.loadError && !panel.busy && !panel.change ? (
+        <AutomaticPayouts runtime={runtime} account={panel.account} viaGithub onRefresh={() => send(reloadWallets())} />
+      ) : null}
     </SettingsSection>
   );
 }
@@ -147,7 +151,7 @@ export function SettingsPage({ runtime }: PageProps) {
   if (viaWallet) return <SettingsView>{walletSignIn}</SettingsView>;
   return (
     <SettingsView>
-      <Wallets section={section} signInHref={loginHrefFor(shown, walletsAddress)} />
+      <Wallets runtime={runtime} githubId={githubId} section={section} signInHref={loginHrefFor(shown, walletsAddress)} />
       {signedIn ? <Email section={section} signInHref={loginHrefFor(shown, notificationsAddress)} localMailHref={local === undefined ? undefined : `${local}/__dev/mail`} /> : null}
       {signedIn ? <ReferralSection runtime={runtime} /> : null}
       {githubId !== undefined ? (

@@ -16,6 +16,8 @@ interface OpusVm {
     function startPrank(address) external;
     function stopPrank() external;
     function warp(uint256) external;
+    function chainId(uint256) external;
+    function toString(uint256) external pure returns (string memory);
     function expectRevert(bytes4) external;
     function expectRevert() external;
     function assume(bool) external;

@@ -80,7 +80,34 @@ wallet session as signed out. An unauthenticated
 `check_earnings` or `check_points` call is refused with HTTP 401 and
 `private, no-store` without reading private data.
 
+For a reserved award awaiting a delivery queue entry, `check_earnings`
+reports `claimed: true` and `claimStatus: "wallet_authorized"` when the
+reviewed ordinary vault supports automatic payouts and the contributor
+has authorized a wallet on the award's chain and explicitly allowed public
+reuse of its current signed claim. An absent or withdrawn choice cannot
+make an otherwise unclaimed award appear claimed. The settlement account
+checks the project, network, chain and vault before marking that support.
+Other awards awaiting a wallet remain unclaimed. A ready outbox entry on an
+automatic vault also remains unclaimed without permission to publish the
+current signed claim. Readiness alone does not prove consent. The report preserves the
+underlying delivery state, transaction evidence and payment status.
+
 ```quint
+pure def mcpClaimStatus(paid: bool, delivery: str, automaticVault: bool, authorizedChain: bool): str =
+  if (paid) "paid"
+  else if (delivery == "ready" and automaticVault and not(authorizedChain)) "unclaimed"
+  else if (delivery != "needs_wallet") delivery
+  else if (automaticVault and authorizedChain) "wallet_authorized"
+  else "unclaimed"
+pure def lawMcpAutomaticWalletClaim(paid: bool, delivery: str, automaticVault: bool, authorizedChain: bool): bool =
+  val status = mcpClaimStatus(paid, delivery, automaticVault, authorizedChain)
+  if (paid) status == "paid"
+  else if (delivery == "needs_wallet")
+    (status == "wallet_authorized" iff (automaticVault and authorizedChain))
+      and (status == "unclaimed" iff not(automaticVault and authorizedChain))
+  else if (delivery == "ready" and automaticVault and not(authorizedChain)) status == "unclaimed"
+  else status == delivery
+pure val deliveryValues = Set("needs_wallet", "ready", "held", "submitted", "paid")
 type McpTool = FindFundedWork | GetProjectSkill | CheckEarnings | CheckPoints | UnknownTool
 type McpAuthHeader = NoAuthHeader | ValidBearer | ValidAgentKey | InvalidBearer
 type McpCookieSession = NoCookieSession | ValidCookieSession
