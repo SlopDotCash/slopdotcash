@@ -411,6 +411,10 @@ describe("direct Quint IR -> Dafny 4.11 proof spine", () => {
       expect(u.dfy).toContain("Packed(weight_Packed_: int, weight_Packed: string)");
       expect(u.dfy).toContain("p_goA_: int, p_goA: string");
       expect(u.dfy).toContain(".weight_Packed_");
+      // Event parameters are destructured positionally, never by selector:
+      // the renamed declaration and its pattern use cannot drift apart.
+      expect(u.dfy).toContain("case goA(i_event_p, i_event_p_goA)");
+      expect(u.dfy).not.toContain(".p_goA");
     } finally {
       fs.rmSync(scratch, { recursive: true, force: true });
     }
