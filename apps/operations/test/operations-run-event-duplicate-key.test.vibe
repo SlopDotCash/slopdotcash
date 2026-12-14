@@ -1,0 +1,11 @@
+// spec/operations/release.md, "A release starts from a push or manual dispatch of the environment's branch in the canonical repository"
+import { assert, describe, it } from "@effect/vitest"
+import { repeatedJsonKey } from "../src/release/run/facts.vibe"
+
+const citation = `spec/operations/release.md, "A release starts from a push or manual dispatch of the environment's branch in the canonical repository"`
+
+describe("repeatedJsonKey", () => {
+  it(`refuses a run event naming one field twice (${citation})`, () => {
+    assert.deepStrictEqual(['{"action":"opened","action":"closed"}', '{"action":"opened","act\\u0069on":"closed"}', '{"pull_request":{"number":1,"number":2}}', '{"action":"opened"}', '{"a":{"number":1},"b":{"number":2}}', '{"note":"\\"action\\":1"}'].map((text) => repeatedJsonKey(text)), [true, true, true, false, false, false])
+  })
+})
