@@ -145,6 +145,19 @@ describe("applyDelta", () => {
     expect(read(dir, "gen/b.ts")).toBe("b-edited-locally\n");
     expect(keptContent.get("gen/b.ts")?.toString()).toBe("b2-from-box\n");
   });
+  it("keeps a populated local directory where the output adds a file, instead of deleting its contents", async () => {
+    const dir = repo({ "a.txt": "a\n" });
+    const index = path.join(dir, ".git", "vsr.index");
+    const base = (await snapshot({ worktree: dir, indexFile: index }, opts)).commit;
+    write(dir, "gen", "from-box\n");
+    const result = (await snapshot({ worktree: dir, indexFile: index }, opts)).commit;
+    fs.rmSync(path.join(dir, "gen"));
+    write(dir, "gen/notes.txt", "mine\n");
+    const { steps, keptContent } = await applyDelta(dir, base, result, "keep-if-edited");
+    expect(steps.map((s) => `${s.kind} ${s.path}`)).toEqual(["kept gen"]);
+    expect(read(dir, "gen/notes.txt")).toBe("mine\n");
+    expect(keptContent.get("gen")?.toString()).toBe("from-box\n");
+  });
   it("streams empty files, duplicate blobs, executable bits, and symlinks cleanly", async () => {
     const dir = repo({ "seed.txt": "seed\n" });
     const index = path.join(dir, ".git", "vsr.index");

@@ -604,6 +604,23 @@ export async function applyDelta(worktree: string, base: Sha, target: Sha, prior
     fs.rmSync(full, { force: true });
     removeEmptyParents(root, path.dirname(full));
   }
+  if (priority === "keep-if-edited") {
+    // A populated local directory where the target adds a file (or symlink) is not "absent":
+    // onDisk reports it as null, which equals a null base, so planDelta said write and
+    // commitWriteTarget would recursively delete the directory's contents. Demote such a write
+    // to kept now that the delete steps have run, so a base `gen/*` -> target file `gen`
+    // transition (where the deletes emptied `gen/`) still writes.
+    for (let i = 0; i < steps.length; i++) {
+      const step = steps[i]!;
+      if (step.kind !== "write") continue;
+      const full = path.resolve(root, step.path);
+      try {
+        if (fs.lstatSync(full).isDirectory() && fs.readdirSync(full).length) {
+          steps[i] = { kind: "kept", path: step.path, entry: step.entry };
+        }
+      } catch { /* absent: the write lands as planned */ }
+    }
+  }
   for (const step of steps) {
     if (step.kind === "delete") continue;
     assertNoSymlinkAncestors(root, step.path);
