@@ -255,6 +255,25 @@ describe("redact/polyglot & web3 secret redaction", () => {
   const evmPublicAddr = "0x71C7656EC7ab88b098defB751B7401B5f6d8976F";
   const solanaKeypair = Array.from({ length: 64 }, (_, i) => (i * 7) % 256);
 
+  it("redacts and detects GitLab, Slack app, SendGrid, and Shopify tokens", () => {
+    const tokens: readonly (readonly [string, string])[] = [
+      ["gitlab-pat", `glpat-${"x".repeat(20)}`],
+      ["slack-app-token", `xapp-1-A0123456-4567890123456-${"a".repeat(40)}`],
+      ["sendgrid-api-key", `SG.${"a".repeat(22)}.${"B".repeat(43)}`],
+      ["shopify-token", `shpat_${"a1b2c3d4".repeat(4)}`],
+      ["shopify-token", `shpss_${"0123456789abcdef".repeat(2)}`],
+    ];
+    for (const [reason, token] of tokens) {
+      expect(redactStringSecrets(`config ${token} end`)).toBe(`config ${REDACTED} end`);
+      expect(findSecrets(token).some((m) => m.reason === reason)).toBe(true);
+      expect(() => assertNoSecrets(redactStringSecrets(token))).not.toThrow();
+    }
+    for (const lookalike of ["shpat_deadbeef", "glpat-short", "SG.short.short", "xapp-1-short"]) {
+      expect(redactStringSecrets(lookalike)).toBe(lookalike);
+      expect(findSecrets(lookalike)).toEqual([]);
+    }
+  });
+
   it("redacts and detects PyPI, Crates, npm, and Web3 RPC provider URL keys", () => {
     expect(redactStringSecrets(`token=${pypiToken}`)).toBe(`token=${REDACTED}`);
     expect(redactStringSecrets(`token=${cratesToken}`)).toBe(`token=${REDACTED}`);
