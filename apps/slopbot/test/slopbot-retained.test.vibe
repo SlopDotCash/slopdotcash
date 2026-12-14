@@ -179,6 +179,22 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
     )
   })
 
+  it.effect('The accepting pull is found past a full first page of associated pulls (spec/slopbot/valueEvidence.md, "Evidence is complete only when every listed page was read; a page cap never implies coverage")', () => effect {
+    const { kept } = try Journey
+    const { original, acknowledgement } = carriedShapes(kept)
+    const pulled = try Effect.try(() => kept.fake.represent.pull(repository, 2))
+    const full = Array.from({ length: 100 }, (_, index) => ({ number: 900 + index, merged_at: null, merge_commit_sha: null }))
+    try answerNext(kept.fake, `/commits/${kept.merge}/pulls?per_page=100`, full)
+    try answerNext(kept.fake, `/commits/${kept.merge}/pulls?per_page=100`, full)
+    try answerNext(kept.fake, `/commits/${kept.merge}/pulls?per_page=100&page=2`, [pulled])
+    try answerNext(kept.fake, `/commits/${kept.merge}/pulls?per_page=100&page=2`, [pulled])
+    const collected = try collectRetainedMergeReferences(retainedSourceOf(keptEvidence(kept, original)))
+    try same(
+      { limitations: collected.limitations, references: collected.references.map(({ commentNodeId, abbreviation, commitSha }) => ({ commentNodeId, abbreviation, commitSha })) },
+      { limitations: [], references: [{ commentNodeId: acknowledgement.node_id, abbreviation: kept.merge.slice(0, 10), commitSha: kept.merge }] },
+    )
+  })
+
   it.effect('A copied follow-up repaired by its merger keeps the claim with the original contributor, and every unauthenticated repair is refused (spec/points/authorship.md, "A verified October carry goes to the original contributor; otherwise primary authorship precedes the fallbacks"; spec/slopbot/workUnits.md, "A claim is one changed path in one commit and belongs to its first accepted carrier")', () => effect {
     const { kept } = try Journey
     const { original, accepted } = repairShapes(kept)

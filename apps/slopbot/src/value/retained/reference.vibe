@@ -53,8 +53,14 @@ interface AcceptingPull {
 }
 
 effect function acceptingPull(repository: string, sha: string) {
-  const listed = try fetched(`/repos/${repository}/commits/${sha}/pulls?per_page=100`, listingLimitBytes)
-  const merged = (Array.isArray(listed) ? listed : []).map(fields).filter((pull) => pull !== undefined && pull["merged_at"] !== null && pull["merge_commit_sha"] === sha)
+  const listed: unknown[] = []
+  for (let page = 1; ; page += 1) {
+    const batch = try fetched(`/repos/${repository}/commits/${sha}/pulls?per_page=100&page=${page}`, listingLimitBytes)
+    if (!Array.isArray(batch)) return undefined
+    listed.push(...batch)
+    if (batch.length < 100) break
+  }
+  const merged = listed.map(fields).filter((pull) => pull !== undefined && pull["merged_at"] !== null && pull["merge_commit_sha"] === sha)
   const [only] = merged
   if (merged.length !== 1 || only === undefined) return undefined
   const number = count(only, "number")
