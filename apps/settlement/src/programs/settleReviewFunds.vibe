@@ -37,7 +37,7 @@ effect function parseArgs(args: ReadonlyArray<string>, now: number) {
       continue
     }
     if (token === "--fund") {
-      if (value === undefined || value.trim() === "" || fundId !== undefined) throw new ReviewFundArguments({ message: "usage: settle-review-funds [--cycle YYYY-MM] [--fund <fund-id>]" })
+      if (value === undefined || value.trim() === "" || value.trim().startsWith("--") || fundId !== undefined) throw new ReviewFundArguments({ message: "usage: settle-review-funds [--cycle YYYY-MM] [--fund <fund-id>]" })
       fundId = value.trim()
       index += 1
       continue
