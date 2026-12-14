@@ -36,12 +36,18 @@ function repositoryNumber(id: string) {
   return /^[1-9][0-9]{0,14}$/u.test(id) ? Number(id) : 0
 }
 
+export function registeredPath(fullName: string | undefined): { readonly owner: string, readonly repo: string } | undefined {
+  const parts = fullName?.split("/") ?? []
+  const [owner = "", repo = ""] = parts
+  return parts.length === 2 && owner !== "" && repo !== "" ? { owner, repo } : undefined
+}
+
 export effect function atCurrentPath(ref: RepositoryRef) {
   const found = try (try Registry).byPath(`${ref.owner}/${ref.repo}`)
   if (found === undefined || found.match !== "AliasOnly" || found.registeredRepositoryId !== String(ref.repositoryId)) return ref
   const registered = found.project.repositories.find((repository) => repository.id === found.registeredRepositoryId)
-  const [owner = "", repo = ""] = registered?.fullName.split("/") ?? []
-  return owner === "" || repo === "" ? ref : { ...ref, owner, repo }
+  const path = registeredPath(registered?.fullName)
+  return path === undefined ? ref : { ...ref, ...path }
 }
 
 export effect function observe(ref: RepositoryRef) {

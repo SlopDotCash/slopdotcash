@@ -1,0 +1,11 @@
+// spec/slopbot/repositoryScope.md, "A current path lookup must also match the permanent repository ID"
+import { assert, describe, it } from "@effect/vitest"
+import { registeredPath } from "../src/scope/facts.vibe"
+
+const citation = `spec/slopbot/repositoryScope.md, "A current path lookup must also match the permanent repository ID"`
+
+describe("registeredPath", () => {
+  it(`follows a registered repository path only as owner and repo (${citation})`, () => {
+    assert.deepStrictEqual([registeredPath("acme/widget"), registeredPath("acme/widget/extra"), registeredPath("acme/"), registeredPath("/widget"), registeredPath(undefined)], [{ owner: "acme", repo: "widget" }, undefined, undefined, undefined, undefined])
+  })
+})
