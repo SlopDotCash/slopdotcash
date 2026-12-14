@@ -9,4 +9,7 @@ test('negative usage figures are not a consistent receipt (spec/contributor/evid
   expect(usageVerdict({ ...base, inputTokens: -10, totalTokens: 15 })).not.toBe("Consistent");
   expect(usageVerdict({ ...base, sessionCount: -1 })).not.toBe("Consistent");
   expect(usageVerdict({ ...base, totalTokens: Number.NaN })).not.toBe("Consistent");
+  expect(usageVerdict({ ...base, totalTokens: Number.POSITIVE_INFINITY })).toBe("AvailableEmpty");
+  expect(usageVerdict({ ...base, inputTokens: Number.POSITIVE_INFINITY })).toBe("AvailableEmpty");
+  expect(usageVerdict({ ...base, sessionCount: Number.POSITIVE_INFINITY })).toBe("AvailableEmpty");
 });
