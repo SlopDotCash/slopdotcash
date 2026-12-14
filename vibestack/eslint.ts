@@ -1133,9 +1133,16 @@ const makesQuestion = (made: any, numeric: (v: any) => boolean) => {
   const body = made.body.type === "BlockStatement" ? (made.body.body.length === 1 && made.body.body[0].type === "ReturnStatement" ? made.body.body[0].argument : undefined) : made.body
   return question(body, index, numeric)
 }
-/** A list of `?` placeholders joined: `ids.map(() => "?")`, `Array.from({ length }, () => "?")`, `Array(n).fill("?")` or `["?", "?"]`. */
+/** The separator a placeholder list is joined with, when it is written out: nothing, or a comma and spaces. */
+const separatorText = (v: any): string | undefined => (v?.type === "Literal" && typeof v.value === "string" ? v.value
+  : v?.type === "TemplateLiteral" && v.expressions.length === 0 ? v.quasis[0]?.value.cooked ?? undefined
+  : v?.type === "BinaryExpression" && v.operator === "+" ? (() => { const left = separatorText(v.left), right = separatorText(v.right); return left === undefined || right === undefined ? undefined : left + right })()
+  : undefined)
+/** A list of `?` placeholders joined by a written-out comma: `ids.map(() => "?").join(",")`, `Array.from({ length }, () => "?")`, `Array(n).fill("?")` or `["?", "?"]`. A separator the code does not spell out is spliced into the SQL like any other value. */
 const placeholders = (n: any, numeric: (v: any) => boolean) => {
   if (n?.type !== "CallExpression" || n.callee?.property?.name !== "join") return false
+  const [separator] = n.arguments ?? []
+  if (separator !== undefined && !/^\s*,?\s*$/.test(separatorText(separator) ?? "\0")) return false
   const list = n.callee.object
   if (list?.type === "ArrayExpression") return list.elements.length > 0 && list.elements.every((element: any) => question(element, undefined, numeric))
   if (list?.type !== "CallExpression") return false
