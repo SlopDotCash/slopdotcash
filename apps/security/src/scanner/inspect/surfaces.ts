@@ -148,7 +148,6 @@ const INSTALL_FILES = new Set([
   "bsdmakefile",
 ]);
 
-/** Executed package and task recipes whose names carry a version or a config-format suffix. */
 const EXECUTED_RECIPE =
   /^(?:package(?:@swift-\d+(?:\.\d+){0,2})?\.swift|taskfile(?:\.dist)?\.ya?ml|\.?lefthook\.(?:ya?ml|toml|json))$/u;
 
