@@ -1,0 +1,11 @@
+// spec/fees/runtime.md, "The preflight refuses an incomplete live configuration"
+import { assert, describe, it } from "@effect/vitest"
+import { repeatedJsonKey } from "../src/runtime/config.vibe"
+
+const citation = `spec/fees/runtime.md, "The preflight refuses an incomplete live configuration"`
+
+describe("repeatedJsonKey", () => {
+  it(`refuses a converter setting naming one field twice (${citation})`, () => {
+    assert.deepStrictEqual(['{"Base":{},"Base":{"perDay":"1"}}', '{"Base":{},"Ba\\u0073e":{}}', '{"Base":{"perDay":"1","perDay":"2"}}', '{"Base":{"perDay":"1"}}', '{"a":{"perDay":"1"},"b":{"perDay":"2"}}', '{"note":"\\"Base\\":1"}'].map((text) => repeatedJsonKey(text)), [true, true, true, false, false, false])
+  })
+})
