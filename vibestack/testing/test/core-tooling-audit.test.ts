@@ -475,9 +475,6 @@ describe("alchemy.ts hardening and shared Worker helpers", () => {
         fetch,
       }),
     ];
-    // fetch parses the request URL the WHATWG way, which collapses "." and
-    // ".." path segments (percent-encoded dots collapse too), so each of
-    // these keys would read, write or delete its neighbour object.
     const dotKeys = [".", "..", "./state.json", "../state.json", "alchemy/prod/./state.json", "alchemy/prod/../staging/state.json", "alchemy/prod/.", "alchemy/prod/.."];
     for (const client of clients) {
       for (const key of dotKeys) {
@@ -488,9 +485,6 @@ describe("alchemy.ts hardening and shared Worker helpers", () => {
       }
     }
     expect(seenUrls).toEqual([]);
-    // Segments that merely contain dots, an empty segment, and a literal
-    // percent-encoded dot segment in the key itself still address exactly
-    // the object they name.
     for (const key of [".hidden/state.json", ".../state.json", "a//b", "a/%2e%2e/b", "state..json"]) {
       await expect(clients[0]!.read(key)).resolves.toMatchObject({ text: "{}" });
     }
