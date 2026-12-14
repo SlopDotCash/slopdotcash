@@ -1,0 +1,11 @@
+// spec/points/scoringPolicy.md, "A scored source records its provenance and keeps the 10-Point minimum"
+import { assert, describe, it } from "@effect/vitest"
+import { artifactHost } from "../src/collect/evidence/policy.vibe"
+
+const citation = `spec/points/scoringPolicy.md, "A scored source records its provenance and keeps the 10-Point minimum"`
+
+describe("artifactHost", () => {
+  it(`reads a trusted artifact on the root-dot host (${citation})`, () => {
+    assert.deepStrictEqual(["github.com", "github.com.", "user-images.githubusercontent.com.", "github.com..", "api.github.com"].map((host) => artifactHost(host)), ["github.com", "github.com", "user-images.githubusercontent.com", "github.com..", "api.github.com"])
+  })
+})

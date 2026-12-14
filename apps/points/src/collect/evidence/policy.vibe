@@ -85,10 +85,15 @@ function urlReferences(text: string): ReadonlyArray<Reference> {
   return references
 }
 
+export function artifactHost(hostname: string): string {
+  return hostname === "github.com." || hostname === "user-images.githubusercontent.com." ? hostname.slice(0, -1) : hostname
+}
+
 function trustedArtifact(reference: Reference, paths: RepositoryPaths): TrustedArtifact | undefined {
   const url = URL.parse(reference.url)
   if (url === null || url.protocol !== "https:" || url.username !== "" || url.password !== "" || url.port !== "" || url.hash !== "") return undefined
-  const hostname = url.hostname.toLowerCase()
+  const hostname = artifactHost(url.hostname.toLowerCase())
+  if (hostname !== url.hostname) url.hostname = hostname
   const extension = extensionFromPath(url.pathname)
   if (extension === undefined || extension === ".zip") return undefined
   const base = { url: url.href, presentation: reference.presentation, identity: `${url.origin}${url.pathname}`, extension }
