@@ -29,10 +29,14 @@ function vaultKey(network: EnabledNetwork, vault: string) {
   return network.network === "Solana" ? vault : vault.toLowerCase()
 }
 
+export function claimAmountTextValid(text: string | null): boolean {
+  return text !== null && /^(?:0|[1-9][0-9]*)$/u.test(text)
+}
+
 effect function counted(row: ClaimRow) {
   const label = `fee claim of ${row.token}`
   if (open.has(row.state)) return try amountOf(row.amount_in, label)
-  if (row.state === "finalized" && row.amount_out === null) throw new RowMismatch({ text: label, issue: "the finalized claim records no claimed amount" })
+  if (row.state === "finalized" && !claimAmountTextValid(row.amount_out)) throw new RowMismatch({ text: label, issue: "the finalized claim records no readable claimed amount" })
   return 0n
 }
 

@@ -1,0 +1,11 @@
+// spec/fees/conversion.md, "A claim delivers the accrued amount to the configured fee wallet and shares the native budget"
+import { assert, describe, it } from "@effect/vitest"
+import { claimAmountTextValid } from "../src/claims/accrual.vibe"
+
+const citation = `spec/fees/conversion.md, "A claim delivers the accrued amount to the configured fee wallet and shares the native budget"`
+
+describe("claimAmountTextValid", () => {
+  it(`refuses a finalized claim whose recorded amount is unreadable (${citation})`, () => {
+    assert.deepStrictEqual(["0", "123", null, "", "01", "1.5", "-1", "0x10", " 1"].map((text) => claimAmountTextValid(text)), [true, true, false, false, false, false, false, false, false])
+  })
+})
