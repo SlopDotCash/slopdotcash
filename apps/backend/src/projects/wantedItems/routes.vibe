@@ -64,10 +64,13 @@ export function listedPaths(manifest: Json): ReadonlyArray<string> {
 export function canonicalRepositoryPath(manifest: Json, repository: string): string | undefined {
   const listed = Array.isArray(manifest.repositories) ? manifest.repositories : []
   const wanted = repository.toLowerCase()
+  const matches = new Set<string>()
   for (const entry of listed) {
-    if (identitiesOf(entry).includes(wanted)) return currentOf(entry)
+    if (!identitiesOf(entry).includes(wanted)) continue
+    const current = currentOf(entry)
+    if (current !== undefined) matches.add(current)
   }
-  return undefined
+  return matches.size === 1 ? [...matches][0] : undefined
 }
 
 effect function ownedProject(projectId: string, actor: Actor) {

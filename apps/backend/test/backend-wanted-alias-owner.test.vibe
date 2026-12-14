@@ -1,0 +1,12 @@
+// spec/backend/wantedItems.md, "Only a current owner adds an item, to a repository the project lists, with a title and a description"
+import { assert, describe, it } from "@effect/vitest"
+import { canonicalRepositoryPath } from "../src/projects/wantedItems/routes.vibe"
+
+const citation = `spec/backend/wantedItems.md, "Only a current owner adds an item, to a repository the project lists, with a title and a description"`
+
+describe("canonicalRepositoryPath", () => {
+  it(`resolves a name to one listed owner (${citation})`, () => {
+    const manifest = { repositories: [{ id: "owner/a", aliases: ["shared/x"] }, { id: "owner/b", aliases: ["shared/x"] }, { id: "owner/c", aliases: ["only/y"] }] } as never
+    assert.deepStrictEqual([canonicalRepositoryPath(manifest, "shared/x"), canonicalRepositoryPath(manifest, "only/y")], [undefined, "owner/c"])
+  })
+})
