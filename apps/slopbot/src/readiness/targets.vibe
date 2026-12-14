@@ -68,11 +68,19 @@ effect function manifestOf(row: ProjectRow) {
   return Schema.decodeUnknownEffect(ReportingManifest)(parsed) catch effect (error) => { throw new RowMismatch({ text: label, issue: String(error) }) }
 }
 
+export function registeredPathOf(id: string, githubUrl: string | null | undefined): string | undefined {
+  if (githubUrl === undefined || githubUrl === null || githubUrl === "") return id
+  if (!URL.canParse(githubUrl)) return undefined
+  const url = new URL(githubUrl)
+  if (url.protocol !== "https:" || url.hostname !== "github.com" || url.username !== "" || url.password !== "" || url.port !== "" || url.search !== "" || url.hash !== "") return undefined
+  const stripped = url.pathname.startsWith("/") ? url.pathname.slice(1) : url.pathname
+  return stripped.endsWith("/") ? stripped.slice(0, -1) : stripped
+}
+
 effect function pathOf(repository: ManifestRepository, label: string) {
-  const githubUrl = repository.githubUrl ?? ""
-  if (githubUrl === "") return repository.id
-  const url = try Effect.try({ try: () => new URL(githubUrl), catch: () => new RowMismatch({ text: label, issue: "Invalid reporting repository" }) })
-  return url.pathname.replace(/^\/|\/$/gu, "")
+  const path = registeredPathOf(repository.id, repository.githubUrl)
+  if (path === undefined) throw new RowMismatch({ text: label, issue: "Invalid reporting repository" })
+  return path
 }
 
 function listingOf(manifest: ReportingManifest): ProjectListing {

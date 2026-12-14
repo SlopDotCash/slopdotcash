@@ -1,0 +1,11 @@
+// spec/security/reportingReadiness.md, "A refresh writes only a newer attempt and keeps the repository identity"
+import { assert, describe, it } from "@effect/vitest"
+import { registeredPathOf } from "../src/readiness/targets.vibe"
+
+const citation = `spec/security/reportingReadiness.md, "A refresh writes only a newer attempt and keeps the repository identity"`
+
+describe("registeredPathOf", () => {
+  it(`follows a registered repository only from its GitHub address (${citation})`, () => {
+    assert.deepStrictEqual([registeredPathOf("acme/widget", undefined), registeredPathOf("acme/widget", "https://github.com/acme/widget"), registeredPathOf("acme/widget", "https://evil.example.com/acme/widget"), registeredPathOf("acme/widget", "http://github.com/acme/widget"), registeredPathOf("acme/widget", "https://user@github.com/acme/widget")], ["acme/widget", "acme/widget", undefined, undefined, undefined])
+  })
+})
