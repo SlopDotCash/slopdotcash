@@ -194,11 +194,12 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "60
     try same((try act("withdraw", 9)).status, 200)
   })
 
-  it.effect('the blog lists name every post, not only the newest 200 or 500 (spec/frontend/blog.md, "Story: Read the blog")', effect {
+  it.effect('the blog lists name every post, not only the newest 200 or 500 (spec/frontend/blog.md, "Story: Read the blog")', () => effect {
     const area = try Area
     const admin = try member("7")
     for (let index = 0; index < 501; index += 1) {
-      try area.sql("INSERT INTO blog_posts (id, slug, title, summary, author_name, body_json, block_count, cover_media_id, video_media_id, status, ever_published, created_at, published_at, updated_at) VALUES (?, ?, 'T', 'S', 'Ada', '[]', 0, NULL, NULL, 'published', 1, ?, ?, ?)", `post-${index}`, `post-${index}`, 1700000000000 + index, 1700000000000 + index, 1700000000000 + index)
+      const at = new Date(Date.UTC(2026, 0, 1) + index * 1000).toISOString()
+      try area.sql("INSERT INTO blog_posts (id, slug, title, summary, author_name, body_json, block_count, cover_media_id, video_media_id, status, ever_published, revision, created_by, created_at, published_at, updated_at) VALUES (?, ?, 'T', 'S', 'Ada', '[{\"kind\":\"paragraph\",\"text\":\"x\"}]', 1, NULL, NULL, 'published', 1, 1, '7', ?, ?, ?)", String(index + 1).padStart(32, "0"), `post-${index}`, at, at, at)
     }
     const listed = slugs(try area.request(publicPosts, {}))
     const managed = slugs(try area.request(managePosts, { method: "GET", as: admin }))
