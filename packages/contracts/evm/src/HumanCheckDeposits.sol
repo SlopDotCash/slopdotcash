@@ -119,6 +119,7 @@ contract HumanCheckDeposits {
         if (
             token_ == address(0) || token_.code.length == 0 || feeWallet_ == address(0) || owner_ == address(0)
                 || resolver_ == address(0) || resolver_ == owner_ || feeWallet_ == owner_ || feeWallet_ == resolver_
+                || feeWallet_ == address(this) || owner_ == address(this) || resolver_ == address(this)
         ) revert InvalidInput();
         token = token_;
         feeWallet = feeWallet_;
