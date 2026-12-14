@@ -37,6 +37,7 @@ const bodyBytes = 65536
 const categories = ["wallet-drainer", "credential-theft", "secret-exfiltration", "unsafe-execution", "prompt-injection", "other"] as const
 const minEvidence = 20
 const maxEvidence = 4000
+const invisibleText = /[\p{Cc}\p{Co}\p{Cs}\p{Zl}\p{Zp}\p{Cf}\u2800\u3164\uffa0\u115f\u1160]/gu
 
 const AnyObject = Schema.Record(Schema.String, Schema.Unknown)
 
@@ -91,7 +92,8 @@ effect function mine(actor: Actor, projectId: string) {
 effect function evidenceOf(value: unknown) {
   const evidence = typeof value === "string" ? value.trim() : ""
   const characters = [...evidence].length
-  if (characters < minEvidence || characters > maxEvidence || /\p{Cc}/u.test(evidence.replace(/[\n\r\t]/gu, ""))) throw refused(postProjectFlagsById.invalidRequestDescribeTheEvidenceIn)
+  const visible = [...evidence.replace(invisibleText, "")].length
+  if (visible < minEvidence || characters > maxEvidence || /\p{Cc}/u.test(evidence.replace(/[\n\r\t]/gu, ""))) throw refused(postProjectFlagsById.invalidRequestDescribeTheEvidenceIn)
   return evidence
 }
 
