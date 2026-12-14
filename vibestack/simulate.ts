@@ -71,6 +71,26 @@ function lookupFor(model: Model): ModelLookup {
 
 const stringify = (value: unknown) => JSON.stringify(value, (_k, v) => (typeof v === "bigint" ? v.toString() : v));
 
+/**
+ * The key `lasso` repeats states by. Unlike `stringify` (error messages), this must tell distinct
+ * states apart and identify equal ones: a bigint is not its decimal string, record key order is
+ * not part of the state, and maps/sets key by their entries, not as empty records. Tags sit
+ * outside the JSON shapes, so no record can spell another kind's key.
+ */
+export function stateKey(value: unknown): string {
+  if (typeof value === "bigint") return `bigint:${value.toString()}`;
+  if (typeof value === "number") return Object.is(value, -0) ? "-0" : String(value);
+  if (Array.isArray(value)) return `[${value.map(stateKey).join(",")}]`;
+  if (value instanceof Map) return `map:[${[...value].map(([k, v]) => `[${stateKey(k)},${stateKey(v)}]`).sort().join(",")}]`;
+  if (value instanceof Set) return `set:[${[...value].map(stateKey).sort().join(",")}]`;
+  if (value instanceof Date) return `date:${value.getTime()}`;
+  if (value !== null && typeof value === "object") {
+    const record = value as Record<string, unknown>;
+    return `{${Object.keys(record).sort().map((key) => `${JSON.stringify(key)}:${stateKey(record[key])}`).join(",")}}`;
+  }
+  return JSON.stringify(value) ?? "undefined";
+}
+
 /** A simulated trace; with opaque functions, from the step that settled their tables (gen/harness.ts), and empty if none did. */
 function readTraceObject(parsed: { states: any[] }, model: Model, witness: boolean, refusal: boolean): Step[] {
   const states = parsed.states.filter((st: any) => !model.opaques.length || st.settled);
@@ -343,7 +363,7 @@ function firstBreak(domain: any, model: Model, trace: Step[], cite: (def: string
  */
 function lasso(domain: any, model: Model, trace: Step[]): { broken?: { rule: string; from: number; loop: number; end: number; within?: number }; loops: number } {
   standIn(domain, trace);
-  const keys = trace.map((s) => stringify(s.state));
+  const keys = trace.map((s) => stateKey(s.state));
   const byRule = new Map(model.leadsTo.map((rule) => [rule, new Map<number, boolean>()]));
   const relates = (rule: string, i: number, j: number) => {
     const memo = byRule.get(rule)!;
