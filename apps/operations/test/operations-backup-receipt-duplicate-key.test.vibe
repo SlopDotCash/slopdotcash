@@ -1,0 +1,11 @@
+// spec/operations/backup.md, "One cycle copies an ordered verified prefix and completes one manifest"
+import { assert, describe, it } from "@effect/vitest"
+import { repeatedJsonKey } from "../src/backup/codec.vibe"
+
+const citation = `spec/operations/backup.md, "One cycle copies an ordered verified prefix and completes one manifest"`
+
+describe("repeatedJsonKey", () => {
+  it(`refuses a backup receipt naming one field twice (${citation})`, () => {
+    assert.deepStrictEqual(['{"day":"2026-01-01","startedAt":"x"}', '{"day":"a","day":"b"}', '{"day":"a","\\u0064ay":"b"}', '{"a":{"b":1,"b":2}}', '[{"a":1},{"a":2}]', '{"day":"\\"day\\":1"}'].map((value) => repeatedJsonKey(value)), [false, true, true, true, false, false])
+  })
+})
