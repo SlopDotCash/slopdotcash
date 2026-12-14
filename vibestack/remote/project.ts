@@ -374,7 +374,24 @@ export function route(tool: Tool, args: readonly string[], needsFor: (script: st
   if (tool === "vsr" && (args.length === 0 || args[0] === "--help" || args[0] === "-h")) return { where: "runner", command: "help", args: [] };
   if (tool === "vsr" && isRunnerCommand(args[0])) return { where: "runner", command: args[0], args: args.slice(1) };
   // Managing remote runs (`pnpm exec vibestack remote enable`) and this machine's checkouts (`worktrees`, `clean`) always happens here.
-  if (args.some((arg, i) => /(?:^|\/)(?:vibestack|spec)(?:\.ts|\.js)?$/.test(arg) && LOCAL_COMMANDS.has(args[i + 1] ?? ""))) return { where: "local" };
+  const programArgv = (): readonly string[] => {
+    if (tool === "vsr") return args;
+    if (tool === "pnpm") {
+      const { name, index } = pnpmSubcommand(args);
+      if (name !== "exec" && name !== "dlx") return [];
+      const rest = args.slice(index + 1);
+      const program = rest.findIndex((arg) => !arg.startsWith("-"));
+      return program < 0 ? [] : rest.slice(program);
+    }
+    const program = args.findIndex((arg) => !arg.startsWith("-"));
+    return program < 0 ? [] : args.slice(program);
+  };
+  const unwrapped = (argv: readonly string[]): readonly string[] =>
+    argv[0]?.split("/").at(-1) === "env" ? unwrapped(afterEnv(argv.slice(1))) : argv;
+  const program = unwrapped(programArgv());
+  const vibestack = (arg: string | undefined) => arg !== undefined && /(?:^|\/)(?:vibestack|spec)(?:\.ts|\.js)?$/.test(arg);
+  if ((vibestack(program[0]) && LOCAL_COMMANDS.has(program[1] ?? ""))
+    || (program[0]?.split("/").at(-1) === "node" && vibestack(program[1]) && LOCAL_COMMANDS.has(program[2] ?? ""))) return { where: "local" };
   const script = scriptOf(tool, args);
   if (needsFor(script).local) return { where: "local" };
   const argv = tool === "pnpx" ? ["pnpm", "dlx", ...args] : tool === "vsr" ? [...args] : [tool, ...args];
