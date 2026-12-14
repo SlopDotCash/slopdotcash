@@ -1,0 +1,11 @@
+// spec/points/scoringPolicy.md, "A scored source records its provenance and keeps the 10-Point minimum"
+import { assert, describe, it } from "@effect/vitest"
+import { contentRange } from "../src/collect/evidence/artifacts.vibe"
+
+const citation = `spec/points/scoringPolicy.md, "A scored source records its provenance and keeps the 10-Point minimum"`
+
+describe("contentRange", () => {
+  it(`reads an evidence range with an unknown total (${citation})`, () => {
+    assert.deepStrictEqual(["bytes 0-99/100", "bytes 0-99/*", "Bytes 0-99/*", "bytes 0-99/99", "bytes 1-99/*", "bytes 0-99/x"].map((value) => contentRange(value)), [{ end: 99, total: 100 }, { end: 99, total: undefined }, { end: 99, total: undefined }, undefined, undefined, undefined])
+  })
+})

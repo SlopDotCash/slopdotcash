@@ -219,11 +219,12 @@ function byteCount(value: string | undefined): number | undefined {
   return Number.isSafeInteger(parsed) ? parsed : undefined
 }
 
-function contentRange(text: string): { readonly end: number; readonly total: number } | undefined {
-  const match = text.trim().match(/^bytes ([0-9]+)-([0-9]+)\/([0-9]+)$/i)
+export function contentRange(text: string): { readonly end: number; readonly total: number | undefined } | undefined {
+  const match = text.trim().match(/^bytes ([0-9]+)-([0-9]+)\/(?:([0-9]+)|\*)$/i)
   if (match === null) return undefined
-  const [start, end, total] = [Number(match[1]), Number(match[2]), Number(match[3])]
-  return [start, end, total].every(Number.isSafeInteger) && start === 0 && end >= start && total > end ? { end, total } : undefined
+  const [start, end] = [Number(match[1]), Number(match[2])]
+  const total = match[3] === undefined ? undefined : Number(match[3])
+  return [start, end, total ?? 0].every(Number.isSafeInteger) && start === 0 && end >= start && (total === undefined || total > end) ? { end, total } : undefined
 }
 
 effect function prefixOf(response: HttpClientResponse.HttpClientResponse, limit: number) {
