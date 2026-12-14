@@ -543,6 +543,15 @@ describe("depot", () => {
     expect([await pruned({ alone: () => false }), await pruned({ depot: { ...depot, store: "copied" } })]).toEqual([0, 0]);
     expect([await pruned(), await pruned()]).toEqual([1, 1]);
     expect(calls()).toEqual([`store prune in ${depotPaths(depot, "r").store}`]);
+
+    // A prune that fails is not stamped: the next upkeep retries it instead of waiting a week.
+    aWeekOn();
+    write(home, "bin/pnpm", `#!/bin/sh\necho "$* in $npm_config_store_dir" >> ${home}/pnpm-calls\nexit 1\n`);
+    fs.chmodSync(path.join(home, "bin/pnpm"), 0o755);
+    expect([await pruned(), await pruned()]).toEqual([2, 3]);
+    write(home, "bin/pnpm", `#!/bin/sh\necho "$* in $npm_config_store_dir" >> ${home}/pnpm-calls\n`);
+    fs.chmodSync(path.join(home, "bin/pnpm"), 0o755);
+    expect([await pruned(), await pruned()]).toEqual([4, 4]);
   }, 60_000);
 
   it("keeps the ledger an exchange returned, with the results harvested and the formats learned while it ran", () => {

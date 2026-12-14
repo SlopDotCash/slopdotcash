@@ -336,8 +336,12 @@ async function pruneStore(depot: Depot, repoKey: string, now: number, alone: () 
   if (!fs.existsSync(stamp)) { fs.writeFileSync(stamp, ""); return; }
   await withLock(paths.storeLock, async () => {
     if (!alone() || younger(stamp, now, PRUNE_EVERY_MS)) return;
-    fs.writeFileSync(stamp, "");
-    await new Promise<void>((resolve) => { execFile("pnpm", ["store", "prune"], { env, timeout: PRUNE_MS }, () => resolve()); });
+    // Stamp only a prune that succeeded: stamping first would suppress every retry for a
+    // week when pnpm is missing, fails, or is killed at the timeout, and nothing surfaces it.
+    const failed = await new Promise<boolean>((resolve) => {
+      execFile("pnpm", ["store", "prune"], { env, timeout: PRUNE_MS }, (error) => resolve(error !== null));
+    });
+    if (!failed) fs.writeFileSync(stamp, "");
   });
 }
 
