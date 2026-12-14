@@ -1,0 +1,15 @@
+// spec/fees/submissionFeeStandingDeposits.md, "Coverage respects the cap, prior merge, withdrawal wait, and irreversible strikes"
+import { assert, describe, it } from "@effect/vitest"
+import { parseGithubId } from "../src/submissionFee/standingRoutes.vibe"
+
+const citation = 'spec/fees/submissionFeeStandingDeposits.md, "Coverage respects the cap, prior merge, withdrawal wait, and irreversible strikes"'
+
+describe("parseGithubId", () => {
+  it.effect(`reads only a canonical decimal GitHub id (${citation})`, () => effect {
+    const plain = try parseGithubId("12345")
+    const hex = parseGithubId("0x10") catch effect () => { return "refused" }
+    const exponent = parseGithubId("1e3") catch effect () => { return "refused" }
+    const leading = parseGithubId("0123") catch effect () => { return "refused" }
+    assert.deepStrictEqual([plain, hex, exponent, leading], [12345, "refused", "refused", "refused"])
+  })
+})

@@ -56,9 +56,9 @@ function deployedContract(): string | null {
   return standingDepositDeployed(STANDING_DEPOSIT_CONTRACT, STANDING_DEPOSIT_START_BLOCK) ? STANDING_DEPOSIT_CONTRACT : null
 }
 
-effect function parseGithubId(raw: string) {
-  const id = Number(raw)
-  if (!Number.isSafeInteger(id) || id <= 0) throw new Refused({ status: 401, code: "unauthorized", message: "Sign in with GitHub" })
+export effect function parseGithubId(raw: string) {
+  const id = /^[1-9][0-9]*$/u.test(raw) ? Number(raw) : Number.NaN
+  if (!Number.isSafeInteger(id)) throw new Refused({ status: 401, code: "unauthorized", message: "Sign in with GitHub" })
   return id
 }
 
