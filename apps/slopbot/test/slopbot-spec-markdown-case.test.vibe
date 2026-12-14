@@ -1,0 +1,22 @@
+// spec/slopbot/review.md, "Coverage is complete only when the whole compared diff fits in 120,000 characters and under 300 files, and guidance only when every policy file found is within 64 KiB"
+import { assert, describe, it } from "@effect/vitest"
+import { analyzeVibestackDiff } from "../src/context/vibestack.vibe"
+
+const citation = 'spec/slopbot/review.md, "Coverage is complete only when the whole compared diff fits in 120,000 characters and under 300 files, and guidance only when every policy file found is within 64 KiB"'
+const patch = "@@ -1,2 +1,1 @@\n-pure def alwaysBounded(x: int): bool = x >= 0\n context"
+
+describe("analyzeVibestackDiff spec markdown", () => {
+  it(`flags a removed formal rule in a spec file spelled with an uppercase extension (${citation})`, () => {
+    for (const filename of ["spec/fees/runtime.md", "spec/fees/runtime.MD", "spec/fees/runtime.Md"]) {
+      const findings = analyzeVibestackDiff([{ filename, status: "modified", patch }])
+      assert.deepStrictEqual(findings.map((finding) => finding.kind), ["weakened_rule"], filename)
+    }
+    const renamed = analyzeVibestackDiff([{ filename: "spec/fees/runtime.MD", previousFilename: "spec/fees/runtime.md", status: "renamed", patch }])
+    assert.deepStrictEqual(renamed.map((finding) => finding.kind), ["weakened_rule"])
+  })
+
+  it(`does not flag the same patch outside the spec tree (${citation})`, () => {
+    const findings = analyzeVibestackDiff([{ filename: "docs/runtime.MD", status: "modified", patch }])
+    assert.deepStrictEqual(findings, [])
+  })
+})
