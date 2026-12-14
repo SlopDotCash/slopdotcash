@@ -54,9 +54,10 @@ const siteBackoffSeconds = 10
 export const historyAnchor = legacyAnchor
 const isoInstant = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{3})?Z$/u
 
-function secondsOf(iso: string) {
+export function secondsOf(iso: string) {
   const millis = isoInstant.test(iso) ? Date.parse(iso) : Number.NaN
-  return Number.isFinite(millis) && millis > 0 ? Math.floor(millis / 1000) : 0
+  const canonical = iso.includes(".") ? iso : `${iso.slice(0, -1)}.000Z`
+  return Number.isFinite(millis) && millis > 0 && new Date(millis).toISOString() === canonical ? Math.floor(millis / 1000) : 0
 }
 
 effect function stop(run: Run, outcome: string, message: string, lockStep: LockStep | undefined) {
