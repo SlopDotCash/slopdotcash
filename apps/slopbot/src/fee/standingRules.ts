@@ -122,7 +122,7 @@ export function standingDepositDue(
   if (deposit === null || deposit.outcome !== null || deposit.paidAt === null) return null;
   if (coverStates.includes("strike")) return "kept_due";
   const ends = standingCoverEndsAt(deposit);
-  if (ends === null) return null;
+  if (ends === null || !Number.isFinite(nowMillis)) return null;
   if (nowMillis < ends + standingDepositWithdrawWaitDays * dayMs) return null;
   if (coverStates.some((state) => state !== "clear")) return null;
   return "refund_due";
