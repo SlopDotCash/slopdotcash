@@ -16,6 +16,7 @@ const independent = parseAbi([
   "event AwardCommitted(bytes32 indexed id, uint64 indexed actorId, uint128 gross, uint128 fee, bytes32 sourceDigest)",
   "event Paid(bytes32 indexed id, uint64 indexed actorId, address indexed destination, uint64 version, uint128 gross, uint128 net, uint128 fee)",
   "event MonthlyReserved(uint32 indexed period, bytes32 allocationDigest, bytes32 allocationRoot, uint128 wholeGross, uint128 remainingGross, uint32 count, uint256 sourceSequence)",
+  "event MonthlyReserveReleased(uint32 indexed period, bytes32 allocationDigest, uint128 remainingGross, uint128 releasedGross)",
 ]);
 
 const between = (minimum: bigint, maximum: bigint) => Schema.BigInt.check(Schema.isBetweenBigInt({ minimum, maximum }));
@@ -76,3 +77,26 @@ export const encodedEventsDecodeInCanonicalOrder = contract({
   },
 });
 
+// spec/settlement/reserveRelease.md, "Finalized release returns the whole untouched reserve"
+const released = Schema.Struct({
+  digest: between(0n, U256_MAX),
+  remaining: between(0n, U128_MAX),
+  released: between(0n, U128_MAX),
+});
+
+export const onlyAWholeReserveReleaseDecodes = contract({
+  input: released,
+  run: (value) => {
+    const topics = encodeEventTopics({ abi: independent, eventName: "MonthlyReserveReleased", args: { period: 202611 } });
+    const data = encodeAbiParameters([{ type: "bytes32" }, { type: "uint128" }, { type: "uint128" }], [word(value.digest), value.remaining, value.released]);
+    const log: EscrowLog = { address: vault, topics: topics as ReadonlyArray<Hex>, data, blockNumber: 7n, blockHash: word(8n), transactionHash: word(9n), logIndex: 0, removed: false };
+    return decodeEscrowLogs(vault, [log]).map(describe);
+  },
+  invariant: (value, decoded) => {
+    const whole = value.digest !== 0n && value.released > 0n && value.released === value.remaining;
+    const expected = whole
+      ? [{ at: [7n, 0], event: { name: "MonthlyReserveReleased", period: 202611, allocationDigest: word(value.digest), remainingGross: value.remaining, releasedGross: value.released } }]
+      : [{ at: [7n, 0], kind: "malformed" }];
+    return JSON.stringify(decoded, stringify) === JSON.stringify(expected, stringify);
+  },
+});
