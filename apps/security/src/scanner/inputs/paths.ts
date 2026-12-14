@@ -46,7 +46,7 @@ export function inScannerDirectory(path: string): boolean {
 }
 const CODE = /\.(?:vibe|[cm]?[jt]sx?)$/u;
 const IMPORT = /(?<![@\w.$])(?:from\s*|import\s*\(\s*|import\s+|require\s*\(\s*)["']([^"'\n]+)["']|(?<![@\w.$])(?:import|require)\s*\(\s*`([^`$\n]+)`|(?<=^|[;\n{}])\s*import["']([^"'\n]+)["']/gmu;
-const QUINT_BLOCK = /^```quint\n([\s\S]*?)^```/gmu;
+const QUINT_BLOCK = /^```quint[ \t]*\r?\n([\s\S]*?)^```/gmu;
 const QUINT_IMPORT = /^\s*import\s+[^"\n]*\bfrom\s+"([^"\n]+)"/gmu;
 const EXTENSIONS = [".vibe", ".ts", ".tsx", ".mts", ".mjs", ".js", ".cjs", ".json"];
 
