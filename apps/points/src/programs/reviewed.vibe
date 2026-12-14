@@ -81,7 +81,7 @@ effect function environment(name: string) {
 effect function invocationOf(args: ReadonlyArray<string>) {
   const [registryPath, flag, reviewedDigest, ...rest] = args
   const apply = rest.length === 1 && rest[0] === "--apply"
-  try require(registryPath !== undefined && flag === "--reviewed-sha256" && reviewedDigest !== undefined && digestPattern.test(reviewedDigest) && (rest.length === 0 || apply), usage)
+  try require(registryPath !== undefined && registryPath.replace(/[\u200B-\u200D\u2060\uFEFF\u00AD]/g, "").trim() !== "" && flag === "--reviewed-sha256" && reviewedDigest !== undefined && digestPattern.test(reviewedDigest) && (rest.length === 0 || apply), usage)
   return { registryPath: registryPath ?? "", reviewedDigest: reviewedDigest ?? "", apply } satisfies Invocation
 }
 
@@ -280,10 +280,10 @@ export effect function reviewed<E = never, R = never, G = never, S = never, D = 
   if (operation === "replay-review") return try replayReview(rest)
   if (operation === "eliza-replay-review") return try replayReview(rest, "eliza-owner")
   try require(operation !== "--replay-assessments", replayUsage)
+  const invocation = args.length === 1 && operation === "--audit-assessments" ? undefined : try invocationOf(args)
   try phased("trusted invocation" as PublicationPhase, (setPhase) => effect {
     try trustedMain("Reviewed historical publication requires manual main workflow")
     if (args.length === 1 && operation === "--audit-assessments") return try reviewedServices(auditAssessments(setPhase))
-    const invocation = try invocationOf(args)
-    try reviewedServices(published(setPhase, invocation, verifyNativeCarrier, verifyNativeCarrierGroup, verifyNativeDistinct))
+    if (invocation !== undefined) try reviewedServices(published(setPhase, invocation, verifyNativeCarrier, verifyNativeCarrierGroup, verifyNativeDistinct))
   })
 }
