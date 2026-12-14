@@ -664,8 +664,6 @@ describe("Solana Codama IDL parity and TargetBackend", () => {
     expect(parsedAudit.advisories[0]).toContain("RUSTSEC-2025-0001");
     expect(parsedAudit.warnings).toEqual([]);
 
-    // cargo-audit groups notice/unmaintained/unsound/yanked advisories under
-    // `warnings` by kind; a yanked warning carries no advisory metadata.
     const parsedWarnings = parseCargoAuditJson(JSON.stringify({
       vulnerabilities: { found: false, count: 0, list: [] },
       warnings: {

@@ -749,8 +749,6 @@ export function parseCargoAuditJson(stdout: string): {
       const pkg = v.package?.name ? ` (${v.package.name}@${v.package.version ?? "?"})` : "";
       return `[${id}]${pkg} ${title}`;
     });
-    // cargo-audit groups non-vulnerability advisories under `warnings` by kind
-    // (notice, unmaintained, unsound, yanked); a yanked warning carries no advisory.
     const warnings = Object.entries(parsed.warnings ?? {}).flatMap(([group, entries]) =>
       (Array.isArray(entries) ? entries : []).map((w) => {
         const kind = w.kind ?? group;
