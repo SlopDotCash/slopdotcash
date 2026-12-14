@@ -23,17 +23,17 @@ export interface AdminMime {
 
 //@ pure
 export function isByte(value: number): boolean {
-  return 0 <= value && value <= 255;
+  return Number.isInteger(value) && 0 <= value && value <= 255;
 }
 
 //@ pure
 export function isControl(code: number): boolean {
-  return code < 32 || (127 <= code && code <= 159) || code === 8232 || code === 8233;
+  return Number.isInteger(code) && (code < 32 || (127 <= code && code <= 159) || code === 8232 || code === 8233);
 }
 
 //@ pure
 export function isPrintableAscii(code: number): boolean {
-  return 32 <= code && code <= 126;
+  return Number.isInteger(code) && 32 <= code && code <= 126;
 }
 
 //@ pure
@@ -48,7 +48,7 @@ export function isMailCode(code: number): boolean {
 
 //@ pure
 export function isBase64Code(code: number): boolean {
-  return (65 <= code && code <= 90) || (97 <= code && code <= 122) || (48 <= code && code <= 57) || code === 43 || code === 47 || code === 61;
+  return Number.isInteger(code) && ((65 <= code && code <= 90) || (97 <= code && code <= 122) || (48 <= code && code <= 57) || code === 43 || code === 47 || code === 61);
 }
 
 /** @throws {never} */
