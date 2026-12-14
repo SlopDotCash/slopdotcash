@@ -1,0 +1,12 @@
+// spec/fees/conversion.md, "A claim delivers the accrued amount to the configured fee wallet and shares the native budget"
+import { assert, describe, it } from "@effect/vitest"
+import { roleAddress } from "../src/claims/escrowAbi.ts"
+
+const citation = `spec/fees/conversion.md, "A claim delivers the accrued amount to the configured fee wallet and shares the native budget"`
+
+describe("roleAddress", () => {
+  it(`reads a role answer in either hex prefix case (${citation})`, () => {
+    const word = "0".repeat(24) + "AB".repeat(20)
+    assert.deepStrictEqual([roleAddress(`0X${word}` as never), roleAddress(`0x${word}` as never), roleAddress("0X123" as never)], ["0x" + "ab".repeat(20), "0x" + "ab".repeat(20), undefined])
+  })
+})
