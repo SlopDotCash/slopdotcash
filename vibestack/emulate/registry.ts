@@ -941,7 +941,6 @@ function parseFoundrySrcDir(root: string): string {
   return "src";
 }
 
-/** Blank out `//` and block comments in a Gradle settings script, leaving string literals intact. */
 function stripGradleComments(text: string, nestedBlockComments: boolean): string {
   let out = "";
   let i = 0;
@@ -997,14 +996,6 @@ function stripGradleComments(text: string, nestedBlockComments: boolean): string
   return out;
 }
 
-/**
- * Module directories a Gradle settings script includes, relative to `root`.
- * Reads Kotlin `include(":app")` and Groovy `include ':app', ':lib'` (including a
- * comma-continued Groovy list), applies `project(":app").projectDir = file(...)`
- * remaps (a parent remap moves its nested modules), and ignores `includeBuild`
- * composite builds, `includeFlat` siblings outside the root, and commented-out
- * includes. Shared by QA code-dir discovery and the emulator audit.
- */
 export function readGradleModuleDirs(root: string): string[] {
   const modules: string[] = [];
   for (const name of ["settings.gradle.kts", "settings.gradle"]) {
