@@ -259,6 +259,11 @@ legacy revision `bd8ab0f67fa344e04e06910ad15257184c6e41a2`. The operator
 decision of 4 December 2026 (`d0df960e6`) granted the same one-time skip when
 production serves exact revision `b3131001fc24299e4f0f26a821eabaa3af3eeb21`
 following the 4 December skill promotion (`7d2ea7b0`).
+The operator decision of 14 December 2026 granted the same one-time skip
+when production serves exact revision `b92fa755e68fb881f27bacc4649f4e343a56bcd7`:
+the release of #7213 (`9e06a13bd`) was already exempted from that revision, and
+the sponsored pools page change merged on top of it moved the released commit
+past the narrower exception.
 
 On 11 December 2026 the operator authorized publication of #4821 without
 the eight contributor-skill records. This applies only while production
