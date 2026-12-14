@@ -5,6 +5,7 @@ const side = 128;
 /** @throws {Error} */
 export async function squareImage(file: Blob, maxLength: number): Promise<string> {
   if (!accepted.has(file.type)) throw new Error("Choose a PNG, JPEG or WebP image.");
+  if (!Number.isFinite(maxLength) || maxLength <= 0) throw new Error("Image length limit is invalid.");
   const bitmap = await createImageBitmap(file);
   try {
     const canvas = document.createElement("canvas");
