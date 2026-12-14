@@ -41,7 +41,12 @@ function zeroTail(bytes: Uint8Array, at: number): boolean {
   //@ requires 0 <= at
   //@ decreases bytes.length - at
   //@ ensures \result <==> forall(i, at <= i && i < bytes.length ==> bytes[i] === 0)
-  return at >= bytes.length || (bytes[at] === 0 && zeroTail(bytes, at + 1));
+  let index = at;
+  while (index < bytes.length) {
+    if (bytes[index] !== 0) return false;
+    index = index + 1;
+  }
+  return true;
 }
 
 /** @throws {never} */
@@ -65,9 +70,15 @@ function walkFields(bytes: Uint8Array, at: number, count: number): number {
   //@ requires forall(i, 0 <= i && i < bytes.length ==> 0 <= bytes[i] && bytes[i] <= 255)
   //@ decreases count
   //@ ensures \result === -1 || (at <= \result && \result <= bytes.length)
-  if (count === 0) return at;
-  const next = nextField(bytes, at);
-  return next < 0 ? -1 : walkFields(bytes, next, count - 1);
+  let index = at;
+  let remaining = count;
+  while (remaining > 0) {
+    const next = nextField(bytes, index);
+    if (next < 0) return -1;
+    index = next;
+    remaining = remaining - 1;
+  }
+  return index;
 }
 
 /** @throws {never} */
