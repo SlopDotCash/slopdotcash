@@ -1,0 +1,20 @@
+// spec/operations/identityApp.md, "The public App lookup is retried on refusal and its contract fields must match exactly"
+import { assert, describe, it } from "@effect/vitest"
+import { boundedRetryAfter } from "../src/release/verify/probes.vibe"
+
+const citation = 'spec/operations/identityApp.md, "The public App lookup is retried on refusal and its contract fields must match exactly"'
+
+describe("boundedRetryAfter", () => {
+  it(`reads a canonical decimal delay within the bound (${citation})`, () => {
+    assert.strictEqual(boundedRetryAfter("30"), 30)
+    assert.strictEqual(boundedRetryAfter(" 30 "), 30)
+    assert.strictEqual(boundedRetryAfter("1"), 1)
+    assert.strictEqual(boundedRetryAfter("60"), 60)
+  })
+
+  it(`refuses a delay spelled in another numeric form or outside the bound (${citation})`, () => {
+    for (const header of ["0x10", "1e1", "05", "+5", "30.0", "", "0", "61", undefined]) {
+      assert.strictEqual(boundedRetryAfter(header), undefined, String(header))
+    }
+  })
+})
