@@ -144,8 +144,8 @@ function reviewed(proven: Proven) {
 }
 
 export effect function qualifySolanaRpcPair(args: ReadonlyArray<string>) {
-  const [directory] = args
-  if (directory === undefined || directory === "") throw new PairUnqualified({ issue: "usage: qualify-solana-rpc-pair <directory>" })
+  const [directory, ...rest] = args
+  if (directory === undefined || directory.trim() === "" || rest.length > 0) throw new PairUnqualified({ issue: "usage: qualify-solana-rpc-pair <directory>" })
   try qualifyPair(directory, publicPair)
 }
 
