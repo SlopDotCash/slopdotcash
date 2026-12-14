@@ -1,0 +1,11 @@
+// spec/settlement/vaultSnapshots.md, "Only a reviewed registry binding can obtain totals"
+import { assert, describe, it } from "@effect/vitest"
+import { type TotalsRefusal, totalsRefusalMessage } from "../src/chain/evm/totals.ts"
+
+const citation = `spec/settlement/vaultSnapshots.md, "Only a reviewed registry binding can obtain totals"`
+
+describe("totalsRefusalMessage", () => {
+  it(`names every refusal in words (${citation})`, () => {
+    assert.deepStrictEqual([totalsRefusalMessage("NotConserved"), totalsRefusalMessage("toString" as TotalsRefusal), totalsRefusalMessage("unknown" as TotalsRefusal)], ["Vault totals do not conserve", "Vault totals were refused", "Vault totals were refused"])
+  })
+})

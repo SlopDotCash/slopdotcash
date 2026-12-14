@@ -50,7 +50,7 @@ const refusalMessages: Readonly<Record<TotalsRefusal, string>> = {
 
 /** @throws {never} */
 export function totalsRefusalMessage(refusal: TotalsRefusal): string {
-  return refusalMessages[refusal];
+  return Object.hasOwn(refusalMessages, refusal) ? refusalMessages[refusal] : "Vault totals were refused";
 }
 
 /** @throws {never} */
