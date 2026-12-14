@@ -168,6 +168,14 @@ describe("applyDelta", () => {
   });
 });
 
+describe("client ssh spawn", () => {
+  it("listens for the ssh spawn error so a missing ssh is unreachable, not a crash", () => {
+    const source = fs.readFileSync(path.join(import.meta.dirname, "../client.ts"), "utf8");
+    expect(source).toContain('ssh.on("error", (error) => finish(255, error.message))');
+    expect(source).toContain('ssh.on("close", (code) => finish(code ?? 255))');
+  });
+});
+
 describe("safePath", () => {
   it("never lets a sync write outside the worktree or into a .git directory", () => {
     expect([".gitignore", "a/.github/x.yml", "gen/out.ts"].every(safePath)).toBe(true);

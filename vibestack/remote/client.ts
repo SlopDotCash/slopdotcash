@@ -749,11 +749,20 @@ async function attempt({ worktree, agent, box: firstBox, needs, argv, target, sn
       }
     }, { onOverflow: () => { ending.fatal = "remote frame exceeded 16 MiB limit"; bye(); ssh.kill(); } }));
     ssh.stderr.on("data", (chunk: Buffer) => { stderr += chunk.toString(); });
-    ssh.on("close", (code) => {
+    // A spawn failure (ssh absent from PATH, EACCES) emits "error", not "close":
+    // without a listener it is an uncaught exception and the LinkEnd promise
+    // never resolves, so the unreachable/retry path never runs (sshRun in
+    // ssh.ts already maps it to code 255).
+    let settled = false;
+    const finish = (code: number, detail?: string) => {
+      if (settled) return;
+      settled = true;
       if (ping) clearInterval(ping);
       if (link === ssh) { link = null; sender.linkClosed(); }
-      resolve({ code: code ?? 255, stderr, gone, left, down, sawLine });
-    });
+      resolve({ code, stderr: detail ?? stderr, gone, left, down, sawLine });
+    };
+    ssh.on("error", (error) => finish(255, error.message));
+    ssh.on("close", (code) => finish(code ?? 255));
   });
 
   // Signals. SIGINT cancels: forward it and give the box 5 s to stop the run,
