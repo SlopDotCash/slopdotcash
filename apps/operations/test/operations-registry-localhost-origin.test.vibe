@@ -18,6 +18,8 @@ describe("registryOriginOf", () => {
         "http://example.com:8787",
         "http://localhost.example.com:8787",
         "http://.localhost:8787",
+        "http://..localhost:8787",
+        "http://a..localhost:8787",
       ].map((origin) => registryOriginOf(origin)),
       [
         "https://api.slop.cash",
@@ -27,6 +29,8 @@ describe("registryOriginOf", () => {
         "http://localhost.:8787",
         "http://127.0.0.2:8787",
         "http://[::1]:8787",
+        undefined,
+        undefined,
         undefined,
         undefined,
         undefined,
