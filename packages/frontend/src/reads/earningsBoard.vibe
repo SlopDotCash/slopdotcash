@@ -13,7 +13,7 @@ export interface EarningsBoard {
 }
 
 const namesLimitBytes = 1_048_576
-const amountText = /^(0|[1-9]\d{0,2}(?:,\d{3})*)(?:\.(\d{2}))?$/u
+const amountText = /^\$?(0|[1-9](?:\d*|\d{0,2}(?:,\d{3})+))(?:\.(\d{2}))?$/u
 
 function centsOf(text: string): number | undefined {
   const parts = amountText.exec(text)
