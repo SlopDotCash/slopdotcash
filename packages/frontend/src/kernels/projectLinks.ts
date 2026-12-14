@@ -142,5 +142,5 @@ export function projectChains(project: ChainProject): ProjectChain[] {
 export function websiteLabel(url: string): string {
   const parsed = URL.parse(url);
   if (parsed === null) return url;
-  return `${parsed.host.replace(/^www\./u, "")}${parsed.pathname === "/" ? "" : parsed.pathname}${parsed.search}`;
+  return `${parsed.host.replace(/\.+(?=:|$)/u, "").replace(/^www\./u, "")}${parsed.pathname === "/" ? "" : parsed.pathname}${parsed.search}`;
 }
