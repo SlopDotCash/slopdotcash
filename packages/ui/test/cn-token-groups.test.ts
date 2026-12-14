@@ -1,8 +1,6 @@
 import { expect, test } from "vitest";
 import { cn } from "../src/lib/cn.ts";
 
-// A later token utility replaces an earlier one of the same group; leaving both
-// on the element lets stylesheet order, not argument order, decide the style.
 test("cn merges every token-named utility group", () => {
   expect(cn("font-medium", "font-strong")).toBe("font-strong");
   expect(cn("font-strong", "font-bold")).toBe("font-bold");
