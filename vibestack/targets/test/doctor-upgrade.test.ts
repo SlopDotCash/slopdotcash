@@ -707,6 +707,15 @@ describe("init --lang, target-aware .gitignore, doctor polyglot --install, devic
     expect(lanPlan.serverCommand?.env?.PYTHONPATH).toBe(".:src");
     expect(lanPlan.serverCommand?.args).toContain("--host");
 
+    const viteDir = makeTempDir("vs-web-vite-");
+    writeJson(path.join(viteDir, "vibestack.json"), {
+      defaults: { lang: "ts" },
+      studio: { dev: "vite" },
+    });
+    const vitePlan = planWebDevice({ appDir: viteDir, port: 6000, lanIps: ["192.168.1.50"] });
+    expect(vitePlan.port).toBe(6000);
+    expect(vitePlan.serverCommand?.args).toEqual(["--host", "0.0.0.0", "--port", "6000"]);
+
     const androidSteps: string[] = [];
     const reusedResult = await runWebDevice({
       appDir: pyWebDir,
