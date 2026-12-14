@@ -1,0 +1,22 @@
+// spec/settlement/evmScan.md, "A run first authenticates the RPC chain, including for an empty page"
+import { assert, describe, it } from "@effect/vitest"
+import { retryAfterMillis } from "../src/chain/rpc.vibe"
+
+const citation = 'spec/settlement/evmScan.md, "A run first authenticates the RPC chain, including for an empty page"'
+const now = Date.parse("Wed, 21 Oct 2015 07:28:00 GMT")
+
+describe("retryAfterMillis", () => {
+  it(`reads an HTTP-date Retry-After as a delay (${citation})`, () => {
+    assert.deepStrictEqual(
+      {
+        seconds: retryAfterMillis("120", now),
+        future: retryAfterMillis("Wed, 21 Oct 2015 07:30:00 GMT", now),
+        past: retryAfterMillis("Wed, 21 Oct 2015 07:27:00 GMT", now),
+        rolledOver: retryAfterMillis("Mon, 31 Feb 2025 07:28:00 GMT", now),
+        natural: retryAfterMillis("next Wednesday", now),
+        absent: retryAfterMillis(undefined, now),
+      },
+      { seconds: 120_000, future: 120_000, past: 0, rolledOver: undefined, natural: undefined, absent: undefined },
+    )
+  })
+})

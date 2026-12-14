@@ -91,9 +91,12 @@ const Envelope = Schema.Struct({ id: Schema.Unknown, result: Schema.optionalKey(
 
 const WireError = Schema.Struct({ code: Schema.Number, message: Schema.String, data: Schema.optionalKey(Schema.Unknown) })
 
-function retryAfterMillis(header: string | undefined) {
+export function retryAfterMillis(header: string | undefined, nowMillis = Date.now()) {
   const value = header?.trim() ?? ""
-  return /^\d{1,9}$/u.test(value) ? Number(value) * 1_000 : undefined
+  if (/^\d{1,9}$/u.test(value)) return Number(value) * 1_000
+  if (!/^[A-Z][a-z]{2}, \d{2} [A-Z][a-z]{2} \d{4} \d{2}:\d{2}:\d{2} GMT$/u.test(value)) return undefined
+  const at = Date.parse(value)
+  return Number.isFinite(at) && new Date(at).toUTCString() === value ? Math.max(0, at - nowMillis) : undefined
 }
 
 effect function request(client: HttpClient.HttpClient, url: string, endpoint: number, method: string, params: ReadonlyArray<unknown>, options: RpcBounds, urls: ReadonlyArray<string>) {
