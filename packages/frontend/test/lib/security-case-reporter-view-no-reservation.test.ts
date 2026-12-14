@@ -31,11 +31,18 @@ const caseRecordOf = (fields: Record<string, unknown> = {}) => ({
 
 it('reads a security case where a reporter security case view carries no reservation (spec/security/privacy.md, "Read authorization comes from the current case roles and is audited before delivery")', () => {
   expect(caseOf(caseRecordOf({ view: "reporter", viewerRoles: ["reporter"], reservation: undefined }))).toBeDefined();
-  expect(caseOf(caseRecordOf({ reservation: reservationOf() }))).toBeDefined();
+  expect(caseOf(caseRecordOf({ rootCauseKey: "withdrawal-rounding", reservation: reservationOf() }))).toBeDefined();
+  expect(caseOf(caseRecordOf({ view: "financial", viewerRoles: ["financial"], payee: { githubLogin: "octocat" }, reservation: reservationOf({ rootCauseKey: undefined }) }))).toBeDefined();
   expect(caseOf(caseRecordOf({ reservation: null }))).toBeDefined();
 });
 
 it('refuses a security case where a reporter security case view carries no reservation does not hold (spec/security/privacy.md, "Read authorization comes from the current case roles and is audited before delivery")', () => {
   expect(caseOf(caseRecordOf({ view: "reporter", viewerRoles: ["reporter"], reservation: reservationOf() }))).toBeUndefined();
   expect(caseOf(caseRecordOf({ view: "reporter", viewerRoles: ["reporter"], reservation: null }))).toBeUndefined();
+  expect(caseOf(caseRecordOf({ view: "financial", viewerRoles: ["financial"], payee: { githubLogin: "octocat" }, reservation: {} }))).toBeUndefined();
+  expect(caseOf(caseRecordOf({ view: "financial", viewerRoles: ["financial"], payee: { githubLogin: "octocat" }, reservation: reservationOf({ rootCauseKey: undefined, currency: undefined }) }))).toBeUndefined();
+  expect(caseOf(caseRecordOf({ rootCauseKey: "withdrawal-rounding", reservation: reservationOf({ grossMinor: "-5" }) }))).toBeUndefined();
+  expect(caseOf(caseRecordOf({ rootCauseKey: "withdrawal-rounding", reservation: reservationOf({ policyRevision: 1.5 }) }))).toBeUndefined();
+  expect(caseOf(caseRecordOf({ rootCauseKey: "withdrawal-rounding", reservation: reservationOf({ reservedAt: "not-a-time" }) }))).toBeUndefined();
+  expect(caseOf(caseRecordOf({ rootCauseKey: "other-key", reservation: reservationOf() }))).toBeUndefined();
 });

@@ -72,6 +72,8 @@ const CaseEvent = Schema.Struct({
 
 const Triager = Schema.Struct({ githubId: Schema.String, githubLogin: Schema.String, revokedAt: Schema.NullOr(Schema.String) });
 
+const exactUtcTime = (value: string): boolean => /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/.test(value) && Number.isFinite(Date.parse(value)) && new Date(Date.parse(value)).toISOString() === value.replace(/\.(\d+)Z$/, (_fraction, digits: string) => `.${(digits + "000").slice(0, 3)}Z`).replace(/(\d{2}:\d{2}:\d{2})Z$/, "$1.000Z");
+
 export const SecurityCase = Schema.Struct({
   id: Schema.String,
   projectId: Schema.String,
@@ -113,8 +115,8 @@ export const SecurityCase = Schema.Struct({
   triagers: Schema.optional(Schema.Array(Triager)),
   events: Schema.optional(Schema.Array(CaseEvent)),
   deposit: Schema.optional(Schema.NullOr(Schema.Unknown)),
-  reservation: Schema.optional(Schema.NullOr(Schema.Struct({ rootCauseKey: Schema.optional(Schema.NullOr(Schema.String)), grossMinor: Schema.optional(Schema.String), currency: Schema.optional(Schema.String), policyRevision: Schema.optional(Schema.Number), reservedAt: Schema.optional(Schema.String) }))),
-}).check(Schema.makeFilter((record) => record.view !== "reporter" || record.reservation === undefined, { expected: "a reporter security case view carries no reservation" }));
+  reservation: Schema.optional(Schema.NullOr(Schema.Struct({ rootCauseKey: Schema.optional(Schema.NullOr(Schema.String)), grossMinor: Schema.String, currency: Schema.String, policyRevision: Schema.Number, reservedAt: Schema.String }))),
+}).check(Schema.makeFilter((record) => (record.view !== "reporter" || record.reservation === undefined) && (record.reservation === undefined || record.reservation === null || (/^[0-9]+$/.test(record.reservation.grossMinor) && /^[A-Z][A-Z0-9]*$/.test(record.reservation.currency) && Number.isInteger(record.reservation.policyRevision) && record.reservation.policyRevision >= 1 && exactUtcTime(record.reservation.reservedAt) && (record.view === "financial" ? record.reservation.rootCauseKey === undefined : typeof record.reservation.rootCauseKey === "string" && record.reservation.rootCauseKey === record.rootCauseKey))), { expected: "a reporter security case view carries no reservation" }));
 
 export const CaseList = Schema.Struct({
   viewer: Schema.Struct({ githubId: Schema.String, githubLogin: Schema.String }),
