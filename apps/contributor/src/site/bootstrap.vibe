@@ -18,9 +18,15 @@ const inlinedTemplatePaths = {
   "src/lib/project-schema.mjs": /export const PROJECT_SKILL_TEMPLATES = Object\.freeze\(\{\n {2}contributor: "([^"\n]*)",\n {2}reviewer: "([^"\n]*)",\n\}\);/u,
 } as const
 
+export function frontmatterValues(source: string, field: keyof typeof frontmatterPatterns): ReadonlyArray<string> {
+  const pattern = new RegExp(frontmatterPatterns[field].source, "gmu")
+  return [...source.matchAll(pattern)].map((match) => (match[1] ?? "").trim())
+}
+
 effect function frontmatterValue(source: string, field: keyof typeof frontmatterPatterns) {
-  const match = frontmatterPatterns[field].exec(source)
-  if (match === null) throw refused(`global skill omitted ${field}`)
+  const values = frontmatterValues(source, field)
+  if (values.length !== 1) throw refused(`global skill omitted ${field}`)
+  const match = [undefined, values[0]] as const
   const value = (match[1] ?? "").trim()
   if (value.startsWith('"')) {
     const parsed: unknown = Effect.try(() => JSON.parse(value) as unknown) catch () => undefined
