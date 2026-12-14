@@ -13,25 +13,24 @@ export interface SendFees {
 
 /** @throws {never} */
 export function gasEnvelope(gasCeiling: bigint): bigint {
-  //@ requires gasCeiling >= 0
-  //@ ensures \result === gasCeiling * 10000000000
-  return gasCeiling * MAX_FEE_PER_GAS;
+  //@ ensures gasCeiling >= 0 ==> \result === gasCeiling * 10000000000
+  //@ ensures gasCeiling < 0 ==> \result === 0
+  return gasCeiling < 0n ? 0n : gasCeiling * MAX_FEE_PER_GAS;
 }
 
 /** @throws {never} */
 export function gasWithMargin(estimate: bigint): bigint {
-  //@ requires estimate >= 0
-  //@ ensures \result * 10 <= estimate * 12 && estimate * 12 < (\result + 1) * 10
-  return (estimate * 12n) / 10n;
+  //@ ensures estimate >= 0 ==> \result * 10 <= estimate * 12 && estimate * 12 < (\result + 1) * 10
+  //@ ensures estimate < 0 ==> \result === 0
+  return estimate < 0n ? 0n : (estimate * 12n) / 10n;
 }
 
 /** @throws {never} */
 export function sendFees(baseFee: bigint): SendFees {
-  //@ requires baseFee >= 0
-  //@ ensures \result.ok <==> baseFee * 2 + 1000000 <= 10000000000
+  //@ ensures \result.ok <==> baseFee >= 0 && baseFee * 2 + 1000000 <= 10000000000
   //@ ensures \result.ok ==> \result.maxPriorityFeePerGas === 1000000 && \result.maxFeePerGas === baseFee * 2 + 1000000
   //@ ensures !\result.ok ==> \result.maxFeePerGas === 0 && \result.maxPriorityFeePerGas === 0
   const maxFee = baseFee * 2n + MIN_PRIORITY_FEE;
-  if (maxFee > MAX_FEE_PER_GAS) return { ok: false, maxFeePerGas: 0n, maxPriorityFeePerGas: 0n };
+  if (baseFee < 0n || maxFee > MAX_FEE_PER_GAS) return { ok: false, maxFeePerGas: 0n, maxPriorityFeePerGas: 0n };
   return { ok: true, maxFeePerGas: maxFee, maxPriorityFeePerGas: MIN_PRIORITY_FEE };
 }
