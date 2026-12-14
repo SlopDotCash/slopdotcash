@@ -95,7 +95,7 @@ function plainReactHook(name: string, source: string): string {
 /**
  * `text` is gen/<name>.ts. A state machine gets `useMachine` and `useMachineSelector` for React; a library gets nothing.
  * For `runtime === "effect"`, imports from `./${name}.effect.vibe` when `lang === "vibelang"` and `./${name}.effect.ts` otherwise.
- * For `runtime === "plain"`, emits zero-Effect hooks over `./${name}.store.ts`.
+ * For `runtime === "plain"` in a ts owner, emits zero-Effect hooks over `./${name}.store.ts`; a vibelang owner emits no store file, so it gets the effect hook over `./${name}.effect.vibe`.
  */
 export function reactHook(
   name: string,
@@ -106,7 +106,7 @@ export function reactHook(
 ): string | undefined {
   const step = text.match(new RegExp(`^export function step\\(current: .+?, event: Event(, ${SENDER}: .+?)?\\): `, "m"));
   if (!step) return undefined;
-  if (runtime === "plain") return plainReactHook(name, source);
+  if (runtime === "plain" && lang === "ts") return plainReactHook(name, source);
   const effectModule = lang === "vibelang" ? `./${name}.effect.vibe` : `./${name}.effect.ts`;
   const by = step[1] ? `, ${SENDER}: By` : "";
   const admitted = /^export const admits: /m.test(text);

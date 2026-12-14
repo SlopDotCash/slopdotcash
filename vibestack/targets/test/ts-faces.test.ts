@@ -400,6 +400,12 @@ export const meta = {
     }
   }, 30_000);
 
+  it.concurrent("emits the effect hook, not a store import, for a plain-runtime vibelang owner", () => {
+    const reactCode = reactHook("ledger", "spec/ledger.md", LEDGER_TS, "plain", "vibelang");
+    expect(reactCode).toContain(`from "./ledger.effect.vibe"`);
+    expect(reactCode).not.toContain(".store.ts");
+  });
+
   it.concurrent("emits zero-Effect gen/<m>.store.ts and plain gen/<m>.react.ts that compile under tsc and pass concurrency, corruption, freeze, and StandardSchemas tests", async () => {
     const dir = makeWorkspace("vibestack-plain-store-", true);
     try {
