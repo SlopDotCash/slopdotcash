@@ -1,0 +1,35 @@
+// spec/fees/runtime.md, "Owner readiness and replacement activation are reviewed Worker configuration bound to the exact fee wallet address"
+import { assert, describe, it } from "@effect/vitest"
+import { readinessPairOf, replacementActiveOf } from "../src/runtime/config.vibe"
+
+const citation = 'spec/fees/runtime.md, "Owner readiness and replacement activation are reviewed Worker configuration bound to the exact fee wallet address"'
+const wallet = `0x${"a".repeat(40)}`
+
+describe("readinessPairOf", () => {
+  it(`reads a readiness network and the replacement switch in any letter case (${citation})`, () => {
+    assert.deepStrictEqual(
+      {
+        plain: readinessPairOf(`base:${wallet}`),
+        upper: readinessPairOf(`BASE:${wallet}`),
+        mixed: readinessPairOf(`Base:${wallet}`),
+        unknown: readinessPairOf(`polygon:${wallet}`),
+        badWallet: readinessPairOf("base:not-a-wallet"),
+        replacement: replacementActiveOf("TRUE"),
+        replacementOff: replacementActiveOf("False"),
+        replacementAbsent: replacementActiveOf(undefined),
+        replacementBad: replacementActiveOf("yes"),
+      },
+      {
+        plain: { network: "Base", wallet },
+        upper: { network: "Base", wallet },
+        mixed: { network: "Base", wallet },
+        unknown: undefined,
+        badWallet: undefined,
+        replacement: true,
+        replacementOff: false,
+        replacementAbsent: false,
+        replacementBad: undefined,
+      },
+    )
+  })
+})
