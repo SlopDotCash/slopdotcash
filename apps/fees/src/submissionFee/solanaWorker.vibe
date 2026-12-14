@@ -536,9 +536,10 @@ effect function ownSolanaSettlements(network: string, limit: number) {
   const found = try rows(OwnSettlementRecord, sql`SELECT ${trackedColumns}, s.tx_id
     FROM submission_fee_solana_sends s, json_each(s.deposits) j
     JOIN submission_fee_deposits d ON d.network = s.network AND d.deposit_id = json_extract(j.value, '$.id')
+    LEFT JOIN submission_fee_solana_settlements x ON x.network = s.network AND x.deposit_id = d.deposit_id
     WHERE s.network = ${network} AND s.state = 'finalized' AND s.tx_id IS NOT NULL
       AND d.deposit_account IS NOT NULL AND d.state IN ('open', 'refund_due', 'kept_due')
-    ORDER BY s.finalized_at, d.deposit_id LIMIT ${limit}`)
+    ORDER BY COALESCE(x.checked_at, s.finalized_at), s.finalized_at, d.deposit_id LIMIT ${limit}`)
   return found.map((row) => ({ ...trackedOf(row), txId: row.tx_id }))
 }
 
@@ -607,6 +608,14 @@ effect function saveSolanaSearch(
       SET before_tx = ${state.before}, candidate_tx = ${state.candidate}, reason = ${state.reason},
           checks = checks + 1, checked_at = ${at}, done_at = ${state.done === true ? at : null}
     WHERE network = ${network} AND deposit_id = ${depositId} AND done_at IS NULL`)
+}
+
+effect function noteOwnSettlementChecked(network: string, row: TrackedSolanaDeposit, untilSlot: number) {
+  const at = try isoNow()
+  try openSolanaSearch(network, row.depositId, row.blockNumber, untilSlot, at)
+  try (try D1).run(sql`UPDATE submission_fee_solana_settlements
+      SET checked_at = ${at}, until_slot = MAX(until_slot, ${untilSlot})
+    WHERE network = ${network} AND deposit_id = ${row.depositId}`)
 }
 
 effect function settleSolanaDeposit(network: string, depositId: number, settlement: SolanaSettlement) {
@@ -1007,13 +1016,19 @@ effect function scanSolana(config: SolanaLedgerConfig, chain: SolanaChain, listi
   const gone = (row: TrackedSolanaDeposit) => listing.open.get(row.account) !== row.depositId
   let resolved = 0
   const done = new Set<number>()
-  for (const row of try ownSolanaSettlements(config.network, SOLANA_OWN_SETTLEMENTS_PER_RUN)) {
+  let ownChecked = 0
+  for (const row of try ownSolanaSettlements(config.network, SOLANA_TRACKED_PER_RUN)) {
     if (!gone(row)) continue
+    if (ownChecked >= SOLANA_OWN_SETTLEMENTS_PER_RUN) break
+    ownChecked += 1
     const settled = chain.settledBy(row.txId, row) catch effect (error) => {
       try Effect.logInfo("submission_fee_solana_set_aside", { network: config.network, depositId: row.depositId, step: "own_settlement", reason: setAsideReason(error) })
       return undefined
     }
-    if (settled === undefined || settled === null) continue
+    if (settled === undefined || settled === null) {
+      try noteOwnSettlementChecked(config.network, row, listing.openSlot)
+      continue
+    }
     try settleSolanaDeposit(config.network, row.depositId, settled)
     done.add(row.depositId)
     resolved += 1

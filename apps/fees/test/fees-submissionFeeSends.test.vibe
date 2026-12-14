@@ -542,6 +542,31 @@ layer(Started, { excludeTestServices: true, timeout: "240 seconds" })((it) => {
         [{ deposit_id: 3, done: 1 }],
       ],
     }))
+    const ownSig = "6".repeat(87)
+    for (let id = 40; id <= 60; id += 1) {
+      const dep = { id, payer: solanaPayerX, nonce: try Effect.try(() => BigInt(id)), item: item(400 + id), amount: 2_000_000n, depositedAt, open: id < 60 }
+      solana.deposits.set(id, dep)
+      const account = depositAccountOf(solana, dep)
+      const at = `2026-11-22T01:${String(id - 40).padStart(2, "0")}:00.000Z`
+      try write(sql`INSERT INTO submission_fee_deposits (network, deposit_id, deposit_account, item, payer, token, amount, kept_to, tx_hash, block_number, block_time, finalized_at, state)
+        VALUES (${SOLANA_SUBMISSION_FEE_NETWORK}, ${id}, ${account}, ${item(400 + id)}, ${solanaPayerX}, ${SOLANA_SUBMISSION_FEE_MINT}, '2000000', ${solana.feeWallet}, ${account}, ${solana.slot}, ${at}, '2027-01-01T00:00:00.000Z', 'refund_due')`)
+      try write(sql`INSERT INTO submission_fee_solana_sends (id, network, mode, program, deposits, resolver, tx_id, raw_tx, last_valid_block_height, maximum_lamports, state, reason, slot, created_at, updated_at, finalized_at)
+        VALUES (${`sfs_own_settle_${id}`}, ${SOLANA_SUBMISSION_FEE_NETWORK}, 'live', ${SOLANA_SUBMISSION_FEE_PROGRAM_ID}, ${JSON.stringify([{ id, refund: true }])}, ${solanaResolverAddr}, ${id === 60 ? ownSig : `${id}`.repeat(40)}, 'AQIDBAUGBwg=', 100, '5000', 'finalized', NULL, ${solana.slot}, ${at}, ${at}, ${at})`)
+      if (id === 60)
+        solana.transactions.set(ownSig, buildSettlementTransaction({ ledger: solana, deposit: dep, kind: "refunded", slot: solana.slot, blockTime: depositedAt + 300 }))
+    }
+    const ownFirst = try provided(depositPass(solanaEnv("dry_run"), feeNetworks))
+    const ownSecond = try provided(depositPass(solanaEnv("dry_run"), feeNetworks))
+    schema OwnStateRow { readonly state: string }
+    const ownState = try provided(rows(OwnStateRow, sql`SELECT state FROM submission_fee_deposits WHERE network = ${SOLANA_SUBMISSION_FEE_NETWORK} AND deposit_id = 60`))
+    try Effect.try(() => assert.deepStrictEqual(
+      [solRes(ownFirst).resolved + solRes(ownSecond).resolved, ownState[0]?.state],
+      [1, "refunded"],
+    ))
+    for (let id = 40; id <= 60; id += 1) solana.deposits.delete(id)
+    solana.transactions.delete(ownSig)
+    try write(sql`UPDATE submission_fee_deposits SET state = 'refunded' WHERE network = ${SOLANA_SUBMISSION_FEE_NETWORK} AND deposit_id BETWEEN 40 AND 60`)
+    try write(sql`UPDATE submission_fee_cursors SET next_block = 4 WHERE network = ${SOLANA_SUBMISSION_FEE_NETWORK}`)
   })
 
   it.effect('The standing ledger signs with the Robinhood Chain ledger\'s key: neither signs while the other has a send in flight, and both count toward one native ceiling of the day (spec/fees/submissionFeeSends.md, "A signed send is recorded before broadcast and one send per network is in flight"; spec/fees/submissionFeeSends.md, "The resolver signs only resolveMany for due deposits on the published contract, inside its native ceilings")', () => effect {
