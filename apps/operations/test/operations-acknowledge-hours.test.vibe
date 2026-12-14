@@ -1,0 +1,11 @@
+// spec/operations/notifications.md, "Preparation rechecks authority, consent and destination before any provider call"
+import { assert, describe, it } from "@effect/vitest"
+import { accessCheckOf } from "../src/notify/prepare.vibe"
+
+const citation = `spec/operations/notifications.md, "Preparation rechecks authority, consent and destination before any provider call"`
+
+describe("accessCheckOf", () => {
+  it(`carries only a real acknowledgement window (${citation})`, () => {
+    assert.deepStrictEqual([accessCheckOf({ allowed: true, acknowledgeHours: -1 }), accessCheckOf({ allowed: true, acknowledgeHours: Number.NaN }), accessCheckOf({ allowed: true, acknowledgeHours: 337 }), accessCheckOf({ allowed: true, acknowledgeHours: 72 }), accessCheckOf({ allowed: false, acknowledgeHours: 72 })], [{ tag: "Allowed", acknowledgeHours: 0 }, { tag: "Allowed", acknowledgeHours: 0 }, { tag: "Allowed", acknowledgeHours: 0 }, { tag: "Allowed", acknowledgeHours: 72 }, { tag: "Denied" }])
+  })
+})

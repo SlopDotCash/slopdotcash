@@ -38,7 +38,8 @@ export function factsOf(claimed: Pick<Claimed, "projection" | "id" | "recipient"
 
 export function accessCheckOf(access: CaseNoticeAccess | undefined): AccessCheck {
   if (access === undefined) return { tag: "Unavailable" }
-  return access.allowed ? { tag: "Allowed", acknowledgeHours: access.acknowledgeHours } : { tag: "Denied" }
+  const hours = access.acknowledgeHours
+  return access.allowed ? { tag: "Allowed", acknowledgeHours: Number.isSafeInteger(hours) && hours >= 0 && hours <= 336 ? hours : 0 } : { tag: "Denied" }
 }
 
 export effect function caseAccess(caseId: string, githubId: string) {
