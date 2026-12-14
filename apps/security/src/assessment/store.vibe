@@ -18,7 +18,7 @@ import { backgroundBudgetMs, ownerBudgetMs, privateCall, privateModel, privatePr
 import { depositHeld } from "../deposit/held.vibe"
 import { depositHeldOn } from "../deposit/hold.ts"
 import { advisoryReport } from "../receipt/github.vibe"
-import { parseReport } from "../intake/report.vibe"
+import { type ReportInput, parseReport } from "../intake/report.vibe"
 import { StoredIntake, screeningOf } from "../intake/rows.vibe"
 import { reportBytes } from "../privacy/reads.vibe"
 import { caseTerms } from "../terms/receipt.vibe"
@@ -244,16 +244,19 @@ export effect function exactReport(submissionId: string, version: number) {
   const text = Effect.try(() => new TextDecoder("utf-8", { fatal: true }).decode(bytes)) catch () => undefined
   const parsed = text === undefined ? undefined : parseReport(jsonValue(text))
   if (parsed === undefined || parsed.kind === "refused") return undefined
-  const { report } = parsed
+  return analysisReportOf(parsed.report)
+}
+
+export function analysisReportOf(report: ReportInput): AnalysisReport {
   return {
     summary: report.summary,
     description: report.description,
     severity: report.severity ?? null,
     cvss: report.cvssVectorString ?? null,
     cweIds: [...report.cweIds ?? []],
-    packages: [],
+    packages: (report.vulnerabilities ?? []).map((entry) => entry.package.name === undefined ? entry.package.ecosystem : `${entry.package.ecosystem}:${entry.package.name}`),
     ...(report.proofOfConcept === undefined ? {} : { proofOfConcept: { fileName: report.proofOfConcept.fileName, patch: report.proofOfConcept.patch } }),
-  } satisfies AnalysisReport
+  }
 }
 
 export effect function priorCases(projectId: string, caseId: string | null) {

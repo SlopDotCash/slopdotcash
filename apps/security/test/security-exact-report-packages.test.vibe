@@ -1,0 +1,28 @@
+// spec/security/assessment.md, "Attempts are permanent, version-bound and finish once"
+import { assert, describe, it } from "@effect/vitest"
+import { analysisReportOf } from "../src/assessment/store.vibe"
+
+describe('exact retained report analysis input (spec/security/assessment.md, "Attempts are permanent, version-bound and finish once")', () => {
+  it("carries the report's vulnerable packages into the analysis input", () => {
+    const report = analysisReportOf({
+      summary: "Prototype pollution in the parser",
+      description: "A crafted key pollutes Object.prototype for every later request.",
+      severity: "high",
+      cweIds: ["CWE-1321"],
+      vulnerabilities: [
+        { package: { ecosystem: "npm", name: "left-pad" }, vulnerableVersionRange: "< 1.0.0" },
+        { package: { ecosystem: "pip" } },
+      ],
+    })
+    assert.deepStrictEqual(report.packages, ["npm:left-pad", "pip"])
+    assert.deepStrictEqual(report.cweIds, ["CWE-1321"])
+  })
+
+  it("keeps packages empty when the report names none", () => {
+    const report = analysisReportOf({
+      summary: "Prototype pollution in the parser",
+      description: "A crafted key pollutes Object.prototype for every later request.",
+    })
+    assert.deepStrictEqual(report.packages, [])
+  })
+})
