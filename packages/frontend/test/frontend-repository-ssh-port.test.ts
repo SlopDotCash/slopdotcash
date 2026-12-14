@@ -11,6 +11,14 @@ describe("frontend repository input normalization", () => {
       expect(normalizeRepositoryInput(pasted)).toBe("slop/tool");
       expect(validRepositoryPath(normalizeRepositoryInput(pasted))).toBe(true);
     }
-    expect(normalizeRepositoryInput("ssh://git@gitlab.com:22/slop/tool.git")).not.toBe("slop/tool");
+    expect(normalizeRepositoryInput("ssh://git@github.com:65535/slop/tool.git")).toBe("slop/tool");
+    for (const pasted of [
+      "ssh://git@gitlab.com:22/slop/tool.git",
+      "ssh://git@github.com:0/slop/tool.git",
+      "ssh://git@github.com:65536/slop/tool.git",
+      "ssh://git@github.com:99999/slop/tool.git",
+    ]) {
+      expect(normalizeRepositoryInput(pasted)).not.toBe("slop/tool");
+    }
   });
 });
