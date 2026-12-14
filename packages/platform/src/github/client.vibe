@@ -330,11 +330,12 @@ effect function reached(response: HttpClientResponse.HttpClientResponse, path: s
   return { status: response.status, headers: response.headers, bytes: new Uint8Array(0) } satisfies Answer
 }
 
-function continues(first: URL, current: URL, next: URL) {
+export function continues(first: URL, current: URL, next: URL) {
   const listed = repositoryPath.exec(first.pathname)
   const rewritten = repositoryIdPath.exec(next.pathname)
   const samePath = next.pathname === first.pathname || (listed !== null && rewritten !== null && (rewritten[1] ?? "") === (listed[1] ?? ""))
-  if (next.origin !== first.origin || !samePath) return false
+  const sameOrigin = next.protocol === first.protocol && next.hostname.toLowerCase().replace(/\.$/u, "") === first.hostname.toLowerCase().replace(/\.$/u, "") && next.port === first.port
+  if (!sameOrigin || !samePath) return false
   const page = current.searchParams.get("page")
   const following = next.searchParams.get("page")
   if (page === null && following === null) return true
