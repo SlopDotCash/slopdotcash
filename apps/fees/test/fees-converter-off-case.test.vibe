@@ -1,0 +1,14 @@
+// spec/fees/conversion.md, "A run needs the published Worker, a fresh run identity and a free or expired lease"
+import { assert, describe, it } from "@effect/vitest"
+import { converterOff } from "../src/workers/feeConverter.vibe"
+
+const citation = 'spec/fees/conversion.md, "A run needs the published Worker, a fresh run identity and a free or expired lease"'
+
+describe("converterOff", () => {
+  it(`reads the converter off mode in any letter case (${citation})`, () => {
+    assert.deepStrictEqual(
+      ["off", "OFF", " Off ", undefined, "live", "dry_run", ""].map((text) => converterOff(text)),
+      [true, true, true, true, false, false, false],
+    )
+  })
+})

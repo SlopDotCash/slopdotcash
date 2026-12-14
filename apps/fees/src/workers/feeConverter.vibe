@@ -350,9 +350,13 @@ effect function networkRun(run: Run, network: EnabledNetwork) {
   return reported(try evmRun(run, network, name, facts, input, awards))
 }
 
+export function converterOff(text: string | undefined): boolean {
+  return (text ?? "off").trim().toLowerCase() === "off"
+}
+
 effect function converted(trigger: Trigger) {
   const { env } = try FeeConverterEnvironment
-  if ((env.FEE_CONVERTER_MODE ?? "off").trim() === "off") return []
+  if (converterOff(env.FEE_CONVERTER_MODE)) return []
   const derived = try isolateRuntime(env, presentSecrets(env))
   const { config } = derived
   const converter = config.converter
