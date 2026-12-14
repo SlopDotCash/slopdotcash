@@ -335,7 +335,7 @@ function resourceKeys(file: ReviewedWorkerFile): readonly string[] {
       binding.script_name ? [`worker:${binding.script_name}`] : [],
     ),
     ...(file.routes ?? []).map((route) => `route:${routeKey(route.pattern)}`),
-    ...(file.ratelimits ?? []).map((limit) => `ratelimit:${limit.namespace_id}`),
+    ...(file.ratelimits ?? []).map((limit) => `ratelimit:${Number(limit.namespace_id)}`),
   ];
 }
 
