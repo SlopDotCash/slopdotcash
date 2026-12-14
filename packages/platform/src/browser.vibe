@@ -98,7 +98,7 @@ export effect function exchanged(request: HttpClientRequest.HttpClientRequest, l
   return (value === undefined ? { kind: "unreadable", status } : { kind: "answered", status, value }) satisfies Outcome
 }
 
-effect function target(path: string, params: Readonly<Record<string, string>>, query: Readonly<Record<string, string>>) {
+export effect function target(path: string, params: Readonly<Record<string, string>>, query: Readonly<Record<string, string>>) {
   const segments: string[] = []
   for (const segment of path.split("/")) {
     if (!segment.startsWith(":")) {
@@ -107,6 +107,10 @@ effect function target(path: string, params: Readonly<Record<string, string>>, q
     }
     const value = params[segment.slice(1)] ?? ""
     if (value === "") return try die(new RangeError(`Path parameter ${segment.slice(1)} is missing`))
+    // encodeURIComponent leaves "." unescaped and URL resolution also collapses
+    // "%2E" forms, so a "." or ".." value would silently retarget the request
+    // to a different route; refuse it like a missing parameter.
+    if (value === "." || value === "..") return try die(new RangeError(`Path parameter ${segment.slice(1)} is a dot segment`))
     segments.push(try orDie(Effect.try(() => encodeURIComponent(value))))
   }
   const search = new URLSearchParams(Object.entries(query)).toString()

@@ -1,0 +1,23 @@
+import { assert, it } from "@effect/vitest"
+import { target } from "../src/browser.vibe"
+
+it.effect('A dot-segment path parameter is refused instead of retargeting the request (spec/frontend/requests.md, "Only the current request may publish its validated result")', () => effect {
+  const route = "/api/v1/projects/:id/inbox"
+  try Effect.try(() => assert.deepStrictEqual({
+    dotDot: Exit.isFailure(try exit(target(route, { id: ".." }, {}))),
+    dot: Exit.isFailure(try exit(target(route, { id: "." }, {}))),
+    missing: Exit.isFailure(try exit(target(route, {}, {}))),
+    ordinary: try target(route, { id: "abc" }, {}),
+    slash: try target(route, { id: "a/b" }, {}),
+    dots: try target(route, { id: "..." }, {}),
+    query: try target(route, { id: "abc" }, { q: "x y" }),
+  }, {
+    dotDot: true,
+    dot: true,
+    missing: true,
+    ordinary: "/api/v1/projects/abc/inbox",
+    slash: "/api/v1/projects/a%2Fb/inbox",
+    dots: "/api/v1/projects/.../inbox",
+    query: "/api/v1/projects/abc/inbox?q=x+y",
+  }))
+}))
