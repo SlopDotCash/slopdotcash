@@ -32,7 +32,8 @@ export function rateOf(key: string): Rate | null {
 
 //@ pure
 export function tokenCost(rate: Rate, usage: TokenUsage): bigint {
-  return usage.input * rate.input + usage.cacheWrite * rate.cacheWrite + usage.cacheRead * rate.cacheRead + usage.output * rate.output;
+  const part = (tokens: bigint, price: bigint) => (tokens > 0n && price > 0n ? tokens * price : 0n);
+  return part(usage.input, rate.input) + part(usage.cacheWrite, rate.cacheWrite) + part(usage.cacheRead, rate.cacheRead) + part(usage.output, rate.output);
 }
 
 /** @throws {never} */
