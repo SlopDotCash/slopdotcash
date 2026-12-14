@@ -46,11 +46,11 @@ export function appliedAt(initial: bigint[], requests: BucketAmount[], index: nu
 
 /** @throws {never} */
 export function sumBuckets(count: number, entries: BucketAmount[]): bigint[] {
-  //@ requires count >= 0
-  //@ requires forall(i, 0 <= i && i < entries.length ==> 0 <= entries[i].bucket && entries[i].bucket < count)
-  //@ ensures \result.length == count
-  //@ ensures forall(b, 0 <= b && b < count ==> \result[b] == bucketTotal(entries, b, entries.length))
-  //@ ensures forall(i, 0 <= i && i < entries.length ==> entries[i].amount >= 0) ==> forall(b, 0 <= b && b < count ==> \result[b] >= 0)
+  //@ requires forall(i, 0 <= i && i < entries.length ==> Number.isSafeInteger(entries[i].bucket) && 0 <= entries[i].bucket && entries[i].bucket < count)
+  //@ ensures Number.isSafeInteger(count) && count >= 0 ==> \result.length == count
+  //@ ensures !(Number.isSafeInteger(count) && count >= 0) ==> \result.length == 0
+  //@ ensures Number.isSafeInteger(count) && count >= 0 ==> forall(b, 0 <= b && b < count ==> \result[b] == bucketTotal(entries, b, entries.length))
+  //@ ensures Number.isSafeInteger(count) && count >= 0 && forall(i, 0 <= i && i < entries.length ==> entries[i].amount >= 0) ==> forall(b, 0 <= b && b < count ==> \result[b] >= 0)
   if (!Number.isSafeInteger(count) || count < 0) return [];
   const totals: bigint[] = [];
   let b = 0;
@@ -68,7 +68,9 @@ export function sumBuckets(count: number, entries: BucketAmount[]): bigint[] {
     //@ invariant forall(k, 0 <= k && k < count ==> totals[k] == bucketTotal(entries, k, i))
     //@ invariant forall(k, 0 <= k && k < entries.length ==> entries[k].amount >= 0) ==> forall(k, 0 <= k && k < count ==> totals[k] >= 0)
     const entry = entries[i];
-    totals[entry.bucket] = totals[entry.bucket] + entry.amount;
+    if (Number.isSafeInteger(entry.bucket) && entry.bucket >= 0 && entry.bucket < count) {
+      totals[entry.bucket] = totals[entry.bucket] + entry.amount;
+    }
     i = i + 1;
   }
   return totals;

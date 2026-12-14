@@ -14,4 +14,15 @@ describe("sumBuckets count", () => {
     expect(sumBuckets(Number.NaN, [])).toEqual([]);
     expect(sumBuckets(Number.POSITIVE_INFINITY, [])).toEqual([]);
   });
+
+  it("skips a bucket index that is not a whole in-range index", () => {
+    expect(sumBuckets(2, [{ bucket: 1.5, amount: 5n }, { bucket: 1, amount: 7n }])).toEqual([0n, 7n]);
+    expect(
+      sumBuckets(2, [
+        { bucket: -1, amount: 5n },
+        { bucket: 2, amount: 5n },
+        { bucket: Number.NaN, amount: 5n },
+      ]),
+    ).toEqual([0n, 0n]);
+  });
 });
