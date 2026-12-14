@@ -1,0 +1,30 @@
+import { assert, it } from "@effect/vitest"
+import { outboundVia } from "@repo/platform/http"
+import { charterCopy, completedTickets } from "../src/tangled/read.vibe"
+import { type TangledWorld, fetcherOf, ownerDid } from "./support/tangled.ts"
+
+it.effect('The newest Tangled patch is chosen by its instant, not its spelling (spec/points/tangledAwards.md, "A ticket is prepared only when its head landed, its author is linked, its record was captured and its file was admitted")', () => effect {
+  const world: TangledWorld = {
+    tickets: [{
+      ticket: 1,
+      author: ownerDid,
+      title: "Fractional seconds",
+      heads: [
+        { head: "a".repeat(40), createdAt: "2026-12-11T09:00:00Z" },
+        { head: "b".repeat(40), createdAt: "2026-12-11T09:00:00.500Z" },
+      ],
+    }],
+    links: [],
+    unsaved: new Set(),
+    replays: new Map(),
+    handles: new Map(),
+    saves: [],
+    optedIn: true,
+    projectOutages: 0,
+    projectReads: 0,
+  }
+  provide outboundVia(fetcherOf(world)) {
+    const tickets = try completedTickets(charterCopy)
+    try Effect.try(() => assert.deepStrictEqual(tickets.map((ticket) => ticket.head), ["b".repeat(40)]))
+  }
+})

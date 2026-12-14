@@ -78,8 +78,10 @@ function xrpc(method: string, params: Readonly<Record<string, string>>) {
 
 effect function newestHead(uri: string) {
   const page = try decodedFeed(PatchPage, try json("Tangled patches", xrpc("org.tangled.temp.review.listPatches", { ticket: uri })), "Tangled patches", "Tangled patches have an unexpected shape")
-  const newest = [...page.items].sort((left, right) => right.value.createdAt.localeCompare(left.value.createdAt))[0]
-  return newest?.value.head.oid
+  const dated = page.items.map((patch) => ({ patch, at: Date.parse(patch.value.createdAt) }))
+  if (dated.some((entry) => !Number.isFinite(entry.at))) throw new FeedRefused({ feed: "Tangled patches", reason: "A Tangled patch has an unreadable createdAt" })
+  const newest = dated.sort((left, right) => right.at - left.at)[0]
+  return newest?.patch.value.head.oid
 }
 
 effect function completedOf(copy: TangledCopy, ticket: Ticket) {
