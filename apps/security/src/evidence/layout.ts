@@ -36,6 +36,37 @@ export function chunkLayout(value: unknown, size: number): ReadonlyArray<Evidenc
 }
 
 /** @throws {never} */
+function hasDuplicateKey(text: string): boolean {
+  const stack: Array<{ readonly keys: Set<string>; key: boolean } | null> = [];
+  for (let index = 0; index < text.length; index += 1) {
+    const character = text[index];
+    if (character === '"') {
+      let end = index + 1;
+      while (end < text.length && text[end] !== '"') end += text[end] === "\\" ? 2 : 1;
+      const top = stack[stack.length - 1];
+      if (top !== undefined && top !== null && top.key) {
+        let key: unknown;
+        try {
+          key = JSON.parse(text.slice(index, end + 1)) as unknown;
+        } catch {
+          return true;
+        }
+        if (typeof key !== "string" || top.keys.has(key)) return true;
+        top.keys.add(key);
+      }
+      index = end;
+    } else if (character === "{") stack.push({ keys: new Set(), key: true });
+    else if (character === "[") stack.push(null);
+    else if (character === "}" || character === "]") stack.pop();
+    else if (character === ":" || character === ",") {
+      const top = stack[stack.length - 1];
+      if (top !== undefined && top !== null) top.key = character === ",";
+    }
+  }
+  return false;
+}
+
+/** @throws {never} */
 export function storedLayout(text: string | null, size: number): ReadonlyArray<EvidenceChunk> | null | undefined {
   if (text === null) return null;
   let parsed: unknown;
@@ -44,7 +75,7 @@ export function storedLayout(text: string | null, size: number): ReadonlyArray<E
   } catch {
     return undefined;
   }
-  return chunkLayout(parsed, size);
+  return hasDuplicateKey(text) ? undefined : chunkLayout(parsed, size);
 }
 
 /** @throws {never} */
