@@ -689,9 +689,11 @@ export function worktreeDir(run: RunRequest, stateDir: string): string {
     // worktree (or nothing): if the user deleted it and recreated the path
     // with their own files and no .git, it is theirs again — materialize
     // would rm -rf it. Fall back and record the new choice.
-    try {
-      if (fs.existsSync(path.join(owned, ".git")) || fs.readdirSync(owned).length === 0) return owned;
-    } catch { return owned; }
+    const ownedStat = fs.statSync(owned, { throwIfNoEntry: false });
+    if (!ownedStat) return owned; // absent: still the agent's to recreate
+    if (ownedStat.isDirectory() && (fs.existsSync(path.join(owned, ".git")) || fs.readdirSync(owned).length === 0)) return owned;
+    // A regular file (or a populated directory with no .git) at the recorded
+    // path is the user's now: fall through and record a fresh choice.
   }
   let chosen = fallback;
   if (wanted === run.worktree && wanted !== "/" && wanted !== HOME) {
@@ -749,8 +751,8 @@ async function materialize(run: RunRequest, bare: string, wt: string, state: Sha
   if (!fs.existsSync(path.join(wt, ".git"))) {
     // Never delete a populated directory that is not the agent's worktree:
     // worktreeDir revalidates the recorded path, and this is the last guard.
-    let populated = false;
-    try { populated = fs.readdirSync(wt).length > 0; } catch { /* absent: nothing to lose */ }
+    const wtStat = fs.lstatSync(wt, { throwIfNoEntry: false });
+    const populated = wtStat !== undefined && (!wtStat.isDirectory() || fs.readdirSync(wt).length > 0);
     if (populated) throw new Error(`refusing to replace ${wt}: it holds files and no .git, so it is not the agent's worktree`);
     send({ t: "phase", phase: "worktree", detail: `checking out ${wt}` });
     await git(bare, ["worktree", "prune"]);

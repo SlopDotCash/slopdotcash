@@ -78,6 +78,21 @@ describe("worktreeDir", () => {
     expect(fs.readFileSync(path.join(mine, "mine.txt"), "utf8")).toBe("keep me\n");
     expect(fs.readFileSync(path.join(stateDir, "owned"), "utf8")).toBe(chosen);
   });
+
+  it("does not reclaim a recorded path the user recreated as a regular file", () => {
+    const base = fs.mkdtempSync("/tmp/vsb-owned-file-");
+    dirs.push(base);
+    const stateDir = path.join(base, "state");
+    fs.mkdirSync(stateDir, { recursive: true });
+    const mine = path.join(base, "mine");
+    fs.writeFileSync(mine, "keep me\n");
+    fs.writeFileSync(path.join(stateDir, "owned"), mine);
+    const run = { key: "k", worktree: mine } as RunRequest;
+    const chosen = worktreeDir(run, stateDir);
+    expect(chosen).not.toBe(mine);
+    expect(fs.readFileSync(mine, "utf8")).toBe("keep me\n");
+    expect(fs.readFileSync(path.join(stateDir, "owned"), "utf8")).toBe(chosen);
+  });
 });
 
 describe("box memory", () => {
