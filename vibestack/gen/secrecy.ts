@@ -38,20 +38,32 @@ export function checkSecrets({ funs, vals, sig, inferred, where, variants }: Flo
     return result;
   };
   const containsSecretCache = new WeakMap<object, boolean>();
+  const containsSecretVisiting = new Set<object>();
   const containsSecret = (t: Json | undefined): boolean => {
     if (!t || typeof t !== "object") return false;
     const cached = containsSecretCache.get(t);
     if (cached !== undefined) return cached;
-    containsSecretCache.set(t, false);
+    // A cycle back to a type still being walked reads as "no secret yet" for that
+    // branch only; a result computed through such a provisional branch is not
+    // cached, or a mutually recursive type first reached from its partner would
+    // be remembered as public while a secret is reachable through the cycle.
+    if (containsSecretVisiting.has(t)) return false;
+    containsSecretVisiting.add(t);
     let result = secret(t);
+    let throughCycle = false;
+    const nested = (child: Json | undefined): boolean => {
+      if (child && typeof child === "object" && containsSecretVisiting.has(child)) throughCycle = true;
+      return containsSecret(child);
+    };
     if (!result) {
       const r = safeResolve(t);
-      if (r.kind === "rec") result = fields(r).some((f) => containsSecret(f.fieldType));
-      else if (r.kind === "sum") result = fields(r).some((f) => { const p = payload(f); return p !== undefined && containsSecret(p); });
-      else if (r.kind === "list" || r.kind === "set") result = containsSecret(r.elem);
-      else if (r.kind === "fun") result = containsSecret(r.arg) || containsSecret(r.res);
+      if (r.kind === "rec") result = fields(r).some((f) => nested(f.fieldType));
+      else if (r.kind === "sum") result = fields(r).some((f) => { const p = payload(f); return p !== undefined && nested(p); });
+      else if (r.kind === "list" || r.kind === "set") result = nested(r.elem);
+      else if (r.kind === "fun") result = nested(r.arg) || nested(r.res);
     }
-    containsSecretCache.set(t, result);
+    containsSecretVisiting.delete(t);
+    if (result || !throughCycle) containsSecretCache.set(t, result);
     return result;
   };
   const name = (t: Json) => (t.kind === "const" ? t.name : t.kind);
