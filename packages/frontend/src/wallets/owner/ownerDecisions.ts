@@ -58,8 +58,8 @@ export function settled(canonical: boolean, final: boolean, finalityRequired: bo
 //@ pure
 export function batchStatus(status: number): BatchStatus {
   //@ ensures \result === "landed" <==> (status === 200 || status === 500)
-  //@ ensures \result === "pending" <==> (100 <= status && status < 200)
-  //@ ensures \result === "notSent" <==> (400 <= status && status < 500)
+  //@ ensures \result === "pending" <==> (100 <= status && status < 200 && status % 1 === 0)
+  //@ ensures \result === "notSent" <==> (400 <= status && status < 500 && status % 1 === 0)
   if (!Number.isSafeInteger(status)) return "partial";
   if (status >= 100 && status < 200) return "pending";
   if (status >= 400 && status < 500) return "notSent";
