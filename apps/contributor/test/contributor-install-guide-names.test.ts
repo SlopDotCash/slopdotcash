@@ -10,6 +10,8 @@ describe("install guide names", () => {
     expect(renderInstallGuide({ ...request, skillName: "example--skill", skillRepositoryPath: "skills/example--skill" }).kind).toBe("refused");
     expect(renderInstallGuide({ ...request, artifactOrigin: "https://slop.cash/projects/-example" }).kind).toBe("refused");
     expect(renderInstallGuide({ ...request, artifactOrigin: "https://slop.cash/projects/example-" }).kind).toBe("refused");
+    const longName = Array.from({ length: 33 }, () => "a").join("-");
+    expect(renderInstallGuide({ ...request, skillName: longName, skillRepositoryPath: `skills/${longName}` }).kind).toBe("refused");
     expect(renderInstallGuide(request).kind).toBe("guide");
   });
 });
