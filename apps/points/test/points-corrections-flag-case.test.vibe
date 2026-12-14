@@ -1,0 +1,14 @@
+// spec/points/quotaRecovery.md, "Story: Preserve the same campaign while live quota recovers"
+import { assert, describe, it } from "@effect/vitest"
+import { parseCollectArguments } from "../src/programs/corrections.vibe"
+
+const citation = 'spec/points/quotaRecovery.md, "Story: Preserve the same campaign while live quota recovers"'
+
+describe("parseCollectArguments flags", () => {
+  it.effect(`reads boolean flags in any letter case (${citation})`, () => effect {
+    const parsed = try parseCollectArguments(["--project", "slopdotcash", "--output", "campaign", "--graphql-discussions", "TRUE", "--october-original-credit", "False"])
+    assert.deepStrictEqual([parsed.options.graphqlDiscussions, parsed.options.octoberOriginalCredit], [true, false])
+    const refused = parseCollectArguments(["--project", "slopdotcash", "--output", "campaign", "--graphql-discussions", "yes"]) catch effect (error) => { return error.message }
+    assert.strictEqual(refused, "Invalid GraphQL discussion option")
+  })
+})

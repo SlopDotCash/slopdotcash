@@ -44,8 +44,9 @@ function refused(message: string) {
 }
 
 effect function flag(name: string, value: string) {
-  if (value !== "true" && value !== "false") throw refused(name)
-  return value === "true"
+  const folded = value.trim().toLowerCase()
+  if (folded !== "true" && folded !== "false") throw refused(name)
+  return folded === "true"
 }
 
 effect function positiveInteger(value: string, upper: number, message: string) {
