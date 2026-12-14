@@ -133,6 +133,7 @@ interface TypeEmitContext {
   readonly structFields: Map<string, readonly StructFieldMeta[]>;
   readonly taggedUnions: Map<string, TaggedUnionMeta>;
   readonly emittedNamed: Set<string>;
+  readonly reservedNamed: Set<string>;
 }
 
 function mapSolidityType(ctx: TypeEmitContext, t0: Json, where: string, mapEntryHint?: string): string {
@@ -173,7 +174,8 @@ function mapSolidityType(ctx: TypeEmitContext, t0: Json, where: string, mapEntry
       const unused = !ctx.helperStructs.has(structName)
         && !fields
         && !ctx.plainEnums.has(structName)
-        && !ctx.emittedNamed.has(structName);
+        && !ctx.emittedNamed.has(structName)
+        && !ctx.reservedNamed.has(structName);
       if (reusable || unused) break;
       structName = `${baseStructName}${suffix}`;
     }
@@ -250,6 +252,18 @@ function emitTypedefs(ctx: TypeEmitContext): string[] {
     if (resolved.kind === "sum" && !ir.types.tagged(resolved)) {
       if (isOutputSumType(ir, def) || isErrorTypedef(base)) continue;
       ctx.plainEnums.add(toSolidityPascal(base));
+      continue;
+    }
+    if (isOutputSumType(ir, def) || isErrorTypedef(base)) continue;
+    const solName = toSolidityPascal(base);
+    if (ir.types.tagged(resolved)) {
+      ctx.reservedNamed.add(solName);
+      ctx.reservedNamed.add(`${solName}Tag`);
+      for (const v of ir.types.fields(resolved)) {
+        if (ir.types.payload(v)) ctx.reservedNamed.add(`${solName}_${toSolidityPascal(v.fieldName)}`);
+      }
+    } else if (resolved.kind === "rec") {
+      ctx.reservedNamed.add(solName);
     }
   }
 
@@ -1085,6 +1099,7 @@ export function emitSolidityModule(ir: ModuleIR): SolidityEmitResult {
     structFields: new Map<string, readonly StructFieldMeta[]>(),
     taggedUnions: new Map<string, TaggedUnionMeta>(),
     emittedNamed: new Set<string>(),
+    reservedNamed: new Set<string>(),
   };
 
   const typedefLines = emitTypedefs(ctx);

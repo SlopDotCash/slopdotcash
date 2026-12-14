@@ -6,11 +6,13 @@ describe("Solidity map entry structs", () => {
   it("keeps colliding sanitized entry names apart by key and value type", () => {
     const u8 = { kind: "const", name: "U8" };
     const str = { kind: "str" };
+    const record = { kind: "rec" };
     const typedefs = [
       { name: "U8", base: "U8", type: { kind: "int" } },
       { name: "BytesToName", type: { kind: "fun", arg: { kind: "list", elem: u8 }, res: str } },
       { name: "ByteToNames", type: { kind: "fun", arg: u8, res: { kind: "list", elem: str } } },
       { name: "BytesToNameAgain", type: { kind: "fun", arg: { kind: "list", elem: u8 }, res: str } },
+      { name: "Uint8StringEntry2", type: record },
     ];
     const ir = {
       name: "MapEntries",
@@ -42,7 +44,7 @@ describe("Solidity map entry structs", () => {
       types: {
         resolve: (type: unknown) => type,
         tagged: () => false,
-        fields: () => [],
+        fields: (type: unknown) => type === record ? [{ fieldName: "flag", fieldType: { kind: "bool" } }] : [],
         payload: () => undefined,
         numericKind: () => undefined,
         typedef: (name: string) => typedefs.find((def) => def.name === name),
@@ -61,7 +63,8 @@ describe("Solidity map entry structs", () => {
 
     const { interfaceContent } = emitSolidityModule(ir);
     expect(interfaceContent).toContain("    struct Uint8StringEntry {\n        uint8[] key;\n        string value;\n    }");
-    expect(interfaceContent).toContain("    struct Uint8StringEntry2 {\n        uint8 key;\n        string[] value;\n    }");
-    expect(interfaceContent.match(/struct Uint8StringEntry\d* \{/g)).toHaveLength(2);
+    expect(interfaceContent).toContain("    struct Uint8StringEntry3 {\n        uint8 key;\n        string[] value;\n    }");
+    expect(interfaceContent).toContain("    struct Uint8StringEntry2 {\n        bool flag;\n    }");
+    expect(interfaceContent.match(/struct Uint8StringEntry\d* \{/g)).toHaveLength(3);
   });
 });
