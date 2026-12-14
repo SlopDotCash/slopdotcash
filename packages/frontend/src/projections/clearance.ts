@@ -41,6 +41,8 @@ const reviewAreaGap = /^(primary|specialist):([A-Za-z]+):partial$/u;
 
 const badge = (tone: ClearanceTone, icon: ClearanceIcon, label: string): ClearanceBadge => ({ tone, icon, label });
 
+const counted = (count: number): boolean => Number.isSafeInteger(count) && count > 0;
+
 function words(value: string): string {
   return value.replace(/([a-z])([A-Z])/gu, (_match, before: string, after: string) => `${before} ${after.toLowerCase()}`).replaceAll("-", " ");
 }
@@ -67,16 +69,16 @@ function checksOf(facts: ScanClearanceFacts, assessment: ScannedAssessment): { r
   const clear = !repositoryClear ? [] : slopSide ? [passed] : location === "repository" || location === "both" ? [passed, badge("warning", "note", location === "both" ? "Findings: repository + template" : "Findings: repository")] : [];
   const flagged = facts.flaggedChecks.map((threat) => {
     const open = facts.openFindings.find((finding) => finding.category === threat)?.count ?? 0;
-    return badge("danger", "fail", `${words(threat)} flagged${open > 0 ? ` · ${open} high` : ""}`);
+    return badge("danger", "fail", `${words(threat)} flagged${counted(open) ? ` · ${open} high` : ""}`);
   });
-  const findings = facts.openFindings.filter((finding) => !facts.flaggedChecks.includes(finding.category)).map((finding) => badge("danger", "fail", `${words(finding.category)} · ${finding.count} high`));
+  const findings = facts.openFindings.filter((finding) => counted(finding.count) && !facts.flaggedChecks.includes(finding.category)).map((finding) => badge("danger", "fail", `${words(finding.category)} · ${finding.count} high`));
   const notRun = facts.checksNotRun.map((threat) => badge("neutral", "skip", `${words(threat)} not run`));
   return { checks: [...clear, ...flagged, ...findings, ...notRun], slopSide };
 }
 
 function coverageOf(facts: ScanClearanceFacts, heldArtifacts: number): ReadonlyArray<ClearanceBadge> {
   const surfaces = facts.incompleteSurfaces.map(({ surface, state }) => (state === "partial" ? badge("warning", "partial", `${words(surface)} partial`) : badge("neutral", "skip", `${words(surface)} unsupported`)));
-  const held = heldArtifacts > 0 ? [badge("warning", "held", `${heldArtifacts} artifact${heldArtifacts === 1 ? "" : "s"} held`)] : [];
+  const held = counted(heldArtifacts) ? [badge("warning", "held", `${heldArtifacts} artifact${heldArtifacts === 1 ? "" : "s"} held`)] : [];
   const gaps = facts.visibilityGaps.map((gap) => {
     const area = reviewAreaGap.exec(gap);
     return area === null ? badge("neutral", "note", gap) : badge("warning", "partial", `${area[1] === "primary" ? "Primary" : "Specialist"}: ${words(area[2] ?? "")} partial`);
