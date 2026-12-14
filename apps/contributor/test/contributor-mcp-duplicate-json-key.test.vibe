@@ -14,8 +14,14 @@ describe("repeatedJsonKey", () => {
         repeatedJsonKey('{"params":{"name":"a","name":"b"}}'),
         repeatedJsonKey('{"a":{"name":"x"},"b":{"name":"y"}}'),
         repeatedJsonKey('{"note":"\\"method\\":1","method":"ping"}'),
+        repeatedJsonKey('{"a\\bb":1,"abb":2}'),
+        repeatedJsonKey('{"a\\fb":1,"afb":2}'),
+        repeatedJsonKey('{"a\\nb":1,"anb":2}'),
+        repeatedJsonKey('{"a\\rb":1,"arb":2}'),
+        repeatedJsonKey('{"a\\tb":1,"atb":2}'),
+        repeatedJsonKey('{"a\\nb":1,"a\\u000ab":2}'),
       ],
-      [false, true, true, true, false, false],
+      [false, true, true, true, false, false, false, false, false, false, false, true],
     )
   })
 })

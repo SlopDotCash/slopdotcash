@@ -56,7 +56,7 @@ export function repeatedJsonKey(text: string): boolean {
           value += String.fromCharCode(code)
           index += 6
         } else {
-          value += next
+          value += next === "b" ? "\b" : next === "f" ? "\f" : next === "n" ? "\n" : next === "r" ? "\r" : next === "t" ? "\t" : next
           index += 2
         }
       } else {
