@@ -16,7 +16,7 @@ describe(`security screening proposal duplicates (${citation})`, () => {
       screeningProposal('{"decision":"legitimate","reason":"ok","duplicateCaseIds":null}', prior),
       undefined,
     );
-  });
+  })
 
   it("keeps filtering a listed duplicateCaseIds array to the prior cases", () => {
     const proposal = screeningProposal(
@@ -24,5 +24,5 @@ describe(`security screening proposal duplicates (${citation})`, () => {
       new Set(["case-1"]),
     );
     assert.deepStrictEqual(proposal?.duplicateCaseIds, ["case-1"]);
-  });
-});
+  })
+})
