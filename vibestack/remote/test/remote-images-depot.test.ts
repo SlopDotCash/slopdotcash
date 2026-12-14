@@ -398,6 +398,21 @@ describe("depot", () => {
     expect((JSON.parse(read(paths.pool, "ledger.json")) as Ledger).fresh).toEqual([`.spec-cache/${path.basename(entry)}`]);
   });
 
+  it("harvests the other spec directories when one pool slug is blocked by a file, and still reports the failure", async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "vsr-blocked-slug-"));
+    dirs.push(root);
+    const paths = depotPaths({ root: path.join(root, "depot"), store: "linked" }, "r");
+    const worktree = path.join(root, "wt");
+    const entry = "action-0123456789abcdef01234567.json.zst";
+    write(worktree, `a/.spec-cache/${entry}`, "blocked");
+    write(worktree, `b/.spec-cache/${entry}`, "pooled");
+    fs.mkdirSync(paths.pool, { recursive: true });
+    fs.writeFileSync(path.join(paths.pool, slugOf("a/.spec-cache")), "not a directory");
+    await expect(harvest(paths, worktree, "linked", "rw")).rejects.toThrow();
+    expect(read(paths.pool, `${slugOf("b/.spec-cache")}/${entry}`)).toBe("pooled");
+    expect((JSON.parse(read(paths.pool, "ledger.json")) as Ledger).fresh).toEqual([`${slugOf("b/.spec-cache")}/${entry}`]);
+  });
+
   function aroundFixture() {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "vsr-around-"));
     dirs.push(root);

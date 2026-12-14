@@ -173,13 +173,17 @@ function recentPool(pool: string, now: number): string[] {
 export async function harvest(paths: DepotPaths, worktree: string, store: Depot["store"], sharing: PackRemote["mode"] | null, now = Date.now()): Promise<number> {
   const fresh: string[] = [];
   const written: Record<string, EntryFormat> = {};
+  let failure: unknown = null;
   for (const dir of specDirs(worktree)) {
     const names = entriesIn(path.join(worktree, dir));
     if (names.length === 0) continue;
     const slug = slugOf(dir);
     if (dirOfSlug(slug) !== dir) continue;
     const to = path.join(paths.pool, slug);
-    fs.mkdirSync(to, { recursive: true });
+    // One blocked slug (a file where its pool directory belongs) must not abort the whole
+    // harvest: seedPool isolates the same failure per slug. The first error is rethrown
+    // after the remaining directories and the ledger update, so it is still reported once.
+    try { fs.mkdirSync(to, { recursive: true }); } catch (error) { failure ??= error; continue; }
     const have = namesIn(to);
     const made: string[] = [];
     for (const name of names) {
@@ -201,6 +205,7 @@ export async function harvest(paths: DepotPaths, worktree: string, store: Depot[
     const learned = Object.entries(written).some(([slug, format]) => ledger.reads[slug] !== format);
     return news.length > 0 || learned ? { ...ledger, fresh: [...ledger.fresh, ...news], reads: { ...ledger.reads, ...written } } : ledger;
   });
+  if (failure !== null) throw failure;
   return fresh.length;
 }
 
