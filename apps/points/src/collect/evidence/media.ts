@@ -393,6 +393,8 @@ export function gifMedia(bytes: Uint8Array, complete: boolean): Media {
       const top = le16(bytes, offset + 3);
       const frameWidth = le16(bytes, offset + 5);
       const frameHeight = le16(bytes, offset + 7);
+      const packed = byteAt(bytes, offset + 9);
+      if (packed < 0 || Math.floor(packed / 8) % 4 !== 0) return none();
       if (frameWidth === 0 || frameHeight === 0 || left + frameWidth > canvasWidth || top + frameHeight > canvasHeight) return none();
       const codeSizeAt = offset + 10 + colorTableBytes(byteAt(bytes, offset + 9));
       if (codeSizeAt >= bytes.length) return none();

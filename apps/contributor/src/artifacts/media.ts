@@ -239,6 +239,7 @@ function gifMetadata(bytes: Uint8Array, complete: boolean): Dimensions | null {
     const top = little16(bytes, offset + 3);
     const width = little16(bytes, offset + 5);
     const height = little16(bytes, offset + 7);
+    if (((bytes[offset + 9] ?? 0) & 0x18) !== 0) return null;
     if (width === 0 || height === 0 || left + width > canvasWidth || top + height > canvasHeight) return null;
     const codeSizeOffset = offset + 10 + colorTableBytes(bytes[offset + 9] ?? 0);
     if (codeSizeOffset >= bytes.length) return partialAccepted();

@@ -125,6 +125,7 @@ function wellFormedGif(bytes: Uint8Array): boolean {
       if (offset + 10 > bytes.length) return false;
       hasGraphic = true;
       const packed = at(bytes, offset + 9);
+      if ((packed & 0x18) !== 0) return false;
       offset += 10;
       if (packed & 0x80) offset += 3 * 2 ** ((packed & 0x07) + 1);
       if (offset >= bytes.length) return false;
