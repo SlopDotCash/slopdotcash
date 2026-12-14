@@ -6,6 +6,10 @@ describe("backend recruiting language names", () => {
     for (const language of [".NET", "C#", "F#", "TypeScript", "Objective-C"]) {
       expect(languagePattern.test(language)).toBe(true);
     }
+    expect(languagePattern.test("A".repeat(32))).toBe(true);
+    expect(languagePattern.test("A".repeat(33))).toBe(false);
+    expect(languagePattern.test(`.${"A".repeat(31)}`)).toBe(true);
+    expect(languagePattern.test(`.${"A".repeat(32)}`)).toBe(false);
     for (const language of [".", "..NET", "-Rust", "Rust!"]) {
       expect(languagePattern.test(language)).toBe(false);
     }
