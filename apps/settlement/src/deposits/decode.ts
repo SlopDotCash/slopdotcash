@@ -32,9 +32,13 @@ const DEPOSIT_DATA_BYTES = 16;
 /** @throws {never} */
 export function evmDeposits(vault: EvmAddress, logs: ReadonlyArray<EscrowLog>, range: { readonly from: bigint; readonly to: bigint }): Decoded<ReadonlyArray<EvmDeposit>, EvmDepositIssue> {
   const found: EvmDeposit[] = [];
+  const seen = new Set<string>();
   for (const decoded of decodeEscrowLogs(vault, logs)) {
     if (decoded.kind !== "event" || decoded.event.name !== "Deposited" || decoded.at.block < range.from || decoded.at.block > range.to)
       return { kind: "malformed", issue: "Unexpected deposit event" };
+    const key = `${decoded.at.transaction.toLowerCase()}:${decoded.at.index}`;
+    if (seen.has(key)) return { kind: "malformed", issue: "Unexpected deposit event" };
+    seen.add(key);
     found.push({
       transaction: decoded.at.transaction.toLowerCase() as Bytes32,
       index: decoded.at.index,
