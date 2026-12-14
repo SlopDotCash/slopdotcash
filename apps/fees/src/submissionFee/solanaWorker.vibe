@@ -398,9 +398,14 @@ effect function parseLamports(value: string | undefined, name: string) {
   return parsed
 }
 
+export function solanaModeOf(value: string | undefined) {
+  const mode = (value ?? "off").trim().toLowerCase()
+  return mode === "off" || mode === "dry_run" || mode === "live" ? mode : undefined
+}
+
 export effect function parseSolanaMode(env: SolanaSubmissionFeeEnv) {
-  const mode = (env.SUBMISSION_FEE_SOLANA_MODE ?? "off").trim()
-  if (mode !== "off" && mode !== "dry_run" && mode !== "live")
+  const mode = solanaModeOf(env.SUBMISSION_FEE_SOLANA_MODE)
+  if (mode === undefined)
     throw new SubmissionFeeConfigInvalid({ issue: "SUBMISSION_FEE_SOLANA_MODE must be off, dry_run or live" })
   return mode satisfies Mode
 }

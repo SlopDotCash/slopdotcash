@@ -1,0 +1,11 @@
+// spec/fees/submissionFeeSends.md, "Off is inert, dry_run signs nothing, live needs the key"
+import { assert, describe, it } from "@effect/vitest"
+import { solanaModeOf } from "../src/submissionFee/solanaWorker.vibe"
+
+const citation = `spec/fees/submissionFeeSends.md, "Off is inert, dry_run signs nothing, live needs the key"`
+
+describe("solanaModeOf", () => {
+  it(`reads the Solana submission fee mode in any letter case (${citation})`, () => {
+    assert.deepStrictEqual([undefined, "off", "OFF", "Dry_Run", " LIVE ", "on", ""].map((value) => solanaModeOf(value)), ["off", "off", "off", "dry_run", "live", undefined, undefined])
+  })
+})
