@@ -269,16 +269,14 @@ omits its tests (operator decision, 29 November 2026) records no type, unit,
 isolation, identity or browser result. Both inventory receipts are always
 required.
 
-The production dependency audit (`pnpm audit --prod` in the prepare job)
-stops every run except a `main` run that collects fresh data or is a
-data-only run: there a failed audit is a warning, the job's `advisories`
-output reads `known`, the run goes on to collect or publish data, and the
-production deploy job does not run, so no code is deployed while an
-advisory is known (operator decision, 1 December 2026). A retained-data
-release and every `develop` run still stop on it. The production deploy job
-has 60 minutes (90 while it rotates the Solana RPC), the data-only publish
-job 75 and the profiles-only refresh job 90, because a Points journal import takes 16 to 26
-minutes (operator decision, 2 December 2026).
+If `pnpm audit --prod` fails during preparation, a fresh `main` collection
+or a `main` data-only run may still collect or publish data. The job warns
+and sets `advisories` to `known`, which prevents the production deploy job
+from running. A retained-data code release and a `develop` preparation
+still stop on failure (operator decision, 1 December 2026). A profiles-only
+refresh skips preparation and its audit. The production deploy job has 60
+minutes (90 for a Solana RPC rotation), the data-only publish job 75 and
+the profiles-only refresh job 90 (operator decision, 2 December 2026).
 
 ```quint
 pure def canBuild(r: Release, artifactDigest: int): bool = r.phase == Candidate and r.configured and artifactDigest > 0

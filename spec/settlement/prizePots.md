@@ -224,15 +224,14 @@ pure def afterRegistration(status: PotStatus, read: Registration): PotStatus =
 
 ### Registered deployments reach the attesters, binding consent and the keeper
 
-`GET /api/v1/prizes?all=1` answers every registered record, with no limit on
-their number, with its pinned deployment and reads no chain. The release
-registry snapshot carries each as `{ id, deployment }` for the prize attesters,
-and none from an origin that answers 404 for that read; wallet binding consent serves a
-registered prize vault as a prize deployment; and a keeper given the site
-origin serves every registered pot on its network, each still verified against
-the reviewed factory before use. The attesters and the split signer take their
-prizes from that snapshot, so a pot registered after the last release reaches
-them only at the next release; the keeper reads the site and serves it at once.
+`GET /api/v1/prizes?all=1` returns every registered record with its pinned
+deployment, without a limit or a chain read. The release registry snapshot
+carries each as `{ id, deployment }` and none from an origin that answers 404.
+The prize attesters and split signer learn of a new pot at the first release
+whose snapshot includes it. Wallet binding consent reads registered prize
+deployments directly. A keeper configured with the site origin can discover
+new pots on its network on its next successful registry read. It verifies
+each against the reviewed factory or Solana program before use.
 On every prize network the prize attester's run, before its bindings, records
 each finalized committed award of a registered pot whose deployment verifies,
 frozen or not, as a reserved payout of that pot the contributor can authorize,
@@ -278,7 +277,7 @@ pure def listed(status: PotStatus, now: int, windowEnd: int, isFunded: bool): bo
 
 ### A pick's source digest binds the vault, the batch and the winner
 
-A pick's source digest is the keccak256 of the packed string
+On EVM, a pick's source digest is the keccak256 of the packed string
 `slop-prize-pick-v1`, the vault address, the batch as a 32-bit integer and the
 winner's GitHub id as a 64-bit integer. On `solana-mainnet` the vault is the
 prize address and the hash is sha256 of the same fields as the program reads
@@ -397,7 +396,7 @@ pure def lawOutsideWindowNotCounted(occurredAt: int, windowStart: int, windowEnd
 The accounts with positive weight are ranked by weight, highest first, ties
 broken by the lower GitHub id; the first 500 are kept and share the vault's
 whole free balance by the shared allocator, so the share of an account left
-out goes to the kept ones. An award of zero after allocation is dropped. Each
+out goes to the kept ones. An award of zero after allocation is dropped. On EVM, each
 award's source digest is the keccak256 of the packed string
 `slop-prize-split-v1`, the vault address and the account's GitHub id as a
 64-bit integer, so one account has one award per pot. On `solana-mainnet` the
@@ -415,10 +414,10 @@ pure def lawNeverOverLimit(count: int): bool = kept(count) <= maxRecipients
 ### A list is written only once the window is over and its data is complete
 
 `POST /api/v1/operator/prize-splits`, answered only for the operator feed key
-and otherwise not found, looks at up to ten registered split pots on a network
-with a reviewed factory, the pot checked longest ago first and a pot never
-checked before any other. A pot whose last step was committed or missed is not looked at
-again. It decides one step
+and otherwise not found, selects up to ten registered split pots across
+networks. It skips pots last recorded as `committed` or `missed`, takes
+unchecked pots first, then those checked longest ago.
+For pots with a reviewed factory or Solana program it decides one step
 for each, in this order: the window is still open; the factory is frozen; the
 split is committed; a proposed round is neither objected nor voided; the next
 round already has a list the signer has not refused for a correctable reason
