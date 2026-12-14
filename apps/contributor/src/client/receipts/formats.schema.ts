@@ -17,7 +17,11 @@ export const CanonicalUint = matching(/^(?:0|[1-9]\d*)$/);
 export const Count = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
 
 export const base64url = (minimumLength: number) =>
-  Schema.String.check(Schema.isBetweenLength(minimumLength, 4096), Schema.isPattern(/^[A-Za-z0-9_-]+$/));
+  Schema.String.check(
+    Schema.isBetweenLength(minimumLength, 4096),
+    Schema.isPattern(/^[A-Za-z0-9_-]+$/),
+    Schema.makeFilter((value: string) => value.length % 4 !== 1, { expected: "an unpadded base64url length" }),
+  );
 
 export const concreteIdentifier = (maximumLength: number) =>
   Schema.String.check(
