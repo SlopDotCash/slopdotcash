@@ -526,3 +526,36 @@ for (const entry of ["./registry.effect-ts.ts", "./registry.effect.vibe"]) {
     expect(run.status, run.stderr).toBe(0);
   });
 });
+
+describe("list parser single-read", () => {
+  const listMd = `# Bag
+
+## Items
+
+### State holds a list
+
+\`\`\`quint
+type State = { items: List[int] }
+pure val initial: State = { items: List() }
+\`\`\`
+
+### Replacing the items
+
+\`\`\`quint
+pure def setItems(s: State, items: List[int]): State = { items: items }
+\`\`\`
+`;
+  it("refuses a list a getter shrinks mid-parse and inherited-only elements, instead of returning holes", async () => {
+    const projectDir = makeTempDir("vs-list-proj-");
+    const specs = readSpecs(projectDir, { "spec/bag.md": listMd });
+    const { modules } = await compileAndLoad(specs);
+    const mod = modules.get("bag")!;
+    expect(mod.parseState({ items: [1, 2, 3] })).toEqual({ items: [1, 2, 3] });
+    const shrinking: unknown[] = [1, 2, 3];
+    Object.defineProperty(shrinking, "0", { get() { shrinking.length = 1; return 1; } });
+    expect(mod.parseState({ items: shrinking })).toBeUndefined();
+    const inherited = Object.create([5, 6]);
+    inherited.length = 2;
+    expect(mod.parseState({ items: inherited })).toBeUndefined();
+  });
+});

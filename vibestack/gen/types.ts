@@ -111,6 +111,7 @@ function buildParsers(ctx: ParserContext, exact = false, supportLegacyMapKeys = 
     const item = `item${depth}`;
     const res = `out${depth}`;
     const seen = `seen${depth}`;
+    const len = `len${depth}`;
     const recFields = (rec: Json, prefix: string) => fields(rec).flatMap((f, idx) => {
       const rawVar = `${prefix}r${idx}`;
       const valVar = `${prefix}v${idx}`;
@@ -157,16 +158,18 @@ function buildParsers(ctx: ParserContext, exact = false, supportLegacyMapKeys = 
       const elemType = tsType(t.elem);
       return [
         `if (!Array.isArray(${v})) return undefined;`,
-        `const ${res}: ${elemType}[] = new Array(${v}.length);`,
+        `const ${len} = ${v}.length;`,
+        `const ${res}: ${elemType}[] = new Array(${len});`,
         ...(t.kind === "set" ? [`const ${seen} = new Set<${elemType}>();`] : []),
-        `for (let ${i} = 0; ${i} < ${v}.length; ${i}++) {`,
-        `if (!(${i} in ${v})) return undefined;`,
+        `for (let ${i} = 0; ${i} < ${len}; ${i}++) {`,
+        `if (!Object.hasOwn(${v}, ${i})) return undefined;`,
         `const ${r} = ${v}[${i}];`,
         `const ${item} = ${parse(r, t.elem, depth + 1)};`,
         `if (${item} === undefined) return undefined;`,
         ...(t.kind === "set" ? [`if (${seen}.has(${item})) return undefined; ${seen}.add(${item});`] : []),
         `${res}[${i}] = ${item};`,
         `}`,
+        `if (${v}.length !== ${len}) return undefined;`,
         `return ${res};`,
       ].join(" ");
     }
