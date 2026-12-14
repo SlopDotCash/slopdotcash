@@ -930,7 +930,6 @@ export function readPnpmWorkspaceDirs(root: string): string[] | undefined {
   return [...dirs].sort();
 }
 
-/** The parts of a TOML dotted key, quoted parts unquoted; undefined when the key is not one. */
 function tomlKeyParts(raw: string): string[] | undefined {
   const parts: string[] = [];
   let rest = raw.trim();
@@ -944,7 +943,6 @@ function tomlKeyParts(raw: string): string[] | undefined {
   return parts.length ? parts : undefined;
 }
 
-/** The string a TOML value starts with, basic escapes decoded; undefined for any other value. */
 function tomlStringValue(raw: string): string | undefined {
   const value = raw.trim();
   const triple = /^(?:"""([\s\S]*?)"""|'''([\s\S]*?)''')/.exec(value);
@@ -959,18 +957,11 @@ function tomlStringValue(raw: string): string | undefined {
   );
 }
 
-/** The `src` an inline TOML table value names, as in `default = { src = "contracts" }`. */
 function inlineTomlSrc(raw: string): string | undefined {
   const match = /(?:^|[{,]\s*)["']?src["']?\s*=\s*("[^"]*"|'[^']*')/.exec(raw.trim());
   return match ? tomlStringValue(match[1]!) : undefined;
 }
 
-/**
- * The source directory the default Foundry profile names. Another profile's `src` is that profile's alone:
- * `[profile.ci]` written before `[profile.default]`, a dotted `profile.default.src`, and the inline
- * `profile = { default = { src = ... } }` all name the default directory the audit must scan, while a
- * bare top-level `src` keeps working as it did.
- */
 function parseFoundrySrcDir(root: string): string {
   const foundryPath = path.join(root, "foundry.toml");
   if (!fs.existsSync(foundryPath)) return "src";
