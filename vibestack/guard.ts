@@ -59,6 +59,26 @@ export function isNewDocument(file: string): boolean {
 /** Where the single-quoted string opening at `i` closes. */
 const endOfSingle = (s: string, i: number) => { const close = s.indexOf("'", i + 1); return close === -1 ? s.length : close; };
 
+/** Where the ANSI-C quoted string `$'…'` opening at `i` closes, past its escaped characters. */
+function endOfAnsiC(s: string, i: number): number {
+  for (let j = i + 2; j < s.length; j++) { if (s[j] === "\\") j++; else if (s[j] === "'") return j; }
+  return s.length;
+}
+
+/** The text an ANSI-C quoted string stands for: its escapes read as the shell reads them, an unknown escape left as written, and nothing past a NUL. */
+function ansiC(body: string): string {
+  const simple: Record<string, string> = { a: "\x07", b: "\b", e: "\x1b", E: "\x1b", f: "\f", n: "\n", r: "\r", t: "\t", v: "\v", "\\": "\\", "'": "'", '"': '"', "?": "?" };
+  return body.replace(/\\(?:([abefnrtvE\\'"?])|x([0-9a-fA-F]{1,2})|u([0-9a-fA-F]{4})|U([0-9a-fA-F]{8})|([0-7]{1,3})|c([\s\S]))/g,
+    (whole, letter: string | undefined, hex: string | undefined, unicode: string | undefined, wide: string | undefined, octal: string | undefined, control: string | undefined) => {
+      if (letter) return simple[letter]!;
+      if (hex) return String.fromCharCode(parseInt(hex, 16));
+      if (octal) return String.fromCharCode(parseInt(octal, 8) & 0xff);
+      if (control) return control === "?" ? "\x7f" : String.fromCharCode(control.toUpperCase().charCodeAt(0) & 0x1f);
+      const point = parseInt((unicode ?? wide)!, 16);
+      return point <= 0x10ffff ? String.fromCodePoint(point) : whole;
+    }).split("\0")[0]!;
+}
+
 /** Where the backticks opening at `i` close, past escaped characters. */
 function endOfBackticks(s: string, i: number): number {
   for (let j = i + 1; j < s.length; j++) { if (s[j] === "\\") j++; else if (s[j] === "`") return j; }
@@ -93,6 +113,7 @@ function endOfSubstitution(s: string, i: number): number {
   for (let j = i; j < s.length; j++) {
     const c = s[j];
     if (c === "\\") j++;
+    else if (c === "$" && s[j + 1] === "'") j = endOfAnsiC(s, j);
     else if (c === "'") j = endOfSingle(s, j);
     else if (c === '"') j = endOfDouble(s, j);
     else if (c === "`") j = endOfBackticks(s, j);
@@ -189,6 +210,14 @@ export function segments(command: string, cwd: string): Segment[] {
   for (let i = 0; i < command.length; i++) {
     const c = command[i]!;
     if (c === "\\" && i + 1 < command.length) { word += command[++i]; continue; }
+    if (c === "$" && (command[i + 1] === "'" || command[i + 1] === '"')) {
+      const close = command[i + 1] === "'" ? endOfAnsiC(command, i) : endOfDouble(command, i + 1);
+      const body = command.slice(i + 2, close);
+      word += command[i + 1] === "'" ? ansiC(body) : body.replace(/\\(["\\$`])/g, "$1");
+      quoted = true;
+      i = close;
+      continue;
+    }
     if (c === "'" || c === '"') {
       const close = c === "'" ? endOfSingle(command, i) : endOfDouble(command, i);
       const body = command.slice(i + 1, close);
