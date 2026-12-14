@@ -149,7 +149,14 @@ function readCachedResult(out: string, manifestFile: string, inputHash: string |
   } catch {
     return undefined;
   }
-  if (saved.generator !== VERSION || saved.inputHash !== inputHash || !saved.files || !Array.isArray(saved.skipped)) return undefined;
+  // A syntactically valid but wrong-shaped manifest (hand-edited or from a
+  // crashed write) regenerates like an unparseable one, never crashes.
+  const record = (value: unknown): value is Record<string, unknown> =>
+    typeof value === "object" && value !== null && !Array.isArray(value);
+  if (!record(saved) || !record(saved.files) || !Array.isArray(saved.skipped)) return undefined;
+  if (Object.values(saved.files).some((entry) => !record(entry))) return undefined;
+  if (saved.skipped.some((entry) => !record(entry) || typeof entry.export !== "string")) return undefined;
+  if (saved.generator !== VERSION || saved.inputHash !== inputHash) return undefined;
   if (saved.skipped.some((entry) => entry.export === "*")) return undefined;
   const expected = Object.keys(saved.files).sort();
   const actual = fs.globSync("**/*.test.ts", { cwd: out }).map(posix).sort();
