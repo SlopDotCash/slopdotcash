@@ -158,11 +158,16 @@ function wellFormedWebp(bytes: Uint8Array): boolean {
   let offset = 12;
   let chunks = 0;
   let hasImage = false;
+  const seenFeatures = new Set<string>();
   while (offset < bytes.length) {
     if (offset + 8 > bytes.length) return false;
     const tag = ascii(bytes, offset, 4);
     if (!/^[A-Z0-9 ]{4}$/u.test(tag)) return false;
     const size = le(offset + 4);
+    if (tag === "ICCP" || tag === "EXIF" || tag === "XMP ") {
+      if (seenFeatures.has(tag)) return false;
+      seenFeatures.add(tag);
+    }
     if (tag === "VP8X" && (chunks !== 0 || size !== 10)) return false;
     if (tag === "VP8 " || tag === "VP8L") hasImage = true;
     if (tag === "ANMF") {
