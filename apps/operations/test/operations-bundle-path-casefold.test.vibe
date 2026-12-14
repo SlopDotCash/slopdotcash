@@ -1,0 +1,19 @@
+// spec/operations/release.md, "Every required check binds the same source and built artifact"
+import { assert, describe, it } from "@effect/vitest"
+import { checkedRecords } from "../src/release/manifest/inventory.vibe"
+
+const citation = 'spec/operations/release.md, "Every required check binds the same source and built artifact"'
+const bounds = { directories: 10, files: 10, fileBytes: 1024, totalBytes: 4096 }
+const record = (path: string) => ({ path, bytes: 1, sha256: "0".repeat(64) })
+
+describe("checkedRecords path collisions", () => {
+  it(`refuses bundle paths that collide under case folding (${citation})`, () => {
+    for (const paths of [["ss.txt", "ß.txt"], ["ff.txt", "ﬀ.txt"], ["ς.txt", "σ.txt"], ["A.txt", "a.txt"]]) {
+      assert.notStrictEqual(checkedRecords(paths.map(record), bounds, new Set(), "bundle"), undefined, paths.join(" / "))
+    }
+  })
+
+  it(`keeps distinct bundle paths (${citation})`, () => {
+    assert.strictEqual(checkedRecords([record("a.txt"), record("b.txt")], bounds, new Set(), "bundle"), undefined)
+  })
+})

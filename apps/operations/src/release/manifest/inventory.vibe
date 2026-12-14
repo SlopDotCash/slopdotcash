@@ -46,7 +46,7 @@ export function canonicalPath(path: string) {
 }
 
 export function collisionKey(path: string) {
-  return path.normalize("NFC").toLowerCase()
+  return path.normalize("NFC").toUpperCase().toLowerCase().replaceAll("\u00df", "ss").replaceAll("\u03c2", "\u03c3")
 }
 
 function quoted(path: string) {
