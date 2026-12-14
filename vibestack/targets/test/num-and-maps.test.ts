@@ -393,6 +393,29 @@ pure def apply(s: State, delta: Num::I64): State =
   });
 });
 
+describe("List of plain variants bound by a local val", () => {
+  const phasesMd = `# Phases
+
+## Flow
+
+### A local list of phases keeps its element type
+
+\`\`\`quint
+type Phase = Draft | Pending | Done
+pure def phases(done: bool): List[Phase] =
+  val xs = List(Draft, Pending)
+  xs
+\`\`\`
+`;
+
+  it("ascribes the list so the generated module typechecks instead of widening to string[]", async () => {
+    const projectDir = makeTempDir("vs-phases-proj-");
+    const specs = readSpecs(projectDir, { "spec/phases.md": phasesMd });
+    const { modules } = await compileAndLoad(specs);
+    expect(modules.get("phases")!.phases(false)).toEqual(["Draft", "Pending"]);
+  });
+});
+
 describe("Prototype-safe $-free maps", () => {
   const mapMd = `# Registry
 

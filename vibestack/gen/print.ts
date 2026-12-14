@@ -527,7 +527,10 @@ class ExprPrinter {
       case "List": {
         const listType = slot && resolve(slot).kind === "list" ? resolve(slot) : resolve(this.typeOf(e.id));
         const items = `[${this.at(this.within(), () => a.map((x) => this.exSlot(x, listType.elem, TERNARY))).join(", ")}]`;
-        return [a.length && this.nesting <= 1 ? items : `(${items} as ${tsType(listType)})`, ATOM, false];
+        // Bare only where a contextual type awaits (return/val annotation): a let-bound list
+        // has none, so plain variants would widen to string[] and the module would not
+        // typecheck. Set already ascribes exactly this case; List mirrors it.
+        return [a.length && this.nesting <= 1 && (proof || resolve(listType.elem).kind !== "sum") ? items : `(${items} as ${tsType(listType)})`, ATOM, false];
       }
       case "append": case "concat": {
         const listType = slot && resolve(slot).kind === "list" ? resolve(slot) : resolve(this.typeOf(e.id));
