@@ -583,7 +583,10 @@ console.log("pyright 1.1.400");
     });
     expect(parseCargoRunCommand("cargo run --example demo")).toBeUndefined();
     expect(parseCargoRunCommand("cargo run --bin app && echo hi")).toBeUndefined();
-
+    expect(parseCargoRunCommand('cargo run --bin app -- "" x')?.binArgs).toEqual(["", "x"]);
+    expect(parseCargoRunCommand("cargo run --bin app -- '' x")?.binArgs).toEqual(["", "x"]);
+    expect(parseCargoRunCommand(String.raw`cargo run --bin app -- a\ b`)?.binArgs).toEqual(["a b"]);
+    expect(parseCargoRunCommand(String.raw`cargo run --bin app -- "a\nb"`)?.binArgs).toEqual([String.raw`a\nb`]);
     const root = makeProject({
       "Cargo.toml": '[workspace]\nmembers = ["crates/app"]\n',
     });
