@@ -94,7 +94,7 @@ export effect function checkRetainedRelease(directory: string, registryPath: str
 
 export effect function retainedFresh(args: ReadonlyArray<string>) {
   const [bundle, registry] = args
-  if (args.length !== 2 || bundle === undefined || registry === undefined || bundle.trim() === "" || registry.trim() === "") {
+  if (args.length !== 2 || bundle === undefined || registry === undefined || bundle.replace(/[\u200B-\u200D\u2060\uFEFF\u00AD]/gu, "").trim() === "" || registry.replace(/[\u200B-\u200D\u2060\uFEFF\u00AD]/gu, "").trim() === "") {
     throw new RetainedUsage({ message: "Usage: retained-fresh <checked bundle> <registry.json>" })
   }
   try checkRetainedRelease(bundle, registry)

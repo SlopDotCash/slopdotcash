@@ -8,4 +8,10 @@ describe("retainedFresh arguments", () => {
     await expect(Effect.runPromise(retainedFresh(["   ", "registry.json"]))).rejects.toThrow(/Usage: retained-fresh/)
     await expect(Effect.runPromise(retainedFresh(["bundle", ""]))).rejects.toThrow(/Usage: retained-fresh/)
   })
+
+  it("refuses a zero-width-only bundle or registry with usage", async () => {
+    await expect(Effect.runPromise(retainedFresh(["\u200B", "registry.json"]))).rejects.toThrow(/Usage: retained-fresh/)
+    await expect(Effect.runPromise(retainedFresh(["bundle", " \u2060 "]))).rejects.toThrow(/Usage: retained-fresh/)
+    await expect(Effect.runPromise(retainedFresh(["\u00AD", "registry.json"]))).rejects.toThrow(/Usage: retained-fresh/)
+  })
 })
