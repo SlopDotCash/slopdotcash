@@ -1,0 +1,26 @@
+// spec/security/intake.md, "A report body holds between 1 and 262,144 bytes and any other size creates nothing"
+import { assert, describe, it } from "@effect/vitest"
+import { parseReport } from "../src/intake/report.vibe"
+
+const citation = 'spec/security/intake.md, "A report body holds between 1 and 262,144 bytes and any other size creates nothing"'
+const base = { summary: "A concrete summary", description: "A description long enough to pass the report checks." }
+
+describe("parseReport", () => {
+  it(`reads severity, ecosystem and CWE ids in any case (${citation})`, () => {
+    const parsed = parseReport({ ...base, severity: "Critical", cweIds: ["cwe-79", "CWE-79"], vulnerabilities: [{ package: { ecosystem: "NPM", name: "left-pad" } }] })
+    assert.strictEqual(parsed.kind, "report")
+    if (parsed.kind === "report") {
+      assert.strictEqual(parsed.report.severity, "critical")
+      assert.deepStrictEqual(parsed.report.cweIds, ["CWE-79"])
+      assert.strictEqual(parsed.report.vulnerabilities?.[0]?.package.ecosystem, "npm")
+    }
+  })
+
+  it(`reads a CVSS vector in any case and still refuses unknown values (${citation})`, () => {
+    const parsed = parseReport({ ...base, cvssVectorString: "cvss:3.1/av:n/ac:l" })
+    assert.strictEqual(parsed.kind, "report")
+    if (parsed.kind === "report") assert.strictEqual(parsed.report.cvssVectorString, "CVSS:3.1/AV:N/AC:L")
+    assert.deepStrictEqual(parseReport({ ...base, severity: "urgent" }), { kind: "refused", reason: "severity" })
+    assert.deepStrictEqual(parseReport({ ...base, vulnerabilities: [{ package: { ecosystem: "cargo" } }] }), { kind: "refused", reason: "vulnerabilities" })
+  })
+})

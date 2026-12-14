@@ -56,14 +56,14 @@ function optionalText(item: Readonly<Record<string, unknown>>, key: string) {
 function vulnerability(entry: unknown): Vulnerability | undefined {
   if (!isRecord(entry)) return undefined
   const found = entry.package
-  if (!isRecord(found) || typeof found.ecosystem !== "string" || !ecosystems.includes(found.ecosystem)) return undefined
+  if (!isRecord(found) || typeof found.ecosystem !== "string" || !ecosystems.includes(found.ecosystem.toLowerCase())) return undefined
   const name = found.name
   if (name !== undefined && (typeof name !== "string" || name.length < 1 || name.length > 214)) return undefined
   const range = optionalText(entry, "vulnerableVersionRange")
   const patched = optionalText(entry, "patchedVersions")
   if (range.kind === "invalid" || patched.kind === "invalid") return undefined
   return {
-    package: { ecosystem: found.ecosystem, ...(typeof name === "string" ? { name } : {}) },
+    package: { ecosystem: found.ecosystem.toLowerCase(), ...(typeof name === "string" ? { name } : {}) },
     ...(range.kind === "text" ? { vulnerableVersionRange: range.text } : {}),
     ...(patched.kind === "text" ? { patchedVersions: patched.text } : {}),
   }
@@ -96,11 +96,11 @@ export function parseReport(value: unknown): ParsedReport {
   if (proof?.kind === "refused") return proofRefused(proof.message)
   if (proof !== undefined && forwardedDescription(description.text, proof.proof).length > MAX_FORWARDED_DESCRIPTION) return proofRefused(FORWARDED_TOO_LONG)
   if (value.severity !== undefined && value.cvssVectorString !== undefined) return refused("severityAndVector")
-  const severity = value.severity
+  const severity = typeof value.severity === "string" ? value.severity.toLowerCase() : value.severity
   if (severity !== undefined && (typeof severity !== "string" || !severities.includes(severity))) return refused("severity")
-  const vector = value.cvssVectorString
+  const vector = typeof value.cvssVectorString === "string" ? value.cvssVectorString.toUpperCase() : value.cvssVectorString
   if (vector !== undefined && (typeof vector !== "string" || vector.length > 200 || !cvss.test(vector))) return refused("vector")
-  const cweIds = value.cweIds
+  const cweIds = Array.isArray(value.cweIds) ? value.cweIds.map((id) => typeof id === "string" ? id.toUpperCase() : id) : value.cweIds
   if (cweIds !== undefined && (!Array.isArray(cweIds) || cweIds.length > 10 || cweIds.some((id) => typeof id !== "string" || !cwe.test(id)))) return refused("cwe")
   const listed = value.vulnerabilities
   if (listed !== undefined && (!Array.isArray(listed) || listed.length > 20)) return refused("vulnerabilities")
