@@ -1,0 +1,11 @@
+// spec/slopbot/reportingReadiness.md, "The repository-access route answers installation presence and a login's base permission and never returns a token"
+import { assert, describe, it } from "@effect/vitest"
+import { repeatedAccessParameter } from "../src/access/route.vibe"
+
+const citation = `spec/slopbot/reportingReadiness.md, "The repository-access route answers installation presence and a login's base permission and never returns a token"`
+
+describe("repeatedAccessParameter", () => {
+  it(`refuses a repository-access query naming one field twice (${citation})`, () => {
+    assert.deepStrictEqual(["repository=a/b&repository=c/d", "login=a&login=b", "includeRepository=1&includeRepository=0", "repository=a/b&login=a", ""].map((query) => repeatedAccessParameter(new URLSearchParams(query))), [true, true, true, false, false])
+  })
+})
