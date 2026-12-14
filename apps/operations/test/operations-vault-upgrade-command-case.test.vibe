@@ -1,0 +1,11 @@
+// spec/operations/upgradeVerification.md, "Story: Plan the upgrade of the live vaults for the owner to sign, and verify each vault afterwards"
+import { assert, describe, it } from "@effect/vitest"
+import { upgradeCommand } from "../src/qualification/escrow/vaultUpgrade.vibe"
+
+const citation = `spec/operations/upgradeVerification.md, "Story: Plan the upgrade of the live vaults for the owner to sign, and verify each vault afterwards"`
+
+describe("upgradeCommand", () => {
+  it(`reads the vault upgrade command in any case (${citation})`, () => {
+    assert.deepStrictEqual(["plan", "Plan", " VERIFY ", "run", undefined].map((value) => upgradeCommand(value)), ["plan", "plan", "verify", "run", ""])
+  })
+})

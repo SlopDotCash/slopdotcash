@@ -123,8 +123,13 @@ effect function verifyUpgrade(access: Access, planPath: string, fundingPath: str
   try Console.log(JSON.stringify({ report: reportPath, verified: vaults.map((vault) => vault.key) }))
 }
 
+export function upgradeCommand(value: string | undefined): string {
+  return (value ?? "").trim().toLowerCase()
+}
+
 export effect function upgrade(args: ReadonlyArray<string>, access: Access) {
-  const [command, input = "", funding = "", output = "", ...extra] = args
+  const [, input = "", funding = "", output = "", ...extra] = args
+  const command = upgradeCommand(args[0])
   if (output === "" || extra.length > 0) throw new VaultUpgradeRefused({ message: usage })
   if (command === "plan") return try planUpgrade(access, input, funding, output)
   if (command === "verify") return try verifyUpgrade(access, input, funding, output)
