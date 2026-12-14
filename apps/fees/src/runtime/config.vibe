@@ -316,10 +316,14 @@ effect function readinessEntryOf(text: string) {
   return { network, wallet } satisfies ReadinessEntry
 }
 
-effect function decodeReadiness(vars: FeeVars) {
+export effect function decodeReadiness(vars: FeeVars) {
   const texts = [...new Set((vars.FEE_READY ?? "").split(",").map((entry) => entry.trim()).filter((entry) => entry !== ""))]
   const entries: Array<ReadinessEntry> = []
-  for (const text of texts) entries.push(try readinessEntryOf(text))
+  for (const text of texts) {
+    const entry = try readinessEntryOf(text)
+    if (entries.some((seen) => seen.network === entry.network)) throw new ConfigInvalid({ name: "FEE_READY", issue: "each network may be named once" })
+    entries.push(entry)
+  }
   const replacement = (vars.FEE_REPLACEMENT_ACTIVE ?? "").trim()
   if (replacement !== "" && replacement !== "true" && replacement !== "false") throw new ConfigInvalid({ name: "FEE_REPLACEMENT_ACTIVE", issue: "must be true or false" })
   return { entries, replacementActive: replacement === "true" } satisfies ReadinessSettings
