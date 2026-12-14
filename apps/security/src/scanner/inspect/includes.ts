@@ -679,6 +679,20 @@ function readLuaString(text: string, index: number): { value: string; end: numbe
         i += 4;
         continue;
       }
+      if (next === "u") {
+        const unicode = /^\{([0-9a-fA-F]+)\}/u.exec(text.slice(i + 2));
+        if (!unicode) return null;
+        const codePoint = Number.parseInt(unicode[1], 16);
+        if (codePoint > 0x10ffff) return null;
+        value += String.fromCodePoint(codePoint);
+        i += 2 + unicode[0].length;
+        continue;
+      }
+      if (next === "z") {
+        i += 2;
+        while (i < text.length && /\s/u.test(text[i])) i += 1;
+        continue;
+      }
       const decimal = /^[0-9]{1,3}/u.exec(text.slice(i + 1, i + 4));
       if (decimal) {
         const code = Number.parseInt(decimal[0], 10);

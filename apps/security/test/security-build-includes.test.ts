@@ -164,14 +164,16 @@ describe('build include scanners (spec/security/admission.md, "Every reviewed ba
     ];
     expect([...xmakeIncludedPaths(files)].sort()).toEqual(["plugins/a.inc", "plugins/b.inc"]);
   });
-  it("decodes Lua hex and decimal escapes in xmake includes() paths", () => {
+  it("decodes Lua hex, decimal, unicode and whitespace-skip escapes in xmake includes() paths", () => {
     const files = [
-      { path: "xmake.lua", bytes: bytes('includes("tools\\x2fcommon.inc")\nincludes("tools\\047extra.txt")\nincludes("tools\\qnope.inc")\n') },
+      { path: "xmake.lua", bytes: bytes('includes("tools\\x2fcommon.inc")\nincludes("tools\\047extra.txt")\nincludes("tools/\\u{65}vil.inc")\nincludes("tools/\\z\n   skip.inc")\nincludes("tools\\qnope.inc")\n') },
       { path: "tools/common.inc", bytes: bytes("") },
       { path: "tools/extra.txt", bytes: bytes("") },
       { path: "tools/qnope.inc", bytes: bytes("") },
+      { path: "tools/evil.inc", bytes: bytes("") },
+      { path: "tools/skip.inc", bytes: bytes("") },
     ];
-    expect([...xmakeIncludedPaths(files)].sort()).toEqual(["tools/common.inc", "tools/extra.txt"]);
+    expect([...xmakeIncludedPaths(files)].sort()).toEqual(["tools/common.inc", "tools/evil.inc", "tools/extra.txt", "tools/skip.inc"]);
   });
   it("follows transitive xmake includes() from non-xmake.lua files", () => {
     const files = [
