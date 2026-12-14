@@ -105,7 +105,7 @@ const fileFields = `
   }
 `
 
-const outcomeCommitNodes = `nodes { commit { id oid message parents { totalCount } author { user { ...LeaderboardActor } } authors(first: 20) { nodes { user { ...LeaderboardActor } } } } }`
+const outcomeCommitNodes = `nodes { commit { id oid message parents { totalCount } author { user { ...LeaderboardActor } } authors(first: 100) { totalCount nodes { user { ...LeaderboardActor } } } } }`
 
 const pullRequestFragment = `
   fragment LeaderboardPullRequest on PullRequest {
@@ -546,7 +546,7 @@ export schema OutcomeCommitNode {
   readonly message?: string
   readonly parents: { readonly totalCount: number }
   readonly author: { readonly user: ActorNode | null } | null
-  readonly authors?: { readonly nodes: ReadonlyArray<{ readonly user: ActorNode | null } | null> } | null
+  readonly authors?: { readonly totalCount: number; readonly nodes: ReadonlyArray<{ readonly user: ActorNode | null } | null> } | null
 }
 export schema OutcomeCommitEdge { readonly commit: OutcomeCommitNode }
 export schema OutcomeCommitConnection { readonly totalCount: number; readonly pageInfo: PageInfoNode; readonly nodes: ReadonlyArray<OutcomeCommitEdge> }
@@ -768,6 +768,7 @@ export effect function outcomeCommitsOf(edges: ReadonlyArray<OutcomeCommitEdge>,
     const rawAuthor = commit.author === null ? null : try actorOf(commit.author.user, `${commitPath}.author.user`)
     const author = rawAuthor !== null && rawAuthor.login.endsWith("[bot]") ? { ...rawAuthor, kind: "Bot" } : rawAuthor
     const parentCount = try nonNegativeInteger(commit.parents.totalCount, `${commitPath}.parents.totalCount`)
+    if (commit.authors !== undefined && commit.authors !== null && commit.authors.nodes.length !== commit.authors.totalCount) throw new MergedRecordInvalid({ message: `${commitPath}.authors has ${commit.authors.totalCount} authors; the 100-author collector cannot return a complete record` })
     const coAuthors: Actor[] = []
     const seen = new Set<string>(author === null ? [] : [author.id])
     for (const [authorIndex, entry] of (commit.authors?.nodes ?? []).entries()) {

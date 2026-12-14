@@ -371,7 +371,7 @@ layer(runtime, { excludeTestServices: true, timeout: "120 seconds" })((it) => {
         message: "Pair commit\n\nCo-authored-by: Bob <102+bob@users.noreply.github.com>",
         parents: { totalCount: 1 },
         author: { user: aliceNode },
-        authors: { nodes: [{ user: aliceNode }, { user: bobNode }] },
+        authors: { totalCount: 2, nodes: [{ user: aliceNode }, { user: bobNode }] },
       },
     }], "commits")
     const reg = registryOf({
@@ -410,6 +410,32 @@ layer(runtime, { excludeTestServices: true, timeout: "120 seconds" })((it) => {
       coAuthorLogins: ["bob"],
       hasMessage: true,
       boundActors: [[aliceNode.id, "run-101"], [bobNode.id, "run-102"]],
+    }))
+  })
+
+  it.effect(`outcomeCommitsOf keeps every co-author the collector can return and refuses an author list it cannot complete (spec/points/authorship.md, "Commit identity, observations and line evidence remain bound together")`, () => effect {
+    const node = (index: number) => ({ __typename: "User", id: `U_${index}`, login: `author${index}`, avatarUrl: `https://avatars.githubusercontent.com/u/${index}?v=4`, url: `https://github.com/author${index}` })
+    const edge = (totalCount: number, returned: number) => ({
+      commit: {
+        id: "C_many",
+        oid: "e".repeat(40),
+        parents: { totalCount: 1 },
+        author: { user: node(0) },
+        authors: { totalCount, nodes: Array.from({ length: returned }, (_, index) => ({ user: node(index) })) },
+      },
+    })
+    const many = try outcomeCommitsOf([edge(25, 25)], "commits")
+    const incomplete = outcomeCommitsOf([edge(101, 100)], "commits") catch (error) => error._tag
+    try Effect.try(() => assert.deepStrictEqual({
+      queryCap: moreOutcomeCommitsQuery.includes("authors(first: 100) { totalCount"),
+      coAuthors: many[0]?.coAuthors?.length,
+      lastCoAuthor: many[0]?.coAuthors?.at(-1)?.login,
+      incomplete,
+    }, {
+      queryCap: true,
+      coAuthors: 24,
+      lastCoAuthor: "author24",
+      incomplete: "MergedRecordInvalid",
     }))
   })
 
@@ -616,7 +642,7 @@ layer(runtime, { excludeTestServices: true, timeout: "120 seconds" })((it) => {
     const directLedger = decSnap.ledger.filter((event) => event.source.kind === "commit").map((event) => [event.category, event.actor.login, event.scoreThirds])
     const trailerBinding = decInputs.facts.merged[0]?.traceQualificationsByActor?.get(bob.id)?.runId
     try Effect.try(() => assert.deepStrictEqual({
-      liveQuerySelectsAuthors: searchReferencesQuery.includes("authors(first: 20)") && moreOutcomeCommitsQuery.includes("authors(first: 20)"),
+      liveQuerySelectsAuthors: searchReferencesQuery.includes("authors(first: 100)") && moreOutcomeCommitsQuery.includes("authors(first: 100)"),
       directCountDec: decInputs.facts.directCommits?.length ?? 0,
       directCountNov: novInputs.facts.directCommits?.length ?? 0,
       directLedger: directLedger.sort(),
