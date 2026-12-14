@@ -98,11 +98,22 @@ effect function updateOptInHandler(actor: Actor) {
   return json(saved, 200, privateHeaders)
 }
 
-effect function directoryHandler(query: URLSearchParams) {
+export function directoryFiltersOf(query: URLSearchParams): { readonly language: string | undefined; readonly project: string | undefined } | null {
+  if (query.getAll("language").length > 1 || query.getAll("project").length > 1) return null
   const rawLanguage = query.get("language")
   const rawProject = query.get("project")
-  const language = rawLanguage === null || rawLanguage.trim() === "" ? undefined : rawLanguage.trim()
-  const project = rawProject === null || rawProject.trim() === "" ? undefined : rawProject.trim().toLowerCase()
+  return {
+    language: rawLanguage === null || rawLanguage.trim() === "" ? undefined : rawLanguage.trim(),
+    project: rawProject === null || rawProject.trim() === "" ? undefined : rawProject.trim().toLowerCase(),
+  }
+}
+
+effect function directoryHandler(query: URLSearchParams) {
+  const filters = directoryFiltersOf(query)
+  if (filters === null) {
+    return json({ error: "invalid_request", message: "directory filter is invalid." }, 400, { "cache-control": "no-store" })
+  }
+  const { language, project } = filters
   if (language !== undefined && !languagePattern.test(language)) {
     return json({ error: "invalid_request", message: "language filter is invalid." }, 400, { "cache-control": "no-store" })
   }
