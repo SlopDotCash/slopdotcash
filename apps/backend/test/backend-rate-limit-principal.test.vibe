@@ -1,0 +1,18 @@
+// spec/backend/identity.md, "A flow starts pending, carries its audience and mode, and expires after five minutes"
+import { assert, describe, it } from "@effect/vitest"
+import { principalOf } from "../src/identity/rateWindow.vibe"
+
+describe("rate limit principal", () => {
+  it("names the connecting address as the principal", () => {
+    assert.strictEqual(principalOf({ "cf-connecting-ip": "203.0.113.7" }), "203.0.113.7")
+    assert.strictEqual(principalOf({}), "unattributed")
+    assert.strictEqual(principalOf({ "cf-connecting-ip": "x".repeat(65) }), "unattributed")
+  })
+
+  it("reads a padded address as the same principal, and a blank one as none", () => {
+    assert.strictEqual(principalOf({ "cf-connecting-ip": " 203.0.113.7 " }), "203.0.113.7")
+    assert.strictEqual(principalOf({ "cf-connecting-ip": "\t203.0.113.7\n" }), "203.0.113.7")
+    assert.strictEqual(principalOf({ "cf-connecting-ip": "" }), "unattributed")
+    assert.strictEqual(principalOf({ "cf-connecting-ip": "   " }), "unattributed")
+  })
+})
