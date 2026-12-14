@@ -1,0 +1,12 @@
+// spec/backend/projects.md, "Appending a repository pauses the project and its work counts from next month"
+import { assert, describe, it } from "@effect/vitest"
+import { appendedRepositories } from "../src/projects/owner/revisionChanges.ts"
+
+const citation = `spec/backend/projects.md, "Appending a repository pauses the project and its work counts from next month"`
+
+describe("appendedRepositories", () => {
+  it(`counts one appended repository once (${citation})`, () => {
+    const repo = (name: string) => ({ fullName: name })
+    assert.deepStrictEqual(appendedRepositories({ repositories: [repo("a/one")] }, { repositories: [repo("a/one"), repo("a/two"), repo("a/two"), repo("a/one")] }), [repo("a/two")])
+  })
+})
