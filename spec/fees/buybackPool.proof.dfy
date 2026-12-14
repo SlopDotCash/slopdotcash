@@ -103,6 +103,57 @@ lemma ZeroValidAndHalf()
   settlement__money_lawZeroOrder_ensures(settlement__half_half(settlement__money_zero).quotient);
 }
 
+lemma ArrivalsOnceAppend(p: Pool, after: Pool, arrival: ArrivalCredit)
+  requires alwaysArrivalsOnce(p)
+  requires after.arrivals == p.arrivals + [arrival]
+  requires !arrival.network.Robinhood? && arrival.takeAmount > 0
+  requires !arrivalSeen(p, arrival)
+  ensures alwaysArrivalsOnce(after)
+{
+  forall a | a in after.arrivals
+    ensures !a.network.Robinhood? && a.takeAmount > 0
+    ensures forall o :: o in after.arrivals && o.network == a.network && o.order == a.order ==> o == a
+  {
+    forall o | o in after.arrivals && o.network == a.network && o.order == a.order
+      ensures o == a
+    {
+      if a == arrival {
+        if o != arrival { assert o in p.arrivals; assert arrivalSeen(p, arrival); }
+      } else {
+        assert a in p.arrivals;
+        if o == arrival { assert arrivalSeen(p, arrival); } else { assert o in p.arrivals; }
+      }
+    }
+  }
+}
+
+lemma BurnBoundedUnchanged(p: Pool, after: Pool)
+  requires alwaysBurnBounded(p)
+  requires after.burned == p.burned && after.burnCommitted == p.burnCommitted && after.purchased == p.purchased
+  requires after.burnQuantity == p.burnQuantity && after.burn == p.burn
+  requires after.localSlopIncome == p.localSlopIncome && after.localSlopCommitted == p.localSlopCommitted
+  ensures alwaysBurnBounded(after)
+{
+  assert acquired(after) == acquired(p);
+  assert treasuryHeld(after) == treasuryHeld(p);
+}
+
+lemma CreditBounded(p: Pool, asset: int)
+  requires alwaysLocalShareBounded(p)
+  ensures settlement__money_validAmount(creditOf(p, asset).income) && settlement__money_validAmount(creditOf(p, asset).committed)
+  ensures settlement__money_compareAmounts(creditOf(p, asset).committed, settlement__half_half(creditOf(p, asset).income).quotient) <= 0
+{
+  CreditOfUnique(p, asset);
+  ZeroValidAndHalf();
+  LocalShareView(p);
+  if exists c :: c in p.credits && c.asset == asset {
+    var c :| c in p.credits && c.asset == asset;
+    assert creditOf(p, asset) == c;
+  } else {
+    assert creditOf(p, asset) == noCredit(asset);
+  }
+}
+
 lemma WithCreditReplace(p: Pool, after: Pool, c: AssetCredit)
   requires alwaysLocalShareBounded(p)
   requires forall x :: x in p.credits ==> x.credit >= 0
@@ -429,8 +480,11 @@ lemma creditArrival_ensures(p: Pool, arrival: ArrivalCredit, by_: fees__runtime_
     var after := creditArrival(p, arrival, by_);
     var c0 := creditOf(p, usdg);
     var c1 := c0.(credit := c0.credit + arrival.takeAmount);
+    ArrivalsOnceAppend(p, after, arrival);
     CreditOfUnique(p, usdg);
+    CreditBounded(p, usdg);
     ZeroValidAndHalf();
+    BurnBoundedUnchanged(p, after);
     WithCreditPreserves(p, after, c1);
     settlement__money_lawEqualReflexive_ensures(p.purchased);
     settlement__money_lawEqualReflexive_ensures(p.burned);
@@ -504,7 +558,9 @@ lemma reserveLocalShare_ensures(p: Pool, asset: int, amount: int, by_: fees__run
     var inc := settlement__money_smallAmount(amount);
     var c1 := c0.(committed := settlement__money_addAmounts(c0.committed, inc), credit := c0.credit + amount);
     CreditOfUnique(p, asset);
+    CreditBounded(p, asset);
     ZeroValidAndHalf();
+    BurnBoundedUnchanged(p, after);
     SmallAmountNonnegativeValid(amount);
     Grows(c0.committed, inc);
     WithCreditPreserves(p, after, c1);
@@ -609,7 +665,9 @@ lemma purchase_ensures(p: Pool, quote: PurchaseQuote, by_: fees__runtime_Sender)
     var c0 := creditOf(p, quote.asset);
     var c1 := c0.(credit := c0.credit - quote.amountIn);
     CreditOfUnique(p, quote.asset);
+    CreditBounded(p, quote.asset);
     ZeroValidAndHalf();
+    BurnBoundedUnchanged(p, after);
     WithCreditPreserves(p, after, c1);
     var sp := fees__buyback_Spend(quote.tx, p.clock, quote.spent, false);
     WindowAppendsNow(p.purchaseSpends, p.clock, sp);
@@ -698,7 +756,9 @@ lemma settlePurchase_ensures(p: Pool, swap: SwapReceipt, by_: fees__runtime_Send
       var c0 := creditOf(p, p.purchaseAsset);
       var c1 := c0.(credit := c0.credit + p.purchase.amount);
       CreditOfUnique(p, p.purchaseAsset);
+      CreditBounded(p, p.purchaseAsset);
       ZeroValidAndHalf();
+      BurnBoundedUnchanged(p, after);
       WithCreditPreserves(p, after, c1);
       WindowRelease(p.purchaseSpends, p.purchase.tx, p.clock);
       settlement__money_lawEqualReflexive_ensures(p.purchased);
