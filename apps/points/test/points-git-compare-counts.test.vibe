@@ -3,7 +3,7 @@ import { webCrypto } from "@repo/platform/crypto"
 import { compareCounts } from "../src/programs/gitCompare.vibe"
 
 layer(webCrypto, { excludeTestServices: true })((it) => {
-  it.effect('A zero, negative or non-numeric commit count is refused instead of comparing nothing (spec/points/localGitObjects.md, "A Git tree or commit read is answered from a local clone only when the answer is certain to equal GitHub\'s")', () => effect {
+  it.effect(`A zero, negative or non-numeric commit count is refused instead of comparing nothing (spec/points/localGitObjects.md, "A Git tree or commit read is answered from a local clone only when the answer is certain to equal GitHub's")`, () => effect {
     try Effect.try(() => assert.strictEqual(compareCounts("0", "3"), undefined))
     try Effect.try(() => assert.strictEqual(compareCounts("abc", "3"), undefined))
     try Effect.try(() => assert.strictEqual(compareCounts("-5", "3"), undefined))
