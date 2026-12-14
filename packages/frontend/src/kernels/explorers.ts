@@ -33,13 +33,15 @@ const CLUSTER_SUFFIX: Readonly<Record<string, string>> = Object.freeze({
 
 /** @throws {never} */
 export function evmExplorerOrigin(network: string): string {
-  return network === "base" || network === "robinhood" ? EVM_EXPLORER_ORIGIN[network] : EVM_EXPLORER_ORIGIN.ethereum;
+  const named = network.toLowerCase();
+  return named === "base" || named === "robinhood" ? EVM_EXPLORER_ORIGIN[named] : EVM_EXPLORER_ORIGIN.ethereum;
 }
 
 /** @throws {never} */
 export function transactionUrl(network: string, id: string | null | undefined): string | undefined {
-  const prefix = Object.hasOwn(TRANSACTION_PREFIX, network) ? TRANSACTION_PREFIX[network] : undefined; 
-  const suffix = Object.hasOwn(CLUSTER_SUFFIX, network) ? CLUSTER_SUFFIX[network] : "";
+  const named = network.toLowerCase();
+  const prefix = Object.hasOwn(TRANSACTION_PREFIX, named) ? TRANSACTION_PREFIX[named] : undefined;
+  const suffix = Object.hasOwn(CLUSTER_SUFFIX, named) ? CLUSTER_SUFFIX[named] : "";
   const trimmed = id?.trim() ?? "";
   return trimmed && prefix ? `${prefix}${encodeURIComponent(trimmed)}${suffix}` : undefined;
 }
