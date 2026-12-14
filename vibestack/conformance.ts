@@ -550,7 +550,7 @@ export function planModel<S, E>(
         continue;
       }
       const stepped = applyPrepared(oracle, node.state, item, outputFlag);
-      if (!acceptedByType.has(item.type)) acceptedByType.set(item.type, { nodeIndex: i, step: stepped });
+      if (!acceptedByType.has(item.type) && node.steps.length < maxDepth) acceptedByType.set(item.type, { nodeIndex: i, step: stepped });
       if (node.steps.length >= maxDepth) continue;
       const nextConcrete = canonical(stepped.after, shape);
       if (seenConcrete.has(nextConcrete)) continue;
