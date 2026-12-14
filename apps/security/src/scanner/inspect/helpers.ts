@@ -31,7 +31,7 @@ interface ParsedCommands {
   readonly unresolved: boolean;
 }
 
-const BACKGROUND_OR_PIPE = /^(?:\|(?!\|)|&(?!&))/u;
+const BACKGROUND_PIPE_OR_FALLBACK = /^(?:\|\||\|(?!\|)|&(?!&))/u;
 
 /** @throws {never} */
 function doubleQuoteEnd(text: string, start: number): number {
@@ -118,7 +118,7 @@ function commands(text: string): ParsedCommands {
       result.push(command);
       if (depth > 0) subshell.add(command);
       if (/[&|]/u.test(run)) conditional.add(command);
-      if (previous && BACKGROUND_OR_PIPE.test(run)) conditional.add(previous);
+      if (previous && BACKGROUND_PIPE_OR_FALLBACK.test(run)) conditional.add(previous);
       previous = command;
       run = "";
     }
@@ -235,7 +235,7 @@ function commands(text: string): ParsedCommands {
   if (quote && word) word.dynamic = true;
   if (depth !== 0) unresolved = true;
   endCommand();
-  if (previous && BACKGROUND_OR_PIPE.test(run)) conditional.add(previous);
+  if (previous && BACKGROUND_PIPE_OR_FALLBACK.test(run)) conditional.add(previous);
   return { commands: result, subshell, conditional, unresolved };
 }
 
