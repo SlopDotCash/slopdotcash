@@ -171,6 +171,21 @@ describe("jobs", () => {
     await whenLastOver;
     expect({ renewals: last.count(), said: last.said }).toEqual({ renewals: 2, said: [] });
   }, 300_000);
+
+  it("waits for a renewal in flight when the job ends before the last renewal, and resolves after both", async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vsr-stayon-final-"));
+    dirs.push(dir);
+    const log = path.join(dir, "log");
+    const script = path.join(dir, "renew.sh");
+    fs.writeFileSync(script, `#!/bin/sh\necho start >> ${log}\nif [ ! -f ${dir}/slept ]; then touch ${dir}/slept; sleep 1; fi\necho end >> ${log}\n`, { mode: 0o755 });
+    let end: () => void = () => undefined;
+    const ended = new Promise<void>((resolve) => { end = resolve; });
+    const done = keepOn({ argv: [script], everyMs: 600_000, idleMs: 1_800_000 }, ended, () => undefined);
+    for (let i = 0; i < 200 && !(fs.existsSync(log) && fs.readFileSync(log, "utf8").includes("start")); i++) await new Promise((resolve) => setTimeout(resolve, 10));
+    end();
+    await done;
+    expect(fs.readFileSync(log, "utf8")).toBe("start\nend\nstart\nend\n");
+  }, 30_000);
 });
 
 describe("lock", () => {

@@ -573,6 +573,7 @@ export function keepOn(stayOn: StayOn, ended: Promise<void>, report: (by: Stayed
     let over = false;
     let failing = false;
     let timer: NodeJS.Timeout | undefined;
+    let inFlight: Promise<void> | undefined;
     const round = async () => {
       const failure = await renew(stayOn, timeoutMs);
       if (over) return;
@@ -580,14 +581,17 @@ export function keepOn(stayOn: StayOn, ended: Promise<void>, report: (by: Stayed
         failing = failure !== null;
         report(failing ? "laptop" : "self", failure ?? "");
       }
-      timer = setTimeout(() => void round(), failing ? stayOn.everyMs / 10 : stayOn.everyMs);
+      timer = setTimeout(() => { inFlight = round(); }, failing ? stayOn.everyMs / 10 : stayOn.everyMs);
     };
     void ended.then(async () => {
       over = true;
       clearTimeout(timer);
+      // A renewal already running finishes first: the last renewal is never
+      // concurrent with it, and this resolves only when both are over.
+      await inFlight;
       await renew(stayOn, timeoutMs);
       resolve();
     });
-    void round();
+    inFlight = round();
   });
 }
