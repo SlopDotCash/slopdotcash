@@ -38,12 +38,15 @@ describe("public record identities", () => {
     const mutations: Array<(record: ReturnType<typeof validRecord>) => void> = [
       (r) => r.projects.push({ ...r.projects[0]! }),
       (r) => { r.projects[0]!.id = ""; },
+      (r) => { r.projects[0]!.id = " "; },
+      (r) => { r.money.pools[0]!.month = " "; },
       (r) => r.money.pools.push({ ...r.money.pools[0]! }),
       (r) => r.money.settlements.push({ ...r.money.settlements[0]! }),
       (r) => r.months.push(structuredClone(r.months[0]!)),
       (r) => r.months[0]!.pools.push({ ...r.months[0]!.pools[0]! }),
       (r) => r.receipts.items.push({ ...r.receipts.items[0]! }),
       (r) => { r.receipts.items[0]!.anchor = ""; },
+      (r) => { r.receipts.items[0]!.anchor = " "; },
     ];
     for (const mutate of mutations) {
       const record = validRecord();
