@@ -13,9 +13,10 @@ export effect function attempt<A, E, R>(operation: A!E!R, path: string, message:
 }
 
 export effect function boundedFile(path: string, limitBytes: number) {
+  if (!Number.isSafeInteger(limitBytes) || limitBytes < 0) throw new FileTooLarge({ path, limitBytes })
   const fs = try FileSystem.FileSystem
   const info = try attempt(fs.stat(path), path, "Leaderboard file is unavailable")
-  if (Number(info.size) > limitBytes) throw new FileTooLarge({ path, limitBytes })
+  if (!(Number(info.size) <= limitBytes)) throw new FileTooLarge({ path, limitBytes })
   const bytes = try attempt(fs.readFile(path), path, "Leaderboard file is unavailable")
   if (bytes.length > limitBytes) throw new FileTooLarge({ path, limitBytes })
   return bytes
