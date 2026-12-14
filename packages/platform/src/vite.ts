@@ -2,6 +2,7 @@
 import { builtinModules } from "node:module";
 import vibelang from "vibelang-vite";
 import type { EnvironmentOptions, UserConfig } from "vite";
+import { nodeConditions, workerConditions } from "./conditions.ts";
 
 export interface Deployables {
   readonly workers?: Readonly<Record<string, string>>;
@@ -20,8 +21,6 @@ interface Target {
   readonly external: ReadonlyArray<string | RegExp>;
 }
 
-export const workerConditions: ReadonlyArray<string> = ["workerd", "worker", "import", "default"];
-export const nodeConditions: ReadonlyArray<string> = ["node", "import", "default"];
 const workerExternal = [/^cloudflare:/];
 const nodeCompatExternal = [/^cloudflare:/, /^node:/];
 const nodeExternal = [/^node:/, ...builtinModules];

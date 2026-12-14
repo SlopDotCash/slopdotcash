@@ -69,4 +69,8 @@ describe('Scanner input imports (spec/security/scanController.md, "A deployed re
       [[file("esm.ts")], [file("cjs.ts")], [{ kind: "unresolved" }]],
     );
   });
+
+  it("refuses the import when one build's condition target is untracked and the other's is tracked", () => {
+    assert.deepStrictEqual(demo({ ".": { node: "./src/missing.ts", default: "./src/cjs.ts" } }), [file("cjs.ts"), { kind: "unresolved" }]);
+  });
 });

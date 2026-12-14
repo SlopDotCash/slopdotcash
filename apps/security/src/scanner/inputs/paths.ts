@@ -1,6 +1,6 @@
 // spec/security/scanController.md, "A deployed release serves the scanner input list of its own commit"; spec/security/scanController.md, "The controller runs a pass only on the same commit or an unchanged earlier commit of its branch"
 import { posix } from "node:path";
-import { nodeConditions, workerConditions } from "@repo/platform/vite";
+import { nodeConditions, workerConditions } from "@repo/platform/conditions";
 import type { RunnerCompare } from "../../../gen/security__scanController.ts";
 
 export const SCANNER_ENTRIES = [
