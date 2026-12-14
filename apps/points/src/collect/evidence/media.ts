@@ -260,6 +260,7 @@ export function jpegMedia(bytes: Uint8Array, complete: boolean): Media {
   let offset = 2;
   let width = 0;
   let height = 0;
+  let scanBytes = 0;
   let frameComponents: number[] = [];
   while (offset + 3 < bytes.length) {
     //@ invariant 2 <= offset
@@ -308,13 +309,53 @@ export function jpegMedia(bytes: Uint8Array, complete: boolean): Media {
           selectors.push(selector);
           scan = scan + 1;
         }
+        // Walk the entropy-coded scan instead of measuring to the
+        // end of the buffer: FF00 is a stuffed data byte, FFD0-FFD7
+        // are restart markers and FFFF is fill, so the first other
+        // marker ends the scan. Measuring to the final two bytes
+        // accepted a complete file whose EOI sat mid-buffer with
+        // arbitrary data appended after it (the PNG and GIF checks
+        // already require their terminator at the exact end), and
+        // counted marker segments inside the scan as scan bytes.
         const scanStart = segmentAt + segmentLength;
-        const hasEoi = byteAt(bytes, bytes.length - 2) === 255 && byteAt(bytes, bytes.length - 1) === 217;
-        const scanEnd = complete ? bytes.length - 2 : bytes.length;
-        if (width === 0 || scanEnd - scanStart < 256 || (complete && !hasEoi)) return none();
-        return image(width, height, []);
+        let cursor = scanStart;
+        while (cursor < bytes.length) {
+          //@ invariant scanStart <= cursor
+          //@ decreases bytes.length - cursor
+          if (byteAt(bytes, cursor) !== 255) {
+            cursor = cursor + 1;
+            continue;
+          }
+          if (cursor + 1 >= bytes.length) break;
+          const next = byteAt(bytes, cursor + 1);
+          if (next === 0 || (next >= 208 && next <= 215)) {
+            cursor = cursor + 2;
+            continue;
+          }
+          if (next === 255) {
+            cursor = cursor + 1;
+            continue;
+          }
+          break;
+        }
+        scanBytes = scanBytes + (cursor - scanStart);
+        if (cursor + 1 >= bytes.length) {
+          // The read ends inside the scan (or on its final FF):
+          // only a ranged read may stop there, and only with
+          // enough scan data.
+          if (!complete && width !== 0 && scanBytes >= 256) return image(width, height, []);
+          return none();
+        }
+        if (byteAt(bytes, cursor + 1) === 217) {
+          if (width !== 0 && scanBytes >= 256 && cursor + 2 === bytes.length) return image(width, height, []);
+          return none();
+        }
+        // A further segment (progressive scans interleave table
+        // and scan segments): resume the segment walk at its marker.
+        offset = cursor;
+      } else {
+        offset = segmentAt + segmentLength;
       }
-      offset = segmentAt + segmentLength;
     }
   }
   return none();
