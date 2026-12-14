@@ -4,13 +4,12 @@ import type { Award, Revision } from "./records/canonical.ts";
 const reviewPath = /^\/([^/]+)\/([^/]+)\/pull\/([1-9][0-9]*)$/iu;
 const reviewFragment = /^#(?:pullrequestreview-|discussion_r)[0-9]+$/u;
 
-/** @throws {never} */
-export function reviewIdentityOf(url: string, repositoryId: (ownerRepo: string) => string | undefined): string | undefined {
+function pullIdentityOf(url: string, repositoryId: (ownerRepo: string) => string | undefined, fragmentRequired: boolean): string | undefined {
   const parsed = URL.parse(url);
   if (parsed === null || parsed.protocol !== "https:" || parsed.hostname.toLowerCase() !== "github.com" || parsed.username !== "" ||
     parsed.password !== "" || parsed.port !== "" || parsed.search !== "") return undefined;
   const path = reviewPath.exec(parsed.pathname);
-  if (path === null || !reviewFragment.test(parsed.hash.toLowerCase())) return undefined;
+  if (path === null || (fragmentRequired && !reviewFragment.test(parsed.hash.toLowerCase()))) return undefined;
   const segments: string[] = [];
   for (const segment of [path[1] ?? "", path[2] ?? ""]) {
     let decoded: string;
@@ -24,6 +23,11 @@ export function reviewIdentityOf(url: string, repositoryId: (ownerRepo: string) 
   }
   const ownerRepo = `${segments[0] ?? ""}/${segments[1] ?? ""}`;
   return `${(repositoryId(ownerRepo) ?? ownerRepo).toLowerCase()}/pull/${path[3] ?? ""}`;
+}
+
+/** @throws {never} */
+export function reviewIdentityOf(url: string, repositoryId: (ownerRepo: string) => string | undefined): string | undefined {
+  return pullIdentityOf(url, repositoryId, true);
 }
 
 /** @throws {never} */
@@ -60,7 +64,7 @@ export function countedAwards<R extends Revision>(latest: ReadonlyArray<R>, revi
       award.projectId,
       award.category,
       assessed ? award.occurredAt.slice(0, 7) : null,
-      review && !award.provisional ? reviewIdentity(award.sourceUrl) ?? award.sourceUrl.split("#")[0] : award.workUnitId,
+      review && !award.provisional ? reviewIdentity(award.sourceUrl) ?? pullIdentityOf(award.sourceUrl, () => undefined, false) ?? award.sourceUrl.split("#")[0] : award.workUnitId,
     ]);
     const prior = groups.get(key)?.award;
     if (prior === undefined || award.amount > prior.amount || (award.amount === prior.amount &&
