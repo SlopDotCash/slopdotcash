@@ -1,0 +1,234 @@
+// spec/operations/slopbotRuntime.md, "Story: Observe the Slopbot runtime only from three agreeing reads of the expected source"; spec/operations/slopbotRuntime.md, "A readback is selected alone, for an exact source, before any credential is used"; spec/operations/slopbotRuntime.md, "An observation needs one 100% version of the expected source, a valid runtime and an unchanged deployment"
+import * as NodeServices from "@effect/platform-node/NodeServices"
+import { assert, it } from "@effect/vitest"
+import type { Handler } from "@repo/platform/testing"
+import { asFetch } from "@repo/platform/testing/quotes"
+import { Response } from "miniflare"
+import { type Readback, inspectSlopbotRuntime, selectSlopbotReadback, startReadback } from "../src/diagnostics/slopbotRuntime.vibe"
+
+const validSource = "a".repeat(40)
+const validAccount = "0123456789abcdef0123456789abcdef"
+const validToken = "cf_token_visible_ascii_0123456789"
+const validDeployment = "11111111-1111-4111-8111-111111111111"
+const olderDeployment = "99999999-9999-4999-8999-999999999999"
+const validVersion = "22222222-2222-4222-8222-222222222222"
+
+const baseConfig: Readonly<Record<string, string>> = {
+  GITHUB_REF: "refs/heads/main",
+  SLOP_SLOPBOT_EXPECTED_SOURCE: validSource,
+  SLOP_SLOPBOT_PROBE_SOLANA_RPC: "false",
+  SLOP_SLOPBOT_ROTATE_SOLANA_FROM: "",
+  SLOP_SLOPBOT_ROTATE_SOLANA_SOURCE: "",
+  SLOP_SLOPBOT_PRIOR_PROOF_RUN: "",
+  CLOUDFLARE_ACCOUNT_ID: validAccount,
+  CLOUDFLARE_API_TOKEN: validToken,
+  CLOUDFLARE_API_BASE_URL: "https://cloudflare.test/client/v4",
+}
+
+interface HostPlan {
+  readonly deployments?: unknown
+  readonly version?: unknown
+}
+
+function defaultDeployments() {
+  return {
+    deployments: [
+      { id: validDeployment, strategy: "percentage", versions: [{ version_id: validVersion, percentage: 100 }] },
+      { id: olderDeployment, strategy: "percentage", versions: [{ version_id: validVersion, percentage: 50 }, { version_id: olderDeployment, percentage: 50 }] },
+    ],
+  }
+}
+
+function defaultVersion(overrides: Readonly<Record<string, unknown>> = {}) {
+  return {
+    id: validVersion,
+    script: "slop-slopbot",
+    annotations: { "workers/tag": validSource },
+    resources: {
+      script_runtime: {
+        limits: { cpu_ms: 50_000 },
+        usage_model: "standard",
+      },
+    },
+    ...overrides,
+  }
+}
+
+function fakeCloudflare(plan: HostPlan, calls: string[]): Handler {
+  return (request) => {
+    const path = new URL(request.url).pathname
+    calls.push(`${request.method} ${path}`)
+    if (path.endsWith("/deployments")) {
+      return Response.json({ success: true, result: plan.deployments ?? defaultDeployments() })
+    }
+    return Response.json({ success: true, result: plan.version ?? defaultVersion() })
+  }
+}
+
+effect function same(actual: unknown, expected: unknown) {
+  try Effect.try(() => assert.deepStrictEqual(actual, expected))
+}
+
+effect function runInspect(
+  readback: Readback,
+  values: Readonly<Record<string, string>>,
+  plan: HostPlan = {},
+) {
+  const calls: string[] = []
+  provide Layer.mergeAll(NodeServices.layer, FetchHttpClient.layer, ConfigProvider.layer(ConfigProvider.fromUnknown(values))), FetchHttpClient.Fetch = asFetch(fakeCloudflare(plan, calls)) {
+    const report = try orDie(inspectSlopbotRuntime(readback))
+    return {
+      status: report.status,
+      stage: report.status === "unavailable" ? report.failure.stage : null,
+      calls: calls.length,
+    }
+  }
+}
+
+effect function selectedAndInspected(
+  selectValues: Readonly<Record<string, string>>,
+  inspectValues: Readonly<Record<string, string>>,
+  plan: HostPlan = {},
+) {
+  const readback = try startReadback()
+  provide ConfigProvider.layer(ConfigProvider.fromUnknown(selectValues)) {
+    const accepted = try orDie(selectSlopbotReadback(readback))
+    if (!accepted) return { status: "not-selected" as const, stage: null, calls: 0 }
+  }
+  return try runInspect(readback, inspectValues, plan)
+}
+
+it.effect("inspectSlopbotRuntime refuses unselected, settled, or mixed-environment readbacks at authority with zero API calls", () => effect {
+  const unselected = try startReadback()
+  const unselectedOut = try runInspect(unselected, baseConfig)
+
+  const refusedSelection = try startReadback()
+  provide ConfigProvider.layer(ConfigProvider.fromUnknown({ ...baseConfig, GITHUB_REF: "refs/heads/develop" })) {
+    try orDie(selectSlopbotReadback(refusedSelection))
+  }
+  const settledUnavailableOut = try runInspect(refusedSelection, baseConfig)
+
+  const driftedEnvs: ReadonlyArray<Readonly<Record<string, string>>> = [
+    { ...baseConfig, GITHUB_REF: "refs/heads/develop" },
+    { ...baseConfig, SLOP_SLOPBOT_PROBE_SOLANA_RPC: "true" },
+    { ...baseConfig, SLOP_SLOPBOT_ROTATE_SOLANA_FROM: "v1" },
+    { ...baseConfig, SLOP_SLOPBOT_ROTATE_SOLANA_SOURCE: validSource },
+    { ...baseConfig, SLOP_SLOPBOT_PRIOR_PROOF_RUN: "12345" },
+  ]
+  const drifted: unknown[] = []
+  for (const env of driftedEnvs) {
+    drifted.push(try selectedAndInspected(baseConfig, env))
+  }
+
+  try same({
+    unselectedOut,
+    settledUnavailableOut,
+    drifted,
+  }, {
+    unselectedOut: { status: "unavailable", stage: "authority", calls: 0 },
+    settledUnavailableOut: { status: "unavailable", stage: "authority", calls: 0 },
+    drifted: driftedEnvs.map(() => ({ status: "unavailable", stage: "authority", calls: 0 })),
+  })
+})
+
+it.effect("inspectSlopbotRuntime rejects whitespace or control-character API tokens at authority before making requests", () => effect {
+  const clean = try selectedAndInspected(baseConfig, baseConfig)
+  const badTokens = [
+    ` ${validToken}`,
+    `${validToken} `,
+    "token with spaces",
+    `${validToken}\r\nx-injected: 1`,
+    `${validToken}\u0000`,
+    "\t",
+  ]
+  const rejected: unknown[] = []
+  for (const bad of badTokens) {
+    rejected.push(try selectedAndInspected(baseConfig, { ...baseConfig, CLOUDFLARE_API_TOKEN: bad }))
+  }
+
+  try same({ clean, rejected }, {
+    clean: { status: "observed", stage: null, calls: 3 },
+    rejected: badTokens.map(() => ({ status: "unavailable", stage: "authority", calls: 0 })),
+  })
+})
+
+it.effect("inspectSlopbotRuntime enforces strict TLS settings and clean https CLOUDFLARE_API_BASE_URL overrides", () => effect {
+  const explicitTlsOne = try selectedAndInspected(baseConfig, { ...baseConfig, NODE_TLS_REJECT_UNAUTHORIZED: "1" })
+  const badTlsValues: ReadonlyArray<Readonly<Record<string, string>>> = [
+    { ...baseConfig, NODE_TLS_REJECT_UNAUTHORIZED: " 0 " },
+    { ...baseConfig, NODE_TLS_REJECT_UNAUTHORIZED: "00" },
+    { ...baseConfig, NODE_TLS_REJECT_UNAUTHORIZED: "false" },
+    { ...baseConfig, CLOUDFLARE_API_BASE_URL: "http://cloudflare.test/client/v4" },
+    { ...baseConfig, CLOUDFLARE_API_BASE_URL: "https://user:pass@cloudflare.test/client/v4" },
+    { ...baseConfig, CLOUDFLARE_API_BASE_URL: "https://cloudflare.test/client/v4?debug=1" },
+    { ...baseConfig, CLOUDFLARE_API_BASE_URL: "https://cloudflare.test/client/v4#frag" },
+    { ...baseConfig, CLOUDFLARE_API_BASE_URL: "not-a-valid-url" },
+  ]
+  const rejected: unknown[] = []
+  for (const env of badTlsValues) {
+    rejected.push(try selectedAndInspected(baseConfig, env))
+  }
+
+  try same({ explicitTlsOne, rejected }, {
+    explicitTlsOne: { status: "observed", stage: null, calls: 3 },
+    rejected: badTlsValues.map(() => ({ status: "unavailable", stage: "tls", calls: 0 })),
+  })
+})
+
+it.effect("inspectSlopbotRuntime validates deployment strategy, history entry UUIDs, and version script identity", () => effect {
+  const wrongStrategy = try selectedAndInspected(baseConfig, baseConfig, {
+    deployments: {
+      deployments: [{ id: validDeployment, strategy: "canary", versions: [{ version_id: validVersion, percentage: 100 }] }],
+    },
+  })
+  const nonObjectHistory = try selectedAndInspected(baseConfig, baseConfig, {
+    deployments: {
+      deployments: [
+        { id: validDeployment, versions: [{ version_id: validVersion, percentage: 100 }] },
+        "malformed-entry",
+      ],
+    },
+  })
+  const invalidHistoryId = try selectedAndInspected(baseConfig, baseConfig, {
+    deployments: {
+      deployments: [
+        { id: validDeployment, versions: [{ version_id: validVersion, percentage: 100 }] },
+        { id: "not-a-uuid", versions: [] },
+      ],
+    },
+  })
+  const duplicateHistoryId = try selectedAndInspected(baseConfig, baseConfig, {
+    deployments: {
+      deployments: [
+        { id: validDeployment, versions: [{ version_id: validVersion, percentage: 100 }] },
+        { id: validDeployment, versions: [{ version_id: validVersion, percentage: 100 }] },
+      ],
+    },
+  })
+  const wrongScript = try selectedAndInspected(baseConfig, baseConfig, {
+    version: defaultVersion({ script: "slop-fee-converter" }),
+  })
+  const omittedScript = try selectedAndInspected(baseConfig, baseConfig, {
+    version: {
+      id: validVersion,
+      annotations: { "workers/tag": validSource },
+      resources: { script_runtime: { limits: { cpu_ms: 50_000 }, usage_model: "standard" } },
+    },
+  })
+
+  try same({
+    wrongStrategy,
+    nonObjectHistory,
+    invalidHistoryId,
+    duplicateHistoryId,
+    wrongScript,
+    omittedScript,
+  }, {
+    wrongStrategy: { status: "unavailable", stage: "deployment-read", calls: 1 },
+    nonObjectHistory: { status: "unavailable", stage: "deployment-read", calls: 1 },
+    invalidHistoryId: { status: "unavailable", stage: "deployment-read", calls: 1 },
+    duplicateHistoryId: { status: "unavailable", stage: "deployment-read", calls: 1 },
+    wrongScript: { status: "unavailable", stage: "version-identity", calls: 2 },
+    omittedScript: { status: "observed", stage: null, calls: 3 },
+  })
+})

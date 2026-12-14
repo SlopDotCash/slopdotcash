@@ -33,9 +33,19 @@ export type RuntimeReport = ReportBase & (
   | { readonly status: "unavailable"; readonly observation: null; readonly failure: { readonly stage: Stage; readonly httpStatus?: number } }
 )
 
+interface AdmissionInputs {
+  readonly expected: string
+  readonly readbackOnly: boolean
+  readonly account: string
+  readonly token: Redacted.Redacted<string>
+  readonly tlsSetting: string
+  readonly apiBase: string | undefined
+}
+
 const worker = "slop-slopbot"
 const exactSource = /^[a-f0-9]{40}$/u
 const accountPattern = /^[a-f0-9]{32}$/u
+const tokenPattern = /^[!-~]+$/u
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u
 const readSeconds = 20
 const usageModels: ReadonlyMap<string, UsageModel> = new Map([["standard", "Standard"], ["bundled", "Bundled"], ["unbound", "Unbound"]])
@@ -48,9 +58,23 @@ function objectOf(value: unknown): Readonly<Record<string, unknown>> | undefined
   return typeof value === "object" && value !== null && !Array.isArray(value) ? Object.fromEntries(Object.entries(value)) : undefined
 }
 
+function validDeployments(deployments: ReadonlyArray<unknown>): boolean {
+  if (deployments.length === 0) return false
+  const seen = new Set<string>()
+  for (const item of deployments) {
+    const entry = objectOf(item)
+    const id = entry?.id
+    if (typeof id !== "string" || !uuid.test(id) || seen.has(id)) return false
+    seen.add(id)
+  }
+  return true
+}
+
 function active(value: unknown) {
   const deployments = objectOf(value)?.deployments
-  const current = Array.isArray(deployments) ? objectOf(deployments[0]) : undefined
+  if (!Array.isArray(deployments) || !validDeployments(deployments)) return undefined
+  const current = objectOf(deployments[0])
+  if (current?.strategy !== undefined && current.strategy !== "percentage") return undefined
   const versions = current?.versions
   const selected = Array.isArray(versions) && versions.length === 1 ? objectOf(versions[0]) : undefined
   const deploymentId = current?.id
@@ -61,12 +85,13 @@ function active(value: unknown) {
 
 function versionFacts(value: unknown, versionId: string, expected: string) {
   const version = objectOf(value)
+  const script = version?.script
   const tag = objectOf(version?.annotations)?.["workers/tag"]
   const runtime = objectOf(objectOf(version?.resources)?.script_runtime)
   const cpu = objectOf(runtime?.limits)?.cpu_ms
   const model = runtime?.usage_model
   return {
-    coherent: version?.id === versionId,
+    coherent: version?.id === versionId && (script === undefined || script === worker),
     matches: tag === expected,
     cpuMs: typeof cpu === "number" && Number.isSafeInteger(cpu) ? cpu : 0,
     usage: (typeof model === "string" ? usageModels.get(model) : undefined) ?? "OtherUsage",
@@ -76,6 +101,27 @@ function versionFacts(value: unknown, versionId: string, expected: string) {
 
 effect function text(name: string) {
   return try Config.withDefault(Config.String(name), "")
+}
+
+effect function readbackOnlySelected() {
+  return (try text("GITHUB_REF")) === "refs/heads/main"
+    && (try text("SLOP_SLOPBOT_PROBE_SOLANA_RPC")) === "false"
+    && (try text("SLOP_SLOPBOT_ROTATE_SOLANA_FROM")) === ""
+    && (try text("SLOP_SLOPBOT_ROTATE_SOLANA_SOURCE")) === ""
+    && (try text("SLOP_SLOPBOT_PRIOR_PROOF_RUN")) === ""
+}
+
+function validTlsApiBase(raw: string | undefined): boolean {
+  if (raw === undefined) return true
+  if (raw.trim() === "" || raw !== raw.trim() || /[\p{Cc}\u2028\u2029]/u.test(raw)) return false
+  const parsed = URL.parse(raw)
+  if (parsed === null) return false
+  return parsed.protocol === "https:"
+    && parsed.hostname !== ""
+    && parsed.username === ""
+    && parsed.password === ""
+    && parsed.search === ""
+    && parsed.hash === ""
 }
 
 export effect function startReadback() {
@@ -90,11 +136,7 @@ export effect function startReadback() {
 }
 
 export effect function selectSlopbotReadback(readback: Readback) {
-  const readbackOnly = (try text("GITHUB_REF")) === "refs/heads/main"
-    && (try text("SLOP_SLOPBOT_PROBE_SOLANA_RPC")) === "false"
-    && (try text("SLOP_SLOPBOT_ROTATE_SOLANA_FROM")) === ""
-    && (try text("SLOP_SLOPBOT_ROTATE_SOLANA_SOURCE")) === ""
-    && (try text("SLOP_SLOPBOT_PRIOR_PROOF_RUN")) === ""
+  const readbackOnly = try readbackOnlySelected()
   const selected = try readback.send({ type: "selectReadback", exactSource: exactSource.test(try text("SLOP_SLOPBOT_EXPECTED_SOURCE")), readbackOnly })
   return selected.phase === "Authorizing"
 }
@@ -121,29 +163,35 @@ effect function observe(readback: Readback, expected: string) {
   return { sourceCommit: expected, versionId: first.versionId, cpuMs: facts.cpuMs, usageModel: facts.usageModel, deploymentStable: true } satisfies Observation
 }
 
-effect function admitted(readback: Readback, expected: string) {
-  const account = try text("CLOUDFLARE_ACCOUNT_ID")
-  const token = try Config.withDefault(Config.Redacted("CLOUDFLARE_API_TOKEN"), Redacted.make(""))
-  const authority = accountPattern.test(account) && Redacted.value(token).trim() !== ""
-  const source = exactSource.test(expected)
-  const tls = (try text("NODE_TLS_REJECT_UNAUTHORIZED")) !== "0"
+effect function admitted(readback: Readback, inputs: AdmissionInputs) {
+  if ((try readback.state()).phase !== "Authorizing") throw unavailable("authority")
+  const authority = inputs.readbackOnly && accountPattern.test(inputs.account) && tokenPattern.test(Redacted.value(inputs.token))
+  const source = exactSource.test(inputs.expected)
+  const tls = (inputs.tlsSetting === "" || inputs.tlsSetting === "1") && validTlsApiBase(inputs.apiBase)
   const admission = try readback.send({ type: "admit", authority, expected: source, tls })
   if (admission.phase !== "ReadingDeployment") throw unavailable(!authority ? "authority" : !source ? "expected-source" : "tls")
   provide cloudflare({ root: ".", wrangler: pinnedWrangler(".") }) {
-    return try observe(readback, expected)
+    return try observe(readback, inputs.expected)
   }
 }
 
 export effect function inspectSlopbotRuntime(readback: Readback) {
-  const expected = try text("SLOP_SLOPBOT_EXPECTED_SOURCE")
-  const base: ReportBase = { schemaVersion: 1, worker, checkedAt: try isoNow(), expectedSource: exactSource.test(expected) ? expected : null }
-  const outcome = try exit(admitted(readback, expected))
+  const inputs: AdmissionInputs = {
+    expected: try text("SLOP_SLOPBOT_EXPECTED_SOURCE"),
+    readbackOnly: try readbackOnlySelected(),
+    account: try text("CLOUDFLARE_ACCOUNT_ID"),
+    token: try Config.withDefault(Config.Redacted("CLOUDFLARE_API_TOKEN"), Redacted.make("")),
+    tlsSetting: try text("NODE_TLS_REJECT_UNAUTHORIZED"),
+    apiBase: Option.getOrUndefined(try Config.option(Config.String("CLOUDFLARE_API_BASE_URL"))),
+  }
+  const base: ReportBase = { schemaVersion: 1, worker, checkedAt: try isoNow(), expectedSource: exactSource.test(inputs.expected) ? inputs.expected : null }
+  const outcome = try exit(admitted(readback, inputs))
   if (Exit.isSuccess(outcome)) {
     const observed: RuntimeReport = { ...base, status: "observed", observation: outcome.value }
     return observed
   }
   const error = Cause.squash(outcome.cause)
-  const failure = error instanceof MetadataUnavailable ? error : unavailable("version-read")
+  const failure = error instanceof MetadataUnavailable ? error : error instanceof ReadbackRefused ? unavailable("authority") : unavailable("version-read")
   const report: RuntimeReport = { ...base, status: "unavailable", observation: null, failure: { stage: failure.stage, ...failure.httpStatus === undefined ? {} : { httpStatus: failure.httpStatus } } }
   return report
 }
