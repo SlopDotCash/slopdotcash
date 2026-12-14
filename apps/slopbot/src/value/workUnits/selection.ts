@@ -15,7 +15,7 @@ export function stringsContain(values: readonly string[], target: string, count:
 //@ pure
 export function acceptedAt(commits: readonly AcceptedCommit[], resolutions: readonly string[], indirect: boolean, acceptedShas: readonly string[], index: number): boolean {
   //@ requires 0 <= index && index < commits.length
-  return (commits[index].parentCount <= 1 || stringsContain(resolutions, commits[index].sha, resolutions.length)) &&
+  return ((Number.isSafeInteger(commits[index].parentCount) && commits[index].parentCount >= 0 && commits[index].parentCount <= 1) || stringsContain(resolutions, commits[index].sha, resolutions.length)) &&
     (!indirect || stringsContain(acceptedShas, commits[index].sha, acceptedShas.length));
 }
 
@@ -58,7 +58,7 @@ export function selectAcceptedCommitIndices(commits: readonly AcceptedCommit[], 
     //@ invariant forall(k, 0 <= k && k < result.length ==> forall(j, k < j && j < result.length ==> result[k] < result[j]))
     //@ decreases commits.length - i
     const commit = commits[i];
-    if (commit.parentCount <= 1 || containsString(resolutions, commit.sha)) {
+    if ((Number.isSafeInteger(commit.parentCount) && commit.parentCount >= 0 && commit.parentCount <= 1) || containsString(resolutions, commit.sha)) {
       if (!indirect || containsString(acceptedShas, commit.sha)) result.push(i);
     }
     i = i + 1;
