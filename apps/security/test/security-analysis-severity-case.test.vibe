@@ -1,0 +1,13 @@
+// spec/security/screening.md, "The fixed private route treats missing and partial provider evidence as unavailable"
+import { assert, describe, it } from "@effect/vitest"
+import { analysisProposal } from "../src/analysis/proposals.vibe"
+
+const citation = `spec/security/screening.md, "The fixed private route treats missing and partial provider evidence as unavailable"`
+
+describe("analysisProposal", () => {
+  it(`reads an analysis severity in any stated form (${citation})`, () => {
+    const raw = JSON.stringify({ summary: "s", severity: " Critical ", potentialLoss: "Likely", duplicateCaseIds: [], rootCauseKey: null, remediation: "r" })
+    const proposal = analysisProposal(raw, new Set())
+    assert.deepStrictEqual([proposal?.severity, proposal?.potentialLoss], ["critical", "likely"])
+  })
+})

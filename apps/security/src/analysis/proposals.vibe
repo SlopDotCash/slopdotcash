@@ -67,14 +67,16 @@ export function analysisProposal(raw: string, prior: ReadonlySet<string>): Analy
   const value = objectIn(raw)
   if (value === undefined) return undefined
   const { severity, potentialLoss, duplicateCaseIds } = value
-  if (!isSeverity(severity) || !isLoss(potentialLoss) || !Array.isArray(duplicateCaseIds)) return undefined
+  const statedSeverity = typeof severity === "string" ? severity.trim().toLowerCase() : severity
+  const statedLoss = typeof potentialLoss === "string" ? potentialLoss.trim().toLowerCase() : potentialLoss
+  if (!isSeverity(statedSeverity) || !isLoss(statedLoss) || !Array.isArray(duplicateCaseIds)) return undefined
   const summary = boundedText(value.summary, 4000)
   const remediation = boundedText(value.remediation, 4000)
   if (summary === undefined || remediation === undefined) return undefined
   return {
     summary,
-    severity,
-    potentialLoss,
+    severity: statedSeverity,
+    potentialLoss: statedLoss,
     duplicateCaseIds: priorMatches(duplicateCaseIds, prior),
     rootCauseKey: typeof value.rootCauseKey === "string" && rootCause.test(value.rootCauseKey) ? value.rootCauseKey : null,
     remediation,
