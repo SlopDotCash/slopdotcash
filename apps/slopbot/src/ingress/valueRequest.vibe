@@ -23,7 +23,7 @@ export function valueSourceOf(row: ValueRequestRow | undefined): ValueSource {
 }
 
 export function sameValue(a: ValueSource, b: ValueSource) {
-  return a.installation === b.installation && a.repository === b.repository && a.owner === b.owner && a.repo === b.repo && a.pull === b.pull
+  return a.installation === b.installation && a.repository === b.repository && a.owner.toLowerCase() === b.owner.toLowerCase() && a.repo.toLowerCase() === b.repo.toLowerCase() && a.pull === b.pull
 }
 
 export function valueRequestInsert(deliveryId: string, value: ValueSource, at: string): Statement {
