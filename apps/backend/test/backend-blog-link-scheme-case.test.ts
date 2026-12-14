@@ -32,5 +32,6 @@ describe("postingJson link scheme case", () => {
 
   it(`keeps a non-https link as written (${citation})`, () => {
     expect(articleBody("See [guide](http://example.com/x) now")).toBe("See [guide](http://example.com/x) now");
+    expect(articleBody("See [guide](httpſ://example.com/x) now")).toBe("See [guide](httpſ://example.com/x) now");
   });
 });
