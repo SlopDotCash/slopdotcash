@@ -224,9 +224,11 @@ function chainOver(evm: EvmRpc.Shape, network: NetworkConfig, signer: ResolverSi
       || Number(receipt.blockNumber) !== event.blockNumber || receipt.blockHash !== event.blockHash.toLowerCase())
       throw refused("Resolved receipt is not finalized evidence")
     const resolved = receipt.logs.filter((log) => log.logIndex === event.logIndex && log.address.toLowerCase() === contract)
+    const decoded = resolved.length === 1 && resolved[0] !== undefined ? decodeFeeLog(resolved[0]) : undefined
     const amount = decimal(transfer.amount)
     const moved = amount === undefined ? [] : receipt.logs.filter((log) => provesTransfer(log, { token: transfer.token, from: contract, to: transfer.recipient, amount }))
-    if (resolved.length !== 1 || moved.length < 1) throw refused("Resolved receipt does not prove the transfer")
+    if (decoded?.kind !== "resolved" || depositId(decoded.id) !== event.depositId || decoded.refunded !== event.refunded || moved.length < 1)
+      throw refused("Resolved receipt does not prove the transfer")
   }
 
   effect function deposit(id: number) {

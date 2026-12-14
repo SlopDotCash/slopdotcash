@@ -41,6 +41,8 @@ interface Resolution {
   readonly token: Hex
   readonly to: Hex
   readonly amount: bigint
+  readonly receiptId?: bigint
+  readonly receiptRefunded?: boolean
 }
 
 interface Ledger {
@@ -77,7 +79,7 @@ function txOf(kind: number, id: bigint, block: number, amount: bigint) {
   return concat([toHex(kind, { size: 12 }), toHex(id, { size: 8 }), toHex(block, { size: 4 }), toHex(amount & 0xffffffffffffffffn, { size: 8 })])
 }
 
-function wires(ledger: Ledger): ReadonlyArray<Wire> {
+function wires(ledger: Ledger, receipt = false): ReadonlyArray<Wire> {
   const deposited = ledger.deposits.map((deposit) => ({
     block: deposit.block,
     tx: txOf(1, deposit.id, deposit.block, deposit.amount),
@@ -93,8 +95,8 @@ function wires(ledger: Ledger): ReadonlyArray<Wire> {
     logs: [
       {
         address: contract,
-        topics: encodeEventTopics({ abi: submissionDepositsAbi, eventName: "Resolved", args: { id: resolution.id } }) as ReadonlyArray<Hex>,
-        data: encodeAbiParameters([{ type: "bool" }], [resolution.refunded]),
+        topics: encodeEventTopics({ abi: submissionDepositsAbi, eventName: "Resolved", args: { id: receipt ? resolution.receiptId ?? resolution.id : resolution.id } }) as ReadonlyArray<Hex>,
+        data: encodeAbiParameters([{ type: "bool" }], [receipt ? resolution.receiptRefunded ?? resolution.refunded : resolution.refunded]),
       },
       {
         address: resolution.token,
@@ -130,7 +132,7 @@ function chainRpc(ledger: Ledger): Handler {
         return answered(wires(ledger).filter((wire) => wire.block >= from && wire.block <= to).flatMap((wire) => logsOf(wire).filter((log) => log.address === contract)))
       }
       case "eth_getTransactionReceipt": {
-        const wire = wires(ledger).find((each) => each.tx === String(call.params[0]))
+        const wire = wires(ledger, true).find((each) => each.tx === String(call.params[0]))
         return answered(wire === undefined ? null : { transactionHash: wire.tx, blockHash: blockHash(wire.block), blockNumber: toHex(wire.block), transactionIndex: "0x0", status: "0x1", from: payer, to: contract, gasUsed: "0x1", logs: logsOf(wire) })
       }
       default: return Response.json({ jsonrpc: "2.0", id: call.id, error: { code: -32601, message: `unexpected ${call.method}` } })
@@ -489,6 +491,30 @@ layer(Started, { excludeTestServices: true, timeout: "240 seconds" })((it) => {
       deposit: { deposit_id: 12, accepted: null, reject_reason: null, state: "refunded", final: 1, amount: "75000000000000000000" },
       report: { key: "case:sc_resolved", paid_deposit_id: null, outcome: null },
       reclaimedNeverJudged: false,
+    }))
+  })
+
+  it.effect(`A finalized Resolved event is not recorded when its receipt's Resolved log names another deposit or the opposite outcome, even with a matching Transfer (spec/fees/submissionFeeDeposits.md, "Final states and fee income follow the contract's finalized events")`, () => effect {
+    const { ledger } = try World
+    try ask(7, 7)
+    deposit(ledger, { id: 13n, item: item(7), token: usdg, amount: 2_000_000n, keptTo: wallet, block: 90 })
+    ledger.resolutions = [...ledger.resolutions, { id: 13n, refunded: true, block: 91, token: usdg, to: payer, amount: 2_000_000n, receiptId: 99n, receiptRefunded: false }]
+    heads(ledger, 92, 90)
+    try runOnce()
+    heads(ledger, 96, 94)
+    const unproven = try Effect.flip(runOnce())
+    const before = (try seen()).deposits.find((row) => row.deposit_id === 13)
+    ledger.resolutions = ledger.resolutions.map((resolution) => resolution.id === 13n ? { id: 13n, refunded: true, block: 91, token: usdg, to: payer, amount: 2_000_000n } : resolution)
+    const ran = try runOnce()
+    const after = (try seen()).deposits.find((row) => row.deposit_id === 13)
+    try Effect.try(() => assert.deepStrictEqual({
+      unproven: [unproven._tag, "issue" in unproven ? unproven.issue : undefined, before?.state],
+      resolved: ran.scanned.resolved,
+      state: after?.state,
+    }, {
+      unproven: ["SubmissionFeeRefused", "Resolved receipt does not prove the transfer", "open"],
+      resolved: 1,
+      state: "refunded",
     }))
   })
 })
