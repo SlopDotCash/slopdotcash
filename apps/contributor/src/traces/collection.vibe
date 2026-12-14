@@ -87,8 +87,13 @@ function parseCursor(raw: string | null): { readonly at: string; readonly runId:
   return { at, runId }
 }
 
+export function traceCursorOf(query: URLSearchParams): { readonly at: string; readonly runId: string } | null | "invalid" {
+  const values = query.getAll("cursor")
+  return values.length > 1 ? "invalid" : parseCursor(values[0] ?? null)
+}
+
 effect function cursorOf(query: URLSearchParams) {
-  const cursor = parseCursor(query.get("cursor"))
+  const cursor = traceCursorOf(query)
   if (cursor === "invalid") throw refuse(400, "invalid_cursor", "The page cursor is invalid.")
   return cursor
 }

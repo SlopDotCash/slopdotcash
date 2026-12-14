@@ -1,0 +1,26 @@
+// spec/contributor/traceServer.md, "A trace doubles accepted work only through its own single opened pull request, finalized by the merge, with a passing structural check"
+import { assert, describe, it } from "@effect/vitest"
+import { traceCursorOf } from "../src/traces/collection.vibe"
+
+const citation = 'spec/contributor/traceServer.md, "A trace doubles accepted work only through its own single opened pull request, finalized by the merge, with a passing structural check"'
+const first = "2026-12-01T00:00:00.000Z|run-1"
+const second = "2026-12-02T00:00:00.000Z|run-2"
+
+describe("traceCursorOf", () => {
+  it(`refuses a trace page naming its cursor twice (${citation})`, () => {
+    assert.deepStrictEqual(
+      {
+        absent: traceCursorOf(new URLSearchParams("")),
+        single: traceCursorOf(new URLSearchParams({ cursor: first })),
+        twice: traceCursorOf(new URLSearchParams(`cursor=${encodeURIComponent(first)}&cursor=${encodeURIComponent(second)}`)),
+        bad: traceCursorOf(new URLSearchParams("cursor=nope")),
+      },
+      {
+        absent: null,
+        single: { at: "2026-12-01T00:00:00.000Z", runId: "run-1" },
+        twice: "invalid",
+        bad: "invalid",
+      },
+    )
+  })
+})
