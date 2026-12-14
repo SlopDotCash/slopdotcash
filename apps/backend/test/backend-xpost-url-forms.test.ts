@@ -1,3 +1,4 @@
+// spec/backend/blog.md, "A post is published only with a title, a summary and a body, and stays complete while it is live"
 import { describe, expect, it } from "vitest";
 import { fieldsProblem } from "../src/blog/body.ts";
 
