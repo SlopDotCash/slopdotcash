@@ -1,0 +1,11 @@
+// spec/backend/accounts.md, "Public reads show only public open members and never publish anything"
+import { assert, describe, it } from "@effect/vitest"
+import { peoplePageOf } from "../src/accounts/routes/membership.vibe"
+
+const citation = 'spec/backend/accounts.md, "Public reads show only public open members and never publish anything"'
+
+describe("peoplePageOf", () => {
+  it(`refuses a repeated cursor or limit field (${citation})`, () => {
+    assert.deepStrictEqual(["", "after=abcd&limit=10", "after=abcd&after=efgh", "limit=10&limit=20", "after=!!", "limit=0"].map((value) => peoplePageOf(new URLSearchParams(value))), [{ after: "", pageSize: 25 }, { after: "abcd", pageSize: 10 }, "invalidCursor", "invalidLimit", "invalidCursor", "invalidLimit"])
+  })
+})
