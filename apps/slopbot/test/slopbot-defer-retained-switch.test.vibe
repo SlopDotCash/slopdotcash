@@ -1,0 +1,11 @@
+// spec/points/window.md, "Publication needs a verified complete census; a failure keeps the previous window"
+import { assert, describe, it } from "@effect/vitest"
+import { retainedAttributionDeferred } from "../src/programs/collect.vibe"
+
+const citation = `spec/points/window.md, "Publication needs a verified complete census; a failure keeps the previous window"`
+
+describe("retainedAttributionDeferred", () => {
+  it(`reads the defer retained switch spelled true (${citation})`, () => {
+    assert.deepStrictEqual(["1", "true", " TRUE ", "True", "0", "false", ""].map((value) => retainedAttributionDeferred(value)), [true, true, true, true, false, false, false])
+  })
+})

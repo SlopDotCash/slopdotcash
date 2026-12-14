@@ -22,6 +22,11 @@ effect function setting(name: string) {
   return (try Config.withDefault(Config.String(name), "")).trim()
 }
 
+export function retainedAttributionDeferred(value: string): boolean {
+  const folded = value.trim().toLowerCase()
+  return folded === "1" || folded === "true"
+}
+
 export effect function registryOrigin() {
   const tier = try deploymentTier()
   return tier === "production" ? "https://slop.cash" : "https://staging.slop.cash"
@@ -167,7 +172,7 @@ effect function written(args: ReadonlyArray<string>) {
   const checkpoint = try discussionCheckpoint()
   const feedConcurrency = try valueFeedConcurrency()
   const journalCopy = try valueJournalCopy()
-  const deferRetainedAttribution = (try setting("SLOP_DEFER_RETAINED_ATTRIBUTION")) === "1"
+  const deferRetainedAttribution = retainedAttributionDeferred(try setting("SLOP_DEFER_RETAINED_ATTRIBUTION"))
   const token = try actionsToken()
   const tier = try deploymentTier()
   const origin = try registryOrigin()
