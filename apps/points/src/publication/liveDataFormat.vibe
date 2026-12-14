@@ -30,7 +30,7 @@ export function isDataPath(path: string): boolean {
 }
 
 export function addressOf(url: URL): Address {
-  return url.hostname.endsWith(deploymentHost) ? "DeploymentAddress" : "SiteDomain"
+  return url.hostname.replace(/\.$/u, "").endsWith(deploymentHost) ? "DeploymentAddress" : "SiteDomain"
 }
 
 export function generationTime(text: string): GenerationTime {
