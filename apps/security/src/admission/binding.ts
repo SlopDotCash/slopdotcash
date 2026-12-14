@@ -44,10 +44,46 @@ export function executableContent(manifest: Record<string, unknown>): string {
   return canonicalJson(Object.fromEntries(executableFields.filter((field) => Object.hasOwn(manifest, field)).map((field) => [field, manifest[field]])));
 }
 
+const jsonToken = /"(?:\\.|[^"\\])*"|[{}[\],:]|[^\s{}[\],:]+/gu;
+
+function repeatedKey(text: string): boolean {
+  const tokens = text.match(jsonToken) ?? [];
+  let cursor = 0;
+  const value = (): boolean => {
+    const token = tokens[cursor++];
+    if (token === "{") {
+      const keys = new Set<string>();
+      while (tokens[cursor] !== "}") {
+        const key = JSON.parse(tokens[cursor++] ?? "") as string;
+        if (keys.has(key)) return true;
+        keys.add(key);
+        cursor++;
+        if (value()) return true;
+        if (tokens[cursor] !== ",") break;
+        cursor++;
+      }
+      cursor++;
+      return false;
+    }
+    if (token === "[") {
+      while (tokens[cursor] !== "]") {
+        if (value()) return true;
+        if (tokens[cursor] !== ",") break;
+        cursor++;
+      }
+      cursor++;
+    }
+    return false;
+  };
+  return value();
+}
+
 /** @throws {never} */
 export function jsonDocument(bytes: Uint8Array): unknown {
   try {
-    return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+    const text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    const parsed: unknown = JSON.parse(text);
+    return repeatedKey(text) ? undefined : parsed;
   } catch {
     return undefined;
   }
