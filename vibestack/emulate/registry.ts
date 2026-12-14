@@ -106,7 +106,12 @@ function normalizeContractFileEntry(file: string, source?: string, index?: numbe
   if (lexNorm === ".." || lexNorm.startsWith("../")) {
     throw new Error(`${prefix}Emulator contract file escapes project root: ${file}`);
   }
-  return relPosix;
+  if (lexNorm === ".") {
+    throw new Error(`${prefix}Emulator contract file path must not name a directory: ${file}`);
+  }
+  // Return the canonical spelling: a/b.ts, a//b.ts, a/./b.ts and
+  // a/x/../b.ts are one file and must hash and dedupe as one.
+  return lexNorm;
 }
 
 function resolveManifestFilePath(root: string, manifestPath: string): string {
