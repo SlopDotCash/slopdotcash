@@ -1635,7 +1635,7 @@ describe("Keep browsing on the last published registry when", () => {
 
 // spec/backend/submissionFeeTerms.md, "Story: Every part reads the same published fee terms"; spec/settlement/maintainerShare.md, "Story: Take the maintainer share out of the monthly amount"; spec/security/reportDeposit.md, "Story: Hold a private report until its refundable deposit is recorded"
 describe("Every part reads the same published fee terms", () => {
-  // spec/settlement/maintainerShare.md, "The share is a floor of the monthly amount and is split by decisions with ties to the lower account"; spec/settlement/maintainerShare.md, "A change starts with the next UTC month, and a month is proposed only from a complete read"; spec/backend/submissionFeeTerms.md, "The submission fee terms are published constants that change only by a reviewed change"; spec/security/reportDeposit.md, "A paid deposit is sent back on a first response and kept only after a keeping close stood seven days"; spec/settlement/money.md, "The project pool fee follows the reward month: 2% through December 2026 and 10% from January 2027"; spec/fees/buybackPool.md, "A quarter of all acquired SLOP is the contributor share, the treasury holds the rest, and no burn is decided or signed after the release that ends burns"; spec/settlement/prizePots.md, "A pot pays in the network's stablecoin or a reviewed project token"; spec/security/terms.md, "Paid terms carry their split, funding policy, eligibility class and asset"
+  // spec/settlement/maintainerShare.md, "The share is a floor of the monthly amount and is split by decisions with ties to the lower account"; spec/settlement/maintainerShare.md, "A change starts with the next UTC month, and a month is proposed only from a complete read"; spec/backend/submissionFeeTerms.md, "The submission fee terms are published constants that change only by a reviewed change"; spec/security/reportDeposit.md, "A paid deposit is sent back on a first response and kept only after a keeping close stood seven days"; spec/settlement/money.md, "The project pool fee follows the reward month: 2% through December 2026 and 10% from January 2027"; spec/fees/buybackPool.md, "Half of all acquired SLOP is burned, the fee wallet holds the rest, and a failed burn retries the same share"; spec/settlement/prizePots.md, "A pot pays in the network's stablecoin or a reviewed project token"; spec/security/terms.md, "Paid terms carry their split, funding policy, eligibility class and asset"
   it("How it works answers whether maintainers are paid", async () => {
     await opened("/how-it-works#faq", "How Slop works");
     const faq = named("region", "Questions");
@@ -1659,9 +1659,8 @@ describe("Every part reads the same published fee terms", () => {
       "2% through December 2026 and 10% from January 2027, even if payment comes later",
       "Security awards and prizes have their own fee terms",
       "A maintainer decides whether to approve an award",
-      "Fees received in SLOP count directly",
-      "The other quarter, less any burns already committed, is the contributor share",
-      "Contributors cannot claim it until the owner activates the distributor",
+      "Half of the verified fee income buys SLOP on Robinhood Chain, and half of the SLOP bought is burned",
+      "Half of a fee received in SLOP counts as bought",
       "when a contributor run opens exactly one new pull request",
       "permanent private storage",
       "Slop does not convert it or give it a dollar value",

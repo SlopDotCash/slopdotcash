@@ -10710,7 +10710,7 @@
     },
     {
       "path": "spec/fees/buyback.md",
-      "sha256": "4b06fa8114bd4592c1b96e810c8662c96b0c2e72b7354c7026000839eb30f249",
+      "sha256": "dbce7f2b5456357b4e3a142ecb9d4dc0b3c0881ef59d0f70c6386c17c9cc38ad",
       "module": "fees__buyback",
       "stories": [
         {
@@ -10719,11 +10719,11 @@
         },
         {
           "heading": "Story: Bridge the available share through one exact order at a time",
-          "line": 175
+          "line": 176
         },
         {
           "heading": "Story: Continue without counting income, shares or orders twice",
-          "line": 325
+          "line": 326
         }
       ],
       "rules": [
@@ -10763,7 +10763,7 @@
         },
         {
           "heading": "Story: Commit each share of fee income once / The Worker configuration is a published component",
-          "line": 94,
+          "line": 95,
           "definitions": [
             "canPublishWorker",
             "publishWorker",
@@ -10777,7 +10777,7 @@
         },
         {
           "heading": "Story: Commit each share of fee income once / Each evaluation that signs nothing records one outcome, once",
-          "line": 109,
+          "line": 110,
           "definitions": [
             "BridgeRoute",
             "BridgeQuote",
@@ -10799,7 +10799,7 @@
         },
         {
           "heading": "Story: Bridge the available share through one exact order at a time / An EVM order first approves exactly its amount to the pinned bridge",
-          "line": 177,
+          "line": 178,
           "definitions": [
             "BridgeOrder",
             "unreleased",
@@ -10819,7 +10819,7 @@
         },
         {
           "heading": "Story: Bridge the available share through one exact order at a time / A deposit is in transit only from its finalized order receipt; a failed order releases its share",
-          "line": 244,
+          "line": 245,
           "definitions": [
             "BridgeReceipt",
             "canLoseSend",
@@ -10833,7 +10833,7 @@
         },
         {
           "heading": "Story: Bridge the available share through one exact order at a time / An unfilled order stays in transit until fulfillment or refund is proven",
-          "line": 269,
+          "line": 270,
           "definitions": [
             "ArrivalEvidence",
             "RefundEvidence",
@@ -10860,7 +10860,7 @@
         },
         {
           "heading": "Story: Continue without counting income, shares or orders twice / Cumulative accounting stays within its shares and every journal entry is past and positive",
-          "line": 327,
+          "line": 328,
           "definitions": [
             "openSend",
             "alwaysShareBounded",
@@ -10912,6 +10912,7 @@
       ],
       "imports": [
         "settlement__money",
+        "settlement__half",
         "fees__runtime"
       ],
       "references": [
@@ -10929,7 +10930,7 @@
         },
         {
           "target": "./conversion.md",
-          "line": 132
+          "line": 133
         }
       ]
     },
@@ -11006,18 +11007,18 @@
     },
     {
       "path": "spec/fees/buybackDistribution.md",
-      "sha256": "b681b7e46acef1ef0bb48d426bcce9316d09905b16a6798f4db9953ab1788eb6",
+      "sha256": "39473494d379e8f5a14aa89920451fa4025b37d37011ab34f7e083448de150a5",
       "module": "fees__buybackDistribution",
       "stories": [
         {
           "heading": "Story: Share the month's contributor SLOP across projects and their members",
-          "line": 36
+          "line": 42
         }
       ],
       "rules": [
         {
           "heading": "Story: Share the month's contributor SLOP across projects and their members / The month's amount is split across projects by weight, and no project receives more than the cap",
-          "line": 42,
+          "line": 48,
           "definitions": [
             "ProjectMonth",
             "capBasisPoints",
@@ -11038,7 +11039,7 @@
         },
         {
           "heading": "Story: Share the month's contributor SLOP across projects and their members / Inside a project, maintainers take a quarter when a decision counted, and contributors share the rest by accepted work",
-          "line": 107,
+          "line": 113,
           "definitions": [
             "Role",
             "Entry",
@@ -11051,7 +11052,7 @@
         },
         {
           "heading": "Story: Share the month's contributor SLOP across projects and their members / The month's distribution places every unit once or carries it to the next month",
-          "line": 146,
+          "line": 152,
           "definitions": [
             "ProjectShare",
             "Distribution",
@@ -11063,7 +11064,7 @@
         },
         {
           "heading": "Story: Share the month's contributor SLOP across projects and their members / Laws of the month's distribution",
-          "line": 177,
+          "line": 183,
           "definitions": [
             "maintainedIn",
             "reversed",
@@ -11082,7 +11083,7 @@
         },
         {
           "heading": "Story: Share the month's contributor SLOP across projects and their members / Simulation samples",
-          "line": 232,
+          "line": 238,
           "definitions": [
             "sampleOwner",
             "funded",
@@ -11102,57 +11103,61 @@
       ],
       "references": [
         {
+          "target": "./buybackPool.md",
+          "line": 4
+        },
+        {
           "target": "../settlement/slopDistribution.md",
-          "line": 12
+          "line": 18
         },
         {
           "target": "../settlement/monthly.md",
-          "line": 19
+          "line": 25
         },
         {
           "target": "../settlement/payoutExclusions.md",
-          "line": 20
+          "line": 26
         },
         {
           "target": "../settlement/money.md",
-          "line": 23
+          "line": 29
         },
         {
           "target": "../settlement/publicRecords.md",
-          "line": 27
+          "line": 33
         },
         {
           "target": "../settlement/allocation.md",
-          "line": 117
+          "line": 123
         }
       ]
     },
     {
       "path": "spec/fees/buybackPool.md",
-      "sha256": "0792cc9dc46acba825a45c21bc4a1b0a8cba66f1d40c9e7af0dea73ef39d1cfb",
+      "sha256": "b27d875671d5d4854a0c38b092738f0b037256624edf5095c6b58855db1a16a6",
       "module": "fees__buybackPool",
       "stories": [
         {
           "heading": "Story: Credit each proven arrival and each Robinhood share once",
-          "line": 28
+          "line": 30
         },
         {
           "heading": "Story: Buy SLOP only within one set of caps and only from receipts",
-          "line": 128
+          "line": 131
         },
         {
-          "heading": "Story: Keep a quarter of everything acquired for contributors",
-          "line": 280
+          "heading": "Story: Burn half of everything acquired, once",
+          "line": 283
         },
         {
           "heading": "Story: Keep the pool's totals within their shares",
-          "line": 430
+          "line": 359
         }
       ],
       "rules": [
         {
           "heading": "Story: Credit each proven arrival and each Robinhood share once / The pool combines proven arrivals and the Robinhood fee share",
-          "line": 30,
+          "line": 32,
           "definitions": [
             "ArrivalCredit",
             "RobinhoodFee",
@@ -11189,7 +11194,7 @@
         },
         {
           "heading": "Story: Credit each proven arrival and each Robinhood share once / The Worker configuration is a published component",
-          "line": 114,
+          "line": 117,
           "definitions": [
             "canPublishWorker",
             "publishWorker",
@@ -11203,7 +11208,7 @@
         },
         {
           "heading": "Story: Buy SLOP only within one set of caps and only from receipts / Each purchase evaluation records why it waits, in the pinned order",
-          "line": 130,
+          "line": 133,
           "definitions": [
             "RouteResult",
             "PurchaseQuote",
@@ -11230,7 +11235,7 @@
         },
         {
           "heading": "Story: Buy SLOP only within one set of caps and only from receipts / An order at the bridge minimum clears the purchase minimum after the largest allowed bridge cost",
-          "line": 221,
+          "line": 224,
           "definitions": [
             "lawMinimumBridgeOrderClearsPurchaseMinimum",
             "takeAmountValues"
@@ -11238,7 +11243,7 @@
         },
         {
           "heading": "Story: Buy SLOP only within one set of caps and only from receipts / A purchase never spends more than the Robinhood fee wallet's finalized USDG balance",
-          "line": 240,
+          "line": 243,
           "definitions": [
             "withinUsdgBalance",
             "sometimesPurchaseBelowCredit"
@@ -11246,7 +11251,7 @@
         },
         {
           "heading": "Story: Buy SLOP only within one set of caps and only from receipts / Acquired SLOP is credited only from the finalized swap receipt",
-          "line": 255,
+          "line": 258,
           "definitions": [
             "SwapReceipt",
             "SendReceipt",
@@ -11259,16 +11264,15 @@
           ]
         },
         {
-          "heading": "Story: Keep a quarter of everything acquired for contributors / A quarter of all acquired SLOP is the contributor share, the treasury holds the rest, and no burn is decided or signed after the release that ends burns",
-          "line": 282,
+          "heading": "Story: Burn half of everything acquired, once / Half of all acquired SLOP is burned, the fee wallet holds the rest, and a failed burn retries the same share",
+          "line": 285,
           "definitions": [
             "BurnRequest",
             "canReceiveSlopFee",
             "receiveSlopFee",
-            "quarter",
+            "burnShare",
             "treasuryHeld",
             "burnDue",
-            "unburnedQuarter",
             "contributorShare",
             "burnDecision",
             "canDecideBurn",
@@ -11279,30 +11283,19 @@
             "settleBurn",
             "sometimesBurned",
             "sometimesBurnRetried",
-            "sometimesBurnPending",
-            "canEndBurns",
-            "endBurns",
-            "stepBurnsStayEnded",
-            "sometimesContributorShareKept",
-            "sometimesBurnSettledAfterEnd"
+            "sometimesBurnPending"
           ]
         },
         {
-          "heading": "Story: Keep a quarter of everything acquired for contributors / Burns committed beyond the quarter reduce the contributor share to zero",
-          "line": 374,
+          "heading": "Story: Burn half of everything acquired, once / A burn never commits more than half of what was acquired",
+          "line": 348,
           "definitions": [
-            "lawContributorShareSaturates",
-            "excessOver",
-            "excessBurned",
-            "lawExcessBurnedChargesShare",
-            "totalValues",
-            "committedValues",
-            "stepBurnsWithinQuarter"
+            "stepBurnsWithinShare"
           ]
         },
         {
-          "heading": "Story: Keep the pool's totals within their shares / One run cap, one rolling cap and one contributor share bound the whole pool",
-          "line": 432,
+          "heading": "Story: Keep the pool's totals within their shares / One run cap, one rolling cap and one burn share bound the whole pool",
+          "line": 361,
           "definitions": [
             "alwaysPoolBounded",
             "alwaysBurnBounded",
@@ -11314,7 +11307,7 @@
         },
         {
           "heading": "Story: Keep the pool's totals within their shares / Simulation samples exercise matching, refused and failed evidence",
-          "line": 473,
+          "line": 396,
           "definitions": [
             "nowValues",
             "arrivalValues",
@@ -11340,8 +11333,6 @@
             "weight_settleBurn",
             "eval_witness_sometimesOtherAssetPurchased",
             "eval_witness_sometimesBurnPending",
-            "eval_witness_sometimesContributorShareKept",
-            "eval_witness_sometimesBurnSettledAfterEnd",
             "eval_witness_sometimesBurnRetried"
           ]
         }
@@ -11355,23 +11346,23 @@
       "references": [
         {
           "target": "./buyback.md",
-          "line": 10
+          "line": 12
         },
         {
           "target": "./conversion.md",
-          "line": 25
+          "line": 27
         },
         {
           "target": "./buybackBinding.md",
-          "line": 26
+          "line": 28
         },
         {
           "target": "./buyback.md",
-          "line": 226
+          "line": 229
         },
         {
-          "target": "./distributionFunding.md",
-          "line": 298
+          "target": "./buybackDistribution.md",
+          "line": 299
         }
       ]
     },
@@ -12288,22 +12279,22 @@
     },
     {
       "path": "spec/fees/distributionFilings.md",
-      "sha256": "43932e2b1d7164f66939fc543b0b579fc1aa43ac61c59e97a6bdbbadb0ebe72a",
+      "sha256": "ff1bf07a601674255b374a063244a90c4aaf52a495b37707eecb1dd069805274",
       "module": "fees__distributionFilings",
       "stories": [
         {
           "heading": "Story: Bind the distribution to its own distributor, keys and first month",
-          "line": 19
+          "line": 25
         },
         {
           "heading": "Story: File each closed month once and correct it only by a superseding filing",
-          "line": 103
+          "line": 109
         }
       ],
       "rules": [
         {
           "heading": "Story: Bind the distribution to its own distributor, keys and first month / The binding pins this deployment's own distributor, code hash, owner and poster, apart from the referral program and the fee wallet",
-          "line": 25,
+          "line": 31,
           "definitions": [
             "Binding",
             "slopToken",
@@ -12322,7 +12313,7 @@
         },
         {
           "heading": "Story: File each closed month once and correct it only by a superseding filing / A month is filed once, in period order, only after it closed and its allocations froze, from December 2026",
-          "line": 108,
+          "line": 114,
           "definitions": [
             "FilingKind",
             "Filed",
@@ -12338,7 +12329,7 @@
         },
         {
           "heading": "Story: File each closed month once and correct it only by a superseding filing / An erroneous filing is corrected only by an owner's superseding filing with a public reason, never by rewriting it",
-          "line": 157,
+          "line": 163,
           "definitions": [
             "CorrectionRequest",
             "emptyFiled",
@@ -12353,7 +12344,7 @@
         },
         {
           "heading": "Story: File each closed month once and correct it only by a superseding filing / Laws of stored filings",
-          "line": 205,
+          "line": 211,
           "definitions": [
             "lawNoFilingBeforeFirstMonth",
             "lawFiledWithinShare",
@@ -12375,33 +12366,37 @@
       ],
       "references": [
         {
-          "target": "./buybackDistribution.md",
+          "target": "./buybackPool.md",
           "line": 4
         },
         {
+          "target": "./buybackDistribution.md",
+          "line": 10
+        },
+        {
           "target": "../settlement/money.md",
-          "line": 16
+          "line": 22
         }
       ]
     },
     {
       "path": "spec/fees/distributionFunding.md",
-      "sha256": "542a0128075f2b669009a4c756031da0dc9d1a7a751c5976a42f88bff40d963b",
+      "sha256": "a0c7a53e3cc9f2af0f7547c6a07ec4a80d7712bc03e1a19a042d097fc6b5a162",
       "module": "fees__distributionFunding",
       "stories": [
         {
           "heading": "Story: Fund exactly what the next root needs, only to the pinned distributor",
-          "line": 33
+          "line": 39
         },
         {
           "heading": "Story: Keep funding in dry run until the owner activates it",
-          "line": 176
+          "line": 182
         }
       ],
       "rules": [
         {
           "heading": "Story: Fund exactly what the next root needs, only to the pinned distributor / Each funding evaluation checks the distributor, the amount, the filings, the treasury balance and the gas, in order",
-          "line": 39,
+          "line": 45,
           "definitions": [
             "FundingState",
             "FundingReason",
@@ -12431,7 +12426,7 @@
         },
         {
           "heading": "Story: Fund exactly what the next root needs, only to the pinned distributor / A live funding transfer is signed only by the Worker, one at a time, and counts only from its finalized receipt",
-          "line": 131,
+          "line": 137,
           "definitions": [
             "canFund",
             "fund",
@@ -12446,7 +12441,7 @@
         },
         {
           "heading": "Story: Keep funding in dry run until the owner activates it / The mode is off, dry run or live; staging stays off and live needs the recorded binding and activation",
-          "line": 178,
+          "line": 184,
           "definitions": [
             "canSelectStaging",
             "selectStaging",
@@ -12472,7 +12467,7 @@
         },
         {
           "heading": "Story: Keep funding in dry run until the owner activates it / Simulation samples",
-          "line": 223,
+          "line": 229,
           "definitions": [
             "bindingSample",
             "viewSample",
@@ -12501,21 +12496,25 @@
       "references": [
         {
           "target": "./buybackPool.md",
-          "line": 14
+          "line": 4
         },
         {
-          "target": "./conversion.md",
+          "target": "./buybackPool.md",
           "line": 20
         },
         {
+          "target": "./conversion.md",
+          "line": 26
+        },
+        {
           "target": "../settlement/slopDistribution.md",
-          "line": 184
+          "line": 190
         }
       ]
     },
     {
       "path": "spec/fees/feeReport.md",
-      "sha256": "1dee2882bd622cf4f4407848b5e8d19355217c0d2c553ad3e5f1e77a4dae8f47",
+      "sha256": "79ffc95ee407948231ac7ae509a4a0d442f7b88cfbf7f21241960505c748a57d",
       "module": "fees__feeReport",
       "stories": [
         {
@@ -12630,7 +12629,7 @@
         },
         {
           "heading": "Story: Publish the burn ledger / SLOP in the fee wallet names its verified finalized Robinhood block",
-          "line": 262,
+          "line": 259,
           "definitions": [
             "maxFeeWalletBlockAgeMs",
             "freshFeeWalletBlock"
@@ -12660,7 +12659,7 @@
         },
         {
           "target": "./buybackPool.md",
-          "line": 231
+          "line": 230
         }
       ]
     },
@@ -38530,7 +38529,7 @@
     },
     {
       "path": "spec/settlement/signer.md",
-      "sha256": "0ab1738720a7ae75e7170fdddd4ccec7301beb2bab4973ab8d8d28589970e0da",
+      "sha256": "ad375f28e00f0ae54f0ffb2a9bac2e361cf6173299e9d7dc9034de3d4a1be367",
       "module": "settlement__signer",
       "stories": [
         {
@@ -38676,14 +38675,13 @@
             "lawDistributionPosterOnlyPostsRoots",
             "lawRootPostersStaySeparate",
             "lawOnlyAttesterSignsRoots",
-            "lawNoServiceKeyBurns",
             "signerValues",
             "operationValues"
           ]
         },
         {
           "heading": "Story: Restrict every service operation / The dispute resolver only settles a disputed human-check deposit, and the distributor funding is the only other service-key payment this model types",
-          "line": 403,
+          "line": 408,
           "definitions": [
             "lawOnlyTheDisputeResolverResolvesChecks",
             "lawDisputeResolverHasNoOtherPower",
@@ -38692,7 +38690,7 @@
         },
         {
           "heading": "Story: Restrict every service operation / Every attester EVM transaction stays under its deployment gas ceiling, a 10 gwei fee cap and its frozen native-cost cap",
-          "line": 429,
+          "line": 434,
           "definitions": [
             "AttesterTransaction",
             "attesterFeeCap",
@@ -38704,7 +38702,7 @@
         },
         {
           "heading": "Story: Restrict every service operation / A cancellation is one 21,000-gas transaction whose fee rises by at least one eighth and stays under 10 gwei",
-          "line": 461,
+          "line": 466,
           "definitions": [
             "CancellationFees",
             "cancellationGas",
@@ -38720,7 +38718,7 @@
         },
         {
           "heading": "Story: Restrict every service operation / One binding consent spends at most one nonce per vault and actor",
-          "line": 496,
+          "line": 501,
           "definitions": [
             "ConsentBudget",
             "consentHistoryBound",
@@ -38735,7 +38733,7 @@
         },
         {
           "heading": "Story: Restrict every service operation / Each attester run tries at most ten bindings, least recently checked first, then by first reserved obligation, actor and claim",
-          "line": 533,
+          "line": 538,
           "definitions": [
             "BindingCandidate",
             "CandidateOrder",
@@ -38747,7 +38745,7 @@
         },
         {
           "heading": "Story: Restrict every service operation / A signer stack signs only for its own networks, and production signs only enabled mainnets as the attester",
-          "line": 562,
+          "line": 567,
           "definitions": [
             "Stack",
             "ServiceNetwork",
@@ -38772,7 +38770,7 @@
         },
         {
           "heading": "Story: Restrict every service operation / Simulation samples exercise missing, matching and conflicting evidence",
-          "line": 614,
+          "line": 619,
           "definitions": [
             "actorValues",
             "attemptValues",
@@ -38815,48 +38813,48 @@
         },
         {
           "target": "../contracts/humanCheckDeposits.md",
-          "line": 329
+          "line": 331
         },
         {
           "target": "../slopbot/humanChecks.md",
-          "line": 332
+          "line": 334
         },
         {
           "target": "../fees/submissionFeeSends.md",
-          "line": 339
+          "line": 341
         },
         {
           "target": "./slopDistribution.md",
-          "line": 346
+          "line": 352
         },
         {
           "target": "../fees/distributionFunding.md",
-          "line": 347
+          "line": 353
         }
       ]
     },
     {
       "path": "spec/settlement/slopDistribution.md",
-      "sha256": "ded8a6e7a48a14448553b766f50511353cdaaaee2dcfa6e1f675bb535a1501ea",
+      "sha256": "a14acc5751bd06adafa7e3fec01a91b1de57c9bff58dcfb644e0a1b07e524f63",
       "module": "settlement__slopDistribution",
       "stories": [
         {
           "heading": "Story: Keep the distribution in dry run until the owner activates it",
-          "line": 25
+          "line": 31
         },
         {
           "heading": "Story: File each closed month once and build claim trees from finalized wallets",
-          "line": 134
+          "line": 140
         },
         {
           "heading": "Story: Post the newest funded tree within the growth cap and let members claim it",
-          "line": 243
+          "line": 249
         }
       ],
       "rules": [
         {
           "heading": "Story: Keep the distribution in dry run until the owner activates it / The mode is off, dry run or live, and live is the referral program's Posting",
-          "line": 31,
+          "line": 37,
           "definitions": [
             "WatchHost",
             "Watcher",
@@ -38888,7 +38886,7 @@
         },
         {
           "heading": "Story: Keep the distribution in dry run until the owner activates it / The independent watcher runs apart from every key holder",
-          "line": 108,
+          "line": 114,
           "definitions": [
             "canStartWatcher",
             "startWatcher",
@@ -38897,7 +38895,7 @@
         },
         {
           "heading": "Story: File each closed month once and build claim trees from finalized wallets / The Worker files each closed month once; the owner alone files a correction, which never lowers an account below what it claimed",
-          "line": 139,
+          "line": 145,
           "definitions": [
             "canFileMonth",
             "fileMonth",
@@ -38912,7 +38910,7 @@
         },
         {
           "heading": "Story: File each closed month once and build claim trees from finalized wallets / A tree pins only finalized payable wallets, provisionally in dry run and for the distributor's lifetime once live",
-          "line": 167,
+          "line": 173,
           "definitions": [
             "newPin",
             "pinsFrom",
@@ -38937,7 +38935,7 @@
         },
         {
           "heading": "Story: Post the newest funded tree within the growth cap and let members claim it / The poster posts the newest live tree that fits the growth cap, only once no funding transfer for it is open",
-          "line": 248,
+          "line": 254,
           "definitions": [
             "emptyTree",
             "lastRootId",
@@ -38971,7 +38969,7 @@
         },
         {
           "heading": "Story: Post the newest funded tree within the growth cap and let members claim it / A member claims from the pinned wallet at once; the owner voids only before the first claim, and a correction feeds the next tree",
-          "line": 352,
+          "line": 358,
           "definitions": [
             "canClaim",
             "claim",
@@ -38987,7 +38985,7 @@
         },
         {
           "heading": "Story: Post the newest funded tree within the growth cap and let members claim it / A member's row says computed, claimable or claimed, and never claimable before live",
-          "line": 379,
+          "line": 385,
           "definitions": [
             "MemberState",
             "MemberRow",
@@ -38997,7 +38995,7 @@
         },
         {
           "heading": "Story: Post the newest funded tree within the growth cap and let members claim it / Simulation samples",
-          "line": 405,
+          "line": 411,
           "definitions": [
             "bindingSample",
             "watcherSample",
@@ -39071,32 +39069,36 @@
       ],
       "references": [
         {
+          "target": "../fees/buybackPool.md",
+          "line": 4
+        },
+        {
           "target": "./referralDistributor.md",
-          "line": 5
+          "line": 11
         },
         {
           "target": "./referralPublication.md",
-          "line": 16
+          "line": 22
         },
         {
           "target": "../fees/distributionFilings.md",
-          "line": 17
+          "line": 23
         },
         {
           "target": "./referralWatch.md",
-          "line": 114
+          "line": 120
         },
         {
           "target": "../fees/distributionFilings.md",
-          "line": 141
+          "line": 147
         },
         {
           "target": "./referralFiles.md",
-          "line": 193
+          "line": 199
         },
         {
           "target": "../fees/distributionFunding.md",
-          "line": 273
+          "line": 279
         }
       ]
     },
