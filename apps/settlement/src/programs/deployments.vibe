@@ -28,9 +28,15 @@ function fieldsOf(value: unknown): Fields | undefined {
   return typeof value === "object" && value !== null && !Array.isArray(value) ? value as Fields : undefined
 }
 
+export function deploymentsTestnetOf(environment: string | undefined): boolean | undefined {
+  const folded = environment?.trim().toLowerCase()
+  return folded === "testnet" ? true : folded === "mainnet" ? false : undefined
+}
+
 effect function optionsOf(args: ReadonlyArray<string>) {
   const [environment, ...rest] = args
-  if (environment !== "testnet" && environment !== "mainnet") throw refused(usage)
+  const testnet = deploymentsTestnetOf(environment)
+  if (testnet === undefined) throw refused(usage)
   const values = new Map<string, string>()
   let scope: Scope = "ordinary"
   for (let index = 0; index < rest.length; index++) {
@@ -45,7 +51,7 @@ effect function optionsOf(args: ReadonlyArray<string>) {
   const registry = values.get("--registry")
   const network = values.get("--network")
   if (registry === undefined || (network !== undefined && !isNetworkKey(network))) throw refused(usage)
-  return { testnet: environment === "testnet", registry, network, scope } satisfies Options
+  return { testnet, registry, network, scope } satisfies Options
 }
 
 function policyOf(project: Fields, scope: Scope) {
