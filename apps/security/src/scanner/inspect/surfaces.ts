@@ -186,7 +186,7 @@ export function surfacesOf(path: string): ScanSurface[] {
     surfaces.add("dependencies");
   if (MANIFESTS.has(name) || name.endsWith(".gemspec") || rubyManifest) surfaces.add("manifests");
   if (
-    name.endsWith(".md") ||
+    /\.(?:md|mdx|markdown)$/u.test(name) ||
     AGENT_INSTRUCTIONS.has(name) ||
     inDirectory(lower, ".cursor") ||
     inDirectory(lower, ".claude") ||
