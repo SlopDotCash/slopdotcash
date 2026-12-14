@@ -523,12 +523,17 @@ function webmHasVideoTrack(bytes: Uint8Array, tracks: EbmlElement): boolean {
   });
 }
 
+function webmBlockHasPayload(bytes: Uint8Array, block: EbmlElement): boolean {
+  const track = ebmlVint(bytes, block.payloadStart);
+  return block.availableEnd - block.payloadStart >= 256 && track !== null && !track.unknown && track.value > 0;
+}
+
 function webmClusterHasPayload(bytes: Uint8Array, cluster: EbmlElement, complete: boolean): boolean {
   return (ebmlChildren(bytes, cluster.payloadStart, cluster.availableEnd, complete) ?? []).some((child) => {
-    if (child.id === "a3") return child.availableEnd - child.payloadStart >= 256 && ebmlVint(bytes, child.payloadStart) !== null;
+    if (child.id === "a3") return webmBlockHasPayload(bytes, child);
     if (child.id !== "a0") return false;
     const block = ebmlChildren(bytes, child.payloadStart, child.availableEnd, complete)?.find((element) => element.id === "a1");
-    return block !== undefined && block.availableEnd - block.payloadStart >= 256;
+    return block !== undefined && webmBlockHasPayload(bytes, block);
   });
 }
 
