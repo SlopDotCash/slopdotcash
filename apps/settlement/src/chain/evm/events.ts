@@ -118,7 +118,7 @@ const layouts: ReadonlyArray<Layout> = [
   {
     signature: "UnusedWithdrawn(address,uint128,uint128,uint128)", indexed: 1, data: 3,
     read: (t, d) => ({ name: "UnusedWithdrawn", destination: t.address(), gross: d.uint(U128_MAX), net: d.uint(U128_MAX), fee: d.uint(U128_MAX) }),
-    valid: (e) => e.name === "UnusedWithdrawn" && positive(e.gross) && e.net + e.fee === e.gross,
+    valid: (e) => e.name === "UnusedWithdrawn" && !isZero(e.destination) && positive(e.gross) && e.net + e.fee === e.gross,
   },
   {
     signature: "MonthlyCommitmentSet(uint128,bool)", indexed: 0, data: 2,
@@ -128,7 +128,7 @@ const layouts: ReadonlyArray<Layout> = [
   {
     signature: "MonthlyCommitted(uint32,bytes32,uint128,uint256)", indexed: 1, data: 3,
     read: (t, d) => ({ name: "MonthlyCommitted", period: t.small(U32_MAX), allocationRoot: d.bytes32(), gross: d.uint(U128_MAX), awards: d.uint(U256_MAX) }),
-    valid: (e) => e.name === "MonthlyCommitted" && positive(e.awards) && !isZero(e.allocationRoot),
+    valid: (e) => e.name === "MonthlyCommitted" && positive(e.gross, e.awards) && !isZero(e.allocationRoot),
   },
   {
     signature: "MonthlyReserved(uint32,bytes32,bytes32,uint128,uint128,uint32,uint256)", indexed: 1, data: 6,
@@ -146,7 +146,7 @@ const layouts: ReadonlyArray<Layout> = [
   {
     signature: "VaultCreated(bytes32,address,address,address,uint8,uint8)", indexed: 3, data: 3,
     read: (t, d) => ({ name: "VaultCreated", projectId: t.bytes32(), token: t.address(), vault: t.address(), owner: d.address(), purpose: purposeOf(d.small(U8_MAX)), decimals: d.small(U8_MAX) }),
-    valid: (e) => e.name === "VaultCreated" && !isZero(e.vault) && !isZero(e.owner),
+    valid: (e) => e.name === "VaultCreated" && !isZero(e.projectId) && !isZero(e.vault) && !isZero(e.owner),
   },
   {
     signature: "IdentityAuthorityRotationProposed(address,address,uint64)", indexed: 2, data: 1,
