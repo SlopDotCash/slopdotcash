@@ -412,7 +412,7 @@ describe('polyglot Studio model simulation (spec/index.md, "Story: Preview the a
   });
 });
 
-describe("studio page build lock", () => {
+describe('studio page build lock (spec/index.md, "Story: Build the app")', () => {
   it("does not steal an old lock whose holder is still running", async () => {
     const studio = makeTempDir("studio-lock-");
     const lockFile = path.join(studio, ".vibe/page-build.lock");
@@ -442,8 +442,8 @@ describe("studio page build lock", () => {
     const lockFile = path.join(studio, ".vibe/page-build.lock");
     await withPageBuildLock(studio, async () => {
       fs.rmSync(lockFile);
-      fs.writeFileSync(lockFile, `${process.pid}\n`);
+      fs.writeFileSync(lockFile, `${process.pid + 1}\n`);
     }, 200);
-    expect(fs.readFileSync(lockFile, "utf8")).toBe(`${process.pid}\n`);
+    expect(fs.readFileSync(lockFile, "utf8")).toBe(`${process.pid + 1}\n`);
   });
 });

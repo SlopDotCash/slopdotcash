@@ -66,6 +66,7 @@ export function tryLock(file: string): (() => void) | number {
         const cur = fs.lstatSync(file, { bigint: true, throwIfNoEntry: false });
         if (!cur || cur.ino !== ino) return;
       }
+      if (holderOf(file) !== process.pid) return;
       fs.rmSync(file, { force: true });
     } catch { /* ignore */ }
   };
