@@ -21,7 +21,7 @@ export type Envelope = { readonly kind: "decoded"; readonly value: SignedEvmTran
 
 const SECP256K1_ORDER = BigInt("0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141");
 const HALF_ORDER = BigInt("0x7fffffffffffffffffffffffffffffff5d576e7357a4501ddfe92f46681b20a0");
-const EVEN_HEX = /^0x(?:[0-9a-f]{2})+$/u;
+const EVEN_HEX = /^0[xX](?:[0-9a-fA-F]{2})+$/u;
 
 /** @throws {never} */
 export function hexBytes(hex: string): Uint8Array | undefined {
