@@ -63,9 +63,28 @@ export interface ImplementationWeight {
 
 export function implementationShares(totalScoreThirds: number, weights: ReadonlyArray<ImplementationWeight>): ReadonlyArray<number> | undefined {
   const total = pointsOf(totalScoreThirds)
-  const order = weights.map((weight) => weight.actorNodeId).sort(compareCodeUnits)
-  const recipients: Recipient[] = weights.map((weight) => ({ actor: order.indexOf(weight.actorNodeId) + 1, lines: weight.lines }))
-  const lineTotal = weights.reduce((sum, weight) => sum + weight.lines, 0)
+  if (weights.some((weight) => weight.actorNodeId === "" || !Number.isSafeInteger(weight.lines) || weight.lines < 0)) return undefined
+  const aggregated: ImplementationWeight[] = []
+  const firstEntry = new Map<string, number>()
+  weights.forEach((weight, index) => {
+    const at = aggregated.findIndex((entry) => entry.actorNodeId === weight.actorNodeId)
+    if (at === -1) {
+      firstEntry.set(weight.actorNodeId, index)
+      aggregated.push({ actorNodeId: weight.actorNodeId, lines: weight.lines })
+    } else {
+      const prior = aggregated[at]
+      if (prior !== undefined) aggregated[at] = { actorNodeId: prior.actorNodeId, lines: prior.lines + weight.lines }
+    }
+  })
+  const order = aggregated.map((weight) => weight.actorNodeId).sort(compareCodeUnits)
+  const recipients: Recipient[] = aggregated.map((weight) => ({ actor: order.indexOf(weight.actorNodeId) + 1, lines: weight.lines }))
+  const lineTotal = aggregated.reduce((sum, weight) => sum + weight.lines, 0)
   if (!Number.isSafeInteger(total) || !Number.isSafeInteger(lineTotal) || !Number.isSafeInteger(total * Math.max(lineTotal, 1)) || !canWriteAllocation(total, recipients, true, false)) return undefined
-  return allocatePoints(total, recipients).map((share) => share.points / 10)
+  const allocated = allocatePoints(total, recipients)
+  const shares = weights.map(() => 0)
+  aggregated.forEach((weight, index) => {
+    const at = firstEntry.get(weight.actorNodeId)
+    if (at !== undefined) shares[at] = (allocated[index]?.points ?? 0) / 10
+  })
+  return shares
 }
