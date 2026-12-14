@@ -1,0 +1,23 @@
+// spec/operations/recordPublication.md, "Every release rebuilds /data/record.json without failing the release and never drops a published receipt"
+import { assert, describe, it } from "@effect/vitest"
+import { githubApiUrl } from "../src/release/record/build.vibe"
+
+const citation = 'spec/operations/recordPublication.md, "Every release rebuilds /data/record.json without failing the release and never drops a published receipt"'
+
+describe("githubApiUrl", () => {
+  it(`reads the GitHub API authority in any scheme or host case, with a root dot or default port (${citation})`, () => {
+    assert.deepStrictEqual(
+      {
+        plain: githubApiUrl("https://api.github.com/repos/a/b"),
+        upper: githubApiUrl("HTTPS://API.GITHUB.COM/repos/a/b"),
+        rootDot: githubApiUrl("https://api.github.com./repos/a/b"),
+        defaultPort: githubApiUrl("https://api.github.com:443/repos/a/b"),
+        lookalike: githubApiUrl("https://api.github.com.evil.example/repos/a/b"),
+        userinfo: githubApiUrl("https://api.github.com@evil.example/repos/a/b"),
+        http: githubApiUrl("http://api.github.com/repos/a/b"),
+        otherPort: githubApiUrl("https://api.github.com:8443/repos/a/b"),
+      },
+      { plain: true, upper: true, rootDot: true, defaultPort: true, lookalike: false, userinfo: false, http: false, otherPort: false },
+    )
+  })
+})

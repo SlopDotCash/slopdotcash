@@ -173,6 +173,11 @@ effect function writeRecord(outputPath: string, record: StoredRecord) {
   )
 }
 
+export function githubApiUrl(url: string): boolean {
+  const parsed = URL.parse(url)
+  return parsed !== null && parsed.protocol === "https:" && (parsed.hostname === "api.github.com" || parsed.hostname === "api.github.com.") && parsed.port === "" && parsed.username === "" && parsed.password === ""
+}
+
 function httpFetchers(
   http: HttpClient.HttpClient,
   run: <A, E>(program: A!E) => Promise<A>,
@@ -180,7 +185,7 @@ function httpFetchers(
 ) {
   const read = async (url: string, timeoutMs: number) => {
     const headers: Record<string, string> = { "user-agent": userAgent }
-    if (token !== "" && url.startsWith("https://api.github.com/")) {
+    if (token !== "" && githubApiUrl(url)) {
       headers.authorization = `Bearer ${token}`
     }
     const request = HttpClientRequest.get(url, { headers })
