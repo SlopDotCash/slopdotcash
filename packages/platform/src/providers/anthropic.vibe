@@ -60,7 +60,7 @@ export function messagesAnswer(body: unknown, accept: Acceptance): Answer {
   }
   const content = Array.isArray(reply.content) ? reply.content.map(recordOf) : []
   const texts = content.filter((block) => block?.type === "text").map((block) => block?.text)
-  if (accept === "exact" && (texts.length !== 1 || content.some((block) => !answerBlocks.has(block?.type)))) return { kind: "malformed" }
+  if ((accept === "exact" && texts.length !== 1) || (accept !== "firstText" && content.some((block) => !answerBlocks.has(block?.type)))) return { kind: "malformed" }
   const text = boundedText(accept === "allText" ? (texts.every((part) => typeof part === "string") ? texts.join("") : undefined) : texts[0], Number.MAX_SAFE_INTEGER)
   return text === undefined ? { kind: "malformed" } : { kind: "text", text, stopReason: stop }
 }

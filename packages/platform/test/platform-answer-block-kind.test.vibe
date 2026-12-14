@@ -1,0 +1,12 @@
+// spec/slopbot/review.md, "Each call is recorded free, and only a Surplus spending denial blocks the route"
+import { assert, describe, it } from "@effect/vitest"
+import { messagesAnswer } from "../src/providers/anthropic.vibe"
+
+const citation = `spec/slopbot/review.md, "Each call is recorded free, and only a Surplus spending denial blocks the route"`
+
+describe("messagesAnswer", () => {
+  it(`reads a whole answer only from answer blocks (${citation})`, () => {
+    const body = (type: string) => ({ stop_reason: "end_turn", content: [{ type: "text", text: "done" }, { type }] })
+    assert.deepStrictEqual([messagesAnswer(body("tool_use"), "allText").kind, messagesAnswer(body("thinking"), "allText").kind], ["malformed", "text"])
+  })
+})
