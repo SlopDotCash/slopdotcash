@@ -96,7 +96,7 @@ const cEscapeByte: Readonly<Record<string, number>> = { a: 7, b: 8, f: 12, n: 10
 
 /** @throws {never} */
 export function decodeGitQuotedPath(value: string): string | null {
-  if (!value.startsWith('"')) return value;
+  if (!value.startsWith('"')) return [...value].some((character) => character.charCodeAt(0) < 32 || character.charCodeAt(0) === 127) ? null : value;
   if (value.length < 2 || !value.endsWith('"')) return null;
   const bytes: number[] = [];
   let i = 1;
@@ -125,7 +125,7 @@ export function decodeGitQuotedPath(value: string): string | null {
           byte = byte * 8 + (digit - 48);
           digits += 1;
         }
-        if (digits === 0 || byte > 255) return null;
+        if (digits === 0 || byte === 0 || byte > 255) return null;
         bytes.push(byte);
         i += 1 + digits;
         continue;
