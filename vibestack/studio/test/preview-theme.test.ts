@@ -1,3 +1,4 @@
+// spec/index.md, "Story: Preview the app"
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
