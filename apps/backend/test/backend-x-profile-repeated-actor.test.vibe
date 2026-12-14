@@ -1,0 +1,11 @@
+// spec/backend/xConnection.md, "The verified X ID is reserved forever to the first GitHub identity that links it"
+import { assert, describe, it } from "@effect/vitest"
+import { xProfileActor } from "../src/xConnection/routes.vibe"
+
+const citation = 'spec/backend/xConnection.md, "The verified X ID is reserved forever to the first GitHub identity that links it"'
+
+describe("xProfileActor", () => {
+  it(`refuses a repeated actor field (${citation})`, () => {
+    assert.deepStrictEqual(["actor=abcd", "actor=abcd&actor=wxyz", "actor=ab", ""].map((value) => xProfileActor(new URLSearchParams(value))), ["abcd", undefined, undefined, undefined])
+  })
+})
