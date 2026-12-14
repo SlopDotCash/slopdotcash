@@ -200,10 +200,17 @@ effect function solanaBridgeNativeOf(text: string | undefined) {
   return try nativeLimitsOf(name, { perTransaction, perDay, additionalFeeReserve: "0" }, "zero")
 }
 
-effect function startOf(text: string | undefined) {
+export function buybackStartMillis(text: string | undefined): number | undefined {
   const value = (text ?? "").trim()
+  if (!utcInstant.test(value)) return undefined
   const millis = millisOf(value)
-  if (!utcInstant.test(value) || Number.isNaN(millis)) throw new ConfigInvalid({ name: "BUYBACK_START_AT", issue: "must be a UTC ISO-8601 instant" })
+  const canonical = value.includes(".") ? value : `${value.slice(0, -1)}.000Z`
+  return Number.isFinite(millis) && new Date(millis).toISOString() === canonical ? millis : undefined
+}
+
+effect function startOf(text: string | undefined) {
+  const millis = buybackStartMillis(text)
+  if (millis === undefined) throw new ConfigInvalid({ name: "BUYBACK_START_AT", issue: "must be a UTC ISO-8601 instant" })
   return millis
 }
 
