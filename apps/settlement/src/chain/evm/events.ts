@@ -106,7 +106,7 @@ const layouts: ReadonlyArray<Layout> = [
   {
     signature: "DestinationBound(uint64,address,uint64,bytes32,uint64)", indexed: 2, data: 3,
     read: (t, d) => ({ name: "DestinationBound", actor: t.uint(U64_MAX), destination: t.address(), version: d.uint(U64_MAX), claimDigest: d.bytes32(), activatesAt: d.uint(U64_MAX) }),
-    valid: (e) => e.name === "DestinationBound" && positive(e.actor, e.version) && !isZero(e.destination) && !isZero(e.claimDigest),
+    valid: (e) => e.name === "DestinationBound" && positive(e.actor, e.version, e.activatesAt) && !isZero(e.destination) && !isZero(e.claimDigest),
   },
   { signature: "BindingCancelled(uint64,uint64)", indexed: 1, data: 1, read: (t, d) => ({ name: "BindingCancelled", actor: t.uint(U64_MAX), version: d.uint(U64_MAX) }), valid: (e) => e.name === "BindingCancelled" && positive(e.actor, e.version) },
   { signature: "FeesClaimed(address,uint128)", indexed: 1, data: 1, read: (t, d) => ({ name: "FeesClaimed", recipient: t.address(), amount: d.uint(U128_MAX) }), valid: always },

@@ -16,6 +16,7 @@ const independent = parseAbi([
   "event AwardCommitted(bytes32 indexed id, uint64 indexed actorId, uint128 gross, uint128 fee, bytes32 sourceDigest)",
   "event Paid(bytes32 indexed id, uint64 indexed actorId, address indexed destination, uint64 version, uint128 gross, uint128 net, uint128 fee)",
   "event MonthlyReserved(uint32 indexed period, bytes32 allocationDigest, bytes32 allocationRoot, uint128 wholeGross, uint128 remainingGross, uint32 count, uint256 sourceSequence)",
+  "event DestinationBound(uint64 indexed actorId, address indexed destination, uint64 version, bytes32 claimDigest, uint64 activatesAt)",
 ]);
 
 const between = (minimum: bigint, maximum: bigint) => Schema.BigInt.check(Schema.isBetweenBigInt({ minimum, maximum }));
@@ -76,3 +77,30 @@ export const encodedEventsDecodeInCanonicalOrder = contract({
   },
 });
 
+
+// spec/contracts/evmEscrow.md, "Block time is positive"; spec/settlement/bindingAuthority.md, "Only the current authority binds, for the current version and before expiry, with the wallet's own signature"
+const binding = Schema.Struct({
+  actor: between(0n, U64_MAX),
+  destination: between(0n, 999_999n),
+  version: between(0n, U64_MAX),
+  claim: between(0n, U256_MAX),
+  activatesAt: between(0n, U64_MAX),
+});
+
+export const bindingsTheVaultCannotEmitDoNotDecode = contract({
+  input: binding,
+  run: (value) => {
+    const position = { address: vault, blockNumber: 21n, blockHash: word(22n), transactionHash: word(23n), logIndex: 0, removed: false };
+    const topics = encodeEventTopics({ abi: independent, eventName: "DestinationBound", args: { actorId: value.actor, destination: address(value.destination) } });
+    const data = encodeAbiParameters([{ type: "uint64" }, { type: "bytes32" }, { type: "uint64" }], [value.version, word(value.claim), value.activatesAt]);
+    return decodeEscrowLogs(vault, [{ ...position, topics: topics as ReadonlyArray<Hex>, data }]).map(describe);
+  },
+  invariant: (value, decoded) => {
+    const at = [21n, 0];
+    const expected =
+      value.actor > 0n && value.version > 0n && value.destination !== 0n && value.claim !== 0n && value.activatesAt > 0n
+        ? [{ at, event: { name: "DestinationBound", actor: value.actor, destination: address(value.destination), version: value.version, claimDigest: word(value.claim), activatesAt: value.activatesAt } }]
+        : [{ at, kind: "malformed" }];
+    return JSON.stringify(decoded, stringify) === JSON.stringify(expected, stringify);
+  },
+});
