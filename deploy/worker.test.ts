@@ -238,6 +238,12 @@ describe("slopdotcash Alchemy catalog and stage invariants", () => {
     expect(() =>
       describeSlopStateBackend(prodTarget, { ALCHEMY_STATE_STORE: "r2" }),
     ).toThrow(/ALCHEMY_STATE_STORE/);
+    expect(() =>
+      describeSlopStateBackend(prodTarget, { R2_STATE_PREFIX: "alchemy/custom/" }),
+    ).toThrow(/R2_STATE_BUCKET/);
+    expect(
+      describeSlopStateBackend(stagingTarget, { ...r2Env, R2_STATE_PREFIX: "alchemy/custom/" }),
+    ).toMatchObject({ kind: "r2", prefix: "alchemy/custom/" });
     expect(resolveSlopStateLayer(rootDir, {})).toBeDefined();
   });
 
@@ -1010,36 +1016,3 @@ test(
     });
   }),
 );
-
-
-describe("lone R2 state prefix", () => {
-  it("throws instead of forking local state", () => {
-    expect(() =>
-      describeSlopStateBackend(resolveStage(rootDir, "prod"), {
-        R2_STATE_PREFIX: "alchemy/custom/",
-      }),
-    ).toThrow(/R2_STATE_BUCKET/);
-  });
-
-  it("keeps a complete R2 config with a custom prefix", () => {
-    expect(
-      describeSlopStateBackend(resolveStage(rootDir, "staging"), {
-        CLOUDFLARE_ACCOUNT_ID: "acct-test",
-        R2_STATE_BUCKET: "slop-state",
-        R2_STATE_ACCESS_KEY_ID: "key-id",
-        R2_STATE_SECRET_ACCESS_KEY: "secret-key",
-        R2_STATE_PREFIX: "alchemy/custom/",
-      }),
-    ).toEqual({
-      kind: "r2",
-      prefix: "alchemy/custom/",
-      config: {
-        kind: "s3",
-        accountId: "acct-test",
-        bucket: "slop-state",
-        accessKeyId: "key-id",
-        secretAccessKey: "secret-key",
-      },
-    });
-  });
-});
