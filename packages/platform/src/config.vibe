@@ -81,9 +81,10 @@ export function loopbackOrigin(origin: string | undefined) {
 export const productionBeaconTag = `<script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token":"230b277fc6fe4a279c8b06cf7e569719","spa":true,"send":{"to":"/cdn-cgi/rum"}}'></script>`
 
 export function withProductionBeacon(html: string) {
-  if (html.includes("static.cloudflareinsights.com")) return html
-  if (html.split("</body>").length - 1 !== 1) return undefined
-  return html.replaceAll("</body>", `${productionBeaconTag}</body>`)
+  if (html.includes(productionBeaconTag)) return html
+  const bodies = html.match(/<\/body\s*>/giu) ?? []
+  if (bodies.length !== 1) return undefined
+  return html.replace(/<\/body\s*>/iu, `${productionBeaconTag}${bodies[0]}`)
 }
 
 export function localDevelopmentOrigin(origin: string) {
