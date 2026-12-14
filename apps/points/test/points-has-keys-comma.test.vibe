@@ -1,0 +1,13 @@
+// spec/points/window.md, "Publication needs a verified complete census; a failure keeps the previous window"
+import { assert, it } from "@effect/vitest"
+import { hasKeys } from "../src/client/snapshot/checks.vibe"
+
+it('hasKeys compares key sets, so a key containing a comma is not two keys (spec/points/window.md, "Publication needs a verified complete census; a failure keeps the previous window")', () => {
+  assert.strictEqual(hasKeys({ a: 1, b: 2 }, ["b", "a"]), true)
+  assert.strictEqual(hasKeys({ "a,b": 1 }, ["a", "b"]), false)
+  assert.strictEqual(hasKeys({ a: 1, "b,c": 2 }, ["a,b", "c"]), false)
+  assert.strictEqual(hasKeys({ "a,b": 1 }, ["a,b"]), true)
+  assert.strictEqual(hasKeys({ a: 1 }, ["a", "b"]), false)
+  assert.strictEqual(hasKeys(null, []), false)
+  assert.strictEqual(hasKeys([], []), false)
+})
