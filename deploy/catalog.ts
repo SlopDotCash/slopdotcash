@@ -314,9 +314,11 @@ export function loadReviewedConfigs(rootDir: string): readonly ReviewedConfig[] 
 }
 
 function routeKey(pattern: string): string {
-  const bare = pattern.trim().toLowerCase().replace(/^https?:\/\//u, "").replace(/\/\*$/u, "").replace(/\/$/u, "");
+  const trimmed = pattern.trim();
+  const lowered = trimmed.toLowerCase();
+  const bare = (lowered.startsWith("https://") ? trimmed.slice(8) : lowered.startsWith("http://") ? trimmed.slice(7) : trimmed).replace(/\/\*$/u, "").replace(/\/$/u, "");
   const slash = bare.indexOf("/");
-  const host = (slash === -1 ? bare : bare.slice(0, slash)).replace(/\.$/u, "");
+  const host = (slash === -1 ? bare : bare.slice(0, slash)).toLowerCase().replace(/\.$/u, "");
   return slash === -1 ? host : `${host}${bare.slice(slash)}`;
 }
 
