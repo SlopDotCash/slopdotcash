@@ -1,0 +1,11 @@
+// spec/contributor/artifactTransport.md, "Each request carries a credential only at the GitHub authority"
+import { assert, describe, it } from "@effect/vitest"
+import { transientHttpStatus } from "../src/artifacts/limits.ts"
+
+const citation = `spec/contributor/artifactTransport.md, "Each request carries a credential only at the GitHub authority"`
+
+describe("transientHttpStatus", () => {
+  it(`reads only a whole status (${citation})`, () => {
+    assert.deepStrictEqual([transientHttpStatus(503), transientHttpStatus(500.5), transientHttpStatus(429), transientHttpStatus(404)], [true, false, true, false])
+  })
+})
