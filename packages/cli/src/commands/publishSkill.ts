@@ -166,16 +166,19 @@ const REGISTRY_PRESETS: Readonly<Record<RegistryAlias, RegistryPreset>> = {
   },
 };
 
-function isRegistryAlias(value: string): value is RegistryAlias {
-  return value === "clawhub" || value === "skills-sh" || value === "agentskills";
+export function registryAliasOf(value: string): RegistryAlias | undefined {
+  const alias = value.trim().toLowerCase();
+  return alias === "clawhub" || alias === "skills-sh" || alias === "agentskills" ? alias : undefined;
 }
 
-function isSkillSelection(value: string): value is SkillSelection {
-  return value === "all" || value === "slop" || value === "slop-contributor" || value === "slop-maintainer";
+export function skillSelectionOf(value: string): SkillSelection | undefined {
+  const selection = value.trim().toLowerCase();
+  return selection === "all" || selection === "slop" || selection === "slop-contributor" || selection === "slop-maintainer" ? selection : undefined;
 }
 
-function isPublishAction(value: string): value is PublishAction {
-  return value === "validate" || value === "package" || value === "publish";
+export function publishActionOf(value: string): PublishAction | undefined {
+  const action = value.trim().toLowerCase();
+  return action === "validate" || action === "package" || action === "publish" ? action : undefined;
 }
 
 function sha256Hex(bytes: Uint8Array): string {
@@ -422,8 +425,9 @@ function resolveRegistry(
   if (tokenEnvOverride !== undefined && !ENV_NAME_PATTERN.test(tokenEnvOverride)) {
     return { ok: false, message: `Invalid --token-env "${tokenEnvOverride}". Expected an uppercase environment variable name.` };
   }
-  if (isRegistryAlias(selected)) {
-    const preset = REGISTRY_PRESETS[selected];
+  const alias = registryAliasOf(selected);
+  if (alias !== undefined) {
+    const preset = REGISTRY_PRESETS[alias];
     const override = process.env[preset.baseUrlEnv]?.trim();
     const rawBase = override !== undefined && override.length > 0 ? override : preset.baseUrl;
     let parsedBase: URL;
@@ -616,8 +620,8 @@ export const publishSkillCommand = defineCommand({
     },
   },
   run: async ({ flags, positionals }, ctx) => {
-    const rawAction = positionals[0] ?? "publish";
-    if (positionals.length > 1 || !isPublishAction(rawAction)) {
+    const rawAction = publishActionOf(positionals[0] ?? "publish");
+    if (positionals.length > 1 || rawAction === undefined) {
       return {
         ok: false,
         message: `Unknown action "${positionals.join(" ")}". Expected validate, package, or publish.`,
@@ -625,11 +629,11 @@ export const publishSkillCommand = defineCommand({
       };
     }
 
-    const rawSkill = flags.skill ?? "slop-contributor";
-    if (!isSkillSelection(rawSkill)) {
+    const rawSkill = skillSelectionOf(flags.skill ?? "slop-contributor");
+    if (rawSkill === undefined) {
       return {
         ok: false,
-        message: `Unknown skill "${rawSkill}". Expected slop-contributor, slop, slop-maintainer, or all.`,
+        message: `Unknown skill "${flags.skill ?? ""}". Expected slop-contributor, slop, slop-maintainer, or all.`,
         exitCode: 2,
       };
     }
