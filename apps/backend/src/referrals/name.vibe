@@ -13,7 +13,8 @@ export function nameEvidence(text: string): NameEvidence {
   const syntaxValid = referralCode.test(text)
   const key = syntaxValid ? text.toLowerCase() : ""
   const bare = key.replaceAll(/[-_]/gu, "")
-  return { text, key, syntaxValid, reserved: reservedNames.has(bare) || reservedParts.some((part) => bare.includes(part)) }
+  const parts = key.split(/[-_]/u)
+  return { text, key, syntaxValid, reserved: reservedNames.has(bare) || reservedParts.some((part) => parts.includes(part)) }
 }
 
 export interface GitHubLookup {
