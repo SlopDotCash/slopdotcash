@@ -1,0 +1,11 @@
+// spec/security/admission.md, "An assessment is bound to its queued revision, commit and template"
+import { assert, describe, it } from "@effect/vitest"
+import { repeatedJsonKey } from "../src/admission/pins.vibe"
+
+const citation = `spec/security/admission.md, "An assessment is bound to its queued revision, commit and template"`
+
+describe("repeatedJsonKey", () => {
+  it(`refuses a pinned manifest naming one field twice (${citation})`, () => {
+    assert.deepStrictEqual(['{"a":1}', '{"a":1,"a":2}', '{"a":1,"\\u0061":2}', '{"a":{"b":1,"b":2}}', '{"a":"\\"a\\":1"}', '[{"a":1},{"a":2}]'].map((text) => repeatedJsonKey(text)), [false, true, true, true, false, false])
+  })
+})
