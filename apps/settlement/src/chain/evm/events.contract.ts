@@ -16,6 +16,7 @@ const independent = parseAbi([
   "event AwardCommitted(bytes32 indexed id, uint64 indexed actorId, uint128 gross, uint128 fee, bytes32 sourceDigest)",
   "event Paid(bytes32 indexed id, uint64 indexed actorId, address indexed destination, uint64 version, uint128 gross, uint128 net, uint128 fee)",
   "event MonthlyReserved(uint32 indexed period, bytes32 allocationDigest, bytes32 allocationRoot, uint128 wholeGross, uint128 remainingGross, uint32 count, uint256 sourceSequence)",
+  "event VaultCreated(bytes32 indexed projectId, address indexed token, address indexed vault, address owner, uint8 purpose, uint8 decimals)",
 ]);
 
 const between = (minimum: bigint, maximum: bigint) => Schema.BigInt.check(Schema.isBetweenBigInt({ minimum, maximum }));
@@ -76,3 +77,26 @@ export const encodedEventsDecodeInCanonicalOrder = contract({
   },
 });
 
+// spec/contracts/evmEscrow.md, "The caller becomes the owner of the only vault for its key"
+const nativeVault = Schema.Struct({
+  native: Schema.Boolean,
+  decimals: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 255 })),
+});
+
+export const nativeVaultsAlwaysHaveEighteenDecimals = contract({
+  input: nativeVault,
+  run: (value) => {
+    const token = value.native ? address(0n) : address(9n);
+    const position = { address: vault, blockNumber: 41n, blockHash: word(42n), transactionHash: word(43n), logIndex: 0, removed: false };
+    const topics = encodeEventTopics({ abi: independent, eventName: "VaultCreated", args: { projectId: word(3n), token, vault: address(12345n) } });
+    const data = encodeAbiParameters([{ type: "address" }, { type: "uint8" }, { type: "uint8" }], [address(7n), 0, value.decimals]);
+    return decodeEscrowLogs(vault, [{ ...position, topics: topics as ReadonlyArray<Hex>, data }]).map(describe);
+  },
+  invariant: (value, decoded) => {
+    const at = [41n, 0];
+    const token = value.native ? address(0n) : address(9n);
+    const event = { name: "VaultCreated", projectId: word(3n), token, vault: address(12345n), owner: address(7n), purpose: 0, decimals: value.decimals };
+    const expected = !value.native || value.decimals === 18 ? [{ at, event }] : [{ at, kind: "malformed" }];
+    return JSON.stringify(decoded, stringify) === JSON.stringify(expected, stringify);
+  },
+});

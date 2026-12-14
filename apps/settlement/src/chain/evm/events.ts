@@ -146,7 +146,7 @@ const layouts: ReadonlyArray<Layout> = [
   {
     signature: "VaultCreated(bytes32,address,address,address,uint8,uint8)", indexed: 3, data: 3,
     read: (t, d) => ({ name: "VaultCreated", projectId: t.bytes32(), token: t.address(), vault: t.address(), owner: d.address(), purpose: purposeOf(d.small(U8_MAX)), decimals: d.small(U8_MAX) }),
-    valid: (e) => e.name === "VaultCreated" && !isZero(e.vault) && !isZero(e.owner),
+    valid: (e) => e.name === "VaultCreated" && !isZero(e.vault) && !isZero(e.owner) && (!isZero(e.token) || e.decimals === 18),
   },
   {
     signature: "IdentityAuthorityRotationProposed(address,address,uint64)", indexed: 2, data: 1,
