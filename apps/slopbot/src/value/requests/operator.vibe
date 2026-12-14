@@ -67,11 +67,16 @@ export effect function readValueQueueTotals() {
   } satisfies ValueQueueTotals
 }
 
+export function valueQueueDetail(query: URLSearchParams): boolean {
+  const values = query.getAll("rows")
+  return values.length === 1 && values[0] === "1"
+}
+
 effect function answer() {
   const request = try HttpServerRequest.HttpServerRequest
   if (!(try (try ValueQueueAccess).authorized(request.headers.authorization))) return json({ error: "not_found" }, 404)
   if (request.method !== "GET" && request.method !== "HEAD") return json({ error: "method_not_allowed" }, 405, cacheHeaders)
-  const detail = new URL(request.originalUrl).searchParams.get("rows") === "1"
+  const detail = valueQueueDetail(new URL(request.originalUrl).searchParams)
   const totals = try readValueQueueTotals()
   return json({ schema: VALUE_QUEUE_SCHEMA, generatedAt: try isoNow(), totals, rows: detail ? try readValueQueue() : [] }, 200, cacheHeaders)
 }
