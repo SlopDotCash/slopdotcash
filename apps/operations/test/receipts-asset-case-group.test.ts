@@ -17,10 +17,10 @@ test('one EVM asset spelled in two cases is one receipt group (spec/operations/r
     payments,
     recipients: new Map([["p1", { actor: "111", login: "alice" }], ["p2", { actor: "222", login: "bob" }]]),
     projects: new Map([["feed", { name: "Feed" }]]),
-    totals: new Map([[`feed|base-mainnet|${checksummed}`, totals], [`feed|base-mainnet|${lower}`, totals]]),
+    totals: new Map([[`feed|base-mainnet|${lower}`, totals]]),
     confirmed: new Set(payments.map((p) => `${p.network}:${p.tx}`)),
     now: new Date("2026-11-10T00:00:00.000Z"),
     teamIds: [],
   });
-  expect(items.map((item) => [item.month, item.total, item.contributors])).toEqual([["2026-10", "200", 2]]);
+  expect(items.map((item) => [item.month, item.total, item.contributors, item.privateRecords, item.feeExact])).toEqual([["2026-10", "200", 2, false, true]]);
 });
