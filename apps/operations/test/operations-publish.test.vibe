@@ -653,7 +653,6 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer), { ex
     const root = files.join(directory, "checkout")
     const configPath = files.join(root, "apps/operations/wrangler/notify.production.jsonc")
     try written(configPath, `{
-      // reviewed production notify Worker
       "name": "slop-notify",
       "main": "../../app/dist/notify.js",
       "workers_dev": false,
