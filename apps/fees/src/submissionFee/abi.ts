@@ -106,7 +106,7 @@ export function decodeFeeLog(log: LogLike): DecodedFeeLog {
 
 /** @throws {never} */
 export function depositsCalldata(id: number): Hex {
-  if (!Number.isSafeInteger(id) || id < 0) return "0x";
+  if (!Number.isSafeInteger(id) || id <= 0) return "0x";
   return encodeFunctionData({ abi: submissionDepositsAbi, functionName: "deposits", args: [BigInt(id)] });
 }
 
@@ -129,7 +129,7 @@ export function decodeDeposit(data: Hex): ChainDeposit | undefined {
 
 /** @throws {never} */
 export function resolveCalldata(entries: ReadonlyArray<SendEntry>): Hex {
-  if (entries.some((entry) => !Number.isSafeInteger(entry.id) || entry.id < 0)) return "0x";
+  if (entries.some((entry) => !Number.isSafeInteger(entry.id) || entry.id <= 0)) return "0x";
   return encodeFunctionData({
     abi: submissionDepositsAbi,
     functionName: "resolveMany",
