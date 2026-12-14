@@ -61,9 +61,10 @@ function isTemplatePath(filePath: string): boolean {
 /** @throws {never} */
 export function findingsLocationOf(result: RecordedResult | undefined): FindingsLocation | undefined {
   if (result === undefined) return undefined;
-  const held = result.artifacts.filter((artifact) => artifact.state !== "released");
-  let template = held.some((artifact) => isTemplatePath(artifact.path));
-  let repository = held.some((artifact) => !isTemplatePath(artifact.path));
+  // The location locates findings. A held artifact may block clearance on
+  // its own, but with no findings there is nothing to locate or blame.
+  let template = false;
+  let repository = false;
   let unknown = false;
   for (const finding of result.findings) {
     const path = pathOf(finding.evidence);
@@ -141,7 +142,10 @@ export function quarantinedScanMessage(completedAt: string | null, result: Recor
       && scanThreats.every((threat) => result.checks[threat] !== "not-run")
       && scanSurfaces.every((surface) => result.coverage[surface].state === "complete")
     : result.modelReviews.length > 0 && result.modelReviews.every((review) => review.status === "completed");
-  if (location === undefined) return completed ? finished : unfinished;
+  if (location === undefined) {
+    const held = result.artifacts.some((artifact) => artifact.state !== "released");
+    return held ? `${completed ? finished : unfinished} A held artifact was not released.` : completed ? finished : unfinished;
+  }
   const findings = location === "unknown" ? "Findings" : `Findings ${findingLocations[location]}`;
   const separateCoverageGap = isScanResult(result) && result.visibilityGaps.some((gap) => !advisoryReviewGap(gap));
   const locatesBlock = !isScanResult(result) || result.findings.every((finding) => finding.severity === "high" || finding.severity === "critical");
