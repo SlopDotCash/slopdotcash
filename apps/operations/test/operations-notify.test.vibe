@@ -185,7 +185,7 @@ effect function blogEnv(changes: Partial<NotifyEnv> = {}) {
     const refusal = blogMail.binding(mail as Parameters<typeof blogMail.binding>[0])
     return refusal === undefined ? Promise.resolve() : Promise.reject(new Error(refusal))
   }
-  return { ...env, ADMIN_EMAIL: { send }, ADMIN_EMAILS: "ops@slop.test, lead@slop.test", ...changes } satisfies NotifyEnv
+  return { ...env, ADMIN_EMAIL: { send }, ADMIN_EMAILS: "ops@slop.test, lead@slop.test,", ...changes } satisfies NotifyEnv
 }
 
 effect function blogRun(env: NotifyEnv) {
