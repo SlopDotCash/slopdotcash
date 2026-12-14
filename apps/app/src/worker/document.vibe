@@ -200,6 +200,10 @@ effect function blogFileResponse(environment: string | undefined, blog: BlogRead
   return xmlDocument(request.method === "HEAD" ? null : xml, blogFileTypes[path])
 }
 
+export function htmlDocumentType(contentType: string | null): boolean {
+  return (contentType ?? "").split(";")[0]?.trim().toLowerCase() === "text/html"
+}
+
 effect function served(assets: Fetcher, environment: string | undefined, data: R2Bucket | undefined, blog: BlogReads, request: globalThis.Request) {
   const live = try liveDataResponse(data, request)
   if (live !== undefined) return live
@@ -212,7 +216,7 @@ effect function served(assets: Fetcher, environment: string | undefined, data: R
   const asset = try orDie(tryPromise(() => assets.fetch(slug === undefined ? request : unconditional(request))))
   const response = slug === undefined ? asset : unvalidated(asset)
   if (request.method !== "GET" && request.method !== "HEAD") return response
-  if (response.status < 200 || response.status >= 300 || !(response.headers.get("content-type") ?? "").includes("text/html")) return response
+  if (response.status < 200 || response.status >= 300 || !htmlDocumentType(response.headers.get("content-type"))) return response
   const sponsor = cash && sponsorPage(pathname)
   const post = slug === undefined || request.method !== "GET" ? undefined : try blog.head(slug)
   const head = post === "missing" ? missingPostHead : post !== undefined ? blogHead(post) : cash && !sponsor && slug === undefined ? addressHead(pathname, search) : undefined
