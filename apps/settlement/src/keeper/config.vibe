@@ -275,7 +275,7 @@ export effect function keeperConfig(text: string | undefined, override: string |
 }
 
 export function keeperMode(text: string | undefined): KeeperMode {
-  const value = text ?? "off"
+  const value = (text ?? "off").trim().toLowerCase()
   if (value === "off") return "Off"
   if (value === "dry_run") return "DryRun"
   if (value === "execute") return "Execute"
