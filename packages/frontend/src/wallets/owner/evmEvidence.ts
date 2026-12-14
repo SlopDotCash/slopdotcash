@@ -83,7 +83,7 @@ export function receiptOf(value: unknown): WalletReceipt | undefined {
   if (receipt === undefined) return undefined;
   const { status, transactionHash, blockNumber, blockHash, logs } = receipt;
   const block = quantity(blockNumber);
-  if (typeof status !== "string" || typeof transactionHash !== "string" || block === undefined || typeof blockHash !== "string" || !Array.isArray(logs)) return undefined;
+  if (typeof status !== "string" || typeof transactionHash !== "string" || !hashPattern.test(transactionHash) || block === undefined || typeof blockHash !== "string" || !hashPattern.test(blockHash) || !Array.isArray(logs)) return undefined;
   const parsed = logs.map(logOf);
   if (parsed.some((log) => log === undefined)) return undefined;
   return { status, transactionHash, blockNumber: block, blockHash, transactionIndex: quantity(receipt.transactionIndex), logs: parsed.filter((log) => log !== undefined) };
@@ -108,7 +108,7 @@ export function blockNumberOf(value: unknown): bigint | undefined {
 /** @throws {never} */
 export function blockHashOf(value: unknown): string | undefined {
   const hash = record(value)?.hash;
-  return typeof hash === "string" ? hash : undefined;
+  return typeof hash === "string" && hashPattern.test(hash) ? hash : undefined;
 }
 
 /** @throws {never} */
