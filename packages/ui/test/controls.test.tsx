@@ -5,7 +5,7 @@
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterAll, afterEach, beforeAll, expect, it } from "vitest";
-import { Checkbox, CopyButton, initialOf, Pagination, ProjectCard, usePagination } from "../src/index.ts";
+import { Checkbox, CopyButton, initialOf, Pagination, ProjectCard, RadioGroup, usePagination } from "../src/index.ts";
 
 const environment = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
 const previous = environment.IS_REACT_ACT_ENVIRONMENT;
@@ -126,4 +126,25 @@ it("shows a name's first grapheme whole as its initial, never half a character",
   expect(initialOf("")).toBe("");
   const host = show(<ProjectCard name={"\u{1f680} Rocket"} />);
   expect(host.querySelector("span[aria-hidden]")?.textContent).toBe("\u{1f680}");
+});
+
+it("gives each radio option its own label target even when values repeat or carry spaces", () => {
+  const host = show(
+    <RadioGroup
+      legend="Network"
+      options={[
+        { value: "same value", label: "First" },
+        { value: "same value", label: "Second" },
+        { value: "", label: "Empty" },
+      ]}
+    />,
+  );
+  const labels = [...host.querySelectorAll("label")];
+  const targets = labels.map((label) => label.getAttribute("for"));
+  expect(new Set(targets).size).toBe(3);
+  for (const target of targets) {
+    expect(target).not.toContain(" ");
+    expect(host.querySelector(`[id="${target}"]`)).not.toBeNull();
+  }
+  expect(labels.map((label) => label.textContent)).toEqual(["First", "Second", "Empty"]);
 });
