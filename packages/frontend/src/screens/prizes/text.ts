@@ -85,7 +85,9 @@ export const missedText = (backstopAt: number) => `No split was proposed in time
 
 export const cutText = (cut: number) => `${cut} more ${cut === 1 ? "account" : "accounts"} with merged work fell outside the 500 paid.`;
 
-export function prizeExplorer(network: string, vault: string): string {
+export function prizeExplorer(network: string, vault: string): string | undefined {
   if (network === "solana-mainnet") return `https://explorer.solana.com/address/${encodeURIComponent(vault)}`;
-  return `${evmExplorerOrigin(network === "base-mainnet" ? "base" : "robinhood")}/address/${vault}`;
+  if (network === "base-mainnet") return `${evmExplorerOrigin("base")}/address/${encodeURIComponent(vault)}`;
+  if (network === "robinhood-mainnet") return `${evmExplorerOrigin("robinhood")}/address/${encodeURIComponent(vault)}`;
+  return undefined;
 }
