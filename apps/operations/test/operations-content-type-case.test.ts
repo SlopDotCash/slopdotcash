@@ -1,3 +1,4 @@
+// spec/operations/release.md, "Served bytes are verified against the deployment's own source"
 import { describe, expect, it } from "vitest";
 import { contentTypeOf } from "../src/release/evidence/capture.vibe";
 
