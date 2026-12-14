@@ -1,0 +1,11 @@
+// spec/fees/solanaRpcRotation.md, "A rotation starts only from protected manual main, the exact pinned active version and byte-identical fee source"
+import { assert, describe, it } from "@effect/vitest"
+import { repeatedJsonKey } from "../src/programs/feeSourceParity.vibe"
+
+const citation = `spec/fees/solanaRpcRotation.md, "A rotation starts only from protected manual main, the exact pinned active version and byte-identical fee source"`
+
+describe("repeatedJsonKey", () => {
+  it(`refuses a parity manifest naming one field twice (${citation})`, () => {
+    assert.deepStrictEqual(['{"name":"fees"}', '{"name":"fees","name":"other"}', '{"name":"fees","\\u006eame":"other"}', '{"dependencies":{"a":"1","a":"2"}}', '{"a":{"name":"x"},"b":{"name":"y"}}'].map((value) => repeatedJsonKey(value)), [false, true, true, true, false])
+  })
+})
