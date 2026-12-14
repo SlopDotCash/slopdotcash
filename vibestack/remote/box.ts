@@ -267,7 +267,13 @@ class Session {
       if (socket.destroyed) return;
       let message: ReturnType<typeof decodeToBox>;
       try { message = decodeToBox(line); } catch { socket.destroy(); return; }
-      if (!("frame" in message) && message.t === "hello") { follower = this.hello(socket, message); return; }
+      // Hello is the first line of a link: a second one would repoint this socket at another follower and
+      // leave the first one's link pointing at it forever, so the job would read as linked after it closed.
+      if (!("frame" in message) && message.t === "hello") {
+        if (follower) { socket.destroy(); return; }
+        follower = this.hello(socket, message);
+        return;
+      }
       if (follower?.link?.socket !== socket) { socket.destroy(); return; }
       follower.lastSeenAt = Date.now();
       if ("frame" in message) {

@@ -8,6 +8,18 @@ import { boxFor, GATE, git, isAck, jobKey, laptopFor, link, owned, read, registe
 registerCleanup();
 
 describe("run links: detach and followers", () => {
+  it("ends a link that says hello twice instead of leaving the first follower linked to its socket", async () => {
+    const { home, request } = boxFor("sleep 1; echo done");
+    const first = await startRun(home, "hello-1", request);
+    first.send({ t: "hello", seen: 0, client: "second-client" });
+    // The link ends at the second hello; the job itself goes on and its owner leaves once it finishes,
+    // rather than reading as linked to a client whose socket is gone.
+    let closed = false;
+    void first.closed.then(() => { closed = true; });
+    await until(() => (closed ? true : undefined), "the link to end at the second hello", 30_000);
+    await until(() => (owned(home, "hello-1") ? undefined : true), "the owner to leave", 60_000);
+  }, 300_000);
+
   it("runs none of the user's commands for a client that never acknowledged the run", async () => {
     const { home, request, worktree } = boxFor("touch ran", ["touch setup-ran"]);
     const first = await startRun(home, "gate-1", request, false);
