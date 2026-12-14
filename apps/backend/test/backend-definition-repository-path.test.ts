@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { definitionProblem } from "../src/projects/owner/definition.ts";
+import { definitionProblem, historicalDefinitionProblem } from "../src/projects/owner/definition.ts";
 
 function projectWithAlias(alias: string | undefined) {
   const repository: Record<string, unknown> = {
@@ -120,4 +120,20 @@ it('refuses an empty host label in the steward website too (spec/backend/project
   expect(definitionProblem(withWebsite("https://example.org./"), {})).toBeUndefined();
   expect(definitionProblem(withWebsite("https://.example.org/"), {})).toMatch(/project\.steward\.website is not an allowed HTTPS URL/);
   expect(definitionProblem(withWebsite("https://example..org/"), {})).toMatch(/project\.steward\.website is not an allowed HTTPS URL/);
+});
+
+it('binds the steward nodeId to the steward actorId when the nodeId decodes (spec/backend/projects.md, "Owner revisions publish at once against the expected revision")', () => {
+  const base = projectWithAlias(undefined);
+  const withNodeId = (nodeId: string) => ({ ...base, steward: { ...base.steward, github: { ...base.steward.github, nodeId } } });
+  expect(definitionProblem(withNodeId("MDQ6VXNlcjUx"), {})).toBeUndefined();
+  expect(definitionProblem(withNodeId("U_kgDOAAAAMw"), {})).toBeUndefined();
+  expect(definitionProblem(withNodeId("MDQ6VXNlcjk5OQ=="), {})).toMatch(/project\.steward\.github\.nodeId does not match its actorId/);
+  expect(definitionProblem(withNodeId("U_kgDOAAAD5w"), {})).toMatch(/project\.steward\.github\.nodeId does not match its actorId/);
+});
+
+it('tolerates shorthand steward nodeIds and grandfathers mismatches on historical reads (spec/backend/projects.md, "Owner revisions publish at once against the expected revision")', () => {
+  const base = projectWithAlias(undefined);
+  const withNodeId = (nodeId: string) => ({ ...base, steward: { ...base.steward, github: { ...base.steward.github, nodeId } } });
+  expect(definitionProblem(withNodeId("U_51"), {})).toBeUndefined();
+  expect(historicalDefinitionProblem(withNodeId("MDQ6VXNlcjk5OQ=="), {})).toBeUndefined();
 });

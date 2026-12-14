@@ -405,6 +405,10 @@ function validateSteward(value: unknown, historical: boolean): Json {
   exactKeys(github, ["actorId", "login", "nodeId", "profileUrl", "type"], `${field}.github`);
   numericId(github.actorId, `${field}.github.actorId`);
   text(github.nodeId, `${field}.github.nodeId`, { max: 100, pattern: nodeIdPattern });
+  if (!historical) {
+    const decodedActorId = githubUserIdFromNodeId(String(github.nodeId));
+    if (decodedActorId !== 0n && decodedActorId.toString() !== String(github.actorId)) fail(`${field}.github.nodeId does not match its actorId`);
+  }
   const login = text(github.login, `${field}.github.login`, { max: 39, pattern: loginPattern });
   if (github.type !== "User" && github.type !== "Organization") fail(`${field}.github.type is invalid`);
   const profileUrl = url(github.profileUrl, `${field}.github.profileUrl`, "https://github.com");
