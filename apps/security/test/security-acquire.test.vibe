@@ -176,7 +176,7 @@ layer(Layer.mergeAll(NodeServices.layer, systemGit), { excludeTestServices: true
         followed: ["CLAUDE.md", "README.md", "chain.md", "docs/CLAUDE.md"],
         layout: ["inventory.json", "objects"],
         tamperedLink: "Acquired object bytes changed",
-        policy: "6530e81851dae187f16d18a4ae8a256157154969c4c7266e22196ff6461d2a58",
+        policy: "d844e65a2fc3a1893c66872a52729ba39b1d15c452d84e548a0e94189755ab9d",
       },
     )
   }))
