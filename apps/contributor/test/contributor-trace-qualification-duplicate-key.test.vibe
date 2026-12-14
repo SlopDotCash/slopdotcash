@@ -1,0 +1,11 @@
+// spec/contributor/traceServer.md, "A trace doubles accepted work only through its own single opened pull request, finalized by the merge, with a passing structural check"
+import { assert, describe, it } from "@effect/vitest"
+import { traceLineJsonOf } from "../src/traces/qualification.vibe"
+
+const citation = `spec/contributor/traceServer.md, "A trace doubles accepted work only through its own single opened pull request, finalized by the merge, with a passing structural check"`
+
+describe("traceLineJsonOf", () => {
+  it(`refuses a trace line naming one field twice (${citation})`, () => {
+    assert.deepStrictEqual([traceLineJsonOf('{"a":1}'), traceLineJsonOf('{"a":1,"a":2}'), traceLineJsonOf('{"a":1,"\\u0061":2}'), traceLineJsonOf('{"a":{"b":1,"b":2}}'), traceLineJsonOf('{"a":"\\"a\\":1"}'), traceLineJsonOf('[{"a":1},{"a":2}]')], [{ a: 1 }, undefined, undefined, undefined, { a: '"a":1' }, [{ a: 1 }, { a: 2 }]])
+  })
+})
