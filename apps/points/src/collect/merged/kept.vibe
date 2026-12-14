@@ -10,7 +10,7 @@ export const keptUpdatesQuery = "query SlopKeptNodeUpdates($ids:[ID!]!){nodes(id
 
 export const keptReferenceStatesQuery = "query SlopKeptReferenceStates($ids:[ID!]!){nodes(ids:$ids){__typename ... on PullRequest{id state}} rateLimit{cost limit remaining resetAt}}"
 
-const itemAddress = /^https:\/\/github\.com\/([^/]+\/[^/]+)\/(?:pull|issues)\/([1-9][0-9]*)$/u
+const itemAddress = /^https:\/\/github\.com\.?\/([^/]+\/[^/]+)\/(?:pull|issues)\/([1-9][0-9]*)$/iu
 
 export interface KeptNodeOptions {
   readonly directory: string
@@ -43,11 +43,16 @@ function record(value: unknown): JsonRecord | undefined {
   return value !== null && typeof value === "object" && !Array.isArray(value) ? value as JsonRecord : undefined
 }
 
+export function keptItemOf(url: string) {
+  const match = itemAddress.exec(url)
+  return match === null ? undefined : { repository: (match[1] ?? "").toLowerCase(), number: Number(match[2]) }
+}
+
 function keptOf(stored: Stored): Kept | undefined {
   const { node } = stored
-  const match = typeof node.url === "string" ? itemAddress.exec(node.url) : null
-  if (match === null || typeof node.updatedAt !== "string") return undefined
-  return { readAt: stored.readAt, updatedAt: node.updatedAt, repository: (match[1] ?? "").toLowerCase(), number: Number(match[2]) }
+  const item = typeof node.url === "string" ? keptItemOf(node.url) : undefined
+  if (item === undefined || typeof node.updatedAt !== "string") return undefined
+  return { readAt: stored.readAt, updatedAt: node.updatedAt, repository: item.repository, number: item.number }
 }
 
 function storedOf(text: string): Stored | undefined {

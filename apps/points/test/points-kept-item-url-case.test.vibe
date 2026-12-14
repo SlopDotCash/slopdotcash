@@ -1,0 +1,11 @@
+// spec/points/keptNodeAnswers.md, "A kept answer is reused only when GitHub's updatedAt is unchanged, no logged event names its item since five minutes before it was read, the log covers that time, it is under six days old, its repository still has the name it was read under, and the event log was read to its end"
+import { assert, describe, it } from "@effect/vitest"
+import { keptItemOf } from "../src/collect/merged/kept.vibe"
+
+const citation = `spec/points/keptNodeAnswers.md, "A kept answer is reused only when GitHub's updatedAt is unchanged, no logged event names its item since five minutes before it was read, the log covers that time, it is under six days old, its repository still has the name it was read under, and the event log was read to its end"`
+
+describe("keptItemOf", () => {
+  it(`reads a kept item URL in any host case (${citation})`, () => {
+    assert.deepStrictEqual(["https://github.com/Acme/Widgets/pull/7", "HTTPS://GitHub.COM/Acme/Widgets/pull/7", "https://github.com./Acme/Widgets/issues/9", "https://github.com../Acme/Widgets/pull/7", "http://github.com/Acme/Widgets/pull/7", "https://github.example/Acme/Widgets/pull/7"].map((value) => keptItemOf(value)), [{ repository: "acme/widgets", number: 7 }, { repository: "acme/widgets", number: 7 }, { repository: "acme/widgets", number: 9 }, undefined, undefined, undefined])
+  })
+})
