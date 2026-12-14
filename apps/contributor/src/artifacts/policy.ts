@@ -168,7 +168,7 @@ export function withReferencedDefinitions(body: string, rowText: string): string
   return additions.length === 0 ? rowText : `${additions.join("\n")}\n${rowText}`;
 }
 
-function urlReferences(text: string): ReadonlyArray<UrlReference> {
+export function urlReferences(text: string): ReadonlyArray<UrlReference> {
   const references: UrlReference[] = [];
   const seen = new Map<string, number>();
   const add = (rawUrl: string, presentation: Presentation) => {
@@ -184,7 +184,10 @@ function urlReferences(text: string): ReadonlyArray<UrlReference> {
       references[existingIndex] = { url: normalized, presentation };
     }
   };
-  for (const match of text.matchAll(/(!?)\[[^\]]*\]\(\s*<?(https:\/\/[^)\s>]+)>?(?:\s+["'][^)]*["'])?\s*\)/gi)) {
+  for (const match of text.matchAll(/(!?)\[[^\]]*\]\(\s*<(https:\/\/[^>\s]+)>(?:\s+["'][^)]*["'])?\s*\)/gi)) {
+    add(match[2] ?? "", match[1] === "!" ? "image" : "link");
+  }
+  for (const match of text.matchAll(/(!?)\[[^\]]*\]\(\s*(https:\/\/[^)\s>]+)(?:\s+["'][^)]*["'])?\s*\)/gi)) {
     add(match[2] ?? "", match[1] === "!" ? "image" : "link");
   }
   for (const reference of markdownReferenceUrls(text)) add(reference.url, reference.presentation);
