@@ -39,13 +39,15 @@ export function normalizeOrigin(raw: string): string | undefined {
 
 const IDENTITY_REFUSALS: readonly string[] = ["invalid_request", "https_required"];
 
+export const noStoreCacheControl = /(?:^|,)\s*no-store(?=\s*(?:,|$))/i;
+
 function projectSessionCheck(): EndpointCheck {
   return {
     path: "/api/v1/project-session",
     expectedStatus: 200,
     expectedHeaders: {
       "x-content-type-options": /^nosniff$/i,
-      "cache-control": /no-store/i,
+      "cache-control": noStoreCacheControl,
     },
     expectJson: (parsed) =>
       typeof parsed === "object" && parsed !== null && "session" in parsed
@@ -60,7 +62,7 @@ function identityCheck(): EndpointCheck {
     expectedStatus: 400,
     expectedHeaders: {
       "x-content-type-options": /^nosniff$/i,
-      "cache-control": /no-store/i,
+      "cache-control": noStoreCacheControl,
     },
     expectJson: (parsed) =>
       typeof parsed === "object" &&
