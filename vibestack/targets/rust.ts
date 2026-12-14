@@ -54,7 +54,7 @@ const CLIPPY_TEST_ALLOW_KEYS = [
   "allow-dbg-in-tests",
 ] as const;
 
-const isRustFile = (name: string): boolean => name.endsWith(".rs") || name === "Cargo.toml" || name === "Cargo.lock";
+const isRustFile = (name: string): boolean => name.endsWith(".rs") || name === "Cargo.toml" || name === "Cargo.lock" || name === ".deny.toml";
 
 function isRustTestFile(relPosixPath: string): boolean {
   return /(?:^|\/)tests\/.*\.rs$/.test(relPosixPath) || /_test\.rs$/.test(relPosixPath);
@@ -508,7 +508,7 @@ async function runRustAuditCheck(ownerDir: string, signal?: AbortSignal): Promis
   }
 
   const denyBin = findRustBin("cargo-deny");
-  if (denyBin && (!auditBin || fs.existsSync(path.join(ownerDir, "deny.toml")))) {
+  if (denyBin && (!auditBin || ["deny.toml", ".deny.toml", ".cargo/deny.toml", ".config/deny.toml"].some((name) => fs.existsSync(path.join(ownerDir, name))))) {
     const args = ["deny", "check", "advisories", ...(process.env.VIBESTACK_OFFLINE ? ["--offline"] : [])];
     const failure = await runRustAdvisoryTool(denyBin, args, ownerDir, "Rust crate failed cargo deny check advisories", signal);
     if (failure) return failure;
