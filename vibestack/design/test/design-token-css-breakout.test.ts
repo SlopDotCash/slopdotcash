@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { parseTokens } from "../tokens.ts";
 
-const fixture = JSON.parse(readFileSync(new URL("./fixtures/tokens.json", import.meta.url), "utf8")) as Record<string, any>;
+const fixture = JSON.parse(readFileSync(new URL("../../../packages/design-system/tokens.json", import.meta.url), "utf8")) as Record<string, any>;
 
 function withFont(value: string): unknown {
   const tokens = structuredClone(fixture);
