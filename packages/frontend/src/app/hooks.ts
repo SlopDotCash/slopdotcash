@@ -36,6 +36,7 @@ interface Entry {
   started: boolean;
   fiber: Fiber.Fiber<unknown, unknown> | undefined;
   readonly listeners: Set<() => void>;
+  readonly onSubscribe: Set<() => void>;
   readonly subscribe: (notify: () => void) => () => void;
   readonly restart: () => void;
 }
@@ -83,8 +84,9 @@ function newEntry<A, E, R>(
     started: false,
     fiber: undefined,
     listeners: new Set(),
+    onSubscribe: new Set(onSubscribe === undefined ? [] : [onSubscribe]),
     subscribe: (notify) => {
-      onSubscribe?.();
+      for (const register of entry.onSubscribe) register();
       entry.listeners.add(notify);
       if (!entry.started) start();
       return () => {
@@ -125,6 +127,7 @@ function entryOf<A, E, R>(
   }
   const known = keyed.get(key);
   if (known !== undefined) {
+    if (onSubscribe !== undefined) known.onSubscribe.add(onSubscribe);
     keyed.delete(key);
     keyed.set(key, known);
     return known;
