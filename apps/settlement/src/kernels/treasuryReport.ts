@@ -108,7 +108,7 @@ function micro(text: string, field: string): number {
 
 /** @throws {never} */
 function walletKey(address: string): string {
-  return address.startsWith("0x") ? address.toLowerCase() : address;
+  return /^0x/iu.test(address) ? address.toLowerCase() : address;
 }
 
 /** @throws {never} */
