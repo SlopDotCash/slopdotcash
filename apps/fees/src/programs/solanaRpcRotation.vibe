@@ -137,6 +137,10 @@ effect function text(name: string) {
   return try Config.withDefault(Config.String(name), "")
 }
 
+export function rotationReleaseEnabledOf(value: string) {
+  return value.trim().toLowerCase() === "enabled"
+}
+
 effect function rotationInputs() {
   const candidateText = try Config.withDefault(Config.Redacted("SLOP_SOLANA_RPC_CANDIDATE"), Redacted.make(""))
   const candidate = requireSolanaProbeCandidate(Redacted.value(candidateText))
@@ -147,7 +151,7 @@ effect function rotationInputs() {
   const token = try Config.withDefault(Config.Redacted("CLOUDFLARE_API_TOKEN"), Redacted.make(""))
   const account = try text("CLOUDFLARE_ACCOUNT_ID")
   const manualMain = (try text("GITHUB_EVENT_NAME")) === "workflow_dispatch" && (try text("GITHUB_REF")) === "refs/heads/main"
-  const releaseEnabled = (try text("SLOP_FEE_CONVERTER_RELEASE")) === "enabled"
+  const releaseEnabled = rotationReleaseEnabledOf(try text("SLOP_FEE_CONVERTER_RELEASE"))
   const pinned = sourceSha.test(sha) && sourceSha.test(expectedSource) && versionId.test(expectedVersion) && accountId.test(account) && Redacted.value(token) !== "" && (try text("NODE_TLS_REJECT_UNAUTHORIZED")) !== "0"
   if (!manualMain || !releaseEnabled || !pinned) throw failed("Solana RPC rotation requires protected manual main and exact active pins")
   const runnerTemp = try text("RUNNER_TEMP")

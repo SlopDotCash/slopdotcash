@@ -1,0 +1,11 @@
+// spec/fees/solanaRpcRotation.md, "Story: Replace the Solana RPC pair of the exact active fee Worker"
+import { assert, describe, it } from "@effect/vitest"
+import { rotationReleaseEnabledOf } from "../src/programs/solanaRpcRotation.vibe"
+
+const citation = `spec/fees/solanaRpcRotation.md, "Story: Replace the Solana RPC pair of the exact active fee Worker"`
+
+describe("rotationReleaseEnabledOf", () => {
+  it(`reads the Solana rotation release switch in any letter case (${citation})`, () => {
+    assert.deepStrictEqual(["enabled", "ENABLED", " Enabled ", "disabled", "off", ""].map((value) => rotationReleaseEnabledOf(value)), [true, true, true, false, false, false])
+  })
+})
