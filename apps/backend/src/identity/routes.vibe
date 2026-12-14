@@ -73,14 +73,20 @@ effect function completion(flowId: string, identity: ResolvedIdentity) {
   return undefined
 }
 
+export function identityCallbackQuery(query: URLSearchParams) {
+  if (["state", "code", "error"].some((name) => query.getAll(name).length > 1)) return undefined
+  return { state: query.get("state"), code: query.get("code") ?? "", refusedByGitHub: query.has("error") }
+}
+
 effect function callback() {
   const gated = try publicGate()
   if (gated !== undefined) return gated
   const request = try HttpServerRequest.HttpServerRequest
   const query = new URL(request.originalUrl).searchParams
-  const state = query.get("state")
-  const code = query.get("code") ?? ""
-  const refusedByGitHub = query.has("error")
+  const selected = identityCallbackQuery(query)
+  const state = selected?.state ?? null
+  const code = selected?.code ?? ""
+  const refusedByGitHub = selected?.refusedByGitHub ?? false
   const cookie = request.cookies[stateCookie]
   if (state === null || !capabilityShape.test(state) || cookie === undefined || !sameText(state, cookie) || (!refusedByGitHub && !codeShape.test(code))) return try failed(callbackRows.signInFailed)
   const flow = claimCallback(state, cookie) catch effect (error) => match (error) {

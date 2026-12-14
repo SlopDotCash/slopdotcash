@@ -1,0 +1,11 @@
+// spec/backend/identity.md, "The callback claims a pending flow once and clears its verifier before contacting GitHub"
+import { assert, describe, it } from "@effect/vitest"
+import { identityCallbackQuery } from "../src/identity/routes.vibe"
+
+const citation = `spec/backend/identity.md, "The callback claims a pending flow once and clears its verifier before contacting GitHub"`
+
+describe("identityCallbackQuery", () => {
+  it(`refuses a repeated identity callback field (${citation})`, () => {
+    assert.deepStrictEqual(["state=s1&code=c1", "state=s1&state=s2&code=c1", "state=s1&code=c1&code=c2", "state=s1&error=access_denied&error=other", "code=c1"].map((value) => identityCallbackQuery(new URLSearchParams(value))), [{ state: "s1", code: "c1", refusedByGitHub: false }, undefined, undefined, undefined, { state: null, code: "c1", refusedByGitHub: false }])
+  })
+})
