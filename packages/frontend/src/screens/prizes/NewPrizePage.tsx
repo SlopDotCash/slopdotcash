@@ -132,10 +132,10 @@ export function NewPrize({ runtime, open, projectId, onCreated }: { runtime: Pag
     return (
       <form className="flex flex-col gap-5" onSubmit={(event) => { event.preventDefault(); submit(); }}>
         <Field label="Title" hint="4 to 80 characters.">
-          <Input value={title} maxLength={80} onChange={(event) => setTitle(event.target.value)} />
+          <Input value={title} onChange={(event) => setTitle(event.target.value)} />
         </Field>
         <Field label="Description" hint="What the prize is for, 20 to 2,000 characters.">
-          <Textarea value={description} maxLength={2000} onChange={(event) => setDescription(event.target.value)} />
+          <Textarea value={description} onChange={(event) => setDescription(event.target.value)} />
         </Field>
         {eventProject === undefined ? null : (
           <p>
