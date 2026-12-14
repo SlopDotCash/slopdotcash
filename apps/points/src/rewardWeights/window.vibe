@@ -21,7 +21,7 @@ module verified {
 }
 import { githubUserIdFromNodeId } from verified
 
-const githubRepository = /^https:\/\/github\.com\/([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)(?:[/#?]|$)/u
+const githubRepository = /^https:\/\/github\.com\.?\/([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)(?:[/#?]|$)/iu
 
 export function repositoryOfSource(sourceUrl: string): string | undefined {
   const match = githubRepository.exec(sourceUrl)
