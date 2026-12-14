@@ -416,12 +416,16 @@ effect function digestOfFile(path: string) {
   return try sha256Hex(try fs.readFile(path))
 }
 
+export function implementationSources(names: ReadonlyArray<string>): ReadonlyArray<string> {
+  return names.filter((name) => name.toLowerCase().endsWith(".vibe") || name.toLowerCase().endsWith(".js")).sort(compare)
+}
+
 export effect function implementationCodeDigest() {
   const fs = try FileSystem.FileSystem
   const files = try Path.Path
   const program = try orDie(Effect.try(() => decodeURIComponent(new URL(import.meta.url).pathname)))
   const directory = files.dirname(program)
-  const sources = (try fs.readDirectory(directory)).filter((name) => name.endsWith(".vibe") || name.endsWith(".js")).sort(compare)
+  const sources = implementationSources(try fs.readDirectory(directory))
   const digests: string[] = [try digestOfFile(program)]
   for (const name of sources) digests.push(try digestOfFile(files.join(directory, name)))
   let lock: string | null = null

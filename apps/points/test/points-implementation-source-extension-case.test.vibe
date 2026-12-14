@@ -1,0 +1,11 @@
+// spec/points/collectionMemo.md, "A collection reuses an earlier answer only while every input it was derived from is unchanged"
+import { assert, describe, it } from "@effect/vitest"
+import { implementationSources } from "../src/collect/implementation/memo.vibe"
+
+const citation = `spec/points/collectionMemo.md, "A collection reuses an earlier answer only while every input it was derived from is unchanged"`
+
+describe("implementationSources", () => {
+  it(`digests implementation sources with any-case extension (${citation})`, () => {
+    assert.deepStrictEqual(implementationSources(["b.VIBE", "a.js", "c.Js", "notes.md", "d.jsx", "e.vibex"]), ["a.js", "b.VIBE", "c.Js"])
+  })
+})
