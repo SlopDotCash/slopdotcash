@@ -27,6 +27,7 @@ export interface SignedType2 {
   readonly sender: EvmAddress;
 }
 
+const CURVE_ORDER = 0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141n;
 const HALF_ORDER = 0x7fffffffffffffffffffffffffffffff5d576e7357a4501ddfe92f46681b20a0n;
 const CONTRACT_SIGNATURE = /^0x[0-9a-f]{128}(1b|1c)$/u;
 
@@ -40,7 +41,9 @@ export function lowS(s: bigint): boolean {
 /** @throws {never} */
 export function contractSignature(signature: string): Hex | undefined {
   const lower = signature.toLowerCase();
-  return CONTRACT_SIGNATURE.test(lower) && lowS(BigInt(`0x${lower.slice(66, 130)}`)) ? (lower as Hex) : undefined;
+  if (!CONTRACT_SIGNATURE.test(lower)) return undefined;
+  const r = BigInt(`0x${lower.slice(2, 66)}`);
+  return r > 0n && r < CURVE_ORDER && lowS(BigInt(`0x${lower.slice(66, 130)}`)) ? (lower as Hex) : undefined;
 }
 
 /** @throws {Error} */
