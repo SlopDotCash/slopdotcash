@@ -1,0 +1,14 @@
+// spec/security/evidence.md, "References, permanent admission and pending uploads are separate"
+import { assert, describe, it } from "@effect/vitest"
+import { partBytes, storedLayout } from "../src/evidence/layout.ts"
+
+const citation = `spec/security/evidence.md, "References, permanent admission and pending uploads are separate"`
+
+describe("storedLayout", () => {
+  it(`reads a stored evidence layout only as written once (${citation})`, () => {
+    const chunk = (index: number, sha256: string, sizeBytes: number) => `{"index":${index},"sha256":"${sha256}","sizeBytes":${sizeBytes}}`
+    const layout = `[${chunk(0, "a".repeat(64), partBytes)},${chunk(1, "b".repeat(64), 1)}]`
+    const repeated = layout.replace("{\"index\":0", "{\"index\":0,\"index\":0")
+    assert.deepStrictEqual([storedLayout(layout, partBytes + 1)?.length, storedLayout(repeated, partBytes + 1)], [2, undefined])
+  })
+})

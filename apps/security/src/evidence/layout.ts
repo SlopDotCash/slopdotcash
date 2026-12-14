@@ -35,9 +35,38 @@ export function chunkLayout(value: unknown, size: number): ReadonlyArray<Evidenc
   return parts;
 }
 
+const jsonToken = /"(?:\\.|[^"\\])*"|[{}[\],:]|[^\s{}[\],:]+/gu;
+
+/** @throws {never} */
+function repeatsKey(source: string): boolean {
+  const stack: Array<{ readonly keys: Set<string> | null; expectsKey: boolean }> = [];
+  for (const token of source.matchAll(jsonToken)) {
+    const value = token[0];
+    if (value === "{" || value === "[") stack.push({ keys: value === "{" ? new Set<string>() : null, expectsKey: value === "{" });
+    else if (value === "}" || value === "]") stack.pop();
+    else {
+      const frame = stack.at(-1);
+      if (value === "," && frame?.keys) frame.expectsKey = true;
+      else if (value.startsWith('"') && frame?.keys && frame.expectsKey) {
+        let key: unknown;
+        try {
+          key = JSON.parse(value) as unknown;
+        } catch {
+          return true;
+        }
+        if (typeof key !== "string" || frame.keys.has(key)) return true;
+        frame.keys.add(key);
+        frame.expectsKey = false;
+      }
+    }
+  }
+  return false;
+}
+
 /** @throws {never} */
 export function storedLayout(text: string | null, size: number): ReadonlyArray<EvidenceChunk> | null | undefined {
   if (text === null) return null;
+  if (repeatsKey(text)) return undefined;
   let parsed: unknown;
   try {
     parsed = JSON.parse(text);
