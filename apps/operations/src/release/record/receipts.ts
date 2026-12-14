@@ -192,9 +192,10 @@ export function mergeFigures(rows: unknown, nowIso: string): MergeFigures | null
     const mergedOutside = typeof r.mergedOutsideLast30Days === "number" && Number.isSafeInteger(r.mergedOutsideLast30Days) && r.mergedOutsideLast30Days > 0
       ? r.mergedOutsideLast30Days
       : 0;
-    const medianHours = typeof r.medianHoursToMerge === "number" && Number.isFinite(r.medianHoursToMerge) && r.medianHoursToMerge >= 0 && mergedOutside > 0
+    const roundedMedian = typeof r.medianHoursToMerge === "number" && r.medianHoursToMerge >= 0 && mergedOutside > 0
       ? Math.round(r.medianHoursToMerge * 10) / 10
-      : null;
+      : Number.NaN;
+    const medianHours = Number.isFinite(roundedMedian) ? roundedMedian : null;
     repos.push({
       repository: r.repository.slice(0, 140),
       mergedOutside,
