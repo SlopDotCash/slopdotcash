@@ -113,7 +113,7 @@ export const SecurityCase = Schema.Struct({
   triagers: Schema.optional(Schema.Array(Triager)),
   events: Schema.optional(Schema.Array(CaseEvent)),
   deposit: Schema.optional(Schema.NullOr(Schema.Unknown)),
-});
+}).check(Schema.makeFilter((record) => record.settlement === null || (record.settlement.transactionId !== undefined && record.settlement.privacyNotice !== undefined && record.settlement.ownerRequest !== undefined && (record.settlement.generation === undefined || record.settlement.privacyNotice === "The external wallet signs and sends these transfers. Chain records reveal the payer, recipients, asset and amounts. Slop verifies final receipts and never signs or broadcasts." || record.settlement.privacyNotice === "The reporter's wallet changed. Payment is held. Existing exact transfers can still be verified.")), { expected: "a direct security case settlement carries a direct privacy notice" }));
 
 export const CaseList = Schema.Struct({
   viewer: Schema.Struct({ githubId: Schema.String, githubLogin: Schema.String }),
