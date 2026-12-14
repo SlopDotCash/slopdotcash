@@ -3,17 +3,9 @@ import { outboundVia } from "@repo/platform/http"
 import { charterCopy, completedTickets } from "../src/tangled/read.vibe"
 import { type TangledWorld, fetcherOf, ownerDid } from "./support/tangled.ts"
 
-it.effect('The newest Tangled patch is chosen by its instant, not its spelling (spec/points/tangledAwards.md, "A ticket is prepared only when its head landed, its author is linked, its record was captured and its file was admitted")', () => effect {
-  const world: TangledWorld = {
-    tickets: [{
-      ticket: 1,
-      author: ownerDid,
-      title: "Fractional seconds",
-      heads: [
-        { head: "a".repeat(40), createdAt: "2026-12-11T09:00:00Z" },
-        { head: "b".repeat(40), createdAt: "2026-12-11T09:00:00.500Z" },
-      ],
-    }],
+function worldOf(tickets: TangledWorld["tickets"]): TangledWorld {
+  return {
+    tickets,
     links: [],
     unsaved: new Set(),
     replays: new Map(),
@@ -23,8 +15,60 @@ it.effect('The newest Tangled patch is chosen by its instant, not its spelling (
     projectOutages: 0,
     projectReads: 0,
   }
+}
+
+it.effect('The newest Tangled patch is chosen by its instant, not its spelling (spec/points/tangledAwards.md, "A ticket is prepared only when its head landed, its author is linked, its record was captured and its file was admitted")', () => effect {
+  const world = worldOf([{
+    ticket: 1,
+    author: ownerDid,
+    title: "Fractional seconds",
+    heads: [
+      { head: "a".repeat(40), createdAt: "2026-12-11T09:00:00Z" },
+      { head: "b".repeat(40), createdAt: "2026-12-11T09:00:00.500Z" },
+    ],
+  }])
   provide outboundVia(fetcherOf(world)) {
     const tickets = try completedTickets(charterCopy)
     try Effect.try(() => assert.deepStrictEqual(tickets.map((ticket) => ticket.head), ["b".repeat(40)]))
+  }
+})
+
+it.effect('The newest Tangled patch is chosen below millisecond precision, in either page order (spec/points/tangledAwards.md, "A ticket is prepared only when its head landed, its author is linked, its record was captured and its file was admitted")', () => effect {
+  const world = worldOf([
+    {
+      ticket: 1,
+      author: ownerDid,
+      title: "Sub-millisecond seconds",
+      heads: [
+        { head: "a".repeat(40), createdAt: "2026-12-11T09:00:00.5005Z" },
+        { head: "b".repeat(40), createdAt: "2026-12-11T09:00:00.5009Z" },
+      ],
+    },
+    {
+      ticket: 2,
+      author: ownerDid,
+      title: "Nanosecond seconds, newest first",
+      heads: [
+        { head: "c".repeat(40), createdAt: "2026-12-11T09:00:00.123456999Z" },
+        { head: "d".repeat(40), createdAt: "2026-12-11T09:00:00.123456001Z" },
+      ],
+    },
+  ])
+  provide outboundVia(fetcherOf(world)) {
+    const tickets = try completedTickets(charterCopy)
+    try Effect.try(() => assert.deepStrictEqual(tickets.map((ticket) => ticket.head), ["b".repeat(40), "c".repeat(40)]))
+  }
+})
+
+it.effect('A Tangled patch dated on a day that does not exist refuses the feed (spec/points/tangledAwards.md, "A ticket is prepared only when its head landed, its author is linked, its record was captured and its file was admitted")', () => effect {
+  const world = worldOf([{
+    ticket: 1,
+    author: ownerDid,
+    title: "February the thirtieth",
+    heads: [{ head: "a".repeat(40), createdAt: "2026-02-30T00:00:00Z" }],
+  }])
+  provide outboundVia(fetcherOf(world)) {
+    const outcome = completedTickets(charterCopy) catch effect (error) => error._tag
+    try Effect.try(() => assert.deepStrictEqual(outcome, "FeedRefused"))
   }
 })

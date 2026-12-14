@@ -46,6 +46,7 @@ const maximumPages = 50
 const ticketNumber = /^[1-9]\d{0,8}$/u
 const githubId = /^[1-9]\d{0,19}$/u
 const retryDelaysMs = [1000, 3000, 9000]
+const rfc3339 = /^(\d{4})-(\d{2})-(\d{2})[Tt](\d{2}):(\d{2}):(\d{2})(?:\.(\d+))?(?:[Zz]|[+-]\d{2}:\d{2})$/u
 
 schema TicketText { readonly text: string }
 schema TicketValue { readonly title: TicketText; readonly targetBranch?: string }
@@ -76,11 +77,29 @@ function xrpc(method: string, params: Readonly<Record<string, string>>) {
   return `${tangledApi}/${method}?${new URLSearchParams(params).toString()}`
 }
 
+function instantOf(createdAt: string) {
+  const fields = rfc3339.exec(createdAt)
+  const at = Date.parse(createdAt)
+  if (fields === null || !Number.isFinite(at)) return undefined
+  const [year, month, day, hour, minute, second] = fields.slice(1, 7).map(Number)
+  const calendar = new Date(Date.UTC(2000, month - 1, day, hour, minute, second))
+  calendar.setUTCFullYear(year)
+  if (calendar.getUTCFullYear() !== year || calendar.getUTCMonth() !== month - 1 || calendar.getUTCDate() !== day || calendar.getUTCHours() !== hour || calendar.getUTCMinutes() !== minute || calendar.getUTCSeconds() !== second) return undefined
+  return { at, beyondMillis: (fields[7] ?? "").slice(3).replace(/0+$/u, "") }
+}
+
 effect function newestHead(uri: string) {
   const page = try decodedFeed(PatchPage, try json("Tangled patches", xrpc("org.tangled.temp.review.listPatches", { ticket: uri })), "Tangled patches", "Tangled patches have an unexpected shape")
-  const dated = page.items.map((patch) => ({ patch, at: Date.parse(patch.value.createdAt) }))
-  if (dated.some((entry) => !Number.isFinite(entry.at))) throw new FeedRefused({ feed: "Tangled patches", reason: "A Tangled patch has an unreadable createdAt" })
-  const newest = dated.sort((left, right) => right.at - left.at)[0]
+  const dated = page.items.map((patch) => ({ patch, instant: instantOf(patch.value.createdAt) }))
+  if (dated.some((entry) => entry.instant === undefined)) throw new FeedRefused({ feed: "Tangled patches", reason: "A Tangled patch has an unreadable createdAt" })
+  const newest = dated.sort((left, right) => {
+    const byMillis = right.instant!.at - left.instant!.at
+    if (byMillis !== 0) return byMillis
+    const width = Math.max(left.instant!.beyondMillis.length, right.instant!.beyondMillis.length)
+    const leftBeyond = left.instant!.beyondMillis.padEnd(width, "0")
+    const rightBeyond = right.instant!.beyondMillis.padEnd(width, "0")
+    return rightBeyond < leftBeyond ? -1 : rightBeyond > leftBeyond ? 1 : 0
+  })[0]
   return newest?.patch.value.head.oid
 }
 
