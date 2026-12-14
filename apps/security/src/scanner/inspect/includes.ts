@@ -1,6 +1,6 @@
 // spec/security/admission.md, "Every reviewed batch covers the next unreviewed inventory entries"
 import type { ScanInputFile } from "./model.ts";
-import { CMAKE_SOURCE, GYP_SOURCE } from "./surfaces.ts";
+import { CMAKE_SOURCE, GN_SOURCE, GYP_SOURCE } from "./surfaces.ts";
 
 type GypLiteral =
   | { readonly kind: "string"; readonly value: string }
@@ -615,9 +615,121 @@ export function cmakeIncludedPaths(files: ReadonlyArray<ScanInputFile>): Readonl
     if (text === null) continue;
     for (const specifier of cmakeIncludeSpecifiers(text)) {
       const resolved = resolveBuildInclude(path, specifier);
-      if (resolved === null || !byPath.has(resolved) || seen.has(resolved)) continue;
+      if (resolved === null || !byPath.has(resolved) || resolved === path) continue;
       included.add(resolved);
-      queue.push(resolved);
+      if (!seen.has(resolved)) queue.push(resolved);
+    }
+  }
+  return included;
+}
+
+/** @throws {never} */
+function readGnString(text: string, start: number): { readonly value: string; readonly interpolated: boolean; readonly next: number } | null {
+  if (text[start] !== '"') return null;
+  let i = start + 1;
+  let value = "";
+  let interpolated = false;
+  while (i < text.length) {
+    const c = text[i] ?? "";
+    if (c === '"') return { value, interpolated, next: i + 1 };
+    if (c === "\n") return null;
+    if (c === "\\") {
+      const next = text[i + 1];
+      if (next === undefined) return null;
+      value += next === "n" ? "\n" : next === "t" ? "\t" : next;
+      i += 2;
+      continue;
+    }
+    if (c === "$") interpolated = true;
+    value += c;
+    i += 1;
+  }
+  return null;
+}
+
+/** @throws {never} */
+function skipGnSpaceAndComments(text: string, start: number): number {
+  let i = start;
+  while (i < text.length) {
+    const c = text[i];
+    if (c === " " || c === "\t" || c === "\n" || c === "\r") {
+      i += 1;
+      continue;
+    }
+    if (c === "#") {
+      const newline = text.indexOf("\n", i + 1);
+      i = newline < 0 ? text.length : newline + 1;
+      continue;
+    }
+    return i;
+  }
+  return i;
+}
+
+/** @throws {never} */
+function gnIncludeSpecifiers(text: string): string[] {
+  const specifiers: string[] = [];
+  let i = 0;
+  while (i < text.length) {
+    i = skipGnSpaceAndComments(text, i);
+    if (i >= text.length) break;
+    const c = text[i] ?? "";
+    if (c === '"') {
+      const skipped = readGnString(text, i);
+      i = skipped === null ? i + 1 : skipped.next;
+      continue;
+    }
+    if (/[A-Za-z_]/u.test(c)) {
+      const start = i;
+      while (i < text.length && /[A-Za-z0-9_]/u.test(text[i] ?? "")) i += 1;
+      const name = text.slice(start, i);
+      if (name !== "import" && name !== "exec_script") continue;
+      const open = skipGnSpaceAndComments(text, i);
+      if (text[open] !== "(") continue;
+      let arg = skipGnSpaceAndComments(text, open + 1);
+      let value = "";
+      let interpolated = false;
+      let literal = false;
+      while (true) {
+        const part = readGnString(text, arg);
+        if (part === null) break;
+        literal = true;
+        value += part.value;
+        interpolated = interpolated || part.interpolated;
+        arg = skipGnSpaceAndComments(text, part.next);
+        if (text[arg] !== "+") break;
+        arg = skipGnSpaceAndComments(text, arg + 1);
+      }
+      if (literal && !interpolated && value !== "") specifiers.push(value);
+      i = Math.max(arg, i);
+      continue;
+    }
+    i += 1;
+  }
+  return specifiers;
+}
+
+/** @throws {never} */
+export function gnIncludedPaths(files: ReadonlyArray<ScanInputFile>): ReadonlySet<string> {
+  const byPath = new Map(files.map((file) => [file.path, file]));
+  const included = new Set<string>();
+  const seen = new Set<string>();
+  const queue = files.filter((file) => GN_SOURCE.test(file.path)).map((file) => file.path);
+  while (queue.length > 0) {
+    const path = queue.pop();
+    if (path === undefined || seen.has(path)) continue;
+    seen.add(path);
+    const file = byPath.get(path);
+    if (!file) continue;
+    const text = decodeText(file.bytes);
+    if (text === null) continue;
+    for (const specifier of gnIncludeSpecifiers(text)) {
+      const resolved = specifier.startsWith("//")
+        ? resolveBuildInclude("", specifier.slice(2))
+        : resolveBuildInclude(path, specifier);
+      if (resolved === null || !byPath.has(resolved) || resolved === path) continue;
+      included.add(resolved);
+      if (!seen.has(resolved)) queue.push(resolved);
     }
   }
   return included;
