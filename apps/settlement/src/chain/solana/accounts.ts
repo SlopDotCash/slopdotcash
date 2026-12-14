@@ -22,6 +22,7 @@ export type AccountIssue =
   | "wrongSize"
   | "wrongDiscriminator"
   | "invalidFlag"
+  | "invalidState"
   | "invalidPurpose"
   | "wrongMint"
   | "wrongAuthority"
@@ -144,6 +145,11 @@ export function decodeProject(account: Account | undefined, program: Address): D
   return decodedBy(() => {
     const data = anchored(account, program, PROJECT_SIZES, "Project");
     const pending = key(data, 257);
+    const payoutFees = readU64(data, 224);
+    const withdrawnGross = readU64(data, 232);
+    const withdrawalFees = readU64(data, 240);
+    const accruedFees = readU64(data, 316);
+    if (withdrawalFees > withdrawnGross || accruedFees > payoutFees + withdrawalFees) throw new Refused("invalidState");
     return {
       owner: key(data, 8),
       projectId: hash(data, 40),
@@ -154,9 +160,9 @@ export function decodeProject(account: Account | undefined, program: Address): D
       reserved: readU64(data, 200),
       deposited: readU64(data, 208),
       paid: readU64(data, 216),
-      payoutFees: readU64(data, 224),
-      withdrawnGross: readU64(data, 232),
-      withdrawalFees: readU64(data, 240),
+      payoutFees,
+      withdrawnGross,
+      withdrawalFees,
       bump: data[248],
       bindingDelay: readI64(data, 249),
       pendingIdentityAuthority: pending === SYSTEM_PROGRAM ? undefined : pending,
@@ -166,7 +172,7 @@ export function decodeProject(account: Account | undefined, program: Address): D
       purpose: purposeAt(data, 306),
       monthlyCap: readU64(data, 307),
       monthlyEnabled: flag(data, 315),
-      accruedFees: readU64(data, 316),
+      accruedFees,
       monthlyOutstanding: readU64(data, 324),
       pledgedOpen: data.length === PROJECT_SIZE ? readU64(data, 332) : undefined,
     };
