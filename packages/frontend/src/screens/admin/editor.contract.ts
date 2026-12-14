@@ -76,6 +76,8 @@ export const moderatorsSeeOnlyTheActionsTheRestrictionAllows = vectors<string, R
     ["decision", ["ban", "request_reinstatement"]],
     ["appealed decision", ["ban", "reinstate"]],
     ["banned with an account appeal", ["reinstate_accounts", "request_reinstatement", "deny_reinstatement"]],
+    ["clear with an account appeal", ["reinstate_accounts", "quarantine", "ban", "deny_reinstatement"]],
+    ["decision with an account appeal", ["ban", "request_reinstatement", "reinstate_accounts", "deny_reinstatement"]],
   ],
   (name) => {
     switch (name) {
@@ -85,6 +87,10 @@ export const moderatorsSeeOnlyTheActionsTheRestrictionAllows = vectors<string, R
         return availableActions(decisionEnforcement);
       case "appealed decision":
         return availableActions({ ...decisionEnforcement, projectAppeal: "requested" });
+      case "clear with an account appeal":
+        return availableActions({ ...clearEnforcement, appeal: "requested", bannedMaintainers: [{ githubId: "777", githubLogin: "forge-owner" }] });
+      case "decision with an account appeal":
+        return availableActions({ ...decisionEnforcement, appeal: "requested", bannedMaintainers: [{ githubId: "777", githubLogin: "forge-owner" }] });
       default:
         return availableActions({ ...clearEnforcement, state: "banned", appeal: "requested", bannedMaintainers: [{ githubId: "777", githubLogin: "forge-owner" }] });
     }
