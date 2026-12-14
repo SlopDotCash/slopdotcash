@@ -41,11 +41,16 @@ export interface Snapshot {
 
 error SnapshotChanged
 
+export function registryOriginAllowed(url: URL): boolean {
+  const host = url.hostname.endsWith(".") ? url.hostname.slice(0, -1) : url.hostname
+  return url.protocol === "https:" || (url.protocol === "http:" && (host === "localhost" || host.endsWith(".localhost") || host === "127.0.0.1" || host === "[::1]"))
+}
+
 export effect function originFor(environment: EnvironmentName) {
   const override = try Config.withDefault(Config.String("SLOP_API_ORIGIN"), "")
   if (override === "") return origins[environment]
   const parsed = URL.parse(override)
-  if (parsed === null || !(parsed.protocol === "https:" || (parsed.protocol === "http:" && parsed.hostname === "127.0.0.1"))) {
+  if (parsed === null || !registryOriginAllowed(parsed)) {
     throw new RegistryRefused({ message: "Project registry URL must use HTTPS" })
   }
   return parsed.origin
