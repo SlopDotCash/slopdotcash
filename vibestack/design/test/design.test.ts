@@ -107,8 +107,6 @@ test("a font size may carry its line height and letter spacing; weights, line he
   // An empty group is no tokens, not a wrong one.
   expect(parseTokens({ ...tokens, shadow: {}, weight: {}, focus: {} }).weight).toEqual({})
   expect(() => parseTokens({ ...tokens, bogus: {} })).toThrow("unknown token path: bogus")
-  // A dotted key flattens to a known leaf path but is not the nested token the generators read,
-  // so it must be refused at every level instead of passing with the nested value missing or stale.
   const { primary: _primary, ...lightWithoutPrimary } = tokens.color.light
   expect(() => parseTokens({ ...tokens, color: { ...tokens.color, light: lightWithoutPrimary }, "color.light.primary": tokens.color.light.primary })).toThrow("color.light.primary: a token name may not contain a dot")
   expect(() => parseTokens({ ...tokens, color: { ...tokens.color, "light.primary": "oklch(0.9 0.1 200)" } })).toThrow("color.light.primary: a token name may not contain a dot")

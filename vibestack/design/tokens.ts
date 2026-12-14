@@ -108,8 +108,6 @@ export function parseTokens(input: unknown): Tokens {
     return isRecord(value) ? value : {}
   }
   const names = (path: string) => Object.keys(group(path))
-  // A key holding a dot flattens to the same leaf path as the nested token, so it would pass every
-  // check below while the nested value the generators read stays missing or stale.
   const dotted = (value: unknown, path: string): string[] => !isRecord(value) ? [] :
     Object.entries(value).flatMap(([key, each]) => [
       ...(key.includes(".") ? [`${path ? `${path}.` : ""}${key}: a token name may not contain a dot; nest it instead`] : []),
