@@ -52,7 +52,7 @@ export function revived(value: unknown): unknown {
     return new Map(entries.map((entry) => {
       if (!Array.isArray(entry) || entry.length !== 2) throw new Error("malformed $map entry in a saved collection base");
       const key = revived(entry[0]);
-      const text = JSON.stringify(key);
+      const text = JSON.stringify(written(key));
       if (seen.has(text)) throw new Error("duplicate $map key in a saved collection base");
       seen.add(text);
       return [key, revived(entry[1])] as const;
@@ -63,7 +63,7 @@ export function revived(value: unknown): unknown {
     const seen = new Set<string>();
     return new Set(members.map((member) => {
       const revivedMember = revived(member);
-      const text = JSON.stringify(revivedMember);
+      const text = JSON.stringify(written(revivedMember));
       if (seen.has(text)) throw new Error("duplicate $set member in a saved collection base");
       seen.add(text);
       return revivedMember;
