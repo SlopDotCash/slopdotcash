@@ -21,8 +21,12 @@ const purposes: Readonly<Record<VerificationPurpose, Purpose>> = {
   LedgerDigest: { uploadsOnly: true, fullContentLimit: fullContentLimitBytes, timeoutMs: 5_000, concurrency: 1 },
 }
 
+export function purposeFor(purpose: VerificationPurpose): Purpose {
+  return Object.hasOwn(purposes, purpose) ? purposes[purpose] : purposes.ReviewCheck
+}
+
 function selection(request: ArtifactRequest, repositories: ReadonlyArray<string>) {
-  return { body: request.body, rows: request.rows, uploadsOnly: purposes[request.purpose].uploadsOnly, repositories }
+  return { body: request.body, rows: request.rows, uploadsOnly: purposeFor(request.purpose).uploadsOnly, repositories }
 }
 
 function finding(reference: Reference, fetched: Fetched): ArtifactFinding {
@@ -63,7 +67,7 @@ export function evidenceArtifacts(settings: ArtifactSettings) {
         return planCounts(selection(request, try repositories()))
       },
       verify: (request) => effect {
-        const purpose = purposes[request.purpose]
+        const purpose = purposeFor(request.purpose)
         const planned = planArtifacts(selection(request, try repositories()))
         if (planned.limits.length > 0) return limited(planned)
         const results = try Effect.forEach(planned.artifacts, (artifact) => fetched(artifact, purpose), { concurrency: purpose.concurrency })

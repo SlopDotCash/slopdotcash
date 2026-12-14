@@ -1,0 +1,11 @@
+// spec/contributor/artifactTransport.md, "Each request carries a credential only at the GitHub authority"
+import { assert, describe, it } from "@effect/vitest"
+import { purposeFor } from "../src/artifacts/live.vibe"
+
+const citation = `spec/contributor/artifactTransport.md, "Each request carries a credential only at the GitHub authority"`
+
+describe("purposeFor", () => {
+  it(`runs only under a named purpose (${citation})`, () => {
+    assert.deepStrictEqual([purposeFor("toString" as Parameters<typeof purposeFor>[0]).concurrency, purposeFor("LedgerDigest").concurrency], [4, 1])
+  })
+})
