@@ -13,8 +13,12 @@ import { TraceAuth, signToken, traceAudience } from "./tokens.vibe"
 
 const consumeUrl = "https://identity.internal/v1/assertions/consume"
 const identityAnswerBytes = 16 * 1024
-const numericId = /^\d+$/u
-const loginShape = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/u
+const numericId = /^[1-9]\d{0,19}$/u
+const loginShape = /^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$/u
+
+export function identityShapeOk(githubActorId: string, githubLogin: string) {
+  return numericId.test(githubActorId) && loginShape.test(githubLogin)
+}
 
 schema ConsumedIdentity {
   readonly audience: string
@@ -40,7 +44,7 @@ effect function consumed(assertion: string) {
   if (outcome.status === 401) throw refused(postAuthSession.unauthorized)
   if (outcome.status < 200 || outcome.status > 299 || outcome.kind !== "answered") throw try unavailable(outcome.status)
   const answered = Schema.decodeUnknownEffect(ConsumedIdentity)(outcome.value) catch () => undefined
-  if (answered === undefined || answered.audience !== traceAudience || !numericId.test(answered.githubActorId) || !loginShape.test(answered.githubLogin)) throw refused(postAuthSession.unauthorized)
+  if (answered === undefined || answered.audience !== traceAudience || !identityShapeOk(answered.githubActorId, answered.githubLogin)) throw refused(postAuthSession.unauthorized)
   return answered
 }
 

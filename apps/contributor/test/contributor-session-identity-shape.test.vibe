@@ -1,0 +1,11 @@
+// spec/contributor/sessionExchange.md, "Assertion consumption survives signing errors and a lost session reply"
+import { assert, describe, it } from "@effect/vitest"
+import { identityShapeOk } from "../src/session/routes.vibe"
+
+const citation = `spec/contributor/sessionExchange.md, "Assertion consumption survives signing errors and a lost session reply"`
+
+describe("identityShapeOk", () => {
+  it(`names only a real account (${citation})`, () => {
+    assert.deepStrictEqual([identityShapeOk("123", "octo-cat"), identityShapeOk("0", "octo-cat"), identityShapeOk("0123", "octo-cat"), identityShapeOk("123", "octo--cat"), identityShapeOk("123", "octo-")], [true, false, false, false, false])
+  })
+})
