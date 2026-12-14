@@ -144,6 +144,22 @@ describe("redact.ts secret leak and DAG fixes", () => {
     expect(findSecrets({ session_id: value }).length).toBeGreaterThan(0);
     expect(redactPayload({ session_count: 3 })).toEqual({ session_count: 3 });
   });
+
+  it("redacts a secret param that opens a form body, env line, or cookie string", () => {
+    expect(redactStringSecrets("token=opaqueValue123&page=2")).toBe("token=[REDACTED]&page=2");
+    expect(redactStringSecrets("password=hunter2value&next=/home")).toBe("password=[REDACTED]&next=/home");
+    expect(redactStringSecrets("API_KEY=opaqueKey123\nDEBUG=1")).toBe("API_KEY=[REDACTED]\nDEBUG=1");
+    expect(redactStringSecrets("DEBUG=1\nclient_secret=opaqueSecret123")).toBe("DEBUG=1\nclient_secret=[REDACTED]");
+    expect(redactStringSecrets("session=opaqueCookie123; theme=dark")).toBe("session=[REDACTED]; theme=dark");
+    const payload = { body: "access_token=opaqueAccess123&scope=read" };
+    expect(redactPayload(payload).body).toBe("access_token=[REDACTED]&scope=read");
+    expect(findSecrets({ body: "token=opaqueValue123&page=2" })).toEqual([
+      { path: "$.body?token", reason: "unredacted-secret-query:token" },
+    ]);
+    expect(findSecrets(redactPayload(payload))).toEqual([]);
+    expect(redactStringSecrets("page=2&theme=dark")).toBe("page=2&theme=dark");
+    expect(redactStringSecrets("token_count=42&page=2")).toBe("token_count=42&page=2");
+  });
 });
 
 describe("eslint.ts security, bypass, and false-positive fixes", () => {
