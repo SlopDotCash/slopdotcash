@@ -104,6 +104,7 @@ export effect function settlement<R extends ReceiptFacts, E>(record: Settling, f
   if (found === undefined) throw refused("the finalized receipt's evidence is missing")
   const receipt: R = found
   if (!record.txs.includes(receipt.landedTxId)) throw refused("the receipt is of none of the journaled attempts")
+  if (!/^(?:0|[1-9][0-9]*)$/u.test(receipt.actualWei) || !/^(?:0x[0-9a-f]{64}|[1-9A-HJ-NP-Za-km-z]{32,44})$/u.test(receipt.blockHash) || !/^\d{4}-\d{2}-\d{2}T/u.test(now)) throw refused("the receipt fee, block or day is not exact")
   const ids = record.gas.filter((gas) => gas.state === "signed" && gas.actualWei === null).map((gas) => gas.id)
   return { receipt, statements: W.settled({ ids, landedTxId: receipt.landedTxId, actualWei: receipt.actualWei, day: now.slice(0, 10), blockHash: receipt.blockHash }) }
 }

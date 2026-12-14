@@ -1,0 +1,18 @@
+// spec/fees/buybackBinding.md, "Every buyback send is a row of its network's fee journal and shares its lease, nonce floor and native reservation"
+import { assert, describe, it } from "@effect/vitest"
+import { settlement } from "../src/buyback/send.vibe"
+
+const citation = `spec/fees/buybackBinding.md, "Every buyback send is a row of its network's fee journal and shares its lease, nonce floor and native reservation"`
+const record = { txs: ["tx1"], gas: [{ id: "g1", state: "signed", actualWei: null }] }
+const receipt = (actualWei: string, blockHash: string) => ({ landedTxId: "tx1", actualWei, blockHash })
+const hash = `0x${"a".repeat(64)}`
+
+describe("settlement", () => {
+  it.effect(`settles only an exact receipt fee and block (${citation})`, () => effect {
+    const refused = Exit.isFailure(try exit(settlement(record, receipt("-5", hash), "2026-12-15T00:00:00.000Z", (issue) => new Error(issue))))
+    const malformed = Exit.isFailure(try exit(settlement(record, receipt("5", "0xAB"), "2026-12-15T00:00:00.000Z", (issue) => new Error(issue))))
+    const settled = try settlement(record, receipt("5", hash), "2026-12-15T00:00:00.000Z", (issue) => new Error(issue))
+    const solana = try settlement(record, receipt("5", "EkSnNWid2cvwEVnVx9aBqawnmiCNiDgp3gUdkDPTKN1N"), "2026-12-15T00:00:00.000Z", (issue) => new Error(issue))
+    assert.deepStrictEqual([refused, malformed, settled.statements.length, solana.statements.length], [true, true, 1, 1])
+  })
+})
