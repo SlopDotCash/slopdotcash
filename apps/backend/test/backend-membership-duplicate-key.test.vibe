@@ -1,0 +1,11 @@
+// spec/backend/walletSignIn.md, "A wallet session ends at its expiry, at sign-out or when the account closes"
+import { assert, describe, it } from "@effect/vitest"
+import { repeatedJsonKey } from "../src/accounts/routes/membership.vibe"
+
+const citation = `spec/backend/walletSignIn.md, "A wallet session ends at its expiry, at sign-out or when the account closes"`
+
+describe("repeatedJsonKey", () => {
+  it(`refuses a membership body naming one field twice (${citation})`, () => {
+    assert.deepStrictEqual(['{"login":"a","login":"b"}', '{"login":"a","log\\u0069n":"b"}', '{"a":{"login":"a","login":"b"}}', '{"login":"a","limit":1}', '{"a":{"login":"a"},"b":{"login":"b"}}', '{"note":"\\"login\\":1"}'].map((text) => repeatedJsonKey(text)), [true, true, true, false, false, false])
+  })
+})
