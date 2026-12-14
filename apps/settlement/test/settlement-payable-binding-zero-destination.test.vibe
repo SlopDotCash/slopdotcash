@@ -1,0 +1,18 @@
+// spec/contracts/evmPrize.md, "Anyone pays a matured award to its actor's payable binding"
+import { assert, describe, it } from "@effect/vitest"
+import type { Hex } from "../src/chain/evm/abi.ts"
+import { decodePayableBinding } from "../src/chain/evm/prizeState.ts"
+
+const answer = (destination: string, version: bigint) =>
+  `0x${"0".repeat(24)}${destination.slice(2)}${version.toString(16).padStart(64, "0")}` as Hex
+const zero = `0x${"0".repeat(40)}`
+const bound = `0x${"1".repeat(40)}`
+
+describe("decodePayableBinding", () => {
+  it.effect('a positive binding version with a zero destination is malformed, not ready to pay (spec/contracts/evmPrize.md, "Anyone pays a matured award to its actor\'s payable binding")', () => effect {
+    assert.deepStrictEqual(decodePayableBinding(answer(zero, 0n)), { destination: zero, version: 0n })
+    assert.deepStrictEqual(decodePayableBinding(answer(bound, 1n)), { destination: bound, version: 1n })
+    assert.strictEqual(decodePayableBinding(answer(zero, 1n)), undefined)
+    assert.strictEqual(decodePayableBinding(answer(zero, 7n)), undefined)
+  }))
+})

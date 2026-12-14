@@ -1,6 +1,6 @@
 // spec/settlement/prizeSigner.md, "Story: Sign a ready prize award list once"; spec/settlement/prizePots.md, "A pot is funded when it holds its stated amount"
 import { decodeFunctionResult, encodeFunctionData, parseAbi } from "viem";
-import { type Bytes32, type EvmAddress, type Hex, U64_MAX, U128_MAX, bytes32 } from "./abi.ts";
+import { type Bytes32, type EvmAddress, type Hex, U64_MAX, U128_MAX, bytes32, isZero } from "./abi.ts";
 import { type PrizeAward, PRIZE_CHUNK_MAX, prizeAwardRoot, prizeChunks, prizePicksDigest, prizeSplitDigest, prizeSplitRoot } from "./prizeTypedData.ts";
 
 const stateAbi = parseAbi([
@@ -90,7 +90,9 @@ export function payableBindingCall(actorId: bigint): Hex {
 export function decodePayableBinding(data: Hex): PayableBinding | undefined {
   try {
     const [destination, version] = decodeFunctionResult({ abi: stateAbi, functionName: "payableBinding", data });
-    return { destination: destination.toLowerCase() as EvmAddress, version };
+    const bound = destination.toLowerCase() as EvmAddress;
+    if (version !== 0n && isZero(bound)) return undefined;
+    return { destination: bound, version };
   } catch {
     return undefined;
   }
