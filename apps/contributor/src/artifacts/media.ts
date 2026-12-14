@@ -357,7 +357,7 @@ function isoTrackIsVideo(bytes: Uint8Array, trak: IsoBox): boolean {
   const view = viewOf(bytes);
   const entryCount = view.getUint32(stsd.payloadStart + 4);
   const entrySize = view.getUint32(stsd.payloadStart + 8);
-  if (entryCount === 0 || entrySize < 86 || stsd.payloadStart + 8 + entrySize > stsd.end) return false;
+  if (entryCount < 1 || entrySize < 86 || stsd.payloadStart + 8 + entrySize > stsd.end) return false;
   let entryAt = stsd.payloadStart + 8;
   for (let entry = 0; entry < entryCount; entry += 1) {
     if (entryAt + 8 > stsd.end) return false;
