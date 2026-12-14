@@ -91,6 +91,9 @@ interface Layout {
 
 const always = () => true;
 const positive = (...values: ReadonlyArray<bigint>) => values.every((value) => value > 0n);
+// A monthly period is a calendar YYYYMM, year 2000 to 9999 (MonthlyCalendar.window): any other
+// period has no commit window, so no monthly or pledge event can carry one.
+const isPeriod = (period: number) => period >= 200001 && period <= 999912 && period % 100 >= 1 && period % 100 <= 12;
 const purposeOf = (value: number): 0 | 1 | 2 => {
   if (value !== 0 && value !== 1 && value !== 2) throw new Rejected("OutOfRange");
   return value;
@@ -128,20 +131,20 @@ const layouts: ReadonlyArray<Layout> = [
   {
     signature: "MonthlyCommitted(uint32,bytes32,uint128,uint256)", indexed: 1, data: 3,
     read: (t, d) => ({ name: "MonthlyCommitted", period: t.small(U32_MAX), allocationRoot: d.bytes32(), gross: d.uint(U128_MAX), awards: d.uint(U256_MAX) }),
-    valid: (e) => e.name === "MonthlyCommitted" && positive(e.awards) && !isZero(e.allocationRoot),
+    valid: (e) => e.name === "MonthlyCommitted" && isPeriod(e.period) && positive(e.awards) && !isZero(e.allocationRoot),
   },
   {
     signature: "MonthlyReserved(uint32,bytes32,bytes32,uint128,uint128,uint32,uint256)", indexed: 1, data: 6,
     read: (t, d) => ({ name: "MonthlyReserved", period: t.small(U32_MAX), allocationDigest: d.bytes32(), allocationRoot: d.bytes32(), wholeGross: d.uint(U128_MAX), remainingGross: d.uint(U128_MAX), count: d.small(U32_MAX), sourceSequence: d.uint(U256_MAX) }),
-    valid: (e) => e.name === "MonthlyReserved" && !isZero(e.allocationDigest) && !isZero(e.allocationRoot) && positive(e.wholeGross) && e.remainingGross <= e.wholeGross && (e.count === 0) === (e.remainingGross === 0n),
+    valid: (e) => e.name === "MonthlyReserved" && isPeriod(e.period) && !isZero(e.allocationDigest) && !isZero(e.allocationRoot) && positive(e.wholeGross) && e.remainingGross <= e.wholeGross && (e.count === 0) === (e.remainingGross === 0n),
   },
   {
     signature: "MonthlyReserveReleased(uint32,bytes32,uint128,uint128)", indexed: 1, data: 3,
     read: (t, d) => ({ name: "MonthlyReserveReleased", period: t.small(U32_MAX), allocationDigest: d.bytes32(), remainingGross: d.uint(U128_MAX), releasedGross: d.uint(U128_MAX) }),
-    valid: (e) => e.name === "MonthlyReserveReleased" && positive(e.releasedGross) && e.releasedGross <= e.remainingGross,
+    valid: (e) => e.name === "MonthlyReserveReleased" && isPeriod(e.period) && positive(e.releasedGross) && e.releasedGross <= e.remainingGross,
   },
-  { signature: "MonthPledged(uint32,uint128)", indexed: 1, data: 1, read: (t, d) => ({ name: "MonthPledged", period: t.small(U32_MAX), amount: d.uint(U128_MAX) }), valid: (e) => e.name === "MonthPledged" && positive(e.amount) },
-  { signature: "PledgeClosed(uint32,uint128,bool)", indexed: 1, data: 2, read: (t, d) => ({ name: "PledgeClosed", period: t.small(U32_MAX), amount: d.uint(U128_MAX), reserved: d.bool() }), valid: always },
+  { signature: "MonthPledged(uint32,uint128)", indexed: 1, data: 1, read: (t, d) => ({ name: "MonthPledged", period: t.small(U32_MAX), amount: d.uint(U128_MAX) }), valid: (e) => e.name === "MonthPledged" && isPeriod(e.period) && positive(e.amount) },
+  { signature: "PledgeClosed(uint32,uint128,bool)", indexed: 1, data: 2, read: (t, d) => ({ name: "PledgeClosed", period: t.small(U32_MAX), amount: d.uint(U128_MAX), reserved: d.bool() }), valid: (e) => e.name === "PledgeClosed" && isPeriod(e.period) },
   { signature: "Upgraded(address)", indexed: 1, data: 0, read: (t) => ({ name: "Upgraded", implementation: t.address() }), valid: (e) => e.name === "Upgraded" && !isZero(e.implementation) },
   {
     signature: "VaultCreated(bytes32,address,address,address,uint8,uint8)", indexed: 3, data: 3,
@@ -151,13 +154,13 @@ const layouts: ReadonlyArray<Layout> = [
   {
     signature: "IdentityAuthorityRotationProposed(address,address,uint64)", indexed: 2, data: 1,
     read: (t, d) => ({ name: "IdentityAuthorityRotationProposed", current: t.address(), proposed: t.address(), effectiveAt: d.uint(U64_MAX) }),
-    valid: (e) => e.name === "IdentityAuthorityRotationProposed" && !isZero(e.proposed),
+    valid: (e) => e.name === "IdentityAuthorityRotationProposed" && !isZero(e.current) && !isZero(e.proposed) && e.proposed !== e.current && e.effectiveAt > 0n,
   },
   { signature: "IdentityAuthorityRotationCancelled(address)", indexed: 1, data: 0, read: (t) => ({ name: "IdentityAuthorityRotationCancelled", proposed: t.address() }), valid: always },
   {
     signature: "IdentityAuthorityRotated(address,address)", indexed: 2, data: 0,
     read: (t) => ({ name: "IdentityAuthorityRotated", previous: t.address(), current: t.address() }),
-    valid: (e) => e.name === "IdentityAuthorityRotated" && !isZero(e.current),
+    valid: (e) => e.name === "IdentityAuthorityRotated" && !isZero(e.previous) && !isZero(e.current) && e.previous !== e.current,
   },
 ];
 
