@@ -21,6 +21,11 @@ interface Arguments {
   readonly award?: SelectedAward
 }
 
+export function awardIdOf(value: string | undefined): string | undefined {
+  const folded = value?.toLowerCase()
+  return folded !== undefined && /^(?:0x)?[0-9a-f]{64}$/u.test(folded) ? folded : undefined
+}
+
 effect function parsed(args: ReadonlyArray<string>) {
   let config: string | undefined = undefined
   let journal: string | undefined = undefined
@@ -33,8 +38,8 @@ effect function parsed(args: ReadonlyArray<string>) {
     else if (flag === "--config" && config === undefined) config = args[++index]
     else if (flag === "--journal" && journal === undefined) journal = args[++index]
     else if (flag === "--award-id" && awardId === undefined) {
-      awardId = args[++index]
-      if (awardId === undefined || !/^(?:0x)?[0-9a-f]{64}$/u.test(awardId)) throw new KeeperArguments({ message: USAGE })
+      awardId = awardIdOf(args[++index])
+      if (awardId === undefined) throw new KeeperArguments({ message: USAGE })
     }
     else if (flag === "--reservation" && reservation === undefined) {
       const reference = /^([0-9a-zA-Z]+):(0|[1-9][0-9]*)$/u.exec(args[++index] ?? "")
