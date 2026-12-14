@@ -13,14 +13,14 @@ const events: Event[] = [{ type: "a" }, { type: "b" }];
 
 describe("planModel maxDepth", () => {
   it("does not emit a transition path one step past maxDepth", () => {
-    const plan = planModel(oracle, events, "scalar", { maxDepth: 1, stateKey: String });
+    const plan = planModel(oracle, events, "scalar", { maxDepth: 1, stateKey: String, includeRefusals: false });
     expect(plan.paths.map((path) => path.events.map((event) => event.type))).toEqual([["a"]]);
     expect(plan.coverage.transitions.accepted).toEqual(["a"]);
     expect(plan.prefixForTransition.has("b")).toBe(false);
   });
 
   it("still covers the second transition when maxDepth allows it", () => {
-    const plan = planModel(oracle, events, "scalar", { maxDepth: 2, stateKey: String });
+    const plan = planModel(oracle, events, "scalar", { maxDepth: 2, stateKey: String, includeRefusals: false });
     expect(plan.paths.map((path) => path.events.map((event) => event.type))).toContainEqual(["a", "b"]);
     expect(plan.coverage.transitions.accepted).toEqual(["a", "b"]);
   });
