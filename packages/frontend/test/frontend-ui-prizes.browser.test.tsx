@@ -538,8 +538,8 @@ describe("Create a prize pot", () => {
 
     const backend = fakeBackend({ account: sponsor, pots: [] });
     await render(newRoute, backend, (runtime) => <NewPrize runtime={runtime} open={["base-mainnet"]} onCreated={(id) => created.push(id)} />);
-    await userEvent.fill(page.getByRole("textbox", { name: "Title", exact: true }), "Parser prize");
-    await userEvent.fill(page.getByRole("textbox", { name: "Description", exact: true }), "A prize for parser work merged in the window.");
+    await userEvent.fill(page.getByRole("textbox", { name: "Title", exact: true }), " " + "P".repeat(80) + " ");
+    await userEvent.fill(page.getByRole("textbox", { name: "Description", exact: true }), " " + "D".repeat(2000));
     await userEvent.fill(page.getByRole("searchbox", { name: "Find a repo", exact: true }), "pars");
     expect(page.getByRole("checkbox", { name: "acme/lexer" }).elements()).toHaveLength(0);
     await userEvent.click(page.getByRole("checkbox", { name: "acme/parser", exact: true }));
@@ -552,8 +552,8 @@ describe("Create a prize pot", () => {
     await expect.poll(() => created).toEqual(["pz_new"]);
     const sent = backend.posted.at(-1)?.body as Record<string, unknown>;
     expect(sent).toMatchObject({
-      title: "Parser prize",
-      description: "A prize for parser work merged in the window.",
+      title: "P".repeat(80),
+      description: "D".repeat(2000),
       repositories: ["acme/parser"],
       network: "base-mainnet",
       rule: "picks",
