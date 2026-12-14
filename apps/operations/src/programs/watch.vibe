@@ -14,9 +14,15 @@ effect function environment(name: string) {
   return Option.getOrUndefined(try Config.option(Config.String(name)))
 }
 
-export effect function watch(args: ReadonlyArray<string>) {
+export function watchTargetOf(args: ReadonlyArray<string>): "production" | "intake" | undefined {
   const [target, ...rest] = args
-  if (rest.length > 0 || (target !== "production" && target !== "intake")) throw new WatchArguments({ message: "usage: watch production|intake" })
+  const folded = target?.trim().toLowerCase()
+  return rest.length === 0 && (folded === "production" || folded === "intake") ? folded : undefined
+}
+
+export effect function watch(args: ReadonlyArray<string>) {
+  const target = watchTargetOf(args)
+  if (target === undefined) throw new WatchArguments({ message: "usage: watch production|intake" })
   const results = try (target === "production" ? productionWatch() : intakeWatch())
   const actions = (try environment("GITHUB_ACTIONS")) === "true"
   const failed = results.filter((result) => !result.ok).length

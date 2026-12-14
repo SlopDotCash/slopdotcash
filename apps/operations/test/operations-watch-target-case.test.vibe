@@ -1,0 +1,11 @@
+// spec/operations/intakeHealth.md, "The hourly watch only reads and alerts after three hours"
+import { assert, describe, it } from "@effect/vitest"
+import { watchTargetOf } from "../src/programs/watch.vibe"
+
+const citation = `spec/operations/intakeHealth.md, "The hourly watch only reads and alerts after three hours"`
+
+describe("watchTargetOf", () => {
+  it(`reads the watch target in any letter case (${citation})`, () => {
+    assert.deepStrictEqual([["production"], ["Production"], [" INTAKE "], ["prod"], [], ["production", "extra"]].map((value) => watchTargetOf(value)), ["production", "production", "intake", undefined, undefined, undefined])
+  })
+})
