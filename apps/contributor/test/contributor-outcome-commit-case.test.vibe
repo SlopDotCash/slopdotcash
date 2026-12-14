@@ -1,0 +1,12 @@
+// spec/contributor/traceServer.md, "A pull request's merge or close reaches the runs that opened it from GitHub, never from the agent"
+import { assert, describe, it } from "@effect/vitest"
+import { pullOutcomeOf } from "../src/traces/outcomes.vibe"
+
+const citation = `spec/contributor/traceServer.md, "A pull request's merge or close reaches the runs that opened it from GitHub, never from the agent"`
+
+describe("pullOutcomeOf", () => {
+  it(`records a merge commit in its canonical case (${citation})`, () => {
+    const sha = "ABCDEF0123456789ABCDEF0123456789ABCDEF01"
+    assert.deepStrictEqual(pullOutcomeOf("node", "merged", "2027-01-01T00:00:00.000Z", sha).mergeCommit, sha.toLowerCase())
+  })
+})

@@ -6,7 +6,7 @@ import { type OutcomeKind, type PullOutcome, shownOutcome, wellFormedOutcome } f
 import { type PullRequestOutcomeShown, StoredPullOutcome } from "./codec.vibe"
 
 const kinds: Readonly<Record<StoredPullOutcome, OutcomeKind>> = { merged: "OutcomeMerged", closed: "OutcomeClosed", reopened: "OutcomeReopened" }
-const commitPattern = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/u
+const commitPattern = /^[0-9a-fA-F]{40}(?:[0-9a-fA-F]{24})?$/u
 
 schema OutcomeRow {
   readonly run_id: string
@@ -25,9 +25,9 @@ export interface OpenedRun {
   readonly node: string | null
 }
 
-function pullOutcomeOf(node: string, outcome: StoredPullOutcome, occurredAt: string, mergeCommitSha: string | null): PullOutcome {
+export function pullOutcomeOf(node: string, outcome: StoredPullOutcome, occurredAt: string, mergeCommitSha: string | null): PullOutcome {
   const millis = millisOf(occurredAt)
-  return { node, kind: kinds[outcome], occurredAt: Number.isFinite(millis) ? Math.floor(millis / 1000) : -1, mergeCommit: mergeCommitSha ?? "" }
+  return { node, kind: kinds[outcome], occurredAt: Number.isFinite(millis) ? Math.floor(millis / 1000) : -1, mergeCommit: (mergeCommitSha ?? "").toLowerCase() }
 }
 
 export effect function recordOutcome(outcome: PullRequestOutcome) {
@@ -37,7 +37,7 @@ export effect function recordOutcome(outcome: PullRequestOutcome) {
   const occurredAt = try isoAt(recorded.occurredAt * 1000)
   const at = try isoNow()
   return try (try D1).run(sql`INSERT INTO trace_pull_request_outcomes (run_id, github_user_id, pull_request_node_id, outcome, occurred_at, merge_commit_sha, delivery_id, recorded_at)
-    SELECT DISTINCT run.id, run.github_user_id, ${recorded.node}, ${outcome.outcome}, ${occurredAt}, ${outcome.mergeCommitSha}, ${outcome.deliveryId}, ${at}
+    SELECT DISTINCT run.id, run.github_user_id, ${recorded.node}, ${outcome.outcome}, ${occurredAt}, ${recorded.mergeCommit === "" ? null : recorded.mergeCommit}, ${outcome.deliveryId}, ${at}
     FROM trace_runs run JOIN run_progress_events opened ON opened.run_id = run.id AND opened.github_user_id = run.github_user_id
     WHERE run.github_user_id = ${outcome.authorGithubId} AND opened.kind = 'pull_request_opened' AND opened.source = 'agent' AND opened.github_object_id = ${recorded.node}
     ON CONFLICT DO NOTHING`)
