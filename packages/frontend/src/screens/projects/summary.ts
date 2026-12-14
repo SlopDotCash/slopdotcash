@@ -97,7 +97,7 @@ export function slopbotSettings(project: Pick<ShownProject, "status" | "record">
   const decoded = decodeSlopbot(project.record);
   const record = Result.isSuccess(decoded) ? decoded.success : undefined;
   const cap = record?.slopbot?.intakeCap;
-  return { active: project.status === "active", intakeCap: cap !== undefined && Number.isSafeInteger(cap) ? cap : 0, catchUpUntil: record?.slopbot?.catchUpUntil, wantedIssues: record?.slopbot?.wantedIssues === true };
+  return { active: project.status === "active", intakeCap: cap !== undefined && Number.isSafeInteger(cap) && cap >= 0 ? cap : 0, catchUpUntil: record?.slopbot?.catchUpUntil, wantedIssues: record?.slopbot?.wantedIssues === true };
 }
 
 /** @throws {never} */
@@ -133,7 +133,7 @@ export function mergeIndexValid(index: MergeIndex): boolean {
         counted(row.waitingOutside) &&
         counted(row.mergedOutsideLast30Days) &&
         (row.openOutside === null || counted(row.openOutside)) &&
-        (row.medianHoursToMerge === null || row.medianHoursToMerge >= 0) &&
+        (row.medianHoursToMerge === null || (Number.isFinite(row.medianHoursToMerge) && row.medianHoursToMerge >= 0)) &&
         (row.wantedLabel === undefined) === (row.wantedIssues === undefined) &&
         (row.wantedIssues ?? []).every((issue) => wantedIssueValid(issue, row.repository)),
     ),
