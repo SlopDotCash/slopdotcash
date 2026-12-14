@@ -36,8 +36,8 @@ it.live(
       const initialScripts = try cf.read("scripts", "/workers/scripts")
       const scriptsIsArray = Array.isArray(initialScripts)
 
-      const scheduleWrite = try cf.write("schedules", "PUT", "/workers/scripts/slop-test-worker/schedules", [{ cron: "0 * * * *" }])
-      const scheduleReadBack = try cf.read("schedules read", "/workers/scripts/slop-test-worker/schedules")
+      const secretWrite = try cf.write("secrets", "PUT", "/workers/scripts/slop-test-worker/secrets", { name: "ops-test-secret", text: "ops-test-value", type: "secret_text" })
+      const secretReadBack = try cf.read("secrets read", "/workers/scripts/slop-test-worker/secrets")
 
       try promise(() => box.controls.cloudflare.armFault({
         path: `/client/v4/accounts/${accountId}/workers/scripts`,
@@ -86,9 +86,9 @@ it.live(
       }))
       const redirect302 = cf.read("scripts-302", "/workers/scripts") catch (error) => [error._tag, error.httpStatus]
 
-      try Effect.try(() => box.fakes.cloudflare.loseNext({ method: "PUT", path: /\/workers\/scripts\/slop-lost-worker\/schedules$/u }))
-      const responseLost = cf.write("schedules-lost", "PUT", "/workers/scripts/slop-lost-worker/schedules", [{ cron: "*/15 * * * *" }]) catch (error) => [error._tag, error.httpStatus]
-      const reconciled = try cf.read("schedules-reconcile", "/workers/scripts/slop-lost-worker/schedules")
+      try Effect.try(() => box.fakes.cloudflare.loseNext({ method: "PUT", path: /\/workers\/scripts\/slop-lost-worker\/secrets$/u }))
+      const responseLost = cf.write("secrets-lost", "PUT", "/workers/scripts/slop-lost-worker/secrets", { name: "ops-lost-secret", text: "ops-lost-value", type: "secret_text" }) catch (error) => [error._tag, error.httpStatus]
+      const reconciled = try cf.read("secrets-reconcile", "/workers/scripts/slop-lost-worker/secrets")
 
       try promise(() => box.controls.cloudflare.armFault({
         path: `/client/v4/accounts/${accountId}/workers/scripts`,
@@ -115,8 +115,8 @@ it.live(
       try same(
         {
           scriptsIsArray,
-          scheduleWritten: typeof scheduleWrite === "object" && scheduleWrite !== null,
-          scheduleReadBack,
+          secretWritten: typeof secretWrite === "object" && secretWrite !== null,
+          secretReadBack,
           read500,
           read429,
           invalidJson,
@@ -129,15 +129,15 @@ it.live(
         },
         {
           scriptsIsArray: true,
-          scheduleWritten: true,
-          scheduleReadBack: { schedules: [{ cron: "0 * * * *" }] },
+          secretWritten: true,
+          secretReadBack: [{ name: "ops-test-secret", type: "secret_text" }],
           read500: ["ToolFailed", 500],
           read429: ["ToolFailed", 429],
           invalidJson: ["ToolFailed", 200],
           successFalse: ["ToolFailed", 200],
           redirect302: ["ToolFailed", 302],
           responseLost: ["ToolFailed", 500],
-          reconciled: { schedules: [{ cron: "*/15 * * * *" }] },
+          reconciled: [{ name: "ops-lost-secret", type: "secret_text" }],
           socketDropped: ["ToolFailed", undefined],
           cp429: ["ControlRefused", 429, [971]],
         },

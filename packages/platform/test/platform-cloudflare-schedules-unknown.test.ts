@@ -1,3 +1,4 @@
+import { Request } from "miniflare";
 import { describe, expect, it } from "vitest";
 import { cloudflareApi } from "../src/testing/cloudflare.ts";
 
