@@ -1,0 +1,11 @@
+// spec/fees/submissionFeeDeposits.md, "A deposit pays its pull request only when it meets every term, and only one deposit pays it"
+import { assert, describe, it } from "@effect/vitest"
+import { repeatedJsonKey } from "../src/submissionFee/solanaPay.vibe"
+
+const citation = `spec/fees/submissionFeeDeposits.md, "A deposit pays its pull request only when it meets every term, and only one deposit pays it"`
+
+describe("repeatedJsonKey", () => {
+  it(`refuses a Solana fee request naming one field twice (${citation})`, () => {
+    assert.deepStrictEqual(['{"wallet":"a","wallet":"b"}', '{"wallet":"a","wall\\u0065t":"b"}', '{"a":{"wallet":"a","wallet":"b"}}', '{"wallet":"a","pullNumber":1}', '{"a":{"wallet":"a"},"b":{"wallet":"b"}}', '{"note":"\\"wallet\\":1"}'].map((text) => repeatedJsonKey(text)), [true, true, true, false, false, false])
+  })
+})
