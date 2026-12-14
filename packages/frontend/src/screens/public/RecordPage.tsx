@@ -107,8 +107,10 @@ function Cycles({ months, first, now }: { months: ReadonlyArray<RecordMonth>; fi
   const overlaps = rows
     .filter((m) => m.pools.length > 1)
     .map((m) => {
-      const both = m.pools.reduce((a, c) => a + c.contributors, 0) - m.uniqueContributors;
-      return ` In ${monthOnly(m.month)}, ${n(both)} ${both === 1 ? "person appears" : "people appear"} in more than one pool, so the month has ${n(m.uniqueContributors)} unique contributors with a proposal row.`;
+      const both = m.overlappingContributors;
+      return both === undefined
+        ? ` In ${monthOnly(m.month)}, the month has ${n(m.uniqueContributors)} unique contributors with a proposal row.`
+        : ` In ${monthOnly(m.month)}, ${n(both)} ${both === 1 ? "person appears" : "people appear"} in more than one pool, so the month has ${n(m.uniqueContributors)} unique contributors with a proposal row.`;
     })
     .join("");
 
