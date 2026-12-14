@@ -229,7 +229,7 @@ export async function refused(cache: Pick<PackRemote, "apiUrl" | "token">): Prom
   }
 }
 
-function isPackRef(value: unknown): value is PackRef {
+export function isPackRef(value: unknown): value is PackRef {
   return isRecord(value) && typeof value.sha256 === "string" && SHA256.test(value.sha256)
     && Number.isSafeInteger(value.bytes) && (value.bytes as number) > 0 && (value.bytes as number) <= PACK_BYTES
     && Number.isSafeInteger(value.entries) && (value.entries as number) >= 0

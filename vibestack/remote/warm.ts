@@ -10,7 +10,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { depotPaths, dirOfSlug, dirsUnder, slugOf, SPEC_KEEP_MS, type Depot, type DepotPaths } from "./depot.ts";
 import { withLock, withLockBy, writeAtomically } from "./lock.ts";
-import { emptyLedger, ENTRY_FORMATS, entryFormat, exchange, platformClass, shareParts, specPathPart, type EntryFormat, type Exchanged, type Ledger, type PackRemote, type Published } from "./packs.ts";
+import { emptyLedger, ENTRY_FORMATS, entryFormat, exchange, isPackRef, platformClass, shareParts, specPathPart, type EntryFormat, type Exchanged, type Ledger, type PackRemote, type Published } from "./packs.ts";
 
 const HARVEST_MS = 5 * 60_000;
 /** How long the first exchange before seeding may take: bounded so a slow cache never stalls a cold run. */
@@ -115,8 +115,9 @@ const isObject = (value: unknown): value is Record<string, unknown> => typeof va
 function parseLedger(value: unknown): Ledger {
   if (!isObject(value)) return emptyLedger;
   const { box, imported, published, fresh, reads } = value;
-  const isPublished = (ref: unknown) => isObject(ref) && typeof ref.sha256 === "string" && typeof ref.bytes === "number"
-    && typeof ref.entries === "number" && typeof ref.at === "string" && isFormat(ref.format);
+  // A published ref is held to the same boundary as a slot's (isPackRef): one that is not could
+  // never age out, be listed, or merge, and would be rewritten into the ledger every round.
+  const isPublished = (ref: unknown) => isPackRef(ref) && isFormat((ref as Published).format);
   if (typeof box !== "string" || !isObject(imported) || !Object.values(imported).every((at) => typeof at === "string")) return emptyLedger;
   if (!Array.isArray(published) || !published.every(isPublished) || !Array.isArray(fresh) || !fresh.every((item) => typeof item === "string")) return emptyLedger;
   if (!isObject(reads) || !Object.values(reads).every(isFormat)) return emptyLedger;

@@ -486,6 +486,29 @@ describe("depot", () => {
     expect(await listed()).toEqual([0, [entry("a"), entry("b"), entry("c")]]);
   });
 
+  it("treats a ledger whose published refs are malformed as no ledger, and keeps a well-formed one", async () => {
+    const setup = (published: unknown[]) => {
+      const root = fs.mkdtempSync(path.join(os.tmpdir(), "vsr-ledger-"));
+      dirs.push(root);
+      const paths = depotPaths({ root: path.join(root, "depot"), store: "linked" }, "r");
+      const worktree = path.join(root, "wt");
+      const file = `.spec-cache/action-${"a".repeat(24)}.json.zst`;
+      fs.mkdirSync(path.join(worktree, ".spec-cache"), { recursive: true });
+      fs.writeFileSync(path.join(worktree, file), zstdCompressSync(`${JSON.stringify({ stage: "action", parts: {} })}\n${JSON.stringify({ keyed: 1 })}`));
+      fs.mkdirSync(path.dirname(paths.ledger), { recursive: true });
+      fs.writeFileSync(paths.ledger, JSON.stringify({ box: "bx_1", imported: {}, published, fresh: [], reads: {} }));
+      const ledger = () => JSON.parse(read(paths.pool, "ledger.json")) as Ledger;
+      return { paths, worktree, file, ledger };
+    };
+    const malformed = setup([{ sha256: "../../status", bytes: 999_999_999, entries: -1, at: "not-a-date", format: "keyed" }]);
+    expect(await harvest(malformed.paths, malformed.worktree, "linked", "rw")).toBe(1);
+    expect(malformed.ledger()).toEqual({ ...emptyLedger, fresh: [malformed.file], reads: { ".spec-cache": "keyed" } });
+    const valid = { sha256: "b".repeat(64), bytes: 100, entries: 1, at: "2026-12-01T00:00:00.000Z", format: "keyed" };
+    const kept = setup([valid]);
+    expect(await harvest(kept.paths, kept.worktree, "linked", "rw")).toBe(1);
+    expect(kept.ledger()).toEqual({ box: "bx_1", imported: {}, published: [valid], fresh: [kept.file], reads: { ".spec-cache": "keyed" } });
+  });
+
   it("is done pulling from the shared store by its deadline though another run holds the exchange, and at once when the run is cancelled", async () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "vsr-pull-"));
     dirs.push(root);
