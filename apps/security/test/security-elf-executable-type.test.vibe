@@ -1,0 +1,12 @@
+// spec/security/admission.md, "Risky artifacts run in an isolated sandbox without network or secrets"
+import { assert, describe, it } from "@effect/vitest"
+import { linuxExecutable } from "../src/scanner/sandboxClient/client.vibe"
+
+const citation = `spec/security/admission.md, "Risky artifacts run in an isolated sandbox without network or secrets"`
+
+describe("linuxExecutable", () => {
+  it(`reads only an executable ELF header (${citation})`, () => {
+    const elf = (type: number, version: number) => { const bytes = new Uint8Array(64); bytes.set([0x7f, 0x45, 0x4c, 0x46, 2, 1, version]); bytes[16] = type; bytes[18] = 0x3e; return bytes }
+    assert.deepStrictEqual([linuxExecutable(elf(1, 1)), linuxExecutable(elf(2, 0)), linuxExecutable(elf(2, 1)), linuxExecutable(elf(3, 1))], [false, false, true, true])
+  })
+})

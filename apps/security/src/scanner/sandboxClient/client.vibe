@@ -72,7 +72,7 @@ export effect function runIsolatedArtifact(bytes: Uint8Array, interpreter: Inter
 }
 
 export function linuxExecutable(bytes: Uint8Array | undefined): boolean {
-  return bytes !== undefined && bytes.length >= 20 && bytes.length <= artifactLimit && bytes[0] === 0x7f && bytes[1] === 0x45 && bytes[2] === 0x4c && bytes[3] === 0x46 && bytes[4] === 2 && bytes[5] === 1 && bytes[18] === 0x3e && bytes[19] === 0
+  return bytes !== undefined && bytes.length >= 20 && bytes.length <= artifactLimit && bytes[0] === 0x7f && bytes[1] === 0x45 && bytes[2] === 0x4c && bytes[3] === 0x46 && bytes[4] === 2 && bytes[5] === 1 && bytes[6] === 1 && (bytes[16] === 2 || bytes[16] === 3) && bytes[17] === 0 && bytes[18] === 0x3e && bytes[19] === 0
 }
 
 function utf8(text: string) {
