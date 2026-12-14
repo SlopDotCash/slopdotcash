@@ -532,7 +532,6 @@ function encodeWsFrame(opcode: number, payload: Buffer): Buffer {
   return Buffer.concat([header, payload]);
 }
 
-/** Close codes RFC 6455 §7.4 allows on the wire (1004/1005/1006/1015 are reserved and must never be sent). */
 function isValidWsCloseCode(code: number): boolean {
   return (
     code === 1000 ||
@@ -551,10 +550,8 @@ function isValidWsCloseCode(code: number): boolean {
   );
 }
 
-// ignoreBOM keeps a leading U+FEFF: validation must not alter valid text.
 const strictUtf8Decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 
-/** Decode a text message / close reason, or null when the bytes are not valid UTF-8 (RFC 6455 §8.1). */
 function decodeWsUtf8(payload: Buffer): string | null {
   try {
     return strictUtf8Decoder.decode(payload);
@@ -563,7 +560,6 @@ function decodeWsUtf8(payload: Buffer): string | null {
   }
 }
 
-/** Longest prefix of `reason` whose UTF-8 form fits a close frame (125-byte control payload minus the 2-byte code). */
 function truncateWsCloseReason(reason: string): string {
   if (Buffer.byteLength(reason, "utf8") <= 123) return reason;
   let out = "";

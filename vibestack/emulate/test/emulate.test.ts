@@ -2151,8 +2151,6 @@ describe("emulate/hardening", () => {
       return Buffer.concat([header, mask, masked]);
     };
 
-    // Invalid UTF-8 text (single frame, fragmented, overlong) fails with 1007
-    // instead of reaching onText with U+FFFD replacements.
     await expectFailClose(makeMaskedClientFrame(0x1, Buffer.from([0x68, 0xff, 0x69])), 1007, "invalid_utf8");
     await expectFailClose(
       Buffer.concat([
@@ -2165,7 +2163,6 @@ describe("emulate/hardening", () => {
     await expectFailClose(makeMaskedClientFrame(0x1, Buffer.from([0xc0, 0xaf])), 1007, "invalid_utf8");
     expect(texts).toEqual([]);
 
-    // A valid multi-byte character split across fragments still arrives whole.
     {
       const { sock } = await openWs();
       sock.write(makeMaskedClientFrame(0x1, Buffer.from([0x68, 0xc3]), false));
@@ -2175,7 +2172,6 @@ describe("emulate/hardening", () => {
       sock.destroy();
     }
 
-    // A leading BOM is valid text, not stripped by UTF-8 validation.
     {
       const { sock } = await openWs();
       sock.write(makeMaskedClientFrame(0x1, Buffer.from([0xef, 0xbb, 0xbf, 0x68, 0x69])));
@@ -2184,8 +2180,6 @@ describe("emulate/hardening", () => {
       sock.destroy();
     }
 
-    // Malformed close frames: 1-byte payload, reserved/out-of-range codes
-    // (never echoed back), and a non-UTF-8 reason.
     await expectFailClose(makeMaskedClientFrame(0x8, Buffer.from([0x03])), 1002, "invalid_close_payload");
     await expectFailClose(makeMaskedClientFrame(0x8, Buffer.from([0x03, 0xee])), 1002, "invalid_close_code");
     await expectFailClose(makeMaskedClientFrame(0x8, Buffer.from([0x03, 0xed])), 1002, "invalid_close_code");
@@ -2196,18 +2190,15 @@ describe("emulate/hardening", () => {
       "invalid_utf8",
     );
 
-    // Payload lengths must use the minimal encoding.
     await expectFailClose(nonMinimalFrame(126), 1002, "non_minimal_length");
     await expectFailClose(nonMinimalFrame(127), 1002, "non_minimal_length");
 
-    // A well-formed close is still echoed with its code and reason.
     {
       const before = closes.length;
       const { sock, chunks } = await openWs();
       sock.write(makeMaskedClientFrame(0x8, Buffer.concat([Buffer.from([0x03, 0xe8]), Buffer.from("bye")])));
       await waitUntil(() => closes.length > before);
       expect(closes[closes.length - 1]).toEqual({ code: 1000, reason: "bye" });
-      // A BOM-prefixed close reason is likewise kept whole.
       const bomBefore = closes.length;
       const bom = await openWs();
       bom.sock.write(
@@ -2221,9 +2212,6 @@ describe("emulate/hardening", () => {
       sock.destroy();
     }
 
-    // The send side must not emit control frames a real client would reject:
-    // oversized ping payloads and reserved close codes throw, and a long
-    // close reason is truncated to the 125-byte control limit.
     {
       const { sock, chunks } = await openWs();
       const handle = handles.at(-1);
