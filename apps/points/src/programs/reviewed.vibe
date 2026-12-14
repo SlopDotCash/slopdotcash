@@ -78,11 +78,17 @@ effect function environment(name: string) {
   return try Config.withDefault(Config.String(name), "")
 }
 
-effect function invocationOf(args: ReadonlyArray<string>) {
+export function reviewedShape(args: ReadonlyArray<string>): { readonly registryPath: string; readonly reviewedDigest: string; readonly apply: boolean } | undefined {
   const [registryPath, flag, reviewedDigest, ...rest] = args
-  const apply = rest.length === 1 && rest[0] === "--apply"
-  try require(registryPath !== undefined && flag === "--reviewed-sha256" && reviewedDigest !== undefined && digestPattern.test(reviewedDigest) && (rest.length === 0 || apply), usage)
-  return { registryPath: registryPath ?? "", reviewedDigest: reviewedDigest ?? "", apply } satisfies Invocation
+  const apply = rest.length === 1 && rest[0]?.trim().toLowerCase() === "--apply"
+  if (registryPath === undefined || flag?.trim().toLowerCase() !== "--reviewed-sha256" || reviewedDigest === undefined || !digestPattern.test(reviewedDigest) || (rest.length !== 0 && !apply)) return undefined
+  return { registryPath, reviewedDigest, apply }
+}
+
+effect function invocationOf(args: ReadonlyArray<string>) {
+  const parsed = reviewedShape(args)
+  try require(parsed !== undefined, usage)
+  return parsed ?? { registryPath: "", reviewedDigest: "", apply: false } satisfies Invocation
 }
 
 effect function privatePacket() {

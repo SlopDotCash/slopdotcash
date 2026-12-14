@@ -1,0 +1,11 @@
+// spec/points/reviewedHistory.md, "Story: Apply a reviewed historical packet only as the owner reviewed it"
+import { assert, describe, it } from "@effect/vitest"
+import { reviewedShape } from "../src/programs/reviewed.vibe"
+
+const citation = `spec/points/reviewedHistory.md, "Story: Apply a reviewed historical packet only as the owner reviewed it"`
+
+describe("reviewedShape", () => {
+  it(`reads the reviewed packet flags in any case (${citation})`, () => {
+    assert.deepStrictEqual([["Registry.json", "--reviewed-sha256", "a".repeat(64)], ["Registry.json", "--REVIEWED-SHA256", "a".repeat(64), "--APPLY"], ["Registry.json", "--other", "a".repeat(64)], ["Registry.json", "--reviewed-sha256", "xyz"], ["Registry.json", "--reviewed-sha256", "a".repeat(64), "--other"]].map((args) => reviewedShape(args)), [{ registryPath: "Registry.json", reviewedDigest: "a".repeat(64), apply: false }, { registryPath: "Registry.json", reviewedDigest: "a".repeat(64), apply: true }, undefined, undefined, undefined])
+  })
+})
