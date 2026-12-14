@@ -1,0 +1,11 @@
+// spec/points/assessmentAudit.md, "A closed review and a removed accepted merge bind only from exact public evidence"
+import { assert, describe, it } from "@effect/vitest"
+import { exactCreation } from "../src/value/collect/closedReview.vibe"
+
+const citation = `spec/points/assessmentAudit.md, "A closed review and a removed accepted merge bind only from exact public evidence"`
+
+describe("exactCreation", () => {
+  it(`accepts only a real creation instant (${citation})`, () => {
+    assert.deepStrictEqual([exactCreation("2027-01-01T00:00:00Z"), exactCreation("2027-99-99T99:99:99Z"), exactCreation("2027-02-30T00:00:00Z")], [true, false, false])
+  })
+})

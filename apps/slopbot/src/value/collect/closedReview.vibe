@@ -34,8 +34,8 @@ export function isStandaloneHistoricalReview(record: WorkUnitRecord) {
   return Option.isSome(assessment) && assessment.value.reviews.length > 0
 }
 
-function exactCreation(createdAt: string) {
-  return createdAtPattern.test(createdAt) && new Date(createdAt).toISOString() === createdAt.replace(/(?<!\.\d{3})Z$/u, ".000Z")
+export function exactCreation(createdAt: string) {
+  return createdAtPattern.test(createdAt) && Number.isFinite(Date.parse(createdAt)) && new Date(createdAt).toISOString() === createdAt.replace(/(?<!\.\d{3})Z$/u, ".000Z")
 }
 
 export effect function rebindHistoricalStandaloneReview(source: WorkUnitSource, record: WorkUnitRecord, repositories: ReadonlyArray<RegisteredRepository>) {
