@@ -254,8 +254,8 @@ export function sanitizeFeeTail(value: unknown, worker: string): TailObservation
   const outcome = fieldOf(value, "outcome");
   return {
     outcome: isOneOf(outcomes, outcome) ? outcome : "unknown",
-    exceptionCategories: exceptions.slice(0, keptCount(exceptions.length, exceptionItems)).map((entry) => feeErrorCategory(fieldOf(entry, "message"))),
-    records: records.slice(0, keptCount(records.length, tailItems)),
+    exceptionCategories: exceptions.slice(-keptCount(exceptions.length, exceptionItems)).map((entry) => feeErrorCategory(fieldOf(entry, "message"))),
+    records: records.slice(-keptCount(records.length, tailItems)),
   };
 }
 
