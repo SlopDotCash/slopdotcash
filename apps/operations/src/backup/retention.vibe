@@ -4,7 +4,7 @@ import { D1, type Statement, first, rows, sql } from "@repo/platform/d1"
 import { partBytes } from "@repo/platform/r2"
 import { type Decision, load, update } from "@repo/platform/stored"
 import { type Backup, type EvidenceObject, type Retention, type Target, decodeState, noTarget, unclassified } from "../../gen/operations__backup.effect.vibe"
-import { CompleteReceipt, type Recorded, StartReceipt, cleanupJob, cleanupRows, cycleState, digests, pageTokens, sha256Pattern, startBytes } from "./codec.vibe"
+import { CompleteReceipt, type Recorded, StartReceipt, cleanupJob, cleanupRows, cycleState, digests, pageTokens, receiptsForDay, sha256Pattern, startBytes } from "./codec.vibe"
 import { cleanupFinished, heldCycle, objectClassified, objectRetained, retentionReleased, retirementReleased, sent } from "./cycle.vibe"
 import { dayNumber, dayOfIso } from "./days.ts"
 import { permanentAdmission, projectedGeneration, retireGeneration } from "./retirement.vibe"
@@ -149,6 +149,7 @@ export effect function cleanupEvidence(day: string) {
   const snapshot = try recorded(CompleteReceipt, backups, try completeKey(day))
   const start = try recorded(StartReceipt, backups, try startKey(day))
   if (snapshot === undefined || start === undefined) throw new BackupRefused({ issue: "Snapshot completion receipt is missing" })
+  if (!receiptsForDay(day, snapshot.value, start.value)) throw new BackupRefused({ issue: "Backup completion does not match its receipts" })
   if ((try sha256Hex(try startBytes(snapshot.value.day, snapshot.value.startedAt))) !== start.sha256) throw new BackupRefused({ issue: "Backup completion does not match its receipts" })
   const facts = try knownFacts(try today())
   const chainOf = (known: ReturnType<typeof digests>) => {

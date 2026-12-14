@@ -26,6 +26,12 @@ export schema RetirementBackup {
 }
 export schema RestoreReceipt { day: string; checkId: string; key: string; sha256: string; sizeBytes: number; completeSha256: string }
 
+// A complete/start receipt pair only proves the day both receipts name, so a pair
+// stored under another day's keys must not authorise cleanup or a restore for that day.
+export function receiptsForDay(day: string, complete: CompleteReceipt, start: StartReceipt) {
+  return complete.day === day && start.day === day && start.startedAt === complete.startedAt
+}
+
 export schema PageJob { kind?: "backup"; day: string; page: number; cursor?: string; previous: string | null; objects: number; bytes: number }
 export schema CleanupJob { kind: "cleanup"; day: string; page: number; previous: string | null; objects: number; bytes: number }
 export schema RestoreJob { kind: "restore"; day: string; key: string; checkId: string }

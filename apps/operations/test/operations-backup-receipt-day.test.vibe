@@ -1,0 +1,21 @@
+import { assert, it } from "@effect/vitest"
+import { receiptsForDay } from "../src/backup/codec.vibe"
+
+const complete = { day: "2026-12-14", startedAt: "2026-12-14T02:17:00.000Z", pages: 1, lastPageSha256: "a".repeat(64), objects: 1, bytes: 3 }
+const start = { day: "2026-12-14", startedAt: "2026-12-14T02:17:00.000Z" }
+
+it.effect('Backup complete and start receipts only prove the day both receipts name (spec/operations/backup.md, "Retention needs a proven restoration, and never deletes admission evidence or unbacked bytes")', () => effect {
+  try Effect.try(() => assert.deepStrictEqual({
+    matching: receiptsForDay("2026-12-14", complete, start),
+    pairFromAnotherDay: receiptsForDay("2026-12-15", complete, start),
+    completeFromAnotherDay: receiptsForDay("2026-12-14", { ...complete, day: "2026-12-01" }, start),
+    startFromAnotherDay: receiptsForDay("2026-12-14", complete, { ...start, day: "2026-12-01" }),
+    startedAtMismatch: receiptsForDay("2026-12-14", complete, { ...start, startedAt: "2026-12-14T03:17:00.000Z" }),
+  }, {
+    matching: true,
+    pairFromAnotherDay: false,
+    completeFromAnotherDay: false,
+    startFromAnotherDay: false,
+    startedAtMismatch: false,
+  }))
+}))

@@ -3,7 +3,7 @@ import type { R2Bucket } from "@repo/platform/bindings"
 import { sha256Hex } from "@repo/platform/crypto"
 import { load } from "@repo/platform/stored"
 import { bucket, partBytes } from "@repo/platform/r2"
-import { CompleteReceipt, type Copy, PageReceipt, type Recorded, RetirementBackup, type RestoreReceipt, StartReceipt, cycleState, digests, sha256Pattern, startBytes } from "./codec.vibe"
+import { CompleteReceipt, type Copy, PageReceipt, type Recorded, RetirementBackup, type RestoreReceipt, StartReceipt, cycleState, digests, receiptsForDay, sha256Pattern, startBytes } from "./codec.vibe"
 import { chainChecked, destinationRead, destinationWritten, heldCycle, prefixOf, restoreBegun, restoreRefused } from "./cycle.vibe"
 import { BackupRefused, EvidenceBackups, completeKey, copyKey, cycles, headOf, immutable, immutableJson, knownFacts, pageKey, recorded, restoredKey, retirementKey, startKey, supplementalKey, today } from "./store.vibe"
 
@@ -102,6 +102,7 @@ export effect function restoreCheck(check: RestoreCheck, destination: R2Bucket) 
   const complete = try recorded(CompleteReceipt, backups, try completeKey(check.day))
   const start = try recorded(StartReceipt, backups, try startKey(check.day))
   if (complete === undefined || start === undefined) throw new BackupRefused({ issue: "Backup is incomplete" })
+  if (!receiptsForDay(check.day, complete.value, start.value)) throw new BackupRefused({ issue: "Backup completion does not match its receipts" })
   const snapshot = try snapshotCopies(check.day, complete, new Set([check.sourceKey]))
   const { copy, page, outcome, supplement } = try located(check.day, check.sourceKey, complete, snapshot)
   if (copy === undefined || page === undefined) throw new BackupRefused({ issue: "Object has no verified backup receipt" })
