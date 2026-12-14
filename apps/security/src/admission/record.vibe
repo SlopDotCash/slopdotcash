@@ -32,8 +32,8 @@ export function outcomeOf(result: RecordedResult, assessment: Assessment, reposi
     assessment: assessment.row,
     repository,
     revision: assessment.revision,
-    disposition: dispositions[result.disposition],
-    confirmation: result.confirmation === null ? "NoConfirmation" : bases[result.confirmation.basis],
+    disposition: result.disposition === "clean" ? dispositions.clean : result.disposition === "malicious" ? dispositions.malicious : dispositions.incomplete,
+    confirmation: result.confirmation !== null && result.confirmation.basis === "reproducible-behavior" ? bases["reproducible-behavior"] : result.confirmation !== null && result.confirmation.basis === "verified-source-evidence" ? bases["verified-source-evidence"] : "NoConfirmation",
     reused: "reusedAssessmentId" in result && result.reusedAssessmentId !== null,
     retained: result.disposition !== "incomplete" && retained,
   }

@@ -1,0 +1,16 @@
+// spec/security/admission.md, "The outcome and the per-assessment record are what enforcement reads"
+import { assert, describe, it } from "@effect/vitest"
+import { outcomeOf } from "../src/admission/record.vibe"
+import type { RecordedResult } from "../src/admission/result.ts"
+import type { Assessment } from "../src/admission/store.vibe"
+
+const citation = `spec/security/admission.md, "The outcome and the per-assessment record are what enforcement reads"`
+
+describe("outcomeOf", () => {
+  it(`names only a known disposition and basis (${citation})`, () => {
+    const assessment = { row: 1, revision: 2 } as Assessment
+    const unnamed = { disposition: "toString", confirmation: { basis: "toString", rule: "r", evidence: [] } } as unknown as RecordedResult
+    const clean = { disposition: "clean", confirmation: null } as unknown as RecordedResult
+    assert.deepStrictEqual([[outcomeOf(unnamed, assessment, 3, true).disposition, outcomeOf(unnamed, assessment, 3, true).confirmation], outcomeOf(clean, assessment, 3, true).disposition], [["DIncomplete", "NoConfirmation"], "DClean"])
+  })
+})
