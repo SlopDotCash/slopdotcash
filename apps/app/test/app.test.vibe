@@ -223,6 +223,28 @@ it.effect('Share a post on X and embed it elsewhere (spec/backend/blog.md, "Stor
     [outage.includes("<title>Slop: ship and maintain open source</title>"), count(outage, 'href="https://slop.cash/"'), count(outage, "/blog/plain-post"), count(outage, noindex)],
     [true, 1, 0, 0],
   ))
+  const markerTitle = "Contribute to open source or maintain your project with your coding agent."
+  const markerSummary = "MAKE MONEY SHIPPING OPEN SOURCE."
+  const markerReads: BlogReads = {
+    head: () => Effect.succeed({
+      address: "https://slop.cash/blog/marker-post",
+      title: markerTitle,
+      summary: markerSummary,
+      card: "SiteImageCard",
+      image: { url: "https://slop.cash/og-slop-cash.png", width: 1200, height: 630 },
+      video: undefined,
+      oembed: "https://slop.cash/api/v1/oembed?url=https%3A%2F%2Fslop.cash%2Fblog%2Fmarker-post&format=json",
+      publishedAt: "2026-12-06T09:00:00.000Z",
+      modifiedAt: "2026-12-07T10:30:00.000Z",
+      posting: "{}",
+    }),
+    file: () => Effect.succeed(undefined),
+  }
+  const marker = try Effect.promise(() => documents(shellAssets(), "local", undefined, markerReads).fetch(pageRequest("/blog/plain-post")).then((response) => response.text()))
+  try Effect.try(() => assert.deepStrictEqual(
+    [marker.includes(`<title>${markerTitle} · Slop</title>`), count(marker, `content="${markerTitle}"`), count(marker, `content="${markerSummary}"`)],
+    [true, 4, 3],
+  ))
   const revalidated = { headers: { "if-none-match": '"shell"' } }
   const post = try blogFile("/blog/plain-post", "local", revalidated)
   const posts = try blogFile("/blog", "local", revalidated)
