@@ -20,5 +20,14 @@ describe("studio sync prompt limit", () => {
 
   it("a finite limit still caps the sync prompt", () => {
     expect(promptFor(manifest, { check: "pnpm check" }, 40).length).toBeLessThanOrEqual(40);
+    expect(promptFor(manifest, { check: "pnpm check" }, 40.9).length).toBeLessThanOrEqual(40);
+    expect(promptFor(undefined, { check: "pnpm check" }, 40).length).toBeLessThanOrEqual(40);
+  });
+
+  it("a negative limit empties the sync prompt instead of slicing from the end", () => {
+    expect(promptFor(manifest, { check: "pnpm check" }, -1)).toBe("");
+    expect(promptFor(manifest, { check: "pnpm check" }, -50)).toBe("");
+    expect(promptFor(manifest, { check: "pnpm check" }, Number.NEGATIVE_INFINITY)).toBe("");
+    expect(promptFor(undefined, { check: "pnpm check" }, -1)).toBe("");
   });
 });
