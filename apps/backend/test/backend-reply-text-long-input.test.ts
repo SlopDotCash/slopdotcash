@@ -6,6 +6,6 @@ const citation = `spec/backend/blueskyReply.md, "Reply text is one to three hund
 
 describe("replyTextOf", () => {
   it(`refuses an over-long reply before counting graphemes (${citation})`, () => {
-    assert.deepStrictEqual([replyTextOf("a".repeat(100000)), replyTextOf("a".repeat(3001) + "\u0007"), replyTextOf("hello"), replyTextOf("a".repeat(301))], [{ kind: "refused", reason: "tooLong" }, { kind: "refused", reason: "hidden" }, { kind: "accepted", text: "hello" }, { kind: "refused", reason: "tooLong" }])
+    assert.deepStrictEqual([replyTextOf("a".repeat(100000)), replyTextOf("a".repeat(3001) + "\u0007"), replyTextOf("hello"), replyTextOf("a".repeat(301)), replyTextOf("\u0301".repeat(3001)), replyTextOf("\u0301")], [{ kind: "refused", reason: "tooLong" }, { kind: "refused", reason: "hidden" }, { kind: "accepted", text: "hello" }, { kind: "refused", reason: "tooLong" }, { kind: "refused", reason: "empty" }, { kind: "refused", reason: "empty" }])
   })
 })
