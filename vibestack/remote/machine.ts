@@ -90,24 +90,15 @@ export function normalizeOrigin(url: string): { key: string; https: string | nul
   const named = (host: string, repoPath: string, port = ""): { key: string; https: string } | null => {
     const stripped = repoPath.replace(/^\/+/, "").replace(/\/+$/, "").replace(/\.git$/i, "");
     if (!stripped) return null;
-    // GitHub's SSH-over-443 hosts serve the same repositories as github.com,
-    // whose owner and repository names are case-insensitive.
     const name = host.toLowerCase().replace(/^(?:alt)?ssh\.github\.com$/, "github.com");
-    const path = name === "github.com" ? stripped.toLowerCase() : stripped;
-    return { key: `${name}${port}/${path}`, https: `https://${name}${port}/${path}` };
+    return { key: `${name}${port}/${stripped}`, https: `https://${name}${port}/${stripped}` };
   };
-  // URL form: scheme://[user@]host[:port]/path. The port is the transport's,
-  // so only an http(s) origin keeps it in the https seeding URL; an ssh or git
-  // port (ssh://git@ssh.github.com:443/owner/name) is not a path segment.
   const urlForm = url.match(/^(ssh|git|https?):\/\/(?:[^@/]+@)?(\[[^\]]+\]|[^/:]+)(?::(\d+))?\/(.+)$/i);
   if (urlForm) {
     const [, scheme, host, port, repoPath] = urlForm as unknown as [string, string, string, string | undefined, string];
     return named(host, repoPath, scheme.toLowerCase().startsWith("http") && port ? `:${port}` : "");
   }
   if (url.includes("://")) return null;
-  // Scp-like form: [user@]host:path, the path relative to the user's home or
-  // absolute. Without a user, git reads host:path as ssh only where the host
-  // cannot be a local path, so a bare name with a colon stays local.
   const scp = url.match(/^(?:[^@/]+@)?(\[[^\]]+\]|[^/:]+):(.+)$/);
   if (scp && (url.includes("@") || scp[1]!.startsWith("[") || scp[1]!.includes("."))) return named(scp[1]!, scp[2]!);
   return null;
