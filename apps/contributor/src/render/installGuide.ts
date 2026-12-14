@@ -37,7 +37,8 @@ export function isInstallClient(value: string): value is InstallClient {
 }
 
 /** @throws {never} */
-export function renderInstallGuide({ artifactOrigin, client, skillName, skillRepositoryPath }: GuideRequest): InstallGuide {
+export function renderInstallGuide({ artifactOrigin, client: namedClient, skillName, skillRepositoryPath }: GuideRequest): InstallGuide {
+  const client = namedClient.toLowerCase();
   if (!isInstallClient(client)) return { kind: "refused", message: "client must be codex, claude-code, cursor, hermes, or manual" };
   if (!skillPattern.test(skillName)) return { kind: "refused", message: "skill name is invalid" };
   if (skillRepositoryPath !== `skills/${skillName}` && !templateSourcePattern.test(skillRepositoryPath))
