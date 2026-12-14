@@ -651,14 +651,15 @@ function byteCount(value: string): number | null {
 interface ByteRange {
   readonly start: number;
   readonly end: number;
-  readonly total: number;
+  readonly total: number | null;
 }
 
 function byteRange(value: string): ByteRange | null {
-  const match = value.trim().match(/^bytes ([0-9]+)-([0-9]+)\/([0-9]+)$/i);
+  const match = value.trim().match(/^bytes ([0-9]+)-([0-9]+)\/([0-9]+|\*)$/i);
   if (match === null) return null;
-  const [start, end, total] = [Number(match[1]), Number(match[2]), Number(match[3])];
-  return [start, end, total].every(Number.isSafeInteger) && start === 0 && end >= start && total > end ? { start, end, total } : null;
+  const [start, end] = [Number(match[1]), Number(match[2])];
+  const total = match[3] === "*" ? null : Number(match[3]);
+  return [start, end].every(Number.isSafeInteger) && (total === null || Number.isSafeInteger(total)) && start === 0 && end >= start && (total === null || total > end) ? { start, end, total } : null;
 }
 
 /** @throws {never} */
