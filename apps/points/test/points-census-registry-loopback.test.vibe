@@ -1,0 +1,11 @@
+// spec/points/census.md, "Collection starts only for a collected project and never moves its window back"
+import { assert, describe, it } from "@effect/vitest"
+import { registryOriginAllowed } from "../src/census/projects.vibe"
+
+const citation = `spec/points/census.md, "Collection starts only for a collected project and never moves its window back"`
+
+describe("registryOriginAllowed", () => {
+  it(`reads a local census registry origin on every loopback spelling (${citation})`, () => {
+    assert.deepStrictEqual(["https://slop.cash", "http://127.0.0.1:5173", "http://localhost:5173", "http://app.localhost:5173", "http://localhost.:5173", "http://[::1]:5173", "http://example.com", "http://localhost.example.com", "ftp://localhost"].map((value) => registryOriginAllowed(new URL(value))), [true, true, true, true, true, true, false, false, false])
+  })
+})
