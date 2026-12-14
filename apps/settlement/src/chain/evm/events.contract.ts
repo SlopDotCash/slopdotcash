@@ -16,6 +16,9 @@ const independent = parseAbi([
   "event AwardCommitted(bytes32 indexed id, uint64 indexed actorId, uint128 gross, uint128 fee, bytes32 sourceDigest)",
   "event Paid(bytes32 indexed id, uint64 indexed actorId, address indexed destination, uint64 version, uint128 gross, uint128 net, uint128 fee)",
   "event MonthlyReserved(uint32 indexed period, bytes32 allocationDigest, bytes32 allocationRoot, uint128 wholeGross, uint128 remainingGross, uint32 count, uint256 sourceSequence)",
+  "event DestinationBound(uint64 indexed actorId, address indexed destination, uint64 version, bytes32 claimDigest, uint64 activatesAt)",
+  "event UnusedWithdrawn(address indexed destination, uint128 gross, uint128 net, uint128 fee)",
+  "event FeesClaimed(address indexed recipient, uint128 amount)",
 ]);
 
 const between = (minimum: bigint, maximum: bigint) => Schema.BigInt.check(Schema.isBetweenBigInt({ minimum, maximum }));
@@ -76,3 +79,40 @@ export const encodedEventsDecodeInCanonicalOrder = contract({
   },
 });
 
+
+// spec/contracts/evmEscrow.md, "The owner withdraws free funds to itself less the 2% fee"; spec/settlement/bindingAuthority.md, "Only the current authority binds, for the current version and before expiry, with the wallet's own signature"
+const payoutTarget = Schema.Struct({
+  kind: Schema.Literals(["DestinationBound", "Paid", "UnusedWithdrawn", "FeesClaimed"]),
+  self: Schema.Boolean,
+});
+
+export const payoutTargetsTheVaultCannotBeDoNotDecode = contract({
+  input: payoutTarget,
+  run: (value) => {
+    const target = value.self ? vault : address(7n);
+    const position = { address: vault, blockNumber: 41n, blockHash: word(42n), transactionHash: word(43n), logIndex: 0, removed: false };
+    const encoded =
+      value.kind === "DestinationBound"
+        ? { topics: encodeEventTopics({ abi: independent, eventName: "DestinationBound", args: { actorId: 5n, destination: target } }), data: encodeAbiParameters([{ type: "uint64" }, { type: "bytes32" }, { type: "uint64" }], [2n, word(9n), 99n]) }
+        : value.kind === "Paid"
+          ? { topics: encodeEventTopics({ abi: independent, eventName: "Paid", args: { id: word(3n), actorId: 5n, destination: target } }), data: encodeAbiParameters([{ type: "uint64" }, { type: "uint128" }, { type: "uint128" }, { type: "uint128" }], [2n, 100n, 98n, 2n]) }
+          : value.kind === "UnusedWithdrawn"
+            ? { topics: encodeEventTopics({ abi: independent, eventName: "UnusedWithdrawn", args: { destination: target } }), data: encodeAbiParameters([{ type: "uint128" }, { type: "uint128" }, { type: "uint128" }], [100n, 98n, 2n]) }
+            : { topics: encodeEventTopics({ abi: independent, eventName: "FeesClaimed", args: { recipient: target } }), data: encodeAbiParameters([{ type: "uint128" }], [7n]) };
+    return decodeEscrowLogs(vault, [{ ...position, topics: encoded.topics as ReadonlyArray<Hex>, data: encoded.data }]).map(describe);
+  },
+  invariant: (value, decoded) => {
+    const at = [41n, 0];
+    const target = address(7n);
+    const event =
+      value.kind === "DestinationBound"
+        ? { name: "DestinationBound", actor: 5n, destination: target, version: 2n, claimDigest: word(9n), activatesAt: 99n }
+        : value.kind === "Paid"
+          ? { name: "Paid", id: word(3n), actor: 5n, destination: target, version: 2n, gross: 100n, net: 98n, fee: 2n }
+          : value.kind === "UnusedWithdrawn"
+            ? { name: "UnusedWithdrawn", destination: target, gross: 100n, net: 98n, fee: 2n }
+            : { name: "FeesClaimed", recipient: target, amount: 7n };
+    const expected = value.self ? [{ at, kind: "malformed" }] : [{ at, event }];
+    return JSON.stringify(decoded, stringify) === JSON.stringify(expected, stringify);
+  },
+});

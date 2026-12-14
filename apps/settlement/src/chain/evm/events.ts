@@ -86,7 +86,7 @@ interface Layout {
   readonly indexed: number;
   readonly data: number;
   readonly read: (topics: Words, data: Words) => EscrowEvent;
-  readonly valid: (event: EscrowEvent) => boolean;
+  readonly valid: (event: EscrowEvent, source: EvmAddress) => boolean;
 }
 
 const always = () => true;
@@ -106,19 +106,19 @@ const layouts: ReadonlyArray<Layout> = [
   {
     signature: "DestinationBound(uint64,address,uint64,bytes32,uint64)", indexed: 2, data: 3,
     read: (t, d) => ({ name: "DestinationBound", actor: t.uint(U64_MAX), destination: t.address(), version: d.uint(U64_MAX), claimDigest: d.bytes32(), activatesAt: d.uint(U64_MAX) }),
-    valid: (e) => e.name === "DestinationBound" && positive(e.actor, e.version) && !isZero(e.destination) && !isZero(e.claimDigest),
+    valid: (e, source) => e.name === "DestinationBound" && positive(e.actor, e.version) && !isZero(e.destination) && e.destination !== source && !isZero(e.claimDigest),
   },
   { signature: "BindingCancelled(uint64,uint64)", indexed: 1, data: 1, read: (t, d) => ({ name: "BindingCancelled", actor: t.uint(U64_MAX), version: d.uint(U64_MAX) }), valid: (e) => e.name === "BindingCancelled" && positive(e.actor, e.version) },
-  { signature: "FeesClaimed(address,uint128)", indexed: 1, data: 1, read: (t, d) => ({ name: "FeesClaimed", recipient: t.address(), amount: d.uint(U128_MAX) }), valid: always },
+  { signature: "FeesClaimed(address,uint128)", indexed: 1, data: 1, read: (t, d) => ({ name: "FeesClaimed", recipient: t.address(), amount: d.uint(U128_MAX) }), valid: (e, source) => e.name === "FeesClaimed" && e.recipient !== source },
   {
     signature: "Paid(bytes32,uint64,address,uint64,uint128,uint128,uint128)", indexed: 3, data: 4,
     read: (t, d) => ({ name: "Paid", id: t.bytes32(), actor: t.uint(U64_MAX), destination: t.address(), version: d.uint(U64_MAX), gross: d.uint(U128_MAX), net: d.uint(U128_MAX), fee: d.uint(U128_MAX) }),
-    valid: (e) => e.name === "Paid" && positive(e.actor, e.gross, e.version) && !isZero(e.destination) && e.net + e.fee === e.gross,
+    valid: (e, source) => e.name === "Paid" && positive(e.actor, e.gross, e.version) && !isZero(e.destination) && e.destination !== source && e.net + e.fee === e.gross,
   },
   {
     signature: "UnusedWithdrawn(address,uint128,uint128,uint128)", indexed: 1, data: 3,
     read: (t, d) => ({ name: "UnusedWithdrawn", destination: t.address(), gross: d.uint(U128_MAX), net: d.uint(U128_MAX), fee: d.uint(U128_MAX) }),
-    valid: (e) => e.name === "UnusedWithdrawn" && positive(e.gross) && e.net + e.fee === e.gross,
+    valid: (e, source) => e.name === "UnusedWithdrawn" && e.destination !== source && positive(e.gross) && e.net + e.fee === e.gross,
   },
   {
     signature: "MonthlyCommitmentSet(uint128,bool)", indexed: 0, data: 2,
@@ -190,7 +190,7 @@ function decodeOne(source: EvmAddress, log: EscrowLog, at: LogPosition): Decoded
   const dataWords = Array.from({ length: layout.data }, (_, index) => log.data.slice(2 + index * 64, 66 + index * 64).toLowerCase());
   try {
     const event = layout.read(words(topicWords.map((word) => word ?? "")), words(dataWords));
-    return layout.valid(event) ? { kind: "event", at, event } : refuse("InvalidValues");
+    return layout.valid(event, source) ? { kind: "event", at, event } : refuse("InvalidValues");
   } catch (error) {
     if (error instanceof Rejected) return refuse(error.reason);
     throw error;
