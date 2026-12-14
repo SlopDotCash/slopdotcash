@@ -22,6 +22,8 @@ function wellFormedPng(bytes: Uint8Array): boolean {
   let offset = 8;
   let first = true;
   let data = false;
+  let colorType = -1;
+  let seenPlte = false;
   while (offset + 12 <= bytes.length) {
     const length = uint32(bytes, offset);
     const end = offset + 12 + length;
@@ -33,9 +35,12 @@ function wellFormedPng(bytes: Uint8Array): boolean {
     if (first) {
       const depths: Record<number, ReadonlyArray<number>> = { 0: [1, 2, 4, 8, 16], 2: [8, 16], 3: [1, 2, 4, 8], 4: [8, 16], 6: [8, 16] };
       const color = at(bytes, offset + 17);
+      colorType = color;
       if (
         uint32(bytes, offset + 8) === 0 ||
+        uint32(bytes, offset + 8) > 0x7fffffff ||
         uint32(bytes, offset + 12) === 0 ||
+        uint32(bytes, offset + 12) > 0x7fffffff ||
         !(depths[color]?.includes(at(bytes, offset + 16)) ?? false) ||
         at(bytes, offset + 18) !== 0 ||
         at(bytes, offset + 19) !== 0 ||
@@ -46,8 +51,13 @@ function wellFormedPng(bytes: Uint8Array): boolean {
     first = false;
     if (crc32(bytes.subarray(offset + 4, offset + 8 + length)) !== uint32(bytes, offset + 8 + length)) return false;
     offset = end;
+    if (type === "PLTE") seenPlte = true;
     if (type === "IDAT") data = true;
-    if (type === "IEND") return data && length === 0 && offset === bytes.length;
+    if (type === "IEND") {
+      // Palette images (color type 3) must carry a PLTE; grayscale (0/4) must not.
+      const paletteOk = colorType === 3 ? seenPlte : colorType !== 0 && colorType !== 4 ? true : !seenPlte;
+      return data && paletteOk && length === 0 && offset === bytes.length;
+    }
   }
   return false;
 }

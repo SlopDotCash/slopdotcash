@@ -44,4 +44,14 @@ describe('scanner PNG header structure (spec/security/admission.md, "Every revie
     expect(wellFormedImage("a.png", png(signature, ihdr(1, 1, 3, 7), idat, iend))).toBeNull();
     expect(wellFormedImage("a.png", png(signature, ihdr(1, 1, 8, 2, 2), idat, iend))).toBeNull();
   });
+
+  it("refuses IHDR dimensions above the PNG 2^31-1 cap and PLTE/color-type mismatches", () => {
+    const plte = chunk("PLTE", new Uint8Array([0, 0, 0, 255, 255, 255]));
+    expect(wellFormedImage("a.png", png(signature, ihdr(0x80000000, 1), idat, iend))).toBeNull();
+    expect(wellFormedImage("a.png", png(signature, ihdr(1, 0xffffffff), idat, iend))).toBeNull();
+    expect(wellFormedImage("a.png", png(signature, ihdr(1, 1, 8, 3), idat, iend))).toBeNull();
+    expect(wellFormedImage("a.png", png(signature, ihdr(1, 1, 8, 3), plte, idat, iend))).toBe("png");
+    expect(wellFormedImage("a.png", png(signature, ihdr(1, 1, 8, 0), plte, idat, iend))).toBeNull();
+    expect(wellFormedImage("a.png", png(signature, ihdr(1, 1, 8, 0), idat, iend))).toBe("png");
+  });
 });
