@@ -2180,8 +2180,6 @@ describe("emulate/hardening", () => {
     const root = makeTempDir("vs-emu-audit-multiline-");
     const srcDir = path.join(root, "src");
     fs.mkdirSync(srcDir, { recursive: true });
-    // A plain Rust string may span lines, so a `/*` inside one is template
-    // text, not a comment opener that swallows the live URLs after it.
     fs.writeFileSync(
       path.join(srcDir, "main.rs"),
       [
@@ -2199,8 +2197,6 @@ describe("emulate/hardening", () => {
         'const LIVE3: &str = "https://api.cartesia.ai/tts"; // not "https://api.twilio.com"',
       ].join("\n"),
     );
-    // A Python string continued with a backslash (raw or not) is still a
-    // string on the next line, so a leading `#` there is not a comment.
     fs.writeFileSync(
       path.join(srcDir, "client.py"),
       [
@@ -2210,8 +2206,6 @@ describe("emulate/hardening", () => {
         '#frag \\"https://api.cerebras.ai/v1\\""  # not "https://api.twilio.com"',
       ].join("\n"),
     );
-    // A Swift raw string ends at its `#` delimiter, not at a quote inside
-    // it, and `\"""` inside a multiline string does not close it early.
     fs.writeFileSync(
       path.join(srcDir, "App.swift"),
       [
@@ -2220,9 +2214,6 @@ describe("emulate/hardening", () => {
         'say \\""" hi',
         '"https://api.anthropic.com/v1/messages"',
         '""" // not "https://api.twilio.com"',
-        // A string nested in an interpolation is literal text: its `//`
-        // is not a comment, in plain, raw (`\\#(...)`), and multiline
-        // strings alike.
         'let deepgram = "\\(f("https://api.deepgram.com/v1/listen"))"',
         'let telegram = #"\\#(f("https://api.telegram.org/bot"))"#',
         'let linear = """',
@@ -2230,9 +2221,6 @@ describe("emulate/hardening", () => {
         '""" // not "https://api.twilio.com"',
       ].join("\n"),
     );
-    // Same for a Kotlin template: the nested string's `//` must not cut
-    // the line, and a nested `/*` in a triple-quoted template must not
-    // swallow the live URL on the next line.
     fs.writeFileSync(
       path.join(srcDir, "Main.kt"),
       [
@@ -2260,7 +2248,6 @@ describe("emulate/hardening", () => {
       "telegram",
     ]);
 
-    // Controls: ordinary comments still strip and char literals still read.
     expect(stripCommentsPreservingLines("let c = '/'; // https://api.twilio.com\n", ".rs")).toEqual([
       "let c = '/'; ",
       "",

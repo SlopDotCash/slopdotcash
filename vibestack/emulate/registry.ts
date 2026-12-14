@@ -1183,9 +1183,6 @@ function stripPythonCommentsPreservingLines(content: string): string[] {
       out += ch;
     }
     if (singleQuote && !escaped) {
-      // A single-quoted string continues past the newline only through a
-      // backslash continuation: an odd run of trailing backslashes (in a raw
-      // string the backslash is literal, so `escaped` never records it).
       const trailing = /\\+$/.exec(rawLine)?.[0].length ?? 0;
       if (!singleIsRaw || trailing % 2 === 0) {
         singleQuote = undefined;
@@ -1240,10 +1237,6 @@ function stripNestedCStyleCommentsPreservingLines(content: string, ext: string):
   const isSwift = ext === ".swift";
   const isKotlin = ext === ".kt";
   const isSwiftOrKotlin = isSwift || isKotlin;
-  // A stack, not single flags: a Kotlin template (`${...}`) or Swift
-  // interpolation (`\(...)`, `\#(...)` in a raw string) is code inside a
-  // string, and a string literal nested in that code must not toggle the
-  // outer string state — its `//` or `/*` is literal text, not a comment.
   type Frame =
     | { kind: "double" | "triple" }
     | { kind: "rustRaw"; hashes: number }
@@ -1362,7 +1355,6 @@ function stripNestedCStyleCommentsPreservingLines(content: string, ext: string):
         continue;
       }
 
-      // Code: either top-level or inside a template/interpolation.
       if (ch === "/" && next === "/") break;
       if (ch === "/" && next === "*") {
         blockDepth += 1;
@@ -1427,9 +1419,6 @@ function stripNestedCStyleCommentsPreservingLines(content: string, ext: string):
 
       out += ch;
     }
-    // A plain Rust string may span lines; a Swift or Kotlin one may not, so
-    // only Rust carries an open plain quote into the next line. An open
-    // interpolation on top keeps its enclosing string alive across lines.
     const top = stack[stack.length - 1];
     if (!isRust && top?.kind === "double") stack.pop();
     if (top?.kind === "swiftRaw" && !top.triple) stack.pop();
@@ -1437,6 +1426,7 @@ function stripNestedCStyleCommentsPreservingLines(content: string, ext: string):
   }
   return result;
 }
+
 const REGEX_PRECEDING_KEYWORDS = new Set([
   "return",
   "throw",
