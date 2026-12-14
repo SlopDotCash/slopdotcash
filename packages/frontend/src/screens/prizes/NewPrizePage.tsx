@@ -123,7 +123,7 @@ export function NewPrize({ runtime, open, projectId, onCreated }: { runtime: Pag
           windowStart,
           windowEnd,
           payoutDays: Number(payoutDays),
-          excludedLogins: others.split(/[\s,]+/u).filter((login) => login !== ""),
+          excludedLogins: others.split(/[\s,]+/u).map((login) => login.replace(/^@/u, "")).filter((login) => login !== ""),
           requestKey,
         }),
         (pot) => onCreated(pot.id),
