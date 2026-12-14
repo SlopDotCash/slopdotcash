@@ -23,7 +23,7 @@ function quotedPath(text: string): { value: string; rest: string } | undefined {
   const bytes: number[] = [];
   let at = 1;
   while (at < text.length) {
-    const char = text[at] ?? "";
+    const char = String.fromCodePoint(text.codePointAt(at) ?? 0);
     if (char === '"') {
       try {
         return { value: strictUtf8.decode(Uint8Array.from(bytes)), rest: text.slice(at + 1) };
@@ -33,7 +33,7 @@ function quotedPath(text: string): { value: string; rest: string } | undefined {
     }
     if (char !== "\\") {
       bytes.push(...utf8.encode(char));
-      at += 1;
+      at += char.length;
       continue;
     }
     const escape = text[at + 1] ?? "";
@@ -50,7 +50,11 @@ function quotedPath(text: string): { value: string; rest: string } | undefined {
 }
 
 function plainPath(path: string, quoted = false): boolean {
-  return path.length > 0 && !path.includes("\u0000") && (quoted || !/[\u0000-\u001f\u007f"\\]/u.test(path)) &&
+  const printable = quoted || [...path].every((char) => {
+    const code = char.codePointAt(0) ?? 0;
+    return code >= 0x20 && code !== 0x7f && char !== '"' && char !== "\\";
+  });
+  return path.length > 0 && !path.includes("\u0000") && printable &&
     path.split("/").every((segment) => segment !== "" && segment !== "." && segment !== "..");
 }
 

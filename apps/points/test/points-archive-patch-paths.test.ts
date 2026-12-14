@@ -34,6 +34,7 @@ describe("archived patch paths", () => {
       ["café.txt", '"a/caf\\303\\251.txt"', '"b/caf\\303\\251.txt"'],
       ['a"b.txt', '"a/a\\"b.txt"', '"b/a\\"b.txt"'],
       ["a\\b.txt", '"a/a\\\\b.txt"', '"b/a\\\\b.txt"'],
+      ["\U0001F600.txt", '"a/\U0001F600.txt"', '"b/\U0001F600.txt"'],
     ] as const;
     for (const [path, before, after] of quoted) {
       const parsed = parseArchivePatch(patch(`diff --git ${before} ${after}`, before, after));
@@ -54,6 +55,7 @@ describe("archived patch paths", () => {
       patch('diff --git "a/\\303.txt" "b/\\303.txt"', '"a/\\303.txt"', '"b/\\303.txt"'),
       patch('diff --git "a/x\\qy.txt" "b/x\\qy.txt"', '"a/x\\qy.txt"', '"b/x\\qy.txt"'),
       patch('diff --git "a/caf\\303\\251.txt" "b/other.txt"', '"a/caf\\303\\251.txt"', '"b/other.txt"'),
+      patch("diff --git a/x\u0001y.txt b/x\u0001y.txt", "a/x\u0001y.txt", "b/x\u0001y.txt"),
     ];
     for (const raw of refused) expect(() => parseArchivePatch(raw)).toThrow("unsupported native patch");
   });
