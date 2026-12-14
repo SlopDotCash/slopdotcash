@@ -56,10 +56,12 @@ export function fileBinding(file: FileMatches): FileBinding {
   //@ ensures \result.kind === "skip" <==> ((file.matches === 0 && file.octoberOriginalCredit) || (file.matches === 1 && file.prior.kind === "kept"))
   //@ ensures \result.kind === "unmatched" <==> (file.matches === 0 && !file.octoberOriginalCredit && file.acceptedSubset)
   //@ ensures \result.kind === "ambiguous" <==> (file.matches > 1 || (file.matches === 0 && !file.octoberOriginalCredit && !file.acceptedSubset))
+  if (!Number.isSafeInteger(file.matches) || file.matches < 0) return { kind: "ambiguous" };
   if (file.matches === 0 && file.octoberOriginalCredit) return { kind: "skip" };
   if (file.matches === 0 && file.acceptedSubset) return { kind: "unmatched" };
   if (file.matches !== 1) return { kind: "ambiguous" };
   if (file.prior.kind === "kept") return { kind: "skip" };
   if (file.prior.kind === "contested") return { kind: "competing" };
+  if (file.prior.kind !== "free" && file.prior.kind !== "replaced") return { kind: "ambiguous" };
   return { kind: "bind" };
 }
