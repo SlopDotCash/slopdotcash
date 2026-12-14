@@ -28,6 +28,7 @@ import {
   requestRow,
   sameMonthStart,
   savedCreation,
+  savedExpirySeconds,
   savedFor,
   writable,
 } from "../../gen/settlement__vaultSnapshots.effect.vibe"
@@ -356,6 +357,13 @@ export effect function savedPart(scope: SnapshotScope, repeats: ReadonlyMap<stri
 
 export effect function dueSavedCreations(nowIso: string, limit: number) {
   return try rows(DueSaved, sql`SELECT id, project_id, network, transaction_id, request_json, actor_github_id, actor_github_login, attempts, created_at FROM saved_vault_creations WHERE state = 'waiting' AND next_attempt_at <= ${nowIso} ORDER BY next_attempt_at, id LIMIT ${limit}`)
+}
+
+export effect function expireSavedCreation(id: string, now: number) {
+  const cutoff = try isoAt((now - savedExpirySeconds) * 1000)
+  const finishedAt = try isoAt(now * 1000)
+  const changed = try (try D1).run(sql`UPDATE saved_vault_creations SET state = 'expired', last_code = 'expired', finished_at = ${finishedAt} WHERE id = ${id} AND state = 'waiting' AND julianday(created_at) < julianday(${cutoff})`)
+  return changed === 1
 }
 
 export effect function noteSavedCreation(id: string, code: string, now?: number) {

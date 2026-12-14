@@ -2,7 +2,7 @@
 import { isoAt, nowSeconds } from "@repo/platform/clock"
 import { canEndSavedRefused, canExpireSaved, canRepeatSaved, savedLimit } from "../../gen/settlement__vaultSnapshots.effect.vibe"
 import { VaultSetupBody } from "../client/vaultSetup.vibe"
-import { type DueSaved, dueSavedCreations, noteSavedCreation } from "../vault/store.vibe"
+import { type DueSaved, dueSavedCreations, expireSavedCreation, noteSavedCreation } from "../vault/store.vibe"
 import { REQUEST_ID, type VaultActor, authorizeOwner, inputOf, loadProject, registerBegun, registrySession } from "./vaultSetup.vibe"
 
 export const SAVED_SWEEP_MILLIS = 60_000
@@ -29,6 +29,7 @@ effect function repeated(row: DueSaved, now: number) {
   const body = try savedBody(row)
   const project = loadProject(row.project_id) catch () => undefined
   if (body === undefined || project === undefined) {
+    if (try expireSavedCreation(row.id, now)) return "ended" satisfies SavedOutcome
     try noteSavedCreation(row.id, body === undefined ? "invalid_request" : "not_found", now)
     return "waiting" satisfies SavedOutcome
   }
@@ -75,6 +76,8 @@ export effect function finishSavedVaultCreations() {
   let ended = 0
   for (const row of due) {
     const outcome = repeated(row, now) catch effect (error) => {
+      const expired = expireSavedCreation(row.id, now) catch () => false
+      if (expired) return "ended" satisfies SavedOutcome
       noteSavedCreation(row.id, codeOf(error), now) catch () => undefined
       return "waiting" satisfies SavedOutcome
     }

@@ -419,14 +419,28 @@ layer(Layer.provide(Started, webCrypto), { excludeTestServices: true, timeout: "
     const world = try World
     provide world.clock.layer, world.layer {
       const requestJson = JSON.stringify({ step: "register", expectedRevision: 3, network: "base-mainnet", claimId: "claim-7", automatic: false, transactionId: `0x${"1".repeat(64)}` })
+      const createdAt = new Date((try Clock.currentTimeMillis) - 3_600_000).toISOString()
       for (const index of [1, 2, 3]) {
-        try (try D1).run(sql`INSERT INTO saved_vault_creations (id, project_id, network, transaction_id, request_json, actor_github_id, actor_github_login, state, attempts, next_attempt_at, created_at) VALUES (${`stuck-${index}`}, ${`gone-project-${index}`}, 'base-mainnet', ${`0x${String(index).repeat(64)}`}, ${requestJson}, '7', 'owner', 'waiting', 0, '2000-01-01T00:00:00.000Z', '2000-01-01T00:00:00.000Z')`)
+        try (try D1).run(sql`INSERT INTO saved_vault_creations (id, project_id, network, transaction_id, request_json, actor_github_id, actor_github_login, state, attempts, next_attempt_at, created_at) VALUES (${`stuck-${index}`}, ${`gone-project-${index}`}, 'base-mainnet', ${`0x${String(index).repeat(64)}`}, ${requestJson}, '7', 'owner', 'waiting', 0, '2000-01-01T00:00:00.000Z', ${createdAt})`)
       }
       const swept = try finishSavedVaultCreations()
       const rows = try (try D1).all(sql`SELECT state, last_code, next_attempt_at > '2000-01-01T00:00:00.000Z' AS deferred FROM saved_vault_creations WHERE id LIKE 'stuck-%' ORDER BY id`)
       try same({ waiting: swept.waiting >= 3, rows }, {
         waiting: true,
         rows: [1, 2, 3].map(() => ({ state: "waiting", last_code: "not_found", deferred: 1 })),
+      })
+    }
+  })
+
+  it.effect('A saved request older than two days whose request no longer decodes expires instead of waiting forever (spec/settlement/vaultSnapshots.md, "A register request answered pending is kept and repeated as the same account until it registers, is refused or is two days old")', () => effect {
+    const world = try World
+    provide world.clock.layer, world.layer {
+      try (try D1).run(sql`INSERT INTO saved_vault_creations (id, project_id, network, transaction_id, request_json, actor_github_id, actor_github_login, state, attempts, next_attempt_at, created_at) VALUES ('aged-invalid', 'gone-project-aged', 'base-mainnet', ${`0x${"9".repeat(64)}`}, 'not-json', '7', 'owner', 'waiting', 0, '2000-01-01T00:00:00.000Z', '2000-01-01T00:00:00.000Z')`)
+      const swept = try finishSavedVaultCreations()
+      const rows = try (try D1).all(sql`SELECT state, last_code FROM saved_vault_creations WHERE id = 'aged-invalid'`)
+      try same({ ended: swept.ended >= 1, rows }, {
+        ended: true,
+        rows: [{ state: "expired", last_code: "expired" }],
       })
     }
   })
