@@ -76,7 +76,7 @@ export async function runDelegatedTool(
   }
   return {
     ok: true,
-    data: parsed ?? { exitCode, output: trimmedOut },
+    data: parsed !== undefined ? parsed : { exitCode, output: trimmedOut },
     ...(outText.length > 0 ? { lines: trimmedOut.split("\n") } : {}),
   };
 }
