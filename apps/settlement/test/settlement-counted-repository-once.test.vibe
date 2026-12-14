@@ -9,4 +9,9 @@ describe("countedRepositories", () => {
     const project = { id: "p1", repositories: [{ id: "o/r" }, { id: "O/R" }, { id: "o/other" }] }
     assert.deepStrictEqual(countedRepositories(project, 202611 as Parameters<typeof countedRepositories>[1]).map((repository) => repository.id), ["o/r", "o/other"])
   })
+
+  it(`counts a duplicate already counting when the first starts later (${citation})`, () => {
+    const project = { id: "p1", repositories: [{ id: "o/r", countsFrom: "2026-12-01T00:00:00Z" }, { id: "O/R" }, { id: "o/other" }] }
+    assert.deepStrictEqual(countedRepositories(project, 202611 as Parameters<typeof countedRepositories>[1]).map((repository) => repository.id), ["O/R", "o/other"])
+  })
 })

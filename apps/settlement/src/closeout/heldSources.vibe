@@ -53,14 +53,14 @@ export function countedRepositories(project: IdentityProject, period: Period) {
   const start = periodStartSeconds(period) * 1000
   const seen = new Set<string>()
   return project.repositories
+    .map((repository, index) => ({ id: repository.id, identity: identityOf(project, index), countsFrom: repository.countsFrom }))
+    .filter((repository) => repository.countsFrom === undefined || millisOf(repository.countsFrom) <= start)
     .filter((repository) => {
       const key = repository.id.toLowerCase()
       if (seen.has(key)) return false
       seen.add(key)
       return true
     })
-    .map((repository) => ({ id: repository.id, identity: identityOf(project, project.repositories.indexOf(repository)), countsFrom: repository.countsFrom }))
-    .filter((repository) => repository.countsFrom === undefined || millisOf(repository.countsFrom) <= start)
 }
 
 function registeredRepositories(projects: ReadonlyArray<IdentityProject>) {
