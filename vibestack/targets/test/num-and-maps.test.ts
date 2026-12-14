@@ -415,6 +415,17 @@ pure def pick(s: Shape, xs: List[int]): List[int] =
     const specs = readSpecs(projectDir, { "spec/shape.md": shapeMd });
     await expect(compileAndLoad(specs)).rejects.toThrow(/rename the lambda parameter/);
   });
+
+  it("keeps a non-capturing parameter named as the subject valid", async () => {
+    // The body never reads the binder, so the parameter prints correctly: refusing it
+    // would reject a spec that generated correct code before the capture check.
+    const okMd = shapeMd.replace("xs.select((s) => s < p.n)", "xs.select((s) => s < 10)");
+    const projectDir = makeTempDir("vs-shape-proj-");
+    const specs = readSpecs(projectDir, { "spec/shape.md": okMd });
+    const mod = await compileAndLoad(specs);
+    expect(mod.pick({ tag: "A", n: 10 }, [1, 20])).toEqual([1]);
+    expect(mod.pick({ tag: "B", n: 10 }, [1, 20])).toEqual([1, 20]);
+  });
 });
 
 describe("Prototype-safe $-free maps", () => {

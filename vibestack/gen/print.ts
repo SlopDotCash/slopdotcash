@@ -128,6 +128,22 @@ const formatJoined = ([first, ...rest]: (string | string[])[]): string => {
   return `${first as string}.concat(${args.map((p) => (Array.isArray(p) ? `[${p.join(", ")}]` : p)).join(", ")})`;
 };
 
+/** Whether an expression reads a match binder, respecting shadowing by an inner lambda parameter, a nested match arm's binder, or a let name. */
+function referencesBinder(e: Json, binder: string): boolean {
+  if (!e || typeof e !== "object") return false;
+  if (e.kind === "name") return e.name === binder;
+  if (e.kind === "lambda") return e.params.some((p: Json) => p.name === binder) ? false : referencesBinder(e.expr, binder);
+  if (e.kind === "app" && e.opcode === "matchVariant") {
+    if (referencesBinder(e.args[0], binder)) return true;
+    for (let i = 1; i < e.args.length; i += 2) {
+      if (e.args[i + 1].params[0]?.name !== binder && referencesBinder(e.args[i + 1].expr, binder)) return true;
+    }
+    return false;
+  }
+  if (e.kind === "let") return referencesBinder(e.opdef.expr, binder) || (e.opdef.name !== binder && referencesBinder(e.expr, binder));
+  return (e.args ?? []).some((a: Json) => referencesBinder(a, binder)) || (e.expr ? referencesBinder(e.expr, binder) : false);
+}
+
 class ExprPrinter {
   readonly scope: Scope;
   readonly typeOf: (id: number) => Json;
@@ -395,8 +411,11 @@ class ExprPrinter {
     const { types, inferred, bind, proof } = this.scope;
     // A match binder is renamed to the subject text (p.n prints as s.n); a lambda parameter
     // named as that subject would capture the binder's field accesses in the generated code.
+    // Only a body that actually reads the binder is captured: one that never references it
+    // (xs.select((s) => s < 10) inside the arm) prints the parameter correctly and stays valid.
     for (const p of params) {
-      if ([...this.renamed.values()].includes(p.name)) {
+      const captured = [...this.renamed].some(([binder, subject]) => subject === p.name && referencesBinder(result, binder));
+      if (captured) {
         fail(`\`${p.name}\` is the value being matched; rename the lambda parameter so it does not capture the match arm's fields`);
       }
     }
