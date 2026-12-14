@@ -1,0 +1,11 @@
+// spec/points/census.md, "Collection starts only for a collected project and never moves its window back"
+import { assert, describe, it } from "@effect/vitest"
+import { repeatedJsonKey } from "../src/census/projects.vibe"
+
+const citation = `spec/points/census.md, "Collection starts only for a collected project and never moves its window back"`
+
+describe("repeatedJsonKey", () => {
+  it(`refuses a registry answer naming one field twice (${citation})`, () => {
+    assert.deepStrictEqual(['{"projects":[],"projects":[1]}', '{"projects":[],"proj\\u0065cts":[1]}', '{"a":{"id":1,"id":2}}', '{"projects":[]}', '{"a":{"id":1},"b":{"id":2}}', '{"note":"\\"projects\\":[]"}'].map((text) => repeatedJsonKey(text)), [true, true, true, false, false, false])
+  })
+})
