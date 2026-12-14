@@ -609,7 +609,7 @@ export function loadPagesRoutes(rootDir: string): readonly string[] {
   if (!isRecord(parsed) || !Array.isArray(parsed.include)) {
     throw new Error("apps/app/public/_routes.json must define an include array");
   }
-  const include = parsed.include.filter((entry): entry is string => typeof entry === "string" && entry.length > 0);
+  const include = [...new Set(parsed.include.filter((entry): entry is string => typeof entry === "string" && entry.length > 0))];
   if (include.length === 0) {
     throw new Error("apps/app/public/_routes.json include array is empty");
   }
