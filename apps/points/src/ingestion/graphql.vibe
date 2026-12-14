@@ -187,8 +187,8 @@ export function parsedRateLimit(value: unknown): Omit<RateLimitSnapshot, "consum
   return Option.getOrUndefined(rateLimitWindow(value))
 }
 
-export function estimateBatchedConnectionCost(count: number, connectionsPerNode: number) {
-  if (!Number.isInteger(count) || count < 0 || !Number.isInteger(connectionsPerNode) || connectionsPerNode < 0) throw new GraphqlFailed({ message: "Batched connection cost inputs must be non-negative integers" })
+export function estimateBatchedConnectionCost(count: number, connectionsPerNode: number): number | undefined {
+  if (!Number.isInteger(count) || count < 0 || !Number.isInteger(connectionsPerNode) || connectionsPerNode < 0) return undefined
   let total = 0
   for (let start = 0; start < count; start += detailBatchSize) total += Math.max(1, Math.round((Math.min(detailBatchSize, count - start) * connectionsPerNode) / 100))
   return total
@@ -196,12 +196,17 @@ export function estimateBatchedConnectionCost(count: number, connectionsPerNode:
 
 export effect function estimateFirstPageDetailCost(pullRequestCount: number, issueCount: number) {
   if (!Number.isInteger(pullRequestCount) || pullRequestCount < 0 || !Number.isInteger(issueCount) || issueCount < 0) throw new GraphqlFailed({ message: "Detail-cost counts must be non-negative integers" })
-  return estimateBatchedConnectionCost(pullRequestCount, 6) + estimateBatchedConnectionCost(issueCount, 4)
+  const pullRequestCost = estimateBatchedConnectionCost(pullRequestCount, 6)
+  const issueCost = estimateBatchedConnectionCost(issueCount, 4)
+  if (pullRequestCost === undefined || issueCost === undefined) throw new GraphqlFailed({ message: "Batched connection cost inputs must be non-negative integers" })
+  return pullRequestCost + issueCost
 }
 
 export effect function estimateReviewFirstPageDetailCost(pullRequestCount: number) {
   if (!Number.isInteger(pullRequestCount) || pullRequestCount < 0) throw new GraphqlFailed({ message: "Review-detail count must be a non-negative integer" })
-  return estimateBatchedConnectionCost(pullRequestCount, 2)
+  const cost = estimateBatchedConnectionCost(pullRequestCount, 2)
+  if (cost === undefined) throw new GraphqlFailed({ message: "Batched connection cost inputs must be non-negative integers" })
+  return cost
 }
 
 export effect function ensureEstimatedBudget(estimate: number, reservedCost = 0) {
