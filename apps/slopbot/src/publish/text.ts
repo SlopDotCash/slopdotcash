@@ -28,9 +28,12 @@ export function unsafeAt(text: string, i: number): boolean {
 /** @throws {never} */
 //@ pure
 export function neutralFrom(text: string, i: number): boolean {
-  //@ requires 0 <= i && i <= text.length
-  //@ decreases text.length - i
-  return i === text.length || (!unsafeAt(text, i) && neutralFrom(text, i + 1));
+  let at = Number.isSafeInteger(i) && i > 0 ? i : 0;
+  while (at < text.length) {
+    if (unsafeAt(text, at)) return false;
+    at += 1;
+  }
+  return true;
 }
 
 /** @throws {never} */
@@ -54,9 +57,13 @@ export function piece(text: string, i: number): string {
 /** @throws {never} */
 //@ pure
 export function neutralizedFrom(text: string, i: number): string {
-  //@ requires 0 <= i && i <= text.length
-  //@ decreases text.length - i
-  return i === text.length ? "" : piece(text, i) + neutralizedFrom(text, i + 1);
+  let at = Number.isSafeInteger(i) && i > 0 ? i : 0;
+  let out = "";
+  while (at < text.length) {
+    out += piece(text, at);
+    at += 1;
+  }
+  return out;
 }
 
 /** @throws {never} */
