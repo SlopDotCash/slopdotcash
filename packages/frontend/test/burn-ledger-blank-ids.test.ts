@@ -53,3 +53,26 @@ describe("burn ledger transaction and order ids", () => {
     }
   });
 });
+
+describe("burn ledger balance completeness", () => {
+  const balance = { amount: "1000", block: "123", blockHash: `0x${"ab".repeat(32)}`, blockTime: "2026-12-10T00:00:00.000Z" };
+  const viewWithBalance = (value: typeof balance | null) =>
+    ledgerView({ schemaVersion: "1", bought: "0", burned: "0", legs: [], lines: [line({})], next: null, balance: value });
+
+  it("shows a well-formed balance and tolerates a missing one (spec/fees/feeReport.md, \"The ledger pages every finalized send and totals all finalized sends\")", () => {
+    expect(viewWithBalance(balance)?.balance).toMatchObject({ block: "123", time: "2026-12-10T00:00:00.000Z" });
+    expect(viewWithBalance(null)?.balance).toBeUndefined();
+    expect(viewWithBalance(null)?.entries).toHaveLength(1);
+  });
+
+  it("a malformed balance fails the whole view like every other malformed field", () => {
+    for (const malformed of [
+      { ...balance, amount: "not-a-number" },
+      { ...balance, block: "12a" },
+      { ...balance, blockHash: "0x1234" },
+      { ...balance, blockTime: "not-a-date" },
+    ]) {
+      expect(viewWithBalance(malformed)).toBeUndefined();
+    }
+  });
+});

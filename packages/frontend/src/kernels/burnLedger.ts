@@ -124,13 +124,14 @@ export function ledgerView(ledger: BurnLedger): LedgerView | undefined {
   const burned = parseBaseUnits(ledger.burned);
   const entries = complete(ledger.lines.map(entryOf));
   const legs = complete(ledger.legs.filter((leg) => leg.kind === "bridge").map(bridgeLegOf));
-  if (bought === undefined || burned === undefined || entries === undefined || legs === undefined) return undefined;
+  const balance = ledger.balance === null ? undefined : viewedBalance(ledger.balance);
+  if (bought === undefined || burned === undefined || entries === undefined || legs === undefined || (ledger.balance !== null && balance === undefined)) return undefined;
   return {
     bought: slopText(bought),
     burned: slopText(burned),
     bridgeLegs: legs.filter((leg) => leg.unarrived !== ""),
     entries,
     next: ledger.next,
-    balance: viewedBalance(ledger.balance),
+    balance,
   };
 }
