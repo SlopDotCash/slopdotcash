@@ -328,6 +328,57 @@ layer(webCrypto, { excludeTestServices: true, timeout: "60 seconds" })((it) => {
     }))
   })
 
+  it.effect('A direct-push candidate whose merged pull request sits past the first associated-pulls page is not claimed again as direct (spec/slopbot/workUnits.md, "A claim is one changed path in one commit and belongs to its first accepted carrier"; spec/slopbot/valueEvidence.md, "Evidence is complete only when every listed page was read; a page cap never implies coverage")', () => effect {
+    const directSha = "e".repeat(40)
+    const parentSha = "0".repeat(40)
+    const commits = [
+      { sha: directSha, parentShas: [parentSha], message: "Carried by a merged PR", htmlUrl: `https://github.com/ada/core/commit/${directSha}`, author: { node_id: "U_alice", login: "alice", type: "User" }, committedAt: "2026-12-05T10:02:00.000Z" },
+    ]
+    const unmergedPage = Array.from({ length: 100 }, (_, index) => ({ number: index + 1, merged_at: null, merge_commit_sha: null }))
+    const mergedPage = [{ number: 101, merged_at: "2026-12-05T11:00:00.000Z", merge_commit_sha: "f".repeat(40) }]
+    const requestedPages: string[] = []
+    const fakeGitHub = Layer.succeed(GitHub, {
+      json: (path: string, schema) => effect {
+        if (path.startsWith(`/repos/ada/core/commits/${directSha}/pulls`)) {
+          requestedPages.push(path)
+          return try decoded(schema, path.includes("page=2") ? mergedPage : unmergedPage, path)
+        }
+        throw new NotFound({ path })
+      },
+      pages: (path) => Effect.fail(new NotFound({ path })),
+      graphql: () => Effect.fail(new NotFound({ path: "/graphql" })),
+      bytes: (path: string) => effect {
+        throw new NotFound({ path })
+      },
+      send: (_method, path) => Effect.fail(new NotFound({ path })),
+      status: () => Effect.succeed(200),
+    })
+    const unit = try (effect {
+      provide fakeGitHub {
+        return try collectDirectPushWorkUnits({
+          repository: "ada/core",
+          repositoryNodeId: "R_core",
+          repositoryDatabaseId: 42,
+          ref: "refs/heads/develop",
+          beforeSha: parentSha,
+          afterSha: directSha,
+          commits,
+          knownPrCommitShas: new Set<string>(),
+        }, repo, policy)
+      }
+    })
+    try Effect.try(() => assert.deepStrictEqual({
+      unit,
+      requestedPages,
+    }, {
+      unit: undefined,
+      requestedPages: [
+        `/repos/ada/core/commits/${directSha}/pulls?per_page=100&page=1`,
+        `/repos/ada/core/commits/${directSha}/pulls?per_page=100&page=2`,
+      ],
+    }))
+  })
+
   it.effect('Value prompt.policy stays byte-identical across different base SHAs for 100% prompt cache hits, escapes boundary tags case-insensitively, injects Vibestack specs into prompt.item, and bounds >64 KiB readable policy files gracefully (spec/slopbot/valueInference.md, "A proposal is retained only with an allowed band, review bands only for eligible reviews, and citations found in the collected evidence")', () => effect {
     const evidenceA = baseEvidence()
     const policyA: Policy = { sha: "0".repeat(40), text: "Follow AGENTS.md and spec/index.md." }

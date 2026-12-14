@@ -141,9 +141,12 @@ function directCommitActors(commit: DirectPushCommit, knownByLogin: ReadonlyMap<
 }
 
 effect function belongsToMergedPull(repository: string, sha: string) {
-  const pulls = try answer(`/repos/${repository}/commits/${sha}/pulls?per_page=100`, Schema.Array(AssociatedPull))
-  if (pulls === undefined) return "unreadable" as const
-  return pulls.some((pull) => pull.merged_at !== null || pull.merge_commit_sha === sha) ? "pr-associated" as const : "direct" as const
+  for (let page = 1; ; page += 1) {
+    const pulls = try answer(`/repos/${repository}/commits/${sha}/pulls?per_page=100&page=${page}`, Schema.Array(AssociatedPull))
+    if (pulls === undefined) return "unreadable" as const
+    if (pulls.some((pull) => pull.merged_at !== null || pull.merge_commit_sha === sha)) return "pr-associated" as const
+    if (pulls.length < 100) return "direct" as const
+  }
 }
 
 export effect function collectDirectPushWorkUnits(push: DirectPushEvent, registered: RegisteredRepository, policy: Policy) {
