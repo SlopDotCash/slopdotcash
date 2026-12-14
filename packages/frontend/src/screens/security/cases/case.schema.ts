@@ -113,7 +113,8 @@ export const SecurityCase = Schema.Struct({
   triagers: Schema.optional(Schema.Array(Triager)),
   events: Schema.optional(Schema.Array(CaseEvent)),
   deposit: Schema.optional(Schema.NullOr(Schema.Unknown)),
-});
+  reservation: Schema.optional(Schema.NullOr(Schema.Struct({ rootCauseKey: Schema.optional(Schema.NullOr(Schema.String)), grossMinor: Schema.String, currency: Schema.String, policyRevision: Schema.Number, reservedAt: Schema.optional(Schema.String) }))),
+}).check(Schema.makeFilter((record) => record.reservation === undefined || record.reservation === null || (record.reservation.reservedAt !== undefined && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/.test(record.reservation.reservedAt) && Number.isFinite(Date.parse(record.reservation.reservedAt))), { expected: "a security case reservation names its reserved time" }));
 
 export const CaseList = Schema.Struct({
   viewer: Schema.Struct({ githubId: Schema.String, githubLogin: Schema.String }),
