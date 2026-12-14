@@ -11,8 +11,12 @@ export function zeroBetween(bytes: Uint8Array, from: number, to: number): boolea
   //@ type bytes number[]
   //@ requires 0 <= from && from <= to && to <= bytes.length
   //@ decreases to - from
-  if (from === to) return true;
-  return bytes[from] === 0 && zeroBetween(bytes, from + 1, to);
+  let at = from;
+  while (at < to) {
+    if (bytes[at] !== 0) return false;
+    at = at + 1;
+  }
+  return true;
 }
 
 //@ pure
@@ -21,8 +25,12 @@ export function matchesAt(wire: Uint8Array, offset: number, part: Uint8Array, fr
   //@ type part number[]
   //@ requires 0 <= offset && 0 <= from && from <= part.length && offset + part.length <= wire.length
   //@ decreases part.length - from
-  if (from === part.length) return true;
-  return wire[offset + from] === part[from] && matchesAt(wire, offset, part, from + 1);
+  let at = from;
+  while (at < part.length) {
+    if (wire[offset + at] !== part[at]) return false;
+    at = at + 1;
+  }
+  return true;
 }
 
 //@ pure
@@ -31,8 +39,12 @@ export function sameBetween(left: Uint8Array, right: Uint8Array, from: number, t
   //@ type right number[]
   //@ requires 0 <= from && from <= to && to <= left.length && to <= right.length
   //@ decreases to - from
-  if (from === to) return true;
-  return left[from] === right[from] && sameBetween(left, right, from + 1, to);
+  let at = from;
+  while (at < to) {
+    if (left[at] !== right[at]) return false;
+    at = at + 1;
+  }
+  return true;
 }
 
 export function unsignedWireOf(wire: Uint8Array, message: Uint8Array): boolean {
