@@ -46,10 +46,14 @@ export interface RelatedReferences {
 }
 
 export function referenceTimelineRequest(repository: string, number: number, cursor: string | null) {
-  const [owner, name] = repository.split("/")
+  const parts = repository.split("/")
+  const exact = parts.length === 2 && repositoryName.test(repository)
+  const owner = exact ? parts[0] : repository
+  const name = exact ? parts[1] : ""
+  const stated = Number.isSafeInteger(number) && number > 0 ? number : 0
   return {
     query: "query($owner:String!,$name:String!,$number:Int!,$cursor:String){repository(owner:$owner,name:$name){pullRequest(number:$number){id timelineItems(first:100,after:$cursor,itemTypes:[CROSS_REFERENCED_EVENT]){nodes{... on CrossReferencedEvent{source{__typename ... on PullRequest{id number url repository{nameWithOwner isPrivate}}}}}pageInfo{hasNextPage endCursor}}}} rateLimit{cost limit remaining resetAt}}",
-    variables: { owner, name, number, cursor },
+    variables: { owner, name, number: stated, cursor },
   }
 }
 

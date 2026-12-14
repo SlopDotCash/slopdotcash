@@ -1,0 +1,11 @@
+// spec/slopbot/valueEvidence.md, "Evidence is complete only when every listed page was read; a page cap never implies coverage"
+import { assert, describe, it } from "@effect/vitest"
+import { referenceTimelineRequest } from "../src/value/evidence/references.vibe"
+
+const citation = `spec/slopbot/valueEvidence.md, "Evidence is complete only when every listed page was read; a page cap never implies coverage"`
+
+describe("referenceTimelineRequest", () => {
+  it(`reads a reference timeline only for the named repository (${citation})`, () => {
+    assert.deepStrictEqual([referenceTimelineRequest("acme/one", 7, null).variables, referenceTimelineRequest("acme/one/extra", 7, null).variables.name, referenceTimelineRequest("acme/one", Number.NaN, null).variables.number], [{ owner: "acme", name: "one", number: 7, cursor: null }, "", 0])
+  })
+})
