@@ -280,8 +280,13 @@ effect function importInto(args: ReadonlyArray<string>) {
   }
 }
 
+export function journalSubcommand(value: string | undefined): string | undefined {
+  return value?.trim().toLowerCase()
+}
+
 export effect function journal(args: ReadonlyArray<string>) {
-  const [subcommand, ...rest] = args
+  const [rawSubcommand, ...rest] = args
+  const subcommand = journalSubcommand(rawSubcommand)
   if (subcommand === "build") return try build(rest)
   if (subcommand === "import") return try importInto(rest)
   if (subcommand === "repair-recognitions") return try repairRecognitions(rest)

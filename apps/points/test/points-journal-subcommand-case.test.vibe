@@ -1,0 +1,11 @@
+// spec/points/journal.md, "A batch records the collection mode that produced it, and payout readers take only strict batches"
+import { assert, describe, it } from "@effect/vitest"
+import { journalSubcommand } from "../src/programs/journal.vibe"
+
+const citation = `spec/points/journal.md, "A batch records the collection mode that produced it, and payout readers take only strict batches"`
+
+describe("journalSubcommand", () => {
+  it(`reads the journal subcommand in any case (${citation})`, () => {
+    assert.deepStrictEqual(["build", "Build", " IMPORT ", "Verify-Retained", "unknown"].map((value) => journalSubcommand(value)), ["build", "build", "import", "verify-retained", "unknown"])
+  })
+})
