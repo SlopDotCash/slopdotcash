@@ -41,4 +41,7 @@ it('refuses a security case where a security case intake carries its retry scree
   expect(caseOf(caseRecordOf({ intake: intakeOf({ canRetryScreening: null }) }))).toBeUndefined();
   expect(caseOf(caseRecordOf({ intake: intakeOf({ canRetryScreening: "false" }) }))).toBeUndefined();
   expect(caseOf(caseRecordOf({ intake: intakeOf({ canRetryScreening: 0 }) }))).toBeUndefined();
+  expect(caseOf(caseRecordOf({ intake: { canRetryScreening: true } }))).toBeUndefined();
+  expect(caseOf(caseRecordOf({ intake: intakeOf({ state: undefined }) }))).toBeUndefined();
+  expect(caseOf(caseRecordOf({ intake: intakeOf({ canAuthorize: undefined }) }))).toBeUndefined();
 });
