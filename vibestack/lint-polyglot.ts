@@ -1006,6 +1006,22 @@ function tokenizeRust(source: string): RustToken[] {
   return tokens;
 }
 
+
+function rustCallOpenIdx(code: readonly RustToken[], identIdx: number): number {
+  if (code[identIdx + 1]?.text === "(") return identIdx + 1;
+  if (code[identIdx + 1]?.text !== "::" || code[identIdx + 2]?.text !== "<") return -1;
+  let depth = 0;
+  for (let i = identIdx + 2; i < code.length; i += 1) {
+    const t = code[i]!.text;
+    if (t === "<") depth += 1;
+    else if (t === ">") {
+      depth -= 1;
+      if (depth === 0) return code[i + 1]?.text === "(" ? i + 1 : -1;
+    } else if (t === ";" || t === "{") return -1;
+  }
+  return -1;
+}
+
 function findBalancedEnd(code: readonly RustToken[], openIdx: number, openChar: string, closeChar: string): number {
   let depth = 0;
   for (let i = openIdx; i < code.length; i += 1) {
@@ -1146,7 +1162,7 @@ function checkRustEgressFnBody(
   const sliceUsesReleased = (from: number, to: number): boolean => {
     for (let k = from; k <= to; k += 1) {
       const tok = code[k]!;
-      if (tok.kind === "ident" && RUST_DECLASSIFY_RE.test(tok.text) && code[k + 1]?.text === "(") return true;
+      if (tok.kind === "ident" && RUST_DECLASSIFY_RE.test(tok.text) && rustCallOpenIdx(code, k) >= 0) return true;
       if (tok.kind === "ident" && releasedVars.has(tok.text) && code[k - 1]?.text !== ".") return true;
     }
     return false;
@@ -1183,10 +1199,11 @@ function checkRustEgressFnBody(
       && code[i + 1]?.text === "::"
       && code[i + 2]?.kind === "ident"
       && code[i + 2]!.text.startsWith("to_")
-      && code[i + 3]?.text === "("
+      && rustCallOpenIdx(code, i + 2) >= 0
     ) {
-      const end = findBalancedEnd(code, i + 3, "(", ")");
-      if (sliceUsesReleased(i + 4, end - 1)) {
+      const openIdx = rustCallOpenIdx(code, i + 2);
+      const end = findBalancedEnd(code, openIdx, "(", ")");
+      if (sliceUsesReleased(openIdx + 1, end - 1)) {
         issues.push({
           rule: "machine/egress",
           file: rel,
@@ -1253,9 +1270,10 @@ function checkRustRequests(code: readonly RustToken[], rel: string, issues: Poly
         }
       }
     }
-    if (tok.text === "parse_sender" && code[i + 1]?.text === "(") {
-      const end = findBalancedEnd(code, i + 1, "(", ")");
-      for (let k = i + 2; k < end; k += 1) {
+    if (tok.text === "parse_sender" && rustCallOpenIdx(code, i) >= 0) {
+      const openIdx = rustCallOpenIdx(code, i);
+      const end = findBalancedEnd(code, openIdx, "(", ")");
+      for (let k = openIdx + 1; k < end; k += 1) {
         const cur = code[k]!;
         if (cur.kind !== "ident") continue;
         const isExtractor = RUST_REQ_EXTRACTORS.has(cur.text);
@@ -1359,7 +1377,7 @@ function lintRustFile(
       }
     }
 
-    if (!isTests && !isAuth && tok.text === "authenticated" && code[i + 1]?.text === "(") {
+    if (!isTests && !isAuth && tok.text === "authenticated" && rustCallOpenIdx(code, i) >= 0) {
       issues.push({
         rule: "machine/senders",
         file: rel,
@@ -1368,7 +1386,7 @@ function lintRustFile(
       });
     }
 
-    if (!isEgress && tok.kind === "ident" && RUST_DECLASSIFY_RE.test(tok.text) && code[i + 1]?.text === "(") {
+    if (!isEgress && tok.kind === "ident" && RUST_DECLASSIFY_RE.test(tok.text) && rustCallOpenIdx(code, i) >= 0) {
       issues.push({
         rule: "machine/egress",
         file: rel,
