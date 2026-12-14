@@ -1,0 +1,11 @@
+// spec/contributor/publication.md, "A restricted project's artifacts answer gone and an unlisted or retired project's answer not found"
+import { assert, describe, it } from "@effect/vitest"
+import { tierOf } from "../src/publication/gate.vibe"
+
+const citation = `spec/contributor/publication.md, "A restricted project's artifacts answer gone and an unlisted or retired project's answer not found"`
+
+describe("tierOf", () => {
+  it(`lists a project only under a stated tier (${citation})`, () => {
+    assert.deepStrictEqual([tierOf(undefined), tierOf("Featured"), tierOf(" retired "), tierOf("hidden")], ["Community", "Featured", "Retired", "Retired"])
+  })
+})

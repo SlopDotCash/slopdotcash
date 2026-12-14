@@ -20,8 +20,10 @@ function fieldOf(value: unknown, key: string): unknown {
   return typeof value === "object" && value !== null && !Array.isArray(value) ? (value as Readonly<Record<string, unknown>>)[key] : undefined
 }
 
-function tierOf(listingTier: unknown): Tier {
-  return listingTier === "featured" ? "Featured" : listingTier === "retired" ? "Retired" : "Community"
+export function tierOf(listingTier: unknown): Tier {
+  if (listingTier === undefined) return "Community"
+  const stated = typeof listingTier === "string" ? listingTier.trim().toLowerCase() : ""
+  return stated === "featured" ? "Featured" : stated === "community" ? "Community" : "Retired"
 }
 
 export effect function manifestOf(project: RegistryManifest) {
