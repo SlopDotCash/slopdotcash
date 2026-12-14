@@ -13,11 +13,11 @@ export interface LoadedSettings {
   readonly current: CurrentRevision | undefined
 }
 
-export interface SettingChoice {
+export interface SettingChoice<E, R> {
   readonly automatic: boolean
   readonly expectedSequence: number
   readonly authority: SettingsAuthority
-  readonly lateCutNotice: boolean
+  readonly lateCutNotice: () => boolean!E!R
 }
 
 function reads(projectId: string): ReadonlyArray<Statement> {
@@ -27,7 +27,7 @@ function reads(projectId: string): ReadonlyArray<Statement> {
 }
 
 function version(projectId: string): Statement {
-  return sql`SELECT json_array((SELECT count(*) FROM monthly_payment_settings WHERE project_id = ${projectId})) AS version`
+  return sql`SELECT json_array((SELECT count(*) FROM monthly_payment_settings WHERE project_id = ${projectId}), (SELECT count(*) FROM monthly_allocation_cut_reasons WHERE project_id = ${projectId})) AS version`
 }
 
 effect function decodeSettings(projectId: string, revision: number, now: number, current: CurrentRevision | undefined, [settings]: ReadonlyArray<Rows>) {
@@ -76,14 +76,16 @@ effect function decide(projectId: string, loaded: LoadedSettings, event: Event) 
 
 schema StoredSetting { readonly sequence: number }
 
-export effect function setAutomatic(projectId: string, choice: SettingChoice) {
-  const next = try update(try scope(projectId), (loaded) => decide(projectId, loaded, {
-    type: "setAutomatic",
-    automatic: choice.automatic,
-    expectedSequence: choice.expectedSequence,
-    authority: choice.authority,
-    lateCutNotice: choice.lateCutNotice,
-  }))
+export effect function setAutomatic<E, R>(projectId: string, choice: SettingChoice<E, R>) {
+  const next = try update(try scope(projectId), (loaded) => effect {
+    return try decide(projectId, loaded, {
+      type: "setAutomatic",
+      automatic: choice.automatic,
+      expectedSequence: choice.expectedSequence,
+      authority: choice.authority,
+      lateCutNotice: try choice.lateCutNotice(),
+    })
+  })
   const stored = try first(StoredSetting, sql`SELECT sequence FROM monthly_payment_settings WHERE project_id = ${projectId} AND sequence = ${next.sequence} AND actor_id = ${String(choice.authority.actor)}`)
   if (stored === undefined) throw new ProjectChanged({ projectId, write: "monthly setting" })
   return next

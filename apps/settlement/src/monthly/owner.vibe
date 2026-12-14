@@ -491,17 +491,26 @@ effect function noticeBlocks(projectId: string, facts: MonthFacts, nextSequence:
   return undefined
 }
 
+effect function cutNoticeRefusal(blocked: { readonly period: string; readonly noticeEnds: number }) {
+  return refused(settingRows.cutNoticeWindow, `A cut in ${blocked.period} has less than 24 hours of notice before the cutoff. Automatic finalization can be turned on after ${try utcMinute(blocked.noticeEnds)}, or finalize the month yourself then.`)
+}
+
+effect function settingRaceRefusal(authorized: Authorized, projectId: string, automatic: boolean, expectedSequence: number) {
+  const blocked = automatic ? try noticeBlocks(projectId, authorized.facts, expectedSequence + 1) : undefined
+  return blocked === undefined ? try afterRace(authorized, settingRows.settingChanged) : try cutNoticeRefusal(blocked)
+}
+
 export effect function setMonthlyAutomatic(projectId: string, actor: Actor, automatic: boolean) {
   if (!projectPattern(projectId)) throw refused(settingRows.notFoundPrivateNoStore)
   const expectedSequence = (try loadSettings(projectId)).state.sequence
   const authorized = try authorize(projectId, actor, "owner")
   if (authorized.fact.banned) throw refused(settingRows.accountBanned)
   const blocked = automatic ? try noticeBlocks(projectId, authorized.facts, expectedSequence + 1) : undefined
-  if (automatic && blocked !== undefined) throw refused(settingRows.cutNoticeWindow, `A cut in ${blocked.period} has less than 24 hours of notice before the cutoff. Automatic finalization can be turned on after ${try utcMinute(blocked.noticeEnds)}, or finalize the month yourself then.`)
-  const next = setAutomatic(projectId, { automatic, expectedSequence, authority: settingsAuthority(authorized), lateCutNotice: blocked !== undefined }) catch effect (error) => match (error) {
-    when SettingRejected: throw (try afterRace(authorized, settingRows.settingChanged));
-    when Conflict: throw (try afterRace(authorized, settingRows.settingChanged));
-    when ProjectChanged: throw (try afterRace(authorized, settingRows.settingChanged));
+  if (automatic && blocked !== undefined) throw try cutNoticeRefusal(blocked)
+  const next = setAutomatic(projectId, { automatic, expectedSequence, authority: settingsAuthority(authorized), lateCutNotice: effect () => automatic && (try noticeBlocks(projectId, authorized.facts, expectedSequence + 1)) !== undefined }) catch effect (error) => match (error) {
+    when SettingRejected: throw (try settingRaceRefusal(authorized, projectId, automatic, expectedSequence));
+    when Conflict: throw (try settingRaceRefusal(authorized, projectId, automatic, expectedSequence));
+    when ProjectChanged: throw (try settingRaceRefusal(authorized, projectId, automatic, expectedSequence));
     default: throw error;
   }
   return { automatic: next.automatic }
