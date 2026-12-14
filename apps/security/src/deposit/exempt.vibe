@@ -9,20 +9,145 @@ export interface ExemptionRead {
   readonly reporterGithubId: string
 }
 
-function namedApprover(program: ReportingProgram | undefined, githubId: string) {
-  const approvers = program?.approvers
-  return approvers !== undefined && [...approvers.technical, ...approvers.financial, ...approvers.dispute].includes(githubId)
+const canonicalGithubIdPattern = /^[1-9]\d{0,19}$/u
+const controlOrFormatPattern = /[\p{Cc}\p{Cf}]/u
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  try {
+    if (typeof value !== "object" || value === null || Array.isArray(value)) return false
+    const prototype = Object.getPrototypeOf(value)
+    return prototype === Object.prototype || prototype === null
+  } catch {
+    return false
+  }
+}
+
+function ownData(record: Record<string, unknown>, key: string): unknown {
+  try {
+    const descriptor = Object.getOwnPropertyDescriptor(record, key)
+    return descriptor !== undefined && Object.hasOwn(descriptor, "value") ? descriptor.value : undefined
+  } catch {
+    return undefined
+  }
+}
+
+function isSafeArray(value: unknown): value is ReadonlyArray<unknown> {
+  try {
+    return Array.isArray(value)
+  } catch {
+    return false
+  }
+}
+
+function ownIndexData(array: ReadonlyArray<unknown>, index: number): { readonly present: boolean; readonly value: unknown } {
+  try {
+    const descriptor = Object.getOwnPropertyDescriptor(array, index)
+    if (descriptor === undefined || !Object.hasOwn(descriptor, "value")) {
+      return { present: false, value: undefined }
+    }
+    return { present: true, value: descriptor.value }
+  } catch {
+    return { present: false, value: undefined }
+  }
+}
+
+function isCanonicalGithubId(value: unknown): value is string {
+  return typeof value === "string" && canonicalGithubIdPattern.test(value)
+}
+
+function isCleanProjectId(value: unknown): value is string {
+  return typeof value === "string" && value.length > 0 && value.trim() === value && !controlOrFormatPattern.test(value)
+}
+
+function containsCanonicalGithubId(list: unknown, target: string): boolean {
+  if (!isSafeArray(list)) return false
+  try {
+    const length = list.length
+    if (!Number.isSafeInteger(length) || length < 0) return false
+    for (let index = 0; index < length; index += 1) {
+      const entry = ownIndexData(list, index)
+      if (entry.present && isCanonicalGithubId(entry.value) && entry.value === target) {
+        return true
+      }
+    }
+    return false
+  } catch {
+    return false
+  }
+}
+
+function namedApprover(program: unknown, githubId: string): boolean {
+  if (!isPlainObject(program)) return false
+  const approvers = ownData(program, "approvers")
+  if (!isPlainObject(approvers)) return false
+  return (
+    containsCanonicalGithubId(ownData(approvers, "technical"), githubId)
+    || containsCanonicalGithubId(ownData(approvers, "financial"), githubId)
+    || containsCanonicalGithubId(ownData(approvers, "dispute"), githubId)
+  )
+}
+
+function firstRepositoryId(project: Record<string, unknown>): string | undefined {
+  const repositories = ownData(project, "repositories")
+  if (!isSafeArray(repositories)) return undefined
+  const firstEntry = ownIndexData(repositories, 0)
+  if (!firstEntry.present || !isPlainObject(firstEntry.value)) return undefined
+  const id = ownData(firstEntry.value, "id")
+  return isCanonicalGithubId(id) ? id : undefined
+}
+
+function validBoundAccess(access: unknown, actorGithubId: string, repositoryId: string): boolean {
+  if (!isPlainObject(access)) return false
+  return (
+    ownData(access, "actorGithubId") === actorGithubId
+    && ownData(access, "repositoryId") === repositoryId
+    && ownData(access, "installation") === "Installed"
+    && ownData(access, "permission") === "PermissionVerified"
+  )
 }
 
 export effect function depositExempt(read: ExemptionRead) {
-  const { project, program, reporterGithubId } = read
+  if (!isPlainObject(read)) return false
+  const reporterGithubId = ownData(read, "reporterGithubId")
+  if (!isCanonicalGithubId(reporterGithubId)) return false
+  const project = ownData(read, "project")
+  if (!isPlainObject(project)) return false
+  const program = ownData(read, "program")
+
   const roles = try Roles
-  if ((try roles.has(reporterGithubId, "moderator")) || (try roles.has(reporterGithubId, "administrator"))) return true
-  if (project.stewardAccount === "UserSteward" && project.stewardGithubId === reporterGithubId) return true
+  const isModerator = try Effect.catchDefect(
+    Effect.catch(Effect.suspend(() => roles.has(reporterGithubId, "moderator")), () => Effect.succeed(false)),
+    () => Effect.succeed(false),
+  )
+  if (isModerator === true) return true
+  const isAdministrator = try Effect.catchDefect(
+    Effect.catch(Effect.suspend(() => roles.has(reporterGithubId, "administrator")), () => Effect.succeed(false)),
+    () => Effect.succeed(false),
+  )
+  if (isAdministrator === true) return true
+
+  if (ownData(project, "stewardAccount") === "UserSteward" && ownData(project, "stewardGithubId") === reporterGithubId) {
+    return true
+  }
   if (namedApprover(program, reporterGithubId)) return true
-  if (try (try ProjectParticipation).participated(project.projectId, reporterGithubId)) return true
-  const repository = project.repositories[0]
-  if (repository === undefined) return false
-  const access = try (try Authority).repository({ actorGithubId: reporterGithubId, repositoryId: repository.id })
-  return access.installation === "Installed" && access.permission === "PermissionVerified"
+
+  const projectId = ownData(project, "projectId")
+  if (isCleanProjectId(projectId)) {
+    const participation = try ProjectParticipation
+    const participated = try participation.participated(projectId, reporterGithubId)
+    if (participated === true) return true
+  }
+
+  const repositoryId = firstRepositoryId(project)
+  if (repositoryId === undefined) return false
+
+  const authority = try Authority
+  const access = try Effect.catchDefect(
+    Effect.catch(
+      Effect.suspend(() => authority.repository({ actorGithubId: reporterGithubId, repositoryId })),
+      () => Effect.succeed(undefined),
+    ),
+    () => Effect.succeed(undefined),
+  )
+  return validBoundAccess(access, reporterGithubId, repositoryId)
 }
