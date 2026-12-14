@@ -128,6 +128,14 @@ effect function exchangedToken(exchange: URL, token: unknown) {
   return typeof fresh === "string" && fresh !== "" ? fresh : token
 }
 
+export function solanaProbeExchangeHost(value: string): string | undefined {
+  const exchange = URL.parse(value)
+  if (exchange === null) return undefined
+  const hostname = exchange.hostname.endsWith(".") ? exchange.hostname.slice(0, -1) : exchange.hostname
+  if (exchange.protocol !== "https:" || !(hostname.endsWith(".workers.dev") || hostname.endsWith(".cloudflareworkers.com")) || exchange.username !== "" || exchange.password !== "") return undefined
+  return previewName + hostname.slice(hostname.indexOf("."))
+}
+
 export effect function probeFeeSolanaRpc(input: ProbeInput) {
   if (!account.test(input.accountId) || Redacted.value(input.token) === "") throw invalid("Missing preview credentials")
   const candidate = requireSolanaProbeCandidate(Redacted.value(input.candidate))
@@ -141,10 +149,10 @@ export effect function probeFeeSolanaRpc(input: ProbeInput) {
   let previewHost = `${previewName}.${subdomain}.workers.dev`
   const exchangeUrl = fieldOf(session, "exchange_url")
   if (exchangeUrl) {
-    const exchange = URL.parse(String(exchangeUrl))
-    if (exchange === null) throw invalid("Invalid preview exchange URL")
-    if (exchange.protocol !== "https:" || !(exchange.hostname.endsWith(".workers.dev") || exchange.hostname.endsWith(".cloudflareworkers.com")) || exchange.username !== "" || exchange.password !== "") throw failure("session-exchange")
-    previewHost = previewName + exchange.hostname.slice(exchange.hostname.indexOf("."))
+    if (URL.parse(String(exchangeUrl)) === null) throw invalid("Invalid preview exchange URL")
+    const exchangeHost = solanaProbeExchangeHost(String(exchangeUrl))
+    if (exchangeHost === undefined) throw failure("session-exchange")
+    previewHost = exchangeHost
     token = try exchangedToken(exchange, token)
   }
   if (typeof token !== "string" || token === "") throw failure("session-create")

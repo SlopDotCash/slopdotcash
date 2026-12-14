@@ -1,0 +1,11 @@
+// spec/fees/buybackRpc.md, "Operator qualification checks the expected Worker and an independent finalized block"
+import { assert, describe, it } from "@effect/vitest"
+import { solanaProbeExchangeHost } from "../src/programs/solanaRpcProbe.vibe"
+
+const citation = 'spec/fees/buybackRpc.md, "Operator qualification checks the expected Worker and an independent finalized block"'
+
+describe("solanaProbeExchangeHost", () => {
+  it(`reads an exchange host spelled with the DNS root dot as the same host (${citation})`, () => {
+    assert.deepStrictEqual(["https://x.workers.dev./exchange", "https://x.cloudflareworkers.com./exchange", "https://workers.dev./exchange", "https://x.workers.dev../exchange", "https://x.workers.dev.evil.example/exchange", "http://x.workers.dev./exchange"].map((value) => solanaProbeExchangeHost(value)), ["slop-fee-rpc-read-probe.workers.dev", "slop-fee-rpc-read-probe.cloudflareworkers.com", undefined, undefined, undefined, undefined])
+  })
+})
