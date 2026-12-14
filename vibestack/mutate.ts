@@ -263,6 +263,9 @@ function resolveScratchRelPath(resolvedSpec: string, cwd: string, specText: stri
 export async function mutateSpec(specPath: string, opts: MutateOptions = {}): Promise<MutateResult> {
   const cwd = opts.cwd ?? process.cwd();
   const samples = opts.samples ?? 2000;
+  if (!Number.isInteger(samples) || samples <= 0) {
+    throw new Error(`samples must be a positive integer, got ${samples}`);
+  }
   const steps = opts.steps ?? 20;
   const checkInvariants = opts.checkInvariants ?? true;
   const concurrency = opts.concurrency ?? Math.min(4, os.availableParallelism());
@@ -431,12 +434,15 @@ export async function runMutateCommand(args: string[], cwd = process.cwd()): Pro
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
     if (arg === "--json" || arg === "--no-invariants") continue;
-    if (arg === "--samples" && i + 1 < args.length) { samples = Number(args[++i]); continue; }
+    if (arg === "--samples") {
+      if (i + 1 >= args.length) throw new Error("usage: vibestack mutate <spec> [--samples <n>] [--no-invariants] [--json]");
+      samples = Number(args[++i]); continue;
+    }
     if (arg.startsWith("--samples=")) { samples = Number(arg.slice("--samples=".length)); continue; }
     if (arg.startsWith("-")) throw new Error(`unknown option for mutate: ${arg}`);
     positional.push(arg);
   }
-  if (positional.length !== 1) {
+  if (positional.length !== 1 || (samples !== undefined && (!Number.isInteger(samples) || samples <= 0))) {
     throw new Error("usage: vibestack mutate <spec> [--samples <n>] [--no-invariants] [--json]");
   }
   const res = await mutateSpec(positional[0], { cwd, samples, checkInvariants: !noInvariants });
