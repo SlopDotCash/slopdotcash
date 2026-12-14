@@ -25,8 +25,9 @@ export function registryProjectDigest(projectId: string): Digest {
   return digestOf(sha256(utf8(`slop-project:${projectId}`))) as Digest;
 }
 
-/** @throws {never} */
+/** @throws {RangeError} */
 export function fundingInstructions(terms: FundingTerms): ReadonlyArray<Instruction> {
+  if (terms.gross === 0n) throw new RangeError("A funding plan must move a positive amount");
   const { program, project, asset, wallet } = terms;
   const vault = vaultAddress(program, project);
   const amount = u64le(terms.gross);
