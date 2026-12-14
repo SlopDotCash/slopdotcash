@@ -195,4 +195,58 @@ describe('build include scanners (spec/security/admission.md, "Every reviewed ba
     expect([...included].sort()).toEqual(["doc/SConscript", "src/SConscript", "sub/MyBuild.py", "x/alt.py", "y/alt.py"]);
   });
 
+  it("follows SConscript comments, escapes, Split, implicit concatenation, and #-paths", () => {
+    const included = sconsIncludedPaths([
+      {
+        path: "sub/SConstruct",
+        bytes: bytes(
+          [
+            "SConscript([",
+            "  # comment with 'fake/SConscript'",
+            "  'a/SConscript', # trailing comment",
+            '  "b" "/SConscript",',
+            "])",
+            "SConscript('esc\\x2fSConscript')",
+            "SConscript(\"\\u0063/SConscript\")",
+            "SConscript(\"\\U00000064/SConscript\")",
+            "SConscript('\\145/SConscript')",
+            "SConscript('f\\",
+            "/SConscript')",
+            "SConscript(env.Split('g/SConscript h/SConscript'))",
+            "SConscript(('i' '/SConscript', 'j/SConscript'))",
+            "SConscript('#top/SConscript')",
+          ].join("\n"),
+        ),
+      },
+      { path: "sub/a/SConscript", bytes: bytes("SConscript('#nested/SConscript')\n") },
+      { path: "sub/b/SConscript", bytes: bytes("") },
+      { path: "sub/esc/SConscript", bytes: bytes("") },
+      { path: "sub/c/SConscript", bytes: bytes("") },
+      { path: "sub/d/SConscript", bytes: bytes("") },
+      { path: "sub/e/SConscript", bytes: bytes("") },
+      { path: "sub/f/SConscript", bytes: bytes("") },
+      { path: "sub/g/SConscript", bytes: bytes("") },
+      { path: "sub/h/SConscript", bytes: bytes("") },
+      { path: "sub/i/SConscript", bytes: bytes("") },
+      { path: "sub/j/SConscript", bytes: bytes("") },
+      { path: "sub/top/SConscript", bytes: bytes("") },
+      { path: "sub/nested/SConscript", bytes: bytes("") },
+      { path: "top/SConscript", bytes: bytes("") },
+    ]);
+    expect([...included].sort()).toEqual([
+      "sub/a/SConscript",
+      "sub/b/SConscript",
+      "sub/c/SConscript",
+      "sub/d/SConscript",
+      "sub/e/SConscript",
+      "sub/esc/SConscript",
+      "sub/f/SConscript",
+      "sub/g/SConscript",
+      "sub/h/SConscript",
+      "sub/i/SConscript",
+      "sub/j/SConscript",
+      "sub/nested/SConscript",
+      "sub/top/SConscript",
+    ]);
+  });
 });

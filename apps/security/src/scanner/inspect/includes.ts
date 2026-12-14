@@ -624,7 +624,7 @@ export function cmakeIncludedPaths(files: ReadonlyArray<ScanInputFile>): Readonl
 }
 
 /** @throws {never} */
-function readPythonString(text: string, start: number): { readonly value: string; readonly next: number; readonly interpolated: boolean } | null {
+function readPythonString(text: string, start: number, decodeEscapes = false): { readonly value: string; readonly next: number; readonly interpolated: boolean } | null {
   let i = start;
   let prefix = "";
   while (i < text.length && /[rRbBfFuU]/u.test(text[i] ?? "")) {
@@ -643,7 +643,27 @@ function readPythonString(text: string, start: number): { readonly value: string
     const c = text[i] ?? "";
     if (c === "\\" && i + 1 < text.length) {
       const next = text[i + 1] ?? "";
-      value += raw ? `\\${next}` : next === "\\" || next === "'" || next === '"' ? next : `\\${next}`;
+      if (raw || !decodeEscapes) value += raw ? `\\` : next === "\\" || next === '"' || next === "'" ? next : `\\`;
+      else if (next === "\n" || next === "\r") {
+        if (next === "\r" && text[i + 2] === "\n") i += 1;
+      } else if (next === "x" && /^[0-9a-fA-F]{2}$/u.test(text.slice(i + 2, i + 4))) {
+        value += String.fromCharCode(Number.parseInt(text.slice(i + 2, i + 4), 16));
+        i += 2;
+      } else if (next === "u" && /^[0-9a-fA-F]{4}$/u.test(text.slice(i + 2, i + 6))) {
+        value += String.fromCharCode(Number.parseInt(text.slice(i + 2, i + 6), 16));
+        i += 4;
+      } else if (next === "U" && /^[0-9a-fA-F]{8}$/u.test(text.slice(i + 2, i + 10))) {
+        const code = Number.parseInt(text.slice(i + 2, i + 10), 16);
+        value += code <= 0x10ffff && (code < 0xd800 || code > 0xdfff) ? String.fromCodePoint(code) : `\\U${text.slice(i + 2, i + 10)}`;
+        i += 8;
+      } else if (next >= "0" && next <= "7") {
+        let digits = next;
+        while (digits.length < 3 && (text[i + 1 + digits.length] ?? "") >= "0" && (text[i + 1 + digits.length] ?? "") <= "7") digits += text[i + 1 + digits.length];
+        value += String.fromCharCode(Number.parseInt(digits, 8) % 256);
+        i += digits.length - 1;
+      } else {
+        value += next === "n" ? "\n" : next === "r" ? "\r" : next === "t" ? "\t" : next === "b" ? "\b" : next === "f" ? "\f" : next === "v" ? "\v" : next === "a" ? "\u0007" : next === "\\" || next === '"' || next === "'" ? next : `\\${next}`;
+      }
       i += 2;
       continue;
     }
@@ -659,28 +679,41 @@ function readPythonString(text: string, start: number): { readonly value: string
 
 /** @throws {never} */
 function pythonStrings(value: string): string[] {
-  const strings: string[] = [];
+  const tokens: Array<{ readonly value: string; readonly start: number; readonly end: number }> = [];
   let i = 0;
   while (i < value.length) {
     const c = value[i] ?? "";
-    if (c === "#") break;
+    if (c === "#") {
+      const newline = value.indexOf("\n", i);
+      if (newline < 0) break;
+      i = newline + 1;
+      continue;
+    }
     if (/[rRbBfFuU'"]/u.test(c)) {
-      const literal = readPythonString(value, i);
+      const literal = readPythonString(value, i, true);
       if (literal !== null) {
-        if (!literal.interpolated) strings.push(literal.value);
+        tokens.push({ value: literal.value, start: i, end: literal.next });
         i = literal.next;
         continue;
       }
     }
     i += 1;
   }
-  return strings;
+  const grouped: string[] = [];
+  for (const token of tokens) {
+    const previous = grouped[grouped.length - 1];
+    const previousToken = tokens[tokens.indexOf(token) - 1];
+    const between = previousToken === undefined ? "" : value.slice(previousToken.end, token.start);
+    if (previous !== undefined && /^(?:\s|#[^\n]*(?:\n|$))*$/u.test(between)) grouped[grouped.length - 1] = previous + token.value;
+    else grouped.push(token.value);
+  }
+  return grouped;
 }
 
 /** @throws {never} */
 function sconsArgumentPaths(value: string): string[] {
   const trimmed = value.trim();
-  if (/^Split\s*\(/u.test(trimmed)) return pythonStrings(trimmed).flatMap((entry) => entry.split(/\s+/u).filter(Boolean));
+  if (/^(?:[A-Za-z_][\w.]*\.)?Split\s*\(/u.test(trimmed)) return pythonStrings(trimmed).flatMap((entry) => entry.split(/\s+/u).filter(Boolean));
   const strings = pythonStrings(trimmed);
   if (trimmed.startsWith("[") || trimmed.startsWith("(")) return strings;
   return strings.length === 0 ? [] : [strings.join("")];
@@ -779,11 +812,14 @@ export function sconsIncludedPaths(files: ReadonlyArray<ScanInputFile>): Readonl
   const byPath = new Map(files.map((file) => [file.path, file]));
   const included = new Set<string>();
   const seen = new Set<string>();
-  const queue = files.filter((file) => SCONS_SOURCE.test(file.path)).map((file) => file.path);
+  const queue = files.filter((file) => SCONS_SOURCE.test(file.path)).map((file) => ({ path: file.path, top: file.path.includes("/") ? file.path.slice(0, file.path.lastIndexOf("/")) : "" }));
   while (queue.length > 0) {
-    const path = queue.pop();
-    if (path === undefined || seen.has(path)) continue;
-    seen.add(path);
+    const entry = queue.pop();
+    if (entry === undefined) continue;
+    const { path, top } = entry;
+    const seenKey = top + "|" + path;
+    if (seen.has(seenKey)) continue;
+    seen.add(seenKey);
     const file = byPath.get(path);
     if (!file) continue;
     const text = decodeText(file.bytes);
@@ -791,10 +827,10 @@ export function sconsIncludedPaths(files: ReadonlyArray<ScanInputFile>): Readonl
     for (const specifier of sconsIncludeSpecifiers(text)) {
       if (/[{}]/u.test(specifier)) continue;
       const topRelative = specifier.startsWith("#");
-      const resolved = resolveBuildInclude(topRelative ? "" : path, topRelative ? specifier.slice(1).replace(/^\/+/u, "") : specifier);
+      const resolved = resolveBuildInclude(topRelative ? (top === "" ? "SConstruct" : top + "/SConstruct") : path, topRelative ? specifier.slice(1).replace(/^\/+/u, "") : specifier);
       if (resolved === null || !byPath.has(resolved)) continue;
       included.add(resolved);
-      if (!seen.has(resolved)) queue.push(resolved);
+      if (!seen.has(resolved)) queue.push({ path: resolved, top });
     }
   }
   return included;
