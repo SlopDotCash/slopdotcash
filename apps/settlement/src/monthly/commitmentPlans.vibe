@@ -55,8 +55,66 @@ function reviewAccepted(input: CommitmentReview) {
   return actorInput.test(input.githubUserId) && reviewInput.test(input.manifestSha256) && reviewInput.test(input.snapshotSha256)
 }
 
+export function repeatedJsonKey(text: string): boolean {
+  const stack: Array<Set<string> | null> = []
+  let index = 0
+  const readString = (): string | undefined => {
+    let value = ""
+    index += 1
+    while (index < text.length) {
+      const char = text[index] ?? ""
+      if (char === '"') {
+        index += 1
+        return value
+      }
+      if (char === "\\") {
+        const next = text[index + 1] ?? ""
+        if (next === "u") {
+          const code = Number.parseInt(text.slice(index + 2, index + 6), 16)
+          if (!Number.isFinite(code)) return undefined
+          value += String.fromCharCode(code)
+          index += 6
+        } else {
+          value += next === "b" ? "\b" : next === "f" ? "\f" : next === "n" ? "\n" : next === "r" ? "\r" : next === "t" ? "\t" : next
+          index += 2
+        }
+      } else {
+        value += char
+        index += 1
+      }
+    }
+    return undefined
+  }
+  while (index < text.length) {
+    const char = text[index] ?? ""
+    if (char === "{") {
+      stack.push(new Set<string>())
+      index += 1
+    } else if (char === "[") {
+      stack.push(null)
+      index += 1
+    } else if (char === "}" || char === "]") {
+      stack.pop()
+      index += 1
+    } else if (char === '"') {
+      const value = readString()
+      if (value === undefined) return false
+      let next = index
+      while (next < text.length && " \t\n\r".includes(text[next] ?? "")) next += 1
+      const top = stack.at(-1)
+      if (text[next] === ":" && top instanceof Set) {
+        if (top.has(value)) return true
+        top.add(value)
+      }
+    } else {
+      index += 1
+    }
+  }
+  return false
+}
+
 effect function rawDeployment(manifestText: string, network: string) {
-  const parsed = Effect.try(() => JSON.parse(manifestText) as unknown) catch () => undefined
+  const parsed = repeatedJsonKey(manifestText) ? undefined : Effect.try(() => JSON.parse(manifestText) as unknown) catch () => undefined
   const escrow = typeof parsed === "object" && parsed !== null && "escrow" in parsed ? parsed.escrow : undefined
   const deployments = typeof escrow === "object" && escrow !== null && "deployments" in escrow && Array.isArray(escrow.deployments) ? escrow.deployments as ReadonlyArray<unknown> : []
   return deployments.find((entry) => typeof entry === "object" && entry !== null && "network" in entry && entry.network === network && !("kind" in entry && entry.kind === "prize")) ?? null

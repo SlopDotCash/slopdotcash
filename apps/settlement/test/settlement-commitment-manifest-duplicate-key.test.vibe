@@ -1,0 +1,11 @@
+// spec/settlement/ownerTransactions.md, "A request is reviewed against current authority and becomes a fixed plan"
+import { assert, describe, it } from "@effect/vitest"
+import { repeatedJsonKey } from "../src/monthly/commitmentPlans.vibe"
+
+const citation = `spec/settlement/ownerTransactions.md, "A request is reviewed against current authority and becomes a fixed plan"`
+
+describe("repeatedJsonKey", () => {
+  it(`refuses a commitment manifest naming one field twice (${citation})`, () => {
+    assert.deepStrictEqual(['{"escrow":{"deployments":[]},"escrow":{"deployments":[{"network":"base"}]}}', '{"escrow":{},"esc\\u0072ow":{}}', '{"escrow":{"deployments":[{"network":"base","network":"solana"}]}}', '{"escrow":{"deployments":[{"network":"base"}]}}', '{"a":{"network":"x"},"b":{"network":"y"}}', '{"note":"\\"escrow\\":1"}'].map((text) => repeatedJsonKey(text)), [true, true, true, false, false, false])
+  })
+})
