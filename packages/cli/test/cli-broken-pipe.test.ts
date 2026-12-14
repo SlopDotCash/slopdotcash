@@ -1,4 +1,3 @@
-// spec/contributor/commandCompletion.md, "Story: Preserve the first failure through both cleanup boundaries"
 import { spawn } from "node:child_process";
 import path from "node:path";
 import { describe, expect, test } from "vitest";
