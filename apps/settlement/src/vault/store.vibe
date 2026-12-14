@@ -64,7 +64,8 @@ export function modelNetwork(key: NetworkKey): string {
 }
 
 export function networkKeyOf(name: string): NetworkKey | undefined {
-  return NETWORK_KEYS.find((key) => MODEL_NETWORKS[key] === name)
+  const wanted = name.trim().toLowerCase()
+  return NETWORK_KEYS.find((key) => MODEL_NETWORKS[key].toLowerCase() === wanted)
 }
 
 export function modelChain(key: NetworkKey): Chain {
