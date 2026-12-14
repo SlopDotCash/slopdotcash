@@ -1,0 +1,12 @@
+// spec/operations/escrowQualification.md, "Story: Qualify escrow one network at a time with an explicitly approved scope"
+import { assert, describe, it } from "@effect/vitest"
+import { qualificationEndpoints } from "../src/programs/qualify.vibe"
+
+const citation = `spec/operations/escrowQualification.md, "Story: Qualify escrow one network at a time with an explicitly approved scope"`
+
+describe("qualificationEndpoints", () => {
+  it(`lists each qualification RPC endpoint once (${citation})`, () => {
+    assert.deepStrictEqual(qualificationEndpoints("https://a.example, https://b.example,https://a.example,, https://b.example "), ["https://a.example", "https://b.example"])
+    assert.deepStrictEqual(qualificationEndpoints(""), [])
+  })
+})
