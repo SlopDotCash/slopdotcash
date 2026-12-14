@@ -11,7 +11,7 @@ export interface Fence { marker: number; run: number; bare: boolean }
 /** @throws {never} */
 //@ pure
 export function asciiLower(code: number): number {
-  return 65 <= code && code <= 90 ? code + 32 : code;
+  return Number.isInteger(code) && 65 <= code && code <= 90 ? code + 32 : code;
 }
 
 /** @throws {never} */
@@ -24,7 +24,7 @@ export function isLineTerminator(code: number): boolean {
 //@ pure
 export function isTrimSpace(code: number): boolean {
   return code === 9 || code === 11 || code === 12 || code === 32 || code === 160 || code === 5760 ||
-    (8192 <= code && code <= 8202) || code === 8239 || code === 8287 || code === 12288 || code === 65279;
+    (Number.isInteger(code) && 8192 <= code && code <= 8202) || code === 8239 || code === 8287 || code === 12288 || code === 65279;
 }
 
 /** @throws {never} */
@@ -83,7 +83,7 @@ export function recordMatchesRegistration(recorded: PolicyFacts | null, register
 export function startsAt(text: string, prefix: string, at: number): boolean {
   //@ requires 0 <= at
   //@ ensures \result ==> at + prefix.length <= text.length
-  if (at + prefix.length > text.length) return false;
+  if (!Number.isSafeInteger(at) || at < 0 || at + prefix.length > text.length) return false;
   let k = 0;
   while (k < prefix.length) {
     //@ invariant 0 <= k && k <= prefix.length
@@ -98,6 +98,7 @@ export function startsAt(text: string, prefix: string, at: number): boolean {
 export function commentEnd(text: string, from: number): number {
   //@ requires 0 <= from && from <= text.length
   //@ ensures from <= \result && \result <= text.length
+  if (!Number.isSafeInteger(from) || from < 0 || from > text.length) return text.length;
   let j = from;
   while (j < text.length) {
     //@ invariant from <= j && j <= text.length
