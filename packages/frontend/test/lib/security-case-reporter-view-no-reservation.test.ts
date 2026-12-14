@@ -39,6 +39,8 @@ it('reads a security case where a reporter security case view carries no reserva
 it('refuses a security case where a reporter security case view carries no reservation does not hold (spec/security/privacy.md, "Read authorization comes from the current case roles and is audited before delivery")', () => {
   expect(caseOf(caseRecordOf({ view: "reporter", viewerRoles: ["reporter"], reservation: reservationOf() }))).toBeUndefined();
   expect(caseOf(caseRecordOf({ view: "reporter", viewerRoles: ["reporter"], reservation: null }))).toBeUndefined();
+  expect(caseOf(caseRecordOf({ reservation: undefined }))).toBeUndefined();
+  expect(caseOf(caseRecordOf({ view: "financial", viewerRoles: ["financial"], payee: { githubLogin: "octocat" }, reservation: undefined }))).toBeUndefined();
   expect(caseOf(caseRecordOf({ view: "financial", viewerRoles: ["financial"], payee: { githubLogin: "octocat" }, reservation: {} }))).toBeUndefined();
   expect(caseOf(caseRecordOf({ view: "financial", viewerRoles: ["financial"], payee: { githubLogin: "octocat" }, reservation: reservationOf({ rootCauseKey: undefined, currency: undefined }) }))).toBeUndefined();
   expect(caseOf(caseRecordOf({ rootCauseKey: "withdrawal-rounding", reservation: reservationOf({ grossMinor: "-5" }) }))).toBeUndefined();
