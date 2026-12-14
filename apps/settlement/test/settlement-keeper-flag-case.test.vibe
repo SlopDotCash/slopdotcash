@@ -1,0 +1,11 @@
+// spec/settlement/keeperLifecycle.md, "Off and failed preflight settle without invoking a signer"
+import { assert, describe, it } from "@effect/vitest"
+import { keeperFlag } from "../src/programs/keeper.vibe"
+
+const citation = `spec/settlement/keeperLifecycle.md, "Off and failed preflight settle without invoking a signer"`
+
+describe("keeperFlag", () => {
+  it(`reads the keeper flags in any case (${citation})`, () => {
+    assert.deepStrictEqual(["--config", "--CONFIG", " --Execute ", "--Award-Id", "--unknown", undefined].map((value) => keeperFlag(value)), ["--config", "--config", "--execute", "--award-id", "--unknown", undefined])
+  })
+})

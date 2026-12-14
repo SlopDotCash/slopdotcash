@@ -21,6 +21,10 @@ interface Arguments {
   readonly award?: SelectedAward
 }
 
+export function keeperFlag(value: string | undefined): string | undefined {
+  return value?.trim().toLowerCase()
+}
+
 effect function parsed(args: ReadonlyArray<string>) {
   let config: string | undefined = undefined
   let journal: string | undefined = undefined
@@ -28,7 +32,7 @@ effect function parsed(args: ReadonlyArray<string>) {
   let reservation: SelectedAward["reservation"]
   let execute = false
   for (let index = 0; index < args.length; index += 1) {
-    const flag = args[index]
+    const flag = keeperFlag(args[index])
     if (flag === "--execute" && !execute) execute = true
     else if (flag === "--config" && config === undefined) config = args[++index]
     else if (flag === "--journal" && journal === undefined) journal = args[++index]
