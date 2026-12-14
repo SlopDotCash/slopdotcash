@@ -224,7 +224,13 @@ effect function closeAccount() {
   return pointsJson({ closed: true, closedAt: at }, clearedSession)
 }
 
+export function repeatedQueryField(query: URLSearchParams, name: string): boolean {
+  return query.getAll(name).length > 1
+}
+
 effect function people(query: URLSearchParams) {
+  if (repeatedQueryField(query, "after")) return bare(getPointsPeople.invalidCursor)
+  if (repeatedQueryField(query, "limit")) return bare(getPointsPeople.invalidLimit)
   const after = query.get("after") ?? ""
   if (after !== "" && !cursorShape.test(after)) return bare(getPointsPeople.invalidCursor)
   const limit = query.get("limit")
@@ -237,6 +243,7 @@ effect function people(query: URLSearchParams) {
 }
 
 effect function lookUpMember(query: URLSearchParams) {
+  if (repeatedQueryField(query, "login")) return bare(getPointsMember.invalidLogin)
   const login = query.get("login") ?? ""
   if (!githubLogin.test(login)) return bare(getPointsMember.invalidLogin)
   const row = try first(LookupRow, sql`SELECT CASE WHEN COUNT(*) = 1 AND m.public = 1 THEN json_object('actor', json_object('id', m.actor_id, 'login', m.login), 'joinedAt', m.joined_at, 'public', json('true'), 'welcome', CASE WHEN m.joined_at < ${participationPointsEnd} THEN m.welcome ELSE 0 END, 'socialPoints', COALESCE((SELECT points FROM points_x_awards a WHERE a.actor_id = m.actor_id AND a.awarded_at < ${participationPointsEnd}), 0)) ELSE NULL END AS member FROM points_members m WHERE lower(m.login) = lower(${login})`)

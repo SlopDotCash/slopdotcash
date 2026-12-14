@@ -1,0 +1,11 @@
+// spec/backend/accounts.md, "Public reads show only public open members and never publish anything"
+import { assert, describe, it } from "@effect/vitest"
+import { repeatedQueryField } from "../src/accounts/routes/membership.vibe"
+
+const citation = `spec/backend/accounts.md, "Public reads show only public open members and never publish anything"`
+
+describe("repeatedQueryField", () => {
+  it(`refuses a repeated membership list field (${citation})`, () => {
+    assert.deepStrictEqual([repeatedQueryField(new URLSearchParams("after=1&after=2"), "after"), repeatedQueryField(new URLSearchParams("limit=5&limit=6"), "limit"), repeatedQueryField(new URLSearchParams("login=a&login=b"), "login"), repeatedQueryField(new URLSearchParams("after=1&limit=5"), "after"), repeatedQueryField(new URLSearchParams(""), "login")], [true, true, true, false, false])
+  })
+})
