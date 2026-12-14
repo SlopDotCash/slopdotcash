@@ -1,0 +1,11 @@
+// spec/points/ingestion.md, "A read classifies each response and waits only for a rate limit, a retried page or a gateway error"
+import { assert, describe, it } from "@effect/vitest"
+import { discussionKept } from "../src/ingestion/discussions.vibe"
+
+const citation = `spec/points/ingestion.md, "A read classifies each response and waits only for a rate limit, a retried page or a gateway error"`
+
+describe("discussionKept", () => {
+  it(`reads the discussion kept switch spelled true (${citation})`, () => {
+    assert.deepStrictEqual(["1", "true", " TRUE ", "True", "0", "false", ""].map((value) => discussionKept(value)), [true, true, true, true, false, false, false])
+  })
+})

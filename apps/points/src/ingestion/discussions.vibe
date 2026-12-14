@@ -183,11 +183,16 @@ export effect function refuseIf(refused: boolean, message: string) {
   if (refused) throw new CheckpointInvalid({ message })
 }
 
+export function discussionKept(value: string): boolean {
+  const folded = value.trim().toLowerCase()
+  return folded === "1" || folded === "true"
+}
+
 export effect function discussionCheckpoint() {
   const directory = try Config.withDefault(Config.String("SLOP_DISCUSSION_CHECKPOINT"), "")
   const deadline = try Config.withDefault(Config.String("SLOP_DISCUSSION_DEADLINE_MS"), "")
   if (directory === "" && deadline === "") return undefined
-  const kept = (try Config.withDefault(Config.String("SLOP_DISCUSSION_KEPT"), "")) === "1"
+  const kept = discussionKept(try Config.withDefault(Config.String("SLOP_DISCUSSION_KEPT"), ""))
   const confirmedDirectory = kept ? try Config.withDefault(Config.String("SLOP_DISCUSSION_CONFIRMED"), "") : ""
   const actions = try Config.withDefault(Config.String("GITHUB_ACTIONS"), "")
   const ref = try Config.withDefault(Config.String("GITHUB_REF"), "")
