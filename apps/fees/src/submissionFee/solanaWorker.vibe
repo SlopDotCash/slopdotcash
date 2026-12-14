@@ -345,7 +345,9 @@ schema ComparedSlotRow { readonly compared_slot: number }
 schema ParkedEntry { readonly deposit_id: number; readonly refund: number }
 
 const SEED_PATTERN = /^[0-9a-fA-F]{64}$/u
-const ALLOWED_RPC_PATTERN = /^(https:\/\/|http:\/\/(127\.0\.0\.1|localhost)[:/])/u
+export function solanaWorkerRpcAllowed(value: string) {
+  return /^(?:https:\/\/|http:\/\/(?:127\.0\.0\.1|(?:[a-z0-9-]+\.)*localhost\.?)[:/])/iu.test(value)
+}
 const worker: Actor = "Worker"
 const sendColumns = { text: "id, network, mode, program, deposits, resolver, tx_id, raw_tx, last_valid_block_height, maximum_lamports, state, reason, slot, created_at", params: [] }
 const trackedColumns = { text: "d.deposit_id, d.deposit_account, d.payer, d.token, d.amount, d.kept_to, d.block_number", params: [] }
@@ -419,7 +421,7 @@ export effect function parseSolanaSubmissionFeeConfig(env: SolanaSubmissionFeeEn
     || !isSolanaAddress(mint) || !isSolanaAddress(feeWallet) || !isSolanaAddress(genesisHash))
     throw new SubmissionFeeConfigInvalid({ issue: `${network} needs a program id, a start slot, a mint and a fee wallet` })
   const rpc = (env.RPC_URL_SUBMISSION_FEE_SOLANA ?? "").trim()
-  if (!ALLOWED_RPC_PATTERN.test(rpc))
+  if (!solanaWorkerRpcAllowed(rpc))
     throw new SubmissionFeeConfigInvalid({ issue: "RPC_URL_SUBMISSION_FEE_SOLANA must be an https URL" })
   const maxLamportsPerTx = try parseLamports(env.SUBMISSION_FEE_SOLANA_MAX_LAMPORTS_PER_TX, "SUBMISSION_FEE_SOLANA_MAX_LAMPORTS_PER_TX")
   const maxLamportsPerDay = try parseLamports(env.SUBMISSION_FEE_SOLANA_MAX_LAMPORTS_PER_DAY, "SUBMISSION_FEE_SOLANA_MAX_LAMPORTS_PER_DAY")

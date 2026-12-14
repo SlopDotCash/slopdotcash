@@ -1,0 +1,11 @@
+// spec/fees/submissionFeeDeposits.md, "A deposit pays its pull request only when it meets every term, and only one deposit pays it"
+import { assert, describe, it } from "@effect/vitest"
+import { solanaWorkerRpcAllowed } from "../src/submissionFee/solanaWorker.vibe"
+
+const citation = `spec/fees/submissionFeeDeposits.md, "A deposit pays its pull request only when it meets every term, and only one deposit pays it"`
+
+describe("solanaWorkerRpcAllowed", () => {
+  it(`reads a Solana worker RPC address in any letter case (${citation})`, () => {
+    assert.deepStrictEqual(["https://rpc.example", "HTTPS://rpc.example", "http://localhost:8899", "http://LOCALHOST:8899", "http://app.localhost:8899", "http://localhost.:8899", "http://localhost.example:8899", "http://rpc.example"].map((value) => solanaWorkerRpcAllowed(value)), [true, true, true, true, true, true, false, false])
+  })
+})
