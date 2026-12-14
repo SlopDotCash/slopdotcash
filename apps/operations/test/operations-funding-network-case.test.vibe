@@ -1,0 +1,11 @@
+// spec/operations/escrowQualification.md, "Qualification requires launch, exact network and vault evidence, a reviewed plan, and current owner authorization"
+import { assert, describe, it } from "@effect/vitest"
+import { testNetworkName } from "../src/qualification/escrow/testFunding.vibe"
+
+const citation = `spec/operations/escrowQualification.md, "Qualification requires launch, exact network and vault evidence, a reviewed plan, and current owner authorization"`
+
+describe("testNetworkName", () => {
+  it(`reads the test funding network in any letter case (${citation})`, () => {
+    assert.deepStrictEqual(["base-sepolia", "Base-Sepolia", " SOLANA-DEVNET ", "base-mainnet", "solana", ""].map((value) => testNetworkName(value)), ["base-sepolia", "base-sepolia", "solana-devnet", undefined, undefined, undefined])
+  })
+})

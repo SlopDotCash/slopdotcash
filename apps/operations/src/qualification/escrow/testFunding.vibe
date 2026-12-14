@@ -28,7 +28,13 @@ function endpointOf(text: string) {
   return url !== null && url.protocol === "https:" && url.username === "" && url.password === "" ? url.toString() : undefined
 }
 
-export effect function checkTestFunding(network: string, holder: string, endpoint: string | undefined) {
+export function testNetworkName(network: string): string | undefined {
+  const folded = network.trim().toLowerCase()
+  return Object.hasOwn(testNetworks, folded) ? folded : undefined
+}
+
+export effect function checkTestFunding(named: string, holder: string, endpoint: string | undefined) {
+  const network = testNetworkName(named) ?? named
   const config = Object.hasOwn(testNetworks, network) ? testNetworks[network] : undefined
   if (config === undefined || mainnetIdentities.has(config.identity)) throw new FundingRefused({ message: "Expected base-sepolia, solana-devnet, solana-testnet, or robinhood-testnet" })
   const evmHolder = holder.toLowerCase()
