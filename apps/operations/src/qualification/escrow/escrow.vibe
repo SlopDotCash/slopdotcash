@@ -380,6 +380,7 @@ effect function plan(access: Access, pinsPath: string, outPath: string) {
 
 export effect function escrow(args: ReadonlyArray<string>, access: Access) {
   const [command, ledger = "", ...rest] = args
+  if (args.some((argument) => argument.trim() === "")) throw new QualificationRefused({ message: `usage: ${usage}` })
   const at = (count: number) => rest.length === count
   if (command === "init" && at(0) && ledger !== "") {
     try createLedger(ledger)
