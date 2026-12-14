@@ -84,16 +84,21 @@ function millis(value: string) {
   return Date.parse(value)
 }
 
-function canonicalGitHubUrl(value: string, paths: ReadonlyArray<string>, hash?: RegExp) {
+function hostIs(url: URL, host: string): boolean {
+  return url.hostname === host || url.hostname === `${host}.`
+}
+
+export function canonicalGitHubUrl(value: string, paths: ReadonlyArray<string>, hash?: RegExp) {
   const url = value.length <= 512 ? parsedUrl(value) : undefined
-  if (url === undefined || url.protocol !== "https:" || url.hostname !== "github.com" || url.search !== "" || url.username !== "" || url.password !== "" || url.port !== "") return false
+  if (url === undefined || url.protocol !== "https:" || !hostIs(url, "github.com") || url.search !== "" || url.username !== "" || url.password !== "" || url.port !== "") return false
   if (!paths.some((path) => url.pathname.toLowerCase() === path.toLowerCase())) return false
   return hash === undefined ? url.hash === "" : hash.test(url.hash)
 }
 
-function canonicalAvatar(value: string) {
+export function canonicalAvatar(value: string) {
   const url = value.length <= 512 ? parsedUrl(value) : undefined
-  if (url === undefined || url.protocol !== "https:" || url.hostname !== "avatars.githubusercontent.com" || url.username !== "" || url.password !== "" || url.port !== "") return undefined
+  if (url === undefined || url.protocol !== "https:" || !hostIs(url, "avatars.githubusercontent.com") || url.username !== "" || url.password !== "" || url.port !== "") return undefined
+  url.hostname = "avatars.githubusercontent.com"
   const version = url.searchParams.get("v")
   url.search = version === null ? "" : `v=${version}`
   return url.toString()

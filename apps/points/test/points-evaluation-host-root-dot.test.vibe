@@ -1,0 +1,22 @@
+// spec/points/evaluations.md, "A manifest is admitted only with a review, a bounded award and evidence in time order"
+import { assert, describe, it } from "@effect/vitest"
+import { canonicalAvatar, canonicalGitHubUrl } from "../src/evaluations/manifests.vibe"
+
+const citation = 'spec/points/evaluations.md, "A manifest is admitted only with a review, a bounded award and evidence in time order"'
+
+describe("canonicalGitHubUrl and canonicalAvatar", () => {
+  it(`read a root-dot GitHub host as the same host (${citation})`, () => {
+    assert.deepStrictEqual(
+      [
+        canonicalGitHubUrl("https://github.com/Owner/Repo/pull/7", ["/owner/repo/pull/7"]),
+        canonicalGitHubUrl("https://github.com./Owner/Repo/pull/7", ["/owner/repo/pull/7"]),
+        canonicalGitHubUrl("https://github.com../Owner/Repo/pull/7", ["/owner/repo/pull/7"]),
+        canonicalGitHubUrl("https://github.com.evil.example/Owner/Repo/pull/7", ["/owner/repo/pull/7"]),
+        canonicalAvatar("https://avatars.githubusercontent.com/u/7?v=4"),
+        canonicalAvatar("https://avatars.githubusercontent.com./u/7?v=4"),
+        canonicalAvatar("https://avatars.githubusercontent.com../u/7?v=4"),
+      ],
+      [true, true, false, false, "https://avatars.githubusercontent.com/u/7?v=4", "https://avatars.githubusercontent.com/u/7?v=4", undefined],
+    )
+  })
+})
