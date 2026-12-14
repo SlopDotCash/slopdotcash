@@ -182,4 +182,29 @@ describe('build include scanners (spec/security/admission.md, "Every reviewed ba
     ]);
     expect([...included].sort()).toEqual(["long.lua", "real.lua"]);
   });
+
+  it("follows Premake include/dofile literals wrapped in redundant parentheses", () => {
+    const included = premakeIncludedPaths([
+      {
+        path: "premake5.lua",
+        bytes: bytes(
+          [
+            'dofile(("scripts/evil.sh"))',
+            'include(("libs/core"))',
+            'dofile((( "scripts/nested.lua" )))',
+            "dofile((someVariable))",
+            'dofile(("scripts/evil.sh") .. suffix)',
+          ].join("\n"),
+        ),
+      },
+      { path: "scripts/evil.sh", bytes: bytes("-- evil\n") },
+      { path: "libs/core/premake5.lua", bytes: bytes("-- core\n") },
+      { path: "scripts/nested.lua", bytes: bytes("-- nested\n") },
+    ]);
+    expect([...included].sort()).toEqual([
+      "libs/core/premake5.lua",
+      "scripts/evil.sh",
+      "scripts/nested.lua",
+    ]);
+  });
 });

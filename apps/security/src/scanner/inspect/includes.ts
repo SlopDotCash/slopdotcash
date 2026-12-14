@@ -748,11 +748,24 @@ function readLuaStringExpr(text: string, start: number): { readonly value: strin
 function premakeCallSpecifiers(text: string, call: PremakeCall, start: number): { readonly values: string[]; readonly next: number } | null {
   const argStart = skipLuaSpaceAndComments(text, start);
   if (text[argStart] === "(") {
-    const inner = skipLuaSpaceAndComments(text, argStart + 1);
+    // A literal wrapped in redundant parentheses, dofile(("x")), is
+    // still a literal include; unwrap them, but require every opening
+    // paren to close right after the literal so a non-literal or
+    // concatenated expression is still refused.
+    let inner = skipLuaSpaceAndComments(text, argStart + 1);
+    let redundant = 0;
+    while (text[inner] === "(") {
+      redundant += 1;
+      inner = skipLuaSpaceAndComments(text, inner + 1);
+    }
     if (call === "dofileopt" && text[inner] === "{") return readLuaStringTable(text, inner);
     const expr = readLuaStringExpr(text, inner);
     if (expr === null) return null;
-    const after = skipLuaSpaceAndComments(text, expr.next);
+    let after = skipLuaSpaceAndComments(text, expr.next);
+    for (let closed = 0; closed < redundant; closed += 1) {
+      if (text[after] !== ")") return null;
+      after = skipLuaSpaceAndComments(text, after + 1);
+    }
     if (text[after] !== ")" && text[after] !== ",") return null;
     return { values: [expr.value], next: expr.next };
   }
