@@ -744,7 +744,7 @@ describe('Offline Emulated Browser QA across all routes, roles, stories, and fau
       const cycles = page.getByRole("region", { name: "Monthly cycles", exact: true });
       await expect.poll(() => cycles.innerText(), { timeout: 15_000 }).toContain("Trial · Proposal never approved, awaiting the owner's close-out");
       const cyclesText = await cycles.innerText();
-      expect(cyclesText).toContain("Closed, no funds committed, nothing owed");
+      expect(cyclesText).toContain("Closed, no funds committed, nothing due");
       expect(cyclesText).toContain("Paid 4 Nov, verified on chain");
       expect(cyclesText).not.toContain("not approved");
 

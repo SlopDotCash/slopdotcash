@@ -2,8 +2,20 @@
 
 Make money shipping and securing open source.
 
-This branch contains the specification-first rebuild of Slop on Vibestack.
-The product requirements and state machines begin at [spec/index.md](spec/index.md).
+[slop.cash](https://slop.cash) runs from this repository: `main` has been
+production since the 29 November 2026 cutover, and `develop` is the default
+branch for pull requests. Slop pays open-source contributors from project pools
+for work that maintainers merge, runs [prizes](https://slop.cash/prizes) for
+work on listed repos, and gives every listed project private security
+reporting ([slop.cash/secure-your-repo](https://slop.cash/secure-your-repo)).
+Report a vulnerability in Slop itself as described in [SECURITY.md](SECURITY.md).
+[Sloperator](https://github.com/SlopDotCash/sloperator) is the desktop and
+terminal app that maintains repos and contributes to funded projects using your
+own AI subscriptions.
+
+Slop is built with [Vibestack](https://github.com/SlopDotCash/vibestack),
+specification first. The product requirements and state machines begin at
+[spec/index.md](spec/index.md).
 The [migration record](docs/migration.md) explains the source revisions,
 domain ownership, acceptance requirements and external evidence boundaries.
 

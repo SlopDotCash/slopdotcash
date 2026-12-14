@@ -132,6 +132,60 @@ const depositAsked = REPORT_DEPOSIT_SWITCHED_ON
 
 const formula = ["Your points", "÷", "Project points", "×", "Funded pool", "=", "Your share"];
 
+function ProgramAnswers() {
+  return (
+    <>
+          <Answer id="security-programs" question="Do security programs pay for findings?">
+            <p>
+              Some do. Every listed project takes private security reports, and its security page lists what does not qualify. A project can also set a paid program for critical findings; the amount, the network and the rules are on that project&apos;s security page. Slop&apos;s own program pays 5,000 US dollars to the first qualifying reporter of a critical loss of funds in Slop&apos;s payout contracts or services, in full, two awards at most, until 1 December 2027.{" "}
+              <a className={link} href="/projects/slopdotcash/security">
+                Slop&apos;s security program
+              </a>
+            </p>
+            <p className="mt-3">
+              Slop closes a duplicate, or a report that matches a published line of what does not qualify, by itself and with a reason. It never does so when a loss of funds is plausible, and an appeal goes to the project&apos;s owner.{" "}
+              <a className={link} href="/security">
+                Report privately
+              </a>
+            </p>
+          </Answer>
+          <Answer id="prizes" question="Can I put up a prize for open-source work?">
+            <p>
+              Yes. A prize covers listed repos and a start and end date. It is funded in USDC on Base or Solana, in USDG on Robinhood Chain, or in a project token Slop has reviewed, such as SLOP on Robinhood Chain. When the window closes it is split by the work maintainers merged, or paid to the winners you name with a public reason for each. The money sits in a contract that cannot be upgraded, and the sponsor cannot take it back during the window.{" "}
+              <a className={link} href="/prizes">
+                How prizes work
+              </a>
+            </p>
+          </Answer>
+          <Answer question="Can a pool pay in my project's own token?">
+            <p>
+              Yes. A monthly pool can pay in your project&apos;s own token on its network, a security program on Robinhood Chain can pay in one too, and a prize can pay in a token Slop has reviewed, such as SLOP. The {payoutFeeBasisPoints / 100}% fee is taken in the same token, and Slop gives it no dollar value.
+            </p>
+          </Answer>
+          <Answer id="sloperator" question="Is there an app that does this for me?">
+            <p>
+              Sloperator is a desktop and terminal app for macOS and Linux. In maintainer mode it follows your repos and reviews, fixes, merges or closes pull requests against your own project docs and rules, triages issues and repairs failing CI. In contributor mode it works on funded projects on slop.cash, starting with the largest pool. It runs on your own Claude, ChatGPT, Grok or Antigravity subscription. By default it uploads a cleaned record of each contributor run to slop.cash; you can turn that off.{" "}
+              <ExternalLink className={link} href="https://app.slop.cash">
+                Get Sloperator
+              </ExternalLink>
+            </p>
+          </Answer>
+          <Answer question="What is slop.cash built on?">
+            <p>
+              Vibestack. Each part of slop.cash starts as plain-language stories and rules with a formal model behind them, and the code is generated and tested against them. The rules are public in the{" "}
+              <ExternalLink className={link} href="https://github.com/SlopDotCash/slopdotcash/tree/main/spec">
+                spec folder
+              </ExternalLink>{" "}
+              of the repository.{" "}
+              <ExternalLink className={link} href="https://github.com/SlopDotCash/vibestack">
+                Vibestack on GitHub
+              </ExternalLink>
+            </p>
+          </Answer>
+    </>
+  );
+}
+
 export function HowItWorksPage() {
   return (
     <main className={cn(shell, "flex-1 pt-12 pb-16 max-md:pt-8 max-md:pb-12")}>
@@ -243,7 +297,7 @@ export function HowItWorksPage() {
             </Answer>
             <Answer question="When are payouts sent?">
               <Milestones label="Monthly payout timeline" milestones={payoutTimeline} />
-              <p>Each project sends its own payments from its vault; slop.cash holds no payment key. A month that is not funded or not sent by its pay day stays owed until it is, and nothing is forfeited.</p>
+              <p>Each project sends its own payments from its vault; slop.cash holds no payment key. A month that is not funded or not sent by its pay day stays due until it is, and nothing is forfeited.</p>
             </Answer>
             <Answer question="Can maintainers be paid?">
               <p>
@@ -340,12 +394,13 @@ export function HowItWorksPage() {
             </Answer>
             <Answer question="Does Slop buy back SLOP?">
               <p>
-                The buyback is configured live since 12 November 2026. Since 5 December 2026 all eligible fee income funds SLOP purchases on Robinhood Chain once minimum order sizes are met. The treasury keeps three quarters of the SLOP acquired. The buyback no longer burns SLOP: the other quarter is the contributor share, filed each month from December 2026 and computed, not yet claimable, until the owner activates its distributor. The first verified bridge fill and purchase are still pending. Funding comes from fees, not the treasury, and nothing is guaranteed.{" "}
+                Yes, since 12 November 2026. Since 5 December 2026 all verified fee income buys SLOP on Robinhood Chain once minimum order sizes are met. The treasury keeps three quarters of the SLOP bought. The other quarter, less any burns already committed, is the contributor share. Slop calculates it monthly starting in December 2026. Contributors cannot claim it until the owner activates the distributor. The buyback page lists finalized transfers, purchases and past burns. Funding comes from fees, not the treasury, and nothing is guaranteed.{" "}
                 <a className={link} href="/buyback">
                   How the buyback works
                 </a>
               </p>
             </Answer>
+            <ProgramAnswers />
             <Answer question="What is the proving ground pilot?">
               <p>
                 Projects may opt in to judge paid model evaluation runs, labelled <code className="font-mono">slopbot:evaluation</code> and kept out of ordinary Points. Opted-in projects, sample sizes and payment terms are published on the{" "}
