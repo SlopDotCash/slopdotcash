@@ -36,6 +36,7 @@ export function SegmentedControl({ options, value, onValueChange, disabled = fal
         <ToggleGroupPrimitive.Item
           key={option.value}
           value={option.value}
+          disabled={disabled}
           className={cn(
             focusRing,
             inactive,
