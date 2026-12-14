@@ -205,7 +205,7 @@ export effect function getAdvisory(app: IntakeAppConfig, grant: ReporterGrant, r
 }
 
 function listQuery(url: URL) {
-  return [...url.searchParams].filter(([name]) => name !== "page" && name !== "after").map(([name, value]) => `${name}=${value}`).sort().join("&")
+  return [...url.searchParams].filter(([name]) => name !== "page" && name !== "after").map((pair) => JSON.stringify(pair)).sort().join(",")
 }
 
 export function advisoryNextPage(link: string | undefined, first: URL, current: URL) {

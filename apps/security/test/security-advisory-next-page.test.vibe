@@ -20,4 +20,26 @@ describe("advisory next page", () => {
       "refused",
     )
   })
+
+  it("refuses a next link whose encoded separators imitate the list query", () => {
+    assert.strictEqual(
+      advisoryNextPage(link("https://api.github.com/repos/o/r/security-advisories?direction=desc%26per_page%3D100&sort=created&after=100"), first, first),
+      "refused",
+    )
+  })
+
+  it("follows only the page after the current one", () => {
+    const second = advisoryNextPage(link(`${first.href}&page=2`), first, first)
+    assert.strictEqual(second instanceof URL ? second.searchParams.get("page") : second, "2")
+    const current = new URL(`${first.href}&page=2`)
+    assert.strictEqual(advisoryNextPage(link(`${first.href}&page=2`), first, current), "refused")
+    assert.strictEqual(advisoryNextPage(link(`${first.href}&page=4`), first, current), "refused")
+    const third = advisoryNextPage(link(`${first.href}&page=3`), first, current)
+    assert.strictEqual(third instanceof URL ? third.searchParams.get("page") : third, "3")
+  })
+
+  it("refuses a next link that repeats the page or cursor parameter", () => {
+    assert.strictEqual(advisoryNextPage(link(`${first.href}&page=2&page=3`), first, first), "refused")
+    assert.strictEqual(advisoryNextPage(link(`${first.href}&after=100&after=200`), first, first), "refused")
+  })
 })
