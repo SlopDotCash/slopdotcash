@@ -206,7 +206,7 @@ effect function solanaHistory() {
   return history
 }
 
-function solanaAnswer(history: Listed[], unavailable: Set<string>, genesis: string) {
+function solanaAnswer(history: Listed[], unavailable: Set<string>, genesis: string, unfinalized: Set<string> = new Set()) {
   return (method: string, params: ReadonlyArray<unknown>) => {
     if (method === "getGenesisHash") return genesis
     if (method === "getSignaturesForAddress") {
@@ -215,6 +215,13 @@ function solanaAnswer(history: Listed[], unavailable: Set<string>, genesis: stri
       const from = page.before === undefined ? 0 : newestFirst.findIndex((entry) => entry.signature === page.before) + 1
       const until = page.until === undefined ? newestFirst.length : newestFirst.findIndex((entry) => entry.signature === page.until)
       return newestFirst.slice(from, until).slice(0, page.limit).map((entry) => ({ signature: entry.signature, slot: entry.slot, err: entry.err ? { InstructionError: [0, "Custom"] } : null, blockTime: START + entry.slot }))
+    }
+    if (method === "getSignatureStatuses") {
+      const sigs = Array.isArray(params[0]) ? params[0] : []
+      return { context: { slot: 2000 }, value: sigs.map((sig) => {
+        const found = history.find((entry) => entry.signature === sig)
+        return found === undefined ? null : { slot: found.slot, confirmations: null, err: found.err ? { InstructionError: [0, "Custom"] } : null, confirmationStatus: unfinalized.has(found.signature) ? "confirmed" : "finalized" }
+      }) }
     }
     if (method === "getTransaction") {
       const found = history.find((entry) => entry.signature === params[0])
@@ -296,7 +303,8 @@ layer(Started, { excludeTestServices: true, timeout: "120 seconds" })((it) => {
       const wrong = try recordRegistryDeposits([solanaVault], "ordinary")
       try same([wrong?.failures.map((failure) => failure.error), asked.includes("getSignaturesForAddress"), try recordedOf("acme-solana")], [["DepositReadFailed"], false, []])
     }
-    const url = try world.serve(rpcServer(solanaAnswer(history, unavailable, GENESIS), asked))
+    const unfinalized = new Set<string>()
+    const url = try world.serve(rpcServer(solanaAnswer(history, unavailable, GENESIS, unfinalized), asked))
     const signature = (serial: number) => history[serial]?.signature ?? ""
     provide try shell(url, GENESIS) {
       const first = try recordRegistryDeposits([solanaVault], "ordinary")
@@ -311,6 +319,13 @@ layer(Started, { excludeTestServices: true, timeout: "120 seconds" })((it) => {
       const third = try recordRegistryDeposits([solanaVault], "ordinary")
       const idle = try recordRegistryDeposits([solanaVault], "ordinary")
       try same([third?.recorded, idle?.recorded, try storedSolanaCursor(solanaKey)], [1, 0, { position: signature(30), pendingTop: null, resumeBefore: null }])
+      history.push(try solanaTransaction(31, [depositCall(PROJECT, 9_000_000n)], () => []))
+      unfinalized.add(signature(31))
+      const early = try recordRegistryDeposits([solanaVault], "ordinary")
+      try same([early?.recorded, early?.failures.map((failure) => failure.error), (try recordedOf("acme-solana")).length], [0, ["DepositReadFailed"], 5])
+      unfinalized.clear()
+      const settled = try recordRegistryDeposits([solanaVault], "ordinary")
+      try same([settled?.recorded, try storedSolanaCursor(solanaKey)], [1, { position: signature(31), pendingTop: null, resumeBefore: null }])
       const recorded = try recordedOf("acme-solana")
       try same(recorded.map((row) => [row.transaction_id, row.event_index, row.depositor, row.amount, row.block_number]), [
         [signature(0), 0, DEPOSITOR, "3000000000", "1000"],
@@ -318,6 +333,7 @@ layer(Started, { excludeTestServices: true, timeout: "120 seconds" })((it) => {
         [signature(20), 1, DEPOSITOR, "5000000", "1020"],
         [signature(29), 1, DEPOSITOR, "1000000", "1029"],
         [signature(30), 0, DEPOSITOR, "8000000", "1030"],
+        [signature(31), 0, DEPOSITOR, "9000000", "1031"],
       ])
     }
   })

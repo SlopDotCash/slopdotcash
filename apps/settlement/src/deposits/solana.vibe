@@ -17,8 +17,10 @@ function signatureOf(text: string | null): Signature | undefined {
 }
 
 effect function transactionRecords(program: Address, project: Address, signature: Signature) {
+  const [status] = try (try SolanaRpc).signatureStatuses([signature])
+  if (status === undefined || status.err || status.confirmationStatus !== "finalized") throw new DepositReadFailed({ message: "Finalized transaction unavailable" })
   const fetched = try (try SolanaRpc).transaction(signature, "finalized")
-  if (fetched === undefined || fetched.meta.err) throw new DepositReadFailed({ message: "Finalized transaction unavailable" })
+  if (fetched === undefined || fetched.meta.err || fetched.slot !== status.slot) throw new DepositReadFailed({ message: "Finalized transaction unavailable" })
   const blockTime = fetched.blockTime
   if (blockTime === undefined || !Number.isSafeInteger(fetched.slot) || !Number.isSafeInteger(blockTime)) throw new DepositReadFailed({ message: "Finalized transaction time unavailable" })
   const deposits = solanaDeposits(fetched, program, project)

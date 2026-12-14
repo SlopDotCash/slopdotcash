@@ -151,8 +151,10 @@ effect function evmRevert(deployment: PaymentDeployment & { readonly family: "ev
 effect function solanaRevert(deployment: PaymentDeployment & { readonly family: "solana" }, transaction: string) {
   if (!isSignature(transaction)) return undefined
   provide solanaRpc({ urls: deployment.rpc, genesis: deployment.genesis }) {
+    const [status] = try (try SolanaRpc).signatureStatuses([transaction])
+    if (status === undefined || !status.err || status.confirmationStatus !== "finalized") return undefined
     const fetched = try (try SolanaRpc).transaction(transaction, "finalized")
-    if (fetched === undefined || !fetched.meta.err) return undefined
+    if (fetched === undefined || !fetched.meta.err || fetched.slot !== status.slot) return undefined
     return { height: fetched.slot, evidence: JSON.stringify({ chain: "solana", transactionId: transaction, slot: fetched.slot, error: true, finality: "finalized" }) } satisfies RevertProof
   }
 }
