@@ -372,11 +372,6 @@ function scanKotlinTestFns(lines: readonly string[]): { name: string; lineIdx: n
   return found;
 }
 
-/**
- * Test functions of a Swift test file: XCTest `test…` methods and Swift Testing `@Test` functions,
- * which need no `test` prefix and live in a `@Suite` struct, class, actor or extension (or at the
- * top level) as readily as in an `XCTestCase` class.
- */
 function scanSwiftTestFns(lines: readonly string[]): { name: string; lineIdx: number }[] {
   const found: { name: string; lineIdx: number }[] = [];
   const types: { name: string; depth: number }[] = [];
