@@ -113,10 +113,6 @@ function positive(value: unknown, field: string, source: string, max: number): n
 }
 
 function strings(value: unknown, field: string, source: string, check?: (item: string) => boolean, trim = true): string[] {
-  // Validate and return the same form: a padded entry (" pnpm-lock.yaml ") is
-  // stored trimmed, and the check sees the trimmed entry, so padding cannot
-  // smuggle a "../" or absolute glob past relativeGlob. Env entries keep
-  // their exact form: a value may legitimately end in a space.
   const items = Array.isArray(value) && trim ? value.map((item) => (typeof item === "string" ? item.trim() : item)) : value;
   if (!Array.isArray(items) || !items.every((item) => typeof item === "string" && item.trim().length > 0 && (!check || check(item)))) {
     throw new Error(`${source}.${field} must be a list of ${check ? "valid " : ""}non-empty strings`);
