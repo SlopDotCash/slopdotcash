@@ -765,7 +765,7 @@ export function parseDirectCommitWorkUnitRecord(
   for (const claim of decoded.claims) {
     claimsById.set(claim.id, {
       id: claim.id,
-      commitSha: claim.commitSha,
+      commitSha: claim.commitSha.toLowerCase(),
       path: claim.path,
       actorIds: claim.implementationActorNodeIds,
       additions: claim.additions ?? 0,
@@ -780,7 +780,7 @@ export function parseDirectCommitWorkUnitRecord(
       return found === undefined ? [] : [found]
     })
     if (claims.length === 0) continue
-    const headSha = binding.headSha
+    const headSha = binding.headSha.toLowerCase()
     out.push({
       id: binding.pullRequestNodeId,
       workUnitId: unit.workUnitId,
