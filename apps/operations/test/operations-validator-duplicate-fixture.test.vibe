@@ -1,0 +1,16 @@
+// spec/operations/localValidator.md, "Stage identity is fresh and readiness admits the correct next action"
+import { assert, describe, it } from "@effect/vitest"
+import { parsedStages } from "../src/local/commands.vibe"
+
+const citation = 'spec/operations/localValidator.md, "Stage identity is fresh and readiness admits the correct next action"'
+
+describe("parsedStages", () => {
+  it(`refuses a program or account fixture named twice (${citation})`, () => {
+    const stage = ["--stage", "--account", "addr=/tmp/a.json", "--", "true"]
+    assert.deepStrictEqual([
+      parsedStages(["acceptance", "--program", "p=/tmp/p.so", ...stage], "/tmp")?.programs,
+      parsedStages(["acceptance", "--program", "p=/tmp/p.so", "--program", "p=/tmp/q.so", ...stage], "/tmp"),
+      parsedStages(["acceptance", "--program", "p=/tmp/p.so", "--stage", "--account", "addr=/tmp/a.json", "--account", "addr=/tmp/b.json", "--", "true"], "/tmp"),
+    ], [[{ id: "p", soPath: "/tmp/p.so" }], undefined, undefined])
+  })
+})

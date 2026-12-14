@@ -55,7 +55,7 @@ function fixtures(flags: ReadonlyArray<string>, flag: "--program" | "--account")
   const pairs: Array<readonly [string, string]> = []
   for (let index = 0; index < flags.length; index += 2) {
     const pair = fixture(flags[index + 1])
-    if (flags[index] !== flag || pair === undefined) return undefined
+    if (flags[index] !== flag || pair === undefined || pairs.some(([name]) => name === pair[0])) return undefined
     pairs.push(pair)
   }
   return pairs
