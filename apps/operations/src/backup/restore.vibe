@@ -3,7 +3,7 @@ import type { R2Bucket } from "@repo/platform/bindings"
 import { sha256Hex } from "@repo/platform/crypto"
 import { load } from "@repo/platform/stored"
 import { bucket, partBytes } from "@repo/platform/r2"
-import { CompleteReceipt, type Copy, PageReceipt, type Recorded, RetirementBackup, type RestoreReceipt, StartReceipt, cycleState, digests, sha256Pattern, startBytes } from "./codec.vibe"
+import { CompleteReceipt, type Copy, PageReceipt, type Recorded, RetirementBackup, type RestoreReceipt, StartReceipt, cycleState, digests, pageObjects, sha256Pattern, startBytes } from "./codec.vibe"
 import { chainChecked, destinationRead, destinationWritten, heldCycle, prefixOf, restoreBegun, restoreRefused } from "./cycle.vibe"
 import { BackupRefused, EvidenceBackups, completeKey, copyKey, cycles, headOf, immutable, immutableJson, knownFacts, pageKey, recorded, restoredKey, retirementKey, startKey, supplementalKey, today } from "./store.vibe"
 
@@ -20,27 +20,54 @@ function boundedSize(size: number | null) {
   return size !== null && Number.isSafeInteger(size) && size >= 0 && size <= partBytes
 }
 
+// Every object on a page is part of the verified snapshot, not only the wanted
+// ones: an unvalidated object still counts toward the completion totals, and the
+// pages must form the ordered listing (cursor chain) the cycle copied.
+export function pageReceiptProblem(page: PageReceipt, expectedCursor: string | null, last: boolean, copyPrefix: string, seen: ReadonlySet<string>): string | undefined {
+  if (page.cursor !== expectedCursor) return "Backup receipt chain is incomplete"
+  if (last !== (page.next === null)) return "Backup receipt chain is incomplete"
+  if (page.objects.length > pageObjects) return "Invalid snapshot object receipt"
+  const keys = new Set<string>()
+  for (const object of page.objects) {
+    if (
+      !object.key.startsWith("vetting/") || object.key.length <= "vetting/".length ||
+      object.backupKey !== `${copyPrefix}${object.key}` ||
+      !sha256Pattern.test(object.sha256) || !boundedSize(object.sizeBytes) ||
+      seen.has(object.key) || keys.has(object.key)
+    ) return "Invalid snapshot object receipt"
+    keys.add(object.key)
+  }
+  return undefined
+}
+
 export effect function snapshotCopies(day: string, complete: Recorded<CompleteReceipt>, wanted: ReadonlySet<string>) {
-  if (!Number.isSafeInteger(complete.value.pages) || complete.value.pages < 1) throw new BackupRefused({ issue: "Backup is incomplete" })
+  if (
+    !Number.isSafeInteger(complete.value.pages) || complete.value.pages < 1 ||
+    !Number.isSafeInteger(complete.value.objects) || complete.value.objects < 0 ||
+    !Number.isSafeInteger(complete.value.bytes) || complete.value.bytes < 0
+  ) throw new BackupRefused({ issue: "Backup is incomplete" })
   const backups = (try EvidenceBackups).binding
+  const copyPrefix = try copyKey(day, "")
   const found = new Map<string, Copy & { readonly page: string }>()
+  const seen = new Set<string>()
   const named: string[] = []
   const observed: string[] = []
   let objects = 0
   let bytes = 0
+  let cursor: string | null = null
   for (let page = 0; page < complete.value.pages; page++) {
     const record = try recorded(PageReceipt, backups, try pageKey(day, page))
     if (record === undefined || (page === 0) !== (record.value.previous === null)) throw new BackupRefused({ issue: "Backup receipt chain is incomplete" })
+    const problem = pageReceiptProblem(record.value, cursor, page === complete.value.pages - 1, copyPrefix, seen)
+    if (problem !== undefined) throw new BackupRefused({ issue: problem })
+    cursor = record.value.next
     if (record.value.previous !== null) named.push(record.value.previous)
     observed.push(record.sha256)
     for (const object of record.value.objects) {
       objects++
       bytes += object.sizeBytes
-      if (!wanted.has(object.key)) continue
-      if (found.has(object.key) || object.backupKey !== (try copyKey(day, object.key)) || !sha256Pattern.test(object.sha256) || !boundedSize(object.sizeBytes)) {
-        throw new BackupRefused({ issue: "Invalid snapshot object receipt" })
-      }
-      found.set(object.key, { ...object, page: record.sha256 })
+      seen.add(object.key)
+      if (wanted.has(object.key)) found.set(object.key, { ...object, page: record.sha256 })
     }
   }
   named.push(complete.value.lastPageSha256)

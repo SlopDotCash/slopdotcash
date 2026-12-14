@@ -1,0 +1,38 @@
+import { assert, it } from "@effect/vitest"
+import { pageReceiptProblem } from "../src/backup/restore.vibe"
+
+const prefix = "daily/2026-12-14/objects/"
+const copy = (key: string, sizeBytes = 3) => ({ key, backupKey: `${prefix}${key}`, sha256: "a".repeat(64), sizeBytes })
+const page = (objects: ReadonlyArray<ReturnType<typeof copy>>, cursor: string | null = null, next: string | null = null) =>
+  ({ previous: null, cursor, next, objects })
+
+it.effect('Snapshot page receipts form the ordered listing and every object on the page is validated (spec/operations/backup.md, "One cycle copies an ordered verified prefix and completes one manifest")', () => effect {
+  const wanted = copy("vetting/case/run/evidence")
+  const junk = { key: "../outside", backupKey: "elsewhere", sha256: "not-hex", sizeBytes: -5 }
+  const many = Array.from({ length: 33 }, (_, index) => copy(`vetting/case-${index}/run/evidence`))
+  try Effect.try(() => assert.deepStrictEqual({
+    valid: pageReceiptProblem(page([wanted]), null, true, prefix, new Set()),
+    validChain: pageReceiptProblem(page([wanted], "cursor-b", null), "cursor-b", true, prefix, new Set()),
+    cursorMismatch: pageReceiptProblem(page([wanted], "other", null), "cursor-b", true, prefix, new Set()),
+    nextOnLastPage: pageReceiptProblem(page([wanted], null, "cursor-b"), null, true, prefix, new Set()),
+    missingNextMidChain: pageReceiptProblem(page([wanted]), null, false, prefix, new Set()),
+    junkUnwantedObject: pageReceiptProblem(page([wanted, junk]), null, true, prefix, new Set()),
+    fractionalSize: pageReceiptProblem(page([copy("vetting/a/run/evidence", 1.5)]), null, true, prefix, new Set()),
+    wrongBackupKey: pageReceiptProblem(page([{ ...wanted, backupKey: `${prefix}vetting/other/run/evidence` }]), null, true, prefix, new Set()),
+    duplicateOnPage: pageReceiptProblem(page([wanted, wanted]), null, true, prefix, new Set()),
+    duplicateAcrossPages: pageReceiptProblem(page([wanted]), null, true, prefix, new Set([wanted.key])),
+    oversizedPage: pageReceiptProblem(page(many), null, true, prefix, new Set()),
+  }, {
+    valid: undefined,
+    validChain: undefined,
+    cursorMismatch: "Backup receipt chain is incomplete",
+    nextOnLastPage: "Backup receipt chain is incomplete",
+    missingNextMidChain: "Backup receipt chain is incomplete",
+    junkUnwantedObject: "Invalid snapshot object receipt",
+    fractionalSize: "Invalid snapshot object receipt",
+    wrongBackupKey: "Invalid snapshot object receipt",
+    duplicateOnPage: "Invalid snapshot object receipt",
+    duplicateAcrossPages: "Invalid snapshot object receipt",
+    oversizedPage: "Invalid snapshot object receipt",
+  }))
+}))
