@@ -194,4 +194,45 @@ describe("usd-invoice operator redirect, transport, and cookie secret hardening"
       await new Promise<void>((resolve) => server.close(() => resolve()));
     }
   });
+  test("canonicalises --funder-url and refuses whitespace-bearing or credential URLs before any request", async () => {
+    const bodies: string[] = [];
+    const fetchMock = vi.fn((_url: unknown, init?: { readonly body?: string }) => {
+      bodies.push(init?.body ?? "");
+      return Promise.resolve(new Response(JSON.stringify({ id: 7 }), { status: 200, headers: { "content-type": "application/json" } }));
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const scratch = os.tmpdir();
+    const issue = (funderUrl: string) => {
+      const rec = createRecorder();
+      return runCli({
+        argv: [
+          "usd-invoice", "issue",
+          "--url", "https://slop.cash",
+          "--cookie", "slop_session=operator-cookie",
+          "--id", "7",
+          "--invoice-number", "INV-7",
+          "--project", "slopdotcash",
+          "--programme", "grants",
+          "--funder-name", "Funder",
+          "--funder-url", funderUrl,
+          "--amount-cents", "1000",
+          "--gap-limit-seconds", "3600",
+          "--json",
+        ],
+        commands,
+        rootDir: scratch,
+        cwd: scratch,
+        io: rec.io,
+      });
+    };
+
+    expect(await issue("https://EXAMPLE.com:443/")).toBe(0);
+    expect(JSON.parse(bodies[0] ?? "{}").funderUrl).toBe("https://example.com/");
+
+    for (const bad of ["https://example.com/a b", "https://example.com/a\tb", "https://user:pass@example.com/"]) {
+      expect(await issue(bad)).toBe(2);
+    }
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
 });
