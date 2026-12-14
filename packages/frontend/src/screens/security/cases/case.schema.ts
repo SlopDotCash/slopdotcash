@@ -114,7 +114,7 @@ export const SecurityCase = Schema.Struct({
   events: Schema.optional(Schema.Array(CaseEvent)),
   deposit: Schema.optional(Schema.NullOr(Schema.Unknown)),
   appealFromState: Schema.optional(Schema.NullOr(Schema.String)),
-}).check(Schema.makeFilter((record) => record.view !== "restricted" || record.appealFromState === null || (record.appealFromState !== undefined && record.appealFromState.trim().length > 0), { expected: "a restricted security case view carries its appeal origin state" }));
+}).check(Schema.makeFilter((record) => record.view !== "restricted" || record.appealFromState === null || (record.appealFromState !== undefined && /^[a-z][a-z-]*$/.test(record.appealFromState)), { expected: "a restricted security case view carries its appeal origin state" }));
 
 export const CaseList = Schema.Struct({
   viewer: Schema.Struct({ githubId: Schema.String, githubLogin: Schema.String }),

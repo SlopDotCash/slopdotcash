@@ -39,4 +39,9 @@ it('refuses a security case where a restricted security case view carries its ap
   expect(caseOf(caseRecordOf({ appealFromState: undefined }))).toBeUndefined();
   expect(caseOf(caseRecordOf({ appealFromState: "" }))).toBeUndefined();
   expect(caseOf(caseRecordOf({ appealFromState: "   " }))).toBeUndefined();
+  expect(caseOf(caseRecordOf({ appealFromState: "needs-information" }))).toBeDefined();
+  expect(caseOf(caseRecordOf({ appealFromState: " rejected " }))).toBeUndefined();
+  expect(caseOf(caseRecordOf({ appealFromState: "Rejected" }))).toBeUndefined();
+  expect(caseOf(caseRecordOf({ appealFromState: "rejected\u200B" }))).toBeUndefined();
+  expect(caseOf(caseRecordOf({ appealFromState: "\u200B" }))).toBeUndefined();
 });
