@@ -423,7 +423,7 @@ layer(World, { timeout: "240 seconds" })((it) => {
     })
   })
 
-  it.effect('A paid fee swaps the label and queues the held review, merged is refund due, closed a week is kept due, unmarked wanted work closed a week is refund due and creates the keep label, marked wanted work is kept due, an unreadable wanted link waits a day, a label added after opening does not invite, a close after the fourteen days is refund due as undecided when the check runs late and once no appeal of the close is open, a withdrawn payment asks again, and an unpaid pull request is not ready (spec/slopbot/submissionFeeGate.md, "A paid fee runs the held review, and Slopbot sets only a due outcome on a paid row"; spec/slopbot/submissionFeeGate.md, "A withdrawn payment asks again"; spec/slopbot/submissionFeeGate.md, "Due checks are claimed before they are sent, 20 every five minutes"; spec/slopbot/readyLabel.md, "The decision takes the first failing condition, and only a running review or unsettled mergeability is pending")', () => effect {
+  it.effect('A paid fee swaps the label and queues the held review, merged is refund due, closed a week is kept due, unmarked wanted work closed a week is refund due and creates the keep label, wanted work named after ten other closing issues is refund due, marked wanted work is kept due, an unreadable wanted link waits a day, a label added after opening does not invite, a close after the fourteen days is refund due as undecided when the check runs late and once no appeal of the close is open, a withdrawn payment asks again, and an unpaid pull request is not ready (spec/slopbot/submissionFeeGate.md, "A paid fee runs the held review, and Slopbot sets only a due outcome on a paid row"; spec/slopbot/submissionFeeGate.md, "A withdrawn payment asks again"; spec/slopbot/submissionFeeGate.md, "Due checks are claimed before they are sent, 20 every five minutes"; spec/slopbot/readyLabel.md, "The decision takes the first failing condition, and only a running review or unsettled mergeability is pending")', () => effect {
     const { fees } = try FeeWorld
     const merged = try opened("Merged after paying", t0 - 1000)
     const kept = try opened("Closed after paying", t0 - 1000)
@@ -456,7 +456,10 @@ layer(World, { timeout: "240 seconds" })((it) => {
     const unread = try opened("Wanted link unreadable", t0 - 1000, `Closes #${wantedBefore}`)
     const lateLabel = try opened("Labelled after opening", t0 - 1000, `Closes #${wantedAfter}`)
     const spelled = try opened("Wanted work under the label's own spelling", t0 - 1000, `Closes #${wantedBefore}`)
-    const wanted = [invited, marked, lateMarked, appealed, unread, lateLabel, spelled]
+    const plainClosing: number[] = []
+    for (let index = 0; index < 10; index++) plainClosing.push(try busyIssue([]))
+    const manyClosing = try opened("Wanted work after ten other closing issues", t0 - 1000, [...plainClosing, wantedBefore].map((number) => `Closes #${number}`).join("\n"))
+    const wanted = [invited, marked, lateMarked, appealed, unread, lateLabel, spelled, manyClosing]
     for (const number of wanted) try gated(number, t0)
     for (const number of wanted) try paidBy(number, t0 + 1000)
     for (const number of wanted) try refreshed(number, t0 + 3000)
@@ -487,6 +490,7 @@ layer(World, { timeout: "240 seconds" })((it) => {
     try refreshed(unread, decidedAt)
     fees.unreadLink = false
     const labelCallsUnread = try keepLabelCalls()
+    try refreshed(manyClosing, decidedAt)
     try refreshed(lateLabel, decidedAt)
     try spellWantedLabel("Slop-Wanted")
     try refreshed(spelled, decidedAt)
@@ -519,6 +523,7 @@ layer(World, { timeout: "240 seconds" })((it) => {
       unread: { item: (try seen(unread)).item?.outcome ?? null, gate: try gateOf(unread), labelCalls: labelCallsUnread.slice(labelCallsBeforeUnread.length) },
       lateLabel: { item: (try seen(lateLabel)).item?.outcome ?? null, gate: (try gateOf(lateLabel))?.reason ?? null },
       spelled: { item: (try seen(spelled)).item?.outcome ?? null, gate: (try gateOf(spelled))?.reason ?? null },
+      manyClosing: { item: (try seen(manyClosing)).item?.outcome ?? null, gate: (try gateOf(manyClosing))?.reason ?? null },
     }, {
       invited: { item: "refund_due", gate: "refund_due: wanted", labelCalls: ["GET", "POST"], repositoryLabel: true },
       marked: { item: "kept_due", gate: "kept_due: marked", labelCalls: ["GET"] },
@@ -527,6 +532,7 @@ layer(World, { timeout: "240 seconds" })((it) => {
       unread: { item: null, gate: { reason: "fee-paid", next_check_at: iso(decidedAt + day) }, labelCalls: [] },
       lateLabel: { item: "kept_due", gate: "kept_due: closed" },
       spelled: { item: "refund_due", gate: "refund_due: wanted" },
+      manyClosing: { item: "refund_due", gate: "refund_due: wanted" },
     })
     try same({
       unpaidBefore,

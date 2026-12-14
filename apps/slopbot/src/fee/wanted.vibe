@@ -23,6 +23,7 @@ export const wantedQuery = `query($owner: String!, $repo: String!, $number: Int!
         }
       }
       closingIssuesReferences(first: 10) {
+        pageInfo { hasNextPage endCursor }
         nodes {
           number
           repository { databaseId }
@@ -55,6 +56,28 @@ const issueTimelineQuery = `query($owner: String!, $repo: String!, $number: Int!
   }
 }`
 
+const closingIssuesQuery = `query($owner: String!, $repo: String!, $number: Int!, $after: String) {
+  repository(owner: $owner, name: $repo) {
+    pullRequest(number: $number) {
+      closingIssuesReferences(first: 10, after: $after) {
+        pageInfo { hasNextPage endCursor }
+        nodes {
+          number
+          repository { databaseId }
+          timelineItems(itemTypes: [LABELED_EVENT, UNLABELED_EVENT], first: 100) {
+            pageInfo { hasNextPage endCursor }
+            nodes {
+              __typename
+              ... on LabeledEvent { createdAt label { name } }
+              ... on UnlabeledEvent { createdAt label { name } }
+            }
+          }
+        }
+      }
+    }
+  }
+}`
+
 const keepLabelColor = "b60205"
 const keepLabelDescription = "A maintainer keeps this pull request's Slop submission fee."
 
@@ -69,7 +92,10 @@ schema ClosingIssueRead { readonly number: number; readonly repository: WantedRe
 schema IssueTimelineRead { readonly timelineItems: IssueEventsRead }
 schema IssueRepoRead { readonly issue: IssueTimelineRead | null }
 schema IssueAnswer { readonly repository: IssueRepoRead | null }
-schema ClosingIssuesRead { readonly nodes: ReadonlyArray<ClosingIssueRead> }
+schema ClosingIssuesRead { readonly nodes: ReadonlyArray<ClosingIssueRead>; readonly pageInfo?: IssuePageInfo }
+schema ClosingPullRead { readonly closingIssuesReferences: ClosingIssuesRead }
+schema ClosingRepoRead { readonly pullRequest: ClosingPullRead | null }
+schema ClosingAnswer { readonly repository: ClosingRepoRead | null }
 schema WantedPullRead { readonly createdAt: string; readonly body?: string | null; readonly timelineItems?: WantedEventsRead; readonly closingIssuesReferences: ClosingIssuesRead }
 schema WantedRepoRead { readonly pullRequest: WantedPullRead | null }
 schema WantedAnswer { readonly repository: WantedRepoRead | null }
@@ -136,8 +162,21 @@ export effect function wantedLink(pull: PullRef, projectId: string, keepMarked =
   const items: NamedItem[] | undefined = namedItems(pull, projectId, wantedReferences(read.body ?? "")) catch () => undefined
   if (items === undefined) return { invited: invitedOf(false, [], [], 0), keepMarkedAt: 0 } satisfies WantedFacts
   const openedAt = secondsOf(read.createdAt)
+  const closingReads: ClosingIssueRead[] = [...read.closingIssuesReferences.nodes]
+  let closingPage = read.closingIssuesReferences.pageInfo
+  const seenClosingCursors = new Set<string>()
+  while (closingPage?.hasNextPage === true) {
+    const cursor = closingPage.endCursor
+    if (cursor === null || cursor === undefined || seenClosingCursors.has(cursor)) return { invited: invitedOf(false, [], [], 0), keepMarkedAt: 0 } satisfies WantedFacts
+    seenClosingCursors.add(cursor)
+    const pageAnswer: ClosingAnswer | undefined = github.graphql(closingIssuesQuery, { owner: pull.owner, repo: pull.repo, number: pull.number, after: cursor }, ClosingAnswer) catch () => undefined
+    const page = pageAnswer?.repository?.pullRequest?.closingIssuesReferences
+    if (page === undefined) return { invited: invitedOf(false, [], [], 0), keepMarkedAt: 0 } satisfies WantedFacts
+    closingReads.push(...page.nodes)
+    closingPage = page.pageInfo
+  }
   const closing: ClosingIssue[] = []
-  for (const issue of read.closingIssuesReferences.nodes) {
+  for (const issue of closingReads) {
     let nodes: ReadonlyArray<WantedEventRead> = issue.timelineItems.nodes
     let pageInfo = issue.timelineItems.pageInfo
     while (issue.repository?.databaseId === pull.repositoryId && pageInfo?.hasNextPage === true && pageInfo.endCursor !== null && pageInfo.endCursor !== undefined && lastEventAt(nodes) <= openedAt) {
