@@ -247,11 +247,17 @@ function isInsideRoot(realRoot: string, candidate: string): boolean {
   return candidate === realRoot || candidate.startsWith(realRoot + path.sep);
 }
 
-function inspectAncestors(root: string, relPath: string, throwOnError: boolean): "symlink" | "non-dir" | null {
+function inspectAncestors(root: string, relPath: string, throwOnError: boolean, cleared?: ReadonlySet<string>): "symlink" | "non-dir" | null {
   const parts = relPath.split("/");
   let cur = root;
+  let rel = "";
   for (let i = 0; i < parts.length - 1; i++) {
     cur = path.join(cur, parts[i]!);
+    rel = rel ? `${rel}/${parts[i]}` : parts[i]!;
+    // An ancestor this same delta deletes (file/symlink -> directory
+    // transition) is gone by the time the write runs; judge the post-delete
+    // state, not the pre-delta disk.
+    if (cleared?.has(rel)) continue;
     let stat: fs.Stats;
     try { stat = fs.lstatSync(cur); } catch (error) {
       if ((error as NodeJS.ErrnoException).code === "ENOENT" || !throwOnError) return null;
@@ -265,8 +271,8 @@ function inspectAncestors(root: string, relPath: string, throwOnError: boolean):
 
 const hasSymlinkAncestor = (root: string, relPath: string): boolean => inspectAncestors(root, relPath, false) === "symlink";
 
-function assertNoSymlinkAncestors(root: string, relPath: string): void {
-  const bad = inspectAncestors(root, relPath, true);
+function assertNoSymlinkAncestors(root: string, relPath: string, cleared?: ReadonlySet<string>): void {
+  const bad = inspectAncestors(root, relPath, true, cleared);
   if (bad === "symlink") throw new Error(`refusing to traverse symlink ancestor for ${JSON.stringify(relPath)}`);
   if (bad === "non-dir") throw new Error(`refusing to traverse non-directory ancestor for ${JSON.stringify(relPath)}`);
 }
@@ -289,9 +295,13 @@ interface PendingSymlink {
   readonly target: string;
 }
 
-function symlinkTargetAt(candidate: string, batchSymlinks: ReadonlyMap<string, string>): string | undefined {
+function symlinkTargetAt(candidate: string, batchSymlinks: ReadonlyMap<string, string>, clearedFull?: ReadonlySet<string>): string | undefined {
   const pending = batchSymlinks.get(candidate);
   if (pending !== undefined) return pending;
+  // An intermediate this same delta deletes or replaces with a regular file
+  // is not a symlink in the final tree; do not judge the link through the
+  // pre-delta symlink still on disk.
+  if (clearedFull?.has(candidate)) return undefined;
   try {
     return fs.lstatSync(candidate).isSymbolicLink() ? fs.readlinkSync(candidate) : undefined;
   } catch (error) {
@@ -307,6 +317,7 @@ function assertSafeSymlinkTarget(
   target: string,
   relPath: string,
   batchSymlinks: ReadonlyMap<string, string>,
+  clearedFull?: ReadonlySet<string>,
 ): void {
   const outsideError = () => new Error(`refusing symlink target outside worktree for ${JSON.stringify(relPath)}: ${JSON.stringify(target)}`);
   const innerParent = (value: string) => {
@@ -335,7 +346,7 @@ function assertSafeSymlinkTarget(
     }
     cur = path.join(cur, part);
     if (!isInsideRoot(realRoot, cur)) throw outsideError();
-    const nextTarget = symlinkTargetAt(cur, batchSymlinks);
+    const nextTarget = symlinkTargetAt(cur, batchSymlinks, clearedFull);
     if (nextTarget === undefined) continue;
     hops += 1;
     if (hops > MAX_SYMLINK_HOPS) {
@@ -594,15 +605,19 @@ export async function applyDelta(worktree: string, base: Sha, target: Sha, prior
   // Preflight every refusal before mutating: a delta mixing a delete, a regular
   // write, and an escaping symlink (or a write under a symlinked ancestor) must
   // reject with the worktree untouched, not half-moved with no record of it.
-  for (const step of steps) if (step.kind !== "same") assertNoSymlinkAncestors(root, step.path);
+  const cleared = new Set(steps.filter((s) => s.kind === "delete").map((s) => s.path));
+  for (const step of steps) if (step.kind !== "same") assertNoSymlinkAncestors(root, step.path, cleared);
   const linkWrites = steps.filter((s): s is Extract<Step, { kind: "write" }> => s.kind === "write" && s.entry.mode === "120000");
   if (linkWrites.length) {
     const targets = new Map<Sha, string>();
     for (const s of linkWrites) if (!targets.has(s.entry.blob))
       targets.set(s.entry.blob, (await git(worktree, ["cat-file", "blob", s.entry.blob])).toString());
     const batch = new Map(linkWrites.map((s) => [path.join(realRoot, s.path), targets.get(s.entry.blob)!]));
+    const clearedFull = new Set(steps
+      .filter((s) => s.kind === "delete" || (s.kind === "write" && s.entry.mode !== "120000"))
+      .map((s) => path.join(realRoot, s.path)));
     for (const s of linkWrites)
-      assertSafeSymlinkTarget(realRoot, path.join(realRoot, s.path), targets.get(s.entry.blob)!, s.path, batch);
+      assertSafeSymlinkTarget(realRoot, path.join(realRoot, s.path), targets.get(s.entry.blob)!, s.path, batch, clearedFull);
   }
   const targetsByBlob = new Map<Sha, BlobTargets>();
   const targetFor = (blob: Sha): BlobTargets => {

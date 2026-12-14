@@ -111,6 +111,24 @@ describe("remote security and race fixes", () => {
     expect(fs.existsSync(path.join(wt, "badlink"))).toBe(false);
   });
 
+  it("applies a file/symlink-to-directory transition the preflight used to refuse", async () => {
+    const wt = initRepo("file-to-dir");
+    fs.writeFileSync(path.join(wt, "d"), "was a file\n");
+    fs.symlinkSync("seed.txt", path.join(wt, "e"));
+    git(wt, "add", "-A"); git(wt, "commit", "-qm", "file and symlink");
+    const base = git(wt, "rev-parse", "HEAD");
+    fs.rmSync(path.join(wt, "d")); fs.mkdirSync(path.join(wt, "d"));
+    fs.writeFileSync(path.join(wt, "d", "x.txt"), "nested\n");
+    fs.rmSync(path.join(wt, "e")); fs.mkdirSync(path.join(wt, "e"));
+    fs.writeFileSync(path.join(wt, "e", "y.txt"), "nested\n");
+    git(wt, "add", "-A"); git(wt, "commit", "-qm", "directories");
+    const target = git(wt, "rev-parse", "HEAD");
+    git(wt, "reset", "--hard", base);
+    await applyDelta(wt, base, target, "target-wins");
+    expect(fs.readFileSync(path.join(wt, "d", "x.txt"), "utf8")).toBe("nested\n");
+    expect(fs.readFileSync(path.join(wt, "e", "y.txt"), "utf8")).toBe("nested\n");
+  });
+
   it("refuses chained symlink escapes, external symlink hops, .git targets, and symlink cycles in applyDelta", async () => {
     const wt = initRepo("symlink-chain");
     const outside = path.join(root, "chain-outside");
