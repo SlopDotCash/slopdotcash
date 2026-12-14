@@ -31,10 +31,22 @@ export function isSchemeChar(c: string): boolean {
   return isLetter(c) || (c >= "0" && c <= "9") || c === "+" || c === "." || c === "-";
 }
 
+function isRequestBodyAt(text: string, at: number): boolean {
+  const label = "request body";
+  if (at + label.length > text.length) return false;
+  for (let i = 0; i < label.length; i++) {
+    const c = text.slice(at + i, at + i + 1).toLowerCase();
+    if (c !== label.slice(i, i + 1)) return false;
+  }
+  let colon = at + label.length;
+  while (colon < text.length && isSpace(text.slice(colon, colon + 1))) colon += 1;
+  return text.slice(colon, colon + 1) === ":";
+}
+
 export function errorText(text: string): string {
   //@ ensures 0 < \result.length && \result.length <= 400
   let end = 0;
-  while (end < text.length && !(end + 13 <= text.length && text.slice(end, end + 13) === "Request body:")) {
+  while (end < text.length && !isRequestBodyAt(text, end)) {
     //@ invariant 0 <= end && end <= text.length
     //@ decreases text.length - end
     end += 1;
