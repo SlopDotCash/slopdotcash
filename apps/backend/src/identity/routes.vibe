@@ -39,14 +39,22 @@ effect function failed(row: PageRow) {
   return try htmlAnswer(row.status, () => failurePage(row.html, site))
 }
 
+export function authorizeQuery(query: URLSearchParams): { flowId: string; state: string } | undefined {
+  if (query.getAll("flow_id").length > 1 || query.getAll("state").length > 1) return undefined
+  const flowId = query.get("flow_id")
+  const state = query.get("state")
+  if (flowId === null || !flowShape.test(flowId) || state === null || !capabilityShape.test(state)) return undefined
+  return { flowId, state }
+}
+
 effect function authorize() {
   const gated = try publicGate()
   if (gated !== undefined) return gated
   const settings = try IdentitySettings
   const query = new URL((try HttpServerRequest.HttpServerRequest).originalUrl).searchParams
-  const flowId = query.get("flow_id")
-  const state = query.get("state")
-  if (flowId === null || !flowShape.test(flowId) || state === null || !capabilityShape.test(state)) throw refusedBy(authorizeRows.invalidRequestInvalidAuthorizationLink)
+  const selected = authorizeQuery(query)
+  if (selected === undefined) throw refusedBy(authorizeRows.invalidRequestInvalidAuthorizationLink)
+  const { flowId, state } = selected
   const flow = try authorizable(flowId, state)
   if (flow === undefined || flow.encrypted_pkce_verifier === null || flow.pkce_iv === null) throw refusedBy(authorizeRows.flowExpired)
   if (!(try browserBound(flow))) return try failed(authorizeRows.signInNotStartedHere)

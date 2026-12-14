@@ -1,0 +1,11 @@
+// spec/backend/identity.md, "A website flow belongs to the browser that started it"
+import { assert, describe, it } from "@effect/vitest"
+import { authorizeQuery } from "../src/identity/routes.vibe"
+
+const citation = 'spec/backend/identity.md, "A website flow belongs to the browser that started it"'
+
+describe("authorizeQuery", () => {
+  it(`refuses a repeated flow or state field (${citation})`, () => {
+    assert.deepStrictEqual(["flow_id=flow_abcdefghijklmnopqrst&state=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "flow_id=flow_abcdefghijklmnopqrst&flow_id=flow_zyxwvutsrqponmlkjihg&state=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "flow_id=flow_abcdefghijklmnopqrst&state=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa&state=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "flow_id=flow_short&state=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", ""].map((value) => authorizeQuery(new URLSearchParams(value))), [{ flowId: "flow_abcdefghijklmnopqrst", state: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" }, undefined, undefined, undefined, undefined])
+  })
+})
