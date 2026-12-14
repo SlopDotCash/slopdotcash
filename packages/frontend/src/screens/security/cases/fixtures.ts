@@ -49,8 +49,8 @@ export const maintainerCase: SecurityCase = {
   duplicateOf: null,
   triagers: [{ githubId: "583231", githubLogin: "hubot", revokedAt: null }],
   events: [
-    { revision: 1, kind: "submit", at: "2026-11-17T09:00:00.000Z", reason: null },
-    { revision: 2, kind: "assign-triager", at: "2026-11-17T10:00:00.000Z", reason: null },
+    { revision: 1, kind: "submit", at: "2026-11-17T09:00:00.000Z", reason: null, detail: {} },
+    { revision: 2, kind: "assign-triager", at: "2026-11-17T10:00:00.000Z", reason: null, detail: {} },
   ],
 };
 
@@ -91,4 +91,5 @@ export const reporterCase: SecurityCase = {
   nextStep: "Waiting for the project owner's response.",
   analysis: undefined,
   triagers: undefined,
+  events: (maintainerCase.events ?? []).map((event) => ({ revision: event.revision, kind: event.kind, at: event.at, reason: event.reason })),
 };
