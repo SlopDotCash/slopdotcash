@@ -1,0 +1,11 @@
+// spec/fees/conversion.md, "Rows and reservations are append-only and settled records never change"
+import { assert, describe, it } from "@effect/vitest"
+import { repeatedJsonKey } from "../src/journal/codec.vibe"
+
+const citation = `spec/fees/conversion.md, "Rows and reservations are append-only and settled records never change"`
+
+describe("repeatedJsonKey", () => {
+  it(`refuses a journal record naming one field twice (${citation})`, () => {
+    assert.deepStrictEqual(['{"state":"signed","state":"reserved"}', '{"state":"signed","sta\\u0074e":"reserved"}', '{"proof":{"slot":1,"slot":2}}', '{"state":"signed","slot":1}', '{"a":{"slot":1},"b":{"slot":2}}', '{"note":"\\"state\\":1"}'].map((text) => repeatedJsonKey(text)), [true, true, true, false, false, false])
+  })
+})
