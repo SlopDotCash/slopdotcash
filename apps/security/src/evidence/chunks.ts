@@ -14,6 +14,8 @@ export function partCount(size: bigint, width: bigint): bigint {
 //@ pure
 export function partSize(size: bigint, width: bigint, index: bigint): bigint {
   //@ ensures size > 0 && width > 0 && index >= 0 && index < partCount(size, width) ==> \result > 0 && \result <= width && index * width + \result <= size
+  //@ ensures size > 0 && width > 0 && index >= 0 && index < partCount(size, width) - 1 ==> \result === width
+  //@ ensures size > 0 && width > 0 && index === partCount(size, width) - 1 ==> index * width + \result === size
   //@ ensures size <= 0 || width <= 0 || index < 0 || index >= partCount(size, width) ==> \result === 0
   if (size <= 0n || width <= 0n || index < 0n || index >= partCount(size, width)) return 0n;
   const remaining = size - index * width;
