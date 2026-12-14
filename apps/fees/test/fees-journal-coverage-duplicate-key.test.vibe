@@ -1,0 +1,12 @@
+// spec/fees/conversion.md, "An unknown send is rebroadcast unchanged; only proven expiry retires it"
+import { assert, describe, it } from "@effect/vitest"
+import { coverageJson, repeatedJsonKey } from "../src/journal/store.vibe"
+
+const citation = `spec/fees/conversion.md, "An unknown send is rebroadcast unchanged; only proven expiry retires it"`
+
+describe("coverageJson", () => {
+  it(`refuses expiry coverage naming one field twice (${citation})`, () => {
+    assert.deepStrictEqual(['{"a":1}', '{"a":1,"a":2}', '{"a":1,"\\u0061":2}', '{"a":{"b":1,"b":2}}', '{"a":"\\"a\\":1"}', '[{"a":1},{"a":2}]'].map((text) => repeatedJsonKey(text)), [false, true, true, true, false, false])
+    assert.deepStrictEqual(coverageJson('{"a":1}'), { a: 1 })
+  })
+})
