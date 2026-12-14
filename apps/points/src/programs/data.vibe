@@ -162,8 +162,15 @@ export effect function publishData(directory: string, origin: string, retainPoin
   return try servedLive(origin, token, generation.manifest)
 }
 
-export effect function data(args: ReadonlyArray<string>) {
+export function dataPublishArgs(args: ReadonlyArray<string>): { readonly directory: string; readonly origin: string; readonly retainPoints: boolean } | undefined {
   const [command, directory, origin, flag, ...extra] = args
-  if (command !== "publish" || directory === undefined || origin === undefined || (flag !== undefined && flag !== "--retain-points") || extra.length > 0) throw refused(`Usage: ${usage}`)
-  try Console.log(`[points] live data generation: ${try publishData(directory, origin, flag === "--retain-points")}`)
+  const foldedFlag = flag?.trim().toLowerCase()
+  if (command?.trim().toLowerCase() !== "publish" || directory === undefined || origin === undefined || (foldedFlag !== undefined && foldedFlag !== "--retain-points") || extra.length > 0) return undefined
+  return { directory, origin, retainPoints: foldedFlag === "--retain-points" }
+}
+
+export effect function data(args: ReadonlyArray<string>) {
+  const parsed = dataPublishArgs(args)
+  if (parsed === undefined) throw refused(`Usage: ${usage}`)
+  try Console.log(`[points] live data generation: ${try publishData(parsed.directory, parsed.origin, parsed.retainPoints)}`)
 }

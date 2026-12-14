@@ -1,0 +1,11 @@
+// spec/points/retainedFreshness.md, "Story: Collected data goes live without a code release"
+import { assert, describe, it } from "@effect/vitest"
+import { dataPublishArgs } from "../src/programs/data.vibe"
+
+const citation = `spec/points/retainedFreshness.md, "Story: Collected data goes live without a code release"`
+
+describe("dataPublishArgs", () => {
+  it(`reads the data publish command in any case (${citation})`, () => {
+    assert.deepStrictEqual([["publish", "Dir", "Origin"], [" PUBLISH ", "Dir", "Origin", "--RETAIN-POINTS"], ["Publish", "Dir", "Origin", "--Retain-Points"], ["unknown", "Dir", "Origin"], ["publish", "Dir"], ["publish", "Dir", "Origin", "--other"]].map((args) => dataPublishArgs(args)), [{ directory: "Dir", origin: "Origin", retainPoints: false }, { directory: "Dir", origin: "Origin", retainPoints: true }, { directory: "Dir", origin: "Origin", retainPoints: true }, undefined, undefined, undefined])
+  })
+})
