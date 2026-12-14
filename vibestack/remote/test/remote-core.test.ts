@@ -238,6 +238,14 @@ describe("project", () => {
     expect(() => parseRemoteProject({ commands: { check: { timeoutMinutes: 0 } } }, "x", "strict")).toThrow(/commands\.check\.timeoutMinutes/);
   });
 
+  it("keeps a __proto__ command override instead of dropping it into the prototype", () => {
+    const parsed = parseRemoteProject(JSON.parse('{"commands":{"__proto__":{"watch":true},"build":{"watch":false}}}'), "x", "strict");
+    expect(Object.keys(parsed.commands ?? {}).sort()).toEqual(["__proto__", "build"]);
+    expect(Object.hasOwn(parsed.commands ?? {}, "__proto__")).toBe(true);
+    expect(requirementsFor([parsed], "__proto__").watch).toBe(true);
+    expect(requirementsFor([parsed], "build").watch).toBe(false);
+  });
+
   it("derives per-command requirements, later layers winning", () => {
     const layers = [{ memoryGb: 4, timeoutMinutes: 60 }, parseRemoteProject({ memoryGb: 8, commands: { "*": { timeoutMinutes: 90 }, check: { memoryGb: 24, timeoutMinutes: 180 }, dev: { watch: false }, deploy: { local: true } } }, "x", "strict")];
     expect(requirementsFor(layers, "check").memoryBytes).toBe(24 * 1024 ** 3);

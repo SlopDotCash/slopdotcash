@@ -107,7 +107,8 @@ export function mergePresetLayers(layers: readonly RemoteProject[]): RemoteProje
     if (combined !== undefined) merged[key] = combined;
   }
 
-  const commands: Record<string, CommandOverride> = {};
+  // Null prototype, as in parseRemoteProject: a "__proto__" command must survive the merge as an own key.
+  const commands: Record<string, CommandOverride> = Object.create(null);
   for (const layer of layers) {
     for (const [name, override] of Object.entries(layer.commands ?? {})) {
       commands[name] = { ...commands[name], ...override };

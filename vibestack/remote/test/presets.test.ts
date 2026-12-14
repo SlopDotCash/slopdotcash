@@ -263,6 +263,16 @@ describe("detectTargetPresets & remote layering", () => {
     expect(mergePresetLayers([])).toEqual({});
   });
 
+  it("merges a __proto__ command override instead of dropping it into the prototype", () => {
+    const merged = mergePresetLayers([
+      { commands: JSON.parse('{"__proto__":{"watch":true},"build":{"local":true}}') },
+      { commands: JSON.parse('{"__proto__":{"memoryGb":9}}') },
+    ]);
+    expect(Object.keys(merged.commands ?? {}).sort()).toEqual(["__proto__", "build"]);
+    expect(merged.commands?.["__proto__"]).toEqual({ watch: true, memoryGb: 9 });
+    expect(requirementsFor([merged], "__proto__").watch).toBe(true);
+  });
+
   it("keeps every file under src/remote/ self-contained with zero parent imports", () => {
     const remoteDir = path.resolve(import.meta.dirname, "..");
     const files = fs.readdirSync(remoteDir).filter((name) => name.endsWith(".ts")).sort();
