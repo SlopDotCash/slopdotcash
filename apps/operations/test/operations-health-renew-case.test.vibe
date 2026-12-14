@@ -1,0 +1,11 @@
+// spec/operations/intakeHealth.md, "A usable answer replaces the observation; anything else leaves it to expire"
+import { assert, describe, it } from "@effect/vitest"
+import { healthRenewalOf } from "../src/programs/health.vibe"
+
+const citation = 'spec/operations/intakeHealth.md, "A usable answer replaces the observation; anything else leaves it to expire"'
+
+describe("healthRenewalOf", () => {
+  it(`reads the environment and renewer in any letter case (${citation})`, () => {
+    assert.deepStrictEqual([["renew", "production", "release"], ["renew", "Production", "Operator"], ["renew", " STAGING ", " RELEASE "], ["renew", "prod", "release"], ["check", "production", "release"], ["renew", "production"], ["renew", "production", "release", "extra"]].map((value) => healthRenewalOf(value)), [{ environment: "production", renewer: "release" }, { environment: "production", renewer: "operator" }, { environment: "staging", renewer: "release" }, undefined, undefined, undefined, undefined])
+  })
+})

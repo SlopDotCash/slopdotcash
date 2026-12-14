@@ -18,9 +18,18 @@ function isRenewer(text: string | undefined): text is keyof typeof renewers {
   return text === "release" || text === "operator"
 }
 
-export effect function health(args: ReadonlyArray<string>) {
+export function healthRenewalOf(args: ReadonlyArray<string>): { environment: keyof typeof registryDatabases; renewer: keyof typeof renewers } | undefined {
   const [action, environment, renewer, ...rest] = args
-  if (action !== "renew" || !isEnvironment(environment) || !isRenewer(renewer) || rest.length > 0) throw new HealthArguments({ message: usage })
+  const foldedEnvironment = environment?.trim().toLowerCase()
+  const foldedRenewer = renewer?.trim().toLowerCase()
+  if (action !== "renew" || !isEnvironment(foldedEnvironment) || !isRenewer(foldedRenewer) || rest.length > 0) return undefined
+  return { environment: foldedEnvironment, renewer: foldedRenewer }
+}
+
+export effect function health(args: ReadonlyArray<string>) {
+  const selected = healthRenewalOf(args)
+  if (selected === undefined) throw new HealthArguments({ message: usage })
+  const { environment, renewer } = selected
   const accountId = try Config.String("CLOUDFLARE_ACCOUNT_ID")
   const apiToken = try Config.Redacted("CLOUDFLARE_API_TOKEN")
   const githubToken = Option.getOrUndefined(try Config.option(Config.Redacted("GITHUB_TOKEN")))
