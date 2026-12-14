@@ -276,11 +276,13 @@ export effect function resolutionPass(vars: HumanCheckResolverVars) {
     const counts = { reconciled: 0, wouldSign: 0, signed: 0, refused: 0 }
     const dayStart = `${(try isoAt(try Clock.currentTimeMillis)).slice(0, 10)}T00:00:00.000Z`
     for (const send of try rows(OpenSend, sql`SELECT id, check_id, resolver, evm_nonce, tx_id, raw_tx, contract FROM human_check_resolver_sends
-        WHERE status = 'signed' AND contract = ${published.contract} ORDER BY id LIMIT ${perRun}`)) {
+        WHERE status = 'signed' AND contract = ${published.contract} ORDER BY status_at, id LIMIT ${perRun}`)) {
       const settled = Effect.as(reconcile(send, signs), true) catch effect (error) => {
         try Console.error(JSON.stringify({ event: "human_check_resolution_reconcile_error", checkId: send.check_id, error: errorText(error) }))
         return false
       }
+      const checkedAt = try isoAt(try Clock.currentTimeMillis)
+      try (try D1).run(sql`UPDATE human_check_resolver_sends SET status_at = ${checkedAt} WHERE id = ${send.id} AND status = 'signed'`)
       if (settled) counts.reconciled += 1
     }
     const decided = try rows(DecidedRow, sql`SELECT d.check_id, d.deposit_id, d.network, d.chain_id, d.contract, d.uphold, d.by_bot, d.by_rule, d.model,

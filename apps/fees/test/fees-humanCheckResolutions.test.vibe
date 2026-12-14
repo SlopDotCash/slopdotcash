@@ -225,4 +225,21 @@ layer(Services, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
       { status: "ran", counted: true, refused: 1, refusals: [stale.checkId], failedSends: [{ refund: 1, status: "failed" }] },
     )
   })
+
+  it.effect("Signed sends that cannot settle yet rotate so later sends are reconciled too", () => effect {
+    const bench = try Chain
+    for (let index = 0; index < 11; index += 1) {
+      const checkId = word(0xd000 + index)
+      const depositId = word(0xe000 + index)
+      try recorded(bench, { checkId, depositId }, true)
+      try (try D1).run(sql`INSERT INTO human_check_resolver_sends (check_id, deposit_id, network, chain_id, contract, refund, resolver,
+          evm_nonce, tx_id, raw_tx, maximum_native_wei, signed_at, status, status_at)
+        VALUES (${checkId}, ${depositId}, 'anvil', 31337, ${bench.deposits.toLowerCase()}, 1, ${bench.resolver.toLowerCase()}, 99,
+          ${word(0xf000 + index)}, '0x02', '1', ${at}, 'signed', ${at})`)
+    }
+    try resolutionPass(vars(bench, "dry_run", bench.resolverKey))
+    try resolutionPass(vars(bench, "dry_run", bench.resolverKey))
+    const touched = try rows(SendRow, sql`SELECT refund, status FROM human_check_resolver_sends WHERE evm_nonce = 99 AND raw_tx = '0x02' AND status = 'signed' AND signed_at = ${at} AND status_at > ${at} ORDER BY check_id`)
+    assert.strictEqual(touched.length, 11)
+  })
 })

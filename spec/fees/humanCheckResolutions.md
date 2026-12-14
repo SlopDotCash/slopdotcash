@@ -38,7 +38,7 @@ network. Each check is settled on its own: a refused preflight, a malformed
 contract answer or a receipt naming other parties records a refusal for that
 check and the run goes on to the next. A send whose finalized receipt failed,
 or whose nonce another transaction used, is never signed again automatically;
-the check waits for a person, who may rotate the resolver on the contract.
+the check waits for a person, who may rotate the resolver on the contract. A run reconciles the least recently checked signed sends first and records each check, so signed sends that cannot settle yet never keep later signed sends from being reconciled.
 
 ```quint
 import runtime as R from "./runtime"
