@@ -26204,7 +26204,7 @@
     },
     {
       "path": "spec/points/reviews.md",
-      "sha256": "9e9f44fe496b6af5503e4fe1f115ac75b0748da342688f3beb474fa00b2a5094",
+      "sha256": "0e0b2f0d33390d450c20149b661096ce75337ae800ab130c7560e02666aaffa2",
       "module": "points__reviews",
       "stories": [
         {
@@ -26301,7 +26301,7 @@
         },
         {
           "heading": "Story: Credit the first five distinct useful reviewers / A review of a merged pull request that awaits its value assessment earns provisional credit",
-          "line": 208,
+          "line": 214,
           "definitions": [
             "ReviewValueState",
             "ReviewAwardKey",
@@ -26318,7 +26318,7 @@
         },
         {
           "heading": "Story: Credit the first five distinct useful reviewers / Simulation samples exercise missing, matching and conflicting evidence",
-          "line": 252,
+          "line": 258,
           "definitions": [
             "review1",
             "evidenceValues",
@@ -26340,11 +26340,11 @@
         },
         {
           "target": "./scoringPolicy.md",
-          "line": 212
+          "line": 218
         },
         {
           "target": "./corrections.md",
-          "line": 226
+          "line": 232
         }
       ]
     },
@@ -45721,7 +45721,7 @@
     },
     {
       "path": "spec/slopbot/webhookDelivery.md",
-      "sha256": "120bff79eadcf133eb5a7458480b81f54c1221e1780831d0c10c090a630269a3",
+      "sha256": "fdeebb05fce6ab1d286d213350d17cf1ca2b8b7f4b157448c4cfd7751554d3c9",
       "module": "slopbot__webhookDelivery",
       "stories": [
         {
@@ -45734,7 +45734,7 @@
         },
         {
           "heading": "Story: Recover an uncertain queue submission without changing source authority",
-          "line": 244
+          "line": 248
         }
       ],
       "rules": [
@@ -45803,7 +45803,7 @@
         },
         {
           "heading": "Story: Record the delivery and make independent routing decisions / An opened pull request carrying the participation footer waits 60 seconds for its receipt while the evidence switch is on",
-          "line": 217,
+          "line": 221,
           "definitions": [
             "receiptDelaySeconds",
             "queueDelaySeconds",
@@ -45813,7 +45813,7 @@
         },
         {
           "heading": "Story: Recover an uncertain queue submission without changing source authority / An accepted reopen pins exact source before sending",
-          "line": 246,
+          "line": 250,
           "definitions": [
             "validReopen",
             "canBindReopen",
@@ -45829,7 +45829,7 @@
         },
         {
           "heading": "Story: Recover an uncertain queue submission without changing source authority / A downstream reopen decision rechecks the exact retained source",
-          "line": 296,
+          "line": 300,
           "definitions": [
             "reopenDecision",
             "canConfirmReopen",
@@ -45893,7 +45893,7 @@
         },
         {
           "target": "./jobQueue.md",
-          "line": 407
+          "line": 411
         }
       ]
     },

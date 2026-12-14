@@ -171,7 +171,11 @@ A delivery whose payload states that its pull request is still open is not a
 value candidate, unless it is the reopen itself: an open pull request has
 nothing to size, and its merge or close, and every delivery after that,
 queues the request (operator decision, 13 December 2026). A payload that
-states no pull request state stays a candidate.
+states no pull request state stays a candidate. A delivery whose payload
+states that its pull request was closed without a merge while it still
+carries `slopbot:fee-needed` and not `slopbot:fee-paid` is not a value
+candidate either: a pull request whose submission fee was never paid is
+never sized (operator decision, 14 December 2026).
 The guarded write compares installation, repository ID, owner/name and PR
 number for the same delivery. It independently rechecks registration. A
 paused, flagged or quarantined project can queue security-only review.

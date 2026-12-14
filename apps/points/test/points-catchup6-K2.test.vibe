@@ -238,7 +238,7 @@ it.live('Publish a collected window through the real snapshot assembly (spec/poi
 
 const renamedFrom = "ada/old-widgets"
 
-effect function closedReviewCredit(closer: string, named = repository) {
+effect function closedReviewCredit(closer: string, named = repository, labels: ReadonlyArray<string> = []) {
   const world = try Effect.try(() => seeded())
   const pullRequestId = world.ids.closed
   const submittedAt = new Date(Date.parse(closedAt) - 3_600_000).toISOString()
@@ -246,6 +246,7 @@ effect function closedReviewCredit(closer: string, named = repository) {
   const reviewId = try Effect.try(() => {
     const id = world.fake.world.addReview(repository, world.pulls.closed, { author: "ada", state: "APPROVED", body: "Verified the review evidence against the submitted change.", submittedAt })
     world.fake.world.addTimelineEvent(repository, world.pulls.closed, { event: "closed", actor: closer, createdAt: closedAt })
+    for (const name of labels) world.fake.world.pull(repository, world.pulls.closed).labels.push(world.fake.world.addLabel(repository, { name }))
     return `PRR_kwDO${id.toString(36)}`
   })
   provide Layer.mergeAll(NodeServices.layer, Layer.provide(systemGit, NodeServices.layer), webCrypto, scoringInputs(world)) {
@@ -327,11 +328,13 @@ it.live(`A merger who force-pushed their own commit onto another author's pull r
   try same({ rewritten, ordinary, context, contextAuthorWrote }, { rewritten: ["linus"], ordinary: ["grace"], context: ["author"], contextAuthorWrote: ["grace", "author"] })
 })
 
-it.live('A collected unmerged closure retains its exact review-only assessment and minimum pool, also when its record names the repository by a registered alias, and credits no review when its own author closed it (spec/slopbot/repositoryScope.md, "A current path lookup must also match the permanent repository ID"; spec/points/reviews.md, "Pool shares use ten-Point largest remainder and the original review order"; spec/points/reviews.md, "A pull request closed by its own author credits no review"; spec/slopbot/valueInference.md, "A proposal is retained only with an allowed band, review bands only for eligible reviews, and citations found in the collected evidence")', () => effect {
+it.live('A collected unmerged closure retains its exact review-only assessment and minimum pool, also when its record names the repository by a registered alias, and credits no review when its own author closed it or its submission fee was never paid (spec/slopbot/repositoryScope.md, "A current path lookup must also match the permanent repository ID"; spec/points/reviews.md, "Pool shares use ten-Point largest remainder and the original review order"; spec/points/reviews.md, "A pull request closed by its own author credits no review"; spec/slopbot/valueInference.md, "A proposal is retained only with an allowed band, review bands only for eligible reviews, and citations found in the collected evidence")', () => effect {
   const byMaintainer = try closedReviewCredit("grace")
   const byAuthor = try closedReviewCredit("linus")
   const byAlias = try closedReviewCredit("grace", renamedFrom.toUpperCase())
-  try same({ byMaintainer, byAuthor, byAlias }, { byMaintainer: [["substantive-review", true, 1, true, true, true]], byAuthor: [], byAlias: [["substantive-review", true, 1, true, true, true]] })
+  const unpaid = try closedReviewCredit("grace", repository, ["slopbot:fee-needed"])
+  const paid = try closedReviewCredit("grace", repository, ["slopbot:fee-needed", "slopbot:fee-paid"])
+  try same({ byMaintainer, byAuthor, byAlias, unpaid, paid }, { byMaintainer: [["substantive-review", true, 1, true, true, true]], byAuthor: [], byAlias: [["substantive-review", true, 1, true, true, true]], unpaid: [], paid: [["substantive-review", true, 1, true, true, true]] })
 })
 
 it.live('A merged pull request\'s value record that names the repository by a registered alias scores its own assessment, and one that names any other repository holds that pull request for the run without value credit (spec/slopbot/repositoryScope.md, "A current path lookup must also match the permanent repository ID"; spec/points/window.md, "A pull request that stops assembly is held for the run, at most twenty of them"; spec/points/scoringPolicy.md, "A scored source records its provenance and keeps the 10-Point minimum")', () => effect {

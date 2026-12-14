@@ -197,6 +197,12 @@ the value policy above. Otherwise two accounts could farm review credit by
 opening and closing pull requests between themselves (operator decision,
 3 December 2026).
 
+A pull request closed without a merge while it carries
+`slopbot:fee-needed` and not `slopbot:fee-paid` credits no review, whoever
+closed it: its submission fee was never paid, so it was never reviewed for
+value, and a maintainer clearing unpaid pull requests must not turn the
+reviews on them into credit (operator decision, 14 December 2026).
+
 ```quint
 pure def authorClosed(author: str, closer: str): bool = closer != "" and closer == author
 pure def closedReviewsCredit(author: str, closer: str): bool = not(authorClosed(author, closer))
