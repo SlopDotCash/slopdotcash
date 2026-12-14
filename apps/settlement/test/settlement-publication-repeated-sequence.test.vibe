@@ -1,0 +1,14 @@
+// spec/settlement/prizeSigner.md, "Anyone reads the latest signed list of a prize vault"
+import { assert, describe, it } from "@effect/vitest"
+import { publicationSequenceOf } from "../src/prizes/publication.vibe"
+
+const citation = 'spec/settlement/prizeSigner.md, "Anyone reads the latest signed list of a prize vault"'
+
+describe("publicationSequenceOf", () => {
+  it(`refuses a repeated publication sequence (${citation})`, () => {
+    assert.deepStrictEqual(
+      ["", "sequence=3", "sequence=3&sequence=4", "sequence=3&sequence=3", "sequence=0", "sequence=03"].map((query) => publicationSequenceOf(new URLSearchParams(query))),
+      [undefined, 3, null, null, null, null],
+    )
+  })
+})
