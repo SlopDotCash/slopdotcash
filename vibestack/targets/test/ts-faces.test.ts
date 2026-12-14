@@ -400,6 +400,11 @@ export const meta = {
     }
   }, 30_000);
 
+  it.concurrent("refuses an instance named like a name the generated plain store exports itself", () => {
+    const text = `${LEDGER_TS}\nexport interface Endpoint { readonly procedure: string }\nexport const createMachine: Endpoint = { procedure: "x" };\n`;
+    expect(() => plainStoreTs("ledger", "spec/ledger.md", text)).toThrow(/is a name of the generated plain store/);
+  });
+
   it.concurrent("emits zero-Effect gen/<m>.store.ts and plain gen/<m>.react.ts that compile under tsc and pass concurrency, corruption, freeze, and StandardSchemas tests", async () => {
     const dir = makeWorkspace("vibestack-plain-store-", true);
     try {
