@@ -64,14 +64,17 @@ export function externalUrlProblem(value: string, platform: string, field: strin
   return workKey(parsed, platform) === undefined || parsed.toString() !== value ? `${field} is not a canonical public ${platform} URL; use ${canonicalForms[platform] ?? ""}` : undefined
 }
 
-function archiveProblem(value: string, sourceUrl: string, field: string): Problem {
+function archiveProblem(value: string, sourceUrl: string, capturedAt: string, field: string): Problem {
   const parsed = plainHttpsUrl(value, field)
   if (typeof parsed === "string") return parsed
   const host = parsed.hostname.toLowerCase()
-  const pathTarget = /^\/web\/\d{14}(?:[a-z_]+)?\/(https?:\/\/.*)$/u.exec(parsed.pathname)?.[1]
+  const capture = /^\/web\/(\d{14})(?:[a-z_]+)?\/(https?:\/\/.*)$/u.exec(parsed.pathname)
+  const pathTarget = capture?.[2]
   const wayback = host === "web.archive.org" && pathTarget !== undefined && `${pathTarget}${parsed.search}` === sourceUrl
   const archiveToday = host === "archive.ph" && /^\/[A-Za-z0-9]{5,}$/u.test(parsed.pathname)
-  return wayback || archiveToday ? undefined : `${field} must be a web.archive.org capture of the source or an archive.ph snapshot`
+  if (!wayback && !archiveToday) return `${field} must be a web.archive.org capture of the source or an archive.ph snapshot`
+  const stamp = capturedAt.replaceAll(/[-:T]/gu, "").slice(0, 14)
+  return wayback && capture?.[1] !== stamp ? `${field} capture time does not match capturedAt` : undefined
 }
 
 export function externalEvidenceProblem(raw: unknown, sourceUrl: string, field: string): Problem {
@@ -80,7 +83,7 @@ export function externalEvidenceProblem(raw: unknown, sourceUrl: string, field: 
   const { archiveUrl, capturedAt, contentSha256 } = raw
   if (typeof contentSha256 !== "string" || !/^[0-9a-f]{64}$/u.test(contentSha256)) return `${field}.contentSha256 must be a lowercase sha256`
   if (typeof capturedAt !== "string" || !exactUtc.test(capturedAt) || !Number.isFinite(Date.parse(capturedAt)) || new Date(capturedAt).toISOString() !== capturedAt) return `${field}.capturedAt is not a UTC timestamp`
-  return typeof archiveUrl === "string" ? archiveProblem(archiveUrl, sourceUrl, `${field}.archiveUrl`) : `${field}.archiveUrl is invalid`
+  return typeof archiveUrl === "string" ? archiveProblem(archiveUrl, sourceUrl, capturedAt, `${field}.archiveUrl`) : `${field}.archiveUrl is invalid`
 }
 
 export effect function externalSourceId(sourceUrl: string) {
