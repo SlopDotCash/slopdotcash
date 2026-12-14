@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { decide, shellWrites } from "../../guard.ts";
+import { decide, shellDeletes, shellWrites } from "../../guard.ts";
 
 describe("shellWrites", () => {
   it("counts >&file as a write, like &>file and >file", () => {
@@ -26,6 +26,25 @@ describe("shellWrites", () => {
     expect(shellWrites("cd -L gen && echo x > f", "/repo")).toEqual(["/repo/gen/f"]);
     expect(shellWrites("cd -- gen && echo x > f", "/repo")).toEqual(["/repo/gen/f"]);
     expect(shellWrites("cd gen && echo x > f", "/repo")).toEqual(["/repo/gen/f"]);
+  });
+});
+
+describe("shred in the guard", () => {
+  it("counts shred operands as writes, past its option values", () => {
+    expect(shellWrites("shred spec/lock.json", "/repo")).toEqual(["/repo/spec/lock.json"]);
+    expect(shellWrites("shred -n 3 gen/f", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("shred -zn3 -s 1K gen/f", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("shred --iterations=2 --size 1K --random-source=/dev/urandom gen/f", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("shred -- -weird", "/repo")).toEqual(["/repo/-weird"]);
+    expect(shellWrites("shred -", "/repo")).toEqual([]);
+    expect(decide({ tool: "Bash", command: "shred test/traces/x.json", cwd: "/repo" }).kind).toBe("ask");
+  });
+
+  it("counts shred operands as deletes only when it removes them", () => {
+    expect(shellDeletes("shred -u test/foo.test.ts", "/repo")).toEqual(["/repo/test/foo.test.ts"]);
+    expect(shellDeletes("shred --remove=wipe -zf test/foo.test.ts", "/repo")).toEqual(["/repo/test/foo.test.ts"]);
+    expect(shellDeletes("shred test/foo.test.ts", "/repo")).toEqual([]);
+    expect(shellDeletes("shred -nu test/foo.test.ts", "/repo")).toEqual([]);
   });
 });
 
