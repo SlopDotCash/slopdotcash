@@ -118,6 +118,11 @@ layer(Layer.mergeAll(Started, webCrypto, NodeServices.layer), { excludeTestServi
     assert.deepStrictEqual(month.weights, [{ githubId: "1201", login: "ada", points: 30 }, { githubId: "1202", login: "carl", points: 30 }, { githubId: "1203", login: "dana", points: 30 }, { githubId: "1205", login: "finn", points: 60 }])
     assert.deepStrictEqual(month.weights, [...monthly?.weights ?? []].sort((a, b) => Number(a.githubId) - Number(b.githubId)))
     assert.deepStrictEqual(month.provisionalIds, [])
+    const subset = try weightsOf({ repositories: [{ projectId, fullName: "acme/widgets" }], from: "2026-11-01T00:00:00.000Z", until: "2026-12-01T00:00:00.000Z", complete: true })
+    assert.equal(subset.kind, "weights")
+    if (subset.kind !== "weights") return
+    assert.deepStrictEqual(subset.weights, [{ githubId: "1201", login: "ada", points: 30 }, { githubId: "1203", login: "dana", points: 30 }])
+    assert.deepStrictEqual(subset.provisionalIds, [])
     assert.equal(repositoryOfSource("https://github.com/Acme/Widgets/pull/7#pullrequestreview-1"), "acme/widgets")
     assert.equal(repositoryOfSource("https://slop.cash/cycles/widgets/2026-11"), undefined)
   })
