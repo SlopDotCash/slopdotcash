@@ -41,6 +41,7 @@ export function roleAddress(answer: Hex): string | undefined {
 
 /** @throws {never} */
 export function feesClaimedLogs(logs: readonly EscrowLog[], vault: string): readonly FeesClaimedLog[] {
+  if (vault.trim() === "") return [];
   const found: FeesClaimedLog[] = [];
   for (const log of logs) {
     if (lower(log.address) !== lower(vault)) continue;
@@ -56,6 +57,7 @@ export function feesClaimedLogs(logs: readonly EscrowLog[], vault: string): read
 
 /** @throws {never} */
 export function transferLogs(logs: readonly EscrowLog[], asset: string): readonly TransferLog[] {
+  if (asset.trim() === "") return [];
   const found: TransferLog[] = [];
   for (const log of logs) {
     if (lower(log.address) !== lower(asset)) continue;
