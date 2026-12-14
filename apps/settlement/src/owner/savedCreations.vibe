@@ -29,7 +29,7 @@ effect function repeated(row: DueSaved, now: number) {
   const body = try savedBody(row)
   const project = loadProject(row.project_id) catch () => undefined
   if (body === undefined || project === undefined) {
-    try noteSavedCreation(row.id, body === undefined ? "invalid_request" : "not_found")
+    try noteSavedCreation(row.id, body === undefined ? "invalid_request" : "not_found", now)
     return "waiting" satisfies SavedOutcome
   }
   const input = try inputOf(body)
@@ -75,7 +75,7 @@ export effect function finishSavedVaultCreations() {
   let ended = 0
   for (const row of due) {
     const outcome = repeated(row, now) catch effect (error) => {
-      noteSavedCreation(row.id, codeOf(error)) catch () => undefined
+      noteSavedCreation(row.id, codeOf(error), now) catch () => undefined
       return "waiting" satisfies SavedOutcome
     }
     if (outcome === "registered") registered++

@@ -358,8 +358,14 @@ export effect function dueSavedCreations(nowIso: string, limit: number) {
   return try rows(DueSaved, sql`SELECT id, project_id, network, transaction_id, request_json, actor_github_id, actor_github_login, attempts, created_at FROM saved_vault_creations WHERE state = 'waiting' AND next_attempt_at <= ${nowIso} ORDER BY next_attempt_at, id LIMIT ${limit}`)
 }
 
-export effect function noteSavedCreation(id: string, code: string) {
-  try (try D1).run(sql`UPDATE saved_vault_creations SET last_code = ${code} WHERE id = ${id} AND state = 'waiting'`)
+export effect function noteSavedCreation(id: string, code: string, now?: number) {
+  if (now === undefined) {
+    try (try D1).run(sql`UPDATE saved_vault_creations SET last_code = ${code} WHERE id = ${id} AND state = 'waiting'`)
+    return
+  }
+  const nowAt = try isoAt(now * 1000)
+  const nextAt = try isoAt((now + 600) * 1000)
+  try (try D1).run(sql`UPDATE saved_vault_creations SET last_code = ${code}, next_attempt_at = CASE WHEN next_attempt_at <= ${nowAt} THEN ${nextAt} ELSE next_attempt_at END WHERE id = ${id} AND state = 'waiting'`)
 }
 
 export effect function stateOf(scope: SnapshotScope, registry: RegistryPart, requests: ReadonlyArray<RequestRow>, repeats: ReadonlyMap<string, number> = new Map(), monthPledges?: SessionPledges) {
