@@ -36,4 +36,5 @@ it('reads a security case where a restricted security case view reporter names i
 it('refuses a security case where a restricted security case view reporter names its GitHub id does not hold (spec/security/privacy.md, "Read authorization comes from the current case roles and is audited before delivery")', () => {
   expect(caseOf(caseRecordOf({ reporter: { githubLogin: "octocat" } }))).toBeUndefined();
   expect(caseOf(caseRecordOf({ reporter: { githubId: "   ", githubLogin: "octocat" } }))).toBeUndefined();
+  for (const githubId of [" 1234567 ", "01234567", "+1234567", "1234567.0", "0", "-1", "octocat"]) expect(caseOf(caseRecordOf({ reporter: { githubId, githubLogin: "octocat" } }))).toBeUndefined();
 });
