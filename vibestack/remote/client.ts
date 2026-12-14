@@ -998,7 +998,6 @@ async function upstreamOf(worktree: Worktree): Promise<string | null> {
   return listed.split("\n").find((line) => line.startsWith("-"))?.slice(1) ?? null;
 }
 
-/** Submodules whose checkout moved off the recorded commit or whose files changed: the box checks out their committed state, so it will not see those changes. Gitlink paths come from `ls-files -z`, since `submodule status` separates its fields with spaces and a path may contain them. */
 export async function changedSubmodules(worktreePath: string): Promise<string[]> {
   if (!exists(worktreePath, ".gitmodules")) return [];
   const listed = (await git(worktreePath, ["ls-files", "-s", "-z"])).toString();
