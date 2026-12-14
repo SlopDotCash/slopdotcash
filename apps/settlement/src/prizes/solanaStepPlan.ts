@@ -151,7 +151,7 @@ export function stepInstructions(step: PrizeSolanaStepName, plan: PrizeSolanaSte
 
 /** @throws {never} */
 export function stagedPrefix(entries: ReadonlyArray<PrizeEntry>, staging: { readonly count: number; readonly total: bigint; readonly frontier: ReadonlyArray<Bytes32> }): boolean {
-  if (staging.count > entries.length) return false;
+  if (!Number.isSafeInteger(staging.count) || staging.count < 0 || staging.count > entries.length) return false;
   if (staging.count === 0) return staging.total === 0n;
   const head = entries.slice(0, staging.count);
   try {
