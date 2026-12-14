@@ -39,12 +39,18 @@ export function trustedRelease(environment: ReleaseEnvironment, checkout: string
     && environment.sha === checkout
 }
 
+function protectedUrl(text: string): boolean {
+  if (!URL.canParse(text)) return false
+  const url = new URL(text)
+  return url.protocol === "https:" && url.username === "" && url.password === "" && url.hash === ""
+}
+
 export function protectedSolanaConfiguration(environment: ReleaseEnvironment): boolean {
   const parsed = parsedJson(environment.rpcUrls)
   if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return false
   const entries = Object.entries(parsed)
   const [network, url] = entries[0] ?? ["", undefined]
-  return entries.length === 1 && network === "solana-mainnet" && typeof url === "string" && URL.canParse(url) && new URL(url).protocol === "https:"
+  return entries.length === 1 && network === "solana-mainnet" && environment.rpcUrls.split("\"solana-mainnet\"").length === 2 && typeof url === "string" && protectedUrl(url)
     && CLOUDFLARE_ACCOUNT.test(environment.cloudflareAccount) && environment.cloudflareToken
 }
 

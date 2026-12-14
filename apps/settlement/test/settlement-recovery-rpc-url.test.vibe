@@ -1,0 +1,13 @@
+// spec/settlement/vaultSnapshots.md, "Only a reviewed registry binding can obtain totals"
+import { assert, describe, it } from "@effect/vitest"
+import { protectedSolanaConfiguration } from "../src/vault/recovery.vibe"
+
+const citation = `spec/settlement/vaultSnapshots.md, "Only a reviewed registry binding can obtain totals"`
+
+describe("protectedSolanaConfiguration", () => {
+  it(`accepts only a plain protected Solana RPC address (${citation})`, () => {
+    const environment = { actions: "true", repository: "SlopDotCash/slopdotcash", ref: "refs/heads/main", workflowRef: "SlopDotCash/slopdotcash/.github/workflows/deploy.yml@refs/heads/main", eventName: "push", sha: "a".repeat(40), rpcUrls: "", cloudflareAccount: "b".repeat(32), cloudflareToken: true }
+    const withUrls = (rpcUrls: string) => protectedSolanaConfiguration({ ...environment, rpcUrls })
+    assert.deepStrictEqual([withUrls("{\"solana-mainnet\":\"https://rpc.example.com\"}"), withUrls("{\"solana-mainnet\":\"https://user:pass@rpc.example.com\"}"), withUrls("{\"solana-mainnet\":\"https://rpc.example.com#frag\"}"), withUrls("{\"solana-mainnet\":\"https://evil.example.com\",\"solana-mainnet\":\"https://rpc.example.com\"}"), withUrls("{\"solana-mainnet\":\"http://rpc.example.com\"}")], [true, false, false, false, false])
+  })
+})
