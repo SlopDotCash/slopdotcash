@@ -1,0 +1,17 @@
+import { assert, it } from "@effect/vitest"
+import { plausibleChainSeconds } from "../src/directIncome/times.vibe"
+
+it('a chain timestamp in the future is not plausible, a finalized one is (spec/fees/directBountyIncome.md, "Booking uses the exact completed journal and both canonical timestamps")', () => {
+  const now = Date.UTC(2026, 11, 15)
+  assert.deepStrictEqual(
+    {
+      past: plausibleChainSeconds(now / 1000 - 60, now),
+      slightSkew: plausibleChainSeconds(now / 1000 + 299, now),
+      beyondSkew: plausibleChainSeconds(now / 1000 + 301, now),
+      year2100: plausibleChainSeconds(4102444800, now),
+      zero: plausibleChainSeconds(0, now),
+      missing: plausibleChainSeconds(undefined, now),
+    },
+    { past: true, slightSkew: true, beyondSkew: false, year2100: false, zero: false, missing: false },
+  )
+})
