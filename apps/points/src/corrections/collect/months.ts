@@ -42,7 +42,7 @@ export function nextMonthStart(at: number): number {
   //@ ensures \result > at
   //@ ensures \result - 2678400000 <= at
   if (!Number.isFinite(at) || at < 0) return at;
-  return monthStartAfter(at, 1970, 1, 0);
+  return nextMonthStartFrom(at);
 }
 
 //@ pure

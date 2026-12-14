@@ -18,4 +18,9 @@ describe("month boundaries", () => {
     expect(secondFloor(Number.NaN)).toBe(0);
     expect(secondFloor(-1500)).toBe(-2000);
   });
+
+  it("returns the next month start for a far-future finite instant", () => {
+    expect(nextMonthStart(Date.UTC(3000, 0, 15))).toBe(Date.UTC(3000, 1, 1));
+    expect(nextMonthStart(8.64e15)).toBeGreaterThan(8.64e15);
+  });
 });
