@@ -1,0 +1,12 @@
+// spec/slopbot/review.md, "Coverage is complete only when the whole compared diff fits in 120,000 characters and under 300 files, and guidance only when every policy file found is within 64 KiB"
+import { assert, describe, it } from "@effect/vitest"
+import { prioritizeSpecCandidates, specMarkdownName } from "../src/context/vibestack.vibe"
+
+const citation = `spec/slopbot/review.md, "Coverage is complete only when the whole compared diff fits in 120,000 characters and under 300 files, and guidance only when every policy file found is within 64 KiB"`
+
+describe("specMarkdownName", () => {
+  it(`reads a spec document named with an uppercase extension (${citation})`, () => {
+    assert.deepStrictEqual(["guide.md", "Guide.MD", "notes.Md", "guide.mdx", "md"].map((name) => specMarkdownName(name)), [true, true, true, false, false])
+    assert.deepStrictEqual(prioritizeSpecCandidates(["Guide.MD", "notes.txt"], [], ""), ["Guide.MD"])
+  })
+})

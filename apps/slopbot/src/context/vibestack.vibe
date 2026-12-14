@@ -424,6 +424,10 @@ export function analyzeVibestackDiff(files: ReadonlyArray<VibestackChangedFile>)
   return findings
 }
 
+export function specMarkdownName(name: string): boolean {
+  return name.toLowerCase().endsWith(".md")
+}
+
 export function prioritizeSpecCandidates(
   entries: ReadonlyArray<string>,
   changedPaths: ReadonlyArray<string>,
@@ -438,7 +442,7 @@ export function prioritizeSpecCandidates(
       }
     }
   }
-  const mdFiles = entries.filter((name) => name.endsWith(".md"))
+  const mdFiles = entries.filter((name) => specMarkdownName(name))
   const score = (name: string) => {
     const lower = name.toLowerCase()
     const stem = lower.replace(/\.md$/u, "")
@@ -576,7 +580,7 @@ export effect function loadVibestackContext(
     const changedPaths = changedFiles.flatMap((file) => file.previousFilename === undefined ? [file.filename] : [file.filename, file.previousFilename])
     const specRootEntries = try listDirectory(repositoryId, "spec", baseSha)
     const specDirs = new Set(specRootEntries.filter((entry) => entry.type === "dir").map((entry) => entry.name))
-    const rootSpecNames = specRootEntries.filter((entry) => entry.type === "file" && entry.name.endsWith(".md") && entry.name !== "index.md").map((entry) => entry.name)
+    const rootSpecNames = specRootEntries.filter((entry) => entry.type === "file" && specMarkdownName(entry.name) && entry.name.toLowerCase() !== "index.md").map((entry) => entry.name)
     const domains = owningSpecDomains(changedPaths).filter((domain) => specDirs.has(domain))
     const listings = try Effect.forEach(domains, (domain) => effect {
       const entries = try listDirectory(repositoryId, `spec/${domain}`, baseSha)
@@ -589,7 +593,7 @@ export effect function loadVibestackContext(
       return [...directFiles, ...nestedFiles.flat()]
     }, { concurrency: 4 })
     const rootPrioritized = rootSpecNames.length > 0 ? prioritizeSpecCandidates(rootSpecNames, changedPaths, "") : []
-    const directSpecs = changedPaths.filter((path) => /^spec\/(?:[^/]+\/){0,2}[^/]+\.md$/u.test(path) && path !== "spec/index.md")
+    const directSpecs = changedPaths.filter((path) => /^spec\/(?:[^/]+\/){0,2}[^/]+\.md$/iu.test(path) && path.toLowerCase() !== "spec/index.md")
     const candidates = [...new Set([...directSpecs, ...listings.flat(), ...rootPrioritized])].filter((path) => path !== "spec/index.md").slice(0, maxSpecFiles)
     const loaded = try Effect.forEach(candidates, (path) => readSpecFile(repositoryId, path, baseSha, maxSpecFileBytes), { concurrency: 4 })
     for (const file of loaded) appendSpec(file)
