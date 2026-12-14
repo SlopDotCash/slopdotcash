@@ -1,0 +1,11 @@
+// spec/settlement/referrals.md, "Program configuration starts off and posting requires independent activation"
+import { assert, describe, it } from "@effect/vitest"
+import { referralModeOf } from "../src/referrals/config.vibe"
+
+const citation = `spec/settlement/referrals.md, "Program configuration starts off and posting requires independent activation"`
+
+describe("referralModeOf", () => {
+  it(`reads the referral accrual mode in any case (${citation})`, () => {
+    assert.deepStrictEqual([undefined, "Off", "off", "DryRun", "dry-run", "POSTING", "on"].map((text) => referralModeOf(text)), ["Off", "Off", "Off", "DryRun", "DryRun", "Posting", undefined])
+  })
+})

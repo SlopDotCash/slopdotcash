@@ -43,6 +43,11 @@ export service ReferralProgram {
 
 const owner = "owner"
 const modes: ReadonlyArray<ReferralMode> = ["Off", "DryRun", "Posting"]
+
+export function referralModeOf(text: string | undefined): ReferralMode | undefined {
+  const wanted = (text ?? "Off").trim().toLowerCase().replaceAll(/[-_]/gu, "")
+  return modes.find((candidate) => candidate.toLowerCase() === wanted)
+}
 const windowMonths = "12"
 const uint256Max = (1n << 256n) - 1n
 
@@ -118,8 +123,7 @@ effect function ledgerOf(vars: ReferralVars, control: Referral) {
 }
 
 export effect function decodeProgram(vars: ReferralVars) {
-  const text = (vars.REFERRAL_ACCRUAL_MODE ?? "Off").trim()
-  const mode = modes.find((candidate) => candidate === text)
+  const mode = referralModeOf(vars.REFERRAL_ACCRUAL_MODE)
   if (mode === undefined) throw new ConfigInvalid({ name: "REFERRAL_ACCRUAL_MODE", issue: "must be Off, DryRun or Posting" })
   const control = controlled(try historyFor(mode, vars)) catch effect (error) => match (error) {
     when ControlRefused: throw refusal(error.event);
