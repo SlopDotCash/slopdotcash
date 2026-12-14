@@ -25,11 +25,11 @@ interface Loader {
 
 interface Opened {
   store: WizardStore | undefined;
+  opening: Promise<DraftSaver> | undefined;
   readonly listeners: Set<() => void>;
   readonly loaders: Map<string, Loader>;
 }
 
-let opening: Promise<DraftSaver> | undefined;
 const pages = new WeakMap<PageRuntime, Opened>();
 
 /** @throws {never} */
@@ -65,7 +65,7 @@ export function wizardStore(initial: string | null, search: string, saver: Draft
 }
 
 function loaderOf(runtime: PageRuntime, search: string): Loader {
-  const opened: Opened = pages.get(runtime) ?? { store: undefined, listeners: new Set(), loaders: new Map() };
+  const opened: Opened = pages.get(runtime) ?? { store: undefined, opening: undefined, listeners: new Set(), loaders: new Map() };
   pages.set(runtime, opened);
   const known = opened.loaders.get(search);
   if (known) return known;
@@ -76,7 +76,7 @@ function loaderOf(runtime: PageRuntime, search: string): Loader {
       opened.listeners.add(notify);
       if (opened.store !== undefined) opened.store.update(refer);
       else {
-        const attempt = (opening ??= runtime.runPromise(openProposalDraft()));
+        const attempt = (opened.opening ??= runtime.runPromise(openProposalDraft()));
         void attempt
           .then(async (saver) => {
             const { payload } = await Effect.runPromise(saver.view());
@@ -85,7 +85,7 @@ function loaderOf(runtime: PageRuntime, search: string): Loader {
             for (const listener of opened.listeners) listener();
           })
           .catch(() => {
-            if (opening === attempt) opening = undefined;
+            if (opened.opening === attempt) opened.opening = undefined;
           });
       }
       return () => opened.listeners.delete(notify);
