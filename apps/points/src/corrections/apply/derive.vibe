@@ -56,11 +56,16 @@ function eligible(value: CorrectionActor | null): value is CorrectionActor {
   return value !== null && value.kind === "User" && isCreditEligibleCommitAuthor(value)
 }
 
-export effect function sourceRepository(url: string, projectId: string, projectOf: ProjectOfRepository) {
+export function sourcePullRepository(url: string): string | undefined {
   const parsed = URL.parse(url)
   const match = parsed === null ? null : pullPath.exec(parsed.pathname)
-  try check(parsed !== null && parsed.origin === "https://github.com" && parsed.username === "" && parsed.password === "" && parsed.search === "" && parsed.hash === "" && match !== null, "invalid pull request URL")
-  const repository = match?.[1] ?? ""
+  if (parsed === null || parsed.protocol !== "https:" || parsed.hostname.toLowerCase().replace(/\.$/u, "") !== "github.com" || parsed.port !== "" || parsed.username !== "" || parsed.password !== "" || parsed.search !== "" || parsed.hash !== "" || match === null) return undefined
+  return match[1] ?? ""
+}
+
+export effect function sourceRepository(url: string, projectId: string, projectOf: ProjectOfRepository) {
+  const repository = sourcePullRepository(url) ?? ""
+  try check(repository !== "", "invalid pull request URL")
   try check(projectOf(repository) === projectId, "source repository does not belong to the project")
   return repository.toLowerCase()
 }

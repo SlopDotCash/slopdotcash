@@ -1,0 +1,11 @@
+// spec/points/corrections.md, "A historical source retains its original carrier and every successor"
+import { assert, describe, it } from "@effect/vitest"
+import { sourcePullRepository } from "../src/corrections/apply/derive.vibe"
+
+const citation = `spec/points/corrections.md, "A historical source retains its original carrier and every successor"`
+
+describe("sourcePullRepository", () => {
+  it(`reads a source pull request host with its root dot (${citation})`, () => {
+    assert.deepStrictEqual(["https://github.com/Owner/Repo/pull/7", "https://github.com./Owner/Repo/pull/7", "https://github.com../Owner/Repo/pull/7", "https://github.com.evil.example/Owner/Repo/pull/7", "http://github.com/Owner/Repo/pull/7", "https://github.com:8443/Owner/Repo/pull/7", "https://github.com/Owner/Repo/pull/7?x=1"].map((url) => sourcePullRepository(url)), ["Owner/Repo", "Owner/Repo", undefined, undefined, undefined, undefined, undefined])
+  })
+})
