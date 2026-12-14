@@ -1,0 +1,11 @@
+// spec/operations/slopbotRuntime.md, "Story: Observe the Slopbot runtime only from three agreeing reads of the expected source"
+import { assert, describe, it } from "@effect/vitest"
+import { probeSwitchOff } from "../src/diagnostics/slopbotRuntime.vibe"
+
+const citation = 'spec/operations/slopbotRuntime.md, "Story: Observe the Slopbot runtime only from three agreeing reads of the expected source"'
+
+describe("probeSwitchOff", () => {
+  it(`reads the probe switch in any letter case (${citation})`, () => {
+    assert.deepStrictEqual(["false", "FALSE", " False ", "true", ""].map((value) => probeSwitchOff(value)), [true, true, true, false, false])
+  })
+})
