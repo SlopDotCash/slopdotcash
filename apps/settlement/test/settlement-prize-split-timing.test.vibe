@@ -1,0 +1,34 @@
+// spec/settlement/prizeSigner.md, "A list is signed only after the window ends, for the next round or batch, while the contract can still take it"
+import { assert, describe, it } from "@effect/vitest"
+import type { PrizeSplitState } from "../src/chain/evm/prizeState.ts"
+import { type PrizeListRow, type PrizeTimingView, prizePrecheck } from "../src/signer/prizeChecks.ts"
+
+const row: PrizeListRow = {
+  kind: "split",
+  sequence: 1,
+  entries: JSON.stringify([{ actorId: "7", gross: "100", sourceDigest: `0x${"a".repeat(64)}` }]),
+  excludedActorIds: "[]",
+  total: "100",
+  count: 1,
+}
+const view = (split: PrizeSplitState): PrizeTimingView => ({
+  rule: "split",
+  windowEnd: 1000n,
+  payoutDeadline: 2000n,
+  finalizedTime: 1000n,
+  now: 1000n,
+  split,
+  picksBatches: undefined,
+})
+const fresh: PrizeSplitState = { round: 0, proposedAt: 0n, chunks: 0, objected: false, committed: false, committedChunks: 0, voided: false }
+
+describe("prize split timing", () => {
+  it.effect('a committed split refuses the next list at every round, including round 0 (spec/settlement/prizeSigner.md, "A list is signed only after the window ends, for the next round or batch, while the contract can still take it")', () => effect {
+    assert.strictEqual(prizePrecheck(row, view(fresh)).kind, "entries")
+    assert.deepStrictEqual(prizePrecheck(row, view({ ...fresh, committed: true })), { kind: "refused", reason: "split_committed" })
+    assert.deepStrictEqual(prizePrecheck(row, view({ ...fresh, committedChunks: 3 })), { kind: "refused", reason: "split_committed" })
+    assert.deepStrictEqual(prizePrecheck({ ...row, sequence: 2 }, view({ ...fresh, round: 1, committed: true })), { kind: "refused", reason: "split_committed" })
+    assert.strictEqual(prizePrecheck({ ...row, sequence: 2 }, view({ ...fresh, round: 1 })).kind, "wait")
+    assert.strictEqual(prizePrecheck({ ...row, sequence: 2 }, view({ ...fresh, round: 1, objected: true })).kind, "entries")
+  }))
+})

@@ -80,10 +80,8 @@ function splitTiming(row: PrizeListRow, view: PrizeTimingView): PrizeRefusal | "
   const split = view.split;
   if (split === undefined || row.sequence <= split.round) return "wrong_round";
   if (row.sequence > split.round + 1) return "wait";
-  if (split.round !== 0) {
-    if (split.committed || split.committedChunks !== 0) return "split_committed";
-    if (!split.objected && !split.voided) return "wait";
-  }
+  if (split.committed || split.committedChunks !== 0) return "split_committed";
+  if (split.round !== 0 && !split.objected && !split.voided) return "wait";
   if (view.now + SPLIT_REVIEW_SECONDS + SPLIT_MARGIN_SECONDS >= view.windowEnd + BACKSTOP_SECONDS) return "too_close_to_backstop";
   return undefined;
 }
