@@ -89,10 +89,18 @@ export effect function presentedFlow(query: URLSearchParams, flowCookie: string)
   return { hashes, cleared }
 }
 
+export function signInCallbackQuery(query: URLSearchParams): { code: string; issuer: string } | undefined {
+  if (query.getAll("code").length > 1 || query.getAll("iss").length > 1) return undefined
+  const code = query.get("code") ?? ""
+  if (code === "" || code.length > longestCode) return undefined
+  return { code, issuer: query.get("iss") ?? "" }
+}
+
 export effect function finishedSignIn(signer: ReplyClient, flow: FinishingFlow, query: URLSearchParams, ask: Pick<SignInAsk, "scope" | "callbackPath">) {
   if (query.has("error")) return { kind: "cancelled" } satisfies SignInEnd
-  const code = query.get("code") ?? ""
-  if (query.get("iss") !== flow.issuer || code === "" || code.length > longestCode) return { kind: "failed" } satisfies SignInEnd
+  const selected = signInCallbackQuery(query)
+  if (selected === undefined || selected.issuer !== flow.issuer) return { kind: "failed" } satisfies SignInEnd
+  const code = selected.code
   const tokens = try redeemedCode(try clientOf(signer), flow.issuer, flow.tokenEndpoint, flow.key, flow.nonce, { code, redirectUri: `${try siteOrigin()}${ask.callbackPath}`, verifier: flow.verifier, scope: ask.scope })
   if (tokens.kind === "failed") {
     try warned(tokens)
@@ -101,7 +109,7 @@ export effect function finishedSignIn(signer: ReplyClient, flow: FinishingFlow, 
   const identity = try identityOf(flow.did)
   if (identity.kind === "failed") try warned(identity)
   if (identity.kind !== "identity") return { kind: identity.kind === "unsupported" ? "unsupported" : "failed" } satisfies SignInEnd
-  if (!tokenAccepted(flow.did, tokens.did, flow.issuer, query.get("iss") ?? "", identity.issuer)) {
+  if (!tokenAccepted(flow.did, tokens.did, flow.issuer, selected.issuer, identity.issuer)) {
     try warned({ kind: "failed", stage: "token_account", refused: true })
     return { kind: "failed" } satisfies SignInEnd
   }

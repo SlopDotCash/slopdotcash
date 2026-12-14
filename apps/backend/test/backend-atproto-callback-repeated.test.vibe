@@ -1,0 +1,11 @@
+// spec/backend/blueskyReply.md, "A token is kept only for the account the sign-in started for and from the issuer that account's data server still names"
+import { assert, describe, it } from "@effect/vitest"
+import { signInCallbackQuery } from "../src/atproto/signIn.vibe"
+
+const citation = `spec/backend/blueskyReply.md, "A token is kept only for the account the sign-in started for and from the issuer that account's data server still names"`
+
+describe("signInCallbackQuery", () => {
+  it(`refuses a repeated code or issuer field (${citation})`, () => {
+    assert.deepStrictEqual(["code=abc&iss=https%3A%2F%2Fissuer.example", "code=abc&code=def&iss=https%3A%2F%2Fissuer.example", "code=abc&iss=https%3A%2F%2Fissuer.example&iss=https%3A%2F%2Fother.example", "iss=https%3A%2F%2Fissuer.example", ""].map((value) => signInCallbackQuery(new URLSearchParams(value))), [{ code: "abc", issuer: "https://issuer.example" }, undefined, undefined, undefined, undefined])
+  })
+})
