@@ -90,10 +90,15 @@ function bindingsOf(options: Bindings): Bindings {
   return { d1, r2, vars, services, queues, ratelimits, email, durableObjects, assets };
 }
 
+function isJsonType(type: string): boolean {
+  const essence = type.split(";", 1)[0]?.trim().toLowerCase() ?? "";
+  return essence === "application/json" || essence.endsWith("+json");
+}
+
 async function answerOf(response: Response): Promise<Answer> {
   const type = response.headers.get("content-type") ?? "";
   const text = await response.text();
-  return { status: response.status, headers: Object.fromEntries(response.headers), body: type.includes("json") && text !== "" ? JSON.parse(text) : text };
+  return { status: response.status, headers: Object.fromEntries(response.headers), body: isJsonType(type) && text !== "" ? JSON.parse(text) : text };
 }
 
 async function expect(step: string, response: Response, status: number): Promise<Response> {
