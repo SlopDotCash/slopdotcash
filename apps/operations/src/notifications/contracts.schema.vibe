@@ -23,7 +23,8 @@ export const AdminRecipients = Schema.Array(EmailAddress).check(
 const quotaCodes: ReadonlyArray<string> = ["E_RATE_LIMIT_EXCEEDED", "E_DAILY_LIMIT_EXCEEDED"]
 
 export function providerResultOf(thrown: unknown): Exclude<ProviderResult, "Accepted"> {
-  return typeof thrown === "object" && thrown !== null && "code" in thrown && quotaCodes.includes(String(thrown.code)) ? "QuotaRejected" : "Thrown"
+  const code = typeof thrown === "object" && thrown !== null && "code" in thrown && typeof thrown.code === "string" ? thrown.code.trim().toUpperCase() : ""
+  return quotaCodes.includes(code) ? "QuotaRejected" : "Thrown"
 }
 
 export const ProviderFailure = Schema.Union([

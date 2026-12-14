@@ -1,0 +1,11 @@
+// spec/operations/notifications.md, "Preparation rechecks authority, consent and destination before any provider call"
+import { assert, describe, it } from "@effect/vitest"
+import { providerResultOf } from "../src/notifications/contracts.schema.vibe"
+
+const citation = `spec/operations/notifications.md, "Preparation rechecks authority, consent and destination before any provider call"`
+
+describe("providerResultOf", () => {
+  it(`reads a provider quota refusal in any case (${citation})`, () => {
+    assert.deepStrictEqual([providerResultOf({ code: "E_RATE_LIMIT_EXCEEDED" }), providerResultOf({ code: " e_daily_limit_exceeded " }), providerResultOf({ code: "E_OTHER" }), providerResultOf(null)], ["QuotaRejected", "QuotaRejected", "Thrown", "Thrown"])
+  })
+})
