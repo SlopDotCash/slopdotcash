@@ -113,7 +113,7 @@ export const SecurityCase = Schema.Struct({
   triagers: Schema.optional(Schema.Array(Triager)),
   events: Schema.optional(Schema.Array(CaseEvent)),
   deposit: Schema.optional(Schema.NullOr(Schema.Unknown)),
-});
+}).check(Schema.makeFilter((record) => record.settlement === null || record.settlement.recovery === undefined || record.settlement.recovery === null || (record.settlement.recovery.target !== undefined && record.settlement.recovery.consented !== undefined && (!["expiry-required", "history-check", "signature-required", "payment-found", "fee-pending", "retirement-required", "payer-review", "cancellation-required"].includes(record.settlement.recovery.mode) || record.settlement.recovery.consented === true)), { expected: "a security case recovery past consent carries its consent" }));
 
 export const CaseList = Schema.Struct({
   viewer: Schema.Struct({ githubId: Schema.String, githubLogin: Schema.String }),
