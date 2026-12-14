@@ -1,10 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { printer, type Scope } from "../../gen/print.ts";
 
-// A spec may define a pure def named after an Object.prototype member
-// (`toString`, `constructor`, ...): the name is not reserved (gen.ts TAKEN
-// does not list it). The printer must read such a call as the definition it
-// names, not as a binary or set operator found through the prototype chain.
 describe("a definition named after an Object.prototype member", () => {
   const scope = {
     types: {
