@@ -158,6 +158,7 @@ export function parseProvenanceReport(value: unknown): ProvenanceReport {
     report.schema !== "slop-provenance-comparison-v1" || report.state !== "quarantined" ||
     report.executionAuthorized !== false || report.publicationAuthorized !== false ||
     typeof source.repository !== "string" || !/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/u.test(source.repository) ||
+    source.repository.split("/").some((part) => part === "." || part === "..") ||
     typeof source.commitSha !== "string" || !/^[a-f0-9]{40}$/u.test(source.commitSha) ||
     typeof source.treeSha !== "string" || !/^[a-f0-9]{40}$/u.test(source.treeSha) ||
     !Array.isArray(report.inputs) || report.inputs.length !== 3 ||
