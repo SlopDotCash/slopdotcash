@@ -800,15 +800,21 @@ export function statusesFromRpc(reply: typeof RpcStatusesReply.Type, expected: n
   });
 }
 
-function tokenBalances(balances: ReadonlyArray<typeof RpcTokenBalance.Type> | null | undefined): ReadonlyArray<TokenBalance> {
-  return (balances ?? []).map((balance) => ({
-    accountIndex: count(balance.accountIndex, "token balance index is not an exact integer"),
-    mint: must(address(balance.mint), "token balance mint is not an address"),
-    owner: balance.owner === undefined ? undefined : must(address(balance.owner), "token balance owner is not an address"),
-    programId: balance.programId === undefined ? undefined : must(address(balance.programId), "token balance program is not an address"),
-    amount: u64Text(balance.uiTokenAmount.amount, "token amount is not an exact u64"),
-    decimals: count(balance.uiTokenAmount.decimals, "token decimals are not an exact integer"),
-  }));
+function tokenBalances(balances: ReadonlyArray<typeof RpcTokenBalance.Type> | null | undefined, totalAccounts: number): ReadonlyArray<TokenBalance> {
+  const seen = new Set<number>();
+  return (balances ?? []).map((balance) => {
+    const accountIndex = count(balance.accountIndex, "token balance index is not an exact integer");
+    if (accountIndex >= totalAccounts || seen.has(accountIndex)) throw new Unreadable("token balance index is outside the account list or repeated");
+    seen.add(accountIndex);
+    return {
+      accountIndex,
+      mint: must(address(balance.mint), "token balance mint is not an address"),
+      owner: balance.owner === undefined ? undefined : must(address(balance.owner), "token balance owner is not an address"),
+      programId: balance.programId === undefined ? undefined : must(address(balance.programId), "token balance program is not an address"),
+      amount: u64Text(balance.uiTokenAmount.amount, "token amount is not an exact u64"),
+      decimals: count(balance.uiTokenAmount.decimals, "token decimals are not an exact integer"),
+    };
+  });
 }
 
 function addresses(list: ReadonlyArray<string>): ReadonlyArray<Address> {
@@ -828,6 +834,9 @@ export function transactionFromRpc(reply: typeof RpcTransaction.Type, signature:
     if (first === undefined || signatureOf(first) !== signature) throw new Unreadable("transaction's first signature differs from the request");
     const meta = must(present(reply.meta), "transaction metadata is missing");
     const loaded = present(meta.loadedAddresses);
+    const loadedWritable = addresses(loaded?.writable ?? []);
+    const loadedReadonly = addresses(loaded?.readonly ?? []);
+    const totalAccounts = decoded.value.message.accountKeys.length + loadedWritable.length + loadedReadonly.length;
     return {
       slot: count(reply.slot, "slot is not an exact integer"),
       blockTime: optionalCount(reply.blockTime, "block time is not an exact integer"),
@@ -838,10 +847,10 @@ export function transactionFromRpc(reply: typeof RpcTransaction.Type, signature:
         fee: lamports(meta.fee, "fee is not an exact integer"),
         preBalances: meta.preBalances.map((value) => lamports(value, "balance is not an exact integer")),
         postBalances: meta.postBalances.map((value) => lamports(value, "balance is not an exact integer")),
-        preTokenBalances: tokenBalances(meta.preTokenBalances),
-        postTokenBalances: tokenBalances(meta.postTokenBalances),
-        loadedWritable: addresses(loaded?.writable ?? []),
-        loadedReadonly: addresses(loaded?.readonly ?? []),
+        preTokenBalances: tokenBalances(meta.preTokenBalances, totalAccounts),
+        postTokenBalances: tokenBalances(meta.postTokenBalances, totalAccounts),
+        loadedWritable,
+        loadedReadonly,
         innerInstructions: (meta.innerInstructions ?? []).map((inner) => ({
           index: count(inner.index, "inner instruction index is not an exact integer"),
           instructions: inner.instructions.map((instruction) => ({
