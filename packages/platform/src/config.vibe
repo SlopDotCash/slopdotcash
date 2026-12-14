@@ -9,7 +9,7 @@ const loopback = /^http:\/\/127\.0\.0\.1:([1-9][0-9]{3,4})$/u
 const localDevelopment = /^http:\/\/(?:localhost|127\.0\.0\.1):([1-9][0-9]{3,4})$/u
 
 export effect function idList(name: string, text: string | undefined) {
-  const entries = (text ?? "").split(",").map((entry) => entry.trim()).filter((entry) => entry !== "")
+  const entries = (text ?? "").split(",").map((entry) => entry.trim()).filter((entry) => entry !== "").map((entry) => entry.replace(/^0+(?=[0-9])/u, ""))
   const invalid = entries.findIndex((entry) => !githubId.test(entry))
   if (invalid !== -1) throw new ConfigInvalid({ name, issue: `entry ${invalid + 1} is not a numeric GitHub id` })
   const ids: ReadonlyArray<string> = [...new Set(entries)]

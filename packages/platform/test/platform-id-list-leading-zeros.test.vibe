@@ -1,0 +1,17 @@
+// spec/fees/runtime.md, "The preflight refuses an incomplete live configuration"
+import { assert, describe, it } from "@effect/vitest"
+import { idList } from "../src/config.vibe"
+
+const citation = 'spec/fees/runtime.md, "The preflight refuses an incomplete live configuration"'
+
+describe("idList", () => {
+  it.effect(`canonicalises a GitHub id spelled with leading zeros (${citation})`, () => effect {
+    assert.deepStrictEqual(
+      [try idList("IDS", "123, 456"), try idList("IDS", "00123,123,0456"), try idList("IDS", ""), try idList("IDS", undefined)],
+      [["123", "456"], ["123", "456"], [], []],
+    )
+    const zero = try exit(idList("IDS", "0"))
+    const zeros = try exit(idList("IDS", "00"))
+    assert.deepStrictEqual([Exit.isFailure(zero), Exit.isFailure(zeros)], [true, true])
+  })
+})
