@@ -26,7 +26,9 @@ function longDate(iso: string): string {
 }
 
 export function ownerReminderDetail(waiting: number, oldestAt: string): string {
-  if (!Number.isSafeInteger(waiting) || waiting < 1 || !Number.isFinite(Date.parse(oldestAt))) return `Private reports have waited more than ${REMINDER_AFTER_DAYS} days for a decision.`
+  const written = /^(\d{4})-(\d{2})-(\d{2})/.exec(oldestAt)
+  const parsed = new Date(oldestAt)
+  if (!Number.isSafeInteger(waiting) || waiting < 1 || written === null || parsed.getUTCFullYear() !== Number(written[1]) || parsed.getUTCMonth() + 1 !== Number(written[2]) || parsed.getUTCDate() !== Number(written[3])) return `Private reports have waited more than ${REMINDER_AFTER_DAYS} days for a decision.`
   return waiting === 1
     ? `1 private report has waited more than ${REMINDER_AFTER_DAYS} days for a decision. It was received on ${longDate(oldestAt)}.`
     : `${waiting} private reports have waited more than ${REMINDER_AFTER_DAYS} days for a decision. The oldest was received on ${longDate(oldestAt)}.`
