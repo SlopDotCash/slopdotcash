@@ -176,11 +176,6 @@ export function withShellBlock(text: string, bin: string): string {
   ].join("\n"));
 }
 
-/**
- * The shim with its node and CLI paths filled in as shell words, so a path holding a `$`, a quote, a backtick or a
- * space reaches the shell as itself instead of expanding there (or as a replacement pattern here). The admin
- * command and the shell block quote their paths the same way.
- */
 export function shimScript(template: string, nodePath: string, cliPath: string): string {
   return template.replace(/__NODE__|__CLI__/g, (placeholder) => shellQuote([placeholder === "__NODE__" ? nodePath : cliPath]));
 }
