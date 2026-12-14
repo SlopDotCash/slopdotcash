@@ -203,7 +203,7 @@ export function surfacesOf(path: string): ScanSurface[] {
     rubyManifest ||
     PACKAGE_MANAGER_CONFIGS.has(name) ||
     CARGO_CONFIG.test(lower) ||
-    BUILD_RECIPE.test(lower) ||
+    BUILD_RECIPE.test(lower) || TASKFILE_SOURCE.test(lower) ||
     inDirectory(lower, ".husky") ||
     inDirectory(lower, ".devcontainer") ||
     inDirectory(lower, ".vscode") ||

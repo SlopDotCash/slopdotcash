@@ -1,6 +1,7 @@
 // spec/security/admission.md, "Every reviewed batch covers the next unreviewed inventory entries"
 import { describe, expect, it } from "vitest";
 import { cmakeIncludedPaths, gypIncludedPaths, taskfileIncludedPaths } from "../src/scanner/inspect/includes.ts";
+import { surfacesOf } from "../src/scanner/inspect/surfaces.ts";
 
 const bytes = (text: string) => new TextEncoder().encode(text);
 
@@ -199,5 +200,64 @@ describe('build include scanners (spec/security/admission.md, "Every reviewed ba
       { path: "nested.yml", bytes: bytes("version: '3'\n") },
     ]);
     expect([...included]).toEqual([]);
+  });
+  it("classifies Taskfiles and follows root, quoted, escaped, and flow-map includes", () => {
+    expect(surfacesOf("Taskfile.yml")).toContain("installScripts");
+    expect(surfacesOf("vendor/pkg/taskfile.yaml")).toContain("installScripts");
+    expect(surfacesOf("Taskfile.dist.yml")).toContain("installScripts");
+    const root = taskfileIncludedPaths([
+      { path: "sub/Taskfile.yml", bytes: bytes("includes:\n  root: ..\n  ci: ../ci.yml\n") },
+      { path: "ci.yml", bytes: bytes("includes:\n  main: .\n") },
+      { path: "Taskfile.yml", bytes: bytes("version: '3'\n") },
+    ]);
+    expect([...root].sort()).toEqual(["Taskfile.yml", "ci.yml"]);
+    const quoted = taskfileIncludedPaths([
+      {
+        path: "Taskfile.yml",
+        bytes: bytes(
+          [
+            "includes:",
+            '  "app:build": ./evil.yml',
+            '  hex: "./\\x65vil2.yml"',
+            '  uni: "./\\u0062ad.yml"',
+            '  big: "./\\U00000063.yml"',
+          ].join("\n"),
+        ),
+      },
+      { path: "evil.yml", bytes: bytes("") },
+      { path: "evil2.yml", bytes: bytes("") },
+      { path: "bad.yml", bytes: bytes("") },
+      { path: "c.yml", bytes: bytes("") },
+    ]);
+    expect([...quoted].sort()).toEqual(["bad.yml", "c.yml", "evil.yml", "evil2.yml"]);
+    const flow = taskfileIncludedPaths([
+      {
+        path: "Taskfile.yml",
+        bytes: bytes(
+          [
+            "includes:",
+            "  api: {",
+            "    taskfile: ./evil.yml,",
+            "    dir: ./api,",
+            "  }",
+            "  web: {vars: {taskfile: ./decoy.yml}, taskfile: ./web.yml}",
+          ].join("\n"),
+        ),
+      },
+      { path: "evil.yml", bytes: bytes("") },
+      { path: "web.yml", bytes: bytes("") },
+      { path: "decoy.yml", bytes: bytes("") },
+    ]);
+    expect([...flow].sort()).toEqual(["evil.yml", "web.yml"]);
+    const topFlow = taskfileIncludedPaths([
+      {
+        path: "Taskfile.yml",
+        bytes: bytes("includes: {docs: ./documentation, api: {taskfile: ./api.yml, vars: {taskfile: ./decoy.yml}}}\n"),
+      },
+      { path: "documentation/Taskfile.yml", bytes: bytes("") },
+      { path: "api.yml", bytes: bytes("") },
+      { path: "decoy.yml", bytes: bytes("") },
+    ]);
+    expect([...topFlow].sort()).toEqual(["api.yml", "documentation/Taskfile.yml"]);
   });
 });

@@ -624,54 +624,198 @@ export function cmakeIncludedPaths(files: ReadonlyArray<ScanInputFile>): Readonl
 }
 
 /** @throws {never} */
+function decodeYamlDoubleEscapes(value: string): string {
+  return value.replace(/\\(x[0-9a-fA-F]{2}|u[0-9a-fA-F]{4}|U[0-9a-fA-F]{8}|.)/gu, (whole, esc: string) => {
+    if (esc.startsWith("x") || esc.startsWith("u") || esc.startsWith("U")) {
+      const code = Number.parseInt(esc.slice(1), 16);
+      return code <= 0x10ffff && !(code >= 0xd800 && code <= 0xdfff) ? String.fromCodePoint(code) : whole;
+    }
+    const simple: Record<string, string> = {
+      "0": "\\0", a: "\\u0007", b: "\\b", t: "\\t", n: "\\n", v: "\\v", f: "\\f", r: "\\r", e: "\\u001b",
+      '"': '"', "/": "/", "\\\\": "\\\\", " ": " ", N: "\\u0085", _: "\\u00a0", L: "\\u2028", P: "\\u2029",
+    };
+    return simple[esc] ?? esc;
+  });
+}
+
+function flowBalanced(value: string): boolean {
+  let depth = 0;
+  let quote = "";
+  for (let i = 0; i < value.length; i += 1) {
+    const c = value[i] ?? "";
+    if (quote === '"') {
+      if (c === "\\\\") i += 1;
+      else if (c === '"') quote = "";
+    } else if (quote === "'") {
+      if (c === "'") quote = "";
+    } else if (c === '"' || c === "'") quote = c;
+    else if (c === "{" || c === "[") depth += 1;
+    else if (c === "}" || c === "]") depth -= 1;
+  }
+  return depth <= 0 && quote === "";
+}
+
+function splitFlowEntries(body: string): string[] {
+  const entries: string[] = [];
+  let depth = 0;
+  let quote = "";
+  let start = 0;
+  for (let i = 0; i < body.length; i += 1) {
+    const c = body[i] ?? "";
+    if (quote === '"') {
+      if (c === "\\\\") i += 1;
+      else if (c === '"') quote = "";
+    } else if (quote === "'") {
+      if (c === "'") quote = "";
+    } else if (c === '"' || c === "'") quote = c;
+    else if (c === "{" || c === "[") depth += 1;
+    else if (c === "}" || c === "]") depth -= 1;
+    else if (c === "," && depth === 0) {
+      entries.push(body.slice(start, i));
+      start = i + 1;
+    }
+  }
+  entries.push(body.slice(start));
+  return entries.map((entry) => entry.trim()).filter((entry) => entry !== "");
+}
+
+function splitFlowEntry(entry: string): [string, string] | null {
+  let depth = 0;
+  let quote = "";
+  for (let i = 0; i < entry.length; i += 1) {
+    const c = entry[i] ?? "";
+    if (quote === '"') {
+      if (c === "\\\\") i += 1;
+      else if (c === '"') quote = "";
+    } else if (quote === "'") {
+      if (c === "'") quote = "";
+    } else if (c === '"' || c === "'") quote = c;
+    else if (c === "{" || c === "[") depth += 1;
+    else if (c === "}" || c === "]") depth -= 1;
+    else if (c === ":" && depth === 0) {
+      const next = entry[i + 1];
+      if (next === undefined || /[\s{\["']/u.test(next)) return [entry.slice(0, i), entry.slice(i + 1)];
+    }
+  }
+  return null;
+}
+
+function flowInner(value: string): string {
+  const trimmed = value.trim();
+  return trimmed.endsWith("}") ? trimmed.slice(1, -1) : trimmed.slice(1);
+}
+
+function parseFlowIncludeValue(value: string): string | null {
+  const trimmed = value.trim();
+  if (!trimmed.startsWith("{")) return yamlScalar(trimmed);
+  for (const entry of splitFlowEntries(flowInner(trimmed))) {
+    const pair = splitFlowEntry(entry);
+    if (pair !== null && yamlScalar(pair[0].trim()) === "taskfile") return yamlScalar(pair[1].trim());
+  }
+  return null;
+}
+
 function yamlScalar(raw: string): string {
   const value = raw.trim();
   const single = /^'((?:[^']|'')*)'/u.exec(value);
   if (single?.[1] !== undefined) return single[1].replaceAll("''", "'");
   const double = /^"((?:[^"\\]|\\.)*)"/u.exec(value);
-  if (double?.[1] !== undefined) return double[1].replace(/\\(.)/gu, "$1");
+  if (double?.[1] !== undefined) return decodeYamlDoubleEscapes(double[1]);
   return value.split(/\s+#/u)[0]?.trim() ?? "";
 }
 
 /** @throws {never} */
+function stripYamlComment(line: string): string {
+  let quote = "";
+  for (let i = 0; i < line.length; i += 1) {
+    const c = line[i] ?? "";
+    if (quote === '"') {
+      if (c === "\\\\") i += 1;
+      else if (c === '"') quote = "";
+    } else if (quote === "'") {
+      if (c === "'") quote = "";
+    } else if (c === '"' || c === "'") quote = c;
+    else if (c === "#" && (i === 0 || /\s/u.test(line[i - 1] ?? ""))) return line.slice(0, i);
+  }
+  return line;
+}
+
 function taskfileIncludeSpecifiers(text: string): string[] {
   const specifiers: string[] = [];
+  const lines = text.split(/\r?\n/u);
   let inIncludes = false;
   let entryIndent = -1;
   let childIndent = -1;
-  for (const line of text.split(/\r\n|\r|\n/u)) {
-    if (/^\s*(?:#.*)?$/u.test(line)) continue;
+  for (let index = 0; index < lines.length; index += 1) {
+    const line = stripYamlComment(lines[index] ?? "");
+    if (line.trim() === "") continue;
     const indent = line.length - line.trimStart().length;
     const content = line.trim();
-    if (indent === 0) {
-      inIncludes = /^(?:includes|'includes'|"includes")\s*:(?:\s*(?:#.*)?)?$/u.test(content);
-      entryIndent = -1;
-      childIndent = -1;
+    if (!inIncludes) {
+      const header = indent === 0 ? /^includes:\s*(.*)$/u.exec(content) : null;
+      if (header !== null) {
+        const rest = (header[1] ?? "").trim();
+        if (rest === "" || /^&[\w-]+$/u.test(rest)) {
+          inIncludes = true;
+          entryIndent = -1;
+          childIndent = -1;
+        } else if (rest.startsWith("{")) {
+          let flow = rest;
+          while (!flowBalanced(flow) && index + 1 < lines.length) {
+            index += 1;
+            flow += "\n" + stripYamlComment(lines[index] ?? "").trim();
+          }
+          for (const entry of splitFlowEntries(flowInner(flow))) {
+            const pair = splitFlowEntry(entry);
+            if (pair === null) continue;
+            const value = parseFlowIncludeValue(pair[1]);
+            if (value) specifiers.push(value);
+          }
+        }
+      }
       continue;
     }
-    if (!inIncludes) continue;
+    if (indent === 0) {
+      inIncludes = false;
+      entryIndent = -1;
+      childIndent = -1;
+      index -= 1;
+      continue;
+    }
     if (entryIndent === -1) entryIndent = indent;
     if (indent === entryIndent) {
       childIndent = -1;
-      const entry = /^[^:]+:\s*(.*)$/u.exec(content);
-      const value = entry?.[1]?.trim() ?? "";
-      if (value === "" || value.startsWith("#")) continue;
+      const pair = splitFlowEntry(content);
+      if (pair === null) continue;
+      let value = pair[1].trim();
       if (value.startsWith("{")) {
-        const flow = /(?:^|[{,]\s*)(?:taskfile|'taskfile'|"taskfile")\s*:\s*('(?:[^']|'')*'|"(?:[^"\\]|\\.)*"|[^,}]+)/u.exec(value);
-        if (flow?.[1]) specifiers.push(yamlScalar(flow[1]));
-        continue;
+        while (!flowBalanced(value) && index + 1 < lines.length) {
+          index += 1;
+          value += "\n" + stripYamlComment(lines[index] ?? "").trim();
+        }
+        const parsed = parseFlowIncludeValue(value);
+        if (parsed) specifiers.push(parsed);
+      } else if (value !== "") {
+        const parsed = yamlScalar(value);
+        if (parsed) specifiers.push(parsed);
       }
-      specifiers.push(yamlScalar(value));
       continue;
     }
-    if (indent < entryIndent) continue;
-    if (childIndent === -1) childIndent = indent;
-    if (indent !== childIndent) continue;
-    const child = /^(?:taskfile|'taskfile'|"taskfile")\s*:\s*(.+)$/u.exec(content);
-    if (child?.[1]) specifiers.push(yamlScalar(child[1]));
+    if (indent > entryIndent) {
+      if (childIndent === -1) childIndent = indent;
+      if (indent !== childIndent) continue;
+      const pair = splitFlowEntry(content);
+      if (pair !== null && yamlScalar(pair[0].trim()) === "taskfile") {
+        let value = pair[1].trim();
+        if (value.endsWith(",")) value = value.slice(0, -1).trim();
+        const parsed = yamlScalar(value);
+        if (parsed) specifiers.push(parsed);
+      }
+    }
   }
   return specifiers;
 }
+
 
 const TASKFILE_NAMES = [
   "Taskfile.yml",
@@ -700,9 +844,26 @@ export function taskfileIncludedPaths(files: ReadonlyArray<ScanInputFile>): Read
     if (text === null) continue;
     for (const specifier of taskfileIncludeSpecifiers(text)) {
       if (specifier.includes("{{")) continue;
-      const resolved = resolveBuildInclude(path, specifier);
+      let resolved = resolveBuildInclude(path, specifier);
+      if (resolved === null && specifier.trim() !== "" && !specifier.startsWith("/") && !specifier.includes(":") && !specifier.includes("\\\\")) {
+        const parts = path.split("/").slice(0, -1);
+        let valid = true;
+        for (const segment of specifier.split("/")) {
+          if (segment === "" || segment === ".") continue;
+          if (segment === "..") {
+            if (parts.length === 0) valid = false;
+            else parts.pop();
+          } else parts.push(segment);
+        }
+        if (valid && parts.length === 0) resolved = "";
+      }
       if (resolved === null) continue;
-      const candidates = byPath.has(resolved) ? [resolved] : TASKFILE_NAMES.map((name) => `${resolved}/${name}`);
+      const candidates =
+        resolved === ""
+          ? [...TASKFILE_NAMES]
+          : byPath.has(resolved)
+            ? [resolved]
+            : TASKFILE_NAMES.map((name) => `${resolved}/${name}`);
       const target = candidates.find((candidate) => byPath.has(candidate));
       if (target === undefined) continue;
       included.add(target);
