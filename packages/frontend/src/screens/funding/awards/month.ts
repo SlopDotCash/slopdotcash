@@ -35,6 +35,7 @@ export interface SavedAward {
 const monthFormat = new Intl.DateTimeFormat("en-US", { month: "long", timeZone: "UTC", year: "numeric" });
 const zeroAmount = /^0*(\.0*)?$/u;
 const wholeBaseUnits = /^[1-9][0-9]{0,19}$/u;
+const baseUnitsText = /^-?[0-9]+$/u;
 const elizaOctober = "2026-10";
 
 /** @throws {never} */
@@ -100,7 +101,7 @@ export function savedCommitmentMonths(storage: SlotStorage | undefined, projectI
 
 /** @throws {never} */
 export function editableUnits(base: string, decimals: number | null): string {
-  if (decimals === null) return base;
+  if (decimals === null || !baseUnitsText.test(base)) return base;
   try {
     return formatBaseUnits({ value: BigInt(base), decimals, grouping: false });
   } catch {
@@ -120,7 +121,7 @@ export function parsedGross(text: string, decimals: number | null): ParsedGross 
 /** @throws {never} */
 export function amountText(asset: MonthlyAsset | null): (base: string) => string {
   return (base) => {
-    if (asset === null) return `${base} token base units`;
+    if (asset === null || !baseUnitsText.test(base)) return `${base} token base units`;
     try {
       const known = knownAssetSymbol(asset);
       const symbol = known ?? (asset.symbol === null ? undefined : assetSymbol({ kind: "token", symbol: asset.symbol }));
