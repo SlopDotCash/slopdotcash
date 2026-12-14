@@ -39,11 +39,19 @@ export const FundingReward = Schema.Struct({
   asset: Schema.optional(Schema.NullOr(FundingAsset)),
 });
 
+const FundingDeployments = Schema.Array(FundingDeployment).check(
+  Schema.makeFilter(
+    (deployments: ReadonlyArray<{ readonly network: string; readonly vault: string }>) =>
+      new Set(deployments.map((deployment) => JSON.stringify([deployment.network, deployment.network.startsWith("solana") ? deployment.vault : deployment.vault.toLowerCase()]))).size === deployments.length,
+    { expected: "deployments that name each vault once per network" },
+  ),
+);
+
 export const FundingProject = Schema.Struct({
   id: Schema.String,
   slug: Schema.String,
   reward: FundingReward,
-  escrow: Schema.optional(Schema.Struct({ chain: Schema.optional(Schema.String), feeMode: Schema.optional(Schema.Literals(["deduct-from-gross", "charged-on-top"])), deployments: Schema.Array(FundingDeployment) })),
+  escrow: Schema.optional(Schema.Struct({ chain: Schema.optional(Schema.String), feeMode: Schema.optional(Schema.Literals(["deduct-from-gross", "charged-on-top"])), deployments: FundingDeployments })),
 });
 
 export type FundingDeployment = typeof FundingDeployment.Type;
