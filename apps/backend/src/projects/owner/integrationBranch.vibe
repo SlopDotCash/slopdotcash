@@ -37,7 +37,7 @@ export function declarationMatches(value: unknown, current: Json, repository: st
     declaration.schemaVersion === "1" &&
     declaration.projectId === current.id &&
     declaration.policyRevision === objectOf(current.terms)?.revision &&
-    target.fullName === repository &&
+    typeof target.fullName === "string" && target.fullName.toLowerCase() === repository.toLowerCase() &&
     target.id === objectOf(current.authority)?.repositoryId &&
     target.integrationBranch === branch &&
     steward.actorId === github.actorId &&
