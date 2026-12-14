@@ -28,6 +28,7 @@ export function periodBounds(period: Period): { readonly start: string; readonly
 
 /** @throws {RangeError} */
 export function pendingPeriods(next: Period, nowMillis: number): Period[] {
+  if (!Number.isFinite(nowMillis)) throw new RangeError("nowMillis must be finite");
   const pending: Period[] = [];
   let period = next;
   while (periodEndSeconds(period) * 1000 <= nowMillis) {
