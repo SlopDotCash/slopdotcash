@@ -1,0 +1,11 @@
+// spec/fees/submissionFeeSends.md, "A signed send is recorded before broadcast and one send per network is in flight"
+import { assert, describe, it } from "@effect/vitest"
+import { failureReason } from "../src/submissionFee/steps.vibe"
+
+const citation = `spec/fees/submissionFeeSends.md, "A signed send is recorded before broadcast and one send per network is in flight"`
+
+describe("failureReason", () => {
+  it(`names only a real HTTP status in a send failure (${citation})`, () => {
+    assert.deepStrictEqual([failureReason({ name: "Boom", status: 503 }), failureReason({ name: "Boom", status: 99 }), failureReason({ name: "Boom", status: 600 }), failureReason({ _tag: "RpcUnavailable", status: 99, message: "RPC HTTP failure: 503" }), failureReason({ _tag: "RpcUnavailable", message: "RPC HTTP failure: 099" })], ["unlabelled/Boom:status-503", "unlabelled/Boom", "unlabelled/Boom", "unlabelled/RpcUnavailable:status-503", "unlabelled/RpcUnavailable"])
+  })
+})

@@ -40,9 +40,10 @@ interface ErrorFields {
 }
 
 function statusOf(item: ErrorFields) {
-  if (Number.isSafeInteger(item.status)) return item.status
+  if (Number.isSafeInteger(item.status) && item.status >= 100 && item.status <= 599) return item.status
   const found = item._tag === "RpcUnavailable" && typeof item.message === "string" ? httpStatus.exec(item.message) : null
-  return found === null ? undefined : Number(found[1])
+  const named = found === null ? undefined : Number(found[1])
+  return named !== undefined && named >= 100 && named <= 599 ? named : undefined
 }
 
 export function failureReason(error: unknown): string {
