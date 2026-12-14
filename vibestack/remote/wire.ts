@@ -231,7 +231,8 @@ function isRunRequest(run: unknown): run is RunRequest {
 /** A ref inside the box's own namespace: `refs/vs/…`, no empty, `.` or `..` component, no `.lock` end. */
 const isVsRef = (value: unknown): value is string => typeof value === "string" && value.startsWith("refs/vs/")
   && /^[A-Za-z0-9._/-]+$/.test(value)
-  && value.split("/").every((part) => part !== "" && part !== "." && part !== ".." && !part.endsWith(".lock"));
+  && !value.includes("..")
+  && value.split("/").every((part) => part !== "" && !part.startsWith(".") && !part.endsWith(".") && !part.endsWith(".lock"));
 
 function toBox(frame: Record<string, unknown>): ToBox {
   if (frame.t === "start" && isRunRequest(frame.run)) return { t: "start", run: frame.run };

@@ -352,7 +352,7 @@ describe("wire", () => {
     // A result ref is fetched by the client, so it stays inside the box's refs/vs namespace like a pushed ref.
     expect(decodeFromBox(encode({ t: "result", base: sha, result: sha, ref: "refs/vs/k/out/r1" }, 8)))
       .toEqual({ n: 8, frame: { t: "result", base: sha, result: sha, ref: "refs/vs/k/out/r1" } });
-    for (const ref of ["refs/heads/main", "HEAD", "refs/vs/../../heads/main", "refs/vs/k/out/r1.lock", "refs/vs//out/r1", "refs/*"]) {
+    for (const ref of ["refs/heads/main", "HEAD", "refs/vs/../../heads/main", "refs/vs/k/out/r1.lock", "refs/vs//out/r1", "refs/*", "refs/vs/.hidden", "refs/vs/foo.", "refs/vs/foo..bar"]) {
       expect(() => decodeFromBox(encode({ t: "result", base: sha, result: sha, ref }, 8))).toThrow();
       expect(() => decodeToBox(encode({ t: "pushed", state: sha, ref }, 8))).toThrow();
     }
