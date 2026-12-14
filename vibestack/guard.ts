@@ -281,12 +281,32 @@ export function shellWrites(line: string, cwd: string): string[] {
   });
 }
 
-/** The files a shell command line deletes: the operands of `rm`, `git rm` and `unlink`, each resolved where it runs. */
+/** The files a shell command line deletes: the operands of `rm`, `git rm` and `unlink`, and the pathspecs of a forced `git clean`, each resolved where it runs. */
 export function shellDeletes(line: string, cwd: string): string[] {
   return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir }) => {
     let base = dir, args = rest;
     if (verb === "git") {
       for (; args[0]?.startsWith("-"); args = args.slice(args[0] === "-C" || args[0] === "-c" ? 2 : 1)) if (args[0] === "-C" && args[1]) base = path.resolve(base, args[1]);
+      if (args[0] === "clean") {
+        let force = false, dry = false;
+        const paths: string[] = [];
+        for (let at = 1; at < args.length; at++) {
+          const word = args[at]!;
+          if (word === "--") { paths.push(...args.slice(at + 1)); break; }
+          if (word === "--force") force = true;
+          else if (word === "--dry-run") dry = true;
+          else if (word === "--exclude") at++;
+          else if (word.startsWith("--")) continue;
+          else if (word.startsWith("-") && word.length > 1) {
+            for (let i = 1; i < word.length; i++) {
+              if (word[i] === "f") force = true;
+              else if (word[i] === "n") dry = true;
+              else if (word[i] === "e") { if (i === word.length - 1) at++; break; }
+            }
+          } else paths.push(word);
+        }
+        return force && !dry ? paths.filter(Boolean).map((target) => path.resolve(base, target)) : [];
+      }
       if (args[0] !== "rm") return [];
       args = args.slice(1);
     } else if (verb !== "rm" && verb !== "unlink") return [];
