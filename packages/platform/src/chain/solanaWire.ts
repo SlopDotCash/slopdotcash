@@ -376,7 +376,7 @@ export function encodeTransaction(transaction: Transaction): Uint8Array | undefi
   return encoded !== undefined && encoded.length <= MAX_TRANSACTION_BYTES ? encoded : undefined;
 }
 
-export type TokenIssue = "truncated" | "invalidOption" | "basePadding" | "accountTypeMismatch" | "uninitializedExtension" | "truncatedExtension";
+export type TokenIssue = "truncated" | "invalidOption" | "invalidState" | "basePadding" | "accountTypeMismatch" | "uninitializedExtension" | "truncatedExtension";
 
 export interface TokenExtension {
   readonly type: number;
@@ -454,6 +454,8 @@ export function decodeMint(data: Uint8Array): Decoded<MintAccount, TokenIssue> {
   return decodedBy(() => {
     if (data.length < MINT_SIZE) throw new Malformed<TokenIssue>("truncated");
     if (data.subarray(MINT_SIZE, ACCOUNT_SIZE).some((byte) => byte !== 0)) throw new Malformed<TokenIssue>("basePadding");
+    // The initialized byte is an enum (0 or 1), like the COption tags beside it: 2..255 is malformed, not uninitialized.
+    if (data[45] !== 0 && data[45] !== 1) throw new Malformed<TokenIssue>("invalidState");
     return {
       mintAuthority: optional(data, 0, (at) => key(data, at)),
       supply: u64(data, 36),
@@ -469,6 +471,8 @@ export function decodeMint(data: Uint8Array): Decoded<MintAccount, TokenIssue> {
 export function decodeTokenAccount(data: Uint8Array): Decoded<TokenAccount, TokenIssue> {
   return decodedBy(() => {
     if (data.length < ACCOUNT_SIZE) throw new Malformed<TokenIssue>("truncated");
+    // SPL account state is 0 uninitialized, 1 initialized, 2 frozen; anything else is malformed.
+    if (data[108] > 2) throw new Malformed<TokenIssue>("invalidState");
     return {
       mint: key(data, 0),
       owner: key(data, 32),
