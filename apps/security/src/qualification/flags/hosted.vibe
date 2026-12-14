@@ -184,6 +184,10 @@ effect function provisionFixtureResources(run: string, names: FlagNames, owned: 
   }
 }
 
+export function migrationNames(names: ReadonlyArray<string>): ReadonlyArray<string> {
+  return names.filter((name) => name.toLowerCase().endsWith(".sql")).toSorted()
+}
+
 effect function writeFixtureConfig(input: FlagsRun & { readonly root: string; readonly workspace: string }, names: FlagNames, owned: Owned, report: FlagsReport) {
   const fs = try FileSystem.FileSystem
   const files = try Path.Path
@@ -194,7 +198,7 @@ effect function writeFixtureConfig(input: FlagsRun & { readonly root: string; re
   const migrations = files.join(input.workspace, "migrations")
   try fs.makeDirectory(migrations, { recursive: true })
   try fs.writeFileString(files.join(migrations, "0000_qualification_schema.sql"), flagsSchema)
-  const listed = (try fs.readDirectory(source)).filter((name) => name.endsWith(".sql")).toSorted()
+  const listed = migrationNames(try fs.readDirectory(source))
   const hashes: Array<{ readonly path: string; readonly sha256: string }> = []
   for (const name of listed) {
     const text = try fs.readFileString(files.join(source, name))
