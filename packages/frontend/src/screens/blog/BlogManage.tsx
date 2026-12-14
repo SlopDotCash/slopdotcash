@@ -231,7 +231,7 @@ function writtenBlock(block: BlogBlock): BlogBlock | undefined {
 }
 
 function fieldsOf(edited: Edited): BlogPostFields {
-  return { ...edited, body: edited.body.flatMap(({ block }) => writtenBlock(block) ?? []) };
+  return { ...edited, slug: edited.slug.trim().toLowerCase(), body: edited.body.flatMap(({ block }) => writtenBlock(block) ?? []) };
 }
 
 function withMedia(block: BlogBlock, kind: "image" | "video", mediaId: string): BlogBlock {
@@ -347,7 +347,7 @@ export function BlogEditor({ view, onSave, onAct, onUpload, onRetry }: EditorPro
           <Input value={fields.title} maxLength={160} onChange={(event) => set({ title: event.target.value })} />
         </Field>
         <Field label="Slug" hint={post?.everPublished === true ? "Fixed once published." : "3 to 80 lowercase letters, digits and hyphens."}>
-          <Input value={fields.slug} maxLength={80} disabled={post?.everPublished === true} spellCheck={false} autoCapitalize="none" onChange={(event) => set({ slug: event.target.value })} />
+          <Input value={fields.slug} disabled={post?.everPublished === true} spellCheck={false} autoCapitalize="none" onChange={(event) => set({ slug: event.target.value })} />
         </Field>
         <Field label="Summary" hint="At most 300 characters.">
           <Textarea value={fields.summary} maxLength={300} rows={3} onChange={(event) => set({ summary: event.target.value })} />
