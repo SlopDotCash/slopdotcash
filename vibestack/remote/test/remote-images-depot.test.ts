@@ -486,6 +486,27 @@ describe("depot", () => {
     expect(await listed()).toEqual([0, [entry("a"), entry("b"), entry("c")]]);
   });
 
+  it("learns a directory's format from its newest entry that is an entry at all, however many newer ones are not", async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "vsr-format-"));
+    dirs.push(root);
+    const paths = depotPaths({ root: path.join(root, "depot"), store: "linked" }, "r");
+    const worktree = path.join(root, "wt");
+    const entry = (hex: string) => `.spec-cache/action-${hex.repeat(24)}.json.zst`;
+    let clock = Date.now() - 60_000;
+    const make = (file: string, body: Buffer) => {
+      fs.mkdirSync(path.dirname(path.join(worktree, file)), { recursive: true });
+      fs.writeFileSync(path.join(worktree, file), body);
+      const at = new Date(clock += 2000);
+      fs.utimesSync(path.join(worktree, file), at, at);
+    };
+    make(entry("a"), zstdCompressSync(`${JSON.stringify({ stage: "action", parts: {} })}\n${JSON.stringify({ keyed: 1 })}`));
+    for (const hex of ["b", "c", "d"]) make(entry(hex), Buffer.from("not an entry"));
+    expect(await harvest(paths, worktree, "linked", "rw")).toBe(4);
+    const ledger = JSON.parse(read(paths.pool, "ledger.json")) as Ledger;
+    expect(ledger.reads).toEqual({ ".spec-cache": "keyed" });
+    expect([...ledger.fresh].sort()).toEqual(["a", "b", "c", "d"].map(entry).sort());
+  });
+
   it("is done pulling from the shared store by its deadline though another run holds the exchange, and at once when the run is cancelled", async () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "vsr-pull-"));
     dirs.push(root);
