@@ -2,7 +2,7 @@
 import type { Journal } from "../kernels/records/canonical.ts"
 import { batchDigest } from "../kernels/records/ids.vibe"
 import { compareCodeUnits } from "../client/snapshot/checks.vibe"
-import { type Completion, type Event, type Imports, type Reconciliation, Machine, canInvalidate, held, initial, machineOver, parseEvent, parseState } from "../../gen/points__historicalImport.effect.vibe"
+import { type Completion, type Event, type Imports, type Reconciliation, Machine, canInvalidate, distinctSources, held, initial, machineOver, parseEvent, parseState } from "../../gen/points__historicalImport.effect.vibe"
 
 export error HoldRecordInvalid { id: number; message: string }
 
@@ -90,8 +90,47 @@ effect function validatedRecord(value: unknown) {
   } satisfies ImportRecord
 }
 
+function verifiedState(value: unknown): Imports | undefined {
+  if (!isPlainObject(value)) return undefined
+  const parsed = parseState(value)
+  if (
+    parsed === undefined
+    || Object.keys(parsed.imports).length !== parsed.ids.length
+    || new Set(parsed.ids).size !== parsed.ids.length
+    || new Set(parsed.released).size !== parsed.released.length
+  ) {
+    return undefined
+  }
+  for (const id of parsed.ids) {
+    const entry = parsed.imports[id]
+    if (
+      id <= 0
+      || entry === undefined
+      || entry.sources <= 0
+      || !distinctSources(entry.sourceIds)
+      || !Number.isSafeInteger(entry.assessed + entry.held)
+    ) {
+      return undefined
+    }
+    if (entry.phase === "Reconciled" || entry.phase === "Released") {
+      if (!isCleanToken(entry.changesDigest) || !isCleanToken(entry.journalDigest)) return undefined
+    } else if (
+      entry.changesDigest !== ""
+      || entry.journalDigest !== ""
+      || entry.duplicateChecked
+      || entry.fundedChecked
+    ) {
+      return undefined
+    }
+    if (entry.phase === "Collecting" && (entry.assessed !== 0 || entry.held !== 0 || entry.coverageComplete)) {
+      return undefined
+    }
+  }
+  return parsed
+}
+
 export effect function importsRun(start: Imports = initial) {
-  const kept = try Ref.make(start === initial ? initial : parseState(start) ?? start)
+  const kept = try Ref.make(start === initial ? initial : verifiedState(start) ?? initial)
   return try machineOver(() => Ref.get(kept), (next) => Ref.set(kept, next))
 }
 
@@ -159,7 +198,7 @@ export effect function historicalHolds(journal: Journal, records: ReadonlyArray<
 
 export function publicationHeld(holds: Holds) {
   if (!isPlainObject(holds) || !Object.hasOwn(holds, "state")) return true
-  const parsed = parseState(holds.state)
-  if (parsed === undefined || Object.keys(parsed.imports).length !== parsed.ids.length) return true
+  const parsed = verifiedState(holds.state)
+  if (parsed === undefined) return true
   return parsed.ids.some((id) => held(parsed, id))
 }

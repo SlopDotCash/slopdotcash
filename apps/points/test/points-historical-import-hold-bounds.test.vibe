@@ -1,11 +1,14 @@
 // spec/points/historicalImport.md, "Story: Release historical rescoring only after it reconciles"; spec/points/historicalImport.md, "Each import has its own hold and published rules stay prior until a release"; spec/points/historicalImport.md, "Every source is assessed or explicitly held before reconciliation"; spec/points/historicalImport.md, "Reconciliation binds the exact changes to the current journal and the release follows it"
 import { assert, it } from "@effect/vitest"
-import { noImport } from "../gen/points__historicalImport.effect.vibe"
+import { type Imports, initial, noImport } from "../gen/points__historicalImport.effect.vibe"
 import {
   type Holds,
   type ImportRecord,
   HoldRecordInvalid,
   holdsOf,
+  importsLayer,
+  importsRun,
+  importsState,
   publicationHeld,
 } from "../src/historicalImport/hold.vibe"
 
@@ -278,5 +281,97 @@ it.effect('publicationHeld fails closed on tampered, unlisted, or invariant-viol
     forgedUncheckedHeld: true,
     unlistedImportHeld: true,
     nullHoldsHeld: true,
+  })
+})
+
+effect function layerStateOf(start: Imports) {
+  provide importsLayer(start) {
+    return try importsState()
+  }
+}
+
+it.effect('importsRun and importsLayer reset invariant-violating, unlisted, duplicate-id, dirty-digest, non-plain, or nullish non-initial start states to initial while preserving valid non-initial start states (spec/points/historicalImport.md, "Each import has its own hold and published rules stay prior until a release"; spec/points/historicalImport.md, "Reconciliation binds the exact changes to the current journal and the release follows it")', () => effect {
+  const validBuilt = try holdsOf([
+    {
+      id: 1,
+      sources: ["PR_1", "PR_2"],
+      completion: { assessed: 1, held: 1, coverageComplete: true },
+      reconciliation: { changesDigest: "changes-1", journalDigest: "journal-1", duplicateChecked: true, fundedChecked: true },
+    },
+  ], "journal-1")
+
+  const forgedCollectingReleased: Imports = {
+    ids: [1],
+    released: [1],
+    imports: { 1: { ...noImport, phase: "Collecting", sources: 1, sourceIds: [1] } },
+  }
+  const unlistedImport: Imports = {
+    ids: [1],
+    released: [],
+    imports: {
+      ...validBuilt.state.imports,
+      2: { ...noImport, phase: "Collecting", sources: 1, sourceIds: [2] },
+    },
+  }
+  const duplicateIds: Imports = {
+    ids: [1, 1],
+    released: [],
+    imports: validBuilt.state.imports,
+  }
+  const dirtyDigestState: Imports = {
+    ids: [1],
+    released: [],
+    imports: {
+      1: {
+        phase: "Reconciled",
+        sources: 2,
+        sourceIds: [1, 2],
+        assessed: 1,
+        held: 1,
+        coverageComplete: true,
+        duplicateChecked: true,
+        fundedChecked: true,
+        changesDigest: "changes-1\u200b",
+        journalDigest: "journal-1",
+      },
+    },
+  }
+  const nonPlainStart = Object.assign(Object.create({ extra: true }) as Record<string, unknown>, validBuilt.state) as unknown as Imports
+
+  const fromForged = try (try importsRun(forgedCollectingReleased)).get()
+  const fromUnlisted = try (try importsRun(unlistedImport)).get()
+  const fromDuplicateIds = try (try importsRun(duplicateIds)).get()
+  const fromDirtyDigest = try (try importsRun(dirtyDigestState)).get()
+  const fromNonPlain = try (try importsRun(nonPlainStart)).get()
+  const fromNull = try (try importsRun(null as unknown as Imports)).get()
+  const fromLayerForged = try layerStateOf(forgedCollectingReleased)
+
+  const resumed = try importsRun(validBuilt.state)
+  const beforeRelease = try resumed.get()
+  try resumed.send({ type: "release", id: 1, currentJournal: "journal-1" })
+  const afterRelease = try resumed.get()
+
+  try same({
+    fromForged,
+    fromUnlisted,
+    fromDuplicateIds,
+    fromDirtyDigest,
+    fromNonPlain,
+    fromNull,
+    fromLayerForged,
+    beforePhase: beforeRelease.imports[1]?.phase,
+    afterPhase: afterRelease.imports[1]?.phase,
+    afterReleased: afterRelease.released,
+  }, {
+    fromForged: initial,
+    fromUnlisted: initial,
+    fromDuplicateIds: initial,
+    fromDirtyDigest: initial,
+    fromNonPlain: initial,
+    fromNull: initial,
+    fromLayerForged: initial,
+    beforePhase: "Reconciled",
+    afterPhase: "Released",
+    afterReleased: [1],
   })
 })
