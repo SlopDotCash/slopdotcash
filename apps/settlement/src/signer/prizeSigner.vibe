@@ -41,6 +41,126 @@ const rowsPerVault = 20
 const Pins = Schema.Array(PinnedDeployment)
 const RpcUrls = Schema.Record(Schema.String, Schema.String)
 
+function isPlainObject(value: unknown): value is Readonly<Record<string, unknown>> {
+  try {
+    if (typeof value !== "object" || value === null || Array.isArray(value)) return false
+    const proto: unknown = Object.getPrototypeOf(value)
+    return proto === Object.prototype || proto === null
+  } catch {
+    return false
+  }
+}
+
+function ownData(record: Readonly<Record<string, unknown>>, key: string): { readonly ok: true; readonly present: boolean; readonly value: unknown } | { readonly ok: false } {
+  try {
+    const desc = Object.getOwnPropertyDescriptor(record, key)
+    if (desc === undefined) return { ok: true, present: false, value: undefined }
+    if (!desc.enumerable || "get" in desc || "set" in desc) return { ok: false }
+    return { ok: true, present: true, value: desc.value }
+  } catch {
+    return { ok: false }
+  }
+}
+
+function ownKeys(record: Readonly<Record<string, unknown>>): ReadonlyArray<string> | undefined {
+  try {
+    return Object.keys(record)
+  } catch {
+    return undefined
+  }
+}
+
+function isHttpUrl(value: string): boolean {
+  if (value.length === 0 || value.trim() !== value) return false
+  try {
+    const parsed = new URL(value)
+    return (parsed.protocol === "http:" || parsed.protocol === "https:") && parsed.hostname.length > 0
+  } catch {
+    return false
+  }
+}
+
+function isArrayValue(value: unknown): value is ReadonlyArray<unknown> {
+  try {
+    return Array.isArray(value)
+  } catch {
+    return false
+  }
+}
+
+function safeBigInt(value: number): bigint | undefined {
+  if (!Number.isSafeInteger(value) || value < 0) return undefined
+  try {
+    return BigInt(value)
+  } catch {
+    return undefined
+  }
+}
+
+function validRegion(entry: unknown): boolean {
+  if (!isPlainObject(entry)) return false
+  const start = ownData(entry, "start")
+  const length = ownData(entry, "length")
+  return start.ok && start.present && typeof start.value === "number" && Number.isInteger(start.value)
+    && length.ok && length.present && typeof length.value === "number" && Number.isInteger(length.value)
+}
+
+function validReviewEntry(entry: unknown): entry is ReviewedPrizeFactory {
+  if (!isPlainObject(entry)) return false
+  const stringKeys = ["network", "sourceCommit", "factory", "factoryCodeSha256", "deployerCodeSha256", "vaultCodeSha256", "registrar", "identityAuthority", "splitSigner", "feeRecipient"] as const
+  for (const key of stringKeys) {
+    const field = ownData(entry, key)
+    if (!field.ok || !field.present || typeof field.value !== "string") return false
+  }
+  const delay = ownData(entry, "bindingDelaySeconds")
+  if (!delay.ok || !delay.present || typeof delay.value !== "bigint") return false
+  const regions = ownData(entry, "vaultImmutableRegions")
+  if (!regions.ok || !regions.present || !isArrayValue(regions.value)) return false
+  const list = regions.value as unknown as Readonly<Record<string, unknown>>
+  const count = regions.value.length
+  for (let index = 0; index < count; index += 1) {
+    const item = ownData(list, String(index))
+    if (!item.ok || !item.present || !validRegion(item.value)) return false
+  }
+  return true
+}
+
+effect function validatedReviews(reviews: ReadonlyArray<ReviewedPrizeFactory>) {
+  if (!isArrayValue(reviews)) throw new ConfigInvalid({ name: "REVIEWED_PRIZE_FACTORIES", issue: "is malformed" })
+  const list = reviews as unknown as Readonly<Record<string, unknown>>
+  const valid: ReviewedPrizeFactory[] = []
+  for (let index = 0; index < reviews.length; index += 1) {
+    const item = ownData(list, String(index))
+    if (!item.ok || !item.present || !validReviewEntry(item.value)) throw new ConfigInvalid({ name: "REVIEWED_PRIZE_FACTORIES", issue: "contains an invalid reviewed factory" })
+    valid.push(item.value)
+  }
+  return valid
+}
+
+effect function sanitizedEnv(env: PrizeSignerEnv) {
+  if (!isPlainObject(env)) throw new ConfigInvalid({ name: "PAYMENT_NETWORK", issue: "environment is malformed" })
+  const keys = ownKeys(env)
+  if (keys === undefined) throw new ConfigInvalid({ name: "PAYMENT_NETWORK", issue: "environment is malformed" })
+  const clean: Record<string, string | undefined> = Object.create(null) as Record<string, string | undefined>
+  const fixedKeys = ["PAYMENT_NETWORK", "PAYMENT_DEPLOYMENTS", "PAYMENT_RPC_URLS", "SPLIT_SIGNER_PRIVATE_KEY", "SOLANA_SPLIT_SIGNER_SEED"] as const
+  for (const key of fixedKeys) {
+    const field = ownData(env, key)
+    if (!field.ok || (field.present && field.value !== undefined && typeof field.value !== "string")) {
+      throw new ConfigInvalid({ name: key, issue: "is malformed" })
+    }
+    if (field.present && typeof field.value === "string") clean[key] = field.value
+  }
+  for (const key of keys) {
+    if (!key.startsWith("PAYMENT_DEPLOYMENTS_PART_")) continue
+    const field = ownData(env, key)
+    if (!field.ok || (field.present && field.value !== undefined && typeof field.value !== "string")) {
+      throw new ConfigInvalid({ name: "PAYMENT_DEPLOYMENTS", issue: "invalid deployment pin frame" })
+    }
+    if (field.present && typeof field.value === "string") clean[key] = field.value
+  }
+  return clean as PrizeSignerEnv
+}
+
 export schema ListRow {
   readonly id: string
   readonly vault: string
@@ -73,8 +193,10 @@ effect function signerConfig(env: PrizeSignerEnv) {
   const registry = NETWORKS[network]
   if (registry.family !== "evm") throw new ConfigInvalid({ name: "PAYMENT_NETWORK", issue: "is not a prize network" })
   const urls = try jsonVar("PAYMENT_RPC_URLS", env.PAYMENT_RPC_URLS, RpcUrls)
-  const url = urls[network]
-  if (url === undefined || url === "") throw new ConfigInvalid({ name: "PAYMENT_RPC_URLS", issue: "has no URL for this network" })
+  const urlField = ownData(urls, network)
+  if (!urlField.ok || !urlField.present || typeof urlField.value !== "string" || urlField.value === "") throw new ConfigInvalid({ name: "PAYMENT_RPC_URLS", issue: "has no URL for this network" })
+  const url = urlField.value
+  if (!isHttpUrl(url)) throw new ConfigInvalid({ name: "PAYMENT_RPC_URLS", issue: "has an invalid URL for this network" })
   const key = env.SPLIT_SIGNER_PRIVATE_KEY ?? ""
   const signer = signerAddress(key)
   if (signer === undefined) throw new ConfigInvalid({ name: "SPLIT_SIGNER_PRIVATE_KEY", issue: "is not a private key" })
@@ -103,6 +225,12 @@ effect function finalizedRead(to: EvmAddress, data: `0x${string}`, block: bigint
   return try (try EvmRpc).call({ to, data, block })
 }
 
+effect function safeTimestamp(value: number) {
+  const parsed = safeBigInt(value)
+  if (parsed === undefined) throw new PrizeSignerRefused({ reason: "prize_state_unreadable" })
+  return parsed
+}
+
 effect function vaultView(config: SignerConfig, vault: EvmAddress, facts: { readonly rule: "split" | "picks"; readonly windowEnd: bigint; readonly payoutDeadline: bigint }, block: bigint, finalizedTime: number, now: number) {
   const split = facts.rule === "split" ? decodePrizeSplit(try finalizedRead(vault, PRIZE_SPLIT_CALL, block), try finalizedRead(vault, PRIZE_SPLIT_CHUNKS_CALL, block)) : undefined
   const picksBatches = facts.rule === "picks" ? decodePicksBatches(try finalizedRead(vault, PRIZE_PICKS_BATCHES_CALL, block)) : undefined
@@ -114,8 +242,8 @@ effect function vaultView(config: SignerConfig, vault: EvmAddress, facts: { read
     rule: facts.rule,
     windowEnd: facts.windowEnd,
     payoutDeadline: facts.payoutDeadline,
-    finalizedTime: try orDie(Effect.try(() => BigInt(finalizedTime))),
-    now: try orDie(Effect.try(() => BigInt(now))),
+    finalizedTime: try safeTimestamp(finalizedTime),
+    now: try safeTimestamp(now),
     split,
     picksBatches,
     freeBalance,
@@ -182,18 +310,29 @@ export effect function reopened(rows: ReadonlyArray<ListRow>, view: PrizeTimingV
   return ready
 }
 
-effect function vaultRun(config: SignerConfig, pin: PinnedDeployment, ready: ReadonlyArray<ListRow>, stale: ReadonlyArray<ListRow>, reviews: ReadonlyArray<ReviewedPrizeFactory>) {
+effect function vaultRun(config: SignerConfig, matchingPins: ReadonlyArray<PinnedDeployment>, ready: ReadonlyArray<ListRow>, stale: ReadonlyArray<ListRow>, reviews: ReadonlyArray<ReviewedPrizeFactory>) {
+  const [pin] = matchingPins
+  if (matchingPins.length !== 1 || pin === undefined) throw new PrizeSignerRefused({ reason: "ambiguous_prize_pin" })
   const vault = evmAddress(pin.vault)
   if (vault === undefined) throw new PrizeSignerRefused({ reason: "prize_pin_invalid" })
+  const matchingReviews = reviews.filter((review) => review.network === pin.network)
+  if (matchingReviews.length > 1) throw new PrizeSignerRefused({ reason: "ambiguous_reviewed_factory" })
+  const [reviewed] = matchingReviews
+  const reviewedFactory = reviewed === undefined ? undefined : evmAddress(reviewed.factory)
+  const reviewedAuthority = reviewed === undefined ? undefined : evmAddress(reviewed.identityAuthority)
+  const pinFactory = pin.factory === null ? undefined : evmAddress(pin.factory)
+  if (reviewedFactory !== undefined && pinFactory === reviewedFactory && reviewedAuthority !== undefined && config.signer === reviewedAuthority) {
+    throw new PrizeSignerRefused({ reason: "signer_is_identity_authority" })
+  }
   provide evmRpc({ urls: Redacted.make([Redacted.value(config.rpcUrl)]), chainId: config.chainId }) {
     const rpc = try EvmRpc
     if ((try rpc.chainId()) !== config.chainId) throw new PrizeSignerRefused({ reason: "wrong_chain" })
     const finalized = try rpc.head("finalized")
     const facts = try verifyPrizeDeployment({ network: pin.network, factory: pin.factory, vault, owner: pin.owner, asset: pin.asset, prizeId: pin.prizeId }, finalized.number, reviews)
-    const reviewed = reviews.find((review) => review.network === pin.network && review.factory === pin.factory?.toLowerCase())
-    if (config.signer === facts.identityAuthority || config.signer === reviewed?.identityAuthority) throw new PrizeSignerRefused({ reason: "signer_is_identity_authority" })
+    if (config.signer === facts.identityAuthority || (reviewedAuthority !== undefined && config.signer === reviewedAuthority)) throw new PrizeSignerRefused({ reason: "signer_is_identity_authority" })
     if (facts.frozen) return { signed: 0, refused: 0, waiting: ready.length }
     const latest = try rpc.head("latest")
+    if (latest.number < finalized.number) throw new PrizeSignerRefused({ reason: "prize_state_unreadable" })
     const view = try vaultView(config, vault, facts, finalized.number, finalized.timestamp, Math.max(latest.timestamp, finalized.timestamp))
     const listed = config.signer === facts.splitSigner ? [...try reopened(stale, view), ...ready] : ready
     let signed = 0
@@ -217,8 +356,10 @@ effect function vaultRun(config: SignerConfig, pin: PinnedDeployment, ready: Rea
 }
 
 export effect function signReadyLists(env: PrizeSignerEnv, reviews: ReadonlyArray<ReviewedPrizeFactory> = REVIEWED_PRIZE_FACTORIES, solana: SolanaSignerPrograms = SOLANA_SIGNER_PROGRAMS) {
-  if (env.PAYMENT_NETWORK === "solana-mainnet") return try signReadySolanaLists(env, solana)
-  const config = try signerConfig(env)
+  const clean = try sanitizedEnv(env)
+  if (clean.PAYMENT_NETWORK === "solana-mainnet") return try signReadySolanaLists(clean, solana)
+  const validReviews = try validatedReviews(reviews)
+  const config = try signerConfig(clean)
   try createJournal()
   const failures: string[] = []
   let signed = 0
@@ -226,12 +367,12 @@ export effect function signReadyLists(env: PrizeSignerEnv, reviews: ReadonlyArra
   let waiting = 0
   const vaults = [...new Set(config.pins.map((pin) => pin.vault.toLowerCase()))]
   for (const vault of vaults) {
-    const pin = config.pins.find((candidate) => candidate.vault.toLowerCase() === vault)
-    if (pin === undefined) continue
+    const matchingPins = config.pins.filter((candidate) => candidate.vault.toLowerCase() === vault)
+    if (matchingPins.length === 0) continue
     const listed = try rows(ListRow, sql`SELECT id, vault, kind, sequence, entries, excluded_actor_ids, total, count FROM prize_award_lists WHERE network = ${config.network} AND vault = ${vault} AND status = 'ready' ORDER BY kind, sequence LIMIT ${rowsPerVault}`)
     const stale = try rows(ListRow, sql`SELECT id, vault, kind, sequence, entries, excluded_actor_ids, total, count FROM prize_award_lists WHERE network = ${config.network} AND vault = ${vault} AND status = 'signed' AND signer <> ${config.signer} ORDER BY sequence DESC LIMIT 1`)
     if (listed.length === 0 && stale.length === 0) continue
-    const outcome = vaultRun(config, pin, listed, stale, reviews) catch effect (error) => {
+    const outcome = vaultRun(config, matchingPins, listed, stale, validReviews) catch effect (error) => {
       const kind = error instanceof PrizeSignerRefused ? error.reason : error._tag
       try Effect.logError("prize_signer_vault_failed", { vault, kind })
       failures.push(`${vault}: ${kind}`)
