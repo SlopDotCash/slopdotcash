@@ -6,6 +6,6 @@ const citation = `spec/backend/listing.md, "A restricted project is closed on ev
 
 describe("preflightMethod", () => {
   it(`reads the preflight request method in any case (${citation})`, () => {
-    assert.deepStrictEqual(["GET", "get", " Post ", "head", "delete"].map((value) => preflightMethod(value)), ["GET", "GET", "POST", "HEAD", "DELETE"])
+    assert.deepStrictEqual(["GET", "get", " Post ", "head", "delete", "OPTİONS", "optıons"].map((value) => preflightMethod(value)), ["GET", "GET", "POST", "HEAD", "DELETE", "OPTIONS", "OPTIONS"])
   })
 })
