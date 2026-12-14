@@ -16269,18 +16269,18 @@
     },
     {
       "path": "spec/frontend/requestedRepos.md",
-      "sha256": "f953f0663093aadf1f3bef0e0bd7a051e10b1eb5ac6d514a180ebe20e165c96c",
+      "sha256": "6171f4b92852f2c0c8258747f1e2964e785dfce4b812e152c6354dc3001e6ede",
       "module": "frontend__requestedRepos",
       "stories": [
         {
           "heading": "Story: See requested repos, flag one, renew or withdraw it",
-          "line": 50
+          "line": 52
         }
       ],
       "rules": [
         {
           "heading": "Story: See requested repos, flag one, renew or withdraw it / A board read keeps a ready board on screen and a failed one offers Try again",
-          "line": 57,
+          "line": 59,
           "definitions": [
             "BoardStatus",
             "RequestNotice",
@@ -16306,7 +16306,7 @@
         },
         {
           "heading": "Story: See requested repos, flag one, renew or withdraw it / One flag, renew or withdraw is in flight per lifetime, a success reloads the board and a refusal changes nothing else",
-          "line": 98,
+          "line": 100,
           "definitions": [
             "canSubmit",
             "submit",
