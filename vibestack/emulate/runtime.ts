@@ -110,12 +110,10 @@ export function isPidAlive(pid: number): boolean {
 
 let clockTicksPerSecond: number | undefined;
 
-/** When the process now holding `pid` started, where the platform can say; undefined where it cannot. */
 function processStartedAtMs(pid: number): number | undefined {
   if (process.platform === "linux") {
     try {
       const stat = fs.readFileSync(`/proc/${pid}/stat`, "utf8");
-      // Field 22 (starttime, clock ticks since boot); fields after the parenthesised comm start at field 3.
       const startTicks = Number(stat.slice(stat.lastIndexOf(")") + 2).split(" ")[19]);
       const bootSeconds = Number(/^btime (\d+)$/m.exec(fs.readFileSync("/proc/stat", "utf8"))?.[1]);
       if (!Number.isFinite(startTicks) || !Number.isFinite(bootSeconds)) return undefined;
@@ -146,14 +144,6 @@ function processStartedAtMs(pid: number): number | undefined {
   return undefined;
 }
 
-/**
- * A record names the emulator this tool spawned only while the pid still belongs to that process. Records
- * survive in `.spec-cache/emulate/` across reboots and pid reuse, when the pid belongs to an unrelated
- * process that `stop` must not signal and `start`/`ps` must not report as the emulator. The spawned
- * process started before its record was written, so a process that started after `startedAt` is a
- * different process reusing the pid. Where the platform cannot report a start time, the pid is trusted
- * as before.
- */
 function isRecordAlive(record: ManagedEmulatorProcess): boolean {
   if (!isPidAlive(record.pid)) return false;
   const recordedAtMs = Date.parse(record.startedAt);

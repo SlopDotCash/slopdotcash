@@ -14,7 +14,6 @@ function makeTempDir(): string {
   return dir;
 }
 
-/** A detached process-group leader, like a spawned emulator, that this tool never started. */
 function spawnUnrelated(): number {
   const child = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], {
     detached: true,
@@ -58,7 +57,6 @@ describe("emulate pid records", () => {
   it.skipIf(process.platform === "win32")(
     "does not signal or report a process that reused a recorded pid after the record was written",
     async () => {
-      // stop (named): the record predates the unrelated process now holding its pid, as after a reboot.
       const stopRoot = makeTempDir();
       const stopInnocent = spawnUnrelated();
       await settle();
@@ -69,7 +67,6 @@ describe("emulate pid records", () => {
       await settle();
       expect(isPidAlive(stopInnocent)).toBe(true);
 
-      // stop (all tracked) and ps take the same stale record as cleaned/pruned, never as running.
       const listRoot = makeTempDir();
       const listInnocent = spawnUnrelated();
       await settle();
@@ -83,7 +80,6 @@ describe("emulate pid records", () => {
       await settle();
       expect(isPidAlive(listInnocent)).toBe(true);
 
-      // start spawns a fresh emulator instead of reporting the unrelated process as already running.
       const startRoot = makeTempDir();
       fs.mkdirSync(path.join(startRoot, "emulators"), { recursive: true });
       fs.writeFileSync(path.join(startRoot, "emulators", "mock.mjs"), "setInterval(() => {}, 1000);\n");
