@@ -1,0 +1,11 @@
+// spec/settlement/reviewFund.md, "Term changes start with the next UTC month, and a month settles once from a complete read"
+import { assert, describe, it } from "@effect/vitest"
+import { reviewFundShape } from "../src/programs/settleReviewFunds.vibe"
+
+const citation = `spec/settlement/reviewFund.md, "Term changes start with the next UTC month, and a month settles once from a complete read"`
+
+describe("reviewFundShape", () => {
+  it(`reads the review fund flags in any case (${citation})`, () => {
+    assert.deepStrictEqual([[], ["--cycle", "2026-01", "--fund", "FundA"], ["--CYCLE", "2026-01", "--Fund", "FundA"], ["--other", "x"], ["--cycle"], ["--cycle", "2026-01", "--CYCLE", "2026-02"], ["--fund", " "]].map((args) => reviewFundShape(args)), [{ cycleText: undefined, fundId: undefined }, { cycleText: "2026-01", fundId: "FundA" }, { cycleText: "2026-01", fundId: "FundA" }, undefined, undefined, undefined, undefined])
+  })
+})

@@ -22,29 +22,35 @@ effect function lastClosedPeriod(now: number) {
   return try orDie(Effect.try(() => shiftPeriod(periodContaining(now), -1)))
 }
 
-effect function parseArgs(args: ReadonlyArray<string>, now: number) {
-  let period: Period | undefined = undefined
+export function reviewFundShape(args: ReadonlyArray<string>): { readonly cycleText: string | undefined; readonly fundId: string | undefined } | undefined {
+  let cycleText: string | undefined = undefined
   let fundId: string | undefined = undefined
   for (let index = 0; index < args.length; index += 1) {
-    const token = args[index]
+    const token = args[index]?.trim().toLowerCase()
     const value = args[index + 1]
     if (token === "--cycle") {
-      if (value === undefined || period !== undefined) throw new ReviewFundArguments({ message: "usage: settle-review-funds [--cycle YYYY-MM] [--fund <fund-id>]" })
-      const parsed = parsePeriod(value)
-      if (parsed === undefined) throw new ReviewFundArguments({ message: "cycle must be YYYY-MM" })
-      period = parsed
+      if (value === undefined || cycleText !== undefined) return undefined
+      cycleText = value
       index += 1
       continue
     }
     if (token === "--fund") {
-      if (value === undefined || value.trim() === "" || fundId !== undefined) throw new ReviewFundArguments({ message: "usage: settle-review-funds [--cycle YYYY-MM] [--fund <fund-id>]" })
+      if (value === undefined || value.trim() === "" || fundId !== undefined) return undefined
       fundId = value.trim()
       index += 1
       continue
     }
-    throw new ReviewFundArguments({ message: "usage: settle-review-funds [--cycle YYYY-MM] [--fund <fund-id>]" })
+    return undefined
   }
-  return { period: period ?? try lastClosedPeriod(now), fundId } satisfies ParsedArgs
+  return { cycleText, fundId }
+}
+
+effect function parseArgs(args: ReadonlyArray<string>, now: number) {
+  const shape = reviewFundShape(args)
+  if (shape === undefined) throw new ReviewFundArguments({ message: "usage: settle-review-funds [--cycle YYYY-MM] [--fund <fund-id>]" })
+  const period = shape.cycleText === undefined ? undefined : parsePeriod(shape.cycleText)
+  if (shape.cycleText !== undefined && period === undefined) throw new ReviewFundArguments({ message: "cycle must be YYYY-MM" })
+  return { period: period ?? try lastClosedPeriod(now), fundId: shape.fundId } satisfies ParsedArgs
 }
 
 effect function decisionReader() {
