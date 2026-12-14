@@ -11,7 +11,7 @@ import type { RegistryObservation } from "../gen/slopbot__repositoryScope.ts"
 import { Rejected as RequestRejected, apiStart } from "../gen/slopbot__valueRequests.effect.vibe"
 import { consumeValueRequest } from "../src/value/inference/consumer.vibe"
 import { leaseSources } from "../src/value/requests/leases.vibe"
-import { type Gathered, type Run, abandonUnfinished, aggregate, claimRequest, claimScope, dueRead, dueRequests, idle as idleRun, parkedScope, pickDue, recordOutcome, releaseUnqueuedClaim, resumeParked, startRequest, startRun } from "../src/value/requests/store.vibe"
+import { type Gathered, type Run, abandonUnfinished, aggregate, claimRequest, claimScope, dueRead, dueRequests, idle as idleRun, parkedScope, pickDue, recordOutcome, releaseUnqueuedClaim, ParkedChecksFailed, resumeParked, startRequest, startRun } from "../src/value/requests/store.vibe"
 import { confirmedReopen } from "../src/closeAttempt/penalty.vibe"
 import { flagsRead } from "../src/holds/store.vibe"
 import { Retention } from "../src/value/workUnits/types.vibe"
@@ -357,6 +357,22 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
     try same({ resumed, checked }, {
       resumed: 0,
       checked: targets.map((index) => ({ repository_id: 7200 + index, checked_at: at(50_000) })),
+    })
+    try batch([
+      sql`INSERT INTO project_revisions (project_id, revision, manifest, manifest_sha256, reason, created_at) VALUES ('parked-broken', 1, '{"id":"parked-broken","status":"active"}', '0000000000000000000000000000000000000000000000000000000000000000', 'Created', ${seededAt})`,
+      sql`INSERT INTO project_revision_kinds (project_id, revision, kind) VALUES ('parked-broken', 1, 'Created')`,
+      sql`INSERT INTO projects (id, status, revision, manifest, manifest_sha256, created_at, updated_at) VALUES ('parked-broken', 'active', 1, '{"id":"parked-broken","status":"active"}', '0000000000000000000000000000000000000000000000000000000000000000', ${seededAt}, ${seededAt})`,
+      sql`INSERT INTO project_repositories (repository_key, project_id) VALUES ('ada/parked-1', 'parked-broken')`,
+    ])
+    clock.set(t0 + 50_060_000)
+    const failed = resumeParked() catch effect (error) => match (error) {
+      when ParkedChecksFailed: error.repositories;
+      default: throw error;
+    }
+    const afterFailure = try (try D1).all(sql`SELECT repository_id, checked_at FROM slopbot_value_parked_checks WHERE repository_id BETWEEN 7201 AND 7208 ORDER BY repository_id`)
+    try same({ failed, afterFailure }, {
+      failed: [7201],
+      afterFailure: targets.map((index) => ({ repository_id: 7200 + index, checked_at: at(50_060) })),
     })
   })
   it.effect(`A blocked delivery counts from the pull request's highest attempt count, so a fresh delivery for a pull request blocked once ends both, an eighth retry in a row ends too, and stored rows that are not a state are skipped (spec/slopbot/valueRequests.md, "Blocked and transient outcomes back off per pull request, final ones stop"; spec/slopbot/valueRequests.md, "A ten-minute claim needs a due row and no other live claim on the same pull request")`, () => effect {

@@ -521,7 +521,11 @@ export effect function resumeParked(limit = parkedChecksPerRun) {
     ORDER BY c.checked_at IS NOT NULL, c.checked_at, parked.repository_id, parked.owner, parked.repo LIMIT ${limit}`)
   const observed = try Effect.forEach(targets, (row) => effect {
     const target: Target = { repositoryId: row.repository_id, owner: row.owner, repo: row.repo }
-    return { row, target, outcome: try exit(observe(try atCurrentPath(target))) } as const
+    const outcome = try exit(effect {
+      const ref = try atCurrentPath(target)
+      return try observe(ref)
+    })
+    return { row, target, outcome } as const
   }, { concurrency: 4 })
   let resumed = 0
   const failed: number[] = []
