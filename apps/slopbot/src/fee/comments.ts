@@ -76,8 +76,12 @@ export function solanaFeeOffered(
 
 /** @throws {never} */
 export function feeWays(options: ReadonlyArray<FeeOptionTerms>): FeeWay[] {
-  return options.flatMap((option) =>
-    address.test(option.contract)
+  const seen = new Set<string>();
+  return options.flatMap((option) => {
+    const key = [option.network, option.contract.toLowerCase(), option.token.toLowerCase(), option.amount, option.keptTo.toLowerCase()].join("\0");
+    if (seen.has(key)) return [];
+    seen.add(key);
+    return address.test(option.contract)
       ? [{
           network: option.network,
           networkName: `${networkNames[option.network] ?? option.network}${option.chainId === null ? "" : ` (chain ${option.chainId})`}`,
@@ -89,8 +93,8 @@ export function feeWays(options: ReadonlyArray<FeeOptionTerms>): FeeWay[] {
           decimals: option.decimals,
           stable: option.symbol !== "SLOP",
         }]
-      : [],
-  );
+      : [];
+  });
 }
 
 /** @throws {SyntaxError | RangeError} */
