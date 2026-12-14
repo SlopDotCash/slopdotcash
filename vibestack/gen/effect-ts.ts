@@ -738,6 +738,14 @@ function buildTemplate(name: string, source: string, text: string, options: Effe
     .find((n) => names.includes(n) || types.includes(n)) ?? generated.find((n) => names.includes(n))
     ?? (types.length && names.includes("T") ? "T" : undefined);
   if (reserved) fail(`${source}: \`${reserved}\` is a name of the generated Effect adapter (gen/${name}.effect.ts); name the definition otherwise`);
+  // The namespace imports themselves: a type named M or T is imported beside `import * as M`
+  // / `import type * as T`, and a wrapper parameter named M captures the namespace the
+  // wrapper calls through (return M.f(M) — the parameter, not the module).
+  if ((names.length || instances.length) && types.includes("M")) fail(`${source}: \`M\` is a name of the generated Effect adapter (gen/${name}.effect.ts); name the definition otherwise`);
+  if (types.includes("T")) fail(`${source}: \`T\` is a name of the generated Effect adapter (gen/${name}.effect.ts); name the definition otherwise`);
+  if ((names.length || instances.length) && funs.some((f) => f.params.some((param) => param.name === "M"))) {
+    fail(`${source}: \`M\` is the generated Effect adapter's module namespace (gen/${name}.effect.ts); rename the parameter otherwise`);
+  }
 
   const schemas = schemaLines(name, declared, foreignTypes, options);
   const usesBigInt = schemas.hasBigInt || /\bbigint\b/.test(text);

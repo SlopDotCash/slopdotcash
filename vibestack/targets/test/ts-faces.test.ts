@@ -231,6 +231,17 @@ describe("Wave 1C TypeScript & VibeLang faces", () => {
     }
     const effectText = `${LEDGER_TS}\nexport const Effect: number = 1;\n`;
     expect(() => effectAdapterTs("ledger", "spec/ledger.md", effectText, "pkg")).toThrow("Effect");
+    // A wrapper parameter named M captures the namespace import it calls through, and a
+    // type named M or T is imported beside the namespace imports of those names.
+    const paramText = `${LEDGER_TS}\nexport function pick(M: number): number { return M + 1; }\n`;
+    expect(() => effectAdapterTs("ledger", "spec/ledger.md", paramText, "pkg")).toThrow("rename the parameter");
+    expect(() => effectAdapterVibe("ledger", "spec/ledger.md", paramText, "pkg")).toThrow("rename the parameter");
+    for (const held of ["M", "T"]) {
+      const typeText = `${LEDGER_TS}\nexport type ${held} = number;\n`;
+      expect(() => effectAdapterTs("ledger", "spec/ledger.md", typeText, "pkg"), held).toThrow(held);
+    }
+    const typeMText = `${LEDGER_TS}\nexport type M = number;\n`;
+    expect(() => effectAdapterVibe("ledger", "spec/ledger.md", typeMText, "pkg")).toThrow("M");
   });
 
   it.concurrent("emits canonical gen/<m>.effect.ts that compiles under tsc --noEmit and passes runtime checks (null-proto maps, bigint, StandardSchemas, stored)", async () => {
