@@ -72,6 +72,7 @@ export function sameBytes(bytes: Uint8Array, from: number, to: number, value: nu
   //@ type bytes number[]
   //@ requires 0 <= from && from <= to && to <= bytes.length
   //@ decreases to - from
+  if (!Number.isSafeInteger(from) || !Number.isSafeInteger(to) || from < 0 || to < from || to > bytes.length) return false;
   if (from === to) return true;
   return bytes[from] === value && sameBytes(bytes, from + 1, to, value);
 }
@@ -102,6 +103,7 @@ export function isStrictPointEncoding(bytes: Uint8Array): boolean {
 export function wordAt(bytes: Uint8Array, at: number): number {
   //@ type bytes number[]
   //@ requires 0 <= at && at + 4 <= bytes.length
+  if (!Number.isSafeInteger(at) || at < 0 || at + 4 > bytes.length) return -1;
   return bytes[at] + 256 * bytes[at + 1] + 65536 * bytes[at + 2] + 16777216 * bytes[at + 3];
 }
 
