@@ -144,7 +144,9 @@ export function publishGen(root: string, staged: ReadonlyMap<string, string>, cl
       let saved: string | undefined;
       if (previous !== undefined) {
         undo ??= fs.mkdtempSync(path.join(dir, ".undo-"));
-        saved = path.join(undo, path.basename(file));
+        // Undo copies are keyed by basename no longer: owner gen/ dirs repeat package.json/_machine.ts/<spec>.ts,
+        // and a second same-named file would overwrite the first file's only copy before rollback.
+        saved = path.join(undo, `${changed.size}-${path.basename(file)}`);
         try { fs.linkSync(file, saved); } catch { fs.renameSync(file, saved); }
       }
       changed.set(file, saved);
