@@ -1,0 +1,11 @@
+// spec/backend/xConnection.md, "The callback claims one live pending flow whose originating session is still live"
+import { assert, describe, it } from "@effect/vitest"
+import { repeatedQueryField } from "../src/xConnection/routes.vibe"
+
+const citation = `spec/backend/xConnection.md, "The callback claims one live pending flow whose originating session is still live"`
+
+describe("repeatedQueryField", () => {
+  it(`refuses a repeated X connection field (${citation})`, () => {
+    assert.deepStrictEqual([repeatedQueryField(new URLSearchParams("actor=1&actor=2"), "actor"), repeatedQueryField(new URLSearchParams("state=a&state=b"), "state"), repeatedQueryField(new URLSearchParams("code=a&code=b"), "code"), repeatedQueryField(new URLSearchParams("error=a&error=b"), "error"), repeatedQueryField(new URLSearchParams("state=a&code=b"), "state")], [true, true, true, true, false])
+  })
+})

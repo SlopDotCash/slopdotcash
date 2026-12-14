@@ -88,7 +88,12 @@ function invalidBody() {
   return xBare(postPointsXStart.invalidRequestNoStore)
 }
 
+export function repeatedQueryField(query: URLSearchParams, name: string): boolean {
+  return query.getAll(name).length > 1
+}
+
 effect function profile(query: URLSearchParams) {
+  if (repeatedQueryField(query, "actor")) return xBare(getPointsXProfile.invalidActor)
   const actor = query.get("actor") ?? ""
   if (!actorShape.test(actor)) return xBare(getPointsXProfile.invalidActor)
   const link = try first(LinkRow, sql`SELECT l.x_id AS id, l.username, l.verified_at AS verifiedAt FROM points_x_links l JOIN points_members m ON m.actor_id = l.actor_id WHERE l.actor_id = ${actor} AND l.public = 1 AND m.public = 1`)
@@ -124,6 +129,7 @@ effect function start() {
 }
 
 effect function connect(client: XClient, stateHash: string, query: URLSearchParams, name: string | undefined, progress: Progress) {
+  if (repeatedQueryField(query, "error") || repeatedQueryField(query, "code")) return try failed("code_parameter", name)
   if (query.has("error")) return finish("cancelled", name)
   const code = query.get("code") ?? ""
   if (code === "" || code.length > longestCode) return try failed("code_parameter", name)
@@ -155,7 +161,7 @@ effect function callback(query: URLSearchParams) {
   const request = try HttpServerRequest.HttpServerRequest
   const client = (try AccountSettings).x
   const state = query.get("state") ?? ""
-  const validState = stateShape.test(state)
+  const validState = !repeatedQueryField(query, "state") && stateShape.test(state)
   const name = validState ? `${flowCookie}_${state}` : undefined
   const capability = (name === undefined ? undefined : request.cookies[name]) ?? request.cookies[flowCookie] ?? ""
   if (client === undefined) return try failed("not_configured", name)
