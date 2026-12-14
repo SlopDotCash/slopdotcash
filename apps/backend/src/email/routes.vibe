@@ -28,6 +28,15 @@ type Signed =
   | { readonly kind: "refused"; readonly response: HttpServerResponse.HttpServerResponse }
 
 const emailAddress = /^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]{1,64}@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$/u
+export function canonicalEmailAddress(value: unknown): string | undefined {
+  if (typeof value !== "string" || value.length > 254) return undefined
+  const trimmed = value.trim()
+  const canonical = trimmed.endsWith(".") ? trimmed.slice(0, -1) : trimmed
+  if (!emailAddress.test(canonical)) return undefined
+  const atIndex = canonical.lastIndexOf("@")
+  return `${canonical.slice(0, atIndex)}@${canonical.slice(atIndex + 1).toLowerCase()}`
+}
+
 const requestKeyShape = /^[A-Za-z0-9_-]{16,128}$/u
 const emailToken = /^[a-f0-9]{64}$/u
 const unsubscribeToken = /^[a-f0-9]{64}\.[a-f0-9]{64}$/u
@@ -217,11 +226,9 @@ effect function requestVerification() {
   const value = try boundedObject(bodyBytes)
   if (value === undefined) return privateBare(rows.invalidRequestS400)
   const { email: address, enabled: activity, idempotencyKey: requestKey, securityEnabled: security } = value
-  if (Object.keys(value).sort().join() !== "email,enabled,idempotencyKey,securityEnabled" || typeof address !== "string" || address.length > 254 || !emailAddress.test(address.trim())
+  const email = canonicalEmailAddress(address)
+  if (Object.keys(value).sort().join() !== "email,enabled,idempotencyKey,securityEnabled" || email === undefined
     || typeof requestKey !== "string" || !requestKeyShape.test(requestKey) || typeof activity !== "boolean" || typeof security !== "boolean") return privateBare(rows.invalidRequestS400)
-  const trimmed = address.trim()
-  const atIndex = trimmed.lastIndexOf("@")
-  const email = `${trimmed.slice(0, atIndex)}@${trimmed.slice(atIndex + 1).toLowerCase()}`
   const addressKey = try sha256Hex(email.toLowerCase())
   const mailAvailable = try enrollmentAvailable()
   const token = try randomToken(32)

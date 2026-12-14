@@ -1,0 +1,30 @@
+// spec/backend/email.md, "A verification request records the requested consent and is idempotent per request key"
+import { assert, describe, it } from "@effect/vitest"
+import { canonicalEmailAddress } from "../src/email/routes.vibe"
+
+const citation = 'spec/backend/email.md, "A verification request records the requested consent and is idempotent per request key"'
+
+describe("canonicalEmailAddress", () => {
+  it(`reads a root-dot mail domain as the same address (${citation})`, () => {
+    assert.deepStrictEqual(
+      {
+        plain: canonicalEmailAddress("user@example.com"),
+        rootDot: canonicalEmailAddress("user@example.com."),
+        upperDomain: canonicalEmailAddress("User@EXAMPLE.com."),
+        spaced: canonicalEmailAddress(" user@example.com. "),
+        doubleDot: canonicalEmailAddress("user@example.com.."),
+        noDomainDot: canonicalEmailAddress("user@localhost."),
+        nonString: canonicalEmailAddress(42),
+      },
+      {
+        plain: "user@example.com",
+        rootDot: "user@example.com",
+        upperDomain: "User@example.com",
+        spaced: "user@example.com",
+        doubleDot: undefined,
+        noDomainDot: undefined,
+        nonString: undefined,
+      },
+    )
+  })
+})
