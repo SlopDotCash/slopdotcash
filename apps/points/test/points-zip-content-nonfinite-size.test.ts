@@ -10,8 +10,8 @@ describe("zip entry content", () => {
   it("refuses a non-finite entry size before inflating", () => {
     const [entry] = zipEntries(bytes);
     expect(entry).toBeDefined();
-    expect(zipContent(bytes, entry!).length).toBe(content.length);
-    expect(() => zipContent(bytes, { ...entry!, size: Number.POSITIVE_INFINITY })).toThrow("archive entry size is invalid");
-    expect(() => zipContent(bytes, { ...entry!, size: Number.NaN })).toThrow("archive entry size is invalid");
+    expect(zipContent(bytes, entry).length).toBe(content.length);
+    expect(() => zipContent(bytes, { ...entry, size: Number.POSITIVE_INFINITY })).toThrow("archive entry size is invalid");
+    expect(() => zipContent(bytes, { ...entry, size: Number.NaN })).toThrow("archive entry size is invalid");
   });
 });
