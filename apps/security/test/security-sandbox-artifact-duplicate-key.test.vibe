@@ -1,0 +1,11 @@
+// spec/security/sandbox.md, "Story: Execute one verified artifact in isolation and always destroy the sandbox"
+import { assert, describe, it } from "@effect/vitest"
+import { repeatedJsonKey } from "../src/sandbox/run.vibe"
+
+const citation = `spec/security/sandbox.md, "Story: Execute one verified artifact in isolation and always destroy the sandbox"`
+
+describe("repeatedJsonKey", () => {
+  it(`refuses a sandbox artifact request naming one field twice (${citation})`, () => {
+    assert.deepStrictEqual(['{"artifactSha256":"a","artifactSha256":"b"}', '{"artifactSha256":"a","artifactSha\\u003256":"b"}', '{"a":{"interpreter":"a","interpreter":"b"}}', '{"artifactSha256":"a","interpreter":"python"}', '{"a":{"interpreter":"a"},"b":{"interpreter":"b"}}', '{"note":"\\"interpreter\\":1"}'].map((text) => repeatedJsonKey(text)), [true, true, true, false, false, false])
+  })
+})
