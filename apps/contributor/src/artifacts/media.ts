@@ -570,6 +570,7 @@ function webmMetadata(bytes: Uint8Array, complete: boolean): Dimensions | null {
   if (docType === undefined || docType.truncated || ascii(bytes, docType.payloadStart, docType.end) !== "webm") return null;
   const segment = ebmlElement(bytes, header.end, bytes.length);
   if (segment?.id !== "18538067") return null;
+  if (segment.end < bytes.length || (complete && segment.truncated)) return null;
   const children = ebmlChildren(bytes, segment.payloadStart, segment.availableEnd, complete);
   const tracks = children?.find((element) => element.id === "1654ae6b" && !element.truncated);
   const hasClusterPayload = children?.some((element) => element.id === "1f43b675" && webmClusterHasPayload(bytes, element, complete)) ?? false;

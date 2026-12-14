@@ -846,6 +846,7 @@ export function webmMedia(bytes: Uint8Array, complete: boolean): Media {
   if (header.end < 0) return none();
   const segment = ebmlElement(bytes, header.end, bytes.length);
   if (!segment.ok || segment.id !== segmentId) return none();
+  if (segment.end < bytes.length || (complete && segment.truncated)) return none();
   const children = ebmlChildren(bytes, segment.payloadStart, segment.availableEnd, complete);
   let tracks = missingElement();
   let i = 0;
