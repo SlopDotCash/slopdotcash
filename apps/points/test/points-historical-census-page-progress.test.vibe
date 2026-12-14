@@ -1,0 +1,33 @@
+// spec/points/census.md, "Pages follow the cursor chain and a changed count stops the pass"
+import { assert, it } from "@effect/vitest"
+import { GitHub } from "@repo/platform/github"
+import { slopCensusNode } from "../src/corrections/reviewed/packet.vibe"
+import { historicalSourceAudit } from "../src/corrections/reviewed/verify.vibe"
+
+const repository = "SlopDotCash/slopdotcash"
+const mergedAt = "2026-10-25T22:06:38Z"
+const earlier = { id: "PR_earlier", number: 1248, headRefOid: "a".repeat(40), mergedAt, repository: { id: slopCensusNode } }
+
+it.effect("Historical census pages with no new sources refuse instead of paging on fresh cursors", () => effect {
+  for (const scenario of ["empty", "duplicate", "endless-new"] as const) {
+    let served = 0
+    const paging = Layer.succeed(GitHub, {
+      json: () => die("Unexpected historical provider method"), pages: () => die("Unexpected historical provider method"),
+      bytes: () => die("Unexpected historical provider method"), send: () => die("Unexpected historical provider method"),
+      status: () => die("Unexpected historical provider method"),
+      graphql: (_query, _variables, schema) => effect {
+        served += 1
+        const nodes = scenario === "empty" ? [] : scenario === "duplicate" ? [earlier] : [{ ...earlier, id: `PR_${served}`, number: 1247 + served }]
+        const reply = { search: { issueCount: 2, pageInfo: { hasNextPage: served < 8, endCursor: `cursor-${served}` }, nodes } }
+        return try orDie(Schema.decodeUnknownEffect(schema)(reply))
+      },
+    })
+    provide paging {
+      const result = historicalSourceAudit(repository, slopCensusNode) catch (error) => error._tag
+      try Effect.try(() => {
+        assert.equal(result, "ReviewedRefused", scenario)
+        assert.equal(served, scenario === "empty" ? 1 : 2, scenario)
+      })
+    }
+  }
+})
