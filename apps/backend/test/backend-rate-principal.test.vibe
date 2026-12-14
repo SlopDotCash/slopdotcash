@@ -1,0 +1,11 @@
+// spec/backend/identity.md, "A flow starts pending, carries its audience and mode, and expires after five minutes"
+import { assert, describe, it } from "@effect/vitest"
+import { principalOf, retryAfterSeconds } from "../src/identity/rateWindow.vibe"
+
+const citation = `spec/backend/identity.md, "A flow starts pending, carries its audience and mode, and expires after five minutes"`
+
+describe("principalOf", () => {
+  it(`counts one rate principal per plain address spelling (${citation})`, () => {
+    assert.deepStrictEqual([principalOf({ "cf-connecting-ip": "203.0.113.7" }), principalOf({ "cf-connecting-ip": " 203.0.113.7 " }), principalOf({ "cf-connecting-ip": "" }), principalOf({ "cf-connecting-ip": "203.0.113.7, 198.51.100.2" }), principalOf({ "cf-connecting-ip": "2001:db8::1" }), retryAfterSeconds({ count: 9, expiresAt: 1060.2 }, 1000), retryAfterSeconds({ count: 9, expiresAt: Number.NaN }, 1000)], ["203.0.113.7", "203.0.113.7", "unattributed", "unattributed", "2001:db8::1", 61, 60])
+  })
+})

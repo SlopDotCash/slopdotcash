@@ -14,8 +14,8 @@ export error CounterInvalid
 export const windowSeconds = 60
 
 export function principalOf(headers: Readonly<Record<string, string | undefined>>) {
-  const address = headers["cf-connecting-ip"]
-  return address !== undefined && address.length <= 64 ? address : "unattributed"
+  const address = headers["cf-connecting-ip"]?.trim()
+  return address !== undefined && address.length <= 64 && /^[0-9A-Fa-f:.]+$/u.test(address) && (address.includes(".") || address.includes(":")) ? address : "unattributed"
 }
 
 export effect function windowKey(secret: Redacted.Redacted<string>, scope: string, principal: string) {
@@ -39,5 +39,6 @@ export effect function countRequest(key: string, nowSeconds: number, seconds = w
 }
 
 export function retryAfterSeconds(counted: Counted, nowSeconds: number) {
-  return Math.max(1, counted.expiresAt - nowSeconds)
+  if (!Number.isFinite(counted.expiresAt) || !Number.isFinite(nowSeconds)) return windowSeconds
+  return Math.max(1, Math.ceil(counted.expiresAt - nowSeconds))
 }
