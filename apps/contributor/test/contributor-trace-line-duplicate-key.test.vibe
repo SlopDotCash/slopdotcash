@@ -1,0 +1,11 @@
+// spec/contributor/traceServer.md, "A trace doubles accepted work only through its own single opened pull request, finalized by the merge, with a passing structural check"
+import { assert, describe, it } from "@effect/vitest"
+import { repeatedJsonKey } from "../src/traces/qualification.vibe"
+
+const citation = `spec/contributor/traceServer.md, "A trace doubles accepted work only through its own single opened pull request, finalized by the merge, with a passing structural check"`
+
+describe("repeatedJsonKey", () => {
+  it(`refuses a trace line naming one field twice (${citation})`, () => {
+    assert.deepStrictEqual(['{"run_id":"a","run_id":"b"}', '{"run_id":"a","run\\u005fid":"b"}', '{"header":{"run_id":"a","run_id":"b"}}', '{"run_id":"a"}', '{"a":{"run_id":"x"},"b":{"run_id":"y"}}', '{"note":"\\"run_id\\":1"}'].map((text) => repeatedJsonKey(text)), [true, true, true, false, false, false])
+  })
+})
