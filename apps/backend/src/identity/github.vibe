@@ -7,7 +7,7 @@ const userAgent = "slop-identity"
 const timeoutMs = 10_000
 
 export function callbackUrl(publicOrigin: string) {
-  return `${publicOrigin}/v1/oauth/callback`
+  return `${publicOrigin.replace(/\/+$/u, "")}/v1/oauth/callback`
 }
 
 function diagnosis(failure: OAuthFailed) {

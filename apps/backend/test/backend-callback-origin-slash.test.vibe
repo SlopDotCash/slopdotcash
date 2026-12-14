@@ -1,0 +1,11 @@
+// spec/backend/identity.md, "The callback claims a pending flow once and clears its verifier before contacting GitHub"
+import { assert, describe, it } from "@effect/vitest"
+import { callbackUrl } from "../src/identity/github.vibe"
+
+const citation = `spec/backend/identity.md, "The callback claims a pending flow once and clears its verifier before contacting GitHub"`
+
+describe("callbackUrl", () => {
+  it(`names one callback for either origin spelling (${citation})`, () => {
+    assert.deepStrictEqual([callbackUrl("https://slop.cash/"), callbackUrl("https://slop.cash")], ["https://slop.cash/v1/oauth/callback", "https://slop.cash/v1/oauth/callback"])
+  })
+})
