@@ -106,8 +106,10 @@ async function fillForm(host: HTMLElement) {
     setValue(select, "proj-alpha");
     setValue(name, "Acme Foundation");
     setValue(rulesUrl, "https://acme.example/rules.md");
-    setValue(rulesSha, "A".repeat(64));
-    setValue(slug, "ACME-Alpha-Q1");
+    expect(rulesSha.getAttribute("maxlength")).toBeNull();
+    expect(slug.getAttribute("maxlength")).toBeNull();
+    setValue(rulesSha, ` ${"A".repeat(64)} `);
+    setValue(slug, " ACME-Alpha-Q1 ");
     return Promise.resolve();
   });
   const checkbox = host.querySelector<HTMLButtonElement>('button[role="checkbox"]');
