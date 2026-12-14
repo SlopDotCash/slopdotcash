@@ -1,0 +1,11 @@
+// spec/contributor/publication.md, "The sitemap lists every fixed indexed page, each listed project and each published cycle, and no private route"
+import { assert, describe, it } from "@effect/vitest"
+import { repeatedJsonKey } from "../src/site/sitemap.vibe"
+
+const citation = `spec/contributor/publication.md, "The sitemap lists every fixed indexed page, each listed project and each published cycle, and no private route"`
+
+describe("repeatedJsonKey", () => {
+  it(`refuses a sitemap input naming one field twice (${citation})`, () => {
+    assert.deepStrictEqual(['{"projects":[]}', '{"projects":[],"projects":[]}', '{"projects":[],"\\u0070rojects":[]}', '{"rows":[{"slug":"a","slug":"b"}]}', '{"a":{"slug":"a"},"b":{"slug":"b"}}'].map((value) => repeatedJsonKey(value)), [false, true, true, true, false])
+  })
+})

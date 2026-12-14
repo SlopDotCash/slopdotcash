@@ -24,12 +24,71 @@ const minorUnits = /^(?:0|[1-9][0-9]*)$/u
 const cycleIndexPath = "data/cycles/index.json"
 const exactUtc = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/u
 
+export function repeatedJsonKey(text: string): boolean {
+  const stack: Array<Set<string> | null> = []
+  let index = 0
+  const readString = (): string | undefined => {
+    let value = ""
+    index += 1
+    while (index < text.length) {
+      const char = text[index] ?? ""
+      if (char === '"') {
+        index += 1
+        return value
+      }
+      if (char === "\\") {
+        const next = text[index + 1] ?? ""
+        if (next === "u") {
+          const code = Number.parseInt(text.slice(index + 2, index + 6), 16)
+          if (!Number.isFinite(code)) return undefined
+          value += String.fromCharCode(code)
+          index += 6
+        } else {
+          value += next === "b" ? "\b" : next === "f" ? "\f" : next === "n" ? "\n" : next === "r" ? "\r" : next === "t" ? "\t" : next
+          index += 2
+        }
+      } else {
+        value += char
+        index += 1
+      }
+    }
+    return undefined
+  }
+  while (index < text.length) {
+    const char = text[index] ?? ""
+    if (char === "{") {
+      stack.push(new Set<string>())
+      index += 1
+    } else if (char === "[") {
+      stack.push(null)
+      index += 1
+    } else if (char === "}" || char === "]") {
+      stack.pop()
+      index += 1
+    } else if (char === '"') {
+      const value = readString()
+      if (value === undefined) return false
+      let next = index
+      while (next < text.length && " \t\n\r".includes(text[next] ?? "")) next += 1
+      const top = stack.at(-1)
+      if (text[next] === ":" && top instanceof Set) {
+        if (top.has(value)) return true
+        top.add(value)
+      }
+    } else {
+      index += 1
+    }
+  }
+  return false
+}
+
 effect function jsonFile(location: string, what: string) {
   const bytes = (try FileSystem.FileSystem).readFile(location) catch effect () => {
     throw refused(`${what} is unreadable: ${location}`)
   }
   if (bytes.length > inputBytesLimit) throw refused(`${what} exceeds the size limit: ${location}`)
   const text = try utf8Text(bytes, what)
+  if (repeatedJsonKey(text)) throw refused(`${what} names one field twice: ${location}`)
   return try Effect.try({ try: () => JSON.parse(text) as unknown, catch: () => refused(`${what} is not JSON: ${location}`) })
 }
 
