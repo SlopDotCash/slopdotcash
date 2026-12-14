@@ -13,11 +13,14 @@ describe("loopbackHost", () => {
         rootDot: loopbackHost("localhost."),
         ipv4: loopbackHost("127.0.0.2"),
         ipv6: loopbackHost("[::1]"),
+        mapped: loopbackHost("[::ffff:7f00:1]"),
         lookalike: loopbackHost("localhost.example.com"),
         bareSuffix: loopbackHost(".localhost"),
         publicIp: loopbackHost("128.0.0.1"),
+        mappedPublic: loopbackHost("[::ffff:8000:1]"),
+        outOfRange: loopbackHost("127.999.1.1"),
       },
-      { plain: true, subdomain: true, rootDot: true, ipv4: true, ipv6: true, lookalike: false, bareSuffix: false, publicIp: false },
+      { plain: true, subdomain: true, rootDot: true, ipv4: true, ipv6: true, mapped: true, lookalike: false, bareSuffix: false, publicIp: false, mappedPublic: false, outOfRange: false },
     )
   })
 })
