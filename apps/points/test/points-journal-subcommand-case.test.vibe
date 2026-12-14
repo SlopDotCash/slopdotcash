@@ -6,6 +6,6 @@ const citation = `spec/points/journal.md, "A batch records the collection mode t
 
 describe("journalSubcommand", () => {
   it(`reads the journal subcommand in any case (${citation})`, () => {
-    assert.deepStrictEqual(["build", "Build", " IMPORT ", "Verify-Retained", "unknown"].map((value) => journalSubcommand(value)), ["build", "build", "import", "verify-retained", "unknown"])
+    assert.deepStrictEqual(["build", "Build", " IMPORT ", "Verify-Retained", "İMPORT", "repair-recognitionſ", "VERİFY-RETAINED", "unknown"].map((value) => journalSubcommand(value)), ["build", "build", "import", "verify-retained", "import", "repair-recognitions", "verify-retained", "unknown"])
   })
 })
