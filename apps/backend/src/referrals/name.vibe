@@ -27,9 +27,14 @@ function looked(evidence: GitHubEvidence, limited = false): GitHubLookup {
 
 const GitHubUser = Schema.Struct({ id: Schema.optionalKey(Schema.Unknown) })
 
+export function ownerVerdict(id: unknown, actor: string): GitHubEvidence {
+  const stated = typeof id === "number" && Number.isSafeInteger(id) && id > 0 ? String(id) : typeof id === "string" && /^[1-9][0-9]{0,19}$/u.test(id) ? id : undefined
+  return stated === undefined ? "LookupUnavailable" : stated === actor ? "LoginBelongsToActor" : "LoginElsewhere"
+}
+
 effect function ownerOf(login: string) {
   const user = try (try GitHub).json(`/users/${login}`, GitHubUser, { limitBytes: lookupBytes })
-  return String(user.id)
+  return user.id
 }
 
 export effect function githubEvidence(text: string, actor: string, decided: boolean) {
@@ -38,7 +43,7 @@ export effect function githubEvidence(text: string, actor: string, decided: bool
     return failure._tag === "NotFound" ? looked("LoginAbsent") : looked("LookupUnavailable", failure._tag === "RateLimited")
   }
   if (typeof owner !== "string") return owner
-  return looked(owner === actor ? "LoginBelongsToActor" : "LoginElsewhere")
+  return looked(ownerVerdict(owner, actor))
 }
 
 export interface GitHubReadConfig {

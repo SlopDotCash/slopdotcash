@@ -1,0 +1,11 @@
+// spec/backend/referralCodes.md, "Write admission binds an authenticated member and the reviewed name bytes"
+import { assert, describe, it } from "@effect/vitest"
+import { ownerVerdict } from "../src/referrals/name.vibe"
+
+const citation = `spec/backend/referralCodes.md, "Write admission binds an authenticated member and the reviewed name bytes"`
+
+describe("ownerVerdict", () => {
+  it(`reads a referral name owner only from a stated id (${citation})`, () => {
+    assert.deepStrictEqual([ownerVerdict(7, "7"), ownerVerdict(8, "7"), ownerVerdict(undefined, "7"), ownerVerdict(0, "7"), ownerVerdict(7.5, "7"), ownerVerdict("007", "7")], ["LoginBelongsToActor", "LoginElsewhere", "LookupUnavailable", "LookupUnavailable", "LookupUnavailable", "LookupUnavailable"])
+  })
+})
