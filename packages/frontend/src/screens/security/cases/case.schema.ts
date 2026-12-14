@@ -113,7 +113,7 @@ export const SecurityCase = Schema.Struct({
   triagers: Schema.optional(Schema.Array(Triager)),
   events: Schema.optional(Schema.Array(CaseEvent)),
   deposit: Schema.optional(Schema.NullOr(Schema.Unknown)),
-}).check(Schema.makeFilter((record) => record.settlement === null || (record.settlement.transactionId !== undefined && record.settlement.privacyNotice !== undefined && record.settlement.ownerRequest !== undefined && (record.settlement.generation !== undefined || (record.settlement.ownerRequest !== null) === (record.settlement.state === "awaiting-owner-commitment"))), { expected: "a vault security case settlement owner request accompanies its owner commitment" }));
+}).check(Schema.makeFilter((record) => record.settlement === null || (record.settlement.transactionId !== undefined && record.settlement.privacyNotice !== undefined && record.settlement.ownerRequest !== undefined && (record.settlement.generation !== undefined || (record.settlement.ownerRequest !== null) === (record.settlement.state === "awaiting-owner-commitment")) && (record.settlement.generation !== undefined ? record.paymentRail === "direct" : record.paymentRail === "escrow"))), { expected: "a vault security case settlement owner request accompanies its owner commitment" }));
 
 export const CaseList = Schema.Struct({
   viewer: Schema.Struct({ githubId: Schema.String, githubLogin: Schema.String }),
