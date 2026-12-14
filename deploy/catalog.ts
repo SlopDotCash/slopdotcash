@@ -464,7 +464,7 @@ export function attesterLogicalId(config: ReviewedConfig): string {
   const suffix = network
     .split(/[^a-zA-Z0-9]+/u)
     .filter((part) => part.length > 0)
-    .map((part) => part[0]!.toUpperCase() + part.slice(1))
+    .map((part) => part[0]!.toUpperCase() + part.slice(1).toLowerCase())
     .join("");
   return `PaymentAttester${suffix}`;
 }
