@@ -125,7 +125,7 @@ export function assemblyHoldsOf(holds: ReadonlyArray<AttributionHold>, sources: 
     if (!held.has(source.id)) continue
     const times = new Set([source.acceptedAt])
     const acceptedAt = millisOf(source.acceptedAt)
-    const reviewMonths = source.merged !== undefined || (acceptedAt >= valuePolicyAt && closedReviewsCredit(source.author?.id ?? "", source.closedBy?.id ?? ""))
+    const reviewMonths = source.merged !== undefined || (acceptedAt >= valuePolicyAt && source.feeUnpaid !== true && closedReviewsCredit(source.author?.id ?? "", source.closedBy?.id ?? ""))
     if (!source.externalPrize && reviewMonths && Number.isFinite(acceptedAt)) {
       for (const review of source.reviews) {
         const submitted = review.submittedAt === null ? -1 : millisOf(review.submittedAt)
