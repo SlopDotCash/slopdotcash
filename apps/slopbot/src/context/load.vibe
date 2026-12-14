@@ -357,7 +357,12 @@ export effect function immutablePullComparison(repositoryId: number, pull: typeo
     const mergeBaseSha = compared.merge_base_commit?.sha ?? baseSha
     return buildComparisonFromFiles(compared.files, baseSha, commitSha.test(mergeBaseSha) ? mergeBaseSha : baseSha, pull.base.ref)
   }
-  const listed = try github.json(`${repositoryPath(repositoryId)}/pulls/${number}/files?per_page=100&page=1`, PullFilesList, { limitBytes: compareLimitBytes })
+  const listed: Array<typeof ComparedPath.Type> = []
+  for (let page = 1; listed.length < comparisonFileLimit; page++) {
+    const read = try github.json(`${repositoryPath(repositoryId)}/pulls/${number}/files?per_page=100&page=${page}`, PullFilesList, { limitBytes: compareLimitBytes })
+    listed.push(...read)
+    if (read.length < 100) break
+  }
   return buildComparisonFromFiles(listed, baseSha, baseSha, pull.base.ref)
 }
 

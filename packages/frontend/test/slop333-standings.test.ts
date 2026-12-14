@@ -1,4 +1,4 @@
-// spec/points/journal.md, "Public totals are views of the latest revisions, with penalties bounded by the month's credit"; spec/frontend/projections.md, "Monthly and lifetime standings sum the same accepted-work history"
+// spec/points/journal.md, "Public totals are views of the latest revisions, with penalties bounded by the month's credit"; spec/frontend/projections.md, "Monthly and lifetime standings sum the same accepted-work history"; spec/frontend/projections.md, "A public ranking leaves out the owner accounts and ranks everyone else among themselves"
 import { describe, expect, it } from "vitest";
 import { type JournalRow, standingHistory, standingRows } from "../src/screens/points/standings.ts";
 
@@ -15,6 +15,21 @@ const monthPoints = (revisions: ReadonlyArray<JournalRow>, now: string) =>
   standingRows(standingHistory({ generatedAt: at, revisions }), "month", Date.parse(now)).map((r) => [r.actor.login, r.points]);
 
 describe("slop333 standings counted totals", () => {
+  it("an owner account under any recorded login leaves the public ranking and everyone else is ranked among themselves (spec/frontend/projections.md, \"A public ranking leaves out the owner accounts and ranks everyone else among themselves\")", () => {
+    const owner = { id: "MDQ6VXNlcjE4NjMzMjY0", login: "LalaLune" };
+    const history = standingHistory({
+      generatedAt: at,
+      revisions: [
+        row("k-owner-old", "merged-pull-request", 90, {}, owner),
+        { ...row("k-owner-new", "merged-pull-request", 60, {}, { ...owner, login: "renamed-owner" }), recordedAt: "2026-11-11T00:00:00.000Z" },
+        row("k-shaw", "merged-pull-request", 70, {}, { id: "U_shaw", login: "ShawMakesMagic" }),
+        row("k-alice", "merged-pull-request", 30),
+        row("k-bob", "merged-pull-request", 30, {}, bob),
+      ],
+    });
+    expect(standingRows(history, "lifetime", Date.parse(at)).map((r) => [r.rank, r.actor.login, r.points])).toEqual([[1, "alice", 30], [1, "bob", 30]]);
+  });
+
   it("a review with a positive evaluated award for the same pull request counts once (spec/points/journal.md, \"Public totals are views of the latest revisions, with penalties bounded by the month's credit\")", () => {
     expect(points([
       row("k-review", "substantive-review", 30, { sourceId: "PRR_1", sourceUrl: "https://github.com/SlopDotCash/slopdotcash/pull/1#pullrequestreview-1", workUnitId: "wu-r1", provisional: false }),

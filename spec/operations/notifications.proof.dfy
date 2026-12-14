@@ -308,8 +308,8 @@ lemma SetNoticeElementProps(i: Inbox, id: int, updated: Notice, after: Inbox)
   requires after.clock == i.clock
   requires after.notices == setNotice(i, id, updated)
   requires securityKind(updated.kind) == updated.channel.SecurityOutbox?
-  requires updated.essential == (updated.channel.ActivityOutbox? && updated.kind.WalletChanged?)
-  requires updated.kind.WalletChanged? ==> updated.channel.ActivityOutbox?
+  requires updated.essential == (updated.channel.ActivityOutbox? && essentialKind(updated.kind))
+  requires essentialKind(updated.kind) ==> updated.channel.ActivityOutbox?
   requires updated.category == categoryOf(updated.kind)
   requires updated.channel.NoEmail? ==> updated.state.NotQueued? && updated.attempts == 0
   requires !updated.channel.NoEmail? ==> !updated.state.NotQueued?

@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from "@effect/vitest";
+import fs from "node:fs";
 import path from "node:path";
 import { loadConfig, ownerConfigFor, validateOwnerDir, type TargetLang } from "../../config.ts";
 import { createTempTracker, fixtureCitation, writeTestFiles } from "./_helpers.ts";
@@ -310,6 +311,17 @@ describe("vibestack.json v2 schema and ownerConfigFor", () => {
       }),
     });
     expect(() => loadConfig(badCwd)).toThrow(/must stay within the project root/);
+
+    for (const explore of [
+      { page: "..\\..\\secret.html" },
+      { readyPath: "//evil.example/health" },
+      { readyPath: "/\\evil.example/health" },
+    ]) {
+      const badExplore = makeProject({
+        "vibestack.json": JSON.stringify({ explore }),
+      });
+      expect(() => loadConfig(badExplore)).toThrow(/explore\.(page|readyPath)/u);
+    }
   });
 });
 
@@ -497,7 +509,8 @@ describe("polyglot workspace discovery, scanning, test paths, and citations", ()
     expect(codeDirOf("src/root.swift", root)).toBe("");
     expect(codeDirOf("apps/web/src/index.ts")).toBe("apps/web/");
 
-    expect(packageCode(root)).toEqual(["src/Root.kt", "src/root.swift"]);
+    fs.symlinkSync(path.join(root, "src/root.swift"), path.join(root, "src/linked.swift"));
+    expect(packageCode(root)).toEqual(["src/Root.kt", "src/linked.swift", "src/root.swift"]);
     expect(packageCode(path.join(root, "crates/api"))).toEqual(["src/lib.rs"]);
     expect(packageCode(path.join(root, "contracts"))).toEqual(["src/Vault.sol"]);
     expect(packageCode(path.join(root, "packages/ml"))).toEqual(["src/app.py"]);

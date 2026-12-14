@@ -154,12 +154,17 @@ function sameAssetAddress(network: string, left: string, right: string): boolean
   return isNetworkKey(network) && NETWORKS[network].family === "evm" ? left.toLowerCase() === right.toLowerCase() : left === right;
 }
 
-/** @throws {RangeError} */
-export function formatAssetAmount(value: bigint, asset: PaymentAsset, named?: NamedRewardAsset): string {
+/** @throws {never} */
+export function paymentAssetSymbol(asset: PaymentAsset, named?: NamedRewardAsset): string | undefined {
   const namedSymbol =
     named !== undefined && MAINNETS[named.network] === asset.network && named.decimals === asset.assetDecimals && sameAssetAddress(asset.network, named.address, asset.assetAddress)
       ? assetSymbol(named)
       : undefined;
-  const label = knownAssetSymbol(asset) ?? namedSymbol ?? `token ${asset.assetAddress.slice(0, 6)}…${asset.assetAddress.slice(-4)}`;
+  return knownAssetSymbol(asset) ?? namedSymbol;
+}
+
+/** @throws {RangeError} */
+export function formatAssetAmount(value: bigint, asset: PaymentAsset, named?: NamedRewardAsset): string {
+  const label = paymentAssetSymbol(asset, named) ?? `token ${asset.assetAddress.slice(0, 6)}…${asset.assetAddress.slice(-4)}`;
   return `${formatBaseUnits({ value, decimals: asset.assetDecimals })} ${label}`;
 }

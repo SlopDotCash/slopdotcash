@@ -187,6 +187,9 @@ layer(Layer.mergeAll(Started, noticePorts, webCrypto), { excludeTestServices: tr
     try save(history)
     const firstPage = try inbox(member)
     const secondPage = try inbox(member, firstPage.nextCursor ?? "")
+    const cursorParts = try orDie(Effect.try(() => JSON.parse(firstPage.nextCursor ?? "[]") as ReadonlyArray<string>))
+    const offsetCursor = JSON.stringify(["2030-01-01T07:00:00.000+07:00", cursorParts[1]])
+    const offsetPage = try inbox(member, offsetCursor)
     const invalidCursor = try ask("/api/v1/notifications?cursor=invalid", { as: member })
 
     const read = (eventKeys: unknown, options: Ask = {}) => ask("/api/v1/notifications/read", { as: member, json: { eventKeys }, ...options })
@@ -215,7 +218,7 @@ layer(Layer.mergeAll(Started, noticePorts, webCrypto), { excludeTestServices: tr
       cache: listedAnswer.cache,
       private: [digest, providerReference, version, "member@slop.test", "attempts"].filter((secret) => listedAnswer.text.includes(secret)),
       listed: { ...listed, notifications: withoutCreatedAt(listed.notifications) },
-      paging: [firstPage.notifications.length, secondPage.notifications.length, secondPage.nextCursor, firstPage.unread, new Set([...firstPage.notifications, ...secondPage.notifications].map((item) => item.eventKey)).size],
+      paging: [firstPage.notifications.length, secondPage.notifications.length, secondPage.nextCursor, firstPage.unread, new Set([...firstPage.notifications, ...secondPage.notifications].map((item) => item.eventKey)).size, offsetPage.notifications.map((item) => item.eventKey)],
       invalidCursor: [invalidCursor.status, invalidCursor.body],
       marks: [firstMark.body, replayMark.body, hiddenMark.body, caseRead.body],
       readAt: [(try readAt("project-revision:inbox:sent", member)) !== null, try readAt("wallet-claim:inbox-other", other), try readAt("wallet-claim:inbox-1", other)],
@@ -245,7 +248,7 @@ layer(Layer.mergeAll(Started, noticePorts, webCrypto), { excludeTestServices: tr
           { eventKey: "award-reserved:inbox-quiet", kind: "award_reserved", subject: "alpha", detail: null, actionPath: "/projects/alpha", sourceAt: at(1), readAt: null },
         ],
       },
-      paging: [100, 13, null, 113, 113],
+      paging: [100, 13, null, 113, 113, secondPage.notifications.map((item) => item.eventKey)],
       invalidCursor: [400, { error: "invalid_cursor" }],
       marks: [{ marked: 1 }, { marked: 0 }, { marked: 0 }, { marked: 1 }],
       readAt: [true, null, null],

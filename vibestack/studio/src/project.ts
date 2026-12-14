@@ -17,7 +17,7 @@ import { appScript as scriptOfApp, citations, codeDirs, filesUnder, packageCode,
 import type { Session, Verdict } from "../gen/index.ts";
 import type { Outline } from "../gen/outline.ts";
 import { manifestOf, nodesOf, type Ids, type Manifest } from "./doc.ts";
-import { closeSimWorker, graphOfSpec, simulateModule, specDirOf, type SpecModelGraph } from "./graph.ts";
+import { graphOfSpec, holdSimWorker, simulateModule, specDirOf, type SpecModelGraph } from "./graph.ts";
 import { outlineOf, specOrder } from "./markdown.ts";
 import { closePreview, ensurePreview, hasReactOwner, readStudioConfig, type PreviewInfo, type StudioOverrides } from "./preview.ts";
 export { hasReactOwner, readStudioConfig, type StudioOverrides };
@@ -770,7 +770,7 @@ export async function studioPreview(root: string, allowedOrigins: readonly strin
   return ensurePreview(root, components, allowedOrigins);
 }
 
-export { closePreview, closeSimWorker, simulateModule, specDirOf };
+export { closePreview, holdSimWorker, simulateModule, specDirOf };
 
 let pageBuild: Promise<unknown> | undefined;
 

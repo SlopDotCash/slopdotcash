@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { readText } from "../src/commands/publicRead.ts";
+import { readJson, readText } from "../src/commands/publicRead.ts";
 
 describe("publicRead origin confinement and error stream cleanup", () => {
   afterEach(() => {
@@ -94,5 +94,19 @@ describe("publicRead origin confinement and error stream cleanup", () => {
     );
     await expect(readText("https://slop.cash", "/data/points/0.ndjson?snapshot=1", 1024)).resolves.toBe(payload);
     expect(seenUrls).toEqual(["https://slop.cash/data/points/0.ndjson?snapshot=1"]);
+  });
+
+  test("refuses a public record whose bytes are not valid UTF-8 instead of silently replacing them", async () => {
+    const invalid = new Uint8Array([...new TextEncoder().encode('{"theme":"'), 0xff, ...new TextEncoder().encode('"}')]);
+    vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(new Response(invalid, { status: 200 }))));
+    await expect(readJson("https://slop.cash", "/data/seasons.json")).rejects.toThrow(
+      "/data/seasons.json is not valid UTF-8",
+    );
+  });
+
+  test("still reads a BOM-prefixed record and valid multibyte text", async () => {
+    const payload = new Uint8Array([0xef, 0xbb, 0xbf, ...new TextEncoder().encode('{"theme":"赛季"}')]);
+    vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(new Response(payload, { status: 200 }))));
+    await expect(readJson("https://slop.cash", "/data/seasons.json")).resolves.toEqual({ theme: "赛季" });
   });
 });

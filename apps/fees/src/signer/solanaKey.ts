@@ -1,4 +1,4 @@
-// spec/settlement/signer.md, "Each service key permits only its named operations and none can pay, withdraw or upgrade"; spec/fees/runtime.md, "Signing needs a live mode and owner-verified readiness for the exact wallet"
+// spec/settlement/signer.md, "Each service key permits only its named operations, and only the approved exceptions move funds"; spec/fees/runtime.md, "Signing needs a live mode and owner-verified readiness for the exact wallet"
 import { ed25519 } from "@noble/curves/ed25519.js";
 import { base58 } from "@scure/base";
 

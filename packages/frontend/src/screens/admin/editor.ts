@@ -2,7 +2,7 @@
 import { type ContributionField, contributionFields, templatePaths } from "@repo/contributor/render/fields";
 import type { Chain } from "@repo/settlement/kernels/networks";
 import { Result, Schema } from "effect";
-import type { RewardAssetKind } from "../../flows/projects/proposal.ts";
+import { contributionLength, type RewardAssetKind } from "../../flows/projects/proposal.ts";
 import { rewardAssetChoice } from "../../flows/security/bountyAsset.ts";
 import { rewardNetwork } from "../setup/fields/rewardAsset.ts";
 import { type AdminProject, chainOf, isRecord, type JsonRecord } from "./projects.ts";
@@ -147,7 +147,7 @@ export function skillErrors(skill: SkillDraft): Readonly<Record<ContributionFiel
   const started = skillStarted(skill);
   return Object.fromEntries(
     contributionFields.map((field) => {
-      const length = skill[field].trim().length;
+      const length = contributionLength(skill[field]);
       const minimum = field === "approvedScope" ? 6 : 0;
       return [field, started && (length < minimum || length > 2000)];
     }),

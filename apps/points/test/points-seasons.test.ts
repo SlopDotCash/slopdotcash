@@ -1,6 +1,6 @@
-// spec/points/seasons.md, "Story: Split a shared season pool with a per-project cap"; spec/points/seasons.md, "Each project's share is capped in basis points and excess redistributes to uncapped projects by Points"
+// spec/points/seasons.md, "Story: Split a shared season pool with a per-project cap"; spec/points/seasons.md, "Each project's share is capped in basis points and excess redistributes to uncapped projects by Points"; spec/points/seasons.md, "A season is a span of whole UTC months with a theme and the projects that opted in"
 import { describe, expect, test } from "vitest";
-import { cappedSeasonShares, defaultSeasonCapBasisPoints } from "../src/kernels/seasons.ts";
+import { cappedSeasonShares, defaultSeasonCapBasisPoints, seasonOutcomes } from "../src/kernels/seasons.ts";
 
 describe(`cappedSeasonShares (spec/points/seasons.md, "Each project's share is capped in basis points and excess redistributes to uncapped projects by Points")`, () => {
   test("redistributes excess across multiple passes without any project exceeding the cap", () => {
@@ -78,5 +78,27 @@ describe(`cappedSeasonShares (spec/points/seasons.md, "Each project's share is c
     expect(() => cappedSeasonShares({ pool: 100, capBasisPoints: 10_001, projects: [] })).toThrow(RangeError);
     expect(() => cappedSeasonShares({ pool: 100, projects: [{ projectId: "alpha", points: 10 }, { projectId: "alpha", points: 20 }] })).toThrow(RangeError);
     expect(() => cappedSeasonShares({ pool: 100, projects: [{ projectId: "alpha", points: -5 }] })).toThrow(RangeError);
+  });
+});
+
+describe(`seasonOutcomes (spec/points/seasons.md, "A season is a span of whole UTC months with a theme and the projects that opted in")`, () => {
+  const snapshot = (outcomeAt: string) => ({
+    generatedAt: "2027-01-02T00:00:00.000Z",
+    window: { from: "2026-12-01T00:00:00.000Z", to: "2027-01-02T00:00:00.000Z" },
+    repositories: [{ id: "repo-1", projectId: "alpha" }],
+    pullRequestOutcomes: [
+      { id: "pull-1", repository: "repo-1", state: "merged", openedAt: "2026-12-20T00:00:00.000Z", outcomeAt, models: [], clients: [] },
+    ],
+  });
+  const keys = { model: (identifier: string) => identifier, client: (value: string) => value };
+
+  test("buckets an offset outcome instant by its UTC month, not its local-date prefix", () => {
+    expect(seasonOutcomes(snapshot("2027-01-01T00:30:00+02:00"), keys).pulls?.[0]?.month).toBe(202612);
+    expect(seasonOutcomes(snapshot("2026-12-31T23:30:00-02:00"), keys).pulls?.[0]?.month).toBe(202701);
+    expect(seasonOutcomes(snapshot("2026-12-15T12:00:00.000Z"), keys).pulls?.[0]?.month).toBe(202612);
+  });
+
+  test("refuses an outcome instant that is not an instant", () => {
+    expect(() => seasonOutcomes(snapshot("2026-12garbage"), keys)).toThrow(RangeError);
   });
 });

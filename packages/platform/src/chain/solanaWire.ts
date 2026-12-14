@@ -324,6 +324,17 @@ class Writer {
 }
 
 function writeMessage(writer: Writer, message: Message): void {
+  const { header, accountKeys, instructions } = message;
+  const lookups = message.version === 0 ? message.lookups : [];
+  const total = lookups.reduce((sum, lookup) => sum + lookup.writableIndexes.length + lookup.readonlyIndexes.length, accountKeys.length);
+  if (
+    accountKeys.length < header.requiredSignatures ||
+    header.readonlySigned > header.requiredSignatures ||
+    header.readonlyUnsigned > accountKeys.length - header.requiredSignatures ||
+    total > 256 ||
+    instructions.some((instruction) => instruction.programIndex >= accountKeys.length || instruction.accounts.some((index) => index >= total))
+  )
+    throw new Malformed<WireIssue>("notEncodable");
   if (message.version === 0) writer.byte(0x80);
   writer.byte(message.header.requiredSignatures);
   writer.byte(message.header.readonlySigned);
@@ -356,10 +367,13 @@ export function encodeMessage(message: Message): Uint8Array | undefined {
 
 /** @throws {never} */
 export function encodeTransaction(transaction: Transaction): Uint8Array | undefined {
-  return encodedBy((writer) => {
+  const encoded = encodedBy((writer) => {
+    if (transaction.signatures.length !== transaction.message.header.requiredSignatures)
+      throw new Malformed<WireIssue>("notEncodable");
     writer.list(transaction.signatures, (signature) => writer.fixed(signature, 64));
     writeMessage(writer, transaction.message);
   });
+  return encoded !== undefined && encoded.length <= MAX_TRANSACTION_BYTES ? encoded : undefined;
 }
 
 export type TokenIssue = "truncated" | "invalidOption" | "basePadding" | "accountTypeMismatch" | "uninitializedExtension" | "truncatedExtension";
@@ -679,6 +693,11 @@ function present<A>(value: A | null | undefined): A | undefined {
   return value ?? undefined;
 }
 
+function optionalCount(value: number | null | undefined, issue: string): number | undefined {
+  const found = present(value);
+  return found === undefined ? undefined : count(found, issue);
+}
+
 function account(info: typeof RpcAccount.Type): Account {
   const [encoded, encoding] = info.data;
   if (encoding !== "base64" || encoded === undefined) throw new Unreadable("account data is not base64");
@@ -747,8 +766,8 @@ export function blockFromRpc(reply: typeof RpcBlock.Type): Decoded<BlockSummary 
     blockhash: hash(reply.blockhash, "blockhash is not 32 bytes"),
     previousBlockhash: hash(reply.previousBlockhash, "previous blockhash is not 32 bytes"),
     parentSlot: count(reply.parentSlot, "parent slot is not an exact integer"),
-    blockHeight: present(reply.blockHeight),
-    blockTime: present(reply.blockTime),
+    blockHeight: optionalCount(reply.blockHeight, "block height is not an exact integer"),
+    blockTime: optionalCount(reply.blockTime, "block time is not an exact integer"),
   });
 }
 
@@ -757,7 +776,7 @@ export function signaturesFromRpc(reply: typeof RpcSignatureEntries.Type, limit:
   return readable(() => {
     if (reply.length > limit) throw new Unreadable("page is longer than its limit");
     return reply.map((entry) => {
-      const blockTime = present(entry.blockTime);
+      const blockTime = optionalCount(entry.blockTime, "block time is not an exact integer");
       return {
         signature: must(isSignature(entry.signature) ? entry.signature : undefined, "signature is not 64 bytes"),
         slot: count(entry.slot, "slot is not an exact integer"),
@@ -774,7 +793,7 @@ export function statusesFromRpc(reply: typeof RpcStatusesReply.Type, expected: n
     if (reply.value.length !== expected) throw new Unreadable("status count differs from the request");
     return reply.value.map((status) => status === null ? undefined : {
       slot: count(status.slot, "slot is not an exact integer"),
-      confirmations: present(status.confirmations),
+      confirmations: optionalCount(status.confirmations, "confirmations are not an exact integer"),
       err: status.err !== null && status.err !== undefined,
       confirmationStatus: present(status.confirmationStatus),
     });
@@ -811,7 +830,7 @@ export function transactionFromRpc(reply: typeof RpcTransaction.Type, signature:
     const loaded = present(meta.loadedAddresses);
     return {
       slot: count(reply.slot, "slot is not an exact integer"),
-      blockTime: present(reply.blockTime),
+      blockTime: optionalCount(reply.blockTime, "block time is not an exact integer"),
       wire,
       transaction: decoded.value,
       meta: {
@@ -829,7 +848,7 @@ export function transactionFromRpc(reply: typeof RpcTransaction.Type, signature:
             programIndex: count(instruction.programIdIndex, "inner program index is not an exact integer"),
             accounts: instruction.accounts.map((index) => count(index, "inner account index is not an exact integer")),
             data: must(base58Decode(instruction.data), "inner instruction data is not base58"),
-            stackHeight: present(instruction.stackHeight),
+            stackHeight: optionalCount(instruction.stackHeight, "stack height is not an exact integer"),
           })),
         })),
       },
@@ -853,7 +872,7 @@ export function simulationFromRpc(reply: typeof RpcSimulationReply.Type, expecte
       err,
       failure: err ? String(JSON.stringify(reply.value.err)).slice(0, 200) : undefined,
       accounts: accounts.map(maybeAccount),
-      unitsConsumed: present(reply.value.unitsConsumed),
+      unitsConsumed: optionalCount(reply.value.unitsConsumed, "units consumed is not an exact integer"),
     };
   });
 }

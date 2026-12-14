@@ -112,6 +112,7 @@ it.live('Published penalty history is read once per PR and only within the publi
   net.reply(penaltiesUrl("skipping", ""), { json: penaltyPage("skipping", [spam, scam], "PR_kwZ") })
   net.reply(penaltiesUrl("drifted", ""), { json: penaltyPage("drifted", [penaltyRow("PR_kwA", "42", "spam", 4, "2026-11-03T10:00:00.000Z")], null) })
   net.reply(penaltiesUrl("legacy", ""), { json: penaltyPage("legacy", [spam], null, "slop-penalties:v1") }, { json: penaltyPage("legacy", [spam], null, "slop-penalties:v1") })
+  net.reply(penaltiesUrl("proto", ""), { json: penaltyPage("proto", [penaltyRow("PR_kwP", "42", "__proto__", 3, "2026-11-03T10:00:00.000Z")], null) })
   provide outboundVia(net.fetcher), webCrypto {
     const state = try projectPenaltyState("eliza")
     const loaded = try penaltyState(state.history ?? [])
@@ -128,6 +129,7 @@ it.live('Published penalty history is read once per PR and only within the publi
       drifted,
       legacy: [legacy.penalties.map((row) => row.itemNodeId), legacy.history],
       legacyHistory: try outcome(projectPenaltyHistory("legacy")),
+      proto: try outcome(projectPenaltyState("proto")),
       requests: net.seen.map((request) => request.url),
       unexpected: net.unexpected,
     }, {
@@ -141,7 +143,8 @@ it.live('Published penalty history is read once per PR and only within the publi
       drifted: "FeedRefused: Penalty history breaks the published penalty table",
       legacy: [["PR_kwA"], null],
       legacyHistory: "FeedRefused: Penalty feed page has invalid identity or pagination",
-      requests: [penaltiesUrl("eliza", ""), penaltiesUrl("eliza", "PR_kwB"), penaltiesUrl("drifted", ""), penaltiesUrl("legacy", ""), penaltiesUrl("skipping", ""), penaltiesUrl("legacy", "")],
+      proto: "FeedRefused: Invalid penalty history record",
+      requests: [penaltiesUrl("eliza", ""), penaltiesUrl("eliza", "PR_kwB"), penaltiesUrl("drifted", ""), penaltiesUrl("legacy", ""), penaltiesUrl("skipping", ""), penaltiesUrl("legacy", ""), penaltiesUrl("proto", "")],
       unexpected: [],
     })
   }

@@ -4,7 +4,7 @@ import { Button, DataState, ExternalLink, ListItem, NetworkMark, Skeleton, Token
 import { ExternalLink as LinkOut } from "lucide-react";
 import { useState } from "react";
 import { type FundersView, noFundersText } from "../../../../gen/frontend__projections.ts";
-import { CHAIN_NAMES, knownAssetSymbol } from "../../../kernels/assetText.ts";
+import { CHAIN_NAMES, type NamedRewardAsset, paymentAssetSymbol } from "../../../kernels/assetText.ts";
 import { transactionUrl } from "../../../kernels/explorers.ts";
 import { formatDate } from "../../projects/summary.ts";
 import type { ProjectDeposits } from "./funding.vibe";
@@ -12,6 +12,7 @@ import type { ProjectDeposits } from "./funding.vibe";
 export type VaultFundersProps = {
   view: FundersView;
   funders?: ProjectDeposits;
+  asset?: NamedRewardAsset;
   onRetry: () => void;
 };
 
@@ -42,7 +43,7 @@ function safeHttpsHref(raw: string | null | undefined): string | undefined {
   }
 }
 
-function FunderRow({ deposit }: { deposit: Deposit }) {
+function FunderRow({ deposit, asset }: { deposit: Deposit; asset?: NamedRewardAsset }) {
   const href = transactionUrl(deposit.network, deposit.transactionId);
   const attribution = deposit.invoiceAttribution;
   const funderHref = safeHttpsHref(attribution?.funderUrl);
@@ -87,7 +88,7 @@ function FunderRow({ deposit }: { deposit: Deposit }) {
       trailing={
         <TokenAmount
           value={formatBaseUnits({ value: BigInt(deposit.amountBase), decimals: deposit.assetDecimals })}
-          symbol={knownAssetSymbol({ network: deposit.network, assetAddress: deposit.assetAddress, assetDecimals: deposit.assetDecimals })}
+          symbol={paymentAssetSymbol({ network: deposit.network, assetAddress: deposit.assetAddress, assetDecimals: deposit.assetDecimals }, asset)}
           token={deposit.assetAddress}
         />
       }
@@ -102,7 +103,7 @@ function FunderRow({ deposit }: { deposit: Deposit }) {
   );
 }
 
-export function VaultFunders({ view, funders, onRetry }: VaultFundersProps) {
+export function VaultFunders({ view, funders, asset, onRetry }: VaultFundersProps) {
   const [showAll, setShowAll] = useState(false);
   if (view === "FundersHidden") return null;
   const deposits = funders?.deposits ?? [];
@@ -110,7 +111,7 @@ export function VaultFunders({ view, funders, onRetry }: VaultFundersProps) {
     <>
       <ul className="flex flex-col">
         {(showAll ? deposits : deposits.slice(0, shownRows)).map((deposit) => (
-          <FunderRow key={deposit.id} deposit={deposit} />
+          <FunderRow key={deposit.id} deposit={deposit} asset={asset} />
         ))}
       </ul>
       {deposits.length > shownRows ? (

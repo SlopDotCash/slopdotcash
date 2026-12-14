@@ -15,6 +15,11 @@ const families = {
   "Robinhood Chain": "Robinhood Chain",
   "Robinhood Chain Testnet": "Robinhood Chain",
   Solana: "Solana",
+  "Base Sepolia (test)": "Base",
+  "Ethereum Sepolia (test)": "Ethereum",
+  "Robinhood Chain Testnet (test)": "Robinhood Chain",
+  "Solana Devnet (test)": "Solana",
+  "Solana Testnet (test)": "Solana",
 } as const;
 
 export type NetworkMarkProps = Omit<ComponentProps<"span">, "children"> &
@@ -26,6 +31,10 @@ export type NetworkMarkProps = Omit<ComponentProps<"span">, "children"> &
     /** Hides the mark and its name from assistive technology, for when the network is already named beside it. */
     decorative?: boolean;
   };
+
+export function isMarkedNetwork(label: string): label is NetworkMarkProps["network"] {
+  return Object.hasOwn(families, label);
+}
 
 const brand = {
   // eslint-disable-next-line design-system/no-literal-colors -- Base "The Square" blue

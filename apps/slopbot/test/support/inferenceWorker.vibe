@@ -163,16 +163,16 @@ export function unresolvedVerdict(number: number) {
   return JSON.stringify(verdictOf(number))
 }
 
-function assessedOf(number: number, evidenceUrls: ReadonlyArray<string>) {
-  return { ...verdictOf(number), status: "assessed", tier: "micro", evidenceUrls, limitations: [] }
+function assessedOf(number: number, evidenceUrls: ReadonlyArray<string>, reviews: ReadonlyArray<unknown>) {
+  return { ...verdictOf(number), status: "assessed", tier: "micro", evidenceUrls, limitations: [], reviews }
 }
 
-export function assessedVerdict(number: number) {
-  return JSON.stringify(assessedOf(number, [`https://github.com/${repository}/pull/${number}`]))
+export function assessedVerdict(number: number, reviews: ReadonlyArray<unknown> = []) {
+  return JSON.stringify(assessedOf(number, [`https://github.com/${repository}/pull/${number}`], reviews))
 }
 
-export function jointVerdict(number: number, claimIds: ReadonlyArray<string>, evidenceUrls: ReadonlyArray<string>) {
-  return JSON.stringify({ units: [{ claimIds, assessment: assessedOf(number, evidenceUrls) }] })
+export function jointVerdict(number: number, claimIds: ReadonlyArray<string>, evidenceUrls: ReadonlyArray<string>, reviews: ReadonlyArray<unknown> = []) {
+  return JSON.stringify({ units: [{ claimIds, assessment: assessedOf(number, evidenceUrls, reviews) }] })
 }
 
 const providerHosts = new Set(["api.surplusintelligence.ai", "api.orbio.so"])

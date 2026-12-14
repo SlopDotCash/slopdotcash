@@ -11,7 +11,7 @@ export { SnapshotInvalid, decodeSnapshot, validatePaymentSnapshot, validatePubli
 export { type ImplementationWeight, type PenaltyDeductions, eventThirds, implementationShares, penaltyDeductions } from "./snapshot/shares.vibe"
 export { type Registry, compareCodeUnits, pointsOf, registryOf } from "./snapshot/checks.vibe"
 export { leaderboardMethodology } from "./snapshot/methodology.vibe"
-export { JournalPage, PointsIndex, PointsSummary, ShardEntry, ShardRow, SummaryContributor, journalPageSize, journalPenaltyAppliedThirds, maxShardBytes, pointsJournal, shardCount, shardPath } from "./journal.vibe"
+export { JournalPage, PointsIndex, PointsSummary, ShardEntry, ShardRow, SummaryContributor, collectedThroughOf, journalPageSize, journalPenaltyAppliedThirds, maxShardBytes, pointsJournal, shardCount, shardPath } from "./journal.vibe"
 export { DisputeAnswer, DisputeDetail, DisputeFiling, DisputeView, DisputedAward, DisputedAwards, answerDispute, disputeKeyPattern, disputeListSize, fileDispute, pointsDispute, pointsDisputes } from "./disputes.vibe"
 export { EventContributor, EventStanding, eventStanding } from "./eventStandings.vibe"
 export { ProtectedPointMonth, ProtectedPointMonths, protectedMonthsRoute } from "./protectedMonths.vibe"

@@ -16,6 +16,10 @@ const users = {
 const signInLink = named("link", "Sign in with GitHub");
 const evmCard = named("article", "EVM wallet");
 const solanaCard = named("article", "Solana wallet");
+const publicReuse = named("region", "Automatic payouts");
+const allowBase = named("checkbox", "Allow public reuse on Base", { within: publicReuse });
+const saveBase = named("button", "Save Base choice", { within: publicReuse });
+const reuseWrites = async () => (await site.sent()).filter((sent) => sent.path === "/api/v1/payments/wallets/public-reuse");
 const membersOf = (githubId: number) => site.sql("SELECT actor_id, public, closed_at FROM points_members WHERE github_id = ?", String(githubId));
 const sessionsOf = (actorId: unknown) => site.sql("SELECT count(*) AS sessions FROM points_sessions WHERE actor_id = ?", String(actorId));
 
@@ -61,6 +65,7 @@ describe("Resume an authorized destination after signing in", () => {
 
   // spec/frontend/composition.md, "Sign-in keeps only a safe same-origin return destination"
   it("a return destination off this origin is never followed", async () => {
+    await site.allow("^404 GET /data/points-summary\\.json$", "^console Failed to load resource: the server responded with a status of 404");
     await site.github(users.ada.login);
     await site.open(`/login?next=${encodeURIComponent("https://example.org/account")}`);
     await site.click(named("button", "Continue with GitHub"));
@@ -208,7 +213,7 @@ describe("An identity refresh applies only within the", () => {
 
 // spec/backend/wallets.md, "Story: Replace a payout wallet without losing the current destination"; spec/frontend/wallets.md, "Story: Choose a wallet without a lookalike taking its place"
 describe("Replace a payout wallet without losing the current", () => {
-  // spec/frontend/walletConsent.md, "Discovery offers announced and legacy providers and refuses conflicting ones"; spec/frontend/wallets.md, "A prompt uses the selected provider object and refuses after an account or chain change"; spec/backend/wallets.md, "Registration appends an immutable successor or returns the current registry row"; spec/settlement/payment.md, "A destination requires the current account and wallet consent"; spec/backend/bindingConsent.md, "EVM consent names one registered deployment, the authorized claim and an expected version"
+  // spec/frontend/walletConsent.md, "Discovery offers announced and legacy providers and refuses conflicting ones"; spec/frontend/wallets.md, "A prompt uses the selected provider object and refuses after an account or chain change"; spec/backend/wallets.md, "Registration appends an immutable successor or returns the current registry row"; spec/settlement/payment.md, "A destination requires the current account and wallet consent"; spec/backend/bindingConsent.md, "EVM consent names one registered deployment, the authorized claim and an expected version"; spec/frontend/walletConsent.md, "A member chooses public reuse once for the confirmed wallet on each signed network"
   it("the picker cancels without a wallet request, a", async () => {
     await site.wallets({ evm: { name: "Anvil Wallet" }, solana: { name: "Ed25519 Wallet" } });
     await signIn(users.kai.login, "/account#wallets");
@@ -217,6 +222,7 @@ describe("Replace a payout wallet without losing the current", () => {
 
     await site.click(connect);
     await shown(named("button", "Connect Anvil Wallet", { within: picker })).toMatchObject({ visible: true });
+    await shown(picker).toMatchObject({ text: expect.stringContaining("Your payout message and signature may become public on-chain.") as unknown });
     await site.press("Escape");
     await shown(picker).toMatchObject({ count: 0 });
     await expect.poll(() => site.focused()).toMatchObject({ name: "Connect EVM wallet" });
@@ -235,6 +241,15 @@ describe("Replace a payout wallet without losing the current", () => {
     await site.open("/account#wallets");
     await shown(evmCard).toMatchObject({ text: expect.stringContaining(first) as unknown });
 
+    await shown(allowBase).toMatchObject({ checked: false });
+    await shown(saveBase).toMatchObject({ disabled: true });
+    await site.click(allowBase);
+    expect(await reuseWrites()).toEqual([]);
+    await site.click(saveBase);
+    await shown({ text: "Saved · On", exact: true, within: publicReuse }).toMatchObject({ count: 1, visible: true });
+    await site.open("/account#wallets");
+    await shown(allowBase).toMatchObject({ checked: true });
+    await shown(named("checkbox", "Allow public reuse on Ethereum")).toMatchObject({ checked: false });
     const change = named("button", "Change EVM wallet");
     const question = named("heading", "Change EVM address?");
     await site.walletAccount(1);
@@ -242,6 +257,7 @@ describe("Replace a payout wallet without losing the current", () => {
     await site.click(change);
     await site.click(named("button", "Connect Anvil Wallet", { within: named("dialog", "Connect an EVM wallet") }));
     await shown(question).toMatchObject({ focused: true });
+    await shown(evmCard).toMatchObject({ text: expect.stringContaining("Your payout message and signature may become public on-chain.") as unknown });
     const signed = (await site.walletAsked()).filter((asked) => asked.method === "personal_sign").length;
     await site.click(named("button", "Keep saved"));
     await shown(question).toMatchObject({ count: 0 });
@@ -258,6 +274,8 @@ describe("Replace a payout wallet without losing the current", () => {
     await site.open("/account#wallets");
     await shown(evmCard).toMatchObject({ text: expect.stringContaining(second) as unknown });
     expect((await site.read(evmCard)).text).not.toContain(first);
+    await shown(allowBase).toMatchObject({ checked: false });
+    expect(await reuseWrites()).toHaveLength(1);
 
     await site.click(named("button", "Connect Solana wallet"));
     await site.click(named("button", "Connect Ed25519 Wallet", { within: named("dialog", "Connect a Solana wallet") }));
@@ -298,7 +316,7 @@ describe("Replace a payout wallet without losing the current", () => {
 
 // spec/backend/walletSignIn.md, "Story: Sign in with an authorized payout wallet when GitHub cannot vouch"; spec/backend/walletSignIn.md, "Story: Turn wallet sign-in off when a wallet is lost"
 describe("Sign in with a payout wallet", () => {
-  // spec/backend/walletSignIn.md, "A signed challenge opens a wallet session only for the one open, non-team account that authorized that wallet and allows wallet sign-in"; spec/backend/walletSignIn.md, "A wallet session reaches only Payouts, Inbox notices, payout authorization, vault binding consent, sign-out and the wallet sign-in switch"; spec/backend/walletSignIn.md, "Wallet sign-in starts on; turning it on needs a GitHub session; turning it off works from either session and ends every wallet session"
+  // spec/backend/walletSignIn.md, "A signed challenge opens a wallet session only for the one open, non-team account that authorized that wallet and allows wallet sign-in"; spec/backend/walletSignIn.md, "A wallet session reaches only Payouts, Inbox notices, payout authorization, vault binding consent, sign-out and the wallet sign-in switch"; spec/backend/walletSignIn.md, "Wallet sign-in starts on; turning it on needs a GitHub session; turning it off works from either session and ends every wallet session"; spec/frontend/walletConsent.md, "A member chooses public reuse once for the confirmed wallet on each signed network"
   it("an authorized wallet signs in and can be turned off", async () => {
     await site.allow("^console Failed to load resource: the server responded with a status of 403 \\(Forbidden\\)$", "^403 POST /api/v1/points/wallet-sign-in$");
     await site.wallets({ evm: { name: "Anvil Wallet" } });
@@ -314,6 +332,9 @@ describe("Sign in with a payout wallet", () => {
     await at("/earnings");
     await shown(named("heading", "Payouts", { level: 1 })).toMatchObject({ visible: true });
     await shown(named("button", users.lea.login, { exact: false })).toMatchObject({ visible: true });
+    await shown(publicReuse).toMatchObject({ text: expect.stringContaining("Sign in with GitHub to change these settings.") as unknown });
+    await shown(allowBase).toMatchObject({ count: 0 });
+    await shown(saveBase).toMatchObject({ count: 0 });
 
     await site.open("/account");
     await shown(named("heading", "Wallet sign-in")).toMatchObject({ visible: true });
@@ -333,7 +354,7 @@ describe("Sign in with a payout wallet", () => {
 
 // spec/backend/bindingConsent.md, "Story: Consent to bind the authorized payout wallet to a project vault"; spec/settlement/bindingAuthority.md, "Payouts reopens with the current wallet authorization or finalized binding"; spec/frontend/walletConsent.md, "Story: Claim a reserved award from one link"
 describe("Payout authorization", () => {
-  // spec/frontend/projections.md, "Award, funding and settlement status are independent facts"; spec/frontend/projections.md, "Ordinary public payment rows require finalized evidence and a public account"
+  // spec/frontend/projections.md, "Award, funding and settlement status are independent facts"; spec/frontend/projections.md, "Ordinary public payment rows require finalized evidence and a public account"; spec/frontend/projections.md, "Payment states keep award, funding and settlement apart"; spec/frontend/walletConsent.md, "A member chooses public reuse once for the confirmed wallet on each signed network"
   it("restores on reload", { timeout: 150_000 }, async () => {
     await site.allow(
       "^console Applying inline style violates the following Content Security Policy directive 'style-src 'self''",
@@ -376,6 +397,8 @@ describe("Payout authorization", () => {
     const signClaim = named("button", "Sign with Anvil Wallet", { within: claimDialog });
     const claimer = (await site.walletAddresses()).evm ?? "";
     await site.click(claim);
+    await shown(claimDialog).toMatchObject({ text: expect.stringContaining("This vault also needs a separate signature. Your payout message and signature may become public on-chain.") as unknown });
+    expect(await possessions()).toBe(0);
     await site.walletFail("eth_signTypedData_v4");
     await site.click(signClaim);
     await shown(claimProblem).toMatchObject({ visible: true });
@@ -469,6 +492,50 @@ describe("Payout authorization", () => {
       expect.objectContaining({ id: "payout-consent-award", contributionMonth: "2026-10", state: "reserved" }),
       expect.objectContaining({ id: "unlinked-paid", contributionMonth: null, state: "paid" }),
     ]));
+
+    const addAutomaticAward = async (nextProject: string, source: string) => {
+      const nextManifest = JSON.stringify({ id: nextProject, status: "active" });
+      const nextDigest = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(nextManifest))), (byte) => byte.toString(16).padStart(2, "0")).join("");
+      await site.sql("INSERT INTO project_revisions(project_id,revision,manifest,manifest_sha256,reason,actor_github_id,actor_github_login,created_at) VALUES(?,1,?,?,?,?,?,?)", nextProject, nextManifest, nextDigest, "Register second project", actor, users.kai.login, now);
+      await site.sql("INSERT INTO projects(id,status,revision,manifest,manifest_sha256,created_at,updated_at) VALUES(?,'active',1,?,?,?,?)", nextProject, nextManifest, nextDigest, now, now);
+      const automatic = await site.vault({ projectId: nextProject, walletAuthorization: "automatic-v1" });
+      await site.finalize();
+      await site.sql("INSERT INTO payment_obligations(id,project_id,github_user_id,network,chain,vault,asset_address,asset_decimals,gross_base,fee_base,source_digest,state,created_at) VALUES(?,?,?,'base-mainnet','base',?,?,6,'1000000','20000',?,'reserved',?)", `award-${nextProject}`, nextProject, actor, automatic.vault, automatic.asset, source.repeat(64), now);
+    };
+    await addAutomaticAward("automatic-payouts", "a");
+    await site.open("/earnings");
+    await shown({ text: "Consent needed", exact: true }).toMatchObject({ visible: true, count: 1 });
+    await shown({ text: "Wallet authorized", exact: true }).toMatchObject({ count: 0 });
+    await shown(publicReuse).toMatchObject({ text: expect.stringContaining("across all participating projects") as unknown });
+    const disclosure = (await site.read(publicReuse)).text;
+    expect(disclosure).toContain("Your wallet address, signature and signed message");
+    expect(disclosure).toContain("challenge and expiry");
+    expect(disclosure).toContain("public on-chain");
+    expect(disclosure).toContain("stays public permanently");
+    await shown(allowBase).toMatchObject({ count: 1, checked: false });
+    await shown(saveBase).toMatchObject({ disabled: true });
+    const beforeReuse = await possessions();
+    await site.click(allowBase);
+    expect(await reuseWrites()).toEqual([]);
+    await site.click(saveBase);
+    await shown({ text: "Wallet authorized", exact: true }).toMatchObject({ visible: true, count: 1 });
+    await shown({ text: "Needs wallet", exact: true }).toMatchObject({ count: 0 });
+    await shown(named("link", "Wallet authorized")).toMatchObject({ count: 0 });
+    await shown(authorize).toMatchObject({ count: 1 });
+    await addAutomaticAward("automatic-reuse", "f");
+    await site.open("/earnings");
+    await shown({ text: "Wallet authorized", exact: true }).toMatchObject({ count: 2 });
+    await shown(allowBase).toMatchObject({ count: 1, checked: true });
+    await shown(saveBase).toMatchObject({ disabled: true });
+    expect(await reuseWrites()).toEqual([{ method: "POST", path: "/api/v1/payments/wallets/public-reuse", actor }]);
+    await site.click(allowBase);
+    await site.click(saveBase);
+    await shown({ text: "Consent needed", exact: true }).toMatchObject({ count: 2 });
+    await shown({ text: "Wallet authorized", exact: true }).toMatchObject({ count: 0 });
+    expect(await possessions()).toBe(beforeReuse);
+    expect(await reuseWrites()).toHaveLength(2);
+    await shown(claim).toMatchObject({ count: 0 });
+    expect(await signs()).toBe(2);
     await accessible();
   });
 });
@@ -492,6 +559,7 @@ describe("Start and complete a GitHub sign-in flow", () => {
 
 // spec/frontend/projections.md, "Interface capability requirements survive responsive and accessibility modes"
 describe("Interface capability requirements survive responsive", () => {
+  // spec/frontend/presentation.md, "Each notice kind belongs to one of three Inbox categories"
   it("at 320 px, with reduced motion and 200% text, every", async () => {
     await site.wallets({ evm: { name: "Anvil Wallet" } });
     await site.open("/account");
@@ -530,6 +598,16 @@ describe("Interface capability requirements survive responsive", () => {
     await shown(named("heading", "Payouts", { level: 1 })).toMatchObject({ visible: true });
     await site.enlarge(named("main"));
     await accessible();
+    await site.restore();
+
+    const heldAt = new Date().toISOString();
+    await site.sql("INSERT INTO notifications(event_key,recipient_github_id,kind,subject,action_path,source_at,created_at) VALUES(?,?,'payout_held','vault-kit','/earnings',?,?)", `payout-held:reflow:${heldAt}`, String(users.lea.id), heldAt, heldAt);
+    await site.open("/inbox");
+    await shown(named("radio", "Reviews")).toMatchObject({ visible: true });
+    await accessible();
+    await site.enlarge(named("main"));
+    await accessible();
+    await shown(named("radio", "Reviews")).toMatchObject({ visible: true });
     await site.restore();
   });
 });
@@ -599,6 +677,38 @@ describe("Link a Tangled account to a member", () => {
   });
 });
 
+// spec/contributor/agentKey.md, "Story: Connect an agent with a personal read key"
+describe("Connect an agent with a personal read key", () => {
+  const access = named("region", "Agent access");
+  const keysOf = (githubId: number) => site.sql("SELECT revoked_at IS NULL AS in_use FROM agent_keys WHERE github_id = ? ORDER BY created_at, rowid", String(githubId));
+
+  // spec/contributor/agentKey.md, "An account holds at most one agent key in use, and creating one revokes the previous"
+  it("a member creates, rotates and revokes the key and sees whether one is in use after a reload", async () => {
+    await signIn(users.mae.login, "/account#agent-access");
+    await shown({ text: "No agent key is in use.", within: access }).toMatchObject({ visible: true });
+    await shown(named("button", "Revoke key", { within: access })).toMatchObject({ visible: true, disabled: true });
+
+    await site.click(named("button", "Create agent key", { within: access }));
+    await shown({ text: "Copy this key now. It is shown only once.", within: access }).toMatchObject({ visible: true });
+    await shown({ text: "It has not been used yet.", exact: false, within: access }).toMatchObject({ visible: true });
+    expect(await keysOf(users.mae.id)).toEqual([{ in_use: 1 }]);
+
+    await site.open("/account#agent-access");
+    await shown({ text: "Copy this key now. It is shown only once.", within: access }).toMatchObject({ count: 0 });
+    await shown({ text: "It has not been used yet.", exact: false, within: access }).toMatchObject({ visible: true });
+    await site.click(named("button", "Rotate agent key", { within: access }));
+    await shown({ text: "New agent key created. The previous key stopped working immediately.", within: access }).toMatchObject({ visible: true });
+    expect(await keysOf(users.mae.id)).toEqual([{ in_use: 0 }, { in_use: 1 }]);
+
+    await site.click(named("button", "Revoke key", { within: access }));
+    await shown({ text: "No agent key is in use.", within: access }).toMatchObject({ visible: true });
+    await shown(named("button", "Create agent key", { within: access })).toMatchObject({ visible: true });
+    await shown(named("button", "Revoke key", { within: access })).toMatchObject({ visible: true, disabled: true });
+    expect(await keysOf(users.mae.id)).toEqual([{ in_use: 0 }, { in_use: 0 }]);
+    await accessible();
+  });
+});
+
 // spec/frontend/referralSettings.md, "Story: Keep the referral claim surface absent while referrals are deferred"
 describe("Keep the referral claim surface absent", () => {
   // spec/frontend/referralSettings.md, "The claim surface renders only for an enabled program whose posting is activated"
@@ -621,6 +731,97 @@ describe("Keep the referral claim surface absent", () => {
     await expect.poll(async () => (await site.sent()).filter((sent) => sent.path === "/api/v1/referrals/me").length).toBeGreaterThan(1);
     await shown(referrals).toMatchObject({ count: 0 });
     await shown({ text: "Referral rewards could not be loaded. Retry." }).toMatchObject({ count: 0 });
+  });
+});
+
+// spec/settlement/slopDistribution.md, "Story: Post the newest funded tree within the growth cap and let members claim it"
+describe("Show a member's own SLOP distribution on Payouts", () => {
+  const distribution = named("region", "SLOP distribution");
+  const slop = (whole: string) => `${whole}${"0".repeat(18)}`;
+  const hex = (digit: string, length: number) => digit.repeat(length);
+  const close = (period: string) => site.sql("INSERT INTO slop_distribution_closes(period,share_base,treasury_base,observed_at) VALUES(?,?,?,?)", period, slop("5000"), slop("15000"), "2027-01-04T00:00:00.000Z");
+  const filing = async (period: string, kind: "original" | "correction", digest: string, entries: ReadonlyArray<readonly [number, "contributor" | "maintainer", string, string]>) => {
+    const placed = entries.reduce((sum, [, , , amount]) => sum + BigInt(slop(amount)), 0n).toString();
+    const correction = kind === "correction" ? ["The December weights omitted one funded project; corrected inputs.", String(users.root.id)] : [null, null];
+    await site.sql(
+      "INSERT INTO slop_distribution_filings(period,kind,mode,share_base,placed_before_base,total_base,placed_base,carry_base,input_digest,reason,actor_id,body,body_sha256,filed_at) VALUES(?,?,'dry_run',?,'0',?,?,'0',?,?,?,'{}',?,?)",
+      period, kind, slop("5000"), placed, placed, hex(digest, 64), ...correction, hex(digest, 64), "2027-01-05T00:00:00.000Z",
+    );
+    for (const [githubId, role, project, amount] of entries)
+      await site.sql("INSERT INTO slop_distribution_filing_entries(seq,github_id,role,project_id,amount_base) VALUES((SELECT seq FROM slop_distribution_filings WHERE input_digest = ?),?,?,?,?)", hex(digest, 64), String(githubId), role, project, slop(amount));
+  };
+
+  // spec/settlement/slopDistribution.md, "A member's row says computed, claimable or claimed, and never claimable before live"; spec/ui/status.md, "Read states show loading, emptiness, staleness and failure differently"; spec/backend/walletSignIn.md, "A wallet session reaches only Payouts, Inbox notices, payout authorization, vault binding consent, sign-out and the wallet sign-in switch"
+  it("filed months show as computed, not yet claimable, and a failed read is unavailable", async () => {
+    await site.view(1280, 900, false);
+    await signIn(users.ada.login, "/earnings");
+    await shown(named("heading", "SLOP distribution")).toMatchObject({ visible: true });
+    await shown({ text: "No month filed yet.", within: distribution }).toMatchObject({ visible: true });
+    await shown(named("link", "Buyback terms", { within: distribution })).toMatchObject({ href: "/buyback" });
+
+    await close("2026-12");
+    await filing("2026-12", "original", "a", [[users.ada.id, "contributor", "slop", "1250"], [users.ada.id, "maintainer", "escrow-guard", "300"], [users.lin.id, "contributor", "slop", "700"]]);
+    await site.open("/earnings");
+    await shown({ text: "December 2026 · Contributor", exact: false, within: distribution }).toMatchObject({ visible: true });
+    await shown({ text: "December 2026 · Maintainer", exact: false, within: distribution }).toMatchObject({ visible: true });
+    await shown({ text: "Computed, not yet claimable", within: distribution }).toMatchObject({ count: 2 });
+    await shown({ text: "1,550 SLOP", within: distribution }).toMatchObject({ visible: true });
+    await shown({ text: "Claimable now", within: distribution }).toMatchObject({ count: 0 });
+    await shown(named("link", "Settings", { within: distribution })).toMatchObject({ href: "/account#wallets" });
+    await shown({ text: "700", exact: false, within: distribution }).toMatchObject({ count: 0 });
+    await accessible();
+
+    await site.view(375, 812, false);
+    await site.open("/earnings");
+    await shown({ text: "Computed, not yet claimable", within: distribution }).toMatchObject({ count: 2 });
+    await accessible();
+    await site.view(1280, 900, false);
+
+    await filing("2026-12", "correction", "b", [[users.ada.id, "contributor", "slop", "1000"], [users.lin.id, "contributor", "slop", "700"]]);
+    await site.open("/earnings");
+    await shown({ text: "December 2026 · Maintainer", exact: false, within: distribution }).toMatchObject({ count: 0 });
+    await shown({ text: "1,000 SLOP", within: distribution }).toMatchObject({ visible: true });
+
+    await site.allow("^console Failed to load resource: the server responded with a status of 503", "^503 GET /api/v1/slop-distribution/me$");
+    await site.fail("GET", "/api/v1/slop-distribution/me", 503, { error: "unavailable" });
+    await site.open("/earnings");
+    await shown({ text: "SLOP distribution unavailable", within: distribution }).toMatchObject({ visible: true });
+    await shown({ text: "1,000 SLOP", within: distribution }).toMatchObject({ count: 0 });
+    await site.unfail("GET", "/api/v1/slop-distribution/me");
+    await site.click(named("button", "Retry", { within: distribution }));
+    await shown({ text: "1,000 SLOP", within: distribution }).toMatchObject({ visible: true });
+
+    await signOut(users.ada.login);
+    await signIn(users.mae.login, "/earnings");
+    await shown({ text: "No SLOP was filed for your account.", within: distribution }).toMatchObject({ visible: true });
+    await site.click(named("link", "Buyback terms", { within: distribution }));
+    await at("/buyback");
+    await shown({ text: "each member sees their part on Payouts as computed, not yet claimable", exact: false }).toMatchObject({ visible: true });
+  });
+
+  // spec/settlement/slopDistribution.md, "A member's row says computed, claimable or claimed, and never claimable before live"; spec/settlement/slopDistribution.md, "A tree pins only finalized payable wallets, provisionally in dry run and for the distributor's lifetime once live"
+  it("a live tree shows the pinned wallet and no claimable amount until the claims are known", async () => {
+    const wallet = `0x${hex("c", 40)}`;
+    const binding = JSON.stringify({ distributor: `0x${hex("1", 40)}`, network: "robinhood-mainnet", deployBlock: 3, codeHash: `0x${hex("2", 64)}`, codeHashBlock: 3, token: "0xfeb4e36fa4a2a494ff25ae4a63491e4c584a67ae", tokenDecimals: 18, owner: `0x${hex("3", 40)}`, poster: `0x${hex("4", 40)}`, feeWallet: `0x${hex("5", 40)}`, referralPoster: `0x${hex("6", 40)}`, attester: "0x31b87d13f9091bc3b8a5cb6f45c8b3cb99ed6d70" });
+    const watcher = JSON.stringify({ operator: `0x${hex("7", 40)}`, host: "ScheduledWorkflow", holdsSigningKey: false, heartbeatBlock: 4 });
+    for (const [event, value] of [["set_mode", "dry_run"], ["record_binding", binding], ["record_watcher", watcher], ["record_activation", "{}"], ["set_mode", "live"]]) {
+      await site.sql("INSERT INTO slop_distribution_config(event,value,recorded_at) VALUES(?,?,?)", event, value, "2027-01-05T00:00:00.000Z");
+    }
+    await site.sql("INSERT INTO slop_distribution_observations(kind,block,recorded_at) VALUES('finalized',7,?)", "2027-01-05T00:00:00.000Z");
+    await close("2026-12");
+    await filing("2026-12", "original", "d", [[users.ada.id, "contributor", "slop", "1250"]]);
+    const root = `0x${hex("e", 64)}`;
+    const body = JSON.stringify({ id: 1, period: "2026-12", live: true, merkleRoot: root, totalBase: slop("1250"), entries: [{ wallet, cumulativeBase: slop("1250") }] });
+    const bodySha256 = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(body))), (byte) => byte.toString(16).padStart(2, "0")).join("");
+    await site.sql("INSERT INTO slop_distribution_trees(id,period,live,network,merkle_root,total_base,entries,digest,finalized_block,body,body_sha256,built_at) VALUES(1,'2026-12',1,'robinhood-mainnet',?,?,?,?,7,?,?,?)", root, slop("1250"), JSON.stringify([{ actor: users.ada.id, wallet, amount: slop("1250") }]), hex("f", 64), body, bodySha256, "2027-01-06T00:00:00.000Z");
+    await site.sql("INSERT INTO slop_distribution_pins(github_id,wallet,block,claim_id,record_sha256,tree_id,pinned_at) VALUES(?,?,7,?,?,1,?)", String(users.ada.id), wallet, `claim-${users.ada.id}`, hex("b", 64), "2027-01-06T00:00:00.000Z");
+    await site.view(375, 812, false);
+    await signIn(users.ada.login, "/earnings");
+    await shown({ text: "Claim status unknown", within: distribution }).toMatchObject({ visible: true });
+    await shown({ text: "Computed, not yet claimable", within: distribution }).toMatchObject({ count: 0 });
+    await shown({ text: "Claimable now", within: distribution }).toMatchObject({ count: 0 });
+    await shown({ text: "Claim wallet on Robinhood Chain:", within: distribution }).toMatchObject({ visible: true });
+    await accessible();
   });
 });
 

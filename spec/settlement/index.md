@@ -59,4 +59,5 @@ PRD sections 2, 3, 6, 7, 8, 10, 11 and 12 govern these financial state machines.
 - [Referral root publication](./referralPublication.md)
 - [Referral distributor contract](./referralDistributor.md)
 - [Independent referral root watcher](./referralWatch.md)
+- [SLOP contributor distribution claims](./slopDistribution.md)
 - [Received fees and buyback](../fees/)

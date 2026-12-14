@@ -364,6 +364,12 @@ the stepped run abandons. Every token draws nonces from the one network
 sequence, and a nonce held by a reservation of another send is never
 issued twice; only a nonce whose send of the current fee wallet expired
 unlanded, and that no canonical receipt has settled since, may be reused. A
+send journaled beside the journal's own rows, a buyback send or a SLOP
+distribution funding transfer, holds its nonce through its reservation in
+the same `fee_native_gas`: the next nonce any such send may take is above
+the journal's nonce floor and above every nonce such a reservation holds
+while it is not abandoned, so a funding transfer and a pool or bridge send
+never take each other's nonce. A
 run reserves gas only for its own live intent of the current fee wallet.
 Every signed reservation carries a unique positive transaction identifier
 and settles on a day no later than today; every unsigned reservation carries
@@ -419,6 +425,10 @@ pure def worstCase(f: Fee, gasLimit: int, fees: EvmFees): int =
 pure def expiredRow(f: Fee, id: int): bool = f.rows.some(r => r.id == id and r.reason == ExpiredUnlanded and r.wallet == wallet(f))
 pure def nonceFloor(f: Fee): int = f.gas.foldl(0, (t, g) =>
   if ((g.state == Reserved or (g.state == Signed and (g.settled or not(expiredRow(f, g.row))))) and g.nonce >= t) g.nonce + 1 else t)
+pure def nonceFloorAbove(floor: int, nonces: List[int]): int = nonces.foldl(floor, (t, n) => if (n >= t) n + 1 else t)
+pure def lawFloorAboveEveryHeldNonce(floor: int, nonces: List[int]): bool =
+  val above = nonceFloorAbove(floor, nonces)
+  above >= floor and nonces.every(n => n < above)
 pure def solanaSequence(f: Fee): int = f.gas.foldl(0, (t, g) => if (g.nonce >= t) g.nonce + 1 else t)
 pure def ownReservation(f: Fee, runId: int): Reservation =
   f.gas.foldl(noGas, (found, g) => if (g.state == Reserved and g.runId == runId) g else found)

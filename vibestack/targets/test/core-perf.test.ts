@@ -877,6 +877,22 @@ console.log("pyright 1.1.400");
     expect(mutated.killed).toBe(2);
     expect(mutated.survived).toBe(0);
   });
+
+  it("refuses a local import collision instead of comparing against the wrong helper", () => {
+    const root = makeProject({
+      "spec/a/helper.md": "# Helper A\n",
+      "spec/b/helper.md": "# Helper B\n",
+    });
+    const scratch = temps.makeTempDir("vs-copy-collision-");
+    const destDir = path.join(scratch, "spec");
+    fs.mkdirSync(destDir, { recursive: true });
+    const text = 'import helper.* from "./helper"\n';
+    copyLocalImports(text, path.join(root, "spec/a"), destDir, new Set(), destDir);
+    expect(() => copyLocalImports(text, path.join(root, "spec/b"), destDir, new Set(), destDir)).toThrow(
+      /local import collision/u,
+    );
+    expect(fs.readFileSync(path.join(destDir, "helper.md"), "utf8")).toBe("# Helper A\n");
+  });
 });
 
 describe("runtime lazy-loading, manifest scoping, and zero-oracle TS debloat", () => {

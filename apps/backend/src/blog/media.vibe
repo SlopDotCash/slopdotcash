@@ -1,0 +1,86 @@
+// spec/backend/blog.md, "An upload is reserved for its size, sent in numbered parts by the holder of its upload address, and completes only with every part"; spec/backend/blog.md, "A post shows a video only once its upload is stored, and a new video replaces it only after the old one is detached"
+import type { R2Object } from "@repo/platform/bindings"
+
+export error MediaUnavailable { operation: string; key: string; message: string }
+
+export interface UploadedPart {
+  readonly partNumber: number
+  readonly etag: string
+}
+
+export interface MultipartUpload {
+  uploadPart(partNumber: number, value: Uint8Array): Promise<UploadedPart>
+  complete(parts: ReadonlyArray<UploadedPart>): Promise<R2Object>
+  abort(): Promise<void>
+}
+
+export interface ByteRange {
+  readonly offset: number
+  readonly length: number
+}
+
+export interface RangedBody extends R2Object {
+  readonly body: ReadableStream<Uint8Array>
+}
+
+export interface MediaBucket {
+  createMultipartUpload(key: string, options: { readonly httpMetadata: { readonly contentType: string } }): Promise<{ readonly uploadId: string }>
+  resumeMultipartUpload(key: string, uploadId: string): MultipartUpload
+  get(key: string, options?: { readonly range: ByteRange }): Promise<RangedBody | null>
+  head(key: string): Promise<R2Object | null>
+}
+
+export interface OpenedMedia {
+  readonly size: number
+  readonly body: ReadableStream<Uint8Array>
+}
+
+export service BlogMedia {
+  begin(key: string, contentType: string): string!MediaUnavailable
+  part(key: string, uploadId: string, partNumber: number, bytes: Uint8Array): string!MediaUnavailable
+  finish(key: string, uploadId: string, parts: ReadonlyArray<UploadedPart>): number!MediaUnavailable
+  abort(key: string, uploadId: string): void!MediaUnavailable
+  size(key: string): (number | undefined)!MediaUnavailable
+  open(key: string, range: ByteRange | undefined): (OpenedMedia | undefined)!MediaUnavailable
+}
+
+function failed(operation: string, key: string) {
+  return (cause: unknown) => new MediaUnavailable({ operation, key, message: cause instanceof Error ? cause.message : String(cause) })
+}
+
+export function blogMedia(binding: MediaBucket | undefined) {
+  if (binding === undefined) {
+    const missing = (operation: string, key: string) => fail(new MediaUnavailable({ operation, key, message: "BLOG_MEDIA is not bound" }))
+    return Layer.succeed(BlogMedia, {
+      begin: (key) => missing("begin", key),
+      part: (key) => missing("part", key),
+      finish: (key) => missing("finish", key),
+      abort: (key) => missing("abort", key),
+      size: (key) => missing("size", key),
+      open: (key) => missing("open", key),
+    })
+  }
+  return Layer.succeed(BlogMedia, {
+    begin: (key, contentType) => Effect.map(
+      tryPromise({ try: () => binding.createMultipartUpload(key, { httpMetadata: { contentType } }), catch: failed("begin", key) }),
+      (upload) => upload.uploadId,
+    ),
+    part: (key, uploadId, partNumber, bytes) => Effect.map(
+      tryPromise({ try: () => binding.resumeMultipartUpload(key, uploadId).uploadPart(partNumber, bytes), catch: failed("part", key) }),
+      (uploaded) => uploaded.etag,
+    ),
+    finish: (key, uploadId, parts) => Effect.map(
+      tryPromise({ try: () => binding.resumeMultipartUpload(key, uploadId).complete(parts), catch: failed("finish", key) }),
+      (stored) => stored.size,
+    ),
+    abort: (key, uploadId) => tryPromise({ try: () => binding.resumeMultipartUpload(key, uploadId).abort(), catch: failed("abort", key) }),
+    size: (key) => Effect.map(
+      tryPromise({ try: () => binding.head(key), catch: failed("size", key) }),
+      (found) => found === null ? undefined : found.size,
+    ),
+    open: (key, range) => Effect.map(
+      tryPromise({ try: () => range === undefined ? binding.get(key) : binding.get(key, { range }), catch: failed("open", key) }),
+      (found) => found === null ? undefined : { size: found.size, body: found.body },
+    ),
+  })
+}

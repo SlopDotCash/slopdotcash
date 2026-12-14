@@ -20,9 +20,10 @@ and when fonts are ready, for 10 000 ms. Aligning opens every enclosing
 `details` element and disclosure that reveals it. A key press, pointer press,
 touch or wheel ends it at once. Back and forward restore the scroll position
 remembered for that history entry instead of re-aligning the target. A
-history entry that changes only a presentation query (Home's `audience`)
-keeps the reader's current viewport instead of re-aligning, and records that
-position for the new entry so back and forward restore it (development
+history entry that changes only a presentation query (Home's `audience`
+and its `projects` view, `presentationQuery`) keeps the reader's current
+viewport instead of re-aligning, and records that position for the new
+entry so back and forward restore it (development
 `src/Link.tsx` `useHashScroll` and `formal/models/ui/ui_hash_navigation.qnt`
 at `67fd54fd4`). A click
 on an internal link with the primary button and no modifier navigates in the
@@ -39,6 +40,7 @@ pure def alignTo(alignment: HashAlignment): AlignTo =
   if (not(stillAligning(alignment))) NoAlignment
   else if (alignment.restoring or alignment.queryOnly) RestorePosition else AlignTarget
 pure def inPageNavigation(button: int, modified: bool): bool = button == 0 and not(modified)
+pure def presentationQuery(path: str, parameter: str): bool = path == "/" and (parameter == "audience" or parameter == "projects")
 pure def lawReaderInputEndsAlignment(alignment: HashAlignment): bool =
   alignment.readerInput implies alignTo(alignment) == NoAlignment
 pure def lawAlignmentSettlesAfterTenSeconds(alignment: HashAlignment): bool =
@@ -79,8 +81,14 @@ Fund a project (`/sponsors`), Cycle archive (`/cycles`), Contributors (`/points`
 `src/lib/site-routes.ts` at `f3f2725e0`), Prizes (`/prizes`) and Start a
 prize (`/prizes/new`), alongside the shell-unknown public pages
 `/record`, `/receipts`, `/earnings-board`, `/deposit`, `/seasons`, `/proving-ground`,
-`/sponsor-programmes` (and `/sponsor-programmes/<id>`), `/recruiting`, and the
-terms pages. The
+`/sponsor-programmes` (and `/sponsor-programmes/<id>`), `/recruiting`, the
+terms pages, the blog (`/blog`, titled "Blog") and each live post
+(`/blog/<slug>`, titled with the post's title; an address that names none is
+titled "Blog", `noindex` and has no canonical). The blog's publishing tools
+under `/blog/manage` are titled "Manage blog" and "Edit post", and are never
+indexed and have no canonical. The private human checks page `/checks` is titled
+"Human checks" and has no canonical; a moderator's notice link adds only the
+check id, which the deposit already makes public. The
 two pay pages are titled "Submission fee" (`/fee/<owner>/<repo>/<number>`)
 and "Report deposit" (`/fee/report/<case>`), one page per pull request or
 report, and are never indexed and have no canonical (development
@@ -98,8 +106,10 @@ is rendered as hoisted React elements, without an effect hook. The production Pa
 served `/sponsors` head with its own share title ("Fund a project · Slop"),
 headline, description, canonical and share image, names the canonical
 address of each other indexed route whose head needs no registry in the
-canonical link and share URL of the shell it serves on slop.cash, and
-serves the shell unchanged when it no longer matches (development
+canonical link and share URL of the shell it serves on slop.cash, rewrites a
+live post's head with the share card and article tags its
+[blog post](../backend/blog.md) names, links the blog's feed from the head of
+`/blog`, and serves the shell unchanged when it no longer matches (development
 `functions/index.ts`). The
 route is
 the [app shell](../app/index.md)'s; each of its route kinds is one

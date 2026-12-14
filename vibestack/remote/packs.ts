@@ -87,7 +87,7 @@ const ENTRY_FILE = /^([a-z]{1,32})-(?:[!-.0-~]*-)?[0-9a-f]{24}\.json\.(zst|gz)$/
 const SPEC_CACHE = ".spec-cache";
 const SLUG_BYTES = 200;
 const SLUG_PARTS = 8;
-const SLUG_PART = /^[A-Za-z0-9._@+-]{1,64}$/;
+export const slugPart = /^[A-Za-z0-9._@+-]{1,64}$/;
 const SHA256 = /^[0-9a-f]{64}$/;
 const INCOMING = ".incoming-";
 const CLEARS_UP = new Set(["ENOSPC", "EDQUOT", "EIO", "EMFILE", "ENFILE", "ENOMEM", "EROFS"]);
@@ -206,7 +206,7 @@ export function poolPath(item: string): { slug: string; name: string } | null {
   const [slug, name, extra] = item.split("/");
   if (slug === undefined || name === undefined || extra !== undefined || slug.length > SLUG_BYTES || name.length > NAME_BYTES || !ENTRY_FILE.test(name)) return null;
   const parts = slug.split("~");
-  return parts.length <= SLUG_PARTS && parts.includes(SPEC_CACHE) && parts.every((part) => SLUG_PART.test(part) && specPathPart(part)) ? { slug, name } : null;
+  return parts.length <= SLUG_PARTS && parts.includes(SPEC_CACHE) && parts.every((part) => slugPart.test(part) && specPathPart(part)) ? { slug, name } : null;
 }
 
 /** What a box's copy of turbo-cache.json grants: its box token when it has one, never the write token beside it. */

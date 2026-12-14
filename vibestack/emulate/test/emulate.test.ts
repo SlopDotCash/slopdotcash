@@ -635,6 +635,10 @@ describe("emulate/verify", () => {
     expect(() => assertNoSecrets({ note: fakeGh })).toThrow(SecretLeakError);
     expect(() => assertNoSecrets({ note: fakeSlack })).toThrow(SecretLeakError);
     expect(() => assertNoSecrets({ note: fakeGoogle })).toThrow(SecretLeakError);
+    const fakeInfuraWss = "wss://base-mainnet.infura.io/ws/v3/0123456789abcdef0123456789abcdef";
+    expect(redactUrl(fakeInfuraWss)).toBe("wss://base-mainnet.infura.io/ws/v3/[REDACTED]");
+    expect(redactStringSecrets(`rpc ${fakeInfuraWss} end`)).not.toContain("0123456789abcdef0123456789abcdef");
+    expect(() => assertNoSecrets({ note: fakeInfuraWss })).toThrow(SecretLeakError);
     expect(() => assertNoSecrets({ headers: { authorization: "Bearer real-token-here" } })).toThrow(SecretLeakError);
 
     // Error message must never leak the raw secret value itself

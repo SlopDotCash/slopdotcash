@@ -1,6 +1,6 @@
 // spec/points/assessmentAudit.md, "A read-only assessment audit reports a conclusion only at a complete, current journal cut"; spec/points/assessmentAudit.md, "An empty legacy closure is accounted for without a value replay only from exact unmerged-closure evidence"
 import { parsedJson, sha256Of } from "@repo/platform/git/bytes"
-import type { SourceAudit } from "../packet.vibe"
+import type { HistoricalPacket, SourceAudit } from "../packet.vibe"
 import type { AssessmentCatalogRow, HistoricalAssessmentCatalog, HistoricalAssessmentHeads, Row } from "./catalog.vibe"
 import type { Event } from "../../../../gen/points__assessmentAudit.ts"
 
@@ -387,6 +387,119 @@ effect function jointHistory(catalog: HistoricalAssessmentCatalog, audit: Source
     after = row.sequence
   }
   return { sources, active: records.filter((_, at) => used[at] !== true) }
+}
+
+function preservesCut(prior: ReadonlyArray<AssessmentCatalogRow>, rows: ReadonlyArray<AssessmentCatalogRow>, through: number) {
+  return prior.every((row, index) => JSON.stringify(rows[index]) === JSON.stringify(row)) && (rows[prior.length]?.sequence ?? Infinity) > through
+}
+
+function laterLink(link: unknown, scoped: ReadonlySet<number>, commits: ReadonlySet<string>) {
+  if (typeof link !== "string") return false
+  const url = URL.parse(link)
+  if (url === null || url.origin !== "https://github.com" || url.username !== "" || url.password !== "" || url.search !== "" || url.href !== link) return false
+  const [, owner = "", name = "", kind, target = "", ...rest] = url.pathname.split("/")
+  if (!/^[A-Za-z0-9-]+$/u.test(owner) || !/^[A-Za-z0-9_.-]+$/u.test(name) || /(?:[.]git|[.])$/iu.test(name)) return false
+  if (kind === "pull" || kind === "issues") {
+    return /^[1-9][0-9]*$/u.test(target) && positive(Number(target)) && !scoped.has(Number(target)) &&
+      (rest.length === 0 || (rest.length === 1 && rest[0] === "")) &&
+      (url.hash === "" || /^#(?:issuecomment-|pullrequestreview-|discussion_r)[0-9]+$/u.test(url.hash))
+  }
+  if (!shaPattern.test(target) || commits.has(target) || url.hash !== "") return false
+  if (kind === "commit") return rest.length === 0
+  return kind === "blob" && rest.length > 0 && rest.flatMap((part) => part.split("%2F")).every((part) =>
+    /^[A-Za-z0-9_.-]+$/u.test(part) && part !== "." && part !== "..")
+}
+
+function laterReferences(assessment: unknown, scoped: ReadonlySet<number>, commits: ReadonlySet<string>, reviews: Set<string>) {
+  if (!isObject(assessment) || !Array.isArray(assessment.reviews)) return false
+  const outside = (links: unknown) => links === undefined || (Array.isArray(links) && list(links).every((link) => laterLink(link, scoped, commits)))
+  if (!outside(assessment.relatedPullRequests) || !outside(assessment.evidenceUrls)) return false
+  const within = new Set<string>()
+  for (const review of list(assessment.reviews)) {
+    if (!isObject(review) || !matches(review.sourceId, nodePattern) || reviews.has(review.sourceId) || !outside(review.evidenceUrls) ||
+      (review.duplicateOf !== null && (typeof review.duplicateOf !== "string" || !within.has(review.duplicateOf)))) return false
+    within.add(review.sourceId)
+    reviews.add(review.sourceId)
+  }
+  return true
+}
+
+export function onlyLaterAssessmentRoots(prior: HistoricalAssessmentCatalog, current: HistoricalAssessmentCatalog, packet: HistoricalPacket, databaseId: unknown) {
+  const { jointThrough, legacyThrough } = prior.heads
+  if (current.heads.jointThrough < jointThrough || current.heads.legacyThrough < legacyThrough ||
+    !preservesCut(prior.joint, current.joint, jointThrough) || !preservesCut(prior.legacy, current.legacy, legacyThrough) ||
+    (current.joint.length === prior.joint.length && current.legacy.length === prior.legacy.length)) return false
+  const audit = packet.sourceAudit
+  const ids = new Set(audit.sources.map((source) => source.id))
+  const scoped = new Set(audit.sources.map((source) => source.number))
+  if ((packet.duplicateRetirements?.length ?? 0) !== 0 || !time(audit.through)) return false
+  const commits = new Set(audit.sources.map((source) => source.headSha))
+  const reviews = new Set<string>()
+  const claims = new Set(packet.recipientCorrections.flatMap((item) => item.claimIds))
+  for (const item of packet.corrections.candidates) {
+    if (item.projectId !== packet.projectId || item.proof.status !== "complete") continue
+    for (const source of item.proof.sources) {
+      ids.add(source.sourceId)
+      commits.add(source.headSha)
+      for (const commit of source.commits) commits.add(commit.sha)
+    }
+    for (const claim of item.proof.claims ?? []) claims.add(claim.id)
+    for (const id of item.proof.expectedClaimIds ?? []) claims.add(id)
+    for (const id of item.proof.independentClaimIds ?? []) claims.add(id)
+  }
+  const seen = new Set<number>()
+  for (const row of [...prior.joint, ...prior.legacy, ...current.joint.slice(prior.joint.length), ...current.legacy.slice(prior.legacy.length)]) {
+    const record = parsedJson(row.record_json)?.value
+    if (!isObject(record)) return false
+    const joint = "project_id" in row
+    const added = row.sequence > (joint ? jointThrough : legacyThrough)
+    const assessedAt = Date.parse(String(record.assessedAt))
+    if (added && !Number.isFinite(assessedAt)) return false
+    const members = new Set<string>()
+    for (const source of joint ? list(record.sources) : [record]) {
+      if (!isObject(source) || !time(source.occurredAt)) return false
+      const id = String(source.pullRequestNodeId)
+      const number = Number(source.pullRequestNumber)
+      const earlier = Date.parse(source.occurredAt) < Date.parse(audit.through)
+      if (added && (earlier || !matches(source.mergeSha, shaPattern) || commits.has(source.mergeSha) ||
+        source.indirectAcceptance !== undefined || source.directCommitPush !== undefined || source.contextPaths !== undefined ||
+        String(source.repositoryDatabaseId) !== databaseId || assessedAt < Date.parse(source.occurredAt) ||
+        ids.has(id) || seen.has(number) || scoped.has(number) || commits.has(String(source.headSha)))) return false
+      if (!added && earlier) {
+        scoped.add(number)
+        commits.add(String(source.headSha))
+        if (typeof source.mergeSha === "string") commits.add(source.mergeSha)
+      }
+      ids.add(id)
+      seen.add(number)
+      members.add(id)
+    }
+    const assessments = joint ? list(record.units).map((unit) => isObject(unit) ? unit.assessment : undefined) : [record.assessment]
+    if (!added) {
+      for (const claim of list(record.claims)) if (isObject(claim)) claims.add(String(claim.id))
+      for (const assessment of assessments) {
+        if (!isObject(assessment)) return false
+        for (const review of list(assessment.reviews)) if (isObject(review)) reviews.add(String(review.sourceId))
+      }
+      continue
+    }
+    if (assessments.length === 0 || !assessments.every((assessment) => laterReferences(assessment, scoped, commits, reviews))) return false
+    if (!joint) {
+      if (record.supersedes !== null) return false
+      continue
+    }
+    if (list(record.supersedes).length !== 0 || list(record.legacyPredecessors).length !== 0) return false
+    for (const claim of list(record.claims)) {
+      if (!isObject(claim) || claim.repositoryNodeId !== audit.repositoryNodeId || !matches(claim.commitSha, shaPattern) ||
+        typeof claim.path !== "string" || claim.path.split("/").some((part) => part === "" || part === "." || part === "..") ||
+        claim.retainedCopy !== undefined || claims.has(String(claim.id)) || commits.has(claim.commitSha) ||
+        !Array.isArray(claim.implementationActorNodeIds) || !list(claim.implementationActorNodeIds).every((id) => matches(id, nodePattern)) ||
+        claim.id !== sha256Of(JSON.stringify([claim.repositoryNodeId, claim.commitSha, claim.path])) ||
+        !Array.isArray(claim.carrierPullRequestIds) || new Set(claim.carrierPullRequestIds).size !== claim.carrierPullRequestIds.length || !list(claim.carrierPullRequestIds).includes(claim.creditPullRequestId) ||
+        !list(claim.carrierPullRequestIds).every((id) => typeof id === "string" && members.has(id))) return false
+    }
+  }
+  return true
 }
 
 function scopedRecord(journal: ScopedRecord["journal"], row: AssessmentCatalogRow, sources: ReadonlyArray<Row>, audit: SourceAudit, byId: ReadonlyMap<string, Audited>, byNumber: ReadonlyMap<number, Audited>, evidence?: HistoricalEvidence): ScopedRecord {

@@ -1,7 +1,8 @@
-// spec/points/publication.md, "An admissible candidate preserves every public record in exact order"; spec/points/recovery.md, "Recovery requires both verified public copies from the requested environment"
+// spec/points/publication.md, "An admissible candidate preserves every public record in exact order"; spec/points/publication.md, "The published Points name the newest instant their collected work reaches"; spec/points/recovery.md, "Recovery requires both verified public copies from the requested environment"
 import { type AnyRoute, route } from "@repo/platform/route"
 import { Coverage, PointRevision } from "../kernels/records/records.schema.ts"
 import { POINTS_PER_THIRD } from "./units/scoreUnits.ts"
+import { collectedThrough } from "../../gen/points__publication.effect.vibe"
 
 export const pointsRule = "slop-points-v1"
 export const shardCount = 16
@@ -26,6 +27,11 @@ export const JournalPage = Schema.Struct({
   total: Schema.Number,
 })
 
+export function collectedThroughOf(coverage: ReadonlyArray<{ readonly to: string }>): string | null {
+  const ends = coverage.map((entry) => Date.parse(entry.to)).filter((end) => Number.isFinite(end))
+  return ends.length === 0 ? null : new Date(collectedThrough(ends)).toISOString()
+}
+
 export schema ShardEntry { readonly path: string; readonly sha256: string; readonly count: number }
 
 export const PointsIndex = Schema.Struct({
@@ -47,6 +53,7 @@ export schema PointsSummary {
   readonly schemaVersion: "1"
   readonly ruleVersion: string
   readonly generatedAt: string
+  readonly collectedThrough: string | null
   readonly indexDigest: string
   readonly totals: SummaryTotals
   readonly contributors: ReadonlyArray<SummaryContributor>

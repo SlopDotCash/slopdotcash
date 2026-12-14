@@ -30,6 +30,8 @@ const SECRET_HEADER_EXACT = new Set([
   "x-cartesia-api-key",
   "x-helius-api-key",
   "x-alchemy-token",
+  "x-session-id",
+  "session-id",
 ]);
 
 const SECRET_HEADER_FRAGMENT = /(?:secret|token|key|password|passwd|credential|auth|cookie|signature)/i;
@@ -98,7 +100,11 @@ const SECRET_VALUE_PATTERNS: readonly SecretPattern[] = [
   { name: "npm-token", regex: /\bnpm_[A-Za-z0-9]{20,}\b/g },
   {
     name: "rpc-provider-url-key",
-    regex: /\b(?:https?|wss?):\/\/[a-z0-9.-]+\.(?:g\.alchemy\.com\/v2\/|infura\.io\/v3\/|helius-rpc\.com\/\?api-key=)[A-Za-z0-9_-]{12,}/gi,
+    regex: /\b(?:https?|wss?):\/\/[a-z0-9.-]+\.(?:g\.alchemy\.com\/v2\/|infura\.io\/(?:ws\/)?v3\/|helius-rpc\.com\/\?api-key=)[A-Za-z0-9_-]{12,}/gi,
+  },
+  {
+    name: "rpc-provider-url-key",
+    regex: /\b(?:https?|wss?):\/\/rpc\.ankr\.com\/(?:premium-(?:http|ws)\/)?[a-z0-9_-]+\/(?:ws\/)?[0-9a-fA-F]{64}(?![0-9A-Za-z_-])/gi,
   },
   {
     name: "private-key-pem",
@@ -113,14 +119,15 @@ const SECRET_VALUE_PATTERNS: readonly SecretPattern[] = [
 ];
 
 const RPC_PATH_HOST_RE = /(?:\.g\.alchemy\.com|\.infura\.io)$/i;
-const RPC_PATH_KEY_RE = /^(\/v[23]\/)([A-Za-z0-9_-]{12,})(.*)$/;
+const RPC_PATH_KEY_RE = /^(\/(?:ws\/)?v[23]\/)([A-Za-z0-9_-]{12,})(.*)$/;
+const ANKR_PATH_KEY_RE = /^(\/(?:premium-(?:http|ws)\/)?[a-z0-9_-]+\/(?:ws\/)?)[0-9a-fA-F]{64}(?![0-9A-Za-z_-])/;
 const EVM_PRIVATE_KEY_CONTEXT_RE = /(?:private|signer|deployer|mnemonic|seed|secret|key)/i;
 const EVM_PRIVATE_KEY_RE = /\b(?:0x)?[0-9a-fA-F]{64}\b/g;
 const SOLANA_KEYPAIR_CONTEXT_RE = /(?:keypair|secret|private)/i;
 
 const INLINE_ABSOLUTE_URL_RE = /\b(?:https?|wss?|postgres(?:ql)?|mysql|mariadb|mongodb(?:\+srv)?|rediss?|amqps?|ftps?|sftp|ldaps?|smtps?):\/\/[^\s"'`<>()]+/gi;
 const INLINE_SECRET_PARAM_RE =
-  /([?&#])(key|api[_-]?key|apikey|token|access[_-]?token|refresh[_-]?token|id[_-]?token|secret|client[_-]?secret|sig|signature|password|passwd|auth|credential|x-amz-signature|x-amz-credential|x-amz-security-token|code)=([^&#\s"'`<>]+)/gi;
+  /([?&#])(key|api[_-]?key|apikey|token|access[_-]?token|refresh[_-]?token|id[_-]?token|auth[_-]?token|secret|client[_-]?secret|sig|signature|password|passwd|auth|credential|jwt|private[_-]?key|session[_-]?id|session|sid|x-amz-signature|x-amz-credential|x-amz-security-token|code)=([^&#\s"'`<>]+)/gi;
 
 const VALID_VOLATILE_KINDS = new Set<string>([
   "uuid",
@@ -226,6 +233,7 @@ export function isSecretKeyName(key: string): boolean {
   if (words.length === 0) return false;
   const normalized = words.join("_");
   if (SAFE_TELEMETRY_KEYS.has(normalized)) return false;
+  if (normalized === "session" || normalized === "session_id" || normalized === "sid") return true;
   for (const word of words) {
     if (
       word === "secret" ||
@@ -245,10 +253,17 @@ export function isSecretKeyName(key: string): boolean {
       word === "apikey" ||
       word === "apikeys" ||
       word === "privatekey" ||
-      word === "privatekeys"
+      word === "privatekeys" ||
+      word === "mnemonic" ||
+      word === "mnemonics" ||
+      word === "passphrase" ||
+      word === "passphrases"
     ) {
       return true;
     }
+  }
+  if (words.at(-1) === "phrase" && words.some((word) => word === "seed" || word === "recovery" || word === "backup")) {
+    return true;
   }
   const last = words.at(-1);
   if (
@@ -388,6 +403,9 @@ function redactParsedUrl(rawUrl: string): string | undefined {
     if (isAbsolute && RPC_PATH_HOST_RE.test(parsed.hostname)) {
       pathname = pathname.replace(RPC_PATH_KEY_RE, `$1${REDACTED}$3`);
     }
+    if (isAbsolute && parsed.hostname === "rpc.ankr.com") {
+      pathname = pathname.replace(ANKR_PATH_KEY_RE, `$1${REDACTED}`);
+    }
     parsed.pathname = pathname;
     const full = parsed.toString();
     if (!isAbsolute && full.startsWith(RELATIVE_URL_SENTINEL_ORIGIN)) {
@@ -485,6 +503,9 @@ function redactValueInner(
     const scrubbed = currentKey && URL_LIKE_KEY.test(currentKey) ? redactUrl(value) : redactStringSecrets(value);
     return hasEvmKeyContext(currentKey, inheritedSecretKey) ? redactContextualEvmPrivateKeys(scrubbed) : scrubbed;
   }
+  if (typeof value === "number" || typeof value === "bigint") {
+    return inheritedSecretKey !== undefined ? REDACTED : value;
+  }
   if (value === null || typeof value !== "object") return value;
   if (seen.has(value)) return "[Circular]";
   seen.add(value);
@@ -515,6 +536,8 @@ function redactValueInner(
           out[key] = entry.length === 0 ? "" : REDACTED;
         } else if (entry !== null && typeof entry === "object") {
           out[key] = redactValueInner(entry, seen, secretKey, key);
+        } else if (typeof entry === "number" || typeof entry === "bigint") {
+          out[key] = REDACTED;
         } else {
           out[key] = entry;
         }
@@ -654,6 +677,12 @@ function scanSecretsInner(
     }
     scanInlineSecretParams(value, currentPath, out);
     if (patterns.length === 0 && !sawEvmPrivateKey && inheritedSecretKey !== undefined) {
+      out.push({ path: currentPath, reason: `unredacted-secret-field:${inheritedSecretKey}` });
+    }
+    return;
+  }
+  if (typeof value === "number" || typeof value === "bigint") {
+    if (inheritedSecretKey !== undefined) {
       out.push({ path: currentPath, reason: `unredacted-secret-field:${inheritedSecretKey}` });
     }
     return;

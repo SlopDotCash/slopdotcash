@@ -90,7 +90,7 @@ effect function pageBytes(url: string) {
     }
     return bytes
   }
-  const bytes = timeout(provideService(read, FetchHttpClient.RequestInit, { redirect: "error", cache: "no-store" }), Duration.millis(readTimeoutMs)) catch effect (error) => {
+  const bytes = timeout(provideService(read, FetchHttpClient.RequestInit, { redirect: "manual", cache: "no-store" }), Duration.millis(readTimeoutMs)) catch effect (error) => {
     throw error instanceof VaultPayoutsUnreadable || error instanceof PageUnanswered ? error : new PageUnanswered({ message: unavailable })
   }
   return bytes

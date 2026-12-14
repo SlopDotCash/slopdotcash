@@ -175,7 +175,12 @@ pure def lawMonthOutsideTheSeasonAddsNothing(s: Season, admissions: List[Admissi
 A member is listed when the season's Points are above zero. The rank is one
 more than the number of listed members with more Points; the number of pull
 requests, reviews or awards never enters it. Equal Points are ordered by
-GitHub account id.
+GitHub account id. The `/seasons` page shows the table without the owner
+accounts and ranks the remaining members among themselves
+([public rankings](../frontend/projections.md#a-public-ranking-leaves-out-the-owner-accounts-and-ranks-everyone-else-among-themselves));
+the season's Points and its project shares are unchanged. When only owner
+accounts are listed the page says that nobody is ranked, and only a table
+with no listed member reads as no Points recorded.
 
 ```quint
 pure def seasonRank(totals: List[int], points: int): int =

@@ -1,5 +1,5 @@
 import { defineCommand } from "../runner.ts";
-import { inBatches, readJson } from "./publicRead.ts";
+import { inBatches, maxPublicJsonBytes, readJson } from "./publicRead.ts";
 import { readLocalFile } from "./seasonTable.ts";
 import { normalizeOrigin } from "./verifyLive.ts";
 
@@ -46,7 +46,7 @@ export const treasuryReportCommand = defineCommand({
     if (flags.month === undefined || calendar.parsePeriod(flags.month) === undefined) return { ok: false, message: "Pass --month as a month written YYYY-MM.", exitCode: 2 };
     let localRegistryText: string | undefined;
     if (flags.registry !== undefined) {
-      const read = readLocalFile(ctx.cwd, "--registry", flags.registry);
+      const read = readLocalFile(ctx.cwd, "--registry", flags.registry, maxPublicJsonBytes);
       if (!read.ok) return read;
       localRegistryText = read.text;
     }

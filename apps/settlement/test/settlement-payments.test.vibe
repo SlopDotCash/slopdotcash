@@ -30,10 +30,12 @@ import { type AttemptStatus, type PaymentRequest, ExecutorUnavailable, PaymentEx
 import { type Indexed, indexPaymentEvent, obligationState, reindexHeld } from "../src/payments/ledger.vibe"
 import { RecoveryFailed, reconcileFailedAttempts, recoverUncertainAttempts } from "../src/payments/recovery.vibe"
 import { ReconciliationRefused, readReconciliationPacket, reconcileReviewedPaymentEvents } from "../src/payments/reviewedEvents.vibe"
+import { servedVaults } from "../src/payments/served.vibe"
 import { type EventReference, type EvmPaymentDeployment, EvidenceRefused, type FinalizedPaymentEvent, type PaymentDeployment, type SolanaPaymentDeployment, type VaultAsset, failureTag, storedEvidence } from "../src/payments/terms.vibe"
 import { verifyFinalized } from "../src/payments/verify.vibe"
 import { type LedgerAccess, reconciliationServices } from "../src/programs/reconcileEvents.vibe"
 import type { EvmDeployment } from "../src/vault/policy.vibe"
+import { PaymentRpc } from "../src/vault/rpc.vibe"
 import { type EscrowStack, FEE_RECIPIENT, escrowStack, word } from "./support/evm/deploy.ts"
 import { type Deployment as SolanaEscrow, type Scenario, type Sent, escrowDeployment, nativeMonth, tokenProjects } from "./support/solana/escrow.ts"
 
@@ -493,7 +495,7 @@ effect function packetRead(text: string, digestOf: string) {
 }
 
 layer(webCrypto, { excludeTestServices: true })((it) => {
-  it.effect('A captured executor reply after canonical indexing updates only its old attempt (spec/settlement/paymentDispatch.md, "A scanner receipt commits through the canonical financial owner")', () => scoped(effect {
+  it.effect('Automatic vaults skip dispatch and a captured legacy reply after canonical indexing updates only its old attempt (spec/settlement/paymentDispatch.md, "A scanner receipt commits through the canonical financial owner"; spec/settlement/signer.md, "Only an effective account authorization can be used by a reviewed ordinary vault")', () => scoped(effect {
     const db = try paymentDatabase("settlement-late-payout-reply")
     const requested = try Deferred.make<void>()
     const response = try Deferred.make<string>()
@@ -524,6 +526,20 @@ layer(webCrypto, { excludeTestServices: true })((it) => {
         sql`INSERT INTO payment_outbox (obligation_id, state, updated_at) VALUES (${obligation}, 'ready', ${now})`,
       ])
     })
+
+    const failures: string[] = []
+    provide Layer.mergeAll(d1(db), Layer.succeed(PaymentRpc, { urls: { "solana-devnet": deployment.rpc }, genesis: {} })) {
+      const automatic = try servedVaults([{
+        ...deployment, revision: 1, network: "solana-devnet", scope: "ordinary", walletAuthorization: "automatic-v1",
+        asset: deployment.mint, programId: deployment.program, projectPda: deployment.project, genesisHash: deployment.genesis,
+        identityAuthority: deployment.owner, upgradeAuthority: null, networkDomain: digest, rotationAuthority: deployment.owner,
+        rotationDelaySeconds: "86400", bindingDelaySeconds: "86400", codeSha256: digest, deploymentTransaction: obligation, sourceCommit: digest,
+      }], failures)
+      try same([failures, automatic.length], [[], 1])
+      try on(db, { ...script, answers: [] }, runPaymentDispatch(automatic))
+      const waiting = try on(db, script, obligationState(deployment, obligation))
+      try same([waiting?.settlement.delivery.queue, waiting?.settlement.delivery.attempts], ["Ready", []])
+    }
 
     const pending = fork.scoped effect {
       return on(db, script, dispatchPayment(deployment, asset, obligation)) catch (error) => failureTag(error)

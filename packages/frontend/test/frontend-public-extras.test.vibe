@@ -64,6 +64,10 @@ describe("public extra routes and heads", () => {
       canonical: `${SITE_ORIGIN}/recruiting`,
     })
   })
+  it("recognizes the private /checks page, titled Human checks with no canonical", () => {
+    assert.deepStrictEqual(extraRouteOf("/checks"), { kind: "Checks" })
+    assert.deepStrictEqual(extraRouteHead({ kind: "Checks" }), { title: "Human checks · Slop", canonical: undefined })
+  })
 })
 
 describe("public extra reads", () => {
@@ -315,7 +319,7 @@ describe("public extra reads", () => {
         subject: "@acme-hiring · Acme",
         actionPath: "/account#recruiting",
       }),
-      { title: "Recruiting introduction from @acme-hiring · Acme", action: "Manage recruiting settings" },
+      { sender: "@acme-hiring · Acme", title: "Recruiting introduction", action: "Manage recruiting settings" },
     )
   }, provideFetch((request) => {
     const url = new URL(request.url)

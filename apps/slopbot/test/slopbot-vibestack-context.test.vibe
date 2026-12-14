@@ -12,7 +12,7 @@ import { internet } from "@repo/platform/testing/internet"
 import { asFetch } from "@repo/platform/testing/quotes"
 import { releaseOf } from "../src/activation/config.vibe"
 import { closureEligibility } from "../src/closure/participation.vibe"
-import { immutablePullComparison, loadContext, loadPolicy, registryPolicyPath, reviewedItemText } from "../src/context/load.vibe"
+import { type ReviewContext, immutablePullComparison, loadContext, loadPolicy, registryPolicyPath, reviewedItemText } from "../src/context/load.vibe"
 import { analyzeVibestackDiff, decodeUtf8Bounded, decodeUtf8HeadTail, excerptSpecText, loadVibestackContext, owningSpecDomains, resolveRepoSymlink } from "../src/context/vibestack.vibe"
 import { buildPrompt, escapeAttr, escapeBoundaryTags, vibestackAdvisory } from "../src/review/prompt.vibe"
 import { vibestackVerdictOf } from "../src/review/run.vibe"
@@ -323,6 +323,42 @@ it.effect('Loads the immutable diff of a merged pull request after the target br
       immutableBaseShaMatches: true,
       immutableDiffHasChange: true,
     })
+  }
+})
+
+it.effect('Paginates the pull-files fallback when the immutable comparison read fails (spec/slopbot/valueDisputes.md, "Slopbot drafts once; incomplete evidence, a partial joint record, a ban or low confidence go to a moderator")', () => effect {
+  const repoId = 9105
+  const repo = "ada/wide"
+  const seeded = try Effect.try(() => {
+    const fake = githubFake()
+    const world = fake.world
+    world.addUser({ id: 100, login: "ada" })
+    world.addUser({ id: 205, login: "dev" })
+    world.addRepo({ id: repoId, owner: "ada", name: "wide", files: { "README.md": "Wide test.\n" } })
+    const baseSha = world.addCommit(repo, { message: "Base commit", files: { "README.md": "Wide test.\n" } })
+    const wideFiles: Record<string, string> = {}
+    for (let index = 0; index < 150; index++) wideFiles[`src/file${index}.ts`] = `export const value${index} = ${index};\n`
+    const headSha = world.addCommit(repo, { branch: "feat", parents: [baseSha], author: "dev", files: wideFiles })
+    const number = world.addPull({ repo, author: "dev", title: "Wide change", body: "Adds 150 files.", headRef: "feat", headSha, baseRef: "main" })
+    world.addInstallation({ id: 1, account: "ada", repositories: "all", permissions: { metadata: "read", contents: "read", issues: "write", pull_requests: "write" } })
+    return { fake, number, token: fake.tokens.installation(1) }
+  })
+
+  let pull: ReviewContext["pull"]
+  provide githubLayer(seeded.fake.authority, seeded.token, seeded.fake.handler) {
+    const ctx = try loadContext({ projectId: "vibestack-project", installationId: 1, repositoryId: repoId, itemKind: "pull_request", number: seeded.number, securityOnly: false, consent: "Absent" }, activeObserved(repoId))
+    if (ctx === undefined || ctx.pull === undefined) return try die(new Error("expected wide context"))
+    pull = ctx.pull
+  }
+  if (pull === undefined) return try die(new Error("expected wide pull"))
+  const compareDown: Handler = async (request) => {
+    const url = new URL(request.url)
+    if (url.pathname.includes("/compare/")) return new WebResponse("unavailable", { status: 503 })
+    return seeded.fake.handler(request)
+  }
+  provide githubLayer(seeded.fake.authority, seeded.token, compareDown) {
+    const immutable = try immutablePullComparison(repoId, pull, seeded.number)
+    try same({ immutableChangedFiles: immutable.changedFiles }, { immutableChangedFiles: 150 })
   }
 })
 

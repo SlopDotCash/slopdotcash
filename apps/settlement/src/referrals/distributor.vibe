@@ -77,6 +77,7 @@ export const distributorAbi = [
   { type: "function", name: "token", stateMutability: view, inputs: [], outputs: out("address") },
   { type: "function", name: "owner", stateMutability: view, inputs: [], outputs: out("address") },
   { type: "function", name: "poster", stateMutability: view, inputs: [], outputs: out("address") },
+  { type: "function", name: "pendingOwner", stateMutability: view, inputs: [], outputs: out("address") },
   { type: "function", name: "paused", stateMutability: view, inputs: [], outputs: out("bool") },
   { type: "function", name: "epochCap", stateMutability: view, inputs: [], outputs: out("uint256") },
   { type: "function", name: "postSpacing", stateMutability: view, inputs: [], outputs: out("uint64") },
@@ -244,6 +245,10 @@ export effect function readDistributor(deployment: Deployment) {
     depositReceipts: [],
   } satisfies Distributor
   return { head, model: facts, owner, poster, tokenUnit, decimals, balance, totalClaimed, paused, epochs } satisfies ChainView
+}
+
+export effect function pendingOwnerOf(deployment: Deployment) {
+  return try addressAt(deployment.distributor, "pendingOwner")
 }
 
 export effect function postRootCalldata(epoch: number, root: Hex, total: bigint) {

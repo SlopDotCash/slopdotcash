@@ -608,7 +608,7 @@ function validateContribution(value: unknown): void {
   exactKeys(contribution, contributionFields, "project.contribution");
   for (const field of contributionFields) {
     const entry = contribution[field];
-    if (typeof entry !== "string" || !entry.isWellFormed() || entry.length < (field === "approvedScope" ? 6 : 0) || entry.length > 2000) fail(`project.contribution.${field} is invalid`);
+    if (typeof entry !== "string" || !entry.isWellFormed() || [...entry].length < (field === "approvedScope" ? 6 : 0) || [...entry].length > 2000) fail(`project.contribution.${field} is invalid`);
   }
 }
 
@@ -1030,6 +1030,11 @@ function assertEvmUpgradeHistory(previous: Json, next: Json): void {
 
 function deploymentKeyChanged(deployment: Json, successor: Json, key: string): boolean {
   if (offChainDeploymentKeys.includes(key)) return false;
+  if (key === "walletAuthorization" && deployment.walletAuthorization !== successor.walletAuthorization) {
+    if (isRecord(deployment.evmUpgrade) && isRecord(successor.evmUpgrade))
+      return deployment.evmUpgrade.vaultImplementationCodeSha256 === successor.evmUpgrade.vaultImplementationCodeSha256;
+    return !deployment.programId || deployment.upgradeAuthority === null || deployment.upgradeAuthority === undefined || deployment.codeSha256 === successor.codeSha256;
+  }
   if (isRecord(deployment.evmUpgrade) && isRecord(successor.evmUpgrade) && ["evmUpgrade", "sourceCommit", "deploymentTransaction"].includes(key)) return false;
   if (Boolean(deployment.programId) && deployment.upgradeAuthority !== null && ["codeSha256", "upgradeAuthority", "sourceCommit", "deploymentTransaction"].includes(key)) return false;
   return Object.hasOwn(deployment, key) !== Object.hasOwn(successor, key) || canonical(deployment[key]) !== canonical(successor[key]);

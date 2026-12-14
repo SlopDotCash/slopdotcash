@@ -53,6 +53,14 @@ export async function runEmulate(
       return { ok: false, message: `${name} must not be empty.`, exitCode: 2 };
     }
   }
+  for (const [name, values] of [
+    ["--header", flags.header],
+    ["--ignore-key", flags["ignore-key"]],
+  ] as const) {
+    if (values.some((value) => value.trim() === "")) {
+      return { ok: false, message: `${name} must not be empty.`, exitCode: 2 };
+    }
+  }
   let normalizedTimeout: string | undefined;
   if (flags.timeout !== undefined) {
     normalizedTimeout = parsePositiveTimeout(flags.timeout);

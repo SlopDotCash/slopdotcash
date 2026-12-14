@@ -51,6 +51,11 @@ export function evmDeposits(vault: EvmAddress, logs: ReadonlyArray<EscrowLog>, r
 export function executionOrder(fetched: FetchedTransaction): ReadonlyArray<ResolvedInstruction> | undefined {
   const message = fetched.transaction.message;
   const keys = resolvedKeys(message, { writable: fetched.meta.loadedWritable, readonly: fetched.meta.loadedReadonly });
+  const seen = new Set<number>();
+  for (const group of fetched.meta.innerInstructions) {
+    if (!Number.isSafeInteger(group.index) || group.index < 0 || group.index >= message.instructions.length || seen.has(group.index)) return undefined;
+    seen.add(group.index);
+  }
   const flat: ResolvedInstruction[] = [];
   for (const [top, compiled] of message.instructions.entries()) {
     const instruction = resolveInstruction(compiled, keys);

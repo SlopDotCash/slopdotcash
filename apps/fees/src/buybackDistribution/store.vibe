@@ -1,0 +1,31 @@
+// spec/fees/distributionFilings.md, "A month is filed once, in period order, only after it closed and its allocations froze, from December 2026"; spec/fees/distributionFilings.md, "Laws of stored filings"; spec/fees/buybackDistribution.md, "The month's distribution places every unit once or carries it to the next month"; spec/settlement/slopDistribution.md, "The Worker files each closed month once; the owner alone files a correction, which never lowers an account below what it claimed"
+import { fromAmount } from "@repo/settlement/kernels/amounts"
+import type { Period } from "@repo/settlement/kernels/calendar"
+import { DistributionRefused, fileDistributionMonth } from "@repo/settlement/slopDistribution/program"
+import type { Entry } from "../../gen/fees__buybackDistribution.ts"
+import type { Filed, FilingRequest } from "../../gen/fees__distributionFilings.ts"
+import type { Filing } from "./filing.vibe"
+
+export type FilingMode = "dry_run" | "live"
+
+export type Stored = { readonly kind: "filed"; readonly filed: Filed } | { readonly kind: "refused" }
+
+function sameEntries(stored: ReadonlyArray<Entry>, filing: Filing) {
+  return stored.length === filing.entries.length && stored.every((entry, index) => {
+    const other = filing.entries[index]
+    return other !== undefined && String(entry.actor) === other.githubId && (entry.role === "Maintainer" ? "maintainer" : "contributor") === other.role
+      && entry.project === other.projectId && fromAmount(entry.amount).toString() === other.amount
+  })
+}
+
+export effect function storeFiling(month: Period, request: FilingRequest, filing: Filing, mode: FilingMode) {
+  if (month !== request.period) return { kind: "refused" } satisfies Stored
+  const body = JSON.stringify({ schema: "slop-distribution-filing-v1", mode, ...filing })
+  const expected = (filed: Filed) => sameEntries(filed.entries, filing) && fromAmount(filed.carry).toString() === filing.carry
+  const filed = fileDistributionMonth(request, "worker", body, expected) catch effect (error) => match (error) {
+    when DistributionRefused: undefined;
+    default: throw error;
+  }
+  if (filed === undefined) return { kind: "refused" } satisfies Stored
+  return { kind: "filed", filed } satisfies Stored
+}

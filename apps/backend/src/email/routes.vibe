@@ -219,7 +219,9 @@ effect function requestVerification() {
   const { email: address, enabled: activity, idempotencyKey: requestKey, securityEnabled: security } = value
   if (Object.keys(value).sort().join() !== "email,enabled,idempotencyKey,securityEnabled" || typeof address !== "string" || address.length > 254 || !emailAddress.test(address.trim())
     || typeof requestKey !== "string" || !requestKeyShape.test(requestKey) || typeof activity !== "boolean" || typeof security !== "boolean") return privateBare(rows.invalidRequestS400)
-  const email = address.trim()
+  const trimmed = address.trim()
+  const atIndex = trimmed.lastIndexOf("@")
+  const email = `${trimmed.slice(0, atIndex)}@${trimmed.slice(atIndex + 1).toLowerCase()}`
   const addressKey = try sha256Hex(email.toLowerCase())
   const mailAvailable = try enrollmentAvailable()
   const token = try randomToken(32)

@@ -6,7 +6,7 @@ import { pointKey } from "../src/kernels/records/ids.vibe"
 import { type Store, storeOf } from "../src/journal/ledger.vibe"
 import { recognizePayouts } from "../src/payoutRecognition/awards.vibe"
 import { type ActorVaultPayments, type PayoutActor, loadVaultPayouts, paymentValid } from "../src/payoutRecognition/vault.vibe"
-import { missingPaymentPage, page, slopCash, unavailablePaymentPage } from "./support/vaultPayments.ts"
+import { missingPaymentPage, movedPaymentPage, page, slopCash, unavailablePaymentPage, unreachablePaymentPage } from "./support/vaultPayments.ts"
 
 const actor: PayoutActor = { id: "MDQ6VXNlcjEyMw==", login: "contributor" }
 const currentActor: PayoutActor = { id: "U_kgDOAAAAew", login: "renamed" }
@@ -109,10 +109,14 @@ layer(Layer.mergeAll(webCrypto, FetchHttpClient.layer), { excludeTestServices: t
     const answered = try readFrom(answeredThird, [actor], answeredWaits)
     const neverAnswered = slopCash(() => unavailablePaymentPage())
     const refusedPage = slopCash(() => missingPaymentPage())
+    const movedPage = slopCash(() => movedPaymentPage())
+    const unreachable = slopCash(() => unreachablePaymentPage())
     const unanswered = {
       third: { payments: answered[0]?.payments.length, asked: answeredThird.urls.length, waited: answeredWaits },
       never: { failure: try readFailure(neverAnswered), asked: neverAnswered.urls.length },
       refused: { failure: try readFailure(refusedPage), asked: refusedPage.urls.length },
+      moved: { failure: try readFailure(movedPage), asked: movedPage.urls.length },
+      unreachable: { failure: try readFailure(unreachable), asked: unreachable.urls.length },
     }
 
     try Effect.try(() => assert.deepStrictEqual({
@@ -134,6 +138,8 @@ layer(Layer.mergeAll(webCrypto, FetchHttpClient.layer), { excludeTestServices: t
         third: { payments: 1, asked: 3, waited: [5_000, 15_000] },
         never: { failure: "VaultPayoutsUnreadable: Published payout history unavailable (HTTP 503)", asked: 3 },
         refused: { failure: "VaultPayoutsUnreadable: Published payout history unavailable (HTTP 404)", asked: 1 },
+        moved: { failure: "VaultPayoutsUnreadable: Published payout history unavailable (HTTP 302)", asked: 1 },
+        unreachable: { failure: "VaultPayoutsUnreadable: Published payout history unavailable", asked: 3 },
       },
       read: [actorPayments],
       bound: [true, true, false, false],

@@ -70,7 +70,7 @@ function resultOf(line: BurnLedgerLine, output: bigint): LedgerResult {
 }
 
 function presentId(id: string | null): string | undefined {
-  return id === null || id.trim() === "" ? undefined : id;
+  return id === null || id.trim() === "" ? undefined : id.trim();
 }
 
 /** @throws {RangeError} */

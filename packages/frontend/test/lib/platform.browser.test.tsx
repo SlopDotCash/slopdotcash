@@ -2,11 +2,17 @@ import { Effect, Layer, ManagedRuntime } from "effect";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as KeyValueStore from "effect/persistence/KeyValueStore";
+import { act } from "react";
+import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
+import type { Route } from "../../gen/app.ts";
+import { type PageRuntime, pageRuntime } from "../../src/app/runtime.vibe";
 import { boundedBytes, boundedJson } from "../../src/platform/bounded.vibe";
 import { Deployment, deployment } from "../../src/platform/config.vibe";
 import { Locks, locks, locksOver } from "../../src/platform/locks.vibe";
 import { LocalStore, SessionStore, localStore, localValues, sessionStore, sessionValues, storageKeys, storeOver } from "../../src/platform/storage.vibe";
+import { useWizardStore } from "../../src/screens/setup/proposal/wizard.ts";
+import { useEditStore } from "../../src/screens/setup/update/editStore.ts";
 
 type Outcome<A> = { readonly ok: A } | { readonly failed: string };
 
@@ -156,5 +162,61 @@ describe("Keep a project setup draft per browser document", () => {
       local: "octocat",
       wroteThroughMemory: null,
     });
+  });
+
+  it("a setup draft that failed to open opens again when the page is visited again", async () => {
+    const route: Route = { kind: "NewProject", projectId: "", cycleId: "", login: "", owner: "", repo: "", number: "", caseId: "", prizeId: "" };
+    const runtime = pageRuntime(route);
+    const random = Object.getOwnPropertyDescriptor(crypto, "getRandomValues");
+    const restore = () => {
+      if (random === undefined) Reflect.deleteProperty(crypto, "getRandomValues");
+      else Object.defineProperty(crypto, "getRandomValues", random);
+    };
+    let refused = 0;
+    Object.defineProperty(crypto, "getRandomValues", {
+      configurable: true,
+      value: () => {
+        refused += 1;
+        throw new DOMException("No randomness", "OperationError");
+      },
+    });
+    const environment = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
+    const previousAct = environment.IS_REACT_ACT_ENVIRONMENT;
+    environment.IS_REACT_ACT_ENVIRONMENT = true;
+    function Setup({ page }: { readonly page: PageRuntime }) {
+      const proposal = useWizardStore(page, "");
+      const update = useEditStore(page, "retry-fixture");
+      return <p>{proposal !== undefined && update !== undefined ? "ready" : "waiting"}</p>;
+    }
+    const visit = async () => {
+      const host = document.body.appendChild(document.createElement("div"));
+      const root = createRoot(host);
+      await act(() => Promise.resolve(root.render(<Setup page={runtime} />)));
+      return {
+        shown: () => host.textContent,
+        leave: async () => {
+          await act(() => Promise.resolve(root.unmount()));
+          host.remove();
+        },
+      };
+    };
+    try {
+      const first = await visit();
+      await expect.poll(() => refused).toBeGreaterThanOrEqual(2);
+      await act(() => Promise.resolve());
+      const failedShown = first.shown();
+      await first.leave();
+      restore();
+      const second = await visit();
+      await expect.poll(() => second.shown()).toBe("ready");
+      await second.leave();
+      expect(failedShown).toBe("waiting");
+    } finally {
+      restore();
+      environment.IS_REACT_ACT_ENVIRONMENT = previousAct;
+      await runtime.dispose();
+      for (const key of Object.keys(localStorage).filter((each) => each.startsWith(storageKeys.projectDraft.key))) localStorage.removeItem(key);
+      sessionStorage.clear();
+    }
   });
 });

@@ -6,9 +6,9 @@ import { type Award, type Revision, type RevisionBody, journalText } from "../sr
 import { pointKey, pointRevisionId } from "../src/kernels/records/ids.vibe"
 import { repositoriesOf } from "../src/journal/build.vibe"
 import { reviewedMergeGroups, holdProtected } from "../src/journal/hold.vibe"
-import { openStore, ownUnit, storeOf } from "../src/journal/ledger.vibe"
+import { instant, openStore, ownUnit, storeOf } from "../src/journal/ledger.vibe"
 import { applySnapshot, applySnapshots, jointHoldReasons, verifiedHistoricalAllocationDecision } from "../src/journal/snapshot.vibe"
-import type { Protection } from "../gen/points__protectedMonths.ts"
+import { type CandidateRevision, type Protection, heldAfterEveryPass, mergePoolKeys } from "../gen/points__protectedMonths.effect.vibe"
 import { october2026 } from "../gen/points__periods.ts"
 import { legacyHeldReview, registry, snapshotFile } from "./support/u9/fixtures.ts"
 
@@ -271,6 +271,26 @@ layer(webCrypto, { excludeTestServices: true, timeout: "900 seconds" })((it) => 
     const independent = try revision(null, try merge("PR_independent", "wu_independent", 10, "2026-11-13T00:00:00.000Z", false))
     const result = try heldOf([october], [october, replacement, retirement, independent], new Map())
     try same(result, { count: 2, kept: [october.id, independent.id] })
+    const beside = try revision(null, try merge("PR_beside", "wu_original", 10, "2026-11-14T00:00:00.000Z", false))
+    const joint = try revision(null, try merge("PR_beside", "wu_joint", 10, "2026-11-14T00:00:00.000Z", true))
+    const last = try revision(null, try merge("PR_last", "wu_joint", 10, "2026-11-15T00:00:00.000Z", false))
+    const afterLast = try revision(last, { ...last.award, amount: 20 })
+    const journal = [october, last, afterLast, joint, beside, retirement, independent]
+    const rows: CandidateRevision[] = []
+    for (const [position, row] of journal.entries()) {
+      const { key, amount, projectId: project, sourceId: source, workUnitId: workUnit } = row.award
+      rows.push({
+        id: position + 1, previous: journal.findIndex((other) => other.id === row.previous) + 1, payoutReceived: false, economic: `${key}:${amount}`, project,
+        occurredAt: try instant(row.award.occurredAt),
+        pools: mergePoolKeys({ merged: true, project, source, workUnit, valueDecision: "", ownRecord: false, snapshot: "", membershipKnown: false, memberships: [] }),
+      })
+    }
+    const everyPass = heldAfterEveryPass(rows.slice(0, 1), octoberOnly, rows.slice(1), [])
+    const chain = try heldOf([october], journal, new Map())
+    try same({ everyPass, chain }, {
+      everyPass: [retirement, beside, joint, last, afterLast].map((row) => journal.indexOf(row) + 1),
+      chain: { count: everyPass.length, kept: journal.filter((_, position) => !everyPass.includes(position + 1)).map((row) => row.id) },
+    })
   })
 
   it.effect('Reviewed membership holds a standalone replacement without holding an independent unit in the same assessment (spec/points/protectedMonths.md, "A candidate holds every new revision that would change a protected project month")', () => effect {

@@ -250,6 +250,7 @@ export const theSettingsReadAsPublishedAndAnInvalidEntryKeepsThePublishedValue =
     [[{}, configured], [configured.slopbot, configured.security, 1000, []]],
     [[{ intakeCap: "0", maintainerShare: "31", submissionFeeAmount: "11" }, configured], [configured.slopbot, configured.security, 1000, ["Enter a whole number from 1 to 500, or leave it empty.", "Enter an amount from 1 to 10, with at most two decimal places.", "Enter a whole number from 0 to 30, or leave it empty."]]],
     [[{ intakeCap: "", maintainerShare: "0%", submissionFee: "false", wantedIssues: "false", reportDeposit: "true" }, configured], [{ automaticClosure: true, submissionFee: { enabled: false, amountMinor: "2500000" } }, { reportDeposit: true }, undefined, []]],
+    [[{ maintainerShare: "%" }, configured], [configured.slopbot, configured.security, 1000, ["Enter a whole number from 0 to 30, or leave it empty."]]],
     [[{ reportDeposit: "true" }, manifest], [{ automaticClosure: true }, undefined, undefined, []]],
   ],
   ([fields, base]) => {

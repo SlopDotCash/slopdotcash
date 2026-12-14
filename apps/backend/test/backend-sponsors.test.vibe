@@ -192,6 +192,11 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "24
       headers: { cookie: sponsor.cookie },
     })
 
+    const duplicateDepositRefused = shown(try area.request("/api/v1/sponsor-programmes/acme-alpha-q1/deposits", {
+      json: { amountMinor: "12000000000", month: "2026-12", txHash: "0X1234567890ABCDEF1234", note: "retry of the same transfer" },
+      headers: { cookie: sponsor.cookie },
+    }))
+
     const ownerPayoutRefused = shown(try area.request("/api/v1/sponsor-programmes/acme-alpha-q1/payouts", {
       json: { amountMinor: "2000000000", month: "2026-12" },
       headers: { cookie: owner.cookie },
@@ -204,6 +209,11 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "24
       json: { amountMinor: "2000000000", month: "2026-12", txHash: "0xabcdef1234567890abcd", note: "December Points close" },
       headers: { cookie: admin.cookie },
     })
+
+    const duplicatePayoutRefused = shown(try area.request("/api/v1/sponsor-programmes/acme-alpha-q1/payouts", {
+      json: { amountMinor: "2000000000", month: "2026-12", txHash: "0XABCDEF1234567890ABCD", note: "retry of the same payout" },
+      headers: { cookie: admin.cookie },
+    }))
 
     const ownerDepositRefused = shown(try area.request("/api/v1/sponsor-programmes/acme-alpha-q1/deposits", {
       json: { amountMinor: "1000000" },
@@ -342,9 +352,11 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "24
       rulesSha256: createdProg.rulesSha256,
       hasTermsAcceptedAt: typeof createdProg.termsAcceptedAt === "string" && createdProg.termsAcceptedAt.length > 0,
       depositedStatus: deposited.status,
+      duplicateDepositRefused,
       ownerPayoutRefused,
       sponsorPayoutRefused,
       monthlyPayoutStatus: monthlyPayout.status,
+      duplicatePayoutRefused,
       ownerDepositRefused,
       ownerWithdrawRefused,
       bystanderRefused,
@@ -386,9 +398,11 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "24
       rulesSha256: sampleRulesSha,
       hasTermsAcceptedAt: true,
       depositedStatus: 201,
+      duplicateDepositRefused: [409, "duplicate_tx_hash"],
       ownerPayoutRefused: [403, "sponsor_balance_protected"],
       sponsorPayoutRefused: [403, "settlement_required"],
       monthlyPayoutStatus: 201,
+      duplicatePayoutRefused: [409, "duplicate_tx_hash"],
       ownerDepositRefused: [403, "sponsor_balance_protected"],
       ownerWithdrawRefused: [403, "sponsor_balance_protected"],
       bystanderRefused: [403, "sponsor_required"],

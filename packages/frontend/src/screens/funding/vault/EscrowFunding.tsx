@@ -67,13 +67,13 @@ export function coverageText(coverage: Coverage): string | undefined {
   return months === 0n ? lessThanOneMonthText : `Covers ${months} ${months === 1n ? "month" : "months"}`;
 }
 
-function PublicFunders({ projectId, revision }: { projectId: string; revision: number }) {
+function PublicFunders({ projectId, revision, asset }: { projectId: string; revision: number; asset?: NamedRewardAsset }) {
   const runtime = fundersRuntime(projectId);
   const read = useRead(runtime);
   const [attempt, setAttempt] = useState(0);
   const loaded = useSettled(runtime, `funders:${revision}:${attempt}`, () => showFunders(projectId));
   const view = fundersView(true, read.state?.status ?? "Idle");
-  return <VaultFunders view={view} funders={(view === "FundersListed" || view === "FundersStale") && loaded.status === "done" ? loaded.value : undefined} onRetry={() => setAttempt((count) => count + 1)} />;
+  return <VaultFunders view={view} funders={(view === "FundersListed" || view === "FundersStale") && loaded.status === "done" ? loaded.value : undefined} asset={asset} onRetry={() => setAttempt((count) => count + 1)} />;
 }
 
 function FundingTotals({ runtime, projectId, asset }: { runtime: TotalsRuntime; projectId: string; asset?: NamedRewardAsset }) {
@@ -238,7 +238,7 @@ export function EscrowFunding({ runtime, project, listing, pool, vaults, reloadP
               onFinalized={deposited}
             />
           ))}
-          {listing !== undefined && snapshots.length > 0 ? <PublicFunders projectId={project.id} revision={revision} /> : null}
+          {listing !== undefined && snapshots.length > 0 ? <PublicFunders projectId={project.id} revision={revision} asset={listing.rewardAsset} /> : null}
           {listing !== undefined
             ? null
             : deployments.map((deployment) => (

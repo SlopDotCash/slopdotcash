@@ -13,8 +13,8 @@ export const notices = {
     eventKey: "security-case:sc_7f3a91c2d4e5b6a7:4",
     kind: "security_case",
     subject: "sc_7f3a91c2d4e5b6a7",
-    detail: "The reporter answered your request for information.",
-    actionPath: "/inbox?view=reports&case=sc_7f3a91c2d4e5b6a7",
+    detail: null,
+    actionPath: "/security?case=sc_7f3a91c2d4e5b6a7",
     sourceAt: at,
     createdAt: at,
     readAt: null,
@@ -22,22 +22,32 @@ export const notices = {
     emailDelivery: "delivered",
   },
   payment: {
-    eventKey: "payment-paid:acme-vault:2026-10",
+    eventKey: "payment-paid:obl-31",
     kind: "payment_paid",
     subject: "acme-vault",
     detail: null,
-    actionPath: "/payouts",
+    actionPath: "/earnings",
     sourceAt: "2026-11-16T12:00:00.000Z",
     createdAt: "2026-11-16T12:00:00.000Z",
     readAt: "2026-11-16T13:00:00.000Z",
     emailDelivery: "failed",
   },
   appeal: {
-    eventKey: "appeal-review:appeal:node-5:revision",
+    eventKey: "slopbot-appeal:node-5:revision",
     kind: "slopbot_appeal_review",
-    subject: "example/project",
-    detail: "A contribution appeal needs your decision on GitHub.",
+    subject: "PR_kwDOK3vq5c6",
+    detail: null,
     actionPath: "/api/v1/notifications/appeals/appeal%3Anode-5%3Arevision",
+    sourceAt: at,
+    createdAt: at,
+    readAt: null,
+  },
+  revision: {
+    eventKey: "project-revision:acme-vault:7",
+    kind: "project_revision",
+    subject: "acme-vault",
+    detail: "Raise the monthly budget to 2,000 USDC",
+    actionPath: "/projects/acme-vault",
     sourceAt: at,
     createdAt: at,
     readAt: null,
@@ -47,7 +57,7 @@ export const notices = {
     kind: "security_case",
     subject: "sc_0a1b2c3d4e5f6a7b",
     detail: null,
-    actionPath: "/inbox?view=reports&case=sc_0a1b2c3d4e5f6a7b",
+    actionPath: "/security?case=sc_0a1b2c3d4e5f6a7b",
     sourceAt: "2026-11-15T08:00:00.000Z",
     createdAt: "2026-11-15T08:00:00.000Z",
     readAt: "2026-11-15T09:00:00.000Z",
@@ -56,6 +66,8 @@ export const notices = {
 } satisfies Record<string, InboxNotice>;
 
 export const queueReadAt = Date.parse(at);
+
+export const noticesReadAtMs = Date.parse("2026-11-17T10:00:00.000Z");
 
 export const queue: IncompleteAssessments = {
   recipientGithubId: "7",

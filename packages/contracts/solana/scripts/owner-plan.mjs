@@ -430,9 +430,14 @@ export async function ownerPlan(input, runtime) {
         input.awards.length > 3
       )
         throw new Error("Commit 1 to 3 awards per unsigned transaction");
+      const seenAwards = new Set();
       for (const award of input.awards) {
         const awardId = hash(award.awardId),
           source = hash(award.sourceDigest);
+        const awardKey = Buffer.from(awardId).toString("hex");
+        if (seenAwards.has(awardKey))
+          throw new Error("Commit awards must not repeat an award");
+        seenAwards.add(awardKey);
         if (
           !Buffer.from(awardId).equals(Buffer.from(awardIdFor(project, source)))
         )

@@ -194,3 +194,53 @@ lemma lawWorkDoesNotCountBeforeItsRepository_ensures(prizeEntries: seq<PrizeEntr
     );
   }
 }
+
+// spec/frontend/projections.md, "A public ranking leaves out the owner accounts and ranks everyone else among themselves"
+lemma lawNoOwnerIsPubliclyRanked_ensures(candidates: seq<PublicCandidate>)
+  ensures (lawNoOwnerIsPubliclyRanked(candidates) == true)
+{
+  NoOwnerFoldsClear(publiclyRanked(candidates));
+}
+
+lemma NoOwnerFoldsClear(xs: seq<PublicCandidate>)
+  requires forall i :: 0 <= i < |xs| ==> !(ownerAccount(xs[i].actor, xs[i].logins))
+  ensures Std.Collections.Seq.FoldLeft((clear: bool, c: PublicCandidate) => (clear && !(ownerAccount(c.actor, c.logins))), true, xs) == true
+  decreases |xs|
+{
+  if |xs| > 0 {
+    NoOwnerFoldsClear(xs[1..]);
+  }
+}
+
+lemma PubliclyRankedFilter(candidates: seq<PublicCandidate>)
+  ensures publiclyRanked(candidates) == ProofLib.Filter((c: PublicCandidate) => !(ownerAccount(c.actor, c.logins)), candidates)
+{
+}
+
+lemma lawAnOwnerNeverMovesAPublicRank_ensures(candidates: seq<PublicCandidate>, owner: PublicCandidate, points: int)
+  ensures (lawAnOwnerNeverMovesAPublicRank(candidates, owner, points) == true)
+{
+  if ownerAccount(owner.actor, owner.logins) {
+    PubliclyRankedFilter(candidates + [owner]);
+    PubliclyRankedFilter(candidates);
+    ProofLib.FilterAppend((c: PublicCandidate) => !(ownerAccount(c.actor, c.logins)), candidates, owner);
+    assert publiclyRanked(candidates + [owner]) == publiclyRanked(candidates);
+  }
+}
+
+lemma lawEveryOtherContributorKeepsTheirPoints_ensures(candidates: seq<PublicCandidate>, other: PublicCandidate)
+  ensures (lawEveryOtherContributorKeepsTheirPoints(candidates, other) == true)
+{
+  PubliclyRankedFilter(candidates + [other]);
+  PubliclyRankedFilter(candidates);
+  ProofLib.FilterAppend((c: PublicCandidate) => !(ownerAccount(c.actor, c.logins)), candidates, other);
+}
+
+lemma lawRenamingAnOwnerDoesNotListIt_ensures(candidates: seq<PublicCandidate>, renamed: string, points: int)
+  ensures (lawRenamingAnOwnerDoesNotListIt(candidates, renamed, points) == true)
+{
+  var owner := PublicCandidate(18633264, [renamed], points);
+  PubliclyRankedFilter(candidates + [owner]);
+  PubliclyRankedFilter(candidates);
+  ProofLib.FilterAppend((c: PublicCandidate) => !(ownerAccount(c.actor, c.logins)), candidates, owner);
+}

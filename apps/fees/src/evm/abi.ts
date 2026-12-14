@@ -27,6 +27,7 @@ export const dlnSourceAbi = parseAbi([
 
 const vaultFeeAbi = parseAbi(["function claimFees()", "function accruedFees() view returns (uint128)"]);
 const pausedAbi = parseAbi(["function paused() view returns (bool)"]);
+const distributorRolesAbi = parseAbi(["function owner() view returns (address)", "function poster() view returns (address)", "function totalClaimed() view returns (uint256)"]);
 
 const lower = (value: string) => value.toLowerCase();
 
@@ -85,6 +86,14 @@ export function balanceCalldata(owner: Address): Hex {
 export const claimFeesCalldata: Hex = encodeFunctionData({ abi: vaultFeeAbi, functionName: "claimFees" });
 export const accruedFeesCalldata: Hex = encodeFunctionData({ abi: vaultFeeAbi, functionName: "accruedFees" });
 export const pausedCalldata: Hex = encodeFunctionData({ abi: pausedAbi, functionName: "paused" });
+export const ownerCalldata: Hex = encodeFunctionData({ abi: distributorRolesAbi, functionName: "owner" });
+export const posterCalldata: Hex = encodeFunctionData({ abi: distributorRolesAbi, functionName: "poster" });
+export const totalClaimedCalldata: Hex = encodeFunctionData({ abi: distributorRolesAbi, functionName: "totalClaimed" });
+
+/** @throws {never} */
+export function addressWord(value: bigint): string {
+  return `0x${value.toString(16).padStart(40, "0")}`;
+}
 export const fixedNativeFeeCalldata: Hex = encodeFunctionData({ abi: dlnSourceAbi, functionName: "globalFixedNativeFee" });
 
 /** @throws {never} */

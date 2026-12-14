@@ -225,6 +225,23 @@ export effect function listIntents(programmeId: string) {
   return (try rows(IntentRow, sql`SELECT ${intentColumns} FROM sponsor_balance_intents WHERE programme_id = ${programmeId} ORDER BY created_at DESC, id DESC LIMIT 100`)).map(intentOfRow)
 }
 
+schema TxReceiptRow { readonly found: number }
+
+function txMatches(network: string, txHash: string) {
+  return network === "solana" ? sql`tx_hash = ${txHash}` : sql`lower(tx_hash) = lower(${txHash})`
+}
+
+export effect function receiptWithTx(programmeId: string, kind: SponsorReceiptKind, network: string, txHash: string) {
+  const found = try first(TxReceiptRow, sql`SELECT 1 AS found FROM sponsor_programme_receipts WHERE programme_id = ${programmeId} AND kind = ${kind} AND ${txMatches(network, txHash)} LIMIT 1`)
+  return found !== undefined
+}
+
+function duplicateTxGuard(programmeId: string, kind: SponsorReceiptKind, network: string, txHash: string | null) {
+  return txHash === null
+    ? sql`1 = 1`
+    : sql`NOT EXISTS (SELECT 1 FROM sponsor_programme_receipts WHERE programme_id = ${programmeId} AND kind = ${kind} AND ${txMatches(network, txHash)})`
+}
+
 export effect function pendingIntentOf(programmeId: string) {
   return try first(IntentRow, sql`SELECT ${intentColumns} FROM sponsor_balance_intents WHERE programme_id = ${programmeId} AND status = 'pending' LIMIT 1`)
 }
@@ -292,7 +309,8 @@ export effect function applyDeposit(row: ProgrammeRow, input: NewDeposit, nowMs:
         AND deposited_minor = ${row.deposited_minor}
         AND spent_minor = ${row.spent_minor}
         AND reallocated_minor = ${row.reallocated_minor}
-        AND refunded_minor = ${row.refunded_minor}`,
+        AND refunded_minor = ${row.refunded_minor}
+        AND ${duplicateTxGuard(row.id, "deposit", row.network, input.txHash)}`,
     sql`INSERT INTO sponsor_programme_receipts (id, programme_id, kind, month, amount_minor, target_project_id, tx_hash, note, recorded_at)
       SELECT ${receiptId}, ${row.id}, 'deposit', ${input.month}, ${input.amountMinor.toString()}, NULL, ${input.txHash}, ${input.note}, ${at}
       WHERE changes() = 1`,
@@ -329,7 +347,8 @@ export effect function applyMonthlyPayout(row: ProgrammeRow, pendingAmountMinor:
         AND COALESCE(
           (SELECT amount_minor FROM sponsor_balance_intents WHERE programme_id = ${row.id} AND status = 'pending' LIMIT 1),
           '0'
-        ) = ${pendingAmountMinor.toString()}`,
+        ) = ${pendingAmountMinor.toString()}
+        AND ${duplicateTxGuard(row.id, "monthly_payout", row.network, input.txHash)}`,
     sql`INSERT INTO sponsor_programme_receipts (id, programme_id, kind, month, amount_minor, target_project_id, tx_hash, note, recorded_at)
       SELECT ${receiptId}, ${row.id}, 'monthly_payout', ${input.month}, ${input.amountMinor.toString()}, NULL, ${input.txHash}, ${input.note}, ${at}
       WHERE changes() = 1`,

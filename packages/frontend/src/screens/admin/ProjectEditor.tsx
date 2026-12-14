@@ -6,6 +6,7 @@ import { ArrowUpRight, CircleCheck, Globe, Save, ShieldCheck, Trash2, TriangleAl
 import { type FormEvent, useRef, useState } from "react";
 import { formatDateTime } from "../../app/format.ts";
 import type { PageRuntime } from "../../app/runtime.vibe";
+import { contributionLength } from "../../flows/projects/proposal.ts";
 import { adminMessages, discardManifestDraft, restoredManifestDraft, saveManifestDraft, submitManifest } from "../../flows/projects/admin.vibe";
 import { isAdminActionAccessLoss } from "../../session/adminAccess.vibe";
 import { contributionLabels } from "../setup/fields/contribution.ts";
@@ -134,7 +135,7 @@ function Editor({ runtime, project, actorId, onAccessLost, onSaved, onCancel, st
                 </Field>
                 {errors[field] ? null : (
                   <small aria-hidden title={bound.full} className="text-xs text-muted-foreground">
-                    {draft.skill[field].trim().length} / 2000
+                    {contributionLength(draft.skill[field])} / 2000
                   </small>
                 )}
               </div>

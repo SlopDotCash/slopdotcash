@@ -12,6 +12,9 @@ until the edit is accepted or discarded. Neither draft is private report text
 > come back, and a duplicated tab to start from a copy rather than share and
 > overwrite mine.
 
+If opening the draft fails, returning to the page opens it again instead of
+reusing the failed attempt.
+
 ### A project setup draft belongs to one live document slot that a duplicated tab cannot take
 
 Owner decision frontend-lib:OD1 is pending. The production behaviour is the

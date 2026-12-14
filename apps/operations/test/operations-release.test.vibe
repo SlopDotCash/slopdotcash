@@ -296,7 +296,9 @@ module actionsSimulation {
           const listedRuns = source
             .filter((run) => (status === null || run.status === status) && (event === null || run.event === event) && (from === undefined || run.created_at.slice(0, 10) >= from) && (to === undefined || run.created_at.slice(0, 10) <= to))
             .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))
-          const page = listedRuns.slice(0, Number(url.searchParams.get("per_page") ?? 30))
+          const perPage = Number(url.searchParams.get("per_page") ?? 30)
+          const pageNumber = Number(url.searchParams.get("page") ?? 1)
+          const page = listedRuns.slice((pageNumber - 1) * perPage, pageNumber * perPage)
           if (status === "in_progress" && options.startsAfterInProgressRead !== undefined) {
             const starting = runs.get(options.startsAfterInProgressRead) ?? monthlyRuns.get(options.startsAfterInProgressRead)
             if (starting !== undefined && source.some((run) => run.id === starting.id)) {
@@ -1365,6 +1367,7 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, Layer
       thirdLostToday: try followed(failedRun(3), { lost: true }, [], [[failedRun(1), { lost: true }], [failedRun(2), { lost: true }]]),
       secondFailureToday: try followed(failedRun(2), { collect: "failure" }, [], [[failedRun(1), { collect: "failure" }]]),
       thirdFailureToday: try followed(failedRun(3), { collect: "failure" }, [], [[failedRun(1), { collect: "failure" }], [failedRun(2), { collect: "failure" }]]),
+      thirdFailureBuried: try followed(failedRun(3), { collect: "failure" }, [], [[failedRun(1), { collect: "failure" }], [failedRun(2), { collect: "failure" }], ...Array.from({ length: 100 }, (_, index) => [actionRun(10 + index, { created_at: "2026-11-19T12:00:00Z" }), {}] as const)]),
       yesterdaysFailuresUncounted: try followed(failedRun(3), { collect: "failure" }, [], [[failedRun(1), { collect: "failure", collectedAt: "2026-11-18T23:00:00Z" }], [failedRun(2), { collect: "failure", collectedAt: "2026-11-18T22:00:00Z" }]]),
       failureJustBeforeMidnight: try followed(failedRun(1), { collect: "failure", collectedAt: "2026-11-18T23:56:00Z" }, []),
       thirdFailureJustBeforeMidnight: try followed(failedRun(3), { collect: "failure", collectedAt: "2026-11-18T23:56:00Z" }, [], [[failedRun(1), { collect: "failure", collectedAt: "2026-11-18T22:00:00Z" }], [failedRun(2), { collect: "failure", collectedAt: "2026-11-18T23:00:00Z" }]]),
@@ -1450,6 +1453,7 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, Layer
         thirdLostToday: none,
         secondFailureToday: { code: 0, dispatched: ["fresh"] },
         thirdFailureToday: none,
+        thirdFailureBuried: none,
         yesterdaysFailuresUncounted: { code: 0, dispatched: ["fresh"] },
         failureJustBeforeMidnight: { code: 0, dispatched: ["fresh"] },
         thirdFailureJustBeforeMidnight: none,

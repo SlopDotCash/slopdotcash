@@ -442,7 +442,7 @@ effect function publishedPenalties(collection: Collection, closed: ReadonlyArray
   const to = millisOf(collection.bounds.to)
   for (const record of collection.penalties) {
     const version = tableVersion.exec(record.tableVersion)
-    const category = penaltyCategories[record.category]
+    const category = Object.hasOwn(penaltyCategories, record.category) ? penaltyCategories[record.category] : undefined
     if (!/^[1-9][0-9]*$/u.test(record.authorGithubId) || !/^[a-z_]{1,40}$/u.test(record.category) || version === null || category === undefined
       || !Number.isSafeInteger(record.debitThirds) || record.debitThirds < 1 || !Number.isFinite(millisOf(record.recordedAt)) || record.period !== record.recordedAt.slice(0, 7)) {
       throw new AssemblyRefused({ message: "Penalty feed record is malformed" })

@@ -511,6 +511,8 @@ describe("parse, prove, review, and units fixes", () => {
     expect(expandListHelpers("xs.every((x) => x > 0)")).toContain("foldl(true, (std_every_0, x) => std_every_0 and ( x > 0))");
     expect(expandListHelpers("xs.every(x => x > 0)")).toContain("foldl(true, (std_every_0, x) => std_every_0 and ( x > 0))");
     expect(expandListHelpers("xs.every(isOk)")).toContain("isOk(std_x_0)");
+    expect(expandListHelpers("xs.every (x => x > 0)")).toContain("foldl(true, (std_every_0, x) => std_every_0 and ( x > 0))");
+    expect(expandListHelpers("xs.every\n  (x => x > 0)")).toContain("\n.foldl(true, (std_every_0, x) => std_every_0 and ( x > 0))");
   });
 
   it("parses Windows CRLF Dafny verdicts and isolates prime/question-mark identifiers", () => {

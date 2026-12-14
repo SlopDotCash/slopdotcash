@@ -94,11 +94,13 @@ pure val netBaseValues = Set(0, 1, 5000000)
 ### A payout page the site does not answer is read again at most twice
 
 The journal build reads every recipient's payout pages from the public site
-once, at the end of a collection. A page that answers 429 or a 5xx, or that
-does not arrive within thirty seconds, is read again five seconds later and
-once more after fifteen; a third unanswered read fails the run, naming the
-status when there was one. Any other refusal, and a page that arrives but is
-not a valid payout page, fails the run at once.
+once, at the end of a collection. A page that answers 429 or a 5xx, whose
+connection fails before any answer (a reset, or a DNS or TLS failure), or
+that does not arrive within thirty seconds, is read again five seconds later
+and once more after fifteen; a third unanswered read fails the run, naming
+the status when there was one. Any other status, a redirect included, which
+is never followed, and a page that arrives but is not a valid payout page,
+fail the run at once.
 
 ```quint
 pure val payoutPageReads = 3

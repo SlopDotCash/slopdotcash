@@ -25,6 +25,28 @@ of the award's family in the same dialog and never replaces a confirmed
 address (`spec/frontend/walletConsent.md`, "Story: Claim a reserved award from
 one link").
 
+The owner's 6 December 2026 decision overrides the PRD's "The homepage shows
+no Points leaderboard" and "Points are not shown as a public score" (section
+7). Home shows the top ten contributors while the published standings were
+collected within the last 36 hours, and every public ranking leaves out the
+owner accounts `shawmakesmagic` and `lalalune` and ranks everyone else among
+themselves (`spec/frontend/presentation.md`, "Story: See who is contributing
+now on Home"; `spec/frontend/projections.md`, "Story: Read public standings
+without the owners' own accounts"). Points, shares, payouts, frozen months and
+prize pot standings are unchanged.
+
+The owner's 11 December 2026 decision extends ordinary contributor payouts.
+On 12 December the owner required a separate opt-in before Slop publishes
+an automatic payout signature on chain. Existing and new signatures start
+with reuse off. The contributor can opt in once for the effective claim
+on each signed chain without signing again. The attester can then bring
+that proof to reviewed ordinary vaults on that chain. Withdrawal or an
+authorized replacement stops further reuse. Legacy deployments still
+require their original proof. A saved address or a prior transfer confers
+no authority. See [wallet registration and consent](../spec/backend/wallets.md),
+[the signer rules](../spec/settlement/signer.md) and
+[the payout flow](../spec/frontend/walletConsent.md).
+
 Current policy includes November's repository-append flow, line-weighted
 implementation Points, the separate contributor allocation, buyback rules,
 referral reactivation conditions, custom referral links, public referred
