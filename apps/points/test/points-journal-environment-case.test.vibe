@@ -1,0 +1,11 @@
+// spec/points/recovery.md, "Recovery requires both verified public copies from the requested environment"
+import { assert, describe, it } from "@effect/vitest"
+import { journalEnvironmentOf } from "../src/programs/journal.vibe"
+
+const citation = 'spec/points/recovery.md, "Recovery requires both verified public copies from the requested environment"'
+
+describe("journalEnvironmentOf", () => {
+  it(`reads the environment in any letter case (${citation})`, () => {
+    assert.deepStrictEqual(["production", "Production", " STAGING ", "prod", "", undefined].map((value) => journalEnvironmentOf(value)), ["Production", "Production", "Staging", undefined, undefined, undefined])
+  })
+})

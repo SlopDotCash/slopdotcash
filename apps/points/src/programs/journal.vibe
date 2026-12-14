@@ -128,10 +128,17 @@ effect function countsFromOf(path: string) {
   return counts
 }
 
+export function journalEnvironmentOf(text: string | undefined): Environment | undefined {
+  const folded = text?.trim().toLowerCase()
+  if (folded === "production") return "Production"
+  if (folded === "staging") return "Staging"
+  return undefined
+}
+
 effect function environmentOf(text: string | undefined) {
-  if (text === "production") return "Production" satisfies Environment
-  if (text === "staging") return "Staging" satisfies Environment
-  throw refused(`Usage: ${usage}`)
+  const environment = journalEnvironmentOf(text)
+  if (environment === undefined) throw refused(`Usage: ${usage}`)
+  return environment
 }
 
 effect function buildArguments(args: ReadonlyArray<string>) {
