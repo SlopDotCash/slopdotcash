@@ -116,7 +116,10 @@ const WRAPPERS: Record<string, { options: boolean; values: Set<string>; letters:
   env: { options: true, values: new Set(["--unset", "--chdir", "--split-string"]), letters: "uCS" },
   sudo: { options: true, values: new Set(["--user", "--group", "--prompt", "--host", "--chdir", "--other-user", "--role", "--type"]), letters: "ugphCUrtD" },
   nice: { options: true, values: new Set(["--adjustment"]), letters: "n" },
+  stdbuf: { options: true, values: new Set(["--input", "--output", "--error"]), letters: "ioe" },
+  ionice: { options: true, values: new Set(["--class", "--classdata"]), letters: "cn" },
   exec: { options: true, values: new Set(), letters: "a" },
+  ...Object.fromEntries(["setsid", "busybox"].map((name) => [name, { options: true, values: new Set<string>(), letters: "" }])),
   ...Object.fromEntries(["command", "time", "nohup"].map((name) => [name, { options: true, values: new Set<string>(), letters: "" }])),
   ...Object.fromEntries(["!", "then", "do", "else", "elif", "if", "while", "until", "{"].map((name) => [name, { options: false, values: new Set<string>(), letters: "" }])),
 };
