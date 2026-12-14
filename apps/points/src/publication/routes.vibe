@@ -12,9 +12,18 @@ function refused(row: { readonly status: number; readonly error: string }) {
   return json({ error: row.error }, row.status)
 }
 
+export function journalCursor(query: URLSearchParams): number | undefined {
+  if (query.getAll("after").length > 1 || query.getAll("batch").length > 1) return undefined
+  const raw = query.get("after")
+  if (raw === null) return 0
+  if (!/^(?:0|[1-9][0-9]*)$/u.test(raw)) return undefined
+  const after = Number(raw)
+  return Number.isSafeInteger(after) ? after : undefined
+}
+
 effect function journalPage(query: URLSearchParams) {
-  const after = Number(query.get("after") ?? 0)
-  if (!Number.isSafeInteger(after) || after < 0) return refused(getPointsJournal.invalidCursorNoStore)
+  const after = journalCursor(query)
+  if (after === undefined) return refused(getPointsJournal.invalidCursorNoStore)
   const batch = try first(PublishedBatch, sql`SELECT generated_at, coverage, revision_count, digest FROM points_batches ORDER BY revision_count DESC, generated_at DESC, digest DESC LIMIT 1`)
   if (batch === undefined) return refused(getPointsJournal.pointsNotPublished)
   const pinned = query.get("batch")

@@ -1,0 +1,11 @@
+// spec/points/publication.md, "A publisher stages a candidate without changing what readers see"
+import { assert, describe, it } from "@effect/vitest"
+import { journalCursor } from "../src/publication/routes.vibe"
+
+const citation = `spec/points/publication.md, "A publisher stages a candidate without changing what readers see"`
+
+describe("journalCursor", () => {
+  it(`reads the journal cursor as a canonical count (${citation})`, () => {
+    assert.deepStrictEqual(["", "after=0", "after=12", "after=0x10", "after=1e3", "after=05", "after=+5", "after=", "after=5&after=6", "batch=a&batch=b", "other=1&other=2"].map((text) => journalCursor(new URLSearchParams(text))), [0, 0, 12, undefined, undefined, undefined, undefined, undefined, undefined, undefined, 0])
+  })
+})
