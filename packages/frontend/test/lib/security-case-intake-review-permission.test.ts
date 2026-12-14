@@ -37,8 +37,9 @@ it('reads a security case where a security case intake carries its review permis
 
 it('refuses a security case where a security case intake carries its review permission does not hold (spec/security/privacy.md, "Read authorization comes from the current case roles and is audited before delivery")', () => {
   expect(caseOf(caseRecordOf({ intake: intakeOf({ canReview: undefined }) }))).toBeUndefined();
-  expect(caseOf(caseRecordOf({ intake: intakeOf({ canReview: true }) }))).toBeUndefined();
   expect(caseOf(caseRecordOf({ intake: intakeOf({ canReview: null }) }))).toBeUndefined();
   expect(caseOf(caseRecordOf({ intake: intakeOf({ canReview: "false" }) }))).toBeUndefined();
   expect(caseOf(caseRecordOf({ intake: intakeOf({ canReview: 0 }) }))).toBeUndefined();
+  expect(caseOf(caseRecordOf({ intake: intakeOf({ canReview: true }) }))).toBeDefined();
+  expect(caseOf(caseRecordOf({ intake: { canReview: false } }))).toBeUndefined();
 });
