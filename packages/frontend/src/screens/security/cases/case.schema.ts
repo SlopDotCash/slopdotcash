@@ -113,7 +113,7 @@ export const SecurityCase = Schema.Struct({
   triagers: Schema.optional(Schema.Array(Triager)),
   events: Schema.optional(Schema.Array(CaseEvent)),
   deposit: Schema.optional(Schema.NullOr(Schema.Unknown)),
-});
+}).check(Schema.makeFilter((record) => record.settlement === null || (record.settlement.transactionId !== undefined && record.settlement.privacyNotice !== undefined && record.settlement.ownerRequest !== undefined && (record.settlement.generation === undefined || record.settlement.state === "paid" || record.settlement.state === "awaiting-external-payment")), { expected: "a direct security case settlement is paid or awaiting external payment" }));
 
 export const CaseList = Schema.Struct({
   viewer: Schema.Struct({ githubId: Schema.String, githubLogin: Schema.String }),
