@@ -1,0 +1,23 @@
+// spec/operations/localCommand.md, "Only a current local stage can start the command"
+import { assert, describe, it } from "@effect/vitest"
+import { loopbackHost } from "../src/local/command/steps.vibe"
+
+const citation = 'spec/operations/localCommand.md, "Only a current local stage can start the command"'
+
+describe("loopbackHost", () => {
+  it(`reads every loopback spelling of a local endpoint host (${citation})`, () => {
+    assert.deepStrictEqual(
+      {
+        plain: loopbackHost("localhost"),
+        subdomain: loopbackHost("app.localhost"),
+        rootDot: loopbackHost("localhost."),
+        ipv4: loopbackHost("127.0.0.2"),
+        ipv6: loopbackHost("[::1]"),
+        lookalike: loopbackHost("localhost.example.com"),
+        bareSuffix: loopbackHost(".localhost"),
+        publicIp: loopbackHost("128.0.0.1"),
+      },
+      { plain: true, subdomain: true, rootDot: true, ipv4: true, ipv6: true, lookalike: false, bareSuffix: false, publicIp: false },
+    )
+  })
+})
