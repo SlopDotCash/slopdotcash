@@ -79,6 +79,7 @@ const isSolanaFile = (name: string): boolean =>
   || name === "Cargo.toml"
   || name === "Cargo.lock"
   || name === "codama.json"
+  || name === "Trident.toml"
   || name.endsWith("_spec_meta.json");
 
 function collectSolanaFiles(dir: string): string[] {
