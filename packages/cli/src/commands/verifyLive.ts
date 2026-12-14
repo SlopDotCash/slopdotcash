@@ -13,11 +13,12 @@ interface VerifyLiveSummary {
   readonly identityReceipt?: DeploymentReceipt;
 }
 
-function defaultOriginsForStage(stage: string): { readonly siteUrl?: string; readonly identityUrl?: string } {
-  if (stage === "production" || stage === "prod") {
+export function defaultOriginsForStage(stage: string): { readonly siteUrl?: string; readonly identityUrl?: string } {
+  const name = stage.trim().toLowerCase();
+  if (name === "production" || name === "prod") {
     return { siteUrl: "https://slop.cash", identityUrl: "https://identity.slop.cash" };
   }
-  if (stage === "staging") {
+  if (name === "staging") {
     return { siteUrl: "https://staging.slop.cash", identityUrl: "https://identity-staging.slop.cash" };
   }
   return {};
