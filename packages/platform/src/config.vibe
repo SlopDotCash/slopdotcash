@@ -30,7 +30,7 @@ export effect function secret(name: string, text: string | undefined) {
 
 export effect function tierOf(text: string | undefined) {
   if (text === undefined) return "production" satisfies Tier
-  const tier = tiers.find((candidate) => candidate === text)
+  const tier = tiers.find((candidate) => candidate === text.trim().toLowerCase())
   if (tier === undefined) throw new ConfigInvalid({ name: "SLOP_ENVIRONMENT", issue: "not production, staging or local" })
   return tier
 }

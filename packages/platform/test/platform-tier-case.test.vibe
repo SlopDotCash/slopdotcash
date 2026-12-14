@@ -1,0 +1,19 @@
+// spec/fees/runtime.md, "The preflight refuses an incomplete live configuration"
+import { assert, describe, it } from "@effect/vitest"
+import { tierOf } from "../src/config.vibe"
+
+const citation = 'spec/fees/runtime.md, "The preflight refuses an incomplete live configuration"'
+
+describe("tierOf", () => {
+  it.effect(`reads the environment name in any case (${citation})`, () => effect {
+    assert.strictEqual(try tierOf("Production"), "production")
+    assert.strictEqual(try tierOf("STAGING"), "staging")
+    assert.strictEqual(try tierOf(" Local "), "local")
+    assert.strictEqual(try tierOf(undefined), "production")
+  })
+
+  it.effect(`still refuses an unknown environment (${citation})`, () => effect {
+    const refused = try tierOf("prod") catch () => "refused" as const
+    assert.strictEqual(refused, "refused")
+  })
+})
