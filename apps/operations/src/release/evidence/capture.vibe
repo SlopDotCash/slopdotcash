@@ -77,11 +77,12 @@ function refused(message: string) {
 }
 
 export function contentTypeOf(path: string) {
-  if (path === "index.html") return "text/html"
-  if (path === "llms.txt") return "text/plain"
-  if (path.startsWith("data/leaderboard/") && path.endsWith(".part")) return "text/plain"
-  if (path.endsWith(".json")) return "application/json"
-  if (path.endsWith(".md")) return "text/markdown"
+  const lowered = path.toLowerCase()
+  if (lowered === "index.html") return "text/html"
+  if (lowered === "llms.txt") return "text/plain"
+  if (lowered.startsWith("data/leaderboard/") && lowered.endsWith(".part")) return "text/plain"
+  if (lowered.endsWith(".json")) return "application/json"
+  if (lowered.endsWith(".md")) return "text/markdown"
   return undefined
 }
 
