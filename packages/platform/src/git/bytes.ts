@@ -51,10 +51,76 @@ export function gitObjectId(kind: "blob" | "tree" | "commit", body: Uint8Array):
   return bytesToHex(sha1.create().update(utf8ToBytes(`${kind} ${body.length}\0`)).update(body).digest());
 }
 
+function duplicateKey(text: string): boolean {
+  let at = 0;
+  const skip = () => {
+    while (at < text.length && " \t\n\r".includes(text[at] ?? "")) at += 1;
+  };
+  const string = (): string => {
+    const start = at;
+    at += 1;
+    while (at < text.length) {
+      if (text[at] === "\\") at += 2;
+      else if (text[at] === '"') {
+        at += 1;
+        break;
+      } else at += 1;
+    }
+    return JSON.parse(text.slice(start, at)) as string;
+  };
+  const value = (): boolean => {
+    skip();
+    if (text[at] === "{") {
+      at += 1;
+      const keys = new Set<string>();
+      skip();
+      if (text[at] === "}") {
+        at += 1;
+        return false;
+      }
+      for (;;) {
+        skip();
+        const key = string();
+        if (keys.has(key)) return true;
+        keys.add(key);
+        skip();
+        at += 1;
+        if (value()) return true;
+        skip();
+        if (text[at] !== ",") break;
+        at += 1;
+      }
+      at += 1;
+      return false;
+    }
+    if (text[at] === "[") {
+      at += 1;
+      skip();
+      if (text[at] === "]") {
+        at += 1;
+        return false;
+      }
+      for (;;) {
+        if (value()) return true;
+        skip();
+        if (text[at] !== ",") break;
+        at += 1;
+      }
+      at += 1;
+      return false;
+    }
+    if (text[at] === '"') string();
+    else while (at < text.length && !",}] \t\n\r".includes(text[at] ?? "")) at += 1;
+    return false;
+  };
+  return value();
+}
+
 /** @throws {never} */
 export function parsedJson(text: string): { readonly value: unknown } | undefined {
   try {
-    return { value: JSON.parse(text) as unknown };
+    const value: unknown = JSON.parse(text);
+    return duplicateKey(text) ? undefined : { value };
   } catch {
     return undefined;
   }
