@@ -1281,13 +1281,14 @@ function createCodePlugin(root: string) {
       return {
         CallExpression(node: any) {
           const callee = node.callee
-          if (callee?.type !== "MemberExpression" || callee.computed || callee.property?.type !== "Identifier") return
-          if (snapshotMatchers.has(callee.property.name)) {
+          if (callee?.type !== "MemberExpression") return
+          const method = memberPropName(callee)
+          if (method !== undefined && snapshotMatchers.has(method)) {
             context.report({ node: callee.property, message: `No snapshots or screenshots: assert what a user can observe (${TESTS_REF}).` })
           }
           const argument = node.arguments?.[0]
           const specifier = argument?.type === "ImportExpression" ? argument.source : argument
-          if (callee.object?.type === "Identifier" && callee.object.name === "vi" && /^(?:mock|doMock)$/.test(callee.property.name)
+          if (callee.object?.type === "Identifier" && callee.object.name === "vi" && method !== undefined && /^(?:mock|doMock)$/.test(method)
             && specifier?.type === "Literal" && typeof specifier.value === "string" && /^(?:\.\.?)?\//.test(specifier.value)) {
             context.report({ node: specifier, message: `No mocks of your own code: run it, and fake only a service at its network boundary (${TESTS_REF}).` })
           }
@@ -1389,8 +1390,8 @@ function createCodePlugin(root: string) {
         },
         CallExpression(node: any) {
           const callee = node.callee
-          if (callee?.type !== "MemberExpression" || callee.computed) return
-          const method = callee.property?.name
+          if (callee?.type !== "MemberExpression") return
+          const method = memberPropName(callee)
           const [first, second, third] = node.arguments ?? []
           if (method === "postMessage" && named(callee.object, /^(?:parent|opener|top)$/) && text(second) === "*") {
             context.report({ node: second, message: "postMessage to \"*\" hands the message to whatever page embeds or opened this one: name its origin." })
