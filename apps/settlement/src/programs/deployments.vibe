@@ -28,8 +28,13 @@ function fieldsOf(value: unknown): Fields | undefined {
   return typeof value === "object" && value !== null && !Array.isArray(value) ? value as Fields : undefined
 }
 
+export function deploymentsWord(value: string | undefined): string | undefined {
+  return value?.trim().toLowerCase()
+}
+
 effect function optionsOf(args: ReadonlyArray<string>) {
-  const [environment, ...rest] = args
+  const [rawEnvironment, ...rest] = args
+  const environment = deploymentsWord(rawEnvironment)
   if (environment !== "testnet" && environment !== "mainnet") throw refused(usage)
   const values = new Map<string, string>()
   let scope: Scope = "ordinary"
@@ -183,8 +188,10 @@ effect function snapshotAt(path: string) {
 }
 
 export effect function deploymentsCommand(args: ReadonlyArray<string>) {
-  if (args[0] === "attesters") {
-    const [, environment, flag, registry, ...extra] = args
+  if (deploymentsWord(args[0]) === "attesters") {
+    const [, rawEnvironment, rawFlag, registry, ...extra] = args
+    const environment = deploymentsWord(rawEnvironment)
+    const flag = deploymentsWord(rawFlag)
     if ((environment !== "testnet" && environment !== "mainnet") || flag !== "--registry" || registry === undefined || extra.length > 0) throw refused(usage)
     try Console.log(JSON.stringify(try attesterPlan(try snapshotAt(registry), environment === "testnet")))
     return
