@@ -36,4 +36,6 @@ it('reads a security case where a reporter security case view event carries no a
 
 it('refuses a security case where a reporter security case view event carries no actor role does not hold (spec/security/privacy.md, "Read authorization comes from the current case roles and is audited before delivery")', () => {
   expect(caseOf(caseRecordOf({ view: "reporter", viewerRoles: ["reporter"], events: [eventOf({ actorRole: "security-maintainer" })] }))).toBeUndefined();
+  expect(caseOf(caseRecordOf({ view: "financial", viewerRoles: ["financial"], events: [eventOf({ actorRole: "triager" })] }))).toBeUndefined();
+  expect(caseOf(caseRecordOf({ events: [eventOf()] }))).toBeUndefined();
 });
