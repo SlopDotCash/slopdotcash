@@ -6,7 +6,12 @@ import { secretVariable } from "./checkout.vibe"
 export error SecurityQueueRefused { message: string }
 
 const usage = "security-queue https://slop.cash|https://staging.slop.cash"
-const origins: ReadonlySet<string> = new Set(["https://slop.cash", "https://staging.slop.cash"])
+export function securityQueueOrigin(origin: string | undefined): string | undefined {
+  const parsed = origin === undefined ? null : URL.parse(origin)
+  if (parsed === null || parsed.protocol !== "https:" || parsed.username !== "" || parsed.password !== "" || parsed.port !== "" || parsed.pathname !== "/" || parsed.search !== "" || parsed.hash !== "") return undefined
+  const host = parsed.hostname.endsWith(".") ? parsed.hostname.slice(0, -1) : parsed.hostname
+  return host === "slop.cash" || host === "staging.slop.cash" ? `https://${host}` : undefined
+}
 const runLimit = 12
 const answerLimitBytes = 64 * 1024
 const requestSeconds = 300
@@ -37,8 +42,9 @@ effect function decoded<S extends Schema.Constraint>(schema: S, value: unknown, 
 }
 
 export effect function securityQueue(args: ReadonlyArray<string>) {
-  const [origin, ...rest] = args
-  if (origin === undefined || !origins.has(origin) || rest.length > 0) throw refused(`usage: ${usage}`)
+  const [named, ...rest] = args
+  const origin = securityQueueOrigin(named)
+  if (origin === undefined || rest.length > 0) throw refused(`usage: ${usage}`)
   const token = try secretVariable("OPERATOR_FEED_TOKEN")
   if (token === undefined) throw refused("OPERATOR_FEED_TOKEN is required")
   const url = `${origin}${SECURITY_QUEUE_PATH}`

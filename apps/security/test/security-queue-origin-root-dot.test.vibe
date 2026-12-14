@@ -1,0 +1,11 @@
+// spec/security/screening.md, "Claim queued, unavailable or expired work for the current revision"
+import { assert, describe, it } from "@effect/vitest"
+import { securityQueueOrigin } from "../src/programs/securityQueue.vibe"
+
+const citation = `spec/security/screening.md, "Claim queued, unavailable or expired work for the current revision"`
+
+describe("securityQueueOrigin", () => {
+  it(`reads the security queue origin with a DNS root dot host (${citation})`, () => {
+    assert.deepStrictEqual(["https://slop.cash", "HTTPS://STAGING.SLOP.CASH", "https://slop.cash.", "https://staging.slop.cash.", "https://slop.cash../", "http://slop.cash", "https://user@slop.cash", "https://slop.cash:8443", "https://example.com", undefined].map((value) => securityQueueOrigin(value)), ["https://slop.cash", "https://staging.slop.cash", "https://slop.cash", "https://staging.slop.cash", undefined, undefined, undefined, undefined, undefined, undefined])
+  })
+})
