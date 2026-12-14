@@ -90,6 +90,7 @@ function pngMetadata(bytes: Uint8Array, complete: boolean): Dimensions | null {
         width === 0 ||
         length > 0x7fffffff ||
         type === "IHDR" ||
+        (/^[A-Z]/.test(type) && type !== "PLTE" && type !== "IDAT" && type !== "IEND") ||
         (type === "IEND" && length !== 0) ||
         !/^[A-Za-z]{4}$/.test(type)
       ) {
@@ -99,6 +100,7 @@ function pngMetadata(bytes: Uint8Array, complete: boolean): Dimensions | null {
       return idatBytes + availableIdat >= 256 ? image : null;
     }
     if (view.getUint32(dataEnd) !== crc32(bytes.subarray(offset + 4, dataEnd))) return null;
+    if (/^[A-Z]/.test(type) && type !== "IHDR" && type !== "PLTE" && type !== "IDAT" && type !== "IEND") return null;
     if (offset === 8) {
       if (type !== "IHDR" || length !== 13) return null;
       width = view.getUint32(dataStart);
@@ -128,6 +130,7 @@ function jpegMetadata(bytes: Uint8Array, complete: boolean): Dimensions | null {
   if (bytes.length < 12 || bytes[0] !== 0xff || bytes[1] !== 0xd8) return null;
   let offset = 2;
   let width = 0;
+  let frameComponents: number[] = [];
   while (offset + 3 < bytes.length) {
     if (bytes[offset] !== 0xff) return null;
     while (offset < bytes.length && bytes[offset] === 0xff) offset += 1;
@@ -138,7 +141,7 @@ function jpegMetadata(bytes: Uint8Array, complete: boolean): Dimensions | null {
     const segmentLength = ((bytes[offset] ?? 0) << 8) | (bytes[offset + 1] ?? 0);
     if (segmentLength < 2 || offset + segmentLength > bytes.length) return null;
     if (jpegFrameMarkers.has(marker)) {
-      if (segmentLength < 8) return null;
+      if (width !== 0 || segmentLength < 8) return null;
       const height = ((bytes[offset + 3] ?? 0) << 8) | (bytes[offset + 4] ?? 0);
       width = ((bytes[offset + 5] ?? 0) << 8) | (bytes[offset + 6] ?? 0);
       const components = bytes[offset + 7] ?? 0;
@@ -146,8 +149,21 @@ function jpegMetadata(bytes: Uint8Array, complete: boolean): Dimensions | null {
       if ((precision !== 8 && precision !== 12) || !usefulImageDimensions(width, height) || components < 1 || components > 4 || segmentLength < 8 + components * 3) {
         return null;
       }
+      frameComponents = Array.from({ length: components }, (_, index) => bytes[offset + 8 + index * 3] ?? -1);
+      if (new Set(frameComponents).size !== components) return null;
     }
     if (marker === 0xda) {
+      const scanComponents = bytes[offset + 2] ?? 0;
+      const selectors = Array.from({ length: scanComponents }, (_, index) => bytes[offset + 3 + index * 2] ?? -1);
+      if (
+        scanComponents < 1 ||
+        scanComponents > frameComponents.length ||
+        segmentLength !== 6 + scanComponents * 2 ||
+        new Set(selectors).size !== scanComponents ||
+        selectors.some((selector) => !frameComponents.includes(selector))
+      ) {
+        return null;
+      }
       const scanStart = offset + segmentLength;
       const hasEoi = bytes.length >= 2 && bytes[bytes.length - 2] === 0xff && bytes[bytes.length - 1] === 0xd9;
       const scanEnd = complete ? bytes.length - 2 : bytes.length;
@@ -245,6 +261,8 @@ function webpMetadata(bytes: Uint8Array, complete: boolean): Dimensions | null {
   let offset = 12;
   let width = 0;
   let height = 0;
+  let canvasWidth = 0;
+  let canvasHeight = 0;
   let hasStillPayload = false;
   let anmfPayloadBytes = 0;
   const hasImagePayload = (): boolean => hasStillPayload || anmfPayloadBytes >= 256;
@@ -258,16 +276,21 @@ function webpMetadata(bytes: Uint8Array, complete: boolean): Dimensions | null {
     const available = Math.max(0, Math.min(dataEnd, bytes.length) - dataStart);
     const at = (index: number) => bytes[dataStart + index] ?? 0;
     if (type === "VP8X" && available >= 10) {
-      width = 1 + at(4) + (at(5) << 8) + (at(6) << 16);
-      height = 1 + at(7) + (at(8) << 8) + (at(9) << 16);
+      canvasWidth = 1 + at(4) + (at(5) << 8) + (at(6) << 16);
+      canvasHeight = 1 + at(7) + (at(8) << 8) + (at(9) << 16);
+      if (hasStillPayload && (width !== canvasWidth || height !== canvasHeight)) return null;
+      width = canvasWidth;
+      height = canvasHeight;
     } else if (type === "VP8L" && available >= 5 && at(0) === 0x2f) {
       const bits = view.getUint32(dataStart + 1, true);
       width = (bits & 0x3fff) + 1;
       height = ((bits >>> 14) & 0x3fff) + 1;
+      if (canvasWidth !== 0 && (width !== canvasWidth || height !== canvasHeight)) return null;
       hasStillPayload ||= available >= 256;
     } else if (type === "VP8 " && available >= 10 && at(3) === 0x9d && at(4) === 0x01 && at(5) === 0x2a) {
       width = (at(6) | (at(7) << 8)) & 0x3fff;
       height = (at(8) | (at(9) << 8)) & 0x3fff;
+      if (canvasWidth !== 0 && (width !== canvasWidth || height !== canvasHeight)) return null;
       hasStillPayload ||= available >= 256;
     } else if (type === "ANMF" && available >= 16) {
       anmfPayloadBytes += available;
@@ -389,7 +412,10 @@ function isoBmffVideoMetadata(bytes: Uint8Array, complete: boolean): Dimensions 
       }
       return null;
     }
-    if (box.type === "moov") moov = box;
+    if (box.type === "moov") {
+      if (moov !== null) return null;
+      moov = box;
+    }
     if (box.type === "mdat") mediaPayloadBytes += Math.max(0, box.availableEnd - box.payloadStart);
     if (box.truncated) {
       if (complete) return null;
@@ -528,7 +554,7 @@ function webmVideoTracks(bytes: Uint8Array, tracks: EbmlElement): number[] {
 
 function webmBlockHasPayload(bytes: Uint8Array, block: EbmlElement, videoTracks: ReadonlyArray<number>): boolean {
   const track = ebmlVint(bytes, block.payloadStart);
-  return block.availableEnd - block.payloadStart >= 256 && track !== null && !track.unknown && videoTracks.includes(track.value);
+  return block.availableEnd - block.payloadStart >= 256 && track !== null && !track.unknown && track.value > 0 && videoTracks.includes(track.value);
 }
 
 function webmClusterHasPayload(bytes: Uint8Array, cluster: EbmlElement, complete: boolean, videoTracks: ReadonlyArray<number>): boolean {
