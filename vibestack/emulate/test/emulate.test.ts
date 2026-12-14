@@ -508,7 +508,17 @@ describe("emulate/fixtures", () => {
     expect(matcher.match(weatherReq).type).toBe("tool_call");
   });
 
-  it("generates a 100% spec-compliant PNG with valid signature, CRCs, IHDR, and zlib-inflatable RGBA scanlines", () => {
+    it("matches a canned path rule against a request carrying a full url", () => {
+    const matcher = createCannedMatcher<{ url: string }, string>({
+      rules: [{ path: "/v1/chat/completions", respond: "ok" }],
+    });
+
+    expect(matcher.match({ url: "https://api.example.com/v1/chat/completions?stream=true" })).toBe("ok");
+    expect(matcher.match({ url: "/v1/chat/completions" })).toBe("ok");
+    expect(() => matcher.match({ url: "https://api.example.com/v1/embeddings" })).toThrow(UnmatchedCannedRequestError);
+  });
+
+it("generates a 100% spec-compliant PNG with valid signature, CRCs, IHDR, and zlib-inflatable RGBA scanlines", () => {
     const png = createPngFixture({ width: 8, height: 6, rgba: [10, 20, 30, 255] });
 
     // Verify 8-byte PNG signature
