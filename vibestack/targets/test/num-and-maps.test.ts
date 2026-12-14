@@ -393,6 +393,47 @@ pure def apply(s: State, delta: Num::I64): State =
   });
 });
 
+describe("printer match arms, wide leaves, and duplicate set members", () => {
+  const INT = { kind: "int" };
+  const U64 = { kind: "const", name: "U64" };
+  const COLOUR = { kind: "const", name: "Colour" };
+  const typedefs = [
+    { name: "U64", module: "num", base: "U64", type: INT },
+    { name: "Colour", module: "spec", base: "Colour", type: { kind: "sum", fields: { fields: ["Red", "Blue"].map((fieldName) => ({ fieldName, fieldType: { kind: "tup", fields: { fields: [] } } })) } } },
+  ];
+  let nextId = 1;
+  const inferred = new Map<number, unknown>();
+  const node = (e: any, t: unknown) => { e.id = nextId++; inferred.set(e.id, t); return e; };
+  const makePrinter = () => printer({
+    types: typeWalks(typedefs as any, "spec"),
+    inferred: (id: number) => inferred.get(id) as any,
+    importedConstantType: () => undefined,
+    ref: (n: string) => n,
+    helper: (w: string) => `h_${w}`,
+    bind: (n: string) => n,
+    variants: new Set(["Red", "Blue"]),
+    definitions: new Set(),
+    simulatorOnly: new Set(),
+    proof: false,
+  });
+  const name = (n: string, t: unknown = INT) => node({ kind: "name", name: n }, t);
+  const int = (value: number) => node({ kind: "int", value }, INT);
+  const app = (opcode: string, args: unknown[], t: unknown) => node({ kind: "app", opcode, args }, t);
+
+  it("promotes leaf literals of append, concat, and union into a wide-element slot", () => {
+    const listInt = { kind: "list", elem: INT }, listU64 = { kind: "list", elem: U64 };
+    const setInt = { kind: "set", elem: INT }, setU64 = { kind: "set", elem: U64 };
+    const appended = app("append", [app("List", [int(1)], listInt), int(2)], listInt);
+    expect(makePrinter().body(appended, [], listU64 as any).join(" ")).toBe("return ([1n] as bigint[]).concat([2n]);");
+    const concatenated = app("concat", [app("List", [int(1)], listInt), app("List", [int(2)], listInt)], listInt);
+    expect(makePrinter().body(concatenated, [], listU64 as any).join(" ")).toBe("return ([1n] as bigint[]).concat(([2n] as bigint[]));");
+    const unionPrinter = makePrinter();
+    const united = app("union", [app("Set", [int(1)], setInt), app("Set", [int(2)], setInt)], setInt);
+    expect(unionPrinter.body(united, [], setU64 as any).join(" ")).toBe("return h_union0(([1n] as bigint[]), ([2n] as bigint[]));");
+    expect(unionPrinter.unions).toEqual(["bigint"]);
+  });
+});
+
 describe("Prototype-safe $-free maps", () => {
   const mapMd = `# Registry
 

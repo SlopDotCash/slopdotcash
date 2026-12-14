@@ -386,7 +386,7 @@ class ExprPrinter {
   parts(e: Json, elemSlot?: Json): (string | string[])[] {
     return e.kind === "app" && e.opcode === "append" ? [...this.parts(e.args[0], elemSlot), [this.at(this.within(), () => this.exSlot(e.args[1], elemSlot, TERNARY))]]
       : e.kind === "app" && e.opcode === "concat" ? [...this.parts(e.args[0], elemSlot), ...this.parts(e.args[1], elemSlot)]
-      : [this.ex(e, ATOM)];
+      : [elemSlot ? this.exSlot(e, { kind: "list", elem: elemSlot }, ATOM) : this.ex(e, ATOM)];
   }
 
   joined(e: Json, elemSlot?: Json): string { return formatJoined(this.parts(e, elemSlot)); }
@@ -629,11 +629,13 @@ class ExprPrinter {
       return { elemType, el: tsType(elemType) };
     };
     if (op === "union") {
-      const t = resolve(this.typeOf(x.id));
-      if (t.kind !== "set") return fail("'union' is supported on sets only");
+      if (resolve(this.typeOf(x.id)).kind !== "set") return fail("'union' is supported on sets only");
+      // The slot, when there is one, says what the elements are: a Set(…) leaf under a wide slot
+      // must print its literals wide, and the helper must be typed for them.
+      const t = slot && resolve(slot).kind === "set" ? resolve(slot) : resolve(this.typeOf(x.id));
       const { el: elem } = setElemInfo(t);
       const index = intern(this.unions, this.unionIndex, elem, elem);
-      const args = this.at("none", () => this.withIntMode("auto", () => [x, y].map((arg) => this.ex(arg, TERNARY)).join(", ")));
+      const args = this.at("none", () => [x, y].map((arg) => this.exSlot(arg, t, TERNARY)).join(", "));
       return [helper("union" + index) + "(" + args + ")", ATOM, false];
     }
     if (SET_OPS[op]) {
