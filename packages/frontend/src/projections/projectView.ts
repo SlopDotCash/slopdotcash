@@ -338,6 +338,21 @@ function pointsWithinCap(opportunity: ScoreOpportunity, usage: CapUsage): number
   return opportunity.potentialPoints;
 }
 
+function canonicalJson(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
+  if (typeof value === "object" && value !== null) {
+    const record = value as Record<string, unknown>;
+    const keys = Object.keys(record).filter((key) => record[key] !== undefined).sort();
+    return `{${keys.map((key) => `${JSON.stringify(key)}:${canonicalJson(record[key])}`).join(",")}}`;
+  }
+  return JSON.stringify(value) ?? "null";
+}
+
+/** @throws {never} */
+export function sameRunReceipt(left: RunReceipt, right: RunReceipt): boolean {
+  return canonicalJson(left) === canonicalJson(right);
+}
+
 function uniqueRuns(snapshot: LeaderboardSnapshot, project: ProjectTerms): { readonly conflicts: ReadonlyArray<ReceiptConflict>; readonly runs: ReadonlyArray<UniqueRun> } {
   const byRunId = new Map<string, UniqueRun>();
   const rejected = new Set<string>();
@@ -363,7 +378,7 @@ function uniqueRuns(snapshot: LeaderboardSnapshot, project: ProjectTerms): { rea
       continue;
     }
     const copied = existing.attribution.actor?.id !== attribution.actor?.id;
-    if (copied || JSON.stringify(existing.receipt) !== JSON.stringify(receipt)) reject(receipt.runId, copied ? "marker-copied-between-actors" : "conflicting-receipt-bytes");
+    if (copied || !sameRunReceipt(existing.receipt, receipt)) reject(receipt.runId, copied ? "marker-copied-between-actors" : "conflicting-receipt-bytes");
   }
   const actorsByKey = new Map<string, Set<string>>();
   for (const attribution of snapshot.attributions) {
