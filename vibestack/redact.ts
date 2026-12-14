@@ -428,9 +428,25 @@ export function redactUrl(rawUrl: string): string {
   return redactStringSecrets(rawUrl);
 }
 
+function parseJsonContainer(text: string): Record<string, unknown> | unknown[] | undefined {
+  const trimmed = text.trim();
+  if (!trimmed.startsWith("{") && !trimmed.startsWith("[")) return undefined;
+  try {
+    const parsed: unknown = JSON.parse(trimmed);
+    return typeof parsed === "object" && parsed !== null ? (parsed as Record<string, unknown> | unknown[]) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /** Scrub any inline URLs (userinfo/query/fragment secrets), relative secret params, and known token/key patterns in an arbitrary string. */
 export function redactStringSecrets(text: string): string {
   if (!text || text === REDACTED) return text;
+  const json = parseJsonContainer(text);
+  if (json !== undefined) {
+    const scrubbed = redactValueInner(json, new WeakSet<object>());
+    if (JSON.stringify(scrubbed) !== JSON.stringify(json)) return JSON.stringify(scrubbed);
+  }
   if (isRelativeUrlString(text)) {
     const parsed = redactParsedUrl(text);
     if (parsed !== undefined) return redactInlineParamsAndPatterns(parsed);
@@ -676,6 +692,22 @@ function scanSecretsInner(
       }
     }
     scanInlineSecretParams(value, currentPath, out);
+    if (inheritedSecretKey === undefined) {
+      const json = parseJsonContainer(value);
+      if (json !== undefined) {
+        const inner: SecretMatch[] = [];
+        scanSecretsInner(json, currentPath, inner, new WeakSet<object>(), undefined, currentKey);
+        for (const match of inner) {
+          if (
+            match.reason.startsWith("unredacted-") ||
+            match.reason === "evm-private-key" ||
+            match.reason === "solana-keypair-bytes"
+          ) {
+            out.push(match);
+          }
+        }
+      }
+    }
     if (patterns.length === 0 && !sawEvmPrivateKey && inheritedSecretKey !== undefined) {
       out.push({ path: currentPath, reason: `unredacted-secret-field:${inheritedSecretKey}` });
     }
