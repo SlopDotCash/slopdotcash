@@ -27,7 +27,11 @@ export const ORDINARY_SCOPE: SignerScope = { kind: "ordinary", journal: ordinary
 export const SECURITY_SCOPE: SignerScope = { kind: "security-bounty", journal: securityJournal, tables: securityTables, pinsVar: "SECURITY_PAYMENT_DEPLOYMENTS", pathPrefix: "/v1/security/" }
 
 export function scopeOfPath(path: string): { readonly scope: SignerScope; readonly path: string } {
-  if (path.startsWith(SECURITY_SCOPE.pathPrefix)) return { scope: SECURITY_SCOPE, path: `/v1/${path.slice(SECURITY_SCOPE.pathPrefix.length)}` }
+  if (path.startsWith(SECURITY_SCOPE.pathPrefix)) {
+    const rest = path.slice(SECURITY_SCOPE.pathPrefix.length)
+    const stated = rest !== "" && rest.split("/").every((segment) => segment !== "" && segment !== "." && segment !== ".." && !segment.includes("\\"))
+    return { scope: SECURITY_SCOPE, path: stated ? `/v1/${rest}` : "/v1/" }
+  }
   return { scope: ORDINARY_SCOPE, path }
 }
 

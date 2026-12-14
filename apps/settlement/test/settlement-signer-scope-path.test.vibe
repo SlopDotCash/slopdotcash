@@ -1,0 +1,11 @@
+// spec/settlement/signer.md, "Each service key permits only its named operations and none can pay, withdraw or upgrade"
+import { assert, describe, it } from "@effect/vitest"
+import { scopeOfPath } from "../src/journal/scopes.vibe"
+
+const citation = `spec/settlement/signer.md, "Each service key permits only its named operations and none can pay, withdraw or upgrade"`
+
+describe("scopeOfPath", () => {
+  it(`keeps a security signer path inside its scope (${citation})`, () => {
+    assert.deepStrictEqual([scopeOfPath("/v1/security/pay").path, scopeOfPath("/v1/security/../pay").path, scopeOfPath("/v1/security//pay").path, scopeOfPath("/v1/pay").scope.kind], ["/v1/pay", "/v1/", "/v1/", "ordinary"])
+  })
+})
