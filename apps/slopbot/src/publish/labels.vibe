@@ -16,7 +16,7 @@ export function categoryLabel(category: CategoryName) {
 }
 
 export function labelScope(label: string): WriteScope {
-  return label === categoryLabel("scam") ? "security" : "contributor"
+  return label.trim().toLowerCase() === categoryLabel("scam") ? "security" : "contributor"
 }
 
 function labelsPath(item: ScopedItem) {

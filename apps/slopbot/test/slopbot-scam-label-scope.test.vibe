@@ -1,0 +1,11 @@
+// spec/slopbot/closure.md, "A restricted project permits only an authorized security comment and the confirmed scam label"
+import { assert, describe, it } from "@effect/vitest"
+import { labelScope } from "../src/publish/labels.vibe"
+
+const citation = `spec/slopbot/closure.md, "A restricted project permits only an authorized security comment and the confirmed scam label"`
+
+describe("labelScope", () => {
+  it(`scopes a confirmed scam label in any stated form (${citation})`, () => {
+    assert.deepStrictEqual([labelScope("slopbot: scam"), labelScope(" Slopbot: Scam "), labelScope("slopbot: uncertain")], ["security", "security", "contributor"])
+  })
+})
