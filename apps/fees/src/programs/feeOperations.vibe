@@ -227,13 +227,22 @@ function tailEnded(error: Cause.TimeoutError | Socket.SocketError) {
   return error._tag === "TimeoutError" || error.reason._tag === "SocketCloseError"
 }
 
-effect function tailObservations(url: string, worker: string) {
+export function feeTailTransport(url: string): string | undefined {
   const transport = URL.parse(url)
-  if (transport === null || transport.protocol !== "wss:" || !(transport.hostname.endsWith(".cloudflare.com") || transport.hostname.endsWith(".workers.dev")) || transport.username !== "" || transport.password !== "") {
+  if (transport === null) return undefined
+  const hostname = transport.hostname.endsWith(".") ? transport.hostname.slice(0, -1) : transport.hostname
+  if (transport.protocol !== "wss:" || !(hostname.endsWith(".cloudflare.com") || hostname.endsWith(".workers.dev")) || transport.username !== "" || transport.password !== "") return undefined
+  transport.hostname = hostname
+  return transport.href
+}
+
+effect function tailObservations(url: string, worker: string) {
+  const transport = feeTailTransport(url)
+  if (transport === undefined) {
     throw step("Unexpected fee tail transport")
   }
   const safe: TailObservation[] = []
-  const socket = try Socket.makeWebSocket(url, { protocols: "trace-v1", openTimeout: Duration.seconds(tailSeconds) })
+  const socket = try Socket.makeWebSocket(transport, { protocols: "trace-v1", openTimeout: Duration.seconds(tailSeconds) })
   const listening = scoped(effect {
     const reader = try socket.reader
     const writer = try socket.writer
