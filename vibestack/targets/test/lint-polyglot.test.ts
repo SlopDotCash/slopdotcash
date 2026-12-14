@@ -226,6 +226,11 @@ describe("lintPolyglotOwner (Python AST linter)", () => {
         "i = yaml.Loader(text).get_single_data()",
         "j = yaml.FullLoader(text).get_single_data()",
         "k = load_all(text)",
+        "from yaml import CLoader as LibLoader",
+        "l = yaml.CLoader(text)",
+        "m = LibLoader(text)",
+        "n = yaml.CUnsafeLoader(text)",
+        "o = yaml.CFullLoader(text)",
       ].join("\n"),
       "src/ok_yaml.py": [
         "import yaml",
@@ -234,14 +239,15 @@ describe("lintPolyglotOwner (Python AST linter)", () => {
         "c = yaml.load(text, Loader=yaml.SafeLoader)",
         "d = yaml.load_all(text, Loader=yaml.CSafeLoader)",
         "e = yaml.SafeLoader(text).get_single_data()",
+        "f = yaml.CSafeLoader(text)",
       ].join("\n"),
     });
     const result = await lintPolyglotOwner(dir, "python");
     expect(result.ok).toBe(false);
     const safety = result.issues.filter((i) => i.rule === "python/safety");
     expect(safety.filter((i) => i.file === "src/ok_yaml.py")).toEqual([]);
-    expect(safety.filter((i) => i.file === "src/bad_yaml.py").map((i) => i.line)).toEqual([5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]);
-    for (const name of ["unsafe_load", "unsafe_load_all", "full_load", "full_load_all", "load_all", "UnsafeLoader", "Loader", "FullLoader"]) {
+    expect(safety.filter((i) => i.file === "src/bad_yaml.py").map((i) => i.line)).toEqual([5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 17, 18, 19, 20]);
+    for (const name of ["unsafe_load", "unsafe_load_all", "full_load", "full_load_all", "load_all", "UnsafeLoader", "Loader", "FullLoader", "CLoader", "CUnsafeLoader", "CFullLoader"]) {
       expect(safety.some((i) => i.message.includes(`yaml.${name}`))).toBe(true);
     }
   });

@@ -96,7 +96,7 @@ MARSHAL_FUNCS = {"load", "loads"}
 SAFE_YAML_LOADERS = {"SafeLoader", "CSafeLoader", "BaseLoader", "CBaseLoader"}
 YAML_LOAD_FUNCS = {"load", "load_all"}
 YAML_UNSAFE_FUNCS = {"unsafe_load", "unsafe_load_all", "full_load", "full_load_all"}
-YAML_UNSAFE_LOADER_CLASSES = {"Loader", "UnsafeLoader", "FullLoader"}
+YAML_UNSAFE_LOADER_CLASSES = {"Loader", "UnsafeLoader", "FullLoader", "CLoader", "CUnsafeLoader", "CFullLoader"}
 CTYPES_UNSAFE_FUNCS = {
     "memmove", "memset", "cast", "string_at", "wstring_at",
     "CDLL", "PyDLL", "WinDLL", "OleDLL", "CFUNCTYPE",
