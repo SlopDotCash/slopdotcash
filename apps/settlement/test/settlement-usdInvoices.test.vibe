@@ -380,6 +380,20 @@ layer(Started)("settlement USD invoice ledger and funded-by attribution", (it) =
       }))
       try same(badUrl._tag, "Failure")
 
+      const whitespaceUrl = try exit(issueUsdInvoice({
+        id: 6,
+        invoiceNumber: "INV-2026-0006",
+        projectId: "eliza",
+        programmeKind: "prize-programme",
+        funderName: "Whitespace URL",
+        funderUrl: "https://acme.\texample",
+        amountCents: 10_000,
+        gapLimitSeconds: 600,
+        operatorGithubId: OPERATOR_ID,
+        nowIso: "2026-12-06T00:36:30.000Z",
+      }))
+      try same(whitespaceUrl._tag, "Failure")
+
       const mutateTerminal = try exit((try D1).run(sql`UPDATE usd_invoices SET status = 'refunded' WHERE id = 1`))
       try same(mutateTerminal._tag, "Failure")
 

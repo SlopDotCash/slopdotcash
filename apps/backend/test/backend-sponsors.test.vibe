@@ -169,6 +169,14 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "24
       termsSha256: SPONSOR_PROGRAMME_TERMS.sha256,
     }
 
+    const spacedRulesUrlRefused = shown(try area.request("/api/v1/sponsor-programmes", {
+      json: { ...payload, rulesUrl: "https://acme.example/sponsor rules-v1.md" },
+      headers: { cookie: sponsor.cookie },
+    }))
+    const tabbedWebsiteRefused = shown(try area.request("/api/v1/sponsor-programmes", {
+      json: { ...payload, sponsorWebsite: "https://acme.\texample" },
+      headers: { cookie: sponsor.cookie },
+    }))
     const wrongAssetRefused = shown(try area.request("/api/v1/sponsor-programmes", {
       json: { ...payload, asset: "USDG", network: "base" },
       headers: { cookie: sponsor.cookie },
@@ -341,6 +349,8 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "24
 
     try same({
       canonicalTermsDigestMatches,
+      spacedRulesUrlRefused: spacedRulesUrlRefused[0],
+      tabbedWebsiteRefused: tabbedWebsiteRefused[0],
       wrongAssetRefused: wrongAssetRefused[0],
       wrongTermsVersionRefused: wrongTermsVersionRefused[0],
       wrongTermsDigestRefused: wrongTermsDigestRefused[0],
@@ -387,6 +397,8 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "24
       receiptKinds: finalReceipts,
     }, {
       canonicalTermsDigestMatches: true,
+      spacedRulesUrlRefused: 400,
+      tabbedWebsiteRefused: 400,
       wrongAssetRefused: 400,
       wrongTermsVersionRefused: 400,
       wrongTermsDigestRefused: 400,

@@ -51,7 +51,7 @@ const digestPattern = /^[0-9a-f]{64}$/u
 const txHashPattern = /^[A-Za-z0-9]{10,128}$/u
 
 function validHttpsUrl(raw: string): boolean {
-  if (raw.length < 9 || raw.length > 500 || !/^https:\/\/[^/\\\s]/iu.test(raw)) return false
+  if (raw.length < 9 || raw.length > 500 || /[\s\u0000-\u001f\u007f]/u.test(raw) || !/^https:\/\/[^/\\\s]/iu.test(raw)) return false
   const parsed = URL.parse(raw)
   return parsed !== null && parsed.protocol === "https:" && parsed.username === "" && parsed.password === "" && parsed.hash === ""
 }

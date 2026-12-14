@@ -1,0 +1,30 @@
+// spec/settlement/vaultDeposits.md, "The funders read lists the newest 50 deposits with the full count and names a depositor only by one public, open, wallet-signed registration"; spec/settlement/usdInvoices.md, "Public attribution lists only VaultFunded invoices and omits all secret payment references"
+import { assert, describe, it } from "@effect/vitest"
+import { type ProjectDeposits, fundersValid } from "../src/reads/funders.vibe"
+
+function readWithFunderUrl(funderUrl: string): ProjectDeposits {
+  return {
+    projectId: "eliza",
+    total: 1,
+    deposits: [{
+      projectId: "eliza",
+      network: "base-mainnet",
+      transactionId: "0xabc",
+      invoiceAttribution: {
+        invoiceId: 1,
+        invoiceNumber: "INV-2026-0001",
+        funderName: "Acme Foundation",
+        amountCents: 500_000,
+        funderUrl,
+      },
+    }],
+  } as unknown as ProjectDeposits
+}
+
+describe("funders read attribution URL", () => {
+  it("refuses a funder URL carrying whitespace the URL parser would strip or encode", () => {
+    assert.strictEqual(fundersValid(readWithFunderUrl("https://acme.example"), "eliza"), true)
+    assert.strictEqual(fundersValid(readWithFunderUrl("https://acme.example/a b"), "eliza"), false)
+    assert.strictEqual(fundersValid(readWithFunderUrl("https://acme.\texample"), "eliza"), false)
+  })
+})
