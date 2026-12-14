@@ -34,7 +34,7 @@ export const isExactClientIdentifier = Schema.is(ClientIdentifier);
 export const isExactClientVersion = Schema.is(ClientVersion);
 
 export function isUnavailableModelIdentifier(value: unknown): value is string {
-  return typeof value === "string" && value.toLowerCase() === UNAVAILABLE_MODEL_IDENTIFIER;
+  return typeof value === "string" && value.trim().toLowerCase() === UNAVAILABLE_MODEL_IDENTIFIER;
 }
 
 export function isDeclaredModelIdentifier(value: unknown): value is string {

@@ -1,0 +1,11 @@
+// spec/contributor/workflow.md, "Submission requires exact attribution and a fresh pre-submission read"
+import { assert, describe, it } from "@effect/vitest"
+import { isDeclaredModelIdentifier, isUnavailableModelIdentifier } from "../src/client/identity/model.schema.ts"
+
+const citation = `spec/contributor/workflow.md, "Submission requires exact attribution and a fresh pre-submission read"`
+
+describe("isUnavailableModelIdentifier", () => {
+  it(`reads an unavailable model in its stated form (${citation})`, () => {
+    assert.deepStrictEqual([isUnavailableModelIdentifier(" unavailable "), isUnavailableModelIdentifier("UNAVAILABLE"), isDeclaredModelIdentifier(" Unavailable "), isUnavailableModelIdentifier("unknown")], [true, true, true, false])
+  })
+})
