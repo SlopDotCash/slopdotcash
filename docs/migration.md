@@ -35,6 +35,18 @@ now on Home"; `spec/frontend/projections.md`, "Story: Read public standings
 without the owners' own accounts"). Points, shares, payouts, frozen months and
 prize pot standings are unchanged.
 
+The owner's 11 December 2026 decision extends ordinary contributor payouts.
+On 12 December the owner required a separate opt-in before Slop publishes
+an automatic payout signature on chain. Existing and new signatures start
+with reuse off. The contributor can opt in once for the effective claim
+on each signed chain without signing again. The attester can then bring
+that proof to reviewed ordinary vaults on that chain. Withdrawal or an
+authorized replacement stops further reuse. Legacy deployments still
+require their original proof. A saved address or a prior transfer confers
+no authority. See [wallet registration and consent](../spec/backend/wallets.md),
+[the signer rules](../spec/settlement/signer.md) and
+[the payout flow](../spec/frontend/walletConsent.md).
+
 Current policy includes November's repository-append flow, line-weighted
 implementation Points, the separate contributor allocation, buyback rules,
 referral reactivation conditions, custom referral links, public referred
@@ -247,6 +259,11 @@ legacy revision `bd8ab0f67fa344e04e06910ad15257184c6e41a2`. The operator
 decision of 4 December 2026 (`d0df960e6`) granted the same one-time skip when
 production serves exact revision `b3131001fc24299e4f0f26a821eabaa3af3eeb21`
 following the 4 December skill promotion (`7d2ea7b0`).
+The operator decision of 14 December 2026 granted the same one-time skip
+when production serves exact revision `b92fa755e68fb881f27bacc4649f4e343a56bcd7`:
+the release of #7213 (`9e06a13bd`) was already exempted from that revision, and
+the sponsored pools page change merged on top of it moved the released commit
+past the narrower exception.
 
 On 11 December 2026 the operator authorized publication of #4821 without
 the eight contributor-skill records. This applies only while production
@@ -256,6 +273,21 @@ contain exactly the exception, its log message, its regression test and this
 document. The release logs the exception and claims no client results.
 Other workflows and later releases require their usual evidence. An unreadable
 or unrelated served revision requires records for every workflow.
+
+On 14 December 2026 the operator authorized one production release without
+the eight client records for each of `slop-skill` and `contributor-skill`.
+Before publication, #7020 superseded #6804 without changing either skill or
+the contributor code. The operator moved the unused exception to include
+#7020, replacing the original first parent `0d947ae32f4052e6d730ba6603fdc1fea6480121`.
+The #7020 collector change also requires a new attribution source digest.
+Production must still serve `b92fa755e68fb881f27bacc4649f4e343a56bcd7`.
+The release's first parent must be #7057 (`53ded646443f09d52b49e569f96234ecb8d7fc76`).
+The only files changed from that parent must be the agent-client gate,
+its regression test, this document and the memo with the corrected digest
+(Git blob `246ed213afaefa9a9fc18b61dab14fa84b84f4a6`). The log names the exception and both
+workflows and claims zero client results. All other checks remain required.
+The exception expires when production advances or the first parent changes.
+
 [Agent-client release gate](../apps/operations/src/release/evidence/agentClients.vibe)
 
 ### Native October proposal import

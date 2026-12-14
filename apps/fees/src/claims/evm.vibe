@@ -1,4 +1,4 @@
-// spec/fees/conversion.md, "A claim delivers the accrued amount to the configured fee wallet and shares the native budget"; spec/fees/conversion.md, "Only a finalized receipt of one of the row's own attempts settles it"; spec/settlement/signer.md, "Each service key permits only its named operations and none can pay, withdraw or upgrade"
+// spec/fees/conversion.md, "A claim delivers the accrued amount to the configured fee wallet and shares the native budget"; spec/fees/conversion.md, "Only a finalized receipt of one of the row's own attempts settles it"; spec/settlement/signer.md, "Each service key permits only its named operations, and only the approved exceptions move funds"
 import { type Address, EvmRpc, type Receipt, type Transaction, checksum } from "@repo/platform/chain/evm"
 import { isNativeAssetAddress } from "@repo/settlement/kernels/networks"
 import { accruedFeesCalldata, claimFeesCalldata, word } from "../evm/abi.ts"

@@ -1,4 +1,4 @@
-// spec/fees/conversion.md, "A claim delivers the accrued amount to the configured fee wallet and shares the native budget"; spec/fees/conversion.md, "Native gas is reserved before signing and committed atomically with the signed row"; spec/settlement/signer.md, "Each service key permits only its named operations and none can pay, withdraw or upgrade"
+// spec/fees/conversion.md, "A claim delivers the accrued amount to the configured fee wallet and shares the native budget"; spec/fees/conversion.md, "Native gas is reserved before signing and committed atomically with the signed row"; spec/settlement/signer.md, "Each service key permits only its named operations, and only the approved exceptions move funds"
 import { EvmRpc } from "@repo/platform/chain/evm"
 import { type Fee, type Holding, type VaultClaim, canClaim, holding, leaseHeld, nonceFloor, openRows, solanaSequence, vaultOf, wallet } from "../../gen/fees__conversion.effect.vibe"
 import { type Mode, buybackSigns, converts, networkSigns } from "../../gen/fees__runtime.effect.vibe"

@@ -1,0 +1,92 @@
+// spec/points/census.md, "A verify run compares a delta with a full read at the same cutoff and publishes the full read"; spec/points/census.md, "A delta reads one in fifty unchanged merged pull requests live and saves no base when one scores differently"
+import { differenceVerdict } from "../../../gen/points__census.effect.vibe"
+
+export interface ScoredDifference {
+  readonly section: string
+  readonly nodeId: string
+}
+
+export interface ScoredComparison {
+  readonly differences: ReadonlyArray<ScoredDifference>
+  readonly excused: ReadonlyArray<ScoredDifference>
+}
+
+type Keyed = (item: unknown) => string
+
+function field(value: unknown, ...path: ReadonlyArray<string>): unknown {
+  let current = value
+  for (const key of path) {
+    if (current === null || typeof current !== "object") return undefined
+    current = (current as Readonly<Record<string, unknown>>)[key]
+  }
+  return current
+}
+
+function text(value: unknown) {
+  return typeof value === "string" ? value : ""
+}
+
+const sections: ReadonlyArray<readonly [string, Keyed]> = [
+  ["leaders", (item) => text(field(item, "actor", "id"))],
+  ["ledger", (item) => text(field(item, "source", "id"))],
+  ["attributions", (item) => text(field(item, "sourceId"))],
+  ["valueAssessmentCoverage", (item) => text(field(item, "pullRequestId"))],
+  ["reviewExclusions", (item) => text(field(item, "pullRequestId"))],
+  ["penalties", (item) => text(field(item, "source", "id"))],
+]
+
+function sorted(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(sorted)
+  if (value === null || typeof value !== "object") return value
+  const record = value as Readonly<Record<string, unknown>>
+  return Object.fromEntries(Object.keys(record).sort().map((key) => [key, sorted(record[key])] as const))
+}
+
+function canonical(value: unknown) {
+  return JSON.stringify(sorted(value)) ?? "undefined"
+}
+
+function grouped(list: unknown, key: Keyed) {
+  const groups = new Map<string, string[]>()
+  for (const item of Array.isArray(list) ? list : []) {
+    const id = key(item)
+    const entries = groups.get(id) ?? []
+    entries.push(canonical(item))
+    groups.set(id, entries)
+  }
+  for (const entries of groups.values()) entries.sort()
+  return groups
+}
+
+function sameEntries(left: ReadonlyArray<string> | undefined, right: ReadonlyArray<string> | undefined) {
+  const a = left ?? []
+  const b = right ?? []
+  return a.length === b.length && a.every((entry, index) => entry === b[index])
+}
+
+function order(left: ScoredDifference, right: ScoredDifference) {
+  return left.section < right.section ? -1 : left.section > right.section ? 1 : left.nodeId < right.nodeId ? -1 : left.nodeId > right.nodeId ? 1 : 0
+}
+
+export function scoredComparison(a: unknown, b: unknown, excused: ReadonlySet<string>): ScoredComparison {
+  const differences: ScoredDifference[] = []
+  const forgiven: ScoredDifference[] = []
+  const add = (difference: ScoredDifference) => {
+    const verdict = differenceVerdict(true, excused.has(difference.nodeId))
+    if (verdict === "Differs") differences.push(difference)
+    else if (verdict === "ExcusedDifference") forgiven.push(difference)
+  }
+  for (const [section, key] of sections) {
+    const left = grouped(field(a, section), key)
+    const right = grouped(field(b, section), key)
+    for (const nodeId of new Set([...left.keys(), ...right.keys()])) {
+      if (!sameEntries(left.get(nodeId), right.get(nodeId))) add({ section, nodeId })
+    }
+  }
+  if (canonical(field(a, "attributionCoverage")) !== canonical(field(b, "attributionCoverage"))) add({ section: "attributionCoverage", nodeId: "attributionCoverage" })
+  return { differences: differences.sort(order), excused: forgiven.sort(order) }
+}
+
+export function compareScored(a: unknown, b: unknown, excused: ReadonlySet<string>): ReadonlyArray<ScoredDifference> {
+  return scoredComparison(a, b, excused).differences
+}

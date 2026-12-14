@@ -1,6 +1,5 @@
-// spec/settlement/monthly.md, "Only a current owner, steward or repository administrator changes another recipient's amount"; spec/settlement/monthly.md, "The owner may finalize early; the coordinator freezes at the cutoff unless the default is off"; spec/frontend/ownerMonthly.md, "Only a current manager edits, and the editor closes at the cutoff"; spec/frontend/ownerMonthly.md, "A cut needs a 20 to 500 character public reason, and a save names the sequence it read"; spec/frontend/projections.md, "Award, funding and settlement status are independent facts"; spec/settlement/reserveRelease.md, "Finalized release returns the whole untouched reserve"; spec/settlement/money.md, "Each fee rate is named once"; spec/settlement/money.md, "The project pool fee follows the reward month: 2% through December 2026 and 10% from January 2027"
-import { feeMonthOf } from "@repo/settlement/kernels/calendar";
-import { poolFeeBase } from "@repo/settlement/kernels/fees";
+// spec/settlement/monthly.md, "Only a current owner, steward or repository administrator changes another recipient's amount"; spec/settlement/monthly.md, "The owner may finalize early; the coordinator freezes at the cutoff unless the default is off"; spec/frontend/ownerMonthly.md, "Only a current manager edits, and the editor closes at the cutoff"; spec/frontend/ownerMonthly.md, "A cut needs a 20 to 500 character public reason, and a save names the sequence it read"; spec/frontend/projections.md, "Award, funding and settlement status are independent facts"; spec/settlement/reserveRelease.md, "Finalized release returns the whole untouched reserve"; spec/settlement/money.md, "Each fee rate is named once"
+import { ordinaryFeeBase } from "@repo/settlement/kernels/fees";
 import type { MonthlyAllocation, MonthlyOwnerView, MonthlyRun } from "@repo/settlement/client";
 import { Button, Field, Input, Label, ListItem, Metric, MetricGrid, Status, Switch, Textarea } from "@repo/ui";
 import { ArrowRight, Check } from "lucide-react";
@@ -11,7 +10,7 @@ import { formatDateTime } from "../../../app/format.ts";
 import { deploymentOf } from "../../../wallets/owner/commitmentCalls.ts";
 import { formatDate } from "../../projects/summary.ts";
 import { AwardAmounts } from "./AwardAmounts.tsx";
-import { amountText, awardPresentation, editableUnits, isCut, isoOf, parsedGross, poolFeePercent, secondsOf, sumOf } from "./month.ts";
+import { amountText, awardPresentation, editableUnits, isCut, isoOf, parsedGross, secondsOf, sumOf } from "./month.ts";
 
 export type AllocationChangeRequest = {
   readonly githubUserId: string;
@@ -187,13 +186,13 @@ function Proposal({ view, state, busy = false, savedActor, onSave, onFinalize }:
       ) : (
         <ul aria-label="Allocations" className="flex flex-col divide-y divide-border">
           {proposal.allocations.map((row) => {
-            const fee = poolFeeBase(BigInt(row.grossBase), feeMonthOf(view.period));
+            const fee = ordinaryFeeBase(BigInt(row.grossBase));
             return (
               <ListItem
                 key={row.githubUserId}
                 title={row.login}
                 detail={`Proposed ${amount(row.proposedGrossBase)}`}
-                trailing={<AwardAmounts gross={amount(row.grossBase)} net={amount((BigInt(row.grossBase) - fee).toString())} fee={amount(fee.toString())} feePercent={poolFeePercent(view.period)} />}
+                trailing={<AwardAmounts gross={amount(row.grossBase)} net={amount((BigInt(row.grossBase) - fee).toString())} fee={amount(fee.toString())} />}
                 actions={
                   state.manages && !state.month.fixed ? (
                     <AllocationEditor row={row} view={view} state={state} draft={draftOf(row)} busy={busy} saved={savedActor === row.githubUserId} onDraft={setDraft(row.githubUserId)} onSave={onSave} />
@@ -237,7 +236,7 @@ function FinalAwards({ view, run, state, busy = false, onReserve, commitment }: 
             <ListItem
               key={award.githubUserId}
               title={award.login}
-              detail={<AwardAmounts gross={amount(award.grossBase)} net={amount(award.netBase)} fee={amount(award.feeBase)} feePercent={poolFeePercent(view.period)} />}
+              detail={<AwardAmounts gross={amount(award.grossBase)} net={amount(award.netBase)} fee={amount(award.feeBase)} />}
               trailing={<Status presentation={awardPresentation(award.state)} />}
               actions={
                 reservable && award.state === "awaiting-reservation" ? (

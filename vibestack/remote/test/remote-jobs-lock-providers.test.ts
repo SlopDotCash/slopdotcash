@@ -268,6 +268,24 @@ describe("lock", () => {
     fs.writeFileSync(lock, "not a lock");
     await expect(withLock(lock, () => "ran")).rejects.toThrow();
   }, 60_000);
+  it("appends a rotated log entry only under its lock, so a rotation cannot rewrite away another process's entry", async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vsr-lock-"));
+    dirs.push(dir);
+    const file = path.join(dir, "runs.jsonl");
+    const lock = path.join(dir, "runs-log.lock");
+    fs.writeFileSync(file, "{\"run\":1}\n{\"run\":2}\n{\"run\":3}\n");
+    const body = `import { appendJsonlRotated } from ${JSON.stringify(path.join(import.meta.dirname, "..", "lock.ts"))};
+      await appendJsonlRotated(${JSON.stringify(file)}, { run: 4 }, ${JSON.stringify(lock)}, 10, 2);`;
+    let child: ReturnType<typeof spawn> | undefined;
+    await withLock(lock, async () => {
+      child = spawn(process.execPath, ["--input-type=module", "-e", body], { stdio: "ignore" });
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      expect(fs.readFileSync(file, "utf8")).toBe("{\"run\":1}\n{\"run\":2}\n{\"run\":3}\n");
+    });
+    const code = await new Promise((resolve) => child?.on("close", resolve));
+    expect(code).toBe(0);
+    expect(fs.readFileSync(file, "utf8")).toBe("{\"run\":3}\n{\"run\":4}\n");
+  }, 60_000);
 });
 
 describe("providers", () => {

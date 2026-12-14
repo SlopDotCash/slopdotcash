@@ -562,6 +562,7 @@ export function parseTomlStringArray(content: string, sectionHeaderRe: RegExp, k
     if (!collecting) {
       const m = new RegExp(`^${keyName}\\s*=\\s*(.*)$`).exec(line);
       if (!m) continue;
+      if (m[1]!.trim() && !m[1]!.trimStart().startsWith("[")) continue;
       collecting = true;
       buffer = m[1]!;
     } else {

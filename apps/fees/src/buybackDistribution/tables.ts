@@ -1,0 +1,2 @@
+// spec/fees/distributionFunding.md, "Each funding evaluation checks the distributor, the amount, the filings, the treasury balance and the gas, in order"; spec/fees/distributionFunding.md, "A live funding transfer is signed only by the Worker, one at a time, and counts only from its finalized receipt"
+export const writes = ["slop_distribution_funding_decisions", "slop_distribution_funding_sends"] as const;

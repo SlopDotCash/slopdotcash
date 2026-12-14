@@ -45,23 +45,40 @@ seconds.
 
 ### A pay page offers a way to pay only from a record that equals the published terms
 
-A way to pay is offered only when its network and token are in the published
-terms with their contract, chain id, symbol and decimals, and its kept-to
-address is the fee wallet for a stablecoin and the burn address for SLOP
-(`published`); its amount fits in 128 bits, and its least accepted amount
-is at least one base unit and at most its amount. For a pull request a
+A way to pay must match the published network, token, symbol and decimals,
+plus the contract and chain id on EVM or the program id on Solana. Its
+kept-to address must be the network's fee wallet for a stablecoin and the
+burn address for SLOP (`published`). Its amount fits in 128 bits, and its
+least accepted amount is at least one base unit and at most its amount. For a pull request a
 stablecoin way asks exactly the pull request's recorded fee, as amount and
 as least accepted, and a SLOP way's pair is one the published rates allow
 (`publishedSlopPair`: the fee at the rate in force, its least accepted the
 lower of that and the previous rate's amount during the previous rate's 48
-hours, or the previous rate's amount for both). For a report the one way is
-SLOP on Robinhood Chain, a whole number of SLOP, its amount and least
+hours, or the previous rate's amount for both).
+
+On Solana, a pull request accepts only USDC through the published program.
+The browser chooses a random 64-bit nonce. The server derives the deposit
+address from the payer and nonce and prepares the deposit message. If the
+address is in use (409 `nonce_used`), the browser tries a new nonce, up to
+three attempts in all. The payer can reclaim an unsettled deposit after
+30 days (`SubmissionFeePaySolana.tsx`).
+
+Before asking the wallet to sign, the browser must recheck that the same
+fee is due and independently rebuild the deposit message from the published
+terms, the item it computed, the connected wallet, the nonce and the recent
+blockhash. It must refuse any byte mismatch (PRD section 6, "Submission fee
+deposits"). The fee record check in `confirmSolanaDue` alone does not
+satisfy the message comparison requirement.
+
+For a report the one way is SLOP on Robinhood Chain, a whole number of
+SLOP, its amount and least
 accepted the record's own amount. The record must be this page's (its schema,
 its repository id and number or its case, its item), its recorded fee within
 the published limits (a pull request), list at most 8 ways for a pull
 request and at most 1 for a report, never the same network and token twice
-(tokens compared lowercased), list nothing due once a deposit is recorded,
-whether or not the SLOP rate can be read, and that deposit's network and
+(EVM addresses compared lowercased, Solana addresses exactly), list nothing
+due once a deposit is recorded whether or not the SLOP rate can be read,
+and that deposit's network and
 token in the published terms, an outcome only after one, and exactly one way
 while a report is unpaid; a recorded report deposit is SLOP on Robinhood
 Chain. A record that fails any

@@ -1,6 +1,6 @@
 // spec/points/ingestion.md, "A read classifies each response and waits only for a rate limit, a retried page or a gateway error"
 import { describe, expect, it } from "vitest";
-import { directoryRecords, endRecordAt } from "../src/ingestion/zipLayout.ts";
+import { directoryRecords, endRecordAt, entryData } from "../src/ingestion/zipLayout.ts";
 
 function endRecord(commentLength: number): Uint8Array {
   const bytes = new Uint8Array(22);
@@ -84,6 +84,49 @@ describe("zip central directory", () => {
       centralDirectory({ directorySize: 46 }),
     ]) {
       expect(directoryRecords(bytes, bytes.length - 22).error).toBe(3);
+    }
+  });
+});
+
+function storedArchive(localName: string, centralName: string): Uint8Array {
+  const content = new TextEncoder().encode("hello");
+  const local = new Uint8Array(30 + localName.length + content.length);
+  local.set([0x50, 0x4b, 0x03, 0x04], 0);
+  put32(local, 18, content.length);
+  put32(local, 22, content.length);
+  put16(local, 26, localName.length);
+  local.set([...localName].map((character) => character.charCodeAt(0)), 30);
+  local.set(content, 30 + localName.length);
+  const central = new Uint8Array(46 + centralName.length);
+  central.set([0x50, 0x4b, 0x01, 0x02], 0);
+  put32(central, 20, content.length);
+  put32(central, 24, content.length);
+  put16(central, 28, centralName.length);
+  central.set([...centralName].map((character) => character.charCodeAt(0)), 46);
+  const bytes = new Uint8Array(local.length + central.length + 22);
+  bytes.set(local, 0);
+  bytes.set(central, local.length);
+  bytes.set([0x50, 0x4b, 0x05, 0x06], local.length + central.length);
+  put16(bytes, local.length + central.length + 8, 1);
+  put16(bytes, local.length + central.length + 10, 1);
+  put32(bytes, local.length + central.length + 12, central.length);
+  put32(bytes, local.length + central.length + 16, local.length);
+  return bytes;
+}
+
+describe("zip entry data", () => {
+  it("refuses an entry whose local header names a different file than the central directory", () => {
+    for (const [localName, centralName, error] of [
+      ["a.json", "a.json", 0],
+      ["b.json", "a.json", 1],
+      ["longer.json", "a.json", 1],
+    ] as const) {
+      const bytes = storedArchive(localName, centralName);
+      const directory = directoryRecords(bytes, endRecordAt(bytes));
+      expect(directory.error).toBe(0);
+      const record = directory.records[0];
+      if (record === undefined) throw new Error("missing central record");
+      expect(entryData(bytes, record).error).toBe(error);
     }
   });
 });

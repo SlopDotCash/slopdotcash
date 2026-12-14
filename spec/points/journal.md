@@ -1056,6 +1056,147 @@ pure def stepObservationsAppendNothing(before: Ledger, via: str, after: Ledger):
 pure def alwaysFrozenPeriodsValid(l: Ledger): bool = l.frozen.every(f => f.project != "" and f.period >= 0)
 ```
 
+### A batch records the collection mode that produced it, and payout readers take only strict batches
+
+Operator decision, 12 December 2026: month-end stays strict. Every imported
+batch records the mode of the collection that produced it, `strict`, `full`
+or `delta` (`points_batches.collection_mode`). The mode travels with the data
+(operator decision, 12 December 2026): the import takes it from the
+`source.collectionMode` label of the snapshot it imports, and a snapshot with
+no label is `strict`, since only collectors from before modes existed write
+one. The import never reads `SLOP_COLLECTION_MODE`, which tells a collector
+what to do, not what a finished snapshot is. The import's optional `--mode`
+flag may name `strict`, `full` or `delta` only to confirm the label: a named
+mode that differs from the label, or any other value, is refused (operator
+decision, 12 December 2026). A batch recorded before modes existed
+is `strict`. A recorded
+batch keeps its mode, and a payout-recognition repair batch takes the mode
+of the batch it extends. A reviewed correction import takes the mode of the
+newest stored batch (operator decision, 12 December 2026), `strict` when no
+batch is stored, so a correction applied over a `full` or `delta` head is
+never recorded as strict and reaches a payout only with the next strict
+collection. Every reader that feeds money or a payout decision
+takes the newest `strict` batch and only the revisions inside that batch's
+prefix: the closed-month ledger, the closeout ledger, a complete prize or
+event window, and the closeout and October guards. A newer `full` or `delta`
+batch and the revisions it appended never reach them, so a month with only a
+non-strict batch after its end has no closed ledger and waits. The site's
+display readers keep the newest batch of any mode.
+
+```quint
+type BatchMode = StrictBatch | FullBatch | DeltaBatch
+pure def payoutReadable(mode: BatchMode): bool = mode == StrictBatch
+pure def lawOnlyStrictBatchesFeedPayouts(mode: BatchMode): bool = payoutReadable(mode) == (mode == StrictBatch)
+pure def lawDeltaBatchNeverFeedsAPayout(mode: BatchMode): bool = (mode == DeltaBatch or mode == FullBatch) implies not(payoutReadable(mode))
+pure def importAccepted(label: BatchMode, named: bool, namedMode: BatchMode): bool =
+  not(named) or namedMode == label
+pure def lawNamedModeMustMatchTheLabel(label: BatchMode, namedMode: BatchMode): bool =
+  importAccepted(label, true, namedMode) == (namedMode == label)
+pure def lawUnnamedImportTakesTheLabel(label: BatchMode, namedMode: BatchMode): bool = importAccepted(label, false, namedMode)
+```
+
+### Only a strict snapshot records repository coverage; a full or delta snapshot records one marker
+
+Operator decision, 12 December 2026: the journal's coverage list says which
+repositories were read over which interval, and a closed month, a closeout
+and a complete prize or event window are only as good as that reading. A
+snapshot a `strict` collection produced adds one range for each of its
+repositories, exactly as before modes existed, so a history of strict
+snapshots alone is the same journal, byte for byte. A snapshot a `full` or
+`delta` collection produced adds no repository range. It adds a single
+entry whose repository is the marker `_collection/full` or
+`_collection/delta`, with the snapshot's window and digest. The marker
+records that the snapshot was applied, so it is never applied twice, and it
+is the only growth of the list a non-strict run causes: one entry a run,
+where a strict run adds one for each repository it collected. No registered
+repository can carry a marker's name, because a GitHub owner name never
+starts with an underscore, and every reader that decides whether a
+repository is covered leaves the markers out. Days that only non-strict
+runs read are therefore not covered: a strict batch whose own window starts
+after those days does not complete the month, however many full or delta
+batches came before it.
+
+Operator decision, 12 December 2026: a strict range also stops counting
+once a full or delta snapshot has read the same days after it. Between two
+strict runs the non-strict runs append revisions for those days, and a later
+strict snapshot re-scores only its own window, so the earlier strict range
+no longer says the journal holds a strict reading of them. In a batch's own
+coverage list a strict range therefore counts toward a period only when it
+stands after the last marker whose window overlaps that period. "After" is
+the position in that batch's stored list, which is the order snapshots were
+applied in: the journal only appends to the list, and a stored batch row,
+its coverage included, can never be replaced, so no later import can
+reorder it. A marker recorded after a strict batch is in a later batch's
+list, not in that batch's, and cannot un-cover it. With no marker
+overlapping the period, a history of strict snapshots or markers that never
+touch it, coverage is as it was, ranges chaining one into the next. The
+closed-month ledger, a complete prize or event window, the closeout ledger
+and the closeout guard all apply it.
+
+```quint
+pure def rangeCounts(rangeAt: int, lastOverlappingMarkerAt: int): bool = rangeAt > lastOverlappingMarkerAt
+pure def lawRangeBeforeAnOverlappingMarkerNeverCounts(rangeAt: int, markerAt: int): bool =
+  rangeAt < markerAt implies not(rangeCounts(rangeAt, markerAt))
+pure def lawNoOverlappingMarkerCountsEveryRange(rangeAt: int): bool =
+  rangeAt >= 0 implies rangeCounts(rangeAt, -1)
+pure val rangeAtValues = Set(0, 1, 5)
+pure val markerAtValues = Set(-1, 0, 3, 9)
+pure val fullCollectionMarker = "_collection/full"
+pure val deltaCollectionMarker = "_collection/delta"
+pure def collectionMarker(mode: BatchMode): str =
+  if (mode == FullBatch) fullCollectionMarker else if (mode == DeltaBatch) deltaCollectionMarker else ""
+pure def coverageRepositories(mode: BatchMode, repositories: List[str]): List[str] =
+  if (mode == StrictBatch) repositories else List(collectionMarker(mode))
+pure def coverageCounts(repository: str): bool =
+  repository != fullCollectionMarker and repository != deltaCollectionMarker
+pure val coverageSample: List[str] = List("acme/widgets", "acme/gears", "acme/legacy-widgets")
+pure def lawStrictSnapshotCoversItsRepositories(mode: BatchMode): bool =
+  mode == StrictBatch implies
+    (coverageRepositories(mode, coverageSample) == coverageSample and coverageSample.every(r => coverageCounts(r)))
+pure def lawNonStrictSnapshotCoversNoRepository(mode: BatchMode): bool =
+  mode != StrictBatch implies
+    (coverageRepositories(mode, coverageSample).length() == 1 and
+     coverageRepositories(mode, coverageSample).every(r => not(coverageCounts(r))))
+```
+
+### An import stages only the revisions after a stored batch whose revisions are an exact prefix of the journal
+
+Operator decision, 12 December 2026: a journal import may stage only the
+revisions after the newest stored batch, naming that batch
+(`points_batches.extends_digest`), when the stored revisions are an exact
+prefix of the journal. The database proves the prefix itself, in the
+statement that activates the batch: the batch it extends holds every stored
+revision, and a fingerprint of the stored revision ids, by position, equals
+the fingerprint of the journal's first revisions. Otherwise, or when
+`journal import --full` asks for it, the import stages every revision as
+before, and that path is unchanged; a journal whose first revisions differ
+from the stored ones is refused on both paths and the stored ledger stays as
+it was. Staging rows left by an earlier attempt
+never change what is applied. The ledger is identical either way: the
+stored revisions followed by the journal's later revisions are the journal.
+After either path the import reads back the batch, and a batch already
+recorded under another collection mode refuses the import. The prefix
+check lives only in the importer's activating statement, not in the
+database trigger, so any other writer of an extending batch must repeat it.
+Operator decision, 12 December 2026: every attempt first reads whether the
+batch is already recorded, and then only clears its staging rows instead of
+staging again; and a database that does not yet have the
+`extends_digest` column stages every revision instead of failing.
+
+```quint
+pure def extendsBy(stored: List[str], journal: List[str], added: List[str]): bool = stored.concat(added) == journal
+pure def stagedRevisions(stored: List[str], journal: List[str], added: List[str]): List[str] =
+  if (extendsBy(stored, journal, added)) added else journal
+pure def importedLedger(stored: List[str], journal: List[str], added: List[str]): List[str] =
+  if (extendsBy(stored, journal, added)) stored.concat(stagedRevisions(stored, journal, added)) else stored
+pure def lawSuffixImportLeavesTheJournal(stored: List[str], journal: List[str], added: List[str]): bool =
+  extendsBy(stored, journal, added) implies importedLedger(stored, journal, added) == journal
+pure def lawNoPrefixStagesEveryRevision(stored: List[str], journal: List[str], added: List[str]): bool =
+  not(extendsBy(stored, journal, added)) implies stagedRevisions(stored, journal, added) == journal
+pure def lawNoPrefixLeavesTheStoredLedger(stored: List[str], journal: List[str], added: List[str]): bool =
+  not(extendsBy(stored, journal, added)) implies importedLedger(stored, journal, added) == stored
+```
+
 ### Public totals are views of the latest revisions, with penalties bounded by the month's credit
 
 A merged-work revision credits each recipient its share. The earned awards

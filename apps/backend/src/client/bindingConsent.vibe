@@ -63,6 +63,7 @@ export schema BindingContext {
   readonly programId: string
   readonly projectPda: string
   readonly networkDomain: string
+  readonly kind: "escrow" | "prize"
   readonly githubUserId: string
   readonly destination: string
   readonly claimDigest: string

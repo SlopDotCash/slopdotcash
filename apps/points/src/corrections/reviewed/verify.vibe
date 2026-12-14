@@ -1,4 +1,4 @@
-// spec/points/reviewedHistory.md, "A reviewed packet applies only to the baseline it was reviewed on and only as reviewed"; spec/points/reviewedHistory.md, "A duplicate retirement zeroes only an October pool whose every claim an earlier accepted source already covers"; spec/points/assessmentAudit.md, "A read-only assessment audit reports a conclusion only at a complete, current journal cut"; spec/points/reviewedHistory.md, "A reviewed source's submitted commits and accepted squash bind one live source"; spec/points/corrections.md, "The atomic import rechecks current protection, bans and the captured predecessor"
+// spec/points/reviewedHistory.md, "A reviewed packet applies only to the baseline it was reviewed on and only as reviewed"; spec/points/reviewedHistory.md, "A duplicate retirement zeroes only an October pool whose every claim an earlier accepted source already covers"; spec/points/assessmentAudit.md, "A read-only assessment audit reports a conclusion only at a complete, current journal cut"; spec/points/reviewedHistory.md, "A reviewed source's submitted commits and accepted squash bind one live source"; spec/points/corrections.md, "The atomic import rechecks current protection, bans and the captured predecessor"; spec/points/journal.md, "An import stages only the revisions after a stored batch whose revisions are an exact prefix of the journal"
 import { isoAt } from "@repo/platform/clock"
 import { KeyInvalid } from "@repo/platform/crypto"
 import { D1, type Statement, rows, sql } from "@repo/platform/d1"
@@ -8,7 +8,7 @@ import { GitHub, type GitHubFailure, githubFailureStatus } from "@repo/platform/
 import { GitHubApp } from "@repo/platform/github/app"
 import type { Journal } from "../../kernels/records/canonical.ts"
 import { batchDigest } from "../../kernels/records/ids.vibe"
-import { importStatements } from "../../publication/import.vibe"
+import { extendingStatements, importStatements } from "../../publication/import.vibe"
 import { protectionEvidence } from "../../publication/protection.vibe"
 import { batchRecorded, isExtension } from "../apply/apply.vibe"
 import { publishedCheckpoint } from "../collect/published.vibe"
@@ -927,6 +927,8 @@ export effect function historicalGuards(packet: HistoricalPacket, candidate: Jou
   return conditions.map((condition) => `(${condition})`).join(" AND ")
 }
 
+schema HistoricalImportSchema { readonly columnPresent: number; readonly triggerPresent: number }
+
 const recordedCoverage = " THEN json_group_array(json(entry)) END"
 
 export effect function historicalStatements(packet: HistoricalPacket, candidate: Journal, generation: number, githubIdOf: (actor: string) => string, heads: HistoricalAssessmentJournalHeads) {
@@ -935,7 +937,13 @@ export effect function historicalStatements(packet: HistoricalPacket, candidate:
     try require(githubIdPattern.test(githubIdOf(actor)), "Unknown historical actor identity")
   }
   const digest = try batchDigest(candidate)
-  const statements = importStatements(digest, candidate)
+  const [schemaState] = try rows(HistoricalImportSchema, sql`SELECT
+    EXISTS (SELECT 1 FROM pragma_table_info('points_batches') WHERE name='extends_digest') AS columnPresent,
+    EXISTS (SELECT 1 FROM sqlite_master WHERE type='trigger' AND tbl_name='points_batches' AND name='points_extend_batch') AS triggerPresent`)
+  try require(schemaState !== undefined && schemaState.columnPresent === schemaState.triggerPresent, "Incomplete Points suffix migration")
+  const statements = schemaState?.columnPresent === 1
+    ? extendingStatements(digest, candidate, { digest: packet.baselineDigest, revisions: packet.baselineRevisionCount })
+    : importStatements(digest, candidate)
   const gate = statements[statements.length - 3]
   const parts = gate?.text.split(recordedCoverage) ?? []
   try require(gate !== undefined && gate.text.startsWith("INSERT INTO points_batches") && parts.length === 2, "Points import gate unavailable")

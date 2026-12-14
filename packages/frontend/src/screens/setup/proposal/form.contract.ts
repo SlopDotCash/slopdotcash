@@ -161,6 +161,17 @@ export const eachVisitKeepsItsOwnLinkReferrer = vectors<readonly [string | null,
   ([referrer, search]) => withReferrer({ ...restoredWizard(null, ""), referrer }, search).referrer,
 );
 
+export const aLinkedRepositoryFillsOnlyAnEmptyForm = vectors<readonly [string | null, string], string>(
+  [
+    [[null, "?repo=octo/widgets"], "octo/widgets"],
+    [[null, "?repo=https%3A%2F%2Fgithub.com%2Focto%2Fwidgets"], "octo/widgets"],
+    [[null, "?repo=not%20a%20repository"], ""],
+    [[null, ""], ""],
+    [[saved({ repository: "hubot/kept" }), "?repo=octo/widgets"], "hubot/kept"],
+  ],
+  ([text, search]) => withReferrer(restoredWizard(text, search), search).proposal.repository,
+);
+
 export const anInvalidEarlierStepIsWhereTheFormStays = vectors<readonly [Proposal, Lookup], readonly [number, boolean]>(
   [
     [[filled, { state: "done", facts }], [2, false]],

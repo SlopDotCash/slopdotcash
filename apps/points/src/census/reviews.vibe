@@ -3,6 +3,7 @@ import { type RetryCause, recollects } from "../../gen/points__census.effect.vib
 import { type UnavailableSource, ensureEstimatedBudget, executeNodeBatch, reviewDetailBatchSize } from "../ingestion/graphql.vibe"
 import type { Actor } from "../kernels/scoring/selection.ts"
 import { CensusBroken } from "./collect.vibe"
+import type { DirtyList } from "../collect/delta/dirty.vibe"
 import type { HeadState, HeadVote } from "./headDecision.ts"
 
 module verified {
@@ -96,17 +97,18 @@ export effect function collectReviewCensus(references: ReadonlyArray<{ readonly 
   return census satisfies ReviewCensus
 }
 
-export effect function assertReviewCensusStable(before: ReviewCensus, after: ReviewCensus) {
+export effect function assertReviewCensusStable(before: ReviewCensus, after: ReviewCensus, dirty?: DirtyList) {
   if (before.size !== after.size) throw new ReviewCensusChanged({ message: "Review census changed identity before snapshot assembly" })
   for (const [id, entry] of before) {
     const current = after.get(id)
-    if (current === undefined || current.reviewCount !== entry.reviewCount) {
-      throw new ReviewCensusChanged({ message: `Review census changed for ${id} before snapshot assembly` })
-    }
+    if (current === undefined) throw new ReviewCensusChanged({ message: `Review census changed for ${id} before snapshot assembly` })
+    if (current.reviewCount === entry.reviewCount) continue
+    if (dirty === undefined) throw new ReviewCensusChanged({ message: `Review census changed for ${id} before snapshot assembly` })
+    dirty.add(id, "review census changed before snapshot assembly")
   }
 }
 
-export effect function reconcileReviewCensus(census: ReviewCensus, pullRequests: ReadonlyArray<ReviewedPullRequest>) {
+export effect function reconcileReviewCensus(census: ReviewCensus, pullRequests: ReadonlyArray<ReviewedPullRequest>, dirty?: DirtyList) {
   const changed: ReviewedPullRequest[] = []
   for (const pullRequest of pullRequests) {
     const entry = census.get(pullRequest.id)
@@ -118,8 +120,13 @@ export effect function reconcileReviewCensus(census: ReviewCensus, pullRequests:
   const reconciled = new Map(census)
   for (const pullRequest of changed) {
     const current = refreshed.get(pullRequest.id)
-    if (current === undefined || formalDecisionCount(pullRequest.reviews) !== current.reviewCount) {
-      throw new CensusBroken({ message: `Review census changed for ${pullRequest.id} during detail hydration` })
+    if (current === undefined) throw new CensusBroken({ message: `Review census changed for ${pullRequest.id} during detail hydration` })
+    const hydrated = formalDecisionCount(pullRequest.reviews)
+    if (hydrated !== current.reviewCount) {
+      if (dirty === undefined) throw new CensusBroken({ message: `Review census changed for ${pullRequest.id} during detail hydration` })
+      dirty.add(pullRequest.id, "review census changed during detail hydration")
+      reconciled.set(pullRequest.id, { reviewCount: hydrated, updatedAt: pullRequest.updatedAt })
+      continue
     }
     reconciled.set(pullRequest.id, current)
   }

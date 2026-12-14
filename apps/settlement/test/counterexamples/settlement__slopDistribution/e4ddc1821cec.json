@@ -1,0 +1,14 @@
+{
+  "origin": "model path \"finalizeFailure (refused) -> journal (refused) -> recordBinding (refused) -> observeFinalized (refused) -> prepare (refused) -> claim (refused) -> correctMonth (refused) -> observeDay (refused) -> buildTree (refused) -> voidRoot (refused) -> refreshCache (refused) -> setMode (refused) -> setPostingPaused (refused) -> fileMonth (refused) -> acknowledgeVoid (refused) -> finalize (refused) -> loseObservation (refused) -> recordActivation (refused) -> retransmit (refused) -> selectStaging (refused) -> startWatcher (refused) -> submit (refused) -> refreshCache\"",
+  "seed": 1,
+  "trace": [
+    [
+      "distribution",
+      {
+        "type": "observeDay",
+        "day": 2,
+        "by": "operator"
+      }
+    ]
+  ]
+}

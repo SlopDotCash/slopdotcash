@@ -15,7 +15,12 @@ the pull request read must still be the one the outcome census saw: the same
 node ID, number, URL, head SHA, merge time and update time. Otherwise the
 run fails with "Attribution source changed after the outcome census"; the
 check runs before a counted discussion read and again on the discovered pull
-request. A counted discussion answer, when the head is known, replaces only
+request. Only a `strict` collection fails that way. In a `full` or `delta`
+collection (operator decision, 12 December 2026) the run continues, the pull
+request goes on the dirty list for the next run, and its retained-copy
+attribution is held with the limitation "Attribution
+source changed after the outcome census", it earns no retained-copy credit
+this run, and that hold is never saved to the attribution memo. A counted discussion answer, when the head is known, replaces only
 the REST reads of issue comments and review comments; reviews are still
 read, and the comment and review-comment counts must still equal GitHub's
 reported totals, or the discovery carries a limitation and the source is

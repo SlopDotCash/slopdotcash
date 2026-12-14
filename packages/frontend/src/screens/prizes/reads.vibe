@@ -1,14 +1,17 @@
-// spec/settlement/prizePots.md, "Story: List funded prize pots"; spec/settlement/prizePots.md, "Standings are labelled not final, and a written list is shown as it is"; spec/settlement/prizePots.md, "Story: Create a prize pot"; spec/settlement/prizePots.md, "Story: Register the vault of a prize pot"; spec/settlement/prizePots.md, "Story: Sponsor picks name their source"; spec/contracts/evmPrize.md, "Story: Create and fund a prize pot"; spec/contracts/evmPrize.md, "Story: Award the pot only after the window closes"; spec/contracts/evmPrize.md, "Story: Pay awards and release what is left"; spec/settlement/prizePots.md, "The sponsor follows a picks list to its signature or its refusal"; spec/settlement/prizePots.md, "A pot is an external prize's contributor pool when it splits that project's work over its event"
-import { type PrizeAttestation, type PrizeDraftBody, type PrizeListedPick, type PrizePick, type PrizePot, createPrizePot, prizeAttestation, prizePicksList, prizePot, prizePots, prizeStandings, registerPrizeVault, submitPrizePicks } from "@repo/settlement/client"
+// spec/settlement/prizePots.md, "Story: List funded prize pots"; spec/settlement/prizePots.md, "Standings are labelled not final, and a written list is shown as it is"; spec/settlement/prizePots.md, "Story: Create a prize pot"; spec/settlement/prizePots.md, "Story: Register the vault of a prize pot"; spec/settlement/prizePots.md, "Registration reads the creation at a finalized block and clears a mismatch back to draft"; spec/settlement/prizePots.md, "Story: Sponsor picks name their source"; spec/contracts/evmPrize.md, "Story: Create and fund a prize pot"; spec/contracts/evmPrize.md, "Story: Award the pot only after the window closes"; spec/contracts/evmPrize.md, "Story: Pay awards and release what is left"; spec/settlement/prizePots.md, "The sponsor follows a picks list to its signature or its refusal"; spec/settlement/prizePots.md, "A pot is an external prize's contributor pool when it splits that project's work over its event"
+import { type PrizeAttestation, type PrizeDraftBody, type PrizeListedPick, type PrizePick, type PrizePot, type PrizeSolanaAttestation, createPrizePot, prizeAttestation, prizePicksList, prizePot, prizePots, prizeStandings, registerPrizeVault, submitPrizePicks } from "@repo/settlement/client"
 import type { PageRuntime } from "../../app/runtime.vibe"
 import { call } from "../../platform/api.vibe"
 import { walletChoiceServices } from "../../wallets/core/discovery.vibe"
 import { connectEvm } from "../../wallets/core/evm.vibe"
 import { type PrizeAwardEntry, commitPicksTx, createPrizeTx, depositPrize, objectSplitTx, prizeWalletMessages, PrizeWalletRefused, withdrawUnusedTx } from "../../wallets/prize/prizeVault.vibe"
+import { stepRefusedText } from "../../wallets/prize/solanaPrizePlan.ts"
+import { commitSolanaPicks, connectSolanaWallet, createSolanaVault, fundSolanaPot, objectSolanaSplit, onSolana, withdrawSolana } from "./solanaReads.vibe"
 
 export const prizeListLimitBytes = 1024 * 1024
 export const prizeLimitBytes = 64 * 1024
 export const prizeFollowMs = 15_000
+export const prizeStepWaitMs = 3_000
 
 export const potKey = (id: string) => `prize:${id}`
 export const eventPoolsKey = (projectId: string) => `event-pools:${projectId}`
@@ -56,7 +59,8 @@ export effect function loadStandings(id: string) {
   return try call(prizeStandings, { params: { id } }, { limitBytes: prizeListLimitBytes })
 }
 
-export effect function connectWallet(walletId: number) {
+export effect function connectWallet(walletId: number, pot: PrizePot) {
+  if (onSolana(pot)) return try connectSolanaWallet(walletId)
   return (try connectEvm(walletId, false)).address
 }
 
@@ -71,16 +75,21 @@ export effect function registerVault(actor: string, id: string, transactionHash:
 }
 
 export effect function createVault(walletId: number, actor: string, pot: PrizePot) {
+  if (onSolana(pot)) {
+    const signature = try createSolanaVault(walletId, pot)
+    return try registerVault(actor, pot.id, signature)
+  }
   const connection = try connectEvm(walletId, false)
   const hash = try createPrizeTx(connection, pot, Effect.void)
   return try registerVault(actor, pot.id, hash)
 }
 
-export effect function followRegistration(actor: string, id: string, intervalMs: number, reload: () => void) {
+export effect function followRegistration(actor: string, id: string, intervalMs: number, reload: () => void, refused: (text: string) => void) {
   while (true) {
     try sleep(intervalMs)
-    const registered = registerVault(actor, id, undefined) catch () => false
-    if (registered) {
+    const settled = registerVault(actor, id, undefined) catch (failure) => failure._tag === "Refused" && failure.status === 422 ? stepRefusedText(failure.error, failure.message) : false
+    if (typeof settled === "string") try Effect.sync(() => refused(settled))
+    if (settled !== false) {
       try Effect.sync(reload)
       return true
     }
@@ -88,6 +97,7 @@ export effect function followRegistration(actor: string, id: string, intervalMs:
 }
 
 export effect function fundPot(walletId: number, pot: PrizePot, amount: bigint) {
+  if (onSolana(pot)) return try fundSolanaPot(walletId, pot, amount)
   const connection = try connectEvm(walletId, false)
   return try depositPrize(connection, pot, amount, Effect.void)
 }
@@ -98,11 +108,11 @@ export effect function submitPicks(actor: string, id: string, batch: number, pic
 
 export type PicksOutcome =
   | { readonly kind: "refused"; readonly refusal: string }
-  | { readonly kind: "signed"; readonly attestation: PrizeAttestation; readonly picks: ReadonlyArray<PrizeListedPick> }
+  | { readonly kind: "signed"; readonly attestation: PrizeAttestation | PrizeSolanaAttestation; readonly picks: ReadonlyArray<PrizeListedPick> }
 
 effect function signedAttestation(pot: PrizePot, batch: number) {
   const read = call(prizeAttestation, { params: { vault: pot.vault ?? "", network: pot.network } }, { limitBytes: prizeLimitBytes }) catch () => undefined
-  return read !== undefined && "chunks" in read && read.kind === "picks" && read.sequence === batch ? read : undefined
+  return read !== undefined && read.kind === "picks" && read.sequence === batch ? read : undefined
 }
 
 export effect function waitPicks(actor: string, pot: PrizePot, batch: number, intervalMs: number) {
@@ -124,19 +134,22 @@ effect function entriesOf(attestation: PrizeAttestation) {
   })
 }
 
-export effect function commitPicks(walletId: number, pot: PrizePot, attestation: PrizeAttestation) {
+export effect function commitPicks(walletId: number, pot: PrizePot, attestation: PrizeAttestation | PrizeSolanaAttestation, picks: ReadonlyArray<PrizeListedPick>, spacingMs: number, onStep: () => void) {
+  if ("entries" in attestation) return try commitSolanaPicks(walletId, pot, attestation, picks, spacingMs, onStep)
   const entries = try entriesOf(attestation)
   const connection = try connectEvm(walletId, false)
   return try commitPicksTx(connection, pot, attestation.sequence, entries, attestation.attestation as `0x${string}`, Effect.void)
 }
 
 export effect function objectSplit(walletId: number, pot: PrizePot) {
+  if (onSolana(pot)) return try objectSolanaSplit(walletId, pot)
   const connection = try connectEvm(walletId, false)
   return try objectSplitTx(connection, pot, Effect.void)
 }
 
 export effect function withdrawUnused(walletId: number, pot: PrizePot) {
   const gross = try Effect.try({ try: () => BigInt(pot.chain?.freeBalance ?? "0"), catch: () => new PrizeWalletRefused({ message: prizeWalletMessages.invalidAmount }) })
+  if (onSolana(pot)) return try withdrawSolana(walletId, pot, gross)
   const connection = try connectEvm(walletId, false)
   return try withdrawUnusedTx(connection, pot, gross, Effect.void)
 }

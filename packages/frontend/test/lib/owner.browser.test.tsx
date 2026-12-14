@@ -524,15 +524,15 @@ describe("Owner vault registration", () => {
     expect(result).toEqual({ refused: lockedFundsText, saved: null, phase: "Reviewed", prompts: 0 });
   });
 
-  // spec/settlement/money.md, "The project pool fee follows the reward month: 2% through December 2026 and 10% from January 2027"; spec/settlement/escrow.md, "Only the owner withdraws unused free funds, to itself, less a 2% fee rounded up"
+  // spec/settlement/escrow.md, "Only the owner withdraws unused free funds, to itself, less a 2% fee rounded up"
   it.each([
     ["2%", "the last second of 2026", "OrdinaryPurpose", 1_798_761_599n, 2n, "finalized"],
     ["10%", "the last second of 2026", "OrdinaryPurpose", 1_798_761_599n, 10n, evmVaultMessages.notRequest],
-    ["2%", "the first second of 2027", "OrdinaryPurpose", 1_798_761_600n, 2n, evmVaultMessages.notRequest],
-    ["10%", "the first second of 2027", "OrdinaryPurpose", 1_798_761_600n, 10n, "finalized"],
+    ["2%", "the first second of 2027", "OrdinaryPurpose", 1_798_761_600n, 2n, "finalized"],
+    ["10%", "the first second of 2027", "OrdinaryPurpose", 1_798_761_600n, 10n, evmVaultMessages.notRequest],
     ["2%", "the first second of 2027", "BountyPurpose", 1_798_761_600n, 2n, "finalized"],
     ["10%", "the first second of 2027", "BountyPurpose", 1_798_761_600n, 10n, evmVaultMessages.notRequest],
-  ] as const)("a withdrawal charged %s in %s from a vault of %s is checked against that month's fee", async (_rate, _second, purpose, seconds, hundredths, outcome) => {
+  ] as const)("a withdrawal charged %s in %s from a vault of %s is checked against the 2% fee", async (_rate, _second, purpose, seconds, hundredths, outcome) => {
     const gross = 10n ** 18n;
     const chain = fakeChain({ atomic: false, send: "mine", withdrawal: { seconds, fee: gross * hundredths / 100n } });
     const checked = await started().runPromise(Effect.gen(function* () {

@@ -336,6 +336,47 @@ pure def lawHoldsReleasedBeforeTheLatePathCloses(m: Monthly, held: int): bool =
 pure val heldValues = Set(0, 1, 3)
 ```
 
+### A month is proposed only from a batch a strict collection produced
+
+Operator decision, 12 December 2026: month-end stays strict. The closed-month
+ledger a proposal is made from reads the newest Points batch recorded by a
+`strict` collection, and only the revisions in that batch (spec/points/journal.md,
+"A batch records the collection mode that produced it, and payout readers
+take only strict batches"). That batch must still be generated at or after
+the month's end and cover every repository of the project for the whole
+month. A newer `full` or `delta` batch, which tolerates changes during its
+read and reuses saved answers, never makes a ledger complete: a month whose
+only batch after its end is not strict is not proposed and waits, inside its
+window or late, for a strict collection. Operator decision, 12 December
+2026: only strict snapshots record repository coverage
+(spec/points/journal.md, "Only a strict snapshot records repository
+coverage; a full or delta snapshot records one marker"), so the month is
+covered only by intervals strict collections read. A strict batch collected
+so late that its own window no longer reaches the month's first days does
+not complete the ledger through days that only full or delta runs read, and
+the month waits like any month without complete coverage. A strict range
+also stops covering its days once a full or delta snapshot has read them
+after it (operator decision, 12 December 2026): only strict ranges recorded
+after the last non-strict snapshot that read days of the month count. So
+once a non-strict snapshot has read days of a month, the month closes only
+through strict collections made after it, and the strict collection made
+after the month's end must itself reach back to the month's start: its
+cutoff is no later than the month's start plus 35 days.
+
+```quint
+pure def strictLedgerComplete(strictBatch: bool, generatedAfterMonthEnd: bool, covered: bool): bool =
+  strictBatch and generatedAfterMonthEnd and covered
+pure def lawNonStrictBatchNeverCompletesALedger(generatedAfterMonthEnd: bool, covered: bool): bool =
+  not(strictLedgerComplete(false, generatedAfterMonthEnd, covered))
+pure def monthCovered(strictRanges: bool, nonStrictReadAfter: bool): bool = strictRanges and not(nonStrictReadAfter)
+pure def lawNonStrictRangesNeverCoverAMonth(nonStrictReadAfter: bool): bool =
+  not(strictLedgerComplete(true, true, monthCovered(false, nonStrictReadAfter)))
+pure def lawStrictRangeBeforeANonStrictReadNeverCoversAMonth(strictRanges: bool): bool =
+  not(strictLedgerComplete(true, true, monthCovered(strictRanges, true)))
+pure def lawStrictRangesAfterEveryNonStrictReadCoverTheMonth(strictRanges: bool): bool =
+  monthCovered(strictRanges, false) == strictRanges
+```
+
 ### A month proposed neither in its window nor late gets no proposal
 
 The reason comes from the current revision and eligibility the month

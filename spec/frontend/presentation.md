@@ -173,10 +173,10 @@ overview without reordering anything.
 
 ### Each notice kind belongs to one of three Inbox categories
 
-Money (awards, payments, payout holds and exceptions, wallets and the
-retired trace-licensing notices), Projects (applications, scans, settings, enforcement and
+Money (awards, payments, payout holds and exceptions, wallets, paid
+human-check updates and the retired trace-licensing notices), Projects (applications, scans, settings, enforcement and
 reinstatement) and Reviews (security cases and receipts, Slopbot appeals,
-disputes and scam reviews, reinstatement reviews, and the owner's reminder
+disputes and scam reviews, human-check disputes to decide, reinstatement reviews, and the owner's reminder
 that private reports are waiting). That reminder is stored with the settings
 kind under a `security-queue:` event key, so the shell marks it as a review
 reminder; a recruiting introduction (`recruiting-intro:`) stays a project
@@ -194,9 +194,9 @@ type NoticeCategory = MoneyCategory | ProjectCategory | ReviewCategory
 type InboxFilter = AllNotices | UnreadNotices | MoneyNotices | ProjectNotices | ReviewNotices
 type InboxRow = { key: str, noticeKind: str, bundle: str, unread: bool, openedHere: bool, awaiting: bool, reviewReminder: bool, atMinute: int }
 pure val moneyKinds = Set("award_reserved", "payment_paid", "payout_held", "payout_exception", "wallet_changed",
-  "trace_licensing_available")
+  "trace_licensing_available", "human_check_update")
 pure val reviewKinds = Set("security_case", "security_report_received", "slopbot_appeal_review", "slopbot_appeal_resolved",
-  "slopbot_scam_review", "reinstatement_review")
+  "slopbot_scam_review", "reinstatement_review", "human_check_dispute_review")
 pure def noticeCategory(row: InboxRow): NoticeCategory =
   if (row.reviewReminder or reviewKinds.contains(row.noticeKind)) ReviewCategory
   else if (moneyKinds.contains(row.noticeKind)) MoneyCategory

@@ -1,10 +1,10 @@
-// spec/settlement/reviewFund.md, "Story: Pay a flat fee for each qualifying review decision"; spec/settlement/reviewFund.md, "Every qualifying outside pull request decision earns the same fixed flat fee regardless of verdict"; spec/settlement/reviewFund.md, "Settlement emits one receipt per counted decision, stops cleanly at cap or budget, and totals each maintainer's payouts"; spec/settlement/money.md, "The project pool fee follows the reward month: 2% through December 2026 and 10% from January 2027"; spec/settlement/reviewFund.md, "Term changes start with the next UTC month, and a month settles once from a complete read"
+// spec/settlement/reviewFund.md, "Story: Pay a flat fee for each qualifying review decision"; spec/settlement/reviewFund.md, "Every qualifying outside pull request decision earns the same fixed flat fee regardless of verdict"; spec/settlement/reviewFund.md, "Settlement emits one receipt per counted decision, stops cleanly at cap or budget, and totals each maintainer's payouts"; spec/settlement/reviewFund.md, "Term changes start with the next UTC month, and a month settles once from a complete read"
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import { Schema } from "effect";
 import { formatBaseUnits, parseBaseUnits } from "./amounts.ts";
-import { feeMonthOf, parsePeriod, periodEndSeconds, periodStartSeconds } from "./calendar.ts";
-import { poolFeeBase } from "./fees.ts";
+import { parsePeriod, periodEndSeconds, periodStartSeconds } from "./calendar.ts";
+import { ordinaryFeeBase } from "./fees.ts";
 import { isChain, isNetworkKey, maxBaseUnitsForChain } from "./networks.ts";
 
 const encoder = new TextEncoder();
@@ -450,12 +450,7 @@ export function verifyGivingReport(
       violations.push(`Receipt #${String(receipt.sequence)} deciderGithubId "${receipt.deciderGithubId}" is not a canonical GitHub id`);
     }
 
-    const decidedAt = Date.parse(receipt.decidedAt);
-    if (
-      period !== undefined
-      && (!Number.isFinite(decidedAt)
-        || new Date(decidedAt).toISOString().slice(0, 7) !== report.period)
-    ) {
+    if (period !== undefined && !decidedInPeriod(report.period, receipt.decidedAt)) {
       sequenceAndUniqueness = false;
       violations.push(`Receipt #${String(receipt.sequence)} decidedAt "${receipt.decidedAt}" is outside report period "${report.period}"`);
     }
@@ -558,7 +553,7 @@ export function verifyGivingReport(
       continue;
     }
     payoutGrossSum += gross;
-    const expectedFee = poolFeeBase(gross, feeMonthOf(report.period));
+    const expectedFee = ordinaryFeeBase(gross);
     if (payoutFee !== expectedFee || net !== gross - expectedFee) {
       payoutsOk = false;
       violations.push(`Payout for ${payout.githubUserId} fails fee/net conservation`);
