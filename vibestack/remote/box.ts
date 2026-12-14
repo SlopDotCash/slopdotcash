@@ -1783,6 +1783,8 @@ function collect(runId: string, startedAt: number, info: JobInfo) {
   process.stdout.on("error", () => process.exit(0));
   process.stdin.on("end", () => { if (!finishing) process.exit(0); });
   process.stdin.on("data", lineReader((line) => {
+    // Detach leaves the exit for later and bye takes it once: nothing after either is applied on this link.
+    if (finishing) return;
     let message: ReturnType<typeof decodeToBox>;
     try { message = decodeToBox(line); } catch { process.exit(0); }
     if ("frame" in message) {
