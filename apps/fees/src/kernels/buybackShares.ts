@@ -7,7 +7,8 @@ export function shareOf(income: bigint, shareBps: bigint): bigint {
   //@ ensures 0 <= \result && \result <= income
   //@ ensures \result * 10000 <= income * shareBps
   //@ ensures income * shareBps < (\result + 1) * 10000
-  return (income * shareBps) / 10000n;
+  if (income <= 0n || shareBps <= 0n) return 0n;
+  return (income * (shareBps > 10000n ? 10000n : shareBps)) / 10000n;
 }
 
 //@ pure
@@ -26,6 +27,7 @@ export function boundedSend(due: bigint, balance: bigint, cap: bigint): bigint {
   //@ requires due >= 0 && balance >= 0 && cap >= 0
   //@ ensures 0 <= \result && \result <= due && \result <= balance && \result <= cap
   //@ ensures \result == due || \result == balance || \result == cap
+  if (due <= 0n || balance <= 0n || cap <= 0n) return 0n;
   const held = due < balance ? due : balance;
   return held < cap ? held : cap;
 }
