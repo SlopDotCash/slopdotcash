@@ -43,6 +43,14 @@ const browserInit: globalThis.RequestInit = { credentials: "same-origin", redire
 
 const declaredLength = /^[0-9]+$/u
 
+export function declaredLengthOf(declared: string | undefined): number | undefined | null {
+  if (declared === undefined) return undefined
+  const parts = declared.split(",").map((part) => part.trim())
+  if (parts.some((part) => !declaredLength.test(part))) return null
+  const values = parts.map((part) => Number(part))
+  return values.every((value) => value === values[0]) ? values[0] : null
+}
+
 const unreachable = { status: 0, error: "network_error", message: "The network request failed. Try again.", fields: {} }
 
 export error BodyTooLarge { label: string; limitBytes: number }
@@ -54,9 +62,9 @@ function readable(response: HttpClientResponse.HttpClientResponse, label: string
 }
 
 effect function collected<E>(response: HttpClientResponse.HttpClientResponse, body: Stream.Stream<Uint8Array, E>, limitBytes: number, label: string) {
-  const declared = response.headers["content-length"]
-  if (declared !== undefined && !declaredLength.test(declared)) throw new BodyUnreadable({ label, reason: `${label} returned an invalid content length` })
-  if (declared !== undefined && Number(declared) > limitBytes) throw new BodyTooLarge({ label, limitBytes })
+  const declared = declaredLengthOf(response.headers["content-length"])
+  if (declared === null) throw new BodyUnreadable({ label, reason: `${label} returned an invalid content length` })
+  if (declared !== undefined && declared > limitBytes) throw new BodyTooLarge({ label, limitBytes })
   const chunks: Uint8Array[] = []
   let size = 0
   try Stream.runForEach(body, (chunk) => effect {

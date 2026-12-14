@@ -1,0 +1,11 @@
+// spec/slopbot/webhookDelivery.md, "Bounded bytes and strict object decoding are required"
+import { assert, describe, it } from "@effect/vitest"
+import { declaredLengthOf } from "../src/browser.vibe"
+
+const citation = `spec/slopbot/webhookDelivery.md, "Bounded bytes and strict object decoding are required"`
+
+describe("declaredLengthOf", () => {
+  it(`reads a repeated identical content length (${citation})`, () => {
+    assert.deepStrictEqual([undefined, "5", "5, 5", "5,05", "5, 6", "five", ""].map((declared) => declaredLengthOf(declared)), [undefined, 5, 5, 5, null, null, null])
+  })
+})
