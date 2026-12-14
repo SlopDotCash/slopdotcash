@@ -1,0 +1,11 @@
+// spec/slopbot/assessmentInbox.md, "A read captures its actor, project scope and exact registry binding"
+import { assert, describe, it } from "@effect/vitest"
+import { inboxPageQuery } from "../src/value/inbox/routes.vibe"
+
+const citation = 'spec/slopbot/assessmentInbox.md, "A read captures its actor, project scope and exact registry binding"'
+
+describe("inboxPageQuery", () => {
+  it(`refuses a repeated cursor or project field (${citation})`, () => {
+    assert.deepStrictEqual(["", "after=abc&project=slop", "after=abc&after=def", "project=slop&project=other"].map((value) => inboxPageQuery(new URLSearchParams(value))), [{ after: null, project: null }, { after: "abc", project: "slop" }, undefined, undefined])
+  })
+})

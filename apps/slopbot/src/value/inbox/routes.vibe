@@ -3,8 +3,15 @@ import { type Actor, Refused, handle } from "@repo/platform/http"
 import { assessmentRefusals, incompleteAssessments, otherAssessmentMethods } from "../../client/inbox.vibe"
 import { assessmentPage } from "./store.vibe"
 
+export function inboxPageQuery(query: URLSearchParams): { after: string | null; project: string | null } | undefined {
+  if (query.getAll("after").length > 1 || query.getAll("project").length > 1) return undefined
+  return { after: query.get("after"), project: query.get("project") }
+}
+
 effect function directPage(actor: Actor, query: URLSearchParams) {
-  const outcome = try assessmentPage(actor, query.get("after"), query.get("project"))
+  const selected = inboxPageQuery(query)
+  if (selected === undefined) throw new Refused(assessmentRefusals.invalidCursor)
+  const outcome = try assessmentPage(actor, selected.after, selected.project)
   if (outcome.kind === "unavailable") throw new Refused({ ...outcome.refusal, status: outcome.status })
   return outcome.answer
 }
