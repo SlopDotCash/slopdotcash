@@ -1,0 +1,36 @@
+// spec/fees/runtime.md, "The preflight refuses an incomplete live configuration"
+import { assert, describe, it } from "@effect/vitest"
+import { localDevelopmentOrigin } from "../src/config.vibe"
+
+const citation = 'spec/fees/runtime.md, "The preflight refuses an incomplete live configuration"'
+
+describe("localDevelopmentOrigin", () => {
+  it(`reads a .localhost development origin as local (${citation})`, () => {
+    assert.deepStrictEqual(
+      {
+        plain: localDevelopmentOrigin("http://localhost:4466"),
+        subdomain: localDevelopmentOrigin("http://app.localhost:4466"),
+        nested: localDevelopmentOrigin("http://a.b.localhost:4466"),
+        rootDot: localDevelopmentOrigin("http://app.localhost.:4466"),
+        bareRootDot: localDevelopmentOrigin("http://localhost.:4466"),
+        loopback: localDevelopmentOrigin("http://127.0.0.1:4466"),
+        lookalike: localDevelopmentOrigin("http://evil-localhost:4466"),
+        suffixHost: localDevelopmentOrigin("http://localhost.evil.example:4466"),
+        emptyLabel: localDevelopmentOrigin("http://.localhost:4466"),
+        overMaxPort: localDevelopmentOrigin("http://app.localhost:65536"),
+      },
+      {
+        plain: true,
+        subdomain: true,
+        nested: true,
+        rootDot: true,
+        bareRootDot: true,
+        loopback: true,
+        lookalike: false,
+        suffixHost: false,
+        emptyLabel: false,
+        overMaxPort: false,
+      },
+    )
+  })
+})
