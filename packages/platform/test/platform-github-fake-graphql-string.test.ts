@@ -41,5 +41,13 @@ describe("GitHub fake GraphQL string literals", () => {
     const bad = await ask('query { search(query: "a \\x b", type: ISSUE) { issueCount } }');
     expect(bad.data).toBeUndefined();
     expect(bad.errors?.[0]?.message).toContain("Parse error");
+
+    // An existing escaped backslash does not make the next raw tab invalid.
+    const search = (value: string) => 'query { search(query: "' + value + '", type: ISSUE) { issueCount } }';
+    const escapedTab = await ask(search("repo:maintainer/app\\" + "\tis:issue"));
+    expect(escapedTab.data).toBeUndefined();
+    expect(escapedTab.errors?.[0]?.message).toContain("Parse error");
+    const tabAfterEscapedSlash = await ask(search("repo:maintainer/app\\\\\tis:issue"));
+    expect(tabAfterEscapedSlash.errors).toBeUndefined();
   });
 });

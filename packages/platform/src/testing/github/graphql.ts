@@ -80,7 +80,9 @@ function blockStringValue(raw: string): string {
 /** The value of a single-line string; a raw tab is a GraphQL source character even though JSON forbids it, and anything else JSON refuses is a parse error, not a throw. */
 function stringValue(text: string, at: Location): string {
   try {
-    return JSON.parse(text.replaceAll("\t", "\\t")) as string;
+    // Match existing escape pairs first; a raw tab after an unescaped backslash
+    // must remain an invalid escape rather than becoming two backslashes.
+    return JSON.parse(text.replace(/\\[^\r\n]|\t/gu, (part) => (part === "\t" ? "\\t" : part))) as string;
   } catch {
     throw new Syntax(`Parse error on ${text} at [${at.line}, ${at.column}]`);
   }
