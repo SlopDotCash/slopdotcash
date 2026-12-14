@@ -177,5 +177,8 @@ export function firstObjectText(raw: string): string | undefined {
 
 /** @throws {never} */
 export function fencedText(raw: string): string {
-  return /^\s*```(?:json)?\s*\n([\s\S]*?)\n\s*```\s*$/iu.exec(raw)?.[1] ?? raw;
+  const match = /^[ \t]*(`{3,})(?:jsonc?)?[ \t]*\r?\n([\s\S]*?)\r?\n[ \t]*(`{3,})[ \t]*$/iu.exec(raw.trim());
+  if (match === null) return raw;
+  const [, opening = "", text = "", closing = ""] = match;
+  return closing.length >= opening.length ? text : raw;
 }
