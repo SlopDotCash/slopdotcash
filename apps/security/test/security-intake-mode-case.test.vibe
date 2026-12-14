@@ -1,0 +1,17 @@
+// spec/security/forwarding.md, "Each request uses its own exact row revision and a reporter-only v1 grant"
+import { assert, describe, it } from "@effect/vitest"
+import { intakeAppConfigured } from "../src/forwarding/grant.vibe"
+
+const citation = 'spec/security/forwarding.md, "Each request uses its own exact row revision and a reporter-only v1 grant"'
+const key = "a".repeat(43)
+
+describe("intakeAppConfigured", () => {
+  it(`reads the private intake mode in any letter case (${citation})`, () => {
+    const base = { GITHUB_INTAKE_APP_CLIENT_ID: "id", GITHUB_INTAKE_APP_CLIENT_SECRET: "secret", SLOP_INTAKE_GRANT_KEY: key }
+    assert.deepStrictEqual(
+      ["on", "ON", " On ", "off", undefined, "enabled"].map((mode) => intakeAppConfigured({ ...base, SLOP_PRIVATE_INTAKE_MODE: mode })),
+      [true, true, true, false, false, false],
+    )
+    assert.strictEqual(intakeAppConfigured({ SLOP_PRIVATE_INTAKE_MODE: "ON" }), false)
+  })
+})
