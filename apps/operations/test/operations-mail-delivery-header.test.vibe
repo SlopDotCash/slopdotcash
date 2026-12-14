@@ -1,0 +1,11 @@
+// spec/backend/local.md, "Captured local mail is served only by the local development program and only to the signed-in account"
+import { assert, describe, it } from "@effect/vitest"
+import { deliveryOf } from "../src/local/dev/mail.vibe"
+
+const citation = `spec/backend/local.md, "Captured local mail is served only by the local development program and only to the signed-in account"`
+
+describe("deliveryOf", () => {
+  it(`reads one delivery identity and no more (${citation})`, () => {
+    assert.deepStrictEqual([deliveryOf("Message-ID: <slop-notice-abc-123@slop.cash>\r\n\r\nbody"), deliveryOf("Message-ID: <slop-notice-abc-123@slop.cash>\r\nMessage-ID: <slop-notice-xyz-456@slop.cash>\r\n\r\nbody")], ["abc", undefined])
+  })
+})
