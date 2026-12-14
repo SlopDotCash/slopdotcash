@@ -137,7 +137,12 @@ export function workspaceHasDoctests(ownerDir: string): boolean {
 }
 
 function collectRustFiles(dir: string): string[] {
-  return collectOwnerFiles(dir, SKIP_DIRS, isRustFile);
+  const files = collectOwnerFiles(dir, SKIP_DIRS, isRustFile);
+  for (const name of ["config.toml", "config"]) {
+    const candidate = path.join(dir, ".cargo", name);
+    if (fs.existsSync(candidate)) files.push(candidate);
+  }
+  return files;
 }
 
 function rustFastStamps(root: string, ownerDir: string, clock?: { maxCtimeMs: number }): readonly [string, string][] {
