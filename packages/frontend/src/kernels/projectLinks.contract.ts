@@ -38,6 +38,13 @@ export const anythingButOneXProfileIsRefused = vectors<string, boolean>([
   ["https://user:pass@x.com/slopcash", false],
   ["ftp://x.com/slopcash", false],
   ["x.com", false],
+  ["@home", false],
+  ["@HOME", false],
+  ["@login", false],
+  ["@explore", false],
+  ["@settings", false],
+  ["https://x.com/notifications", false],
+  ["https://x.com/search", false],
 ], (input) => normalizeXInput(input).ok);
 
 export const aStoredXLinkShowsAsItsHandle = vectors<string | undefined, readonly [string | null, string]>([
@@ -45,6 +52,11 @@ export const aStoredXLinkShowsAsItsHandle = vectors<string | undefined, readonly
   ["https://x.com/slopcash/status/1", [null, "https://x.com/slopcash/status/1"]],
   ["https://twitter.com/slopcash", [null, "https://twitter.com/slopcash"]],
   [undefined, [null, ""]],
+  ["https://x.com/slopcash/", ["slopcash", "@slopcash"]],
+  ["https://user:pass@x.com/slopcash", [null, "https://user:pass@x.com/slopcash"]],
+  ["https://x.com/slopcash?ref=evil", [null, "https://x.com/slopcash?ref=evil"]],
+  ["https://x.com/slopcash#frag", [null, "https://x.com/slopcash#frag"]],
+  ["https://x.com/home", [null, "https://x.com/home"]],
 ], (url) => [xHandle(url), xInputValue(url)]);
 
 export const aWebsiteIsAnHttpsAddressAndABareDomainGainsHttps = vectors<string, LinkInput>([
