@@ -32,11 +32,14 @@ const caseRecordOf = (fields: Record<string, unknown> = {}) => ({
 it('reads a security case where a financial security case view reservation names no root cause key (spec/security/privacy.md, "Read authorization comes from the current case roles and is audited before delivery")', () => {
   expect(caseOf(caseRecordOf({ view: "financial", viewerRoles: ["financial"], payee: { githubLogin: "octocat" }, reservation: reservationOf({ rootCauseKey: undefined }) }))).toBeDefined();
   expect(caseOf(caseRecordOf({ view: "financial", viewerRoles: ["financial"], payee: { githubLogin: "octocat" }, reservation: null }))).toBeDefined();
-  expect(caseOf(caseRecordOf({ reservation: reservationOf() }))).toBeDefined();
+  expect(caseOf(caseRecordOf({ rootCauseKey: "withdrawal-rounding", reservation: reservationOf() }))).toBeDefined();
 });
 
 it('refuses a security case where a financial security case view reservation names no root cause key does not hold (spec/security/privacy.md, "Read authorization comes from the current case roles and is audited before delivery")', () => {
   expect(caseOf(caseRecordOf({ view: "financial", viewerRoles: ["financial"], payee: { githubLogin: "octocat" }, reservation: reservationOf() }))).toBeUndefined();
   expect(caseOf(caseRecordOf({ view: "financial", viewerRoles: ["financial"], payee: { githubLogin: "octocat" }, reservation: reservationOf({ rootCauseKey: null }) }))).toBeUndefined();
   expect(caseOf(caseRecordOf({ view: "financial", viewerRoles: ["financial"], payee: { githubLogin: "octocat" }, reservation: reservationOf({ rootCauseKey: "" }) }))).toBeUndefined();
+  expect(caseOf(caseRecordOf({ rootCauseKey: "withdrawal-rounding", reservation: reservationOf({ rootCauseKey: undefined }) }))).toBeUndefined();
+  expect(caseOf(caseRecordOf({ rootCauseKey: "withdrawal-rounding", reservation: reservationOf({ rootCauseKey: null }) }))).toBeUndefined();
+  expect(caseOf(caseRecordOf({ rootCauseKey: "other-key", reservation: reservationOf() }))).toBeUndefined();
 });

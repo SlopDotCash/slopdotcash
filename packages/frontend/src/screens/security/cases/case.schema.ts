@@ -114,7 +114,7 @@ export const SecurityCase = Schema.Struct({
   events: Schema.optional(Schema.Array(CaseEvent)),
   deposit: Schema.optional(Schema.NullOr(Schema.Unknown)),
   reservation: Schema.optional(Schema.NullOr(Schema.Struct({ rootCauseKey: Schema.optional(Schema.NullOr(Schema.String)), grossMinor: Schema.optional(Schema.String), currency: Schema.optional(Schema.String), policyRevision: Schema.optional(Schema.Number), reservedAt: Schema.optional(Schema.String) }))),
-}).check(Schema.makeFilter((record) => record.view !== "financial" || record.reservation === undefined || record.reservation === null || record.reservation.rootCauseKey === undefined, { expected: "a financial security case view reservation names no root cause key" }));
+}).check(Schema.makeFilter((record) => (record.view !== "financial" || record.reservation === undefined || record.reservation === null || record.reservation.rootCauseKey === undefined) && (record.view !== "restricted" || record.reservation === undefined || record.reservation === null || (typeof record.reservation.rootCauseKey === "string" && record.reservation.rootCauseKey === record.rootCauseKey)), { expected: "a financial security case view reservation names no root cause key" }));
 
 export const CaseList = Schema.Struct({
   viewer: Schema.Struct({ githubId: Schema.String, githubLogin: Schema.String }),
