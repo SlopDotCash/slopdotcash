@@ -10,6 +10,7 @@ import { GENERATED_AGENT_DIRECTORIES, vibestackCommand, worktreeHookStatus } fro
 import { readDafnyVersionFast, resolveSolver } from "./toolchain.ts";
 import { fileDigest } from "./util.ts";
 import {
+  catalogs,
   classifyVersionDrift,
   defaultVersionCachePath,
   detectProjectVibestack,
@@ -255,27 +256,6 @@ const REPLACED = [
 ];
 /** The lowest major version of the stack's parts that a project may depend on. */
 const MAJORS: Record<string, number> = { tailwindcss: 4, alchemy: 2 };
-
-/** The versions pnpm-workspace.yaml's catalogs give each dependency: "" for the default (`catalog:` or `catalogs.default`), a name for each other of `catalogs:`. */
-function catalogs(workspace: string): Map<string, Map<string, string>> {
-  const found = new Map<string, Map<string, string>>();
-  let block: "catalog" | "catalogs" | undefined, current: Map<string, string> | undefined, depth = 0;
-  for (const raw of workspace.split(/\r?\n/)) {
-    const line = raw.replace(/\s+#.*$/, "");
-    if (!line.trim() || line.trimStart().startsWith("#")) continue;
-    const indent = line.length - line.trimStart().length;
-    const entry = /^\s*["']?([^"'\s:]+(?:\/[^"'\s:]+)?)["']?\s*:\s*(?:"([^"]*)"|'([^']*)'|([^"'\s]*))\s*$/.exec(line);
-    const value = entry && (entry[2] ?? entry[3] ?? entry[4]);
-    if (indent === 0) {
-      block = line.startsWith("catalog:") ? "catalog" : line.startsWith("catalogs:") ? "catalogs" : undefined;
-      current = block === "catalog" ? found.set("", found.get("") ?? new Map()).get("") : undefined;
-      continue;
-    }
-    if (block === "catalogs" && entry && !value) { depth = indent; const name = entry[1] === "default" ? "" : entry[1]!; current = found.get(name) ?? new Map(); found.set(name, current); continue; }
-    if (current && entry && value && (block === "catalog" || indent > depth)) current.set(entry[1]!, value);
-  }
-  return found;
-}
 
 /** The highest major version a dependency range allows; undefined when it is not a plain semver range or has no upper bound. */
 export function highestMajor(range: string): number | undefined {

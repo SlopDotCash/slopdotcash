@@ -185,6 +185,18 @@ describe("version-check semver, cache, and project detection", () => {
     expect(mixedWorkspace).toContain("vibestack: 9.9.9");
     expect(JSON.parse(fs.readFileSync(path.join(mixed, "packages/app/package.json"), "utf8")).devDependencies.vibestack).toBe("catalog:");
 
+    const directRoot = makeTempDir("vs-ver-catalog-bump-direct-root-");
+    writeJson(path.join(directRoot, "package.json"), { name: "catalog-app", devDependencies: { vibestack: "^1.0.0" } });
+    writeJson(path.join(directRoot, "packages/app/package.json"), { name: "app", devDependencies: { vibestack: "catalog:tools" } });
+    writeFile(path.join(directRoot, "pnpm-workspace.yaml"), "catalogs:\n  tools:\n    vibestack: ^1.0.0\n");
+    expect(bumpVibestackSpec(directRoot, "^2.0.0", false)).toEqual([
+      "pnpm-workspace.yaml catalogs.tools.vibestack -> ^2.0.0",
+      "package.json devDependencies.vibestack -> ^2.0.0",
+    ]);
+    expect(fs.readFileSync(path.join(directRoot, "pnpm-workspace.yaml"), "utf8")).toContain("vibestack: ^2.0.0");
+    expect(JSON.parse(fs.readFileSync(path.join(directRoot, "package.json"), "utf8")).devDependencies.vibestack).toBe("^2.0.0");
+    expect(JSON.parse(fs.readFileSync(path.join(directRoot, "packages/app/package.json"), "utf8")).devDependencies.vibestack).toBe("catalog:tools");
+
     const removed = makeTempDir("vs-ver-catalog-remove-");
     writeJson(path.join(removed, "package.json"), { name: "catalog-app", devDependencies: { vibestack: "catalog:" } });
     writeFile(path.join(removed, "pnpm-workspace.yaml"), "catalogs:\n  default:\n    vibestack: ^1.0.0\n  tools:\n    effect: 3.0.0\n");

@@ -136,37 +136,34 @@ function readJsonRecord(filePath: string): Record<string, unknown> | undefined {
   }
 }
 
-/** The vibestack pin of one pnpm catalog: "" is the default (`catalog:` or `catalogs.default`), a name is that entry of `catalogs:`. */
-function readWorkspaceCatalogVibestack(root: string, name: string): string | undefined {
-  const wsFile = path.join(root, "pnpm-workspace.yaml");
-  if (!fs.existsSync(wsFile)) return undefined;
-  try {
-    const lines = fs.readFileSync(wsFile, "utf8").replace(/^\uFEFF/, "").split(/\r?\n/);
-    let block: "catalog" | "catalogs" | undefined;
-    let current: string | undefined;
-    let depth = 0;
-    for (const raw of lines) {
-      const line = raw.replace(/\s+#.*$/, "");
-      if (!line.trim() || line.trimStart().startsWith("#")) continue;
-      const indent = line.length - line.trimStart().length;
-      const entry = /^\s*["']?([^"'\s:]+(?:\/[^"'\s:]+)?)["']?\s*:\s*(?:"([^"]*)"|'([^']*)'|([^"'\s]*))\s*$/.exec(line);
-      const value = entry && (entry[2] ?? entry[3] ?? entry[4]);
-      if (indent === 0) {
-        block = line.startsWith("catalog:") ? "catalog" : line.startsWith("catalogs:") ? "catalogs" : undefined;
-        current = block === "catalog" ? "" : undefined;
-        continue;
-      }
-      if (block === "catalogs" && entry && !value) {
-        depth = indent;
-        current = entry[1] === "default" ? "" : entry[1];
-        continue;
-      }
-      if (entry && value && current === name && entry[1] === "vibestack" && (block === "catalog" || indent > depth)) return value;
+/** The versions pnpm-workspace.yaml's catalogs give each dependency: "" for the default (`catalog:` or `catalogs.default`), a name for each other of `catalogs:`. */
+export function catalogs(workspace: string): Map<string, Map<string, string>> {
+  const found = new Map<string, Map<string, string>>();
+  let block: "catalog" | "catalogs" | undefined, current: Map<string, string> | undefined, depth = 0;
+  for (const raw of workspace.replace(/^\uFEFF/, "").split(/\r?\n/)) {
+    const line = raw.replace(/\s+#.*$/, "");
+    if (!line.trim() || line.trimStart().startsWith("#")) continue;
+    const indent = line.length - line.trimStart().length;
+    const entry = /^\s*["']?([^"'\s:]+(?:\/[^"'\s:]+)?)["']?\s*:\s*(?:"([^"]*)"|'([^']*)'|([^"'\s]*))\s*$/.exec(line);
+    const value = entry && (entry[2] ?? entry[3] ?? entry[4]);
+    if (indent === 0) {
+      block = line.startsWith("catalog:") ? "catalog" : line.startsWith("catalogs:") ? "catalogs" : undefined;
+      current = block === "catalog" ? found.set("", found.get("") ?? new Map()).get("") : undefined;
+      continue;
     }
-  } catch {
-    /* ignore unreadable workspace file */
+    if (block === "catalogs" && entry && !value) { depth = indent; const name = entry[1] === "default" ? "" : entry[1]!; current = found.get(name) ?? new Map(); found.set(name, current); continue; }
+    if (current && entry && value && (block === "catalog" || indent > depth)) current.set(entry[1]!, value);
   }
-  return undefined;
+  return found;
+}
+
+/** The vibestack pin of one pnpm catalog: "" is the default, a name is that entry of `catalogs:`. */
+function readWorkspaceCatalogVibestack(root: string, name: string): string | undefined {
+  try {
+    return catalogs(fs.readFileSync(path.join(root, "pnpm-workspace.yaml"), "utf8")).get(name)?.get("vibestack");
+  } catch {
+    return undefined;
+  }
 }
 
 function readPackageVibestackSpecifier(root: string, pkg: Record<string, unknown> | undefined): string | undefined {

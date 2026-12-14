@@ -703,7 +703,7 @@ const yamlBlockKey = (line: string) => /^([A-Za-z0-9_-]+):\s*(?:#.*)?$/.exec(lin
  * `content` with the `pkg` pin of one section replaced, or removed when `nextValue` is undefined. The catalog section is
  * the default catalog — the `catalog:` block or `catalogs.default` — or, with `catalogName`, that entry of `catalogs:`.
  */
-function replaceYamlPin(content: string, section: "catalog" | "overrides", pkg: string, nextValue: string | undefined, catalogName?: string): { text: string; changed: boolean; found: boolean; where?: string; wheres: string[] } {
+function replaceYamlPin(content: string, section: "catalog" | "overrides", pkg: string, nextValue: string | undefined, catalogName?: string): { text: string; changed: boolean; found: boolean; wheres: string[] } {
   const eol = content.includes("\r\n") ? "\r\n" : "\n";
   const lines = content.split(/\r?\n/);
   let block: string | undefined;
@@ -713,7 +713,6 @@ function replaceYamlPin(content: string, section: "catalog" | "overrides", pkg: 
   let subIndent = Number.POSITIVE_INFINITY;
   let changed = false;
   let found = false;
-  let where: string | undefined;
   const wheres: string[] = [];
   const escaped = pkg.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const keyPattern = new RegExp(`^(\\s+)(["']?${escaped}["']?):\\s*(.+?)\\s*$`);
@@ -748,7 +747,7 @@ function replaceYamlPin(content: string, section: "catalog" | "overrides", pkg: 
     const match = keyPattern.exec(line);
     if (!match) continue;
     found = true;
-    where = block === "catalogs" ? `catalogs.${sub}` : block;
+    const where = block === "catalogs" ? `catalogs.${sub}` : block;
     if (nextValue === undefined) {
       if (where && !wheres.includes(where)) wheres.push(where);
       lines.splice(i, 1);
@@ -781,13 +780,11 @@ function replaceYamlPin(content: string, section: "catalog" | "overrides", pkg: 
         changed = true;
         if (where && !wheres.includes(where)) wheres.push(where);
       }
-      // No break: the default catalog can be spelled both `catalog:` and
-      // `catalogs.default`, and every spelling's pin must move together.
       continue;
     }
     break;
   }
-  return { text: lines.join(eol), changed, found, ...(wheres[0] ? { where: wheres[0] } : where ? { where } : {}), wheres };
+  return { text: lines.join(eol), changed, found, wheres };
 }
 
 /**
@@ -844,21 +841,6 @@ export function bumpVibestackSpec(root: string, targetSpec: string, dryRun: bool
   const allowCatalog = isCatalogAllowedVersion(targetSpec);
   const wsFile = path.join(root, "pnpm-workspace.yaml");
   const rootPkgFile = path.join(root, "package.json");
-  const rootRef = fs.existsSync(rootPkgFile)
-    ? (() => {
-        try {
-          const json = JSON.parse(fs.readFileSync(rootPkgFile, "utf8")) as Record<string, Record<string, string> | undefined>;
-          return json.devDependencies?.vibestack ?? json.dependencies?.vibestack;
-        } catch {
-          return undefined;
-        }
-      })()
-    : undefined;
-  const named = typeof rootRef === "string" ? /^catalog:(.+)$/.exec(rootRef.trim())?.[1] : undefined;
-  const catalogName = named === undefined || named === "default" ? undefined : named;
-  // Every catalog a workspace manifest resolves vibestack through: the root
-  // may sit on `catalog:tools` while a member sits on `catalog:`, and bumping
-  // only the root's catalog would leave the member on the old pin.
   const catalogNames = new Set<string | undefined>();
   const collectCatalogRef = (pkgFile: string) => {
     try {
@@ -872,47 +854,42 @@ export function bumpVibestackSpec(root: string, targetSpec: string, dryRun: bool
   };
   collectCatalogRef(rootPkgFile);
   for (const member of memberDirectories(root)) collectCatalogRef(path.join(root, member, "package.json"));
-  if (catalogNames.size === 0) catalogNames.add(catalogName);
+  let catalogPinned = false;
   if (fs.existsSync(wsFile)) {
     const raw = fs.readFileSync(wsFile, "utf8");
     if (allowCatalog) {
       let text = raw;
-      let foundAny = false;
       for (const name of catalogNames) {
         const updated = replaceYamlPin(text, "catalog", "vibestack", targetSpec, name);
         if (!updated.found) continue;
-        foundAny = true;
+        catalogPinned = true;
         text = updated.text;
         for (const where of updated.wheres) bumped.push(`pnpm-workspace.yaml ${where}.vibestack -> ${targetSpec}`);
       }
-      if (foundAny) {
-        if (text !== raw && !dryRun) writeWhole(wsFile, text);
-        return bumped;
-      }
+      if (text !== raw && !dryRun) writeWhole(wsFile, text);
     } else {
       let text = raw;
       for (const name of catalogNames) {
-        // Repeat: the default catalog's two spellings are removed one at a time.
         for (;;) {
           const removed = replaceYamlPin(text, "catalog", "vibestack", undefined, name);
           if (!removed.changed) break;
           text = removed.text;
-          bumped.push(`pnpm-workspace.yaml ${removed.where ?? "catalog"}.vibestack removed`);
+          bumped.push(`pnpm-workspace.yaml ${removed.wheres[0] ?? "catalog"}.vibestack removed`);
         }
       }
       if (text !== raw && !dryRun) writeWhole(wsFile, text);
     }
   }
-  const pkgFile = path.join(root, "package.json");
-  if (fs.existsSync(pkgFile)) {
-    const json = JSON.parse(fs.readFileSync(pkgFile, "utf8")) as Record<string, Record<string, string> | undefined>;
+  if (fs.existsSync(rootPkgFile)) {
+    const json = JSON.parse(fs.readFileSync(rootPkgFile, "utf8")) as Record<string, Record<string, string> | undefined>;
     let updatedRoot = false;
     for (const field of ["devDependencies", "dependencies"] as const) {
       if (json[field] && "vibestack" in json[field]) {
-        if (!allowCatalog || json[field].vibestack !== "catalog:") {
-          if (json[field].vibestack !== targetSpec) {
+        const ref = json[field].vibestack;
+        if (!allowCatalog || (ref !== "catalog:" && !(catalogPinned && ref.startsWith("catalog:")))) {
+          if (ref !== targetSpec) {
             json[field].vibestack = targetSpec;
-            if (!dryRun) writeWhole(pkgFile, JSON.stringify(json, null, 2) + "\n");
+            if (!dryRun) writeWhole(rootPkgFile, JSON.stringify(json, null, 2) + "\n");
             bumped.push(`package.json ${field}.vibestack -> ${targetSpec}`);
           }
           updatedRoot = true;
@@ -922,9 +899,9 @@ export function bumpVibestackSpec(root: string, targetSpec: string, dryRun: bool
         break;
       }
     }
-    if (!updatedRoot && addIfMissing) {
+    if (!updatedRoot && !catalogPinned && addIfMissing) {
       json.devDependencies = { ...(json.devDependencies ?? {}), vibestack: targetSpec };
-      if (!dryRun) writeWhole(pkgFile, JSON.stringify(json, null, 2) + "\n");
+      if (!dryRun) writeWhole(rootPkgFile, JSON.stringify(json, null, 2) + "\n");
       bumped.push(`package.json devDependencies.vibestack -> ${targetSpec}`);
     }
   }
@@ -991,7 +968,7 @@ function alignToolchainPins(root: string, assets: PackageAssets, dryRun: boolean
       if (next.changed) {
         raw = next.text;
         modified = true;
-        pinned.push(`${next.where ?? "catalog"}.${pkg} -> ${pins[pkg]}`);
+        pinned.push(`${next.wheres[0] ?? "catalog"}.${pkg} -> ${pins[pkg]}`);
       }
     }
     for (const [pkg] of pins.effect ? templateOverrides(assets).filter(([pkg]) => followsEffect(pkg)) : []) {
