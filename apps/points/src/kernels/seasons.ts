@@ -1,5 +1,6 @@
 // spec/points/seasons.md, "A project takes part in seasons only when its saved setting is exactly yes"; spec/points/seasons.md, "A season is a span of whole UTC months with a theme and the projects that opted in"; spec/points/seasons.md, "A project counts in a season month only while its latest revision since the named one opts in"; spec/points/seasons.md, "A member's season Points are the counted accepted-work credit, less the recorded debits, of each counted project and month"; spec/points/seasons.md, "The season table ranks members by Points alone, and equal Points share a rank"; spec/points/seasons.md, "The model and client table counts the season's pull requests of counted projects with the merge-rate rules and credits merged Points to the declared models and clients"; spec/points/seasons.md, "The model and client table says whether the snapshot covers the whole season"; spec/points/seasons.md, "Each project's share is capped in basis points and excess redistributes to uncapped projects by Points"
 import { Schema } from "effect";
+import { daysInMonth } from "./records/instants.ts";
 import { type PullOutcome, decidedPulls, mergeRateBps } from "../../gen/frontend__views.ts";
 import {
   type Admission,
@@ -182,12 +183,10 @@ function instantMs(iso: string, field: string): number {
   const year = Number(match?.[1]);
   const month = Number(match?.[2]);
   const day = Number(match?.[3]);
-  const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
-  const monthDays = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
   const offsetHour = Number(match?.[8] ?? 0);
   const offsetMinute = Number(match?.[9] ?? 0);
   if (
-    match === null || monthDays === undefined || day < 1 || day > monthDays ||
+    match === null || month < 1 || month > 12 || day < 1 || day > daysInMonth(year, month) ||
     Number(match[4]) > 23 || Number(match[5]) > 59 || Number(match[6]) > 59 ||
     offsetHour > 14 || offsetMinute > 59 || (offsetHour === 14 && offsetMinute !== 0)
   ) throw new RangeError(`${field} is not an instant`);

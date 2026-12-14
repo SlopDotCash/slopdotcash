@@ -9,7 +9,8 @@ function leap(year: number): boolean {
   return year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
 }
 
-function daysInMonth(year: number, month: number): number {
+/** @throws {never} */
+export function daysInMonth(year: number, month: number): number {
   //@ requires year >= 0 && 1 <= month && month <= 12
   //@ ensures 28 <= \result && \result <= 31
   if (month === 2) return leap(year) ? 29 : 28;
