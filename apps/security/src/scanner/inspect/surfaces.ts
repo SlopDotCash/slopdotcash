@@ -204,7 +204,7 @@ export function surfacesOf(path: string): ScanSurface[] {
     PACKAGE_MANAGER_CONFIGS.has(name) ||
     CARGO_CONFIG.test(lower) ||
     XMAKE_SOURCE.test(lower) ||
-      BUILD_RECIPE.test(lower) ||
+    BUILD_RECIPE.test(lower) ||
     inDirectory(lower, ".husky") ||
     inDirectory(lower, ".devcontainer") ||
     inDirectory(lower, ".vscode") ||
