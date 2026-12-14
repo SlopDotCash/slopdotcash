@@ -27,13 +27,27 @@ function isLive<P extends ListedPost>(post: P): post is P & LivePost {
 }
 
 /** @throws {never} */
+function instantOf(text: string): number | undefined {
+  const millis = Date.parse(text);
+  return Number.isFinite(millis) ? millis : undefined;
+}
+
+/** @throws {never} */
+function laterStamp(left: string, right: string): string {
+  const leftMs = instantOf(left);
+  const rightMs = instantOf(right);
+  if (leftMs !== undefined && rightMs !== undefined) return leftMs > rightMs ? left : right;
+  return left > right ? left : right;
+}
+
+/** @throws {never} */
 export function lastChanged(post: Pick<BlogPostSummary, "publishedAt" | "updatedAt">): string {
-  return post.publishedAt !== null && post.publishedAt > post.updatedAt ? post.publishedAt : post.updatedAt;
+  return post.publishedAt === null ? post.updatedAt : laterStamp(post.publishedAt, post.updatedAt);
 }
 
 /** @throws {never} */
 function newest(posts: ReadonlyArray<ListedPost>): string | undefined {
-  return posts.map(lastChanged).sort().at(-1);
+  return posts.map(lastChanged).reduce<string | undefined>((found, stamp) => (found === undefined ? stamp : laterStamp(found, stamp)), undefined);
 }
 
 /** @throws {never} */
