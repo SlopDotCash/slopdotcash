@@ -85,15 +85,20 @@ effect function rejectHead() {
   if ((try HttpServerRequest.HttpServerRequest).method === "HEAD") throw refused(rows.otherMethodOrigin)
 }
 
+export function declaredContentTypeOf(text: string): string | undefined {
+  const mediaType = (text.split(";")[0] ?? "").trim().toLowerCase()
+  return contentTypes.includes(mediaType) ? mediaType : undefined
+}
+
 effect function declared(value: unknown, seen: Set<string>) {
   if (!isRecord(value)) throw refused(rows.objectInvalid)
   try exact(value, ["sha256", "sizeBytes", "kind", "label", "contentType", ...(Object.hasOwn(value, "chunks") ? ["chunks"] : [])])
   const sha = try text(value.sha256, 64)
   const kind = try text(value.kind, 20)
   const label = try text(value.label, 200)
-  const contentType = try text(value.contentType, 80)
+  const contentType = declaredContentTypeOf(try text(value.contentType, 80))
   const size = value.sizeBytes
-  if (!isDigest(sha) || seen.has(sha) || !kinds.has(kind) || !contentTypes.includes(contentType) || typeof size !== "number" || !Number.isSafeInteger(size) || size < 0) throw refused(rows.objectDuplicate)
+  if (!isDigest(sha) || seen.has(sha) || !kinds.has(kind) || contentType === undefined || typeof size !== "number" || !Number.isSafeInteger(size) || size < 0) throw refused(rows.objectDuplicate)
   let chunks: ReadonlyArray<EvidenceChunk> | undefined = undefined
   if (size > partBytes || Object.hasOwn(value, "chunks")) {
     chunks = chunkLayout(value.chunks, size)

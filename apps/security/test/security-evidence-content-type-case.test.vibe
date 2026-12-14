@@ -1,0 +1,28 @@
+// spec/security/evidence.md, "References, permanent admission and pending uploads are separate"
+import { assert, describe, it } from "@effect/vitest"
+import { declaredContentTypeOf } from "../src/evidence/routes.vibe"
+
+const citation = 'spec/security/evidence.md, "References, permanent admission and pending uploads are separate"'
+
+describe("declaredContentTypeOf", () => {
+  it(`reads a declared evidence content type in any letter case (${citation})`, () => {
+    assert.deepStrictEqual(
+      {
+        plain: declaredContentTypeOf("application/json"),
+        upper: declaredContentTypeOf("Application/JSON"),
+        parameter: declaredContentTypeOf("text/plain; charset=utf-8"),
+        spaced: declaredContentTypeOf(" application/x-ndjson "),
+        other: declaredContentTypeOf("image/png"),
+        lookalike: declaredContentTypeOf("application/jsonx"),
+      },
+      {
+        plain: "application/json",
+        upper: "application/json",
+        parameter: "text/plain",
+        spaced: "application/x-ndjson",
+        other: undefined,
+        lookalike: undefined,
+      },
+    )
+  })
+})
