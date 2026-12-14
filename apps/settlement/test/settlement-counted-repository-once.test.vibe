@@ -1,0 +1,12 @@
+// spec/settlement/maintainerShare.md, "The share is a floor of the monthly amount and is split by decisions with ties to the lower account"
+import { assert, describe, it } from "@effect/vitest"
+import { countedRepositoriesOf } from "../src/monthly/maintainerShare.vibe"
+
+const citation = `spec/settlement/maintainerShare.md, "The share is a floor of the monthly amount and is split by decisions with ties to the lower account"`
+
+describe("countedRepositoriesOf", () => {
+  it(`counts one listed repository once (${citation})`, () => {
+    const manifest = { repositories: [{ id: "Owner/Repo", githubId: "1", nodeId: "n1" }, { id: "owner/repo", githubId: "1", nodeId: "n1" }, { id: "owner/other", githubId: "2", nodeId: "n2" }] } as never
+    assert.deepStrictEqual(countedRepositoriesOf(manifest, 202601 as never), [{ id: "Owner/Repo", nodeId: "n1" }, { id: "owner/other", nodeId: "n2" }])
+  })
+})

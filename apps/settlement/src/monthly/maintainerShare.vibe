@@ -41,9 +41,16 @@ function identityOf(manifest: MonthlyManifest, index: number): string | undefine
 
 export function countedRepositoriesOf(manifest: MonthlyManifest, period: Period): CountedRepository[] {
   const start = periodStartSeconds(period) * 1000
+  const seen = new Set<string>()
   return (manifest.repositories ?? [])
     .map((repository, index) => ({ repository, nodeId: identityOf(manifest, index) }))
     .filter(({ repository }) => repository.countsFrom === undefined || millisOf(repository.countsFrom) <= start)
+    .filter(({ repository }) => {
+      const key = repository.id.toLowerCase()
+      if (seen.has(key)) return false
+      seen.add(key)
+      return true
+    })
     .map(({ repository, nodeId }) => ({ id: repository.id, nodeId }))
 }
 
