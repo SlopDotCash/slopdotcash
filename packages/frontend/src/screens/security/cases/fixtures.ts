@@ -34,6 +34,7 @@ export const maintainerCase: SecurityCase = {
   severity: null,
   lossFinding: null,
   appealState: "none",
+  intake: null,
   reporter: { githubLogin: "octocat" },
   analysis: {
     state: "complete",
