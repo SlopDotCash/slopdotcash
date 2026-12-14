@@ -123,7 +123,7 @@ export interface PublicFixProgrammeView {
 const canonicalMinor = /^(?:0|[1-9][0-9]*)$/u;
 const positiveMinor = /^[1-9][0-9]*$/u;
 const sha256Pattern = /^[0-9a-f]{64}$/u;
-const positiveIdPattern = /^[1-9][0-9]*$/u;
+const positiveIdPattern = /^[1-9][0-9]{0,19}$/u;
 const programmeIdPattern = /^sfp_[A-Za-z0-9_-]{6,76}$/u;
 const vulnerabilityIdPattern = /^sfv_[A-Za-z0-9_-]{6,76}$/u;
 
@@ -165,6 +165,7 @@ export function minorToLimbs(value: string): number[] {
 /** @throws {never} */
 export function limbsToMinor(limbs: ReadonlyArray<number>): string {
   if (limbs.length === 0) return "0";
+  if (limbs.length > 13 || limbs.some((limb) => !Number.isInteger(limb) || limb < 0 || limb > 999)) return "0";
   let total = 0n;
   for (let i = limbs.length - 1; i >= 0; i -= 1) {
     total = total * 1000n + BigInt(limbs[i] ?? 0);
