@@ -20,7 +20,7 @@ export const ManagedExternalOpportunity = Schema.Struct({
 export const ManagedReward = Schema.Struct({
   kind: Schema.String,
   chain: Schema.optional(Schema.NullOr(Schema.String)),
-  currency: Schema.optional(Schema.NullOr(Schema.String)),
+  currency: Schema.optional(Schema.NullOr(Schema.String.check(Schema.isPattern(/^[A-Za-z0-9$._-]{1,16}$/u)))),
   monthlyCapMinor: Schema.optional(Schema.String),
   committedMinor: Schema.optional(Schema.String),
   fundingState: Schema.optional(Schema.String),
