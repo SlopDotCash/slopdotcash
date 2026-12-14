@@ -69,6 +69,7 @@ effect function warnWithheld(withheld: ReadonlyArray<string>) {
 
 export effect function release(args: ReadonlyArray<string>) {
   const [command, first, second, third, fourth, ...rest] = args
+  if (args.some((argument) => argument.trim() === "")) throw new ReleaseUsage({ message: `usage: ${usage}` })
   const environment = environmentOf(first ?? "")
   const name = nameOf(first)
   if (command === "coverage" && environment !== undefined && third === undefined) {
