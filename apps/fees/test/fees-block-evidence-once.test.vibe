@@ -1,0 +1,12 @@
+// spec/fees/conversion.md, "An unknown send is rebroadcast unchanged; only proven expiry retires it"
+import { assert, describe, it } from "@effect/vitest"
+import { evidenceOf } from "../src/expiry/scan.vibe"
+
+const citation = `spec/fees/conversion.md, "An unknown send is rebroadcast unchanged; only proven expiry retires it"`
+
+describe("evidenceOf", () => {
+  it(`counts each block signature once (${citation})`, () => {
+    const block = { blockhash: "h", previousBlockhash: "p", parentSlot: 1, signatures: ["a", "a", "b"] }
+    assert.deepStrictEqual([evidenceOf(2, block).signatureCount, evidenceOf(2, { ...block, signatures: ["a", "b"] }).signatureCount], [2, 2])
+  })
+})

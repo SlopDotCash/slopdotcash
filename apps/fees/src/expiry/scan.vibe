@@ -60,7 +60,8 @@ export function initialCursor(target: Target, operator: string, horizonSlot: num
 }
 
 export function evidenceOf(slot: number, block: typeof HistoryBlock.Type): CoverageBlock {
-  return { slot, blockhash: block.blockhash, previousBlockhash: block.previousBlockhash, parentSlot: block.parentSlot, signatureCount: block.signatures.length, signaturesSha256: digestOf(block.signatures) }
+  const signatures = [...new Set(block.signatures)]
+  return { slot, blockhash: block.blockhash, previousBlockhash: block.previousBlockhash, parentSlot: block.parentSlot, signatureCount: signatures.length, signaturesSha256: digestOf(signatures) }
 }
 
 export function advanced(cursor: Cursor, evidence: CoverageBlock, complete: boolean, nextSlot: number, expectedHash: string): Cursor {
