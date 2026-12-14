@@ -144,8 +144,8 @@ effect function manifests(root: string, revision: string) {
     const match = treeEntry.exec(entry)
     if (match === null) throw refusal("Cycle tree contains an unsupported Git object")
     const [, mode = "", oid = "", path = ""] = match
+    if (mode !== "100644") throw refusal(manifestPath.test(path) ? "Cycle manifests must remain regular non-executable files" : "Cycle tree contains another kind of Git object")
     if (!manifestPath.test(path)) continue
-    if (mode !== "100644") throw refusal("Cycle manifests must remain regular non-executable files")
     found.set(path, oid)
     if (found.size > maxManifests) throw refusal("Cycle transition manifest count exceeds its limit")
   }

@@ -8,7 +8,7 @@ import { verifyTransitionAuthorities } from "../src/cycles/transitions.vibe"
 import { unsafeDestinations } from "../src/programs/unsafeDestinations.vibe"
 import { jsonResponse } from "./support/web.ts"
 
-type Files = Readonly<Record<string, string>>
+type Files = Readonly<Record<string, string | { readonly link: string }>>
 
 interface Asked {
   readonly owner?: unknown
@@ -91,7 +91,8 @@ effect function committed(root: string, tree: Files, message: string) {
   try fs.remove(files.join(root, "cycles"), { recursive: true, force: true })
   for (const [path, text] of Object.entries(tree)) {
     try fs.makeDirectory(files.dirname(files.join(root, path)), { recursive: true })
-    try fs.writeFileString(files.join(root, path), text)
+    if (typeof text === "string") try fs.writeFileString(files.join(root, path), text)
+    else try fs.symlink(text.link, files.join(root, path))
   }
   try git(root, ["add", "-A"])
   try git(root, ["commit", "-q", "--allow-empty", "-m", message])
@@ -182,16 +183,20 @@ it.effect('An accepted manifest is never deleted, renamed or re-identified, and 
   const misnamed = try outcome(acceptedFiles, { ...acceptedFiles, [nextPath]: manifest("2026-10", [row()]) })
   const duplicated = try outcome(acceptedFiles, { ...acceptedFiles, [nextPath]: '{"kind":"reward-allocation","kind":"reward-allocation"}\n' })
   const fromHead = try outcome(acceptedFiles, { ...acceptedFiles, [nextPath]: manifest("2026-12", [row()]) }, { checkout: "head" })
+  const linked = try outcome(acceptedFiles, { ...acceptedFiles, "cycles/asi/2026-11/link": { link: "proposal.json" } })
+  const noted = try outcome(acceptedFiles, { ...acceptedFiles, "cycles/README.md": "Cycle manifests live here.\n" })
   const usage = try exit(effect {
     provide NodeServices.layer, offline {
       return try unsafeDestinations(["only-one"])
     }
   })
-  try same([deleted.result, misnamed.result, duplicated.result, fromHead.result, Exit.isFailure(usage) ? String((Cause.squash(usage.cause) as { readonly _tag?: string })._tag) : "ran"], [
+  try same([deleted.result, misnamed.result, duplicated.result, fromHead.result, linked.result, noted.result, Exit.isFailure(usage) ? String((Cause.squash(usage.cause) as { readonly _tag?: string })._tag) : "ran"], [
     `Existing cycle manifest cannot be deleted or renamed: ${acceptedPath}`,
     "Cycle manifest identity does not match its immutable path",
     "Cycle manifest contains a duplicate JSON key",
     "Cycle transition checker must run from its exact trusted base checkout",
+    "Cycle tree contains another kind of Git object",
+    { preservedFiles: 1, checkedFiles: 0, verifiedReports: 1 },
     "UnsafeDestinationArguments",
   ])
 })
