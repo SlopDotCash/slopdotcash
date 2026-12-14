@@ -60,15 +60,20 @@ export const reviewedRegistry: Registry = { evm: REVIEWED_FACTORIES.flatMap(evmO
 
 /** @throws {never} */
 export function reviewedEvmOf(registry: Registry, network: string): ReviewedEvm | undefined {
-  return registry.evm.find((entry) => entry.network === network);
+  const matches = registry.evm.filter((entry) => entry.network === network);
+  return matches.length === 1 ? matches[0] : undefined;
 }
 
 /** @throws {never} */
 export function reviewedSolanaOf(registry: Registry, network: string): ReviewedSolana | undefined {
-  return registry.solana.find((entry) => entry.network === network);
+  const matches = registry.solana.filter((entry) => entry.network === network);
+  return matches.length === 1 ? matches[0] : undefined;
 }
 
 /** @throws {never} */
 export function approvalKeys(registry: Registry): { readonly evm: ReadonlyArray<string>; readonly solana: ReadonlyArray<string> } {
-  return { evm: registry.evm.map((entry) => entry.authority.toLowerCase()), solana: registry.solana.map((entry) => entry.authority) };
+  return {
+    evm: [...new Set(registry.evm.map((entry) => entry.authority.toLowerCase()))],
+    solana: [...new Set(registry.solana.map((entry) => entry.authority))],
+  };
 }
