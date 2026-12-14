@@ -41,7 +41,8 @@ function parseRepoQuery(repository: string, repositoryId: number) {
   return { owner: matched[1] ?? "", repo: matched[2] ?? "", path: `${matched[1] ?? ""}/${matched[2] ?? ""}`, repositoryId }
 }
 
-function parseRepoParams(query: URLSearchParams) {
+export function parseRepoParams(query: URLSearchParams) {
+  if (query.getAll("repository").length > 1 || query.getAll("repositoryId").length > 1) return undefined
   const repository = query.get("repository") ?? ""
   const idText = query.get("repositoryId") ?? ""
   if (!numericId.test(idText)) return undefined
