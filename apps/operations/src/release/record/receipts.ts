@@ -64,6 +64,7 @@ const ACTOR = /^[1-9]\d{0,15}$/u;
 const LOGIN = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/u;
 const SYMBOL = /^[A-Za-z0-9]{1,12}$/u;
 const EVM_TX = /^0x[0-9a-f]{64}$/u;
+const EVM_QUANTITY = /^0x(?:0|[1-9a-fA-F][0-9a-fA-F]*)$/u;
 const DIGITS = /^\d{1,40}$/u;
 
 interface RawRecord {
@@ -469,7 +470,9 @@ export async function chainFinal(rpcCall: RpcCaller, network: string, tx: string
       receipt === null ||
       finalBlock === null ||
       typeof receipt.blockNumber !== "string" ||
-      typeof finalBlock.number !== "string"
+      typeof finalBlock.number !== "string" ||
+      !EVM_QUANTITY.test(receipt.blockNumber) ||
+      !EVM_QUANTITY.test(finalBlock.number)
     ) {
       return false;
     }
