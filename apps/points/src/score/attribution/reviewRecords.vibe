@@ -115,6 +115,15 @@ function legacyWorkUnit(project: string, runId: unknown, pathname: string) {
   return `wu_${project}_legacy_${String(runId ?? pathname).toLowerCase().replace(/[^a-z0-9_-]+/gu, "_")}`
 }
 
+export function reviewArtifactHref(value: string): string | undefined {
+  const artifact = parsedUrl(value)
+  if (artifact === undefined) return undefined
+  const hostname = artifact.hostname.endsWith(".") ? artifact.hostname.slice(0, -1) : artifact.hostname
+  if (artifact.protocol !== "https:" || hostname !== "github.com") return undefined
+  artifact.hostname = hostname
+  return artifact.href
+}
+
 export function assertReviewRecord(value: unknown, registry: Registry): Parsed<SlopReviewRecord> {
   if (!isRecord(value)) return invalid("review record must be an object")
   const legacy = value.schemaVersion === "1"
@@ -125,9 +134,9 @@ export function assertReviewRecord(value: unknown, registry: Registry): Parsed<S
   if (value.schemaVersion !== "2" && !legacy) return invalid("review record schemaVersion is unsupported")
   const project = registeredProject(registry, value.projectId)
   if (project === undefined) return invalid("review record project is not registered")
-  const artifact = parsedUrl(String(value.artifactUrl))
-  if (artifact === undefined) return invalid("review record artifactUrl is invalid")
-  if (artifact.protocol !== "https:" || artifact.hostname !== "github.com" || !projectUrls(registry, project).some((githubUrl) => artifact.href.startsWith(`${githubUrl}/`))) {
+  if (parsedUrl(String(value.artifactUrl)) === undefined) return invalid("review record artifactUrl is invalid")
+  const artifactHref = reviewArtifactHref(String(value.artifactUrl))
+  if (artifactHref === undefined || !projectUrls(registry, project).some((githubUrl) => artifactHref.startsWith(`${githubUrl}/`))) {
     return invalid("review record artifactUrl is outside the project")
   }
   const required = (field: string) => !legacy || value[field] !== undefined

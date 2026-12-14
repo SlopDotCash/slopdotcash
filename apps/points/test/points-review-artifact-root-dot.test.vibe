@@ -1,0 +1,11 @@
+// spec/points/modelAttribution.md, "Only same-actor text causally attached to a scored contribution is assessed"
+import { assert, describe, it } from "@effect/vitest"
+import { reviewArtifactHref } from "../src/score/attribution/reviewRecords.vibe"
+
+const citation = 'spec/points/modelAttribution.md, "Only same-actor text causally attached to a scored contribution is assessed"'
+
+describe("reviewArtifactHref", () => {
+  it(`reads an artifact host spelled with the DNS root dot as the same host (${citation})`, () => {
+    assert.deepStrictEqual(["https://github.com./owner/repo/pull/1", "https://github.com/owner/repo/pull/1", "https://github.com../owner/repo", "https://github.com.evil.example/owner/repo", "http://github.com./owner/repo"].map((value) => reviewArtifactHref(value)), ["https://github.com/owner/repo/pull/1", "https://github.com/owner/repo/pull/1", undefined, undefined, undefined])
+  })
+})
