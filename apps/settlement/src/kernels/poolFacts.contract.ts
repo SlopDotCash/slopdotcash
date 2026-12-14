@@ -73,6 +73,10 @@ const cases: ReadonlyArray<readonly [ReadonlyArray<FactsVault>, Shown]> = [
     { freeNow: 0n, monthStartRead: false, freeAtStart: 0n, withdrawnSince: false, pledgeSupport: true, pledged: 150_000_000n },
   ],
   [
+    [vault({ freeBalance: 0n, openPledgedGross: 0n, pledges: [{ period: december, amount: cap, open: false }] })],
+    { freeNow: 0n, monthStartRead: false, freeAtStart: 0n, withdrawnSince: false, pledgeSupport: true, pledged: 0n },
+  ],
+  [
     [vault({ network: "base-mainnet", openPledgedGross: cap, pledges: [{ period: december, amount: cap, open: false }] }), vault({ vault: "0xother" })],
     { freeNow: 0n, monthStartRead: false, freeAtStart: 0n, withdrawnSince: false, pledgeSupport: false, pledged: 0n },
   ],
