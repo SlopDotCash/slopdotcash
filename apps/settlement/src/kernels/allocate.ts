@@ -15,11 +15,12 @@ export interface ActorShare {
 
 export type Allocation = { readonly kind: "Allocated"; readonly shares: readonly ActorShare[] } | { readonly kind: "Refused" };
 
-const storable = (recipient: WeightedActor) => Number.isSafeInteger(recipient.actor) && recipient.weight >= 0n;
+const storable = (recipient: WeightedActor) => Number.isSafeInteger(recipient.actor) && recipient.actor > 0 && recipient.weight >= 0n;
 
 /** @throws {never} */
 export function allocate(total: bigint, recipients: readonly WeightedActor[]): Allocation {
   if (total < 0n || !recipients.every(storable)) return { kind: "Refused" };
+  if (new Set(recipients.map((recipient) => recipient.actor)).size !== recipients.length) return { kind: "Refused" };
   const pool = toAmount(total);
   const weights: Weight[] = recipients.map((recipient) => ({ actor: recipient.actor, weight: toAmount(recipient.weight) }));
   if (!canCommitAllocation(pool, weights)) return { kind: "Refused" };
