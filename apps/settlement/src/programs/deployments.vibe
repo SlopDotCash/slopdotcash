@@ -185,7 +185,7 @@ effect function snapshotAt(path: string) {
 export effect function deploymentsCommand(args: ReadonlyArray<string>) {
   if (args[0] === "attesters") {
     const [, environment, flag, registry, ...extra] = args
-    if ((environment !== "testnet" && environment !== "mainnet") || flag !== "--registry" || registry === undefined || registry.trim() === "" || extra.length > 0) throw refused(usage)
+    if ((environment !== "testnet" && environment !== "mainnet") || flag !== "--registry" || registry === undefined || registry.trim() === "" || registry.startsWith("--") || extra.length > 0) throw refused(usage)
     try Console.log(JSON.stringify(try attesterPlan(try snapshotAt(registry), environment === "testnet")))
     return
   }

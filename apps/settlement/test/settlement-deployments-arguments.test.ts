@@ -9,5 +9,6 @@ describe("deploymentsCommand arguments", () => {
     await expect(Effect.runPromise(deploymentsCommand(["mainnet", "--registry", "--network"]))).rejects.toThrow(/usage: deployments/)
     await expect(Effect.runPromise(deploymentsCommand(["mainnet", "--registry", "snapshot.json", "--security-bounty", "--security-bounty"]))).rejects.toThrow(/usage: deployments/)
     await expect(Effect.runPromise(deploymentsCommand(["attesters", "mainnet", "--registry", ""]))).rejects.toThrow(/usage: deployments/)
+    await expect(Effect.runPromise(deploymentsCommand(["attesters", "mainnet", "--registry", "--security-bounty"]))).rejects.toThrow(/usage: deployments/)
   })
 })
