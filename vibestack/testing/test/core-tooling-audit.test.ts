@@ -144,6 +144,27 @@ describe("redact.ts secret leak and DAG fixes", () => {
     expect(findSecrets({ session_id: value }).length).toBeGreaterThan(0);
     expect(redactPayload({ session_count: 3 })).toEqual({ session_count: 3 });
   });
+
+  it("redacts secret fields inside a stringified JSON body and flags them in findSecrets", () => {
+    const body = JSON.stringify({ token: "opaqueSecret123", page: 2, user: { api_key: "opaqueKey456" } });
+    const scrubbedBody = redactStringSecrets(body);
+    expect(scrubbedBody).not.toContain("opaqueSecret123");
+    expect(scrubbedBody).not.toContain("opaqueKey456");
+    expect(JSON.parse(scrubbedBody)).toEqual({ token: "[REDACTED]", page: 2, user: { api_key: "[REDACTED]" } });
+
+    const payload = { note: body };
+    expect(redactPayload(payload).note).not.toContain("opaqueSecret123");
+    expect(findSecrets(payload).map((match) => match.path)).toContain("$.note.token");
+    expect(findSecrets(redactPayload(payload))).toEqual([]);
+
+    const nested = JSON.stringify({ outer: JSON.stringify({ password: "opaquePass789" }) });
+    expect(redactStringSecrets(nested)).not.toContain("opaquePass789");
+    expect(findSecrets({ note: nested }).length).toBeGreaterThan(0);
+
+    const benign = '{\n  "page": 2,\n  "token_count": 42\n}';
+    expect(redactStringSecrets(benign)).toBe(benign);
+    expect(findSecrets({ note: benign })).toEqual([]);
+  });
 });
 
 describe("eslint.ts security, bypass, and false-positive fixes", () => {
