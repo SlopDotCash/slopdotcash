@@ -188,9 +188,21 @@ export function openJournal(dir: string, limit = JOURNAL_BYTES): Journal {
     const shown = slots.slice(first);
     if (tail === undefined) return { shown, skip: new Set<Slot>() };
     const outputs = shown.filter((slot) => slot.output);
+    const texts = new Map<number, string>();
+    const textOf = (index: number) => {
+      let text = texts.get(index);
+      if (text === undefined) texts.set(index, (text = dataOf(lineOf(outputs[index]!))));
+      return text;
+    };
     let lines = 0;
     let from = outputs.length;
-    while (from > 0 && lines < tail) lines += newlines(lineOf(outputs[--from]!));
+    if (tail > 0 && from > 0) {
+      const last = textOf(from - 1);
+      if (last && !last.endsWith("\n")) lines = 1;
+    }
+    while (from > 0 && ((from === outputs.length && tail > 0) || lines < tail || (from < outputs.length && textOf(from) && textOf(from - 1) && !textOf(from - 1).endsWith("\n")))) {
+      lines += textOf(--from).split("\n").length - 1;
+    }
     return { shown, skip: new Set(outputs.slice(0, from)) };
   };
 
@@ -228,9 +240,9 @@ function index(text: string): Slot[] {
   return slots;
 }
 
-const newlines = (line: string) => {
+const dataOf = (line: string) => {
   const data = (JSON.parse(line) as { data?: unknown }).data;
-  return typeof data === "string" ? Buffer.from(data, "base64").toString().split("\n").length - 1 : 0;
+  return typeof data === "string" ? Buffer.from(data, "base64").toString() : "";
 };
 
 // ------------------------------------------------------------- jobs on disk
