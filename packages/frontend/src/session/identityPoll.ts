@@ -9,5 +9,5 @@ export function identityPollDelay(intervalSeconds: number, remaining: number): n
   //@ ensures intervalSeconds * 1000 <= remaining ==> \result === intervalSeconds * 1000
   const bounded = intervalSeconds >= 1 ? (intervalSeconds <= 10 ? intervalSeconds : 10) : 1;
   const wait = bounded * 1000;
-  return remaining >= 0 ? (wait <= remaining ? wait : remaining) : remaining < 0 ? remaining : wait;
+  return remaining >= 0 ? (wait <= remaining ? wait : remaining) : remaining < 0 && Number.isFinite(remaining) ? remaining : wait;
 }

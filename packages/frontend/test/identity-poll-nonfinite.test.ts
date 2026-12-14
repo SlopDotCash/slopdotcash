@@ -8,6 +8,7 @@ describe("identity poll delay", () => {
     expect(identityPollDelay(Number.NaN, 60_000)).toBe(1000);
     expect(identityPollDelay(Number.POSITIVE_INFINITY, 60_000)).toBe(10_000);
     expect(identityPollDelay(5, Number.POSITIVE_INFINITY)).toBe(5000);
+    expect(identityPollDelay(5, Number.NEGATIVE_INFINITY)).toBe(5000);
   });
 
   it("finite inputs keep the interval bounded by the remaining time", () => {
