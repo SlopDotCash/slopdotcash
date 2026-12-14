@@ -40,3 +40,11 @@ it('refuses a security case where a security case recovery accompanies an awaiti
   expect(caseOf(caseRecordOf({ settlement: settlementOf({ state: "paid" }) }))).toBeUndefined();
   expect(caseOf(caseRecordOf({ settlement: settlementOf({ recovery: recoveryOf({ target: undefined }) }) }))).toBeUndefined();
 });
+
+it('refuses a recovery on a generation-less settlement and incomplete shapes (review follow-up)', () => {
+  expect(caseOf(caseRecordOf({ paymentRail: "escrow", settlement: vaultOf({ state: "awaiting-external-payment", recovery: recoveryOf() }) }))).toBeUndefined();
+  expect(caseOf(caseRecordOf({ settlement: settlementOf({ recovery: recoveryOf({ consented: undefined }) }) }))).toBeUndefined();
+  expect(caseOf(caseRecordOf({ settlement: settlementOf({ privacyNotice: undefined }) }))).toBeUndefined();
+  expect(caseOf(caseRecordOf({ settlement: settlementOf({ ownerRequest: undefined }) }))).toBeUndefined();
+  expect(caseOf(caseRecordOf({ settlement: settlementOf({ transactionId: undefined }) }))).toBeUndefined();
+});

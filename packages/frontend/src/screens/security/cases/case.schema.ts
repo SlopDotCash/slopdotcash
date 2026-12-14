@@ -113,7 +113,7 @@ export const SecurityCase = Schema.Struct({
   triagers: Schema.optional(Schema.Array(Triager)),
   events: Schema.optional(Schema.Array(CaseEvent)),
   deposit: Schema.optional(Schema.NullOr(Schema.Unknown)),
-}).check(Schema.makeFilter((record) => record.settlement === null || (record.settlement.transactionId !== undefined && record.settlement.privacyNotice !== undefined && record.settlement.ownerRequest !== undefined && (record.settlement.recovery === undefined || record.settlement.recovery === null || (record.settlement.recovery.target !== undefined && record.settlement.recovery.consented !== undefined && record.settlement.state === "awaiting-external-payment"))), { expected: "a security case recovery accompanies an awaiting external payment" }));
+}).check(Schema.makeFilter((record) => record.settlement === null || (record.settlement.transactionId !== undefined && record.settlement.privacyNotice !== undefined && record.settlement.ownerRequest !== undefined && (record.settlement.recovery === undefined || record.settlement.recovery === null || (record.settlement.recovery.target !== undefined && record.settlement.recovery.consented !== undefined && record.settlement.state === "awaiting-external-payment" && record.settlement.generation !== undefined))), { expected: "a security case recovery accompanies an awaiting external payment" }));
 
 export const CaseList = Schema.Struct({
   viewer: Schema.Struct({ githubId: Schema.String, githubLogin: Schema.String }),
