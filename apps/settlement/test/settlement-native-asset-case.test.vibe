@@ -1,0 +1,11 @@
+// spec/settlement/money.md, "Contract amounts stay inside the unsigned integer range of their network"
+import { assert, describe, it } from "@effect/vitest"
+import { isNativeAssetAddress } from "../src/kernels/networks.ts"
+
+const citation = `spec/settlement/money.md, "Contract amounts stay inside the unsigned integer range of their network"`
+
+describe("isNativeAssetAddress", () => {
+  it(`reads the native sentinel in either hex case (${citation})`, () => {
+    assert.deepStrictEqual([isNativeAssetAddress("base", "0X0000000000000000000000000000000000000000"), isNativeAssetAddress("base", "0x0000000000000000000000000000000000000001"), isNativeAssetAddress("solana", "11111111111111111111111111111111")], [true, false, true])
+  })
+})
