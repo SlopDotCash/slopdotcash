@@ -31,7 +31,9 @@ export const walletRefusals = {
   memberNotFound: { status: 404, error: "member_not_found" },
 } as const
 
-const challengeIdShape = /^[0-9a-f]{32}$/u
+export function challengeIdOf(value: unknown): string | undefined {
+  return typeof value === "string" && /^[0-9a-fA-F]{32}$/u.test(value) ? value.toLowerCase() : undefined
+}
 const githubIdShape = /^[1-9][0-9]{0,19}$/u
 const evmAddressShape = /^0x[0-9a-fA-F]{40}$/u
 const cannotSignInMessage = "This wallet cannot sign you in. It must be a payout wallet you authorized while signed in with GitHub, on an account that allows wallet sign-in."
@@ -73,10 +75,10 @@ effect function ownersOf(family: Family, address: string) {
 
 effect function completeSignIn() {
   const value = try boundedObject(2048)
-  if (value === undefined || keysOf(value) !== "challengeId,signature" || typeof value.challengeId !== "string" || !challengeIdShape.test(value.challengeId) || typeof value.signature !== "string" || value.signature.length > 256) return bare(walletRefusals.invalidRequest)
+  if (value === undefined || keysOf(value) !== "challengeId,signature" || challengeIdOf(value.challengeId) === undefined || typeof value.signature !== "string" || value.signature.length > 256) return bare(walletRefusals.invalidRequest)
   const now = try nowSeconds()
   const at = try isoAt(now * 1000)
-  const challenge = try first(ChallengeRow, sql`UPDATE wallet_sign_in_challenges SET used_at = ${at} WHERE id = ${value.challengeId} AND used_at IS NULL AND expires_at > ${at} RETURNING family, address, message`)
+  const challenge = try first(ChallengeRow, sql`UPDATE wallet_sign_in_challenges SET used_at = ${at} WHERE id = ${challengeIdOf(value.challengeId) ?? ""} AND used_at IS NULL AND expires_at > ${at} RETURNING family, address, message`)
   if (challenge === undefined) return bare(walletRefusals.expired)
   const signer = try paymentSigner(challenge.family === "solana" ? "Solana" : "Base", challenge.address, challenge.message, value.signature)
   if (signer === "") return bare(walletRefusals.invalidSignature)
