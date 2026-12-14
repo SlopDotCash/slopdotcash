@@ -1,0 +1,11 @@
+// spec/points/ingestion.md, "A multi-part leaderboard is read as one content-addressed generation"
+import { assert, describe, it } from "@effect/vitest"
+import { snapshotCommandOf } from "../src/programs/snapshot.vibe"
+
+const citation = `spec/points/ingestion.md, "A multi-part leaderboard is read as one content-addressed generation"`
+
+describe("snapshotCommandOf", () => {
+  it(`reads the snapshot command in any letter case (${citation})`, () => {
+    assert.deepStrictEqual(["pack", "Pack", " RESTORE-LOCAL ", "Adapt-PR", "restore-discussions", "delete", "", undefined].map((value) => snapshotCommandOf(value)), ["pack", "pack", "restore-local", "adapt-pr", "restore-discussions", undefined, undefined, undefined])
+  })
+})

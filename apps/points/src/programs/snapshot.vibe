@@ -11,8 +11,14 @@ export error SnapshotUsage { message: string }
 
 const usage = "snapshot pack [path] | snapshot restore <published URL> <output> | snapshot restore-local <data dir> <output> | snapshot extract-collected <bundle.zip> <data dir> | snapshot adapt-pr <input> <output> <registry> [<registry snapshot>] | snapshot restore-discussions"
 
+export function snapshotCommandOf(command: string | undefined): string | undefined {
+  const folded = command?.trim().toLowerCase()
+  return folded !== undefined && ["pack", "restore", "restore-local", "extract-collected", "adapt-pr", "restore-discussions"].includes(folded) ? folded : undefined
+}
+
 export effect function snapshot(args: ReadonlyArray<string>) {
-  const [command, ...rest] = args
+  const [named, ...rest] = args
+  const command = snapshotCommandOf(named)
   if (command === "pack" && rest.length <= 1) {
     const packed = try packTransport(rest[0] ?? defaultSnapshotPath)
     try Console.log(`[Slop] leaderboard transport ${JSON.stringify(packed)}`)
