@@ -39,7 +39,7 @@ export schema ReportBody {
 
 export function reportBody(draft: ReportDraft): ReportBody {
   const cweIds = draft.cwe.split(/[\s,]+/u).map((entry) => entry.trim().toUpperCase()).filter((entry) => entry !== "")
-  const vector = draft.cvss.trim()
+  const vector = draft.cvss.trim().toUpperCase()
   return {
     summary: draft.summary.trim(),
     description: draft.description.trim(),
