@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { addressOf, boatProvider, boatTypeFor, findKey, jsonValues } from "../boat.ts";
-import { judge, keepOn, openJournal, PREPARE_MS, replaces, stallCpuMs, type JobClock, type Lifetime, type Replacing } from "../job.ts";
+import { judge, keepOn, openJournal, PREPARE_MS, replaces, stallCpuMs, sweepJobs, type JobClock, type Lifetime, type Replacing } from "../job.ts";
 import { withLock, withLockBy } from "../lock.ts";
 import { findWorktree, normalizeOrigin, readState } from "../machine.ts";
 import { sandboxOf } from "../box.ts";
@@ -171,6 +171,36 @@ describe("jobs", () => {
     await whenLastOver;
     expect({ renewals: last.count(), said: last.said }).toEqual({ renewals: 2, said: [] });
   }, 300_000);
+
+  it("sweeps a job directory whose job.json is corrupt or carries no time once it is old, and leaves a fresh one", () => {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), "vsr-sweep-"));
+    dirs.push(home);
+    vi.stubEnv("HOME", home);
+    try {
+      const runs = path.join(home, ".vibestack", "runs");
+      const old = new Date(Date.now() - 8 * 24 * 60 * 60_000);
+      const make = (runId: string, body: string, aged: boolean) => {
+        const dir = path.join(runs, runId);
+        fs.mkdirSync(dir, { recursive: true });
+        fs.writeFileSync(path.join(dir, "job.json"), body);
+        fs.writeFileSync(path.join(dir, "journal"), "frames\n");
+        if (aged) {
+          for (const file of ["job.json", "journal"]) fs.utimesSync(path.join(dir, file), old, old);
+          fs.utimesSync(dir, old, old);
+        }
+        return dir;
+      };
+      const corrupt = make("run-corrupt", "not json", true);
+      const timeless = make("run-timeless", JSON.stringify({ s: "finished" }), true);
+      const fresh = make("run-fresh", "not json", false);
+      sweepJobs();
+      expect(fs.existsSync(corrupt)).toBe(false);
+      expect(fs.existsSync(timeless)).toBe(false);
+      expect(fs.existsSync(fresh)).toBe(true);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
 });
 
 describe("lock", () => {

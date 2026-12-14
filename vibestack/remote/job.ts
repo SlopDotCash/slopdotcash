@@ -482,9 +482,26 @@ export function stopWhy(runId: string): StopWhy {
 
 /** Forgets finished jobs nobody collected, jobs a restart ended and the lines stopped jobs left, after KEEP_MS. */
 export function sweepJobs(now = Date.now()) {
-  for (const { runId, state } of listJobs()) {
+  const jobs = listJobs();
+  for (const { runId, state } of jobs) {
     const since = state.s === "finished" ? state.at : state.startedAt;
     if (expired(state, now) || (now - since > KEEP_MS && (state.s === "finished" || !isLive(runId, state)))) forgetJob(runId);
+  }
+  // A directory whose job.json cannot be read, or carries no time, is in no
+  // listing above (or never ages out of it): forget it once nothing in it has
+  // been touched for KEEP_MS, so a job still being created is never swept.
+  const listed = new Set(jobs.filter(({ state }) => Number.isFinite(state.s === "finished" ? state.at : state.startedAt)).map(({ runId }) => runId));
+  let names: string[] = [];
+  try { names = fs.readdirSync(runsDir(), { withFileTypes: true }).filter((entry) => entry.isDirectory() && entry.name !== "by-job").map((entry) => entry.name); } catch { names = []; }
+  for (const runId of names) {
+    if (listed.has(runId)) continue;
+    try {
+      let newest = fs.statSync(jobDir(runId)).mtimeMs;
+      for (const name of fs.readdirSync(jobDir(runId))) {
+        try { newest = Math.max(newest, fs.statSync(path.join(jobDir(runId), name)).mtimeMs); } catch { /* swept by another owner */ }
+      }
+      if (now - newest > KEEP_MS) forgetJob(runId);
+    } catch { /* swept by another owner */ }
   }
   let left: string[];
   try { left = fs.readdirSync(stoppedDir()); } catch { return; }
