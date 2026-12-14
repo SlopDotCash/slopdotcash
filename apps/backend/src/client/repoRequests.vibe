@@ -7,7 +7,7 @@ export { boardLimit, flagDays, flagLimit }
 export const repoRequestsPath = "/api/v1/repo-requests"
 export const requestedPage = "/requested"
 
-const repoPath = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?\/(?!\.\.?$)[A-Za-z0-9_.-]{1,100}$/u
+const repoPath = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?\/(?!\.+$)[A-Za-z0-9_.-]{1,100}$/u
 const projectId = /^[a-z0-9](?:[a-z0-9-]{0,41}[a-z0-9])?$/u
 const githubLink = /^(?:https?:\/\/)?(?:www\.)?github\.com\/([^/\s?#]+)\/([^/\s?#]+)(?:[/?#].*)?$/iu
 

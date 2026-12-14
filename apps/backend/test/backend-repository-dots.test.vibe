@@ -1,0 +1,11 @@
+// spec/backend/repoRequests.md, "A flag write is a same-origin JSON request naming exactly a repository and an action"
+import { assert, describe, it } from "@effect/vitest"
+import { validRepoPath } from "../src/client/repoRequests.vibe"
+
+const citation = `spec/backend/repoRequests.md, "A flag write is a same-origin JSON request naming exactly a repository and an action"`
+
+describe("validRepoPath", () => {
+  it(`refuses a repository name of only dots (${citation})`, () => {
+    assert.deepStrictEqual([validRepoPath("owner/..."), validRepoPath("owner/.."), validRepoPath("owner/repo")], [false, false, true])
+  })
+})
