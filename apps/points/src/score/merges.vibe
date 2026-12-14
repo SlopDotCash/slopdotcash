@@ -763,11 +763,12 @@ export function parseDirectCommitWorkUnitRecord(
   if (binding === undefined || binding.pullRequestNumber !== 0 || binding.directCommitPush === undefined) return []
   const claimsById = new Map<string, DirectCommitClaim>()
   for (const claim of decoded.claims) {
+    if (claimsById.has(claim.id)) continue
     claimsById.set(claim.id, {
       id: claim.id,
       commitSha: claim.commitSha,
       path: claim.path,
-      actorIds: claim.implementationActorNodeIds,
+      actorIds: [...new Set(claim.implementationActorNodeIds)],
       additions: claim.additions ?? 0,
       deletions: claim.deletions ?? 0,
     })
@@ -775,7 +776,7 @@ export function parseDirectCommitWorkUnitRecord(
   const out: DirectCommitSource[] = []
   for (const unit of decoded.units) {
     if (unit.assessment.status !== "assessed" || unit.assessment.tier === null || unit.claimIds.length === 0) continue
-    const claims = unit.claimIds.flatMap((id) => {
+    const claims = [...new Set(unit.claimIds)].flatMap((id) => {
       const found = claimsById.get(id)
       return found === undefined ? [] : [found]
     })

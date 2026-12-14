@@ -430,13 +430,15 @@ layer(runtime, { excludeTestServices: true, timeout: "120 seconds" })((it) => {
         directCommitPush: { integrationBranch: "develop", baseSha: prSha, headSha: directSha, commitShas: [directSha] },
       }],
       claims: [
-        { id: "a".repeat(64), commitSha: directSha, path: "src/direct.ts", implementationActorNodeIds: [alice.id], additions: 30, deletions: 0 },
+        { id: "a".repeat(64), commitSha: directSha, path: "src/direct.ts", implementationActorNodeIds: [alice.id, alice.id], additions: 30, deletions: 0 },
+        { id: "a".repeat(64), commitSha: directSha, path: "src/direct.ts", implementationActorNodeIds: [alice.id], additions: 9999, deletions: 0 },
         { id: "b".repeat(64), commitSha: directSha, path: "pnpm-lock.yaml", implementationActorNodeIds: [bob.id], additions: 5000, deletions: 0 },
         { id: "c".repeat(64), commitSha: prSha, path: "src/pr.ts", implementationActorNodeIds: [bob.id], additions: 500, deletions: 0 },
+        { id: "d".repeat(64), commitSha: directSha, path: "src/bob.ts", implementationActorNodeIds: [bob.id], additions: 30, deletions: 0 },
       ],
       units: [{
         workUnitId: "wu_direct_dec_1",
-        claimIds: ["a".repeat(64), "b".repeat(64), "c".repeat(64)],
+        claimIds: ["a".repeat(64), "a".repeat(64), "b".repeat(64), "c".repeat(64), "d".repeat(64)],
         assessment: { status: "assessed", tier: "small", rationale: "Direct hotfix on develop." },
       }],
       rubricVersion: "slop-value-2026-10-09",
@@ -490,7 +492,7 @@ layer(runtime, { excludeTestServices: true, timeout: "120 seconds" })((it) => {
       directAwarded: directEvents.map((event) => [event.actor.login, event.scoreThirds, event.source.kind, event.source.number]),
       novemberDirectEvents: novResult.events.length,
     }, {
-      directAwarded: [["alice", 3, "commit", 0]],
+      directAwarded: [["alice", 1.5, "commit", 0], ["bob", 1.5, "commit", 0]],
       novemberDirectEvents: 0,
     }))
   })
