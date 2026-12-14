@@ -25,7 +25,7 @@ export const TARGET_PRESETS: Readonly<Record<TargetPresetId, RemoteProject>> = {
   },
   python: {
     setup: ["uv sync --frozen"],
-    setupInputs: ["pyproject.toml", "uv.lock", ".python-version", "**/pyproject.toml"],
+    setupInputs: ["pyproject.toml", "uv.lock", ".python-version", "**/pyproject.toml", "uv.toml"],
     lazyOutputs: [".venv/**", "**/.venv/**", "**/__pycache__/**", "gen/traces/**", "**/gen/traces/**"],
     provision: [
       "which uv || curl -LsSf https://astral.sh/uv/install.sh | sh",
