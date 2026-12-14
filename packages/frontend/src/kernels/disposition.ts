@@ -21,10 +21,10 @@ export interface AllocationDisplay {
 }
 
 export const allocationDisplays = Object.freeze({
-  Sent: { presentation: { tone: "Positive", icon: "Check", label: "Sent" } },
-  Scheduled: { presentation: { tone: "Neutral", icon: "Clock", label: "Scheduled" } },
-  AwaitingWallet: { presentation: { tone: "Caution", icon: "Wallet", label: "Awaiting wallet" } },
-  Unclaimed: { presentation: { tone: "Neutral", icon: "Alert", label: "Unclaimed" } },
+  Sent: Object.freeze({ presentation: Object.freeze({ tone: "Positive", icon: "Check", label: "Sent" }) }),
+  Scheduled: Object.freeze({ presentation: Object.freeze({ tone: "Neutral", icon: "Clock", label: "Scheduled" }) }),
+  AwaitingWallet: Object.freeze({ presentation: Object.freeze({ tone: "Caution", icon: "Wallet", label: "Awaiting wallet" }) }),
+  Unclaimed: Object.freeze({ presentation: Object.freeze({ tone: "Neutral", icon: "Alert", label: "Unclaimed" }) }),
 } as const satisfies Record<AllocationPhase, AllocationDisplay>);
 
 /** @throws {never} */
