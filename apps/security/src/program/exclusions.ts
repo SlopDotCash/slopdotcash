@@ -35,7 +35,7 @@ export function programExclusions(scope: ExclusionScope | null | undefined): Rea
 
 /** @throws {never} */
 export function securityExclusions(scope: ExclusionScope | null | undefined): Array<string> {
-  return [...SECURITY_DEFAULT_EXCLUSIONS, ...programExclusions(scope)];
+  return [...new Set([...SECURITY_DEFAULT_EXCLUSIONS, ...programExclusions(scope)])];
 }
 
 /** @throws {never} */
