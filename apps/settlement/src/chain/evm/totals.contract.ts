@@ -61,10 +61,11 @@ export const conservingCountersAreAcceptedAndOthersRefused = contract({
     const short = decoded === undefined ? undefined : conservedTotals({ ...read, counters: decoded }, { pendingMonthly: uintWord(value.pending + 1n), nativeBalance: undefined });
     return { decoded, kept, short, asked: decoded !== undefined && needsPendingMonthly(decoded) };
   },
-  invariant: (value, { decoded, kept, short, asked }) =>
-    decoded !== undefined
-    && asked === value.pending > 0n
-    && kept?.kind === "Totals"
-    && kept.totals.pendingMonthly === value.pending
-    && (value.pending === 0n ? short?.kind === "Totals" : short?.kind === "Refused"),
+  invariant: (value, { decoded, kept, short, asked }) => {
+    const feesAccounted = value.withdrawalFees <= value.grossWithdrawn && !(value.grossWithdrawn > 0n && value.withdrawalFees === 0n) && value.accruedFees <= value.payoutFees + value.withdrawalFees;
+    return decoded !== undefined
+      && asked === value.pending > 0n
+      && (feesAccounted ? kept?.kind === "Totals" && kept.totals.pendingMonthly === value.pending : kept?.kind === "Refused")
+      && (value.pending === 0n && feesAccounted ? short?.kind === "Totals" : short?.kind === "Refused");
+  },
 });
