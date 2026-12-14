@@ -135,7 +135,7 @@ export function vaultMonthlyCap(
   if (network.chain !== reward.chain || (reward.asset !== null && reward.asset.network !== network.chain) || expected === undefined || canonical(deployment.asset) !== canonical(expected))
     return { kind: "refused", message: monthlyCapMessages.asset };
   if (vaultDecimals !== (reward.asset?.decimals ?? reference?.decimals)) return { kind: "refused", message: monthlyCapMessages.decimals };
-  if (!canonicalUintPattern.test(reward.monthlyCapMinor)) return { kind: "refused", message: monthlyCapMessages.invalid };
+  if (!Number.isFinite(nowMs) || !canonicalUintPattern.test(reward.monthlyCapMinor)) return { kind: "refused", message: monthlyCapMessages.invalid };
   let cap = BigInt(reward.monthlyCapMinor);
   for (const entry of reward.cycleCaps ?? []) {
     const closesAt = pinWindowClosesAt(entry.cycleId);
