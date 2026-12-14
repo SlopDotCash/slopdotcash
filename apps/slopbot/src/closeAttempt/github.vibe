@@ -53,7 +53,11 @@ function answered(answer: CloseAnswer): CloseAnswer {
 export effect function githubClosedAt(value: string | null | undefined) {
   if (typeof value !== "string" || !githubTime.test(value)) return undefined
   const millis = millisOf(value)
-  return Number.isFinite(millis) ? try isoAt(millis) : undefined
+  if (!Number.isFinite(millis)) return undefined
+  const fraction = value.includes(".") ? value.slice(value.indexOf(".") + 1, -1).padEnd(3, "0").slice(0, 3) : "000"
+  const canonical = `${value.slice(0, 19)}.${fraction}Z`
+  const iso = try isoAt(millis)
+  return iso === canonical ? iso : undefined
 }
 
 export effect function requestClose(target: ItemTarget) {
