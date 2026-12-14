@@ -1,0 +1,11 @@
+// spec/settlement/keeperScan.md, "A deployment progresses through preflight, authority, gas, scanning and local state checks"
+import { assert, describe, it } from "@effect/vitest"
+import { repeatedJsonKey } from "../src/keeper/registry.vibe"
+
+const citation = `spec/settlement/keeperScan.md, "A deployment progresses through preflight, authority, gas, scanning and local state checks"`
+
+describe("repeatedJsonKey", () => {
+  it(`refuses a public registry answer naming one field twice (${citation})`, () => {
+    assert.deepStrictEqual(['{"deployments":[],"deployments":[{"network":"base"}]}', '{"deployments":[],"deploy\\u006dents":[]}', '{"deployments":[{"network":"base","network":"solana"}]}', '{"deployments":[{"network":"base"}]}', '{"a":{"network":"x"},"b":{"network":"y"}}', '{"note":"\\"deployments\\":1"}'].map((text) => repeatedJsonKey(text)), [true, true, true, false, false, false])
+  })
+})

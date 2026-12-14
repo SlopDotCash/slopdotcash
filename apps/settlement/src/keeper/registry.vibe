@@ -11,6 +11,64 @@ export function siteOrigin(apiOrigin: string) {
 const PUBLIC_TIMEOUT = Duration.seconds(20)
 const PUBLIC_BYTES = 16 * 1024 * 1024
 
+export function repeatedJsonKey(text: string): boolean {
+  const stack: Array<Set<string> | null> = []
+  let index = 0
+  const readString = (): string | undefined => {
+    let value = ""
+    index += 1
+    while (index < text.length) {
+      const char = text[index] ?? ""
+      if (char === '"') {
+        index += 1
+        return value
+      }
+      if (char === "\\") {
+        const next = text[index + 1] ?? ""
+        if (next === "u") {
+          const code = Number.parseInt(text.slice(index + 2, index + 6), 16)
+          if (!Number.isFinite(code)) return undefined
+          value += String.fromCharCode(code)
+          index += 6
+        } else {
+          value += next === "b" ? "\b" : next === "f" ? "\f" : next === "n" ? "\n" : next === "r" ? "\r" : next === "t" ? "\t" : next
+          index += 2
+        }
+      } else {
+        value += char
+        index += 1
+      }
+    }
+    return undefined
+  }
+  while (index < text.length) {
+    const char = text[index] ?? ""
+    if (char === "{") {
+      stack.push(new Set<string>())
+      index += 1
+    } else if (char === "[") {
+      stack.push(null)
+      index += 1
+    } else if (char === "}" || char === "]") {
+      stack.pop()
+      index += 1
+    } else if (char === '"') {
+      const value = readString()
+      if (value === undefined) return false
+      let next = index
+      while (next < text.length && " \t\n\r".includes(text[next] ?? "")) next += 1
+      const top = stack.at(-1)
+      if (text[next] === ":" && top instanceof Set) {
+        if (top.has(value)) return true
+        top.add(value)
+      }
+    } else {
+      index += 1
+    }
+  }
+  return false
+}
+
 export effect function publicJson(url: string, origin: string, unavailable: () => KeeperRefused) {
   const client = try HttpClient.HttpClient
   const request = HttpClientRequest.get(url, { headers: { accept: "application/json", origin } })
@@ -21,7 +79,9 @@ export effect function publicJson(url: string, origin: string, unavailable: () =
     if (Number(response.headers["content-length"] ?? "0") > PUBLIC_BYTES) throw unavailable()
     const bytes = response.arrayBuffer catch effect () => { throw unavailable() }
     if (bytes.byteLength > PUBLIC_BYTES) throw unavailable()
-    return Effect.try(() => JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)) as unknown) catch effect () => { throw unavailable() }
+    const text = Effect.try(() => new TextDecoder("utf-8", { fatal: true }).decode(bytes)) catch effect () => { throw unavailable() }
+    if (repeatedJsonKey(text)) throw unavailable()
+    return Effect.try(() => JSON.parse(text) as unknown) catch effect () => { throw unavailable() }
   }, PUBLIC_TIMEOUT) catch effect (error) => match (error) {
     when KeeperRefused: throw error;
     default: throw unavailable();
