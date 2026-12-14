@@ -1,0 +1,21 @@
+// spec/backend/repoRequests.md, "The public board counts active flags per repository, never names who flagged, and leaves out a repository on Slop"
+import { assert, describe, it } from "@effect/vitest"
+import { parseRepoInput } from "../src/client/repoRequests.vibe"
+
+const citation = 'spec/backend/repoRequests.md, "The public board counts active flags per repository, never names who flagged, and leaves out a repository on Slop"'
+
+describe("parseRepoInput", () => {
+  it(`reads the SSH and git forms of a GitHub link (${citation})`, () => {
+    assert.strictEqual(parseRepoInput("git@github.com:Owner/Repo.git"), "Owner/Repo")
+    assert.strictEqual(parseRepoInput("ssh://git@github.com/Owner/Repo.git"), "Owner/Repo")
+    assert.strictEqual(parseRepoInput("git://github.com/Owner/Repo"), "Owner/Repo")
+    assert.strictEqual(parseRepoInput("GIT@GITHUB.COM:Owner/Repo"), "Owner/Repo")
+  })
+
+  it(`still reads the plain and web forms and refuses other hosts (${citation})`, () => {
+    assert.strictEqual(parseRepoInput("Owner/Repo"), "Owner/Repo")
+    assert.strictEqual(parseRepoInput("https://github.com/Owner/Repo"), "Owner/Repo")
+    assert.strictEqual(parseRepoInput("git@gitlab.com:Owner/Repo"), undefined)
+    assert.strictEqual(parseRepoInput("git@github.com:Owner"), undefined)
+  })
+})
