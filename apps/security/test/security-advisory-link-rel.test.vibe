@@ -8,7 +8,7 @@ const target = "https://api.github.com/repos/o/r/security-advisories?per_page=10
 
 describe("advisory next page link", () => {
   it(`reads the next relation in its quoted, unquoted, multi-value and differently-cased forms (${citation})`, () => {
-    for (const link of [`<${target}>; rel="next"`, `<${target}>; rel=next`, `<${target}>; rel="prev next"`, `<${target}>; REL="Next"`, `<${target}>; title="a,b"; rel="next"`]) {
+    for (const link of [`<${target}>; rel="next"`, `<${target}>; rel=next`, `<${target}>; rel="prev next"`, `<${target}>; REL="Next"`, `<${target}>; title="a,b"; rel="next"`, `<${target}>; title="a; rel=next"; rel="next"`]) {
       const page = nextPage(link, first)
       assert.strictEqual(page === null || page === "refused" ? page : page.href, target, link)
     }
@@ -17,6 +17,7 @@ describe("advisory next page link", () => {
   it(`does not read another relation as next (${citation})`, () => {
     assert.strictEqual(nextPage(`<${target}>; rel="nextish"`, first), null)
     assert.strictEqual(nextPage(`<${target}>; rel="prev"`, first), null)
+    assert.strictEqual(nextPage(`<${target}>; title="see; rel=next page"; rel="prev"`, first), null)
     assert.strictEqual(nextPage(undefined, first), null)
   })
 })

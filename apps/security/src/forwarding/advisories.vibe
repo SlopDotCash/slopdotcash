@@ -228,8 +228,30 @@ export function nextPage(link: string | undefined, first: URL) {
   }
   if (entry !== "") entries.push(entry)
   const part = entries.find((candidate) => {
-    const parameters = candidate.slice(candidate.indexOf(">") + 1)
-    return [...parameters.matchAll(/;\s*rel\s*=\s*(?:"([^"]*)"|([^;\s]+))/giu)].some((match) => (match[1] ?? match[2] ?? "").toLowerCase().split(/\s+/u).includes("next"))
+    const raw = candidate.slice(candidate.indexOf(">") + 1)
+    const parameters: string[] = []
+    let parameter = ""
+    let parameterQuoted = false
+    for (let index = 0; index < raw.length; index += 1) {
+      const character = raw[index] ?? ""
+      if (parameterQuoted && character === "\\") {
+        parameter += character + (raw[index + 1] ?? "")
+        index += 1
+        continue
+      }
+      if (character === '"') parameterQuoted = !parameterQuoted
+      if (character === ";" && !parameterQuoted) {
+        parameters.push(parameter)
+        parameter = ""
+        continue
+      }
+      parameter += character
+    }
+    parameters.push(parameter)
+    return parameters.some((value) => {
+      const match = /^\s*[Rr][Ee][Ll]\s*=\s*(?:"([^"]*)"|(\S+))\s*$/u.exec(value)
+      return match !== null && (match[1] ?? match[2] ?? "").toLowerCase().split(/\s+/u).includes("next")
+    })
   })
   if (part === undefined) return null
   const target = /^\s*<([^<>]+)>/u.exec(part)?.[1]
