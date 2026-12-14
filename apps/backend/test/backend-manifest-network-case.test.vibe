@@ -6,6 +6,6 @@ const citation = `spec/backend/projects.md, "A project is one row of immutable r
 
 describe("networkNamedOf", () => {
   it(`reads a manifest network named in any case (${citation})`, () => {
-    assert.deepStrictEqual(["base", "Base", " BASE ", "solana", "Solana", "bitcoin", undefined].map((text) => networkNamedOf(text)), ["Base", "Base", "Base", "Solana", "Solana", undefined, undefined])
+    assert.deepStrictEqual(["base", "Base", " BASE ", "solana", "Solana", "bitcoin", "constructor", "__proto__", "toString", undefined].map((text) => networkNamedOf(text)), ["Base", "Base", "Base", "Solana", "Solana", undefined, undefined, undefined, undefined, undefined])
   })
 })
