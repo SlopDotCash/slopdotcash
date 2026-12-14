@@ -1,3 +1,4 @@
+// spec/contributor/rendering.md, "A template that carries project.json or lacks SKILL.md, or a manifest that fails the field checks, refuses"
 import { describe, expect, it } from "vitest";
 import { isRepositoryId } from "../src/render/fields.ts";
 
