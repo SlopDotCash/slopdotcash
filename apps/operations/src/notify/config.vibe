@@ -55,17 +55,26 @@ effect function inboxUrlValid(text: string, local: boolean) {
   return url !== undefined && (url.protocol === "https:" || (local && localDevelopmentOrigin(url.origin))) && url.pathname === "/inbox" && url.search === "" && url.hash === "" && url.username === "" && url.password === ""
 }
 
+// The digest binds notices to a destination, so it hashes the decoded fields
+// in a fixed order — never the raw config object, whose key order is only
+// how an operator happened to write the JSON.
+export function pilotDestinationText(found: { readonly email: string; readonly verifiedAt: string; readonly evidenceReference: string; readonly backupGithubId?: string }): string {
+  return JSON.stringify(found.backupGithubId === undefined
+    ? { email: found.email, verifiedAt: found.verifiedAt, evidenceReference: found.evidenceReference }
+    : { email: found.email, verifiedAt: found.verifiedAt, evidenceReference: found.evidenceReference, backupGithubId: found.backupGithubId })
+}
+
 effect function destinationOf(id: string, raw: unknown, backup: boolean) {
   if (!githubId.test(id)) return undefined
   const strict = { onExcessProperty: "error" } as const
   if (backup) {
     const found = Schema.decodeUnknownEffect(SecurityDestination)(raw, strict) catch () => undefined
     if (found === undefined || found.backupGithubId === id) return undefined
-    return { email: found.email, verifiedAt: found.verifiedAt, digest: try sha256Hex(JSON.stringify(raw)), backupGithubId: found.backupGithubId } satisfies PilotDestination
+    return { email: found.email, verifiedAt: found.verifiedAt, digest: try sha256Hex(pilotDestinationText(found)), backupGithubId: found.backupGithubId } satisfies PilotDestination
   }
   const found = Schema.decodeUnknownEffect(ActivityDestination)(raw, strict) catch () => undefined
   if (found === undefined) return undefined
-  return { email: found.email, verifiedAt: found.verifiedAt, digest: try sha256Hex(JSON.stringify(raw)), backupGithubId: undefined } satisfies PilotDestination
+  return { email: found.email, verifiedAt: found.verifiedAt, digest: try sha256Hex(pilotDestinationText(found)), backupGithubId: undefined } satisfies PilotDestination
 }
 
 effect function pilotRecipients(text: string, backup: boolean, local: boolean) {

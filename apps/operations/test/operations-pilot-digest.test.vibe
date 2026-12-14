@@ -1,0 +1,20 @@
+import { assert, it } from "@effect/vitest"
+import { pilotDestinationText } from "../src/notify/config.vibe"
+
+it.effect('Reordering keys in a pilot destination config does not change the destination digest (spec/operations/notifications.md, "Preparation rechecks authority, consent and destination before any provider call")', () => effect {
+  const security = { email: "pilot@example.com", verifiedAt: "2026-12-14T00:00:00.000Z", evidenceReference: "ticket-1", backupGithubId: "42" }
+  const reordered = { backupGithubId: "42", evidenceReference: "ticket-1", verifiedAt: "2026-12-14T00:00:00.000Z", email: "pilot@example.com" }
+  const activity = { evidenceReference: "ticket-2", email: "pilot@example.com", verifiedAt: "2026-12-14T00:00:00.000Z" }
+  const activityOrdered = { email: "pilot@example.com", verifiedAt: "2026-12-14T00:00:00.000Z", evidenceReference: "ticket-2" }
+  try Effect.try(() => assert.deepStrictEqual({
+    securityReordered: pilotDestinationText(reordered) === pilotDestinationText(security),
+    activityReordered: pilotDestinationText(activity) === pilotDestinationText(activityOrdered),
+    changedEmail: pilotDestinationText({ ...security, email: "other@example.com" }) === pilotDestinationText(security),
+    changedBackup: pilotDestinationText({ ...security, backupGithubId: "43" }) === pilotDestinationText(security),
+  }, {
+    securityReordered: true,
+    activityReordered: true,
+    changedEmail: false,
+    changedBackup: false,
+  }))
+}))
