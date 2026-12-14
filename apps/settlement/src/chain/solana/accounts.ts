@@ -23,6 +23,7 @@ export type AccountIssue =
   | "wrongDiscriminator"
   | "invalidFlag"
   | "invalidPurpose"
+  | "invalidAward"
   | "wrongMint"
   | "wrongAuthority"
   | "nativeVaultData"
@@ -189,7 +190,7 @@ export interface AwardAccount {
 export function decodeAward(account: Account | undefined, program: Address): Decoded<AwardAccount, AccountIssue> {
   return decodedBy(() => {
     const data = anchored(account, program, AWARD_SIZE, "Obligation");
-    return {
+    const award = {
       gross: readU64(data, 8),
       source: hash(data, 16),
       project: key(data, 48),
@@ -200,6 +201,8 @@ export function decodeAward(account: Account | undefined, program: Address): Dec
       paid: flag(data, 136),
       committedAt: readI64(data, 137),
     };
+    if (award.gross === 0n || award.actor === 0n || award.principal + award.fee !== award.gross || award.committedAt <= 0n) throw new Refused("invalidAward");
+    return award;
   });
 }
 
