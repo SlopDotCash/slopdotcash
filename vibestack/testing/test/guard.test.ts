@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { decide, shellWrites } from "../../guard.ts";
+import { decide, shellDeletes, shellWrites } from "../../guard.ts";
 
 describe("shellWrites", () => {
   it("counts >&file as a write, like &>file and >file", () => {
@@ -49,5 +49,22 @@ describe("shell comments", () => {
     expect(shellWrites("echo a#b > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
     expect(shellWrites("echo '# > gen/f'", "/repo")).toEqual([]);
     expect(shellWrites("echo ok # note\necho x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
+  });
+});
+
+
+describe("shell line continuations", () => {
+  it("joins a verb or target split by a backslash-newline, unquoted or double-quoted", () => {
+    expect(shellDeletes("r\\\nm test/a.test.ts", "/repo")).toEqual(["/repo/test/a.test.ts"]);
+    expect(shellWrites("echo x | te\\\ne gen/f", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("echo x > gen/\\\nf", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites('echo x > "gen/\\\nf"', "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellDeletes("rm \\\n test/a.test.ts", "/repo")).toEqual(["/repo/test/a.test.ts"]);
+  });
+
+  it("keeps a backslash-newline literal in single quotes, and a newline after an escaped backslash", () => {
+    expect(shellWrites("echo x > 'gen/\\\nf'", "/repo")).toEqual(["/repo/gen/\\\nf"]);
+    expect(shellWrites('echo x > "gen/\\\\\nf"', "/repo")).toEqual(["/repo/gen/\\\nf"]);
+    expect(decide({ tool: "Bash", command: "echo x > 'spec/lock.jso\\\nn'", cwd: "/repo" }).kind).toBe("allow");
   });
 });
