@@ -1,0 +1,13 @@
+// spec/security/cases.md, "Authority snapshots advance and triager membership is audited at the next revision"
+import { assert, describe, it } from "@effect/vitest"
+import { caseRolesOf } from "../src/projects/store/triagers.vibe"
+
+const citation = `spec/security/cases.md, "Authority snapshots advance and triager membership is audited at the next revision"`
+
+describe("caseRolesOf", () => {
+  it(`reads security roles by their plain actor ids (${citation})`, () => {
+    const spelled = JSON.stringify({ steward: { github: { actorId: " 001 " } }, securityBounty: { approvers: { technical: [{ githubId: "002" }, { githubId: 2 }] } } })
+    const plain = JSON.stringify({ steward: { github: { actorId: 1 } }, securityBounty: { approvers: { technical: [{ githubId: "2" }] } } })
+    assert.deepStrictEqual([caseRolesOf(spelled), caseRolesOf(plain)], [caseRolesOf(plain), caseRolesOf(plain)])
+  })
+})

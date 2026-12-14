@@ -14,15 +14,21 @@ function parsed(text: string | undefined): unknown {
   }
 }
 
+function actorIdOf(value: unknown): string | undefined {
+  const text = typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? String(value) : typeof value === "string" ? value.trim() : undefined
+  if (text === undefined || text === "") return undefined
+  return /^[0-9]+$/u.test(text) ? text.replace(/^0+(?=[0-9])/u, "") : text
+}
+
 export function caseRolesOf(text: string | undefined) {
   const manifest = parsed(text)
-  const steward = field(field(field(manifest, "steward"), "github"), "actorId")
+  const steward = actorIdOf(field(field(field(manifest, "steward"), "github"), "actorId"))
   const entries = field(field(field(manifest, "securityBounty"), "approvers"), "technical")
   const technical = Array.isArray(entries) ? entries.flatMap((entry: unknown) => {
-    const id = field(entry, "githubId")
-    return typeof id === "string" ? [id] : []
+    const id = actorIdOf(field(entry, "githubId"))
+    return id === undefined ? [] : [id]
   }) : []
-  return JSON.stringify({ steward: typeof steward === "string" ? steward : null, technical: [...new Set(technical)].sort() })
+  return JSON.stringify({ steward: steward ?? null, technical: [...new Set(technical)].sort() })
 }
 
 export function triagerRevocations(projectId: string, revision: number, previousText: string | undefined, nextText: string, actorGithubId: string | undefined, at: string, applied: Statement): ReadonlyArray<Statement> {
