@@ -51,6 +51,17 @@ test("October weights follow latest revisions, deduplicate across the full journ
   expect(identities.get("43")).toBe(bob.id);
 });
 
+test('October evidence never reaches a weight or offsets a debit (spec/points/rewardWeights.md, "A month's net weight is its accepted-work credit less its applied debits")', () => {
+  const withEvidence = calculate([
+    row("merged"),
+    row("evidence", { category: "evidence", amount: 60 }),
+    row("debit", { category: "slopbot-penalty", amount: -50 }),
+    row("bob-evidence", { actor: bob, category: "evidence", amount: 60 }),
+  ]);
+  expect(withEvidence.weights.get("42")?.acceptedWorkPoints).toBe(0);
+  expect(withEvidence.weights.get("43")).toBeUndefined();
+});
+
 test("October assessed value retains the author at zero and suppresses equivalent evaluated review credit", () => {
   const assessed = { sourceId: "value:decision", effectiveAt: from, reason: "Reviewed", delta: 0 };
   const { weights, identities } = calculate([
