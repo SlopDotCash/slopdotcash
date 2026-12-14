@@ -39,3 +39,9 @@ it('refuses a security case where a consent-required security case recovery name
   expect(caseOf(caseRecordOf({ settlement: settlementOf({ recovery: recoveryOf({ role: "fee", legIndex: 1, target: { address: "0x222" } }) }) }))).toBeUndefined();
   expect(caseOf(caseRecordOf({ settlement: settlementOf({ recovery: recoveryOf({ role: undefined, legIndex: undefined }) }) }))).toBeUndefined();
 });
+
+it('refuses a consent-required recovery without its target or consent fields (review follow-up)', () => {
+  expect(caseOf(caseRecordOf({ settlement: settlementOf({ recovery: recoveryOf({ target: undefined }) }) }))).toBeUndefined();
+  expect(caseOf(caseRecordOf({ settlement: settlementOf({ recovery: recoveryOf({ target: null }) }) }))).toBeUndefined();
+  expect(caseOf(caseRecordOf({ settlement: settlementOf({ recovery: recoveryOf({ consented: undefined }) }) }))).toBeUndefined();
+});

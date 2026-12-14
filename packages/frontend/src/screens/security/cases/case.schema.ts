@@ -113,7 +113,7 @@ export const SecurityCase = Schema.Struct({
   triagers: Schema.optional(Schema.Array(Triager)),
   events: Schema.optional(Schema.Array(CaseEvent)),
   deposit: Schema.optional(Schema.NullOr(Schema.Unknown)),
-}).check(Schema.makeFilter((record) => record.settlement === null || record.settlement.recovery === undefined || record.settlement.recovery === null || (record.settlement.recovery.target !== undefined && record.settlement.recovery.consented !== undefined && (record.settlement.recovery.mode !== "consent-required" || (record.settlement.recovery.role === "researcher" && record.settlement.recovery.legIndex === 0))), { expected: "a consent-required security case recovery names the researcher leg" }));
+}).check(Schema.makeFilter((record) => record.settlement === null || record.settlement.recovery === undefined || record.settlement.recovery === null || (record.settlement.recovery.target !== undefined && record.settlement.recovery.consented !== undefined && (record.settlement.recovery.mode !== "consent-required" || (record.settlement.recovery.target !== null && record.settlement.recovery.role === "researcher" && record.settlement.recovery.legIndex === 0))), { expected: "a consent-required security case recovery names the researcher leg" }));
 
 export const CaseList = Schema.Struct({
   viewer: Schema.Struct({ githubId: Schema.String, githubLogin: Schema.String }),
