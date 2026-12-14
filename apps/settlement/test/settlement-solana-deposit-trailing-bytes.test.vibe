@@ -1,0 +1,26 @@
+// spec/settlement/solanaVaultDeposits.md, "A run reads newest first below the interval it resumes and above the covered position"
+import { assert, describe, it } from "@effect/vitest"
+import type { Address } from "@repo/platform/chain/solanaWire"
+import { DEPOSIT_TAGS, depositInstruction } from "../src/deposits/decode.ts"
+
+const program = "Program111111111111111111111111111111111111" as Address
+const project = "Project111111111111111111111111111111111111" as Address
+const depositor = "Depositor1111111111111111111111111111111111" as Address
+const tag = DEPOSIT_TAGS[0]!
+const data = (extra: number) => {
+  const bytes = new Uint8Array(16 + extra)
+  for (let i = 0; i < 8; i++) bytes[i] = Number.parseInt(tag.slice(i * 2, i * 2 + 2), 16)
+  bytes[8] = 0xf4
+  bytes[9] = 0x01
+  return bytes
+}
+const read = (extra: number) => depositInstruction({ program, accounts: [depositor, project], data: data(extra) }, program, project)
+
+describe("depositInstruction data length", () => {
+  it.effect('a deposit instruction with trailing data bytes is malformed, not a deposit (spec/settlement/solanaVaultDeposits.md, "A run reads newest first below the interval it resumes and above the covered position")', () => effect {
+    const exact = read(0)
+    assert.strictEqual(exact.kind, "decoded")
+    assert.deepStrictEqual(read(4), { kind: "malformed", issue: "Unexpected deposit instruction" })
+    assert.deepStrictEqual(read(1), { kind: "malformed", issue: "Unexpected deposit instruction" })
+  }))
+})
