@@ -268,6 +268,27 @@ describe("lock", () => {
     fs.writeFileSync(lock, "not a lock");
     await expect(withLock(lock, () => "ran")).rejects.toThrow();
   }, 60_000);
+  it("gives a caller with a deadline its turn back while another waiter's breaker stands, and breaks a stale non-empty breaker", async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vsr-lock-breaker-"));
+    dirs.push(dir);
+    const lock = path.join(dir, "lock");
+    fs.mkdirSync(lock);
+    fs.writeFileSync(path.join(lock, "pid"), "");
+    // A fresh breaker directory, as a crashed breaker leaves: the deadline passes while waiting for it,
+    // so the body never runs instead of running long past the deadline once the breaker goes stale.
+    fs.mkdirSync(`${lock}.break`);
+    let ran = false;
+    const began = Date.now();
+    expect(await withLockBy(lock, began + 300, () => { ran = true; return "ran"; }, "missed")).toBe("missed");
+    expect([ran, Date.now() - began < 5_000]).toEqual([false, true]);
+    // The same breaker gone stale with junk in it is breakable, not a wait that never ends.
+    fs.writeFileSync(path.join(`${lock}.break`, "junk"), "left by a crash");
+    const old = new Date(Date.now() - 20_000);
+    fs.utimesSync(`${lock}.break`, old, old);
+    expect(await withLock(lock, () => "taken over")).toBe("taken over");
+    expect(fs.readdirSync(dir)).toEqual([]);
+  }, 60_000);
+
   it("appends a rotated log entry only under its lock, so a rotation cannot rewrite away another process's entry", async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vsr-lock-"));
     dirs.push(dir);

@@ -83,7 +83,11 @@ function readOwner(lock: string): string | undefined {
   try { return fs.readFileSync(path.join(lock, "owner"), "utf8"); } catch { return undefined; }
 }
 
-async function withBreakerLock(lock: string, body: () => void): Promise<void> {
+/**
+ * Runs `body` alone among the waiters breaking a stale lock; false when `deadline` passed while waiting
+ * for that turn, so a caller with a deadline is never kept past it by another waiter's breaking.
+ */
+async function withBreakerLock(lock: string, body: () => void, deadline = Infinity): Promise<boolean> {
   const breaker = `${lock}.break`;
   let untouched: { readonly mtimeMs: number; readonly since: number } | null = null;
   for (;;) {
@@ -96,11 +100,13 @@ async function withBreakerLock(lock: string, body: () => void): Promise<void> {
       try {
         const { mtimeMs } = fs.statSync(breaker);
         if (!untouched || untouched.mtimeMs !== mtimeMs) untouched = { mtimeMs, since: performance.now() };
-        if (Date.now() - mtimeMs > BREAKER_STALE_MS && performance.now() - untouched.since > BREAKER_GRACE_MS) fs.rmdirSync(breaker);
+        // Recursive, like the lock removal itself: a breaker a crash left non-empty is breakable once stale.
+        if (Date.now() - mtimeMs > BREAKER_STALE_MS && performance.now() - untouched.since > BREAKER_GRACE_MS) fs.rmSync(breaker, { recursive: true, force: true });
       } catch {
         untouched = null;
       }
-      await sleep(20);
+      if (Date.now() >= deadline) return false;
+      await sleep(Math.min(20, Math.max(1, deadline - Date.now())));
     }
   }
   try {
@@ -108,6 +114,7 @@ async function withBreakerLock(lock: string, body: () => void): Promise<void> {
   } finally {
     fs.rmSync(breaker, { recursive: true, force: true });
   }
+  return true;
 }
 
 /** How often a holder touches its lock. */
@@ -173,9 +180,9 @@ async function acquire(lock: string, staleMs: number, deadline: number): Promise
         waitMs = Math.min(250, waitMs * 2);
         continue;
       }
-      await withBreakerLock(lock, () => {
+      if (!await withBreakerLock(lock, () => {
         if (isStale()) removeUnchecked(lock);
-      });
+      }, deadline)) return null;
       waitMs = 25;
     }
   } finally {
