@@ -144,6 +144,39 @@ describe("redact.ts secret leak and DAG fixes", () => {
     expect(findSecrets({ session_id: value }).length).toBeGreaterThan(0);
     expect(redactPayload({ session_count: 3 })).toEqual({ session_count: 3 });
   });
+
+  it("redacts secret headers carried as name/value pairs or entries", () => {
+    const payload = {
+      requests: [
+        {
+          headers: [
+            ["x-session-id", "opaque-session-1"],
+            ["authorization", "opaque-auth-2"],
+            ["x-request-id", "req-1"],
+            ["location", "https://example.test/cb?api_key=opaque-key-3&page=2"],
+          ],
+        },
+        {
+          headers: [
+            { name: "Cookie", value: "session=opaque-cookie-4" },
+            { name: "x-api-key", value: 123456 },
+            { name: "accept", value: "application/json" },
+          ],
+        },
+      ],
+    };
+    const scrubbed = redactPayload(payload);
+    const serialized = JSON.stringify(scrubbed);
+    expect(serialized).not.toContain("opaque-session-1");
+    expect(serialized).not.toContain("opaque-auth-2");
+    expect(serialized).not.toContain("opaque-key-3");
+    expect(serialized).not.toContain("opaque-cookie-4");
+    expect(serialized).not.toContain("123456");
+    expect(scrubbed.requests[0]?.headers).toContainEqual(["x-request-id", "req-1"]);
+    expect(scrubbed.requests[1]?.headers).toContainEqual({ name: "accept", value: "application/json" });
+    expect(findSecrets(payload).length).toBeGreaterThanOrEqual(5);
+    expect(findSecrets(scrubbed)).toEqual([]);
+  });
 });
 
 describe("eslint.ts security, bypass, and false-positive fixes", () => {
