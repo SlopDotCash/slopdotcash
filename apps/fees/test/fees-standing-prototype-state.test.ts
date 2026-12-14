@@ -27,6 +27,9 @@ describe("standingResolveAction stored names", () => {
       paidDepositId: 1,
       outcome: "constructor",
     };
-    expect(standingResolveAction("base", { ...deposit, state: "unknown" }, row)).toBeNull();
+    for (const outcome of ["constructor", "toString", "__proto__"]) {
+      expect(standingResolveAction("base", { ...deposit, state: "open" }, { ...row, outcome }))
+        .toEqual(standingResolveAction("base", { ...deposit, state: "open" }, { ...row, outcome: null }));
+    }
   });
 });
