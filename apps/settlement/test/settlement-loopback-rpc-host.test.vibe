@@ -1,0 +1,11 @@
+// spec/settlement/directBounty.md, "A standard award freezes its network, asset and two split amounts"
+import { assert, describe, it } from "@effect/vitest"
+import { loopbackRpc } from "../src/direct/solana.vibe"
+
+const citation = 'spec/settlement/directBounty.md, "A standard award freezes its network, asset and two split amounts"'
+
+describe("loopbackRpc", () => {
+  it(`reads localhost subdomains, the root dot and the 127 range as loopback (${citation})`, () => {
+    assert.deepStrictEqual(["http://127.0.0.1:8899", "http://localhost:8899", "http://app.localhost:8899", "http://localhost.:8899", "http://127.0.0.2:8899", "http://[::1]:8899", "http://.localhost:8899", "http://localhost.evil.example:8899", "http://128.0.0.1:8899", "https://app.localhost:8899"].map((value) => loopbackRpc(value)), [true, true, true, true, true, true, false, false, false, false])
+  })
+})
