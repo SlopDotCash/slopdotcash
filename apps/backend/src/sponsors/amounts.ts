@@ -10,9 +10,10 @@ export function parsePositiveMinor(raw: string): bigint | undefined {
   return value > 0n && value <= maxMinorAmount ? value : undefined;
 }
 
-/** @throws {never} */
+/** @throws {RangeError} */
 export function parseNonNegativeMinor(raw: string): bigint {
-  return nonNegativeMinorPattern.test(raw) ? BigInt(raw) : 0n;
+  if (!nonNegativeMinorPattern.test(raw)) throw new RangeError(`stored sponsor amount "${raw}" is not a non-negative integer string`);
+  return BigInt(raw);
 }
 
 /** @throws {never} */
