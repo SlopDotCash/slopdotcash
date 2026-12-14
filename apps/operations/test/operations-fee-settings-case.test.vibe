@@ -1,0 +1,18 @@
+// spec/operations/release.md, "Workers publish before the static site, each only when its own release variable is enabled"
+import { assert, describe, it } from "@effect/vitest"
+import { feeModeOf, feeNetworkOf } from "../src/release/publish/order.vibe"
+
+const citation = 'spec/operations/release.md, "Workers publish before the static site, each only when its own release variable is enabled"'
+
+describe("feeNetworkOf and feeModeOf", () => {
+  it(`read fee networks and modes in any letter case (${citation})`, () => {
+    assert.deepStrictEqual(
+      ["base", "Base", " SOLANA ", "bitcoin"].map((name) => feeNetworkOf(name)),
+      ["Base", "Base", "Solana", undefined],
+    )
+    assert.deepStrictEqual(
+      ["live", "LIVE", " Dry_Run ", "off", "on", undefined].map((text) => feeModeOf(text)),
+      ["Live", "Live", "DryRun", "Off", undefined, undefined],
+    )
+  })
+})

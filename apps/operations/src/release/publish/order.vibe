@@ -273,10 +273,18 @@ function listed(text: string | undefined) {
   return (text ?? "").split(",").map((part) => part.trim()).filter((part) => part !== "")
 }
 
+export function feeNetworkOf(name: string): Network | undefined {
+  return feeNetworks.get(name.trim().toLowerCase())
+}
+
+export function feeModeOf(text: string | undefined): FeeSettings["converterMode"] | undefined {
+  return modes.get((text ?? "").trim().toLowerCase())
+}
+
 effect function networksOf(text: string | undefined, label: string) {
   const networks: Network[] = []
   for (const name of listed(text)) {
-    const network = feeNetworks.get(name)
+    const network = feeNetworkOf(name)
     if (network === undefined || networks.includes(network)) throw refused(`${label} names an unknown or repeated network: ${name}`)
     networks.push(network)
   }
@@ -293,7 +301,7 @@ effect function budgetNetworks(text: string | undefined) {
 }
 
 effect function modeOf(name: string, text: string | undefined) {
-  const mode = modes.get(text ?? "")
+  const mode = feeModeOf(text)
   if (mode === undefined) throw refused(`${name} must be off, dry_run or live`)
   return mode
 }
