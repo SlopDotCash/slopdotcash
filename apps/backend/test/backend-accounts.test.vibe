@@ -211,6 +211,10 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "30
     const me = fields(try get("/api/v1/points/me", octo))
     const forged = shown(try post(at.account, "/api/v1/points/join", { assertion: `slop_assert_v1_${"F".repeat(43)}`, public: true, admin: true }))
     const unknown = shown(try post(at.account, "/api/v1/points/join", { assertion: `slop_assert_v1_${"U".repeat(43)}`, public: true }))
+    const privateAssertion = try seededAssertion("9", "mona", "U_mona", "private-join")
+    const privateJoin = shown(try post(at.account, "/api/v1/points/join", { assertion: privateAssertion, public: false }))
+    const privateAssertionRows = try area.sql("SELECT consumed_at FROM identity_assertions WHERE token_hash = ?", try sha256Hex(privateAssertion))
+    const privateMemberRows = try area.sql("SELECT github_id FROM points_members WHERE github_id = ?", "9")
     const sessions = {
       signedIn: [try get("/api/v1/project-session", octo)].map((answer) => [answer.status, answer.body]),
       signedOut: [try get("/api/v1/project-session")].map((answer) => [answer.status, answer.body]),
@@ -257,6 +261,9 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "30
       me: [me.actor, me.public, me.welcome, me.socialPoints, me.referralCode],
       forged,
       unknown,
+      privateJoin,
+      privateAssertionRows: privateAssertionRows.map((row) => row.consumed_at),
+      privateMemberRows: privateMemberRows.map((row) => row.github_id),
       sessions,
       renamedMe: [renamedMe.actor, renamedMe.joinedAt === me.joinedAt],
       hidden,
@@ -287,6 +294,9 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "30
       me: [{ id: "U_octo", login: "octo" }, true, 0, 0, null],
       forged: [400, "invalid_request"],
       unknown: [401, "identity_expired"],
+      privateJoin: [409, "public_visibility_required"],
+      privateAssertionRows: [null],
+      privateMemberRows: [],
       sessions: {
         signedIn: [[200, { session: { githubId: "7", githubLogin: "octo", admin: true } }]],
         signedOut: [[200, { session: null }]],

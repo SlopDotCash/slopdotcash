@@ -857,6 +857,7 @@ export const postPointsJoin = {
   ...withInvalidRequestV2,
   identityExpired: { status: 401, error: "identity_expired", headers: jsonNoStore },
   invalidIdentity: { status: 401, error: "invalid_identity", headers: jsonNoStore },
+  publicVisibilityRequired: { status: 409, error: "public_visibility_required", headers: jsonNoStore },
   accountClosed: { status: 409, error: "account_closed", fields: ["closedAt"], headers: jsonNoStore },
   accountClosedNoStore: { status: 409, error: "account_closed", fields: ["closedAt"], headers: jsonNoStore },
   otherMethods: {

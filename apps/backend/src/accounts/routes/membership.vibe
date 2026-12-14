@@ -131,6 +131,7 @@ effect function join() {
   const keys = Object.keys(value).sort().join()
   const reopen = keys === "assertion,public,reopen" && value.reopen === true
   if ((keys !== "assertion,public" && !reopen) || typeof value.assertion !== "string" || !assertionShape.test(value.assertion) || typeof value.public !== "boolean") return invalid
+  if (!value.public) return bare(postPointsJoin.publicVisibilityRequired)
   const identity = try consumeAssertion(value.assertion)
   if (identity === "expired") return bare(postPointsJoin.identityExpired)
   if (identity === "invalid") return bare(postPointsJoin.invalidIdentity)
