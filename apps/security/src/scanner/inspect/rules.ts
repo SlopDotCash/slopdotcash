@@ -31,6 +31,8 @@ const COMPOSER_INSTALL_HOOKS = [
   "post-update-cmd",
   "pre-autoload-dump",
   "post-autoload-dump",
+  "pre-dependencies-solving",
+  "post-dependencies-solving",
   "post-root-package-install",
   "post-create-project-cmd",
   "pre-package-install",
@@ -217,6 +219,7 @@ export const RULE_POLICY_SHA256 = sha256Of(
     compressedInputs:
       "complete-gzip-stream-crc-and-members-derived-payload-and-header-v2",
     localInstallHelpers: "literal-shell-exec-wrapper-closure-substitution-branch-v3",
+    installHooks: { npm: INSTALL_HOOKS, composer: COMPOSER_INSTALL_HOOKS },
     sourceClassification: "all-acquired-text-unknown-bytes-incomplete-v1",
     imageFormats: "png-jpeg-gif-webp-sfnt-woff-woff2-whole-structure-v2",
     templateReview: "queued-canonical-template-deterministic-only-v1",
