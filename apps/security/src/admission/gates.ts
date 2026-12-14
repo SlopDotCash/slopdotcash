@@ -28,7 +28,8 @@ export function sameEvidence(prior: ReuseEvidence, candidate: ReuseEvidence, pri
   //@ ensures \result <==> priorRepository === candidateRepository && prior.inputManifestSha256 === candidate.inputManifestSha256 && reusableInventory(prior) !== null && reusableInventory(prior) === reusableInventory(candidate) && prior.templateSha256 === candidate.templateSha256 && prior.policyVersion === candidate.policyVersion && prior.runId === candidate.runId && prior.reportSha256 === candidate.reportSha256
   //@ ensures \result ==> prior.inputManifestSha256 === candidate.inputManifestSha256 && prior.templateSha256 === candidate.templateSha256 && prior.policyVersion === candidate.policyVersion && prior.runId === candidate.runId && prior.reportSha256 === candidate.reportSha256
   //@ ensures \result ==> reusableInventory(candidate) !== null
-  return priorRepository === candidateRepository
+  return priorRepository.trim() !== "" && prior.inputManifestSha256.trim() !== "" && prior.templateSha256.trim() !== "" && prior.policyVersion.trim() !== "" && prior.runId.trim() !== "" && prior.reportSha256.trim() !== ""
+    && priorRepository === candidateRepository
     && prior.inputManifestSha256 === candidate.inputManifestSha256
     && reusableInventory(prior) !== null
     && reusableInventory(prior) === reusableInventory(candidate)
