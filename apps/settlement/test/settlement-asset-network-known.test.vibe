@@ -1,0 +1,11 @@
+// spec/security/program.md, "Funding state comes only from a fresh finalized bounty-vault snapshot"
+import { assert, describe, it } from "@effect/vitest"
+import { sameAssetAddress } from "../src/securityScope/programFunds.vibe"
+
+const citation = `spec/security/program.md, "Funding state comes only from a fresh finalized bounty-vault snapshot"`
+
+describe("sameAssetAddress", () => {
+  it(`equates addresses only on a named network (${citation})`, () => {
+    assert.deepStrictEqual([sameAssetAddress("unknown-net", "0xAB", "0xab"), sameAssetAddress("base-mainnet", "0xAB", "0xab"), sameAssetAddress("solana-mainnet", "Ab", "ab")], [false, true, false])
+  })
+})
