@@ -59,8 +59,9 @@ export function claimsView(evidence: ClaimsEvidence): ClaimsView {
 /** @throws {never} */
 //@ pure
 export function epochClaimable(epoch: EpochWindow, blockTime: number, pauseCutoff: boolean, pauseAt: number): boolean {
-  //@ ensures \result <==> !epoch.voided && epoch.claimableAt <= blockTime && !(pauseCutoff && epoch.claimableAt > pauseAt)
-  return !epoch.voided && epoch.claimableAt <= blockTime && !(pauseCutoff && epoch.claimableAt > pauseAt);
+  //@ ensures \result ==> !epoch.voided && epoch.claimableAt <= blockTime && !(pauseCutoff && epoch.claimableAt > pauseAt)
+  return !epoch.voided && Number.isFinite(epoch.claimableAt) && Number.isFinite(blockTime) && (!pauseCutoff || Number.isFinite(pauseAt))
+    && epoch.claimableAt <= blockTime && !(pauseCutoff && epoch.claimableAt > pauseAt);
 }
 
 /** @throws {never} */
