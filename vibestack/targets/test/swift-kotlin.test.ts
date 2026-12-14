@@ -113,7 +113,6 @@ describe("Swift and Kotlin TargetBackends", () => {
     expect(kotlinTarget.isTestFile?.("src/Counter.kt")).toBe(false);
   });
 
-
   it("escapes spec string literals for Kotlin templates and Swift escapes, not as JSON", async () => {
     expect(kotlinStringLiteral("total $amount and ${count} due")).toBe('"total \\$amount and \\${count} due"');
     expect(kotlinStringLiteral("a\fb")).toBe('"a\\u000cb"');
@@ -123,8 +122,7 @@ describe("Swift and Kotlin TargetBackends", () => {
 
     const labelSpec = COUNTER_SPEC_MD
       .replace("  mode: Mode,\n  count: int", "  mode: Mode,\n  label: str,\n  count: int")
-      .replace('{ mode: Ready, count: 0 }', '{ mode: Ready, label: "total $amount due", count: 0 }')
-      .replace("{ ...s, count: s.count + delta }", "{ ...s, count: s.count + delta }");
+      .replace('{ mode: Ready, count: 0 }', '{ mode: Ready, label: "total $amount due", count: 0 }');
     const { model } = await compileSpecMarkdown(makeTempDir, "counter", labelSpec, "vs-label");
     const kotlin = emitKotlinModule(model.ir).bridgeContent;
     expect(kotlin).toContain('"total \\$amount due"');

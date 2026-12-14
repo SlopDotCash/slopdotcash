@@ -507,7 +507,6 @@ function buildVariantToEnumMap(ctx: TypeEmitContext): Map<string, string> {
   return map;
 }
 
-/** A Solidity string literal for `value`: JSON escaping is not Solidity escaping (`\b`/`\f` were removed in 0.8 and a plain literal holds only printable ASCII, so non-ASCII text needs the `unicode` prefix). */
 export function solidityStringLiteral(value: string): string {
   let out = '"';
   let unicode = false;

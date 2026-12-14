@@ -56,7 +56,6 @@ function ktIdent(name: string): string {
   return KOTLIN_KEYWORDS.has(safe) ? `\`${safe}\`` : safe;
 }
 
-/** A Kotlin string literal for `value`: JSON escaping is not Kotlin escaping (`$` starts a template, `\f` is not an escape). */
 export function kotlinStringLiteral(value: string): string {
   let out = '"';
   for (const ch of value) {

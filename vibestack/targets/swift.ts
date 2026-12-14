@@ -705,7 +705,6 @@ function swiftIdent(name: string): string {
   return SWIFT_KEYWORDS.has(safe) ? `\`${safe}\`` : safe;
 }
 
-/** A Swift string literal for `value`: JSON escaping is not Swift escaping (`\b`, `\f` and `\uXXXX` are not Swift escapes). */
 export function swiftStringLiteral(value: string): string {
   let out = '"';
   for (const ch of value) {
