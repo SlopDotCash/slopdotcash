@@ -16,10 +16,18 @@ const RANK: Readonly<Record<VerifiedCoverage, number>> = { complete: 0, "outside
 export function referencedPath(reference: string): string {
   const trimmed = reference.trim();
   if (/^[a-z][a-z0-9+.-]*:\/\//iu.test(trimmed)) return trimmed;
-  const path = trimmed
-    .replace(/(?:#(?:part-\d+-of-\d+|signals))+$/u, "")
-    .replace(/#L\d+(?:-L?\d+)?$/u, "")
-    .replace(/:\d+(?::\d+)?(?:-\d+)?$/u, "");
+  // Strip trailing locators to a fixpoint: a citation may put the line
+  // locator after the part/signals suffix (src/a.ts#part-1-of-2:10) as well
+  // as before it, and both orders name the same supplied file.
+  let path = trimmed;
+  for (;;) {
+    const stripped = path
+      .replace(/(?:#(?:part-\d+-of-\d+|signals))+$/u, "")
+      .replace(/#L\d+(?:-L?\d+)?$/u, "")
+      .replace(/:\d+(?::\d+)?(?:-\d+)?$/u, "");
+    if (stripped === path) break;
+    path = stripped;
+  }
   return path.startsWith("/slop-scan/") ? path : path.replace(/^(?:\.\/|\/)+/u, "");
 }
 
