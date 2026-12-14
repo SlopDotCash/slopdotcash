@@ -7,7 +7,7 @@ const QUANTITY = /^0x[0-9a-fA-F]+$/u;
 
 /** @throws {never} */
 export function widen(value: number): bigint {
-  return BigInt(Number.isSafeInteger(value) ? value : 0);
+  return BigInt(Number.isSafeInteger(value) && value >= 0 ? value : 0);
 }
 
 /** @throws {never} */
