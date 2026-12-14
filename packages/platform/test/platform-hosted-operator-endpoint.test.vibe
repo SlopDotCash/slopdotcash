@@ -1,0 +1,11 @@
+// spec/settlement/solanaScan.md, "A fresh scan invocation verifies the selected endpoint's network"
+import { assert, describe, it } from "@effect/vitest"
+import { hostedSolanaOperator } from "../src/chain/solana.vibe"
+
+const citation = `spec/settlement/solanaScan.md, "A fresh scan invocation verifies the selected endpoint's network"`
+
+describe("hostedSolanaOperator", () => {
+  it(`names an operator only for its plain endpoint (${citation})`, () => {
+    assert.deepStrictEqual([hostedSolanaOperator("https://api.mainnet-beta.solana.com:8443"), hostedSolanaOperator("https://user:pass@api.mainnet-beta.solana.com"), hostedSolanaOperator("https://api.mainnet-beta.solana.com")], [undefined, undefined, "solana-public"])
+  })
+})
