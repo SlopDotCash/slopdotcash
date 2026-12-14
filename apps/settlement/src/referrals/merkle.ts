@@ -65,5 +65,8 @@ export function buildTree(input: ReadonlyArray<Leaf>): MerkleTree | null {
 
 /** @throws {TypeError | RangeError} */
 export function verifyProof(root: Hex, leaf: Leaf, proof: ReadonlyArray<Hex>): boolean {
-  return proof.reduce((node, sibling) => pair(node, sibling), leafHash(leaf)) === root;
+  // Hex case is not part of the root's identity: pair() already orders
+  // case-insensitively and keccak256 decodes either case, so a root
+  // read back uppercase from a contract or RPC must still verify.
+  return proof.reduce((node, sibling) => pair(node, sibling), leafHash(leaf)) === root.toLowerCase();
 }
