@@ -88,6 +88,8 @@ const segmentId = 408125543;
 const tracksId = 374648427;
 const clusterId = 524531317;
 const trackEntryId = 174;
+const trackNumberId = 215;
+const trackUidId = 29637;
 const trackTypeId = 131;
 const videoId = 224;
 const pixelWidthId = 176;
@@ -788,6 +790,24 @@ export function webmTrack(bytes: Uint8Array, tracks: Element): Media {
   //@ requires forall(i, 0 <= i && i < bytes.length ==> 0 <= bytes[i] && bytes[i] <= 255)
   //@ ensures \result.kind == 0 || \result.kind == 2
   const entries = ebmlChildren(bytes, tracks.payloadStart, tracks.end, true);
+  const trackNumbers: number[] = [];
+  const trackUids: number[] = [];
+  let identity = 0;
+  while (identity < entries.elements.length) {
+    //@ invariant 0 <= identity && identity <= entries.elements.length
+    //@ decreases entries.elements.length - identity
+    const entry = entries.elements[identity];
+    if (entry.id === trackEntryId && !entry.truncated) {
+      const children = ebmlChildren(bytes, entry.payloadStart, entry.end, true);
+      const number = ebmlUnsigned(bytes, firstElement(children, trackNumberId));
+      if (number === 0 || (number > 0 && oneOf(trackNumbers, number))) return none();
+      if (number > 0) trackNumbers.push(number);
+      const uid = ebmlUnsigned(bytes, firstElement(children, trackUidId));
+      if (uid >= 0 && oneOf(trackUids, uid)) return none();
+      if (uid >= 0) trackUids.push(uid);
+    }
+    identity = identity + 1;
+  }
   let i = 0;
   while (i < entries.elements.length) {
     //@ invariant 0 <= i && i <= entries.elements.length

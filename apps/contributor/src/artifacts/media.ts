@@ -537,6 +537,17 @@ function ebmlUnsigned(bytes: Uint8Array, element: EbmlElement | undefined): numb
 
 function webmHasVideoTrack(bytes: Uint8Array, tracks: EbmlElement): boolean {
   const entries = ebmlChildren(bytes, tracks.payloadStart, tracks.end)?.filter((element) => element.id === "ae" && !element.truncated) ?? [];
+  const trackNumbers = new Set<number>();
+  const trackUids = new Set<number>();
+  for (const track of entries) {
+    const children = ebmlChildren(bytes, track.payloadStart, track.end);
+    const number = ebmlUnsigned(bytes, children?.find((element) => element.id === "d7"));
+    if (number !== null && (number === 0 || trackNumbers.has(number))) return false;
+    if (number !== null) trackNumbers.add(number);
+    const uid = ebmlUnsigned(bytes, children?.find((element) => element.id === "73c5"));
+    if (uid !== null && trackUids.has(uid)) return false;
+    if (uid !== null) trackUids.add(uid);
+  }
   return entries.some((track) => {
     const children = ebmlChildren(bytes, track.payloadStart, track.end);
     const kind = children?.find((element) => element.id === "83");
