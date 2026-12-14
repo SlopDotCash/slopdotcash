@@ -16,9 +16,46 @@ export effect function idList(name: string, text: string | undefined) {
   return ids
 }
 
+export function hasDuplicateJsonKey(text: string): boolean {
+  const stack: Array<{ readonly keys: Set<string> | undefined; expectKey: boolean }> = []
+  let index = 0
+  while (index < text.length) {
+    const character = text[index] ?? ""
+    if (character === '"') {
+      let end = index + 1
+      while (end < text.length && text[end] !== '"') end += text[end] === "\\" ? 2 : 1
+      const frame = stack[stack.length - 1]
+      if (frame?.keys !== undefined && frame.expectKey) {
+        const key = JSON.parse(text.slice(index, end + 1)) as string
+        if (frame.keys.has(key)) return true
+        frame.keys.add(key)
+        frame.expectKey = false
+      }
+      index = end + 1
+    } else if (character === "{") {
+      stack.push({ keys: new Set(), expectKey: true })
+      index += 1
+    } else if (character === "[") {
+      stack.push({ keys: undefined, expectKey: false })
+      index += 1
+    } else if (character === "}" || character === "]") {
+      stack.pop()
+      index += 1
+    } else if (character === ",") {
+      const frame = stack[stack.length - 1]
+      if (frame?.keys !== undefined) frame.expectKey = true
+      index += 1
+    } else {
+      index += 1
+    }
+  }
+  return false
+}
+
 export effect function jsonVar<S extends Schema.Constraint>(name: string, text: string | undefined, schema: S) {
   if (text === undefined || text.trim() === "") throw new ConfigInvalid({ name, issue: "missing" })
   const value: unknown = try Effect.try({ try: () => JSON.parse(text), catch: () => new ConfigInvalid({ name, issue: "not JSON" }) })
+  if (hasDuplicateJsonKey(text)) throw new ConfigInvalid({ name, issue: "repeats a key" })
   const decoded = Schema.decodeUnknownEffect(schema)(value) catch effect () => { throw new ConfigInvalid({ name, issue: "does not match its schema" }) }
   return decoded
 }

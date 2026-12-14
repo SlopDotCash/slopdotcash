@@ -1,0 +1,19 @@
+// spec/fees/runtime.md, "The preflight refuses an incomplete live configuration"
+import { assert, describe, it } from "@effect/vitest"
+import { hasDuplicateJsonKey } from "../src/config.vibe"
+
+const citation = 'spec/fees/runtime.md, "The preflight refuses an incomplete live configuration"'
+
+describe("hasDuplicateJsonKey", () => {
+  it(`finds a key named twice at any depth, plain or escaped (${citation})`, () => {
+    assert.strictEqual(hasDuplicateJsonKey('{"a":1,"a":2}'), true)
+    assert.strictEqual(hasDuplicateJsonKey('{"a":{"b":1,"\\u0062":2}}'), true)
+    assert.strictEqual(hasDuplicateJsonKey('[{"a":1},{"a":2,"a":3}]'), true)
+  })
+
+  it(`does not count a key spelling inside a string value or in another object (${citation})`, () => {
+    assert.strictEqual(hasDuplicateJsonKey('{"a":"\\"a\\":1","b":2}'), false)
+    assert.strictEqual(hasDuplicateJsonKey('[{"a":1},{"a":2}]'), false)
+    assert.strictEqual(hasDuplicateJsonKey('{"a":{"a":1}}'), false)
+  })
+})
