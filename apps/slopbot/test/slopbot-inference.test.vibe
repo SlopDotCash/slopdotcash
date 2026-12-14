@@ -542,6 +542,26 @@ layer(Started, { excludeTestServices: true, timeout: "240 seconds" })((it) => {
     })
   })
 
+  it.effect('Ending exhausted attempts costs no run claim, so fifty of them do not end a run before a due request is claimed (spec/slopbot/valueRequests.md, "A ten-minute claim needs a due row and no other live claim on the same pull request"; spec/slopbot/valueRequests.md, "A request claimed three times without an outcome ends as exhausted attempts")', () => effect {
+    const { world } = try Journey
+    const exhausted = Array.from({ length: 50 }, (_, index) => `bound-${210 + index}`)
+    try batch([
+      sql`DELETE FROM slopbot_installation_allowance WHERE installation_id = 501`,
+      sql`DELETE FROM slopbot_value_processing WHERE state = 'waiting'`,
+      ...exhausted.flatMap((id, index) => [
+        ...requested(id, 210 + index, "2026-11-12T04:00:00.000Z"),
+        sql`INSERT INTO slopbot_value_processing (delivery_id, claim_token, lease_until, state, updated_at, unfinished_claims) VALUES (${id}, ${`bound-token-${index}`}, '2000-01-01T00:00:00.000Z', 'running', '2026-11-12T04:00:00.000Z', 3)`,
+      ]),
+      ...requested("bound-fresh", 261, "2026-11-12T04:01:00.000Z"),
+    ])
+    const now = try Clock.currentTimeMillis
+    const reset = Math.floor(now / 1000) + 1800
+    try orDie(Effect.try(() => world.github.alterNext("GET /rate_limit", () => reply(200, { resources: { core: { limit: 5000, remaining: 5000, reset }, graphql: { limit: 5000, remaining: 5000, reset } } }))))
+    const sent = (try dispatchedValueJobs()).filter((job) => job.deliveryId.startsWith("bound-"))
+    const ended = try (try D1).all(sql`SELECT COUNT(*) AS n FROM slopbot_value_processing WHERE delivery_id LIKE 'bound-%' AND delivery_id <> 'bound-fresh' AND state = 'completed' AND outcome = 'attempts-exhausted'`)
+    try same({ sent: sent.map((job) => job.deliveryId), ended: ended[0]?.n }, { sent: ["bound-fresh"], ended: 50 })
+  })
+
   it.effect(`A queue send failure during dispatchValueRequests releases the unqueued claim without burning unfinished_claims and continues dispatching remaining due requests (spec/slopbot/valueRequests.md, "A ten-minute claim needs a due row and no other live claim on the same pull request"; spec/slopbot/jobQueue.md, "A value job runs at most once and leaves recovery to its claim's lease")`, () => effect {
     const { world } = try Journey
     const ids = ["sendfail-201", "sendfail-202"]

@@ -547,9 +547,8 @@ export effect function dispatchValueRequests() {
   const taken = new Set<string>()
   const deferred = new Set<string>()
   const sent: ValueJob[] = []
-  let abandoned = 0
   let shared = true
-  while (sent.length < runRequests && abandoned < abandonsPerRun && (try Clock.currentTimeMillis) - started < runSeconds * 1000) {
+  while (sent.length < runRequests && (try Clock.currentTimeMillis) - started < runSeconds * 1000) {
     const job = pickDue(due, run, shared ? new Set([...taken, ...deferred]) : taken)
     if (job === undefined) {
       if (!shared || deferred.size === 0) break
@@ -558,7 +557,6 @@ export effect function dispatchValueRequests() {
     }
     if (expiredIds.has(job.deliveryId) && (try abandonUnfinished(job.deliveryId)) !== undefined) {
       taken.add(pullOf(job))
-      abandoned += 1
       continue
     }
     if (pausedSet.has(job.installationId)) {
@@ -576,10 +574,7 @@ export effect function dispatchValueRequests() {
     }
     taken.add(pullOf(job))
     const claimed = try startRequest(run, job.deliveryId)
-    if (claimed.kind !== "claimed") {
-      if (claimed.kind === "abandoned") abandoned += 1
-      continue
-    }
+    if (claimed.kind !== "claimed") continue
     const valueJob: ValueJob = { kind: "value", ...job, claimToken: claimed.claim.token }
     const enqueued = Effect.as(send(valueJob), true) catch effect (error) => {
       try Effect.logWarning(JSON.stringify({ event: "value_request_enqueue_failed", delivery: job.deliveryId, failure: failureOf(error).failure }))
