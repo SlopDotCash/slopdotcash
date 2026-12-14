@@ -1,0 +1,19 @@
+// spec/fees/submissionFeeDeposits.md, "A deposit pays its pull request only when it meets every term, and only one deposit pays it"
+import { assert, describe, it } from "@effect/vitest"
+import { resolveSolanaPayDeployment } from "../src/submissionFee/solanaPay.vibe"
+
+const citation = 'spec/fees/submissionFeeDeposits.md, "A deposit pays its pull request only when it meets every term, and only one deposit pays it"'
+
+describe("resolveSolanaPayDeployment RPC URL case", () => {
+  it(`reads the RPC scheme and loopback host in any case (${citation})`, () => {
+    for (const url of ["https://rpc.example", "HTTPS://rpc.example", "http://localhost:8899", "http://LOCALHOST:8899", "http://localhost.:8899", "http://127.0.0.1:8899", "http://[::1]:8899"]) {
+      assert.notStrictEqual(resolveSolanaPayDeployment({ RPC_URL_SUBMISSION_FEE_SOLANA: url }), undefined, url)
+    }
+  })
+
+  it(`still refuses a non-loopback plain HTTP RPC (${citation})`, () => {
+    for (const url of ["http://example.com", "http://127.0.0.1.evil.example", "http://localhost@evil.example", "ftp://rpc.example"]) {
+      assert.strictEqual(resolveSolanaPayDeployment({ RPC_URL_SUBMISSION_FEE_SOLANA: url }), undefined, url)
+    }
+  })
+})
