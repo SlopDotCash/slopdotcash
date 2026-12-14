@@ -471,7 +471,7 @@ describe("Sponsor picks name their source", () => {
     const wallet = fakeWallet();
     await openPot(backend);
     await expect.element(text("Committed picks: 0 batches")).toBeVisible();
-    await userEvent.fill(page.getByRole("textbox", { name: "GitHub login 1", exact: true }), "lin");
+    await userEvent.fill(page.getByRole("textbox", { name: "GitHub login 1", exact: true }), "@lin");
     await userEvent.fill(page.getByRole("textbox", { name: "Amount 1 (USDC)", exact: true }), "50");
     await userEvent.fill(page.getByRole("textbox", { name: "Reason 1", exact: true }), "First working proof of lemma 4.");
     const reason = "First working proof of lemma 4.";
@@ -547,7 +547,7 @@ describe("Create a prize pot", () => {
     await userEvent.fill(page.getByRole("textbox", { name: "Amount (USDC)", exact: true }), "100");
     await userEvent.fill(page.getByLabelText("Window starts (UTC)", { exact: true }), "2027-01-04");
     await userEvent.fill(page.getByLabelText("Window ends (UTC)", { exact: true }), "2027-02-01");
-    await userEvent.fill(page.getByRole("textbox", { name: "Other sponsor accounts", exact: true }), "lin, octo-bot");
+    await userEvent.fill(page.getByRole("textbox", { name: "Other sponsor accounts", exact: true }), "@lin, @octo-bot");
     await userEvent.click(button("Create the prize"));
     await expect.poll(() => created).toEqual(["pz_new"]);
     const sent = backend.posted.at(-1)?.body as Record<string, unknown>;
