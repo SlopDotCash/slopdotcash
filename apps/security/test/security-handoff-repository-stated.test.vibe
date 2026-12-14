@@ -1,0 +1,11 @@
+// spec/security/reportingReadiness.md, "Only a fresh, enabled, verified observation is ready"
+import { assert, describe, it } from "@effect/vitest"
+import { handoffUrl } from "../src/intake/availability.vibe"
+
+const citation = `spec/security/reportingReadiness.md, "Only a fresh, enabled, verified observation is ready"`
+
+describe("handoffUrl", () => {
+  it(`hands off only to the named repository (${citation})`, () => {
+    assert.deepStrictEqual([handoffUrl("owner/repo"), handoffUrl("../repo"), handoffUrl("owner/repo/extra"), handoffUrl("owner/repo?x=1")], ["https://github.com/owner/repo/security/advisories/new", "https://github.com/security/advisories/new", "https://github.com/security/advisories/new", "https://github.com/security/advisories/new"])
+  })
+})

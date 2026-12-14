@@ -83,7 +83,9 @@ export effect function reportingCache(project: ProjectView) {
 }
 
 export function handoffUrl(repository: string) {
-  return `https://github.com/${repository}/security/advisories/new`
+  const parts = repository.split("/")
+  const stated = parts.length === 2 && parts.every((part) => /^[A-Za-z0-9_.-]+$/u.test(part) && part !== "." && part !== "..")
+  return stated ? `https://github.com/${parts.map(encodeURIComponent).join("/")}/security/advisories/new` : "https://github.com/security/advisories/new"
 }
 
 export effect function readiness(id: string) {
