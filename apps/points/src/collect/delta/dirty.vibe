@@ -48,6 +48,8 @@ export function searchRangeMarker(range: SearchRange): string {
 
 export function searchRangeOf(id: string): SearchRange | undefined {
   const [prefix, repositoryNodeId, qualifier, kindQualifier, from, to, ...rest] = id.split("|")
+  const canonical = /^(0|-?[1-9][0-9]*)$/u
+  if (from === undefined || to === undefined || !canonical.test(from) || !canonical.test(to)) return undefined
   const fromMs = Number(from)
   const toMs = Number(to)
   const knownQualifier = qualifiers.find((value) => value === qualifier)

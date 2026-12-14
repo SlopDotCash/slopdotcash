@@ -1,0 +1,11 @@
+// spec/points/census.md, "Pages follow the cursor chain and a changed count stops the pass"
+import { assert, describe, it } from "@effect/vitest"
+import { searchRangeOf } from "../src/collect/delta/dirty.vibe"
+
+const citation = 'spec/points/census.md, "Pages follow the cursor chain and a changed count stops the pass"'
+
+describe("searchRangeOf", () => {
+  it(`reads a marker bound only as canonical decimal (${citation})`, () => {
+    assert.deepStrictEqual(["search-range|repo|closed|is:pr|1000|2000", "search-range|repo|closed|is:pr|0x10|2000", "search-range|repo|closed|is:pr|1e3|2000", "search-range|repo|closed|is:pr|01000|2000", "search-range|repo|closed|is:pr|+1000|2000", "search-range|repo|closed|is:pr||2000", "search-range|repo|closed|is:pr|2000|1000"].map((value) => searchRangeOf(value)?.fromMs), [1000, undefined, undefined, undefined, undefined, undefined, undefined])
+  })
+})
