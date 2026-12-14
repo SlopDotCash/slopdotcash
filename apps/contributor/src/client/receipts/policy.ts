@@ -72,18 +72,18 @@ export function policyJoin(j: Join): JoinVerdict {
   //@ ensures \result === "Joined" && !j.v1Schema && j.active ==> exists(k, 0 <= k && k < j.bindings.length && j.bindings[k].disclosure.policyRevision === j.acknowledgement.policyRevision && forall(m, 0 <= m && m < k ==> j.bindings[m].disclosure.policyRevision !== j.acknowledgement.policyRevision) && j.startedAt >= j.bindings[k].activatedAt && sameDisclosure(j.bindings[k].disclosure, j.acknowledgement))
   if (!j.sameProject) return "OtherProject";
   if (j.v1Schema) {
-    if (j.active && j.completedAt >= j.activatedAt) return "LegacyAfterActivation";
+    if (j.active && (!Number.isFinite(j.completedAt) || !Number.isFinite(j.activatedAt) || j.completedAt >= j.activatedAt)) return "LegacyAfterActivation";
     return "Joined";
   }
   if (!j.active) {
     if (!j.acknowledged || !sameDisclosure(j.acknowledgement, j.disclosed)) return "DisclosureMismatch";
     return "Joined";
   }
-  if (j.startedAt < j.activatedAt) return "StartedBeforeActivation";
+  if (!Number.isFinite(j.startedAt) || !Number.isFinite(j.activatedAt) || j.startedAt < j.activatedAt) return "StartedBeforeActivation";
   if (!j.acknowledged) return "PinnedMismatch";
   const index = pinnedIndex(j.bindings, j.acknowledgement.policyRevision);
   if (index < 0) return "PinnedMismatch";
-  if (j.startedAt < j.bindings[index].activatedAt || !sameDisclosure(j.bindings[index].disclosure, j.acknowledgement)) return "PinnedMismatch";
+  if (!Number.isFinite(j.bindings[index].activatedAt) || j.startedAt < j.bindings[index].activatedAt || !sameDisclosure(j.bindings[index].disclosure, j.acknowledgement)) return "PinnedMismatch";
   return "Joined";
 }
 
