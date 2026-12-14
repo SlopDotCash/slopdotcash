@@ -1,0 +1,14 @@
+// spec/slopbot/marketplace.md, "Paid organization plans require 100 active Marketplace installs and free plans cover public repositories only"
+import { assert, describe, it } from "@effect/vitest"
+import { parseRepoParams } from "../src/marketplace/routes.vibe"
+
+const citation = 'spec/slopbot/marketplace.md, "Paid organization plans require 100 active Marketplace installs and free plans cover public repositories only"'
+
+describe("parseRepoParams", () => {
+  it(`refuses a repeated repository or repositoryId (${citation})`, () => {
+    assert.deepStrictEqual(
+      ["repository=owner/repo&repositoryId=42", "repository=owner/repo&repository=other/repo&repositoryId=42", "repository=owner/repo&repositoryId=42&repositoryId=43", "repository=owner/repo&repositoryId=042", ""].map((query) => parseRepoParams(new URLSearchParams(query))?.path ?? null),
+      ["owner/repo", null, null, null, null],
+    )
+  })
+})
