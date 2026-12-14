@@ -23,7 +23,7 @@ export function intakeToken(vars: IntakeVars) {
     const production = deploymentOrigins("production").identity
     const renews = (try tierOf(vars.SLOP_ENVIRONMENT)) === "production" && (vars.IDENTITY_PUBLIC_ORIGIN ?? production) === production
     const text = vars.GITHUB_INTAKE_STATUS_TOKEN
-    return { token: text === undefined ? undefined : Redacted.make(text), renews }
+    return { token: text === undefined || text.trim() === "" ? undefined : Redacted.make(text), renews }
   })
 }
 

@@ -1,0 +1,17 @@
+// spec/operations/intakeHealth.md, "A usable answer replaces the observation; anything else leaves it to expire"
+import { assert, describe, it } from "@effect/vitest"
+import { IntakeToken, intakeToken } from "../src/intakeHealth/renewal.vibe"
+
+const citation = `spec/operations/intakeHealth.md, "A usable answer replaces the observation; anything else leaves it to expire"`
+
+effect function tokenOf(text: string) {
+  provide intakeToken({ GITHUB_INTAKE_STATUS_TOKEN: text }) {
+    return (try IntakeToken).token
+  }
+}
+
+describe("intakeToken", () => {
+  it.effect(`treats an empty configured token as no token (${citation})`, () => effect {
+    assert.deepStrictEqual([try tokenOf("  "), (try tokenOf("token")) === undefined], [undefined, false])
+  })
+})
