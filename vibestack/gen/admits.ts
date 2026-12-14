@@ -66,6 +66,10 @@ function reading(funs: Json[], vals: Json[], variants: ReadonlySet<string>) {
       case "contains": return members(value(a)).some((x) => same(x, value(b)));
       case "in": return members(value(b)).some((x) => same(x, value(a)));
       case "union": return [...members(value(a)), ...members(value(b))];
+      case "exclude": { const excluded = members(value(b)); return members(value(a)).filter((x) => !excluded.some((y) => same(x, y))); }
+      case "intersect": { const kept = members(value(b)); return members(value(a)).filter((x) => kept.some((y) => same(x, y))); }
+      case "subseteq": { const whole = members(value(b)); return members(value(a)).every((x) => whole.some((y) => same(x, y))); }
+      case "size": return members(value(a)).filter((x, at, all) => !all.slice(0, at).some((y) => same(x, y))).length;
     }
     const called = defined.get(e.opcode);
     if (called?.expr.kind !== "lambda" || called.expr.params.length !== e.args.length) throw new Unread();
