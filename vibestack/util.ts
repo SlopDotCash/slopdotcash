@@ -684,7 +684,12 @@ export function manifest(dir: string) {
   const cached = manifestCache.get(file);
   if (cached && cached.stamp === at) return cached.value;
   try {
-    const value = JSON.parse(fs.readFileSync(file, "utf8")) as Record<string, any>;
+    const parsed: unknown = JSON.parse(fs.readFileSync(file, "utf8"));
+    // A package.json holding valid JSON that is not an object (null, a
+    // string, a list) is no manifest at all; returning it crashed
+    // packageScripts/packageManager with a raw TypeError and poisoned
+    // the cache with the non-record.
+    const value = (typeof parsed === "object" && parsed !== null && !Array.isArray(parsed) ? parsed : {}) as Record<string, any>;
     if (at === undefined) manifestCache.delete(file);
     else putBounded(manifestCache, MANIFEST_CACHE_LIMIT, file, { stamp: at, value });
     return value;
