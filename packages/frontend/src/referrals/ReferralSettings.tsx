@@ -35,7 +35,6 @@ function NameForm({ settings, problem, onEdit, onSave }: NameFormProps) {
           autoComplete="off"
           spellCheck={false}
           required
-          maxLength={32}
           disabled={saving}
           invalid={failed}
           value={text}
