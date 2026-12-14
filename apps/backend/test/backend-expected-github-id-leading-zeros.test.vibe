@@ -1,0 +1,11 @@
+// spec/backend/accounts.md, "Members are keyed by an immutable actor and numeric GitHub ID, and sessions by server-issued IDs"
+import { assert, describe, it } from "@effect/vitest"
+import { expectedGithubIdOf } from "../src/caller/live.vibe"
+
+const citation = `spec/backend/accounts.md, "Members are keyed by an immutable actor and numeric GitHub ID, and sessions by server-issued IDs"`
+
+describe("expectedGithubIdOf", () => {
+  it(`reads an expected GitHub id with leading zeros (${citation})`, () => {
+    assert.deepStrictEqual(["123", "00123", "0", "000", "12a", " 123"].map((text) => expectedGithubIdOf(text)), ["123", "123", undefined, undefined, undefined, undefined])
+  })
+})

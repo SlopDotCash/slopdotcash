@@ -7,6 +7,11 @@ import { sessionMember, walletSessionMember } from "../session.vibe"
 
 const githubIdPattern = /^[1-9][0-9]{0,19}$/u
 
+export function expectedGithubIdOf(text: string): string | undefined {
+  const stripped = text.replace(/^0+(?=\d)/u, "")
+  return githubIdPattern.test(stripped) ? stripped : undefined
+}
+
 effect function signedIn(route?: Pick<AnyRoute, "walletSignIn">) {
   const member = try sessionMember()
   if (member !== undefined || route?.walletSignIn !== true) return member
@@ -19,10 +24,11 @@ effect function current(route?: Pick<AnyRoute, "walletSignIn">) {
     throw error
   }
   if (member === undefined) throw new Unauthenticated()
-  const expected = (try HttpServerRequest.HttpServerRequest).headers["x-slop-expected-github-id"]
-  if (expected !== undefined) {
+  const presented = (try HttpServerRequest.HttpServerRequest).headers["x-slop-expected-github-id"]
+  if (presented !== undefined) {
     const malformed = getProjectSetup.invalidExpectedActor
-    if (!githubIdPattern.test(expected)) throw refuse(malformed.status, malformed.error, malformed.message)
+    const expected = expectedGithubIdOf(presented)
+    if (expected === undefined) throw refuse(malformed.status, malformed.error, malformed.message)
     if (expected !== member.github_id) throw new ActorChanged({ expected })
   }
   return { githubId: member.github_id, login: member.login, actorId: member.actor_id }
