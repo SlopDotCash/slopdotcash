@@ -296,7 +296,7 @@ export function changes(before: ReadonlyMap<string, Uint8Array>, after: Readonly
     const additions = diff?.additions ?? 0, deletions = diff?.deletions ?? 0;
     result.push({ sha: null, filename: removedPath, status: "removed", additions, deletions, changes: additions + deletions, ...(diff === undefined ? {} : { patch: diff.patch }) });
   }
-  return result.sort((a, b) => a.filename.localeCompare(b.filename));
+  return result.sort((a, b) => Buffer.compare(Buffer.from(a.filename), Buffer.from(b.filename)));
 }
 
 /** @throws {never} */
