@@ -1,0 +1,11 @@
+// spec/security/program.md, "A program revision needs current owner authority and exact split rules"
+import { assert, describe, it } from "@effect/vitest"
+import { repeatedJsonKey } from "../src/program/store.vibe"
+
+const citation = `spec/security/program.md, "A program revision needs current owner authority and exact split rules"`
+
+describe("repeatedJsonKey", () => {
+  it(`refuses a program revision manifest naming one field twice (${citation})`, () => {
+    assert.deepStrictEqual(['{"securityBounty":{}}', '{"securityBounty":{},"securityBounty":{}}', '{"securityBounty":{"split":{},"\\u0073plit":{}}}', '{"securityBounty":"\\"securityBounty\\":1"}', '[{"securityBounty":{}},{"securityBounty":{}}]'].map((text) => repeatedJsonKey(text)), [false, true, true, false, false])
+  })
+})
