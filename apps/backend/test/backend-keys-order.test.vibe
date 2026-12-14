@@ -1,0 +1,11 @@
+// spec/backend/walletSignIn.md, "A sign-in challenge names one wallet, lasts five minutes and is used at most once"
+import { assert, describe, it } from "@effect/vitest"
+import { keysOf } from "../src/accounts/routes/membership.vibe"
+
+const citation = `spec/backend/walletSignIn.md, "A sign-in challenge names one wallet, lasts five minutes and is used at most once"`
+
+describe("keysOf", () => {
+  it(`reads a request body whose fields arrive in another order (${citation})`, () => {
+    assert.deepStrictEqual([keysOf({ challengeId: "a", signature: "b" }), keysOf({ signature: "b", challengeId: "a" }), keysOf({ address: "a" }), keysOf({ address: "a", extra: 1 })], ["challengeId,signature", "challengeId,signature", "address", "address,extra"])
+  })
+})

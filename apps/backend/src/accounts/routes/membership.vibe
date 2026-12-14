@@ -90,7 +90,7 @@ export effect function boundedObject(limitBytes: number) {
 }
 
 export function keysOf(value: Readonly<Record<string, unknown>>) {
-  return Object.keys(value).join()
+  return Object.keys(value).sort().join()
 }
 
 export effect function presentedSession() {
