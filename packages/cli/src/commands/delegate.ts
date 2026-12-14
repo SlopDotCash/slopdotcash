@@ -49,7 +49,7 @@ export async function runDelegatedTool(
 ): Promise<CommandResult> {
   const outChunks: string[] = [];
   const errChunks: string[] = [];
-  const exitCode = await invoke(args, ctx.rootDir, {
+  const reported = await invoke(args, ctx.rootDir, {
     stdout: (chunk) => {
       outChunks.push(chunk);
     },
@@ -57,6 +57,7 @@ export async function runDelegatedTool(
       errChunks.push(chunk);
     },
   });
+  const exitCode = Number.isSafeInteger(reported) && reported >= 0 && reported <= 255 ? reported : 1;
   const outText = outChunks.join("");
   const rawErr = errChunks.join("");
   const errText = rawErr.trim();
