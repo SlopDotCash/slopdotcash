@@ -39,4 +39,8 @@ it('refuses a security case where a restricted security case view carries its ve
   expect(caseOf(caseRecordOf({ verifiedAt: undefined }))).toBeUndefined();
   expect(caseOf(caseRecordOf({ verifiedAt: "" }))).toBeUndefined();
   expect(caseOf(caseRecordOf({ verifiedAt: "   " }))).toBeUndefined();
+  expect(caseOf(caseRecordOf({ verifiedAt: "soon" }))).toBeUndefined();
+  expect(caseOf(caseRecordOf({ verifiedAt: "\u200B" }))).toBeUndefined();
+  expect(caseOf(caseRecordOf({ verifiedAt: "2026-13-40T99:99:99Z" }))).toBeUndefined();
+  expect(caseOf(caseRecordOf({ verifiedAt: " 2026-12-14T09:00:00Z " }))).toBeUndefined();
 });
