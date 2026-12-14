@@ -1,9 +1,9 @@
-// spec/frontend/recordPages.md, "Every registered project is in exactly one table"
+// spec/frontend/recordPages.md, "Story: Read the public record and published payout receipts without mistaking failure for an empty record"
 import { Effect } from "effect";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { loadPublicRecord } from "../src/reads/record.vibe";
 
-const citation = 'spec/frontend/recordPages.md, "Every registered project is in exactly one table"';
+const citation = 'spec/frontend/recordPages.md, "Story: Read the public record and published payout receipts without mistaking failure for an empty record"';
 
 function validRecord() {
   return {
