@@ -32,6 +32,7 @@ export function exactJsonIdentity(source: string): string | null {
     const tokens = source.match(tokenPattern) ?? [];
     let cursor = 0;
     const value = (path: ReadonlyArray<string>): unknown => {
+      if (path.length > 64) throw new DuplicateKey("depth");
       const token = tokens[cursor++];
       if (token === "{") {
         const entries = new Map<string, unknown>();
