@@ -25,7 +25,7 @@ import { prove } from "../../machine.ts";
 import { findSecrets, redactHeaders, redactPayload, redactStringSecrets, redactUrl } from "../../redact.ts";
 import remoteCache, { resolvePrefix } from "../../remote-cache.ts";
 import { upgradeProject, MANIFEST_PATH } from "../../upgrade.ts";
-import { filesUnder, pruneSidecars, servedAt, tokenize } from "../../util.ts";
+import { filesUnder, pruneSidecars, scanPythonTestDefs, servedAt, tokenize } from "../../util.ts";
 import { vibelangHmrGuard } from "../../vite.ts";
 import { worktreesCommand } from "../../worktrees.ts";
 
@@ -656,5 +656,41 @@ describe("vite.ts, conformance.ts, conform.ts, machine.ts, util.ts, remote-cache
       "dist/index.html": "<html></html>\n",
     });
     expect(isFreshDist(root)).toBe(false);
+  });
+
+  it("keeps a Python test span open across a dedented triple-quoted payload and invents no test inside it", () => {
+    expect(scanPythonTestDefs([
+      "def test_payload():",
+      "    expected = '''",
+      "line at column zero",
+      "def test_phantom():",
+      "    '''",
+      "    assert expected",
+      "",
+      "def test_next():",
+      "    assert True",
+    ])).toEqual([
+      { name: "test_payload", startLine: 1, endLine: 7 },
+      { name: "test_next", startLine: 8, endLine: 9 },
+    ]);
+    expect(scanPythonTestDefs([
+      '"""Examples:',
+      "def test_example():",
+      "    pass",
+      '"""',
+      "def test_real():",
+      "    assert True",
+    ])).toEqual([{ name: "test_real", startLine: 5, endLine: 6 }]);
+    expect(scanPythonTestDefs([
+      "# a ''' in a comment",
+      "def test_plain():",
+      "    marker = \"'''\"",
+      "    assert marker",
+      "def test_after():",
+      "    assert True",
+    ])).toEqual([
+      { name: "test_plain", startLine: 2, endLine: 4 },
+      { name: "test_after", startLine: 5, endLine: 6 },
+    ]);
   });
 });
