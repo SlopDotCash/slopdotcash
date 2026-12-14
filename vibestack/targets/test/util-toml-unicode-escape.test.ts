@@ -8,4 +8,13 @@ describe("parseTomlStringArray escapes", () => {
     const literal = "[workspace]\nmembers = ['crates/a\\b']";
     expect(parseTomlStringArray(literal, /^\[workspace\]$/iu, "members")).toEqual(["crates/a/b"]);
   });
+
+  it("a malformed unicode escape stays literal instead of throwing or decoding short", () => {
+    const text = '[workspace]\nmembers = ["crates/\\U00110000", "crates/\\uD800", "crates/\\u12"]';
+    expect(parseTomlStringArray(text, /^\[workspace\]$/iu, "members")).toEqual([
+      "crates/U00110000",
+      "crates/uD800",
+      "crates/u12",
+    ]);
+  });
 });
