@@ -84,9 +84,13 @@ function millis(value: string) {
   return Date.parse(value)
 }
 
+export function githubHost(hostname: string): boolean {
+  return hostname === "github.com" || hostname === "github.com."
+}
+
 function canonicalGitHubUrl(value: string, paths: ReadonlyArray<string>, hash?: RegExp) {
   const url = value.length <= 512 ? parsedUrl(value) : undefined
-  if (url === undefined || url.protocol !== "https:" || url.hostname !== "github.com" || url.search !== "" || url.username !== "" || url.password !== "" || url.port !== "") return false
+  if (url === undefined || url.protocol !== "https:" || !githubHost(url.hostname) || url.search !== "" || url.username !== "" || url.password !== "" || url.port !== "") return false
   if (!paths.some((path) => url.pathname.toLowerCase() === path.toLowerCase())) return false
   return hash === undefined ? url.hash === "" : hash.test(url.hash)
 }
@@ -140,7 +144,7 @@ effect function validated(input: ManifestInput, scope: EvaluationScope) {
   if (!exactUtc(manifest.occurredAt)) throw new EvaluationRefused({ path, reason: "evaluator award.occurredAt is not a UTC timestamp" })
   if (!bounded(review.reviewer, 39, loginPattern)) throw new EvaluationRefused({ path, reason: "evaluator award.review.reviewer is invalid" })
   const decision = review.decisionUrl.length <= 512 ? parsedUrl(review.decisionUrl) : undefined
-  if (decision === undefined || decision.protocol !== "https:" || decision.hostname !== "github.com" || !reviewPullPath.test(decision.pathname) || decision.search !== "" || decision.hash !== "" || decision.username !== "" || decision.password !== "" || decision.port !== "") {
+  if (decision === undefined || decision.protocol !== "https:" || !githubHost(decision.hostname) || !reviewPullPath.test(decision.pathname) || decision.search !== "" || decision.hash !== "" || decision.username !== "" || decision.password !== "" || decision.port !== "") {
     throw new EvaluationRefused({ path, reason: "evaluator award.review.decisionUrl must be a Slop review pull request" })
   }
   if (!exactUtc(review.reviewedAt)) throw new EvaluationRefused({ path, reason: "evaluator award.review.reviewedAt is not a UTC timestamp" })
