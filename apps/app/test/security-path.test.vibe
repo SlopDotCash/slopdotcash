@@ -1,0 +1,31 @@
+import { assert, it } from "@effect/vitest"
+import { securityPath } from "../src/worker/pages.vibe"
+
+it('securityPath matches whole segments, including the percent-encoded form', () => {
+  assert.deepStrictEqual(
+    {
+      exact: securityPath("/api/v1/security-cases"),
+      child: securityPath("/api/v1/security-cases/case-1"),
+      lookalike: securityPath("/api/v1/security-cases-evil"),
+      encoded: securityPath("/api/v1/security%2Dcases/case-1"),
+      submissions: securityPath("/api/v1/security-submissions/sub-1"),
+      vetting: securityPath("/api/v1/vetting/evidence"),
+      vettingLookalike: securityPath("/api/v1/vetting/evidencex"),
+      operator: securityPath("/api/v1/operator/vetting-evidence/ev-1"),
+      undecodable: securityPath("/api/v1/security-cases%zz"),
+      payments: securityPath("/api/v1/payments/x"),
+    },
+    {
+      exact: true,
+      child: true,
+      lookalike: false,
+      encoded: true,
+      submissions: true,
+      vetting: true,
+      vettingLookalike: false,
+      operator: true,
+      undecodable: false,
+      payments: false,
+    },
+  )
+})

@@ -152,12 +152,16 @@ const privateNoStoreHeaders = { "cache-control": "private, no-store" } as const
 const securityRefusalHeaders = { "cache-control": "private, no-store", "x-robots-tag": "noindex" } as const
 const traceContractHeaders = { "x-slop-trace-api-contract": "private-trace-v1-opaque-hmac-v1" } as const
 
-function securityPath(path: string) {
-  return path.startsWith("/api/v1/security-cases")
-    || path.startsWith("/api/v1/security-programs")
-    || path.startsWith("/api/v1/security-submissions")
-    || path.startsWith("/api/v1/operator/vetting-evidence")
-    || path.startsWith("/api/v1/vetting/evidence")
+const securityPrefixes = ["/api/v1/security-cases", "/api/v1/security-programs", "/api/v1/security-submissions", "/api/v1/operator/vetting-evidence", "/api/v1/vetting/evidence"]
+
+export function securityPath(path: string) {
+  let decoded = path
+  try {
+    decoded = decodeURIComponent(path)
+  } catch {
+    decoded = path
+  }
+  return securityPrefixes.some((base) => decoded === base || decoded.startsWith(base + "/"))
 }
 
 effect function unmatchedPagesApiResponse() {
