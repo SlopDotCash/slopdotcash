@@ -1,0 +1,13 @@
+// spec/backend/projectFeed.md, "A stranger's post or reply is served only without a moderation label and with text left after cleaning"
+import { assert, it } from "@effect/vitest"
+import { handleOf } from "../src/projects/feed/text.ts"
+
+it('reads a Bluesky handle written in another case as the same handle (spec/backend/projectFeed.md, "A stranger's post or reply is served only without a moderation label and with text left after cleaning")', () => {
+  assert.strictEqual(handleOf("alice.bsky.social"), "alice.bsky.social")
+  assert.strictEqual(handleOf("Alice.Bsky.Social"), "alice.bsky.social")
+  assert.strictEqual(handleOf("ALICE.BSKY.SOCIAL"), "alice.bsky.social")
+  assert.strictEqual(handleOf("handle.invalid"), "someone")
+  assert.strictEqual(handleOf("HANDLE.INVALID"), "someone")
+  assert.strictEqual(handleOf("not a handle"), "someone")
+  assert.strictEqual(handleOf(undefined), "someone")
+})
