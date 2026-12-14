@@ -227,6 +227,10 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "60
     try same(code(try area.request(`${managePosts}/${id}/video`, { json: { mediaId: media.id, revision: 2 }, as: admin })), [409, "video_not_attachable"])
     const completed = try area.request(`/api/v1/blog/manage/media/${media.id}/complete`, { json: {}, as: admin })
     try same([completed.status, code(try putLastPart(path))], [200, [404, "upload_not_found"]])
+    try area.sql("UPDATE blog_media SET status = 'uploading', stored_at = NULL WHERE id = ?", media.id)
+    const retried = try area.request(`/api/v1/blog/manage/media/${media.id}/complete`, { json: {}, as: admin })
+    const retriedRows = try area.sql("SELECT status FROM blog_media WHERE id = ?", media.id)
+    try same([retried.status, retriedRows.map((row) => row.status)], [200, ["stored"]])
 
     const attached = try area.request(`${managePosts}/${id}/video`, { json: { mediaId: media.id, revision: 2 }, as: admin })
     try same([attached.status, (post(attached).video as { readonly id?: string } | null)?.id], [200, media.id])

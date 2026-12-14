@@ -257,9 +257,9 @@ effect function completed(mediaId: string, actor: Actor) {
   const row = try requiredRow(media.post_id)
   if (!canComplete(modelOf(row, media, parts.length, try Clock.currentTimeMillis), by)) throw refused(409, "upload_incomplete", `${parts.length} of ${media.part_count} parts are stored.`)
   const objects = try BlogMedia
-  const size = objects.finish(media.object_key, media.upload_id, parts.map((part) => ({ partNumber: part.part_number, etag: part.etag }))) catch effect () => {
-    throw refused(503, "media_unavailable", "Media storage is unavailable. Try again.")
-  }
+  const finished = objects.finish(media.object_key, media.upload_id, parts.map((part) => ({ partNumber: part.part_number, etag: part.etag }))) catch () => undefined
+  const size = finished ?? (objects.size(media.object_key) catch () => undefined)
+  if (size === undefined) throw refused(503, "media_unavailable", "Media storage is unavailable. Try again.")
   if (size !== media.size_bytes) throw refused(409, "upload_size_mismatch", "The stored file is not the size that was reserved.")
   if (!(try markStored(media.id, try isoAt(try Clock.currentTimeMillis)))) throw refused(409, "upload_not_found", "This upload is not open.")
   return { media: mediaAnswer({ ...media, status: "stored" }) }
