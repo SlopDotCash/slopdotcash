@@ -102,8 +102,8 @@ function secondsOf(iso: string): number {
   return Number.isFinite(ms) ? Math.max(1, Math.floor(ms / 1000)) : 1
 }
 
-function validHttpsUrl(raw: string): boolean {
-  if (raw.length > 200 || !raw.startsWith("https://")) return false
+export function validHttpsUrl(raw: string): boolean {
+  if (raw.length > 200 || !/^https:[/][/][^\s\\]+$/iu.test(raw)) return false
   try {
     const parsed = new URL(raw)
     return parsed.protocol === "https:" && parsed.username === "" && parsed.password === "" && parsed.hostname.length > 0
