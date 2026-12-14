@@ -168,11 +168,11 @@ function canonicalizeAbiParam(param: Record<string, unknown>): string {
   return `${core}${indexed}${name}`;
 }
 
-/** An entry's mutability, reading the legacy `constant`/`payable` booleans as the `stateMutability` they spell. */
 function abiMutability(item: Record<string, unknown>): string | undefined {
   if (typeof item.stateMutability === "string" && item.stateMutability) return item.stateMutability;
   if (item.payable === true) return "payable";
   if (item.constant === true) return "view";
+  if (item.type === "function" && (item.constant === false || item.payable === false)) return "nonpayable";
   return undefined;
 }
 
