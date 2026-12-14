@@ -41,9 +41,15 @@ export const aPreparedPrizeBindingHasOneAttesterSignatureAndAnEmptyWalletSlot = 
   [Uint8Array.from([1, ...preparedPrize.slice(1)]), false],
 ], preparedPrizeBindingShape);
 
+const withByte = (bytes: Uint8Array, index: number, value: number): Uint8Array => Uint8Array.from(bytes, (byte, at) => (at === index ? value : byte));
+
 export const onlyTheWalletSlotChangesWhenTheDestinationSigns = vectors<readonly [Uint8Array, Uint8Array, Uint8Array], boolean>([
   [[prepared, signed, destination], true],
   [[prepared, reSigned, destination], false],
   [[prepared, signed, otherDestination], false],
   [[prepared, signed.slice(0, signed.length - 1), destination], false],
+  [[prepared, prepared, destination], false],
+  [[prepared.slice(0, 300), signed.slice(0, 300), destination], false],
+  [[withByte(prepared, 132, 33), withByte(signed, 132, 33), destination], false],
+  [[withByte(prepared, 130, 0), withByte(signed, 130, 0), destination], false],
 ], ([before, after, key]) => signedCompletesPrepared(before, after, key));
