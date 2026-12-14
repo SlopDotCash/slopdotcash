@@ -20,8 +20,8 @@ interface Target {
   readonly external: ReadonlyArray<string | RegExp>;
 }
 
-const workerConditions = ["workerd", "worker", "import", "default"];
-const nodeConditions = ["node", "import", "default"];
+export const workerConditions: ReadonlyArray<string> = ["workerd", "worker", "import", "default"];
+export const nodeConditions: ReadonlyArray<string> = ["node", "import", "default"];
 const workerExternal = [/^cloudflare:/];
 const nodeCompatExternal = [/^cloudflare:/, /^node:/];
 const nodeExternal = [/^node:/, ...builtinModules];
@@ -30,8 +30,8 @@ const localNodeExternal = [...nodeExternal, /^miniflare(?:\/|$)/u, /^wrangler(?:
 function single(entry: string): UserConfig {
   return {
     plugins: [vibelang()],
-    resolve: { conditions: workerConditions },
-    ssr: { noExternal: true, target: "webworker", resolve: { conditions: workerConditions, externalConditions: ["workerd", "worker"] } },
+    resolve: { conditions: [...workerConditions] },
+    ssr: { noExternal: true, target: "webworker", resolve: { conditions: [...workerConditions], externalConditions: ["workerd", "worker"] } },
     build: {
       ssr: entry,
       outDir: "dist",

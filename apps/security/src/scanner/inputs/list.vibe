@@ -64,17 +64,18 @@ export effect function scannerInputs(root: string) {
       continue
     }
     for (const specifier of codeImports(text)) {
-      const target = resolveImport(path, specifier, workspace)
-      if (target.kind === "unresolved") throw refusedWith(`Unresolved scanner import ${specifier} in ${path}`)
-      if (target.kind === "external") continue
-      if (target.manifest !== undefined) queue.push(target.manifest)
-      if (target.kind === "file") {
-        queue.push(target.path)
-        continue
+      for (const target of resolveImport(path, specifier, workspace)) {
+        if (target.kind === "unresolved") throw refusedWith(`Unresolved scanner import ${specifier} in ${path}`)
+        if (target.kind === "external") continue
+        if (target.manifest !== undefined) queue.push(target.manifest)
+        if (target.kind === "file") {
+          queue.push(target.path)
+          continue
+        }
+        const spec = specOfModule(target.module, workspace)
+        if (spec === undefined) throw refusedWith(`Generated module ${target.module} imported by ${path} has no spec`)
+        if (spec !== null) queue.push(spec)
       }
-      const spec = specOfModule(target.module, workspace)
-      if (spec === undefined) throw refusedWith(`Generated module ${target.module} imported by ${path} has no spec`)
-      if (spec !== null) queue.push(spec)
     }
   }
   for (const path of [...directoryInputs(tracked), ...SCANNER_FILES]) {

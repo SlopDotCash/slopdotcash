@@ -1,5 +1,6 @@
 // spec/security/scanController.md, "A deployed release serves the scanner input list of its own commit"; spec/security/scanController.md, "The controller runs a pass only on the same commit or an unchanged earlier commit of its branch"
 import { posix } from "node:path";
+import { nodeConditions, workerConditions } from "@repo/platform/vite";
 import type { RunnerCompare } from "../../../gen/security__scanController.ts";
 
 export const SCANNER_ENTRIES = [
@@ -168,33 +169,33 @@ function located(base: string, workspace: Workspace, manifest?: string): Resolve
   return { kind: "unresolved" };
 }
 
-const RUNTIME_CONDITIONS = ["workerd", "worker", "node", "import", "default"];
+const RUNTIME_CONDITION_SETS = [workerConditions, nodeConditions] as const;
 
-function exportTarget(value: unknown): string | undefined {
+function exportTarget(value: unknown, conditions: ReadonlyArray<string>): string | undefined {
   if (typeof value === "string") return value.startsWith("./") ? value : undefined;
   if (Array.isArray(value)) {
     for (const entry of value) {
-      const resolved = exportTarget(entry);
+      const resolved = exportTarget(entry, conditions);
       if (resolved !== undefined) return resolved;
     }
   } else if (typeof value === "object" && value !== null) {
     for (const [key, entry] of Object.entries(value)) {
-      if (!RUNTIME_CONDITIONS.includes(key)) continue;
-      const resolved = exportTarget(entry);
+      if (!conditions.includes(key)) continue;
+      const resolved = exportTarget(entry, conditions);
       if (resolved !== undefined) return resolved;
     }
   }
   return undefined;
 }
 
-function exported(exports: Readonly<Record<string, unknown>>, subpath: string): string | undefined {
-  if (Object.hasOwn(exports, subpath)) return exportTarget(exports[subpath]);
+function exported(exports: Readonly<Record<string, unknown>>, subpath: string, conditions: ReadonlyArray<string>): string | undefined {
+  if (Object.hasOwn(exports, subpath)) return exportTarget(exports[subpath], conditions);
   const patterns = Object.entries(exports)
     .filter(([key]) => key.includes("*"))
     .sort(([left], [right]) => right.indexOf("*") - left.indexOf("*") || right.length - left.length);
   for (const [key, rawTarget] of patterns) {
     const star = key.indexOf("*");
-    const target = exportTarget(rawTarget);
+    const target = exportTarget(rawTarget, conditions);
     const prefix = key.slice(0, star);
     const suffix = key.slice(star + 1);
     if (subpath.length > prefix.length + suffix.length && subpath.startsWith(prefix) && subpath.endsWith(suffix)) {
@@ -207,18 +208,23 @@ function exported(exports: Readonly<Record<string, unknown>>, subpath: string): 
   return undefined;
 }
 
-/** @throws {never} */
-export function resolveImport(from: string, specifier: string, workspace: Workspace): Resolved {
+function resolveFor(from: string, specifier: string, workspace: Workspace, conditions: ReadonlyArray<string>): Resolved | undefined {
   if (specifier.startsWith("./") || specifier.startsWith("../")) return located(posix.normalize(posix.join(posix.dirname(from), specifier)), workspace);
   if (specifier.startsWith("node:")) return { kind: "external" };
   const owner = [...workspace.packages]
     .filter((pkg) => specifier === pkg.name || specifier.startsWith(`${pkg.name}/`))
     .sort((left, right) => right.name.length - left.name.length)[0];
   if (owner === undefined) return specifier.startsWith("@repo/") ? { kind: "unresolved" } : { kind: "external" };
-  const target = exported(owner.exports, specifier === owner.name ? "." : `./${specifier.slice(owner.name.length + 1)}`);
-  if (target === undefined) return { kind: "unresolved" };
+  const target = exported(owner.exports, specifier === owner.name ? "." : `./${specifier.slice(owner.name.length + 1)}`, conditions);
+  if (target === undefined) return undefined;
   const manifest = owner.directory === "." ? "package.json" : `${owner.directory}/package.json`;
   return located(posix.normalize(posix.join(owner.directory, target)), workspace, manifest);
+}
+
+/** @throws {never} */
+export function resolveImport(from: string, specifier: string, workspace: Workspace): ReadonlyArray<Resolved> {
+  const resolved = new Map(RUNTIME_CONDITION_SETS.flatMap((conditions) => resolveFor(from, specifier, workspace, conditions) ?? []).map((target) => [JSON.stringify(target), target] as const));
+  return resolved.size === 0 ? [{ kind: "unresolved" }] : [...resolved.values()];
 }
 
 /** @throws {never} */
