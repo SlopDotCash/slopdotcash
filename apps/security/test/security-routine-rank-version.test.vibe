@@ -1,0 +1,25 @@
+// spec/security/routineDecisions.md, "The pass reads only an unappealed undecided report once per case revision and mode"; spec/security/assessment.md, "Attempts are permanent, version-bound and finish once"
+import { assert, describe, it } from "@effect/vitest"
+import { D1, d1, sql } from "@repo/platform/d1"
+import { openMemoryD1 } from "@repo/platform/sqliteD1"
+import { analysisRank } from "../src/routine/pass.vibe"
+
+describe('routine rank (spec/security/routineDecisions.md, "The pass reads only an unappealed undecided report once per case revision and mode")', () => {
+  it.effect("ranks only the current report version, never a stale assessment of an earlier version", () => scoped(effect {
+    const memory = try Effect.try(() => openMemoryD1([]))
+    provide d1(memory.database) {
+      try (try D1).run(sql`CREATE TABLE security_case_analyses (case_id TEXT, attempt INTEGER, state TEXT, report_version INTEGER, proposed_severity TEXT, potential_loss TEXT)`)
+      try (try D1).run(sql`INSERT INTO security_case_analyses VALUES ('case-1', 1, 'complete', 1, 'critical', 'likely')`)
+      const stale = try analysisRank("case-1", 2)
+      try (try D1).run(sql`INSERT INTO security_case_analyses VALUES ('case-1', 2, 'complete', 2, 'low', 'unlikely')`)
+      const current = try analysisRank("case-1", 2)
+      const legacy = try analysisRank("case-1", 1)
+      assert.deepStrictEqual({ stale, current, legacy }, {
+        stale: { lossPlausible: null, severity: null, proofPresent: null },
+        current: { lossPlausible: false, severity: "low", proofPresent: null },
+        legacy: { lossPlausible: true, severity: "critical", proofPresent: null },
+      })
+    }
+    memory.close()
+  }))
+})

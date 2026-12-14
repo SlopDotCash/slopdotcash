@@ -84,8 +84,8 @@ effect function candidates(mode: ActiveMode, nowMs: number, limit: number) {
     ORDER BY received_at ASC, rowid ASC LIMIT ${limit}`)
 }
 
-effect function analysisRank(caseId: string) {
-  const found = try first(AnalysisRank, sql`SELECT proposed_severity, potential_loss FROM security_case_analyses WHERE case_id = ${caseId} AND state = 'complete' ORDER BY attempt DESC LIMIT 1`)
+export effect function analysisRank(caseId: string, reportVersion: number) {
+  const found = try first(AnalysisRank, sql`SELECT proposed_severity, potential_loss FROM security_case_analyses WHERE case_id = ${caseId} AND state = 'complete' AND COALESCE(report_version, 1) = ${reportVersion} ORDER BY attempt DESC LIMIT 1`)
   if (found === undefined) return unknownRank
   return { lossPlausible: found.potential_loss === "likely", severity: isRoutineSeverity(found.proposed_severity) ? found.proposed_severity : null, proofPresent: null } satisfies Rank
 }
@@ -131,11 +131,11 @@ function rankOf(first: RoutineProposal, second: RoutineProposal, proofFile: bool
 effect function plannedFor(loaded: Loaded, allowModel: boolean, timeoutMs: number) {
   const { routine, record, intake } = loaded
   const caseId = record.row.id
-  if (withoutCalls(routine)) return plannedWithout({ tag: "NoCallNeeded" }, routineClockPending(routine.privateCase) ? clockRank : try analysisRank(caseId))
-  if (intake === undefined || intake.digest === null) return plannedWithout({ tag: "NotStored" }, try analysisRank(caseId))
+  if (withoutCalls(routine)) return plannedWithout({ tag: "NoCallNeeded" }, routineClockPending(routine.privateCase) ? clockRank : try analysisRank(caseId, loaded.record.model.reportVersion))
+  if (intake === undefined || intake.digest === null) return plannedWithout({ tag: "NotStored" }, try analysisRank(caseId, loaded.record.model.reportVersion))
   const earlier = try earlierSameDigest(caseId, intake.digest)
   if (earlier !== undefined) return plannedWithout({ tag: "SameDigest", earlier: earlierCases[0] ?? 0 }, unknownRank, earlier)
-  if (failuresNow(routine) >= maxUnavailableAttempts) return plannedWithout({ tag: "NoCallNeeded" }, try analysisRank(caseId))
+  if (failuresNow(routine) >= maxUnavailableAttempts) return plannedWithout({ tag: "NoCallNeeded" }, try analysisRank(caseId, loaded.record.model.reportVersion))
   if (!allowModel) return undefined
   const answer = try routineCalls({ caseId, submissionId: intake.submission_id, reportVersion: intake.report_version, nowMs: routine.nowMs, timeoutMs })
   if (answer.kind === "failed") return { event: { type: "failCalls" }, facts: { duplicateOf: null, exclusionLine: null, missing: [], rank: unknownRank, calls: answer.calls, promptRevision: routinePromptRevision }, proofFile: false } satisfies Planned
