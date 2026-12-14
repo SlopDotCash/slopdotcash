@@ -4,7 +4,9 @@ import { sha256Of } from "@repo/platform/git/bytes";
 /** @throws {never} */
 export function base64Bytes(text: string): Uint8Array | undefined {
   try {
-    return Uint8Array.from(atob(text), (character) => character.charCodeAt(0));
+    const binary = atob(text);
+    if (btoa(binary) !== text) return undefined;
+    return Uint8Array.from(binary, (character) => character.charCodeAt(0));
   } catch {
     return undefined;
   }
