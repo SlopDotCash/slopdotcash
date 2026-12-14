@@ -1,0 +1,11 @@
+// spec/slopbot/historicalImport.md, "Story: An administrator imports a pre-November subscription assessment once"
+import { assert, describe, it } from "@effect/vitest"
+import { tailTransport } from "../src/programs/inspectValueIntake.vibe"
+
+const citation = 'spec/slopbot/historicalImport.md, "Story: An administrator imports a pre-November subscription assessment once"'
+
+describe("tailTransport", () => {
+  it(`reads a tail transport host spelled with the DNS root dot as the same host (${citation})`, () => {
+    assert.deepStrictEqual(["wss://tail.cloudflare.com./", "wss://x.workers.dev./", "wss://cloudflare.com./", "wss://x.cloudflare.com../", "wss://x.cloudflare.com.evil.example/", "https://x.cloudflare.com./"].map((value) => tailTransport(value)), ["wss://tail.cloudflare.com/", "wss://x.workers.dev/", undefined, undefined, undefined, undefined])
+  })
+})
