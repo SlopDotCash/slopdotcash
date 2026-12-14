@@ -1,0 +1,11 @@
+// spec/points/retainedFreshness.md, "Story: Collected data goes live without a code release"
+import { assert, describe, it } from "@effect/vitest"
+import { dataOriginOf } from "../src/programs/data.vibe"
+
+const citation = `spec/points/retainedFreshness.md, "Story: Collected data goes live without a code release"`
+
+describe("dataOriginOf", () => {
+  it(`reads the data publish origin with a DNS root dot host (${citation})`, () => {
+    assert.deepStrictEqual(["https://slop.cash", "HTTPS://SLOP.CASH", "https://slop.cash.", "https://slop.cash../", "http://slop.cash", "https://user@slop.cash", "https://slop.cash:8443", "https://slop.cash/data"].map((value) => dataOriginOf(value)), ["https://slop.cash", "https://slop.cash", "https://slop.cash", undefined, undefined, undefined, undefined, undefined])
+  })
+})

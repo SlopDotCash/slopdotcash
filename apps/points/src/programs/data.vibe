@@ -18,7 +18,10 @@ interface DataFile {
 }
 
 const usage = "data publish <public data directory> https://slop.cash [--retain-points]"
-const origins = new Set(["https://slop.cash"])
+export function dataOriginOf(origin: string): string | undefined {
+  const parsed = URL.parse(origin)
+  return parsed !== null && parsed.protocol === "https:" && (parsed.hostname === "slop.cash" || parsed.hostname === "slop.cash.") && parsed.username === "" && parsed.password === "" && parsed.port === "" && parsed.pathname === "/" && parsed.search === "" && parsed.hash === "" ? "https://slop.cash" : undefined
+}
 const attempts = 3
 const retryMillis = 5_000
 const answerLimitBytes = 64 * 1024
@@ -142,7 +145,9 @@ effect function checkRetainedData(directory: string, origin: string, token: Reda
 }
 
 export effect function publishData(directory: string, origin: string, retainPoints = false) {
-  if (!origins.has(origin)) throw refused("Only the production data origin is supported")
+  const canonicalOrigin = dataOriginOf(origin)
+  if (canonicalOrigin === undefined) throw refused("Only the production data origin is supported")
+  origin = canonicalOrigin
   const token = try Config.Redacted("PUBLIC_DATA_TOKEN")
   const expectedTag = retainPoints ? try checkRetainedData(directory, origin, token) : undefined
   const generation = try generationOf(directory)
