@@ -1,0 +1,11 @@
+// spec/points/disputes.md, "Only the recipient of the current revision files, and a repeated filing returns the first"
+import { assert, describe, it } from "@effect/vitest"
+import { disputeCursorOf } from "../src/disputes/routes.vibe"
+
+const citation = `spec/points/disputes.md, "Only the recipient of the current revision files, and a repeated filing returns the first"`
+
+describe("disputeCursorOf", () => {
+  it(`refuses a repeated disputes cursor field (${citation})`, () => {
+    assert.deepStrictEqual(["before=42", "before=42&before=7", "before=0", "", "before=abc"].map((value) => disputeCursorOf(new URLSearchParams(value))), [42, undefined, 0, 0, undefined])
+  })
+})

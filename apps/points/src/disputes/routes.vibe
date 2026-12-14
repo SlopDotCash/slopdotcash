@@ -99,10 +99,15 @@ effect function requestTriage(appealKey: string) {
   try later(triage.request(appealKey))
 }
 
-effect function listed(actor: Actor, query: URLSearchParams) {
+export function disputeCursorOf(query: URLSearchParams) {
+  if (query.getAll("before").length > 1) return undefined
   const cursor = query.get("before") ?? "0"
-  if (!cursorPattern.test(cursor) || !Number.isSafeInteger(Number(cursor))) return refused(getPointsDisputes.invalidCursor)
-  const before = Number(cursor)
+  return cursorPattern.test(cursor) && Number.isSafeInteger(Number(cursor)) ? Number(cursor) : undefined
+}
+
+effect function listed(actor: Actor, query: URLSearchParams) {
+  const before = disputeCursorOf(query)
+  if (before === undefined) return refused(getPointsDisputes.invalidCursor)
   const found = try rows(ListedRow, sql`SELECT r.rowid AS cursor, r.id, r.payload, d.appeal_key AS dispute_id
     FROM points_revisions r JOIN points_members m ON m.github_id = ${awardRecipientGithubId}
     LEFT JOIN points_disputes d ON d.revision_id = r.id AND d.appellant_github_id = m.github_id
