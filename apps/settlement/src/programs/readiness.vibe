@@ -118,6 +118,10 @@ effect function probeOf(network: NetworkKey, url: string) {
   return probed
 }
 
+export function rpcConfigured(url: unknown) {
+  return typeof url === "string" && /^https:\/\/[^\s/]+(?:\/\S*)?$/iu.test(url)
+}
+
 effect function readinessOf(network: NetworkKey, records: ReadonlyArray<Fields>, configs: ReadonlyArray<StackConfig>, rpcUrls: Fields, probes: Partial<Record<NetworkKey, Probe>>, extended: boolean) {
   const registry = NETWORKS[network]
   const reasons: string[] = []
@@ -131,7 +135,7 @@ effect function readinessOf(network: NetworkKey, records: ReadonlyArray<Fields>,
   const attester = deployments.length > 0 && deployments.every((record) => typeof record.identityAuthority === "string") && canonical(pinned) === canonical(deployments) ? "configured" : "missing"
   if (attester === "missing") reasons.push("attester Worker does not pin exactly the registry deployments")
   const url = rpcUrls[network]
-  const rpc = typeof url === "string" && /^https:\/\/[^\s]+$/u.test(url) ? probes[network] ?? "configured" : "missing"
+  const rpc = rpcConfigured(url) ? probes[network] ?? "configured" : "missing"
   if (rpc === "missing") reasons.push("no https RPC endpoint configured")
   else if (rpc !== "configured" && rpc !== "finalized") reasons.push(`RPC probe: ${rpc}`)
   const binding = registry.family === "evm" ? "EVM_PAYMENT_EXECUTOR" : "SOLANA_PAYMENT_EXECUTOR"

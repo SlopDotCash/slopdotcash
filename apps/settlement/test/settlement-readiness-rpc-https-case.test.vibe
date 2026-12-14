@@ -1,0 +1,11 @@
+// spec/settlement/evmScan.md, "A run first authenticates the RPC chain, including for an empty page"
+import { assert, describe, it } from "@effect/vitest"
+import { rpcConfigured } from "../src/programs/readiness.vibe"
+
+const citation = `spec/settlement/evmScan.md, "A run first authenticates the RPC chain, including for an empty page"`
+
+describe("rpcConfigured", () => {
+  it(`reads a readiness RPC https scheme in any letter case (${citation})`, () => {
+    assert.deepStrictEqual(["https://rpc.example", "HTTPS://rpc.example", "Https://RPC.example/path", "http://rpc.example", "https://", "https://rpc example", undefined, 7].map((value) => rpcConfigured(value)), [true, true, true, false, false, false, false, false])
+  })
+})
