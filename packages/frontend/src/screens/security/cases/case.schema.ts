@@ -114,7 +114,7 @@ export const SecurityCase = Schema.Struct({
   events: Schema.optional(Schema.Array(CaseEvent)),
   deposit: Schema.optional(Schema.NullOr(Schema.Unknown)),
   intake: Schema.optional(Schema.NullOr(Schema.Struct({ state: Schema.String, receivedAt: Schema.String, revision: Schema.Number, reportVersion: Schema.Number, routingState: Schema.String, reason: Schema.NullOr(Schema.String), reviewedAt: Schema.NullOr(Schema.String), canReview: Schema.Boolean, canForward: Schema.Boolean, canRetryScreening: Schema.Boolean, canAuthorize: Schema.Boolean, canRevise: Schema.Boolean }))),
-}).check(Schema.makeFilter((record) => record.intake === undefined || record.intake === null || record.intake.canAuthorize !== undefined && (record.view === "reporter" || record.intake.canAuthorize === false), { expected: "a security case intake carries its authorize permission" }));
+}).check(Schema.makeFilter((record) => record.intake === undefined || record.intake === null || record.intake.canAuthorize !== undefined, { expected: "a security case intake carries its authorize permission" }));
 
 export const CaseList = Schema.Struct({
   viewer: Schema.Struct({ githubId: Schema.String, githubLogin: Schema.String }),
