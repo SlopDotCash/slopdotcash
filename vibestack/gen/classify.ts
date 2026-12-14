@@ -142,7 +142,7 @@ export function classify(funs: Json[], stateType: Json | undefined, sig: (d: Jso
     const evaluate = (e: Json, env: ReadonlyMap<string, unknown>, depth = 0): unknown => {
       if (depth > 32) fail(`${fn.name}: action mapping recursion too deep`);
       if (e.kind === "bool" || e.kind === "str") return e.value;
-      if (e.kind === "int") return Number(e.value);
+      if (e.kind === "int") return typeof e.value === "bigint" ? e.value : Number.isSafeInteger(e.value) ? BigInt(e.value) : fail(`${fn.name}: cannot statically evaluate the integer ${e.value} in action mapping`);
       if (e.kind === "name") {
         if (env.has(e.name)) return env.get(e.name);
         fail(`${fn.name}: cannot statically evaluate \`${e.name}\` in action mapping`);
