@@ -11,6 +11,11 @@ const projectPattern = /^[a-z0-9][a-z0-9-]*$/u
 const periodPattern = /^\d{4}-(?:0[1-9]|1[0-2])$/u
 const networkPattern = /^[a-z0-9-]+$/u
 
+export function monthlyNetworkOf(text: string): string | undefined {
+  const lowered = text.toLowerCase()
+  return networkPattern.test(lowered) ? lowered : undefined
+}
+
 effect function readPublished(projectId: string, period: string, network: string) {
   const row = try first(CurrentRow, sql`SELECT authorization, published_at FROM monthly_payment_current_authorizations WHERE project_id = ${projectId} AND period = ${period} AND network = ${network}`)
   if (row === undefined) return undefined
@@ -21,8 +26,8 @@ effect function readPublished(projectId: string, period: string, network: string
 effect function published(params: Readonly<Record<string, string>>) {
   const projectId = params.id ?? ""
   const period = params.period ?? ""
-  const network = params.network ?? ""
-  if (!projectPattern.test(projectId) || !periodPattern.test(period) || !networkPattern.test(network)) return parityAnswer(refusals.notFoundPrivateNoStore)
+  const network = monthlyNetworkOf(params.network ?? "")
+  if (!projectPattern.test(projectId) || !periodPattern.test(period) || network === undefined) return parityAnswer(refusals.notFoundPrivateNoStore)
   const saved = readPublished(projectId, period, network) catch effect (error) => {
     try Effect.logError("payments API failure", error._tag)
     return null

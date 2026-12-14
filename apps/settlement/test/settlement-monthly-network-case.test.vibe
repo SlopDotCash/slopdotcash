@@ -1,0 +1,11 @@
+// spec/settlement/monthlyCommitment.md, "The first authorization, signed attempts and freeze time are immutable"
+import { assert, describe, it } from "@effect/vitest"
+import { monthlyNetworkOf } from "../src/monthlyCommitment/publication.vibe"
+
+const citation = `spec/settlement/monthlyCommitment.md, "The first authorization, signed attempts and freeze time are immutable"`
+
+describe("monthlyNetworkOf", () => {
+  it(`reads a monthly authorization network in any case (${citation})`, () => {
+    assert.deepStrictEqual(["base", "Base", "BASE-MAINNET", "solana_mainnet", "", "base mainnet"].map((text) => monthlyNetworkOf(text)), ["base", "base", "base-mainnet", undefined, undefined, undefined])
+  })
+})
