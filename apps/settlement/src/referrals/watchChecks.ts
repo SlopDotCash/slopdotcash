@@ -175,6 +175,10 @@ function identityMatches(evidence: FileEvidence, accruals: ReadonlyArray<unknown
     generatedAt <= nowMillis &&
     field(field(body, "parameters"), "claimChain") === CLAIM_CHAIN &&
     accruals !== undefined &&
+    accruals.every((entry) => {
+      const projectId = field(entry, "projectId");
+      return typeof projectId === "string" && projectId !== "" && projectId.trim() === projectId;
+    }) &&
     referrers !== undefined
   );
 }
