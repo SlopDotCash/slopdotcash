@@ -89,9 +89,13 @@ effect function recordReceipts(run: Run, receipts: ReadonlyArray<GateReceipts>, 
   }
 }
 
+export function releaseVariableEnabled(value: string | undefined): boolean {
+  return value?.trim().toLowerCase() === "enabled"
+}
+
 effect function readVariables(run: Run) {
   for (const [service, name] of releaseVariables) {
-    const enabled = (try Config.withDefault(Config.String(name), "")) === "enabled"
+    const enabled = releaseVariableEnabled(try Config.withDefault(Config.String(name), ""))
     if (enabled) try run.sendAs({ type: "setVariable", service, value: true }, "Owner")
   }
 }
