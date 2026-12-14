@@ -59,7 +59,7 @@ export effect function readinessOptionsOf(args: ReadonlyArray<string>) {
     const value = args[index + 1]
     if (flag === "--probe") probe = true
     else if (flag === "--extended-testnets" && !extended) extended = true
-    else if ((flag === "--config" || flag === "--require" || flag === "--registry") && value !== undefined && value.trim() !== "" && !value.startsWith("--")) {
+    else if ((flag === "--config" || flag === "--require" || flag === "--registry") && value !== undefined && value.trim() !== "" && value === value.trim() && !value.startsWith("--")) {
       index++
       if (flag === "--config") configs.push(value)
       else if (flag === "--require" && isNetworkKey(value) && !required.includes(value)) required.push(value)
