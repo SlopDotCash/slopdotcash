@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { definitionProblem } from "../src/projects/owner/definition.ts";
+import { definitionProblem, historicalDefinitionProblem } from "../src/projects/owner/definition.ts";
 
 function projectWithAlias(alias: string | undefined) {
   const repository: Record<string, unknown> = {
@@ -120,4 +120,21 @@ it('refuses an empty host label in the steward website too (spec/backend/project
   expect(definitionProblem(withWebsite("https://example.org./"), {})).toBeUndefined();
   expect(definitionProblem(withWebsite("https://.example.org/"), {})).toMatch(/project\.steward\.website is not an allowed HTTPS URL/);
   expect(definitionProblem(withWebsite("https://example..org/"), {})).toMatch(/project\.steward\.website is not an allowed HTTPS URL/);
+});
+
+it('binds the repository and issues links to the registered repository (spec/backend/projects.md, "Owner revisions publish at once against the expected revision")', () => {
+  const base = projectWithAlias("owner/renamed-demo");
+  const links = { repository: "https://github.com/owner/escrow-demo", issues: "https://github.com/owner/escrow-demo/issues" };
+  expect(definitionProblem({ ...base, links }, {})).toBeUndefined();
+  expect(definitionProblem({ ...base, links: { repository: "https://github.com/Owner/Renamed-Demo/", issues: "https://github.com/owner/renamed-demo/issues/" } }, {})).toBeUndefined();
+  expect(definitionProblem({ ...base, links: { ...links, repository: "https://github.com/someone-else/other" } }, {})).toMatch(/project\.links\.repository must be the registered repository/);
+  expect(definitionProblem({ ...base, links: { ...links, repository: "https://example.com/owner/escrow-demo" } }, {})).toMatch(/project\.links\.repository must be the registered repository/);
+  expect(definitionProblem({ ...base, links: { ...links, issues: "https://github.com/someone-else/other/issues" } }, {})).toMatch(/project\.links\.issues must be the registered repository issues/);
+  expect(definitionProblem({ ...base, links: { ...links, issues: "https://example.com/not-issues" } }, {})).toMatch(/project\.links\.issues must be the registered repository issues/);
+});
+
+it('grandfathers divergent repository links on historical reads (spec/backend/projects.md, "Owner revisions publish at once against the expected revision")', () => {
+  const base = projectWithAlias(undefined);
+  const links = { repository: "https://example.com/someone-else/other", issues: "https://example.com/not-issues" };
+  expect(historicalDefinitionProblem({ ...base, links }, {})).toBeUndefined();
 });

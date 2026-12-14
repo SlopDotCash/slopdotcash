@@ -898,6 +898,15 @@ function validateProjectDefinition(value: unknown, { trusted, historical }: Defi
     const checked = url(link, `project.links.${name}`, name === "x" ? "https://x.com" : undefined, historical);
     if (name === "x" && (URL.parse(checked)?.search !== "" || !/^\/[A-Za-z0-9_]{1,15}$/u.test(pathOf(checked)))) fail("project.links.x must be an X profile URL");
   }
+  if (!historical) {
+    const identities = repositoryIdentities(primary).map((identity) => identity.toLowerCase());
+    const boundToPrimary = (link: unknown, suffix: string) => {
+      const parsed = URL.parse(String(link));
+      return parsed !== null && parsed.origin === "https://github.com" && parsed.search === "" && identities.some((identity) => parsed.pathname.replace(/\/$/u, "").toLowerCase() === `/${identity}${suffix}`);
+    };
+    if (!boundToPrimary(links.repository, "")) fail("project.links.repository must be the registered repository on GitHub");
+    if (!boundToPrimary(links.issues, "/issues")) fail("project.links.issues must be the registered repository issues on GitHub");
+  }
   return project;
 }
 
