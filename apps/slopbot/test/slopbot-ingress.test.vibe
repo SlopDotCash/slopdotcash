@@ -208,7 +208,7 @@ layer(ingressArea({ SLOPBOT_EVIDENCE_CLOSURE_ENABLED: "true" }), { excludeTestSe
     })
   })
 
-  it.effect('A delivery about a pull request that is still open queues no value request, and its close, a reopen or a delivery after it closed does (spec/slopbot/webhookDelivery.md, "Current registration determines valuation and queue scope")', () => effect {
+  it.effect('A delivery about a pull request that is still open queues no value request, and neither does an unpaid close, while its close, a paid or merged close, a reopen or a delivery after it closed does (spec/slopbot/webhookDelivery.md, "Current registration determines valuation and queue scope")', () => effect {
     const area = try Area
     try prepared(area)
     const stated = (action: string, number: number, state: string) => {
@@ -234,12 +234,22 @@ layer(ingressArea({ SLOPBOT_EVIDENCE_CLOSURE_ENABLED: "true" }), { excludeTestSe
     try delivered(area, "pull_request_review", reviewed(48, "closed"), { deliveryId: "v-closed-review" })
     try delivered(area, "pull_request", stated("reopened", 49, "open"), { deliveryId: "v-reopened" })
     try delivered(area, "pull_request", pullEvent("synchronize", "ada/widgets", 7001, 50), { deliveryId: "v-unstated" })
+    const labelled = (number: number, names: ReadonlyArray<string>, merged: boolean) => {
+      const event = stated("closed", number, "closed")
+      return { ...event, pull_request: { ...event.pull_request, merged, labels: names.map((name) => ({ name })) } }
+    }
+    try delivered(area, "pull_request", labelled(51, ["slopbot:fee-needed"], false), { deliveryId: "v-unpaid-closed" })
+    try delivered(area, "issue_comment", { ...commented(52, "closed"), issue: { ...commented(52, "closed").issue, labels: [{ name: "slopbot:fee-needed" }] } }, { deliveryId: "v-unpaid-comment" })
+    try delivered(area, "pull_request", labelled(53, ["slopbot:fee-needed", "slopbot:fee-paid"], false), { deliveryId: "v-paid-closed" })
+    try delivered(area, "pull_request", labelled(54, ["slopbot:fee-needed"], true), { deliveryId: "v-unpaid-merged" })
     const values = try area.sql("SELECT delivery_id, pull_request_number FROM slopbot_value_requests WHERE delivery_id LIKE 'v-%' ORDER BY delivery_id")
     try same(values, [
       { delivery_id: "v-closed", pull_request_number: 46 },
       { delivery_id: "v-closed-comment", pull_request_number: 47 },
       { delivery_id: "v-closed-review", pull_request_number: 48 },
+      { delivery_id: "v-paid-closed", pull_request_number: 53 },
       { delivery_id: "v-reopened", pull_request_number: 49 },
+      { delivery_id: "v-unpaid-merged", pull_request_number: 54 },
       { delivery_id: "v-unstated", pull_request_number: 50 },
     ])
   })

@@ -418,7 +418,7 @@ effect function mergedReviews(pull: MergedPull, context: ReviewContext, exclude:
 
 effect function closedReviews(pull: ClosedPull, context: ReviewContext, exclude: Exclude, omitted: OmittedReviewCredit[]) {
   const closedAt = try millisAt(pull.closedAt, pull.id)
-  if (closedAt < valuePolicyAt || !closedReviewsCredit(pull.author?.id ?? "", pull.closedBy?.id ?? "")) return
+  if (closedAt < valuePolicyAt || pull.feeUnpaid === true || !closedReviewsCredit(pull.author?.id ?? "", pull.closedBy?.id ?? "")) return
   const candidates: Candidate[] = []
   let sizeFloor = context.rolling ? sizePoints(0) : 0
   for (const review of pull.reviews) {
