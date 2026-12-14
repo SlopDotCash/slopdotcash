@@ -16,6 +16,7 @@ const independent = parseAbi([
   "event AwardCommitted(bytes32 indexed id, uint64 indexed actorId, uint128 gross, uint128 fee, bytes32 sourceDigest)",
   "event Paid(bytes32 indexed id, uint64 indexed actorId, address indexed destination, uint64 version, uint128 gross, uint128 net, uint128 fee)",
   "event MonthlyReserved(uint32 indexed period, bytes32 allocationDigest, bytes32 allocationRoot, uint128 wholeGross, uint128 remainingGross, uint32 count, uint256 sourceSequence)",
+  "event UnusedWithdrawn(address indexed destination, uint128 gross, uint128 net, uint128 fee)",
 ]);
 
 const between = (minimum: bigint, maximum: bigint) => Schema.BigInt.check(Schema.isBetweenBigInt({ minimum, maximum }));
@@ -72,6 +73,54 @@ export const encodedEventsDecodeInCanonicalOrder = contract({
       const at = [value.block, value.index];
       return previous !== undefined && previous.block === value.block && previous.index === value.index ? { at, kind: "malformed" } : { at, event: logOf(value).expected };
     });
+    return JSON.stringify(decoded, stringify) === JSON.stringify(expected, stringify);
+  },
+});
+
+// spec/contracts/evmEscrow.md, "The owner withdraws free funds to itself less the 2% fee"
+const withdrawal = Schema.Struct({
+  gross: between(0n, U128_MAX),
+  feeSeed: between(0n, U128_MAX),
+  id: between(0n, U256_MAX),
+  kind: Schema.Literals(["UnusedWithdrawn", "AwardCommitted", "Paid"]),
+});
+
+export const withdrawalFeesAndAwardIdsTheVaultCannotEmitDoNotDecode = contract({
+  input: withdrawal,
+  run: (value) => {
+    const position = { address: vault, blockNumber: 11n, blockHash: word(12n), transactionHash: word(13n), logIndex: 0, removed: false };
+    const exactFee = value.gross / 50n + (value.gross % 50n === 0n ? 0n : 1n);
+    if (value.kind === "UnusedWithdrawn") {
+      const fee = value.gross > 0n ? value.feeSeed % (value.gross + 1n) : 0n;
+      const topics = encodeEventTopics({ abi: independent, eventName: "UnusedWithdrawn", args: { destination: address(7n) } });
+      const data = encodeAbiParameters([{ type: "uint128" }, { type: "uint128" }, { type: "uint128" }], [value.gross, value.gross - fee, fee]);
+      return decodeEscrowLogs(vault, [{ ...position, topics: topics as ReadonlyArray<Hex>, data }]).map(describe);
+    }
+    if (value.kind === "AwardCommitted") {
+      const topics = encodeEventTopics({ abi: independent, eventName: "AwardCommitted", args: { id: word(value.id), actorId: 7n } });
+      const data = encodeAbiParameters([{ type: "uint128" }, { type: "uint128" }, { type: "bytes32" }], [value.gross, exactFee, word(9n)]);
+      return decodeEscrowLogs(vault, [{ ...position, topics: topics as ReadonlyArray<Hex>, data }]).map(describe);
+    }
+    const topics = encodeEventTopics({ abi: independent, eventName: "Paid", args: { id: word(value.id), actorId: 7n, destination: address(7n) } });
+    const data = encodeAbiParameters([{ type: "uint64" }, { type: "uint128" }, { type: "uint128" }, { type: "uint128" }], [1n, value.gross, value.gross - exactFee, exactFee]);
+    return decodeEscrowLogs(vault, [{ ...position, topics: topics as ReadonlyArray<Hex>, data }]).map(describe);
+  },
+  invariant: (value, decoded) => {
+    const at = [11n, 0];
+    const exactFee = value.gross / 50n + (value.gross % 50n === 0n ? 0n : 1n);
+    const fee = value.gross > 0n ? value.feeSeed % (value.gross + 1n) : 0n;
+    const expected =
+      value.kind === "UnusedWithdrawn"
+        ? value.gross > 0n && fee === exactFee
+          ? [{ at, event: { name: "UnusedWithdrawn", destination: address(7n), gross: value.gross, net: value.gross - fee, fee } }]
+          : [{ at, kind: "malformed" }]
+        : value.kind === "AwardCommitted"
+          ? value.id !== 0n && value.gross > 0n
+            ? [{ at, event: { name: "AwardCommitted", id: word(value.id), actor: 7n, gross: value.gross, fee: exactFee, sourceDigest: word(9n) } }]
+            : [{ at, kind: "malformed" }]
+          : value.id !== 0n && value.gross > 0n
+            ? [{ at, event: { name: "Paid", id: word(value.id), actor: 7n, destination: address(7n), version: 1n, gross: value.gross, net: value.gross - exactFee, fee: exactFee } }]
+            : [{ at, kind: "malformed" }];
     return JSON.stringify(decoded, stringify) === JSON.stringify(expected, stringify);
   },
 });

@@ -91,6 +91,8 @@ interface Layout {
 
 const always = () => true;
 const positive = (...values: ReadonlyArray<bigint>) => values.every((value) => value > 0n);
+// spec/contracts/evmEscrow.md, "The owner withdraws free funds to itself less the 2% fee"
+const withdrawalFee = (gross: bigint) => gross / 50n + (gross % 50n === 0n ? 0n : 1n);
 const purposeOf = (value: number): 0 | 1 | 2 => {
   if (value !== 0 && value !== 1 && value !== 2) throw new Rejected("OutOfRange");
   return value;
@@ -101,7 +103,7 @@ const layouts: ReadonlyArray<Layout> = [
   {
     signature: "AwardCommitted(bytes32,uint64,uint128,uint128,bytes32)", indexed: 2, data: 3,
     read: (t, d) => ({ name: "AwardCommitted", id: t.bytes32(), actor: t.uint(U64_MAX), gross: d.uint(U128_MAX), fee: d.uint(U128_MAX), sourceDigest: d.bytes32() }),
-    valid: (e) => e.name === "AwardCommitted" && positive(e.actor, e.gross) && e.fee <= e.gross && !isZero(e.sourceDigest),
+    valid: (e) => e.name === "AwardCommitted" && !isZero(e.id) && positive(e.actor, e.gross) && e.fee <= e.gross && !isZero(e.sourceDigest),
   },
   {
     signature: "DestinationBound(uint64,address,uint64,bytes32,uint64)", indexed: 2, data: 3,
@@ -113,12 +115,12 @@ const layouts: ReadonlyArray<Layout> = [
   {
     signature: "Paid(bytes32,uint64,address,uint64,uint128,uint128,uint128)", indexed: 3, data: 4,
     read: (t, d) => ({ name: "Paid", id: t.bytes32(), actor: t.uint(U64_MAX), destination: t.address(), version: d.uint(U64_MAX), gross: d.uint(U128_MAX), net: d.uint(U128_MAX), fee: d.uint(U128_MAX) }),
-    valid: (e) => e.name === "Paid" && positive(e.actor, e.gross, e.version) && !isZero(e.destination) && e.net + e.fee === e.gross,
+    valid: (e) => e.name === "Paid" && !isZero(e.id) && positive(e.actor, e.gross, e.version) && !isZero(e.destination) && e.net + e.fee === e.gross,
   },
   {
     signature: "UnusedWithdrawn(address,uint128,uint128,uint128)", indexed: 1, data: 3,
     read: (t, d) => ({ name: "UnusedWithdrawn", destination: t.address(), gross: d.uint(U128_MAX), net: d.uint(U128_MAX), fee: d.uint(U128_MAX) }),
-    valid: (e) => e.name === "UnusedWithdrawn" && positive(e.gross) && e.net + e.fee === e.gross,
+    valid: (e) => e.name === "UnusedWithdrawn" && positive(e.gross) && e.net + e.fee === e.gross && e.fee === withdrawalFee(e.gross),
   },
   {
     signature: "MonthlyCommitmentSet(uint128,bool)", indexed: 0, data: 2,
