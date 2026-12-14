@@ -7,6 +7,7 @@ describe("callTimeoutMs", () => {
     expect(callTimeoutMs(0)).toBe(120_000);
     expect(callTimeoutMs(60_000)).toBe(180_000);
     expect(callTimeoutMs(10_000_000)).toBe(600_000);
+    expect(callTimeoutMs(Number.POSITIVE_INFINITY)).toBe(600_000);
   });
 
   it("never returns a non-finite or below-base timeout", () => {
