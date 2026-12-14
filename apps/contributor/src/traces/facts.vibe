@@ -11,7 +11,7 @@ export function secondsAt(iso: string): number {
 }
 
 export function intakeOf(observation: IntakeObservation | undefined, now: number): Intake {
-  if (observation === undefined) return unobserved
+  if (observation === undefined || !Number.isSafeInteger(now) || now < 0) return unobserved
   const verifiedAt = secondsAt(observation.verifiedAt)
   if (!Number.isSafeInteger(verifiedAt) || verifiedAt < 0 || verifiedAt > now + intakeClockSkew) return unobserved
   return { observed: true, enabled: observation.enabled, verifiedAt }

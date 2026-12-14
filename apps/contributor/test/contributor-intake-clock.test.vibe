@@ -1,0 +1,13 @@
+// spec/operations/intakeHealth.md, "Optional trace collection needs an enabled observation no older than 24 hours"
+import { assert, describe, it } from "@effect/vitest"
+import { intakeOf } from "../src/traces/facts.vibe"
+
+const citation = `spec/operations/intakeHealth.md, "Optional trace collection needs an enabled observation no older than 24 hours"`
+
+describe("intakeOf", () => {
+  it(`reads intake as unobserved on no whole clock (${citation})`, () => {
+    const observation = { enabled: true, verifiedAt: "2026-12-06T11:00:00.000Z" }
+    const now = Date.parse(observation.verifiedAt) / 1000
+    assert.deepStrictEqual([intakeOf(observation, now), intakeOf(observation, Number.NaN), intakeOf(observation, Number.POSITIVE_INFINITY), intakeOf(observation, now + 0.5)], [{ observed: true, enabled: true, verifiedAt: now }, { observed: false, enabled: false, verifiedAt: 0 }, { observed: false, enabled: false, verifiedAt: 0 }, { observed: false, enabled: false, verifiedAt: 0 }])
+  })
+})
