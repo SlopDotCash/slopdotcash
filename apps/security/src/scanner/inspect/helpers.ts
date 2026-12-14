@@ -468,8 +468,8 @@ export function localInstallHelpers(files: ReadonlyArray<HelperInput>, roots: Re
       for (;;) {
         const current = words[offset];
         if (current === undefined) break;
-        if (!((!current.quoted && /^(?:if|elif|while|until|then|do|else|!|\{)$/u.test(current.value)) || /^(?:exec|command|[A-Za-z_][A-Za-z0-9_]*=.*)$/u.test(current.value))) break;
-        if (/^(?:exec|command)$/u.test(current.value)) wrapper = true;
+        if (!((!current.quoted && /^(?:if|elif|while|until|then|do|else|!|\{)$/u.test(current.value)) || /^(?:exec|command|builtin|[A-Za-z_][A-Za-z0-9_]*=.*)$/u.test(current.value))) break;
+        if (/^(?:exec|command|builtin)$/u.test(current.value)) wrapper = true;
         offset += 1;
       }
       if (wrapper && words[offset]?.value.startsWith("-")) {
@@ -480,7 +480,9 @@ export function localInstallHelpers(files: ReadonlyArray<HelperInput>, roots: Re
       if (!command) continue;
       let stdinWords = false;
       let handled = false;
+      let childProcess = false;
       for (let spec = wrapperOf(command); spec; spec = command === undefined ? undefined : wrapperOf(command)) {
+        if (posix.basename(command.value) !== "time") childProcess = true;
         let split: Word | undefined;
         let gap = false;
         if (spec === SU) {
@@ -559,6 +561,7 @@ export function localInstallHelpers(files: ReadonlyArray<HelperInput>, roots: Re
         continue;
       }
       if (name === "cd") {
+        if (childProcess) continue;
         if (inSubshell) {
           subshellCd = true;
           continue;
