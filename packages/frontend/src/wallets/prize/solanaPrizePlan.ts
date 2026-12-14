@@ -129,9 +129,10 @@ export function stepRefusedText(code: string, message: string): string {
 /** @throws {never} */
 export function signedPickDigests(pot: PrizePot, list: PrizeSolanaAttestation): boolean {
   const prize = address(pot.vault ?? "");
-  if (prize === undefined) return false;
+  if (prize === undefined || list.kind !== "picks" || list.entries.length === 0 || list.entries.length !== list.count) return false;
   try {
-    return list.entries.every((entry) => entry.sourceDigest === pickSourceDigestSolana(prize, list.sequence, BigInt(entry.actorId)));
+    const total = list.entries.reduce((sum, entry) => sum + BigInt(entry.gross), 0n);
+    return total === BigInt(list.total) && list.entries.every((entry) => entry.sourceDigest === pickSourceDigestSolana(prize, list.sequence, BigInt(entry.actorId)));
   } catch (error) {
     if (error instanceof RangeError || error instanceof SyntaxError || error instanceof TypeError) return false;
     throw error;
