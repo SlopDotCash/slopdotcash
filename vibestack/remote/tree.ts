@@ -84,7 +84,10 @@ function filterExpanded(worktree: string, include: readonly string[], listed: st
     file && !file.endsWith("/") && !file.split("/").some((part) => part === "node_modules" || part === ".git")
     && include.some((glob) => path.matchesGlob(file, glob))));
   return [...found].filter((file) => {
-    try { return fs.statSync(path.join(worktree, file)).isFile(); } catch { return false; }
+    // lstat, not stat: an explicitly included symlink is sent as a link (mode
+    // 120000) even when its target is missing or a directory; stat follows the
+    // link and silently dropped exactly those includes from the snapshot.
+    try { const st = fs.lstatSync(path.join(worktree, file)); return st.isFile() || st.isSymbolicLink(); } catch { return false; }
   }).sort();
 }
 

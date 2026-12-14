@@ -216,7 +216,10 @@ function inputDigests(worktree: string, setupInputs: readonly string[], provisio
   const add = (hash: ReturnType<typeof createHash>, file: string, body: Buffer) => hash.update(file).update("\0").update(body).update("\0");
   const among = (file: string, globs: readonly string[]) => globs.some((glob) => path.matchesGlob(file, glob));
   for (const file of expandInclude(worktree, [...setupInputs, ...provisionInputs], { submodules: true })) {
-    const body = fs.readFileSync(path.join(worktree, file));
+    // An included broken symlink is listed now (tree.ts filterExpanded); hash its
+    // target text instead of crashing the digest on the missing file.
+    const full = path.join(worktree, file);
+    const body = (() => { try { return fs.readFileSync(full); } catch { return Buffer.from(fs.readlinkSync(full)); } })();
     if (among(file, setupInputs)) add(setup, file, body);
     if ((LOCKFILE.test(file) || INSTALL_INPUT.test(file)) && among(file, setupInputs)) add(install, file, body);
     if ((LOCKFILE.test(file) && among(file, setupInputs)) || among(file, provisionInputs)) add(provision, file, body);

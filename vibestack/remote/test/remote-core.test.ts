@@ -61,6 +61,14 @@ describe("snapshot", () => {
     expect(await tree()).toEqual(["a.txt", "kept.log"]);
   });
 
+  it("sends an explicitly included broken symlink as a link instead of dropping it", async () => {
+    const dir = repo({ "seed.txt": "seed\n", ".gitignore": "link.env\n" });
+    fs.symlinkSync("missing.env", path.join(dir, "link.env"));
+    const snap = await snapshot({ worktree: dir, indexFile: path.join(dir, ".git", "vsr.index") }, { include: ["link.env"], maxFileBytes: 1024 });
+    expect(git(dir, "ls-tree", "-r", "--name-only", snap.commit).split("\n")).toContain("link.env");
+    expect(git(dir, "show", `${snap.commit}:link.env`)).toBe("missing.env");
+  });
+
   it("records deletions of tracked files", async () => {
     const dir = repo({ "a.txt": "a\n", "b.txt": "b\n" });
     fs.rmSync(path.join(dir, "b.txt"));
