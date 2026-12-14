@@ -70,7 +70,7 @@ effect function runNetwork(network: NetworkConfig, config: SendConfig, signer: R
 
 export effect function depositPass(env: SubmissionFeeWorkerEnv, terms: ReadonlyArray<FeeNetwork>, solanaDeployment: SolanaDeploymentInput = {}) {
   const evmMode = try parseMode(env)
-  const solanaMode = parseSolanaMode(env) catch () => "live" as const
+  const solanaMode = parseSolanaMode(env) catch () => undefined
   if (evmMode === "off" && solanaMode === "off") return { status: "off" } satisfies DepositRun
   const config = evmMode === "off" ? null : try parseConfig(env, terms)
   const unset: string[] = [...config?.unset ?? []]
@@ -109,7 +109,7 @@ export effect function depositPass(env: SubmissionFeeWorkerEnv, terms: ReadonlyA
       networks.push(solanaRan)
     }
   }
-  const activeSolanaMode = solanaMode === "off" ? undefined : solanaMode
+  const activeSolanaMode = solanaMode === "off" || solanaMode === undefined ? undefined : solanaMode
   return {
     status: "ran",
     mode: config?.mode ?? "off",
