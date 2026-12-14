@@ -37,4 +37,6 @@ it('reads a security case where a non-financial security case view carries its r
 it('refuses a security case where a non-financial security case view carries its recognition does not hold (spec/security/privacy.md, "Read authorization comes from the current case roles and is audited before delivery")', () => {
   expect(caseOf(caseRecordOf({ recognition: undefined }))).toBeUndefined();
   expect(caseOf(caseRecordOf({ view: "reporter", viewerRoles: ["reporter"], recognition: undefined }))).toBeUndefined();
+  expect(caseOf(caseRecordOf({ recognition: "" }))).toBeUndefined();
+  expect(caseOf(caseRecordOf({ view: "reporter", viewerRoles: ["reporter"], recognition: "   " }))).toBeUndefined();
 });
