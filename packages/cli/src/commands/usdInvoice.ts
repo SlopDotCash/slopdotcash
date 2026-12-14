@@ -42,8 +42,9 @@ function isAction(value: string | undefined): value is InvoiceAction {
   return value !== undefined && ACTIONS.some((action) => action === value);
 }
 
-function isStatus(value: string): boolean {
-  return STATUS_VALUES.some((status) => status === value);
+export function invoiceStatusOf(value: string): string | undefined {
+  const folded = value.trim().toLowerCase();
+  return STATUS_VALUES.find((status) => status === folded);
 }
 
 function parsePositiveInt(raw: string | undefined, flagName: string): { readonly ok: true; readonly value: number } | { readonly ok: false; readonly message: string } {
@@ -437,8 +438,8 @@ export const usdInvoiceCommand = defineCommand({
           params.set("project", project);
         }
         if (flags.status !== undefined) {
-          const status = flags.status.trim();
-          if (!isStatus(status)) {
+          const status = invoiceStatusOf(flags.status);
+          if (status === undefined) {
             return { ok: false, message: `Invalid --status. Expected one of: ${STATUS_VALUES.join(", ")}.`, exitCode: 2 };
           }
           params.set("status", status);
