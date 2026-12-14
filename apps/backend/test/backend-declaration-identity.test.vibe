@@ -1,0 +1,15 @@
+// spec/backend/projects.md, "A current repository administrator moves the integration branch with a committed declaration"
+import { assert, describe, it } from "@effect/vitest"
+import { declarationMatches } from "../src/projects/owner/integrationBranch.vibe"
+
+const citation = `spec/backend/projects.md, "A current repository administrator moves the integration branch with a committed declaration"`
+
+describe("declarationMatches", () => {
+  it(`matches only a declaration naming its steward and repository (${citation})`, () => {
+    const current = { id: "p1", terms: { revision: "r1" }, authority: { repositoryId: "42" }, steward: { github: { actorId: "7", nodeId: "U_7" } } }
+    const declaration = { kind: "slop-project-authority", schemaVersion: "1", projectId: "p1", policyRevision: "r1", repository: { fullName: "o/r", id: "42", integrationBranch: "develop" }, steward: { actorId: "7", nodeId: "U_7" } }
+    const bare = { ...declaration, repository: { fullName: "o/r", integrationBranch: "develop" }, steward: {} }
+    const bareCurrent = { id: "p1", terms: { revision: "r1" }, authority: {}, steward: {} }
+    assert.deepStrictEqual([declarationMatches(bare, bareCurrent, "o/r", "develop"), declarationMatches(declaration, current, "o/r", "develop")], [false, true])
+  })
+})
