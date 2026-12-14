@@ -1,0 +1,12 @@
+// spec/contributor/evidence.md, "A signed receipt binds the exact disclosure and either no trace or the stored trace"
+import { assert, describe, it } from "@effect/vitest"
+import { sameDisclosure } from "../src/client/receipts/policy.ts"
+
+const citation = `spec/contributor/evidence.md, "A signed receipt binds the exact disclosure and either no trace or the stored trace"`
+
+describe("sameDisclosure", () => {
+  it(`reads disclosure digests in either hex case (${citation})`, () => {
+    const disclosure = (digest: string) => ({ policyRevision: "v1", licenseSha256: digest, inboundTermsSha256: digest, prizeRulesSha256: digest })
+    assert.deepStrictEqual([sameDisclosure(disclosure("AB".repeat(32)), disclosure("ab".repeat(32))), sameDisclosure(disclosure("ab".repeat(32)), disclosure("cd".repeat(32)))], [true, false])
+  })
+})

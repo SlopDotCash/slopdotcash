@@ -44,8 +44,9 @@ export type UsageVerdict = "Consistent" | "UnavailableNotZero" | "AvailableEmpty
 
 //@ pure
 export function sameDisclosure(a: Disclosure, b: Disclosure): boolean {
-  return a.policyRevision === b.policyRevision && a.licenseSha256 === b.licenseSha256
-    && a.inboundTermsSha256 === b.inboundTermsSha256 && a.prizeRulesSha256 === b.prizeRulesSha256;
+  const sameDigest = (left: string, right: string) => left.toLowerCase() === right.toLowerCase();
+  return a.policyRevision === b.policyRevision && sameDigest(a.licenseSha256, b.licenseSha256)
+    && sameDigest(a.inboundTermsSha256, b.inboundTermsSha256) && sameDigest(a.prizeRulesSha256, b.prizeRulesSha256);
 }
 
 export function pinnedIndex(bindings: PinnedBinding[], policyRevision: string): number {
