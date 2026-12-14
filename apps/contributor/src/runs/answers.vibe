@@ -39,9 +39,14 @@ export effect function settledOr<A, E, R>(program: A!E!R, conflict: Stated) {
   }
 }
 
+export function localTraceHost(hostname: string): boolean {
+  const host = hostname.toLowerCase().replace(/\.$/u, "")
+  return host === "localhost" || host.endsWith(".localhost")
+}
+
 export effect function offHost() {
   const url = new URL((try HttpServerRequest.HttpServerRequest).originalUrl)
-  const local = url.hostname === "localhost"
+  const local = localTraceHost(url.hostname)
   if (url.protocol !== "https:" && !local) return bare(getPrivateRequestIntake.httpsRequired)
   if (url.origin !== traceApiOrigins[(try DeploymentTier).tier] && !local) return bare(getPrivateRequestIntake.notFound)
   return undefined
