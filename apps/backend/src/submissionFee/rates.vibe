@@ -1,24 +1,85 @@
 // spec/backend/submissionFeeTerms.md, "A SLOP rate is in force from its own hour, and the previous one still counts for 48 hours"
-import { D1, first, rows, sql } from "@repo/platform/d1"
+import { D1, RowMismatch, rows, sql } from "@repo/platform/d1"
 import { type SlopRate, type SlopRateRow, SubmissionFeeRates } from "@repo/ports/backend"
+import { slopRateScaled } from "../client/submissionFee.vibe"
 
 schema RateRow { effective_at: string; slop_per_usd: string }
 
-function rateOf(row: RateRow): SlopRate {
-  return { effectiveAt: row.effective_at, slopPerUsd: row.slop_per_usd }
+const canonicalIso = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/u
+const forbiddenSourceChar = /[\p{Cc}\p{Cf}]/u
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  if (typeof value !== "object" || value === null) return false
+  try {
+    const proto: unknown = Object.getPrototypeOf(value)
+    return proto === Object.prototype || proto === null
+  } catch {
+    return false
+  }
+}
+
+function ownString(record: Record<string, unknown>, key: string): string | undefined {
+  try {
+    const descriptor = Object.getOwnPropertyDescriptor(record, key)
+    if (descriptor === undefined || !("value" in descriptor)) return undefined
+    return typeof descriptor.value === "string" ? descriptor.value : undefined
+  } catch {
+    return undefined
+  }
+}
+
+function canonicalInstant(value: string): number | undefined {
+  if (!canonicalIso.test(value)) return undefined
+  const time = Date.parse(value)
+  return Number.isFinite(time) && time >= 0 && new Date(time).toISOString() === value ? time : undefined
+}
+
+function validSource(value: string): boolean {
+  return value.length > 0 && value.trim() === value && !forbiddenSourceChar.test(value)
+}
+
+function parseRow(row: unknown): SlopRateRow | undefined {
+  if (!isPlainObject(row)) return undefined
+  const effectiveAt = ownString(row, "effectiveAt")
+  const slopPerUsd = ownString(row, "slopPerUsd")
+  const source = ownString(row, "source")
+  const createdAt = ownString(row, "createdAt")
+  if (effectiveAt === undefined || slopPerUsd === undefined || source === undefined || createdAt === undefined) return undefined
+  if (canonicalInstant(effectiveAt) === undefined || slopRateScaled(slopPerUsd) === undefined) return undefined
+  if (!validSource(source) || canonicalInstant(createdAt) === undefined) return undefined
+  return { effectiveAt, slopPerUsd, source, createdAt }
+}
+
+effect function decodeRate(row: RateRow) {
+  if (canonicalInstant(row.effective_at) === undefined) {
+    throw new RowMismatch({ text: "submission_fee_rates", issue: `invalid effective_at: ${row.effective_at}` })
+  }
+  if (slopRateScaled(row.slop_per_usd) === undefined) {
+    throw new RowMismatch({ text: "submission_fee_rates", issue: `invalid slop_per_usd for ${row.effective_at}` })
+  }
+  return { effectiveAt: row.effective_at, slopPerUsd: row.slop_per_usd } satisfies SlopRate
 }
 
 export function appendRate(row: SlopRateRow) {
-  return sql`INSERT OR IGNORE INTO submission_fee_rates (effective_at, slop_per_usd, source, created_at) VALUES (${row.effectiveAt}, ${row.slopPerUsd}, ${row.source}, ${row.createdAt})`
+  const valid = parseRow(row)
+  if (valid === undefined) {
+    return sql`INSERT OR IGNORE INTO submission_fee_rates (effective_at, slop_per_usd, source, created_at) SELECT '', '', '', '' WHERE 0`
+  }
+  return sql`INSERT OR IGNORE INTO submission_fee_rates (effective_at, slop_per_usd, source, created_at) VALUES (${valid.effectiveAt}, ${valid.slopPerUsd}, ${valid.source}, ${valid.createdAt})`
 }
 
 export effect function allRates() {
-  return (try rows(RateRow, sql`SELECT effective_at, slop_per_usd FROM submission_fee_rates ORDER BY effective_at`)).map(rateOf)
+  const found = try rows(RateRow, sql`SELECT effective_at, slop_per_usd FROM submission_fee_rates ORDER BY effective_at`)
+  const decoded: SlopRate[] = []
+  for (const row of found) {
+    decoded.push(try decodeRate(row))
+  }
+  return decoded
 }
 
 export effect function newestRate() {
-  const row = try first(RateRow, sql`SELECT effective_at, slop_per_usd FROM submission_fee_rates ORDER BY effective_at DESC LIMIT 1`)
-  return row === undefined ? null : rateOf(row)
+  const rates = try allRates()
+  return rates.at(-1) ?? null
 }
 
 export const SubmissionFeeRatesLive = Layer.effect(SubmissionFeeRates, effect {
