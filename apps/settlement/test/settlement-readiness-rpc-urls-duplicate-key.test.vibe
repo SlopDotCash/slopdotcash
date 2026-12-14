@@ -1,0 +1,11 @@
+// spec/settlement/signer.md, "A signer stack signs only for its own networks, and production signs only enabled mainnets as the attester"
+import { assert, describe, it } from "@effect/vitest"
+import { repeatedJsonKey } from "../src/programs/readiness.vibe"
+
+const citation = `spec/settlement/signer.md, "A signer stack signs only for its own networks, and production signs only enabled mainnets as the attester"`
+
+describe("repeatedJsonKey", () => {
+  it(`refuses RPC URLs naming one network twice (${citation})`, () => {
+    assert.deepStrictEqual(['{"a":1}', '{"a":1,"a":2}', '{"a":1,"\\u0061":2}', '{"a":{"b":1,"b":2}}', '{"a":"\\"a\\":1"}', '[{"a":1},{"a":2}]'].map((text) => repeatedJsonKey(text)), [false, true, true, true, false, false])
+  })
+})
