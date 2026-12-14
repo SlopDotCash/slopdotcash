@@ -113,7 +113,7 @@ export const SecurityCase = Schema.Struct({
   triagers: Schema.optional(Schema.Array(Triager)),
   events: Schema.optional(Schema.Array(CaseEvent)),
   deposit: Schema.optional(Schema.NullOr(Schema.Unknown)),
-});
+}).check(Schema.makeFilter((record) => record.view !== "reporter" || record.settlement === null || record.settlement.recovery === undefined || record.settlement.recovery === null || (record.settlement.recovery.payer === undefined && record.settlement.recovery.messages === undefined && record.settlement.recovery.transactionIds === undefined && record.settlement.recovery.cancellationRequest === undefined && record.settlement.recovery.retirementNonce === undefined), { expected: "a reporter security case recovery names no payer" }));
 
 export const CaseList = Schema.Struct({
   viewer: Schema.Struct({ githubId: Schema.String, githubLogin: Schema.String }),
