@@ -55,7 +55,7 @@ pure def amountUsable(feeSetting: StoredFeeSetting): bool =
 pure def feeSettingValid(feeSetting: StoredFeeSetting): bool =
   not(feeSetting.present) or (feeSetting.exactShape and (feeSetting.amountGiven implies amountUsable(feeSetting)))
 pure def feeSettingAmount(feeSetting: StoredFeeSetting): int =
-  if (feeSetting.present and feeSetting.enabled and amountUsable(feeSetting))
+  if (feeSetting.present and feeSetting.exactShape and feeSetting.enabled and amountUsable(feeSetting))
     (if (feeSetting.amountGiven) feeSetting.amountMinor else T::defaultMinor)
   else 0
 pure def feeSettingOn(feeSetting: StoredFeeSetting): bool = feeSettingAmount(feeSetting) > 0

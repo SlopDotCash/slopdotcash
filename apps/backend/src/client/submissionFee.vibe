@@ -223,11 +223,13 @@ export function submissionFeeSettingOf(value: unknown): SubmissionFeeSetting | n
   const standingValid = record?.standingDeposits === undefined || typeof record.standingDeposits === "boolean"
   const given = record?.amountMinor
   const wellFormed = typeof given === "string" && settingMinor.test(given) && Number.isSafeInteger(Number(given))
+  const exactShape = (keys === "enabled" || keys === "amountMinor,enabled") && typeof record?.enabled === "boolean" && standingValid
+  if (!exactShape) return null
   const amount = feeSettingAmount({
     present: value !== undefined,
-    exactShape: (keys === "enabled" || keys === "amountMinor,enabled") && typeof record?.enabled === "boolean" && standingValid,
+    exactShape,
     enabled: record?.enabled === true,
-    amountGiven: given !== undefined && given !== null,
+    amountGiven: given !== undefined,
     amountWellFormed: wellFormed,
     amountMinor: wellFormed ? Number(given) : 0,
   })

@@ -1,0 +1,15 @@
+import { assert, layer } from "@effect/vitest"
+import { submissionFeeSettingOf } from "../src/client/submissionFee.vibe"
+
+layer(Layer.empty, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
+  it.effect('A stored submission fee setting that is not exact reads as off, never as the default amount (spec/backend/submissionFeeSettings.md, "Submission fee settings are exact, bounded and off unless enabled with a valid amount")', () => effect {
+    try Effect.try(() => assert.deepStrictEqual([
+      submissionFeeSettingOf({ enabled: true, amountMinor: "2500000", standingDeposits: false }),
+      submissionFeeSettingOf({ enabled: true, standingDeposits: true }),
+      submissionFeeSettingOf({ enabled: false, standingDeposits: false }),
+      submissionFeeSettingOf({ enabled: true, amountMinor: null }),
+      submissionFeeSettingOf({ enabled: true, bogus: 1 }),
+      submissionFeeSettingOf({ enabled: true, standingDeposits: "yes" }),
+    ], [{ amountMinor: "2500000" }, { amountMinor: "2000000" }, null, null, null, null]))
+  })
+})
