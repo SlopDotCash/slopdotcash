@@ -1,0 +1,11 @@
+// spec/slopbot/valueRequests.md, "A ten-minute claim needs a due row and no other live claim on the same pull request"
+import { assert, describe, it } from "@effect/vitest"
+import { numbered } from "../src/value/requests/rows.vibe"
+
+const citation = `spec/slopbot/valueRequests.md, "A ten-minute claim needs a due row and no other live claim on the same pull request"`
+
+describe("numbered", () => {
+  it(`numbers only stated tokens (${citation})`, () => {
+    assert.deepStrictEqual([numbered([" ", "token"]).has(" "), numbered([" ", "token"]).get("token")], [false, 1])
+  })
+})

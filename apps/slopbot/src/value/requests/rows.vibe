@@ -110,7 +110,7 @@ export effect function deliveryFrom(row: DeliveryRow, numbering: Numbering, unit
 }
 
 export function numbered(values: ReadonlyArray<string>): ReadonlyMap<string, number> {
-  return new Map([...new Set(values.filter((value) => value !== ""))].sort().map((value, index) => [value, index + 1]))
+  return new Map([...new Set(values.filter((value) => value.trim() !== ""))].sort().map((value, index) => [value, index + 1]))
 }
 
 export interface Source {
