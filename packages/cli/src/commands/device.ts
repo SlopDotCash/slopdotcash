@@ -234,7 +234,7 @@ function defaultStartServer(options: {
       cwd: options.appDir,
       detached: true,
       stdio: ["ignore", "pipe", "pipe"],
-      env: { ...process.env, ...(options.https ? { VIBESTACK_DEVICE_HTTPS: "1" } : {}) },
+      env: { ...process.env, VIBESTACK_DEVICE_HTTPS: options.https ? "1" : "0" },
     });
     const timeoutController = new AbortController();
     let settled = false;
