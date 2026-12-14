@@ -9,4 +9,10 @@ describe("snapshot arguments", () => {
     await expect(Effect.runPromise(snapshot(["restore", "https://example.com/snapshot.zip", ""]))).rejects.toThrow(/Usage: snapshot/)
     await expect(Effect.runPromise(snapshot(["extract-collected", "bundle.zip", " "]))).rejects.toThrow(/Usage: snapshot/)
   })
+
+  it("refuses zero-width-only paths and outputs with usage", async () => {
+    await expect(Effect.runPromise(snapshot(["pack", "\u200B"]))).rejects.toThrow(/Usage: snapshot/)
+    await expect(Effect.runPromise(snapshot(["restore", "https://example.com/snapshot.zip", " \u2060 "]))).rejects.toThrow(/Usage: snapshot/)
+    await expect(Effect.runPromise(snapshot(["extract-collected", "bundle.zip", "\u00AD"]))).rejects.toThrow(/Usage: snapshot/)
+  })
 })

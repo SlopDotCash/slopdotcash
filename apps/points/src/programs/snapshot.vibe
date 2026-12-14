@@ -13,7 +13,7 @@ const usage = "snapshot pack [path] | snapshot restore <published URL> <output> 
 
 export effect function snapshot(args: ReadonlyArray<string>) {
   const [command, ...rest] = args
-  if (args.some((argument) => argument.trim() === "")) throw new SnapshotUsage({ message: `Usage: ${usage}` })
+  if (args.some((argument) => argument.replace(/[\u200B-\u200D\u2060\uFEFF\u00AD]/gu, "").trim() === "")) throw new SnapshotUsage({ message: `Usage: ${usage}` })
   if (command === "pack" && rest.length <= 1) {
     const packed = try packTransport(rest[0] ?? defaultSnapshotPath)
     try Console.log(`[Slop] leaderboard transport ${JSON.stringify(packed)}`)
