@@ -171,6 +171,20 @@ describe("jobs", () => {
     await whenLastOver;
     expect({ renewals: last.count(), said: last.said }).toEqual({ renewals: 2, said: [] });
   }, 300_000);
+
+  it("reports a stay-on command spawn refuses synchronously as a failed renewal instead of crashing", async () => {
+    for (const argv of [[""], ["boat\u0000extend"]]) {
+      const said: string[] = [];
+      let end: () => void = () => undefined;
+      const ended = new Promise<void>((resolve) => { end = resolve; });
+      const done = keepOn({ argv, everyMs: 100, idleMs: 300 }, ended, (by, why) => { said.push(`${by} ${why}`.trim()); });
+      for (let i = 0; i < 200 && said.length === 0; i++) await new Promise((resolve) => setTimeout(resolve, 10));
+      expect(said.length).toBe(1);
+      expect(said[0]).toMatch(/^laptop /);
+      end();
+      await done;
+    }
+  }, 30_000);
 });
 
 describe("lock", () => {
