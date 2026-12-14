@@ -75,7 +75,7 @@ function archiveSource(input: unknown): input is ArchivedOrdinarySource {
   return fields(input, "acceptedSha,headSha,id,mergedAt,number,winners") &&
     validText(input.id, sourceId) && validNumber(input.number) && validText(input.headSha, objectId) &&
     validText(input.acceptedSha, objectId) && input.headSha !== input.acceptedSha &&
-    validText(input.mergedAt, timestamp) && input.mergedAt >= windows.from && input.mergedAt < windows.through &&
+    validText(input.mergedAt, timestamp) && Number.isFinite(Date.parse(input.mergedAt)) && new Date(input.mergedAt).toISOString() === input.mergedAt && input.mergedAt >= windows.from && input.mergedAt < windows.through &&
     Array.isArray(input.winners) && input.winners.length > 0 && input.winners.length <= maximumWinners &&
     input.winners.every(winner) && input.winners.every((row: ArchiveWinner, index: number, all: ArchiveWinner[]) =>
       index === 0 || (all[index - 1]?.key ?? "") < row.key);
