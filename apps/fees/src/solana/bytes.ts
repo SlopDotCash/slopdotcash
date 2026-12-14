@@ -102,7 +102,7 @@ export function sameBytes(left: Uint8Array, right: Uint8Array): boolean {
 /** @throws {never} */
 export function decimalBps(value: unknown): number | undefined {
   if (typeof value !== "string" && typeof value !== "number") return undefined;
-  const match = /^(-?)(\d+)(?:\.(\d+))?(?:e-(\d+))?$/u.exec(String(value));
+  const match = /^(-?)(\d+)(?:\.(\d+))?(?:[eE]-(\d+))?$/u.exec(String(value));
   if (match === null) return undefined;
   if (match[1] === "-") return 0;
   const fraction = match[3] ?? "";
