@@ -2,14 +2,16 @@
 import { type Period, formatPeriod } from "@repo/settlement/kernels/calendar";
 import { Result, Schema } from "effect";
 
+const CodeSha256 = Schema.String.check(Schema.isPattern(/^[0-9a-f]{64}$/u));
+
 export const FundingDeployment = Schema.Struct({
   network: Schema.String,
   vault: Schema.String,
   asset: Schema.String,
   owner: Schema.String,
-  codeSha256: Schema.optional(Schema.NullOr(Schema.String)),
+  codeSha256: Schema.optional(Schema.NullOr(CodeSha256)),
   factory: Schema.optional(Schema.NullOr(Schema.String)),
-  factoryCodeSha256: Schema.optional(Schema.NullOr(Schema.String)),
+  factoryCodeSha256: Schema.optional(Schema.NullOr(CodeSha256)),
   registrar: Schema.optional(Schema.NullOr(Schema.String)),
   feeRecipient: Schema.optional(Schema.NullOr(Schema.String)),
   bindingDelaySeconds: Schema.optional(Schema.NullOr(Schema.String)),
@@ -17,9 +19,9 @@ export const FundingDeployment = Schema.Struct({
     Schema.NullOr(
       Schema.Struct({
         vaultImplementation: Schema.String,
-        vaultImplementationCodeSha256: Schema.String,
+        vaultImplementationCodeSha256: CodeSha256,
         factoryImplementation: Schema.String,
-        factoryImplementationCodeSha256: Schema.String,
+        factoryImplementationCodeSha256: CodeSha256,
       }),
     ),
   ),
