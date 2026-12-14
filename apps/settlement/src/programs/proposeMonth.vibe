@@ -16,10 +16,15 @@ effect function lastClosedPeriod(now: number) {
   return try orDie(Effect.try(() => shiftPeriod(periodContaining(now), -1)))
 }
 
+export function proposalCycleValue(args: ReadonlyArray<string>): string | undefined {
+  const [flag, value, ...rest] = args
+  return flag?.trim().toLowerCase() === "--cycle" && value !== undefined && rest.length === 0 ? value : undefined
+}
+
 effect function periodFrom(args: ReadonlyArray<string>, now: number) {
   if (args.length === 0) return try lastClosedPeriod(now)
-  const [flag, value, ...rest] = args
-  if (flag !== "--cycle" || value === undefined || rest.length > 0) throw new ProposalArguments({ message: "usage: propose-month [--cycle YYYY-MM]" })
+  const value = proposalCycleValue(args)
+  if (value === undefined) throw new ProposalArguments({ message: "usage: propose-month [--cycle YYYY-MM]" })
   const period = parsePeriod(value)
   if (period === undefined) throw new ProposalArguments({ message: "cycle must be YYYY-MM" })
   return period
