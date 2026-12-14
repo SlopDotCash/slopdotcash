@@ -591,6 +591,19 @@ export async function applyDelta(worktree: string, base: Sha, target: Sha, prior
   const steps = planDelta(delta, (file) => disk.get(file) ?? null, priority, ours);
   const root = path.resolve(worktree);
   const realRoot = fs.realpathSync(root);
+  // Preflight every refusal before mutating: a delta mixing a delete, a regular
+  // write, and an escaping symlink (or a write under a symlinked ancestor) must
+  // reject with the worktree untouched, not half-moved with no record of it.
+  for (const step of steps) if (step.kind !== "same") assertNoSymlinkAncestors(root, step.path);
+  const linkWrites = steps.filter((s): s is Extract<Step, { kind: "write" }> => s.kind === "write" && s.entry.mode === "120000");
+  if (linkWrites.length) {
+    const targets = new Map<Sha, string>();
+    for (const s of linkWrites) if (!targets.has(s.entry.blob))
+      targets.set(s.entry.blob, (await git(worktree, ["cat-file", "blob", s.entry.blob])).toString());
+    const batch = new Map(linkWrites.map((s) => [path.join(realRoot, s.path), targets.get(s.entry.blob)!]));
+    for (const s of linkWrites)
+      assertSafeSymlinkTarget(realRoot, path.join(realRoot, s.path), targets.get(s.entry.blob)!, s.path, batch);
+  }
   const targetsByBlob = new Map<Sha, BlobTargets>();
   const targetFor = (blob: Sha): BlobTargets => {
     let entry = targetsByBlob.get(blob);

@@ -93,6 +93,24 @@ describe("remote security and race fixes", () => {
     expect(safePath("a/../b")).toBe(false);
   });
 
+  it("refuses an unsafe delta before deleting or writing anything (no partial apply)", async () => {
+    const wt = initRepo("partial-apply");
+    fs.writeFileSync(path.join(wt, "del.txt"), "del\n");
+    fs.writeFileSync(path.join(wt, "keep.txt"), "keep\n");
+    git(wt, "add", "-A"); git(wt, "commit", "-qm", "base files");
+    const base = git(wt, "rev-parse", "HEAD");
+    fs.rmSync(path.join(wt, "del.txt"));
+    fs.writeFileSync(path.join(wt, "new.txt"), "new\n");
+    fs.symlinkSync("../outside.txt", path.join(wt, "badlink"));
+    git(wt, "add", "-A"); git(wt, "commit", "-qm", "delete + write + escaping link");
+    const target = git(wt, "rev-parse", "HEAD");
+    git(wt, "reset", "--hard", base);
+    await expect(applyDelta(wt, base, target, "target-wins")).rejects.toThrow(/symlink target outside/);
+    expect(fs.existsSync(path.join(wt, "del.txt"))).toBe(true);
+    expect(fs.existsSync(path.join(wt, "new.txt"))).toBe(false);
+    expect(fs.existsSync(path.join(wt, "badlink"))).toBe(false);
+  });
+
   it("refuses chained symlink escapes, external symlink hops, .git targets, and symlink cycles in applyDelta", async () => {
     const wt = initRepo("symlink-chain");
     const outside = path.join(root, "chain-outside");
