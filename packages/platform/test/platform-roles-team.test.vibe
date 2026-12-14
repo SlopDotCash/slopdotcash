@@ -1,0 +1,26 @@
+import { assert, it } from "@effect/vitest"
+import { Roles, rolesFrom } from "../src/roles.vibe"
+
+it.effect('A listed moderator who is not an administrator is neither moderator nor team (spec/security/enforcement.md, "Every moderator is an administrator"; spec/backend/walletSignIn.md, "the configured owner, an administrator or a moderator")', () => effect {
+  provide rolesFrom({ ADMIN_GITHUB_IDS: "1,3", PROJECT_MODERATOR_GITHUB_IDS: "2,3" }) {
+    const roles = try Roles
+    const seen = {
+      listedOnlyModerator: try roles.has("2", "moderator"),
+      listedOnlyTeam: try roles.isTeam("2"),
+      adminModerator: try roles.has("3", "moderator"),
+      adminModeratorTeam: try roles.isTeam("3"),
+      adminTeam: try roles.isTeam("1"),
+      strangerTeam: try roles.isTeam("9"),
+      moderators: try roles.snapshot("moderator"),
+    }
+    try Effect.try(() => assert.deepStrictEqual(seen, {
+      listedOnlyModerator: false,
+      listedOnlyTeam: false,
+      adminModerator: true,
+      adminModeratorTeam: true,
+      adminTeam: true,
+      strangerTeam: false,
+      moderators: ["3"],
+    }))
+  }
+})

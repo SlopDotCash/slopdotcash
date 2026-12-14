@@ -32,7 +32,7 @@ effect function decodeRoles(vars: RoleVars) {
     moderator: new Set(snapshots.moderator),
     operator: new Set(operators),
   } satisfies Readonly<Record<Role, ReadonlySet<string>>>
-  const team = new Set([...administrators, ...listedModerators])
+  const team = new Set([...administrators, ...snapshots.moderator])
   const owners = try idList("OWNER_SESSION_GITHUB_ID", vars.OWNER_SESSION_GITHUB_ID)
   if (owners.length > 1) throw new ConfigInvalid({ name: "OWNER_SESSION_GITHUB_ID", issue: "names more than one GitHub id" })
   const owner = owners.find((id) => admitted.has(id))
