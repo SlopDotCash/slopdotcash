@@ -16,6 +16,7 @@ const independent = parseAbi([
   "event AwardCommitted(bytes32 indexed id, uint64 indexed actorId, uint128 gross, uint128 fee, bytes32 sourceDigest)",
   "event Paid(bytes32 indexed id, uint64 indexed actorId, address indexed destination, uint64 version, uint128 gross, uint128 net, uint128 fee)",
   "event MonthlyReserved(uint32 indexed period, bytes32 allocationDigest, bytes32 allocationRoot, uint128 wholeGross, uint128 remainingGross, uint32 count, uint256 sourceSequence)",
+  "event VaultCreated(bytes32 indexed projectId, address indexed token, address indexed vault, address owner, uint8 purpose, uint8 decimals)",
 ]);
 
 const between = (minimum: bigint, maximum: bigint) => Schema.BigInt.check(Schema.isBetweenBigInt({ minimum, maximum }));
@@ -76,3 +77,31 @@ export const encodedEventsDecodeInCanonicalOrder = contract({
   },
 });
 
+
+// spec/contracts/evmEscrow.md, "The caller becomes the owner of the only vault for its key"
+const creation = Schema.Struct({
+  project: between(0n, U256_MAX),
+  token: between(0n, 999_999n),
+  created: between(0n, 999_999n),
+  owner: between(0n, 999_999n),
+  purpose: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 5 })),
+  decimals: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 255 })),
+});
+
+export const vaultCreationsTheFactoryCannotEmitDoNotDecode = contract({
+  input: creation,
+  run: (value) => {
+    const position = { address: vault, blockNumber: 31n, blockHash: word(32n), transactionHash: word(33n), logIndex: 0, removed: false };
+    const topics = encodeEventTopics({ abi: independent, eventName: "VaultCreated", args: { projectId: word(value.project), token: address(value.token), vault: address(value.created) } });
+    const data = encodeAbiParameters([{ type: "address" }, { type: "uint8" }, { type: "uint8" }], [address(value.owner), value.purpose, value.decimals]);
+    return decodeEscrowLogs(vault, [{ ...position, topics: topics as ReadonlyArray<Hex>, data }]).map(describe);
+  },
+  invariant: (value, decoded) => {
+    const at = [31n, 0];
+    const expected =
+      value.purpose <= 2 && value.created !== 0n && value.owner !== 0n && (value.token !== 0n || value.decimals === 18)
+        ? [{ at, event: { name: "VaultCreated", projectId: word(value.project), token: address(value.token), vault: address(value.created), owner: address(value.owner), purpose: value.purpose, decimals: value.decimals } }]
+        : [{ at, kind: "malformed" }];
+    return JSON.stringify(decoded, stringify) === JSON.stringify(expected, stringify);
+  },
+});
