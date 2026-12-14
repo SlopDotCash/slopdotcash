@@ -94,7 +94,7 @@ function cleanOriginCandidate(raw: string, allowNonRootPath = false): string | u
   return origin;
 }
 
-function extractDeployedUrl(output: string): string | undefined {
+export function extractDeployedUrl(output: string): string | undefined {
   const sanitized = sanitizeLogOutput(output);
   const keyed = [
     ...sanitized.matchAll(
@@ -102,6 +102,9 @@ function extractDeployedUrl(output: string): string | undefined {
     ),
   ];
   const matches = sanitized.match(/https?:\/\/[^\s"'<>`\\]+/gu);
+  // A keyed url: line names the deployment; a bare URL in the log is only a
+  // fallback, so every keyed pass runs before any bare pass — otherwise a
+  // bare root docs/dashboard link beats the keyed non-root preview URL.
   for (const allowNonRootPath of [false, true]) {
     for (const match of keyed.toReversed()) {
       if (match[2] !== undefined) continue;
@@ -112,6 +115,8 @@ function extractDeployedUrl(output: string): string | undefined {
       const origin = match[1] ? cleanOriginCandidate(match[1], allowNonRootPath) : undefined;
       if (origin) return origin;
     }
+  }
+  for (const allowNonRootPath of [false, true]) {
     if (matches) {
       for (const candidate of matches.toReversed()) {
         const origin = cleanOriginCandidate(candidate, allowNonRootPath);
