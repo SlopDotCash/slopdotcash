@@ -33,7 +33,7 @@ it('reads a security case where a security case intake carries its authorize per
   expect(caseOf(caseRecordOf({ intake: intakeOf() }))).toBeDefined();
   expect(caseOf(caseRecordOf({ intake: null }))).toBeDefined();
   expect(caseOf(caseRecordOf({ view: "financial", viewerRoles: ["financial"], payee: { githubLogin: "octocat" }, intake: undefined }))).toBeDefined();
-  expect(caseOf(caseRecordOf({ intake: intakeOf({ canAuthorize: true }) }))).toBeDefined();
+  expect(caseOf(caseRecordOf({ view: "reporter", viewerRoles: ["reporter"], intake: intakeOf({ canAuthorize: true }) }))).toBeDefined();
 });
 
 it('refuses a security case where a security case intake carries its authorize permission does not hold (spec/security/privacy.md, "Read authorization comes from the current case roles and is audited before delivery")', () => {
@@ -41,4 +41,6 @@ it('refuses a security case where a security case intake carries its authorize p
   expect(caseOf(caseRecordOf({ intake: intakeOf({ canAuthorize: null }) }))).toBeUndefined();
   expect(caseOf(caseRecordOf({ intake: intakeOf({ canAuthorize: "false" }) }))).toBeUndefined();
   expect(caseOf(caseRecordOf({ intake: intakeOf({ canAuthorize: 0 }) }))).toBeUndefined();
+  expect(caseOf(caseRecordOf({ intake: intakeOf({ canAuthorize: true }) }))).toBeUndefined();
+  expect(caseOf(caseRecordOf({ intake: { canAuthorize: false } }))).toBeUndefined();
 });
