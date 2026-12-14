@@ -60,6 +60,7 @@ export function decodePrizeSplit(split: Hex, chunks: Hex): PrizeSplitState | und
 
 /** @throws {never} */
 export function splitChunkRootCall(index: number): Hex {
+  if (!Number.isSafeInteger(index) || index < 0) return "0x";
   return encodeFunctionData({ abi: stateAbi, functionName: "splitChunkRoot", args: [BigInt(index)] });
 }
 
@@ -120,6 +121,7 @@ export function proposeSplitCalldata(chunks: ReadonlyArray<ReadonlyArray<PrizeAw
 
 /** @throws {RangeError} */
 export function commitSplitChunkCalldata(index: number, chunk: ReadonlyArray<PrizeAward>): Hex {
+  if (!Number.isSafeInteger(index) || index < 0) throw new RangeError("A split chunk index is a whole non-negative number");
   prizeAwardRoot(chunk);
   return encodeFunctionData({ abi: stateAbi, functionName: "commitSplitChunk", args: [BigInt(index), entriesOf(chunk)] });
 }
