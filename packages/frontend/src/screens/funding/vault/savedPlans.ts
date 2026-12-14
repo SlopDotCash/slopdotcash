@@ -52,12 +52,12 @@ export function transferCandidates(plan: OwnerPlan | undefined): ReadonlyArray<S
 /** @throws {never} */
 export function sameBatch(saved: EvmBatchPlan, expected: EvmBatchPlan): boolean {
   return (
-    saved.from === expected.from &&
+    saved.from.toLowerCase() === expected.from.toLowerCase() &&
     saved.chainId === expected.chainId &&
     saved.calls.length === expected.calls.length &&
     expected.calls.every((call, index) => {
       const kept = saved.calls[index];
-      return kept !== undefined && kept.to === call.to && kept.data === call.data && kept.value === call.value;
+      return kept !== undefined && kept.to.toLowerCase() === call.to.toLowerCase() && kept.data.toLowerCase() === call.data.toLowerCase() && kept.value.toLowerCase() === call.value.toLowerCase();
     })
   );
 }
