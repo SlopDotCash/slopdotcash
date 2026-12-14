@@ -107,8 +107,8 @@ export function survivingCommitLines(commits: CommitLineCount[]): number {
   while (idx < commits.length) {
     //@ invariant 0 <= idx && idx <= commits.length && openAdded >= 0 && survivingDeleted >= 0
     const commit = commits[idx];
-    const add = commit.additions > 0 ? commit.additions : 0;
-    const del = commit.deletions > 0 ? commit.deletions : 0;
+    const add = Number.isSafeInteger(commit.additions) && commit.additions > 0 ? commit.additions : 0;
+    const del = Number.isSafeInteger(commit.deletions) && commit.deletions > 0 ? commit.deletions : 0;
     const canceled = del < openAdded ? del : openAdded;
     openAdded = openAdded - canceled + add;
     survivingDeleted = survivingDeleted + (del - canceled);
