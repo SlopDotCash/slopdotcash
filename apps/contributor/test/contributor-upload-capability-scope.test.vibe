@@ -1,0 +1,22 @@
+// spec/contributor/traceServer.md, "An upload intent is a five-minute one-time capability that only its exact retry renews"
+import { assert, describe, it } from "@effect/vitest"
+import { uploadCapability } from "../src/runs/capability.vibe"
+import { TraceAuth } from "../src/session/tokens.vibe"
+
+const citation = `spec/contributor/traceServer.md, "An upload intent is a five-minute one-time capability that only its exact retry renews"`
+const auth = Layer.succeed(TraceAuth, { secret: Redacted.make("x".repeat(32)), identity: undefined as never })
+
+effect function capabilityOf(actor: string, runId: string) {
+  provide auth {
+    return try uploadCapability({ actor, runId, key: "k", digest: "d" })
+  }
+}
+
+describe("uploadCapability", () => {
+  it.effect(`binds each scope field exactly (${citation})`, () => effect {
+    const left = try capabilityOf("a:b", "c")
+    const right = try capabilityOf("a", "b:c")
+    const again = try capabilityOf("a:b", "c")
+    assert.deepStrictEqual([left === right, left === again], [false, true])
+  })
+})

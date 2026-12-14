@@ -10,5 +10,5 @@ export interface CapabilityScope {
 }
 
 export effect function uploadCapability(scope: CapabilityScope) {
-  return base64url(try hmacSha256(try traceKey(), `trace-upload:v1:${scope.actor}:${scope.runId}:${scope.key}:${scope.digest}`))
+  return base64url(try hmacSha256(try traceKey(), `trace-upload:v1:${JSON.stringify([scope.actor, scope.runId, scope.key, scope.digest])}`))
 }
