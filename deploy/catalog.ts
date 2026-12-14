@@ -192,8 +192,38 @@ function byteOrder(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0;
 }
 
+function assertNoDuplicateJsonKeys(text: string): void {
+  const scopes: Array<Set<string> | null> = [];
+  let index = 0;
+  while (index < text.length) {
+    const character = text[index] ?? "";
+    if (character === '"') {
+      let end = index + 1;
+      while (end < text.length && text[end] !== '"') end += text[end] === "\\" ? 2 : 1;
+      const scope = scopes[scopes.length - 1];
+      if (scope) {
+        let next = end + 1;
+        while (next < text.length && /\s/u.test(text[next] ?? "")) next += 1;
+        if (text[next] === ":") {
+          const key = JSON.parse(text.slice(index, end + 1)) as string;
+          if (scope.has(key)) throw new Error(`JSON text names the key "${key}" twice`);
+          scope.add(key);
+        }
+      }
+      index = end + 1;
+      continue;
+    }
+    if (character === "{") scopes.push(new Set());
+    else if (character === "[") scopes.push(null);
+    else if (character === "}" || character === "]") scopes.pop();
+    index += 1;
+  }
+}
+
 function parseJsonText(text: string): unknown {
-  return JSON.parse(text.replace(/^\uFEFF/u, "")) as unknown;
+  const stripped = text.replace(/^\uFEFF/u, "");
+  assertNoDuplicateJsonKeys(stripped);
+  return JSON.parse(stripped) as unknown;
 }
 
 function stripJsonComments(text: string): string {
