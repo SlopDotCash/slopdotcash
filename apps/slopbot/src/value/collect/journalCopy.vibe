@@ -111,8 +111,13 @@ function reasonOf(error: unknown) {
 export const copySwitchedOff = "Switched off by SLOP_VALUE_JOURNAL_COPY"
 export const copyUnresolved = "An outcome repository could not be resolved"
 
+export function journalCopyEnabled(value: string): boolean {
+  const named = value.trim().toLowerCase()
+  return named !== "0" && named !== "false" && named !== "off" && named !== "no"
+}
+
 export effect function valueJournalCopy() {
-  return (try Config.withDefault(Config.String("SLOP_VALUE_JOURNAL_COPY"), "")).trim() !== "0"
+  return journalCopyEnabled(try Config.withDefault(Config.String("SLOP_VALUE_JOURNAL_COPY"), ""))
 }
 
 export function historyPages(wanted: boolean) {

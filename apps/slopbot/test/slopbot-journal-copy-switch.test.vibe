@@ -1,0 +1,11 @@
+// spec/slopbot/historyReadAhead.md, "A collection answers every history page from one copy of each repository's journals when the feed serves them"
+import { assert, describe, it } from "@effect/vitest"
+import { journalCopyEnabled } from "../src/value/collect/journalCopy.vibe"
+
+const citation = `spec/slopbot/historyReadAhead.md, "A collection answers every history page from one copy of each repository's journals when the feed serves them"`
+
+describe("journalCopyEnabled", () => {
+  it(`honours a journal copy switch spelled as an off word (${citation})`, () => {
+    assert.deepStrictEqual(["", "1", "true", "0", "false", "FALSE", " off ", "no"].map((value) => journalCopyEnabled(value)), [true, true, true, false, false, false, false, false])
+  })
+})
