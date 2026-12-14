@@ -89,6 +89,10 @@ function located(stagePrinted: string): { readonly file: string; readonly rest: 
   return { file: colon < 0 ? stagePrinted : stagePrinted.slice(0, colon), rest: "" };
 }
 
+export function findingKey(file: string, rest: string): string {
+  return file + rest;
+}
+
 function snapshot(tree: string, roots: readonly string[], rename: (file: string) => string): Snapshot {
   const entries: Entry[] = [];
   let ledger = 0;
@@ -103,8 +107,8 @@ function snapshot(tree: string, roots: readonly string[], rename: (file: string)
     const specs = readSpecs(dir);
     for (const code of codeDirs(dir)) {
       const found = staticTestFindings(dir, code, specs);
-      for (const printed of found.uncited) add("uncited", printed, (file) => file);
-      for (const printed of found.generatedOnly) add("generatedOnly", printed, (file) => file);
+      for (const printed of found.uncited) add("uncited", printed, findingKey);
+      for (const printed of found.generatedOnly) add("generatedOnly", printed, findingKey);
       for (const printed of found.dangling) add("dangling", printed, (file, rest) => file + rest.replace(/^(\s+)([^,]+)/, (_, gap: string, spec: string) => gap + rename(prefix + spec)));
       for (const printed of found.driverImports) add("driverImport", printed, (file, rest) => file + rest);
     }
