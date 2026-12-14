@@ -1,0 +1,11 @@
+// spec/backend/identity.md, "A flow starts pending, carries its audience and mode, and expires after five minutes"
+import { assert, describe, it } from "@effect/vitest"
+import { githubOf } from "../src/identity/projection.vibe"
+
+const citation = `spec/backend/identity.md, "A flow starts pending, carries its audience and mode, and expires after five minutes"`
+
+describe("githubOf", () => {
+  it(`reads a stored GitHub identity in its canonical form (${citation})`, () => {
+    assert.deepStrictEqual([githubOf("0123", " kim ", " "), githubOf("1e3", null, null), githubOf("123", "kim", "node")], [{ actor: 0, login: "kim", nodeId: 0 }, { actor: 0, login: "", nodeId: 0 }, { actor: 123, login: "kim", nodeId: 1 }])
+  })
+})
