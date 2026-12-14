@@ -7,6 +7,7 @@ describe("transient HTTP status", () => {
     expect(transientHttpStatus(Number.NaN)).toBe(false);
     expect(transientHttpStatus(Number.POSITIVE_INFINITY)).toBe(false);
     expect(transientHttpStatus(500.5)).toBe(false);
+    expect(transientHttpStatus(550.25)).toBe(false);
     expect(transientHttpStatus(600)).toBe(false);
     expect(transientHttpStatus(0)).toBe(true);
     expect(transientHttpStatus(503)).toBe(true);
