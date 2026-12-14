@@ -1,0 +1,32 @@
+// spec/contributor/traceServer.md, "The run, its intents, reservation, objects and events are separate records"
+import { assert, describe, it } from "@effect/vitest"
+import { localHostname } from "../src/runs/answers.vibe"
+
+const citation = 'spec/contributor/traceServer.md, "The run, its intents, reservation, objects and events are separate records"'
+
+describe("localHostname", () => {
+  it(`reads a localhost subdomain as a local host (${citation})`, () => {
+    assert.deepStrictEqual(
+      {
+        plain: localHostname("localhost"),
+        subdomain: localHostname("app.localhost"),
+        rootDot: localHostname("app.localhost."),
+        upper: localHostname("APP.LOCALHOST"),
+        bareSuffix: localHostname(".localhost"),
+        lookalike: localHostname("app.localhost.example.com"),
+        suffixName: localHostname("notlocalhost"),
+        public: localHostname("slop.cash"),
+      },
+      {
+        plain: true,
+        subdomain: true,
+        rootDot: true,
+        upper: true,
+        bareSuffix: false,
+        lookalike: false,
+        suffixName: false,
+        public: false,
+      },
+    )
+  })
+})
