@@ -113,7 +113,7 @@ export const SecurityCase = Schema.Struct({
   triagers: Schema.optional(Schema.Array(Triager)),
   events: Schema.optional(Schema.Array(CaseEvent)),
   deposit: Schema.optional(Schema.NullOr(Schema.Unknown)),
-});
+}).check(Schema.makeFilter((record) => record.settlement === null || record.settlement.recovery === undefined || record.settlement.recovery === null || ((record.settlement.recovery.role === undefined) === (record.settlement.recovery.legIndex === undefined) && (record.settlement.recovery.role === undefined || (record.settlement.recovery.role === "researcher" && record.settlement.recovery.legIndex === 0) || (record.settlement.recovery.role === "fee" && record.settlement.recovery.legIndex === 1))), { expected: "a security case recovery leg and role accompany each other" }));
 
 export const CaseList = Schema.Struct({
   viewer: Schema.Struct({ githubId: Schema.String, githubLogin: Schema.String }),
