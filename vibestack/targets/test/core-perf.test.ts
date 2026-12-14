@@ -897,7 +897,7 @@ console.log("pyright 1.1.400");
   it("copies a local import from a directory whose name starts with two dots", () => {
     const root = makeProject({
       "spec/..foo/lib.md": "# Lib\n",
-      "spec/outside.md": "# Outside\n",
+      "outside.md": "# Outside\n",
     });
     const scratch = temps.makeTempDir("vs-copy-dotdot-");
     const destDir = path.join(scratch, "spec");
