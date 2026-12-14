@@ -8,7 +8,9 @@ const dayFormat = new Intl.DateTimeFormat("en-US", { day: "numeric", month: "lon
 
 /** @throws {never} */
 export function isChainMonth(value: number): boolean {
-  return Number.isSafeInteger(value) && chainPattern.test(String(value));
+  // Pad so a year below 1000 (chainMonth("0999-12") === 99912) is judged on
+  // the same six digits siteMonth prints.
+  return Number.isSafeInteger(value) && value >= 0 && chainPattern.test(String(value).padStart(6, "0"));
 }
 
 /** @throws {RangeError} */
@@ -19,16 +21,16 @@ export function chainMonth(text: string): number {
 
 /** @throws {never} */
 export function siteMonth(period: number): string {
-  const text = String(period);
+  const text = String(period).padStart(6, "0");
   return `${text.slice(0, 4)}-${text.slice(4)}`;
 }
 
 /** @throws {never} */
 export function monthName(period: number): string {
-  return monthFormat.format(new Date(`${siteMonth(period)}-01T00:00:00Z`));
+  return isChainMonth(period) ? monthFormat.format(new Date(`${siteMonth(period)}-01T00:00:00Z`)) : "";
 }
 
 /** @throws {never} */
 export function releaseDay(period: number): string {
-  return dayFormat.format(new Date(closesAt(period) * 1000));
+  return isChainMonth(period) ? dayFormat.format(new Date(closesAt(period) * 1000)) : "";
 }
