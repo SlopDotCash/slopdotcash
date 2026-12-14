@@ -1,0 +1,13 @@
+// spec/security/admission.md, "An assessment is bound to its queued revision, commit and template"
+import { assert, describe, it } from "@effect/vitest"
+import { listedRepository } from "../src/admission/livePin.vibe"
+
+const citation = `spec/security/admission.md, "An assessment is bound to its queued revision, commit and template"`
+
+describe("listedRepository", () => {
+  it(`pins a repository alias only when it names one repository (${citation})`, () => {
+    const repository = (fullName: string, aliases: ReadonlyArray<string>) => ({ id: fullName, nodeId: fullName, fullName, integrationBranch: "main", aliases })
+    const view = { repositories: [repository("acme/one", ["acme/old"]), repository("acme/two", ["acme/old"])] }
+    assert.deepStrictEqual([listedRepository(view, " acme/one ")?.fullName, listedRepository(view, "acme/old"), listedRepository({ repositories: [view.repositories[0]!] }, "ACME/OLD")?.fullName], ["acme/one", undefined, "acme/one"])
+  })
+})

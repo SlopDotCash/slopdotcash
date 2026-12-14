@@ -39,10 +39,12 @@ export function skillTemplateFrom(assets: Fetcher) {
   return Layer.succeed(SkillTemplate, { current: () => Effect.provide(templateIndex(), client) } satisfies SkillTemplate.Shape)
 }
 
-export function listedRepository(view: ProjectView, value: string): ProjectRepository | undefined {
-  const wanted = value.toLowerCase()
-  return view.repositories.find((repository) => repository.fullName.toLowerCase() === wanted)
-    ?? view.repositories.find((repository) => repository.aliases.some((alias) => alias.toLowerCase() === wanted))
+export function listedRepository(view: Pick<ProjectView, "repositories">, value: string): ProjectRepository | undefined {
+  const wanted = value.trim().toLowerCase()
+  const named = view.repositories.filter((repository) => repository.fullName.toLowerCase() === wanted)
+  if (named.length > 0) return named.length === 1 ? named[0] : undefined
+  const aliased = view.repositories.filter((repository) => repository.aliases.some((alias) => alias.toLowerCase() === wanted))
+  return aliased.length === 1 ? aliased[0] : undefined
 }
 
 function branchPath(branch: string) {
