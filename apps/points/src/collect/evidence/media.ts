@@ -74,6 +74,7 @@ const vp8l = 1448097868;
 const vp8 = 1448097824;
 const ftyp = 1718909296;
 const moov = 1836019574;
+const mvhd = 1836476516;
 const mdat = 1835295092;
 const trak = 1953653099;
 const mdia = 1835297121;
@@ -567,6 +568,16 @@ export function hasVideoTrack(bytes: Uint8Array, movie: IsoBox): boolean {
   //@ requires forall(i, 0 <= i && i < bytes.length ==> 0 <= bytes[i] && bytes[i] <= 255)
   const children = isoChildren(bytes, movie.payloadStart, movie.end);
   if (!children.ok) return false;
+  let movieHeaders = 0;
+  let header = 0;
+  while (header < children.boxes.length) {
+    //@ invariant 0 <= header && header <= children.boxes.length
+    //@ decreases children.boxes.length - header
+    const box = children.boxes[header];
+    if (box.ok && box.tag === mvhd) movieHeaders = movieHeaders + 1;
+    header = header + 1;
+  }
+  if (movieHeaders > 1) return false;
   let i = 0;
   while (i < children.boxes.length) {
     //@ invariant 0 <= i && i <= children.boxes.length

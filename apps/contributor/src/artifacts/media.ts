@@ -428,13 +428,16 @@ function isoBmffVideoMetadata(bytes: Uint8Array, complete: boolean): Dimensions 
   if (complete && offset !== bytes.length) return null;
   if (mediaPayloadBytes < 1024) return null;
   if (moov !== null && !moov.truncated) {
-    const tracks = isoChildren(bytes, moov.payloadStart, moov.end)?.filter((box) => box.type === "trak") ?? [];
+    const children = isoChildren(bytes, moov.payloadStart, moov.end) ?? [];
+    if (children.filter((box) => box.type === "mvhd").length > 1) return null;
+    const tracks = children.filter((box) => box.type === "trak");
     return tracks.some((trak) => isoTrackIsVideo(bytes, trak)) ? video : null;
   }
   if (complete) return null;
   if (moov !== null) {
     const children = isoAvailableChildren(bytes, moov.payloadStart, moov.availableEnd);
     if (children === null) return null;
+    if (children.filter((box) => box.type === "mvhd").length > 1) return null;
     const tracks = children.filter((box) => box.type === "trak");
     if (tracks.some((trak) => isoTrackIsVideo(bytes, trak))) return video;
   }
