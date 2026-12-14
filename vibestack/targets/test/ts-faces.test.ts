@@ -5,7 +5,7 @@ import fs from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { ADAPTER, effectAdapterTs, everyKindsTs } from "../../gen/effect-ts.ts";
+import { ADAPTER, effectAdapterTs, everyKindsTs, snapshotHelperLines } from "../../gen/effect-ts.ts";
 import { effectAdapter, effectAdapterVibe } from "../../gen/vibe.ts";
 import { plainStoreTs } from "../../gen/store-ts.ts";
 import { reactHook } from "../../gen/react.ts";
@@ -671,4 +671,14 @@ export const meta = {
       fs.rmSync(dir, { recursive: true, force: true });
     }
   }, 30_000);
+});
+
+describe("snapshot capture single-read", () => {
+  it("copies from the flatness scan instead of reading each field twice", () => {
+    const lines = snapshotHelperLines("ledger").join("\n");
+    expect(lines).toContain("const items: unknown[] = new Array(keys.length);");
+    expect(lines).toContain("items[i] = item;");
+    expect(lines).toContain("const item = items[i];");
+    expect(lines).not.toContain("const item = (value as Record<string, unknown>)[key];");
+  });
 });
