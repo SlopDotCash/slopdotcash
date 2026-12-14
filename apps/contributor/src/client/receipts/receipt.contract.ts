@@ -70,5 +70,6 @@ export const consistentUsageIsEitherMeasuredOrEmpty = contract({
   deterministic: true,
   invariant: (usage, verdict) => verdict !== "Consistent" || (usage.available
     ? usage.measured && usage.totalTokens > 0 && usage.sessionCount > 0
+      && usage.totalTokens === usage.inputTokens + usage.outputTokens + usage.cacheCreationTokens + usage.cacheReadTokens
     : usage.inputTokens + usage.outputTokens + usage.cacheCreationTokens + usage.cacheReadTokens + usage.totalTokens + usage.sessionCount === 0 && usage.costIsZero),
 });

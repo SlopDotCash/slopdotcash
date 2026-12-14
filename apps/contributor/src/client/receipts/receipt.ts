@@ -93,6 +93,7 @@ function projectOfRepository(registry: ReceiptRegistry, repositoryId: unknown) {
 const USAGE_REFUSALS: Record<Exclude<UsageVerdict, "Consistent">, string> = {
   UnavailableNotZero: "unavailable usage must contain zero values",
   AvailableEmpty: "available usage must contain tokens and sessions",
+  AvailableInconsistent: "available usage total_tokens must equal the sum of its components",
 };
 
 function markerOrRefusal(value: unknown, registry: ReceiptRegistry): RunMarker {

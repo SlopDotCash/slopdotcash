@@ -71,6 +71,31 @@ describe("parseRunReceipt strict nested object validation", () => {
     expect(parseRunReceipt(validV2Receipt(), REGISTRY).kind).toBe("valid");
   });
 
+  it("reconciles available usage total_tokens with its components", () => {
+    const usage = (overrides: Record<string, unknown> = {}) => ({
+      source: "ccusage-session-v20",
+      confidence: "exact",
+      inputTokens: 100,
+      outputTokens: 50,
+      cacheCreationTokens: 10,
+      cacheReadTokens: 40,
+      totalTokens: 200,
+      costMicroUsd: "0",
+      sessionCount: 1,
+      ...overrides,
+    });
+    expect(parseRunReceipt(validV1Receipt({ usage: usage() }), REGISTRY).kind).toBe("valid");
+    for (const bad of [
+      usage({ totalTokens: 1 }),
+      usage({ totalTokens: 999_999_999 }),
+      usage({ inputTokens: 0, outputTokens: 0, cacheCreationTokens: 0, cacheReadTokens: 0, totalTokens: 999_999_999 }),
+    ]) {
+      expect(parseRunReceipt(validV1Receipt({ usage: bad }), REGISTRY).kind).toBe("invalid");
+    }
+    // Unavailable all-zero usage stays valid.
+    expect(parseRunReceipt(validV1Receipt(), REGISTRY).kind).toBe("valid");
+  });
+
   it("rejects non-object non-null traceUpload values instead of silently coercing to null", () => {
     for (const bad of ["not-an-object", 123, true, []]) {
       const result = parseRunReceipt(validV1Receipt({ traceUpload: bad }), REGISTRY);

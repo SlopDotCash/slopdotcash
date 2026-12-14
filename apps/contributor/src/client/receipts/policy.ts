@@ -40,7 +40,7 @@ export interface UsageFigures {
   sessionCount: number;
 }
 
-export type UsageVerdict = "Consistent" | "UnavailableNotZero" | "AvailableEmpty";
+export type UsageVerdict = "Consistent" | "UnavailableNotZero" | "AvailableEmpty" | "AvailableInconsistent";
 
 //@ pure
 export function sameDisclosure(a: Disclosure, b: Disclosure): boolean {
@@ -96,5 +96,7 @@ export function usageVerdict(u: UsageFigures): UsageVerdict {
     return "Consistent";
   }
   if (!u.measured || u.totalTokens === 0 || u.sessionCount === 0) return "AvailableEmpty";
+  const componentTotal = BigInt(u.inputTokens) + BigInt(u.outputTokens) + BigInt(u.cacheCreationTokens) + BigInt(u.cacheReadTokens);
+  if (componentTotal !== BigInt(u.totalTokens)) return "AvailableInconsistent";
   return "Consistent";
 }
