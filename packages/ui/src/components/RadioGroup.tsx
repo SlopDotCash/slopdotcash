@@ -38,7 +38,7 @@ export function RadioGroup({ legend, options, error, hint, disabled = false, cla
             <RadioGroupPrimitive.Item
               id={`${id}-${option.value}`}
               value={option.value}
-              disabled={option.disabled}
+              disabled={disabled || option.disabled}
               className={cn(
                 focusRing,
                 inactive,
