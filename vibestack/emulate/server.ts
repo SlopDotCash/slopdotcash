@@ -1167,12 +1167,10 @@ export function tryParseJsonHeuristic(
   }
 }
 
-/** The media type essence of a Content-Type header: lowercased, parameters dropped. */
 function mediaTypeEssence(contentType: string): string {
   return contentType.split(";", 1)[0]!.trim().toLowerCase();
 }
 
-/** A JSON media type: subtype `json` or a `+json` structured syntax suffix (RFC 6839). */
 function isJsonMediaType(contentType: string): boolean {
   const essence = mediaTypeEssence(contentType);
   const slash = essence.indexOf("/");

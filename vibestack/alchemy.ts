@@ -504,7 +504,6 @@ function stripRequestBodyHeaders(headers: Readonly<Record<string, string>>): Rec
   return out;
 }
 
-/** A JSON media type: subtype `json` or a `+json` structured syntax suffix (RFC 6839), parameters dropped. */
 function isJsonMediaType(contentType: string): boolean {
   const essence = contentType.split(";", 1)[0]!.trim().toLowerCase();
   const slash = essence.indexOf("/");
