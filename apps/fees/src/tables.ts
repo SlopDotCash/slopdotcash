@@ -1,4 +1,6 @@
 import { writes as buybackWrites } from "./buyback/tables.ts";
+import { writes as distributionWrites } from "./buybackDistribution/tables.ts";
+import { writes as humanCheckResolverWrites } from "./humanChecks/tables.ts";
 import { writes as runtimeWrites } from "./runtime/tables.ts";
 import { writes as submissionFeeRateWrites } from "./submissionFee/rateTables.ts";
 import { writes as submissionFeeSendWrites } from "./submissionFee/sendTables.ts";
@@ -14,7 +16,9 @@ export const writes = [
   "fee_solana_expiry_scans",
   "fee_solana_expiry_scan_steps",
   ...buybackWrites,
+  ...distributionWrites,
   ...submissionFeeWrites,
   ...submissionFeeSendWrites,
   ...submissionFeeRateWrites,
+  ...humanCheckResolverWrites,
 ] as const;

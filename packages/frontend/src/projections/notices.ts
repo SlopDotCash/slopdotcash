@@ -63,6 +63,8 @@ const presentations: Readonly<Record<NotificationKind, (n: Notice) => NoticePres
   slopbot_appeal_resolved: appeal("Points dispute resolved", "Appeal resolved"),
   slopbot_scam_review: project("Scam closure: review author", "Open closed item on GitHub"),
   trace_licensing_available: () => present("Collect traces", "Trace licensing ended; traces are now collected", "Open Collect traces"),
+  human_check_dispute_review: () => present("Human checks", "Dispute to decide", "Open human check"),
+  human_check_update: () => present("Human checks", "Paid check update", "Open human check"),
 };
 
 const deliveryLabels: Readonly<Record<EmailDelivery, string>> = {

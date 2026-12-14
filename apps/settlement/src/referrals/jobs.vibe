@@ -1,7 +1,8 @@
-// spec/settlement/referralPublication.md, "The claims read answers only the signed-in account's cached view of the active root and says when it is stale"; spec/settlement/referralPublication.md, "Every signed root reserves gas and journals its exact identity first"
+// spec/settlement/slopDistribution.md, "The poster posts the newest live tree that fits the growth cap, only once no funding transfer for it is open"; spec/settlement/referralPublication.md, "The claims read answers only the signed-in account's cached view of the active root and says when it is stale"; spec/settlement/referralPublication.md, "Every signed root reserves gas and journals its exact identity first"
 import type { CronJobs, Job } from "@repo/platform/worker"
 import { filingJob } from "./accrualJobs.vibe"
 import { refreshClaimCache } from "./claimCache.vibe"
+import { distributionClaimsJob, distributionPostingJob, distributionReconcileJob } from "../slopDistribution/posting.vibe"
 import { postNextRoot, reconcilePosts } from "./posting.vibe"
 
 export const postingJob = {
@@ -30,11 +31,12 @@ export const claimCacheJob = {
 
 type JobRequires<J> = J extends Job<infer R> ? R : never
 type ReferralJobRequires = JobRequires<typeof filingJob> | JobRequires<typeof postingJob> | JobRequires<typeof reconcileJob> | JobRequires<typeof claimCacheJob>
+  | JobRequires<typeof distributionPostingJob> | JobRequires<typeof distributionReconcileJob> | JobRequires<typeof distributionClaimsJob>
 
 export const dailyCron = "23 1 * * *"
 export const quarterHourCron = "*/15 * * * *"
 
 export const referralCrons: CronJobs<ReferralJobRequires> = {
-  [dailyCron]: [filingJob, postingJob],
-  [quarterHourCron]: [reconcileJob, claimCacheJob],
+  [dailyCron]: [filingJob, postingJob, distributionPostingJob],
+  [quarterHourCron]: [reconcileJob, claimCacheJob, distributionReconcileJob, distributionClaimsJob],
 }

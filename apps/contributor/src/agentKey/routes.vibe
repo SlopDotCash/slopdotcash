@@ -1,0 +1,99 @@
+// spec/contributor/agentKey.md, "An account holds at most one agent key in use, and creating one revokes the previous"; spec/contributor/agentKey.md, "A key is accepted only on an MCP read tool, only while in use, and only for an open, unrestricted account"
+import { isoNow, millisOf } from "@repo/platform/clock"
+import { base64url, randomBytes, sha256Hex } from "@repo/platform/crypto"
+import { D1, first, sql } from "@repo/platform/d1"
+import { type Actor, handle, json, methodNotAllowed, refuse } from "@repo/platform/http"
+import { Restrictions } from "@repo/ports/backend"
+import { type KeyRoute, agentKeyAccepted, canCreateKey, canRevokeKey, initial } from "../../gen/contributor__agentKey.effect.vibe"
+import { AGENT_KEY_PATTERN, AGENT_KEY_PREFIX, type AgentKeyCreated, type AgentKeyStatus, agentKeyApi, createAgentKey, deleteAgentKey, readAgentKey } from "../client/agentKey.vibe"
+
+schema KeyStatusRow {
+  created_at: string
+  last_used_at: string | null
+}
+
+schema KeyOwnerRow {
+  github_id: string
+  login: string
+  revoked_at: string | null
+  closed_at: string | null
+  last_used_at: string | null
+}
+
+schema AccountRow {
+  closed_at: string | null
+}
+
+export interface AgentKeyCaller {
+  readonly githubId: string
+  readonly login: string
+}
+
+const lastUsedStepMs = 60 * 60 * 1000
+
+effect function keyStatus(githubId: string) {
+  const row = try first(KeyStatusRow, sql`SELECT created_at, last_used_at FROM agent_keys WHERE github_id = ${githubId} AND revoked_at IS NULL`)
+  return { key: row === undefined ? null : { createdAt: row.created_at, lastUsedAt: row.last_used_at } } satisfies AgentKeyStatus
+}
+
+effect function keyStanding(githubId: string) {
+  const account = try first(AccountRow, sql`SELECT closed_at FROM points_members WHERE github_id = ${githubId}`)
+  const standing = try (try Restrictions).account(githubId)
+  const status = try keyStatus(githubId)
+  return { ...initial, issued: status.key === null ? 0 : 1, inUse: status.key === null ? 0 : 1, accountOpen: account !== undefined && account.closed_at === null, unrestricted: !standing.banned }
+}
+
+effect function createdKey(actor: Actor) {
+  const keys = try keyStanding(actor.githubId)
+  if (!canCreateKey(keys)) {
+    throw keys.accountOpen
+      ? refuse(403, "account_restricted", "This account is restricted and cannot create an agent key.")
+      : refuse(403, "account_closed", "This account is closed and cannot create an agent key.")
+  }
+  const at = try isoNow()
+  const secret = `${AGENT_KEY_PREFIX}${base64url(try randomBytes(32))}`
+  const hash = try sha256Hex(secret)
+  try (try D1).batch([
+    sql`UPDATE agent_keys SET revoked_at = ${at} WHERE github_id = ${actor.githubId} AND revoked_at IS NULL`,
+    sql`INSERT INTO agent_keys (key_sha256, github_id, created_at) VALUES (${hash}, ${actor.githubId}, ${at})`,
+  ])
+  return { ...(try keyStatus(actor.githubId)), secret } satisfies AgentKeyCreated
+}
+
+effect function revokedKey(actor: Actor) {
+  const keys = try keyStanding(actor.githubId)
+  if (!canRevokeKey(keys)) {
+    throw keys.accountOpen
+      ? refuse(404, "no_agent_key", "This account has no agent key in use.")
+      : refuse(403, "account_closed", "This account is closed.")
+  }
+  const at = try isoNow()
+  try (try D1).batch([sql`UPDATE agent_keys SET revoked_at = ${at} WHERE github_id = ${actor.githubId} AND revoked_at IS NULL`])
+  return try keyStatus(actor.githubId)
+}
+
+export function isAgentKey(secret: string): boolean {
+  return AGENT_KEY_PATTERN.test(secret)
+}
+
+export effect function agentKeyCaller(secret: string, route: KeyRoute) {
+  if (!isAgentKey(secret)) return undefined
+  const hash = try sha256Hex(secret)
+  const row = try first(KeyOwnerRow, sql`SELECT k.github_id, m.login, k.revoked_at, m.closed_at, k.last_used_at FROM agent_keys k JOIN points_members m ON m.github_id = k.github_id WHERE k.key_sha256 = ${hash}`)
+  if (row === undefined) return undefined
+  const standing = try (try Restrictions).account(row.github_id)
+  const keys = { ...initial, issued: 1, inUse: row.revoked_at === null ? 1 : 0, revoked: row.revoked_at === null ? [] : [1], accountOpen: row.closed_at === null, unrestricted: !standing.banned }
+  if (!agentKeyAccepted(keys, 1, route)) return undefined
+  const nowMs = try Clock.currentTimeMillis
+  if (row.last_used_at === null || nowMs - millisOf(row.last_used_at) >= lastUsedStepMs) {
+    try (try D1).run(sql`UPDATE agent_keys SET last_used_at = ${try isoNow()} WHERE key_sha256 = ${hash} AND revoked_at IS NULL`)
+  }
+  return { githubId: row.github_id, login: row.login } satisfies AgentKeyCaller
+}
+
+export const agentKeyRoutes = Layer.mergeAll(
+  handle(readAgentKey, (input) => keyStatus(input.actor.githubId)),
+  handle(createAgentKey, (input) => createdKey(input.actor)),
+  handle(deleteAgentKey, (input) => revokedKey(input.actor)),
+  methodNotAllowed(agentKeyApi, succeed(json({ error: "method_not_allowed", message: "Method not allowed" }, 405))),
+)

@@ -1,0 +1,13 @@
+// spec/settlement/slopDistribution.md, "A member's row says computed, claimable or claimed, and never claimable before live"; spec/frontend/navigation.md, "A private read belongs to the current account and navigation lifetime"
+import { distributionAccount } from "@repo/fees/client"
+import { call } from "../../platform/api.vibe"
+
+export error DistributionUnavailable {
+  readonly message: string
+}
+
+export effect function loadDistribution(githubId: string) {
+  return call(distributionAccount, {}, { limitBytes: 262_144, expectedActor: githubId }) catch effect () => {
+    throw new DistributionUnavailable({ message: "SLOP distribution unavailable" })
+  }
+}

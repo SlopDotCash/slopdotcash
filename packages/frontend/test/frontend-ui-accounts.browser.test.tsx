@@ -677,6 +677,38 @@ describe("Link a Tangled account to a member", () => {
   });
 });
 
+// spec/contributor/agentKey.md, "Story: Connect an agent with a personal read key"
+describe("Connect an agent with a personal read key", () => {
+  const access = named("region", "Agent access");
+  const keysOf = (githubId: number) => site.sql("SELECT revoked_at IS NULL AS in_use FROM agent_keys WHERE github_id = ? ORDER BY created_at, rowid", String(githubId));
+
+  // spec/contributor/agentKey.md, "An account holds at most one agent key in use, and creating one revokes the previous"
+  it("a member creates, rotates and revokes the key and sees whether one is in use after a reload", async () => {
+    await signIn(users.mae.login, "/account#agent-access");
+    await shown({ text: "No agent key is in use.", within: access }).toMatchObject({ visible: true });
+    await shown(named("button", "Revoke key", { within: access })).toMatchObject({ visible: true, disabled: true });
+
+    await site.click(named("button", "Create agent key", { within: access }));
+    await shown({ text: "Copy this key now. It is shown only once.", within: access }).toMatchObject({ visible: true });
+    await shown({ text: "It has not been used yet.", exact: false, within: access }).toMatchObject({ visible: true });
+    expect(await keysOf(users.mae.id)).toEqual([{ in_use: 1 }]);
+
+    await site.open("/account#agent-access");
+    await shown({ text: "Copy this key now. It is shown only once.", within: access }).toMatchObject({ count: 0 });
+    await shown({ text: "It has not been used yet.", exact: false, within: access }).toMatchObject({ visible: true });
+    await site.click(named("button", "Rotate agent key", { within: access }));
+    await shown({ text: "New agent key created. The previous key stopped working immediately.", within: access }).toMatchObject({ visible: true });
+    expect(await keysOf(users.mae.id)).toEqual([{ in_use: 0 }, { in_use: 1 }]);
+
+    await site.click(named("button", "Revoke key", { within: access }));
+    await shown({ text: "No agent key is in use.", within: access }).toMatchObject({ visible: true });
+    await shown(named("button", "Create agent key", { within: access })).toMatchObject({ visible: true });
+    await shown(named("button", "Revoke key", { within: access })).toMatchObject({ visible: true, disabled: true });
+    expect(await keysOf(users.mae.id)).toEqual([{ in_use: 0 }, { in_use: 0 }]);
+    await accessible();
+  });
+});
+
 // spec/frontend/referralSettings.md, "Story: Keep the referral claim surface absent while referrals are deferred"
 describe("Keep the referral claim surface absent", () => {
   // spec/frontend/referralSettings.md, "The claim surface renders only for an enabled program whose posting is activated"
@@ -699,6 +731,97 @@ describe("Keep the referral claim surface absent", () => {
     await expect.poll(async () => (await site.sent()).filter((sent) => sent.path === "/api/v1/referrals/me").length).toBeGreaterThan(1);
     await shown(referrals).toMatchObject({ count: 0 });
     await shown({ text: "Referral rewards could not be loaded. Retry." }).toMatchObject({ count: 0 });
+  });
+});
+
+// spec/settlement/slopDistribution.md, "Story: Post the newest funded tree within the growth cap and let members claim it"
+describe("Show a member's own SLOP distribution on Payouts", () => {
+  const distribution = named("region", "SLOP distribution");
+  const slop = (whole: string) => `${whole}${"0".repeat(18)}`;
+  const hex = (digit: string, length: number) => digit.repeat(length);
+  const close = (period: string) => site.sql("INSERT INTO slop_distribution_closes(period,share_base,treasury_base,observed_at) VALUES(?,?,?,?)", period, slop("5000"), slop("15000"), "2027-01-04T00:00:00.000Z");
+  const filing = async (period: string, kind: "original" | "correction", digest: string, entries: ReadonlyArray<readonly [number, "contributor" | "maintainer", string, string]>) => {
+    const placed = entries.reduce((sum, [, , , amount]) => sum + BigInt(slop(amount)), 0n).toString();
+    const correction = kind === "correction" ? ["The December weights omitted one funded project; corrected inputs.", String(users.root.id)] : [null, null];
+    await site.sql(
+      "INSERT INTO slop_distribution_filings(period,kind,mode,share_base,placed_before_base,total_base,placed_base,carry_base,input_digest,reason,actor_id,body,body_sha256,filed_at) VALUES(?,?,'dry_run',?,'0',?,?,'0',?,?,?,'{}',?,?)",
+      period, kind, slop("5000"), placed, placed, hex(digest, 64), ...correction, hex(digest, 64), "2027-01-05T00:00:00.000Z",
+    );
+    for (const [githubId, role, project, amount] of entries)
+      await site.sql("INSERT INTO slop_distribution_filing_entries(seq,github_id,role,project_id,amount_base) VALUES((SELECT seq FROM slop_distribution_filings WHERE input_digest = ?),?,?,?,?)", hex(digest, 64), String(githubId), role, project, slop(amount));
+  };
+
+  // spec/settlement/slopDistribution.md, "A member's row says computed, claimable or claimed, and never claimable before live"; spec/ui/status.md, "Read states show loading, emptiness, staleness and failure differently"; spec/backend/walletSignIn.md, "A wallet session reaches only Payouts, Inbox notices, payout authorization, vault binding consent, sign-out and the wallet sign-in switch"
+  it("filed months show as computed, not yet claimable, and a failed read is unavailable", async () => {
+    await site.view(1280, 900, false);
+    await signIn(users.ada.login, "/earnings");
+    await shown(named("heading", "SLOP distribution")).toMatchObject({ visible: true });
+    await shown({ text: "No month filed yet.", within: distribution }).toMatchObject({ visible: true });
+    await shown(named("link", "Buyback terms", { within: distribution })).toMatchObject({ href: "/buyback" });
+
+    await close("2026-12");
+    await filing("2026-12", "original", "a", [[users.ada.id, "contributor", "slop", "1250"], [users.ada.id, "maintainer", "escrow-guard", "300"], [users.lin.id, "contributor", "slop", "700"]]);
+    await site.open("/earnings");
+    await shown({ text: "December 2026 · Contributor", exact: false, within: distribution }).toMatchObject({ visible: true });
+    await shown({ text: "December 2026 · Maintainer", exact: false, within: distribution }).toMatchObject({ visible: true });
+    await shown({ text: "Computed, not yet claimable", within: distribution }).toMatchObject({ count: 2 });
+    await shown({ text: "1,550 SLOP", within: distribution }).toMatchObject({ visible: true });
+    await shown({ text: "Claimable now", within: distribution }).toMatchObject({ count: 0 });
+    await shown(named("link", "Settings", { within: distribution })).toMatchObject({ href: "/account#wallets" });
+    await shown({ text: "700", exact: false, within: distribution }).toMatchObject({ count: 0 });
+    await accessible();
+
+    await site.view(375, 812, false);
+    await site.open("/earnings");
+    await shown({ text: "Computed, not yet claimable", within: distribution }).toMatchObject({ count: 2 });
+    await accessible();
+    await site.view(1280, 900, false);
+
+    await filing("2026-12", "correction", "b", [[users.ada.id, "contributor", "slop", "1000"], [users.lin.id, "contributor", "slop", "700"]]);
+    await site.open("/earnings");
+    await shown({ text: "December 2026 · Maintainer", exact: false, within: distribution }).toMatchObject({ count: 0 });
+    await shown({ text: "1,000 SLOP", within: distribution }).toMatchObject({ visible: true });
+
+    await site.allow("^console Failed to load resource: the server responded with a status of 503", "^503 GET /api/v1/slop-distribution/me$");
+    await site.fail("GET", "/api/v1/slop-distribution/me", 503, { error: "unavailable" });
+    await site.open("/earnings");
+    await shown({ text: "SLOP distribution unavailable", within: distribution }).toMatchObject({ visible: true });
+    await shown({ text: "1,000 SLOP", within: distribution }).toMatchObject({ count: 0 });
+    await site.unfail("GET", "/api/v1/slop-distribution/me");
+    await site.click(named("button", "Retry", { within: distribution }));
+    await shown({ text: "1,000 SLOP", within: distribution }).toMatchObject({ visible: true });
+
+    await signOut(users.ada.login);
+    await signIn(users.mae.login, "/earnings");
+    await shown({ text: "No SLOP was filed for your account.", within: distribution }).toMatchObject({ visible: true });
+    await site.click(named("link", "Buyback terms", { within: distribution }));
+    await at("/buyback");
+    await shown({ text: "each member sees their part on Payouts as computed, not yet claimable", exact: false }).toMatchObject({ visible: true });
+  });
+
+  // spec/settlement/slopDistribution.md, "A member's row says computed, claimable or claimed, and never claimable before live"; spec/settlement/slopDistribution.md, "A tree pins only finalized payable wallets, provisionally in dry run and for the distributor's lifetime once live"
+  it("a live tree shows the pinned wallet and no claimable amount until the claims are known", async () => {
+    const wallet = `0x${hex("c", 40)}`;
+    const binding = JSON.stringify({ distributor: `0x${hex("1", 40)}`, network: "robinhood-mainnet", deployBlock: 3, codeHash: `0x${hex("2", 64)}`, codeHashBlock: 3, token: "0xfeb4e36fa4a2a494ff25ae4a63491e4c584a67ae", tokenDecimals: 18, owner: `0x${hex("3", 40)}`, poster: `0x${hex("4", 40)}`, feeWallet: `0x${hex("5", 40)}`, referralPoster: `0x${hex("6", 40)}`, attester: "0x31b87d13f9091bc3b8a5cb6f45c8b3cb99ed6d70" });
+    const watcher = JSON.stringify({ operator: `0x${hex("7", 40)}`, host: "ScheduledWorkflow", holdsSigningKey: false, heartbeatBlock: 4 });
+    for (const [event, value] of [["set_mode", "dry_run"], ["record_binding", binding], ["record_watcher", watcher], ["record_activation", "{}"], ["set_mode", "live"]]) {
+      await site.sql("INSERT INTO slop_distribution_config(event,value,recorded_at) VALUES(?,?,?)", event, value, "2027-01-05T00:00:00.000Z");
+    }
+    await site.sql("INSERT INTO slop_distribution_observations(kind,block,recorded_at) VALUES('finalized',7,?)", "2027-01-05T00:00:00.000Z");
+    await close("2026-12");
+    await filing("2026-12", "original", "d", [[users.ada.id, "contributor", "slop", "1250"]]);
+    const root = `0x${hex("e", 64)}`;
+    const body = JSON.stringify({ id: 1, period: "2026-12", live: true, merkleRoot: root, totalBase: slop("1250"), entries: [{ wallet, cumulativeBase: slop("1250") }] });
+    const bodySha256 = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(body))), (byte) => byte.toString(16).padStart(2, "0")).join("");
+    await site.sql("INSERT INTO slop_distribution_trees(id,period,live,network,merkle_root,total_base,entries,digest,finalized_block,body,body_sha256,built_at) VALUES(1,'2026-12',1,'robinhood-mainnet',?,?,?,?,7,?,?,?)", root, slop("1250"), JSON.stringify([{ actor: users.ada.id, wallet, amount: slop("1250") }]), hex("f", 64), body, bodySha256, "2027-01-06T00:00:00.000Z");
+    await site.sql("INSERT INTO slop_distribution_pins(github_id,wallet,block,claim_id,record_sha256,tree_id,pinned_at) VALUES(?,?,7,?,?,1,?)", String(users.ada.id), wallet, `claim-${users.ada.id}`, hex("b", 64), "2027-01-06T00:00:00.000Z");
+    await site.view(375, 812, false);
+    await signIn(users.ada.login, "/earnings");
+    await shown({ text: "Claim status unknown", within: distribution }).toMatchObject({ visible: true });
+    await shown({ text: "Computed, not yet claimable", within: distribution }).toMatchObject({ count: 0 });
+    await shown({ text: "Claimable now", within: distribution }).toMatchObject({ count: 0 });
+    await shown({ text: "Claim wallet on Robinhood Chain:", within: distribution }).toMatchObject({ visible: true });
+    await accessible();
   });
 });
 
