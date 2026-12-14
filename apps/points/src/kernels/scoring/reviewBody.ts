@@ -62,7 +62,7 @@ export function withoutHtmlComments(body: string): string {
       out = out + body.slice(i);
       i = body.length;
     } else {
-      const close = findFrom(body, open + 4, "-->");
+      const close = findFrom(body, open + 2, "-->");
       if (close < 0) {
         out = out + body.slice(i, open);
         i = body.length;
