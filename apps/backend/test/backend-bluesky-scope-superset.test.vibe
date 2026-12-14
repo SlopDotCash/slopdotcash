@@ -1,0 +1,11 @@
+import { assert, describe, it } from "@effect/vitest"
+import { scopeWiderThanAsked } from "../src/bluesky/oauth.vibe"
+
+describe("bluesky granted scope", () => {
+  it.effect("a granted scope wider than asked is refused, exact and narrower are not wider", () => effect {
+    assert.isFalse(scopeWiderThanAsked("atproto transition:generic", "atproto transition:generic"))
+    assert.isFalse(scopeWiderThanAsked("atproto transition:generic", "atproto"))
+    assert.isTrue(scopeWiderThanAsked("atproto transition:generic", "atproto transition:generic transition:chat.bsky"))
+    assert.isFalse(scopeWiderThanAsked("atproto", " atproto "))
+  }))
+})

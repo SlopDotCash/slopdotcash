@@ -268,6 +268,12 @@ effect function clientForm(client: Client, issuer: string, address: string, fiel
   return HttpClientRequest.bodyUrlParams(request, { ...fields, client_id: client.id, client_assertion_type: assertionType, client_assertion: try assertionOf(client, issuer) })
 }
 
+/** Whether a granted scope names anything beyond what was asked. */
+export function scopeWiderThanAsked(scopeAsked: string, scopeGranted: string): boolean {
+  const asked = new Set(scopeAsked.split(" ").filter((part) => part !== ""))
+  return scopeGranted.split(" ").some((part) => part !== "" && !asked.has(part))
+}
+
 function tokensOf(stage: string, scopeAsked: string, exchange: Exchange): Tokens | Failed {
   const answer = exchange.answer
   const decoded = answer !== undefined && ok(answer.status) ? Schema.decodeUnknownOption(TokenAnswer)(answer.value) : Option.none()
@@ -276,8 +282,10 @@ function tokensOf(stage: string, scopeAsked: string, exchange: Exchange): Tokens
   const wellFormed = access !== "" && access.length <= longestToken && refresh !== "" && refresh.length <= longestToken
     && type.toLowerCase() === "dpop" && Number.isSafeInteger(lifetime) && lifetime > 0
   if (!wellFormed) return failed(`${stage}_response`, answer)
-  const granted = new Set(scope.split(" "))
-  if (scopeGrant(scopeAsked.split(" ").filter((part) => !granted.has(part)).length) === "ScopeGrantShort") return { ...failed(`${stage}_scope`, answer), refused: true }
+  const granted = new Set(scope.split(" ").filter((part) => part !== ""))
+  const asked = new Set(scopeAsked.split(" ").filter((part) => part !== ""))
+  const wider = scopeWiderThanAsked(scopeAsked, scope)
+  if (wider || scopeGrant([...asked].filter((part) => !granted.has(part)).length) === "ScopeGrantShort") return { ...failed(`${stage}_scope`, answer), refused: true }
   return { kind: "tokens", accessToken: Redacted.make(access), refreshToken: Redacted.make(refresh), expiresIn: Math.min(lifetime, longestLifetime), did: sub, nonce: exchange.nonce }
 }
 
