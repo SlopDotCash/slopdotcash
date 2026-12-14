@@ -1,0 +1,11 @@
+// spec/operations/slopbotQuotaWitness.md, "Only a manual main run in the protected environment, bound to the exact registry revision, may mint"
+import { assert, describe, it } from "@effect/vitest"
+import { repeatedJsonKey } from "../src/diagnostics/quotaWitness.vibe"
+
+const citation = `spec/operations/slopbotQuotaWitness.md, "Only a manual main run in the protected environment, bound to the exact registry revision, may mint"`
+
+describe("repeatedJsonKey", () => {
+  it(`refuses a registry revision naming one field twice (${citation})`, () => {
+    assert.deepStrictEqual(['{"a":1}', '{"a":1,"a":2}', '{"a":1,"\\u0061":2}', '{"a":{"b":1,"b":2}}', '{"a":"\\"a\\":1"}', '[{"a":1},{"a":2}]'].map((text) => repeatedJsonKey(text)), [false, true, true, true, false, false])
+  })
+})
