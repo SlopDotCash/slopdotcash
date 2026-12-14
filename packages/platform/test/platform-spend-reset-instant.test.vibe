@@ -1,0 +1,12 @@
+// spec/slopbot/budgetBlocks.md, "Only the current claim owner records an immutable block"
+import { assert, describe, it } from "@effect/vitest"
+import { spendResetAt } from "../src/providers/anthropic.vibe"
+
+const citation = `spec/slopbot/budgetBlocks.md, "Only the current claim owner records an immutable block"`
+
+describe("spendResetAt", () => {
+  it(`reads only an exact reset instant (${citation})`, () => {
+    const body = (resets_at: string, window = "day") => ({ error: { type: "invalid_request_error", detail: { resets_at, window, limit_micro: 10, spent_micro: 10 } } })
+    assert.deepStrictEqual([spendResetAt(400, body("2027-01-01")), spendResetAt(400, body("2027-01-01T00:00:00+09:00")), spendResetAt(400, body("2027-02-30T00:00:00.000Z")), spendResetAt(400, body("2027-01-01T00:00:00.000Z", "  ")), spendResetAt(400, body("2027-01-01T00:00:00.000Z"))], [undefined, undefined, undefined, undefined, Date.parse("2027-01-01T00:00:00.000Z")])
+  })
+})
