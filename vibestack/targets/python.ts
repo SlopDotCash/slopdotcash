@@ -134,10 +134,6 @@ function venvPythonLibNames(baseDir: string): string[] {
     if (!version) return [];
     const plain = `python${version[1]}.${version[2]}`;
     const freeThreaded = `${plain}t`;
-    // The cfg version line reads the same for a free-threaded build, so when
-    // both same-version trees exist the fixed order would guess. The venv
-    // names its own interpreter: the cfg `executable` basename, the target
-    // of the unversioned bin links, or the sole versioned bin entry.
     const named = (name: string): string | undefined =>
       name === plain || name === freeThreaded ? name : undefined;
     const executable = /^\s*executable\s*=\s*(.+?)\s*$/m.exec(cfg)?.[1];
