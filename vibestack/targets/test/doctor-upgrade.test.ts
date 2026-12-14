@@ -17,7 +17,7 @@ import {
   REGISTERED_TARGET_LANGS,
   requireTarget,
 } from "../index.ts";
-import { gitignoreEntriesFor, initProject, upgradeProject } from "../../upgrade.ts";
+import { builtDependencyLists, gitignoreEntriesFor, initProject, upgradeProject } from "../../upgrade.ts";
 
 const tempDirs: string[] = [];
 const VIBESTACK_PKG_DIR = path.resolve(import.meta.dirname, "../../..");
@@ -810,5 +810,13 @@ describe("init --lang, target-aware .gitignore, doctor polyglot --install, devic
     expect(helpRes.stdout).toContain("package");
     expect(helpRes.stdout).toContain("--only");
     expect(helpRes.stdout).toContain("--lang");
+  });
+});
+
+describe("builtDependencyLists allowBuilds comments", () => {
+  it("keeps an allowBuilds entry whose value carries a trailing comment", () => {
+    expect(builtDependencyLists("allowBuilds:\n  esbuild: true # native binary\n  sharp: false\n")).toBe(
+      "onlyBuiltDependencies:\n  - esbuild\n\nignoredBuiltDependencies:\n  - sharp\n",
+    );
   });
 });
