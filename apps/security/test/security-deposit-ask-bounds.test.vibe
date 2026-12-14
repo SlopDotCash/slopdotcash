@@ -1,0 +1,349 @@
+// spec/security/reportDeposit.md, "A deposit is asked only with a new case, at a rate in force, from a reporter who is not exempt"
+import { assert, it } from "@effect/vitest"
+import { D1, DatabaseFailure, sql } from "@repo/platform/d1"
+import { Roles } from "@repo/platform/roles"
+import { Authority, ProjectParticipation, type ProjectView, Registry, type SlopRate, SubmissionFeeRates } from "@repo/ports/backend"
+import { type DepositAskInput, depositAsk } from "../src/deposit/ask.vibe"
+import { ReportDepositSettings, type ReportDepositMode } from "../src/deposit/settings.vibe"
+import { ReportingPrograms } from "../src/receipt/program.vibe"
+
+const validCaseId = "sc_deposit_bounds_0001"
+const validProjectId = "intake-fixture"
+const validReporterId = "53001"
+const validAt = "2026-11-21T12:00:00.000Z"
+const rateEffectiveAt = "2026-11-21T11:00:00.000Z"
+
+const validInput: DepositAskInput = {
+  caseId: validCaseId,
+  projectId: validProjectId,
+  reporterGithubId: validReporterId,
+  at: validAt,
+}
+
+function projectFixture(projectId: string): ProjectView {
+  return {
+    projectId,
+    revision: 1,
+    manifestSha256: "a".repeat(64),
+    rowStatus: "Active",
+    manifestStatus: "Active",
+    listingTier: "Community",
+    retirement: "NotRetired",
+    stewardGithubId: "900",
+    stewardAccount: "UserSteward",
+    listing: { fromApplication: false },
+    repositories: [{ id: "1001", nodeId: "R_bounds", fullName: "slop-test/bounds", integrationBranch: "main", aliases: [] }],
+    closureConsent: false,
+  }
+}
+
+interface HarnessCounts {
+  d1Calls: number
+  registryCalls: number
+  rateCalls: number
+  programCalls: number
+  roleCalls: number
+}
+
+interface HarnessOptions {
+  readonly settings?: ReportDepositSettings.Shape
+  readonly d1All?: () => ReadonlyArray<Record<string, unknown>>!DatabaseFailure
+  readonly ratesAll?: () => ReadonlyArray<SlopRate>!!
+}
+
+function failD1(error: unknown): ReadonlyArray<Record<string, unknown>>!DatabaseFailure {
+  return Effect.fail(error as DatabaseFailure)
+}
+
+function makeHarness(options: HarnessOptions = {}) {
+  const counts: HarnessCounts = {
+    d1Calls: 0,
+    registryCalls: 0,
+    rateCalls: 0,
+    programCalls: 0,
+    roleCalls: 0,
+  }
+  const failures: Array<unknown> = []
+  const settings = Object.hasOwn(options, "settings")
+    ? (options.settings as ReportDepositSettings.Shape)
+    : ({ mode: "live" as ReportDepositMode } satisfies ReportDepositSettings.Shape)
+  const logger = Logger.layer([
+    Logger.make((entry) => {
+      const message: unknown = entry.message
+      const parts: ReadonlyArray<unknown> = Array.isArray(message) ? message : [message]
+      if (parts[0] === "security report deposit ask failed") {
+        const meta = parts[1]
+        const failure = typeof meta === "object" && meta !== null && Object.hasOwn(meta, "failure")
+          ? (meta as { readonly failure?: unknown }).failure
+          : undefined
+        failures.push(failure)
+      }
+    }),
+  ])
+  const layer = Layer.mergeAll(
+    logger,
+    Layer.succeed(ReportDepositSettings, settings),
+    Layer.succeed(D1, {
+      all: () => {
+        counts.d1Calls += 1
+        if (options.d1All !== undefined) return options.d1All()
+        return Effect.succeed([{ manifest: JSON.stringify({ id: validProjectId, status: "active" }) }])
+      },
+      run: () => Effect.succeed(0),
+      batch: () => Effect.succeed([]),
+    }),
+    Layer.succeed(Registry, {
+      project: (projectId) => {
+        counts.registryCalls += 1
+        return Effect.succeed(projectFixture(projectId))
+      },
+      byRepository: () => Effect.succeed(undefined),
+      byPath: () => Effect.succeed(undefined),
+      active: () => Effect.succeed([]),
+      pausedProjects: () => Effect.succeed([]),
+      appendVaultRegistration: () => Effect.die(new Error("unused")),
+      fence: () => Effect.succeed(sql`1`),
+    }),
+    Layer.succeed(SubmissionFeeRates, {
+      all: () => {
+        counts.rateCalls += 1
+        if (options.ratesAll !== undefined) return options.ratesAll()
+        return Effect.succeed([{ effectiveAt: rateEffectiveAt, slopPerUsd: "395" }])
+      },
+      newest: () => Effect.succeed({ effectiveAt: rateEffectiveAt, slopPerUsd: "395" }),
+      append: () => Effect.die(new Error("unused")),
+    }),
+    Layer.succeed(ReportingPrograms, {
+      current: () => {
+        counts.programCalls += 1
+        return Effect.succeed({
+          repository: "slop-test/bounds",
+          approvers: { technical: ["2"], financial: ["5"], dispute: [], sponsor: [] },
+          status: "open",
+          closesAt: undefined,
+          acknowledgeHours: 0,
+        })
+      },
+      atReceipt: () => Effect.die(new Error("unused")),
+      unbanned: () => Effect.succeed(sql`1`),
+    }),
+    Layer.succeed(Roles, {
+      has: () => {
+        counts.roleCalls += 1
+        return Effect.succeed(false)
+      },
+      isTeam: () => Effect.succeed(false),
+      snapshot: () => Effect.succeed([]),
+      ownerSession: () => Effect.succeed(undefined),
+    }),
+    Layer.succeed(ProjectParticipation, {
+      participated: () => Effect.succeed(false),
+    }),
+    Layer.succeed(Authority, {
+      repository: (read) => Effect.succeed({ ...read, permission: "PermissionDenied" as const, installation: "Installed" as const }),
+    }),
+  )
+  return { counts, failures, layer }
+}
+
+effect function same(actual: unknown, expected: unknown) {
+  try Effect.try(() => assert.deepStrictEqual(actual, expected))
+}
+
+effect function runAsk(input: DepositAskInput, options: HarnessOptions = {}) {
+  const harness = makeHarness(options)
+  provide harness.layer {
+    const answer = try depositAsk(input)
+    return { answer, counts: harness.counts, failures: harness.failures }
+  }
+}
+
+it.effect('depositAsk treats unknown, blank, uppercase, inherited, and malformed runtime deposit modes as off without querying D1 or ports (spec/security/reportDeposit.md, "A deposit is asked only with a new case, at a rate in force, from a reporter who is not exempt")', () => effect {
+  const unknownModes: ReadonlyArray<ReportDepositSettings.Shape> = [
+    { mode: "off" },
+    { mode: "disabled" as unknown as ReportDepositMode },
+    { mode: "" as unknown as ReportDepositMode },
+    { mode: "LIVE" as unknown as ReportDepositMode },
+    { mode: " live " as unknown as ReportDepositMode },
+    { mode: "live\u200b" as unknown as ReportDepositMode },
+    { mode: "constructor" as unknown as ReportDepositMode },
+    { mode: undefined as unknown as ReportDepositMode },
+    Object.create({ mode: "live" }) as ReportDepositSettings.Shape,
+    null as unknown as ReportDepositSettings.Shape,
+  ]
+
+  for (const settings of unknownModes) {
+    const { answer, counts, failures } = try runAsk(validInput, { settings })
+    try same(
+      { held: answer.held, statements: answer.statements.length, frozen: Object.isFrozen(answer.statements), counts, failures },
+      { held: false, statements: 0, frozen: true, counts: { d1Calls: 0, registryCalls: 0, rateCalls: 0, programCalls: 0, roleCalls: 0 }, failures: [] },
+    )
+  }
+
+  const dryRun = try runAsk(validInput, { settings: { mode: "dry_run" } })
+  const liveGetter = try runAsk(validInput, { settings: { get mode(): ReportDepositMode { return "live" } } })
+  try same(
+    {
+      dryHeld: dryRun.answer.held,
+      dryStatements: dryRun.answer.statements.length,
+      dryRowMode: dryRun.answer.statements[0]?.params[3],
+      liveHeld: liveGetter.answer.held,
+      liveStatements: liveGetter.answer.statements.length,
+      liveRowMode: liveGetter.answer.statements[0]?.params[3],
+    },
+    {
+      dryHeld: false,
+      dryStatements: 1,
+      dryRowMode: "recorded",
+      liveHeld: true,
+      liveStatements: 1,
+      liveRowMode: "asked",
+    },
+  )
+})
+
+it.effect('depositAsk rejects malformed, padded, control-character, Unicode-format, and out-of-range caseId, projectId, reporterGithubId, and at inputs before querying D1 or ports (spec/security/reportDeposit.md, "A deposit is asked only with a new case, at a rate in force, from a reporter who is not exempt")', () => effect {
+  const dirtyInputs: ReadonlyArray<DepositAskInput> = [
+    { ...validInput, caseId: "" },
+    { ...validInput, caseId: "sc_short" },
+    { ...validInput, caseId: ` ${validCaseId} ` },
+    { ...validInput, caseId: `${validCaseId}\u200b` },
+    { ...validInput, caseId: `${validCaseId}\n` },
+    { ...validInput, caseId: `sc_${"a".repeat(73)}` },
+    { ...validInput, projectId: "" },
+    { ...validInput, projectId: "   " },
+    { ...validInput, projectId: ` ${validProjectId} ` },
+    { ...validInput, projectId: "Intake-Fixture" },
+    { ...validInput, projectId: "-intake" },
+    { ...validInput, projectId: "intake-" },
+    { ...validInput, projectId: `${validProjectId}\u200b` },
+    { ...validInput, projectId: `${validProjectId}\r\n` },
+    { ...validInput, projectId: "a".repeat(44) },
+    { ...validInput, reporterGithubId: "" },
+    { ...validInput, reporterGithubId: "0" },
+    { ...validInput, reporterGithubId: "-5" },
+    { ...validInput, reporterGithubId: ` ${validReporterId} ` },
+    { ...validInput, reporterGithubId: `${validReporterId}\u200b` },
+    { ...validInput, reporterGithubId: `\ufeff${validReporterId}` },
+    { ...validInput, reporterGithubId: "reporter" },
+    { ...validInput, reporterGithubId: "1".repeat(21) },
+    { ...validInput, at: "" },
+    { ...validInput, at: "2026-11-21T12:00:00Z" },
+    { ...validInput, at: "2026-11-21T12:00:00.000+00:00" },
+    { ...validInput, at: ` ${validAt} ` },
+    { ...validInput, at: "2026-02-30T12:00:00.000Z" },
+    { ...validInput, at: `${validAt}\u200b` },
+    { ...validInput, at: `${validAt}\u0000` },
+  ]
+
+  for (const dirty of dirtyInputs) {
+    const { answer, counts, failures } = try runAsk(dirty)
+    try same(
+      { held: answer.held, statements: answer.statements.length, counts, failures },
+      { held: false, statements: 0, counts: { d1Calls: 0, registryCalls: 0, rateCalls: 0, programCalls: 0, roleCalls: 0 }, failures: [] },
+    )
+  }
+
+  const minBounds = try runAsk({
+    caseId: "sc_12345678",
+    projectId: "a",
+    reporterGithubId: "1",
+    at: validAt,
+  })
+  const maxBounds = try runAsk({
+    caseId: `sc_${"A".repeat(72)}`,
+    projectId: `a${"b".repeat(41)}9`,
+    reporterGithubId: "9".repeat(20),
+    at: validAt,
+  })
+  try same(
+    { minHeld: minBounds.answer.held, minCount: minBounds.answer.statements.length, maxHeld: maxBounds.answer.held, maxCount: maxBounds.answer.statements.length },
+    { minHeld: true, minCount: 1, maxHeld: true, maxCount: 1 },
+  )
+})
+
+it.effect('depositAsk rejects non-plain and prototype-inherited input carriers without throwing while accepting null-prototype plain inputs (spec/security/reportDeposit.md, "A deposit is asked only with a new case, at a rate in force, from a reporter who is not exempt")', () => effect {
+  const inherited = Object.create(validInput) as DepositAskInput
+  const partial = { caseId: validCaseId, projectId: validProjectId, reporterGithubId: validReporterId } as unknown as DepositAskInput
+  const invalidCarriers: ReadonlyArray<DepositAskInput> = [
+    null as unknown as DepositAskInput,
+    undefined as unknown as DepositAskInput,
+    [] as unknown as DepositAskInput,
+    new Date() as unknown as DepositAskInput,
+    inherited,
+    partial,
+  ]
+
+  for (const carrier of invalidCarriers) {
+    const { answer, counts, failures } = try runAsk(carrier)
+    try same(
+      { held: answer.held, statements: answer.statements.length, counts, failures },
+      { held: false, statements: 0, counts: { d1Calls: 0, registryCalls: 0, rateCalls: 0, programCalls: 0, roleCalls: 0 }, failures: [] },
+    )
+  }
+
+  const nullProto = Object.assign(Object.create(null) as Record<string, string>, validInput) as unknown as DepositAskInput
+  const accepted = try runAsk(nullProto)
+  try same(
+    { held: accepted.answer.held, statements: accepted.answer.statements.length, failures: accepted.failures },
+    { held: true, statements: 1, failures: [] },
+  )
+})
+
+it.effect('depositAsk logs clean own error tag names only, sanitizes control, Unicode-format, null-prototype, and non-string _tag values to unknown, and recovers from service defects (spec/security/reportDeposit.md, "A deposit is asked only with a new case, at a rate in force, from a reporter who is not exempt")', () => effect {
+  const dbError = try runAsk(validInput, {
+    d1All: () => Effect.fail(new DatabaseFailure({ operation: "all", message: "D1_ERROR: transient issue" })),
+  })
+  const nullProtoTag = try runAsk(validInput, {
+    d1All: () => failD1({ _tag: Object.create(null) as unknown }),
+  })
+  const symbolTag = try runAsk(validInput, {
+    d1All: () => failD1({ _tag: Symbol("secret") }),
+  })
+  const controlTag = try runAsk(validInput, {
+    d1All: () => failD1({ _tag: "Bad\r\nTag" }),
+  })
+  const formatTag = try runAsk(validInput, {
+    d1All: () => failD1({ _tag: "Bad\u200bTag" }),
+  })
+  const bomTag = try runAsk(validInput, {
+    d1All: () => failD1({ _tag: "\ufeffTag" }),
+  })
+  const paddedTag = try runAsk(validInput, {
+    d1All: () => failD1({ _tag: " PaddedTag " }),
+  })
+  const emptyTag = try runAsk(validInput, {
+    d1All: () => failD1({ _tag: "" }),
+  })
+  const overlongTag = try runAsk(validInput, {
+    d1All: () => failD1({ _tag: "T".repeat(129) }),
+  })
+  const inheritedTag = try runAsk(validInput, {
+    d1All: () => failD1(Object.create({ _tag: "InheritedTag" })),
+  })
+  const rateDefect = try runAsk(validInput, {
+    ratesAll: () => Effect.die(new Error("rates port crashed")),
+  })
+  const malformedRates = try runAsk(validInput, {
+    ratesAll: () => Effect.succeed(null as unknown as ReadonlyArray<SlopRate>),
+  })
+
+  const runs = [dbError, nullProtoTag, symbolTag, controlTag, formatTag, bomTag, paddedTag, emptyTag, overlongTag, inheritedTag, rateDefect, malformedRates]
+  try same(
+    runs.map((entry) => ({ held: entry.answer.held, statements: entry.answer.statements.length, failures: entry.failures })),
+    [
+      { held: false, statements: 0, failures: ["DatabaseFailure"] },
+      { held: false, statements: 0, failures: ["unknown"] },
+      { held: false, statements: 0, failures: ["unknown"] },
+      { held: false, statements: 0, failures: ["unknown"] },
+      { held: false, statements: 0, failures: ["unknown"] },
+      { held: false, statements: 0, failures: ["unknown"] },
+      { held: false, statements: 0, failures: ["unknown"] },
+      { held: false, statements: 0, failures: ["unknown"] },
+      { held: false, statements: 0, failures: ["unknown"] },
+      { held: false, statements: 0, failures: ["unknown"] },
+      { held: false, statements: 0, failures: ["unknown"] },
+      { held: false, statements: 0, failures: ["unknown"] },
+    ],
+  )
+})

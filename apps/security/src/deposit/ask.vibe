@@ -3,7 +3,7 @@ import { slopRatesAt } from "@repo/backend/client"
 import { type Statement, first, sql } from "@repo/platform/d1"
 import { Registry, SubmissionFeeRates } from "@repo/ports/backend"
 import { asks, initial } from "../../gen/security__reportDeposit.effect.vibe"
-import { reportDepositAmount, reportDepositItem, reportDepositOnManifest } from "../client/reportDeposit.ts"
+import { isReportCaseId, reportDepositAmount, reportDepositItem, reportDepositOnManifest } from "../client/reportDeposit.ts"
 import { ReportingPrograms } from "../receipt/program.vibe"
 import { depositExempt } from "./exempt.vibe"
 import { ReportDepositSettings, depositModes } from "./settings.vibe"
@@ -22,37 +22,101 @@ export interface DepositAsk {
 
 schema ProjectManifest { manifest: string }
 
-const nobody: DepositAsk = { statements: [], held: false }
+const nobody: DepositAsk = Object.freeze({ statements: Object.freeze([]), held: false })
+const forbiddenTokenChars = /[\p{Cc}\p{Cf}\s]/u
+const projectIdPattern = /^[a-z0-9](?:[a-z0-9-]{0,41}[a-z0-9])?$/u
+const githubIdPattern = /^[1-9][0-9]{0,19}$/u
+const isoTimestampPattern = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/u
+const failureTagPattern = /^[A-Za-z][A-Za-z0-9_.-]{0,127}$/u
+
+function isPlainObject(value: unknown): value is Readonly<Record<string, unknown>> {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return false
+  const proto: unknown = Object.getPrototypeOf(value)
+  return proto === Object.prototype || proto === null
+}
+
+function ownProperty(record: Readonly<Record<string, unknown>>, key: string): unknown {
+  return Object.hasOwn(record, key) ? record[key] : undefined
+}
+
+function isCleanToken(value: unknown): value is string {
+  return typeof value === "string" && value.length > 0 && !forbiddenTokenChars.test(value)
+}
+
+function isCanonicalIso(value: unknown): value is string {
+  if (!isCleanToken(value) || !isoTimestampPattern.test(value)) return false
+  const parsed = Date.parse(value)
+  return Number.isFinite(parsed) && new Date(parsed).toISOString() === value
+}
+
+function validInput(value: unknown): DepositAskInput | undefined {
+  if (!isPlainObject(value)) return undefined
+  const caseId = ownProperty(value, "caseId")
+  const projectId = ownProperty(value, "projectId")
+  const reporterGithubId = ownProperty(value, "reporterGithubId")
+  const at = ownProperty(value, "at")
+  if (!isCleanToken(caseId) || !isReportCaseId(caseId)) return undefined
+  if (!isCleanToken(projectId) || !projectIdPattern.test(projectId)) return undefined
+  if (!isCleanToken(reporterGithubId) || !githubIdPattern.test(reporterGithubId)) return undefined
+  if (!isCanonicalIso(at)) return undefined
+  return { caseId, projectId, reporterGithubId, at }
+}
+
+function failureName(error: unknown) {
+  if (typeof error !== "object" || error === null || !Object.hasOwn(error, "_tag")) return "unknown"
+  const tag = (error as { readonly _tag?: unknown })._tag
+  return isCleanToken(tag) && failureTagPattern.test(tag) ? tag : "unknown"
+}
 
 effect function asked(input: DepositAskInput) {
-  const { mode } = try ReportDepositSettings
-  if (mode === "off") return nobody
-  const stored = try first(ProjectManifest, sql`SELECT manifest FROM projects WHERE id = ${input.projectId}`)
-  const project = try (try Registry).project(input.projectId)
+  const settings: unknown = try ReportDepositSettings
+  const mode = typeof settings === "object" && settings !== null && Object.hasOwn(settings, "mode")
+    ? (settings as { readonly mode?: unknown }).mode
+    : undefined
+  if (mode !== "dry_run" && mode !== "live") return nobody
+  const parsed = validInput(input)
+  if (parsed === undefined) return nobody
+  const item = reportDepositItem(parsed.caseId)
+  if (item === undefined) return nobody
+  const stored = try first(ProjectManifest, sql`SELECT manifest FROM projects WHERE id = ${parsed.projectId}`)
+  const project = try (try Registry).project(parsed.projectId)
   if (stored === undefined || project === undefined) return nobody
   const projectOn = reportDepositOnManifest(stored.manifest)
-  const rate = projectOn ? slopRatesAt(try (try SubmissionFeeRates).all(), input.at)?.current?.slopPerUsd ?? null : null
+  let rate: string | null = null
+  if (projectOn) {
+    const rates = try (try SubmissionFeeRates).all()
+    if (!Array.isArray(rates)) return try Effect.die(new TypeError("submission fee rates must be an array"))
+    rate = slopRatesAt(rates, parsed.at)?.current?.slopPerUsd ?? null
+  }
   const amount = reportDepositAmount(rate)
-  const item = reportDepositItem(input.caseId)
-  const rated = rate !== null && amount !== undefined && item !== undefined
+  const rated = rate !== null && amount !== undefined
   const before = { ...initial, mode: depositModes[mode], projectOn }
   if (!asks(before, false, rated)) return nobody
-  const program = try (try ReportingPrograms).current(input.projectId)
-  const exempt = try depositExempt({ project, program, reporterGithubId: input.reporterGithubId })
-  if (!asks(before, exempt, rated) || rate === null || amount === undefined || item === undefined) return nobody
+  const program = try (try ReportingPrograms).current(parsed.projectId)
+  const exempt = try depositExempt({ project, program, reporterGithubId: parsed.reporterGithubId })
+  if (!asks(before, exempt, rated) || rate === null || amount === undefined) return nobody
   const row = mode === "live" ? "asked" : "recorded"
   return {
     statements: [sql`INSERT INTO security_report_deposits (case_id, project_id, item, mode, slop_amount, slop_per_usd, asked_at)
-      SELECT ${input.caseId}, ${input.projectId}, ${item}, ${row}, ${amount}, ${rate}, ${input.at}
-       WHERE EXISTS (SELECT 1 FROM security_cases c WHERE c.id = ${input.caseId} AND c.project_id = ${input.projectId} AND c.created_at = ${input.at})
-         AND NOT EXISTS (SELECT 1 FROM security_report_deposits d WHERE d.case_id = ${input.caseId})`],
+      SELECT ${parsed.caseId}, ${parsed.projectId}, ${item}, ${row}, ${amount}, ${rate}, ${parsed.at}
+       WHERE EXISTS (SELECT 1 FROM security_cases c WHERE c.id = ${parsed.caseId} AND c.project_id = ${parsed.projectId} AND c.created_at = ${parsed.at})
+         AND NOT EXISTS (SELECT 1 FROM security_report_deposits d WHERE d.case_id = ${parsed.caseId})`],
     held: mode === "live",
   } satisfies DepositAsk
 }
 
+effect function logFailure(error: unknown) {
+  try Effect.logError("security report deposit ask failed", { failure: failureName(error) })
+  return nobody
+}
+
 export effect function depositAsk(input: DepositAskInput) {
-  return asked(input) catch effect (error) => {
-    try Effect.logError("security report deposit ask failed", { failure: typeof error === "object" && error !== null && "_tag" in error ? String(error._tag) : "unknown" })
-    return nobody
-  }
+  return try Effect.catchDefect(
+    effect {
+      return asked(input) catch effect (error) => {
+        return try logFailure(error)
+      }
+    },
+    (defect) => logFailure(defect),
+  )
 }
