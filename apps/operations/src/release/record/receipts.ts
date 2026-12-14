@@ -434,16 +434,43 @@ export function heldOnLatest(items: ReadonlyArray<ReceiptItem>): ReadonlyArray<R
 export async function walk(fetchJson: JsonFetcher, url: string): Promise<ReadonlyArray<unknown> | null> {
   const out: unknown[] = [];
   let query = "";
+  let after = 0;
+  let bound: number | undefined;
+  let total: number | undefined;
   try {
     for (let i = 0; i < MAX_PAGES; i += 1) {
       const data = asRecord(await fetchJson(url + query));
-      if (data === null || !Array.isArray(data.payments) || typeof data.through !== "number" || !Number.isInteger(data.through)) {
+      if (
+        data === null ||
+        !Array.isArray(data.payments) ||
+        typeof data.through !== "number" ||
+        !Number.isSafeInteger(data.through) ||
+        data.through < 0 ||
+        typeof data.total !== "number" ||
+        !Number.isSafeInteger(data.total) ||
+        data.total < 0 ||
+        (bound !== undefined && data.through !== bound) ||
+        (total !== undefined && data.total !== total)
+      ) {
         return null;
       }
+      bound = data.through;
+      total = data.total;
       for (const item of data.payments as ReadonlyArray<unknown>) out.push(item);
-      if (data.next === null || data.next === undefined) return out;
-      if (typeof data.next !== "number" || !Number.isInteger(data.next)) return null;
-      query = `?after=${data.next}&through=${data.through}`;
+      if (out.length > total) return null;
+      if (data.next === null) return out.length === total ? out : null;
+      if (
+        typeof data.next !== "number" ||
+        !Number.isSafeInteger(data.next) ||
+        data.payments.length === 0 ||
+        data.next <= after ||
+        data.next > bound ||
+        out.length >= total
+      ) {
+        return null;
+      }
+      after = data.next;
+      query = `?after=${after}&through=${bound}`;
     }
   } catch {
     return null;
