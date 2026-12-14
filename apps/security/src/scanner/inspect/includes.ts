@@ -1,6 +1,6 @@
 // spec/security/admission.md, "Every reviewed batch covers the next unreviewed inventory entries"
 import type { ScanInputFile } from "./model.ts";
-import { CMAKE_SOURCE, GYP_SOURCE } from "./surfaces.ts";
+import { CMAKE_SOURCE, GYP_SOURCE, MSBUILD_RECIPE } from "./surfaces.ts";
 
 type GypLiteral =
   | { readonly kind: "string"; readonly value: string }
@@ -618,6 +618,95 @@ export function cmakeIncludedPaths(files: ReadonlyArray<ScanInputFile>): Readonl
       if (resolved === null || !byPath.has(resolved) || seen.has(resolved)) continue;
       included.add(resolved);
       queue.push(resolved);
+    }
+  }
+  return included;
+}
+
+/** @throws {never} */
+function decodeXmlAttribute(value: string): string {
+  const named: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
+  return value
+    .replace(/[\t\r\n]/g, " ")
+    .replace(/&(#x[0-9a-fA-F]+|#\d+|amp|lt|gt|quot|apos);/g, (whole, body: string) => {
+      if (!body.startsWith("#")) return named[body] ?? whole;
+      const code = body[1] === "x" ? Number.parseInt(body.slice(2), 16) : Number(body.slice(1));
+      if (!Number.isInteger(code) || code < 1 || code > 0x10ffff || (code >= 0xd800 && code <= 0xdfff)) return whole;
+      return String.fromCodePoint(code);
+    });
+}
+
+/** @throws {never} */
+function msbuildImportSpecifiers(text: string): string[] {
+  const visible = text
+    .replace(/<!--[\s\S]*?-->/g, "")
+    .replace(/<!\[CDATA\[[\s\S]*?\]\]>/g, "")
+    .replace(/<\?[\s\S]*?\?>/g, "");
+  const specifiers: string[] = [];
+  for (const match of visible.matchAll(/<(?:[A-Za-z_][\w.-]*:)?import\b([^>]*)>/gi)) {
+    const attributes = match[1] ?? "";
+    if (/(?:^|\s)sdk\s*=/i.test(attributes)) continue;
+    const project = /(?:^|\s)project\s*=\s*(?:"([^"]*)"|'([^']*)')/i.exec(attributes);
+    if (project) specifiers.push(decodeXmlAttribute(project[1] ?? project[2] ?? ""));
+  }
+  return specifiers;
+}
+
+/** @throws {never} */
+function msbuildWildcardMatches(pattern: string, path: string): boolean {
+  const patternSegments = pattern.toLowerCase().split("/");
+  const pathSegments = path.toLowerCase().split("/");
+  const segmentMatches = (segmentPattern: string, segment: string): boolean => {
+    const source = [...segmentPattern]
+      .map((char) => (char === "*" ? "[^/]*" : char === "?" ? "[^/]" : char.replace(/[.*+^${}()|[\]\\]/g, "\\$&")))
+      .join("");
+    return new RegExp(`^${source}$`).test(segment);
+  };
+  const matches = (pi: number, si: number): boolean => {
+    if (pi === patternSegments.length) return si === pathSegments.length;
+    if (patternSegments[pi] === "**") {
+      for (let next = si; next <= pathSegments.length; next += 1) {
+        if (matches(pi + 1, next)) return true;
+      }
+      return false;
+    }
+    return si < pathSegments.length && segmentMatches(patternSegments[pi], pathSegments[si]) && matches(pi + 1, si + 1);
+  };
+  return matches(0, 0);
+}
+
+/** @throws {never} */
+export function msbuildIncludedPaths(
+  files: readonly { path: string; bytes: Uint8Array }[],
+): ReadonlySet<string> {
+  const byPath = new Map(files.map((file) => [file.path, file]));
+  const byLowerPath = new Map(files.map((file) => [file.path.toLowerCase(), file]));
+  const included = new Set<string>();
+  const seen = new Set<string>();
+  const queue = files.filter((file) => MSBUILD_RECIPE.test(file.path));
+  while (queue.length > 0) {
+    const file = queue.shift()!;
+    if (seen.has(file.path)) continue;
+    seen.add(file.path);
+    const text = decodeText(file.bytes);
+    if (text === null) continue;
+    for (const rawSpecifier of msbuildImportSpecifiers(text)) {
+      const specifier = rawSpecifier.trim().replace(/^\$\(MSBuildThisFileDirectory\)/i, "");
+      if (specifier.includes("$(") || specifier.includes("%(") || specifier.includes("@(")) continue;
+      const protectedSpecifier = specifier.replaceAll("*", "\u0001").replaceAll("?", "\u0002");
+      const resolved = resolveBuildInclude(file.path, protectedSpecifier);
+      if (resolved === null) continue;
+      const pattern = resolved.replaceAll("\u0001", "*").replaceAll("\u0002", "?");
+      const matches = pattern.includes("*") || pattern.includes("?")
+        ? files.filter((candidate) => msbuildWildcardMatches(pattern, candidate.path))
+        : [byPath.get(pattern) ?? byLowerPath.get(pattern.toLowerCase())].filter(
+            (candidate): candidate is { path: string; bytes: Uint8Array } => candidate !== undefined,
+          );
+      for (const match of matches) {
+        if (match.path === file.path) continue;
+        included.add(match.path);
+        queue.push(match);
+      }
     }
   }
   return included;

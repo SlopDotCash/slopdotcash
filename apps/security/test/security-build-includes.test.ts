@@ -1,6 +1,6 @@
 // spec/security/admission.md, "Every reviewed batch covers the next unreviewed inventory entries"
 import { describe, expect, it } from "vitest";
-import { cmakeIncludedPaths, gypIncludedPaths } from "../src/scanner/inspect/includes.ts";
+import { cmakeIncludedPaths, gypIncludedPaths, msbuildIncludedPaths } from "../src/scanner/inspect/includes.ts";
 
 const bytes = (text: string) => new TextEncoder().encode(text);
 
@@ -126,5 +126,60 @@ describe('build include scanners (spec/security/admission.md, "Every reviewed ba
       { path: "other", bytes: bytes("") },
     ]);
     expect([...included]).toEqual([]);
+  });
+
+  it("follows MSBuild Import Project paths transitively", () => {
+    const result = msbuildIncludedPaths([
+      {
+        path: "src/app/app.csproj",
+        bytes: bytes(
+          '<Project><Import Project="..\\build\\common.inc" />' +
+            '<ImportGroup Condition="true"><Import Project="$(MSBuildThisFileDirectory)release.xml" /></ImportGroup></Project>',
+        ),
+      },
+      { path: "src/build/common.inc", bytes: bytes('<Project><Import Project="nested/more.txt" /></Project>') },
+      { path: "src/build/nested/more.txt", bytes: bytes("more") },
+      { path: "src/app/release.xml", bytes: bytes("<Project />") },
+    ]);
+    expect([...result].sort()).toEqual([
+      "src/app/release.xml",
+      "src/build/common.inc",
+      "src/build/nested/more.txt",
+    ]);
+  });
+
+  it("ignores MSBuild imports in comments and CDATA, SDK imports, and unresolved properties", () => {
+    const result = msbuildIncludedPaths([
+      {
+        path: "app.csproj",
+        bytes: bytes(
+          '<Project><!-- <Import Project="commented.inc" /> -->' +
+            '<![CDATA[<Import Project="cdata.inc" />]]>' +
+            '<Import Project="Sdk.props" Sdk="Microsoft.NET.Sdk" />' +
+            '<Import Project="$(NuGetPackageRoot)pkg/build.inc" />' +
+            '<import project="lower.inc" /></Project>',
+        ),
+      },
+      { path: "commented.inc", bytes: bytes("x") },
+      { path: "cdata.inc", bytes: bytes("x") },
+      { path: "Sdk.props", bytes: bytes("x") },
+      { path: "pkg/build.inc", bytes: bytes("x") },
+      { path: "lower.inc", bytes: bytes("x") },
+    ]);
+    expect([...result]).toEqual(["lower.inc"]);
+  });
+
+  it("expands MSBuild import wildcards and decodes XML entities", () => {
+    const result = msbuildIncludedPaths([
+      {
+        path: "app/app.csproj",
+        bytes: bytes('<Project><Import Project="build/*.inc" /><Import Project="a&amp;b.inc" /></Project>'),
+      },
+      { path: "app/build/one.inc", bytes: bytes("x") },
+      { path: "app/build/two.inc", bytes: bytes("x") },
+      { path: "app/build/deep/three.inc", bytes: bytes("x") },
+      { path: "app/a&b.inc", bytes: bytes("x") },
+    ]);
+    expect([...result].sort()).toEqual(["app/a&b.inc", "app/build/one.inc", "app/build/two.inc"]);
   });
 });
