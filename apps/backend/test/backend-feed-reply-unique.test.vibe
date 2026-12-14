@@ -1,0 +1,11 @@
+// spec/backend/projectFeed.md, "A feed holds at most five recent posts with at most ten replies each, kept for five minutes"
+import { assert, describe, it } from "@effect/vitest"
+import { uniqueByKey } from "../src/projects/feed/bluesky.vibe"
+
+const citation = `spec/backend/projectFeed.md, "A feed holds at most five recent posts with at most ten replies each, kept for five minutes"`
+
+describe("uniqueByKey", () => {
+  it(`serves each feed reply once (${citation})`, () => {
+    assert.deepStrictEqual(uniqueByKey([{ key: "a", text: "one" }, { key: "a", text: "again" }, { key: "b", text: "two" }]).map((entry) => entry.text), ["one", "two"])
+  })
+})

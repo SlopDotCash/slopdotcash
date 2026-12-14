@@ -64,6 +64,15 @@ effect function asked(method: string, query: Readonly<Record<string, string>>) {
   }
 }
 
+export function uniqueByKey<T extends { readonly key: string }>(entries: ReadonlyArray<T>): ReadonlyArray<T> {
+  const seen = new Set<string>()
+  return entries.filter((entry) => {
+    if (seen.has(entry.key)) return false
+    seen.add(entry.key)
+    return true
+  })
+}
+
 effect function repliesTo(uri: string, account: FeedAccount) {
   const thread = Schema.decodeUnknownOption(PostThread)(try asked("app.bsky.feed.getPostThread", { uri, depth: "1", parentHeight: "0" }))
   if (Option.isNone(thread)) return []
@@ -76,7 +85,8 @@ effect function repliesTo(uri: string, account: FeedAccount) {
       return key === undefined || entry === undefined ? [] : [{ ...entry, key }]
     })
     .sort((left, right) => Number(right.byProject) - Number(left.byProject) || instantOf(left.view.indexedAt) - instantOf(right.view.indexedAt))
-  return entries.slice(0, servedCount(entries.length, feedReplyLimit)).map((entry) => ({ key: entry.key, handle: handleOf(entry.view.author.handle), text: entry.text, byProject: entry.byProject }) satisfies FeedReply)
+  const unique = uniqueByKey(entries)
+  return unique.slice(0, servedCount(unique.length, feedReplyLimit)).map((entry) => ({ key: entry.key, handle: handleOf(entry.view.author.handle), text: entry.text, byProject: entry.byProject }) satisfies FeedReply)
 }
 
 effect function postOf(entry: Entry, url: string, account: FeedAccount) {
