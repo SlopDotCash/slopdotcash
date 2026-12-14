@@ -1,0 +1,12 @@
+// spec/settlement/signer.md, "Both possible winners stay retained"
+import { assert, describe, it } from "@effect/vitest"
+import { attemptOf, authorityOf, withAttempt } from "../src/journal/bindings.vibe"
+
+const citation = `spec/settlement/signer.md, "Both possible winners stay retained"`
+
+describe("attemptOf", () => {
+  it(`finds a binding attempt in any letter case (${citation})`, () => {
+    const record = { transactions: ["0xABC"], authorities: ["0xDEF", "0x123"] } as never
+    assert.deepStrictEqual([attemptOf(record, "0xabc"), authorityOf(record, "0xdef"), withAttempt(record, "0xAbC").attempt], [1, 1, 1])
+  })
+})

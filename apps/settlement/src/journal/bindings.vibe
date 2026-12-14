@@ -38,7 +38,7 @@ export effect function loadBinding(entries: Entries, key: string) {
 }
 
 export function attemptOf(record: BindingRecord, transactionId: string) {
-  return record.transactions.indexOf(transactionId.toLowerCase()) + 1
+  return record.transactions.findIndex((known) => known.toLowerCase() === transactionId.toLowerCase()) + 1
 }
 
 export function withAttempt(record: BindingRecord, transactionId: string) {
@@ -49,7 +49,7 @@ export function withAttempt(record: BindingRecord, transactionId: string) {
 }
 
 export function authorityOf(record: BindingRecord, address: string) {
-  return record.authorities.lastIndexOf(address.toLowerCase()) + 1
+  return record.authorities.findLastIndex((known) => known.toLowerCase() === address.toLowerCase()) + 1
 }
 
 export function withAuthority(record: BindingRecord, address: string) {
