@@ -38,4 +38,5 @@ it('refuses a security case where a non-restricted security case view carries no
   expect(caseOf(caseRecordOf({ view: "reporter", viewerRoles: ["reporter"], verifiedAt: "2026-12-01T00:00:00.000Z" }))).toBeUndefined();
   expect(caseOf(caseRecordOf({ view: "reporter", viewerRoles: ["reporter"], verifiedAt: null }))).toBeUndefined();
   expect(caseOf(caseRecordOf({ view: "financial", viewerRoles: ["financial"], verifiedAt: null }))).toBeUndefined();
+  expect(caseOf(caseRecordOf({ verifiedAt: undefined }))).toBeUndefined();
 });
