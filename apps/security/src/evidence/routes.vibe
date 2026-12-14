@@ -217,16 +217,22 @@ effect function objectState(row: ObjectRow, current: Run, now: number) {
   return head.size !== row.size_bytes || head.customMetadata?.sha256 !== row.sha256 ? "corrupt" : "stored-unverified"
 }
 
+export function evidenceOverviewIdentity(query: URLSearchParams): { assessment: string; runId: string } | null | undefined {
+  if (query.getAll("assessmentId").length > 1 || query.getAll("runId").length > 1) return undefined
+  const assessment = query.get("assessmentId")
+  const runId = query.get("runId")
+  if (assessment === null && runId === null) return null
+  if (!identity.test(assessment ?? "") || !identity.test(runId ?? "")) return undefined
+  return { assessment: assessment ?? "", runId: runId ?? "" }
+}
+
 const overviewRoute = handleRaw(evidenceOverview, (input) => effect {
   try rejectHead()
   const actor = try operator()
-  const assessment = input.query.get("assessmentId")
-  const runId = input.query.get("runId")
+  const selected = evidenceOverviewIdentity(input.query)
+  if (selected === undefined) throw refused(rows.enterIdentity)
   const runs: Run[] = []
-  if (assessment !== null || runId !== null) {
-    if (!identity.test(assessment ?? "") || !identity.test(runId ?? "")) throw refused(rows.enterIdentity)
-    runs.push(try run(assessment ?? "", runId ?? ""))
-  }
+  if (selected !== null) runs.push(try run(selected.assessment, selected.runId))
   const now = try Clock.currentTimeMillis
   const listed: unknown[] = []
   for (const current of runs) {

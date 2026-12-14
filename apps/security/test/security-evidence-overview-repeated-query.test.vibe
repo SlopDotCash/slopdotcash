@@ -1,0 +1,11 @@
+// spec/security/evidence.md, "References, permanent admission and pending uploads are separate"
+import { assert, describe, it } from "@effect/vitest"
+import { evidenceOverviewIdentity } from "../src/evidence/routes.vibe"
+
+const citation = 'spec/security/evidence.md, "References, permanent admission and pending uploads are separate"'
+
+describe("evidenceOverviewIdentity", () => {
+  it(`refuses a repeated assessment or run field (${citation})`, () => {
+    assert.deepStrictEqual(["", "assessmentId=abc&runId=def", "assessmentId=abc&assessmentId=xyz&runId=def", "assessmentId=abc&runId=def&runId=xyz", "assessmentId=abc"].map((value) => evidenceOverviewIdentity(new URLSearchParams(value))), [null, { assessment: "abc", runId: "def" }, undefined, undefined, undefined])
+  })
+})
