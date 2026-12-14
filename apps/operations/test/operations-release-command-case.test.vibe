@@ -1,0 +1,11 @@
+// spec/operations/release.md, "A release starts from a push or manual dispatch of the environment's branch in the canonical repository"
+import { assert, describe, it } from "@effect/vitest"
+import { releaseCommand } from "../src/programs/release.vibe"
+
+const citation = `spec/operations/release.md, "A release starts from a push or manual dispatch of the environment's branch in the canonical repository"`
+
+describe("releaseCommand", () => {
+  it(`reads the release command in any case (${citation})`, () => {
+    assert.deepStrictEqual(["coverage", "Coverage", " DAILY ", "Verify-Bundle", "unknown"].map((value) => releaseCommand(value)), ["coverage", "coverage", "daily", "verify-bundle", "unknown"])
+  })
+})
