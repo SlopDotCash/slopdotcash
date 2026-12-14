@@ -11,7 +11,7 @@ const idempotencyPattern = /^[A-Za-z0-9_-]{16,128}$/u;
 const capabilityPattern = /^[A-Za-z0-9_-]{40,128}$/u;
 const assertionPattern = /^[A-Za-z0-9._~-]{32,2048}$/u;
 const isoPattern = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/u;
-const digestPattern = /^sha-256=([a-f0-9]{64})$/u;
+const digestPattern = /^sha-256=([a-f0-9]{64})$/iu;
 const httpsAddressPattern = /^https:\/\/[^/\\\s]/iu;
 const contentTypes: ReadonlyArray<TraceContentType> = ["text/plain", "application/x-ndjson"];
 
