@@ -226,7 +226,11 @@ export function decodeAward(data: string): AwardState | undefined {
   if (words === undefined) return undefined;
   const [actor, gross, fee, committedAt, paid] = [wordUint(words[0], U64_MAX), wordUint(words[1], U128_MAX), wordUint(words[2], U128_MAX), wordUint(words[4], U64_MAX), wordBool(words[5])];
   if (actor === undefined || gross === undefined || fee === undefined || committedAt === undefined || paid === undefined) return undefined;
-  return { actor, gross, fee, sourceDigest: wordBytes32(words[3]), committedAt, paid };
+  const sourceDigest = wordBytes32(words[3]);
+  if (actor === 0n) {
+    if (gross !== 0n || fee !== 0n || !isZero(sourceDigest) || committedAt !== 0n || paid) return undefined;
+  } else if (gross === 0n || fee > gross || isZero(sourceDigest) || committedAt === 0n) return undefined;
+  return { actor, gross, fee, sourceDigest, committedAt, paid };
 }
 
 /** @throws {never} */
