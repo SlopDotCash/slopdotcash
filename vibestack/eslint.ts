@@ -1303,27 +1303,30 @@ function createCodePlugin(root: string) {
   const secretsRule = {
     meta: { type: "problem" as const, schema: [] },
     create(context: any) {
+      const knownText = (node: any): string => node?.type === "Literal" && typeof node.value === "string" ? node.value
+        : node?.type === "TemplateLiteral" ? node.quasis.map((q: any) => q.value.cooked ?? "").join("") + node.expressions.map(knownText).join("")
+        : node?.type === "BinaryExpression" && node.operator === "+" ? knownText(node.left) + knownText(node.right) : ""
       const noDefault = (name: string, fallback: any) => {
-        if ((fallback?.type === "Literal" && typeof fallback.value === "string" && fallback.value !== "") || (fallback?.type === "TemplateLiteral" && fallback.quasis.some((q: any) => q.value.cooked))) {
+        if (knownText(fallback) !== "") {
           context.report({ node: fallback, message: `No default for ${name}: a missing secret fails at startup instead of running with a known value.` })
         }
       }
       return {
         MemberExpression(node: any) {
-          const name = node.computed ? (node.property?.type === "Literal" ? node.property.value : undefined) : node.property?.name
+          const name = node.computed ? extractStaticString(node.property) : node.property?.name
           if (typeof name === "string" && /^VITE_/.test(name) && SECRET_NAME.test(name) && isEnv(node.object) && node.object.object?.type === "MetaProperty") {
             context.report({ node: node.property, message: "A VITE_ variable is compiled into the page anyone can read: keep the secret in the server's environment." })
           }
         },
         LogicalExpression(node: any) {
           const left = node.left
-          const name = left?.type !== "MemberExpression" ? undefined : left.computed ? (left.property?.type === "Literal" ? left.property.value : undefined) : left.property?.name
+          const name = left?.type !== "MemberExpression" ? undefined : left.computed ? extractStaticString(left.property) : left.property?.name
           if ((node.operator === "??" || node.operator === "||") && typeof name === "string" && SECRET_NAME.test(name) && envObject(left.object)) noDefault(name, node.right)
         },
         VariableDeclarator(node: any) {
           if (node.id?.type !== "ObjectPattern" || !envObject(node.init)) return
           for (const property of node.id.properties) {
-            const name = property.key?.type === "Identifier" ? property.key.name : property.key?.value
+            const name = property.computed ? extractStaticString(property.key) : property.key?.type === "Identifier" ? property.key.name : property.key?.value
             if (property.value?.type === "AssignmentPattern" && typeof name === "string" && SECRET_NAME.test(name)) noDefault(name, property.value.right)
           }
         },
