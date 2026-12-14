@@ -57,7 +57,8 @@ export function routineMode(value: string | undefined): RoutineMode {
 
 /** @throws {never} */
 export function severityOfRank(rank: number): RoutineSeverity {
-  return rankedSeverities[rank] ?? "unresolved";
+  if (!Number.isFinite(rank)) return "unresolved";
+  return rankedSeverities[Math.min(5, Math.max(0, Math.floor(rank)))] ?? "unresolved";
 }
 
 /** @throws {never} */

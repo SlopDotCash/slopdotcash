@@ -1,0 +1,11 @@
+// spec/security/routineDecisions.md, "Two independent calls must agree before a close, and a plausible loss of funds closes nothing"
+import { assert, describe, it } from "@effect/vitest"
+import { severityOfRank } from "../src/routine/tables.ts"
+
+const citation = `spec/security/routineDecisions.md, "Two independent calls must agree before a close, and a plausible loss of funds closes nothing"`
+
+describe("severityOfRank", () => {
+  it(`reads a severity rank inside its stated range (${citation})`, () => {
+    assert.deepStrictEqual([severityOfRank(4), severityOfRank(4.9), severityOfRank(6), severityOfRank(Number.NaN)], ["high", "high", "critical", "unresolved"])
+  })
+})
