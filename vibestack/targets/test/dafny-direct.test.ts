@@ -380,6 +380,42 @@ describe("direct Quint IR -> Dafny 4.11 proof spine", () => {
     }
   }, 180_000);
 
+  it.concurrent("renames a colliding field or Event parameter past a literal name the constructor already carries", async () => {
+    const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "vibestack-dafny-rename-"));
+    try {
+      const specDir = path.join(scratch, "spec");
+      fs.mkdirSync(specDir, { recursive: true });
+      fs.writeFileSync(path.join(specDir, "parcel.md"), [
+        "# Parcel",
+        "",
+        "## Renames",
+        "",
+        "### weight and p are renamed for their constructor, past the literal weight_Packed and p_goA",
+        "",
+        "```quint",
+        "type Parcel = Packed({ weight: int, weight_Packed: str }) | Lost({ weight: str })",
+        "type State = { n: int }",
+        "pure val initial: State = { n: 0 }",
+        "pure def weightOf(p: Parcel): int = match p { | Packed(x) => x.weight | _ => 0 }",
+        "pure def goA(s: State, p: int, p_goA: str): State = s",
+        "pure def goB(s: State, p: str): State = s",
+        "pure def alwaysNonNeg(s: State): bool = s.n >= 0",
+        "```",
+        "",
+      ].join("\n"));
+
+      const { models } = await buildProjectModels(scratch);
+      const units = proofUnits(scratch, [...models.values()], []);
+      const u = units.find((x) => x.unit === "parcel.ts")!;
+      expect(u.backend).toBe("direct-dafny");
+      expect(u.dfy).toContain("Packed(weight_Packed_: int, weight_Packed: string)");
+      expect(u.dfy).toContain("p_goA_: int, p_goA: string");
+      expect(u.dfy).toContain(".weight_Packed_");
+    } finally {
+      fs.rmSync(scratch, { recursive: true, force: true });
+    }
+  }, 180_000);
+
   it.concurrent("mutateSpec distinguishes load-bearing (killed) vs redundant (survived) conjuncts", async () => {
     const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "vibestack-mutate-test-"));
     try {

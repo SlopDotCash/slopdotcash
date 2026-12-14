@@ -222,9 +222,15 @@ function buildEmitContext(ir: ModuleIR, options: DafnyEmitOptions): EmitCtx {
     for (const f of fields(d.type)) {
       const carried = payload(f);
       if (!carried) continue;
+      const taken = new Set(fields(carried).map((pf) => escapeDafny(pf.fieldName)));
       for (const pf of fields(carried)) {
         if (collides.has(pf.fieldName)) {
-          ctorFieldRenames.set(`${owner}.${f.fieldName}.${pf.fieldName}`, `${pf.fieldName}_${f.fieldName.replace(/[^A-Za-z0-9_'?]/g, "_")}`);
+          // The generated name must not be a field this constructor already
+          // carries, or a rename already given to one of its fields.
+          let renamed = `${pf.fieldName}_${f.fieldName.replace(/[^A-Za-z0-9_'?]/g, "_")}`;
+          while (taken.has(escapeDafny(renamed))) renamed += "_";
+          taken.add(escapeDafny(renamed));
+          ctorFieldRenames.set(`${owner}.${f.fieldName}.${pf.fieldName}`, renamed);
         }
       }
     }
@@ -716,9 +722,15 @@ function emitDatatypes(ctx: EmitCtx): string[] {
     const ctors = transitions.map((t) => {
       const ps = t.params.filter((p) => p.name !== SENDER);
       const c = dafnyCtorName(t.name);
+      const taken = new Set(ps.map((p) => escapeDafny(p.name)));
       return ps.length
         ? `${c}(${ps.map((p) => {
-          const fieldName = collides.has(p.name) ? `${p.name}_${t.name.replace(/[^A-Za-z0-9_'?]/g, "_")}` : p.name;
+          let fieldName = collides.has(p.name) ? `${p.name}_${t.name.replace(/[^A-Za-z0-9_'?]/g, "_")}` : p.name;
+          if (collides.has(p.name)) {
+            // As with constructor fields: never a name this constructor already carries.
+            while (taken.has(escapeDafny(fieldName))) fieldName += "_";
+            taken.add(escapeDafny(fieldName));
+          }
           return `${escapeDafny(fieldName)}: ${dafnyType(p.type)}`;
         }).join(", ")})`
         : c;
