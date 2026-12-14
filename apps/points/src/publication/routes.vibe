@@ -12,12 +12,23 @@ function refused(row: { readonly status: number; readonly error: string }) {
   return json({ error: row.error }, row.status)
 }
 
+export function journalCursor(query: URLSearchParams): { readonly after: number; readonly pinned: string | null } | undefined {
+  const afters = query.getAll("after")
+  const batches = query.getAll("batch")
+  if (afters.length > 1 || batches.length > 1) return undefined
+  const raw = afters[0]
+  if (raw !== undefined && !/^(?:0|[1-9][0-9]*)$/u.test(raw)) return undefined
+  const after = raw === undefined ? 0 : Number(raw)
+  return Number.isSafeInteger(after) ? { after, pinned: batches[0] ?? null } : undefined
+}
+
 effect function journalPage(query: URLSearchParams) {
-  const after = Number(query.get("after") ?? 0)
-  if (!Number.isSafeInteger(after) || after < 0) return refused(getPointsJournal.invalidCursorNoStore)
+  const cursor = journalCursor(query)
+  if (cursor === undefined) return refused(getPointsJournal.invalidCursorNoStore)
+  const after = cursor.after
   const batch = try first(PublishedBatch, sql`SELECT generated_at, coverage, revision_count, digest FROM points_batches ORDER BY revision_count DESC, generated_at DESC, digest DESC LIMIT 1`)
   if (batch === undefined) return refused(getPointsJournal.pointsNotPublished)
-  const pinned = query.get("batch")
+  const pinned = cursor.pinned
   if (pinned !== null && pinned !== "" && pinned !== batch.digest) return refused(getPointsJournal.journalChanged)
   const limit = Math.min(journalPageSize, Math.max(0, batch.revision_count - after))
   const page = try first(PageRows, sql`SELECT json_group_array(json(payload)) AS rows FROM (SELECT payload FROM points_revisions ORDER BY rowid LIMIT ${limit} OFFSET ${after})`)

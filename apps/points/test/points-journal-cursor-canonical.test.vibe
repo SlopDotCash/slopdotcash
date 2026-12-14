@@ -1,0 +1,20 @@
+// spec/points/publication.md, "Refusal and interruption leave the public history untouched"
+import { assert, describe, it } from "@effect/vitest"
+import { journalCursor } from "../src/publication/routes.vibe"
+
+const citation = 'spec/points/publication.md, "Refusal and interruption leave the public history untouched"'
+
+describe("journalCursor", () => {
+  it(`reads a canonical decimal cursor (${citation})`, () => {
+    assert.deepStrictEqual(journalCursor(new URLSearchParams()), { after: 0, pinned: null })
+    assert.deepStrictEqual(journalCursor(new URLSearchParams("after=0")), { after: 0, pinned: null })
+    assert.deepStrictEqual(journalCursor(new URLSearchParams("after=5&batch=abc")), { after: 5, pinned: "abc" })
+  })
+
+  it(`refuses a cursor spelled in another numeric form or named twice (${citation})`, () => {
+    for (const query of ["after=0x10", "after=1e3", "after=05", "after=", "after=%205%20", "after=5&after=9", "batch=a&batch=b"]) {
+      assert.strictEqual(journalCursor(new URLSearchParams(query)), undefined, query)
+    }
+    assert.strictEqual(journalCursor(new URLSearchParams([["after", "+5"]])), undefined)
+  })
+})
