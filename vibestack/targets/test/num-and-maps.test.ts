@@ -526,3 +526,40 @@ for (const entry of ["./registry.effect-ts.ts", "./registry.effect.vibe"]) {
     expect(run.status, run.stderr).toBe(0);
   });
 });
+
+describe("nth helpers integer index", () => {
+  const nthMd = `# Picker
+
+## Items
+
+### State holds a list
+
+\`\`\`quint
+type State = { items: List[int], picked: int }
+pure val initial: State = { items: List(10, 20, 30), picked: 0 }
+\`\`\`
+
+### Picking by index
+
+\`\`\`quint
+pure def pick(s: State, i: int): State =
+  { items: s.items.removeAt(i), picked: s.items.nthOr(i, -1) + s.items.nth(i) }
+\`\`\`
+`;
+  it("nthOr/removeAt/nth refuse a fractional index instead of returning undefined or flooring", async () => {
+    const projectDir = makeTempDir("vs-nth-proj-");
+    const specs = readSpecs(projectDir, { "spec/picker.md": nthMd });
+    const { models, modules } = await compileAndLoad(specs);
+    const mod = modules.get("picker")!;
+    const nthOr = Object.entries(mod).find(([name]) => name.startsWith("nthOr"))![1] as any;
+    const removeAt = Object.entries(mod).find(([name]) => name.startsWith("removeAt"))![1] as any;
+    const nth = Object.entries(mod).find(([name]) => name.startsWith("nth_"))![1] as any;
+    expect(nthOr([10, 20, 30], 1.5, -1)).toBe(-1);
+    expect(removeAt([10, 20, 30], 1.5)).toEqual([10, 20, 30]);
+    expect(() => nth([10, 20, 30], 1.5)).toThrow(RangeError);
+    expect(nthOr([10, 20, 30], 1, -1)).toBe(20);
+    expect(removeAt([10, 20, 30], 1)).toEqual([10, 30]);
+    expect(nth([10, 20, 30], 1)).toBe(20);
+    expect(models.get("picker")!.ts).toContain("Math.floor(i) === i");
+  });
+});
