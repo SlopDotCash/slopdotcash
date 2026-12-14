@@ -175,6 +175,7 @@ export function v2EventPoints(event: V2Event): V2Points {
   if (event.category === "resolved-issue" || event.category === "material-test-change" || event.category === "evidence") {
     return { kind: "skipped" };
   }
+  if (event.suppliedPoints >= 0 && !Number.isSafeInteger(event.suppliedPoints)) return { kind: "invalid" };
   const points = event.suppliedPoints >= 0
     ? event.suppliedPoints
     : event.category === "merged-pull-request"
