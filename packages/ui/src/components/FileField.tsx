@@ -43,8 +43,9 @@ export function FileField({ onFiles, file, preview, onRemove, chooseLabel = "Cho
           aria-invalid={invalid || undefined}
           className="sr-only"
           onChange={(event) => {
-            onFiles([...(event.target.files ?? [])]);
+            const files = [...(event.target.files ?? [])];
             event.target.value = "";
+            if (!disabled && !loading) onFiles(files);
           }}
           {...props}
           {...controlState(disabled, loading)}
