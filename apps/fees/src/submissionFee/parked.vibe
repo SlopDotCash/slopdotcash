@@ -16,13 +16,17 @@ schema ParkedEntry { readonly deposit_id: number; readonly refund: number }
 
 const worker: Actor = "Worker"
 
+function ceiling(value: bigint): number {
+  return value <= 0n ? 0 : value > BigInt(Number.MAX_SAFE_INTEGER) ? Number.MAX_SAFE_INTEGER : Number(value)
+}
+
 export function sendConfigOf(mode: "dry_run" | "live", keyed: boolean, gas: GasLimits): SendConfig {
   return {
     mode: mode === "live" ? "Live" : "DryRun",
     contract: true,
     key: keyed,
     itemsTable: true,
-    ceilings: { perTxWei: Number(gas.perTransactionWei), perDayWei: Number(gas.perDayWei) },
+    ceilings: { perTxWei: ceiling(gas.perTransactionWei), perDayWei: ceiling(gas.perDayWei) },
   }
 }
 

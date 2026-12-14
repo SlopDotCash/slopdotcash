@@ -1,0 +1,12 @@
+// spec/fees/submissionFeeSends.md, "The resolver signs only resolveMany for due deposits on the published contract, inside its native ceilings"
+import { assert, describe, it } from "@effect/vitest"
+import { sendConfigOf } from "../src/submissionFee/parked.vibe"
+
+const citation = `spec/fees/submissionFeeSends.md, "The resolver signs only resolveMany for due deposits on the published contract, inside its native ceilings"`
+
+describe("sendConfigOf", () => {
+  it(`keeps every ceiling finite (${citation})`, () => {
+    const config = sendConfigOf("live", true, { perTransactionWei: 10n ** 400n, perDayWei: -5n })
+    assert.deepStrictEqual([config.ceilings, sendConfigOf("dry_run", false, { perTransactionWei: 7n, perDayWei: 9n }).ceilings], [{ perTxWei: Number.MAX_SAFE_INTEGER, perDayWei: 0 }, { perTxWei: 7, perDayWei: 9 }])
+  })
+})
