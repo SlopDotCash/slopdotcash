@@ -121,7 +121,18 @@ ${live.map(feedItem).join("\n")}
 
 /** @throws {never} */
 function plainText(text: string): string {
-  return text.replace(inlineMarks, (whole: string, bold?: string, italic?: string, code?: string, label?: string) => bold ?? italic ?? code ?? label ?? whole);
+  // Code spans stay literal; other marks can nest (**bold [link](url)**),
+  // so iterate the single-pass replacement until it is stable (bounded).
+  const codeSpans: string[] = [];
+  let out = text.replace(/`([^`]+)`/gu, (_, code: string) => `\u0000${codeSpans.push(code) - 1}\u0000`);
+  for (let pass = 0; pass < 8; pass++) {
+    const next = out
+      .replace(/!\[([^\]]*)\]\(https:\/\/[^\s)]+\)/gu, "$1")
+      .replace(inlineMarks, (whole: string, bold?: string, italic?: string, code?: string, label?: string) => bold ?? italic ?? code ?? label ?? whole);
+    if (next === out) break;
+    out = next;
+  }
+  return out.replace(/\u0000(\d+)\u0000/gu, (_, index: string) => codeSpans[Number(index)] ?? "");
 }
 
 /** @throws {never} */
