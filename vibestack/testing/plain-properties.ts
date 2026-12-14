@@ -71,14 +71,10 @@ function wireValue(value: unknown): unknown {
   if (value === null || typeof value !== "object") return value;
   if (value instanceof Set) return [...value].map(wireValue);
   if (value instanceof Map) {
-    const out: Record<string, unknown> = {};
-    for (const [k, v] of value.entries()) out[String(k)] = wireValue(v);
-    return out;
+    return Object.fromEntries([...value.entries()].map(([k, v]) => [String(k), wireValue(v)]));
   }
   if (Array.isArray(value)) return value.map(wireValue);
-  const out: Record<string, unknown> = {};
-  for (const [k, v] of Object.entries(value)) out[k] = wireValue(v);
-  return out;
+  return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, wireValue(v)]));
 }
 
 function deepEqual(a: unknown, b: unknown): boolean {
