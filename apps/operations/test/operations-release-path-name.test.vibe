@@ -1,0 +1,11 @@
+// spec/operations/release.md, "Every required check binds the same source and built artifact"
+import { assert, describe, it } from "@effect/vitest"
+import { canonicalPath } from "../src/release/manifest/inventory.vibe"
+
+const citation = `spec/operations/release.md, "Every required check binds the same source and built artifact"`
+
+describe("canonicalPath", () => {
+  it(`binds only paths every reader names the same (${citation})`, () => {
+    assert.deepStrictEqual([canonicalPath("dist/app.js"), canonicalPath("dist/CON.txt"), canonicalPath("dist/name. "), canonicalPath("dist/a:b")], [true, false, false, false])
+  })
+})

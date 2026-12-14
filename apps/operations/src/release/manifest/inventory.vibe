@@ -42,7 +42,9 @@ function hasControl(value: string) {
 export function canonicalPath(path: string) {
   return path.length > 0 && !path.startsWith("/") && !path.endsWith("/") && !path.includes("\\") && !hasControl(path)
     && path.normalize("NFC") === path && encoder.encode(path).length <= pathBytesLimit
-    && path.split("/").every((part) => part.length > 0 && part !== "." && part !== "..")
+    && path.split("/").every((part) => part.length > 0 && part !== "." && part !== ".."
+      && !part.includes(":") && !part.endsWith(".") && !part.endsWith(" ")
+      && !/^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\.|$)/iu.test(part))
 }
 
 export function collisionKey(path: string) {
