@@ -145,7 +145,7 @@ test("Tailwind compiles each scale into its utility, and design.md lists each pa
   const doc = syncDoc(readFileSync(join(dir, "design.md"), "utf8"), scaled)
   expect(check(scaled, doc)).toEqual([])
   expect(doc).toContain("| `text.body` | 1rem |\n| `text.display.size` | 3rem |\n| `text.display.leading` | 1 |\n| `text.display.tracking` | -0.04em |\n")
-  for (const row of ["| `z.10` | 10 |\n", "| `z.overlay` | 40 |\n", "| `focus.width` | 3px |\n", "| `focus.offset` | -2px |\n"])
+  for (const row of ["| `z.10` | 10 |\n", "| `z.overlay` | 40 |\n", "| `focus.width` | 3px |\n", "| `focus.offset` | -2px |\n", "| `motion.duration.fast` | 160ms |\n", "| `motion.ease.standard` | cubic-bezier(0.4, 0, 0.2, 1) |\n"])
     expect(doc).toContain(row)
 })
 
