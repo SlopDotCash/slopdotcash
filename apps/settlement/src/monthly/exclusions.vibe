@@ -1,13 +1,81 @@
 // spec/settlement/payoutExclusions.md, "A project's exclusion list starts empty and is revised only for later months"; spec/settlement/payoutExclusions.md, "Who is excluded in the open month or earlier never changes"; spec/settlement/payoutExclusions.md, "A complete accepted-work snapshot carries every actor's categories separately"
 import { nowSeconds } from "@repo/platform/clock"
-import { type RowMismatch, type Statement, decoded, sql } from "@repo/platform/d1"
+import { RowMismatch, type Statement, decoded, sql } from "@repo/platform/d1"
 import { type Aggregate, type Rows, load } from "@repo/platform/stored"
-import { type Event, type Exclusion, type ExclusionRegistry, type NotAState, apply, decodeState, initial } from "../../gen/settlement__payoutExclusions.effect.vibe"
-import { periodContaining } from "../kernels/calendar.ts"
-import { type ManifestInvalid, exclusionsOf, manifestOf } from "./store.vibe"
+import {
+  type Event,
+  type Exclusion,
+  type ExclusionRegistry,
+  NotAState,
+  Rejected,
+  apply,
+  decodeState,
+  initial,
+  novemberException,
+  parseEvent,
+  parseSender,
+  validList,
+} from "../../gen/settlement__payoutExclusions.effect.vibe"
+import { isPeriod, parsePeriod, periodContaining } from "../kernels/calendar.ts"
+import { ManifestInvalid, type MonthlyManifest, exclusionsOf, manifestOf } from "./store.vibe"
 import { signedIn } from "../sender.auth.vibe"
 
 schema RevisionRow { readonly revision: number; readonly manifest: string }
+
+const forbiddenTokenChars = /[\p{Cc}\p{Cf}\s]/u
+const projectIdPattern = /^[a-z0-9](?:[a-z0-9-]{0,78}[a-z0-9])?$/u
+const actorIdPattern = /^[1-9][0-9]{0,15}$/u
+
+function isPlainObject(value: unknown): value is Readonly<Record<string, unknown>> {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return false
+  const proto: unknown = Object.getPrototypeOf(value)
+  return proto === Object.prototype || proto === null
+}
+
+function isCleanToken(value: unknown): value is string {
+  return typeof value === "string" && value.length > 0 && !forbiddenTokenChars.test(value)
+}
+
+function isProjectId(value: unknown): value is string {
+  return isCleanToken(value) && projectIdPattern.test(value)
+}
+
+function isExactExclusion(value: unknown): boolean {
+  return (
+    isPlainObject(value) &&
+    Object.keys(value).length === 4 &&
+    Object.hasOwn(value, "actor") &&
+    Object.hasOwn(value, "relationship") &&
+    Object.hasOwn(value, "fromPeriod") &&
+    Object.hasOwn(value, "untilPeriod")
+  )
+}
+
+function isExactEventShape(value: unknown): boolean {
+  if (!isPlainObject(value) || !Object.hasOwn(value, "type")) return false
+  const keys = Object.keys(value)
+  const kind = value.type
+  if (kind === "openNextPeriod") return keys.length === 1
+  if (kind === "observeClock") return keys.length === 2 && Object.hasOwn(value, "now")
+  if (kind === "revise") {
+    if (keys.length !== 2 || !Object.hasOwn(value, "entries") || !Array.isArray(value.entries)) return false
+    for (let index = 0; index < value.entries.length; index++) {
+      if (!(index in value.entries) || !isExactExclusion(value.entries[index])) return false
+    }
+    return true
+  }
+  return false
+}
+
+function validManifestExclusions(manifest: MonthlyManifest): boolean {
+  const listed = manifest.reward.payoutExclusions ?? []
+  for (const entry of listed) {
+    if (!actorIdPattern.test(entry.actorId) || !Number.isSafeInteger(Number(entry.actorId))) return false
+    if (parsePeriod(entry.fromCycle) === undefined) return false
+    if (entry.untilCycle !== null && parsePeriod(entry.untilCycle) === undefined) return false
+  }
+  return true
+}
 
 function reads(projectId: string): ReadonlyArray<Statement> {
   return [sql`SELECT revision, manifest FROM project_revisions WHERE project_id = ${projectId} ORDER BY revision`]
@@ -18,19 +86,38 @@ function version(projectId: string): Statement {
 }
 
 effect function openPeriodAt(now: number) {
-  return try orDie(Effect.try(() => periodContaining(now)))
+  if (!Number.isSafeInteger(now)) throw new NotAState({ input: now })
+  return try Effect.try({ try: () => periodContaining(now), catch: () => new NotAState({ input: now }) })
 }
 
 effect function decodeRegistry(projectId: string, now: number, openPeriod: number | undefined, [revisions]: ReadonlyArray<Rows>) {
+  if (!isProjectId(projectId)) throw new NotAState({ input: projectId })
+  if (!Number.isSafeInteger(now)) throw new NotAState({ input: now })
+  if (openPeriod !== undefined && !isPeriod(openPeriod)) throw new NotAState({ input: openPeriod })
   const rows = try decoded(RevisionRow, revisions ?? [], "project revisions")
   const history: Exclusion[][] = []
-  for (const row of rows) history.push(exclusionsOf(try manifestOf(projectId, row.manifest)))
+  for (let index = 0; index < rows.length; index++) {
+    const row = rows[index]
+    if (row === undefined || !Number.isSafeInteger(row.revision) || row.revision !== index + 1) {
+      throw new RowMismatch({ text: "project revisions", issue: `expected contiguous revision ${index + 1}` })
+    }
+    const manifest = try manifestOf(projectId, row.manifest)
+    if (!validManifestExclusions(manifest)) {
+      throw new ManifestInvalid({ projectId, issue: "invalid payout exclusion" })
+    }
+    const entries = exclusionsOf(manifest)
+    if (!validList(entries) || !novemberException(projectId, entries)) {
+      throw new ManifestInvalid({ projectId, issue: "invalid payout exclusion list" })
+    }
+    history.push(entries)
+  }
   if (history.length === 0) history.push([])
+  const resolvedOpenPeriod = openPeriod ?? try openPeriodAt(now)
   return try decodeState({
     ...initial,
     project: projectId,
     now,
-    openPeriod: openPeriod ?? try openPeriodAt(now),
+    openPeriod: resolvedOpenPeriod,
     revision: history.length,
     entries: history.at(-1) ?? [],
     history,
@@ -47,9 +134,20 @@ function aggregate(projectId: string, now: number, openPeriod?: number): Aggrega
 }
 
 export effect function exclusionRegistry(projectId: string, openPeriod?: number) {
-  return (try load(aggregate(projectId, try nowSeconds(), openPeriod))).state
+  if (!isProjectId(projectId)) throw new NotAState({ input: projectId })
+  if (openPeriod !== undefined && !isPeriod(openPeriod)) throw new NotAState({ input: openPeriod })
+  const now = try nowSeconds()
+  if (!Number.isSafeInteger(now)) throw new NotAState({ input: now })
+  if (openPeriod === undefined) try openPeriodAt(now)
+  return (try load(aggregate(projectId, now, openPeriod))).state
 }
 
 export effect function admitExclusions(projectId: string, event: Event, by: string, openPeriod?: number) {
-  return try apply(try exclusionRegistry(projectId, openPeriod), event, signedIn(by))
+  const state = try exclusionRegistry(projectId, openPeriod)
+  const parsedEvent = isExactEventShape(event) ? parseEvent(event) : undefined
+  const parsedBy = parseSender(by)
+  if (parsedEvent === undefined || parsedBy === undefined || !isCleanToken(parsedBy)) {
+    throw new Rejected({ event, state, by: typeof by === "string" ? by : "" })
+  }
+  return try apply(state, parsedEvent, signedIn(parsedBy))
 }

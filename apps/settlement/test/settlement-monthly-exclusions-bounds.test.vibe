@@ -1,0 +1,255 @@
+// spec/settlement/payoutExclusions.md, "A project's exclusion list starts empty and is revised only for later months"; spec/settlement/payoutExclusions.md, "Who is excluded in the open month or earlier never changes"
+import { assert, it } from "@effect/vitest"
+import { D1, type Statement } from "@repo/platform/d1"
+import { settableClock } from "@repo/platform/testing/clock"
+import type { Event } from "../gen/settlement__payoutExclusions.effect.vibe"
+import { admitExclusions, exclusionRegistry } from "../src/monthly/exclusions.vibe"
+
+interface StoredRevision {
+  readonly revision: number
+  readonly manifest: string
+}
+
+const nov2026Ms = Date.parse("2026-11-15T12:00:00.000Z")
+
+function manifestJson(
+  projectId: string,
+  payoutExclusions: ReadonlyArray<{
+    readonly actorId: string
+    readonly relationship: "owner" | "funded-employee" | "related-party"
+    readonly fromCycle: string
+    readonly untilCycle: string | null
+  }> = [],
+) {
+  return JSON.stringify({
+    id: projectId,
+    status: "active",
+    reward: {
+      kind: "monthly-pool",
+      monthlyCapMinor: "0",
+      payoutExclusions,
+    },
+  })
+}
+
+function makeLayer(rows: ReadonlyArray<StoredRevision>, clockMs = nov2026Ms) {
+  const counts = { d1Calls: 0 }
+  const clock = settableClock(clockMs)
+  const maxRevision = rows.reduce((acc, row) => Math.max(acc, row.revision), 0)
+  const versionText = `${rows.length}:${maxRevision}`
+  const queryRows = (statement: Statement): ReadonlyArray<Record<string, unknown>> => {
+    counts.d1Calls += 1
+    if (statement.text.includes("AS version")) {
+      return [{ version: versionText }]
+    }
+    return rows.map((row) => ({ revision: row.revision, manifest: row.manifest }))
+  }
+  const d1Layer = Layer.succeed(D1, {
+    all: (statement: Statement) => Effect.succeed(queryRows(statement)),
+    run: () => Effect.succeed(0),
+    batch: (statements: ReadonlyArray<Statement>) =>
+      Effect.succeed(statements.map((statement) => ({ rows: queryRows(statement), changes: 0 }))),
+  })
+  return { counts, layer: Layer.mergeAll(d1Layer, clock.layer) }
+}
+
+effect function same(actual: unknown, expected: unknown) {
+  try Effect.try(() => assert.deepStrictEqual(actual, expected))
+}
+
+function errorTag<A, E, R>(program: A!E!R): string!!R {
+  return Effect.matchCause(program, {
+    onFailure: (cause) => {
+      const squashed: unknown = Cause.squash(cause)
+      if (typeof squashed === "object" && squashed !== null && Object.hasOwn(squashed, "_tag")) {
+        const tag = (squashed as { readonly _tag?: unknown })._tag
+        return typeof tag === "string" ? tag : "defect"
+      }
+      return "defect"
+    },
+    onSuccess: () => "ok",
+  })
+}
+
+it.effect(`exclusionRegistry rejects malformed projectId tokens, invalid openPeriod months, and out-of-range clock instants with NotAState without dying or querying D1 on invalid inputs (spec/settlement/payoutExclusions.md, "A project's exclusion list starts empty and is revised only for later months")`, () => effect {
+  const dirtyProjectIds: ReadonlyArray<string> = [
+    "",
+    "   ",
+    " eliza ",
+    "Eliza",
+    "-eliza",
+    "eliza-",
+    "eliza\u200b",
+    "eliza\ufeff",
+    "eliza\r\n",
+    "a".repeat(81),
+    null as unknown as string,
+  ]
+  for (const badId of dirtyProjectIds) {
+    const harness = makeLayer([{ revision: 1, manifest: manifestJson("eliza") }])
+    provide harness.layer {
+      const tag = try errorTag(exclusionRegistry(badId, 202611))
+      try same({ tag, d1Calls: harness.counts.d1Calls }, { tag: "NotAState", d1Calls: 0 })
+    }
+  }
+
+  const badPeriods: ReadonlyArray<number> = [0, -1, 199912, 202600, 202613, 1000001, 202611.5, Number.NaN, Number.POSITIVE_INFINITY]
+  for (const badPeriod of badPeriods) {
+    const harness = makeLayer([{ revision: 1, manifest: manifestJson("eliza") }])
+    provide harness.layer {
+      const tag = try errorTag(exclusionRegistry("eliza", badPeriod))
+      try same({ tag, d1Calls: harness.counts.d1Calls }, { tag: "NotAState", d1Calls: 0 })
+    }
+  }
+
+  const pre2000Harness = makeLayer([{ revision: 1, manifest: manifestJson("eliza") }], Date.parse("1999-12-31T23:59:59.000Z"))
+  provide pre2000Harness.layer {
+    const tag = try errorTag(exclusionRegistry("eliza"))
+    try same({ tag, d1Calls: pre2000Harness.counts.d1Calls }, { tag: "NotAState", d1Calls: 0 })
+  }
+
+  const post9999Harness = makeLayer([{ revision: 1, manifest: manifestJson("eliza") }], Date.UTC(10000, 0, 1))
+  provide post9999Harness.layer {
+    const tag = try errorTag(exclusionRegistry("eliza"))
+    try same({ tag, d1Calls: post9999Harness.counts.d1Calls }, { tag: "NotAState", d1Calls: 0 })
+  }
+
+  const validHarness = makeLayer([{ revision: 1, manifest: manifestJson("eliza") }])
+  provide validHarness.layer {
+    const loaded = try exclusionRegistry("eliza")
+    try same({ project: loaded.project, openPeriod: loaded.openPeriod, revision: loaded.revision }, { project: "eliza", openPeriod: 202611, revision: 1 })
+  }
+})
+
+it.effect('exclusionRegistry enforces contiguous 1-based project revision rows via RowMismatch (spec/settlement/payoutExclusions.md, "Who is excluded in the open month or earlier never changes")', () => effect {
+  const nonContiguousSets: ReadonlyArray<ReadonlyArray<StoredRevision>> = [
+    [{ revision: 0, manifest: manifestJson("eliza") }],
+    [{ revision: 2, manifest: manifestJson("eliza") }],
+    [
+      { revision: 1, manifest: manifestJson("eliza") },
+      { revision: 3, manifest: manifestJson("eliza") },
+    ],
+    [
+      { revision: 1, manifest: manifestJson("eliza") },
+      { revision: 1, manifest: manifestJson("eliza") },
+    ],
+    [
+      { revision: 2, manifest: manifestJson("eliza") },
+      { revision: 1, manifest: manifestJson("eliza") },
+    ],
+  ]
+
+  for (const brokenRows of nonContiguousSets) {
+    const harness = makeLayer(brokenRows)
+    provide harness.layer {
+      const tag = try errorTag(exclusionRegistry("eliza", 202611))
+      try same(tag, "RowMismatch")
+    }
+  }
+
+  const emptyHarness = makeLayer([])
+  provide emptyHarness.layer {
+    const emptyState = try exclusionRegistry("eliza", 202611)
+    try same({ revision: emptyState.revision, entries: emptyState.entries, historyLength: emptyState.history.length }, { revision: 1, entries: [], historyLength: 1 })
+  }
+})
+
+it.effect(`exclusionRegistry rejects malformed manifest payoutExclusions and invalid historical revisions with ManifestInvalid instead of coercing invalid untilCycle to open-ended 0 (spec/settlement/payoutExclusions.md, "A project's exclusion list starts empty and is revised only for later months")`, () => effect {
+  const malformedManifests: ReadonlyArray<ReadonlyArray<StoredRevision>> = [
+    [{
+      revision: 1,
+      manifest: manifestJson("widgets", [{ actorId: "42", relationship: "owner", fromCycle: "2026-12", untilCycle: "2027-13" }]),
+    }],
+    [{
+      revision: 1,
+      manifest: manifestJson("widgets", [{ actorId: "42", relationship: "owner", fromCycle: "2026-12", untilCycle: "" }]),
+    }],
+    [{
+      revision: 1,
+      manifest: manifestJson("widgets", [{ actorId: "42", relationship: "owner", fromCycle: "2026-12", untilCycle: " 2027-02 " }]),
+    }],
+    [{
+      revision: 1,
+      manifest: manifestJson("widgets", [{ actorId: "42", relationship: "owner", fromCycle: "2026-12", untilCycle: "2027-02\u200b" }]),
+    }],
+    [{
+      revision: 1,
+      manifest: manifestJson("widgets", [{ actorId: " 42 ", relationship: "owner", fromCycle: "2026-12", untilCycle: null }]),
+    }],
+    [{
+      revision: 1,
+      manifest: manifestJson("widgets", [{ actorId: "0x2a", relationship: "owner", fromCycle: "2026-12", untilCycle: null }]),
+    }],
+    [{
+      revision: 1,
+      manifest: manifestJson("widgets", [{ actorId: "0042", relationship: "owner", fromCycle: "2026-12", untilCycle: null }]),
+    }],
+    [
+      {
+        revision: 1,
+        manifest: manifestJson("eliza", [{ actorId: "42", relationship: "owner", fromCycle: "2026-11", untilCycle: null }]),
+      },
+      {
+        revision: 2,
+        manifest: manifestJson("eliza", []),
+      },
+    ],
+  ]
+
+  for (const rows of malformedManifests) {
+    const project = rows[0]?.manifest.includes('"eliza"') ? "eliza" : "widgets"
+    const harness = makeLayer(rows)
+    provide harness.layer {
+      const tag = try errorTag(exclusionRegistry(project, 202611))
+      try same(tag, "ManifestInvalid")
+    }
+  }
+
+  const validBounded = makeLayer([
+    { revision: 1, manifest: manifestJson("widgets", []) },
+    { revision: 2, manifest: manifestJson("widgets", [{ actorId: "42", relationship: "owner", fromCycle: "2026-12", untilCycle: "2027-03" }]) },
+  ])
+  provide validBounded.layer {
+    const state = try exclusionRegistry("widgets", 202611)
+    try same(
+      { revision: state.revision, entries: state.entries },
+      { revision: 2, entries: [{ actor: 42, relationship: "ProjectOwner", fromPeriod: 202612, untilPeriod: 202703 }] },
+    )
+  }
+})
+
+it.effect(`admitExclusions rejects non-plain, prototype-inherited, extra-key, float, and nullish events plus dirty sender tokens with Rejected while admitting valid owner transitions (spec/settlement/payoutExclusions.md, "A project's exclusion list starts empty and is revised only for later months")`, () => effect {
+  const harness = makeLayer([{ revision: 1, manifest: manifestJson("eliza") }])
+  const futureEntries = [{ actor: 7, relationship: "ProjectOwner" as const, fromPeriod: 202612, untilPeriod: 0 }]
+
+  const badEvents: ReadonlyArray<Event> = [
+    null as unknown as Event,
+    undefined as unknown as Event,
+    { type: "observeClock", now: 1796083200.5 } as Event,
+    { type: "observeClock", now: Number.POSITIVE_INFINITY } as Event,
+    { type: "observeClock", now: 1796083200, extra: true } as unknown as Event,
+    { type: "openNextPeriod", extra: 1 } as unknown as Event,
+    Object.create({ type: "observeClock", now: 1796083200 }) as Event,
+    { type: "revise", entries: [{ actor: 7, relationship: "ProjectOwner", fromPeriod: 202612, untilPeriod: 0, extra: 1 }] } as unknown as Event,
+  ]
+
+  provide harness.layer {
+    for (const badEvent of badEvents) {
+      const tag = try errorTag(admitExclusions("eliza", badEvent, "owner", 202611))
+      try same(tag, "Rejected")
+    }
+
+    const badSenders: ReadonlyArray<string> = ["", "   ", " owner ", "owner\u200b", "\ufeffowner", "owner\r\n", null as unknown as string]
+    for (const badBy of badSenders) {
+      const tag = try errorTag(admitExclusions("eliza", { type: "revise", entries: futureEntries }, badBy, 202611))
+      try same(tag, "Rejected")
+    }
+
+    const nullProtoEvent = Object.assign(Object.create(null) as Record<string, unknown>, {
+      type: "revise",
+      entries: futureEntries,
+    }) as unknown as Event
+    const admitted = try admitExclusions("eliza", nullProtoEvent, "owner", 202611)
+    try same({ revision: admitted.revision, entries: admitted.entries }, { revision: 2, entries: futureEntries })
+  }
+})
