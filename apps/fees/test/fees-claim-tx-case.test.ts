@@ -1,3 +1,4 @@
+// spec/fees/conversion.md, "A claim delivers the accrued amount to the configured fee wallet and shares the native budget"
 import { describe, expect, it } from "vitest";
 import { withoutOwnClaims } from "../src/claims/accrual.vibe";
 
