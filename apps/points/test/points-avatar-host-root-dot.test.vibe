@@ -1,0 +1,21 @@
+// spec/points/profiles.md, "A profile census carries the counts of removed repositories forward"
+import { assert, describe, it } from "@effect/vitest"
+import { avatarAllowed } from "../src/profiles/validate.vibe"
+
+const citation = 'spec/points/profiles.md, "A profile census carries the counts of removed repositories forward"'
+
+describe("avatarAllowed", () => {
+  it(`reads an avatar host spelled with a DNS root dot (${citation})`, () => {
+    assert.deepStrictEqual(
+      {
+        plain: avatarAllowed("https://avatars.githubusercontent.com/u/1?v=4"),
+        dotted: avatarAllowed("https://avatars.githubusercontent.com./u/1?v=4"),
+        doubleDot: avatarAllowed("https://avatars.githubusercontent.com../u/1"),
+        lookalike: avatarAllowed("https://avatars.githubusercontent.com.evil.example/u/1"),
+        credential: avatarAllowed("https://user@avatars.githubusercontent.com./u/1"),
+        plainHttp: avatarAllowed("http://avatars.githubusercontent.com./u/1"),
+      },
+      { plain: true, dotted: true, doubleDot: false, lookalike: false, credential: false, plainHttp: false },
+    )
+  })
+})

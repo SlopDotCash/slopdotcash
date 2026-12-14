@@ -20,9 +20,11 @@ function isReason(value: string | null) {
   return value === null || stateReason.test(value)
 }
 
-function avatarAllowed(text: string) {
+export function avatarAllowed(text: string) {
   const url = URL.parse(text)
-  return url !== null && url.protocol === "https:" && url.hostname === "avatars.githubusercontent.com" && url.username === "" && url.password === "" && url.port === ""
+  if (url === null) return false
+  const hostname = url.hostname.endsWith(".") ? url.hostname.slice(0, -1) : url.hostname
+  return url.protocol === "https:" && hostname === "avatars.githubusercontent.com" && url.username === "" && url.password === "" && url.port === ""
 }
 
 function issueRecordValid(index: ProfileIndex, issue: ProfileIssue, archived: boolean, targets: ReadonlyArray<string>, people: ReadonlySet<string>, identity: RepositoryIdentity) {
