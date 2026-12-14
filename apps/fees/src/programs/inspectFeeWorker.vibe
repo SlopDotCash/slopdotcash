@@ -168,9 +168,14 @@ export effect function activeVersion(request: PinRequest) {
   return (try pinned(request, try checkedToken(request))).pin
 }
 
+export function feeWorkerEnvironment(named: string): Environment | undefined {
+  const key = named.trim().toLowerCase()
+  return Object.hasOwn(environments, key) ? environments[key] : undefined
+}
+
 export effect function inspectFeeWorker(args: ReadonlyArray<string>) {
   const [root = ".", named = "production", ...rest] = args
-  const environment = environments[named]
+  const environment = feeWorkerEnvironment(named)
   if (environment === undefined || rest.length > 0) throw failed(`usage: ${usage}`)
   if ((try setting("GITHUB_REF")) !== "refs/heads/main") throw failed("Inspect only from main")
   const request = {

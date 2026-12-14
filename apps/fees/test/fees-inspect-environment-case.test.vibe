@@ -1,0 +1,11 @@
+// spec/fees/diagnostics.md, "Story: Inspect the exact active fee Worker without changing anything"
+import { assert, describe, it } from "@effect/vitest"
+import { feeWorkerEnvironment } from "../src/programs/inspectFeeWorker.vibe"
+
+const citation = `spec/fees/diagnostics.md, "Story: Inspect the exact active fee Worker without changing anything"`
+
+describe("feeWorkerEnvironment", () => {
+  it(`reads the fee worker inspection environment in any letter case (${citation})`, () => {
+    assert.deepStrictEqual(["production", "Production", " STAGING ", "prod", "", "local", "constructor", "__proto__", "toString"].map((value) => feeWorkerEnvironment(value)), ["Production", "Production", "Staging", undefined, undefined, undefined, undefined, undefined, undefined])
+  })
+})
