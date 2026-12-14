@@ -31,7 +31,7 @@ export function normalizeOrigin(raw: string): string | undefined {
     if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return undefined;
     if (parsed.username !== "" || parsed.password !== "") return undefined;
     if (parsed.pathname !== "/" || parsed.search !== "" || parsed.hash !== "") return undefined;
-    return parsed.origin;
+    return parsed.origin.replace(/\.(?=:\d+$|$)/u, "");
   } catch {
     return undefined;
   }
