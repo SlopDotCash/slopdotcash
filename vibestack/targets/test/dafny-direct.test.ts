@@ -380,6 +380,39 @@ describe("direct Quint IR -> Dafny 4.11 proof spine", () => {
     }
   }, 180_000);
 
+  it.concurrent("freshens the generated set-map binders past a definition the spec calls s_map", async () => {
+    const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "vibestack-dafny-smap-"));
+    try {
+      const specDir = path.join(scratch, "spec");
+      fs.mkdirSync(specDir, { recursive: true });
+      fs.writeFileSync(path.join(specDir, "mapped.md"), [
+        "# Mapped",
+        "",
+        "## Mapping by a named definition",
+        "",
+        "### The generated sequence binder must not shadow s_map itself",
+        "",
+        "```quint",
+        "type State = { n: int }",
+        "pure val initial: State = { n: 0 }",
+        "pure def s_map(n: int): int = n + 1",
+        "pure def mapped(xs: Set[int]): Set[int] = xs.map(s_map)",
+        "pure def alwaysNonNeg(s: State): bool = s.n >= 0",
+        "```",
+        "",
+      ].join("\n"));
+
+      const { models } = await buildProjectModels(scratch);
+      const units = proofUnits(scratch, [...models.values()], []);
+      const u = units.find((x) => x.unit === "mapped.ts")!;
+      expect(u.backend).toBe("direct-dafny");
+      expect(u.dfy).toContain("(var s_map2 := xs; seq(|s_map2|, i_map requires 0 <= i_map < |s_map2| => (s_map)(s_map2[i_map])))");
+      expect(u.dfy).not.toContain("var s_map :=");
+    } finally {
+      fs.rmSync(scratch, { recursive: true, force: true });
+    }
+  }, 180_000);
+
   it.concurrent("mutateSpec distinguishes load-bearing (killed) vs redundant (survived) conjuncts", async () => {
     const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "vibestack-mutate-test-"));
     try {

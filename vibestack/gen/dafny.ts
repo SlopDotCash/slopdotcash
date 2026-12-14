@@ -379,13 +379,16 @@ function emitSetOpExpr(
   const elemType = setElem(t);
   const el = dafnyType(elemType);
   const aText = emitExpr(x);
+  // The generated binders below sit around the operand text, so freshen them
+  // against any name the operands use (a variant may be called `set_x`).
+  const setX = () => freshLocal("set_x", (n) => usesIdent(x, n) || usesIdent(y, n));
   switch (op) {
     case "contains": case "in": return `(${emitExpr(y)} in ${aText})`;
     case "size": return `|${aText}|`;
-    case "union": return `(${aText} + Std.Collections.Seq.Filter((set_x: ${el}) => !((set_x in ${aText})), ${emitExpr(y)}))`;
-    case "intersect": return `Std.Collections.Seq.Filter((set_x: ${el}) => (set_x in ${emitExpr(y)}), ${aText})`;
-    case "exclude": return `Std.Collections.Seq.Filter((set_x: ${el}) => !((set_x in ${emitExpr(y)})), ${aText})`;
-    case "subseteq": return `!((exists set_x :: set_x in ${aText} && !((set_x in ${emitExpr(y)}))))`;
+    case "union": { const bx = setX(); return `(${aText} + Std.Collections.Seq.Filter((${bx}: ${el}) => !((${bx} in ${aText})), ${emitExpr(y)}))`; }
+    case "intersect": { const bx = setX(); return `Std.Collections.Seq.Filter((${bx}: ${el}) => (${bx} in ${emitExpr(y)}), ${aText})`; }
+    case "exclude": { const bx = setX(); return `Std.Collections.Seq.Filter((${bx}: ${el}) => !((${bx} in ${emitExpr(y)})), ${aText})`; }
+    case "subseteq": { const bx = setX(); return `!((exists ${bx} :: ${bx} in ${aText} && !((${bx} in ${emitExpr(y)}))))`; }
     case "filter": {
       const pred = y.kind === "lambda" ? emitLambdaExpr(ctx, st, emitExpr, y.params, y.expr, [elemType]) : emitExpr(y);
       return `Std.Collections.Seq.Filter(${pred}, ${aText})`;
@@ -406,9 +409,15 @@ function emitSetOpExpr(
         mapped = isSimpleVar ? comp : `(var ${sVar} := ${aText}; ${comp})`;
       } else {
         const fnText = emitExpr(y);
-        mapped = `(var s_map := ${aText}; seq(|s_map|, i_map requires 0 <= i_map < |s_map| => (${fnText})(s_map[i_map])))`;
+        const taken = (n: string) => usesIdent(x, n) || usesIdent(y, n);
+        const sVar = freshLocal("s_map", taken);
+        const iVar = freshLocal("i_map", (n) => taken(n) || n === sVar);
+        mapped = `(var ${sVar} := ${aText}; seq(|${sVar}|, ${iVar} requires 0 <= ${iVar} < |${sVar}| => (${fnText})(${sVar}[${iVar}])))`;
       }
-      return `Std.Collections.Seq.FoldLeft((set_acc: seq<${out}>, set_x: ${out}) => (if (set_x in set_acc) then set_acc else (set_acc + [set_x])), [], ${mapped})`;
+      const dedupeTaken = (n: string) => usesIdent(x, n) || usesIdent(y, n);
+      const acc = freshLocal("set_acc", dedupeTaken);
+      const bx = freshLocal("set_x", (n) => dedupeTaken(n) || n === acc);
+      return `Std.Collections.Seq.FoldLeft((${acc}: seq<${out}>, ${bx}: ${out}) => (if (${bx} in ${acc}) then ${acc} else (${acc} + [${bx}])), [], ${mapped})`;
     }
     default: return fail(`unsupported set operator ${op}`);
   }
