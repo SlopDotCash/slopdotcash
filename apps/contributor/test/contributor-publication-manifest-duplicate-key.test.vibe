@@ -1,0 +1,11 @@
+// spec/contributor/publication.md, "Discovery lists one row per repository of each installable project with published generated skills"
+import { assert, describe, it } from "@effect/vitest"
+import { repeatedJsonKey } from "../src/publication/gate.vibe"
+
+const citation = `spec/contributor/publication.md, "Discovery lists one row per repository of each installable project with published generated skills"`
+
+describe("repeatedJsonKey", () => {
+  it(`refuses a publication manifest naming one field twice (${citation})`, () => {
+    assert.deepStrictEqual(['{"a":1}', '{"a":1,"a":2}', '{"a":1,"\\u0061":2}', '{"a":{"b":1,"b":2}}', '{"a":"\\"a\\":1"}', '[{"a":1},{"a":2}]'].map((text) => repeatedJsonKey(text)), [false, true, true, true, false, false])
+  })
+})
