@@ -1,0 +1,11 @@
+// spec/contributor/publication.md, "The agent-skills index keeps the three global skills first and appends each cleared project a contributor can be paid on with its pool state"
+import { assert, describe, it } from "@effect/vitest"
+import { repeatedJsonKey } from "../src/publication/templates.vibe"
+
+const citation = `spec/contributor/publication.md, "The agent-skills index keeps the three global skills first and appends each cleared project a contributor can be paid on with its pool state"`
+
+describe("repeatedJsonKey", () => {
+  it(`refuses a skills index naming one field twice (${citation})`, () => {
+    assert.deepStrictEqual(['{"skills":[]}', '{"skills":[],"skills":[1]}', '{"skills":[],"\\u0073kills":[]}', '{"a":{"b":1,"b":2}}', '[{"a":1},{"a":2}]', '{"skills":"\\"skills\\":[]"}'].map((value) => repeatedJsonKey(value)), [false, true, true, true, false, false])
+  })
+})
