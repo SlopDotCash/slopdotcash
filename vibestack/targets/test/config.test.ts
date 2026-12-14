@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "@effect/vitest";
 import fs from "node:fs";
 import path from "node:path";
-import { loadConfig, ownerConfigFor, validateOwnerDir, type TargetLang } from "../../config.ts";
+import { isExcludedSpecPath, loadConfig, ownerConfigFor, validateOwnerDir, type TargetLang } from "../../config.ts";
 import { createTempTracker, fixtureCitation, writeTestFiles } from "./_helpers.ts";
 import {
   allCodeExtensions,
@@ -574,5 +574,16 @@ describe("polyglot workspace discovery, scanning, test paths, and citations", ()
     expect(fileCitations("android/src/main/App.kt", `// ${fixtureCitation("spec/android/index.md", "Backstack stays valid")}`)).toEqual([
       { at: "android/src/main/App.kt:1", spec: "spec/android/index.md", heading: "Backstack stays valid" },
     ]);
+  });
+});
+
+describe("spec.exclude paths", () => {
+  it("excludes only paths under the spec directory, not a same-named owner directory", () => {
+    const specConfig = { dir: "spec", exclude: ["product"] };
+    expect(isExcludedSpecPath("spec/product/notes.md", specConfig)).toBe(true);
+    expect(isExcludedSpecPath("spec/product", specConfig)).toBe(true);
+    expect(isExcludedSpecPath("product/src/foo.proof.dfy", specConfig)).toBe(false);
+    expect(isExcludedSpecPath("product", specConfig)).toBe(false);
+    expect(isExcludedSpecPath("spec/production/notes.md", specConfig)).toBe(false);
   });
 });

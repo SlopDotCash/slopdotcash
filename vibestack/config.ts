@@ -882,12 +882,11 @@ export function isExcludedSpecPath(relPosixPath: string, specConfig: Pick<Resolv
   if (!specConfig.exclude.length) return false;
   const normalized = relPosixPath.replaceAll("\\", "/").replace(/^\.\//, "").replace(/\/+$/, "");
   const prefix = `${specConfig.dir}/`;
-  const withinSpec = normalized.startsWith(prefix) ? normalized.slice(prefix.length) : normalized;
-  for (const excluded of specConfig.exclude) {
-    if (normalized === excluded || normalized.startsWith(`${excluded}/`)) return true;
+  if (!normalized.startsWith(prefix)) return false;
+  const withinSpec = normalized.slice(prefix.length);
+  for (const entry of specConfig.exclude) {
+    const excluded = entry.startsWith(prefix) ? entry.slice(prefix.length) : entry;
     if (withinSpec === excluded || withinSpec.startsWith(`${excluded}/`)) return true;
-    const qualified = `${specConfig.dir}/${excluded}`;
-    if (normalized === qualified || normalized.startsWith(`${qualified}/`)) return true;
   }
   return false;
 }
