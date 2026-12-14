@@ -134,6 +134,17 @@ const templates: Readonly<Record<string, Template>> = {
   "activity-inbox-v1": "ActivityTemplate",
 }
 
+// Pilot digests and escalation keys are numbered from 1001 (1000 + position), so
+// interned versions and event keys must stay within 1..1000 or the two ranges
+// collide and a registered version resolves as a pilot digest (and an event key
+// as an escalation key). Refuse the projection instead of misrouting silently;
+// widening the encoding is a maintainer decision once this bound is reached.
+export const internedRangeLimit = 1000
+
+export function internedOverflow(versions: ReadonlyArray<string>, keys: ReadonlyArray<string>): boolean {
+  return versions.length > internedRangeLimit || keys.length > internedRangeLimit
+}
+
 function interned(list: string[], text: string): number {
   if (text === "") return 0
   const found = list.indexOf(text)
@@ -269,6 +280,7 @@ export effect function projected(rows: Loaded, release: Release, now: number) {
       escalated: row.channel === "security" && rows.notices.some((other) => other.escalation_of !== null && other.escalation_of === row.outbox_id),
     })
   }
+  if (internedOverflow(versions, keys)) throw new RowMismatch({ text: "notifications", issue: "too many distinct destination versions or event keys to number without colliding with pilot and escalation ranges" })
   const inbox = try decodeState({
     clock: now,
     notices,

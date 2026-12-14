@@ -4,7 +4,7 @@ import { RowMismatch, type Statement, list, sql } from "@repo/platform/d1"
 import { type Aggregate, type Decision, load, update } from "@repo/platform/stored"
 import { Notice } from "@repo/ports/operations"
 import { type Event, type Inbox, type NotAState, type Notice as Held, apply, canRead, noNotice } from "../../gen/operations__notifications.effect.vibe"
-import { type Channel, type Delivery, type Projection, Release, configured, digestNumber, loaded, projected, recipientNumber, storedStates } from "./rows.vibe"
+import { type Channel, type Delivery, type Projection, Release, configured, digestNumber, internedOverflow, loaded, projected, recipientNumber, storedStates } from "./rows.vibe"
 import { saveNotice } from "./statements.vibe"
 import { signedIn } from "../sender.auth.vibe"
 
@@ -333,6 +333,7 @@ effect function escalated(projection: Projection, after: Inbox, id: number, at: 
 
 effect function decide(projection: Projection, change: Change, by: string) {
   const translation = translated(projection, change, by)
+  if (internedOverflow(translation.versions, translation.keys)) throw new RowMismatch({ text: "notifications", issue: "too many distinct destination versions or event keys to number without colliding with pilot and escalation ranges" })
   const after = try apply(projection.inbox, translation.event, signedIn(translation.by))
   return {
     value: { ...projection, inbox: after, recipients: translation.recipients, keys: translation.keys, versions: translation.versions, references: translation.references },
