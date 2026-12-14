@@ -1,0 +1,11 @@
+// spec/slopbot/valueRequests.md, "A value job's GitHub read reuses a stored answer only when GitHub confirms it unchanged"
+import { assert, describe, it } from "@effect/vitest"
+import { isGitHubApiUrl } from "../src/value/reads/conditional.vibe"
+
+const citation = `spec/slopbot/valueRequests.md, "A value job's GitHub read reuses a stored answer only when GitHub confirms it unchanged"`
+
+describe("isGitHubApiUrl", () => {
+  it(`reads the GitHub API host with its root dot (${citation})`, () => {
+    assert.deepStrictEqual(["https://api.github.com/repos/a/b", "https://api.github.com./repos/a/b", "https://api.github.com../repos/a/b", "https://api.github.com.evil.example/repos", "http://api.github.com/repos", "https://api.github.com:8443/repos"].map((url) => isGitHubApiUrl(new URL(url))), [true, true, false, false, false, false])
+  })
+})

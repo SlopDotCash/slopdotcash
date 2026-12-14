@@ -22,7 +22,9 @@ export service GitHubReads {
 
 export const noReads: ReadTally = { revalidated: 0, full: 0 }
 
-const githubApi = "https://api.github.com"
+export function isGitHubApiUrl(url: URL): boolean {
+  return url.protocol === "https:" && url.hostname.replace(/\.$/u, "") === "api.github.com" && url.port === "" && url.username === "" && url.password === ""
+}
 const storedLimitBytes = 1_048_576
 const keyLimitBytes = 900
 const storeOperationsPerJob = 400
@@ -43,7 +45,7 @@ interface ReadKey {
 function keyOf(installationId: number, request: HttpClientRequest.HttpClientRequest): ReadKey | undefined {
   if (request.method !== "GET") return undefined
   const url = URL.parse(request.url)
-  if (url === null || url.origin !== githubApi || neverStored.test(url.pathname)) return undefined
+  if (url === null || !isGitHubApiUrl(url) || neverStored.test(url.pathname)) return undefined
   const key = `reads/${installationId}${url.pathname}${url.search} ${request.headers.accept ?? ""}`
   if (new TextEncoder().encode(key).length > keyLimitBytes) return undefined
   const contents = url.pathname.includes("/contents/")
