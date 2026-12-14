@@ -50,9 +50,16 @@ function resolveSlopbotScript(): Promise<string> {
   return cachedSlopbotScript;
 }
 
+function urlOnOrigin(pathname: string, search: string, origin: string): URL {
+  const url = new URL(origin);
+  url.pathname = pathname;
+  url.search = search;
+  return url;
+}
+
 function toWebRequest(parsed: ParsedRequest, targetOrigin: string, rewritePathname?: (pathname: string) => string): Request {
   const pathname = rewritePathname ? rewritePathname(parsed.pathname) : parsed.pathname;
-  const nextUrl = new URL(`${pathname}${parsed.url.search}`, targetOrigin);
+  const nextUrl = urlOnOrigin(pathname, parsed.url.search, targetOrigin);
   const headers = new Headers();
   for (const [k, v] of Object.entries(parsed.headers)) {
     const lower = k.toLowerCase();
@@ -68,7 +75,7 @@ function toWebRequest(parsed: ParsedRequest, targetOrigin: string, rewritePathna
 }
 
 function toWorkerRequest(parsed: ParsedRequest, targetOrigin: string): WorkerRequest {
-  const nextUrl = new URL(`${parsed.pathname}${parsed.url.search}`, targetOrigin);
+  const nextUrl = urlOnOrigin(parsed.pathname, parsed.url.search, targetOrigin);
   const headers: Array<[string, string]> = [];
   for (const [k, v] of Object.entries(parsed.headers)) {
     const lower = k.toLowerCase();
@@ -385,7 +392,7 @@ async function bootSlopbotRuntime(params: {
     if (rewrittenOrigin === undefined) {
       return new WorkerResponse(`standalone slopbot emulator blocked outbound host ${url.host}`, { status: 599 });
     }
-    const nextUrl = new URL(`${url.pathname}${url.search}`, rewrittenOrigin);
+    const nextUrl = urlOnOrigin(url.pathname, url.search, rewrittenOrigin);
     const method = request.method.toUpperCase();
     const body = method === "GET" || method === "HEAD" ? undefined : new Uint8Array(await request.arrayBuffer());
     const headers: Array<[string, string]> = [];
