@@ -515,14 +515,22 @@ export function typeWalks(typedefs: Json[], module: string, prefix = "", sealed 
   const isSecret = (t: Json | undefined): boolean =>
     t?.kind === "const" && (SECRET.test(t.name.split("::").pop()) || SECRET.test(typedef(t.name).base ?? "") || isSecret(typedef(t.name).type));
   const shapes = new WeakMap<object, string>();
-  /** Structural identity, so inferred types can be matched back to their names. */
+  const shaping: Json[] = [];
+  /** Structural identity, so inferred types can be matched back to their names. A recursive type names the cycle by how far back it goes (`^1` is the type being shaped), so its shape is finite and two recursive types of one structure share it. */
   const shape = (t0: Json): string => {
     const t = resolve(t0);
     const known = shapes.get(t);
     if (known !== undefined) return known;
-    const identity = structure(t);
-    shapes.set(t, identity);
-    return identity;
+    const at = shaping.indexOf(t);
+    if (at >= 0) return `^${shaping.length - at}`;
+    shaping.push(t);
+    try {
+      const identity = structure(t);
+      if (!identity.includes("^")) shapes.set(t, identity);
+      return identity;
+    } finally {
+      shaping.pop();
+    }
   };
   const structure = (t: Json): string => {
     if (t.kind === "rec") return `{${fields(t).map((f) => `${f.fieldName}:${shape(f.fieldType)}`).sort().join(",")}}`;
@@ -623,6 +631,7 @@ export function typeWalks(typedefs: Json[], module: string, prefix = "", sealed 
     const t = resolve(t0);
     let known = holdsSetCache.get(t);
     if (known !== undefined) return known;
+    holdsSetCache.set(t, false);
     known = t.kind === "set" || (t.kind === "list" && holdsSet(t.elem)) || (t.kind === "fun" && holdsSet(t.res))
       || (t.kind === "rec" && fields(t).some((f) => holdsSet(f.fieldType))) || (tagged(t) && fields(t).some((f) => !!payload(f) && holdsSet(payload(f)!)));
     holdsSetCache.set(t, known);
@@ -633,6 +642,7 @@ export function typeWalks(typedefs: Json[], module: string, prefix = "", sealed 
     const t = resolve(t0);
     let known = needsCanonCache.get(t);
     if (known !== undefined) return known;
+    needsCanonCache.set(t, false);
     known = t.kind === "int" || t.kind === "set" || (t.kind === "list" && needsCanon(t.elem)) || (t.kind === "fun" && needsCanon(t.res))
       || (t.kind === "rec" && fields(t).some((f) => needsCanon(f.fieldType))) || (tagged(t) && fields(t).some((f) => !!payload(f) && needsCanon(payload(f)!)));
     needsCanonCache.set(t, known);
