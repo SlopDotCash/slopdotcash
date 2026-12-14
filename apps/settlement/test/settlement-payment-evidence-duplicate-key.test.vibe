@@ -1,0 +1,11 @@
+// spec/settlement/composition.md, "An exact finalized event records one receipt and consumes the matching reserve"
+import { assert, describe, it } from "@effect/vitest"
+import { repeatedJsonKey } from "../src/payments/obligation.vibe"
+
+const citation = `spec/settlement/composition.md, "An exact finalized event records one receipt and consumes the matching reserve"`
+
+describe("repeatedJsonKey", () => {
+  it(`refuses payment evidence naming one field twice (${citation})`, () => {
+    assert.deepStrictEqual(['{"a":1}', '{"a":1,"a":2}', '{"a":1,"\\u0061":2}', '{"a":{"b":1,"b":2}}', '{"a":"\\"a\\":1"}', '[{"a":1},{"a":2}]'].map((text) => repeatedJsonKey(text)), [false, true, true, true, false, false])
+  })
+})
