@@ -73,7 +73,7 @@ export function secondsOf(iso: string | null | undefined) {
 
 export function gateModel(gate: typeof GateRow.Type | undefined, item: SubmissionFeeItem | null, nowMillis: number): FeeGate {
   return {
-    now: Math.max(1, Math.floor(nowMillis / 1000)),
+    now: Number.isFinite(nowMillis) ? Math.max(1, Math.floor(nowMillis / 1000)) : 1,
     gate: gate === undefined ? "NoGate" : gateStates[gate.state],
     commentId: gate?.comment_id ?? 0,
     nextCheckAt: secondsOf(gate?.next_check_at),
@@ -82,7 +82,7 @@ export function gateModel(gate: typeof GateRow.Type | undefined, item: Submissio
       present: true,
       paid: item.paidAt !== null,
       paidAt: secondsOf(item.paidAt),
-      amountMinor: Number(item.stableMinor),
+      amountMinor: /^(?:0|[1-9][0-9]*)$/u.test(item.stableMinor) && Number.isSafeInteger(Number(item.stableMinor)) ? Number(item.stableMinor) : 0,
       settlement: item.outcome === null ? "NoSettlement" : settlements[item.outcome] ?? "NoSettlement",
     },
     labelNeeded: gate?.state === "asked",

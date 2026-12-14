@@ -1,0 +1,13 @@
+// spec/slopbot/submissionFeeGate.md, "Only a live fee with a published contract asks, and only a new outside pull request of a project with the setting on"
+import { assert, describe, it } from "@effect/vitest"
+import { gateModel } from "../src/fee/store.vibe"
+
+const citation = `spec/slopbot/submissionFeeGate.md, "Only a live fee with a published contract asks, and only a new outside pull request of a project with the setting on"`
+
+describe("gateModel", () => {
+  it(`reads only a whole minor amount at a real time (${citation})`, () => {
+    const item = { repositoryId: 1, pullNumber: 2, projectId: "p1", item: "i1", stableMinor: "12.5", askedAt: "2027-01-01T00:00:00Z", paidAt: null, paidNetwork: null, paidDepositId: null, outcome: null, outcomeAt: null }
+    const model = gateModel(undefined, item, Number.NaN)
+    assert.deepStrictEqual([model.now, model.feeItem.amountMinor, gateModel(undefined, { ...item, stableMinor: "1250" }, 2000).feeItem.amountMinor], [1, 0, 1250])
+  })
+})
