@@ -43,7 +43,7 @@ const Recovery = Schema.Struct({
   payer: Schema.optional(Schema.String),
   messages: Schema.optional(Schema.Array(Schema.Struct({ messageId: Schema.String, message: Schema.String }))),
   transactionIds: Schema.optional(Schema.Array(Schema.String)),
-  retirementNonce: Schema.optional(Schema.String),
+  retirementNonce: Schema.optional(Schema.String.check(Schema.makeFilter((text: string) => /^0x[\da-f]{1,16}$/iu.test(text) || /^(?:0|[1-9]\d{0,19})$/u.test(text), { expected: "a retirement nonce quantity" }))),
   role: Schema.optional(Schema.String),
   legIndex: Schema.optional(Schema.Number),
 });
