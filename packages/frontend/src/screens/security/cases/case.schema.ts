@@ -113,7 +113,7 @@ export const SecurityCase = Schema.Struct({
   triagers: Schema.optional(Schema.Array(Triager)),
   events: Schema.optional(Schema.Array(CaseEvent)),
   deposit: Schema.optional(Schema.NullOr(Schema.Unknown)),
-}).check(Schema.makeFilter((record) => record.settlement === null || (record.settlement.transactionId !== undefined && record.settlement.privacyNotice !== undefined && record.settlement.ownerRequest !== undefined && (record.settlement.generation !== undefined || record.settlement.privacyNotice === "Chain transactions reveal the vault, GitHub actor number, destination, time and amounts. Never include report data in a transaction.")), { expected: "a vault security case settlement carries the vault privacy notice" }));
+}).check(Schema.makeFilter((record) => record.settlement === null || (record.settlement.transactionId !== undefined && record.settlement.privacyNotice !== undefined && record.settlement.ownerRequest !== undefined && (record.settlement.generation !== undefined || record.settlement.privacyNotice === "Chain transactions reveal the vault, GitHub actor number, destination, time and amounts. Never include report data in a transaction.") && (record.settlement.generation !== undefined ? record.paymentRail === "direct" : record.paymentRail === "escrow"))), { expected: "a vault security case settlement carries the vault privacy notice" }));
 
 export const CaseList = Schema.Struct({
   viewer: Schema.Struct({ githubId: Schema.String, githubLogin: Schema.String }),

@@ -40,3 +40,11 @@ it('refuses a security case where a vault security case settlement carries the v
   expect(caseOf(caseRecordOf({ paymentRail: "escrow", settlement: vaultOf({ privacyNotice: "The external wallet signs and sends these transfers. Chain records reveal the payer, recipients, asset and amounts. Slop verifies final receipts and never signs or broadcasts." }) }))).toBeUndefined();
   expect(caseOf(caseRecordOf({ paymentRail: "escrow", settlement: vaultOf({ ownerRequest: undefined }) }))).toBeUndefined();
 });
+
+it('refuses a settlement whose generation and payment rail disagree (review follow-up)', () => {
+  expect(caseOf(caseRecordOf({ settlement: settlementOf(), paymentRail: "escrow" }))).toBeUndefined();
+  expect(caseOf(caseRecordOf({ settlement: vaultOf(), paymentRail: "direct" }))).toBeUndefined();
+  expect(caseOf(caseRecordOf({ settlement: vaultOf(), paymentRail: "unavailable" }))).toBeUndefined();
+  expect(caseOf(caseRecordOf({ settlement: settlementOf(), paymentRail: "direct" }))).toBeDefined();
+  expect(caseOf(caseRecordOf({ settlement: vaultOf(), paymentRail: "escrow" }))).toBeDefined();
+});
