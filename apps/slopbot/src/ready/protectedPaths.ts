@@ -140,7 +140,7 @@ export function ownerPatternMatches(pattern: string, path: string): boolean {
 
 /** @throws {never} */
 export function defaultPathReason(path: string): string | null {
-  const segments = path.split("/");
+  const segments = path.replace(/^(?:\.\/)+/u, "").replace(/\/+$/u, "").split("/");
   const name = (segments.at(-1) ?? "").toLowerCase();
   const directories = segments.slice(0, -1);
   const root = rootDirectories.get((directories[0] ?? "").toLowerCase());
@@ -172,7 +172,7 @@ function pureRename(file: GitHubFile): boolean {
 export function changedFileOf(file: GitHubFile, ownerPatterns: ReadonlyArray<string>): ChangedFile {
   const paths = pathsOf(file);
   return {
-    change: changes[file.status] ?? "FileOther",
+    change: Object.hasOwn(changes, file.status) ? (changes[file.status] ?? "FileOther") : "FileOther",
     defaultProtected: paths.some((path) => defaultPathReason(path) !== null),
     ownerProtected: paths.some((path) => ownerPatterns.some((pattern) => ownerPatternMatches(pattern, path))),
     patched: typeof file.patch === "string",
