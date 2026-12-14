@@ -139,6 +139,30 @@ describe("device host binding, loopback classification, and IPv6 probeAppDir", (
         });
         expect(result.data).not.toHaveProperty("exposureWarning");
       }
+
+      for (const nonLoopbackIpv6 of ["::ffff:7.240.0.1", "::ffff:0.127.0.1", "::ffff:7f:0:0:1"]) {
+        const result = await runDeviceWith(
+          {
+            flags: {
+              app: undefined,
+              host: nonLoopbackIpv6,
+              port: "5173",
+              https: false,
+              ios: false,
+              android: false,
+              target: undefined,
+              "dry-run": true,
+            },
+          },
+          ctx,
+          makeOps(),
+        );
+        expect(result.ok).toBe(true);
+        expect(result.data).toMatchObject({
+          networkUrls: [`http://[${nonLoopbackIpv6}]:5173/`],
+        });
+        expect(result.data).toHaveProperty("exposureWarning");
+      }
     } finally {
       ws.cleanup();
     }

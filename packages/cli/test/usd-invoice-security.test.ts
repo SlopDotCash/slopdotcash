@@ -126,35 +126,41 @@ describe("usd-invoice operator redirect, transport, and cookie secret hardening"
     const secretCookie = "slop_session=cleartext-secret-cookie";
     const secretWire = "fedwire-cleartext-secret-ref";
     const scratch = os.tmpdir();
-    const rec = createRecorder();
-
-    expect(
-      await runCli({
-        argv: [
-          "usd-invoice",
-          "record-payment",
-          "--url",
-          "http://slop.cash",
-          "--cookie",
-          secretCookie,
-          "--id",
-          "7",
-          "--payment-ref",
-          secretWire,
-          "--json",
-        ],
-        commands,
-        rootDir: scratch,
-        cwd: scratch,
-        io: rec.io,
-      }),
-    ).toBe(2);
+    for (const nonLoopbackOrigin of [
+      "http://slop.cash",
+      "http://[::ffff:7.240.0.1]:8080",
+      "http://[::ffff:0.127.0.1]:8080",
+      "http://[::ffff:7f:0:0:1]:8080",
+    ]) {
+      const rec = createRecorder();
+      expect(
+        await runCli({
+          argv: [
+            "usd-invoice",
+            "record-payment",
+            "--url",
+            nonLoopbackOrigin,
+            "--cookie",
+            secretCookie,
+            "--id",
+            "7",
+            "--payment-ref",
+            secretWire,
+            "--json",
+          ],
+          commands,
+          rootDir: scratch,
+          cwd: scratch,
+          io: rec.io,
+        }),
+      ).toBe(2);
+      expect(rec.out()).toContain("https://");
+      expect(rec.out()).not.toContain(secretCookie);
+      expect(rec.out()).not.toContain(secretWire);
+      expect(rec.err()).not.toContain(secretCookie);
+      expect(rec.err()).not.toContain(secretWire);
+    }
     expect(fetchMock).not.toHaveBeenCalled();
-    expect(rec.out()).toContain("https://");
-    expect(rec.out()).not.toContain(secretCookie);
-    expect(rec.out()).not.toContain(secretWire);
-    expect(rec.err()).not.toContain(secretCookie);
-    expect(rec.err()).not.toContain(secretWire);
   });
 
   test("rejects malformed operator cookies containing control or non-ByteString characters without echoing cookie secrets", async () => {
