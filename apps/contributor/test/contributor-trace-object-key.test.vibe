@@ -1,0 +1,12 @@
+// spec/contributor/traceServer.md, "A capability upload reserves one permanent object before writing and attaches only while still allowed"
+import { assert, describe, it } from "@effect/vitest"
+import { objectKey } from "../src/traces/objects.vibe"
+
+const citation = `spec/contributor/traceServer.md, "A capability upload reserves one permanent object before writing and attaches only while still allowed"`
+
+describe("objectKey", () => {
+  it(`keys a trace object by its stated digest (${citation})`, () => {
+    const digest = "ab".repeat(32)
+    assert.deepStrictEqual([objectKey(digest), objectKey(digest.toUpperCase()), objectKey("../escape").includes("..%2F")], [`traces/sha256/ab/${digest}`, `traces/sha256/ab/${digest}`, true])
+  })
+})

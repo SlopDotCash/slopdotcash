@@ -15,7 +15,8 @@ export service TraceObjects {
 }
 
 export function objectKey(digest: string): string {
-  return `traces/sha256/${digest.slice(0, 2)}/${digest}`
+  const canonical = digest.toLowerCase()
+  return /^[a-f0-9]{64}$/u.test(canonical) ? `traces/sha256/${canonical.slice(0, 2)}/${canonical}` : `traces/sha256/invalid/${encodeURIComponent(digest)}`
 }
 
 effect function kept(objects: Bucket, key: string, trace: StoredTrace) {
