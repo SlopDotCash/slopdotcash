@@ -2,8 +2,12 @@
 import { type Period, formatPeriod } from "@repo/settlement/kernels/calendar";
 import { Result, Schema } from "effect";
 
+const FundingNetwork = Schema.String.check(
+  Schema.isPattern(/^(?:base-sepolia|base-mainnet|solana-devnet|solana-testnet|solana-mainnet|robinhood-testnet|robinhood-mainnet|ethereum-sepolia|ethereum)$/u),
+);
+
 export const FundingDeployment = Schema.Struct({
-  network: Schema.String,
+  network: FundingNetwork,
   vault: Schema.String,
   asset: Schema.String,
   owner: Schema.String,
