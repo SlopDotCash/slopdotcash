@@ -342,10 +342,10 @@ function resourceKeys(file: ReviewedWorkerFile): readonly string[] {
 function stagingViolation(entry: ReviewedConfig): string | undefined {
   const vars = entry.file.vars ?? {};
   const isConverter = entry.app === "fees" || vars.FEE_CONVERTER_MODE !== undefined;
-  if (isConverter && vars.FEE_CONVERTER_MODE !== "dry_run") {
+  if (isConverter && vars.FEE_CONVERTER_MODE?.trim().toLowerCase() !== "dry_run") {
     return `${entry.path} runs staging fee converter outside dry_run`;
   }
-  if ((isConverter || vars.BUYBACK_MODE !== undefined) && vars.BUYBACK_MODE !== "off") {
+  if ((isConverter || vars.BUYBACK_MODE !== undefined) && vars.BUYBACK_MODE?.trim().toLowerCase() !== "off") {
     return `${entry.path} enables buyback in staging`;
   }
   if (vars.SIGNER_STACK !== undefined && vars.SIGNER_STACK !== "test") {
