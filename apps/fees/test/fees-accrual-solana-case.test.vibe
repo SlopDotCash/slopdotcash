@@ -1,0 +1,22 @@
+import { assert, it } from "@effect/vitest"
+import { transactionKeyOf, withoutOwnClaims } from "../src/claims/accrual.vibe"
+
+it.effect('Solana claim signatures keep their case, so a distinct external transfer is not filtered as an own claim (spec/fees/conversion.md, "A claim delivers the accrued amount to the configured fee wallet and shares the native budget")', () => effect {
+  const solana = { network: "Solana" } as never
+  const evm = { network: "Base" } as never
+  const own = {
+    amounts: new Map(),
+    transactions: new Set([transactionKeyOf(solana, "AbCsignature")]),
+    transactionKey: (transaction: string) => transactionKeyOf(solana, transaction),
+  }
+  const transfers = [{ receipt: "AbCsignature:0" }, { receipt: "aBcsignature:0" }] as never
+  try Effect.try(() => assert.deepStrictEqual({
+    solanaKey: transactionKeyOf(solana, "AbCsignature"),
+    evmKey: transactionKeyOf(evm, "0xABCDEF"),
+    kept: withoutOwnClaims(transfers, own).length,
+  }, {
+    solanaKey: "AbCsignature",
+    evmKey: "0xabcdef",
+    kept: 1,
+  }))
+}))
