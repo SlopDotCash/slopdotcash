@@ -558,6 +558,9 @@ pure def replace(s: State, items: List[int]): State = { items: items, entries: s
     const listExtra: unknown[] & { extra?: number } = [1, 2];
     listExtra.extra = 3;
     expect(mod.parseState({ items: listExtra, entries: {} })).toBeUndefined();
+    const listHidden: unknown[] = [1, 2];
+    Object.defineProperty(listHidden, "extra", { value: 3, enumerable: false });
+    expect(mod.parseState({ items: listHidden, entries: {} })).toBeUndefined();
     expect(mod.parseState({ items: [1], entries: { a: 1, [Symbol("k")]: 2 } })).toBeUndefined();
   });
 });

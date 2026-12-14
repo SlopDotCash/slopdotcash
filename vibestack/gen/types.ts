@@ -157,7 +157,7 @@ function buildParsers(ctx: ParserContext, exact = false, supportLegacyMapKeys = 
       const elemType = tsType(t.elem);
       return [
         `if (!Array.isArray(${v})) return undefined;`,
-        ...(exact ? [`if (Object.keys(${v}).length !== ${v}.length || Object.getOwnPropertySymbols(${v}).length !== 0) return undefined;`] : []),
+        ...(exact ? [`if (Object.getOwnPropertyNames(${v}).length !== ${v}.length + 1 || Object.getOwnPropertySymbols(${v}).length !== 0) return undefined;`] : []),
         `const ${res}: ${elemType}[] = new Array(${v}.length);`,
         ...(t.kind === "set" ? [`const ${seen} = new Set<${elemType}>();`] : []),
         `for (let ${i} = 0; ${i} < ${v}.length; ${i}++) {`,
