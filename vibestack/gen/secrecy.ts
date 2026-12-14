@@ -39,21 +39,24 @@ export function checkSecrets({ funs, vals, sig, inferred, where, variants }: Flo
   };
   const containsSecretCache = new WeakMap<object, boolean>();
   const containsSecretVisiting = new Set<object>();
-  const containsSecret = (t: Json | undefined): boolean => {
-    if (!t || typeof t !== "object") return false;
+  // A cycle back to a type still being walked reads as "no secret yet" for that
+  // branch only. Such a provisional branch taints every result computed through
+  // it, however many types sit between: in A -> B -> C -> A, B's walk reaches
+  // the provisional branch through C, so B must not be cached as public while a
+  // secret is reachable through the cycle. A tainted false is never cached; a
+  // true is final wherever it was found.
+  const containsSecretWalk = (t: Json | undefined): { value: boolean; tainted: boolean } => {
+    if (!t || typeof t !== "object") return { value: false, tainted: false };
     const cached = containsSecretCache.get(t);
-    if (cached !== undefined) return cached;
-    // A cycle back to a type still being walked reads as "no secret yet" for that
-    // branch only; a result computed through such a provisional branch is not
-    // cached, or a mutually recursive type first reached from its partner would
-    // be remembered as public while a secret is reachable through the cycle.
-    if (containsSecretVisiting.has(t)) return false;
+    if (cached !== undefined) return { value: cached, tainted: false };
+    if (containsSecretVisiting.has(t)) return { value: false, tainted: true };
     containsSecretVisiting.add(t);
     let result = secret(t);
-    let throughCycle = false;
+    let tainted = false;
     const nested = (child: Json | undefined): boolean => {
-      if (child && typeof child === "object" && containsSecretVisiting.has(child)) throughCycle = true;
-      return containsSecret(child);
+      const walked = containsSecretWalk(child);
+      if (walked.tainted) tainted = true;
+      return walked.value;
     };
     if (!result) {
       const r = safeResolve(t);
@@ -63,9 +66,10 @@ export function checkSecrets({ funs, vals, sig, inferred, where, variants }: Flo
       else if (r.kind === "fun") result = nested(r.arg) || nested(r.res);
     }
     containsSecretVisiting.delete(t);
-    if (result || !throughCycle) containsSecretCache.set(t, result);
-    return result;
+    if (result || !tainted) containsSecretCache.set(t, result);
+    return { value: result, tainted: tainted && !result };
   };
+  const containsSecret = (t: Json | undefined): boolean => containsSecretWalk(t).value;
   const name = (t: Json) => (t.kind === "const" ? t.name : t.kind);
   const byName = new Map(funs.map((d) => [d.name as string, d]));
   const valsByName = new Map(vals.map((d) => [d.name as string, d]));
