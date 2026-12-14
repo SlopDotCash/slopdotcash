@@ -36,7 +36,7 @@ export const ManagedAsset = Schema.Struct({
   kind: Schema.String,
   address: Schema.String,
   symbol: Schema.String,
-  decimals: Schema.Number,
+  decimals: Schema.Number.check(Schema.isInt(), Schema.isBetween({ minimum: 0, maximum: 36 })),
 });
 
 export const ManagedManifest = Schema.Struct({
