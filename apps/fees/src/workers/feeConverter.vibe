@@ -112,11 +112,70 @@ effect function rewardTokens(network: EnabledNetwork) {
   return [...new Set(assets)].filter((asset): asset is string => typeof asset === "string")
 }
 
+export function repeatedJsonKey(text: string): boolean {
+  const stack: Array<Set<string> | null> = []
+  let index = 0
+  const readString = (): string | undefined => {
+    let value = ""
+    index += 1
+    while (index < text.length) {
+      const char = text[index] ?? ""
+      if (char === '"') {
+        index += 1
+        return value
+      }
+      if (char === "\\") {
+        const next = text[index + 1] ?? ""
+        if (next === "u") {
+          const code = Number.parseInt(text.slice(index + 2, index + 6), 16)
+          if (!Number.isFinite(code)) return undefined
+          value += String.fromCharCode(code)
+          index += 6
+        } else {
+          value += next === "b" ? "\b" : next === "f" ? "\f" : next === "n" ? "\n" : next === "r" ? "\r" : next === "t" ? "\t" : next
+          index += 2
+        }
+      } else {
+        value += char
+        index += 1
+      }
+    }
+    return undefined
+  }
+  while (index < text.length) {
+    const char = text[index] ?? ""
+    if (char === "{") {
+      stack.push(new Set<string>())
+      index += 1
+    } else if (char === "[") {
+      stack.push(null)
+      index += 1
+    } else if (char === "}" || char === "]") {
+      stack.pop()
+      index += 1
+    } else if (char === '"') {
+      const value = readString()
+      if (value === undefined) return false
+      let next = index
+      while (next < text.length && " \t\n\r".includes(text[next] ?? "")) next += 1
+      const top = stack.at(-1)
+      if (text[next] === ":" && top instanceof Set) {
+        if (top.has(value)) return true
+        top.add(value)
+      }
+    } else {
+      index += 1
+    }
+  }
+  return false
+}
+
 effect function projectVaults(network: EnabledNetwork) {
   const escrows = JSON.stringify(network.definition.escrowNetworks)
   const found = try rows(VaultRow, sql`SELECT projects.id AS project_id, scope.value AS scope, CASE WHEN scope.value = '$.securityBounty.settlement.deployments' THEN json_extract(projects.manifest, '$.securityBounty.settlement.feeMode') ELSE NULL END AS fee_mode, d.value AS deployment FROM projects, json_each('["$.escrow.deployments","$.securityBounty.settlement.deployments"]') AS scope, json_each(projects.manifest, scope.value) AS d WHERE json_extract(d.value, '$.network') IN (SELECT value FROM json_each(${escrows})) AND json_extract(d.value, '$.kind') IS NOT 'prize' AND json_type(d.value, '$.vault') = 'text' ORDER BY projects.id, scope.value`)
   const vaults: Array<unknown> = []
   for (const row of found) {
+    if (repeatedJsonKey(row.deployment)) throw new ConfigInvalid({ name: "reviewed snapshot", issue: "a deployment record is not JSON" })
     const deployment: unknown = try Effect.try({ try: () => JSON.parse(row.deployment), catch: () => new ConfigInvalid({ name: "reviewed snapshot", issue: "a deployment record is not JSON" }) })
     const fields = typeof deployment === "object" && deployment !== null ? deployment as Readonly<Record<string, unknown>> : {}
     const feeMode = row.scope === bountyDeployments && (row.fee_mode === "deduct-from-gross" || row.fee_mode === "charged-on-top") ? row.fee_mode : undefined

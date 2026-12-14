@@ -1,0 +1,11 @@
+// spec/fees/conversion.md, "A run needs the published Worker, a fresh run identity and a free or expired lease"
+import { assert, describe, it } from "@effect/vitest"
+import { repeatedJsonKey } from "../src/workers/feeConverter.vibe"
+
+const citation = `spec/fees/conversion.md, "A run needs the published Worker, a fresh run identity and a free or expired lease"`
+
+describe("repeatedJsonKey", () => {
+  it(`refuses a deployment record naming one field twice (${citation})`, () => {
+    assert.deepStrictEqual(['{"vault":"0x1"}', '{"vault":"0x1","vault":"0x2"}', '{"vault":"0x1","\\u0076ault":"0x2"}', '{"a":{"b":1,"b":2}}', '[{"a":1},{"a":2}]', '{"vault":"\\"vault\\":1"}'].map((value) => repeatedJsonKey(value)), [false, true, true, true, false, false])
+  })
+})
