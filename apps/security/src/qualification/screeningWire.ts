@@ -65,6 +65,7 @@ export const syntheticReport: AnalysisInput = {
 
 /** @throws {never} */
 export function priceBoundMicroUsd(bytes: number): number {
+  if (!Number.isSafeInteger(bytes) || bytes < 0) return maximumMicroUsd + 1;
   const tokens = BigInt(bytes);
   const micro = tokens * microUsdPerMillionTokens.input + tokens * microUsdPerMillionTokens.cacheWrite + tokens * microUsdPerMillionTokens.cacheRead + BigInt(outputTokens) * microUsdPerMillionTokens.output;
   return Number((micro + 999_999n) / 1_000_000n);
