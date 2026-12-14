@@ -586,4 +586,12 @@ describe("spec.exclude paths", () => {
     expect(isExcludedSpecPath("product", specConfig)).toBe(false);
     expect(isExcludedSpecPath("spec/production/notes.md", specConfig)).toBe(false);
   });
+
+  it("normalizes exclude entries the same way as the candidate path", () => {
+    for (const entry of ["product/", "./product", "product\\", "spec/product/", "./spec/product"]) {
+      const specConfig = { dir: "spec", exclude: [entry] };
+      expect(isExcludedSpecPath("spec/product/notes.md", specConfig)).toBe(true);
+      expect(isExcludedSpecPath("product/src/foo.proof.dfy", specConfig)).toBe(false);
+    }
+  });
 });

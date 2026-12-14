@@ -885,7 +885,8 @@ export function isExcludedSpecPath(relPosixPath: string, specConfig: Pick<Resolv
   if (!normalized.startsWith(prefix)) return false;
   const withinSpec = normalized.slice(prefix.length);
   for (const entry of specConfig.exclude) {
-    const excluded = entry.startsWith(prefix) ? entry.slice(prefix.length) : entry;
+    const normalizedEntry = entry.replaceAll("\\", "/").replace(/^\.\//, "").replace(/\/+$/, "");
+    const excluded = normalizedEntry.startsWith(prefix) ? normalizedEntry.slice(prefix.length) : normalizedEntry;
     if (withinSpec === excluded || withinSpec.startsWith(`${excluded}/`)) return true;
   }
   return false;
