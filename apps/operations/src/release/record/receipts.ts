@@ -418,16 +418,16 @@ export function heldOnLatest(items: ReadonlyArray<ReceiptItem>): ReadonlyArray<R
     typeof item.month === "string"
       ? `${item.projectId}|${assetKey(item.network, item.assetAddress)}`
       : null;
-  const latestByAsset = new Map<string, ReceiptItem>();
+  const latestByAsset = new Map<string, string>();
   for (const item of items) {
     const key = heldKey(item);
     if (key === null) continue;
     const latest = latestByAsset.get(key);
-    if (latest === undefined || item.month > latest.month) latestByAsset.set(key, item);
+    if (latest === undefined || item.month > latest) latestByAsset.set(key, item.month);
   }
   return items.map((item) => {
     const key = heldKey(item);
-    return key === null || latestByAsset.get(key) === item ? item : { ...item, reserved: null };
+    return key === null || latestByAsset.get(key) === item.month ? item : { ...item, reserved: null };
   });
 }
 
