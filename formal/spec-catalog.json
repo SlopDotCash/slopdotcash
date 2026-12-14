@@ -18349,18 +18349,18 @@
     },
     {
       "path": "spec/operations/dailyCollection.md",
-      "sha256": "66921ae3255f457dd564929b58e9b8604da61d89625366b0d89e5d9da3b9de35",
+      "sha256": "26349ca98b162e96970d97a268493b2a32c3b953226bdbea0611932456a2ff22",
       "module": "operations__dailyCollection",
       "stories": [
         {
           "heading": "Story: Keep published contribution data fresh without a person watching it",
-          "line": 31
+          "line": 35
         }
       ],
       "rules": [
         {
           "heading": "Story: Keep published contribution data fresh without a person watching it / A daily tick starts one fresh collection only when none runs",
-          "line": 37,
+          "line": 41,
           "definitions": [
             "DailyCollection",
             "initial",
@@ -18376,7 +18376,7 @@
         },
         {
           "heading": "Story: Keep published contribution data fresh without a person watching it / A release that publishes retained data is not a running collection",
-          "line": 83,
+          "line": 87,
           "definitions": [
             "releaseCollecting",
             "lawPublishingReleaseIsNotCollecting",
@@ -18385,7 +18385,7 @@
         },
         {
           "heading": "Story: Keep published contribution data fresh without a person watching it / A superseded collection is published by a retained-data release at most three times and never replaces newer data",
-          "line": 100,
+          "line": 104,
           "definitions": [
             "maxPublishAttempts",
             "failedJobReruns",
@@ -18406,7 +18406,7 @@
         },
         {
           "heading": "Story: Keep published contribution data fresh without a person watching it / A failed collection with a checkpoint is resumed once, never a resume of a resume",
-          "line": 156,
+          "line": 160,
           "definitions": [
             "resumeQuietMinutes",
             "resumePollMinutes",
@@ -18420,7 +18420,7 @@
         },
         {
           "heading": "Story: Keep published contribution data fresh without a person watching it / A failed collection that cannot be resumed starts afresh, at most twice a UTC day",
-          "line": 182,
+          "line": 186,
           "definitions": [
             "maxFreshStartsPerDay",
             "freshStartAllowed",
@@ -18434,7 +18434,7 @@
         },
         {
           "heading": "Story: Keep published contribution data fresh without a person watching it / A follow-up acts only on a completed trusted main release, and publishes before it resumes or starts afresh",
-          "line": 218,
+          "line": 222,
           "definitions": [
             "FollowedRun",
             "ReleaseRead",
@@ -18449,7 +18449,7 @@
         },
         {
           "heading": "Story: Keep published contribution data fresh without a person watching it / A collection its own release lost after it finished counts as failed",
-          "line": 258,
+          "line": 262,
           "definitions": [
             "collectionFailedBy",
             "lawLostCollectionIsCollectedAgain",
@@ -18458,7 +18458,7 @@
         },
         {
           "heading": "Story: Keep published contribution data fresh without a person watching it / A dispatched collection defers the retained-copy check only once the month's closing data is imported",
-          "line": 279,
+          "line": 283,
           "definitions": [
             "monthEndGuardMillis",
             "catchUpWeekday",
@@ -18472,7 +18472,7 @@
         },
         {
           "heading": "Story: Keep published contribution data fresh without a person watching it / Live data older than 48 hours fails the daily run",
-          "line": 317,
+          "line": 321,
           "definitions": [
             "staleLiveMillis",
             "liveDataStale",
@@ -18482,7 +18482,7 @@
         },
         {
           "heading": "Story: Keep published contribution data fresh without a person watching it / Simulation samples cover trusted and untrusted runs and the stale boundary",
-          "line": 332,
+          "line": 336,
           "definitions": [
             "trustedRun",
             "followedValues",
@@ -18511,7 +18511,7 @@
         },
         {
           "target": "../points/retainedFreshness.md",
-          "line": 107
+          "line": 111
         }
       ]
     },
@@ -20025,7 +20025,7 @@
     },
     {
       "path": "spec/operations/release.md",
-      "sha256": "a208caa4271f21c3cfbfeee341fa37c827ebb4df9d2235cd074b100e5be12505",
+      "sha256": "40cfbb1bb3a6e820291ab10d783fdc7c5ee0f65ca86e598eaaad104d89911b6d",
       "module": "operations__release",
       "stories": [
         {
@@ -20034,7 +20034,7 @@
         },
         {
           "heading": "Story: Publish under the shared environment lock only while the tested source may still be deployed",
-          "line": 306
+          "line": 317
         }
       ],
       "rules": [
@@ -20147,7 +20147,7 @@
         },
         {
           "heading": "Story: Publish under the shared environment lock only while the tested source may still be deployed / One holder at a time: a release run or another workflow that writes the environment's data",
-          "line": 308,
+          "line": 319,
           "definitions": [
             "lockWorkflow",
             "canWorkflowTakeLock",
@@ -20167,7 +20167,7 @@
         },
         {
           "heading": "Story: Publish under the shared environment lock only while the tested source may still be deployed / Production publishes only the current main head; staging publishes a checked ancestor and never rolls back",
-          "line": 355,
+          "line": 366,
           "definitions": [
             "ancestorOrEqual",
             "noRollback",
@@ -20203,7 +20203,7 @@
         },
         {
           "heading": "Story: Publish under the shared environment lock only while the tested source may still be deployed / Workers publish before the static site, each only when its own release variable is enabled",
-          "line": 442,
+          "line": 453,
           "definitions": [
             "escrowOptionalSecretsAllowed",
             "lawEscrowRecoveryOnlyOnProductionSolana",
@@ -20230,7 +20230,7 @@
         },
         {
           "heading": "Story: Publish under the shared environment lock only while the tested source may still be deployed / The submission-fee Worker publishes only its reviewed private configuration, and live mode only with every contract and the resolver key",
-          "line": 557,
+          "line": 568,
           "definitions": [
             "FeeMode",
             "SubmissionFeeConfig",
@@ -20244,7 +20244,7 @@
         },
         {
           "heading": "Story: Publish under the shared environment lock only while the tested source may still be deployed / A production fee-converter release keeps the RPC rotation of every active version",
-          "line": 611,
+          "line": 622,
           "definitions": [
             "FeeVersion",
             "FeeVersions",
@@ -20259,7 +20259,7 @@
         },
         {
           "heading": "Story: Publish under the shared environment lock only while the tested source may still be deployed / The static site publishes last and a lost response is reconciled from the provider",
-          "line": 653,
+          "line": 664,
           "definitions": [
             "ListedDeployment",
             "DeploymentListing",
@@ -20279,7 +20279,7 @@
         },
         {
           "heading": "Story: Publish under the shared environment lock only while the tested source may still be deployed / Served bytes are verified against the deployment's own source",
-          "line": 688,
+          "line": 699,
           "definitions": [
             "ServedObservation",
             "canVerifyServed",
@@ -20294,7 +20294,7 @@
         },
         {
           "heading": "Story: Publish under the shared environment lock only while the tested source may still be deployed / Simulation samples exercise admitted and refused runs and conflicting evidence",
-          "line": 718,
+          "line": 729,
           "definitions": [
             "goodRef",
             "refValues",
@@ -20387,15 +20387,15 @@
         },
         {
           "target": "./intakeHealth.md",
-          "line": 319
+          "line": 330
         },
         {
           "target": "../backend/blog.md",
-          "line": 455
+          "line": 466
         },
         {
           "target": "../points/retainedFreshness.md",
-          "line": 696
+          "line": 707
         }
       ]
     },
@@ -21494,7 +21494,7 @@
     },
     {
       "path": "spec/points/census.md",
-      "sha256": "41237f4650b6bf99028bbf1a8a1f7d4887ef99d9322bb03215a97cccb8538d72",
+      "sha256": "65fe97e717205483a6b4c3e14870072841c9614b3432ffdf18f4fd6ce37947bb",
       "module": "points__census",
       "stories": [
         {
@@ -21829,7 +21829,7 @@
         },
         {
           "heading": "Story: Delta collection / A verify run compares a delta with a full read at the same cutoff and publishes the full read",
-          "line": 891,
+          "line": 895,
           "definitions": [
             "DifferenceVerdict",
             "differenceVerdict",
@@ -21842,7 +21842,7 @@
         },
         {
           "heading": "Story: Delta collection / A delta reads one in fifty unchanged merged pull requests live and saves no base when one scores differently",
-          "line": 930,
+          "line": 934,
           "definitions": [
             "deltaAuditOneIn",
             "auditSampled",
@@ -21883,6 +21883,10 @@
         {
           "target": "./ingestion.md",
           "line": 360
+        },
+        {
+          "target": "./collectionMemo.md",
+          "line": 836
         }
       ]
     },
@@ -24872,7 +24876,7 @@
     },
     {
       "path": "spec/points/retainedFreshness.md",
-      "sha256": "4bb65b88493aa5ffe1f6e3660f03107077e91709c55072e99cec04d0c82e0224",
+      "sha256": "7022bd2c5fa18f8749c00d9eaf80088246d8b136428d3b3025f17df0dd0397aa",
       "module": "points__retainedFreshness",
       "stories": [
         {
@@ -24881,7 +24885,7 @@
         },
         {
           "heading": "Story: Collected data goes live without a code release",
-          "line": 115
+          "line": 122
         }
       ],
       "rules": [
@@ -24921,7 +24925,7 @@
         },
         {
           "heading": "Story: Collected data goes live without a code release / The site serves each data file from the live generation, and otherwise from its own release",
-          "line": 132,
+          "line": 139,
           "definitions": [
             "DataSource",
             "Address",
@@ -24937,7 +24941,7 @@
         },
         {
           "heading": "Story: Collected data goes live without a code release / A generation goes live only from the operator key, complete, and not older than the live data",
-          "line": 169,
+          "line": 176,
           "definitions": [
             "Submission",
             "futureSlackMs",
@@ -24957,7 +24961,7 @@
         },
         {
           "heading": "Story: Collected data goes live without a code release / A retained data publisher commits only against the generation it checked",
-          "line": 225,
+          "line": 232,
           "definitions": [
             "dataPointerMatches",
             "lawPinnedGenerationRefusesMovement"
@@ -24965,7 +24969,7 @@
         },
         {
           "heading": "Story: Collected data goes live without a code release / A data-only main run publishes a trusted collection's data without deploying code",
-          "line": 241,
+          "line": 248,
           "definitions": [
             "dataOnlyAllowed",
             "deploysCode",
@@ -24979,7 +24983,7 @@
         },
         {
           "heading": "Story: Collected data goes live without a code release / A retained leaderboard is listed in the current registry's order, with repositories active since added empty",
-          "line": 284,
+          "line": 291,
           "definitions": [
             "onlyTargets",
             "adaptedRepositories",
@@ -25003,18 +25007,18 @@
     },
     {
       "path": "spec/points/reverts.md",
-      "sha256": "2bf449e2629703255a72e9abef399e531f8d70630482254ddca97bdebfcab322",
+      "sha256": "2580d984958fc2fdbc65e697c9effdad8cee93d21331d4d43b522d1fb1af30f2",
       "module": "points__reverts",
       "stories": [
         {
           "heading": "Story: Take back credit for a merge that a later merge reverts",
-          "line": 36
+          "line": 37
         }
       ],
       "rules": [
         {
           "heading": "Story: Take back credit for a merge that a later merge reverts / A revert names an earlier merged pull request of its own repository by its title and a Reverts reference",
-          "line": 43,
+          "line": 44,
           "definitions": [
             "RevertPull",
             "noFixes",
@@ -25028,7 +25032,7 @@
         },
         {
           "heading": "Story: Take back credit for a merge that a later merge reverts / A merge that an effective revert reverts is reverted, and a revert of a revert restores it",
-          "line": 66,
+          "line": 67,
           "definitions": [
             "revertedNumbers",
             "noPulls",
@@ -25041,7 +25045,7 @@
         },
         {
           "heading": "Story: Take back credit for a merge that a later merge reverts / A reverted merge and every revert earn no merge credit",
-          "line": 95,
+          "line": 96,
           "definitions": [
             "mergeCredited",
             "lawRevertNeverCredited",
@@ -25051,7 +25055,7 @@
         },
         {
           "heading": "Story: Take back credit for a merge that a later merge reverts / A revert never rewrites a frozen month; it flags the reverted merge for its owner",
-          "line": 107,
+          "line": 108,
           "definitions": [
             "RevertEffect",
             "revertEffect",
@@ -25061,7 +25065,7 @@
         },
         {
           "heading": "Story: Take back credit for a merge that a later merge reverts / A later fix only flags the earlier merge and never changes credit",
-          "line": 121,
+          "line": 122,
           "definitions": [
             "fixes",
             "laterFixedBy",
@@ -26623,7 +26627,7 @@
     },
     {
       "path": "spec/security/assessment.md",
-      "sha256": "5e6abf894e464ed00a43f95740d6e00776a50119266b5e92470f50ab50da5261",
+      "sha256": "a745f3f61f8c2717ec3567d9e9ad455add56962cfbe8cd92613553c4ef590392",
       "module": "security__assessment",
       "stories": [
         {
@@ -26658,7 +26662,7 @@
         },
         {
           "heading": "Story: Assess the current qualified report version once at a time / A new report version and screening qualification come from the screening record",
-          "line": 66,
+          "line": 83,
           "definitions": [
             "canObserveVersion",
             "observeVersion",
@@ -26677,7 +26681,7 @@
         },
         {
           "heading": "Story: Assess the current qualified report version once at a time / A case received without Slop intake is qualified at its receipt version",
-          "line": 91,
+          "line": 108,
           "definitions": [
             "canObserveReceiptQualified",
             "observeReceiptQualified"
@@ -26685,7 +26689,7 @@
         },
         {
           "heading": "Story: Assess the current qualified report version once at a time / Simulation samples",
-          "line": 115,
+          "line": 137,
           "definitions": [
             "nowMsValues",
             "sourceValues",
@@ -26718,7 +26722,7 @@
         },
         {
           "target": "./screening.md",
-          "line": 68
+          "line": 85
         }
       ]
     },
@@ -26894,7 +26898,7 @@
     },
     {
       "path": "spec/security/cases.md",
-      "sha256": "e24a8eee1076b484911f4980d867ea77a2c97593a5f4653ec2e0f23080166b02",
+      "sha256": "76237a3a9c1a48a5739d676a459c40001b9d564dae39a0feb6e44e7eaf819a25",
       "module": "security__cases",
       "stories": [
         {
@@ -26907,11 +26911,11 @@
         },
         {
           "heading": "Story: Appeal privately with Slopbot triage and an independent moderator",
-          "line": 458
+          "line": 461
         },
         {
           "heading": "Story: Import reports filed straight on GitHub without a maintainer pressing import",
-          "line": 624
+          "line": 627
         }
       ],
       "rules": [
@@ -27034,7 +27038,7 @@
         },
         {
           "heading": "Story: Obtain a human decision on every report the routine pass leaves open / A routine decision changes only an unappealed undecided report and its close is appealed to the owner once",
-          "line": 306,
+          "line": 309,
           "definitions": [
             "RoutineOutcome",
             "routineService",
@@ -27052,7 +27056,7 @@
         },
         {
           "heading": "Story: Obtain a human decision on every report the routine pass leaves open / An award commits only under paid terms, eligibility and project clearance",
-          "line": 367,
+          "line": 370,
           "definitions": [
             "Rail",
             "ProjectClearance",
@@ -27088,7 +27092,7 @@
         },
         {
           "heading": "Story: Appeal privately with Slopbot triage and an independent moderator / Slopbot drafts advice for each appeal and always escalates a private case",
-          "line": 460,
+          "line": 463,
           "definitions": [
             "TriageOutcome",
             "appealable",
@@ -27110,7 +27114,7 @@
         },
         {
           "heading": "Story: Appeal privately with Slopbot triage and an independent moderator / An independent moderator upholds or returns the appeal",
-          "line": 521,
+          "line": 524,
           "definitions": [
             "canDecideAppeal",
             "decideAppeal",
@@ -27123,7 +27127,7 @@
         },
         {
           "heading": "Story: Appeal privately with Slopbot triage and an independent moderator / Simulation samples cover roles, revocation, bans and every decision shape",
-          "line": 545,
+          "line": 548,
           "definitions": [
             "staff",
             "snapshotValues",
@@ -27158,7 +27162,7 @@
         },
         {
           "heading": "Story: Import reports filed straight on GitHub without a maintainer pressing import / The queue job imports GitHub reports of active security programs only, five programs a run",
-          "line": 636,
+          "line": 639,
           "definitions": [
             "ImportProject",
             "imported",
@@ -27198,23 +27202,23 @@
         },
         {
           "target": "./routineDecisions.md",
-          "line": 326
+          "line": 329
         },
         {
           "target": "./bounty.md",
-          "line": 372
+          "line": 375
         },
         {
           "target": "../settlement/directBounty.md",
-          "line": 387
+          "line": 390
         },
         {
           "target": "./terms.md",
-          "line": 471
+          "line": 474
         },
         {
           "target": "./screening.md",
-          "line": 638
+          "line": 641
         }
       ]
     },
@@ -29001,7 +29005,7 @@
     },
     {
       "path": "spec/security/reportDeposit.md",
-      "sha256": "bc2bf4235ce541c2144a72a6ceb308b51afbae75daf2256649d267d1ae7a37a4",
+      "sha256": "4e06a5604cdc55172ce9a749f71b2a3b8c8098c6494110ebb28491440d715524",
       "module": "security__reportDeposit",
       "stories": [
         {
@@ -29097,7 +29101,7 @@
         },
         {
           "heading": "Story: Hold a private report until its refundable deposit is recorded / A paid deposit is sent back on a first response and kept only after a keeping close stood seven days",
-          "line": 240,
+          "line": 241,
           "definitions": [
             "DepositFacts",
             "Due",
@@ -29133,7 +29137,7 @@
         },
         {
           "heading": "Story: Hold a private report until its refundable deposit is recorded / Simulation samples",
-          "line": 341,
+          "line": 342,
           "definitions": [
             "byValues",
             "exemptValues",
@@ -29594,7 +29598,7 @@
     },
     {
       "path": "spec/security/routineDecisions.md",
-      "sha256": "4aa928bc344aea8a9af392cd92038a58335ca6f7f438dfa2eb3be67d38915cb8",
+      "sha256": "f4bcedcc25309a5f8ec040e6ecc5c56c607d752333b0fd5e7dd1d766bbdf873b",
       "module": "security__routineDecisions",
       "stories": [
         {
@@ -29635,7 +29639,7 @@
         },
         {
           "heading": "Story: Decide routine reports with an audit record and leave the rest to the owner / Two independent calls must agree before a close, and a plausible loss of funds closes nothing",
-          "line": 84,
+          "line": 91,
           "definitions": [
             "Reading",
             "routineSeparateRuleCount",
@@ -29654,7 +29658,7 @@
         },
         {
           "heading": "Story: Decide routine reports with an audit record and leave the rest to the owner / Duplicates, published lines and the proof clock close; a report on GitHub and every hold go to the owner",
-          "line": 145,
+          "line": 152,
           "definitions": [
             "Observation",
             "withoutCalls",
@@ -29687,7 +29691,7 @@
         },
         {
           "heading": "Story: Decide routine reports with an audit record and leave the rest to the owner / The reporter appeals a routine close once, to the owner, and the pass never reads the report again",
-          "line": 229,
+          "line": 236,
           "definitions": [
             "epoch",
             "canRequestInformation",
@@ -29718,7 +29722,7 @@
         },
         {
           "heading": "Story: Decide routine reports with an audit record and leave the rest to the owner / Simulation samples",
-          "line": 287,
+          "line": 294,
           "definitions": [
             "clean",
             "readingValues",
@@ -29788,23 +29792,23 @@
         },
         {
           "target": "./intake.md",
-          "line": 99
+          "line": 106
         },
         {
           "target": "./cases.md",
-          "line": 156
+          "line": 163
         },
         {
           "target": "./cases.md",
-          "line": 235
+          "line": 242
         },
         {
           "target": "./screening.md",
-          "line": 236
+          "line": 243
         },
         {
           "target": "./forwarding.md",
-          "line": 238
+          "line": 245
         }
       ]
     },
@@ -30098,7 +30102,7 @@
     },
     {
       "path": "spec/security/terms.md",
-      "sha256": "15094e0b8dd32a1542c71efdbf3731ab5a35ab4840a3621ff876832cb5025e4d",
+      "sha256": "a434a1fc790cbdf428547be979963375eb3ce9932bfa6ccdb43766d9edd2c8f4",
       "module": "security__terms",
       "stories": [
         {
@@ -30122,7 +30126,7 @@
         },
         {
           "heading": "Story: Decide an award under the terms that accompanied the report / Exclusions are frozen with the terms and stay advice",
-          "line": 46,
+          "line": 51,
           "definitions": [
             "ExclusionContext",
             "slopDefaultExclusionCount",
@@ -30135,7 +30139,7 @@
         },
         {
           "heading": "Story: Decide an award under the terms that accompanied the report / A finding qualifies only under its frozen eligibility class",
-          "line": 76,
+          "line": 81,
           "definitions": [
             "Severity",
             "LossFinding",
@@ -30146,7 +30150,7 @@
         },
         {
           "heading": "Story: Decide an award under the terms that accompanied the report / A fixed offer permits its receipt-time gross amount or no award",
-          "line": 96,
+          "line": 101,
           "definitions": [
             "fixedOffer",
             "amountAllowed",
@@ -30157,7 +30161,7 @@
         },
         {
           "heading": "Story: Decide an award under the terms that accompanied the report / Simulation samples include absent, early and current paid terms",
-          "line": 115,
+          "line": 120,
           "definitions": [
             "standardTerms",
             "fullTerms",
@@ -41863,7 +41867,7 @@
     },
     {
       "path": "spec/slopbot/readyLabel.md",
-      "sha256": "8c00fb16b954625809e5312462077c2908d65b77269270acf0dc11d256557b6b",
+      "sha256": "85839de5e371f3b12b13c6509bdf965ed5ba3c12d07f71dde6e4d927e1e39a75",
       "module": "slopbot__readyLabel",
       "stories": [
         {
@@ -43639,7 +43643,7 @@
     },
     {
       "path": "spec/slopbot/valueInference.md",
-      "sha256": "880bb9de305ed26e3ec8bbc18afac08fe8bb4f028601007ec29921853b5dfc62",
+      "sha256": "425695985fc104f6bf6fb1db4d51b2ad91634727c834d7da2c2e69fd1cad1f77",
       "module": "slopbot__valueInference",
       "stories": [
         {
@@ -43652,11 +43656,11 @@
         },
         {
           "heading": "Story: Retain only a proposal the collected evidence supports",
-          "line": 308
+          "line": 313
         },
         {
           "heading": "Story: Publish under the current exact authority",
-          "line": 466
+          "line": 476
         }
       ],
       "rules": [
@@ -43755,7 +43759,7 @@
         },
         {
           "heading": "Story: Hold paid attempts until exact usage reconciles / Usage precedes retained output and explicit completion",
-          "line": 248,
+          "line": 253,
           "definitions": [
             "canSaveUsage",
             "saveUsage",
@@ -43773,7 +43777,7 @@
         },
         {
           "heading": "Story: Retain only a proposal the collected evidence supports / A proposal is retained only with an allowed band, review bands only for eligible reviews, and citations found in the collected evidence",
-          "line": 314,
+          "line": 319,
           "definitions": [
             "ProposalStatus",
             "ProposalTier",
@@ -43820,7 +43824,7 @@
         },
         {
           "heading": "Story: Publish under the current exact authority / A retained inference survives stale publication without another charge",
-          "line": 468,
+          "line": 478,
           "definitions": [
             "canCaptureFence",
             "captureFence",
@@ -43899,28 +43903,32 @@
           "line": 10
         },
         {
-          "target": "./spendAlerts.md",
-          "line": 161
+          "target": "./historicalImport.md",
+          "line": 138
         },
         {
           "target": "./spendAlerts.md",
-          "line": 258
+          "line": 166
+        },
+        {
+          "target": "./spendAlerts.md",
+          "line": 263
         },
         {
           "target": "./assessmentInbox.md",
-          "line": 266
+          "line": 271
         },
         {
           "target": "./workUnits.md",
-          "line": 323
+          "line": 328
         },
         {
           "target": "../points/allocation.md",
-          "line": 341
+          "line": 351
         },
         {
           "target": "./workUnits.md",
-          "line": 348
+          "line": 358
         }
       ]
     },
@@ -44418,7 +44426,7 @@
     },
     {
       "path": "spec/slopbot/workUnits.md",
-      "sha256": "476b4b8affcdd5bde7c83674539268aecbfb5c7df745a257d516d96070b16e9b",
+      "sha256": "d2b187b7cdf968f5617e758bef650600447d9b83dfe13990c5a47ac736a54f98",
       "module": "slopbot__workUnits",
       "stories": [
         {
@@ -44427,7 +44435,7 @@
         },
         {
           "heading": "Story: Append a joint record that consumes every affected predecessor",
-          "line": 262
+          "line": 266
         }
       ],
       "rules": [
@@ -44448,7 +44456,7 @@
         },
         {
           "heading": "Story: Prepare a group whose every claim is credited once / A referenced pull request that can never join the group is left out instead of holding it",
-          "line": 75,
+          "line": 79,
           "definitions": [
             "Discovery",
             "GroupJoin",
@@ -44462,7 +44470,7 @@
         },
         {
           "heading": "Story: Prepare a group whose every claim is credited once / A pull request found only by reference in another UTC month is left out",
-          "line": 111,
+          "line": 115,
           "definitions": [
             "referenceOtherMonth",
             "lawSameMonthReferenceNotLeftOutForMonth",
@@ -44473,7 +44481,7 @@
         },
         {
           "heading": "Story: Prepare a group whose every claim is credited once / A carrier merged later outside the integration branch is left out",
-          "line": 136,
+          "line": 140,
           "definitions": [
             "promotedCarrier",
             "lawEarlierCarrierNeverLeftOut",
@@ -44484,7 +44492,7 @@
         },
         {
           "heading": "Story: Prepare a group whose every claim is credited once / A carrier too large to read whole is left out",
-          "line": 163,
+          "line": 167,
           "definitions": [
             "largeCarrier",
             "lawReadableCarrierNeverLeftOutForSize",
@@ -44493,7 +44501,7 @@
         },
         {
           "heading": "Story: Prepare a group whose every claim is credited once / An octopus merge that merged the head groups none of its parents",
-          "line": 193,
+          "line": 197,
           "definitions": [
             "octopusCarries",
             "lawOrdinaryMergeStillCarries",
@@ -44504,7 +44512,7 @@
         },
         {
           "heading": "Story: Prepare a group whose every claim is credited once / A candidate never merged that cannot be read whole is left out",
-          "line": 216,
+          "line": 220,
           "definitions": [
             "unreadUnmergedLeftOut",
             "lawMergedCandidateNeverLeftOutUnread",
@@ -44515,7 +44523,7 @@
         },
         {
           "heading": "Story: Prepare a group whose every claim is credited once / A complete partition assigns every claim to exactly one outcome",
-          "line": 242,
+          "line": 246,
           "definitions": [
             "completePartition",
             "lawPartialPartitionRefused",
@@ -44524,7 +44532,7 @@
         },
         {
           "heading": "Story: Append a joint record that consumes every affected predecessor / One transaction checks predecessors, legacy records, sources, claims and the publication fence",
-          "line": 264,
+          "line": 268,
           "definitions": [
             "JointRecord",
             "LegacyRecord",
@@ -44604,15 +44612,15 @@
         },
         {
           "target": "./historicalImport.md",
-          "line": 86
+          "line": 90
         },
         {
           "target": "../points/workUnits.md",
-          "line": 119
+          "line": 123
         },
         {
           "target": "./valueInference.md",
-          "line": 277
+          "line": 281
         }
       ]
     },

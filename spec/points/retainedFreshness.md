@@ -77,8 +77,15 @@ every other preparation, and every one while the variable is unset (main PRD
 section 9, 22 November 2026), runs on a GitHub-hosted runner
 (`ubuntu-24.04`). A preparation on the collector runner has a 72,000-second
 collection deadline (`SLOP_COLLECTION_DEADLINE_S`) and a 1,440-minute job
-timeout; every other one 19,200 seconds and 360 minutes. The publication
-lock is unchanged.
+timeout; every other one 19,200 seconds and 360 minutes. A manual fresh main
+collection may also name a self-hosted runner label in the
+`collector_runner` input: that label then takes the preparation, whatever
+`parallel_collection` or the variable say, in its own lane
+`collect-<label>`, with the collector runner's 72,000-second deadline and
+1,440-minute timeout (operator decision, 30 November 2026). The model below
+covers the variable only; the input is the release workflow's
+(`.github/workflows/deploy.yml`, the prepare job's `runs-on`). The
+publication lock is unchanged.
 
 ```quint
 type PrepLane = PullRequestLane | MainCollect | MainCollectParallel | MainRetained | RefEvent
