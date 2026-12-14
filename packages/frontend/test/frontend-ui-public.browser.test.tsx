@@ -1673,6 +1673,10 @@ describe("Every part reads the same published fee terms", () => {
     await shown(named("link", "See current security programs", { within: faq })).toMatchObject({ visible: true, href: "/#security-bounties" });
     await shown(named("link", "How prizes work", { within: faq })).toMatchObject({ visible: true, href: "/prizes" });
   });
+  it("Sponsored pool terms state the pool fee by reward month", async () => {
+    await opened("/sponsored-pools", "Sponsored pools");
+    await shown({ text: "10% from January 2027" }).toMatchObject({ visible: true });
+  });
 });
 
 const ledger = named("region", "Burn ledger");
