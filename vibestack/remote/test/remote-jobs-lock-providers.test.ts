@@ -279,7 +279,6 @@ describe("lock", () => {
     let entered!: () => void;
     const held = withLock(lock, () => new Promise<void>((resolve) => { release = resolve; entered(); }));
     await new Promise<void>((resolve) => { entered = resolve; });
-    // The holder is mid-rotation: it has read the lines it will keep, and rewrites the file whole.
     const kept = fs.readFileSync(file, "utf8").trimEnd().split("\n").slice(-2).join("\n") + "\n";
     const appending = appendJsonlRotated(file, { run: "new" }, lock, 64, 2);
     await new Promise((resolve) => setTimeout(resolve, 100));

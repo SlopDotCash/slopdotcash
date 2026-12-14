@@ -36,8 +36,6 @@ export async function appendJsonlRotated(file: string, entry: unknown, lockPath:
   const line = JSON.stringify(entry) + "\n";
   let appended = false;
   try {
-    // The append itself takes the lock: one landing while another process rotates
-    // would be read by neither its kept lines nor the file it renames into place.
     await withLock(lockPath, () => {
       fs.appendFileSync(file, line);
       appended = true;
@@ -47,7 +45,6 @@ export async function appendJsonlRotated(file: string, entry: unknown, lockPath:
       writeAtomically(file, kept);
     }, 60_000);
   } catch {
-    // Rotation is best-effort, and a lock that can never be taken must not lose the entry.
     if (!appended) fs.appendFileSync(file, line);
   }
 }
