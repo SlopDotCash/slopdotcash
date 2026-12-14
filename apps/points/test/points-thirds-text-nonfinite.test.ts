@@ -9,6 +9,11 @@ describe("thirds text", () => {
     expect(thirdsText(Number.NEGATIVE_INFINITY)).toBe("0");
   });
 
+  it("fractional points read as zero instead of unparseable or lossy thirds text", () => {
+    expect(thirdsText(0.5)).toBe("0");
+    expect(thirdsText(15.5)).toBe("0");
+  });
+
   it("finite points keep their thirds text", () => {
     expect(thirdsText(0)).toBe("0");
     expect(thirdsText(15)).toBe("1.5");
