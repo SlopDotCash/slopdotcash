@@ -32,9 +32,11 @@ const caseRecordOf = (fields: Record<string, unknown> = {}) => ({
 it('reads a security case where a security case recovery cancellation request accompanies its cancellation mode (spec/settlement/privateAward.md, "Exact amounts are shown before authorization")', () => {
   expect(caseOf(caseRecordOf({ settlement: settlementOf({ recovery: recoveryOf({ mode: "cancellation-required", consented: true, cancellationRequest: { from: "0x999", to: "0x999", value: "0x0", data: "0x" } }) }) }))).toBeDefined();
   expect(caseOf(caseRecordOf({ settlement: settlementOf() }))).toBeDefined();
+  expect(caseOf(caseRecordOf({ view: "reporter", viewerRoles: ["reporter"], settlement: settlementOf({ recovery: recoveryOf({ mode: "cancellation-required", consented: true, payer: undefined }) }) }))).toBeDefined();
 });
 
 it('refuses a security case where a security case recovery cancellation request accompanies its cancellation mode does not hold (spec/settlement/privateAward.md, "Exact amounts are shown before authorization")', () => {
   expect(caseOf(caseRecordOf({ settlement: settlementOf({ recovery: recoveryOf({ mode: "cancellation-required", consented: true }) }) }))).toBeUndefined();
+  expect(caseOf(caseRecordOf({ view: "reporter", viewerRoles: ["reporter"], settlement: settlementOf({ recovery: recoveryOf({ payer: undefined, cancellationRequest: { from: "0x999", to: "0x999", value: "0x0", data: "0x" } }) }) }))).toBeUndefined();
   expect(caseOf(caseRecordOf({ settlement: settlementOf({ recovery: recoveryOf({ cancellationRequest: { from: "0x999", to: "0x999", value: "0x0", data: "0x" } }) }) }))).toBeUndefined();
 });
