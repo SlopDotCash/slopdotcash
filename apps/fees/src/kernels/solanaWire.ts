@@ -59,12 +59,12 @@ export const maximumWireAccounts = 256;
 
 //@ pure
 export function spanWithin(span: WireSpan, length: number): boolean {
-  return 0 <= span.start && span.start <= span.end && span.end <= length;
+  return Number.isSafeInteger(span.start) && Number.isSafeInteger(span.end) && Number.isSafeInteger(length) && 0 <= span.start && span.start <= span.end && span.end <= length;
 }
 
 //@ pure
 export function validInstruction(record: WireInstruction, length: number, keyCount: number): boolean {
-  return 0 <= record.program && record.program < keyCount && spanWithin(record.accounts, length) && spanWithin(record.data, length);
+  return Number.isSafeInteger(record.program) && Number.isSafeInteger(keyCount) && 0 <= record.program && record.program < keyCount && spanWithin(record.accounts, length) && spanWithin(record.data, length);
 }
 
 //@ pure
