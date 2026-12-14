@@ -205,6 +205,11 @@ describe("safePath", () => {
       ".git /hooks/pre-commit", ".g\u200cit/hooks/pre-commit", "git~1/hooks/pre-commit",
       "..\\outside.txt", ".git\\hooks\\pre-commit", "sub\\..\\..\\outside.txt",
       "C:\\outside.txt", "\\\\server\\share\\x",
+      ".g\u200eit/hooks/pre-commit", ".g\u200fit/hooks/pre-commit",
+      ".g\u202ait/hooks/pre-commit", ".g\u202eit/hooks/pre-commit",
+      ".g\u206ait/hooks/pre-commit", ".g\u206fit/hooks/pre-commit",
+      ".git::$INDEX_ALLOCATION/hooks/pre-commit", ".git:x/hooks/pre-commit",
+      "git~12/hooks/pre-commit",
     ].some(safePath)).toBe(false);
   });
 });
