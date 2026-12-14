@@ -657,7 +657,7 @@ class ExprPrinter {
       const el = setElem(setType);
       const distinct = [...new Set(this.at(this.within(), () => a.map((item) => this.exSlot(item, el, TERNARY))))];
       const literal = (item: Json) => ["int", "str", "bool"].includes(item.kind) || !!negative(item) || (item.kind === "name" && variants.has(item.name));
-      if (a.length > 1 && !a.every(literal)) fail("Set(…) with several members that are not literals could hold the same value twice; write Set(a).union(Set(b))");
+      if (distinct.length > 1 && !a.every(literal)) fail("Set(…) with several members that are not literals could hold the same value twice; write Set(a).union(Set(b))");
       const items = `[${distinct.join(", ")}]`;
       return [distinct.length && this.nesting <= 1 && (proof || resolve(el).kind !== "sum") ? items : `(${items} as ${tsType(el)}[])`, ATOM, false];
     }
