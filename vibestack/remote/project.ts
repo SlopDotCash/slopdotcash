@@ -84,7 +84,7 @@ export const DEFAULTS = {
   outputs: ["gen/**", "**/gen/**"],
   lazyOutputs: ["gen/traces/**", "**/gen/traces/**"],
   setup: ["pnpm install --frozen-lockfile --prefer-offline"],
-  setupInputs: ["pnpm-lock.yaml", "pnpm-workspace.yaml", "package.json", ".npmrc", "patches/**"],
+  setupInputs: ["pnpm-lock.yaml", "pnpm-workspace.yaml", "package.json", ".npmrc", "patches/**", ".pnpmfile.cjs", ".pnpmfile.mjs"],
   /** A vendored vibestack names the Dafny its doctor installs in its own source, not in a lockfile. */
   provisionInputs: ["**/vibestack/src/doctor.ts"],
   timeoutMinutes: 1440,
