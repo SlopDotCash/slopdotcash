@@ -24,6 +24,7 @@ describe("boat plan", () => {
 
   it("assumes every type when boat cannot say", () => {
     expect(parseBoatLimits(undefined)).toEqual({ plan: null, available: ["small", "default", "large", "xlarge"], remainingHours: null, activeSandboxes: null, maxActiveSandboxes: null });
+    expect(parseBoatLimits({ ...limits, machineTypes: [] }).available).toEqual(["small", "default", "large", "xlarge"]);
   });
 
   it("steps down from the preferred type, capped by the plan, to default", () => {
