@@ -427,7 +427,10 @@ function SignedInChecks({ runtime, actor }: { runtime: PageRuntime; actor: strin
   const { busy, error, notice, setNotice, act } = useAction(section);
   const [wallet, setWallet] = useState<Wallet>();
   const address = useAddress();
-  const linked = new URLSearchParams(address.split("?")[1]?.split("#")[0] ?? "").get("check");
+  const fragmentAt = address.indexOf("#");
+  const beforeFragment = fragmentAt < 0 ? address : address.slice(0, fragmentAt);
+  const queryAt = beforeFragment.indexOf("?");
+  const linked = new URLSearchParams(queryAt < 0 ? "" : beforeFragment.slice(queryAt + 1)).get("check");
   const linkedId = linked !== null && /^0x[0-9a-f]{64}$/u.test(linked) ? linked : undefined;
   const reload = () => {
     retryOnce(section, key);
