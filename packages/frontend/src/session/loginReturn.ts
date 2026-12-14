@@ -27,10 +27,11 @@ export function parseNext(search: string, origin: string): ParsedNext {
   if (next === "earnings") return { tag: "SameOriginPath", path: "/earnings" };
   if (unsafe(next)) return foreign;
   try {
-    const url = new URL(next, origin);
+    const ownOrigin = new URL(origin).origin;
+    const url = new URL(next, ownOrigin);
     const destination = `${url.pathname}${url.search}${url.hash}`;
-    const resolved = new URL(destination, origin);
-    if (url.origin !== origin || resolved.origin !== origin) return foreign;
+    const resolved = new URL(destination, ownOrigin);
+    if (url.origin !== ownOrigin || resolved.origin !== ownOrigin) return foreign;
     if (isLoginPathname(url.pathname) || isLoginPathname(resolved.pathname)) return foreign;
     if (unsafe(destination)) return foreign;
     return { tag: "SameOriginPath", path: destination };
