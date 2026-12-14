@@ -57,7 +57,7 @@ function minutes(ms: number): string {
 function sameVault(expected: RegisteredVault, listed: unknown): boolean {
   const vault = fieldOf(listed, "vault")
   if (fieldOf(listed, "network") !== expected.network || typeof vault !== "string") return false
-  return vault === expected.vault || (expected.vault.startsWith("0x") && vault.toLowerCase() === expected.vault.toLowerCase())
+  return vault === expected.vault || (/^0x/iu.test(expected.vault) && vault.toLowerCase() === expected.vault.toLowerCase())
 }
 
 export function evaluateVault(expected: RegisteredVault, response: unknown, now: number): CheckResult {
