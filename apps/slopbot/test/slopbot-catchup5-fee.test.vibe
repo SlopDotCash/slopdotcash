@@ -20,7 +20,7 @@ import { reopenKeptFee } from "../src/fee/items.vibe"
 import { feeReviewJob, refreshSubmissionFee } from "../src/fee/refresh.vibe"
 import { checkStandingDeposits } from "../src/fee/standing.vibe"
 import { standingCoverBatch, standingDepositBatch } from "../src/fee/standingRules.ts"
-import { SubmissionFeeMode, feeUnpaid } from "../src/fee/store.vibe"
+import { SubmissionFeeMode, claimAsk, feeUnpaid, markAsked } from "../src/fee/store.vibe"
 import { webhookSettings } from "../src/ingress/webhook.vibe"
 import { type Job, JobQueue, readyJob } from "../src/jobs/job.vibe"
 import { refreshReadyLabel } from "../src/ready/refresh.vibe"
@@ -1174,6 +1174,24 @@ layer(World, { timeout: "240 seconds" })((it) => {
       queued: [1, 2],
       first: 1,
       claimed: [1, 2].map((number) => ({ pull_number: number, next_check_at: iso(tRun + 10 * 60_000) })),
+    })
+  })
+  it.effect('An ask that finishes after its lease was reclaimed does not mark the gate asked: only the job holding the lease records its comment (spec/slopbot/submissionFeeGate.md, "One job asks under a lease, and a failed write hands the lease back")', () => effect {
+    const { fees } = try FeeWorld
+    const pull = pullRef(9901)
+    const firstClaim = try at(t0, claimAsk(pull, iso(t0), iso(t0 - 600_000)))
+    const reclaimed = try at(t0 + 601_000, claimAsk(pull, iso(t0 + 601_000), iso(t0 + 1_000)))
+    const stale = try at(t0 + 602_000, markAsked(pull, 111, iso(t0)))
+    const [held] = (try Effect.promise(() => fees.db.prepare("SELECT state, comment_id, updated_at FROM slopbot_fee_gates WHERE repository_id = ? AND pull_number = ?").bind(repositoryId, pull.number).all())).results
+    const current = try at(t0 + 603_000, markAsked(pull, 222, iso(t0 + 601_000)))
+    const [asked] = (try Effect.promise(() => fees.db.prepare("SELECT state, comment_id, updated_at FROM slopbot_fee_gates WHERE repository_id = ? AND pull_number = ?").bind(repositoryId, pull.number).all())).results
+    try same({ firstClaim, reclaimed, stale, held, current, asked }, {
+      firstClaim: true,
+      reclaimed: true,
+      stale: false,
+      held: { state: "asking", comment_id: null, updated_at: iso(t0 + 601_000) },
+      current: true,
+      asked: { state: "asked", comment_id: 222, updated_at: iso(t0 + 601_000) },
     })
   })
 })
