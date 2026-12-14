@@ -8129,7 +8129,7 @@ await win.close();
     const hazardsFound = async (lines: string[]) => (await eslint.lintText(lines.join("\n"), { filePath: path.join(project, "template/apps/app/src/link.ts") }))[0]!.messages
       .filter((m) => m.ruleId === "code/hazards" || m.ruleId === "no-eval" || m.ruleId === "no-new-func").map((m) => `${m.line} ${m.ruleId}`);
     assert.deepEqual(await hazardsFound([
-      `declare const db: { prepare(q: string): unknown; exec(q: string): unknown }; declare const storage: { sql: { exec(q: string, ...v: unknown[]): unknown } }; declare const frame: Window; declare const id: string, ids: string[], table: string, offset: number, pending: Promise<unknown> | undefined;`,
+      `declare const db: { prepare(q: string): unknown; exec(q: string): unknown }; declare const storage: { sql: { exec(q: string, ...v: unknown[]): unknown } }; declare const frame: Window; declare const id: string, ids: string[], table: string, offset: number, separator: string, pending: Promise<unknown> | undefined;`,
       `window.parent.postMessage({ id }, "*");`,
       `frame.postMessage({ id }, "*");`,
       `window.open("https://example.com", "_blank");`,
@@ -8146,6 +8146,10 @@ await win.close();
       `db.prepare(\`INSERT INTO t (a, \${table}) VALUES (?, \${id})\`);`,
       `db.prepare(\`SELECT * FROM t WHERE name = '\` + id + "'");`,
       `window.open("https://example.com", "_blank", "noreferrer");`,
+      `db.prepare(\`SELECT * FROM t WHERE id IN (\${ids.map(() => "?").join(separator)})\`);`,
+      `db.prepare(\`SELECT * FROM t WHERE id IN (\${ids.map(() => "?").join(") OR 1=1 --")})\`);`,
+      `db.prepare(\`SELECT * FROM t WHERE id IN (\${ids.map(() => "?").join()})\`);`,
+      `db.prepare(\`SELECT * FROM t WHERE id IN (\${["?", "?"].join(separator)})\`);`,
       `frame.addEventListener("click", () => window.open("https://example.com", "_blank"));`,
       `db.prepare(\`SELECT * FROM t WHERE id IN (\${Array.from({ length: ids.length }, () => "?").join(",")})\`);`,
       `db.prepare(\`SELECT * FROM t WHERE id IN (\${ids.map((_, i) => \`?\${i + 1}\`).join(", ")})\`);`,
@@ -8168,8 +8172,8 @@ await win.close();
       `if (!window.open("https://example.com", "_blank")) frame.focus();`,
       `frame.onfocus = () => window.open("https://example.com", "_blank");`,
       `export const checked = () => { const w = window.open("https://example.com", "_blank"); if (!w) frame.focus(); else w.opener = null; };`,
-    ]), ["2 code/hazards", "4 code/hazards", "6 code/hazards", "8 code/hazards", "10 code/hazards", "11 no-eval", "11 no-new-func", "12 code/hazards", "13 code/hazards", "15 code/hazards", "16 code/hazards", "18 code/hazards", "21 code/hazards", "22 code/hazards", "27 code/hazards", "28 code/hazards", "29 code/hazards", "30 code/hazards", "34 code/hazards", "35 code/hazards", "36 code/hazards", "37 code/hazards", "38 code/hazards"],
-      "a message to any embedder, a window that can navigate its opener thrown away, tested or handed to an on… handler, a value spliced into SQL, a stub, eval and an emulator loaded by an app fail the lint; a message to its own frame, a window kept to clear its opener, kept in a promise, handed to the next then or opened noreferrer, a table or column name, a placeholder list numbered from an offset and bound SQL do not");
+    ]), ["2 code/hazards", "4 code/hazards", "6 code/hazards", "8 code/hazards", "10 code/hazards", "11 no-eval", "11 no-new-func", "12 code/hazards", "13 code/hazards", "15 code/hazards", "16 code/hazards", "18 code/hazards", "21 code/hazards", "22 code/hazards", "27 code/hazards", "28 code/hazards", "29 code/hazards", "30 code/hazards", "34 code/hazards", "35 code/hazards", "36 code/hazards", "37 code/hazards", "38 code/hazards", "39 code/hazards", "40 code/hazards", "42 code/hazards"],
+      "a message to any embedder, a window that can navigate its opener thrown away, tested or handed to an on… handler, a value spliced into SQL, a placeholder list joined by a separator the code does not spell out as a comma, a stub, eval and an emulator loaded by an app fail the lint; a message to its own frame, a window kept to clear its opener, kept in a promise, handed to the next then or opened noreferrer, a table or column name, a placeholder list numbered from an offset or joined by its default comma and bound SQL do not");
     assert.deepEqual((await eslint.lintText([
       `if (!window.open("https://example.com", "_blank")) window.focus();`,
       `if (!window.open("https://example.com", "_blank", "noopener")) window.focus();`,
