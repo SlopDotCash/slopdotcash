@@ -719,7 +719,6 @@ function makeSolanaReader(transport: SolanaTransport) {
           { dataSize: SOLANA_SUBMISSION_FEE_DEPOSIT_BYTES },
           { memcmp: { offset: 0, bytes: base58Encode(DEPOSIT_DISCRIMINATOR) } },
           { memcmp: { offset: DEPOSIT_OFFSETS.mint, bytes: config.mint } },
-          { memcmp: { offset: DEPOSIT_OFFSETS.keptTo, bytes: config.feeWallet } },
         ],
       },
     ], ProgramAccountsWithContextReply)
@@ -1086,7 +1085,7 @@ effect function scanSolana(config: SolanaLedgerConfig, chain: SolanaChain, listi
     const read = try chain.records(fresh.map(([account]) => account), listing.openSlot)
     for (const [account, id] of fresh) {
       const record = read.records.get(account) ?? null
-      if (record === null || Number(record.id) !== id || record.mint !== config.mint || record.keptTo !== config.feeWallet) {
+      if (record === null || Number(record.id) !== id || record.mint !== config.mint) {
         skipped += 1
         continue
       }

@@ -251,9 +251,15 @@ export function solanaFeeRpc(ledger: FakeSolanaLedger): Handler {
         return answered({ context: { slot: ledger.slot }, value: addrs.map((addr) => accountPayload(ledger, addr)) });
       }
       case "getProgramAccounts": {
-        const opts = (call.params[1] ?? {}) as { readonly withContext?: boolean; readonly dataSlice?: { readonly offset: number; readonly length: number } };
+        const opts = (call.params[1] ?? {}) as { readonly withContext?: boolean; readonly dataSlice?: { readonly offset: number; readonly length: number }; readonly filters?: ReadonlyArray<{ readonly dataSize?: number; readonly memcmp?: { readonly offset: number; readonly bytes: string } }> };
         const entries = [...ledger.deposits.values()]
-          .filter((deposit) => deposit.open && (deposit.mint ?? ledger.mint) === ledger.mint && (deposit.keptTo ?? ledger.feeWallet) === ledger.feeWallet)
+          .filter((deposit) => deposit.open && (opts.filters ?? []).every((filter) => {
+            const full = encodeDeposit(deposit, ledger);
+            if (filter.dataSize !== undefined && full.length !== filter.dataSize) return false;
+            if (filter.memcmp === undefined) return true;
+            const wanted = base58Decode(filter.memcmp.bytes);
+            return wanted !== undefined && wanted.every((byte, index) => full[filter.memcmp.offset + index] === byte);
+          }))
           .map((deposit) => {
             const full = encodeDeposit(deposit, ledger);
             const slice = opts.dataSlice === undefined ? full : full.subarray(opts.dataSlice.offset, opts.dataSlice.offset + opts.dataSlice.length);

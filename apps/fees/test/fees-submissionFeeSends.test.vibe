@@ -727,4 +727,37 @@ layer(Started, { excludeTestServices: true, timeout: "240 seconds" })((it) => {
       prioritized: ["sent", [{ id: 27, refund: true }, { id: 22, refund: true }, { id: 23, refund: true }, { id: 24, refund: true }, { id: 25, refund: true }]],
     }))
   })
+  it.effect(`A Solana deposit kept to the wrong wallet is recorded and refused as wrong_kept_to, and the Worker never resolves it (spec/fees/submissionFeeDeposits.md, "A deposit pays its pull request only when it meets every term, and only one deposit pays it"; spec/fees/submissionFeeDeposits.md, "What may be sent for a deposit is the pull request row's due outcome or a refund")`, () => effect {
+    const world = try World
+    const { solana } = world
+    try ask(240, 240)
+    solana.deposits.set(40, {
+      id: 40,
+      payer: solanaPayerY,
+      nonce: 40n,
+      item: item(240),
+      amount: 2_000_000n,
+      depositedAt: Math.floor(start / 1000),
+      keptTo: solanaPayerX,
+      open: true,
+    })
+    const solanaEnv = (mode: "dry_run" | "live"): SubmissionFeeWorkerEnv => ({
+      SUBMISSION_FEE_MODE: "off",
+      SUBMISSION_FEE_SOLANA_MODE: mode,
+      RPC_URL_SUBMISSION_FEE_SOLANA: world.solanaUrl,
+      SUBMISSION_FEE_SOLANA_MAX_LAMPORTS_PER_TX: "20000",
+      SUBMISSION_FEE_SOLANA_MAX_LAMPORTS_PER_DAY: "2000000",
+      ...mode === "live" ? { SUBMISSION_FEE_SOLANA_RESOLVER_SEED: solanaResolverSeed } : {},
+    })
+    try provided(depositPass(solanaEnv("dry_run"), feeNetworks))
+    schema WrongKeptSeen { readonly accepted: number | null; readonly reject_reason: string | null; readonly state: string; readonly kept_to: string }
+    const recorded = try provided(rows(WrongKeptSeen, sql`SELECT accepted, reject_reason, state, kept_to FROM submission_fee_deposits WHERE network = ${SOLANA_SUBMISSION_FEE_NETWORK} AND deposit_id = 40`))
+    try provided(depositPass(solanaEnv("live"), feeNetworks))
+    const afterLive = try provided(rows(WrongKeptSeen, sql`SELECT accepted, reject_reason, state, kept_to FROM submission_fee_deposits WHERE network = ${SOLANA_SUBMISSION_FEE_NETWORK} AND deposit_id = 40`))
+    try Effect.try(() => assert.deepStrictEqual({ recorded, afterLive }, {
+      recorded: [{ accepted: 0, reject_reason: "wrong_kept_to", state: "open", kept_to: solanaPayerX }],
+      afterLive: [{ accepted: 0, reject_reason: "wrong_kept_to", state: "open", kept_to: solanaPayerX }],
+    }))
+  })
+
 })
