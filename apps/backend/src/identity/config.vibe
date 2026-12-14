@@ -29,10 +29,15 @@ effect function identityKey(name: string, text: string | undefined) {
   return value
 }
 
+export function identityLoopbackAllowed(value: string | undefined): boolean {
+  const folded = value?.trim().toLowerCase()
+  return folded === "1" || folded === "true"
+}
+
 effect function publicOrigins(vars: IdentityVars) {
   const tier = try tierOf(vars.SLOP_ENVIRONMENT)
   const configured = vars.IDENTITY_PUBLIC_ORIGIN
-  if (configured !== undefined && vars.IDENTITY_ALLOW_LOOPBACK === "1" && localDevelopmentOrigin(configured)) return { publicOrigin: configured, site: `${configured}/login`, browserOrigins: new Set([configured]), loopback: true }
+  if (configured !== undefined && identityLoopbackAllowed(vars.IDENTITY_ALLOW_LOOPBACK) && localDevelopmentOrigin(configured)) return { publicOrigin: configured, site: `${configured}/login`, browserOrigins: new Set([configured]), loopback: true }
   const canonical = tier === "local" ? undefined : deploymentOrigins(tier)
   if (canonical === undefined || (configured ?? canonical.identity) !== canonical.identity) throw new ConfigInvalid({ name: "IDENTITY_PUBLIC_ORIGIN", issue: "neither the tier's identity origin nor an enabled loopback origin" })
   return { publicOrigin: canonical.identity, site: canonical.site, browserOrigins: new Set(canonical.browserOrigins), loopback: false }

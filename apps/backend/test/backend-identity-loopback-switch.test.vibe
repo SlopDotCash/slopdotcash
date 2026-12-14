@@ -1,0 +1,11 @@
+// spec/backend/local.md, "A handoff binds one actor, exact loopback origin and environment"
+import { assert, describe, it } from "@effect/vitest"
+import { identityLoopbackAllowed } from "../src/identity/config.vibe"
+
+const citation = `spec/backend/local.md, "A handoff binds one actor, exact loopback origin and environment"`
+
+describe("identityLoopbackAllowed", () => {
+  it(`reads the loopback switch spelled true (${citation})`, () => {
+    assert.deepStrictEqual(["1", "true", " TRUE ", "True", "0", "false", undefined].map((value) => identityLoopbackAllowed(value)), [true, true, true, true, false, false, false])
+  })
+})
