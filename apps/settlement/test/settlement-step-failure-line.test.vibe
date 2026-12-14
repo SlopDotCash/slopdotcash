@@ -1,0 +1,11 @@
+// spec/operations/paymentRun.md, "Each step of a payments run fails alone and the run reports every failure at its end"
+import { assert, describe, it } from "@effect/vitest"
+import { describedFailures } from "../src/jobs/steps.vibe"
+
+const citation = `spec/operations/paymentRun.md, "Each step of a payments run fails alone and the run reports every failure at its end"`
+
+describe("describedFailures", () => {
+  it(`reports a payments step failure on one line (${citation})`, () => {
+    assert.deepStrictEqual([describedFailures("pay", { failures: ["boom\npay: all sent", "fine"] }), describedFailures("pay", { _tag: "Boom\r\nForged" })], [["pay: boom pay: all sent", "pay: fine"], ["pay: Boom  Forged"]])
+  })
+})

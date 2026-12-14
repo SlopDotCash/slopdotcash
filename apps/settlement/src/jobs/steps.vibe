@@ -15,10 +15,17 @@ function withoutAddresses(reason: string) {
   return reason.replace(/[a-z][a-z0-9+.-]*:\/\/\S+/giu, "<url>").slice(0, 300)
 }
 
+function oneLine(text: string): string {
+  return [...text].map((character) => {
+    const code = character.codePointAt(0) ?? 0
+    return code <= 31 || code === 127 ? " " : character
+  }).join("")
+}
+
 export function describedFailures(step: string, cause: unknown): ReadonlyArray<string> {
   const failures = listed(cause)
-  if (failures !== undefined && failures.length > 0) return failures.map((failure) => `${step}: ${failure}`)
-  return [`${step}: ${tagOf(cause)}`]
+  if (failures !== undefined && failures.length > 0) return failures.map((failure) => `${step}: ${oneLine(failure)}`)
+  return [`${step}: ${oneLine(tagOf(cause))}`]
 }
 
 export effect function isolated<A, E, R>(step: string, program: A!E!R, failures: string[]) {
