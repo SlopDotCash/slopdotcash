@@ -515,12 +515,15 @@ describe("vite.ts, conformance.ts, conform.ts, machine.ts, util.ts, remote-cache
     expect(plugin.name).toBe("vibestack:vibelang-hmr-guard");
   });
 
-  it("refuses blank or padding-duplicated conformance keys", async () => {
+  it("refuses blank, padding-duplicated, or visually identical conformance keys", async () => {
     const oracle = { initial: 0, enabled: () => true, step: (state: number) => state, parseState: (raw: unknown) => typeof raw === "number" ? raw : undefined, parseEvent: (raw: unknown) => raw as { type: string } };
     const found = { spec: "spec/demo.md", source: "gen/demo.ts", sender: false, events: [{ type: "go" }], journeys: [], shape: "scalar" as const };
     const driver = { reset: () => {}, dispatch: () => "accepted" as const, observe: () => 0 };
     await expect(check(oracle, found, driver, { keys: ["  "], walks: 0, paths: false })).rejects.toThrow("conformance keys must be distinct nonempty strings");
     await expect(check(oracle, found, driver, { keys: ["a", " a"], walks: 0, paths: false })).rejects.toThrow("conformance keys must be distinct nonempty strings");
+    await expect(check(oracle, found, driver, { keys: ["a", "a\u200b"], walks: 0, paths: false })).rejects.toThrow("conformance keys must be distinct nonempty strings");
+    await expect(check(oracle, found, driver, { keys: ["\u00e9", "e\u0301"], walks: 0, paths: false })).rejects.toThrow("conformance keys must be distinct nonempty strings");
+    await expect(check(oracle, found, driver, { keys: ["\u200b"], walks: 0, paths: false })).rejects.toThrow("conformance keys must be distinct nonempty strings");
   });
 
   it("canonicalizes Map/Set injectively, rejects cycles, detects .effect.ts in shelled, and clones Map/Set/Date in prove", () => {
