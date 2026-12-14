@@ -95,7 +95,7 @@ export effect function decodedJson<S extends Schema.Constraint>(schema: S, text:
 
 export function wholeNumber(text: string | undefined): number {
   if (text === undefined) return -1
-  const value = /^0x[\da-f]{1,13}$/iu.test(text) || /^(?:0|[1-9]\d{0,15})$/u.test(text) ? Number(text) : -1
+  const value = /^0x[\da-fA-F]{1,13}$/u.test(text) || /^(?:0|[1-9]\d{0,15})$/u.test(text) ? Number(text) : -1
   return Number.isSafeInteger(value) ? value : -1
 }
 

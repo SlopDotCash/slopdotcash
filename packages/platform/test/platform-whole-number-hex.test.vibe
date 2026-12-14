@@ -1,0 +1,11 @@
+// spec/backend/listing.md, "A restricted project is closed on every public route and a paused one stays listed"
+import { assert, describe, it } from "@effect/vitest"
+import { wholeNumber } from "../src/d1.vibe"
+
+const citation = `spec/backend/listing.md, "A restricted project is closed on every public route and a paused one stays listed"`
+
+describe("wholeNumber", () => {
+  it(`reads only the written hex form (${citation})`, () => {
+    assert.deepStrictEqual([wholeNumber("0X10"), wholeNumber("0xAB"), wholeNumber("0x10"), wholeNumber("42"), wholeNumber(undefined)], [-1, 171, 16, 42, -1])
+  })
+})
