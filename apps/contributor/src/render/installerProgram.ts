@@ -604,11 +604,12 @@ function artifactOriginOf(origin: string): Checked<string> {
   return { kind: "valid", value: origin.replace(/\/$/u, "") };
 }
 
-function testOriginRefusal(name: string, origin: string): string | undefined {
+export function testOriginRefusal(name: string, origin: string): string | undefined {
   const parsed = URL.parse(origin);
   if (parsed === null) return invalidUrl;
   const isFile = parsed.protocol === "file:";
-  const isLoopbackHttp = parsed.protocol === "http:" && parsed.hostname === "127.0.0.1";
+  const host = parsed.hostname.replace(/\.$/u, "");
+  const isLoopbackHttp = parsed.protocol === "http:" && (host === "127.0.0.1" || host === "localhost" || (host.endsWith(".localhost") && host.length > ".localhost".length));
   return (!isFile && !isLoopbackHttp) || parsed.search || parsed.hash
     ? `[Slop] test ${name} must be an unparameterized file:// or loopback http://127.0.0.1 origin`
     : undefined;
