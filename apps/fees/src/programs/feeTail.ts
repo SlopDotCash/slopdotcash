@@ -263,5 +263,8 @@ export function sanitizeFeeTail(value: unknown, worker: string): TailObservation
 export function requireSolanaProbeCandidate(value: string): string | undefined {
   const url = URL.parse(value);
   if (url === null) return undefined;
-  return candidateAccepted(url.protocol === "https:", url.hostname.endsWith(".helius-rpc.com"), url.username === "", url.password === "", url.hash === "", url.port === "" || url.port === "443") ? url.href : undefined;
+  const hostname = url.hostname.replace(/\.$/u, "");
+  if (!candidateAccepted(url.protocol === "https:", hostname.endsWith(".helius-rpc.com"), url.username === "", url.password === "", url.hash === "", url.port === "" || url.port === "443")) return undefined;
+  url.hostname = hostname;
+  return url.href;
 }
