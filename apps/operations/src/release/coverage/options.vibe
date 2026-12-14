@@ -7,8 +7,15 @@ import { ReleaseRefused, type Run, startRun } from "../run/run.vibe"
 export error OutputUnwritable { path: string }
 export error DataOptionsRefused { message: string }
 
+export function outputLines(values: Readonly<Record<string, string | number | boolean>>): string | undefined {
+  const entries = Object.entries(values)
+  if (entries.some(([key, value]) => !/^[A-Za-z0-9_-]+$/u.test(key) || /[\r\n]/u.test(String(value)))) return undefined
+  return entries.map(([key, value]) => `${key}=${String(value)}\n`).join("")
+}
+
 export effect function writeOutputs(values: Readonly<Record<string, string | number | boolean>>) {
-  const lines = Object.entries(values).map(([key, value]) => `${key}=${String(value)}\n`).join("")
+  const lines = outputLines(values)
+  if (lines === undefined) throw new OutputUnwritable({ path: "GITHUB_OUTPUT" })
   try Console.log(lines.trimEnd())
   const path = try Config.withDefault(Config.String("GITHUB_OUTPUT"), "")
   if (path === "") return

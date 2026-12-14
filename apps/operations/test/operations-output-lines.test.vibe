@@ -1,0 +1,11 @@
+// spec/operations/releaseCoverage.md, "Source-bound receipts satisfy only the lanes they actually ran"
+import { assert, describe, it } from "@effect/vitest"
+import { outputLines } from "../src/release/coverage/options.vibe"
+
+const citation = `spec/operations/releaseCoverage.md, "Source-bound receipts satisfy only the lanes they actually ran"`
+
+describe("outputLines", () => {
+  it(`keeps each output on its own line (${citation})`, () => {
+    assert.deepStrictEqual([outputLines({ eligible: true, lanes: 2 }), outputLines({ eligible: "true\ninjected=1" }), outputLines({ "bad key": 1 })], ["eligible=true\nlanes=2\n", undefined, undefined])
+  })
+})
