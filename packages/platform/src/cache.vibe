@@ -29,8 +29,11 @@ export function httpDateMillis(value: string | undefined): number | undefined {
   const imf = /^(Sun|Mon|Tue|Wed|Thu|Fri|Sat), ([0-9]{2}) (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) ([0-9]{4}) ([0-9]{2}):([0-9]{2}):([0-9]{2}) GMT$/u.exec(value)
   const rfc850 = /^(Sunday|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday), ([0-9]{2})-(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)-([0-9]{2}) ([0-9]{2}):([0-9]{2}):([0-9]{2}) GMT$/u.exec(value)
   const asctime = /^(Sun|Mon|Tue|Wed|Thu|Fri|Sat) (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) ([ 0-9][0-9]) ([0-9]{2}):([0-9]{2}):([0-9]{2}) ([0-9]{4})$/u.exec(value)
+  const currentYear = new Date().getUTCFullYear()
+  const rfc850Candidate = Math.floor(currentYear / 100) * 100 + Number(rfc850?.[4] ?? 0)
+  const rfc850Year = rfc850Candidate > currentYear + 50 ? rfc850Candidate - 100 : rfc850Candidate
   const parts = imf !== null ? { day: imf[1], date: Number(imf[2]), month: httpMonths[imf[3] ?? ""], year: Number(imf[4]), hour: Number(imf[5]), minute: Number(imf[6]), second: Number(imf[7]) }
-    : rfc850 !== null ? { day: (rfc850[1] ?? "").slice(0, 3), date: Number(rfc850[2]), month: httpMonths[rfc850[3] ?? ""], year: 1900 + Number(rfc850[4]), hour: Number(rfc850[5]), minute: Number(rfc850[6]), second: Number(rfc850[7]) }
+    : rfc850 !== null ? { day: (rfc850[1] ?? "").slice(0, 3), date: Number(rfc850[2]), month: httpMonths[rfc850[3] ?? ""], year: rfc850Year, hour: Number(rfc850[5]), minute: Number(rfc850[6]), second: Number(rfc850[7]) }
     : asctime !== null ? { day: asctime[1], date: Number(asctime[3]), month: httpMonths[asctime[2] ?? ""], year: Number(asctime[7]), hour: Number(asctime[4]), minute: Number(asctime[5]), second: Number(asctime[6]) }
     : undefined
   if (parts === undefined || parts.month === undefined || parts.hour > 23 || parts.minute > 59 || parts.second > 60) return undefined
