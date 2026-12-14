@@ -54,13 +54,28 @@ observation. This rejects stale preflight even after reselecting the same URL.
 The keeper still needs reviewed deployment, gas, signer and payment authority
 checks after preflight.
 
-The scheduled Solana keeper may repeat one read on the same endpoint per tick
-after an HTTP 429 with a usable Retry-After delay that fits the remaining time.
-It waits at least the stated delay. A 429 that cannot be retried suspends
-further reads on that endpoint for the tick. Transaction dispatch follows the
-existing signed-attempt rules.
+Scheduled Solana keepers and the Robinhood mainnet keeper space reads on
+the selected endpoint by at least 360 milliseconds. This applies only to
+the methods in `pacedKeeperRead`. One HTTP 429 per tick may repeat the
+same read on the same endpoint if Retry-After is present, at most ten
+seconds, and leaves room for the full request timeout in the eight-minute
+retry window. Wait at least one second and at least the requested delay.
+An unrecoverable 429 suspends the covered reads for that tick. The next
+tick starts with a fresh retry allowance. The EVM scanner still advances
+only after it verifies and indexes every event in the page. Transaction
+submission stays under the existing signed-attempt rules.
 
 ```quint
+pure def pacedKeeperRead(chain: Chain, method: str): bool =
+  if (chain == RobinhoodMainnet)
+    Set("eth_chainId", "eth_getTransactionReceipt", "eth_getBlockByNumber", "eth_getCode",
+        "eth_getStorageAt", "eth_call", "eth_getLogs").contains(method)
+  else Set(SolanaMainnet, SolanaDevnet, SolanaTestnet).contains(chain) and
+    Set("getGenesisHash", "getSlot", "getBlockHeight", "getBlock", "getBlockTime", "getLatestBlockhash", "isBlockhashValid",
+        "getFirstAvailableBlock", "getAccountInfo", "getMultipleAccounts", "getProgramAccounts", "getMinimumBalanceForRentExemption",
+        "getSignaturesForAddress", "getTransaction", "getSignatureStatuses", "getFeeForMessage").contains(method)
+pure def lawTransactionSubmissionNeverPaced(chain: Chain): bool =
+  not(pacedKeeperRead(chain, "eth_sendRawTransaction")) and not(pacedKeeperRead(chain, "sendTransaction"))
 pure def canPreflight(k: KeeperRpc, endpointId: int, selectionId: int): bool =
   k.phase == EndpointResolved and k.endpoint > 0 and endpointId == k.endpoint and selectionId == k.selection
 pure def preflight(k: KeeperRpc, endpointId: int, selectionId: int, observedChain: Chain, observationAvailable: bool): KeeperRpc =
@@ -82,6 +97,7 @@ pure def sometimesOverrideReady(k: KeeperRpc): bool = k.phase == ChainReady and 
 pure def sometimesInvalidOverride(k: KeeperRpc): bool = k.phase == InvalidOverride
 pure def sometimesWrongChain(k: KeeperRpc): bool = k.phase == WrongChain
 pure def sometimesUnavailable(k: KeeperRpc): bool = k.phase == PreflightUnavailable
+pure val chainValues = Set(BaseMainnet, BaseSepolia, EthereumMainnet, EthereumSepolia, RobinhoodMainnet, RobinhoodTestnet, SolanaMainnet, SolanaDevnet, SolanaTestnet)
 pure val kValues = Set(initial, resolve(initial), resolve(chooseOverride(initial, HttpsOverride, 2, 1)))
 pure val endpointIdValues = Set(0, 1, 2)
 pure val selectionIdValues = Set(0, 1, 2, 3)

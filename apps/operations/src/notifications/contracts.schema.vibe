@@ -9,10 +9,10 @@ export const slopbotSpendNoticePath = "/v1/slopbot-spend"
 export const slopbotFailureNoticePath = "/v1/slopbot-failure"
 export const slopbotSpendIntervalMicroUsd = 500_000_000
 
-export const SenderAddress = Schema.String.check(Schema.isPattern(/^[a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?@slop\.cash$/u))
+export const SenderAddress = Schema.String.check(Schema.isPattern(/^(?=[^@]{1,64}@)[a-z0-9]+(?:[-_.][a-z0-9]+)*@slop\.cash$/u))
 
 export const EmailAddress = Schema.String.check(
-  Schema.isPattern(/^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]{1,64}@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$/u),
+  Schema.isPattern(/^(?=[^@]{1,64}@)[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+(?:\.[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+)*@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$/u),
 )
 
 export const AdminRecipients = Schema.Array(EmailAddress).check(

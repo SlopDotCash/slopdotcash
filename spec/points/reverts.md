@@ -25,8 +25,8 @@ keyword (close, closes, closed, fix, fixes, fixed, resolve, resolves,
 resolved, any case, with an optional colon). A fix reference to an issue
 never matches, because only merged pull requests are compared.
 
-A reverted pull request is held (`reverted`) and its own and its reviews'
-credit is not offered; a revert pull request is held (`revert`). Both
+A reverted pull request is held (`reverted`), as is the revert itself
+(`revert`). Neither earns merge or review credit. Both
 publish their own value coverage status, `reverted` with `revertedBy` (the
 effective revert's number) and `revert`, and the [Points
 journal](./journal.md) zeroes credit already recorded for either while its

@@ -28,7 +28,7 @@ export interface Registry {
 
 const evmNetworks: Readonly<Record<string, ReviewedEvm["network"]>> = { "base-mainnet": "Base", "robinhood-mainnet": "Robinhood", ethereum: "Ethereum" };
 
-const reviewedCodeRegionLength: Readonly<Record<string, number>> = { f250228d87493c024737de9dea4290ed0d28ed777eaddf17b874d493b77274a6: 731_040 };
+const reviewedCodeRegionLength: Readonly<Record<string, number>> = { "acbf80a759a3ee33794e0fc51d4cd5cddaa72a040da2849555761044550084e3": 743_088 };
 
 const evmOf = (entry: ReviewedFactory): ReadonlyArray<ReviewedEvm> => {
   const network = Object.hasOwn(evmNetworks, entry.network) ? evmNetworks[entry.network] : undefined;

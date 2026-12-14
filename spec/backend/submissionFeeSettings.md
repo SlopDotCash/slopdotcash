@@ -26,16 +26,19 @@ asked after it.
 
 ### Submission fee settings are exact, bounded and off unless enabled with a valid amount
 
-When present, `submissionFee` is exactly `{ enabled }` or
-`{ enabled, amountMinor }` ("has unexpected or missing fields"); `enabled` is
+When present, `submissionFee` requires `enabled` and allows only two optional
+fields, `amountMinor` and `standingDeposits` ("has unexpected or missing
+fields"). The optional boolean `standingDeposits` defaults to true, so the
+project accepts [standing deposits](../fees/submissionFeeStandingDeposits.md)
+unless the owner refuses them (operator decision, 23 November 2026). `enabled` is
 a boolean ("must be a boolean") and `amountMinor` a base-unit decimal string
 of the six-decimal stablecoin amount, `[1-9][0-9]{0,15}`, from 1,000,000 to
 10,000,000 ("project.slopbot.submissionFee.amountMinor must be a base-unit
 amount from 1000000 to 10000000"); the registry refuses an owner revision
-otherwise. The shell parses the text and supplies `exactShape` (exactly
-those keys, `enabled` a boolean), `amountWellFormed` (a string of that digit
-pattern) and the amount; a digit string beyond the safe integer range is not
-well formed. Absent means off. The effective setting is
+otherwise. The shell parses the text and supplies `exactShape` (the allowed
+keys and boolean types above), `amountWellFormed` (a string of that digit
+pattern) and the amount. A digit string beyond the safe integer range is not
+well formed. An absent `submissionFee` means off. The effective setting is
 on only while `enabled` is true and the amount, `amountMinor` or else the
 default 2,000,000, is inside the limits; otherwise it is off, so a stored
 amount outside the current range reads as off, never as another amount

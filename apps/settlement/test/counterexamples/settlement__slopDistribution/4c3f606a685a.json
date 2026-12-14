@@ -1,0 +1,85 @@
+{
+  "origin": "journey \"Story: File each closed month once and build claim trees from finalized wallets\" / \"A tree pins only finalized payable wallets, provisionally in dry run and for the distributor's lifetime once live\"",
+  "seed": 1,
+  "trace": [
+    [
+      "distribution",
+      {
+        "type": "setMode",
+        "mode": "DryRun",
+        "by": "owner"
+      }
+    ],
+    [
+      "distribution",
+      {
+        "type": "observeFinalized",
+        "block": 1,
+        "by": "worker"
+      }
+    ],
+    [
+      "distribution",
+      {
+        "type": "fileMonth",
+        "request": {
+          "period": 202612,
+          "closed": true,
+          "allocationsFrozen": true,
+          "inputsComplete": true,
+          "share": [
+            8
+          ],
+          "projects": [
+            {
+              "project": "a",
+              "reserved": [
+                0,
+                0,
+                5
+              ],
+              "usdMicro": true,
+              "obligationsCreated": true,
+              "exclusions": [],
+              "contributors": [
+                {
+                  "actor": 1,
+                  "weight": [
+                    3
+                  ]
+                },
+                {
+                  "actor": 2,
+                  "weight": [
+                    1
+                  ]
+                }
+              ],
+              "maintainers": []
+            }
+          ],
+          "inputDigest": "inputs",
+          "filedAt": 1
+        },
+        "by": "worker"
+      }
+    ],
+    [
+      "distribution",
+      {
+        "type": "buildTree",
+        "id": 1,
+        "wallets": [
+          {
+            "actor": 1,
+            "wallet": "wallet",
+            "payable": true,
+            "finalizedBlock": 1
+          }
+        ],
+        "digest": "digest",
+        "by": "worker"
+      }
+    ]
+  ]
+}

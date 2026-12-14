@@ -1,7 +1,8 @@
 // spec/frontend/navigation.md, "Story: Resume an authorized destination after signing in"; spec/backend/accounts.md, "A web sign-in consumes one web assertion and opens a public membership"; spec/backend/identity.md, "At most one poll receives the flow's identity"; spec/points/projectionTransport.md, "Story: Read the published projection without mistaking a reset for a refusal"
 import { createHash, generateKeyPairSync, sign } from "node:crypto";
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, truncateSync, writeFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { type Role, templatePaths } from "@repo/contributor/render/fields";
 import { acceptedRevisions, guideRendererPaths, rendererSourcePaths, sha256Hex as templateSha, sourceRepository, templateFilePath, templateGroup, templateSha256 } from "@repo/contributor/render/templateIndex";
@@ -21,7 +22,7 @@ import { createBuilder } from "vite";
 import type { BrowserCommand, BrowserCommandContext } from "vitest/node";
 import { feeNetworks } from "@repo/backend/client";
 import { FEE_RECIPIENT, type EscrowStack, escrowStack, word } from "@repo/settlement/testing/evm";
-import type { Answered, Box, Bucket, Deployed, Diagnostics, Downloaded, Layout, LeaderboardTransport, Method, Op, Published, Result, Roles, Row, Sent, Shown, Target, VaultPurpose, Verification } from "./protocol.ts";
+import type { Answered, Box, Bucket, Deployed, Diagnostics, Downloaded, Layout, LeaderboardTransport, Method, Op, Published, Result, Roles, Row, Sent, Shown, Target, Upload, VaultPurpose, Verification } from "./protocol.ts";
 import { enlargeText } from "./textSize.ts";
 import { type Wallets, homeChainId, injectWallets } from "./wallets.ts";
 
@@ -269,7 +270,7 @@ async function open({ assets, script, identityScript, slopbotScript }: Built, ch
     script,
     assets,
     d1: { SLOP_DB: "slop-private" },
-    r2: ["PRIVATE_TRACES", "SECURITY_REPORTS", "VETTING_EVIDENCE"],
+    r2: ["PRIVATE_TRACES", "SECURITY_REPORTS", "VETTING_EVIDENCE", "BLOG_MEDIA"],
     vars: {
       ...roles,
       SLOP_ENVIRONMENT: "production",
@@ -278,6 +279,7 @@ async function open({ assets, script, identityScript, slopbotScript }: Built, ch
       MONTHLY_PAYMENT_SCHEDULE: '{"firstPeriod":"2026-11","cutoffSecondsAfterPeriodEnd":259200}',
       SLOP_PRIVATE_INTAKE_MODE: "on",
       SECURITY_REPORT_DEPOSIT: "live",
+      HUMAN_CHECKS_MODE: "live",
       TRACE_AUTH_SECRET: "trace-auth-secret-for-the-browser-journeys-0001",
       SLOP_GITHUB_READ_TOKEN: readToken,
       VETTING_RESULT_PUBLIC_KEYS: signer.configured,
@@ -290,7 +292,7 @@ async function open({ assets, script, identityScript, slopbotScript }: Built, ch
         name: "slopbot",
         script: slopbotScript,
         d1: { SLOPBOT_DB: "slop-private" },
-        vars: { SLOPBOT_APP_ID: github.app.id, SLOPBOT_APP_PRIVATE_KEY: github.app.privateKeyPem },
+        vars: { SLOPBOT_APP_ID: github.app.id, SLOPBOT_APP_PRIVATE_KEY: github.app.privateKeyPem, HUMAN_CHECKS_MODE: "live" },
       },
       SLOP_IDENTITY: {
         name: "identity",
@@ -387,6 +389,13 @@ function runningOf(context: BrowserCommandContext): Instance {
   const running = slots.get(context.sessionId)?.instance;
   if (running === undefined) throw new Error("site: start the site first");
   return running;
+}
+
+function sparseUpload(file: Upload, sizeBytes: number): string {
+  const path = join(mkdtempSync(join(tmpdir(), "slop-upload-")), file.name);
+  writeFileSync(path, Buffer.from(file.bytes));
+  truncateSync(path, sizeBytes);
+  return path;
 }
 
 function pageOf(into: Session): Page {
@@ -614,7 +623,7 @@ async function reviewedVault(stack: EscrowStack, vault: string, owner: string, b
   };
 }
 
-async function vault(running: Instance, projectId: string, purpose: VaultPurpose): Promise<Deployed> {
+async function vault(running: Instance, projectId: string, purpose: VaultPurpose, walletAuthorization?: "automatic-v1"): Promise<Deployed> {
   const { started, session } = running;
   const chain = await walletChain(session, homeChainId);
   const [depositor, owner] = [chain.accounts[0], chain.accounts[6]];
@@ -638,7 +647,7 @@ async function vault(running: Instance, projectId: string, purpose: VaultPurpose
     if (record === undefined || author === undefined) throw new Error(`site: no project ${projectId}`);
     const recorded = fieldsOf(JSON.parse(String(record.manifest))) ?? {};
     const deployment = purpose === "ordinary"
-      ? await reviewedVault(stack, created, ownerAddress, block)
+      ? { ...await reviewedVault(stack, created, ownerAddress, block), ...(walletAuthorization ? { walletAuthorization, bindingConsentNonceLimit: 1 } : {}) }
       : {
           network: vaultNetwork,
           vault: created,
@@ -822,7 +831,7 @@ async function run(context: BrowserCommandContext, op: Op): Promise<unknown> {
       await started.replace(op.bucket, op.key, op.text);
       return null;
     case "vault":
-      return vault(running, op.projectId, op.purpose);
+      return vault(running, op.projectId, op.purpose, op.walletAuthorization);
     case "bindPayout":
       await bindPayout(running, op.githubId, op.vault);
       return null;
@@ -887,9 +896,11 @@ async function run(context: BrowserCommandContext, op: Op): Promise<unknown> {
     case "blockCookies":
       session.cookiesBlocked = true;
       return null;
-    case "upload":
-      await locate(pageOf(session), op.target).first().locator("xpath=descendant-or-self::input[@type='file']").first().setInputFiles({ name: op.file.name, mimeType: op.file.mimeType, buffer: Buffer.from(op.file.bytes) });
+    case "upload": {
+      const input = locate(pageOf(session), op.target).first().locator("xpath=descendant-or-self::input[@type='file']").first();
+      await input.setInputFiles(op.file.sizeBytes === undefined ? { name: op.file.name, mimeType: op.file.mimeType, buffer: Buffer.from(op.file.bytes) } : sparseUpload(op.file, op.file.sizeBytes));
       return null;
+    }
     case "fetch":
       return pageOf(session).evaluate(async ({ method, path, body }) => {
         const response = await fetch(path, { method, credentials: "same-origin", headers: body === undefined ? {} : { "content-type": "application/json" }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
@@ -985,6 +996,8 @@ async function run(context: BrowserCommandContext, op: Op): Promise<unknown> {
       await locate(pageOf(session), op.target).first().scrollIntoViewIfNeeded();
       await pageOf(session).evaluate(() => document.fonts.ready.then(() => undefined));
       return null;
+    case "title":
+      return pageOf(session).title();
     case "back":
       await pageOf(session).goBack({ waitUntil: "load" });
       return null;

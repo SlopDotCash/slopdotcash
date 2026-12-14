@@ -379,6 +379,62 @@ export function planPackage(root: string, opts: PlanPackageOptions = {}): Packag
   return deduped;
 }
 
+/**
+ * Whether a Dockerfile begins with a FROM instruction, as Docker requires:
+ * instructions are not case-sensitive, and only parser directives, comments,
+ * blank lines and globally scoped ARG instructions may precede it. A FROM
+ * named only in a comment, a heredoc or after another instruction is not one.
+ */
+function dockerfileBeginsWithFrom(text: string): boolean {
+  const lines = text.replace(/^\uFEFF/u, "").split(/\r\n|\r|\n/u);
+  let escape = "\\";
+  let directives = true;
+  for (const raw of lines) {
+    const trimmed = raw.trim();
+    if (!trimmed) {
+      directives = false;
+      continue;
+    }
+    if (!trimmed.startsWith("#")) break;
+    if (directives) {
+      const directive = /^#\s*([A-Za-z][A-Za-z0-9]*)\s*=\s*(\S)/u.exec(trimmed);
+      if (directive && directive[1]!.toLowerCase() === "escape" && (directive[2] === "\\" || directive[2] === "`")) escape = directive[2];
+      else if (!directive) directives = false;
+    }
+  }
+  const logical: string[] = [];
+  let pending = "";
+  for (const raw of lines) {
+    const trimmed = raw.trim();
+    if (!trimmed || trimmed.startsWith("#")) continue;
+    const line = pending + raw;
+    const end = line.trimEnd();
+    if (end.endsWith(escape)) {
+      pending = `${end.slice(0, -1)} `;
+      continue;
+    }
+    logical.push(line);
+    pending = "";
+  }
+  if (pending) logical.push(pending);
+  for (const line of logical) {
+    const match = /^\s*([A-Za-z]+)(?:\s+(.*))?$/u.exec(line.trimEnd());
+    if (!match) return false;
+    const instruction = match[1]!.toUpperCase();
+    const args = (match[2] ?? "").trim().split(/\s+/u).filter(Boolean);
+    if (instruction === "ARG") {
+      if (args.length === 0) return false;
+      continue;
+    }
+    if (instruction !== "FROM") return false;
+    let index = 0;
+    while (index < args.length && /^--platform=\S+$/iu.test(args[index]!)) index += 1;
+    const image = args[index];
+    return image !== undefined && !image.startsWith("#") && !image.startsWith("--") && image.toUpperCase() !== "AS";
+  }
+  return false;
+}
+
 async function verifyManifestStep(step: PackageStep): Promise<{ ok: boolean; output: string; artifacts: string[] }> {
   const file = step.manifestPath;
   if (!file || !isFile(file)) {
@@ -387,7 +443,7 @@ async function verifyManifestStep(step: PackageStep): Promise<{ ok: boolean; out
   const rel = path.relative(step.cwd, file).split(path.sep).join("/") || path.basename(file);
   if (path.basename(file) === "Dockerfile") {
     const text = fs.readFileSync(file, "utf8");
-    if (!/^\s*FROM\s+\S+/m.test(text)) {
+    if (!dockerfileBeginsWithFrom(text)) {
       return { ok: false, output: `${rel}: missing FROM instruction`, artifacts: [] };
     }
     return { ok: true, output: `Dockerfile valid (${rel})`, artifacts: [rel] };

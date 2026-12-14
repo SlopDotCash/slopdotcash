@@ -1,0 +1,18 @@
+// spec/operations/notifications.md, "Preparation rechecks authority, consent and destination before any provider call"
+import { assert, describe, it } from "@effect/vitest"
+import { Schema } from "effect"
+import { EmailAddress, SenderAddress } from "../src/notifications/contracts.schema.vibe"
+
+describe("operations email addresses", () => {
+  it("rejects dot-atom violations in sender and recipient local parts", () => {
+    for (const sender of ["a..b@slop.cash", ".a@slop.cash", "a.@slop.cash", "a.-b@slop.cash"]) {
+      assert.isFalse(Schema.is(SenderAddress)(sender), sender)
+    }
+    for (const email of ["nora..x@example.test", ".nora@example.test", "nora.@example.test"]) {
+      assert.isFalse(Schema.is(EmailAddress)(email), email)
+    }
+    assert.isTrue(Schema.is(SenderAddress)("notify@slop.cash"))
+    assert.isTrue(Schema.is(SenderAddress)("a.b-c_d@slop.cash"))
+    assert.isTrue(Schema.is(EmailAddress)("nora.x+tag@example.test"))
+  })
+})

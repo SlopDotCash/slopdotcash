@@ -1,4 +1,4 @@
-// spec/fees/buybackPool.md, "The pool combines proven arrivals and the Robinhood fee share"; spec/fees/buybackBinding.md, "A pool arrival credit is exactly a retained OrderArrived outcome of the named source leg"; spec/fees/composition.md, "Buyback income is a finalized USDC claim, a finalized conversion output, a booked direct-award fee or a kept submission fee"
+// spec/fees/buybackPool.md, "The pool combines proven arrivals and the Robinhood fee share"; spec/fees/buybackBinding.md, "A pool arrival credit is exactly a retained OrderArrived outcome of the named source leg"; spec/fees/composition.md, "Buyback income is a finalized USDC claim, a finalized conversion output, a booked direct-award fee or a kept submission fee"; spec/fees/buybackPool.md, "A quarter of all acquired SLOP is the contributor share, the treasury holds the rest, and no burn is decided or signed after the release that ends burns"
 import { RowMismatch, rows, sql } from "@repo/platform/d1"
 import { type BookedDirectFee, incomeEvidence } from "../buyback/income.vibe"
 import type { IncomeEntry } from "../buyback/codec.vibe"
@@ -93,5 +93,6 @@ export effect function poolInstance(query: PoolQuery) {
     slopFees: slop,
     runs: 0,
     runFrom: 0,
+    burnsEnded: true,
   } satisfies PoolInstance
 }

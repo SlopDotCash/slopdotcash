@@ -91,28 +91,37 @@ fee recipient, identity authority and upgrade authority are explicit initializer
 The deploying account holds an upgrade role only if selected as upgrade authority. Anyone can deposit. The project owner
 approves awards and withdraws free funds to itself. An ordinary vault also
 takes the bounded monthly commitment below. The identity authority
-is a factory-level address that every vault reads; it is Slop's attester key. A
-binding needs two signatures. The identity authority submits the
-`bindDestination` transaction, and the destination wallet signs an EIP-712
-message over the chain ID, vault, actor ID, destination, expected predecessor
-version, wallet-claim digest and expiry (`DestinationBinding` under the
-`SlopProjectEscrow` version `5` domain). The vault recovers the signer with
-`ecrecover` and rejects a binding whose signer is not the destination, so the
-authority alone cannot point funds at a wallet it does not hold. Only an
-externally owned account can produce that signature; a contract wallet cannot
-be bound in this version. Anyone can call `pay`; the caller cannot select the
+is a factory-level address that every vault reads. A binding needs two
+signatures. The identity authority submits the `bindDestination` transaction
+with the destination wallet's proof. The vault uses `ecrecover` to require
+that wallet's signature. Only externally owned accounts can sign in this
+version. Anyone can call `pay`. The caller cannot select the
 amount or destination. The registrar must enforce the project's single-network
 manifest choice across chains. A factory cannot enforce another chain's
 registry, and separate factory deployments cannot prevent duplicate project
 registration globally.
 
-The authority's transaction signature binds the chain ID and contract address,
-and the wallet signature binds the same fields through its domain, so there is
-no reusable attestation blob. Each binding includes a reviewed wallet-claim
-digest, an expected predecessor version, and an expiry that bounds submission
-of both signatures. Once accepted, the binding persists. The authority must
-independently verify GitHub login and the current registered claim before
-submission. A verified binding activates immediately. The `activatesAt` event field records
+The authority signs the chain ID, vault, actor, destination, predecessor
+version, claim digest and submission deadline. Every vault accepts a 65-byte
+EIP-712 signature over those fields (`DestinationBinding` in the
+`SlopProjectEscrow` version `5` domain).
+
+An upgraded ordinary vault also accepts one wallet authorization across
+projects on the named chain. Its proof is `0x01` followed by a canonical
+65-byte signature and the exact UTF-8 Slop automatic contributor payouts
+message. These bytes become public transaction data. Both the factory and
+the vault must report `automaticPayoutVersion() == 1`. The factory derives
+the EIP-191 digest after
+checking the audience, actor, chain, wallet address, claim digest and
+format of the claim ID, challenge nonce and timestamp. The attester must
+verify the exact registered message, timely challenge consumption, current
+GitHub claim and successor lineage before submission. The challenge expiry
+limits enrollment. Each authority transaction has its own submission deadline.
+
+The vault refuses a reusable proof for the current claim or any claim replaced
+since upgrade, including a cancelled binding. The attester checks earlier
+history. Both factory and vault implementations require reviewed upgrades.
+A verified binding activates immediately. The `activatesAt` event field records
 that transaction's block time. Only the latest version may receive payment.
 An award still waits `bindingDelay` seconds from its commitment. This parameter
 also retains the owner's review period for cancelling an unpaid binding; it
@@ -673,6 +682,26 @@ program is inactive; `workers/referral-accrual/wrangler.toml` is unchanged. The 
 the source repository's `docs/security/referral-distributor-ai-review-2026-10-25.md`;
 it is not an audit.
 
+The SLOP contributor distribution (PRD section 6, BUY-15 to BUY-18; owner
+decision, 11 December 2026) is a second instance of this contract with no
+source change. `script/DeploySlopDistributorRobinhood.s.sol` deploys it on
+chain id 4663 with the same token, 2,000,000-token growth limit and 27 days
+between live posts. It takes `DISTRIBUTION_OWNER` and `DISTRIBUTION_POSTER`
+from the environment. The poster may not be the referral distributor's owner
+or poster, the fee wallet, the burn address, the token or either identity
+authority, and the owner may not be the fee wallet. The owner may be the
+referral distributor's owner. The script checks the referral instance against
+its recorded code hash. It refuses a runtime other than
+`0xf1459dd00cc96dbd1f2ec4a77f8f7bb23fef77966d103efd65dc0fd97eae6bf3`, which is
+the current source built with these immutables. That hash differs from the
+referral instance's because `ReferralClaims` was extracted on 19 November
+2026, after the referral deployment. The deployment moves no tokens, and the
+fee wallet funds it just in time. Record the emitted address, block and code
+hash as the distribution binding. `script/DeploySlopDistributorRobinhoodTestnet.s.sol`
+is its chain id 46630 twin: it mints a test token to a test fee wallet, not
+to the distributor. `test/SlopDistributorDeploy.t.sol` covers both scripts.
+Nothing has been deployed.
+
 ## Submission deposits
 
 `src/SubmissionDeposits.sol` is a separate, non-upgradeable contract with no
@@ -740,6 +769,52 @@ refusals of other chains and of missing or shared roles, and the pinned
 mainnet address and runtime code hash. The AI-assisted internal review is the
 [source repository's](../../../docs/submission-deposits-ai-review-2026-11-18.md);
 it is not an audit.
+
+## Human-check deposits
+
+`src/HumanCheckDeposits.sol` holds the fee of a paid human check
+([spec/contracts/humanCheckDeposits.md](../../../spec/contracts/humanCheckDeposits.md);
+PRD section 5, HC-05 to HC-09; owner decision of 11 December 2026). It is not
+upgradeable and has no proxy. It reuses the exact-balance and token-call
+patterns of `SubmissionDeposits`, which has had an AI-assisted internal review
+and no audit; this contract has had neither. The constructor fixes the token
+and the fee wallet, names the owner and a separate dispute resolver, and starts
+with deposits paused. Unpausing is the owner's activation.
+
+- A deposit's id is `keccak256(abi.encode(depositor, checkId))`, so nobody can
+  take or use up another requester's check id. `deposit` and
+  `depositWithPermit` take 1.00 to 500.00 USDC and a checker share of 8,000 to
+  8,500 basis points, and require an exact balance increase. A permit that was
+  already used goes on with the allowance it set.
+- The requester assigns a checker and can `revoke` for the whole fee until
+  `deliver`. Anyone can `reopen` an assignment with no delivery after 24 hours,
+  and `expire` an unassigned deposit 48 hours after it opened.
+- After delivery the requester calls `release` (the split) or `dispute` within
+  72 hours. With no dispute, anyone can `collect` the split after 72 hours. The
+  checker gets `amount * shareBps / 10000` and the fee wallet the remainder.
+- `resolve(id, refund)` is the resolver's only power. It acts on a `Disputed`
+  deposit only, and pays either the whole fee to the requester or the fixed
+  split.
+- When the token refuses a payout to the requester or checker, the amount is
+  credited to that address, which can `withdrawCredit(payee)`. When it refuses
+  the fee wallet, the share is owed and anyone can `sweepFees` later. A refused
+  share never blocks the other. A transfer that runs out of forwarded gas
+  reverts the whole call and is never credited.
+- The owner pauses or unpauses deposits, rotates the resolver and hands over
+  ownership in two steps. None of these moves a deposit, and pausing never
+  blocks an exit.
+
+`script/DeployHumanCheckDepositsBase.s.sol` deploys on Base (8453) with Circle
+USDC and the production fee wallet.
+`script/DeployHumanCheckDepositsBaseSepolia.s.sol` deploys on Base Sepolia
+(84532) with Circle test USDC and the test fee wallet in
+`HUMAN_CHECK_DEPOSITS_TEST_FEE_WALLET`. That script refuses the production fee
+wallet. Both read `HUMAN_CHECK_DEPOSITS_OWNER` and
+`HUMAN_CHECK_DEPOSITS_RESOLVER`, and both check after deployment that deposits
+are paused. Neither contract is deployed.
+`test/HumanCheckDeposits.t.sol`, `test/HumanCheckDepositsInvariant.t.sol` and
+`test/HumanCheckDepositsDeploy.t.sol` cover each transition, the refusals,
+refused and starved payouts, reentrancy, the split bounds and the scripts.
 
 ## Prize vaults
 

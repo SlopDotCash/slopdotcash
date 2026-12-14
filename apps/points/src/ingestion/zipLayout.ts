@@ -122,6 +122,14 @@ export function entryData(bytes: Uint8Array, record: ZipRecord): ZipSpan {
   if (signature !== localSignature) return { error: 1, start: 0, end: 0 };
   const nameLength = uint16At(bytes, local + 26);
   const extraLength = uint16At(bytes, local + 28);
+  if (nameLength !== record.nameEnd - record.nameStart || local + 30 + nameLength > bytes.length) return { error: 1, start: 0, end: 0 };
+  let nameAt = 0;
+  while (nameAt < nameLength) {
+    //@ invariant 0 <= nameAt && nameAt <= nameLength
+    //@ decreases nameLength - nameAt
+    if (bytes[local + 30 + nameAt] !== bytes[record.nameStart + nameAt]) return { error: 1, start: 0, end: 0 };
+    nameAt = nameAt + 1;
+  }
   const start = local + 30 + nameLength + extraLength;
   if (start + record.compressedSize > bytes.length) return { error: 2, start: 0, end: 0 };
   if (record.flags % 2 === 1) return { error: 3, start: 0, end: 0 };

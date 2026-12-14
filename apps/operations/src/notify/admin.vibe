@@ -1,7 +1,8 @@
-// spec/slopbot/spendAlerts.md, "One claim per run, in order, and an ambiguous send is never resent"; spec/slopbot/spendAlerts.md, "A failed call notice is claimed before it is sent"
+// spec/slopbot/spendAlerts.md, "One claim per run, in order, and an ambiguous send is never resent"; spec/slopbot/spendAlerts.md, "A failed call notice is claimed before it is sent"; spec/backend/blog.md, "The administrators are emailed once, when a post is first live, and never again"
 import { DeploymentTier, type Tier } from "@repo/platform/config"
 import { randomId } from "@repo/platform/crypto"
 import { json, jsonBody } from "@repo/platform/http"
+import { BlogNotices } from "@repo/ports/backend"
 import { notifyPostV1SlopbotSpend } from "../client/refusals.vibe"
 import { ProjectApplicationNotice, SlopbotFailureNotice, SlopbotSpendNotice } from "../notifications/contracts.schema.vibe"
 import { NotifySettings, senderValid } from "./config.vibe"
@@ -15,7 +16,7 @@ const siteOrigins: Readonly<Record<Tier, string>> = {
   local: "https://slop.test",
 }
 
-export type AdminKind = AdminNotice["kind"]
+export type AdminKind = Exclude<AdminNotice["kind"], "blogPost">
 
 function refused(row: { readonly status: number; readonly error: string }) {
   return json({ error: row.error }, row.status)
@@ -25,6 +26,11 @@ function validReviewUrl(value: string, tier: Tier): boolean {
   const parsed = URL.parse(value)
   if (parsed === null) return false
   return parsed.href === value && parsed.origin === siteOrigins[tier] && parsed.username === "" && parsed.password === "" && (parsed.pathname === "/admin" || parsed.pathname.startsWith("/admin/"))
+}
+
+effect function tierHere() {
+  const deployment = try Effect.serviceOption(DeploymentTier)
+  return Option.isSome(deployment) ? deployment.value.tier : "production" satisfies Tier
 }
 
 effect function jsonRequested() {
@@ -43,32 +49,46 @@ effect function noticeOf(kind: AdminKind) {
   }
   if (kind === "application") {
     const notice = Schema.decodeUnknownEffect(ProjectApplicationNotice)(body, strict) catch () => undefined
-    const deployment = try Effect.serviceOption(DeploymentTier)
-    const tier: Tier = Option.isSome(deployment) ? deployment.value.tier : "production"
-    if (notice === undefined || !validReviewUrl(notice.reviewUrl, tier)) return undefined
+    if (notice === undefined || !validReviewUrl(notice.reviewUrl, try tierHere())) return undefined
     return { kind, notice } satisfies AdminNotice
   }
   const notice = Schema.decodeUnknownEffect(SlopbotFailureNotice)(body, strict) catch () => undefined
   return notice === undefined ? undefined : { kind, notice } satisfies AdminNotice
 }
 
+effect function adminMailing() {
+  const { from, adminEmails } = try NotifySettings
+  if (adminEmails !== undefined && senderValid(from)) return { from, recipients: adminEmails }
+  try Effect.logError("slop notify sender or recipients are misconfigured")
+  return undefined
+}
+
 export effect function mailAdmins(admin: AdminNotice) {
-  const settings = try NotifySettings
-  const recipients = settings.adminEmails
-  if (recipients === undefined || !senderValid(settings.from)) {
-    try Effect.logError("slop notify sender or recipients are misconfigured")
-    return { kind: "misconfigured" } as const
-  }
+  const mailing = try adminMailing()
+  if (mailing === undefined) return { kind: "misconfigured" } as const
+  const { from, recipients } = mailing
   const mail = try Mail
   const at = try Clock.currentTimeMillis
   let sent = 0
   for (const to of recipients) {
-    const raw = try adminNoticeMime(admin, { from: settings.from, to, at, messageId: try randomId() })
-    const delivered = Effect.as(mail.send({ from: settings.from, to, raw }), true) catch () => false
+    const raw = try adminNoticeMime(admin, { from, to, at, messageId: try randomId() })
+    const delivered = Effect.as(mail.send({ from, to, raw }), true) catch () => false
     if (delivered) sent += 1
     else try Effect.logError("slop notify delivery failed")
   }
   return { kind: sent === recipients.length ? "sent" : "failed", sent, recipients: recipients.length } as const
+}
+
+export effect function announceBlogPosts() {
+  const blog = try BlogNotices
+  const posts = try blog.unannounced()
+  if (posts.length === 0 || (try adminMailing()) === undefined) return
+  const site = siteOrigins[try tierHere()]
+  for (const notice of posts) {
+    if (!(try blog.claim(notice.id))) continue
+    const outcome = try mailAdmins({ kind: "blogPost", notice, site })
+    try blog.settle({ id: notice.id, everySent: outcome.kind === "sent", sent: outcome.kind === "misconfigured" ? 0 : outcome.sent })
+  }
 }
 
 export effect function adminNotice(kind: AdminKind) {

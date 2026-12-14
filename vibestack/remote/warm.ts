@@ -177,6 +177,7 @@ export async function harvest(paths: DepotPaths, worktree: string, store: Depot[
     const names = entriesIn(path.join(worktree, dir));
     if (names.length === 0) continue;
     const slug = slugOf(dir);
+    if (dirOfSlug(slug) !== dir) continue;
     const to = path.join(paths.pool, slug);
     fs.mkdirSync(to, { recursive: true });
     const have = namesIn(to);

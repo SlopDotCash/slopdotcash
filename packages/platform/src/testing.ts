@@ -250,8 +250,8 @@ export class Mail extends WorkerEntrypoint {
 }
 export default { fetch: () => new Response(null, { status: 404 }) };`;
 
-export async function migrate(mf: Miniflare, binding: string, directory: string): Promise<Applied[]> {
-  const files = readdirSync(directory).filter((name) => name.endsWith(".sql")).sort()
+export async function migrate(mf: Miniflare, binding: string, directory: string, selected: (file: string) => boolean = () => true): Promise<Applied[]> {
+  const files = readdirSync(directory).filter((name) => name.endsWith(".sql") && selected(name)).sort()
     .map((file) => ({ file, statements: statements(readFileSync(join(directory, file), "utf8")) }));
   const worker = (await mf.getWorker("migrator")) as unknown as { fetch(url: string, init: { method: string; body: string }): Promise<Response> };
   const response = await worker.fetch("http://migrator.test/", { method: "POST", body: JSON.stringify({ binding, files }) });

@@ -159,6 +159,8 @@ export effect function reviewedDeployment(network: string, vault: string, intent
   const [pin] = selected
   const registry = NETWORKS[served.network]
   if (pin === undefined || selected.length !== 1 || registry.family !== "evm" || pin.chain !== registry.chain || pin.chainId !== String(registry.chainId)) throw new DeploymentRefused({ reason: "Test deployment required" })
+  if (pin.walletAuthorization !== undefined && (pin.walletAuthorization !== "automatic-v1" || pin.kind === "prize" || pin.payoutPolicy === "security-bounty" || pin.bindingConsentNonceLimit !== 1 || pin.evmUpgrade === undefined))
+    throw new DeploymentRefused({ reason: "Automatic wallet authorization requires a reviewed ordinary escrow" })
   if (pin.bindingConsentNonceLimit !== undefined && pin.bindingConsentNonceLimit !== 1) throw new DeploymentRefused({ reason: "Test deployment required" })
   if (pin.feeMode === "charged-on-top" && pin.payoutPolicy !== "security-bounty") throw new DeploymentRefused({ reason: "Invalid fee mode for payout policy" })
   if (pin.kind === "prize" && (pin.prizeId === undefined || !PRIZE_NETWORKS.includes(served.network))) throw new DeploymentRefused({ reason: "Prize deployment requires a prize ID on a reviewed prize network" })
@@ -193,6 +195,7 @@ export effect function reviewedDeployment(network: string, vault: string, intent
     registrar,
     evmUpgrade: try reviewedUpgrade(pin),
     maxNativeCostWei: pin.maxNativeCostWei,
+    ...(pin.walletAuthorization === undefined ? {} : { walletAuthorization: pin.walletAuthorization }),
     bindingConsentNonceLimit: pin.bindingConsentNonceLimit === 1 ? 1 : undefined,
     ...(pin.kind === "prize" && pin.prizeId !== undefined ? { kind: "prize" as const, prizeId: pin.prizeId, ...(pin.splitSigner === undefined ? {} : { splitSigner: pin.splitSigner }) } : {}),
   } satisfies EvmDeployment
@@ -333,12 +336,13 @@ export interface Prepared {
   readonly maxPriorityFeePerGas: bigint
 }
 
-export effect function prepareSend(deployment: Deployment, data: Hex) {
+export effect function prepareSend<E, R>(deployment: Deployment, data: Hex, beforeEstimate: () => void!E!R) {
   const rpc = try EvmRpc
   const chainNonce = try rpc.nonce(deployment.identityAuthority, "pending")
   const latest = try rpc.head("latest")
   const fees = sendFees(latest.baseFeePerGas ?? 0n)
   if (!fees.ok) throw new LimitRefused({ reason: "Gas fee exceeds test signer policy" })
+  try beforeEstimate()
   const gas = gasWithMargin(try rpc.estimateGas({ from: deployment.identityAuthority, to: deployment.vault, data, value: 0n }))
   if (gas > deployment.gasCeiling) throw new LimitRefused({ reason: "Gas exceeds narrow operation policy" })
   const envelope = { gas, maxFeePerGas: fees.maxFeePerGas, maxPriorityFeePerGas: fees.maxPriorityFeePerGas, value: 0n }

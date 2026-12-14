@@ -275,7 +275,16 @@ export async function journalRevisions(index: JournalIndex, shardTexts: Readonly
 /** @throws {Error} */
 export function seasonOutcomes(raw: unknown, keys: ToolKeys): SeasonOutcomes {
   const snapshot = Schema.decodeUnknownSync(Leaderboard)(raw);
-  const projectOf = new Map(snapshot.repositories.map((repository) => [repository.id, repository.projectId]));
+  const projectOf = new Map<string, string>();
+  for (const repository of snapshot.repositories) {
+    if (projectOf.has(repository.id)) throw new RangeError(`the leaderboard snapshot names repository ${repository.id} twice`);
+    projectOf.set(repository.id, repository.projectId);
+  }
+  const seenPulls = new Set<string>();
+  for (const pull of snapshot.pullRequestOutcomes ?? []) {
+    if (seenPulls.has(pull.id)) throw new RangeError(`the leaderboard snapshot names pull request ${pull.id} twice`);
+    seenPulls.add(pull.id);
+  }
   const toolsOf = (values: ReadonlyArray<string>, key: (value: string) => string | null) => [...new Set(values.flatMap((value) => key(value) ?? []))];
   const pulls = snapshot.pullRequestOutcomes?.flatMap((pull) => {
     const project = projectOf.get(pull.repository);

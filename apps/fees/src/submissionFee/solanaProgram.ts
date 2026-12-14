@@ -481,7 +481,7 @@ function parseExecutedTx(transaction: unknown): ExecutedTx | null | "invalid" {
     const group = asObject(groupRaw);
     const groupIndex = group?.index;
     const groupIxs = group === undefined ? undefined : asArray(group.instructions);
-    if (group === undefined || typeof groupIndex !== "number" || !Number.isSafeInteger(groupIndex) || groupIxs === undefined) return "invalid";
+    if (group === undefined || typeof groupIndex !== "number" || !Number.isSafeInteger(groupIndex) || groupIxs === undefined || inner.has(groupIndex)) return "invalid";
     inner.set(groupIndex, groupIxs);
   }
   const topInstructions = asArray(message.instructions);

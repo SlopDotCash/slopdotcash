@@ -250,6 +250,13 @@ registered contribution rules guide the assessor and stand in for missing
 policy files, but stay out of the digest, because an owner can edit them after
 the work is accepted.
 
+When a current record matches its source digest but its producer is not an
+admitted one, or its assessment does not validate against the evidence the
+collector read, the collector reads that record as stale for the run and names
+the pull request in its log. It earns no assessed value until a new record is
+published, and the rest of the collection goes on (operator decision, 14
+December 2026: one unusable record had stopped a nine-hour collection).
+
 A merged pull request's assessed record is also kept when later activity
 changed the digest but its registration, head, merge commit, acceptance time,
 base policy revision and rubric did not, and its assessment still validates

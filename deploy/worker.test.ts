@@ -303,6 +303,26 @@ describe("slopdotcash Alchemy catalog and stage invariants", () => {
   });
 });
 
+describe("staging route isolation", () => {
+  it("refuses a staging route that shares a production route under another spelling", () => {
+    const reviewed = loadReviewedConfigs(rootDir);
+    const productionRoute = reviewed
+      .filter((entry) => entry.environment === "Production" && !entry.template)
+      .flatMap((entry) => entry.file.routes ?? [])
+      .map((route) => route.pattern)
+      .find((pattern) => /^[a-z0-9.-]+$/u.test(pattern));
+    expect(productionRoute).toBeDefined();
+    for (const spelling of [productionRoute!.toUpperCase(), `${productionRoute}/*`, `https://${productionRoute}/*`]) {
+      const sharingRoute = reviewed.map((entry) =>
+        entry.environment === "Staging" && !entry.template && entry.app === "app" && entry.worker === "pages"
+          ? { ...entry, file: { ...entry.file, routes: [{ pattern: spelling }] } }
+          : entry,
+      );
+      expect(findConfigIsolationIssue(sharingRoute)).toContain(`share route:${productionRoute}`);
+    }
+  });
+});
+
 describe("reviewed config loading", () => {
   it("loads reviewed configs written as JSONC with trailing commas", () => {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "slop-jsonc-test-"));

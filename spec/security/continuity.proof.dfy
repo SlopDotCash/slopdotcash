@@ -120,8 +120,8 @@ lemma ContCloseInbox(inbox: operations__notifications_Inbox, e: backend__email_E
   }
   if operations__notifications_alwaysChannelByKind(inbox) {
     forall n | n in after.notices ensures ((operations__notifications_securityKind(n.kind) <==> n.channel.SecurityOutbox?)
-      && (n.essential <==> (n.channel.ActivityOutbox? && n.kind.WalletChanged?))
-      && (!n.kind.WalletChanged? || n.channel.ActivityOutbox?)
+      && (n.essential <==> (n.channel.ActivityOutbox? && operations__notifications_essentialKind(n.kind)))
+      && (!operations__notifications_essentialKind(n.kind) || n.channel.ActivityOutbox?)
       && n.category == operations__notifications_categoryOf(n.kind)
       && (!n.channel.NoEmail? || (n.state.NotQueued? && n.attempts == 0))
       && (n.channel.NoEmail? || !n.state.NotQueued?)

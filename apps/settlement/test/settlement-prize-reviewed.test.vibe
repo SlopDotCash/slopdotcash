@@ -8,6 +8,7 @@ import { NETWORKS } from "../src/kernels/networks.ts"
 import { prizeTokenOf, prizeTokensOf } from "../src/kernels/prizeTokens.ts"
 import { attesterPlan } from "../src/programs/deployments.vibe"
 import { type PrizeStack, prizeStack, word } from "./support/evm/deploy.ts"
+import { declaredSolanaPrizeProgram, solanaPrizeBuild } from "./support/solanaPrizeReview.ts"
 
 service Bench {
   readonly prizes: PrizeStack
@@ -36,9 +37,16 @@ function sorted(regions: ReadonlyArray<{ readonly start: number; readonly length
   return JSON.stringify([...regions].sort((a, b) => a.start - b.start).map(({ start, length }) => [start, length]))
 }
 
-it.effect(`No Solana prize program is reviewed yet, and a Solana prize pays only in USDC, matched by its exact mint (spec/settlement/prizePots.md, "A pot pays in the network's stablecoin or a reviewed project token")`, () => effect {
+const build = solanaPrizeBuild()
+const declaredProgram = declaredSolanaPrizeProgram()
+
+it.effect(`The reviewed Solana prize program is the deployed one, built by CI from its source commit with no extra features, and a Solana prize pays only in USDC, matched by its exact mint (spec/settlement/prizePots.md, "A pot pays in the network's stablecoin or a reviewed project token")`, () => effect {
   const usdc = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"
-  assert.deepStrictEqual({ reviewed: REVIEWED_SOLANA_PRIZE_PROGRAMS.length, found: reviewedSolanaPrizeProgram("solana-mainnet") }, { reviewed: 0, found: undefined })
+  const reviewed = reviewedSolanaPrizeProgram("solana-mainnet")
+  assert.deepStrictEqual({ reviewed: REVIEWED_SOLANA_PRIZE_PROGRAMS.length, programId: reviewed?.programId, codeSha256: reviewed?.codeSha256, sourceCommit: reviewed?.sourceCommit }, { reviewed: 1, programId: declaredProgram, codeSha256: build.sha256, sourceCommit: build.sourceCommit })
+  assert.deepStrictEqual({ file: build.file, arch: build.sbpfArch, features: build.cargoFeatures, plain: build.command.includes("--features") }, { file: "slop_prize.so", arch: "v3", features: [], plain: false })
+  const roles = [reviewed?.registrar, reviewed?.identityAuthority, reviewed?.splitSigner, reviewed?.feeRecipient, "Eq6tYrPnkhj3hLmSZUL9xUWjkZ3Y5j3naBAJyQyKMYzS", "9EyxVhhnCJH4QL5bDsRyukrkHFyitFMuf45UDdLxm4BY"]
+  assert.deepStrictEqual({ distinct: new Set(roles).size, domain: reviewed?.networkDomain, delay: reviewed?.bindingDelaySeconds }, { distinct: roles.length, domain: "9153d7c5242e94d5db756dc24bb60b5eca792c7bc7b9e847c05c9ce004b66a8f", delay: 0n })
   assert.deepStrictEqual(prizeTokensOf("solana-mainnet"), [{ address: usdc, symbol: "USDC", decimals: 6, stablecoin: true }])
   assert.deepStrictEqual([prizeTokenOf("solana-mainnet", usdc)?.symbol, prizeTokenOf("solana-mainnet", usdc.toLowerCase()), prizeTokenOf("base-mainnet", "0x833589FCD6EDB6E08F4C7C32D4F71B54BDA02913")?.symbol, prizeTokenOf("solana-devnet", usdc)], ["USDC", undefined, "USDC", undefined])
 })

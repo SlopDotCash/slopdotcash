@@ -10,12 +10,49 @@
       "default": "./src/client/index.vibe"
     },
     "./kernels/*": "./src/kernels/*.ts",
+    "./monthly/store": {
+      "types": "./.vibe/declarations/src/monthly/store.d.vibe.ts",
+      "default": "./src/monthly/store.vibe"
+    },
+    "./referrals/distributor": {
+      "types": "./.vibe/declarations/src/referrals/distributor.d.vibe.ts",
+      "default": "./src/referrals/distributor.vibe"
+    },
+    "./slopDistribution/trees": {
+      "types": "./.vibe/declarations/src/slopDistribution/trees.d.vibe.ts",
+      "default": "./src/slopDistribution/trees.vibe"
+    },
+    "./slopDistribution/binding": {
+      "types": "./.vibe/declarations/src/slopDistribution/binding.d.vibe.ts",
+      "default": "./src/slopDistribution/binding.vibe"
+    },
+    "./slopDistribution/member": {
+      "types": "./.vibe/declarations/src/slopDistribution/member.d.vibe.ts",
+      "default": "./src/slopDistribution/member.vibe"
+    },
+    "./slopDistribution/poster": {
+      "types": "./.vibe/declarations/src/slopDistribution/poster.d.vibe.ts",
+      "default": "./src/slopDistribution/poster.vibe"
+    },
+    "./slopDistribution/program": {
+      "types": "./.vibe/declarations/src/slopDistribution/program.d.vibe.ts",
+      "default": "./src/slopDistribution/program.vibe"
+    },
+    "./slopDistribution/filings": {
+      "types": "./.vibe/declarations/src/slopDistribution/filings.d.vibe.ts",
+      "default": "./src/slopDistribution/filings.vibe"
+    },
+    "./slopDistribution/posting": {
+      "types": "./.vibe/declarations/src/slopDistribution/posting.d.vibe.ts",
+      "default": "./src/slopDistribution/posting.vibe"
+    },
     "./live": {
       "types": "./.vibe/declarations/src/live.d.vibe.ts",
       "default": "./src/live.vibe"
     },
     "./testing/evm": "./test/support/evm/deploy.ts",
     "./owner/ownerInstructions": "./src/owner/ownerInstructions.ts",
+    "./prizes/solanaStepPlan": "./src/prizes/solanaStepPlan.ts",
     "./owner/solanaDeployment": {
       "types": "./.vibe/declarations/src/owner/solanaDeployment.d.vibe.ts",
       "default": "./src/owner/solanaDeployment.vibe"
