@@ -119,6 +119,7 @@ effect function finalize(file: string, decisionUrl: string, reviewedAt: string) 
 
 export effect function tangled(args: ReadonlyArray<string>) {
   const [command, first, second, ...rest] = args
+  if (args.some((argument) => argument.trim() === "")) { try Console.error(`usage: ${usage}`); return usageFailure }
   if (command === "prepare" && first !== undefined && second !== undefined) {
     const copy = tangledCopy(first)
     const [out, ...flags] = rest
