@@ -75,7 +75,7 @@ export function prizeDraftProblem(draft: PrizeDraft, now: number): string | null
   if (token === undefined || token.address !== draft.token) return "token";
   if (!/^[1-9][0-9]*$/.test(draft.statedAmount) || BigInt(draft.statedAmount) < wholePrizeTokens(MIN_WHOLE_AMOUNT, token.decimals) || BigInt(draft.statedAmount) > wholePrizeTokens(MAX_WHOLE_AMOUNT, token.decimals)) return "amount";
   const { windowStart, windowEnd } = draft;
-  if (!Number.isSafeInteger(windowStart) || !Number.isSafeInteger(windowEnd) || windowStart < now - DAY || windowEnd <= windowStart || windowEnd > windowStart + 366 * DAY) return "window";
+  if (!Number.isSafeInteger(now) || !Number.isSafeInteger(windowStart) || !Number.isSafeInteger(windowEnd) || windowStart < now - DAY || windowEnd <= windowStart || windowEnd > windowStart + 366 * DAY) return "window";
   if (!Number.isInteger(draft.payoutDays) || draft.payoutDays < MIN_PAYOUT_DAYS || draft.payoutDays > MAX_PAYOUT_DAYS) return "payout_days";
   if (draft.excludedLogins.length > MAX_EXCLUDED || draft.excludedLogins.some((name) => !login.test(name))) return "excluded";
   return null;
