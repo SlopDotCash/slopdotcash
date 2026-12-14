@@ -1,0 +1,11 @@
+// spec/backend/blog.md, "oEmbed answers a published post's address with a player no larger than the consumer asked for"
+import { assert, describe, it } from "@effect/vitest"
+import { numberParam } from "../src/blog/routes.vibe"
+
+const citation = `spec/backend/blog.md, "oEmbed answers a published post's address with a player no larger than the consumer asked for"`
+
+describe("numberParam", () => {
+  it(`reads an oEmbed dimension bound of zero as unbounded (${citation})`, () => {
+    assert.deepStrictEqual(["", "maxwidth=", "maxwidth=0", "maxwidth=640", "maxwidth=0640", "maxwidth=-1", "maxwidth=1e3"].map((query) => numberParam(new URLSearchParams(query), "maxwidth")), [0, 0, 0, 640, undefined, undefined, undefined])
+  })
+})
