@@ -1,0 +1,11 @@
+// spec/slopbot/repositoryScope.md, "Installed, public and registered are separate conditions"
+import { assert, describe, it } from "@effect/vitest"
+import { repeatedAccessField } from "../src/access/route.vibe"
+
+const citation = `spec/slopbot/repositoryScope.md, "Installed, public and registered are separate conditions"`
+
+describe("repeatedAccessField", () => {
+  it(`refuses an access query naming one field twice (${citation})`, () => {
+    assert.deepStrictEqual(["repository=a/b&login=c", "repository=a/b&repository=c/d", "repositoryId=1&repositoryId=2", "githubId=1&githubId=2", "login=a&login=b", "includeRepository=1&includeRepository=0", "login=a&other=1&other=2"].map((text) => repeatedAccessField(new URLSearchParams(text))), [false, true, true, true, true, true, false])
+  })
+})
