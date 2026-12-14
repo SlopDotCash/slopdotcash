@@ -273,17 +273,67 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+/** Where an `ln` creates its link, and the destination a forced one removes first: the link target is only read. */
+function link(rest: string[], dir: string): { writes: string[]; deletes: string[] } {
+  const operands: string[] = [];
+  let targetDir: string | undefined, removes = false, noTargetDir = false, noDereference = false, options = true;
+  for (let at = 0; at < rest.length; at++) {
+    const word = rest[at]!;
+    if (!options || word === "-" || !word.startsWith("-")) { operands.push(word); continue; }
+    if (word === "--") { options = false; continue; }
+    if (word.startsWith("--")) {
+      const [name, value] = word.split(/=(.*)/s);
+      if (name === "--target-directory") targetDir = value ?? rest[++at];
+      else if (name === "--suffix" && value === undefined) at++;
+      else if (name === "--force" || name === "--backup" || name === "--interactive") removes = true;
+      else if (name === "--no-target-directory") noTargetDir = true;
+      else if (name === "--no-dereference") noDereference = true;
+      continue;
+    }
+    for (let i = 1; i < word.length; i++) {
+      const letter = word[i]!;
+      if (letter === "t" || letter === "S") {
+        const value = word.slice(i + 1) || rest[++at];
+        if (letter === "t") targetDir = value;
+        break;
+      }
+      if ("fbi".includes(letter)) removes = true;
+      if (letter === "T") noTargetDir = true;
+      if (letter === "n") noDereference = true;
+    }
+  }
+  const named = (target: string, into: string) => {
+    const base = path.basename(target.replace(/\/+$/, ""));
+    return base && base !== "." && base !== ".." ? path.join(into, base) : undefined;
+  };
+  const inside = (targets: string[], into: string) => targets.map((target) => named(target, into)).filter((write) => write !== undefined);
+  let writes: string[] = [];
+  if (targetDir !== undefined) writes = inside(operands, targetDir);
+  else if (operands.length === 1) writes = inside(operands, ".");
+  else if (operands.length >= 2) {
+    const last = operands.at(-1)!, sources = operands.slice(0, -1);
+    let existingDir = false;
+    try {
+      const stat = fs.lstatSync(path.resolve(dir, last));
+      existingDir = stat.isDirectory() || (stat.isSymbolicLink() && !noDereference && fs.statSync(path.resolve(dir, last)).isDirectory());
+    } catch { existingDir = false; }
+    writes = !noTargetDir && (sources.length > 1 || last.endsWith("/") || existingDir) ? inside(sources, last) : [last];
+  }
+  return { writes, deletes: removes ? writes : [] };
+}
+
+/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and where an `ln` creates its link, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
   return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...(verb === "ln" ? link(rest, dir).writes : [])].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
-/** The files a shell command line deletes: the operands of `rm`, `git rm` and `unlink`, each resolved where it runs. */
+/** The files a shell command line deletes: the operands of `rm`, `git rm` and `unlink`, and the destination a forced `ln` removes first, each resolved where it runs. */
 export function shellDeletes(line: string, cwd: string): string[] {
   return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir }) => {
+    if (verb === "ln") return link(rest, dir).deletes.map((target) => path.resolve(dir, target));
     let base = dir, args = rest;
     if (verb === "git") {
       for (; args[0]?.startsWith("-"); args = args.slice(args[0] === "-C" || args[0] === "-c" ? 2 : 1)) if (args[0] === "-C" && args[1]) base = path.resolve(base, args[1]);
