@@ -248,7 +248,7 @@ export function writeState(kind: string, key: string, value: unknown) {
 export const withLocalLock = <T>(name: string, body: () => T | Promise<T>) => withLock(path.join(cacheDir(), "locks", name), body, 15 * 60_000);
 
 /** The real binary for a shimmed tool: the next one on PATH after the shim's directory. */
-function realBinary(tool: string): string | null {
+export function realBinary(tool: string): string | null {
   const shimDir = process.env.VIBESTACK_SHIM_DIR;
   const resolvedShimDir = shimDir ? path.resolve(shimDir) : null;
   let realShimDir: string | null = null;
@@ -259,6 +259,9 @@ function realBinary(tool: string): string | null {
     if (!dir || (resolvedShimDir && path.resolve(dir) === resolvedShimDir)) continue;
     const candidate = path.join(dir, tool);
     try {
+      // A directory passes X_OK: without the file check it shadows the real
+      // binary in a later PATH entry and the spawn dies EACCES (exit 127).
+      if (!fs.statSync(candidate).isFile()) continue;
       fs.accessSync(candidate, fs.constants.X_OK);
       const real = fs.realpathSync(candidate);
       if (realShimDir && (real === realShimDir || real.startsWith(realShimDir + path.sep))) continue;

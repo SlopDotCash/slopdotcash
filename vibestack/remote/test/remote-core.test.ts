@@ -4,13 +4,32 @@ import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { jobKey as jobKeyOf } from "../client.ts";
-import { findWorktree } from "../machine.ts";
+import { findWorktree, realBinary } from "../machine.ts";
 import { admitsRun, BOX_NODE, heldByRuns, oomAdvice, parseRemoteProject, requirementsFor, route, scriptOf, spareLimit, type Requirements } from "../project.ts";
 import { applyDelta, planDelta, safePath, snapshot } from "../tree.ts";
 import { decodeFromBox, decodeToBox, encode, lineReader, type RunRequest } from "../wire.ts";
 import { dirs, git, jobKey, opts, read, registerCleanup, repo, write } from "./helpers.ts";
 
 registerCleanup();
+
+describe("realBinary", () => {
+  it("skips a directory named like the tool instead of letting it shadow the real binary later on PATH", () => {
+    const base = fs.mkdtempSync(path.join(os.tmpdir(), "vs-realbin-"));
+    const early = path.join(base, "early");
+    const late = path.join(base, "late");
+    fs.mkdirSync(path.join(early, "pnpm"), { recursive: true });
+    fs.mkdirSync(late, { recursive: true });
+    fs.writeFileSync(path.join(late, "pnpm"), "#!/bin/sh\n", { mode: 0o755 });
+    const before = process.env.PATH;
+    process.env.PATH = [early, late].join(path.delimiter);
+    try {
+      expect(realBinary("pnpm")).toBe(path.join(late, "pnpm"));
+    } finally {
+      process.env.PATH = before;
+      fs.rmSync(base, { recursive: true, force: true });
+    }
+  });
+});
 
 describe("snapshot", () => {
   it("captures tracked edits, untracked files and included ignored files without touching the user's index", async () => {
