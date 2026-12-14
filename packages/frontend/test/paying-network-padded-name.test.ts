@@ -2,14 +2,15 @@
 import { describe, expect, it } from "vitest";
 import { networkPays } from "../src/kernels/payingNetworks.ts";
 
-describe("a padded recorded network name still names its paying network", () => {
-  it("trims the recorded name before the network lookup", () => {
+describe("a recorded network pays only under its exact settlement key", () => {
+  it("pays for an exact network key", () => {
     expect(networkPays("base-sepolia")).toBe(true);
-    expect(networkPays(" base-sepolia ")).toBe(true);
-    expect(networkPays("\tsolana-devnet\n")).toBe(true);
+    expect(networkPays("solana-devnet")).toBe(true);
   });
 
-  it("still refuses names that are not networks", () => {
+  it("refuses a padded name that every settlement path refuses", () => {
+    expect(networkPays(" base-sepolia ")).toBe(false);
+    expect(networkPays("\tsolana-devnet\n")).toBe(false);
     expect(networkPays(" __proto__ ")).toBe(false);
     expect(networkPays("not-a-network")).toBe(false);
     expect(networkPays("")).toBe(false);
