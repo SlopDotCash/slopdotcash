@@ -140,7 +140,15 @@ function jpegMetadata(bytes: Uint8Array, complete: boolean): Dimensions | null {
     if (marker === 0xd8 || (marker >= 0xd0 && marker <= 0xd7)) continue;
     if (marker === 0xd9 || offset + 2 > bytes.length) return null;
     const segmentLength = ((bytes[offset] ?? 0) << 8) | (bytes[offset + 1] ?? 0);
-    if (segmentLength < 2 || offset + segmentLength > bytes.length) return null;
+    if (segmentLength < 2) return null;
+    if (offset + segmentLength > bytes.length) {
+      // The read ends inside a segment after a scan (a progressive
+      // file interleaves table segments between scans): the same
+      // ranged evidence that accepts a read ending inside the scan
+      // accepts this one. A length below 2 is malformed, not
+      // truncated, and still refuses above.
+      return !complete && width !== 0 && scanBytes >= 256 ? image : null;
+    }
     if (jpegFrameMarkers.has(marker)) {
       if (width !== 0 || segmentLength < 8) return null;
       const height = ((bytes[offset + 3] ?? 0) << 8) | (bytes[offset + 4] ?? 0);
@@ -208,7 +216,11 @@ function jpegMetadata(bytes: Uint8Array, complete: boolean): Dimensions | null {
     }
     offset += segmentLength;
   }
-  return null;
+  // The walk ran out of buffer at a segment boundary: the read ends
+  // in the next segment header, or exactly after an inter-scan
+  // segment. scanBytes only grows inside a scan, so the ranged
+  // check still refuses every pre-scan truncation.
+  return !complete && width !== 0 && scanBytes >= 256 ? image : null;
 }
 
 interface SubBlocks {
