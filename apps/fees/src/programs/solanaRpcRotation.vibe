@@ -305,7 +305,7 @@ effect function rotation(root: string) {
 
 export effect function rotateSolanaRpc(args: ReadonlyArray<string>) {
   const [root = ".", ...rest] = args
-  if (rest.length > 0) throw failed("usage: rotate-solana-rpc [root]")
+  if (rest.length > 0 || root.trim() === "") throw failed("usage: rotate-solana-rpc [root]")
   return rotation(root) catch effect () => {
     throw failed(refusedLine)
   }
