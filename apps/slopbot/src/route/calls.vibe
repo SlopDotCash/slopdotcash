@@ -15,6 +15,7 @@ module pricing {
   export function estimateOf(priceKey: string, usage: Usage): { readonly costMicroUsd: number; readonly listPrice: boolean } | undefined {
     const rate = rateOf(priceKey)
     if (rate === null) return undefined
+    if (![usage.input, usage.cacheWrite, usage.cacheRead, usage.output].every((count) => Number.isSafeInteger(count) && count >= 0)) return undefined
     const cost = costMicroUsd(rate, { input: BigInt(usage.input), cacheWrite: BigInt(usage.cacheWrite), cacheRead: BigInt(usage.cacheRead), output: BigInt(usage.output) })
     return cost > BigInt(Number.MAX_SAFE_INTEGER) ? undefined : { costMicroUsd: Number(cost), listPrice: rate.listPrice }
   }

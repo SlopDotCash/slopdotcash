@@ -1,0 +1,12 @@
+// spec/slopbot/spendAlerts.md, "Each new call appends an immutable cost row with zero customer charge"
+import { assert, describe, it } from "@effect/vitest"
+import { priceUsage } from "../src/route/calls.vibe"
+
+const citation = `spec/slopbot/spendAlerts.md, "Each new call appends an immutable cost row with zero customer charge"`
+
+describe("priceUsage", () => {
+  it(`leaves uncountable token usage unpriced (${citation})`, () => {
+    const usage = (input: number) => ({ input, cacheWrite: 0, cacheRead: 0, output: 0 })
+    assert.deepStrictEqual([priceUsage("surplus/gpt-6.1-terra", usage(-1)), priceUsage("surplus/gpt-6.1-terra", usage(1.5)), priceUsage("surplus/gpt-6.1-terra", usage(1000000))?.costMicroUsd], [undefined, undefined, 1000000])
+  })
+})
