@@ -62,14 +62,18 @@ export function route<B = undefined, A = unknown, X extends Access = Access>(des
   return descriptor
 }
 
+function deltaSeconds(seconds: number): number {
+  return Number.isFinite(seconds) && seconds > 0 ? Math.floor(seconds) : 0
+}
+
 export function cacheControl(cache: Cache): string {
   if (cache === "no-store") return "no-store"
   if (cache === "private") return "private, no-store"
-  if (cache.scope === "private") return `private, max-age=${cache.browserSeconds}`
+  if (cache.scope === "private") return `private, max-age=${deltaSeconds(cache.browserSeconds)}`
   return [
-    `public, max-age=${cache.browserSeconds}`,
-    ...cache.edgeSeconds === undefined ? [] : [`s-maxage=${cache.edgeSeconds}`],
-    ...cache.staleSeconds === undefined ? [] : [`stale-while-revalidate=${cache.staleSeconds}`],
+    `public, max-age=${deltaSeconds(cache.browserSeconds)}`,
+    ...cache.edgeSeconds === undefined ? [] : [`s-maxage=${deltaSeconds(cache.edgeSeconds)}`],
+    ...cache.staleSeconds === undefined ? [] : [`stale-while-revalidate=${deltaSeconds(cache.staleSeconds)}`],
     ...cache.mustRevalidate === true ? ["must-revalidate"] : [],
     ...cache.immutable === true ? ["immutable"] : [],
   ].join(", ")
