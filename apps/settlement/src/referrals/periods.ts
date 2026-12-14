@@ -5,7 +5,7 @@ import { type Period, parsePeriod, periodEndSeconds, periodStartSeconds, shiftPe
 export const FIRST_REFERRAL_PERIOD = "2026-11";
 
 const DAY_MILLIS = 86_400_000;
-const INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/u;
+const INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.(\d+))?(?:Z|\+00:00)$/u;
 
 /** @throws {never} */
 export function ordinalOf(period: Period): number {
@@ -44,12 +44,14 @@ export function closedBy(period: Period, nowMillis: number): boolean {
 
 /** @throws {never} */
 export function calendarDate(iso: string): CalendarDate | undefined {
-  if (!INSTANT.test(iso)) return undefined;
+  const match = INSTANT.exec(iso);
+  if (match === null) return undefined;
+  const fraction = match[1] ?? "";
+  if (fraction.length > 3 && /[^0]/u.test(fraction.slice(3))) return undefined;
   const millis = Date.parse(iso);
   if (!Number.isFinite(millis)) return undefined;
   const date = new Date(millis);
-  const dot = iso.indexOf(".");
-  const canonical = dot < 0 ? `${iso.slice(0, -1)}.000Z` : `${iso.slice(0, dot)}.${iso.slice(dot + 1, -1).padEnd(3, "0")}Z`;
+  const canonical = `${iso.slice(0, 19)}.${fraction.slice(0, 3).padEnd(3, "0")}Z`;
   if (date.toISOString() !== canonical) return undefined;
   return {
     year: date.getUTCFullYear(),
