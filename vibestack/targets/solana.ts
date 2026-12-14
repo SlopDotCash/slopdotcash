@@ -82,7 +82,12 @@ const isSolanaFile = (name: string): boolean =>
   || name.endsWith("_spec_meta.json");
 
 function collectSolanaFiles(dir: string): string[] {
-  return collectOwnerFiles(dir, SKIP_DIRS, isSolanaFile);
+  const files = collectOwnerFiles(dir, SKIP_DIRS, isSolanaFile);
+  for (const name of ["config.toml", "config"]) {
+    const candidate = path.join(dir, ".cargo", name);
+    if (fs.existsSync(candidate)) files.push(candidate);
+  }
+  return files;
 }
 
 function discoverIdlFiles(ownerDir: string): string[] {
