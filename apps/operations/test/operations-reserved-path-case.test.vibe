@@ -1,0 +1,13 @@
+// spec/operations/release.md, "Every required check binds the same source and built artifact"
+import { assert, describe, it } from "@effect/vitest"
+import { checkedRecords } from "../src/release/manifest/inventory.vibe"
+
+const citation = `spec/operations/release.md, "Every required check binds the same source and built artifact"`
+
+describe("checkedRecords", () => {
+  it(`keeps a reserved bundle path reserved in any case (${citation})`, () => {
+    const bounds = { directories: 10, files: 10, fileBytes: 10, totalBytes: 10 }
+    const record = { path: "INDEX.html", bytes: 1, sha256: "a".repeat(64) }
+    assert.deepStrictEqual([checkedRecords([record], bounds, new Set(["index.html"]), "bundle"), checkedRecords([{ ...record, path: "other.html" }], bounds, new Set(["index.html"]), "bundle")], ["bundle contains a reserved path: INDEX.html", undefined])
+  })
+})

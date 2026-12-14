@@ -64,6 +64,7 @@ export effect function inventory(root: string, bounds: Bounds, reserved: Readonl
   if (rootInfo.type !== "Directory") throw new BundleRefused({ message: "bundle root must be a real directory" })
   const records: FileRecord[] = []
   const seen = new Set<string>()
+  const reservedKeys = new Set([...reserved].map(collisionKey))
   let directories = 0
   let totalBytes = 0
   effect function visit(directory: string, prefix: string) {
@@ -85,7 +86,7 @@ export effect function inventory(root: string, bounds: Bounds, reserved: Readonl
         continue
       }
       if (info.type !== "File") throw new BundleRefused({ message: `bundle entries must be regular files: ${quoted(path)}` })
-      if (reserved.has(path)) continue
+      if (reservedKeys.has(collisionKey(path))) continue
       if (records.length >= bounds.files) throw new BundleRefused({ message: `bundle exceeds the ${bounds.files}-file bound` })
       const size = Number(info.size)
       if (size > bounds.fileBytes) throw new BundleRefused({ message: `bundle file exceeds the ${bounds.fileBytes}-byte bound: ${quoted(path)}` })
@@ -108,11 +109,12 @@ export effect function inventory(root: string, bounds: Bounds, reserved: Readonl
 export function checkedRecords(records: ReadonlyArray<FileRecord>, bounds: Bounds, reserved: ReadonlySet<string>, label: string) {
   if (records.length === 0 || records.length > bounds.files) return `${label} file count is outside its bounds`
   const keys = new Set<string>()
+  const reservedKeys = new Set([...reserved].map(collisionKey))
   let previous: string | undefined
   let total = 0
   for (const record of records) {
     if (!canonicalPath(record.path)) return `${label} path is not canonical: ${quoted(record.path)}`
-    if (reserved.has(record.path)) return `${label} contains a reserved path: ${record.path}`
+    if (reservedKeys.has(collisionKey(record.path))) return `${label} contains a reserved path: ${record.path}`
     if (previous !== undefined && byteOrder(previous, record.path) >= 0) return `${label} paths must be uniquely byte-sorted`
     previous = record.path
     const key = collisionKey(record.path)
