@@ -177,7 +177,13 @@ export async function generateTests(packageDir: string, preGlobbedSources?: read
   const root = path.resolve(packageDir), out = path.join(root, OUT);
   const manifestFile = path.join(out, "manifest.json");
   const glob = (pattern: string) => fs.globSync(pattern, { cwd: root }).map(posix).filter((file) => !isFixture(file)).sort();
-  const sources = preGlobbedSources ? [...preGlobbedSources] : glob("src/**/*.{schema,contract}.{ts,vibe}");
+  const globbed = preGlobbedSources ? [...preGlobbedSources] : glob("src/**/*.{schema,contract}.{ts,vibe}");
+  const byStem = new Map<string, string>();
+  for (const file of globbed) {
+    const stem = file.replace(/\.\w+$/, "");
+    if (!byStem.has(stem) || file.endsWith(".ts")) byStem.set(stem, file);
+  }
+  const sources = [...byStem.values()].sort();
   // The Schemas a generated Effect adapter exports for its spec's types (gen/vibe.ts), read off the line that lists them,
   // of each adapter this package owns, its spec read off the line that names it.
   const owns = ownsAdapter(root);
