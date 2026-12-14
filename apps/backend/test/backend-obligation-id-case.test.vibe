@@ -1,0 +1,11 @@
+// spec/backend/bindingConsent.md, "A Solana binding is one half-signed transaction per generation that only the wallet slot completes"
+import { assert, describe, it } from "@effect/vitest"
+import { obligationIdOf } from "../src/bindingConsent/routes.vibe"
+
+const citation = `spec/backend/bindingConsent.md, "A Solana binding is one half-signed transaction per generation that only the wallet slot completes"`
+
+describe("obligationIdOf", () => {
+  it(`reads a Solana binding obligation id spelled in any case (${citation})`, () => {
+    assert.deepStrictEqual(["ab".repeat(32), "AB".repeat(32), "Ab".repeat(32), "ag".repeat(32), "ab".repeat(31), 42].map((value) => obligationIdOf(value)), ["ab".repeat(32), "ab".repeat(32), "ab".repeat(32), undefined, undefined, undefined])
+  })
+})
