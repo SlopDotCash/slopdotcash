@@ -105,8 +105,11 @@ export function validRepositoryPath(value: string): boolean {
 /** @throws {never} */
 export function normalizeRepositoryInput(value: string): string {
   const trimmed = value.trim();
+  const hostless = trimmed.replace(/^(?:https?:\x2f\x2f)?(?:www\.)?github\.com\x2f/iu, "");
+  if (hostless !== trimmed && /^(?:https?:\x2f\x2f)?(?:www\.)?github\.com\x2f/iu.test(hostless)) return normalizeRepositoryInput(hostless);
   const match = repositoryLink.exec(trimmed) ?? repositorySsh.exec(trimmed) ?? repositoryBare.exec(trimmed);
-  return match ? normalizeRepositoryInput(`${match[1]}/${match[2]}`) : trimmed;
+  if (!match || match[1] === "." || match[1] === ".." || match[2] === "." || match[2] === "..") return trimmed;
+  return normalizeRepositoryInput(`${match[1]}/${match[2]}`);
 }
 
 /** @throws {never} */
