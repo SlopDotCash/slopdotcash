@@ -54,7 +54,9 @@ const CLIPPY_TEST_ALLOW_KEYS = [
   "allow-dbg-in-tests",
 ] as const;
 
-const isRustFile = (name: string): boolean => name.endsWith(".rs") || name === "Cargo.toml" || name === "Cargo.lock";
+const isRustFile = (name: string): boolean =>
+  name.endsWith(".rs") || name === "Cargo.toml" || name === "Cargo.lock" ||
+  name === "clippy.toml" || name === ".clippy.toml" || name === "rustfmt.toml" || name === ".rustfmt.toml";
 
 function isRustTestFile(relPosixPath: string): boolean {
   return /(?:^|\/)tests\/.*\.rs$/.test(relPosixPath) || /_test\.rs$/.test(relPosixPath);
