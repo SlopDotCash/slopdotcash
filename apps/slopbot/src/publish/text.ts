@@ -14,7 +14,6 @@ export function wwwDotAt(text: string, i: number): boolean {
     (text.charCodeAt(i - 1) === 87 || text.charCodeAt(i - 1) === 119);
 }
 
-/** @throws {never} */
 //@ pure
 export function hashAt(text: string, i: number): boolean {
   //@ requires 0 <= i && i < text.length
@@ -22,7 +21,6 @@ export function hashAt(text: string, i: number): boolean {
     text.charCodeAt(i + 1) >= 48 && text.charCodeAt(i + 1) <= 57;
 }
 
-/** @throws {never} */
 //@ pure
 export function ghHyphenAt(text: string, i: number): boolean {
   //@ requires 0 <= i && i < text.length
