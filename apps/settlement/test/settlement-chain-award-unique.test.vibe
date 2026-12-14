@@ -1,0 +1,12 @@
+// spec/settlement/monthly.md, "Obligations follow the frozen shares exactly, excluding only banned accounts"
+import { assert, describe, it } from "@effect/vitest"
+import { chainAwardsOf } from "../src/payments/chainAwards.vibe"
+
+const citation = `spec/settlement/monthly.md, "Obligations follow the frozen shares exactly, excluding only banned accounts"`
+
+describe("chainAwardsOf", () => {
+  it(`holds a chain award only from one obligation row (${citation})`, () => {
+    const row = (digest: string, user: string) => ({ source_digest: digest, github_user_id: user, gross_base: "100", fee_base: "2", state: "reserved" as const, paid_transaction: null })
+    assert.deepStrictEqual([chainAwardsOf([row("a", "1")]).get("a")?.githubUserId, chainAwardsOf([row("a", "1"), row("a", "2")]).has("a")], ["1", false])
+  })
+})
