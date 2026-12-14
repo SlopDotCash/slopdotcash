@@ -24,6 +24,23 @@ version is shown; a newer version hides every older result. Each attempt
 records the exclusion context it was asked with: Slop's default exclusions
 and the owner's lines ([terms](./terms.md)), advice that nothing here reads.
 
+Each run of the keyed security queue job (`POST
+/api/v1/operator/security-queue`, `runSecurityQueueRetry` in
+`apps/security/src/operator/queue.vibe`; operator decision, 24 November
+2026) also starts at most one analysis inside the request, with the
+approver's 120 s budget, for an open case whose current qualified version
+has no attempt yet, or whose latest attempt failed, was unavailable, or ran
+15 minutes without a result: at most 4 attempts per report version, the
+next only 30 minutes after the last began, and none once 150 analyses of
+any origin started that UTC day. A case is analyzable only when it has no
+Slop intake, was forwarded, or has no review decision and screening found
+it legitimate; a case whose screening is still queued, running or waiting
+for information counts as not analyzable (operator decision, 2 December
+2026: the count read as null before and refused every run). The keyed read
+(`GET`) answers counts only, per project: open reports, reports waiting
+seven days or more for a decision, reports without an analysis and reports
+whose analysis failed, never report text.
+
 ```quint
 import terms as T from "./terms"
 import cases as C from "./cases"
@@ -104,7 +121,12 @@ receipt batch (`apps/security/src/receipt/statements.vibe`), and a report
 revision updates only an intake row joined to its case
 (`apps/security/src/intake/revision.vibe`). Discovered by conformance: the
 model let a case qualified at receipt observe a second version, which no
-screening record can supply.
+screening record can supply. The analysis reads only the advisory's GHSA id,
+summary and description (`recordedReportOf` in
+`apps/security/src/receipt/github.vibe`): the id must match and the summary
+or description must be non-empty; a null `submission` or an unusable
+`created_at` in GitHub's answer does not refuse it, while the import and
+receipt checks keep their full parse (operator decision, 2 December 2026).
 
 ```quint
 pure def canObserveReceiptQualified(a: Assessment, source: C::ReceiptSource): bool =
