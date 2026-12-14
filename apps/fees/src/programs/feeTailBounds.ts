@@ -6,7 +6,9 @@ export function keptCount(available: number, limit: number): number {
   //@ requires 0 <= available && 0 <= limit
   //@ ensures 0 <= \result && \result <= limit && \result <= available
   //@ ensures available <= limit ==> \result == available
-  return available < limit ? available : limit;
+  const held = Number.isNaN(available) ? 0 : Math.max(0, Math.floor(available));
+  const cap = Number.isNaN(limit) ? 0 : Math.max(0, Math.floor(limit));
+  return held < cap ? held : cap;
 }
 
 //@ pure
