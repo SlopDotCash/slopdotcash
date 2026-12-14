@@ -1,0 +1,11 @@
+// spec/slopbot/valueEvidence.md, "Absence is proved only by a hash-verified tree, never by a 404"
+import { assert, describe, it } from "@effect/vitest"
+import { count } from "../src/value/proofs/reads.vibe"
+
+const citation = `spec/slopbot/valueEvidence.md, "Absence is proved only by a hash-verified tree, never by a 404"`
+
+describe("count", () => {
+  it(`reads only a whole count (${citation})`, () => {
+    assert.deepStrictEqual([count({ size: 12 }, "size"), count({ size: 1.5 }, "size"), count({ size: Number.NaN }, "size"), count({ size: -1 }, "size")], [12, undefined, undefined, undefined])
+  })
+})

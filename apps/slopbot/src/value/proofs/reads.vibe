@@ -19,7 +19,7 @@ export function text(value: Fields | undefined, key: string): string | undefined
 
 export function count(value: Fields | undefined, key: string): number | undefined {
   const found = value?.[key]
-  return typeof found === "number" ? found : undefined
+  return typeof found === "number" && Number.isSafeInteger(found) && found >= 0 ? found : undefined
 }
 
 export effect function fetched(path: string, limitBytes: number) {
