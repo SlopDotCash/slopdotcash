@@ -367,6 +367,7 @@ export schema AccountWallet {
   readonly claimId: string
   readonly address: string
   readonly authorized: boolean
+  readonly publicReuse?: boolean
   readonly firstAuthorizedAt: string | null
 }
 
@@ -390,6 +391,7 @@ export schema AccountPayment {
   readonly submittedTransactionId: string | null
   readonly deliveryState: DeliveryState
   readonly bindingStatus?: EvmPayoutBindingStatus
+  readonly walletAuthorization?: "automatic-v1"
   readonly netBase: string
 }
 

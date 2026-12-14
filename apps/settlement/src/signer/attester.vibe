@@ -14,7 +14,7 @@ import { recordEvmPrizeAwards, recordSolanaPrizeAwards } from "./prizeAwards.vib
 import { AttesterConfig, type AttesterVars, SIGNER_STACKS, signerStack, signerStackName } from "./evm.vibe"
 import { type MonthAttesters, attestEvmMonth, publishMonthlyAuthorizations } from "./monthlyRoot.vibe"
 import { ORDINARY_SCOPE, SECURITY_SCOPE, type ScopedPins, type SignerScope, scopedAttesterConfig } from "./privateScope.vibe"
-import { SolanaAttesterConfig, type SolanaAttesterVars, solanaAttesterConfig } from "./solana.vibe"
+import { SolanaAttesterConfig, type SolanaAttesterVars, bindSolanaDestinations, solanaAttesterConfig } from "./solana.vibe"
 import { attestSolanaMonth } from "./solanaMonthly.vibe"
 
 
@@ -126,6 +126,10 @@ effect function scopeRun(env: AttesterEnv, scope: SignerScope, network: NetworkK
   }
   provide SolanaAttesterConfig = config {
     try isolated(`${scope.kind} monthly`, monthly(scope, network, { EvmV2: (request) => offFamily(request.network), SolanaV3: attestSolanaMonth }), failures)
+    if (scope.kind === "ordinary") {
+      const report = try isolated("ordinary bindings", bindSolanaDestinations(network), failures)
+      if (report !== undefined && report.failed !== 0) failures.push(`${report.failed} Solana destination bindings failed`)
+    }
   }
 }
 
