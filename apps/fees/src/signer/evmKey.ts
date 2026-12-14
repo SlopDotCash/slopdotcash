@@ -13,7 +13,7 @@ export interface EvmKey {
 
 /** @throws {never} */
 export function evmKey(secret: string): EvmKey | undefined {
-  const text = secret.trim();
+  const text = secret.trim().replace(/^0X/u, "0x");
   if (!/^0x[0-9a-fA-F]{64}$/u.test(text)) return undefined;
   try {
     const account = privateKeyToAccount(text as Hex);

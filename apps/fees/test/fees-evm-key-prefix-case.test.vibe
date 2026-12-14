@@ -1,0 +1,12 @@
+// spec/fees/runtime.md, "Signing needs a live mode and owner-verified readiness for the exact wallet"
+import { assert, describe, it } from "@effect/vitest"
+import { evmKey } from "../src/signer/evmKey.ts"
+
+const citation = `spec/fees/runtime.md, "Signing needs a live mode and owner-verified readiness for the exact wallet"`
+
+describe("evmKey", () => {
+  it(`reads a key in either hex prefix case (${citation})`, () => {
+    const secret = "0".repeat(63) + "1"
+    assert.deepStrictEqual([evmKey(`0X${secret}`)?.address, evmKey(`0x${secret}`)?.address, evmKey("0X123")], ["0x7e5f4552091a69125d5dfcb7b8c2659029395bdf", "0x7e5f4552091a69125d5dfcb7b8c2659029395bdf", undefined])
+  })
+})
