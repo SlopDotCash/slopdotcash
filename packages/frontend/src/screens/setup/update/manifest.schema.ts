@@ -50,7 +50,7 @@ export const ManagedManifest = Schema.Struct({
   slopbot: Schema.optional(
     Schema.Struct({
       automaticClosure: Schema.optional(Schema.Boolean),
-      closureScope: Schema.optional(Schema.String),
+      closureScope: Schema.optional(Schema.Literals(["slop_only", "all_prs"])),
       evaluationRuns: Schema.optional(Schema.Boolean),
       readyLabel: Schema.optional(Schema.Unknown),
       intakeCap: Schema.optional(Schema.Number),
