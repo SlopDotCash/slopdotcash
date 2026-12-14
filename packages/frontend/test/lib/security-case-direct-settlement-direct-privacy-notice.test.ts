@@ -40,3 +40,11 @@ it('refuses a security case where a direct security case settlement carries a di
   expect(caseOf(caseRecordOf({ settlement: settlementOf({ privacyNotice: "Chain transactions reveal the vault, GitHub actor number, destination, time and amounts. Never include report data in a transaction." }) }))).toBeUndefined();
   expect(caseOf(caseRecordOf({ settlement: settlementOf({ transactionId: undefined }) }))).toBeUndefined();
 });
+
+it('refuses a settlement whose generation and payment rail disagree (review follow-up)', () => {
+  expect(caseOf(caseRecordOf({ settlement: settlementOf(), paymentRail: "escrow" }))).toBeUndefined();
+  expect(caseOf(caseRecordOf({ settlement: vaultOf(), paymentRail: "direct" }))).toBeUndefined();
+  expect(caseOf(caseRecordOf({ settlement: vaultOf(), paymentRail: "unavailable" }))).toBeUndefined();
+  expect(caseOf(caseRecordOf({ settlement: settlementOf(), paymentRail: "direct" }))).toBeDefined();
+  expect(caseOf(caseRecordOf({ settlement: vaultOf(), paymentRail: "escrow" }))).toBeDefined();
+});
