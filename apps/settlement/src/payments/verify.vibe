@@ -81,10 +81,24 @@ function account(list: ReadonlyArray<Address>, at: number) {
   return list[at] ?? ""
 }
 
-effect function nativeDestination(invocation: EscrowInvocation, deployment: SolanaPaymentDeployment) {
+interface PaidBinding {
+  readonly program: Address
+  readonly project: Address
+  readonly actor: U64
+  readonly version: U64 | undefined
+}
+
+effect function nativeDestination(invocation: EscrowInvocation, deployment: SolanaPaymentDeployment, paid: PaidBinding) {
   if (invocation.children.length !== 0) throw refused("Unexpected native payout instructions")
   const destination = account(invocation.accounts, 4)
   if (destination === deployment.vault || destination === deployment.project) throw refused("Native payout destination differs from award")
+  const bindingAccount = bindingAddress(paid.program, paid.project, paid.actor)
+  if (account(invocation.accounts, 2) !== bindingAccount || paid.version === undefined || paid.version === 0n) throw refused("Payment differs from award")
+  const read = try (try SolanaRpc).account(bindingAccount, "finalized")
+  if (read === undefined) throw refused("Wallet binding missing")
+  const binding = decodeBinding(read, paid.program)
+  if (binding.kind !== "decoded" || binding.value.actor !== paid.actor || binding.value.version < paid.version) throw refused("Wallet binding differs from payment")
+  if (binding.value.version === paid.version && destination !== binding.value.destination) throw refused("Payout destination is not the bound wallet")
   return destination
 }
 
@@ -92,13 +106,6 @@ interface AdmittedMint {
   readonly mint: Address
   readonly program: TokenProgram
   readonly decimals: number
-}
-
-interface PaidBinding {
-  readonly program: Address
-  readonly project: Address
-  readonly actor: U64
-  readonly version: U64 | undefined
 }
 
 effect function paidWallet(fetched: FetchedTransaction, invocation: EscrowInvocation, mint: AdmittedMint, paid: PaidBinding) {
@@ -150,7 +157,7 @@ effect function admittedMint(deployment: SolanaPaymentDeployment, holding: Vault
 }
 
 effect function payee(fetched: FetchedTransaction, invocation: EscrowInvocation, deployment: SolanaPaymentDeployment, mint: AdmittedMint | undefined, net: bigint, paid: PaidBinding) {
-  if (mint === undefined) return try nativeDestination(invocation, deployment)
+  if (mint === undefined) return try nativeDestination(invocation, deployment, paid)
   return try tokenDestination(fetched, invocation, deployment, mint, net, paid)
 }
 

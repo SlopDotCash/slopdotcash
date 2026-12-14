@@ -1191,7 +1191,7 @@ const transferAmountChanged = metaEdited((meta) => ({
 }))
 
 layer(Layer.mergeAll(SolanaStarted, webCrypto, outbound), { excludeTestServices: true, timeout: "900 seconds" })((it) => {
-  it.effect('A reserved vault accepts an exact canonical scanner event on Solana: a payout checked against a deployment whose mint or owner differs is refused; an SPL payout records the bound wallet even when its account was emptied and closed in the same transaction or the actor has since rebound, while a missing or different binding, a destination that is not the bound wallet\'s account and a changed transfer amount are refused and record nothing; a native payout records the bound destination whatever else moved lamports in its transaction, and a payout from another vault is refused (spec/settlement/payment.md, "A reserved vault accepts an exact canonical scanner event"; spec/settlement/escrow.md, "Anyone may pay a matured award; net goes to the destination and the fee accrues"; spec/settlement/paymentDispatch.md, "A scanner receipt commits through the canonical financial owner")', () => effect {
+  it.effect('A reserved vault accepts an exact canonical scanner event on Solana: a payout checked against a deployment whose mint or owner differs is refused; an SPL payout records the bound wallet even when its account was emptied and closed in the same transaction or the actor has since rebound, while a missing or different binding, a destination that is not the bound wallet\'s account and a changed transfer amount are refused and record nothing; a native payout records the bound destination whatever else moved lamports in its transaction or the actor has since rebound, while a missing or different native binding and a destination that is not the bound wallet are refused, and a payout from another vault is refused (spec/settlement/payment.md, "A reserved vault accepts an exact canonical scanner event"; spec/settlement/escrow.md, "Anyone may pay a matured award; net goes to the destination and the fee accrues"; spec/settlement/paymentDispatch.md, "A scanner receipt commits through the canonical financial owner")', () => effect {
     const { escrow, scenario, native } = try SolanaJourney
     const { deployment, decimals } = try solanaDeployment()
     const now = try isoNow()
@@ -1229,10 +1229,19 @@ layer(Layer.mergeAll(SolanaStarted, webCrypto, outbound), { excludeTestServices:
     if (nativeAward === undefined || nativeAward.name !== "commit_monthly_award") return try die(new Error("the native award was not committed"))
     const nativePay = try sentIn(native, "pay")
     const nativeReference: EventReference = { kind: "paid", transactionId: nativePay.signature, eventIndex: try positionOf(native.program, nativePay, "pay_native"), obligationId: nativeAward.awardId }
+    const [nativeProjectAccount] = native.reads
+    if (nativeProjectAccount === undefined) return try die(new Error("the scenario read no native project account"))
+    const nativeBinding = bindingAddress(native.program, nativeProjectAccount, nativeAward.actor)
+    const nativeBindingRead = `getAccountInfo ${nativeBinding}`
     const nativeOutcomes = {
       plain: try nativeVerified(nativeProject, nativeReference),
       lamportsMoved: try tamperedNative(nativeProject, nativeReference, [[`getTransaction ${nativePay.signature}`, lamportsMoved]]),
       otherVault: try nativeVerified({ ...nativeProject, vault: deployment.vault }, nativeReference),
+      bindingMissing: try tamperedNative(nativeProject, nativeReference, [[nativeBindingRead, accountMissing]]),
+      bindingActor: try tamperedNative(nativeProject, nativeReference, [[nativeBindingRead, accountData((data) => { data[72] = (data[72] ?? 0) ^ 1 })]]),
+      bindingVersionZero: try tamperedNative(nativeProject, nativeReference, [[nativeBindingRead, accountData((_data, view) => { view.setBigUint64(144, 0n, true) })]]),
+      bindingDestination: try tamperedNative(nativeProject, nativeReference, [[nativeBindingRead, accountData((data) => { data.set(otherWallet, 112) })]]),
+      rebound: try tamperedNative(nativeProject, nativeReference, [[nativeBindingRead, accountData((data, view) => { data.set(otherWallet, 112); view.setBigUint64(144, 2n, true) })]]),
     }
     try same({ reserved, wrongMint, wrongOwner, refusals, recordedBefore, phase: state?.investigation.phase, stored: state?.reservation.gross, accepted: [closedAccount, rebound].map((outcome) => !outcome.startsWith("refused")), recorded, native: nativeOutcomes }, {
       reserved: "Recorded",
@@ -1250,7 +1259,16 @@ layer(Layer.mergeAll(SolanaStarted, webCrypto, outbound), { excludeTestServices:
       stored: 1_000_000n,
       accepted: [true, true],
       recorded: [{ destination: wallet }],
-      native: { plain: native.reads[16], lamportsMoved: native.reads[16], otherVault: "refused: Escrow vault does not match reviewed deployment" },
+      native: {
+        plain: native.reads[16],
+        lamportsMoved: native.reads[16],
+        otherVault: "refused: Escrow vault does not match reviewed deployment",
+        bindingMissing: "refused: Wallet binding missing",
+        bindingActor: "refused: Wallet binding differs from payment",
+        bindingVersionZero: "refused: Wallet binding differs from payment",
+        bindingDestination: "refused: Payout destination is not the bound wallet",
+        rebound: native.reads[16],
+      },
     })
   })
 })
