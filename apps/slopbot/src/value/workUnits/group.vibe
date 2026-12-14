@@ -51,14 +51,17 @@ schema HintComment { readonly body: string; readonly user: { readonly type: stri
 
 const indirectHintWords = /\b(?:merged?|integrat(?:ed|ion)|landed|cherry-?picked|commits?)\b/iu
 
-effect function hasIndirectAcceptanceHint(repository: string, number: number, commentCount: number | undefined) {
+export effect function hasIndirectAcceptanceHint(repository: string, number: number, commentCount: number | undefined) {
   if (commentCount === 0) return false
-  const listed = try answer(`/repos/${repository}/issues/${number}/comments?per_page=100`, Schema.Array(HintComment))
-  if (listed === undefined) return false
-  return listed.some((comment) =>
-    comment.user !== null && comment.user.type !== "Bot" &&
-    indirectHintWords.test(comment.body) &&
-    sameRepositoryCommitHints(repository, comment.body).length > 0)
+  for (let page = 1; ; page += 1) {
+    const listed = try answer(`/repos/${repository}/issues/${number}/comments?per_page=100&page=${page}`, Schema.Array(HintComment))
+    if (listed === undefined) return false
+    if (listed.some((comment) =>
+      comment.user !== null && comment.user.type !== "Bot" &&
+      indirectHintWords.test(comment.body) &&
+      sameRepositoryCommitHints(repository, comment.body).length > 0)) return true
+    if (listed.length < 100) return false
+  }
 }
 
 function carrierMatches(pull: CommitPull, evidence: Evidence, current: string) {

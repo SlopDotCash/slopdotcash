@@ -1,0 +1,49 @@
+// spec/slopbot/workUnits.md, "A candidate never merged that cannot be read whole is left out"
+import { assert, layer } from "@effect/vitest"
+import { hasIndirectAcceptanceHint } from "../src/value/workUnits/group.vibe"
+import { type World, githubOver, repository, seeded } from "./support/workUnitsWorker.vibe"
+
+const hintedNumber = 40
+const quietNumber = 41
+
+service Journey {
+  readonly world: World
+}
+
+const Started = Layer.unwrap(effect {
+  const world = try seeded()
+  try Effect.try(() => {
+    for (const number of [hintedNumber, quietNumber]) {
+      world.fake.world.addPull({
+        repo: repository,
+        number,
+        author: "ada",
+        title: `Oversized candidate ${number}`,
+        state: "closed",
+        createdAt: "2026-11-08T00:00:00Z",
+        closedAt: "2026-11-09T00:00:00Z",
+        headSha: world.first,
+        commits: [world.first],
+        files: [],
+      })
+      for (let index = 0; index < 100; index += 1) {
+        world.fake.world.addComment(repository, number, { author: "grace", body: `Discussion note ${index}.`, createdAt: "2026-11-08T01:00:00Z" })
+      }
+    }
+    world.fake.world.addComment(repository, hintedNumber, {
+      author: "grace",
+      body: `Merged as https://github.com/${repository}/commit/${world.merged1} instead.`,
+      createdAt: "2026-11-09T01:00:00Z",
+    })
+    world.fake.world.addComment(repository, quietNumber, { author: "grace", body: "No integration happened here.", createdAt: "2026-11-09T01:00:00Z" })
+  })
+  return Layer.mergeAll(githubOver(world), Layer.succeed(Journey, { world }))
+})
+
+layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
+  it.effect('An oversized unmerged candidate whose indirect-acceptance hint sits past the first hundred comments still calls for an evidence read (spec/slopbot/workUnits.md, "A candidate never merged that cannot be read whole is left out")', () => effect {
+    const hinted = try hasIndirectAcceptanceHint(repository, hintedNumber, 101)
+    const quiet = try hasIndirectAcceptanceHint(repository, quietNumber, 101)
+    try Effect.try(() => assert.deepStrictEqual({ hinted, quiet }, { hinted: true, quiet: false }))
+  })
+})
