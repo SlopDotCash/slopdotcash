@@ -1,0 +1,20 @@
+// spec/operations/release.md, "Workers publish before the static site, each only when its own release variable is enabled"
+import { assert, layer } from "@effect/vitest"
+import * as NodeServices from "@effect/platform-node/NodeServices"
+import { readReviewed } from "../src/release/publish/config.vibe"
+
+const citation = 'spec/operations/release.md, "Workers publish before the static site, each only when its own release variable is enabled"'
+
+layer(NodeServices.layer, { excludeTestServices: true })((it) => {
+  it.effect(`loads a reviewed config named and declared in another letter case (${citation})`, () => effect {
+    const fs = try FileSystem.FileSystem
+    const files = try Path.Path
+    const root = try fs.makeTempDirectoryScoped({ prefix: "slop-reviewed-case-" })
+    try fs.makeDirectory(files.join(root, "apps/fee/wrangler"), { recursive: true })
+    try fs.writeFileString(files.join(root, "apps/fee/wrangler/fee.Staging.JSONC"), JSON.stringify({ name: "fee", vars: { SLOP_ENVIRONMENT: "Staging" } }))
+    try fs.writeFileString(files.join(root, "apps/fee/wrangler/fee.Template.JSONC"), JSON.stringify({ name: "fee-template" }))
+    try fs.writeFileString(files.join(root, "apps/fee/wrangler/fee.json"), JSON.stringify({ name: "fee-json" }))
+    const reviewed = try readReviewed(root)
+    assert.deepStrictEqual(reviewed.map((entry) => [entry.worker, entry.environment, entry.template]), [["fee", "Staging", false], ["fee", undefined, true]])
+  })
+})

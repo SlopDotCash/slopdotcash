@@ -160,12 +160,12 @@ effect function reviewedFile(root: string, app: string, name: string) {
   const parts = name.slice(0, -".jsonc".length).split(".")
   const worker = parts[0] ?? ""
   const suffix = parts.length > 1 ? parts.at(-1) ?? "" : ""
-  const named = tiers.get(suffix)
+  const named = tiers.get(suffix.toLowerCase())
   const declared = file.vars?.SLOP_ENVIRONMENT
-  const stated = declared === undefined ? undefined : tiers.get(declared)
+  const stated = declared === undefined ? undefined : tiers.get(declared.trim().toLowerCase())
   if (declared !== undefined && stated === undefined) throw refused(`${path} declares an unknown SLOP_ENVIRONMENT`)
   if (named !== undefined && stated !== undefined && named !== stated) throw refused(`${path} is named for ${suffix} but declares SLOP_ENVIRONMENT ${declared ?? ""}`)
-  return { path, app, worker, template: suffix === "template", environment: named ?? stated, file, raw } satisfies Reviewed
+  return { path, app, worker, template: suffix.toLowerCase() === "template", environment: named ?? stated, file, raw } satisfies Reviewed
 }
 
 export effect function readReviewed(root: string) {
@@ -183,7 +183,7 @@ export effect function readReviewed(root: string) {
       throw refused(`apps/${app}/wrangler is unreadable`)
     }
     for (const name of [...names].sort(byteOrder)) {
-      if (name.endsWith(".jsonc")) found.push(try reviewedFile(root, app, name))
+      if (name.toLowerCase().endsWith(".jsonc")) found.push(try reviewedFile(root, app, name))
     }
   }
   if (found.length === 0) throw refused("no reviewed Worker configuration was found under apps/*/wrangler")
