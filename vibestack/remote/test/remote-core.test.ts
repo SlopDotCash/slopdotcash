@@ -349,6 +349,15 @@ describe("wire", () => {
     expect(() => decodeToBox(JSON.stringify({ t: "hello", seen: 0 }))).toThrow();
     expect(() => decodeFromBox(JSON.stringify({ t: "gone" }))).toThrow();
     expect(() => decodeFromBox(encode({ t: "phase", phase: "bogus" as "setup", detail: "" }, 1))).toThrow();
+    // Stream data is canonical base64 or the frame is refused: Buffer.from would silently drop the rest.
+    expect(decodeToBox(encode({ t: "stdin", data: "aGVsbG8=" }, 5))).toEqual({ n: 5, frame: { t: "stdin", data: "aGVsbG8=" } });
+    expect(decodeFromBox(encode({ t: "out", data: "" }, 6))).toEqual({ n: 6, frame: { t: "out", data: "" } });
+    expect(decodeFromBox(encode({ t: "err", data: "aGk=" }, 7))).toEqual({ n: 7, frame: { t: "err", data: "aGk=" } });
+    for (const data of ["####", "a", "aGVsbG8", "aGVs bG8="]) {
+      expect(() => decodeToBox(encode({ t: "stdin", data }, 5))).toThrow();
+      expect(() => decodeFromBox(encode({ t: "out", data }, 6))).toThrow();
+      expect(() => decodeFromBox(encode({ t: "err", data }, 7))).toThrow();
+    }
   });
 
   it("rejects oversized lines in lineReader", () => {

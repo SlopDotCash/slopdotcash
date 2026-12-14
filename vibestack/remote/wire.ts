@@ -206,6 +206,9 @@ export const decodeToBox = (line: string): Numbered<ToBox> | Link => numbered(li
 export const decodeFromBox = (line: string): Numbered<FromBox> | Link => numbered(line, fromBox);
 
 const isMs = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value) && value > 0;
+/** Canonical padded base64, as every sender emits (`chunk.toString("base64")`); "" is an empty chunk. */
+const isBase64 = (value: unknown): value is string =>
+  typeof value === "string" && /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(value);
 
 function isLifetime(value: unknown): value is Lifetime {
   if (!isRecord(value)) return false;
@@ -231,7 +234,7 @@ function isRunRequest(run: unknown): run is RunRequest {
 function toBox(frame: Record<string, unknown>): ToBox {
   if (frame.t === "start" && isRunRequest(frame.run)) return { t: "start", run: frame.run };
   if (frame.t === "pushed" && isSha(frame.state) && typeof frame.ref === "string" && /^refs\/vs\/[A-Za-z0-9._/-]+$/.test(frame.ref)) return { t: "pushed", state: frame.state, ref: frame.ref };
-  if (frame.t === "stdin" && typeof frame.data === "string") return { t: "stdin", data: frame.data };
+  if (frame.t === "stdin" && isBase64(frame.data)) return { t: "stdin", data: frame.data };
   if (frame.t === "stdin-end") return { t: "stdin-end" };
   if (frame.t === "token" && (frame.token === null || typeof frame.token === "string")) return { t: "token", token: frame.token };
   if (frame.t === "signal" && (frame.name === "SIGINT" || frame.name === "SIGTERM")) return { t: "signal", name: frame.name };
@@ -247,7 +250,7 @@ function fromBox(frame: Record<string, unknown>): FromBox {
     case "need": if (isSha(frame.state) && typeof frame.repo === "string") return { t: "need", state: frame.state, repo: frame.repo }; break;
     case "ask-token": return { t: "ask-token" };
     case "phase": if (typeof frame.phase === "string" && PHASES.has(frame.phase) && typeof frame.detail === "string") return frame as unknown as FromBox; break;
-    case "out": case "err": if (typeof frame.data === "string") return { t: frame.t, data: frame.data }; break;
+    case "out": case "err": if (isBase64(frame.data)) return { t: frame.t, data: frame.data }; break;
     case "port": if (Number.isInteger(frame.port) && typeof frame.open === "boolean") return { t: "port", port: frame.port as number, open: frame.open }; break;
     case "synced": if (isSha(frame.state)) return { t: "synced", state: frame.state }; break;
     case "stay-on": if ((frame.by === "self" || frame.by === "laptop") && typeof frame.why === "string") return { t: "stay-on", by: frame.by, why: frame.why }; break;
