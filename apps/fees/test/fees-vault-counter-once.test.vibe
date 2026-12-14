@@ -1,0 +1,14 @@
+// spec/fees/conversion.md, "A claim delivers the accrued amount to the configured fee wallet and shares the native budget"
+import { assert, describe, it } from "@effect/vitest"
+import { vaultCounters } from "../src/claims/accrual.vibe"
+
+const citation = `spec/fees/conversion.md, "A claim delivers the accrued amount to the configured fee wallet and shares the native budget"`
+
+describe("vaultCounters", () => {
+  it(`counts one vault's accrued claim once (${citation})`, () => {
+    const vault = (address: string) => ({ token: "USDC", vault: address }) as never
+    const own = { amounts: new Map([["0xabc", 50n]]), transactions: new Set<string>() }
+    const counters = vaultCounters({ network: "Base" } as never, [vault("0xABC"), vault("0xabc"), vault("0xdef")], own)
+    assert.deepStrictEqual(counters.map((counter) => counter.accruedTotal), [50n, 0n])
+  })
+})

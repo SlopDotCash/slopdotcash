@@ -58,7 +58,13 @@ export function withoutOwnClaims(transfers: ReadonlyArray<Transfer>, own: OwnCla
 }
 
 export function vaultCounters(network: EnabledNetwork, vaults: ReadonlyArray<VaultFact>, own: OwnClaims): ReadonlyArray<VaultCounter> {
-  return vaults.map((vault) => ({ token: vault.token, vault: vault.vault, accruedTotal: own.amounts.get(vaultKey(network, vault.vault)) ?? 0n }))
+  const seen = new Set<string>()
+  return vaults.filter((vault) => {
+    const key = `${vault.token}\n${vaultKey(network, vault.vault)}`
+    if (seen.has(key)) return false
+    seen.add(key)
+    return true
+  }).map((vault) => ({ token: vault.token, vault: vault.vault, accruedTotal: own.amounts.get(vaultKey(network, vault.vault)) ?? 0n }))
 }
 
 export effect function evmFinalizedAccrual(vault: VaultFact) {
