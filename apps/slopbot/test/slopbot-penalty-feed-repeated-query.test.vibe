@@ -1,0 +1,11 @@
+// spec/slopbot/publicFeeds.md, "Feeds serve only registered history repositories with strictly validated cursors, 100 items per page and no-store"
+import { assert, describe, it } from "@effect/vitest"
+import { penaltyFeedHistory } from "../src/feeds/routes.vibe"
+
+const citation = 'spec/slopbot/publicFeeds.md, "Feeds serve only registered history repositories with strictly validated cursors, 100 items per page and no-store"'
+
+describe("penaltyFeedHistory", () => {
+  it(`refuses a repeated project, cursor or history field (${citation})`, () => {
+    assert.deepStrictEqual(["project=slop", "project=slop&history=1", "project=slop&project=other", "after=abc&after=def", "history=1&history=0", "history=2"].map((value) => penaltyFeedHistory(new URLSearchParams(value))), ["FlagAbsent", "FlagOne", "FlagOther", "FlagOther", "FlagOther", "FlagOther"])
+  })
+})

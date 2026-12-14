@@ -73,6 +73,11 @@ function historyFlagOf(value: string | null): HistoryFlag {
   return value === "1" ? "FlagOne" : "FlagOther"
 }
 
+export function penaltyFeedHistory(query: URLSearchParams): HistoryFlag {
+  if (query.getAll("project").length > 1 || query.getAll("after").length > 1 || query.getAll("history").length > 1) return "FlagOther"
+  return historyFlagOf(query.get("history"))
+}
+
 function plainJson(body: unknown, status = 200, headers: Readonly<Record<string, string>> = {}) {
   return HttpServerResponse.jsonUnsafe(body, { status, headers, contentType: "application/json" })
 }
@@ -177,7 +182,7 @@ effect function served<T>(query: FeedQuery, refusals: FeedRefusals, lookup: (T |
 effect function penaltyFeed(query: URLSearchParams) {
   const project = query.get("project") ?? ""
   const after = query.get("after") ?? ""
-  const history = historyFlagOf(query.get("history"))
+  const history = penaltyFeedHistory(query)
   const facts: FeedQuery = { ...asked, route: "PenaltiesFeed", cursorWellFormed: cursorPattern.test(after), historyFlag: history }
   const lookup = effect { return (try registeredProject(project)) ? project : undefined }
   return try served(facts, penaltyRefusals, lookup, (projectId, schemaId) => effect {
