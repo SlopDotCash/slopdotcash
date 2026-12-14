@@ -64,7 +64,7 @@ function compactWhole(value: string): string {
 export function securityBountyStatusAt(bounty: Pick<SecurityBounty, "status" | "closesAt">, nowMs: number = Date.now()): SecurityProgramStatus {
   if (bounty.status !== "open" || bounty.closesAt == null) return bounty.status;
   const closesAtMs = Date.parse(bounty.closesAt);
-  return Number.isFinite(closesAtMs) && closesAtMs <= nowMs ? "closed" : bounty.status;
+  return !Number.isFinite(closesAtMs) || closesAtMs <= nowMs ? "closed" : bounty.status;
 }
 
 /** @throws {never} */
