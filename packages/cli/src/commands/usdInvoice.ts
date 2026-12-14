@@ -273,8 +273,14 @@ async function runAttributions(origin: string, rawProject: string | undefined): 
       readJson(origin, attrPath),
       readJson(origin, depositsPath),
     ]);
-    const attributions = isRecord(attrRaw) && Array.isArray(attrRaw.attributions) ? attrRaw.attributions : [];
-    const deposits = isRecord(depositsRaw) && Array.isArray(depositsRaw.deposits) ? depositsRaw.deposits : [];
+    if (!isRecord(attrRaw) || attrRaw.projectId !== project || !Array.isArray(attrRaw.attributions)) {
+      throw new Error(`${attrPath} did not answer with the invoice attributions of ${project}`);
+    }
+    if (!isRecord(depositsRaw) || depositsRaw.projectId !== project || !Array.isArray(depositsRaw.deposits)) {
+      throw new Error(`${depositsPath} did not answer with the deposits of ${project}`);
+    }
+    const attributions = attrRaw.attributions;
+    const deposits = depositsRaw.deposits;
     const linkedDepositCount = deposits.filter((item) => isRecord(item) && isRecord(item.invoiceAttribution)).length;
     const lines = [
       `Project ${project}: ${String(attributions.length)} vaulted USD invoice attribution(s), ${String(linkedDepositCount)} linked in Funded by deposits (${String(deposits.length)} deposits shown)`,
