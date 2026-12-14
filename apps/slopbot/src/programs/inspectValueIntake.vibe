@@ -265,9 +265,12 @@ function currentDeployment(target: Target, value: unknown) {
   return Array.isArray(deployments) ? fieldsOf(deployments[0])?.id : undefined
 }
 
-function tailTransport(url: unknown) {
+export function tailTransport(url: unknown) {
   const transport = typeof url === "string" ? URL.parse(url) : null
-  if (transport === null || transport.protocol !== "wss:" || !(transport.hostname.endsWith(".cloudflare.com") || transport.hostname.endsWith(".workers.dev")) || transport.username !== "" || transport.password !== "") return undefined
+  if (transport === null) return undefined
+  const hostname = transport.hostname.endsWith(".") ? transport.hostname.slice(0, -1) : transport.hostname
+  if (transport.protocol !== "wss:" || !(hostname.endsWith(".cloudflare.com") || hostname.endsWith(".workers.dev")) || transport.username !== "" || transport.password !== "") return undefined
+  transport.hostname = hostname
   return transport.href
 }
 
