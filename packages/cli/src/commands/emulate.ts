@@ -29,6 +29,14 @@ function parsePositiveTimeout(raw: string): string | undefined {
   return Number.isSafeInteger(parsed) && parsed >= 1 ? String(parsed) : undefined;
 }
 
+interface WebsiteClient {
+  websiteCommand(options: { sites: readonly string[]; run: string | undefined; browse: boolean }): Promise<CommandResult>;
+}
+
+function isWebsiteClient(value: unknown): value is WebsiteClient {
+  return typeof value === "object" && value !== null && "websiteCommand" in value && typeof value.websiteCommand === "function";
+}
+
 // spec/governance.md, "Story: Complete the approved MVP with auditable evidence"
 async function runWebsites(sites: readonly string[], flags: EmulateFlags): Promise<CommandResult> {
   for (const [name, value] of Object.entries(flags)) {
@@ -39,9 +47,8 @@ async function runWebsites(sites: readonly string[], flags: EmulateFlags): Promi
   if (!root || !path.isAbsolute(root)) {
     return { ok: false, message: "Set VIBESTACK_EMULATORS_DIR to the absolute path of a trusted vibestack-emulators checkout.", exitCode: 2 };
   }
-  const client: {
-    websiteCommand(options: { sites: readonly string[]; run: string | undefined; browse: boolean }): Promise<CommandResult>;
-  } = await import(pathToFileURL(path.join(root, "qa/consumer.mjs")).href);
+  const client: unknown = await import(pathToFileURL(path.join(root, "qa/consumer.mjs")).href);
+  if (!isWebsiteClient(client)) return { ok: false, message: "Update the vibestack-emulators checkout to use website checks.", exitCode: 2 };
   return client.websiteCommand({ sites, run: flags.run, browse: flags.browse });
 }
 

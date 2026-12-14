@@ -99,7 +99,9 @@ describe("emulate --timeout flag and lifecycle subcommands", () => {
     ] as const) {
       const rec = createRecorder();
       expect(await runCli({ argv: [...argv, "--json"], commands, rootDir: process.cwd(), cwd: process.cwd(), io: rec.io })).toBe(2);
-      expect(JSON.parse(rec.out()) as unknown).toMatchObject({ ok: false, command: "emulate", error: expect.stringContaining(message) });
+      const result: unknown = JSON.parse(rec.out());
+      expect(result).toMatchObject({ ok: false, command: "emulate" });
+      expect(result).toHaveProperty("error", expect.stringContaining(message));
       expect(rec.out()).not.toContain("private");
     }
   });
