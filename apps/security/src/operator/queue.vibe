@@ -246,13 +246,18 @@ export effect function runSecurityQueueRetry() {
     }
   }
   if (started.analyses >= DAILY_ATTEMPT_LIMIT) return { ran: false, reason: "daily-limit", routed } satisfies SecurityQueueAnswer
+  let unstarted = false
   for (const row of try openReports()) {
     if (!retryEligible(row, nowMs)) continue
     if (try depositHeld(row.id)) continue
     const state = try retryForOperator(row.id)
-    if (state === undefined) return { ran: false, reason: "not-started", routed } satisfies SecurityQueueAnswer
+    if (state === undefined) {
+      unstarted = true
+      continue
+    }
     return { ran: true, work: "analysis", state, routed, remainingEligible: try remainingWork(try Clock.currentTimeMillis) } satisfies SecurityQueueAnswer
   }
+  if (unstarted) return { ran: false, reason: "not-started", routed } satisfies SecurityQueueAnswer
   return { ran: false, reason: started.screenings >= DAILY_ATTEMPT_LIMIT ? "daily-limit" : "none-eligible", routed } satisfies SecurityQueueAnswer
 }
 

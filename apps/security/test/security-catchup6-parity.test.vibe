@@ -318,6 +318,7 @@ layer(Started, { excludeTestServices: true, timeout: "120 seconds" })("security 
     let before = try screeningRow()
     for (let polls = 0; polls < 200 && ["queued", "running"].includes(String(before[0]?.state)); polls += 1) before = try screeningRow()
     parity.fake.reply((call) => call.system === screeningPrompt && (call.messages[0]?.content ?? "").includes(summary), { text: JSON.stringify({ decision: "legitimate", reason: "Names the withdrawal queue and a safe reproduction.", duplicateCaseIds: [] }) })
+    parity.fake.reply((call) => call.system === analysisPrompt && (call.messages[0]?.content ?? "").includes(summary), { text: "not valid json" })
     parity.fake.reply((call) => call.system === analysisPrompt && (call.messages[0]?.content ?? "").includes(summary), { text: JSON.stringify({ summary: "Withdrawals skip the owner check.", severity: "high", potentialLoss: "likely", duplicateCaseIds: [], rootCauseKey: "withdraw-owner", remediation: "Check the owner." }) })
     parity.clock.set(Date.parse(String((try startedAt())[0]?.at)) + 10 * minute)
     const early = try call(parity, "POST", "/api/v1/operator/security-queue", { bearer: operatorToken })
@@ -344,6 +345,35 @@ layer(Started, { excludeTestServices: true, timeout: "120 seconds" })("security 
     try same(
       { widest: Math.max(...windows.map((window) => window.length)), starts: windows.map((window) => window[0]), unreached: unrouted.filter((id) => !reached.has(id)), few: routingWindow(unrouted.slice(0, 3), 0) },
       { widest: 5, starts: ["report-0", "report-5", "report-10"], unreached: [], few: ["report-0", "report-1", "report-2"] },
+    )
+  })
+  it.effect('The operator queue skips a case that cannot start analysis and still analyzes the next eligible case (spec/security/assessment.md, "Attempts are permanent, version-bound and finish once")', () => effect {
+    const parity = try Parity
+    const summary = "Queue head case cannot start"
+    const answer = try promise(() => request(parity.world, "/api/v1/security-submissions", { as: "41202", json: { projectId: project, idempotencyKey: "queue-head-block-0001", origin: "slop", report: { summary, description: "Any caller can withdraw a queued request that belongs to another depositor.", severity: "high" } } }))
+    const submission = (answer.body as { readonly submission: { readonly id: string; readonly caseId: string } }).submission
+    const screeningRow = () => promise(() => rows(parity.world, "SELECT screening_state AS state FROM security_submission_intake WHERE submission_id = ?", submission.id))
+    let before = try screeningRow()
+    for (let polls = 0; polls < 200 && ["queued", "running"].includes(String(before[0]?.state)); polls += 1) before = try screeningRow()
+    parity.fake.reply((call) => call.system === screeningPrompt && (call.messages[0]?.content ?? "").includes(summary), { text: JSON.stringify({ decision: "legitimate", reason: "Names the withdrawal queue and a safe reproduction.", duplicateCaseIds: [] }) })
+    parity.fake.reply((call) => call.system === analysisPrompt && (call.messages[0]?.content ?? "").includes(summary), { text: "not valid json" })
+    parity.fake.reply((call) => call.system === analysisPrompt && (call.messages[0]?.content ?? "").includes(summary), { text: JSON.stringify({ summary: "Withdrawals skip the owner check.", severity: "high", potentialLoss: "likely", duplicateCaseIds: [], rootCauseKey: "withdraw-owner", remediation: "Check the owner." }) })
+    const startedAt = try promise(() => rows(parity.world, "SELECT screening_started_at AS at FROM security_submission_intake WHERE submission_id = ?", submission.id))
+    parity.clock.set(Date.parse(String(startedAt[0]?.at)) + 35 * minute)
+    const screened = try call(parity, "POST", "/api/v1/operator/security-queue", { bearer: operatorToken })
+    const template = (try promise(() => rows(parity.world, "SELECT * FROM security_cases WHERE id = ?", submission.caseId)))[0] as Record<string, unknown>
+    const columns = Object.keys(template)
+    const poison: Record<string, unknown> = { ...template, id: "sc_queueheadblock1", created_at: "2020-01-01T00:00:00.000Z", received_at_source: "slop-received", advisory_ghsa: null }
+    try promise(() => parity.world.db.prepare(`INSERT INTO security_cases (${columns.join(", ")}) VALUES (${columns.map(() => "?").join(", ")})`).bind(...columns.map((column) => poison[column] as string | number | null)).run())
+    try promise(() => parity.world.db.batch([
+      parity.world.db.prepare("UPDATE security_cases SET created_at = '2020-01-02T00:00:00.000Z' WHERE id = ?").bind(submission.caseId),
+    ]))
+    parity.clock.set(parity.clock.now() + 31 * minute)
+    const queued = try call(parity, "POST", "/api/v1/operator/security-queue", { bearer: operatorToken })
+    const attempts = try promise(() => rows(parity.world, "SELECT state FROM security_case_analyses WHERE case_id = ?", submission.caseId))
+    try same(
+      { received: answer.status, screened: screened.body, queued: { ...(queued.body as Record<string, unknown>), remainingEligible: Number((queued.body as { readonly remainingEligible?: number }).remainingEligible ?? 0) >= 1 }, attempts },
+      { received: 201, screened: { ran: true, work: "screening", state: "legitimate", routed: 0, remainingEligible: 0 }, queued: { ran: true, work: "analysis", state: "complete", routed: 0, remainingEligible: true }, attempts: [{ state: "failed" }, { state: "complete" }] },
     )
   })
   // spec/security/cases.md, "The queue job imports GitHub reports of active security programs only, five programs a run"
