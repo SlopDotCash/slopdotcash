@@ -312,17 +312,29 @@ function allowedOrigin(origins: ReadonlyArray<string> | undefined, request: Http
   return origin !== undefined && origins.includes(origin) ? origin : undefined
 }
 
+// Adding Origin must not drop the dimensions a handler already varies on, or a
+// shared cache can serve the wrong variant of the response.
+export function originVary(existing: string | undefined): string {
+  const parts = (existing ?? "").split(",").map((part) => part.trim()).filter((part) => part !== "")
+  if (parts.some((part) => part === "*" || part.toLowerCase() === "origin")) return parts.join(", ")
+  return [...parts, "Origin"].join(", ")
+}
+
+function varied(response: HttpServerResponse.HttpServerResponse) {
+  return HttpServerResponse.setHeader(response, "vary", originVary(response.headers["vary"] ?? response.headers["Vary"]))
+}
+
 function withCors(response: HttpServerResponse.HttpServerResponse, origin: string | undefined, credentials: boolean) {
   if (origin === undefined) return response
   const allowed = HttpServerResponse.setHeader(response, "access-control-allow-origin", origin)
   if (origin === "*") return allowed
-  const varied = HttpServerResponse.setHeader(allowed, "vary", "Origin")
-  return credentials ? HttpServerResponse.setHeader(varied, "access-control-allow-credentials", "true") : varied
+  const variedResponse = varied(allowed)
+  return credentials ? HttpServerResponse.setHeader(variedResponse, "access-control-allow-credentials", "true") : variedResponse
 }
 
 function variedByOrigin(response: HttpServerResponse.HttpServerResponse, origins: ReadonlyArray<string> | undefined, cache: Cache) {
   const stored = cache !== "no-store" && cache !== "private"
-  return stored && origins !== undefined && !origins.includes("*") ? HttpServerResponse.setHeader(response, "vary", "Origin") : response
+  return stored && origins !== undefined && !origins.includes("*") ? varied(response) : response
 }
 
 effect function crossOriginAdmitted(route: AnyRoute, origins: ReadonlyArray<string> | undefined, request: HttpServerRequest.HttpServerRequest) {

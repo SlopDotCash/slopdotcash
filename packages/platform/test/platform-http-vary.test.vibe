@@ -1,0 +1,22 @@
+import { assert, it } from "@effect/vitest"
+import { originVary } from "../src/http.vibe"
+
+it.effect('Varying a response by Origin keeps the dimensions it already varies on (spec/frontend/navigation.md, "A private read belongs to the current account and navigation lifetime")', () => effect {
+  try Effect.try(() => assert.deepStrictEqual({
+    absent: originVary(undefined),
+    empty: originVary(""),
+    existing: originVary("Accept-Encoding, Accept-Language"),
+    alreadyOrigin: originVary("Accept-Encoding, Origin"),
+    alreadyOriginLowercase: originVary("origin"),
+    wildcard: originVary("*"),
+    trailingComma: originVary("Accept-Encoding,"),
+  }, {
+    absent: "Origin",
+    empty: "Origin",
+    existing: "Accept-Encoding, Accept-Language, Origin",
+    alreadyOrigin: "Accept-Encoding, Origin",
+    alreadyOriginLowercase: "origin",
+    wildcard: "*",
+    trailingComma: "Accept-Encoding, Origin",
+  }))
+}))
