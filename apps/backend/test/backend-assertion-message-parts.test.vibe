@@ -1,0 +1,11 @@
+// spec/backend/identity.md, "The callback claims a pending flow once and clears its verifier before contacting GitHub"
+import { assert, describe, it } from "@effect/vitest"
+import { assertionMessage } from "../src/identity/pkce.vibe"
+
+const citation = `spec/backend/identity.md, "The callback claims a pending flow once and clears its verifier before contacting GitHub"`
+
+describe("assertionMessage", () => {
+  it(`binds an identity assertion to each of its parts (${citation})`, () => {
+    assert.deepStrictEqual([assertionMessage("a:b", "c", "1") === assertionMessage("a", "b:c", "1"), assertionMessage("flow", "cap", "7")], [false, "slop-identity-assertion:v1:4:flow:3:cap:1:7"])
+  })
+})
