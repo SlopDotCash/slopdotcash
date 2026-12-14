@@ -1,4 +1,4 @@
-// spec/security/cases.md, "A case's advisory state is the exact read the link made, shown to the contributor"
+// spec/security/cases.md, "Story: Import reports filed straight on GitHub without a maintainer pressing import"
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it } from "vitest";
@@ -6,7 +6,7 @@ import { advisoryStateValues } from "../src/cases/advisoryStates.vibe";
 import { advisoryStateLabel } from "../src/client/advisoryState.ts";
 
 const citation =
-  'spec/security/cases.md, "A case\'s advisory state is the exact read the link made, shown to the contributor"';
+  'spec/security/cases.md, "Story: Import reports filed straight on GitHub without a maintainer pressing import"';
 
 describe("security advisory withdrawn state", () => {
   it(`recognises and labels a withdrawn advisory (${citation})`, () => {
