@@ -34,7 +34,8 @@ export effect function load<S, LE, LR>(aggregate: Aggregate<S, LE, LR>) {
 
 export effect function update<S, LE, LR, A, DE, DR>(aggregate: Aggregate<S, LE, LR>, decide: (state: S) => Decision<A>!DE!DR, attempts = 3) {
   const db = try D1
-  for (let attempt = 1; attempt <= attempts; attempt++) {
+  const tries = Number.isFinite(attempts) ? Math.max(1, Math.floor(attempts)) : 3
+  for (let attempt = 1; attempt <= tries; attempt++) {
     const { version, state } = try load(aggregate)
     const { value, writes } = try decide(state)
     if (writes.length === 0) return value
@@ -44,5 +45,5 @@ export effect function update<S, LE, LR, A, DE, DR>(aggregate: Aggregate<S, LE, 
     }
     if (committed !== false) return value
   }
-  throw new Conflict({ aggregate: aggregate.name, attempts })
+  throw new Conflict({ aggregate: aggregate.name, attempts: tries })
 }
