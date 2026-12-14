@@ -1,0 +1,19 @@
+// spec/frontend/presentation.md, "Only production slop.cash loads the approved first-party Cloudflare beacon"
+import { assert, describe, it } from "@effect/vitest"
+import { isHtmlMediaType } from "../src/worker/document.vibe"
+
+const citation = 'spec/frontend/presentation.md, "Only production slop.cash loads the approved first-party Cloudflare beacon"'
+
+describe("isHtmlMediaType", () => {
+  it(`reads the HTML media type in any letter case with parameters (${citation})`, () => {
+    for (const contentType of ["text/html", "Text/HTML; charset=utf-8", " text/html ; charset=utf-8", "TEXT/HTML"]) {
+      assert.strictEqual(isHtmlMediaType(contentType), true, contentType)
+    }
+  })
+
+  it(`refuses a type that only contains the HTML spelling (${citation})`, () => {
+    for (const contentType of ["text/htmlx", "application/text/html", "text/xhtml", "application/json", ""]) {
+      assert.strictEqual(isHtmlMediaType(contentType), false, contentType)
+    }
+  })
+})

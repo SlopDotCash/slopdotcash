@@ -185,6 +185,10 @@ effect function htmlOf(request: globalThis.Request, response: globalThis.Respons
   return new TextDecoder().decode(bytes)
 }
 
+export function isHtmlMediaType(contentType: string): boolean {
+  return (contentType.split(";", 1)[0] ?? "").trim().toLowerCase() === "text/html"
+}
+
 function blogFileOf(pathname: string): BlogFile | undefined {
   return pathname === "/blog/sitemap.xml" || pathname === "/blog/feed.xml" ? pathname : undefined
 }
@@ -212,7 +216,7 @@ effect function served(assets: Fetcher, environment: string | undefined, data: R
   const asset = try orDie(tryPromise(() => assets.fetch(slug === undefined ? request : unconditional(request))))
   const response = slug === undefined ? asset : unvalidated(asset)
   if (request.method !== "GET" && request.method !== "HEAD") return response
-  if (response.status < 200 || response.status >= 300 || !(response.headers.get("content-type") ?? "").includes("text/html")) return response
+  if (response.status < 200 || response.status >= 300 || !isHtmlMediaType(response.headers.get("content-type") ?? "")) return response
   const sponsor = cash && sponsorPage(pathname)
   const post = slug === undefined || request.method !== "GET" ? undefined : try blog.head(slug)
   const head = post === "missing" ? missingPostHead : post !== undefined ? blogHead(post) : cash && !sponsor && slug === undefined ? addressHead(pathname, search) : undefined
