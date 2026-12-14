@@ -1,0 +1,12 @@
+// spec/contributor/publication.md, "Protocol documents are generated from their one maintained source and historical protocol links stay immutable"
+import { assert, describe, it } from "@effect/vitest"
+import { documentSection } from "../src/site/protocol.vibe"
+
+const citation = `spec/contributor/publication.md, "Protocol documents are generated from their one maintained source and historical protocol links stay immutable"`
+
+describe("documentSection", () => {
+  it(`publishes a protocol section declared once (${citation})`, () => {
+    const source = "# Title\n\n## Contract\none\n\n## Other\ntwo\n"
+    assert.deepStrictEqual([documentSection(source, "## Contract"), documentSection(`${source}\n## Contract\nchanged\n`, "## Contract"), documentSection(source, "## Missing")], ["one", undefined, undefined])
+  })
+})

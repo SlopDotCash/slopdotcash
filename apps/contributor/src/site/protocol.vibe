@@ -13,7 +13,8 @@ const privacyV4Heading = "## Private trace privacy contract v4"
 const pointsHeading = "## 7. Points, discovery, and clear pages"
 const prdLink = "https://github.com/SlopDotCash/slopdotcash/blob/develop/docs/slop-product-requirements.md#7-points-discovery-and-clear-pages"
 
-function documentSection(source: string, heading: string): string | undefined {
+export function documentSection(source: string, heading: string): string | undefined {
+  if (source.split(`${heading}\n`).length !== 2) return undefined
   const start = source.indexOf(`${heading}\n`)
   if (start < 0) return undefined
   const depth = /^#+/u.exec(heading)?.[0].length ?? 0
