@@ -115,10 +115,17 @@ export effect function ledgerAt(mode: Mode, clock: number) {
   return { ledger, newest: stored.at(-1) } satisfies RateBook
 }
 
+// A reading stamped after `at` has not happened yet: it must not count in
+// either window, satisfy the minimum-readings gate, or pull the average.
+export function inRateWindow(sampledAt: string, since: string, at: string): boolean {
+  return sampledAt >= since && sampledAt <= at
+}
+
 export effect function averagesAt(at: number, label: string, rateInForce: string | undefined) {
-  const week = try rows(Reading, sql`SELECT sampled_at, slop_per_usd FROM submission_fee_price_samples WHERE sampled_at >= ${try isoAt(at - weekMs)} AND source = ${label} ORDER BY sampled_hour`)
+  const atIso = try isoAt(at)
+  const week = try rows(Reading, sql`SELECT sampled_at, slop_per_usd FROM submission_fee_price_samples WHERE sampled_at >= ${try isoAt(at - weekMs)} AND sampled_at <= ${atIso} AND source = ${label} ORDER BY sampled_hour`)
   const daySince = try isoAt(at - dayMs)
-  const day = week.filter((row) => row.sampled_at >= daySince)
+  const day = week.filter((row) => inRateWindow(row.sampled_at, daySince, atIso))
   const weekAverage = try averageOf(week.map((row) => row.slop_per_usd))
   const dayAverage = try averageOf(day.map((row) => row.slop_per_usd))
   const baseShare = try whole(slopShareBps)
