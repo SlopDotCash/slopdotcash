@@ -94,6 +94,26 @@ describe("qa/runners parsers and selection", () => {
     expect(cases[3]!.status).toBe("skipped");
   });
 
+  it("drops numeric character references XML cannot hold instead of throwing", () => {
+    const xml = `<testsuite>
+      <testcase classname="c" name="past&#x110000;end" />
+      <testcase classname="c" name="past&#1114112;end" />
+      <testcase classname="c" name="lone&#xD800;surrogate" />
+      <testcase classname="c" name="nul&#0;byte" />
+      <testcase classname="c" name="last&#x10FFFF;valid" />
+      <testcase classname="c" name="tab&#9;kept" />
+    </testsuite>`;
+
+    expect(parseJunitXml(xml).map((testCase) => testCase.name)).toEqual([
+      "pastend",
+      "pastend",
+      "lonesurrogate",
+      "nulbyte",
+      "last\u{10ffff}valid",
+      "tab\tkept",
+    ]);
+  });
+
   it("parses cargo-nextest libtest-json-plus and standard cargo test output", () => {
     const nextest = [
       JSON.stringify({ type: "suite", event: "started", test_count: 3 }),
