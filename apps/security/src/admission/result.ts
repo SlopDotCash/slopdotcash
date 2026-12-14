@@ -523,16 +523,17 @@ function scanProblems(result: ScanResult): string[] {
   for (const surface of scanSurfaces) if (result.coverage[surface].state !== "complete") problems.push(`The ${surface} surface was not read completely`);
   if (result.visibilityGaps.some((gap) => !advisoryReviewGap(gap))) problems.push("The scan reported visibility gaps");
   const inventory = result.assessed.inputManifestSha256;
-  const reviewProblems = (review: ScanReview, name: string) => {
+  const reviewProblems = (review: ScanReview, name: string, model: string) => {
+    if (review.provider !== "surplus" || review.model !== model) problems.push(`The ${name} review was not the pinned Surplus ${model} profile`);
     if (review.status !== "completed") problems.push(`The ${name} review did not complete`);
     else if (review.verdict === "malicious-suspected") problems.push(`The ${name} review suspects malice`);
     if (review.inputManifestSha256 !== inventory) problems.push(`The ${name} review did not read the assessed inventory`);
   };
-  reviewProblems(result.primaryReview, "primary");
+  reviewProblems(result.primaryReview, "primary", "claude-sonnet-5.5");
   const escalated = specialistRequired(result);
   const specialist = result.specialistReview;
   if (specialist !== null) {
-    reviewProblems(specialist, "specialist");
+    reviewProblems(specialist, "specialist", "gpt-6.1-terra");
     if (escalated && specialist.risk === "high") problems.push("The specialist review did not clear the escalated result");
   } else if (escalated) problems.push("An ambiguous or high-risk result needs a specialist review");
   if (result.primaryReview.risk === "high") problems.push("The primary review reported a high or critical finding");
