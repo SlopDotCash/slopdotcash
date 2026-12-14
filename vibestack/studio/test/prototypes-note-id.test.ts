@@ -27,4 +27,27 @@ describe("prototype note ids", () => {
     expect(first.id).toBe("n1");
     expect(second.id).toBe("n2");
   });
+
+  it("a stored pair at the safe-integer ceiling does not hang the next adds", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "studio-proto-note-id-"));
+    tmpDirs.push(root);
+    const protoDir = path.join(root, "prototype");
+    fs.mkdirSync(protoDir, { recursive: true });
+    fs.writeFileSync(path.join(protoDir, "index.html"), "<html></html>\n");
+    const ceiling = Number.MAX_SAFE_INTEGER;
+    fs.writeFileSync(
+      path.join(protoDir, ".notes.json"),
+      JSON.stringify({
+        v: 1,
+        notes: [
+          { id: `n${ceiling - 1}`, file: "index.html", xy: [5, 5], note: "crafted" },
+          { id: `n${ceiling}`, file: "index.html", xy: [6, 6], note: "crafted" },
+        ],
+      }),
+    );
+    const first = mutateProtoNotes(root, { op: "add", file: "index.html", xy: [10, 10], note: "first" }, 0);
+    const second = mutateProtoNotes(root, { op: "add", file: "index.html", xy: [20, 20], note: "second" }, 0);
+    expect(first.id).toBe("n1");
+    expect(second.id).toBe("n2");
+  });
 });

@@ -539,7 +539,16 @@ function nextNoteId(notes: readonly PrototypeNote[]): string {
     }
   }
   let candidate = max + 1;
-  while (used.has(`n${candidate}`)) candidate++;
+  // The walk must stop at the safe-integer ceiling: past it candidate++
+  // can no longer move the float, so a stored pair at the ceiling
+  // (n9007199254740990 seeding max, n9007199254740991 already used, then
+  // n9007199254740992 minted) would spin here forever. Fall back to the
+  // smallest unused id, which always terminates over a finite note list.
+  while (candidate <= Number.MAX_SAFE_INTEGER && used.has(`n${candidate}`)) candidate++;
+  if (candidate > Number.MAX_SAFE_INTEGER) {
+    candidate = 1;
+    while (used.has(`n${candidate}`)) candidate++;
+  }
   return `n${candidate}`;
 }
 
