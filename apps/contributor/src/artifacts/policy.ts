@@ -200,7 +200,7 @@ function urlReferences(text: string): ReadonlyArray<UrlReference> {
 function trustedArtifact(reference: UrlReference, paths: RepositoryPaths): TrustedArtifact | null {
   const url = URL.parse(reference.url);
   if (url === null || url.protocol !== "https:" || url.username || url.password || url.port || url.hash) return null;
-  const hostname = url.hostname.toLowerCase();
+  const hostname = url.hostname.toLowerCase().replace(/\.$/u, "");
   const extension = extensionFromPath(url.pathname);
   if (extension === null || extension === ".zip") return null;
   const normalized = { presentation: reference.presentation, url: url.href, identity: `${url.origin}${url.pathname}`, extension };
@@ -237,7 +237,7 @@ function artifactCanBeEvidenceFile(artifact: Pick<TrustedArtifact, "extension" |
 /** @throws {never} */
 export function trustedDownloadUrl(rawUrl: string, base?: string): URL | null {
   const url = URL.parse(rawUrl, base);
-  if (url === null || url.protocol !== "https:" || url.username || url.password || url.port || !trustedDownloadHosts.has(url.hostname.toLowerCase())) {
+  if (url === null || url.protocol !== "https:" || url.username || url.password || url.port || !trustedDownloadHosts.has(url.hostname.toLowerCase().replace(/\.$/u, ""))) {
     return null;
   }
   return url;
@@ -246,7 +246,7 @@ export function trustedDownloadUrl(rawUrl: string, base?: string): URL | null {
 /** @throws {never} */
 export function carriesGitHubCredential(url: string): boolean {
   const parsed = URL.parse(url);
-  return parsed !== null && parsed.protocol === "https:" && !parsed.username && !parsed.password && !parsed.port && parsed.hostname.toLowerCase() === githubAuthorityHost;
+  return parsed !== null && parsed.protocol === "https:" && !parsed.username && !parsed.password && !parsed.port && parsed.hostname.toLowerCase().replace(/\.$/u, "") === githubAuthorityHost;
 }
 
 function substantiveTrajectoryValue(value: unknown, minimumLength: number): boolean {
