@@ -26,6 +26,7 @@ export function readLocalFile(
   file: string,
   maxBytes: number,
 ): { readonly ok: true; readonly text: string } | { readonly ok: false; readonly message: string; readonly exitCode: 2 } {
+  if (!Number.isSafeInteger(maxBytes) || maxBytes < 0) return { ok: false, message: `${flag} size limit is not a whole number of bytes.`, exitCode: 2 };
   const target = resolveLocalTarget(cwd, file);
   try {
     if (!fs.statSync(target).isFile()) {
