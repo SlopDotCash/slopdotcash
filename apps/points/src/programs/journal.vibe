@@ -281,7 +281,7 @@ effect function importInto(args: ReadonlyArray<string>) {
 }
 
 export function journalSubcommand(value: string | undefined): string | undefined {
-  return value?.trim().toLowerCase()
+  return value?.trim().replaceAll("İ", "i").replaceAll("ſ", "s").toLowerCase()
 }
 
 export effect function journal(args: ReadonlyArray<string>) {
