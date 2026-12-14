@@ -330,6 +330,32 @@ effect function reached(response: HttpClientResponse.HttpClientResponse, path: s
   return { status: response.status, headers: response.headers, bytes: new Uint8Array(0) } satisfies Answer
 }
 
+export function nextLinkTarget(header: string | undefined): string | undefined {
+  if (header === undefined) return undefined
+  const values: Array<string> = []
+  let quoted = false
+  let start = 0
+  for (let index = 0; index < header.length; index++) {
+    const character = header[index]
+    if (character === '"' && header[index - 1] !== "\\") quoted = !quoted
+    else if (character === "," && !quoted) {
+      values.push(header.slice(start, index))
+      start = index + 1
+    }
+  }
+  values.push(header.slice(start))
+  for (const value of values) {
+    const target = /^\s*<([^<>]*)>\s*(.*)$/su.exec(value)
+    const parameters = (target?.[2] ?? value).split(";").slice(target === null ? 0 : 1)
+    const next = parameters.some((parameter) => {
+      const match = /^\s*([^=\s]+)\s*=\s*(?:"((?:[^"\\]|\\.)*)"|([^;\s]+))\s*$/u.exec(parameter)
+      return match?.[1]?.toLowerCase() === "rel" && (match[2] ?? match[3] ?? "").toLowerCase().split(/\s+/u).includes("next")
+    })
+    if (next) return target?.[1] ?? ""
+  }
+  return undefined
+}
+
 function continues(first: URL, current: URL, next: URL) {
   const listed = repositoryPath.exec(first.pathname)
   const rewritten = repositoryIdPath.exec(next.pathname)
@@ -449,10 +475,9 @@ export function githubWith(settings: Settings): Layer.Layer<GitHub, never, HttpC
           const answer = try read({ method: "GET", url: current.href, accept: githubJson }, options?.limitBytes ?? defaultLimitBytes, session)
           const list = try listed(try parsed(answer.bytes, path), options?.itemsKey, path)
           for (const item of list) items.push(try decoded(itemSchema, item, path))
-          const part = answer.headers.link?.split(",").find((entry) => /;\s*rel="next"(?:\s*;|\s*$)/u.test(entry))
-          if (part === undefined) return items
-          const target = /^\s*<([^<>]+)>/u.exec(part)?.[1]
-          const next = target === undefined ? null : URL.parse(target)
+          const target = nextLinkTarget(answer.headers.link)
+          if (target === undefined) return items
+          const next = URL.parse(target)
           if (next === null || !continues(first, current, next)) throw new GitHubMalformed({ path, issue: "a next page link is not a continuation of this list" })
           if (page >= maxPages) throw new GitHubMalformed({ path, issue: `the list has more than ${maxPages} pages` })
           current = next
