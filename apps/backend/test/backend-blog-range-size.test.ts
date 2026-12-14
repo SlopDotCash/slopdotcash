@@ -8,5 +8,7 @@ describe("blog byte range", () => {
     expect(parsedRange("bytes=0-3", -1)).toBe("unsatisfiable");
     expect(parsedRange("bytes=0-3", 2.5)).toBe("unsatisfiable");
     expect(parsedRange("bytes=0-3", 10)).toEqual({ offset: 0, length: 4 });
+    expect(parsedRange(undefined, Number.NaN)).toBeUndefined();
+    expect(parsedRange("items=0-3", Number.NaN)).toBeUndefined();
   });
 });

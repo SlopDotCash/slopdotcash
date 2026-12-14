@@ -81,9 +81,9 @@ function boundOf(digits: string): RangeBound {
 
 /** @throws {never} */
 export function parsedRange(header: string | undefined, size: number): { readonly offset: number; readonly length: number } | "unsatisfiable" | undefined {
-  if (!Number.isSafeInteger(size) || size < 0) return "unsatisfiable";
   const match = header === undefined ? null : rangePattern.exec(header.trim());
   if (match === null) return undefined;
+  if (!Number.isSafeInteger(size) || size < 0) return "unsatisfiable";
   const [, first = "", last = ""] = match;
   const range = byteRange(boundOf(first), boundOf(last), size);
   if (range.tag === "Unsatisfiable") return "unsatisfiable";
