@@ -1,0 +1,14 @@
+// spec/fees/buybackPool.md, "The pool combines proven arrivals and the Robinhood fee share"
+import { assert, describe, it } from "@effect/vitest"
+import { poolAssets } from "../src/buybackPool/evidence.vibe"
+import { robinhoodUsdg } from "../src/runtime/pins.ts"
+
+const citation = `spec/fees/buybackPool.md, "The pool combines proven arrivals and the Robinhood fee share"`
+
+describe("poolAssets", () => {
+  it(`keeps every booked fee of one pool asset (${citation})`, () => {
+    const booked = (id: string) => ({ id }) as never
+    const pooled = poolAssets([{ token: robinhoodUsdg.toUpperCase(), booked: [booked("a")] }, { token: robinhoodUsdg, booked: [booked("b")] }, { token: "0xABC", booked: [booked("c")] }, { token: "0xabc", booked: [booked("d")] }])
+    assert.deepStrictEqual(pooled.map((asset) => [asset.token, asset.booked.length]), [[robinhoodUsdg, 2], ["0xabc", 2]])
+  })
+})

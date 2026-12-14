@@ -45,15 +45,15 @@ export effect function arrivalEvidence(scope: string, wallet: string) {
 }
 
 export function poolAssets(assets: ReadonlyArray<PoolAsset>): ReadonlyArray<PoolAsset> {
-  const reference = assets.find((asset) => asset.token.toLowerCase() === robinhoodUsdg) ?? { token: robinhoodUsdg, booked: [] }
-  const seen = new Set<string>([robinhoodUsdg, slopToken])
-  const others = assets.filter((asset) => {
+  const grouped = new Map<string, PoolAsset>()
+  for (const asset of assets) {
     const token = asset.token.toLowerCase()
-    if (seen.has(token)) return false
-    seen.add(token)
-    return true
-  })
-  return [{ ...reference, token: robinhoodUsdg }, ...others.map((asset) => ({ ...asset, token: asset.token.toLowerCase() }))]
+    const known = grouped.get(token)
+    grouped.set(token, known === undefined ? { token, booked: asset.booked } : { token, booked: [...known.booked, ...asset.booked] })
+  }
+  const reference = grouped.get(robinhoodUsdg) ?? { token: robinhoodUsdg, booked: [] }
+  const others = [...grouped.values()].filter((asset) => asset.token !== robinhoodUsdg && asset.token !== slopToken)
+  return [reference, ...others]
 }
 
 export effect function poolInstance(query: PoolQuery) {
