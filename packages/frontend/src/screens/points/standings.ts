@@ -70,8 +70,19 @@ function reviewIdentity(url: string | undefined): string | undefined {
   if (parsed === null || parsed.protocol !== "https:" || parsed.hostname.toLowerCase() !== "github.com" || parsed.username !== "" || parsed.password !== "" || parsed.port !== "" || parsed.search !== "") return undefined;
   const path = reviewPath.exec(parsed.pathname);
   if (path === null || !reviewFragment.test(parsed.hash.toLowerCase())) return undefined;
-  return `${`${path[1]}/${path[2]}`.toLowerCase()}/pull/${path[3]}`;
-}
+  const segments: string[] = [];
+  for (const segment of [path[1] ?? "", path[2] ?? ""]) {
+    let decoded: string;
+    try {
+      decoded = decodeURIComponent(segment);
+    } catch {
+      return undefined;
+    }
+    if (!/^[A-Za-z0-9._-+]$/u.test(decoded)) return undefined;
+    segments.push(decoded);
+  }
+  return `${`${segments[0] ?? ""}/${segments[1] ?? ""}`.toLowerCase()}/pull/${path[3]}`;
+    }
 
 /** @throws {never} */
 function sourceOf(row: JournalRow): string {
