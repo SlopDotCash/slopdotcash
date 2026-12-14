@@ -52,6 +52,7 @@ const RecordMonthSchema = Schema.Struct({
     calendarReviews: Schema.Number,
   })),
   uniqueContributors: Schema.Number,
+  overlappingContributors: Schema.optional(Schema.Number),
   pools: Schema.Array(RecordCyclePoolSchema),
 })
 
