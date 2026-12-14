@@ -1,0 +1,17 @@
+// spec/fees/runtime.md, "The preflight refuses an incomplete live configuration"
+import { assert, describe, it } from "@effect/vitest"
+import { enabledNetworksOf } from "../src/runtime/config.vibe"
+
+const citation = 'spec/fees/runtime.md, "The preflight refuses an incomplete live configuration"'
+
+describe("enabledNetworksOf", () => {
+  it.effect(`reads network names in any case and lists each once (${citation})`, () => effect {
+    assert.deepStrictEqual(try enabledNetworksOf("Base, SOLANA, base"), ["Base", "Solana"])
+    assert.deepStrictEqual(try enabledNetworksOf("ethereum"), ["Ethereum"])
+  })
+
+  it.effect(`still refuses an unknown network (${citation})`, () => effect {
+    const refused = try enabledNetworksOf("Bitcoin") catch () => "refused" as const
+    assert.strictEqual(refused, "refused")
+  })
+})

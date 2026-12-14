@@ -136,8 +136,8 @@ effect function budgetsOf(text: string | undefined) {
   return budgets
 }
 
-effect function enabledNetworksOf(text: string | undefined) {
-  const names = (text ?? "").split(",").map((entry) => entry.trim()).filter((entry) => entry !== "")
+export effect function enabledNetworksOf(text: string | undefined) {
+  const names = (text ?? "").split(",").map((entry) => entry.trim().toLowerCase()).filter((entry) => entry !== "")
   const unknown = names.find((name) => networkNamed(name) === undefined)
   if (unknown !== undefined) throw new ConfigInvalid({ name: "FEE_CONVERTER_NETWORKS", issue: `unknown network ${unknown}` })
   return [...new Set(names.flatMap((name) => networkOrder.filter((network) => definitions[network].name === name)))]
