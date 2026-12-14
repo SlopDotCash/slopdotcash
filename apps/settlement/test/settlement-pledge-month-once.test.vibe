@@ -1,0 +1,14 @@
+// spec/settlement/monthPledges.md, "Pool funding serves a vault's open total, or none without pledge support, with its pledges above zero from the previous UTC month on and every one still open"
+import { assert, describe, it } from "@effect/vitest"
+import { fromAmount } from "../src/kernels/amounts.ts"
+import { poolFacts } from "../src/kernels/poolFacts.ts"
+
+const citation = `spec/settlement/monthPledges.md, "Pool funding serves a vault's open total, or none without pledge support, with its pledges above zero from the previous UTC month on and every one still open"`
+
+describe("poolFacts", () => {
+  it(`counts one month's pledge on one vault once (${citation})`, () => {
+    const vault = { network: "base-mainnet", vault: "0xabc", freeBalance: null, openPledgedGross: 100n, pledges: [{ period: 202601 as never, amount: 100n, open: true }, { period: 202601 as never, amount: 100n, open: true }] }
+    const facts = poolFacts({ pool: { monthlyPool: true, deployments: [{ network: "base-mainnet", vault: "0xABC" }], capFor: () => 0n }, read: "PoolCurrent", vaults: [vault], pays: () => true, nowSeconds: Date.UTC(2026, 0, 15) / 1000 })
+    assert.deepStrictEqual(fromAmount(facts.pledged), 100n)
+  })
+})
