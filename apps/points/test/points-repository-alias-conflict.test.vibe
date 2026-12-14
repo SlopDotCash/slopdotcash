@@ -1,0 +1,12 @@
+// spec/points/profiles.md, "A renamed repository is followed by its permanent registry identity"
+import { assert, describe, it } from "@effect/vitest"
+import { repositoryIdentity } from "../src/profiles/identity.vibe"
+
+const citation = `spec/points/profiles.md, "A renamed repository is followed by its permanent registry identity"`
+
+describe("repositoryIdentity", () => {
+  it(`names no identity for a name claimed twice (${citation})`, () => {
+    const identity = repositoryIdentity([{ repositories: [{ id: "o/a", aliases: ["o/old"] }] }, { repositories: [{ id: "o/b", aliases: ["O/OLD"] }] }])
+    assert.deepStrictEqual([identity.canonical("o/old"), identity.historical("o/old"), identity.canonical("o/a")], [undefined, false, "registry:o/a"])
+  })
+})

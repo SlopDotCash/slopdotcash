@@ -10,11 +10,17 @@ export interface RepositoryIdentity {
 export function repositoryIdentity(projects: ReadonlyArray<{ readonly repositories: ReadonlyArray<Pick<RegistryRepository, "id" | "aliases">> }>): RepositoryIdentity {
   const byName = new Map<string, string>()
   const byLegacy = new Map<string, string>()
+  const conflicts = new Set<string>()
   for (const project of projects) {
     for (const repository of project.repositories) {
       const identity = `registry:${repository.id.toLowerCase()}`
       for (const name of [repository.id, ...(repository.aliases ?? [])]) {
-        byName.set(name.toLowerCase(), identity)
+        const key = name.toLowerCase()
+        const known = byName.get(key)
+        if (known !== undefined && known !== identity) {
+          byName.delete(key)
+          conflicts.add(key)
+        } else if (!conflicts.has(key)) byName.set(key, identity)
         const holder = legacyHolder(name)
         if (holder !== undefined) byLegacy.set(holder, identity)
       }
