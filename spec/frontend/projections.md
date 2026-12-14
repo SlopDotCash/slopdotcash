@@ -724,7 +724,8 @@ vault counters are on record offers any connected wallet, the owner's
 included, a deposit into its recorded vault, and never a withdrawal;
 withdrawals stay on the owner's manage page. Before a wallet is chosen the
 page states that depositors have no refund right and that the project owner
-can withdraw free funds, less the 2% withdrawal fee. A withdrawal saved on
+can withdraw free funds, less the pool fee for the month of the withdrawal:
+2% through December 2026 and 10% from January 2027. A withdrawal saved on
 the manage page in the same tab is still checked here and never sent again;
 once it settles the page offers a deposit again. A deposit never changes the
 monthly amount, which only the owner sets.
@@ -732,7 +733,7 @@ monthly amount, which only the owner sets.
 ```quint
 type SavedFunding = NoSavedRequest | SavedDeposit | SavedWithdrawal
 type PublicFunding = OfferNothing | OfferDeposit | CheckSavedRequest
-pure val noRefundDisclosure = "Anyone can fund this project from their own wallet. Depositors have no refund right. The project owner can withdraw free funds, less a 2% fee."
+pure val noRefundDisclosure = "Anyone can fund this project from their own wallet. Depositors have no refund right. The project owner can withdraw free funds, less the pool fee for the month of the withdrawal: 2% through December 2026 and 10% from January 2027."
 pure def publicFunding(active: bool, countersOnRecord: bool, saved: SavedFunding): PublicFunding =
   if (not(active) or not(countersOnRecord)) OfferNothing
   else if (saved == NoSavedRequest) OfferDeposit else CheckSavedRequest
