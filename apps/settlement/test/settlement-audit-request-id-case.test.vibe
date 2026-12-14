@@ -1,0 +1,11 @@
+// spec/settlement/signer.md, "An operator reconciles an externally recovered binding winner only through an audited request that cannot choose the outcome"
+import { assert, describe, it } from "@effect/vitest"
+import { auditRequestIdOf } from "../src/signer/operatorReconcile.vibe"
+
+const citation = `spec/settlement/signer.md, "An operator reconciles an externally recovered binding winner only through an audited request that cannot choose the outcome"`
+
+describe("auditRequestIdOf", () => {
+  it(`reads an audit request id spelled in uppercase (${citation})`, () => {
+    assert.deepStrictEqual(["123e4567-e89b-42d3-a456-426614174000", "123E4567-E89B-42D3-A456-426614174000", "123e4567-e89b-12d3-a456-426614174000", "nope"].map((text) => auditRequestIdOf(text)), ["123e4567-e89b-42d3-a456-426614174000", "123e4567-e89b-42d3-a456-426614174000", undefined, undefined])
+  })
+})

@@ -15,6 +15,11 @@ export interface RecoveryServices {
 
 const auditRequestPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u
 
+export function auditRequestIdOf(text: string): string | undefined {
+  const lowered = text.toLowerCase()
+  return auditRequestPattern.test(lowered) ? lowered : undefined
+}
+
 export effect function reconcileRequested(input: unknown, scopes: (scope: RecoveryScope) => RecoveryServices | undefined) {
   const request = Schema.decodeUnknownEffect(RecoveryRequest)(input, { onExcessProperty: "error" }) catch effect () => { throw new RecoveryRefused({ code: "invalid_request" }) }
   const { scope, reason, auditRequestId, ...binding } = request
@@ -26,7 +31,7 @@ export effect function reconcileRequested(input: unknown, scopes: (scope: Recove
       const deployment = try reviewedDeployment(binding.network, binding.vault, "BindDestination")
       return try onChain(deployment, effect {
         try preflight(deployment)
-        return try reconcileBindingWinner(services.journal, deployment, binding, { kind: "operator", reason, audited: auditRequestPattern.test(auditRequestId) })
+        return try reconcileBindingWinner(services.journal, deployment, binding, { kind: "operator", reason, audited: auditRequestIdOf(auditRequestId) !== undefined })
       })
     } catch effect (error) => {
       try Effect.logError("attester_request_rejected", { route: "/v1/reconcile-binding", kind: failureKind(error), signer: signerMarker })
