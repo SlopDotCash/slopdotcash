@@ -69,9 +69,13 @@ effect function wrapError(error: unknown, headers: Readonly<Record<string, strin
   throw refused(500, "internal_error", "Security fix pools service error.", headers)
 }
 
-effect function listHandler(query: URLSearchParams) {
+export function fixPoolProjectIdOf(query: URLSearchParams) {
   const rawProjectId = query.get("projectId")
-  const projectId = rawProjectId === null || rawProjectId === "" ? undefined : rawProjectId.trim()
+  return rawProjectId === null || rawProjectId === "" ? undefined : rawProjectId.trim().toLowerCase()
+}
+
+effect function listHandler(query: URLSearchParams) {
+  const projectId = fixPoolProjectIdOf(query)
   if (projectId !== undefined && !projectIdPattern.test(projectId)) {
     throw refused(400, "invalid_request", "projectId is invalid.", { "cache-control": "no-store" })
   }

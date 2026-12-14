@@ -1,0 +1,11 @@
+// spec/security/fixPools.md, "Known vulnerabilities register privately and accept at most one independent fix within budget"
+import { assert, describe, it } from "@effect/vitest"
+import { fixPoolProjectIdOf } from "../src/fixPools/routes.vibe"
+
+const citation = `spec/security/fixPools.md, "Known vulnerabilities register privately and accept at most one independent fix within budget"`
+
+describe("fixPoolProjectIdOf", () => {
+  it(`reads a fix pool project filter in any letter case (${citation})`, () => {
+    assert.deepStrictEqual(["projectId=slop", "projectId=SLOP", "projectId=%20Review-Fund%20", "projectId=", ""].map((value) => fixPoolProjectIdOf(new URLSearchParams(value))), ["slop", "slop", "review-fund", undefined, undefined])
+  })
+})
