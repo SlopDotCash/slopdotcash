@@ -13,21 +13,26 @@ interface Options {
   readonly check: boolean
 }
 
-effect function optionsOf(args: ReadonlyArray<string>) {
+export function cycleIndexOptions(args: ReadonlyArray<string>): Options | undefined {
   const values = new Map<string, string>()
   let check = false
   for (let index = 0; index < args.length; index++) {
-    const flag = args[index] ?? ""
+    const flag = (args[index] ?? "").trim().toLowerCase()
     const value = args[index + 1]
     if (flag === "--check") check = true
     else if ((flag === "--out" || flag === "--cycles" || flag === "--generated-at") && value !== undefined && !values.has(flag)) {
       values.set(flag, value)
       index++
-    } else throw new CycleIndexArguments({ message: usage })
+    } else return undefined
   }
   const out = values.get("--out")
-  if (out === undefined) throw new CycleIndexArguments({ message: usage })
-  return { out, cycles: values.get("--cycles") ?? "cycles", generatedAt: values.get("--generated-at"), check } satisfies Options
+  return out === undefined ? undefined : { out, cycles: values.get("--cycles") ?? "cycles", generatedAt: values.get("--generated-at"), check }
+}
+
+effect function optionsOf(args: ReadonlyArray<string>) {
+  const parsed = cycleIndexOptions(args)
+  if (parsed === undefined) throw new CycleIndexArguments({ message: usage })
+  return parsed
 }
 
 export effect function cycleIndex(args: ReadonlyArray<string>) {

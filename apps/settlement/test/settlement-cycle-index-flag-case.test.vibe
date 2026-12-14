@@ -1,0 +1,11 @@
+// spec/points/payoutRecognition.md, "Only a paid recipient of a paid, settled monthly-pool cycle is recognized"
+import { assert, describe, it } from "@effect/vitest"
+import { cycleIndexOptions } from "../src/programs/cycleIndex.vibe"
+
+const citation = `spec/points/payoutRecognition.md, "Only a paid recipient of a paid, settled monthly-pool cycle is recognized"`
+
+describe("cycleIndexOptions", () => {
+  it(`reads the cycle index flags in any case (${citation})`, () => {
+    assert.deepStrictEqual([["--out", "Dist"], ["--OUT", "Dist", "--Cycles", "Cyc", "--CHECK"], ["--out", "a", "--OUT", "b"], ["--other", "Dist"], ["--check"]].map((args) => cycleIndexOptions(args)), [{ out: "Dist", cycles: "cycles", generatedAt: undefined, check: false }, { out: "Dist", cycles: "Cyc", generatedAt: undefined, check: true }, undefined, undefined, undefined])
+  })
+})
