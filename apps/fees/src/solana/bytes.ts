@@ -37,6 +37,7 @@ export function u64Bytes(value: bigint): Uint8Array | undefined {
 
 /** @throws {never} */
 export function shortVec(value: number): Uint8Array {
+  if (!Number.isSafeInteger(value) || value < 0 || value > 4294967295) return Uint8Array.of(0);
   const bytes: number[] = [];
   let rest = value;
   do {
@@ -61,7 +62,7 @@ export function joined(parts: ReadonlyArray<Uint8Array>): Uint8Array {
 /** @throws {never} */
 export function withBytes(raw: Uint8Array, bytes: Uint8Array, at: number): Uint8Array {
   const copy = raw.slice();
-  copy.set(bytes, at);
+  if (Number.isSafeInteger(at) && at >= 0 && at + bytes.length <= copy.length) copy.set(bytes, at);
   return copy;
 }
 
