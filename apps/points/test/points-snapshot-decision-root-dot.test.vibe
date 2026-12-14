@@ -1,0 +1,11 @@
+// spec/points/window.md, "Publication needs a verified complete census; a failure keeps the previous window"
+import { assert, describe, it } from "@effect/vitest"
+import { githubHost } from "../src/client/snapshot/validate.vibe"
+
+const citation = `spec/points/window.md, "Publication needs a verified complete census; a failure keeps the previous window"`
+
+describe("githubHost", () => {
+  it(`reads a decision address on the root-dot host (${citation})`, () => {
+    assert.deepStrictEqual(["github.com", "github.com.", "github.com..", "api.github.com", "github.com.evil.example"].map((host) => githubHost(host)), [true, true, false, false, false])
+  })
+})

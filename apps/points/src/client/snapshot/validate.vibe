@@ -256,6 +256,10 @@ function reviewHistoryProblem(registry: Registry, event: ScoreEvent, raw: unknow
   return undefined
 }
 
+export function githubHost(hostname: string): boolean {
+  return hostname === "github.com" || hostname === "github.com."
+}
+
 function evaluationProblem(registry: Registry, event: ScoreEvent, raw: unknown, path: string): Problem {
   if (event.reason.length < 40) return `${path}.reason must explain the evaluated contribution`
   const evaluation = event.evaluation
@@ -266,7 +270,7 @@ function evaluationProblem(registry: Registry, event: ScoreEvent, raw: unknown, 
   if (!githubLogin.test(evaluation.reviewer)) return `${path}.evaluation.reviewer must be a GitHub login`
   const decision = secureUrl(evaluation.decisionUrl, `${path}.evaluation.decisionUrl`)
   if (typeof decision === "string") return decision
-  if (decision.hostname !== "github.com" || !/^\/(?:elizaOS\/(?:slopdotcash|army)|SlopDotCash\/slopdotcash)\/pull\/[1-9]\d*$/iu.test(decision.pathname) || decision.search !== "" || decision.hash !== "") {
+  if (!githubHost(decision.hostname) || !/^\/(?:elizaOS\/(?:slopdotcash|army)|SlopDotCash\/slopdotcash)\/pull\/[1-9]\d*$/iu.test(decision.pathname) || decision.search !== "" || decision.hash !== "") {
     return `${path}.evaluation.decisionUrl must be a Slop review pull request`
   }
   if (!/^[0-9a-f]{64}$/u.test(evaluation.manifestSha256)) return `${path}.evaluation.manifestSha256 must be a SHA-256 digest`
@@ -317,7 +321,7 @@ function ledgerProblem(registry: Registry, event: ScoreEvent, raw: unknown, path
     if (!/^[0-9a-f]{64}$/u.test(event.continuity.sourceSnapshotSha256)) return `${path}.continuity source digest is invalid`
     const decision = secureUrl(event.continuity.decisionUrl, `${path}.continuity.decisionUrl`)
     if (typeof decision === "string") return decision
-    if (decision.hostname !== "github.com" || !/^\/SlopDotCash\/slopdotcash\/issues\/[1-9]\d*$/u.test(decision.pathname) || decision.search !== "" || decision.hash !== "") return `${path}.continuity decision URL is invalid`
+    if (!githubHost(decision.hostname) || !/^\/SlopDotCash\/slopdotcash\/issues\/[1-9]\d*$/u.test(decision.pathname) || decision.search !== "" || decision.hash !== "") return `${path}.continuity decision URL is invalid`
   }
   const source = oneOf(event.repository, repositoryIds, `${path}.repository`) ?? nonEmpty(event.source.id, `${path}.source.id`)
     ?? oneOf(event.source.kind, ["comment", "commit", "external", "issue", "pull-request", "review"], `${path}.source.kind`) ?? nonEmpty(event.source.title, `${path}.source.title`)
