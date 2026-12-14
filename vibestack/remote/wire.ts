@@ -7,7 +7,7 @@
 // end, or `detach`, only leaves the job; `bye` ends it for a client that has
 // its exit, and stops a job no other client follows. Shared by client.ts and box.ts.
 import { StringDecoder } from "node:string_decoder";
-import { isBoxFacts, type BoxFacts } from "./adopt.ts";
+import type { BoxFacts } from "./adopt.ts";
 import type { Lifetime, StayedOnBy } from "./job.ts";
 import type { PackRemote } from "./packs.ts";
 import type { Requirements } from "./project.ts";
@@ -245,6 +245,12 @@ const PHASES = new Set<string>(["seeding", "worktree", "setup", "provision", "st
 const OUTCOMES = new Set<string>(["exited", "oom", "cancelled", "failed"]);
 const isNonNegative = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value) && value >= 0;
 
+// The BoxFacts shape (adopt.ts isBoxFacts), checked locally: a runtime import of adopt.ts here would
+// close the adopt -> job -> wire cycle and pull the box's filesystem code into every wire reader.
+const isBoxFactsShape = (value: unknown): value is BoxFacts => isRecord(value) && typeof value.setup === "string"
+  && typeof value.provision === "string" && typeof value.node === "string" && typeof value.specResults === "number"
+  && typeof value.depot === "string";
+
 const isWarmReport = (value: unknown): value is WarmReport => isRecord(value)
   && [value.seeded, value.harvested, value.pulled, value.pulledBytes, value.pushed, value.pushedBytes, value.rejected].every(isNonNegative)
   && (value.store === "linked" || value.store === "copied");
@@ -259,7 +265,7 @@ function isRunRecord(record: unknown): record is RunRecord {
     && (record.swapPeakBytes === undefined || isNonNegative(record.swapPeakBytes))
     && (record.oomCause === undefined || record.oomCause === "limit" || record.oomCause === "slice")
     && (record.warm === undefined || isWarmReport(record.warm))
-    && (record.facts === undefined || isBoxFacts(record.facts));
+    && (record.facts === undefined || isBoxFactsShape(record.facts));
 }
 
 function fromBox(frame: Record<string, unknown>): FromBox {
