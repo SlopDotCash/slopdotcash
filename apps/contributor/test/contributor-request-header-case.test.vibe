@@ -1,0 +1,11 @@
+// spec/contributor/traceServer.md, "Run creation is keyed by the authenticated actor and idempotency key"
+import { assert, describe, it } from "@effect/vitest"
+import { headerOf } from "../src/runs/answers.vibe"
+
+const citation = `spec/contributor/traceServer.md, "Run creation is keyed by the authenticated actor and idempotency key"`
+
+describe("headerOf", () => {
+  it(`reads a request header in any letter case (${citation})`, () => {
+    assert.deepStrictEqual([headerOf({ "Idempotency-Key": "k1" }, "idempotency-key"), headerOf({ "idempotency-key": "k1" }, "Idempotency-Key"), headerOf({ "Idempotency-Key": "k1", "idempotency-key": "k2" }, "idempotency-key"), headerOf({}, "idempotency-key")], ["k1", "k1", undefined, undefined])
+  })
+})
