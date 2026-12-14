@@ -71,7 +71,7 @@ export function normalizeXInput(input: string): LinkInput {
   const name = parsed.pathname.replace(/\/$/u, "").slice(1);
   const profile =
     (parsed.protocol === "https:" || parsed.protocol === "http:") &&
-    xHosts.has(parsed.hostname.toLowerCase()) &&
+    xHosts.has(parsed.hostname.toLowerCase().replace(/\.$/u, "")) &&
     parsed.username === "" &&
     parsed.password === "" &&
     parsed.port === "" &&
