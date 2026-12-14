@@ -35,7 +35,7 @@ export const ManagedAsset = Schema.Struct({
   network: Schema.String,
   kind: Schema.String,
   address: Schema.String,
-  symbol: Schema.String,
+  symbol: Schema.String.check(Schema.isPattern(/^[A-Za-z0-9$._-]{1,16}$/u)),
   decimals: Schema.Number,
 });
 
