@@ -45,3 +45,10 @@ export const loginPathnamesMatchTheRouter = vectors<string, boolean>([
   ["/%E0%A4%A", false],
   ["/", false],
 ], isLoginPathname);
+
+export const returnOriginIsReadAsAnOrigin = vectors<readonly [string, string], ParsedNext>([
+  [["?next=%2Finbox", "https://slop.cash/"], path("/inbox")],
+  [["?next=%2Finbox", "https://SLOP.CASH"], path("/inbox")],
+  [["?next=%2F%2Fevil.test", "https://slop.cash/"], foreign],
+  [["?next=%2Finbox", "not an origin"], foreign],
+], ([search, writtenOrigin]) => parseNext(search, writtenOrigin));
