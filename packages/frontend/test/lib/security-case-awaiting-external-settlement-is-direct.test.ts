@@ -39,3 +39,11 @@ it('refuses a security case where an awaiting-external-payment security case set
   expect(caseOf(caseRecordOf({ paymentRail: "escrow", settlement: vaultOf({ state: "awaiting-external-payment" }) }))).toBeUndefined();
   expect(caseOf(caseRecordOf({ settlement: settlementOf({ ownerRequest: undefined }) }))).toBeUndefined();
 });
+
+it('refuses a settlement whose generation and payment rail disagree (review follow-up)', () => {
+  expect(caseOf(caseRecordOf({ settlement: settlementOf(), paymentRail: "escrow" }))).toBeUndefined();
+  expect(caseOf(caseRecordOf({ settlement: vaultOf(), paymentRail: "direct" }))).toBeUndefined();
+  expect(caseOf(caseRecordOf({ settlement: vaultOf(), paymentRail: "unavailable" }))).toBeUndefined();
+  expect(caseOf(caseRecordOf({ settlement: settlementOf(), paymentRail: "direct" }))).toBeDefined();
+  expect(caseOf(caseRecordOf({ settlement: vaultOf(), paymentRail: "escrow" }))).toBeDefined();
+});
