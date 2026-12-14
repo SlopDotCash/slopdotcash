@@ -37,7 +37,7 @@ const monthText = /^(\d{4})-(0[1-9]|1[0-2])$/u
 
 function monthOf(text: string) {
   const match = monthText.exec(text)
-  return match === null ? 0 : Number(match[1]) * 100 + Number(match[2])
+  return match === null || Number(match[1]) < 2000 ? 0 : Number(match[1]) * 100 + Number(match[2])
 }
 
 function secondsOf(text: string) {

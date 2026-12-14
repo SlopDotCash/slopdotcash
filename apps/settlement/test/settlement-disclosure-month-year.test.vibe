@@ -1,0 +1,12 @@
+// spec/settlement/directTransfers.md, "An identical import is a no-op and a contradicting one fails the whole import"
+import { assert, describe, it } from "@effect/vitest"
+import { type DirectImportRow, disclosureOf } from "../src/directTransfers/store.vibe"
+
+const citation = `spec/settlement/directTransfers.md, "An identical import is a no-op and a contradicting one fails the whole import"`
+
+describe("disclosureOf", () => {
+  it(`reads only a month in a real year (${citation})`, () => {
+    const row = { network: "solana-mainnet", transactionId: "t1", projectId: "p1", contributionMonth: "0000-01", githubUserId: "7", githubNodeId: "n1", login: "a", chain: "solana", recipient: "r1", amountMicro: "5", blockTime: "2027-01-01T00:00:00Z", blockId: "b1", sourcePath: "s1" } satisfies DirectImportRow
+    assert.deepStrictEqual([disclosureOf(row).month, disclosureOf({ ...row, contributionMonth: "2027-01" }).month], [0, 202701])
+  })
+})
