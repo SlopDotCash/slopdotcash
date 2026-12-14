@@ -291,10 +291,6 @@ export function planCapacitorDev(opts: CapacitorDevOptions): NativeDevicePlan {
   } catch {
     throw new NativeDeviceError("INVALID_OPTION", `Invalid Capacitor dev serverUrl: "${opts.serverUrl}".`);
   }
-  // The Capacitor CLI only reads capacitor.config.{ts,js,json} in the app root;
-  // the dev server reaches the device through `cap run --live-reload --host --port`,
-  // which builds an http://host:port origin, or https://host:port with `--https`.
-  // Refuse what that cannot express instead of silently dropping it.
   if (parsedUrl.protocol !== "http:" && parsedUrl.protocol !== "https:") {
     throw new NativeDeviceError("INVALID_OPTION", `Capacitor dev serverUrl must use http or https for live reload, got "${opts.serverUrl}".`);
   }
