@@ -87,7 +87,7 @@ function SponsorControlsPanel({
       setIntentError(`Enter a positive ${programme.asset} amount.`);
       return;
     }
-    const chosenTarget = (targetProjectId !== "" ? targetProjectId : customTargetProjectId).trim();
+    const chosenTarget = (targetProjectId !== "" ? targetProjectId : customTargetProjectId).trim().toLowerCase();
     if (intentKind === "reallocate" && (chosenTarget === "" || chosenTarget === programme.projectId)) {
       setIntentError("Choose another active project to receive the reallocated balance.");
       return;
