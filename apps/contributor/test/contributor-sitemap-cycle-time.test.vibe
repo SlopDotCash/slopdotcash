@@ -1,0 +1,13 @@
+// spec/contributor/publication.md, "The sitemap lists every fixed indexed page, each listed project and each published cycle, and no private route"
+import { assert, describe, it } from "@effect/vitest"
+import { cycleIndexProblem } from "../src/site/sitemap.vibe"
+
+const citation = `spec/contributor/publication.md, "The sitemap lists every fixed indexed page, each listed project and each published cycle, and no private route"`
+
+describe("cycleIndexProblem", () => {
+  it(`lists a sitemap cycle only from a stated generation time (${citation})`, () => {
+    const at = "2026-12-01T00:00:00.000Z"
+    const entry = (generatedAt: string) => ({ projectId: "acme", cycleId: "2026-11", generatedAt })
+    assert.deepStrictEqual([cycleIndexProblem({ generatedAt: at, cycles: [entry(at)] }), cycleIndexProblem({ generatedAt: at, cycles: [entry("not-a-time")] }) === undefined, cycleIndexProblem({ generatedAt: at, cycles: [entry("2026-13-01T00:00:00.000Z")] }) === undefined], [undefined, false, false])
+  })
+})

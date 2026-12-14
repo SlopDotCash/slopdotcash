@@ -69,21 +69,31 @@ effect function sitemapProjects(location: string) {
   }) satisfies SitemapProject)
 }
 
-effect function publishedCycles(location: string) {
-  const index = Schema.decodeUnknownEffect(CycleIndex)(try jsonFile(location, "the cycle index"), { onExcessProperty: "error" }) catch effect () => {
-    throw refused("the cycle index has unexpected or missing fields")
-  }
-  if (!exactUtc.test(index.generatedAt) || !Number.isFinite(Date.parse(index.generatedAt)) || new Date(index.generatedAt).toISOString() !== index.generatedAt) {
-    throw refused("cycle index.generatedAt is not a UTC timestamp")
-  }
-  if (index.cycles.some((entry) => Date.parse(entry.generatedAt) > Date.parse(index.generatedAt))) throw refused("cycle index predates one of its cycle entries")
+export interface CycleIndexEntry {
+  readonly projectId: string
+  readonly cycleId: string
+  readonly generatedAt: string
+}
+
+export function cycleIndexProblem(index: { readonly generatedAt: string; readonly cycles: ReadonlyArray<CycleIndexEntry> }): string | undefined {
+  const stated = (text: string) => exactUtc.test(text) && Number.isFinite(Date.parse(text)) && new Date(text).toISOString() === text
+  if (!stated(index.generatedAt)) return "cycle index.generatedAt is not a UTC timestamp"
+  if (index.cycles.some((entry) => !stated(entry.generatedAt) || Date.parse(entry.generatedAt) > Date.parse(index.generatedAt))) return "cycle index predates one of its cycle entries"
   const keys = index.cycles.map((entry) => `${entry.projectId}\u0000${entry.cycleId}`)
-  if (new Set(keys).size !== keys.length) throw refused("cycle index repeats a project cycle")
+  if (new Set(keys).size !== keys.length) return "cycle index repeats a project cycle"
   const misordered = index.cycles.some((current, position) => {
     const previous = index.cycles[position - 1]
     return previous !== undefined && (previous.cycleId < current.cycleId || (previous.cycleId === current.cycleId && previous.projectId.localeCompare(current.projectId) > 0))
   })
-  if (misordered) throw refused("cycle index is not canonically ordered")
+  return misordered ? "cycle index is not canonically ordered" : undefined
+}
+
+effect function publishedCycles(location: string) {
+  const index = Schema.decodeUnknownEffect(CycleIndex)(try jsonFile(location, "the cycle index"), { onExcessProperty: "error" }) catch effect () => {
+    throw refused("the cycle index has unexpected or missing fields")
+  }
+  const problem = cycleIndexProblem(index)
+  if (problem !== undefined) throw refused(problem)
   return index.cycles.map((entry) => ({ projectId: entry.projectId, cycleId: entry.cycleId }) satisfies PublishedCycle)
 }
 
