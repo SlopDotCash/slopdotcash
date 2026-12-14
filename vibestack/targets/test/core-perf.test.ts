@@ -583,6 +583,17 @@ console.log("pyright 1.1.400");
     });
     expect(parseCargoRunCommand("cargo run --example demo")).toBeUndefined();
     expect(parseCargoRunCommand("cargo run --bin app && echo hi")).toBeUndefined();
+    // Unquoted glob/tilde/brace arguments are the shell's to expand; the direct path
+    // must refuse them rather than pass the literal pattern to the binary.
+    expect(parseCargoRunCommand("cargo run --bin app -- *.txt")).toBeUndefined();
+    expect(parseCargoRunCommand("cargo run --bin app -- file?.txt")).toBeUndefined();
+    expect(parseCargoRunCommand("cargo run --bin app -- [a-z].txt")).toBeUndefined();
+    expect(parseCargoRunCommand("cargo run --bin app -- ~/notes.txt")).toBeUndefined();
+    expect(parseCargoRunCommand("cargo run --bin app --target-dir=~/target")).toBeUndefined();
+    expect(parseCargoRunCommand("cargo run --bin app -- {a,b}.txt")).toBeUndefined();
+    expect(parseCargoRunCommand('cargo run --bin app -- "*.txt" "~/notes.txt" "{a,b}.txt"')?.binArgs)
+      .toEqual(["*.txt", "~/notes.txt", "{a,b}.txt"]);
+    expect(parseCargoRunCommand("cargo run --bin app -- plain.txt")?.binArgs).toEqual(["plain.txt"]);
 
     const root = makeProject({
       "Cargo.toml": '[workspace]\nmembers = ["crates/app"]\n',

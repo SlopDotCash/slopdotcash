@@ -358,6 +358,8 @@ function tokenizeSimpleCommand(command: string): string[] | undefined {
   if (!trimmed || /[;&|<>()$`\r\n]/.test(trimmed)) return undefined;
   const tokens: string[] = [];
   let cur = "";
+  let started = false;
+  let brace = false;
   let quote: '"' | "'" | undefined;
   for (let i = 0; i < trimmed.length; i++) {
     const ch = trimmed[i];
@@ -367,10 +369,23 @@ function tokenizeSimpleCommand(command: string): string[] | undefined {
       else cur += ch;
     } else if (ch === '"' || ch === "'") {
       quote = ch;
+      started = true;
     } else if (/\s/.test(ch)) {
       if (cur) { tokens.push(cur); cur = ""; }
+      started = false;
+      brace = false;
     } else {
+      // Unquoted shell expansion the direct path cannot reproduce: glob and bracket
+      // patterns, a leading (or =-/: -following) tilde, and {a,b} brace lists. Refuse,
+      // so the caller runs the original command through the shell instead of handing
+      // the binary the literal pattern. Quoted spellings stay literal, as in the shell.
+      if (ch === "*" || ch === "?" || ch === "[") return undefined;
+      if (ch === "~" && (!started || cur.endsWith("=") || cur.endsWith(":"))) return undefined;
+      if (ch === "{") brace = true;
+      else if (ch === "," && brace) return undefined;
+      else if (ch === "}") brace = false;
       cur += ch;
+      started = true;
     }
   }
   if (quote) return undefined;
