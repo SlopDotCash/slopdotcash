@@ -59,6 +59,8 @@ export function isIntegrationBranch(value: unknown): value is string {
     !value.endsWith(".") &&
     !value.includes("..") &&
     !value.includes("@{") &&
+    !value.includes("{") &&
+    !value.includes("}") &&
     !forbiddenBranchCharacters.test(value) &&
     [...value].every((character) => {
       const code = character.charCodeAt(0);
