@@ -672,7 +672,25 @@ function readLuaString(text: string, index: number): { value: string; end: numbe
     if (ch === "\\") {
       const next = text[i + 1];
       if (next === undefined) return null;
-      value += next;
+      if (next === "x") {
+        const hex = text.slice(i + 2, i + 4);
+        if (!/^[0-9a-fA-F]{2}$/u.test(hex)) return null;
+        value += String.fromCharCode(Number.parseInt(hex, 16));
+        i += 4;
+        continue;
+      }
+      const decimal = /^[0-9]{1,3}/u.exec(text.slice(i + 1, i + 4));
+      if (decimal) {
+        const code = Number.parseInt(decimal[0], 10);
+        if (code > 255) return null;
+        value += String.fromCharCode(code);
+        i += 1 + decimal[0].length;
+        continue;
+      }
+      const simple: Record<string, string> = { a: '\u0007', b: '\b', f: '\f', n: '\n', r: '\r', t: '\t', v: '\v' };
+      const decoded = next === quote || next === "\\" || next === "\n" ? next : simple[next];
+      if (decoded === undefined) return null;
+      value += decoded;
       i += 2;
       continue;
     }
@@ -778,22 +796,31 @@ function xmakeWildcardMatches(files: ReadonlyArray<ScanInputFile>, fromFile: str
       segments.push(segment);
     }
   }
-  const patterns = segments.map((segment) =>
-    new RegExp(
-      "^" +
-        [...segment]
-          .map((ch) => (ch === "*" ? "[^/]*" : ch === "?" ? "[^/]" : ch.replace(/[.+^${}()|[\]\\]/gu, "\\$&")))
-          .join("") +
-        "$",
-      "u",
-    ),
-  );
-  return files
-    .map((file) => file.path)
-    .filter((path) => {
-      const parts = path.split("/");
-      return parts.length === patterns.length && patterns.every((pattern, index) => pattern.test(parts[index] ?? ""));
-    });
+  const pattern = segments.join("/");
+  let source = "^";
+  for (let i = 0; i < pattern.length;) {
+    if (pattern.startsWith("**/", i)) {
+      source += "(?:.*/)?";
+      i += 3;
+    } else if (pattern.startsWith("/**", i) && i + 3 === pattern.length) {
+      source += "(?:/.*)?";
+      i += 3;
+    } else if (pattern.startsWith("**", i)) {
+      source += ".*";
+      i += 2;
+    } else if (pattern[i] === "*") {
+      source += "[^/]*";
+      i++;
+    } else if (pattern[i] === "?") {
+      source += "[^/]";
+      i++;
+    } else {
+      const ch = pattern[i] ?? ""; source += ".+^${}()|[]\\".includes(ch) ? "\\" + ch : ch;
+      i++;
+    }
+  }
+  const regex = new RegExp(source + "$", "u");
+  return files.map((file) => file.path).filter((path) => regex.test(path));
 }
 
 export function xmakeIncludedPaths(files: ReadonlyArray<ScanInputFile>): ReadonlySet<string> {
@@ -816,7 +843,7 @@ export function xmakeIncludedPaths(files: ReadonlyArray<ScanInputFile>): Readonl
       if (/[*?]/u.test(specifier)) {
         for (const match of xmakeWildcardMatches(files, file.path, specifier)) {
           included.add(match);
-          if (XMAKE_SOURCE.test(match)) enqueue(byPath.get(match));
+          enqueue(byPath.get(match));
         }
         continue;
       }
@@ -824,7 +851,7 @@ export function xmakeIncludedPaths(files: ReadonlyArray<ScanInputFile>): Readonl
       if (!resolved) continue;
       if (byPath.has(resolved)) {
         included.add(resolved);
-        if (XMAKE_SOURCE.test(resolved)) enqueue(byPath.get(resolved));
+        enqueue(byPath.get(resolved));
       } else if (byPath.has(`${resolved}/xmake.lua`)) {
         enqueue(byPath.get(`${resolved}/xmake.lua`));
       }

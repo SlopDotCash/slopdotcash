@@ -164,4 +164,33 @@ describe('build include scanners (spec/security/admission.md, "Every reviewed ba
     ];
     expect([...xmakeIncludedPaths(files)].sort()).toEqual(["plugins/a.inc", "plugins/b.inc"]);
   });
+  it("decodes Lua hex and decimal escapes in xmake includes() paths", () => {
+    const files = [
+      { path: "xmake.lua", bytes: bytes('includes("tools\\x2fcommon.inc")\nincludes("tools\\047extra.txt")\nincludes("tools\\qnope.inc")\n') },
+      { path: "tools/common.inc", bytes: bytes("") },
+      { path: "tools/extra.txt", bytes: bytes("") },
+      { path: "tools/qnope.inc", bytes: bytes("") },
+    ];
+    expect([...xmakeIncludedPaths(files)].sort()).toEqual(["tools/common.inc", "tools/extra.txt"]);
+  });
+  it("follows transitive xmake includes() from non-xmake.lua files", () => {
+    const files = [
+      { path: "xmake.lua", bytes: bytes('includes("tools/common.inc")\n') },
+      { path: "tools/common.inc", bytes: bytes('includes("shared/rules.inc")\n') },
+      { path: "tools/shared/rules.inc", bytes: bytes("") },
+    ];
+    expect([...xmakeIncludedPaths(files)].sort()).toEqual(["tools/common.inc", "tools/shared/rules.inc"]);
+  });
+  it("matches ** xmake wildcard includes() across directories", () => {
+    const files = [
+      { path: "xmake.lua", bytes: bytes('includes("plugins/**.inc")\nincludes("src/**/rules.inc")\n') },
+      { path: "plugins/a.inc", bytes: bytes("") },
+      { path: "plugins/nested/c.inc", bytes: bytes("") },
+      { path: "plugins/readme.md", bytes: bytes("") },
+      { path: "src/rules.inc", bytes: bytes("") },
+      { path: "src/x/y/rules.inc", bytes: bytes("") },
+      { path: "other/a.inc", bytes: bytes("") },
+    ];
+    expect([...xmakeIncludedPaths(files)].sort()).toEqual(["plugins/a.inc", "plugins/nested/c.inc", "src/rules.inc", "src/x/y/rules.inc"]);
+  });
 });
