@@ -402,9 +402,34 @@ function people(terms: unknown): ReadonlyArray<unknown> {
 }
 
 /** @throws {never} */
+// Re-verifying the same asset only moves its verifiedAt stamp; the asset's
+// identity is its address/chain/cluster/decimals/kind/network/symbol.
+function assetIdentity(asset: unknown) {
+  return {
+    address: member(asset, "address"),
+    chainId: member(asset, "chainId"),
+    cluster: member(asset, "cluster"),
+    decimals: member(asset, "decimals"),
+    kind: member(asset, "kind"),
+    network: member(asset, "network"),
+    symbol: member(asset, "symbol"),
+  };
+}
+
 function assetTerms(terms: unknown) {
   const amount = member(terms, "amount");
-  return { currency: member(amount, "currency"), decimals: member(amount, "decimals"), network: member(amount, "network"), asset: member(amount, "asset") };
+  return { currency: member(amount, "currency"), decimals: member(amount, "decimals"), network: member(amount, "network"), asset: assetIdentity(member(amount, "asset")) };
+}
+
+// Approver lists are rosters, not sequences: reordering the same people in a
+// role is not a contacts change.
+function approverTerms(terms: unknown) {
+  const approvers = member(terms, "approvers");
+  if (!isRecord(approvers)) return approvers;
+  return Object.fromEntries(Object.entries(approvers).map(([role, entries]) => [
+    role,
+    Array.isArray(entries) ? entries.map((entry) => canonical(entry)).sort() : entries,
+  ]));
 }
 
 /** @throws {never} */
@@ -418,7 +443,7 @@ export function ownerChangeOf(input: OwnerInput): OwnerChange {
     splitChanged: previous === undefined ? isFullAwardSplit(member(next, "split")) : splitKindOf(member(next, "split")) !== splitKindOf(member(previous, "split")),
     splitApprover: input.splitApprover,
     canManageContacts: input.canManageContacts,
-    contactsChanged: canonical(member(previous, "approvers")) !== canonical(member(next, "approvers")) || canonical(member(previous, "sponsor")) !== canonical(member(next, "sponsor")),
+    contactsChanged: canonical(approverTerms(previous)) !== canonical(approverTerms(next)) || canonical(member(previous, "sponsor")) !== canonical(member(next, "sponsor")),
     namesOthers: people(next).some((person) => member(person, "githubId") !== input.actorGithubId) || (sponsor !== null && sponsor !== input.actorGithubId),
     settlementChanged: canonical(member(previous, "settlement")) !== canonical(member(next, "settlement")),
     boundVault: Array.isArray(deployments) && deployments.length > 0,
