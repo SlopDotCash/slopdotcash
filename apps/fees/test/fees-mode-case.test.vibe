@@ -1,0 +1,20 @@
+// spec/fees/runtime.md, "The preflight refuses an incomplete live configuration"
+import { assert, describe, it } from "@effect/vitest"
+import { modeNamed } from "../src/runtime/config.vibe"
+
+const citation = 'spec/fees/runtime.md, "The preflight refuses an incomplete live configuration"'
+
+describe("modeNamed", () => {
+  it(`reads a fee mode in any letter case (${citation})`, () => {
+    assert.deepStrictEqual(
+      {
+        absent: modeNamed(undefined),
+        off: modeNamed("OFF"),
+        dryRun: modeNamed("Dry_Run"),
+        live: modeNamed(" LIVE "),
+        unknown: modeNamed("enabled"),
+      },
+      { absent: "Off", off: "Off", dryRun: "DryRun", live: "Live", unknown: undefined },
+    )
+  })
+})

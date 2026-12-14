@@ -91,8 +91,12 @@ effect function basisPoints(name: string, text: string | undefined) {
   return value
 }
 
+export function modeNamed(text: string | undefined) {
+  return modes.get((text ?? "off").trim().toLowerCase())
+}
+
 effect function modeOf(name: string, text: string | undefined) {
-  const mode = modes.get((text ?? "off").trim())
+  const mode = modeNamed(text)
   if (mode === undefined) throw new ConfigInvalid({ name, issue: "must be off, dry_run or live" })
   return mode
 }
