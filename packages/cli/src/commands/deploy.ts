@@ -64,7 +64,7 @@ function trimCandidatePunctuation(raw: string): string {
 }
 
 function isExcludedDeployHost(hostname: string): boolean {
-  const lower = hostname.toLowerCase();
+  const lower = hostname.toLowerCase().replace(/\.$/u, "");
   return (
     lower === "alchemy.run" ||
     lower.endsWith(".alchemy.run") ||
