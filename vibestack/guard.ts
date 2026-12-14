@@ -161,11 +161,11 @@ export interface Segment { words: string[]; dir: string; writes: string[] }
  */
 export function segments(command: string, cwd: string): Segment[] {
   const out: Segment[] = [];
-  let dir: string = cwd, words: string[] = [], writes: string[] = [], word = "", quoted = false, redirect = false, heredocs: string[] = [];
+  let dir: string = cwd, words: string[] = [], writes: string[] = [], word = "", quoted = false, redirect = false, reading = false, heredocs: string[] = [];
   const subshells: string[] = [];
   const endWord = () => {
     if (word !== "" || quoted) {
-      if (redirect) { writes.push(word); redirect = false; } else words.push(word);
+      if (redirect) { writes.push(word); redirect = false; } else if (reading) reading = false; else words.push(word);
     }
     word = ""; quoted = false;
   };
@@ -207,6 +207,14 @@ export function segments(command: string, cwd: string): Segment[] {
       endWord();
       const tag = /^<<-?\s*(['"]?)([\w.-]+)\1/.exec(command.slice(i));
       if (tag) { heredocs.push(tag[2]!); i += tag[0].length - 1; }
+      continue;
+    }
+    if (c === "<" && command[i + 1] !== ">" && command[i + 1] !== "(") {
+      if (/^\d+$/.test(word)) word = "";
+      endWord();
+      if (command[i + 1] === "<") i += 2;
+      else if (command[i + 1] === "&") i++;
+      reading = true;
       continue;
     }
     if (c === ">") {
