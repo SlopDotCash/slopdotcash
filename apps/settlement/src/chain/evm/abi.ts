@@ -62,8 +62,9 @@ export function addressWord(address: EvmAddress): Hex {
   return `0x${address.slice(2).padStart(64, "0")}`;
 }
 
-/** @throws {never} */
+/** @throws {RangeError} */
 export function uintWord(value: bigint): Hex {
+  if (!inRange(value, U256_MAX)) throw new RangeError(`${value} is outside the uint256 range`);
   return `0x${value.toString(16).padStart(64, "0")}`;
 }
 
