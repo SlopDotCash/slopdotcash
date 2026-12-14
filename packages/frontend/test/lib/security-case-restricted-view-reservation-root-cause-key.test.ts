@@ -31,6 +31,8 @@ const caseRecordOf = (fields: Record<string, unknown> = {}) => ({
 
 it('reads a security case where a restricted security case view reservation names its root cause key (spec/security/privacy.md, "Read authorization comes from the current case roles and is audited before delivery")', () => {
   expect(caseOf(caseRecordOf({ reservation: reservationOf() }))).toBeDefined();
+  expect(caseOf(caseRecordOf({ reservation: reservationOf({ rootCauseKey: "a-b" }) }))).toBeDefined();
+  expect(caseOf(caseRecordOf({ reservation: reservationOf({ rootCauseKey: "a".repeat(80) }) }))).toBeDefined();
   expect(caseOf(caseRecordOf({ reservation: null }))).toBeDefined();
   expect(caseOf(caseRecordOf({ view: "financial", viewerRoles: ["financial"], payee: { githubLogin: "octocat" }, reservation: reservationOf({ rootCauseKey: undefined }) }))).toBeDefined();
   expect(caseOf(caseRecordOf({ view: "reporter", viewerRoles: ["reporter"], reservation: undefined }))).toBeDefined();
@@ -43,4 +45,12 @@ it('refuses a security case where a restricted security case view reservation na
   expect(caseOf(caseRecordOf({ reservation: reservationOf({ rootCauseKey: "   " }) }))).toBeUndefined();
   expect(caseOf(caseRecordOf({ reservation: reservationOf({ rootCauseKey: " withdrawal-rounding " }) }))).toBeUndefined();
   expect(caseOf(caseRecordOf({ reservation: reservationOf({ rootCauseKey: "withdrawal-rounding\u200B" }) }))).toBeUndefined();
+  expect(caseOf(caseRecordOf({ reservation: reservationOf({ rootCauseKey: "Not-A-Key!" }) }))).toBeUndefined();
+  expect(caseOf(caseRecordOf({ reservation: reservationOf({ rootCauseKey: "x" }) }))).toBeUndefined();
+  expect(caseOf(caseRecordOf({ reservation: reservationOf({ rootCauseKey: "bad_key" }) }))).toBeUndefined();
+  expect(caseOf(caseRecordOf({ reservation: reservationOf({ rootCauseKey: "-abc" }) }))).toBeUndefined();
+  expect(caseOf(caseRecordOf({ reservation: reservationOf({ rootCauseKey: "abc-" }) }))).toBeUndefined();
+  expect(caseOf(caseRecordOf({ reservation: reservationOf({ rootCauseKey: "Missing-Check" }) }))).toBeUndefined();
+  expect(caseOf(caseRecordOf({ reservation: reservationOf({ rootCauseKey: "ab\u0001cd" }) }))).toBeUndefined();
+  expect(caseOf(caseRecordOf({ reservation: reservationOf({ rootCauseKey: "a".repeat(81) }) }))).toBeUndefined();
 });
