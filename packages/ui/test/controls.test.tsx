@@ -2,10 +2,11 @@
 // spec/ui/copy.md, "Story: Copy a value and know whether it worked"; spec/ui/copy.md, "Success settles back to ready; failure stays until the next attempt"
 // spec/ui/pagination.md, "Story: Move through pages without leaving the list"; spec/ui/pagination.md, "The page stays within the pages that exist"
 // spec/ui/index.md, "Each control kind has one primitive, and every component has stories"
+// spec/ui/controls.md, "A disabled or busy control refuses activation and stays named"
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterAll, afterEach, beforeAll, expect, it } from "vitest";
-import { Checkbox, CopyButton, initialOf, Pagination, ProjectCard, usePagination } from "../src/index.ts";
+import { Checkbox, CopyButton, FileField, initialOf, Pagination, ProjectCard, usePagination } from "../src/index.ts";
 
 const environment = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
 const previous = environment.IS_REACT_ACT_ENVIRONMENT;
@@ -126,4 +127,22 @@ it("shows a name's first grapheme whole as its initial, never half a character",
   expect(initialOf("")).toBe("");
   const host = show(<ProjectCard name={"\u{1f680} Rocket"} />);
   expect(host.querySelector("span[aria-hidden]")?.textContent).toBe("\u{1f680}");
+});
+
+it("refuses a file chosen while a FileField is loading, and accepts one once it is ready", () => {
+  const chosen: File[][] = [];
+  const choose = (host: HTMLElement) => {
+    const input = host.querySelector<HTMLInputElement>('input[type="file"]')!;
+    const file = new File(["logo"], "logo.png", { type: "image/png" });
+    Object.defineProperty(input, "files", { value: [file], configurable: true });
+    act(() => {
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    return input;
+  };
+  const busy = choose(show(<FileField aria-label="Project logo" loading onFiles={(files) => chosen.push(files)} />));
+  expect(chosen).toEqual([]);
+  expect(busy.value).toBe("");
+  choose(show(<FileField aria-label="Project logo" onFiles={(files) => chosen.push(files)} />));
+  expect(chosen.map((files) => files.map((file) => file.name))).toEqual([["logo.png"]]);
 });
