@@ -2,7 +2,7 @@
 import { parseRepoInput, pitchText, repoInputRule, repoPathRule, repoUrl, validRepoPath } from "@repo/backend/client";
 import { Alert, Button, CopyButton, cn, ExternalLink, Field, Input, PageHeader, shell, Skeleton, Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@repo/ui";
 import { Flag } from "lucide-react";
-import { type FormEvent, type ReactNode, useState } from "react";
+import { type FormEvent, type ReactNode, useEffect, useState } from "react";
 import { SignInPanel } from "../../app/SignInPanel.tsx";
 import type { SessionView } from "../../session/session.vibe";
 import { formatDate } from "../projects/summary.ts";
@@ -41,15 +41,27 @@ function RepoLink({ repo }: { repo: string }) {
   );
 }
 
-function FlagField({ busy, onFlag }: { busy: boolean; onFlag: (repo: string) => void }) {
+function FlagField({ busy, done, problem, onFlag }: { busy: boolean; done: string | undefined; problem: string | undefined; onFlag: (repo: string) => void }) {
   const [entry, setEntry] = useState("");
   const [invalid, setInvalid] = useState(false);
+  const [sent, setSent] = useState<string | null>(null);
+  const [inFlight, setInFlight] = useState(false);
+  useEffect(() => {
+    if (busy) {
+      if (sent !== null) setInFlight(true);
+      return;
+    }
+    if (sent === null || !inFlight) return;
+    if (done !== undefined && problem === undefined) setEntry((current) => (current === sent ? "" : current));
+    setSent(null);
+    setInFlight(false);
+  }, [busy, done, problem, sent, inFlight]);
   const submit = (event: FormEvent) => {
     event.preventDefault();
     const repo = parseRepoInput(entry);
     setInvalid(repo === undefined);
     if (repo === undefined) return;
-    setEntry("");
+    setSent(entry);
     onFlag(repo);
   };
   return (
@@ -199,7 +211,7 @@ export function RequestedRepos({ view, origin, flag, session, signInHref, onAct,
         lead="Repos Slop contributors want to work on. A count is accounts with merged work on Slop that flagged the repo in the last 90 days."
       />
       {flag === null ? (
-        <FlagField busy={busy} onFlag={(repo) => (signedIn ? onAct(repo, "flag") : onSignedOutFlag(repo))} />
+        <FlagField busy={busy} done={view.done} problem={view.problem} onFlag={(repo) => (signedIn ? onAct(repo, "flag") : onSignedOutFlag(repo))} />
       ) : (
         <Region id="flag-heading" title="Flag a repo">
           <FlagPanel repo={flag} signedIn={signedIn} busy={busy} session={session} signInHref={signInHref} onAct={onAct} />
