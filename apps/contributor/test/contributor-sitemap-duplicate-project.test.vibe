@@ -1,0 +1,24 @@
+// spec/contributor/publication.md, "The sitemap lists every fixed indexed page, each listed project and each published cycle, and no private route"
+import { assert, describe, it } from "@effect/vitest"
+import { sitemapProjectViews } from "../src/site/sitemap.vibe"
+
+const citation = 'spec/contributor/publication.md, "The sitemap lists every fixed indexed page, each listed project and each published cycle, and no private route"'
+const project = (id: string, slug: string) => ({
+  id,
+  slug,
+  status: "active",
+  reward: { committedMinor: "100", monthlyCapMinor: "100" },
+  skill: {},
+})
+
+describe("sitemapProjectViews", () => {
+  it(`lists each distinct project once (${citation})`, () => {
+    assert.deepStrictEqual(sitemapProjectViews([project("feed", "feed"), project("eliza", "eliza")]).map((entry) => entry.slug), ["eliza", "feed"])
+  })
+
+  it(`refuses a registry snapshot that repeats a project (${citation})`, () => {
+    assert.throws(() => sitemapProjectViews([project("feed", "feed"), project("feed-copy", "feed")]))
+    assert.throws(() => sitemapProjectViews([project("feed", "feed"), project("feed-copy", "Feed")]))
+    assert.throws(() => sitemapProjectViews([project("feed", "feed"), project("feed", "feed-copy")]))
+  })
+})

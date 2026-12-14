@@ -45,16 +45,20 @@ function registryOrder(left: SitemapManifest, right: SitemapManifest) {
     || left.id.localeCompare(right.id)
 }
 
-effect function sitemapProjects(location: string) {
-  const registry = Schema.decodeUnknownEffect(SitemapRegistry)(try jsonFile(location, "the registry snapshot")) catch effect () => {
-    throw refused("the registry snapshot has an unexpected shape")
-  }
-  for (const project of registry.projects) {
+export function sitemapProjectViews(projects: ReadonlyArray<SitemapManifest>) {
+  const slugs = new Set<string>()
+  const ids = new Set<string>()
+  for (const project of projects) {
     if (!minorUnits.test(project.reward.committedMinor) || !minorUnits.test(project.reward.monthlyCapMinor)) {
       throw refused(`Project ${project.id} reward amounts are not minor units`)
     }
+    if (slugs.has(project.slug.toLowerCase()) || ids.has(project.id)) {
+      throw refused(`the registry snapshot repeats project ${project.slug}`)
+    }
+    slugs.add(project.slug.toLowerCase())
+    ids.add(project.id)
   }
-  return [...registry.projects].sort(registryOrder).map((project) => ({
+  return [...projects].sort(registryOrder).map((project) => ({
     slug: project.slug,
     view: {
       registered: true,
@@ -67,6 +71,13 @@ effect function sitemapProjects(location: string) {
       skillFields: false,
     },
   }) satisfies SitemapProject)
+}
+
+effect function sitemapProjects(location: string) {
+  const registry = Schema.decodeUnknownEffect(SitemapRegistry)(try jsonFile(location, "the registry snapshot")) catch effect () => {
+    throw refused("the registry snapshot has an unexpected shape")
+  }
+  return sitemapProjectViews(registry.projects)
 }
 
 effect function publishedCycles(location: string) {
