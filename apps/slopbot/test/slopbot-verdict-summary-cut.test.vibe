@@ -1,0 +1,13 @@
+// spec/slopbot/categories.md, "The verdict schema has ten categories and the PRD table names their actions"
+import { assert, describe, it } from "@effect/vitest"
+import { validateVerdict } from "../src/review/verdict.vibe"
+
+const citation = `spec/slopbot/categories.md, "The verdict schema has ten categories and the PRD table names their actions"`
+
+describe("validateVerdict", () => {
+  it(`cuts a long summary between characters (${citation})`, () => {
+    const raw = { category: "none", confidence: 0.5, rule_refs: [], evidence: [], summary: `${"a".repeat(1199)}\u{1f600}tail`, limitations: [], objective_defect: null }
+    const verdict = validateVerdict(raw)
+    assert.deepStrictEqual([verdict?.summary.length, verdict?.summary.isWellFormed()], [1199, true])
+  })
+})

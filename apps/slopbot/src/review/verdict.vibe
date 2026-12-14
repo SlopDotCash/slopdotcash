@@ -103,6 +103,12 @@ export function explainVerdict(raw: unknown): string | undefined {
   return undefined
 }
 
+function cutSummary(summary: string) {
+  const cut = summary.slice(0, summaryLimit)
+  const last = cut.charCodeAt(cut.length - 1)
+  return last >= 0xd800 && last <= 0xdbff ? cut.slice(0, -1) : cut
+}
+
 export function validateVerdict(raw: unknown): Verdict | undefined {
   if (!Schema.is(VerdictWire)(raw)) return undefined
   const category = categoryOf(raw.category)
@@ -116,7 +122,7 @@ export function validateVerdict(raw: unknown): Verdict | undefined {
     confidence: raw.confidence,
     rule_refs: raw.rule_refs.map((ref) => ({ source: ref.source, quote: ref.quote })),
     evidence: [...raw.evidence],
-    summary: raw.summary.slice(0, summaryLimit),
+    summary: cutSummary(raw.summary),
     limitations: [...raw.limitations],
   }
 }
