@@ -33,6 +33,11 @@ export interface StoredRepository {
 }
 
 const commitPattern = /^[0-9a-f]{40}$/u
+
+export function branchCommitsComplete(branches: ReadonlyArray<string>, branchCommits: Readonly<Record<string, string>>): boolean {
+  return branches.every((branch) => Object.hasOwn(branchCommits, branch))
+}
+
 const unexplained = /^The request failed with HTTP [0-9]+\.$/u
 
 function failed(failure: CallFailure): LookupFailed {
@@ -58,6 +63,7 @@ export effect function lookupRepository(repository: string, fresh = false) {
   if (!facts.branches.includes(facts.defaultBranch)) throw new LookupFailed({ message: lookupMessages.branches })
   const commits = Object.entries(facts.branchCommits)
   if (commits.some(([branch, commit]) => !facts.branches.includes(branch) || !commitPattern.test(commit))) throw new LookupFailed({ message: lookupMessages.commits })
+  if (!branchCommitsComplete(facts.branches, facts.branchCommits)) throw new LookupFailed({ message: lookupMessages.commits })
   return facts
 }
 
