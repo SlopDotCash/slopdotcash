@@ -43,4 +43,7 @@ it('refuses a security case where a security case intake carries its revision do
   expect(caseOf(caseRecordOf({ intake: intakeOf({ revision: 1.5 }) }))).toBeUndefined();
   expect(caseOf(caseRecordOf({ intake: intakeOf({ revision: "1" }) }))).toBeUndefined();
   expect(caseOf(caseRecordOf({ intake: intakeOf({ revision: Number.NaN }) }))).toBeUndefined();
+  expect(caseOf(caseRecordOf({ intake: { revision: 1 } }))).toBeUndefined();
+  expect(caseOf(caseRecordOf({ intake: intakeOf({ reportVersion: undefined }) }))).toBeUndefined();
+  expect(caseOf(caseRecordOf({ intake: intakeOf({ canAuthorize: undefined }) }))).toBeUndefined();
 });
