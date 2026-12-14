@@ -3,7 +3,7 @@ import type { AddressInfo } from "node:net";
 import { Effect, Layer, Redacted } from "effect";
 import { afterEach, describe, expect, it } from "vitest";
 import { SYSTEM_PROGRAM, SolanaRpc, address, base64Encode, solanaRpc } from "../src/chain/solana.vibe";
-import { blockFromRpc, simulationFromRpc, statusesFromRpc } from "../src/chain/solanaWire.ts";
+import { ASSOCIATED_TOKEN_PROGRAM, TOKEN_PROGRAM, blockFromRpc, encodeTransaction, signatureOf, simulationFromRpc, statusesFromRpc, transactionFromRpc, type Blockhash } from "../src/chain/solanaWire.ts";
 import { outbound } from "../src/http.vibe";
 
 const mainnetGenesis = "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d";
@@ -278,5 +278,39 @@ describe("optional Solana RPC counts", () => {
         0,
       ).kind,
     ).toBe("decoded");
+  });
+});
+
+describe("transactionFromRpc token balances", () => {
+  it('refuses token balances outside the account list or repeated for one account (spec/settlement/solanaScan.md, "Stale or partial work leaves the authoritative prefix intact")', () => {
+    const signatureBytes = new Uint8Array(64).fill(7);
+    const wire = encodeTransaction({
+      signatures: [signatureBytes],
+      message: {
+        version: "legacy",
+        header: { requiredSignatures: 1, readonlySigned: 0, readonlyUnsigned: 1 },
+        accountKeys: [SYSTEM_PROGRAM, TOKEN_PROGRAM, ASSOCIATED_TOKEN_PROGRAM],
+        recentBlockhash: SYSTEM_PROGRAM as unknown as Blockhash,
+        instructions: [],
+      },
+    });
+    if (wire === undefined) throw new Error("expected an encodable transaction");
+    const signature = signatureOf(signatureBytes);
+    if (signature === undefined) throw new Error("expected a signature");
+    const entry = (accountIndex: number, amount: string) => ({ accountIndex, mint: TOKEN_PROGRAM, owner: SYSTEM_PROGRAM, uiTokenAmount: { amount, decimals: 6 } });
+    const reply = (postTokenBalances: ReadonlyArray<ReturnType<typeof entry>>) => ({
+      slot: 42,
+      transaction: [base64Encode(wire), "base64"],
+      meta: { err: null, fee: 5000, preBalances: [1, 2, 3], postBalances: [1, 2, 3], preTokenBalances: [], postTokenBalances },
+    });
+    expect(transactionFromRpc(reply([entry(1, "500")]), signature).kind).toBe("decoded");
+    expect(transactionFromRpc(reply([entry(1, "500"), entry(1, "500")]), signature)).toEqual({
+      kind: "malformed",
+      issue: "token balance index is outside the account list or repeated",
+    });
+    expect(transactionFromRpc(reply([entry(3, "500")]), signature)).toEqual({
+      kind: "malformed",
+      issue: "token balance index is outside the account list or repeated",
+    });
   });
 });
