@@ -34,11 +34,15 @@ function resolve(gap: CoverageGap, scope: CoverageScope): Resolution {
 
 /** @throws {never} */
 export function worstCoverage(states: ReadonlyArray<VerifiedCoverage>): VerifiedCoverage {
-  return states.reduce<VerifiedCoverage>((worst, state) => (RANK[state] > RANK[worst] ? state : worst), "complete");
+  return states.reduce<VerifiedCoverage>((worst, state) => {
+    const known = Object.hasOwn(RANK, state) ? state : "missing";
+    return RANK[known] > RANK[worst] ? known : worst;
+  }, "complete");
 }
 
 function verifiedArea(evidence: ScannerEvidence, threat: ScanArea, scope: CoverageScope): VerifiedCoverage {
   const state = evidence.coverage?.[threat] ?? "missing";
+  if (!Object.hasOwn(RANK, state)) return "missing";
   if (state !== "partial") return state;
   const reasons = (evidence.coverageGaps ?? []).filter((gap) => gap.threat === threat).map((gap) => resolve(gap, scope));
   if (reasons.length === 0 || reasons.includes("unreviewed")) return "partial";
