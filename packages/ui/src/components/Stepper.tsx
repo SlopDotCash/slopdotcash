@@ -12,7 +12,8 @@ export type StepperProps = Omit<ComponentProps<"ol">, "children"> & {
 };
 
 /** Ordered steps, such as setup's or a payment's lifecycle, with the one in progress marked. */
-export function Stepper({ steps, current, doneLabel = "Done", className, ...props }: StepperProps) {
+export function Stepper({ steps, current: given, doneLabel = "Done", className, ...props }: StepperProps) {
+  const current = given === undefined || !Number.isFinite(given) ? undefined : Math.min(steps.length, Math.max(0, Math.floor(given)));
   return (
     <ol className={cn("flex flex-wrap items-center gap-x-4 gap-y-2 text-sm", className)} {...props}>
       {steps.map((name, index) => {
