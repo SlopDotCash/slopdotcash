@@ -35,7 +35,7 @@ export const TARGET_PRESETS: Readonly<Record<TargetPresetId, RemoteProject>> = {
   },
   foundry: {
     setup: ["forge install --no-commit"],
-    setupInputs: ["foundry.toml", "remappings.txt", ".gitmodules"],
+    setupInputs: ["foundry.toml", "remappings.txt", ".gitmodules", "foundry.lock"],
     lazyOutputs: ["out/**", "cache/**", "**/out/**", "**/cache/**", "gen/traces/**", "**/gen/traces/**"],
     provision: ["which forge || foundryup"],
     memoryGb: 8,
