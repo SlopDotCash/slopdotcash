@@ -566,7 +566,7 @@ export function nonTsExploreInputs(ownerDir: string, plan: ExplorePlan, mode: Te
       files.add(absPage);
       const pageDir = path.dirname(absPage);
       const relPageDir = path.relative(ownerDir, pageDir).split(path.sep).join("/");
-      if (relPageDir && relPageDir !== "." && !relPageDir.startsWith("..")) {
+      if (relPageDir && relPageDir !== "." && relPageDir !== ".." && !relPageDir.startsWith("../")) {
         for (const rel of filesUnder(ownerDir, relPageDir)) {
           const abs = path.join(ownerDir, rel);
           if (isFile(abs)) files.add(abs);
