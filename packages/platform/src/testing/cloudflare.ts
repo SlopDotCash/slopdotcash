@@ -479,10 +479,14 @@ export function cloudflareApi({ accountId = "account-test" }: { readonly account
       return envelope(null);
     }
     if (resource === "schedules" && method === "PUT") {
+      known(script);
       schedules[script] = (await decoded(SchedulesBody, request)).map((schedule) => schedule.cron);
       return envelope({ schedules: schedules[script].map((cron) => ({ cron })) });
     }
-    if (resource === "schedules" && method === "GET") return envelope({ schedules: (schedules[script] ?? []).map((cron) => ({ cron })) });
+    if (resource === "schedules" && method === "GET") {
+      known(script);
+      return envelope({ schedules: (schedules[script] ?? []).map((cron) => ({ cron })) });
+    }
     if (resource === "subdomain" && method === "GET") {
       known(script);
       return envelope(subdomains[script] ?? closed);
