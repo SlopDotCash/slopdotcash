@@ -17,7 +17,6 @@ export interface Input { text: string; key: string; sharedKey?: string; binaryFr
 
 export interface ActOptions { maxCores?: number }
 
-/** The Dafny core slots one verify run may hold: a non-finite request holds one, so `--cores` is rewritten to the granted count. */
 export const maxCoresOf = (options?: ActOptions): number =>
   Number.isFinite(options?.maxCores) ? Math.max(1, Math.floor(options?.maxCores ?? 1)) : 1;
 
