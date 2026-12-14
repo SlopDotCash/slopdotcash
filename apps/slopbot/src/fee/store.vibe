@@ -24,7 +24,8 @@ export service SubmissionFeeMode {
 }
 
 export function feeModeOf(value: string | undefined): FeeMode {
-  return value === "live" ? "FeeLive" : value === "dry_run" ? "FeeDryRun" : "FeeOff"
+  const mode = value?.trim().toLowerCase()
+  return mode === "live" ? "FeeLive" : mode === "dry_run" ? "FeeDryRun" : "FeeOff"
 }
 
 export function submissionFeeMode(value: string | undefined) {

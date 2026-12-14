@@ -1,0 +1,14 @@
+// spec/slopbot/submissionFeeGate.md, "Record-only mode notes the ask and writes nothing else"
+import { assert, describe, it } from "@effect/vitest"
+import { feeModeOf } from "../src/fee/store.vibe"
+
+const citation = 'spec/slopbot/submissionFeeGate.md, "Record-only mode notes the ask and writes nothing else"'
+
+describe("feeModeOf", () => {
+  it(`reads the submission fee mode in any letter case (${citation})`, () => {
+    assert.deepStrictEqual(
+      [feeModeOf("live"), feeModeOf("LIVE"), feeModeOf(" Dry_Run "), feeModeOf("DRY_RUN"), feeModeOf("off"), feeModeOf(undefined), feeModeOf("enabled")],
+      ["FeeLive", "FeeLive", "FeeDryRun", "FeeDryRun", "FeeOff", "FeeOff", "FeeOff"],
+    )
+  })
+})
