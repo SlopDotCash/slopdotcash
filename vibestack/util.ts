@@ -1576,15 +1576,41 @@ export function readCargoPackageName(cargoTomlPath: string): string | undefined 
   return readRawCargoPackageName(cargoTomlPath)?.replaceAll("-", "_");
 }
 
+function pythonStringAfter(line: string, delimiter: string | undefined): string | undefined {
+  let open = delimiter;
+  for (let i = 0; i < line.length; i += 1) {
+    if (open !== undefined) {
+      if (line.startsWith(open, i)) { i += open.length - 1; open = undefined; }
+      else if (line[i] === "\\") i += 1;
+      continue;
+    }
+    if (line[i] === "#") break;
+    if (line[i] === "'" || line[i] === '"') {
+      open = line.startsWith(line[i]!.repeat(3), i) ? line[i]!.repeat(3) : line[i];
+      i += open.length - 1;
+    }
+  }
+  if (open !== undefined && open.length === 1 && !/(?<!\\)(?:\\\\)*\\$/u.test(line)) return undefined;
+  return open;
+}
+
 /** Scan Python `def test_*` functions with 1-based start and end line spans. */
 export function scanPythonTestDefs(lines: readonly string[]): { name: string; startLine: number; endLine: number }[] {
+  const inString: boolean[] = [];
+  let delimiter: string | undefined;
+  for (const line of lines) {
+    inString.push(delimiter !== undefined);
+    delimiter = pythonStringAfter(line, delimiter);
+  }
   const spans: { name: string; startLine: number; endLine: number }[] = [];
   for (let i = 0; i < lines.length; i += 1) {
+    if (inString[i]) continue;
     const match = /^(\s*)(?:async\s+)?def\s+(test_[A-Za-z0-9_]*)\s*\(/.exec(lines[i]!);
     if (!match) continue;
     const baseIndent = match[1]!.length;
     let endLine = lines.length;
     for (let j = i + 1; j < lines.length; j += 1) {
+      if (inString[j]) continue;
       const raw = lines[j]!;
       if (!raw.trim() || raw.trim().startsWith("#")) continue;
       if (raw.length - raw.trimStart().length <= baseIndent) { endLine = j; break; }
