@@ -19,14 +19,14 @@ export function maxLifetime(operator: boolean): number {
 /** @throws {never} */
 //@ pure
 export function tokenBounded(tokenLength: number): boolean {
-  //@ ensures \result === (0 <= tokenLength && tokenLength <= 4 + 4096 + 43)
+  //@ ensures \result === (Number.isSafeInteger(tokenLength) && 0 <= tokenLength && tokenLength <= 4 + 4096 + 43)
   return Number.isSafeInteger(tokenLength) && tokenLength >= 0 && tokenLength <= tokenPrefixChars + maxPayloadChars + signatureChars;
 }
 
 /** @throws {never} */
 //@ pure
 export function partsShaped(payloadLength: number, signatureLength: number): boolean {
-  //@ ensures \result === (1 <= payloadLength && payloadLength <= 4096 && signatureLength === 43)
+  //@ ensures \result === (Number.isSafeInteger(payloadLength) && Number.isSafeInteger(signatureLength) && 1 <= payloadLength && payloadLength <= 4096 && signatureLength === 43)
   return Number.isSafeInteger(payloadLength) && Number.isSafeInteger(signatureLength) && 1 <= payloadLength && payloadLength <= maxPayloadChars && signatureLength === signatureChars;
 }
 
@@ -36,7 +36,7 @@ export function claimsTimely(issuedAt: number, expiresAt: number, now: number, o
   //@ ensures \result ==> expiresAt > issuedAt
   //@ ensures \result ==> expiresAt - issuedAt <= maxLifetime(operator)
   //@ ensures \result ==> issuedAt <= now + 30 && expiresAt > now
-  //@ ensures \result === (expiresAt > issuedAt && issuedAt <= now + 30 && expiresAt > now && expiresAt - issuedAt <= maxLifetime(operator))
+  //@ ensures \result === (Number.isSafeInteger(issuedAt) && Number.isSafeInteger(expiresAt) && Number.isSafeInteger(now) && expiresAt > issuedAt && issuedAt <= now + 30 && expiresAt > now && expiresAt - issuedAt <= maxLifetime(operator))
   return Number.isSafeInteger(issuedAt) && Number.isSafeInteger(expiresAt) && Number.isSafeInteger(now) && expiresAt > issuedAt && issuedAt <= now + clockSkewSeconds && expiresAt > now && expiresAt - issuedAt <= maxLifetime(operator);
 }
 
