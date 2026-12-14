@@ -1,3 +1,4 @@
+// spec/backend/wantedItems.md, "Only a current owner adds an item, to a repository the project lists, with a title and a description"
 import { describe, expect, it } from "vitest";
 import { characterCount } from "../src/projects/wantedItems/text.ts";
 
