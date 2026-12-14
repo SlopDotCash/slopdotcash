@@ -8,6 +8,7 @@ import { exec, formatStamp, onPath, writeWhole } from "../run.ts";
 import type { TestProfile } from "../testing/profile.ts";
 import { digest, fileDigestIfExists } from "../util.ts";
 import { isFormatSkipped, probeToolVersion, runGroupedReplayBatch } from "./shared.ts";
+import { pyrightExtendTargets } from "./stamps.ts";
 import type {
   ReplayRequest,
   StageOutcome,
@@ -69,6 +70,7 @@ function collectOwnerFiles(ownerDir: string): string[] {
   for (const name of [...PY_MANIFESTS, ...PY_LOCKFILES, "pyrightconfig.json", "ruff.toml", ".ruff.toml"]) {
     if (fs.existsSync(path.join(ownerDir, name))) files.push(name);
   }
+  files.push(...pyrightExtendTargets(ownerDir));
   walkPythonFiles(ownerDir, "", files);
   return [...new Set(files)].sort();
 }

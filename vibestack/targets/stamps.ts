@@ -131,6 +131,81 @@ function solanaIdlPaths(ownerDir: string): string[] {
   return [...paths];
 }
 
+
+function tomlSectionExtend(text: string, sections: readonly string[] | undefined, key: string): string | undefined {
+  let section: string | undefined;
+  for (const line of text.split("\n")) {
+    const header = /^\s*\[([^\]]+)\]/.exec(line);
+    if (header) {
+      section = header[1]!.trim();
+      continue;
+    }
+    const active = sections ? section !== undefined && sections.includes(section) : section === undefined;
+    if (!active) continue;
+    const match = new RegExp(`^\\s*${key}\\s*=\\s*(["'])(.+?)\\1`).exec(line);
+    if (match) return match[2];
+  }
+  return undefined;
+}
+
+function extendChain(ownerDir: string, starts: readonly (readonly [string, string | undefined])[]): string[] {
+  const found: string[] = [];
+  const seen = new Set<string>();
+  const queue = starts.map(([file, target]) => ({ file, target }));
+  while (queue.length && seen.size < 16) {
+    const { file, target } = queue.shift()!;
+    if (!target || target.startsWith("~") || target.includes("$")) continue;
+    const resolved = path.resolve(path.dirname(file), target);
+    if (seen.has(resolved)) continue;
+    seen.add(resolved);
+    found.push(path.relative(ownerDir, resolved).replaceAll(path.sep, "/"));
+    let text: string;
+    try {
+      text = fs.readFileSync(resolved, "utf8");
+    } catch {
+      continue;
+    }
+    const next = resolved.endsWith(".json")
+      ? /"extends"\s*:\s*"([^"]+)"/.exec(text)?.[1]
+      : tomlSectionExtend(text, path.basename(resolved) === "pyproject.toml" ? ["tool.ruff", "tool.pyright", "tool.basedpyright"] : undefined, path.basename(resolved) === "pyproject.toml" ? "extend" : "extends")
+        ?? tomlSectionExtend(text, path.basename(resolved) === "pyproject.toml" ? ["tool.ruff", "tool.pyright", "tool.basedpyright"] : undefined, "extend");
+    if (next) queue.push({ file: resolved, target: next });
+  }
+  return found;
+}
+
+function readTextIfExists(file: string): string | undefined {
+  try {
+    return fs.readFileSync(file, "utf8");
+  } catch {
+    return undefined;
+  }
+}
+
+export function ruffExtendTargets(ownerDir: string): string[] {
+  const starts: (readonly [string, string | undefined])[] = [];
+  for (const name of [".ruff.toml", "ruff.toml"]) {
+    const file = path.join(ownerDir, name);
+    const text = readTextIfExists(file);
+    if (text !== undefined) starts.push([file, tomlSectionExtend(text, undefined, "extend")]);
+  }
+  const pyproject = path.join(ownerDir, "pyproject.toml");
+  const pyprojectText = readTextIfExists(pyproject);
+  if (pyprojectText !== undefined) starts.push([pyproject, tomlSectionExtend(pyprojectText, ["tool.ruff"], "extend")]);
+  return extendChain(ownerDir, starts);
+}
+
+export function pyrightExtendTargets(ownerDir: string): string[] {
+  const starts: (readonly [string, string | undefined])[] = [];
+  const config = path.join(ownerDir, "pyrightconfig.json");
+  const configText = readTextIfExists(config);
+  if (configText !== undefined) starts.push([config, /"extends"\s*:\s*"([^"]+)"/.exec(configText)?.[1]]);
+  const pyproject = path.join(ownerDir, "pyproject.toml");
+  const pyprojectText = readTextIfExists(pyproject);
+  if (pyprojectText !== undefined) starts.push([pyproject, tomlSectionExtend(pyprojectText, ["tool.pyright", "tool.basedpyright"], "extends")]);
+  return extendChain(ownerDir, starts);
+}
+
 export function collectTargetFastStamps(
   lang: TargetLang,
   ownerDir: string,
@@ -146,7 +221,7 @@ export function collectTargetFastStamps(
       return stampPaths(root, files, clock, genPrefix);
     }
     case "python": {
-      const rootFiles = PYTHON_ROOT_FILES.map((n) => path.join(ownerDir, n)).filter((f) => fs.existsSync(f));
+      const rootFiles = [...PYTHON_ROOT_FILES, ...pyrightExtendTargets(ownerDir)].map((n) => path.join(ownerDir, n)).filter((f) => fs.existsSync(f));
       const walked = walkMatchingFiles(ownerDir, PYTHON_SKIP, (n) => n.endsWith(".py") || n.endsWith(".pyi") || n === "_vibestack.semgrep.yml", true);
       const unique = [...new Set([...rootFiles, ...walked])].sort((a, b) => a.localeCompare(b));
       return stampPaths(root, unique, clock, genPrefix);
