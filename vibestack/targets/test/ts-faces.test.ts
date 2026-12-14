@@ -13,6 +13,7 @@ import type { Held } from "../../kinds.ts";
 import { generateTests } from "../../testing/generate.ts";
 import { isKind, readSpecs } from "../../parse.ts";
 import { tsTarget } from "../ts.ts";
+import { classify } from "../../gen/classify.ts";
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "../../../../..");
 const MACHINE_SRC = path.join(REPO_ROOT, "packages/vibestack/src/machine.ts");
@@ -221,6 +222,17 @@ describe("Wave 1C TypeScript & VibeLang faces", () => {
     expect(ADAPTER).toContain("StandardJsonSchemas");
     expect(ADAPTER).toContain("Schemas");
     expect(ADAPTER).toContain("Machine");
+  });
+
+  it("refuses a transition parameter named type and a transition named by beside a sender", () => {
+    const state = { kind: "const", name: "State" };
+    const types = { shape: (t: unknown) => JSON.stringify(t), resolve: (t: unknown) => t, fields: () => [], holdsSet: () => false } as never;
+    const run = (name: string, params: { name: string; type: unknown }[]) =>
+      classify([{ name }] as never, state as never, () => ({ params: [{ name: "current", type: state }, ...params], result: state }) as never, types, []);
+    expect(() => run("rename", [{ name: "type", type: { kind: "str" } }])).toThrow(/cannot be called `type`/);
+    expect(() => run("rename", [{ name: "__proto__", type: { kind: "str" } }])).toThrow(/cannot be called `__proto__`/);
+    expect(() => run("by", [{ name: "by", type: { kind: "const", name: "Role" } }])).toThrow(/a transition cannot be called `by`/);
+    expect(run("rename", [{ name: "by", type: { kind: "const", name: "Role" } }]).transitions).toHaveLength(1);
   });
 
   it.concurrent("emits canonical gen/<m>.effect.ts that compiles under tsc --noEmit and passes runtime checks (null-proto maps, bigint, StandardSchemas, stored)", async () => {

@@ -105,6 +105,13 @@ export function classify(funs: Json[], stateType: Json | undefined, sig: (d: Jso
     .filter((d) => !rules.has(d.name) && onState(d) && (isState(sig(d).result) || outputOf(sig(d).result)))
     .map((d) => {
       const params = sig(d).params.slice(1);
+      // An event records its transition under `type` and carries the other parameters beside it, so a
+      // carried parameter named `type` overwrites the discriminator (and `__proto__` sets the
+      // prototype instead of landing as a field) in every generated face.
+      for (const p of params) {
+        if (p.name === "type") fail(`${d.name}: a transition parameter cannot be called \`type\`, which is how the event records the transition`);
+        if (p.name === "__proto__") fail(`${d.name}: a transition parameter cannot be called \`__proto__\`, which JavaScript reads as the object's prototype`);
+      }
       const guard = funs.find((g) => g.name === `can${cap(d.name)}`);
       if (guard && !onState(guard)) fail(`${guard.name} must take the state first, as ${d.name} does`);
       if (guard && !isBool(guard)) fail(`${guard.name}: a guard returns bool`);
@@ -135,6 +142,10 @@ export function classify(funs: Json[], stateType: Json | undefined, sig: (d: Jso
     if (!transitions.some((t) => t.guard === g.name)) fail(`${g.name}: no transition named ${g.name[3].toLowerCase()}${g.name.slice(4)}`);
   const senders = transitions.flatMap((t) => t.params.filter((p) => p.name === SENDER));
   if (senders.some((p) => shape(p.type) !== shape(senders[0].type))) fail(`\`${SENDER}\` names who sent an event, so every transition that takes it takes the same type`);
+  // `enabled`/`step` take the sender as their `by` parameter and call each transition by name, so a
+  // transition itself named `by` would resolve to the sender value, not the transition.
+  if (senders.length && transitions.some((t) => t.name === SENDER))
+    fail(`a transition cannot be called \`${SENDER}\` in a machine whose transitions take \`${SENDER}\`: the generated \`enabled\` and \`step\` pass the sender under that name`);
   return { stateType, transitions, always, sometimes, steps, leadsTo, laws, opaques: [], sender: senders[0]?.type, output, refines: refinement(), admits: undefined, subsets: [], checks: [] };
 
   function evalActionTarget(fn: Json, viaValue: string): string {
