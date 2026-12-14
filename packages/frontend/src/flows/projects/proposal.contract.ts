@@ -90,7 +90,9 @@ export const monthlyPoolsShowTheirOwnAssetAndRefuseNonPositiveAmounts = vectors<
 
 export const projectImagesAreSmallWebpOrJpeg = vectors<string, string | undefined>([
   [`data:image/jpeg;base64,${btoa("\xff\xd8\xff\xe0image\xff\xd9")}`, undefined],
-  [`data:image/webp;base64,${btoa("RIFF\0\0\0\0WEBPVP8 ")}`, undefined],
+  [`data:image/webp;base64,${btoa("RIFF\x0c\0\0\0WEBPVP8 \0\0\0\0")}`, undefined],
+  [`data:image/webp;base64,${btoa("RIFF\x04\0\0\0WEBP")}`, "Project image bytes must match its WebP or JPEG type."],
+  [`data:image/webp;base64,${btoa("RIFF\0\0\0\0WEBPVP8 \0\0\0\0")}`, "Project image bytes must match its WebP or JPEG type."],
   [`data:image/webp;base64,${btoa("\xff\xd8\xff\xe0image\xff\xd9")}`, "Project image bytes must match its WebP or JPEG type."],
   ["data:image/png;base64,AAAA", "Project image must be a small WebP or JPEG image."],
   [`data:image/jpeg;base64,${"A".repeat(16_400)}`, "Project image must be a small WebP or JPEG image."],
