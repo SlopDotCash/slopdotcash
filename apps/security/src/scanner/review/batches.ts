@@ -40,7 +40,7 @@ const tokens = (bytes: number) => Math.ceil(bytes / BYTES_PER_TOKEN);
 
 /** @throws {never} */
 export function callTimeoutMs(estimatedTokens: number): number {
-  return Math.min(600_000, 120_000 + estimatedTokens);
+  return Math.min(600_000, Math.max(120_000, 120_000 + (Number.isFinite(estimatedTokens) ? estimatedTokens : 0)));
 }
 
 function planned(evidence: string, items: number): PlannedCall {
