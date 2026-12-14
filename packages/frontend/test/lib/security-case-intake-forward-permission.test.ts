@@ -41,4 +41,7 @@ it('refuses a security case where a security case intake carries its forward per
   expect(caseOf(caseRecordOf({ intake: intakeOf({ canForward: null }) }))).toBeUndefined();
   expect(caseOf(caseRecordOf({ intake: intakeOf({ canForward: "true" }) }))).toBeUndefined();
   expect(caseOf(caseRecordOf({ intake: intakeOf({ canForward: 1 }) }))).toBeUndefined();
+  expect(caseOf(caseRecordOf({ intake: { canForward: true } }))).toBeUndefined();
+  expect(caseOf(caseRecordOf({ intake: intakeOf({ routingState: undefined }) }))).toBeUndefined();
+  expect(caseOf(caseRecordOf({ intake: intakeOf({ canAuthorize: undefined }) }))).toBeUndefined();
 });
