@@ -10,7 +10,11 @@ export effect function dataDirectory(root: string, override: string | undefined)
     const chosen = path.resolve(root, override)
     const legacy = path.resolve(root, ".slop-dev")
     const inside = chosen.startsWith(`${repo}${path.sep}`) && chosen !== legacy && !chosen.startsWith(`${legacy}${path.sep}`)
-    if (chosen === repo || repo.startsWith(`${chosen}${path.sep}`) || inside) {
+    // resolve strips a trailing separator everywhere except a filesystem root, so a chosen
+    // directory still ending in one is the root itself — the one ancestor the prefix check
+    // below cannot see (`repo.startsWith("//")` is false), and privateDirectory would then
+    // chmod its way down the whole filesystem.
+    if (chosen === repo || chosen.endsWith(path.sep) || repo.startsWith(`${chosen}${path.sep}`) || inside) {
       throw new PrivateStorageRefused({ reason: "SLOP_DEV_DATA_DIR must be a dedicated private directory outside the repository or under .slop-dev" })
     }
     return chosen

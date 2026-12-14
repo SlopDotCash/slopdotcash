@@ -205,6 +205,7 @@ layer(Services, { excludeTestServices: true, timeout: "900 seconds" })((it) => {
     const scratch = try workspace()
     const defaulted = try dataDirectory(repoRoot, undefined)
     const inside = dataDirectory(repoRoot, "apps/operations") catch (error) => error._tag
+    const rootOverride = dataDirectory(repoRoot, path.sep) catch (error) => error._tag
     const data = try dataDirectory(repoRoot, path.join(scratch, "data"))
     try fs.makeDirectory(path.join(data, "mail-capture", "old"), { recursive: true, mode: 0o755 })
     try fs.writeFileString(path.join(data, "local-secrets.json"), "{}", { mode: 0o644 })
@@ -287,7 +288,7 @@ layer(Services, { excludeTestServices: true, timeout: "900 seconds" })((it) => {
         try same({
           start: [strayStart],
           migrations: [applied.length > 0, reapplied],
-          directories: [defaulted.startsWith(path.join(home, ".local", "share", "slop-dev")), /^[0-9a-f]{16}$/u.test(path.basename(defaulted)), inside, modes],
+          directories: [defaulted.startsWith(path.join(home, ".local", "share", "slop-dev")), /^[0-9a-f]{16}$/u.test(path.basename(defaulted)), inside, rootOverride, modes],
           signIn: [
             started.status,
             link.origin,
@@ -309,7 +310,7 @@ layer(Services, { excludeTestServices: true, timeout: "900 seconds" })((it) => {
         }, {
           start: ["Every local deployable must bind the slop-staging database that identity.IDENTITY_DB names; these do not: site.SLOP_DB"],
           migrations: [true, []],
-          directories: [true, true, "PrivateStorageRefused", [0o700, 0o600, 0o700, 0o600]],
+          directories: [true, true, "PrivateStorageRefused", "PrivateStorageRefused", [0o700, 0o600, 0o700, 0o600]],
           signIn: [
             201,
             origin,
