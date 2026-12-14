@@ -23,12 +23,13 @@ function escapeInlineJson(text: string): string {
     .replaceAll("\u2029", "\\u2029");
 }
 
-function safeSiteHref(site: string): string {
+export function safeSiteHref(site: string): string {
   const compact = site.replace(/[\t\n\r]/gu, "");
   if (compact.startsWith("/") && !compact.startsWith("//") && !compact.startsWith("/\\")) return compact;
+  if (!(site.startsWith("http://") || site.startsWith("https://")) || /[\t\n\r\\]/u.test(site)) return "/";
   try {
     const parsed = new URL(site);
-    return parsed.protocol === "http:" || parsed.protocol === "https:" ? site : "/";
+    return parsed.protocol === "http:" || parsed.protocol === "https:" ? parsed.href : "/";
   } catch {
     return "/";
   }
