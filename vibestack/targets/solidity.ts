@@ -90,7 +90,8 @@ function foundryExtraDirs(): string[] {
 }
 
 const isSolidityFile = (name: string): boolean =>
-  name.endsWith(".sol") || name === "foundry.toml" || name === "remappings.txt" || name === ".gitmodules";
+  name.endsWith(".sol") || name === "foundry.toml" || name === "remappings.txt" || name === ".gitmodules" ||
+  name === "aderyn.toml" || name === "slither.config.json";
 
 function collectSolidityFiles(dir: string): string[] {
   return collectOwnerFiles(dir, SKIP_DIRS, isSolidityFile);
@@ -122,7 +123,7 @@ async function fingerprintSolidity(ownerDir: string): Promise<TargetFingerprint>
   if (kontrolVer) extra.kontrol = kontrolVer;
   if (slitherVer) extra.slither = slitherVer;
   if (aderynVer) extra.aderyn = aderynVer;
-  for (const manifest of ["foundry.toml", "remappings.txt", ".gitmodules"]) {
+  for (const manifest of ["foundry.toml", "remappings.txt", ".gitmodules", "aderyn.toml", "slither.config.json"]) {
     const full = path.join(ownerDir, manifest);
     if (fs.existsSync(full)) extra[manifest] = fileDigestIfExists(full);
   }
