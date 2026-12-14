@@ -1,0 +1,16 @@
+import { assert, describe, it } from "@effect/vitest"
+import { fromBase64url } from "../src/crypto.vibe"
+
+describe("fromBase64url canonical form", () => {
+  it("reads the canonical unpadded spelling", () => {
+    assert.deepStrictEqual(fromBase64url("QQ"), new Uint8Array([65]))
+    assert.deepStrictEqual(fromBase64url("QUE"), new Uint8Array([65, 65]))
+  })
+
+  it("refuses a spelling whose trailing pad bits are not zero", () => {
+    assert.strictEqual(fromBase64url("QR"), undefined)
+    assert.strictEqual(fromBase64url("QUF"), undefined)
+    assert.strictEqual(fromBase64url("QQ=="), undefined)
+    assert.strictEqual(fromBase64url("Q"), undefined)
+  })
+})

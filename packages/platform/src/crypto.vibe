@@ -65,7 +65,9 @@ export function base64url(bytes: Uint8Array): string {
 }
 
 export function fromBase64url(text: string): Uint8Array | undefined {
-  return /^[A-Za-z0-9_-]+$/u.test(text) ? Result.getOrUndefined(Base64Url.decode(text)) : undefined
+  if (!/^[A-Za-z0-9_-]+$/u.test(text)) return undefined
+  const bytes = Result.getOrUndefined(Base64Url.decode(text))
+  return bytes !== undefined && base64url(bytes) === text ? bytes : undefined
 }
 
 effect function aesKey(key: Redacted.Redacted<string>) {
