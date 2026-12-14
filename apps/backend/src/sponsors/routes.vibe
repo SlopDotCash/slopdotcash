@@ -64,9 +64,15 @@ function badRequest(message: string) {
   return refused(400, "invalid_request", message)
 }
 
-effect function listHandler(query: URLSearchParams) {
+export function sponsorProjectIdOf(query: URLSearchParams) {
+  if (query.getAll("projectId").length > 1) return undefined
   const rawProjectId = query.get("projectId")
-  const projectId = rawProjectId === null || rawProjectId === "" ? undefined : rawProjectId.trim()
+  return { projectId: rawProjectId === null || rawProjectId === "" ? undefined : rawProjectId.trim() }
+}
+
+effect function listHandler(query: URLSearchParams) {
+  const selected = sponsorProjectIdOf(query)
+  const projectId = selected === undefined ? " " : selected.projectId
   if (projectId !== undefined && !projectIdPattern.test(projectId)) {
     return json({ error: "invalid_request", message: "projectId is invalid." }, 400, { "cache-control": "no-store" })
   }
