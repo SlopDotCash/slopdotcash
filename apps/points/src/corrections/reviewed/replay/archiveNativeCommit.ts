@@ -13,6 +13,7 @@ function exact(holds: unknown): asserts holds {
 }
 
 export function archiveCommitBatch(data: Uint8Array, requested: readonly string[]): readonly VerifiedCommit[] {
+  exact(new Set(requested).size === requested.length);
   const result: VerifiedCommit[] = [];
   const buffer = Buffer.from(data);
   let cursor = 0;
