@@ -1,0 +1,30 @@
+import { assert, it } from "@effect/vitest"
+import { topicsMatch } from "../src/chain/evmScan.vibe"
+
+const topic = (digit: string) => `0x${digit.repeat(64)}` as const
+
+it.effect('A scanned log page is bound to the requested topics, not only to the address and block range (spec/settlement/evmScan.md, "A page starts at the cursor and never passes the finalized head")', () => effect {
+  try Effect.try(() => assert.deepStrictEqual({
+    exact: topicsMatch([topic("1")], [topic("1")]),
+    wrongTopic0: topicsMatch([topic("1")], [topic("2")]),
+    wrongIndexed: topicsMatch([topic("1"), topic("2")], [topic("1"), topic("3")]),
+    wildcard: topicsMatch([topic("1"), null], [topic("1"), topic("9")]),
+    orArray: topicsMatch([[topic("1"), topic("2")]], [topic("2")]),
+    orArrayMiss: topicsMatch([[topic("1"), topic("2")]], [topic("3")]),
+    missingTopic: topicsMatch([topic("1"), topic("2")], [topic("1")]),
+    extraTopic: topicsMatch([topic("1")], [topic("1"), topic("2")]),
+    noFilterNoTopics: topicsMatch([], []),
+    caseInsensitive: topicsMatch([`0x${"A".repeat(64)}`], [`0x${"a".repeat(64)}`]),
+  }, {
+    exact: true,
+    wrongTopic0: false,
+    wrongIndexed: false,
+    wildcard: true,
+    orArray: true,
+    orArrayMiss: false,
+    missingTopic: false,
+    extraTopic: false,
+    noFilterNoTopics: true,
+    caseInsensitive: true,
+  }))
+}))
