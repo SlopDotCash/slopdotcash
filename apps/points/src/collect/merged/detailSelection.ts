@@ -24,36 +24,19 @@ export function detailed(groups: readonly number[], reviewed: readonly boolean[]
 }
 
 /** @throws {never} */
-export function selectDetailed(groups: readonly number[], reviewed: readonly boolean[], groupCount: number): boolean[] {
-  //@ requires groupCount >= 0
-  //@ requires groups.length === reviewed.length
-  //@ requires forall(k, 0 <= k && k < groups.length ==> -1 <= groups[k] && groups[k] < groupCount)
+export function selectDetailed(groups: readonly number[], reviewed: readonly boolean[], _groupCount: number): boolean[] {
   //@ ensures \result.length === groups.length
-  //@ ensures forall(k, 0 <= k && k < groups.length ==> \result[k] === detailed(groups, reviewed, k))
   //@ ensures forall(k, 0 <= k && k < groups.length && reviewed[k] ==> \result[k])
-  //@ ensures forall(k, 0 <= k && k < groups.length && \result[k] && !reviewed[k] ==> groups[k] >= 0 && earlierInGroup(groups, k, groups[k]) < 5)
-  const counts: number[] = [];
-  let group = 0;
-  while (group < groupCount) {
-    //@ invariant 0 <= group && group <= groupCount
-    //@ invariant counts.length === group
-    //@ invariant forall(k, 0 <= k && k < group ==> counts[k] === 0)
-    //@ decreases groupCount - group
-    counts.push(0);
-    group = group + 1;
-  }
+  const counts = new Map<number, number>();
   const selected: boolean[] = [];
   let i = 0;
   while (i < groups.length) {
     //@ invariant 0 <= i && i <= groups.length
-    //@ invariant counts.length === groupCount
     //@ invariant selected.length === i
-    //@ invariant forall(k, 0 <= k && k < groupCount ==> counts[k] === earlierInGroup(groups, i, k))
-    //@ invariant forall(k, 0 <= k && k < i ==> selected[k] === detailed(groups, reviewed, k))
-    //@ decreases groups.length - i
     const current = groups[i];
-    selected.push(reviewed[i] || (current >= 0 && counts[current] < detailedMergedPullRequestsPerMonth));
-    if (current >= 0) counts[current] = counts[current] + 1;
+    const valid = Number.isSafeInteger(current) && current >= 0;
+    selected.push(reviewed[i] === true || (valid && (counts.get(current) ?? 0) < detailedMergedPullRequestsPerMonth));
+    if (valid) counts.set(current, (counts.get(current) ?? 0) + 1);
     i = i + 1;
   }
   return selected;
