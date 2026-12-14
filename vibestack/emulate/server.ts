@@ -790,7 +790,7 @@ export function acceptWebSocket(
           return;
         }
         const closeCode = payload.byteLength >= 2 ? payload.readUInt16BE(0) : 1005;
-        if (closeCode !== 1005 && !isValidWsCloseCode(closeCode)) {
+        if (payload.byteLength >= 2 && !isValidWsCloseCode(closeCode)) {
           failClose(1002, "invalid_close_code");
           return;
         }

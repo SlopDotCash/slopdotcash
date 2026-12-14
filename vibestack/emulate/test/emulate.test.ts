@@ -47,6 +47,7 @@ import {
   verifyEmulatorParity,
   verifyPkceS256,
   wrapEmulateService,
+  type EmulatorWebSocket,
   type RunningEmulator,
 } from "../index.ts";
 
@@ -2081,16 +2082,18 @@ describe("emulate/hardening", () => {
   it("fails WebSocket connections on invalid UTF-8 text, malformed close frames, and non-minimal lengths", async () => {
     const texts: string[] = [];
     const closes: Array<{ code: number; reason: string }> = [];
-    let handle: ReturnType<typeof acceptWebSocket> | null = null;
+    const handles: EmulatorWebSocket[] = [];
     const srv = await createEmulatorServer<Record<string, never>>({
       createInitial: () => ({}),
       onRequest: (_req, res) => sendJson(res, 200, { ok: true }),
       onUpgrade: (req, socket, head) => {
-        handle = acceptWebSocket(req, socket, {
-          head,
-          onText: (text) => texts.push(text),
-          onClose: (code, reason) => closes.push({ code, reason }),
-        });
+        handles.push(
+          acceptWebSocket(req, socket, {
+            head,
+            onText: (text) => texts.push(text),
+            onClose: (code, reason) => closes.push({ code, reason }),
+          }),
+        );
       },
     });
     runningServers.push(srv);
@@ -2185,6 +2188,7 @@ describe("emulate/hardening", () => {
     // (never echoed back), and a non-UTF-8 reason.
     await expectFailClose(makeMaskedClientFrame(0x8, Buffer.from([0x03])), 1002, "invalid_close_payload");
     await expectFailClose(makeMaskedClientFrame(0x8, Buffer.from([0x03, 0xee])), 1002, "invalid_close_code");
+    await expectFailClose(makeMaskedClientFrame(0x8, Buffer.from([0x03, 0xed])), 1002, "invalid_close_code");
     await expectFailClose(makeMaskedClientFrame(0x8, Buffer.from([0x03, 0xe7])), 1002, "invalid_close_code");
     await expectFailClose(
       makeMaskedClientFrame(0x8, Buffer.concat([Buffer.from([0x03, 0xe8]), Buffer.from([0xff])])),
@@ -2222,10 +2226,11 @@ describe("emulate/hardening", () => {
     // close reason is truncated to the 125-byte control limit.
     {
       const { sock, chunks } = await openWs();
-      expect(handle).not.toBeNull();
-      expect(() => handle!.ping(Buffer.alloc(200, 0x61))).toThrow(/125 bytes/);
-      expect(() => handle!.close(1006)).toThrow(/close code/);
-      handle!.close(1000, "x".repeat(200));
+      const handle = handles.at(-1);
+      if (!handle) throw new Error("expected a WebSocket handle");
+      expect(() => handle.ping(Buffer.alloc(200, 0x61))).toThrow(/125 bytes/);
+      expect(() => handle.close(1006)).toThrow(/close code/);
+      handle.close(1000, "x".repeat(200));
       await waitUntil(() => decodeServerFrames(Buffer.concat(chunks)).some((f) => f.opcode === 0x8));
       const closeFrame = decodeServerFrames(Buffer.concat(chunks)).find((f) => f.opcode === 0x8);
       expect(closeFrame?.payload.byteLength).toBe(125);
