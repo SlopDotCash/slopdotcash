@@ -10,7 +10,7 @@ import { asFetch } from "@repo/platform/testing/quotes"
 import { Response } from "miniflare"
 import { createPagesManifest } from "../src/release/manifest/pages.vibe"
 import { ConfigRefused, pagesOf, readReviewed } from "../src/release/publish/config.vibe"
-import { type Publication, configsFor, publishContainerWorker } from "../src/release/publish/order.vibe"
+import { type Publication, configsFor, feeSettingsOf, publishContainerWorker } from "../src/release/publish/order.vibe"
 import { publisher } from "../src/release/publish/publisher.vibe"
 import { type SubmissionFeeContext, defaultSolanaReleaseTerms, publishSubmissionFee } from "../src/release/publish/submissionFee.vibe"
 import { tableOwners, undeclaredTable } from "../src/release/publish/tables.vibe"
@@ -717,4 +717,16 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer), { ex
       stderrTail: { noisyOk: "built", noisyFail: "noisy fail: node exited 1: final stderr cause" },
     }))
   }), 600_000)
+
+  it.effect('native budget keys name whole networks (spec/operations/release.md, "Story: Publish under the shared environment lock only while the tested source may still be deployed")', () => effect {
+    const reviewed = (budgets: string) => ({ file: { vars: { FEE_CONVERTER_MODE: "off", BUYBACK_MODE: "off", FEE_CONVERTER_NETWORKS: "base,solana", FEE_CONVERTER_NATIVE_BUDGETS: budgets } } }) as never
+    const comma = feeSettingsOf(reviewed('{"base,ethereum":{}}'), []) catch (error) => described(error)
+    const plain = try feeSettingsOf(reviewed('{"base":{},"solana":{}}'), [])
+    const unknown = feeSettingsOf(reviewed('{"mars":{}}'), []) catch (error) => described(error)
+    try Effect.try(() => assert.deepStrictEqual({ comma, nativeLimits: plain.nativeLimits, unknown }, {
+      comma: "FEE_CONVERTER_NATIVE_BUDGETS names an unknown or repeated network: base,ethereum",
+      nativeLimits: ["Base", "Solana"],
+      unknown: "FEE_CONVERTER_NATIVE_BUDGETS names an unknown or repeated network: mars",
+    }))
+  })
 })

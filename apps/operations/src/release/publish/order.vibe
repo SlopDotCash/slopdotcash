@@ -289,7 +289,15 @@ effect function budgetNetworks(text: string | undefined) {
     throw refused("FEE_CONVERTER_NATIVE_BUDGETS is not JSON")
   }
   if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) throw refused("FEE_CONVERTER_NATIVE_BUDGETS must be an object of networks")
-  return try networksOf(Object.keys(parsed).join(","), "FEE_CONVERTER_NATIVE_BUDGETS")
+  // Validate each key as written: joining the keys and re-splitting on commas would read a
+  // single "base,ethereum" key as two networks the budgets object never declares.
+  const networks: Network[] = []
+  for (const name of Object.keys(parsed)) {
+    const network = feeNetworks.get(name)
+    if (network === undefined || networks.includes(network)) throw refused(`FEE_CONVERTER_NATIVE_BUDGETS names an unknown or repeated network: ${name}`)
+    networks.push(network)
+  }
+  return networks
 }
 
 effect function modeOf(name: string, text: string | undefined) {
