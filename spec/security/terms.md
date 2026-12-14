@@ -22,6 +22,11 @@ receipt time and project revision and promises no award; a receipt before any
 project revision existed carries unpaid terms with revision 0
 (`termsAtReceipt` in `backend/security/case-store.ts` returns no revision). Approval remains
 separate from funding, payment-path availability and financial authorization.
+An award asset is the network's native coin, its stablecoin, or a named token
+(`kind: "token"`, any canonical address other than the network's stablecoin,
+0 to 36 decimals; `assertRewardAsset` in
+`apps/security/src/program/manifest.ts`), so a program may pay in a project's
+own token, as Orbio's does in CREDIT on Robinhood Chain.
 
 ```quint
 import money as M from "../settlement/money"

@@ -440,7 +440,10 @@ PRD section 5 (operator decision of 25 November 2026) adds a pilot on
 (`contents: write`, `pull-requests: write`) and never Slopbot's App token.
 The workflow acts only while `SLOPBOT_AUTO_MERGE` equals `on` (absent or any
 other value reads and merges nothing unless `--dry-run` is passed, which
-never writes). A base branch is permitted only when it is in the pilot
+never writes). The workflow starts only by manual dispatch; its job runs only
+when dispatched on `main` of the pilot repository and while the repository
+variable `SLOPBOT_AUTO_MERGE` is `on` (the outside scheduler dispatches it at
+:20 and :50 each hour; operator decision, 4 December 2026). A base branch is permitted only when it is in the pilot
 repository, is not `main` (the production branch; operator decision of
 4 December 2026: the registered integration branch may be the default
 branch, as `develop` has been since the 26 November cutover),
