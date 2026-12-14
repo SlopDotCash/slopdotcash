@@ -1,0 +1,11 @@
+// spec/slopbot/jobQueue.md, "A dead-lettered job stays visible and the operator replays it from the dead-letter queue"
+import { assert, describe, it } from "@effect/vitest"
+import { dlqListQuery } from "../src/jobs/dlq.vibe"
+
+const citation = `spec/slopbot/jobQueue.md, "A dead-lettered job stays visible and the operator replays it from the dead-letter queue"`
+
+describe("dlqListQuery", () => {
+  it(`refuses a dead-letter list naming one field twice (${citation})`, () => {
+    assert.deepStrictEqual(["", "limit=5", "limit=5&includeReplayed=1", "limit=5&limit=6", "includeReplayed=1&includeReplayed=0", "limit=abc", "other=1&other=2"].map((text) => dlqListQuery(new URLSearchParams(text))), [{ limit: 50, includeReplayed: false }, { limit: 5, includeReplayed: false }, { limit: 5, includeReplayed: true }, undefined, undefined, { limit: 50, includeReplayed: false }, { limit: 50, includeReplayed: false }])
+  })
+})
