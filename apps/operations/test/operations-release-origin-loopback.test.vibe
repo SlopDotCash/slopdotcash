@@ -1,0 +1,11 @@
+// spec/operations/release.md, "Normal releases need verified registry and GitHub collections for this environment"
+import { assert, describe, it } from "@effect/vitest"
+import { releaseOriginAllowed } from "../src/release/run/collect.vibe"
+
+const citation = `spec/operations/release.md, "Normal releases need verified registry and GitHub collections for this environment"`
+
+describe("releaseOriginAllowed", () => {
+  it(`reads every loopback spelling of the release origin (${citation})`, () => {
+    assert.deepStrictEqual(["https://slop.cash", "http://127.0.0.1", "http://localhost", "http://app.localhost", "http://localhost.", "http://[::1]", "http://127.0.0.2", "http://example.com", "http://localhost.example.com", "http://.localhost"].map((value) => releaseOriginAllowed(new URL(value))), [true, true, true, true, true, true, true, false, false, false])
+  })
+})

@@ -41,11 +41,20 @@ export interface Snapshot {
 
 error SnapshotChanged
 
+export function loopbackHost(hostname: string): boolean {
+  const host = hostname.endsWith(".") ? hostname.slice(0, -1) : hostname
+  return host === "localhost" || (host.endsWith(".localhost") && host.length > ".localhost".length) || host === "::1" || /^127\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}$/u.test(host)
+}
+
+export function releaseOriginAllowed(url: URL): boolean {
+  return url.protocol === "https:" || (url.protocol === "http:" && loopbackHost(url.hostname))
+}
+
 export effect function originFor(environment: EnvironmentName) {
   const override = try Config.withDefault(Config.String("SLOP_API_ORIGIN"), "")
   if (override === "") return origins[environment]
   const parsed = URL.parse(override)
-  if (parsed === null || !(parsed.protocol === "https:" || (parsed.protocol === "http:" && parsed.hostname === "127.0.0.1"))) {
+  if (parsed === null || !releaseOriginAllowed(parsed)) {
     throw new RegistryRefused({ message: "Project registry URL must use HTTPS" })
   }
   return parsed.origin
