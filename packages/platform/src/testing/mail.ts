@@ -34,6 +34,14 @@ function addressOf(header: string | undefined): string | undefined {
   return header === undefined ? undefined : /<([^>]+)>/u.exec(header)?.[1] ?? header.trim();
 }
 
+function sameAddress(left: string, right: string): boolean {
+  const leftAt = left.lastIndexOf("@");
+  const rightAt = right.lastIndexOf("@");
+  if (leftAt < 0 || rightAt < 0) return left === right;
+  return left.slice(0, leftAt) === right.slice(0, rightAt)
+    && left.slice(leftAt + 1).toLowerCase() === right.slice(rightAt + 1).toLowerCase();
+}
+
 /** @throws {never} */
 export function mailCapture(options: { readonly allowed?: ReadonlyArray<string> } = {}): MailCapture {
   const captured: CapturedMail[] = [];
@@ -42,7 +50,7 @@ export function mailCapture(options: { readonly allowed?: ReadonlyArray<string> 
     binding: onlyTo(options.allowed, (mail) => {
       const headers = headersOf(mail.raw);
       if (headers["message-id"] === undefined) return "invalid message-id";
-      if (addressOf(headers.from) !== mail.from) return "From: header does not match mail from";
+      if (!sameAddress(addressOf(headers.from) ?? "", mail.from)) return "From: header does not match mail from";
       if (refusals > 0) {
         refusals -= 1;
         return `email to ${mail.to} refused by the provider`;
