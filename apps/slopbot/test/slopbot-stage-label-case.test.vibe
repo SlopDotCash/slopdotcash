@@ -1,0 +1,12 @@
+// spec/slopbot/appeals.md, "Each stage comment is posted once and a resolution retry resumes its recorded writes"
+import { assert, describe, it } from "@effect/vitest"
+import { hasLabel } from "../src/appeals/session.vibe"
+
+const citation = `spec/slopbot/appeals.md, "Each stage comment is posted once and a resolution retry resumes its recorded writes"`
+
+describe("hasLabel", () => {
+  it(`recognises a label already on the item in either case (${citation})`, () => {
+    const session = { current: { issue: { labels: [{ name: "Slop-Wanted" }] } } } as never
+    assert.deepStrictEqual([hasLabel(session, "slop-wanted"), hasLabel(session, "other")], [true, false])
+  })
+})

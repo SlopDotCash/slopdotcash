@@ -71,7 +71,8 @@ export function appUserOf(session: AppealSession) {
 }
 
 export function hasLabel(session: AppealSession, label: string) {
-  return (session.current.issue.labels ?? []).some((entry) => entry.name === label)
+  const wanted = label.toLowerCase()
+  return (session.current.issue.labels ?? []).some((entry) => entry.name.toLowerCase() === wanted)
 }
 
 export effect function appealSession(job: AnyAppealJob, settings: AppealSettings) {
