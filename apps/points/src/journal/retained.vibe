@@ -13,7 +13,7 @@ export error RetainedEventInvalid { position: number }
 const decodeEvent = Schema.decodeUnknownEffect(ScoreEvent)
 
 export function ledgerWorkUnitId(projectId: string, event: ScoreEvent) {
-  return event.workUnitId ?? `wu_${projectId}_${event.source.id.toLowerCase().replace(/[^a-z0-9_-]+/gu, "_")}`
+  return event.workUnitId ?? `wu_${projectId}_${encodeURIComponent(event.source.id)}`
 }
 
 export effect function retainedEvents(reviewed: ReadonlyArray<unknown>) {

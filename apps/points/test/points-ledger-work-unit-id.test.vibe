@@ -1,0 +1,13 @@
+// spec/points/journal.md, "One verified accepted source creates one first revision per key"
+import { assert, describe, it } from "@effect/vitest"
+import { ledgerWorkUnitId } from "../src/journal/retained.vibe"
+
+const citation = `spec/points/journal.md, "One verified accepted source creates one first revision per key"`
+
+describe("ledgerWorkUnitId", () => {
+  it(`keeps distinct source ids distinct (${citation})`, () => {
+    const event = (id: string) => ({ source: { id } }) as Parameters<typeof ledgerWorkUnitId>[1]
+    const ids = ["a/b", "a_b", "A", "a"].map((id) => ledgerWorkUnitId("p1", event(id)))
+    assert.strictEqual(new Set(ids).size, 4)
+  })
+})
