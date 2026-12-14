@@ -145,7 +145,7 @@ export function screeningOf(stored: StoredIntake, reporter: number, digests: Rea
     revision: stored.revision,
     version: stored.report_version,
     digest: digests[stored.report_version - 1] ?? "",
-    phase: phases[stored.screening_state] ?? "Unavailable",
+    phase: Object.hasOwn(phases, stored.screening_state) ? phases[stored.screening_state] : "Unavailable",
     review: stored.review_decision === null || stored.review_decision === "forward" || stored.review_decision === "request-information" ? reviewOf(stored.review_decision) : "RequestInformation",
     startedAt: Number.isFinite(startedAt) ? startedAt : 0,
     routed: stored.routed_at !== null,
