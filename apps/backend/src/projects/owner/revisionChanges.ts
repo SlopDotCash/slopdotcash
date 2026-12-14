@@ -13,7 +13,8 @@ export function objectOf(value: unknown): Json | undefined {
 
 /** @throws {never} */
 export function same(left: unknown, right: unknown): boolean {
-  return canonical(left ?? null) === canonical(right ?? null);
+  if (left === undefined || right === undefined) return left === right;
+  return canonical(left) === canonical(right);
 }
 
 function list(value: unknown): ReadonlyArray<unknown> {
@@ -26,7 +27,8 @@ export function appendedRepositories(previous: Json, next: Json): ReadonlyArray<
   const after = list(next.repositories);
   if (after.length < before.length) return undefined;
   for (let index = 0; index < before.length; index += 1) if (!same(before[index], after[index])) return undefined;
-  return after.slice(before.length).map((entry) => objectOf(entry) ?? {});
+  const appended = after.slice(before.length).map((entry) => objectOf(entry));
+  return appended.every((entry) => entry !== undefined) ? appended : undefined;
 }
 
 /** @throws {never} */
