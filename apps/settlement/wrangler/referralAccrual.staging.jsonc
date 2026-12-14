@@ -12,6 +12,7 @@
     { "binding": "REFERRAL_DB", "database_name": "slop-staging", "database_id": "6fcddcc1-f3d7-4175-bdde-09afddd53a8a", "migrations_dir": "../../../migrations" }
   ],
   "vars": {
+    "SLOP_DISTRIBUTION_MODE": "off",
     "REFERRAL_ACCRUAL_MODE": "Off",
     "REFERRAL_FIRST_PERIOD": "2026-11",
     "REFERRAL_RATE_BASE_PER_MICRO": "3000000000000",

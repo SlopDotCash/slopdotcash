@@ -1,5 +1,6 @@
-// spec/app/index.md, "Story: Open a page by its address"; spec/frontend/blog.md, "Story: Read the blog"; spec/fees/feeReport.md, "Story: Publish the burn ledger"; spec/frontend/recordPages.md, "Story: See what members earned each month"; spec/frontend/routes.md, "Each route has one title, canonical and index policy, and private routes never name a private identifier"; spec/points/seasons.md, "Story: Rank a season by accepted-work Points"
+// spec/app/index.md, "Story: Open a page by its address"; spec/frontend/blog.md, "Story: Read the blog"; spec/fees/feeReport.md, "Story: Publish the burn ledger"; spec/frontend/recordPages.md, "Story: See what members earned each month"; spec/frontend/routes.md, "Each route has one title, canonical and index policy, and private routes never name a private identifier"; spec/points/seasons.md, "Story: Rank a season by accepted-work Points"; spec/slopbot/humanChecks.md, "Story: Ask for a hands-on check that only a person can do"
 import { BlogPage } from "../screens/blog/BlogPage.tsx";
+import { ChecksPage } from "../screens/checks/ChecksPage.tsx";
 import { StandingDepositPage } from "../screens/fee/StandingDepositPage.tsx";
 import { BurnLedger } from "../screens/public/BurnLedger.tsx";
 import { EarningsBoardPage } from "../screens/public/EarningsBoardPage.tsx";
@@ -33,6 +34,8 @@ export function ExtraRoutePage({ route, runtime, burnLedgerCursor }: { route: Ex
       return <SponsorProgrammePage runtime={runtime} programmeId={route.programmeId} />;
     case "Recruiting":
       return <RecruitingDirectoryPage runtime={runtime} />;
+    case "Checks":
+      return <ChecksPage runtime={runtime} />;
     case "Terms":
       return <RecordTermsPage name={route.name} live={route.name === "buyback" ? <BurnLedger runtime={runtime} cursor={burnLedgerCursor} /> : undefined} />;
     case "Blog":

@@ -394,7 +394,7 @@ export function HowItWorksPage() {
             </Answer>
             <Answer question="Does Slop buy back SLOP?">
               <p>
-                Yes, since 12 November 2026. Since 5 December 2026 all verified fee income buys SLOP on Robinhood Chain once minimum order sizes are met. A quarter of the SLOP bought is burned and the treasury holds the rest. Every transfer, purchase and burn is listed on the buyback page. Funding comes from fees, not the treasury, and nothing is guaranteed.{" "}
+                Yes, since 12 November 2026. Since 5 December 2026 all verified fee income buys SLOP on Robinhood Chain once minimum order sizes are met. The treasury keeps three quarters of the SLOP bought. The other quarter, less any burns already committed, is the contributor share. Slop calculates it monthly starting in December 2026. Contributors cannot claim it until the owner activates the distributor. The buyback page lists finalized transfers, purchases and past burns. Funding comes from fees, not the treasury, and nothing is guaranteed.{" "}
                 <a className={link} href="/buyback">
                   How the buyback works
                 </a>

@@ -26,7 +26,7 @@ lemma RNRouteSaveStep(inbox: operations__notifications_Inbox, key: int, t: int, 
       n.kind.SecurityCase? && n.key == key && n.recipient == t)
 {
   hide *;
-  reveal operations__notifications_save, operations__notifications_newNotice, operations__notifications_canSave, operations__notifications_alwaysChannelByKind, operations__notifications_alwaysNoticeIdentity, operations__notifications_stepNoticesPermanent, operations__notifications_notice, operations__notifications_nthOr0_operations__notifications, operations__notifications_noNotice, operations__notifications_securityKind, operations__notifications_categoryOf, operations__notifications_noticeExists;
+  reveal operations__notifications_save, operations__notifications_newNotice, operations__notifications_canSave, operations__notifications_alwaysChannelByKind, operations__notifications_alwaysNoticeIdentity, operations__notifications_stepNoticesPermanent, operations__notifications_notice, operations__notifications_nthOr0_operations__notifications, operations__notifications_noNotice, operations__notifications_securityKind, operations__notifications_essentialKind, operations__notifications_categoryOf, operations__notifications_noticeExists;
   var after := operations__notifications_save(inbox, key, operations__notifications_Kind.SecurityCase, t);
   if !operations__notifications_noticeExists(inbox, key, t) {
     var added := operations__notifications_newNotice(inbox, key, operations__notifications_Kind.SecurityCase, t, 0);

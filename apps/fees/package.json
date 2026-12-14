@@ -25,6 +25,7 @@
     "@repo/backend": "workspace:*",
     "@repo/operations": "workspace:*",
     "@repo/platform": "workspace:*",
+    "@repo/points": "workspace:*",
     "@repo/ports": "workspace:*",
     "@repo/security": "workspace:*",
     "@repo/settlement": "workspace:*",

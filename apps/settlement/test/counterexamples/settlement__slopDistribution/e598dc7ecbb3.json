@@ -1,0 +1,229 @@
+{
+  "origin": "model path \"setMode -> recordBinding -> startWatcher -> recordActivation -> setMode -> observeFinalized -> fileMonth -> buildTree -> prepare -> discardPrepared\"",
+  "seed": 1,
+  "trace": [
+    [
+      "distribution",
+      {
+        "type": "setMode",
+        "mode": "DryRun",
+        "by": "owner"
+      }
+    ],
+    [
+      "distribution",
+      {
+        "type": "recordBinding",
+        "binding": {
+          "distributor": "distributor",
+          "network": "RobinhoodTestnet",
+          "deployBlock": 5,
+          "codeHash": "code",
+          "codeHashBlock": 5,
+          "token": "test-token",
+          "tokenUnit": [
+            10
+          ],
+          "owner": "owner",
+          "poster": "poster",
+          "feeWallet": "fees",
+          "referralPoster": "referral-poster",
+          "attester": "attester",
+          "disputeResolver": ""
+        },
+        "by": "owner"
+      }
+    ],
+    [
+      "distribution",
+      {
+        "type": "startWatcher",
+        "watcher": {
+          "operator": "watcher",
+          "host": "ScheduledWorkflow",
+          "holdsSigningKey": false,
+          "heartbeatBlock": 3
+        },
+        "by": "owner"
+      }
+    ],
+    [
+      "distribution",
+      {
+        "type": "recordActivation",
+        "by": "owner"
+      }
+    ],
+    [
+      "distribution",
+      {
+        "type": "setMode",
+        "mode": "Live",
+        "by": "owner"
+      }
+    ],
+    [
+      "distribution",
+      {
+        "type": "observeFinalized",
+        "block": 1,
+        "by": "worker"
+      }
+    ],
+    [
+      "distribution",
+      {
+        "type": "fileMonth",
+        "request": {
+          "period": 202612,
+          "closed": true,
+          "allocationsFrozen": true,
+          "inputsComplete": true,
+          "share": [
+            8
+          ],
+          "projects": [
+            {
+              "project": "a",
+              "reserved": [
+                0,
+                0,
+                5
+              ],
+              "usdMicro": true,
+              "obligationsCreated": true,
+              "exclusions": [],
+              "contributors": [
+                {
+                  "actor": 1,
+                  "weight": [
+                    3
+                  ]
+                },
+                {
+                  "actor": 2,
+                  "weight": [
+                    1
+                  ]
+                }
+              ],
+              "maintainers": []
+            }
+          ],
+          "inputDigest": "inputs",
+          "filedAt": 1
+        },
+        "by": "worker"
+      }
+    ],
+    [
+      "distribution",
+      {
+        "type": "buildTree",
+        "id": 1,
+        "wallets": [
+          {
+            "actor": 1,
+            "wallet": "wallet",
+            "payable": true,
+            "finalizedBlock": 1
+          }
+        ],
+        "digest": "digest",
+        "by": "worker"
+      }
+    ],
+    [
+      "distribution",
+      {
+        "type": "prepare",
+        "chain": {
+          "configured": true,
+          "token": "test-token",
+          "tokenUnit": [
+            10
+          ],
+          "epochCap": [
+            0,
+            0,
+            0,
+            2
+          ],
+          "postSpacing": 0,
+          "owner": "owner",
+          "pendingOwner": "",
+          "poster": "poster",
+          "paused": false,
+          "now": 1,
+          "deployedAt": 1,
+          "lastUnpausedAt": 1,
+          "epochs": [],
+          "latestRootClaimed": false,
+          "claims": [],
+          "balance": [
+            1
+          ],
+          "deposited": [
+            1
+          ],
+          "paid": [
+            0
+          ],
+          "rescued": [
+            0
+          ],
+          "depositReceipts": [
+            1
+          ]
+        },
+        "merkleRoot": "merkle",
+        "rootVerified": true,
+        "signer": "poster",
+        "network": "RobinhoodTestnet",
+        "funding": {
+          "mode": "Off",
+          "environment": "Production",
+          "binding": {
+            "distributor": "distributor",
+            "network": "RobinhoodTestnet",
+            "deployBlock": 5,
+            "codeHash": "code",
+            "codeHashBlock": 5,
+            "token": "test-token",
+            "tokenUnit": [
+              10
+            ],
+            "owner": "owner",
+            "poster": "poster",
+            "feeWallet": "fees",
+            "referralPoster": "referral-poster",
+            "attester": "attester",
+            "disputeResolver": ""
+          },
+          "bound": true,
+          "watched": false,
+          "activated": false,
+          "current": {
+            "tx": 0,
+            "root": 0,
+            "amount": [
+              0
+            ],
+            "phase": "NoSend"
+          },
+          "sends": [],
+          "decisions": [],
+          "txs": []
+        },
+        "by": "worker"
+      }
+    ],
+    [
+      "distribution",
+      {
+        "type": "discardPrepared",
+        "by": "worker"
+      }
+    ]
+  ]
+}

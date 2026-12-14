@@ -1,4 +1,4 @@
-// spec/backend/walletSignIn.md, "A wallet session reaches only Payouts, Inbox notices, payout authorization, vault binding consent, sign-out and the wallet sign-in switch"; spec/frontend/presentation.md, "Settings keeps wallet and email controls expanded without account navigation tabs"; spec/frontend/navigation.md, "A signed-out private destination keeps its URL and shows sign-in in place with private reads disabled"; spec/backend/tangledLink.md, "Story: Link a Tangled account to a member"; spec/settlement/publicRecords.md, "A member is named on the earnings board only while their own saved choice is yes and their account is open and public"; spec/backend/recruitingOptIn.md, "Story: Manage recruiting opt-in on account settings"; spec/frontend/walletConsent.md, "A member chooses public reuse once for the confirmed wallet on each signed network"
+// spec/backend/walletSignIn.md, "A wallet session reaches only Payouts, Inbox notices, payout authorization, vault binding consent, sign-out and the wallet sign-in switch"; spec/frontend/presentation.md, "Settings keeps wallet and email controls expanded without account navigation tabs"; spec/frontend/navigation.md, "A signed-out private destination keeps its URL and shows sign-in in place with private reads disabled"; spec/backend/tangledLink.md, "Story: Link a Tangled account to a member"; spec/settlement/publicRecords.md, "A member is named on the earnings board only while their own saved choice is yes and their account is open and public"; spec/backend/recruitingOptIn.md, "Story: Manage recruiting opt-in on account settings"; spec/contributor/agentKey.md, "Story: Connect an agent with a personal read key"; spec/backend/checkerOptIn.md, "Story: Opt in to take paid checks"; spec/frontend/walletConsent.md, "A member chooses public reuse once for the confirmed wallet on each signed network"
 import { tangledLinkReturnFragment } from "@repo/backend/client";
 import { PageHeader, Skeleton } from "@repo/ui";
 import { UserRound } from "lucide-react";
@@ -8,6 +8,7 @@ import { PageShell } from "../../app/PageShell.tsx";
 import { loginHrefFor, useSession } from "../../app/useSession.ts";
 import { writeClipboard } from "../../platform/navigatorClipboard.ts";
 import { ReferralSection } from "../../referrals/index.ts";
+import { AgentAccess } from "./AgentAccess.tsx";
 import { EarningsBoardSetting } from "./EarningsBoardSetting.tsx";
 import { EmailPreferences } from "./EmailPreferences.tsx";
 import {
@@ -27,6 +28,7 @@ import {
   watchWallets,
 } from "./runtime.vibe";
 import { AutomaticPayouts } from "./AutomaticPayouts.tsx";
+import { PaidChecksOptIn } from "./PaidChecksOptIn.tsx";
 import { RecruitingOptIn } from "./RecruitingOptIn.tsx";
 import { SecurityReadKey } from "./SecurityReadKey.tsx";
 import { TangledLink } from "./TangledLink.tsx";
@@ -164,6 +166,11 @@ export function SettingsPage({ runtime }: PageProps) {
         </SettingsSection>
       ) : null}
       {githubId !== undefined ? (
+        <SettingsSection id="agent-access" title="Agent access">
+          <AgentAccess key={githubId} runtime={runtime} githubId={githubId} />
+        </SettingsSection>
+      ) : null}
+      {githubId !== undefined ? (
         <SettingsSection id="security-read-key" title="Security read key">
           <SecurityReadKey key={githubId} runtime={runtime} githubId={githubId} />
         </SettingsSection>
@@ -171,6 +178,11 @@ export function SettingsPage({ runtime }: PageProps) {
       {githubId !== undefined ? (
         <SettingsSection id="recruiting" title="Recruiting">
           <RecruitingOptIn key={githubId} runtime={runtime} githubId={githubId} />
+        </SettingsSection>
+      ) : null}
+      {githubId !== undefined ? (
+        <SettingsSection id="paid-checks" title="Paid checks">
+          <PaidChecksOptIn key={githubId} runtime={runtime} githubId={githubId} />
         </SettingsSection>
       ) : null}
       {githubId !== undefined ? (
