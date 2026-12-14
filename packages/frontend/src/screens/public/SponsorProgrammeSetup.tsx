@@ -59,7 +59,7 @@ function SponsorProgrammeSetupForm({
   const [validationError, setValidationError] = useState("");
   const [createdId, setCreatedId] = useState<string | null>(null);
 
-  const effectiveProjectId = (selectedProjectId !== "" ? selectedProjectId : customProjectId).trim();
+  const effectiveProjectId = (selectedProjectId !== "" ? selectedProjectId : customProjectId).trim().toLowerCase();
   const asset = sponsorAssetForNetwork(network);
 
   const computeRulesHash = () => {
