@@ -97,7 +97,7 @@ const purposeOf = (value: number): 0 | 1 | 2 => {
 };
 
 const layouts: ReadonlyArray<Layout> = [
-  { signature: "Deposited(address,uint128)", indexed: 1, data: 1, read: (t, d) => ({ name: "Deposited", depositor: t.address(), amount: d.uint(U128_MAX) }), valid: (e) => e.name === "Deposited" && positive(e.amount) },
+  { signature: "Deposited(address,uint128)", indexed: 1, data: 1, read: (t, d) => ({ name: "Deposited", depositor: t.address(), amount: d.uint(U128_MAX) }), valid: (e) => e.name === "Deposited" && !isZero(e.depositor) && positive(e.amount) },
   {
     signature: "AwardCommitted(bytes32,uint64,uint128,uint128,bytes32)", indexed: 2, data: 3,
     read: (t, d) => ({ name: "AwardCommitted", id: t.bytes32(), actor: t.uint(U64_MAX), gross: d.uint(U128_MAX), fee: d.uint(U128_MAX), sourceDigest: d.bytes32() }),

@@ -16,6 +16,7 @@ const independent = parseAbi([
   "event AwardCommitted(bytes32 indexed id, uint64 indexed actorId, uint128 gross, uint128 fee, bytes32 sourceDigest)",
   "event Paid(bytes32 indexed id, uint64 indexed actorId, address indexed destination, uint64 version, uint128 gross, uint128 net, uint128 fee)",
   "event MonthlyReserved(uint32 indexed period, bytes32 allocationDigest, bytes32 allocationRoot, uint128 wholeGross, uint128 remainingGross, uint32 count, uint256 sourceSequence)",
+  "event Deposited(address indexed depositor, uint128 amount)",
 ]);
 
 const between = (minimum: bigint, maximum: bigint) => Schema.BigInt.check(Schema.isBetweenBigInt({ minimum, maximum }));
@@ -76,3 +77,27 @@ export const encodedEventsDecodeInCanonicalOrder = contract({
   },
 });
 
+
+// spec/contracts/evmEscrow.md, "Anyone deposits the exact amount, and only credited deposits enter the free balance"
+const deposit = Schema.Struct({
+  depositor: between(0n, (1n << 160n) - 1n),
+  amount: between(0n, U128_MAX),
+});
+
+export const depositsTheVaultCannotEmitDoNotDecode = contract({
+  input: deposit,
+  run: (value) => {
+    const position = { address: vault, blockNumber: 11n, blockHash: word(12n), transactionHash: word(13n), logIndex: 0, removed: false };
+    const topics = encodeEventTopics({ abi: independent, eventName: "Deposited", args: { depositor: address(value.depositor) } });
+    const data = encodeAbiParameters([{ type: "uint128" }], [value.amount]);
+    return decodeEscrowLogs(vault, [{ ...position, topics: topics as ReadonlyArray<Hex>, data }]).map(describe);
+  },
+  invariant: (value, decoded) => {
+    const at = [11n, 0];
+    const expected =
+      value.depositor !== 0n && value.amount > 0n
+        ? [{ at, event: { name: "Deposited", depositor: address(value.depositor), amount: value.amount } }]
+        : [{ at, kind: "malformed" }];
+    return JSON.stringify(decoded, stringify) === JSON.stringify(expected, stringify);
+  },
+});
