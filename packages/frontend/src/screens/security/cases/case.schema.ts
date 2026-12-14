@@ -113,7 +113,8 @@ export const SecurityCase = Schema.Struct({
   triagers: Schema.optional(Schema.Array(Triager)),
   events: Schema.optional(Schema.Array(CaseEvent)),
   deposit: Schema.optional(Schema.NullOr(Schema.Unknown)),
-});
+  reservation: Schema.optional(Schema.NullOr(Schema.Struct({ rootCauseKey: Schema.optional(Schema.NullOr(Schema.String)), grossMinor: Schema.optional(Schema.String), currency: Schema.optional(Schema.String), policyRevision: Schema.optional(Schema.Number), reservedAt: Schema.optional(Schema.String) }))),
+}).check(Schema.makeFilter((record) => record.view !== "reporter" || record.reservation === undefined, { expected: "a reporter security case view carries no reservation" }));
 
 export const CaseList = Schema.Struct({
   viewer: Schema.Struct({ githubId: Schema.String, githubLogin: Schema.String }),
