@@ -9,6 +9,9 @@ describe("route local commands", () => {
     expect(route("pnpm", ["exec", "echo", "vibestack", "remote"], needs)).toMatchObject({ where: "remote", script: "echo" });
     expect(route("pnpm", ["exec", "vibestack", "remote", "enable"], needs)).toEqual({ where: "local" });
     expect(route("vsr", ["node", "vibestack/spec.ts", "remote", "status"], needs)).toEqual({ where: "local" });
+    expect(route("vsr", ["node", "--max-old-space-size=4096", "vibestack/spec.ts", "remote", "enable"], needs)).toEqual({ where: "local" });
+    expect(route("vsr", ["node", "--require", "./setup.js", "vibestack/spec.ts", "remote", "enable"], needs)).toEqual({ where: "local" });
+    expect(route("vsr", ["node", "--eval", "1", "vibestack", "remote"], needs)).toMatchObject({ where: "remote", script: "node" });
     expect(route("vsr", ["echo", "vibestack", "remote"], needs)).toMatchObject({ where: "remote", script: "echo" });
   });
 });

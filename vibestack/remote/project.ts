@@ -328,6 +328,13 @@ function pnpmScript(args: readonly string[]): { name: string | null; index: numb
 
 /** `env` options that take a value. */
 const ENV_VALUE_FLAGS = new Set(["-u", "--unset", "-C", "--chdir", "-P", "-a", "--argv0"]);
+const NODE_VALUE_FLAGS = new Set(["-r", "--require", "--import", "--loader", "--experimental-loader", "-C", "--conditions",
+  "--env-file", "--env-file-if-exists", "--input-type", "--title", "--max-old-space-size", "--max-semi-space-size", "--stack-size",
+  "--cpu-prof-dir", "--cpu-prof-name", "--cpu-prof-interval", "--heap-prof-dir", "--heap-prof-name", "--heap-prof-interval",
+  "--diagnostic-dir", "--report-dir", "--report-filename", "--trace-event-categories", "--trace-event-file-pattern",
+  "--redirect-warnings", "--max-http-header-size", "--inspect-port", "--debug-port", "--openssl-config", "--watch-path",
+  "--test-reporter", "--test-reporter-destination", "--test-name-pattern", "--test-skip-pattern", "--test-concurrency",
+  "--test-shard", "--test-timeout", "--snapshot-blob", "--build-snapshot-config", "--v8-pool-size", "--secure-heap", "--secure-heap-min"]);
 
 /** The command line `env [options] [NAME=value]... command...` runs; `-S "a b"` splits its value into words of it. */
 function afterEnv(args: readonly string[]): readonly string[] {
@@ -390,8 +397,20 @@ export function route(tool: Tool, args: readonly string[], needsFor: (script: st
     argv[0]?.split("/").at(-1) === "env" ? unwrapped(afterEnv(argv.slice(1))) : argv;
   const program = unwrapped(programArgv());
   const vibestack = (arg: string | undefined) => arg !== undefined && /(?:^|\/)(?:vibestack|spec)(?:\.ts|\.js)?$/.test(arg);
+  const nodeScript = (): number => {
+    if (program[0]?.split("/").at(-1) !== "node") return -1;
+    for (let i = 1; i < program.length; i++) {
+      const arg = program[i]!;
+      if (arg === "--") return i + 1;
+      if (!arg.startsWith("-")) return i;
+      if (arg === "-e" || arg === "--eval" || arg === "-p" || arg === "--print" || arg.startsWith("--eval=") || arg.startsWith("--print=")) return -1;
+      if (NODE_VALUE_FLAGS.has(arg)) i++;
+    }
+    return -1;
+  };
+  const scriptAt = nodeScript();
   if ((vibestack(program[0]) && LOCAL_COMMANDS.has(program[1] ?? ""))
-    || (program[0]?.split("/").at(-1) === "node" && vibestack(program[1]) && LOCAL_COMMANDS.has(program[2] ?? ""))) return { where: "local" };
+    || (scriptAt > 0 && vibestack(program[scriptAt]) && LOCAL_COMMANDS.has(program[scriptAt + 1] ?? ""))) return { where: "local" };
   const script = scriptOf(tool, args);
   if (needsFor(script).local) return { where: "local" };
   const argv = tool === "pnpx" ? ["pnpm", "dlx", ...args] : tool === "vsr" ? [...args] : [tool, ...args];
