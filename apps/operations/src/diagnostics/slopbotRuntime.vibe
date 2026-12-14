@@ -89,9 +89,13 @@ export effect function startReadback() {
   return { state: () => machine.get(), send } satisfies Readback
 }
 
+export function probeSwitchOff(value: string): boolean {
+  return value.trim().toLowerCase() === "false"
+}
+
 export effect function selectSlopbotReadback(readback: Readback) {
   const readbackOnly = (try text("GITHUB_REF")) === "refs/heads/main"
-    && (try text("SLOP_SLOPBOT_PROBE_SOLANA_RPC")) === "false"
+    && probeSwitchOff(try text("SLOP_SLOPBOT_PROBE_SOLANA_RPC"))
     && (try text("SLOP_SLOPBOT_ROTATE_SOLANA_FROM")) === ""
     && (try text("SLOP_SLOPBOT_ROTATE_SOLANA_SOURCE")) === ""
     && (try text("SLOP_SLOPBOT_PRIOR_PROOF_RUN")) === ""
