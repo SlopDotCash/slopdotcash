@@ -1,0 +1,11 @@
+// spec/security/scanController.md, "A deployed release serves the scanner input list of its own commit"
+import { assert, describe, it } from "@effect/vitest"
+import { scannerInputsShape } from "../src/programs/inputs.vibe"
+
+const citation = `spec/security/scanController.md, "A deployed release serves the scanner input list of its own commit"`
+
+describe("scannerInputsShape", () => {
+  it(`reads the scanner inputs output flag in any case (${citation})`, () => {
+    assert.deepStrictEqual([["--out", "Out"], ["--OUT", "Out"], [" --Out ", "Out"], ["--other", "Out"], ["--out"], ["--out", ""], ["--out", "a", "b"]].map((args) => scannerInputsShape(args)), ["Out", "Out", "Out", undefined, undefined, undefined, undefined])
+  })
+})

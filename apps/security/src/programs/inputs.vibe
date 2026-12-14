@@ -25,11 +25,17 @@ export effect function scannerInputsDocument(root: string) {
   return { schemaVersion: "1", commit, directories: [...SCANNER_DIRECTORIES], excluded: [...SCANNER_EXCLUDED], files }
 }
 
+export function scannerInputsShape(args: ReadonlyArray<string>): string | undefined {
+  if (args.length !== 2 || args[0]?.trim().toLowerCase() !== "--out" || (args[1] ?? "") === "") return undefined
+  return args[1]
+}
+
 export effect function publishScannerInputs(args: ReadonlyArray<string>) {
-  if (args.length !== 2 || args[0] !== "--out" || (args[1] ?? "") === "") throw new ScannerInputsUsage({ message: "usage: scanner-inputs --out <dir>" })
+  const directory = scannerInputsShape(args)
+  if (directory === undefined) throw new ScannerInputsUsage({ message: "usage: scanner-inputs --out <dir>" })
   const path = try Path.Path
   const fs = try FileSystem.FileSystem
-  const out = path.resolve(args[1] ?? "")
+  const out = path.resolve(directory)
   const document = try scannerInputsDocument(try checkoutRoot())
   const target = path.join(out, scannerInputsFile)
   fs.writeFileString(target, `${JSON.stringify(document, null, 2)}\n`) catch effect () => {
