@@ -1,0 +1,11 @@
+// spec/settlement/keeperLifecycle.md, "Off and failed preflight settle without invoking a signer"
+import { assert, describe, it } from "@effect/vitest"
+import { repeatedJsonKey } from "../src/keeper/config.vibe"
+
+const citation = `spec/settlement/keeperLifecycle.md, "Off and failed preflight settle without invoking a signer"`
+
+describe("repeatedJsonKey", () => {
+  it(`refuses an operator configuration naming one field twice (${citation})`, () => {
+    assert.deepStrictEqual(['{"network":"base","network":"solana"}', '{"network":"base","net\\u0077ork":"solana"}', '{"gas":{"network":"base","network":"solana"}}', '{"network":"base"}', '{"a":{"network":"x"},"b":{"network":"y"}}', '{"note":"\\"network\\":1"}'].map((text) => repeatedJsonKey(text)), [true, true, true, false, false, false])
+  })
+})
