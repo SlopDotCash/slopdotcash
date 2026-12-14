@@ -1,0 +1,12 @@
+// spec/slopbot/valueEvidence.md, "A blob, tree or binary claim counts only when its git object hash matches the bytes read"
+import { assert, describe, it } from "@effect/vitest"
+import { validContextSelections } from "../src/value/evidence/context.vibe"
+
+const citation = `spec/slopbot/valueEvidence.md, "A blob, tree or binary claim counts only when its git object hash matches the bytes read"`
+
+describe("validContextSelections", () => {
+  it(`admits only safe paths as context selections (${citation})`, () => {
+    const ref = "a".repeat(40)
+    assert.deepStrictEqual([validContextSelections(["../secret.ts"]), validContextSelections(["src/a.ts"]), validContextSelections([{ path: "../secret.ts", ref }]), validContextSelections([{ path: "src/a.ts", ref }])], [false, true, false, true])
+  })
+})

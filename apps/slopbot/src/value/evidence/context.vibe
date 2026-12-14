@@ -19,7 +19,7 @@ function isPinned(entry: unknown): entry is PinnedSelection {
 export function validContextSelections(value: unknown): value is ReadonlyArray<ContextSelection> {
   if (!Array.isArray(value) || value.length > contextLimit) return false
   const entries: ReadonlyArray<unknown> = value
-  if (!entries.every((entry) => typeof entry === "string" || isPinned(entry))) return false
+  if (!entries.every((entry) => typeof entry === "string" ? isSafePath(entry) : isPinned(entry) && isSafePath(entry.path))) return false
   const keys = entries.map((entry) => typeof entry === "string" ? entry : isPinned(entry) ? JSON.stringify([entry.ref, entry.path]) : "")
   return new Set(keys).size === entries.length
 }
