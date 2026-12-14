@@ -5,7 +5,7 @@ import { afterAll, describe, expect, it } from "vitest";
 import type { Memory } from "../../cache.ts";
 import { compareSpecs } from "../../compare.ts";
 import type { Model } from "../../gen.ts";
-import { escapeDafny } from "../../gen/dafny.ts";
+import { emitDafnyModule, escapeDafny } from "../../gen/dafny.ts";
 import { mutateSpec } from "../../mutate.ts";
 import { located, readSpecs } from "../../parse.ts";
 import { LIB_FILE, prove, referencedImports } from "../../prove.ts";
@@ -418,4 +418,43 @@ describe("direct Quint IR -> Dafny 4.11 proof spine", () => {
       fs.rmSync(scratch, { recursive: true, force: true });
     }
   }, 180_000);
+});
+
+describe("direct Dafny match arms", () => {
+  it("stops at a wildcard arm that is not last instead of emitting `undefined` as its test", () => {
+    const INT = { kind: "int" };
+    const COLOUR = { kind: "const", name: "Colour" };
+    const decl = { name: "Colour", base: "Colour", module: "spec", type: { kind: "sum", fields: [{ fieldName: "Red" }, { fieldName: "Blue" }] } };
+    let nextId = 1;
+    const inferred = new Map<number, unknown>();
+    const node = (e: any, t: unknown) => { e.id = nextId++; inferred.set(e.id, t); return e; };
+    const name = (n: string, t: unknown = INT) => node({ kind: "name", name: n }, t);
+    const int = (value: number) => node({ kind: "int", value }, INT);
+    const arm = (tag: string, value: number) => [node({ kind: "str", value: tag }, { kind: "str" }), node({ kind: "lambda", params: [{ name: "_" }], expr: int(value) }, INT)];
+    const emit = (body: unknown) => emitDafnyModule({
+      name: "spec", source: "spec.qnt", localTypedefs: [decl], typedefs: [decl], vals: [], consts: [],
+      funs: [{ name: "f", expr: { params: [node({ name: "c" }, COLOUR)], expr: body } }],
+      roles: { transitions: [], stateType: undefined, always: [], steps: [], laws: [], sender: undefined, output: undefined, refines: undefined, opaques: [] },
+      types: {
+        fields: (t: any) => t?.fields ?? [],
+        typedef: () => decl,
+        resolve: (t: any) => t?.kind === "const" ? decl.type : t,
+        payload: (f: any) => f?.payload,
+        tagged: (t: any) => !!t?.fields?.some((f: any) => f.payload),
+        setElem: (t: any) => t.elem, keyOf: (t: any) => t.arg,
+        named: (t: any) => t?.kind === "const" ? decl : undefined,
+        ownerOf: () => decl,
+        holdsSet: () => false,
+      },
+      inferred: (id: number) => inferred.get(id), typeOf: (id: number) => inferred.get(id) ?? INT,
+      sig: () => ({ params: [{ name: "c", type: COLOUR }], result: INT }),
+      variants: new Set(["Red", "Blue"]), localNames: new Set(["f"]), cameFrom: new Map(), simulatorOnly: new Set(),
+    } as any);
+    const first = emit(node({ kind: "app", opcode: "matchVariant", args: [name("c", COLOUR), ...arm("_", 1), ...arm("Red", 2)] }, INT));
+    expect(first).not.toContain("undefined");
+    expect(first).toContain("function f(c: Colour): int\n{\n  1\n}");
+    const middle = emit(node({ kind: "app", opcode: "matchVariant", args: [name("c", COLOUR), ...arm("Red", 2), ...arm("_", 1), ...arm("Blue", 3)] }, INT));
+    expect(middle).not.toContain("undefined");
+    expect(middle).toContain("(if c.Red? then 2 else 1)");
+  });
 });

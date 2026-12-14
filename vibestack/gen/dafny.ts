@@ -460,6 +460,9 @@ function emitMatchVariantExpr(ctx: EmitCtx, st: ExprState, emitExpr: (e: Json) =
     const body = emitExpr(a[i + 1].expr);
     if (bound && outer) { restore(st.renamed, binder, outer[0]); restore(st.matchedAs, binder, outer[1]); }
     arms.push({ test: tagVal === "_" ? undefined : `${subject}.${dafnyCtorName(tagVal)}?`, body });
+    // A `_` arm matches everything, so the arms after it are unreachable: emitting
+    // them would put this arm's undefined test in the if chain (`if undefined then …`).
+    if (tagVal === "_") break;
   }
   const last = arms.pop()!;
   return arms.reduceRight((rest, arm) => `(if ${arm.test} then ${arm.body} else ${rest})`, last.body);
