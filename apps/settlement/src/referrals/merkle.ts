@@ -17,6 +17,7 @@ export interface MerkleTree {
 }
 
 const ADDRESS = /^0x[0-9a-f]{40}$/u;
+const HASH = /^0x[0-9a-f]{64}$/u;
 const UINT256_LIMIT = 1n << 256n;
 
 /** @throws {TypeError | RangeError} */
@@ -63,7 +64,12 @@ export function buildTree(input: ReadonlyArray<Leaf>): MerkleTree | null {
   return { root: levels[levels.length - 1]?.[0] ?? hashes[0], leaves };
 }
 
-/** @throws {TypeError | RangeError} */
+/** @throws {never} */
 export function verifyProof(root: Hex, leaf: Leaf, proof: ReadonlyArray<Hex>): boolean {
-  return proof.reduce((node, sibling) => pair(node, sibling), leafHash(leaf)) === root;
+  if (!HASH.test(root) || !proof.every((sibling) => HASH.test(sibling))) return false;
+  try {
+    return proof.reduce((node, sibling) => pair(node, sibling), leafHash(leaf)) === root;
+  } catch {
+    return false;
+  }
 }
