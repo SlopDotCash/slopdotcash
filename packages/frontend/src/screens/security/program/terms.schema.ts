@@ -37,7 +37,7 @@ export const ProgramTerms = Schema.Struct({
   funding: ProgramFunding,
   capacity: Schema.Struct({ awards: Schema.NullOr(Schema.Number), closesAt: Schema.NullOr(Schema.String), exhaustionRule: Schema.String }),
   scope: ProgramScope,
-  sponsor: Schema.Struct({ name: Schema.String }),
+  sponsor: Schema.Struct({ name: Schema.String.check(Schema.isMinLength(2), Schema.isMaxLength(120)) }),
   intake: Schema.Struct({ repository: Schema.String }),
   approvers: Schema.Struct({ technical: Schema.Array(Person), financial: Schema.Array(Person), dispute: Schema.Array(Person) }),
   dispute: Schema.Struct({ process: Schema.String }),
