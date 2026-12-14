@@ -1,0 +1,12 @@
+// spec/contributor/artifactTransport.md, "Each request carries a credential only at the GitHub authority"
+import { assert, describe, it } from "@effect/vitest"
+import { trustedArtifacts } from "../src/artifacts/policy.ts"
+
+const citation = `spec/contributor/artifactTransport.md, "Each request carries a credential only at the GitHub authority"`
+
+describe("trustedArtifacts", () => {
+  it(`counts evidence at two addresses as two artifacts (${citation})`, () => {
+    const text = "https://user-images.githubusercontent.com/123/a.png?x=1 https://user-images.githubusercontent.com/123/a.png?x=2"
+    assert.deepStrictEqual(trustedArtifacts(text, []).length, 2)
+  })
+})
