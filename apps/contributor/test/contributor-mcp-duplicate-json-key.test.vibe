@@ -1,0 +1,21 @@
+// spec/contributor/mcpServer.md, "Only POST JSON requests reach the MCP server and every response is uncached"
+import { assert, describe, it } from "@effect/vitest"
+import { repeatedJsonKey } from "../src/mcp/routes.vibe"
+
+const citation = 'spec/contributor/mcpServer.md, "Only POST JSON requests reach the MCP server and every response is uncached"'
+
+describe("repeatedJsonKey", () => {
+  it(`refuses an MCP body naming one field twice (${citation})`, () => {
+    assert.deepStrictEqual(
+      [
+        repeatedJsonKey('{"method":"ping"}'),
+        repeatedJsonKey('{"method":"ping","method":"tools/call"}'),
+        repeatedJsonKey('{"method":"ping","\\u006dethod":"tools/call"}'),
+        repeatedJsonKey('{"params":{"name":"a","name":"b"}}'),
+        repeatedJsonKey('{"a":{"name":"x"},"b":{"name":"y"}}'),
+        repeatedJsonKey('{"note":"\\"method\\":1","method":"ping"}'),
+      ],
+      [false, true, true, true, false, false],
+    )
+  })
+})
