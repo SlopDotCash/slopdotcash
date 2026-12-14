@@ -1,0 +1,11 @@
+// spec/points/assessmentAudit.md, "A replay qualifies only an exact merged scope, and its private review is staged only on request after exact readback"
+import { assert, describe, it } from "@effect/vitest"
+import { actionsGateOf } from "../src/corrections/reviewed/replay/receipt.vibe"
+
+const citation = `spec/points/assessmentAudit.md, "A replay qualifies only an exact merged scope, and its private review is staged only on request after exact readback"`
+
+describe("actionsGateOf", () => {
+  it(`reads the replay Actions gate spelled in any case (${citation})`, () => {
+    assert.deepStrictEqual(["true", "TRUE", " True ", "false", "1", ""].map((value) => actionsGateOf(value)), [true, true, true, false, false, false])
+  })
+})

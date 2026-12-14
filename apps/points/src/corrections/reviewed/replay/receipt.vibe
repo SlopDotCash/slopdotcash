@@ -133,13 +133,17 @@ export effect function replayReceipt(data: Uint8Array, sourceCommit: string) {
   return fields as unknown as HistoricalReplayReceipt
 }
 
+export function actionsGateOf(value: string): boolean {
+  return value.trim().toLowerCase() === "true"
+}
+
 effect function repositoryContext(sourceCommit: string, callerWorkflow: ReplayCaller) {
   const repository = try environment("GITHUB_REPOSITORY")
   const repositoryId = try environment("GITHUB_REPOSITORY_ID")
   const currentRun = try environment("GITHUB_RUN_ID")
   try evidence(/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/u.test(repository) && !repository.split("/").some((part) => part === "." || part === "..") &&
     positiveId.test(repositoryId) && positiveId.test(currentRun) && head.test(sourceCommit) &&
-    (try environment("GITHUB_ACTIONS")) === "true" && (try environment("GITHUB_EVENT_NAME")) === "workflow_dispatch" &&
+    actionsGateOf(try environment("GITHUB_ACTIONS")) && (try environment("GITHUB_EVENT_NAME")) === "workflow_dispatch" &&
     (try environment("GITHUB_REF")) === "refs/heads/main" && (try environment("GITHUB_WORKFLOW_REF")) === `${repository}/${callerWorkflow}@refs/heads/main` &&
     (try environment("GITHUB_WORKFLOW_SHA")) === sourceCommit && (try environment("GITHUB_SHA")) === sourceCommit)
   return { repository, repositoryId: Number(repositoryId), currentRun: Number(currentRun) }
