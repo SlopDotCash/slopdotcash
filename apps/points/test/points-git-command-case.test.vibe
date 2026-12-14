@@ -6,6 +6,6 @@ const citation = `spec/points/localGitObjects.md, "Story: Read immutable Git obj
 
 describe("gitCommand", () => {
   it(`reads the git command in any case (${citation})`, () => {
-    assert.deepStrictEqual(["install", "Install", " BUNDLE ", "Compare-Local", "unknown"].map((value) => gitCommand(value)), ["install", "install", "bundle", "compare-local", "unknown"])
+    assert.deepStrictEqual(["install", "Install", " BUNDLE ", "Compare-Local", "İNSTALL", "inſtall", "unknown"].map((value) => gitCommand(value)), ["install", "install", "bundle", "compare-local", "install", "install", "unknown"])
   })
 })
