@@ -55,6 +55,10 @@ export interface RunOptions {
   readonly log?: (line: string) => void!!
 }
 
+export function autoMergeSwitchOn(enabled: string | undefined) {
+  return enabled?.trim().toLowerCase() === "on"
+}
+
 const requestTimeoutMs = 20_000
 const githubApiAuthority = "https://api.github.com"
 
@@ -159,7 +163,7 @@ effect function consider(
   if (again.headSha !== pull.headSha || again.baseRef !== pull.baseRef) throw new AutoMergeSkip({ reason: "its head or base changed during the checks" })
   try requireMergeable(again)
   const candidate: AutoMergeCandidate = {
-    switchOn: enabled === "on",
+    switchOn: autoMergeSwitchOn(enabled),
     dryRun,
     mergesSoFar,
     prOpen: pull.state === "open" && !pull.merged,
@@ -215,7 +219,7 @@ export effect function runReadyAutoMerge(options: RunOptions) {
   const log = options.log ?? ((line: string) => Console.log(line))
   const { api, repository, enabled, dryRun } = options
   if (repository !== pilotRepository) throw new AutoMergeStartFailed({ message: `The pilot covers ${pilotRepository} only` })
-  if (!dryRun && enabled !== "on") {
+  if (!dryRun && !autoMergeSwitchOn(enabled)) {
     try log("SLOPBOT_AUTO_MERGE is not on; nothing was read or merged.")
     return [] as ReadonlyArray<AutoMergeOutcome>
   }

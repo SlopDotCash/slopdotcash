@@ -1,0 +1,11 @@
+// spec/slopbot/readyLabel.md, "The pilot workflow merges only on Slop's own repository when switched on, into the registered integration branch, and never touches `.github/`"
+import { assert, describe, it } from "@effect/vitest"
+import { autoMergeSwitchOn } from "../src/programs/readyAutoMerge.vibe"
+
+const citation = `spec/slopbot/readyLabel.md, "The pilot workflow merges only on Slop's own repository when switched on, into the registered integration branch, and never touches `.github/`"`
+
+describe("autoMergeSwitchOn", () => {
+  it(`reads the auto-merge switch in any letter case (${citation})`, () => {
+    assert.deepStrictEqual(["on", "ON", " On ", "off", "", undefined].map((value) => autoMergeSwitchOn(value)), [true, true, true, false, false, false])
+  })
+})
