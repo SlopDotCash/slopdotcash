@@ -20,7 +20,17 @@ describe("parseTomlStringArray", () => {
     expect(parseTomlStringArray("[\tworkspace\t]\nmembers = [\"crates/a\"]", workspace, "members")).toEqual(["crates/a"]);
     expect(parseTomlStringArray('[ tool . setuptools ]\npackages = ["src"]', /^\[tool\.setuptools\]$/i, "packages")).toEqual(["src"]);
     expect(parseTomlStringArray('[ workspace . metadata ]\nmembers = ["crates/x"]\n[workspace]\nmembers = ["crates/a"]', workspace, "members")).toEqual(["crates/a"]);
-    expect(parseTomlStringArray('[ "my section" ]\nmembers = ["crates/x"]', workspace, "members")).toEqual([]);
+    expect(parseTomlStringArray('[ "my section" ]
+members = ["crates/x"]', workspace, "members")).toEqual([]);
+    expect(parseTomlStringArray('["workspace"]\nmembers = ["crates/a"]', workspace, "members")).toEqual(["crates/a"]);
+    expect(parseTomlStringArray("[ 'tool' . \"setuptools\" ]\npackages = [\"src\"]", /^\[tool\.setuptools\]$/i, "packages")).toEqual(["src"]);
+    expect(parseTomlStringArray('[workspace]\n"members" = ["crates/a"]', workspace, "members")).toEqual(["crates/a"]);
+  });
+
+  it("does not treat headers inside multiline strings as section headers", () => {
+    expect(parseTomlStringArray('[tool]\ndescription = """\n[workspace]\nmembers = ["evil"]\n"""\n[workspace]\nmembers = ["real"]', workspace, "members")).toEqual(["real"]);
+    expect(parseTomlStringArray("[workspace]\ndescription = '''\n[other]\nmembers = [\"evil\"]\n'''\nmembers = [\"real\"]", workspace, "members")).toEqual(["real"]);
+    expect(parseTomlStringArray('[workspace]\nmembers = [\n"""\n[other]\n""",\n"crates/a",\n]', workspace, "members")).toEqual(["[other]", "crates/a"]);
   });
 });
 
@@ -30,5 +40,9 @@ describe("readRawCargoPackageName", () => {
     const cargo = path.join(dir, "Cargo.toml");
     fs.writeFileSync(cargo, '[ package ]\nname = "foo-bar"\n');
     expect(readRawCargoPackageName(cargo)).toBe("foo-bar");
+    fs.writeFileSync(cargo, '[package]\ndescription = """\n[dependencies]\nname = "evil"\n"""\n"name" = "real-pkg"\n');
+    expect(readRawCargoPackageName(cargo)).toBe("real-pkg");
+    fs.writeFileSync(cargo, '[tool]\ndescription = """\n[package]\nname = "evil"\n"""\n["package"]\nname = "real2"\n');
+    expect(readRawCargoPackageName(cargo)).toBe("real2");
   });
 });
