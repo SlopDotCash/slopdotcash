@@ -1,0 +1,14 @@
+// spec/operations/release.md, "Workers publish before the static site, each only when its own release variable is enabled"
+import { assert, describe, it } from "@effect/vitest"
+import { releaseSwitchOf } from "../src/release/publish/publisher.vibe"
+
+const citation = 'spec/operations/release.md, "Workers publish before the static site, each only when its own release variable is enabled"'
+
+describe("releaseSwitchOf", () => {
+  it(`reads a release switch in any letter case (${citation})`, () => {
+    assert.deepStrictEqual(
+      ["enabled", "ENABLED", " Enabled ", "off", "OFF", "", "on", "yes"].map((text) => releaseSwitchOf(text) ?? null),
+      [true, true, true, false, false, false, null, null],
+    )
+  })
+})

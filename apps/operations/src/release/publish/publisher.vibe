@@ -104,7 +104,6 @@ const listingPages = 8
 const migrationSeconds = 900
 const siteSeconds = 600
 const deploymentIdPattern = /^[0-9a-f-]{20,}$/iu
-const retentionValues: ReadonlySet<string> = new Set(["", "off", "enabled"])
 const finishedStages: ReadonlySet<string> = new Set(["failure", "canceled"])
 const scannerKeyName = "VETTING_RESULT_PUBLIC_KEYS"
 const notifyBinding = "SLOP_NOTIFY"
@@ -279,11 +278,16 @@ effect function tablesOwned(store: Store, config: string, root: string) {
   if (stray !== undefined) throw refused(`table ${stray} is declared by no apps/*/src/tables.ts`)
 }
 
+export function releaseSwitchOf(text: string): boolean | undefined {
+  const value = text.trim().toLowerCase()
+  return value === "enabled" ? true : value === "" || value === "off" ? false : undefined
+}
+
 effect function releaseVariables() {
-  const slopbot = (try Config.withDefault(Config.String("SLOPBOT_RELEASE"), "")) === "enabled"
-  const retention = try Config.withDefault(Config.String("SLOP_VETTING_RETENTION_RELEASE"), "")
-  if (!retentionValues.has(retention)) throw refused("SLOP_VETTING_RETENTION_RELEASE must be off or enabled")
-  return { slopbot, retention: retention === "enabled" }
+  const slopbot = releaseSwitchOf(try Config.withDefault(Config.String("SLOPBOT_RELEASE"), "")) === true
+  const retention = releaseSwitchOf(try Config.withDefault(Config.String("SLOP_VETTING_RETENTION_RELEASE"), ""))
+  if (retention === undefined) throw refused("SLOP_VETTING_RETENTION_RELEASE must be off or enabled")
+  return { slopbot, retention }
 }
 
 const slopbotValueVariables = ["SLOPBOT_VALUE_MONTHLY_BUDGET_MICRO_USD", "SLOPBOT_VALUE_ATTEMPT_RESERVE_MICRO_USD", "SLOPBOT_VALUE_START_AT"]
