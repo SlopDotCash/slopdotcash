@@ -61,6 +61,13 @@ describe("templateIndex path validation", () => {
     "a".repeat(253) + ".md",
     "é".repeat(128) + ".md",
     "a".repeat(256) + "/guide.md",
+    "references./guide.md",
+    "references /guide.md",
+    "CONIN$.md",
+    "references/conout$",
+    "COM\u00b9.md",
+    "CON .md",
+    "project.json::$DATA",
   ])("rejects unsafe template path %j in templateGroup and decodeTemplateIndex", (badPath) => {
     const files = [
       { path: "SKILL.md", bytes: bytes("skill") },
