@@ -126,7 +126,7 @@ export service SnapshotAssembly {
 
 export effect function collectArguments(args: ReadonlyArray<string>) {
   const [registryPath, flag, cutoffText, ...rest] = args
-  if (registryPath === undefined || registryPath.startsWith("--") || rest.length > 0 || (flag !== undefined && (flag !== "--cutoff" || cutoffText === undefined))) {
+  if (registryPath === undefined || registryPath.trim() === "" || registryPath.startsWith("--") || rest.length > 0 || (flag !== undefined && (flag !== "--cutoff" || cutoffText === undefined))) {
     throw new CollectUsage({ message: collectUsage })
   }
   if (flag === undefined || cutoffText === undefined) return { registryPath } satisfies CollectOptions
