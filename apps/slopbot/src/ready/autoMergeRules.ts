@@ -176,7 +176,7 @@ export function parsePullPayload(data: unknown): ParseResult<ParsedPull> {
 export function mergeabilityProblem(pull: ParsedPull): string | null {
   if (pull.state !== "open" || pull.merged) return "it is not open";
   if (pull.draft) return "it is a draft";
-  if (!pull.labels.includes(readyLabelName)) return `it does not carry ${readyLabelName}`;
+  if (!pull.labels.some((label) => label.toLowerCase() === readyLabelName.toLowerCase())) return `it does not carry ${readyLabelName}`;
   if (pull.baseRepositoryId !== pilotRepositoryId) return "its base is another repository";
   if (neverBases.includes(pull.baseRef)) return `its base is ${pull.baseRef}, which this workflow never merges into`;
   if (pull.mergeable !== true) return pull.mergeable === null ? "GitHub has not worked out whether it can merge yet" : "GitHub reports it cannot merge";
@@ -226,7 +226,7 @@ export function parseLabelEventTime(events: ReadonlyArray<unknown>): ParseResult
     if (kind.value !== "labeled" && kind.value !== "unlabeled") continue;
     const label = asRecord(event.value.label, "a label event");
     if (!label.ok) return label;
-    if (label.value.name !== readyLabelName) continue;
+    if (typeof label.value.name !== "string" || label.value.name.toLowerCase() !== readyLabelName.toLowerCase()) continue;
     const at = asTime(event.value.created_at, "a label event");
     if (!at.ok) return at;
     if (newest === null || at.value >= newest.at) newest = { at: at.value, event: event.value };
@@ -235,7 +235,7 @@ export function parseLabelEventTime(events: ReadonlyArray<unknown>): ParseResult
   if (newest.event.event !== "labeled") return fail("the newest ready label event is a removal");
   const actor = asRecord(newest.event.actor, "the labelling account");
   if (!actor.ok) return actor;
-  if (actor.value.id !== slopbotBotId || actor.value.login !== slopbotBotLogin || actor.value.type !== "Bot") {
+  if (actor.value.id !== slopbotBotId || typeof actor.value.login !== "string" || actor.value.login.toLowerCase() !== slopbotBotLogin.toLowerCase() || actor.value.type !== "Bot") {
     return fail(`the ready label was last added by ${String(actor.value.login)}, not Slopbot`);
   }
   if (lastForcePush >= newest.at) return fail("the head was force pushed after Slopbot added the label");
