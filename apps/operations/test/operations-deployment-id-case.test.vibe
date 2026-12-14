@@ -1,0 +1,11 @@
+// spec/operations/release.md, "Served bytes are verified against the deployment's own source"
+import { assert, describe, it } from "@effect/vitest"
+import { deploymentIdOf } from "../src/release/evidence/deployment.vibe"
+
+const citation = `spec/operations/release.md, "Served bytes are verified against the deployment's own source"`
+
+describe("deploymentIdOf", () => {
+  it(`reads a Pages deployment id spelled in uppercase (${citation})`, () => {
+    assert.deepStrictEqual(["123e4567-e89b-12d3-a456-426614174000", "123E4567-E89B-12D3-A456-426614174000", "123e4567e89b12d3a456426614174000", "nope"].map((text) => deploymentIdOf(text)), ["123e4567-e89b-12d3-a456-426614174000", "123e4567-e89b-12d3-a456-426614174000", undefined, undefined])
+  })
+})

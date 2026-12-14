@@ -39,12 +39,18 @@ export interface Deployment {
 const branches: { readonly [E in Environment]: string } = { Production: "main", Staging: "develop" }
 const deploymentIdPattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u
 
+export function deploymentIdOf(text: string): string | undefined {
+  const lowered = text.toLowerCase()
+  return deploymentIdPattern.test(lowered) ? lowered : undefined
+}
+
 function refused(message: string) {
   return new EvidenceRefused({ message })
 }
 
-export effect function pagesDeployment(root: string, environment: Environment, deploymentId: string, sourceSha: string) {
-  if (!deploymentIdPattern.test(deploymentId)) throw refused("the Pages deployment id is not a Cloudflare deployment UUID")
+export effect function pagesDeployment(root: string, environment: Environment, presentedId: string, sourceSha: string) {
+  const deploymentId = deploymentIdOf(presentedId)
+  if (deploymentId === undefined) throw refused("the Pages deployment id is not a Cloudflare deployment UUID")
   const site = pagesOf(try readReviewed(root), environment)
   if (typeof site === "string") throw refused(site)
   const cloudflare = try Cloudflare
