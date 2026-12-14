@@ -102,9 +102,9 @@ effect function pilotOf(vars: NotifyVars, raw: string | undefined, backup: boole
   } satisfies Pilot
 }
 
-function adminRecipients(text: string | undefined): ReadonlyArray<string> | undefined {
+export function adminRecipients(text: string | undefined): ReadonlyArray<string> | undefined {
   if (text === undefined) return undefined
-  const recipients = text.split(",").map((entry) => entry.trim())
+  const recipients = text.split(",").map((entry) => entry.trim()).filter((entry) => entry !== "")
   return Schema.is(AdminRecipients)(recipients) ? recipients : undefined
 }
 
