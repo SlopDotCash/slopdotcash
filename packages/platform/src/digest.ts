@@ -11,10 +11,14 @@ export interface RunningDigest {
 /** @throws {never} */
 export function runningSha256(): RunningDigest {
   const hash = sha256.create();
+  let finished: Uint8Array | undefined;
   return {
     update: (bytes) => {
-      hash.update(bytes);
+      if (finished === undefined) hash.update(bytes);
     },
-    finish: () => hash.digest(),
+    finish: () => {
+      finished ??= hash.digest();
+      return finished.slice();
+    },
   };
 }
