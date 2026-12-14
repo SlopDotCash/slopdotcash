@@ -1,0 +1,21 @@
+// spec/settlement/usdInvoices.md, "Public attribution lists only VaultFunded invoices and omits all secret payment references"
+import { assert, describe, it } from "@effect/vitest"
+import { funderUrlPattern } from "../src/client/vault.vibe"
+
+const citation = 'spec/settlement/usdInvoices.md, "Public attribution lists only VaultFunded invoices and omits all secret payment references"'
+
+describe("funderUrlPattern", () => {
+  it(`reads the https scheme in any letter case (${citation})`, () => {
+    assert.deepStrictEqual(
+      {
+        plain: funderUrlPattern.test("https://acme.example"),
+        upper: funderUrlPattern.test("HTTPS://acme.example"),
+        mixed: funderUrlPattern.test("Https://acme.example/about"),
+        http: funderUrlPattern.test("http://acme.example"),
+        script: funderUrlPattern.test("javascript:alert(1)"),
+        spaced: funderUrlPattern.test("https://acme.example/a b"),
+      },
+      { plain: true, upper: true, mixed: true, http: false, script: false, spaced: false },
+    )
+  })
+})

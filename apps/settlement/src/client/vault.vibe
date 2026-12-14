@@ -65,12 +65,14 @@ export const projectTotals = route({ method: "GET", path: "/api/v1/payments/proj
 
 export const projectVault = route({ method: "GET", path: "/api/v1/payments/projects/:id/vault", access: "public", limitKib: 1, request: undefined, answer: ProjectVault, rejected: "rejected", cache: { browserSeconds: vaultEdgeSeconds, edgeSeconds: vaultEdgeSeconds }, refusalHeaders: privateNoStore })
 
+export const funderUrlPattern = /^https:\/\/\S{1,192}$/iu
+
 const DepositInvoiceAttributionSchema = Schema.Struct({
   invoiceId: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: Number.MAX_SAFE_INTEGER })),
   invoiceNumber: Schema.String.check(Schema.isMinLength(1)),
   programmeKind: Schema.String.check(Schema.isMinLength(1)),
   funderName: Schema.String.check(Schema.isMinLength(1)),
-  funderUrl: Schema.NullOr(Schema.String.check(Schema.isPattern(/^https:\/\/\S{1,192}$/u))),
+  funderUrl: Schema.NullOr(Schema.String.check(Schema.isPattern(funderUrlPattern))),
   amountCents: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: Number.MAX_SAFE_INTEGER })),
   currency: Schema.Literal("USD"),
   fundedAt: Schema.String.check(Schema.makeFilter((text: string) => Number.isFinite(Date.parse(text)))),
