@@ -38,4 +38,9 @@ it('refuses a security case where a security case triager added time is an exact
   expect(caseOf(caseRecordOf({ triagers: [triagerOf({ addedAt: "2026-12-01" })] }))).toBeUndefined();
   expect(caseOf(caseRecordOf({ triagers: [triagerOf({ addedAt: "not-a-time" })] }))).toBeUndefined();
   expect(caseOf(caseRecordOf({ triagers: [triagerOf({ addedAt: " 2026-12-01T00:00:00.000Z" })] }))).toBeUndefined();
+  expect(caseOf(caseRecordOf({ triagers: [triagerOf({ addedAt: "2026-02-30T00:00:00.000Z" })] }))).toBeUndefined();
+  expect(caseOf(caseRecordOf({ triagers: [triagerOf({ addedAt: "2026-04-31T00:00:00Z" })] }))).toBeUndefined();
+  expect(caseOf(caseRecordOf({ triagers: [triagerOf({ addedAt: "2026-02-29T00:00:00Z" })] }))).toBeUndefined();
+  expect(caseOf(caseRecordOf({ triagers: [triagerOf({ addedAt: "2026-12-01T24:00:00Z" })] }))).toBeUndefined();
+  expect(caseOf(caseRecordOf({ triagers: [triagerOf({ addedAt: "2028-02-29T00:00:00Z" })] }))).toBeDefined();
 });
