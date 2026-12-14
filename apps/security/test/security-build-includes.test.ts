@@ -1,6 +1,7 @@
 // spec/security/admission.md, "Every reviewed batch covers the next unreviewed inventory entries"
 import { describe, expect, it } from "vitest";
-import { cmakeIncludedPaths, gypIncludedPaths } from "../src/scanner/inspect/includes.ts";
+import { cmakeIncludedPaths, gypIncludedPaths, xmakeIncludedPaths } from "../src/scanner/inspect/includes.ts";
+import { surfacesOf } from "../src/scanner/inspect/surfaces.ts";
 
 const bytes = (text: string) => new TextEncoder().encode(text);
 
@@ -126,5 +127,41 @@ describe('build include scanners (spec/security/admission.md, "Every reviewed ba
       { path: "other", bytes: bytes("") },
     ]);
     expect([...included]).toEqual([]);
+  });
+
+  it("classifies xmake.lua as installScripts and follows transitive directory and multi-arg includes", () => {
+    expect(surfacesOf("xmake.lua")).toContain("installScripts");
+    expect(surfacesOf("libs/xmake.lua")).toContain("installScripts");
+    const files = [
+      { path: "xmake.lua", bytes: bytes("includes(\"libs\")\nincludes(\"tools/common.inc\", 'tools/extra.txt')") },
+      { path: "libs/xmake.lua", bytes: bytes('includes("../shared/rules.inc")') },
+      { path: "shared/rules.inc", bytes: bytes("") },
+      { path: "tools/common.inc", bytes: bytes("") },
+      { path: "tools/extra.txt", bytes: bytes("") },
+    ];
+    expect([...xmakeIncludedPaths(files)].sort()).toEqual(["shared/rules.inc", "tools/common.inc", "tools/extra.txt"]);
+  });
+
+  it("ignores xmake includes in comments, strings, concatenation and variables, but accepts paren-less", () => {
+    const files = [
+      { path: "xmake.lua", bytes: bytes('-- includes("comment.inc")\n--[[ includes("block.inc") ]]\nlocal s = "includes("string.inc")"\nincludes("partial" .. suffix)\nincludes(dynamic)\nincludes "parenless.inc"') },
+      { path: "comment.inc", bytes: bytes("") },
+      { path: "block.inc", bytes: bytes("") },
+      { path: "string.inc", bytes: bytes("") },
+      { path: "partial", bytes: bytes("") },
+      { path: "parenless.inc", bytes: bytes("") },
+    ];
+    expect([...xmakeIncludedPaths(files)].sort()).toEqual(["parenless.inc"]);
+  });
+
+  it("expands xmake wildcard includes only to known files in one segment", () => {
+    const files = [
+      { path: "xmake.lua", bytes: bytes('includes("plugins/*.inc")') },
+      { path: "plugins/a.inc", bytes: bytes("") },
+      { path: "plugins/b.inc", bytes: bytes("") },
+      { path: "plugins/nested/c.inc", bytes: bytes("") },
+      { path: "plugins/readme.md", bytes: bytes("") },
+    ];
+    expect([...xmakeIncludedPaths(files)].sort()).toEqual(["plugins/a.inc", "plugins/b.inc"]);
   });
 });

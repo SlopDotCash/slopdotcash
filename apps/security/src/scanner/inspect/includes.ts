@@ -1,6 +1,6 @@
 // spec/security/admission.md, "Every reviewed batch covers the next unreviewed inventory entries"
 import type { ScanInputFile } from "./model.ts";
-import { CMAKE_SOURCE, GYP_SOURCE } from "./surfaces.ts";
+import { CMAKE_SOURCE, GYP_SOURCE, XMAKE_SOURCE } from "./surfaces.ts";
 
 type GypLiteral =
   | { readonly kind: "string"; readonly value: string }
@@ -618,6 +618,216 @@ export function cmakeIncludedPaths(files: ReadonlyArray<ScanInputFile>): Readonl
       if (resolved === null || !byPath.has(resolved) || seen.has(resolved)) continue;
       included.add(resolved);
       queue.push(resolved);
+    }
+  }
+  return included;
+}
+
+
+function readLuaLongBracket(text: string, index: number): { contentStart: number; close: string } | null {
+  if (text[index] !== "[") return null;
+  let i = index + 1;
+  while (text[i] === "=") i += 1;
+  if (text[i] !== "[") return null;
+  return { contentStart: i + 1, close: "]" + "=".repeat(i - index - 1) + "]" };
+}
+
+function skipLuaSpaceAndComments(text: string, index: number): number {
+  let i = index;
+  for (;;) {
+    while (i < text.length && /\s/u.test(text[i] ?? "")) i += 1;
+    if (text.startsWith("--", i)) {
+      const long = readLuaLongBracket(text, i + 2);
+      if (long) {
+        const end = text.indexOf(long.close, long.contentStart);
+        i = end === -1 ? text.length : end + long.close.length;
+      } else {
+        const end = text.indexOf("\n", i);
+        i = end === -1 ? text.length : end + 1;
+      }
+      continue;
+    }
+    return i;
+  }
+}
+
+function readLuaString(text: string, index: number): { value: string; end: number } | null {
+  const long = readLuaLongBracket(text, index);
+  if (long) {
+    const end = text.indexOf(long.close, long.contentStart);
+    if (end === -1) return null;
+    let value = text.slice(long.contentStart, end);
+    if (value.startsWith("\r\n")) value = value.slice(2);
+    else if (value.startsWith("\n")) value = value.slice(1);
+    return { value, end: end + long.close.length };
+  }
+  const quote = text[index];
+  if (quote !== '"' && quote !== "'") return null;
+  let value = "";
+  let i = index + 1;
+  while (i < text.length) {
+    const ch = text[i] ?? "";
+    if (ch === quote) return { value, end: i + 1 };
+    if (ch === "\n") return null;
+    if (ch === "\\") {
+      const next = text[i + 1];
+      if (next === undefined) return null;
+      value += next;
+      i += 2;
+      continue;
+    }
+    value += ch;
+    i += 1;
+  }
+  return null;
+}
+
+function skipLuaArgument(text: string, index: number): number {
+  let i = index;
+  let depth = 0;
+  while (i < text.length) {
+    i = skipLuaSpaceAndComments(text, i);
+    const ch = text[i] ?? "";
+    if (depth === 0 && (ch === "," || ch === ")")) return i;
+    const str = readLuaString(text, i);
+    if (str) {
+      i = str.end;
+      continue;
+    }
+    if (ch === "(" || ch === "{" || ch === "[") depth += 1;
+    else if (ch === ")" || ch === "}" || ch === "]") depth -= 1;
+    i += 1;
+  }
+  return i;
+}
+
+function xmakeIncludeSpecifiers(text: string): string[] {
+  const specifiers: string[] = [];
+  let i = 0;
+  while (i < text.length) {
+    const skipped = skipLuaSpaceAndComments(text, i);
+    if (skipped !== i) {
+      i = skipped;
+      continue;
+    }
+    const str = readLuaString(text, i);
+    if (str) {
+      i = str.end;
+      continue;
+    }
+    if (/[A-Za-z_]/u.test(text[i] ?? "")) {
+      const start = i;
+      while (i < text.length && /[A-Za-z0-9_]/u.test(text[i] ?? "")) i += 1;
+      const ident = text.slice(start, i);
+      if (ident !== "includes") continue;
+      let before = start - 1;
+      while (before >= 0 && /\s/u.test(text[before] ?? "")) before -= 1;
+      if (text[before] === "." || text[before] === ":") continue;
+      let j = skipLuaSpaceAndComments(text, i);
+      if (text[j] === "(") {
+        j += 1;
+        for (;;) {
+          j = skipLuaSpaceAndComments(text, j);
+          if (j >= text.length) break;
+          if (text[j] === ")") {
+            j += 1;
+            break;
+          }
+          if (text[j] === ",") {
+            j += 1;
+            continue;
+          }
+          const arg = readLuaString(text, j);
+          if (arg) {
+            const after = skipLuaSpaceAndComments(text, arg.end);
+            if (text[after] === "," || text[after] === ")") {
+              specifiers.push(arg.value);
+              j = after;
+            } else {
+              j = skipLuaArgument(text, after);
+            }
+          } else {
+            j = skipLuaArgument(text, j);
+          }
+        }
+        i = j;
+      } else {
+        const arg = readLuaString(text, j);
+        if (arg) {
+          const after = skipLuaSpaceAndComments(text, arg.end);
+          if (!text.startsWith("..", after)) specifiers.push(arg.value);
+          i = arg.end;
+        }
+      }
+      continue;
+    }
+    i += 1;
+  }
+  return specifiers;
+}
+
+function xmakeWildcardMatches(files: ReadonlyArray<ScanInputFile>, fromFile: string, specifier: string): string[] {
+  if (specifier.startsWith("/") || specifier.includes(":")) return [];
+  const segments = fromFile.includes("/") ? fromFile.slice(0, fromFile.lastIndexOf("/")).split("/") : [];
+  for (const segment of specifier.split("/")) {
+    if (segment === "" || segment === ".") continue;
+    if (segment === "..") {
+      if (segments.length === 0) return [];
+      segments.pop();
+    } else {
+      segments.push(segment);
+    }
+  }
+  const patterns = segments.map((segment) =>
+    new RegExp(
+      "^" +
+        [...segment]
+          .map((ch) => (ch === "*" ? "[^/]*" : ch === "?" ? "[^/]" : ch.replace(/[.+^${}()|[\]\\]/gu, "\\$&")))
+          .join("") +
+        "$",
+      "u",
+    ),
+  );
+  return files
+    .map((file) => file.path)
+    .filter((path) => {
+      const parts = path.split("/");
+      return parts.length === patterns.length && patterns.every((pattern, index) => pattern.test(parts[index] ?? ""));
+    });
+}
+
+export function xmakeIncludedPaths(files: ReadonlyArray<ScanInputFile>): ReadonlySet<string> {
+  const byPath = new Map(files.map((file) => [file.path, file]));
+  const included = new Set<string>();
+  const queued = new Set<string>();
+  const queue: ScanInputFile[] = [];
+  const enqueue = (file: ScanInputFile | undefined): void => {
+    if (!file || queued.has(file.path)) return;
+    queued.add(file.path);
+    queue.push(file);
+  };
+  for (const file of files) {
+    if (XMAKE_SOURCE.test(file.path)) enqueue(file);
+  }
+  while (queue.length > 0) {
+    const file = queue.shift();
+    if (!file) break;
+    for (const specifier of xmakeIncludeSpecifiers(decodeText(file.bytes))) {
+      if (/[*?]/u.test(specifier)) {
+        for (const match of xmakeWildcardMatches(files, file.path, specifier)) {
+          included.add(match);
+          if (XMAKE_SOURCE.test(match)) enqueue(byPath.get(match));
+        }
+        continue;
+      }
+      const resolved = resolveBuildInclude(file.path, specifier);
+      if (!resolved) continue;
+      if (byPath.has(resolved)) {
+        included.add(resolved);
+        if (XMAKE_SOURCE.test(resolved)) enqueue(byPath.get(resolved));
+      } else if (byPath.has(`${resolved}/xmake.lua`)) {
+        enqueue(byPath.get(`${resolved}/xmake.lua`));
+      }
     }
   }
   return included;

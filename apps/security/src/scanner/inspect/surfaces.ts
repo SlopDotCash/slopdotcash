@@ -144,6 +144,7 @@ export const MSBUILD_RECIPE = new RegExp(String.raw`\.(?:${MSBUILD_EXTENSIONS})$
 export const ANT_BUILD_XML = /(?:^|\/)build\.xml$/iu;
 export const GYP_SOURCE = new RegExp(String.raw`\.(?:${GYP_EXTENSION})$`, "iu");
 export const CMAKE_SOURCE = /(?:^|\/)cmakelists\.txt$|\.cmake$/iu;
+export const XMAKE_SOURCE = /(?:^|\/)xmake\.lua$/iu;
 const CARGO_CONFIG = /(?:^|\/)\.cargo\/config(?:\.toml)?$/u;
 const SOURCE_EXTENSIONS =
   /\.(?:[cm]?[jt]sx?|py|rb|go|rs|java|kt|kts|swift|c|cc|cpp|h|hpp|cs|php|sh|bash|zsh|ps1|psm1|bat|cmd|lua|pl|r|scala|sol|move|vue|svelte|astro|toml|ya?ml|json|gradle|nix|mk)$/iu;
@@ -202,7 +203,8 @@ export function surfacesOf(path: string): ScanSurface[] {
     rubyManifest ||
     PACKAGE_MANAGER_CONFIGS.has(name) ||
     CARGO_CONFIG.test(lower) ||
-    BUILD_RECIPE.test(lower) ||
+    XMAKE_SOURCE.test(lower) ||
+      BUILD_RECIPE.test(lower) ||
     inDirectory(lower, ".husky") ||
     inDirectory(lower, ".devcontainer") ||
     inDirectory(lower, ".vscode") ||
