@@ -12,13 +12,17 @@ export schema GateReceipts {
 
 const receiptsLimit = 64
 
+export function receiptNames(names: ReadonlyArray<string>): ReadonlyArray<string> {
+  return [...names].filter((name) => name.toLowerCase().endsWith(".json")).sort(byteOrder)
+}
+
 export effect function readReceipts(directory: string) {
   const fs = try FileSystem.FileSystem
   const files = try Path.Path
   const names = fs.readDirectory(directory) catch effect () => {
     throw new BundleRefused({ message: "the gate receipts are unreadable" })
   }
-  const chosen = [...names].filter((name) => name.endsWith(".json")).sort(byteOrder)
+  const chosen = receiptNames(names)
   if (chosen.length > receiptsLimit) throw new BundleRefused({ message: `more than ${receiptsLimit} gate receipt files` })
   const receipts: GateReceipts[] = []
   for (const name of chosen) {

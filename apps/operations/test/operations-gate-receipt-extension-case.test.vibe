@@ -1,0 +1,11 @@
+// spec/operations/releaseCoverage.md, "Source-bound receipts satisfy only the lanes they actually ran"
+import { assert, describe, it } from "@effect/vitest"
+import { receiptNames } from "../src/release/run/receipts.vibe"
+
+const citation = `spec/operations/releaseCoverage.md, "Source-bound receipts satisfy only the lanes they actually ran"`
+
+describe("receiptNames", () => {
+  it(`reads gate receipts with any-case .json extension (${citation})`, () => {
+    assert.deepStrictEqual(receiptNames(["b.JSON", "a.json", "c.Json", "notes.md", "d.jsonx"]), ["a.json", "b.JSON", "c.Json"])
+  })
+})
