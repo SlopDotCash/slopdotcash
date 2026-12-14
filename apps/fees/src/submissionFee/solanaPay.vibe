@@ -25,6 +25,7 @@ import {
   decodeSubmissionDeposit,
   depositInstruction,
   hex32Bytes,
+  isAllowedSolanaRpcUrl,
   isSolanaAddress,
   reclaimInstruction,
   submissionConfigAddress,
@@ -57,11 +58,9 @@ export service SolanaSubmissionFeeDeployment {
   static readonly defaultValue = () => ({ deployment: undefined })
 }
 
-const allowedSolanaRpc = /^(https:\/\/|http:\/\/(127\.0\.0\.1|localhost)[:/])/u
-
 function solanaRpcFromEnv(env: SolanaPayEnv): string | undefined {
   const direct = env.RPC_URL_SUBMISSION_FEE_SOLANA?.trim() ?? ""
-  if (direct !== "") return allowedSolanaRpc.test(direct) ? direct : undefined
+  if (direct !== "") return isAllowedSolanaRpcUrl(direct) ? direct : undefined
   const raw = env.PAYMENT_RPC_URLS?.trim() ?? ""
   if (raw === "") return undefined
   try {
@@ -70,7 +69,7 @@ function solanaRpcFromEnv(env: SolanaPayEnv): string | undefined {
     const candidate = (parsed as Readonly<Record<string, unknown>>)[SOLANA_SUBMISSION_FEE_NETWORK]
     if (typeof candidate !== "string") return undefined
     const trimmed = candidate.trim()
-    return allowedSolanaRpc.test(trimmed) ? trimmed : undefined
+    return isAllowedSolanaRpcUrl(trimmed) ? trimmed : undefined
   } catch {
     return undefined
   }

@@ -116,6 +116,15 @@ function pubkeyBytes(value: string): Uint8Array | undefined {
 }
 
 /** @throws {never} */
+export function isAllowedSolanaRpcUrl(raw: string): boolean {
+  const parsed = URL.parse(raw);
+  if (parsed === null || parsed.username !== "" || parsed.password !== "") return false;
+  if (/^https?:\/\/[^/?#]*@/iu.test(raw)) return false;
+  if (parsed.protocol === "https:") return parsed.hostname !== "";
+  return parsed.protocol === "http:" && (parsed.hostname === "127.0.0.1" || parsed.hostname === "localhost" || parsed.hostname === "[::1]");
+}
+
+/** @throws {never} */
 export function hex32Bytes(value: string): Uint8Array | undefined {
   if (!HEX32.test(value)) return undefined;
   const out = new Uint8Array(32);
