@@ -13,7 +13,7 @@ import { githubUserIdFromNodeId } from verified
 export error DisclosuresRefused { failures: ReadonlyArray<string> }
 
 export function jsonFileNames(names: ReadonlyArray<string>): ReadonlyArray<string> {
-  return names.filter((entry) => /\.json$/iu.test(entry)).sort()
+  return names.filter((entry) => /\.[Jj][Ss][Oo][Nn]$/.test(entry)).sort()
 }
 
 schema Observed {

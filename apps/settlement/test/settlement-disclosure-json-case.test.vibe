@@ -6,6 +6,6 @@ const citation = 'spec/settlement/directTransfers.md, "An identical import is a 
 
 describe("disclosure json file names", () => {
   it(`lists a disclosure or preparation file whose extension is spelled in another letter case (${citation})`, () => {
-    assert.deepStrictEqual(jsonFileNames(["b.JSON", "a.json", "c.Json", "d.jsonx", "e.txt"]), ["a.json", "b.JSON", "c.Json"])
+    assert.deepStrictEqual(jsonFileNames(["b.JSON", "a.json", "c.Json", "d.jsonx", "e.txt", "f.jſon"]), ["a.json", "b.JSON", "c.Json"])
   })
 })
