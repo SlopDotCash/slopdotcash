@@ -7,6 +7,8 @@ const citation = `spec/contributor/publication.md, "Protocol documents are gener
 describe("documentSection", () => {
   it(`publishes a protocol section declared once (${citation})`, () => {
     const source = "# Title\n\n## Contract\none\n\n## Other\ntwo\n"
-    assert.deepStrictEqual([documentSection(source, "## Contract"), documentSection(`${source}\n## Contract\nchanged\n`, "## Contract"), documentSection(source, "## Missing")], ["one", undefined, undefined])
+    const subsection = "# Title\n\n## Contract\none\n\n### Contract\ndetail\n\n## Other\ntwo\n"
+    const fenced = "## Contract\none\n\n```md\n## Contract\n```\n\n## Other\ntwo\n"
+    assert.deepStrictEqual([documentSection(source, "## Contract"), documentSection(subsection, "## Contract"), documentSection(fenced, "## Contract"), documentSection(`${source}\n## Contract\nchanged\n`, "## Contract"), documentSection(source, "## Missing")], ["one", "one\n\n### Contract\ndetail", "one\n\n```md\n## Contract\n```", undefined, undefined])
   })
 })

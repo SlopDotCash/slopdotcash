@@ -13,16 +13,40 @@ const privacyV4Heading = "## Private trace privacy contract v4"
 const pointsHeading = "## 7. Points, discovery, and clear pages"
 const prdLink = "https://github.com/SlopDotCash/slopdotcash/blob/develop/docs/slop-product-requirements.md#7-points-discovery-and-clear-pages"
 
+function nextFence(line: string, fence: string | undefined): string | undefined {
+  const marker = /^ {0,3}(`{3,}|~{3,})(.*)$/u.exec(line)
+  if (marker === null) return fence
+  const ticks = marker[1] ?? ""
+  const rest = marker[2] ?? ""
+  if (fence === undefined) return ticks.startsWith("`") && rest.includes("`") ? undefined : ticks
+  return ticks[0] === fence[0] && ticks.length >= fence.length && rest.trim() === "" ? undefined : fence
+}
+
 export function documentSection(source: string, heading: string): string | undefined {
-  if (source.split(`${heading}\n`).length !== 2) return undefined
-  const start = source.indexOf(`${heading}\n`)
+  const lines = source.split("\n")
+  let fence: string | undefined
+  let start = -1
+  let offset = 0
+  for (let index = 0; index < lines.length; index += 1) {
+    const line = lines[index] ?? ""
+    if (fence === undefined && line === heading && index < lines.length - 1) {
+      if (start >= 0) return undefined
+      start = offset
+    }
+    fence = nextFence(line, fence)
+    offset += line.length + 1
+  }
   if (start < 0) return undefined
   const depth = /^#+/u.exec(heading)?.[0].length ?? 0
   const content = source.slice(start + heading.length + 1)
-  let offset = 0
+  fence = undefined
+  offset = 0
   for (const line of content.split("\n")) {
-    const marks = /^(#+) /u.exec(line)?.[1].length
-    if (marks !== undefined && marks <= depth) return content.slice(0, offset).trim()
+    if (fence === undefined) {
+      const marks = /^(#+) /u.exec(line)?.[1].length
+      if (marks !== undefined && marks <= depth) return content.slice(0, offset).trim()
+    }
+    fence = nextFence(line, fence)
     offset += line.length + 1
   }
   return content.trim()
