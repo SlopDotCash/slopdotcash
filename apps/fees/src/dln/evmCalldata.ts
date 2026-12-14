@@ -117,7 +117,7 @@ export function takeStatusOf(data: Hex): number | undefined {
   if (!/^0x[0-9a-fA-F]{256}$/u.test(data)) return undefined;
   try {
     const [status] = decodeFunctionResult({ abi: dlnDestinationAbi, functionName: "takeOrders", data });
-    return status;
+    return status <= takeStatus.sentCancel ? status : undefined;
   } catch {
     return undefined;
   }
@@ -128,7 +128,7 @@ export function giveOrderOf(data: Hex): GiveOrder | undefined {
   if (!/^0x[0-9a-fA-F]{512}$/u.test(data)) return undefined;
   try {
     const [status, , , , percentFee, giveAmount, , affiliateAmount] = decodeFunctionResult({ abi: dlnSourceReads, functionName: "giveOrders", data });
-    return { status, refundable: giveAmount + percentFee + affiliateAmount };
+    return status <= giveStatus.claimedCancel ? { status, refundable: giveAmount + percentFee + affiliateAmount } : undefined;
   } catch {
     return undefined;
   }
