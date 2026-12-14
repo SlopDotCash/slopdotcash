@@ -110,7 +110,9 @@ function minors(values: ReadonlyArray<Minor>): ReadonlyArray<bigint> | undefined
 function eventOf(reward: ProjectRecord["reward"]): ProjectEvent | undefined {
   const { deadlineAt, founderPledge } = reward.externalOpportunity ?? {};
   if (reward.kind !== "external-prize-share" || reward.rewardStartAt === undefined || deadlineAt === undefined || founderPledge === undefined) return undefined;
-  return { start: Math.floor(Date.parse(reward.rewardStartAt) / 1000), deadline: Math.floor(Date.parse(deadlineAt) / 1000) };
+  const start = Math.floor(Date.parse(reward.rewardStartAt) / 1000);
+  const deadline = Math.floor(Date.parse(deadlineAt) / 1000);
+  return Number.isSafeInteger(start) && Number.isSafeInteger(deadline) && deadline > start ? { start, deadline } : undefined;
 }
 
 /** @throws {never} */
