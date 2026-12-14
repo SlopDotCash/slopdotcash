@@ -1,0 +1,11 @@
+// spec/settlement/vaultSnapshots.md, "A register request answered pending is kept and repeated as the same account until it registers, is refused or is two days old"
+import { assert, describe, it } from "@effect/vitest"
+import { repeatedJsonKey } from "../src/owner/vaultSetup.vibe"
+
+const citation = `spec/settlement/vaultSnapshots.md, "A register request answered pending is kept and repeated as the same account until it registers, is refused or is two days old"`
+
+describe("repeatedJsonKey", () => {
+  it(`refuses a vault manifest naming one field twice (${citation})`, () => {
+    assert.deepStrictEqual(['{"id":"a","id":"b"}', '{"id":"a","\\u0069d":"b"}', '{"escrow":{"vault":"a","vault":"b"}}', '{"id":"a","escrow":{}}', '{"a":{"vault":"a"},"b":{"vault":"b"}}', '{"note":"\\"vault\\":1"}'].map((text) => repeatedJsonKey(text)), [true, true, true, false, false, false])
+  })
+})
