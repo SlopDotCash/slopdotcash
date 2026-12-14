@@ -119,6 +119,7 @@ export function routeAmountsMatch(input: bigint, quoted: bigint, slippage: numbe
     input === expectedInput &&
     quoted === expectedQuoted &&
     slippage === expectedSlippage &&
+    Number.isSafeInteger(expectedSlippage) &&
     expectedSlippage >= 0 &&
     expectedSlippage <= 10000 &&
     platformFee === 0 &&
