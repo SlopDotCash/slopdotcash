@@ -19,6 +19,7 @@ import {
 export type { Abi, Address, Hex, TypedDataDefinition };
 
 const QUANTITY = /^0x(?:0|[1-9a-fA-F][0-9a-fA-F]*)$/u;
+const MAX_QUANTITY_LENGTH = 2 + 64;
 const HASH = /^0x[0-9a-fA-F]{64}$/u;
 const DATA = /^0x(?:[0-9a-fA-F]{2})*$/u;
 const ADDRESS = /^0x[0-9a-fA-F]{40}$/u;
@@ -28,9 +29,8 @@ const HALF_ORDER = BigInt("0x7fffffffffffffffffffffffffffffff5d576e7357a4501ddfe
 
 /** @throws {never} */
 export function quantity(value: unknown): bigint | undefined {
-  if (typeof value !== "string" || !QUANTITY.test(value)) return undefined;
-  const parsed = BigInt(value);
-  return parsed <= (1n << 256n) - 1n ? parsed : undefined;
+  if (typeof value !== "string" || value.length > MAX_QUANTITY_LENGTH || !QUANTITY.test(value)) return undefined;
+  return BigInt(value);
 }
 
 /** @throws {never} */

@@ -7,5 +7,8 @@ describe("platform EVM quantity parsing", () => {
     expect(quantity(`0x1${"0".repeat(64)}`)).toBeUndefined();
     expect(quantity(`0x${"f".repeat(64)}`)).toBe((1n << 256n) - 1n);
     expect(quantity("0xff")).toBe(255n);
+    expect(quantity("0x0")).toBe(0n);
+    expect(quantity("0x00")).toBeUndefined();
+    expect(quantity("0xfg")).toBeUndefined();
   });
 });
