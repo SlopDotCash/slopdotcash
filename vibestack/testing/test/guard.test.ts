@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { decide, shellWrites } from "../../guard.ts";
+import { decide, shellDeletes, shellWrites } from "../../guard.ts";
 
 describe("shellWrites", () => {
   it("counts >&file as a write, like &>file and >file", () => {
@@ -49,5 +49,17 @@ describe("shell comments", () => {
     expect(shellWrites("echo a#b > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
     expect(shellWrites("echo '# > gen/f'", "/repo")).toEqual([]);
     expect(shellWrites("echo ok # note\necho x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
+  });
+});
+
+describe("dollar quoting", () => {
+  it("reads $'…' and $\"…\" as the word the shell runs, escapes included", () => {
+    expect(shellWrites("echo x > $'gen/f'", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites('echo x > $"gen/f"', "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites(String.raw`echo x > $'\x67en/f'`, "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites(String.raw`echo x > $'gen\x2ff'`, "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites(String.raw`echo x > $'gen\qf'`, "/repo")).toEqual([String.raw`/repo/gen\qf`]);
+    expect(shellDeletes("rm $'test/traces/a.json'", "/repo")).toEqual(["/repo/test/traces/a.json"]);
+    expect(shellWrites("echo x > $HOME/f", "/repo")).toEqual(["/repo/$HOME/f"]);
   });
 });
