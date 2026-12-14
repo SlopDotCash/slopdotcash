@@ -113,7 +113,7 @@ export const SecurityCase = Schema.Struct({
   triagers: Schema.optional(Schema.Array(Triager)),
   events: Schema.optional(Schema.Array(CaseEvent)),
   deposit: Schema.optional(Schema.NullOr(Schema.Unknown)),
-}).check(Schema.makeFilter((record) => record.view !== "restricted" || record.duplicateOf !== undefined, { expected: "a restricted view carries its duplicate case" }));
+}).check(Schema.makeFilter((record) => record.view !== "restricted" || (record.duplicateOf !== undefined && (record.duplicateOf === null || record.duplicateOf.trim().length > 0)), { expected: "a restricted view carries its duplicate case" }));
 
 export const CaseList = Schema.Struct({
   viewer: Schema.Struct({ githubId: Schema.String, githubLogin: Schema.String }),

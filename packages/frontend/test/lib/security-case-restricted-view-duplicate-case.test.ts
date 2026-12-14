@@ -35,4 +35,6 @@ it('reads a security case where a restricted security case view carries its dupl
 
 it('refuses a security case where a restricted security case view carries its duplicate case does not hold (spec/security/privacy.md, "Read authorization comes from the current case roles and is audited before delivery")', () => {
   expect(caseOf(caseRecordOf({ duplicateOf: undefined }))).toBeUndefined();
+  expect(caseOf(caseRecordOf({ duplicateOf: "" }))).toBeUndefined();
+  expect(caseOf(caseRecordOf({ duplicateOf: "   " }))).toBeUndefined();
 });
