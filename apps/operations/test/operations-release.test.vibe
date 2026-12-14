@@ -156,6 +156,7 @@ module actionsSimulation {
     readonly unavailableOnce?: string
     readonly startsAfterInProgressRead?: number
     readonly unlistedReads?: number
+    readonly addedCountsFrom?: string
   }
 
   export interface World {
@@ -243,13 +244,15 @@ module actionsSimulation {
         monotonicTimeNanos: Effect.sync(() => BigInt(now) * 1_000_000n),
         sleep: (duration) => {
           const millis = Duration.toMillis(duration)
-          return millis >= 15_000 ? Effect.sync(() => { now += millis }) : Clock.Clock.defaultValue().sleep(duration)
+          return millis >= 15_000 ? Effect.promise(() => new Promise<void>((resolve) => { setTimeout(() => { now += millis; resolve() }, 0) })) : Clock.Clock.defaultValue().sleep(duration)
         },
       },
       fetch: async (input, init) => {
         const url = new URL(input instanceof Request ? input.url : String(input))
         const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } })
         if (url.host === "slop.cash") {
+          if (options.addedCountsFrom !== undefined && url.pathname === "/api/v1/points/journal") return json({ coverage: [{ repository: "acme/main", to: "2026-11-19T01:00:00Z" }] })
+          if (options.addedCountsFrom !== undefined && url.pathname === "/api/v1/projects") return json({ projects: [{ status: "active", repositories: [{ id: "acme/main" }, { id: "acme/added", countsFrom: options.addedCountsFrom }] }] })
           if (url.pathname !== "/data/points.json") return json({ message: "Not found" }, 404)
           liveReads += 1
           const coverageEnd = options.liveFrom !== undefined && liveReads >= options.liveFrom.read ? options.liveFrom.coverageEnd : options.live
@@ -1333,7 +1336,7 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, Layer
       coverage: { maintainerSkill: "pages=true", contributorSkill: "pages=true", readme: "pages=false" },
     }))
   }), { timeout: 180_000 })
-  it.effect('Keep published contribution data fresh without a person watching it (spec/operations/dailyCollection.md, "Story: Keep published contribution data fresh without a person watching it"; spec/operations/dailyCollection.md, "A daily tick starts one fresh collection only when none runs"; spec/operations/dailyCollection.md, "A release that publishes retained data is not a running collection"; spec/operations/dailyCollection.md, "A superseded collection is published by a retained-data release at most three times and never replaces newer data"; spec/operations/dailyCollection.md, "A failed collection with a checkpoint is resumed once, never a resume of a resume"; spec/operations/dailyCollection.md, "A failed collection that cannot be resumed starts afresh, at most twice a UTC day"; spec/operations/dailyCollection.md, "A collection its own release lost after it finished counts as failed"; spec/operations/dailyCollection.md, "A follow-up acts only on a completed trusted main release, and publishes before it resumes or starts afresh"; spec/operations/dailyCollection.md, "Live data older than 48 hours fails the daily run"; spec/points/retainedFreshness.md, "A manual main release on retained data prepares in its own concurrency group"; spec/points/collectionMemo.md, "A collection that stops before its snapshot keeps the answers it recorded and the earlier answers it did not reach")', () => effect {
+  it.effect(`Keep published contribution data fresh without a person watching it (spec/operations/dailyCollection.md, "Story: Keep published contribution data fresh without a person watching it"; spec/operations/dailyCollection.md, "A daily tick starts one fresh collection only when none runs"; spec/operations/dailyCollection.md, "A release that publishes retained data is not a running collection"; spec/operations/dailyCollection.md, "A superseded collection is published by a retained-data release at most three times and never replaces newer data"; spec/operations/dailyCollection.md, "A failed collection with a checkpoint is resumed once, never a resume of a resume"; spec/operations/dailyCollection.md, "A failed collection that cannot be resumed starts afresh, at most twice a UTC day"; spec/operations/dailyCollection.md, "A collection its own release lost after it finished counts as failed"; spec/operations/dailyCollection.md, "A follow-up acts only on a completed trusted main release, and publishes before it resumes or starts afresh"; spec/operations/dailyCollection.md, "Live data older than 48 hours fails the daily run"; spec/points/retainedFreshness.md, "A manual main release on retained data prepares in its own concurrency group"; spec/points/collectionMemo.md, "A collection that stops before its snapshot keeps the answers it recorded and the earlier answers it did not reach"; spec/operations/dailyCollection.md, "A dispatched collection defers the retained-copy check only once the month's closing data is imported")`, () => effect {
     const fresh = "2026-11-19T01:00:00Z"
     const stale = "2026-11-07T12:34:00Z"
     const fast = { skip_proofs: "true", skip_browser_tests: "true" }
@@ -1408,6 +1411,8 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, Layer
     const newerMeanwhile = try daily({ runs: [actionRun(1)], jobs: { 1: actionJobs({}) }, live: stale, liveFrom: { read: 2, coverageEnd: "2026-11-19T12:00:00Z" }, outcomes: [{ conclusion: "failure", published: false }] }, ["follow-up", "1"])
     const resumed = try daily({ runs: [actionRun(1)], jobs: { 1: actionJobs({ collect: "failure" }) }, artifacts: { 1: checkpoint } }, ["follow-up", "1"])
     const busyResume = try daily({ runs: [actionRun(3), actionRun(4, { status: "in_progress", conclusion: null, event: "push" })], jobs: { 3: actionJobs({ collect: "failure" }), 4: actionJobs({ prepare: "in_progress" }) }, artifacts: { 3: checkpoint } }, ["follow-up", "3"])
+    const countsFromMonthStart = try daily({ live: fresh, addedCountsFrom: "2026-11-01T00:00:00.000Z" }, ["start"])
+    const countsFromNextMonth = try daily({ live: fresh, addedCountsFrom: "2026-12-01T00:00:00.000Z" }, ["start"])
     const count = (ran: { readonly code: number; readonly world: World }) => ({ code: ran.code, dispatched: ran.world.dispatched.length, reruns: ran.world.reruns })
     assert.deepStrictEqual({
       decided,
@@ -1436,6 +1441,8 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, Layer
       newerMeanwhile: count(newerMeanwhile),
       resumed: { code: resumed.code, dispatched: resumed.world.dispatched },
       busyResume: count(busyResume),
+      countsFromMonthStart: { code: countsFromMonthStart.code, dispatched: countsFromMonthStart.world.dispatched },
+      countsFromNextMonth: { code: countsFromNextMonth.code, dispatched: countsFromNextMonth.world.dispatched },
       workflows: try Effect.try(() => collectionWorkflows()),
     }, {
       decided: {
@@ -1493,6 +1500,8 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, Layer
       newerMeanwhile: { code: 0, dispatched: 1, reruns: [] },
       resumed: { code: 0, dispatched: [{ ...fast, discussion_resume_run: "1" }] },
       busyResume: { code: 1, dispatched: 0, reruns: [] },
+      countsFromMonthStart: { code: 0, dispatched: [fast] },
+      countsFromNextMonth: { code: 0, dispatched: [{ ...fast, defer_retained_attribution: "true" }] },
       workflows: {
         prepareNeedsMemo: true,
         mintsCollectorToken: { mainPush: true, mainManual: true, mainRetained: false, developPush: false, developManual: false },

@@ -315,7 +315,7 @@ effect function batchCoversMonthStart(monthStart: number) {
   for (const project of active) {
     for (const repository of recordsOf(project, "repositories")) {
       const countsFrom = typeof repository.countsFrom === "string" ? Date.parse(repository.countsFrom) : Number.NaN
-      if (Number.isFinite(countsFrom) && countsFrom >= monthStart) continue
+      if (Number.isFinite(countsFrom) && countsFrom > monthStart) continue
       const names = [repository.id, ...(Array.isArray(repository.aliases) ? repository.aliases : [])].filter((name): name is string => typeof name === "string")
       if (!names.some((name) => reached.has(name.toLowerCase()))) return false
     }
