@@ -19,6 +19,14 @@ describe("candidatePortsFor", () => {
     expect(candidatePortsFor(configured("export PORT=4123 && cargo run"))).toEqual([4123]);
   });
 
+  it("probes the last PORT assignment and lets a flag win", () => {
+    expect(candidatePortsFor(configured("PORT=1111 PORT=2222 cargo run"))).toEqual([2222]);
+    expect(candidatePortsFor(configured("env PORT=1111 PORT=2222 cargo run"))).toEqual([2222]);
+    expect(candidatePortsFor(configured("export PORT=1111 && PORT=2222 cargo run"))).toEqual([2222]);
+    expect(candidatePortsFor(configured("PORT=1111 PORT=abc cargo run"))).toEqual([3000, 8080]);
+    expect(candidatePortsFor(configured("PORT=1111 cargo run -- serve --port 2222"))).toEqual([2222]);
+  });
+
   it("keeps flag ports and ignores a fractional port", () => {
     expect(candidatePortsFor(configured("cargo run -- serve --port 4123"))).toEqual([4123]);
     expect(candidatePortsFor(configured("PORT=4123.5 cargo run"))).toEqual([3000, 8080]);
