@@ -346,7 +346,13 @@ export function findJob(job: JobKey): { readonly runId: string; readonly state: 
   let runId: string;
   try { runId = fs.readFileSync(byJob(job), "utf8"); } catch { return null; }
   const state = readJob(runId);
-  if (state && ((state.s === "finished" && (state.collectedAt ?? null) === null && Date.now() - state.at < JOIN_FINISHED_MS) || isLive(runId, state)) && onItsFiles(runId, state)) return { runId, state };
+  // A finished job dated ahead of now (the clock stepped back after it
+  // finished) has a negative age: it is not within the join window, however
+  // far ahead it is dated, so a retry runs anew instead of joining it for
+  // the whole skew plus the window.
+  const age = state?.s === "finished" ? Date.now() - state.at : Number.POSITIVE_INFINITY;
+  const joinable = state?.s === "finished" && (state.collectedAt ?? null) === null && age >= 0 && age < JOIN_FINISHED_MS;
+  if (state && (joinable || isLive(runId, state)) && onItsFiles(runId, state)) return { runId, state };
   forgetKey(job, runId);
   return null;
 }

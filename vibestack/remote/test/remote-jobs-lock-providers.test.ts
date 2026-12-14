@@ -4,13 +4,13 @@ import os from "node:os";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { addressOf, boatProvider, boatTypeFor, findKey, jsonValues } from "../boat.ts";
-import { judge, keepOn, openJournal, PREPARE_MS, replaces, stallCpuMs, type JobClock, type Lifetime, type Replacing } from "../job.ts";
+import { claimJob, findJob, judge, keepOn, openJournal, PREPARE_MS, replaces, stallCpuMs, writeJob, type JobClock, type Lifetime, type Replacing } from "../job.ts";
 import { withLock, withLockBy } from "../lock.ts";
 import { findWorktree, normalizeOrigin, readState } from "../machine.ts";
 import { sandboxOf } from "../box.ts";
 import { providerFor } from "../provider.ts";
 import { decodeFromBox, type FromBox, type Numbered, type RunRecord } from "../wire.ts";
-import { dirs, fakeTools, git, registerCleanup, repo, write } from "./helpers.ts";
+import { dirs, fakeTools, git, jobKey, registerCleanup, repo, write } from "./helpers.ts";
 
 registerCleanup();
 
@@ -171,6 +171,26 @@ describe("jobs", () => {
     await whenLastOver;
     expect({ renewals: last.count(), said: last.said }).toEqual({ renewals: 2, said: [] });
   }, 300_000);
+
+  it("does not join a finished job dated in the future, and forgets its key", () => {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), "vsr-findjob-"));
+    dirs.push(home);
+    vi.stubEnv("HOME", home);
+    try {
+      const job = jobKey("a");
+      const info = { job, key: "k1", cwd: "", script: "check", argv: ["pnpm", "check"], tree: "b".repeat(40), kind: "result" as const, client: "c1" };
+      const now = Date.now();
+      writeJob("run-future", { s: "finished", startedAt: now, at: now + 24 * 60 * 60_000, exitCode: 0, info });
+      expect(claimJob(job, "run-future")).toBe(true);
+      expect(findJob(job)).toBeNull();
+      expect(fs.existsSync(path.join(home, ".vibestack", "runs", "by-job", job))).toBe(false);
+      writeJob("run-recent", { s: "finished", startedAt: now - 1000, at: now - 500, exitCode: 0, info });
+      expect(claimJob(job, "run-recent")).toBe(true);
+      expect(findJob(job)?.runId).toBe("run-recent");
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
 });
 
 describe("lock", () => {
