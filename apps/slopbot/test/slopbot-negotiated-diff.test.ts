@@ -58,4 +58,19 @@ describe("an exact GitHub diff section", () => {
     const later = ["@@ -5 +5 @@", "-later", "+last"];
     expect(modifiedDiffSection(diff([...second, ...later]), filename)).toBeUndefined();
   });
+
+  it("refuses no-newline hunks that stop before end of file while accepting genuine EOF hunks", () => {
+    const noNewlineBoth = "@@ -1,1 +1,1 @@\n-foo\n\\ No newline at end of file\n+baz\n\\ No newline at end of file";
+    expect(patchMatchesTexts(noNewlineBoth, "foobar\n", "bazbar\n")).toBe(false);
+    expect(patchMatchesTexts(noNewlineBoth, "foo\nc\n", "baz\nc\n")).toBe(false);
+    expect(patchMatchesTexts(noNewlineBoth, "foo", "baz")).toBe(true);
+
+    const addTrailingNewline = "@@ -1,1 +1,1 @@\n-foo\n\\ No newline at end of file\n+foo";
+    expect(patchMatchesTexts(addTrailingNewline, "foobar\n", "foo\nbar\n")).toBe(false);
+    expect(patchMatchesTexts(addTrailingNewline, "foo", "foo\n")).toBe(true);
+
+    const dropTrailingNewline = "@@ -1,1 +1,1 @@\n-foo\n+foo\n\\ No newline at end of file";
+    expect(patchMatchesTexts(dropTrailingNewline, "foo\nbar\n", "foobar\n")).toBe(false);
+    expect(patchMatchesTexts(dropTrailingNewline, "foo\n", "foo")).toBe(true);
+  });
 });

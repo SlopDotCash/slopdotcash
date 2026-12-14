@@ -1,5 +1,5 @@
 // spec/slopbot/valueEvidence.md, "Line counts come from the exact patch or from hash-verified file text, and must sum to the commit's totals"
-import { hunkHeader, lineStarts, noNewlineMarker, parseHunks } from "./patchReplay.ts";
+import { endsWithNewline, hunkHeader, lineStarts, noNewlineMarker, parseHunks } from "./patchReplay.ts";
 
 export interface DiffSection {
   readonly patch: string;
@@ -89,6 +89,8 @@ export function patchMatchesTexts(patch: string, before: string, after: string):
       !before.startsWith(hunk.before, oldStart) || !after.startsWith(hunk.after, newStart)) return false;
     oldCursor = oldStart + hunk.before.length;
     newCursor = newStart + hunk.after.length;
+    if ((hunk.before.length > 0 && !endsWithNewline(hunk.before) && oldCursor !== before.length) ||
+      (hunk.after.length > 0 && !endsWithNewline(hunk.after) && newCursor !== after.length)) return false;
   }
   return before.slice(oldCursor) === after.slice(newCursor);
 }
