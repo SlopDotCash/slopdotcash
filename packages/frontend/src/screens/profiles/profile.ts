@@ -1,4 +1,4 @@
-// spec/frontend/views.md, "A profile login resolves through membership, current actors, directory and journal in that order, and any current source vetoes a stale login"; spec/frontend/projections.md, "Ordinary public payment rows require finalized evidence and a public account"; spec/slopbot/categories.md, "The verdict schema has ten categories and the PRD table names their actions"
+// spec/frontend/views.md, "A profile login resolves through membership, current actors, directory and journal in that order, and any current source vetoes a stale login"; spec/frontend/projections.md, "Ordinary public payment rows require finalized evidence and a public account"; spec/settlement/publicRecords.md, "Testnet rows appear only on staging"; spec/slopbot/categories.md, "The verdict schema has ten categories and the PRD table names their actions"
 import { githubUserIdFromNodeId } from "@repo/backend/nodeId";
 import type { LeaderboardSnapshot, ProfileRecord, RepositoryRegistry } from "@repo/points/client";
 import type { CycleContributor, CycleIndexEntry, DirectTransfer, PublicVaultPayment } from "@repo/settlement/client";
@@ -90,7 +90,7 @@ function usdMicro(payment: PublicVaultPayment, tier: Tier): boolean {
 export function moneyReceived({ tier, cycles, direct, vault }: MoneyParts): bigint | undefined {
   if (cycles === undefined || direct === undefined || vault === undefined) return undefined;
   const fromCycles = cycles.reduce((sum, { contributor }) => sum + (contributor.state === "paid" ? minor(contributor.paidMinor) : 0n), 0n);
-  const fromDirect = direct.reduce((sum, payment) => sum + minor(payment.amountMicro), 0n);
+  const fromDirect = direct.reduce((sum, payment) => sum + (tier !== "staging" && isNetworkKey(payment.network) && NETWORKS[payment.network].testnet ? 0n : minor(payment.amountMicro)), 0n);
   const fromVault = vault.reduce((sum, payment) => sum + (usdMicro(payment, tier) ? minor(payment.netBase) : 0n), 0n);
   return fromCycles + fromDirect + fromVault;
 }
