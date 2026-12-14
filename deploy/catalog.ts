@@ -272,7 +272,7 @@ export function loadReviewedConfigs(rootDir: string): readonly ReviewedConfig[] 
     const wranglerDir = path.join(appsDir, app, "wrangler");
     if (!fs.existsSync(wranglerDir) || !fs.statSync(wranglerDir).isDirectory()) continue;
     for (const fileName of fs.readdirSync(wranglerDir).sort(byteOrder)) {
-      if (!fileName.endsWith(".jsonc")) continue;
+      if (!fileName.toLowerCase().endsWith(".jsonc")) continue;
       const relPath = `apps/${app}/wrangler/${fileName}`;
       const absPath = path.join(rootDir, relPath);
       const bytes = fs.readFileSync(absPath);
