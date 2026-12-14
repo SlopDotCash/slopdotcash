@@ -701,7 +701,7 @@ import { github } from "@repo/platform/github"
 import { type GitHubFake, githubFake } from "@repo/platform/testing/github"
 import { release } from "../src/programs/release.vibe"
 import { LockUnobserved } from "../src/publicationLock/group.vibe"
-import { BundleRefused } from "../src/release/manifest/inventory.vibe"
+import { BundleRefused, inventory } from "../src/release/manifest/inventory.vibe"
 import { canonicalSnapshot, githubDigest, publishedRegistryPath, registrySnapshotPath, releaseRegistry } from "../src/release/run/collect.vibe"
 import { StagingHistoryRefused } from "../src/release/run/history.vibe"
 import { readCollection, writeCollection } from "../src/release/manifest/release.vibe"
@@ -1789,5 +1789,28 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, Layer
       leaderboardCounts: [1, 1, 1, "anthropic/claude-sonnet-4.5"],
       inheritedModelKeys: ["__proto__/glm-5", "constructor/gpt-5"],
     })
+  }))
+
+  it.effect('a reserved bundle path collides with its case twin and counts toward the aggregate bound (spec/operations/release.md, "Every required check binds the same source and built artifact")', () => scoped(effect {
+    const fs = try FileSystem.FileSystem
+    const files = try Path.Path
+    const bounds = { directories: 4, files: 4, fileBytes: 1024, totalBytes: 4096 }
+    const reserved = new Set(["MANIFEST.json"])
+    const twin = try fs.makeTempDirectoryScoped({ prefix: "slop-inventory-twin-" })
+    try fs.writeFileString(files.join(twin, "MANIFEST.json"), "{}")
+    try fs.writeFileString(files.join(twin, "manifest.json"), "{}")
+    const collision = inventory(twin, bounds, reserved) catch (error) => described(error)
+    const clean = try fs.makeTempDirectoryScoped({ prefix: "slop-inventory-clean-" })
+    try fs.writeFileString(files.join(clean, "MANIFEST.json"), "{}")
+    try fs.writeFileString(files.join(clean, "index.html"), "<p>hi</p>")
+    const records = try inventory(clean, bounds, reserved)
+    const heavy = try fs.makeTempDirectoryScoped({ prefix: "slop-inventory-heavy-" })
+    try fs.writeFileString(files.join(heavy, "MANIFEST.json"), "0123456789")
+    const oversize = inventory(heavy, { ...bounds, totalBytes: 4 }, reserved) catch (error) => described(error)
+    try Effect.try(() => assert.deepStrictEqual({ collision, paths: records.map((record) => record.path), oversize }, {
+      collision: "BundleRefused",
+      paths: ["index.html"],
+      oversize: "BundleRefused",
+    }))
   }))
 })

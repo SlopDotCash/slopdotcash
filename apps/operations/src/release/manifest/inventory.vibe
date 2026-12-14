@@ -85,15 +85,22 @@ export effect function inventory(root: string, bounds: Bounds, reserved: Readonl
         continue
       }
       if (info.type !== "File") throw new BundleRefused({ message: `bundle entries must be regular files: ${quoted(path)}` })
-      if (reserved.has(path)) continue
-      if (records.length >= bounds.files) throw new BundleRefused({ message: `bundle exceeds the ${bounds.files}-file bound` })
       const size = Number(info.size)
-      if (size > bounds.fileBytes) throw new BundleRefused({ message: `bundle file exceeds the ${bounds.fileBytes}-byte bound: ${quoted(path)}` })
-      totalBytes += size
-      if (totalBytes > bounds.totalBytes) throw new BundleRefused({ message: `bundle exceeds the ${bounds.totalBytes}-byte aggregate bound` })
+      // Reserved paths are exempt from the records, not from the accounting: one must still
+      // collide with a case-twin recorded path (the same file on a case-insensitive
+      // filesystem) and its bytes still count toward the aggregate bound.
       const key = collisionKey(path)
       if (seen.has(key)) throw new BundleRefused({ message: `bundle contains a case-insensitive path collision: ${quoted(path)}` })
       seen.add(key)
+      if (reserved.has(path)) {
+        totalBytes += size
+        if (totalBytes > bounds.totalBytes) throw new BundleRefused({ message: `bundle exceeds the ${bounds.totalBytes}-byte aggregate bound` })
+        continue
+      }
+      if (records.length >= bounds.files) throw new BundleRefused({ message: `bundle exceeds the ${bounds.files}-file bound` })
+      if (size > bounds.fileBytes) throw new BundleRefused({ message: `bundle file exceeds the ${bounds.fileBytes}-byte bound: ${quoted(path)}` })
+      totalBytes += size
+      if (totalBytes > bounds.totalBytes) throw new BundleRefused({ message: `bundle exceeds the ${bounds.totalBytes}-byte aggregate bound` })
       const contents = fs.readFile(absolute) catch effect () => {
         throw new BundleRefused({ message: `bundle file is unreadable: ${quoted(path)}` })
       }
