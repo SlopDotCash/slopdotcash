@@ -113,7 +113,7 @@ export const SecurityCase = Schema.Struct({
   triagers: Schema.optional(Schema.Array(Triager)),
   events: Schema.optional(Schema.Array(CaseEvent)),
   deposit: Schema.optional(Schema.NullOr(Schema.Unknown)),
-});
+}).check(Schema.makeFilter((record) => record.settlement === null || ((record.settlement.generation === undefined) === (record.settlement.transactionIds === undefined) && (record.settlement.generation === undefined) === (record.settlement.confirmedTransactionIds === undefined) && (record.settlement.generation === undefined) === (record.settlement.remainingTransfers === undefined) && (record.settlement.generation === undefined) === (record.settlement.recovery === undefined)), { expected: "a security case settlement generation accompanies its transactions" }));
 
 export const CaseList = Schema.Struct({
   viewer: Schema.Struct({ githubId: Schema.String, githubLogin: Schema.String }),
