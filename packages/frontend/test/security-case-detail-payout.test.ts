@@ -61,7 +61,7 @@ function record(v: Variant, id: string): SecurityCase {
     settlement: v.settlement,
     paymentNetworks: [],
     paymentDeadline: null,
-    advisory: { repository: "acme/app", ghsa: "GHSA-probe-0001", url: "https://github.com/acme/app/security/advisories/GHSA-probe-0001" },
+    advisory: { repository: "acme/app", ghsa: "GHSA-probe-0001", url: "https://github.com/acme/app/security/advisories/GHSA-probe-0001", githubState: null },
     receiptState: "confirmed",
     remediationState: "not-started",
     disclosureState: "embargoed",

@@ -26,7 +26,7 @@ export const maintainerCase: SecurityCase = {
   settlement: null,
   paymentNetworks: [],
   paymentDeadline: null,
-  advisory: { repository: "acme/vault", ghsa: "GHSA-2c3f-4g5h-6j7m", url: "https://github.com/acme/vault/security/advisories/GHSA-2c3f-4g5h-6j7m" },
+  advisory: { repository: "acme/vault", ghsa: "GHSA-2c3f-4g5h-6j7m", url: "https://github.com/acme/vault/security/advisories/GHSA-2c3f-4g5h-6j7m", githubState: null },
   receiptState: "triaging",
   remediationState: "not-started",
   disclosureState: "embargoed",
