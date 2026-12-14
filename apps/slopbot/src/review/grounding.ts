@@ -21,9 +21,20 @@ export function evidenceFound(evidence: string[], itemText: string): boolean {
 }
 
 /** @throws {never} */
+function canonicalPath(path: string): string {
+  const parts: string[] = [];
+  for (const part of path.replaceAll("\\", "/").split("/")) {
+    if (part === "" || part === ".") continue;
+    if (part === ".." && parts.length > 0 && parts[parts.length - 1] !== "..") parts.pop();
+    else parts.push(part);
+  }
+  return parts.join("/");
+}
+
+/** @throws {never} */
 //@ pure
 export function ruleQuoted(rule: RuleRef, policy: PolicyText[]): boolean {
-  return substantive(rule.quote) && policy.some((file) => file.path === rule.source && file.text.includes(rule.quote));
+  return substantive(rule.quote) && policy.some((file) => canonicalPath(file.path) === canonicalPath(rule.source) && file.text.includes(rule.quote));
 }
 
 /** @throws {never} */
