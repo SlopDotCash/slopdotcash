@@ -1,0 +1,11 @@
+// spec/points/corrections.md, "Chunks are verified by digest, assembled only when complete, and applied only under the owner-reviewed digest"
+import { assert, describe, it } from "@effect/vitest"
+import { correctionsApplyMode } from "../src/corrections/apply/command.vibe"
+
+const citation = `spec/points/corrections.md, "Chunks are verified by digest, assembled only when complete, and applied only under the owner-reviewed digest"`
+
+describe("correctionsApplyMode", () => {
+  it(`reads the corrections apply mode in any letter case (${citation})`, () => {
+    assert.deepStrictEqual(["preview", "Preview", " APPLY ", "apply", "publish", "", undefined].map((value) => correctionsApplyMode(value)), ["preview", "preview", "apply", "apply", undefined, undefined, undefined])
+  })
+})

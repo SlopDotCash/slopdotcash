@@ -45,9 +45,15 @@ effect function during<A, E, R>(phase: Phase, step: A!E!R) {
   return done
 }
 
+export function correctionsApplyMode(value: string | undefined): "preview" | "apply" | undefined {
+  const mode = value?.trim().toLowerCase()
+  return mode === "preview" || mode === "apply" ? mode : undefined
+}
+
 effect function parsedArguments(args: ReadonlyArray<string>) {
-  const [manifestPath, output, mode, flag, reviewed, ...rest] = args
-  if (manifestPath === undefined || output === undefined || (mode !== "preview" && mode !== "apply") || rest.length > 0) throw refused(usage)
+  const [manifestPath, output, rawMode, flag, reviewed, ...rest] = args
+  const mode = correctionsApplyMode(rawMode)
+  if (manifestPath === undefined || output === undefined || mode === undefined || rest.length > 0) throw refused(usage)
   if (flag === undefined && reviewed === undefined && mode === "preview") return { manifestPath, output, mode, reviewedDigest: "" } satisfies ApplyArguments
   if (flag !== "--reviewed-sha256" || reviewed === undefined || !digestPattern.test(reviewed)) throw refused(usage)
   return { manifestPath, output, mode, reviewedDigest: reviewed } satisfies ApplyArguments
