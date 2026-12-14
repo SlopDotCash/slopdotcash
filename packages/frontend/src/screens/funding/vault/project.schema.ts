@@ -30,12 +30,19 @@ export const FundingDeployment = Schema.Struct({
 
 export const FundingAsset = Schema.Struct({ network: Schema.String, address: Schema.String, decimals: Schema.Number });
 
+const FundingCycleCaps = Schema.Array(Schema.Struct({ cycleId: Schema.String, monthlyCapMinor: Schema.String })).check(
+  Schema.makeFilter(
+    (caps: ReadonlyArray<{ readonly cycleId: string; readonly monthlyCapMinor: string }>) => new Set(caps.map((cap) => cap.cycleId)).size === caps.length,
+    { expected: "cycle caps with unique cycle ids" },
+  ),
+);
+
 export const FundingReward = Schema.Struct({
   kind: Schema.String,
   chain: Schema.optional(Schema.String),
   monthlyCapMinor: Schema.optional(Schema.String),
   monthlyCapDisplay: Schema.optional(Schema.String),
-  cycleCaps: Schema.optional(Schema.Array(Schema.Struct({ cycleId: Schema.String, monthlyCapMinor: Schema.String }))),
+  cycleCaps: Schema.optional(FundingCycleCaps),
   asset: Schema.optional(Schema.NullOr(FundingAsset)),
 });
 
