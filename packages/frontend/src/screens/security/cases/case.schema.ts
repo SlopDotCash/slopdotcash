@@ -113,7 +113,8 @@ export const SecurityCase = Schema.Struct({
   triagers: Schema.optional(Schema.Array(Triager)),
   events: Schema.optional(Schema.Array(CaseEvent)),
   deposit: Schema.optional(Schema.NullOr(Schema.Unknown)),
-});
+  reservation: Schema.optional(Schema.NullOr(Schema.Struct({ rootCauseKey: Schema.optional(Schema.NullOr(Schema.String)), grossMinor: Schema.String, currency: Schema.String, policyRevision: Schema.optional(Schema.Number), reservedAt: Schema.String }))),
+}).check(Schema.makeFilter((record) => record.reservation === undefined || record.reservation === null || (record.reservation.policyRevision !== undefined && Number.isInteger(record.reservation.policyRevision) && record.reservation.policyRevision > 0), { expected: "a security case reservation names its policy revision" }));
 
 export const CaseList = Schema.Struct({
   viewer: Schema.Struct({ githubId: Schema.String, githubLogin: Schema.String }),
