@@ -128,6 +128,7 @@ function jpegMetadata(bytes: Uint8Array, complete: boolean): Dimensions | null {
   if (bytes.length < 12 || bytes[0] !== 0xff || bytes[1] !== 0xd8) return null;
   let offset = 2;
   let width = 0;
+  let frameComponents: number[] = [];
   while (offset + 3 < bytes.length) {
     if (bytes[offset] !== 0xff) return null;
     while (offset < bytes.length && bytes[offset] === 0xff) offset += 1;
@@ -146,8 +147,21 @@ function jpegMetadata(bytes: Uint8Array, complete: boolean): Dimensions | null {
       if ((precision !== 8 && precision !== 12) || !usefulImageDimensions(width, height) || components < 1 || components > 4 || segmentLength < 8 + components * 3) {
         return null;
       }
+      frameComponents = Array.from({ length: components }, (_, index) => bytes[offset + 8 + index * 3] ?? -1);
+      if (new Set(frameComponents).size !== components) return null;
     }
     if (marker === 0xda) {
+      const scanComponents = bytes[offset + 2] ?? 0;
+      const selectors = Array.from({ length: scanComponents }, (_, index) => bytes[offset + 3 + index * 2] ?? -1);
+      if (
+        scanComponents < 1 ||
+        scanComponents > frameComponents.length ||
+        segmentLength !== 6 + scanComponents * 2 ||
+        new Set(selectors).size !== scanComponents ||
+        selectors.some((selector) => !frameComponents.includes(selector))
+      ) {
+        return null;
+      }
       const scanStart = offset + segmentLength;
       const hasEoi = bytes.length >= 2 && bytes[bytes.length - 2] === 0xff && bytes[bytes.length - 1] === 0xd9;
       const scanEnd = complete ? bytes.length - 2 : bytes.length;
