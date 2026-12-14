@@ -20,6 +20,10 @@ export effect function checkoutHead() {
   return (utf8Text(bytes) ?? "").trim()
 }
 
+export function actionsEnabled(value: string | undefined): boolean {
+  return value?.trim().toLowerCase() === "true"
+}
+
 export effect function protectedCheckout(input: { readonly refs: ReadonlyArray<string>; readonly events?: ReadonlyArray<string>; readonly workflowRef?: string; readonly mode?: string; readonly message: string }) {
   const actions = try variable("GITHUB_ACTIONS")
   const event = try variable("GITHUB_EVENT_NAME")
@@ -30,13 +34,13 @@ export effect function protectedCheckout(input: { readonly refs: ReadonlyArray<s
   const repository = try variable("GITHUB_REPOSITORY")
   const mode = try variable("VETTING_QUALIFICATION_MODE")
   const exact =
-    actions === "true" &&
+    actionsEnabled(actions) &&
     (input.events ?? ["workflow_dispatch"]).includes(event ?? "") &&
     ref !== undefined &&
     input.refs.includes(ref) &&
     sha !== undefined &&
-    /^[a-f0-9]{40}$/u.test(sha) &&
-    head === sha &&
+    /^[a-fA-F0-9]{40}$/u.test(sha) &&
+    head.toLowerCase() === sha.toLowerCase() &&
     (input.workflowRef === undefined || (repository === "SlopDotCash/slopdotcash" && workflow === input.workflowRef)) &&
     (input.mode === undefined || mode === input.mode)
   if (!exact || sha === undefined || ref === undefined) throw new CheckoutRefused({ message: input.message })

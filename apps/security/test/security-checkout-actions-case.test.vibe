@@ -1,0 +1,11 @@
+// spec/security/scanController.md, "A run dispatches only when every gate holds and otherwise skips"
+import { assert, describe, it } from "@effect/vitest"
+import { actionsEnabled } from "../src/programs/checkout.vibe"
+
+const citation = `spec/security/scanController.md, "A run dispatches only when every gate holds and otherwise skips"`
+
+describe("actionsEnabled", () => {
+  it(`reads the Actions gate in any letter case (${citation})`, () => {
+    assert.deepStrictEqual(["true", "TRUE", " True ", "false", "1", "", undefined].map((value) => actionsEnabled(value)), [true, true, true, false, false, false, false])
+  })
+})
