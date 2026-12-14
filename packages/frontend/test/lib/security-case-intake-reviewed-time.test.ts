@@ -43,4 +43,10 @@ it('refuses a security case where a security case intake carries its reviewed ti
   expect(caseOf(caseRecordOf({ intake: intakeOf({ reviewedAt: " 2026-12-02T00:00:00.000Z " }) }))).toBeUndefined();
   expect(caseOf(caseRecordOf({ intake: intakeOf({ reviewedAt: "2026-13-40T99:99:99Z" }) }))).toBeUndefined();
   expect(caseOf(caseRecordOf({ intake: intakeOf({ reviewedAt: "2026-12-02T00:00:00.000Z\u200B" }) }))).toBeUndefined();
+  expect(caseOf(caseRecordOf({ intake: intakeOf({ reviewedAt: "2026-02-30T00:00:00.000Z" }) }))).toBeUndefined();
+  expect(caseOf(caseRecordOf({ intake: intakeOf({ reviewedAt: "2026-04-31T00:00:00Z" }) }))).toBeUndefined();
+  expect(caseOf(caseRecordOf({ intake: intakeOf({ reviewedAt: "2026-02-29T00:00:00Z" }) }))).toBeUndefined();
+  expect(caseOf(caseRecordOf({ intake: intakeOf({ reviewedAt: "2026-12-01T24:00:00Z" }) }))).toBeUndefined();
+  expect(caseOf(caseRecordOf({ intake: intakeOf({ reviewedAt: "2028-02-29T00:00:00Z" }) }))).toBeDefined();
+  expect(caseOf(caseRecordOf({ intake: { reviewedAt: null } }))).toBeUndefined();
 });
