@@ -14,6 +14,7 @@ interface Seen {
   readonly host: string
   readonly path: string
   readonly page: string | null
+  readonly after: string | null
   readonly authorized: boolean
 }
 
@@ -35,6 +36,7 @@ service Harness {
   readonly seen: ReadonlyArray<Seen>
   readonly fake: Fake
   readonly issues: ReadonlyArray<number>
+  readonly advisories: ReadonlyArray<string>
   readonly alterations: Alteration[]
   request(path: string, sent?: Sent): Answer!!
 }
@@ -58,12 +60,13 @@ async function setUp() {
   fake.world.addMember("slop-org", "octo")
   fake.world.addMember("far-org", "drifter")
   const issues = ["First", "Second", "Third"].map((title) => fake.world.addIssue({ repo: "octo/tool-1", author: "octo", title }))
+  const advisories = ["First", "Second", "Third"].map((summary, index) => fake.world.addAdvisory("octo/tool-1", { author: "octo", summary, createdAt: `2026-01-0${index + 1}T00:00:00Z` }).ghsaId).reverse()
   fake.world.addInstallation({ id: 77, account: "octo", repositories: "all", permissions: { metadata: "read" }, app: appId })
   const alterations: Alteration[] = []
   let tokensMinted = 0
   const outbound: Handler = async (request) => {
     const url = new URL(request.url)
-    seen.push({ method: request.method, host: url.host, path: url.pathname, page: url.searchParams.get("page"), authorized: request.headers.has("authorization") })
+    seen.push({ method: request.method, host: url.host, path: url.pathname, page: url.searchParams.get("page"), after: url.searchParams.get("after"), authorized: request.headers.has("authorization") })
     if (url.host === "elsewhere.test") return new Response("[]", { status: 200, headers: { "content-type": "application/json" } })
     if (url.pathname === "/repos/octo/tool-1/commits/" + "1".repeat(40)) {
       const accept = request.headers.get("accept")
@@ -96,15 +99,16 @@ async function setUp() {
     vars: { GITHUB_TOKEN: fake.tokens.user("octo"), APP_ID: app.id, APP_PRIVATE_KEY: app.privateKeyPem, WEBHOOK_SECRET: webhookSecret },
     outbound,
   })
-  return { seen, fake, issues, alterations, mf }
+  return { seen, fake, issues, advisories, alterations, mf }
 }
 
 const Started = Layer.effect(Harness, effect {
-  const { seen, fake, issues, alterations, mf } = try acquireRelease(promise(() => setUp()), (started) => promise(() => started.mf.dispose()))
+  const { seen, fake, issues, advisories, alterations, mf } = try acquireRelease(promise(() => setUp()), (started) => promise(() => started.mf.dispose()))
   return {
     seen,
     fake,
     issues,
+    advisories,
     alterations,
     request: (path, sent = {}) => promise(async () => {
       const response = await mf.dispatchFetch(`https://platform.test${path}`, { method: sent.method ?? "GET", body: sent.body, headers: sent.headers })
@@ -237,6 +241,30 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
       drifterRead: 0,
       octoRead: 5,
       searchPages: [null, "2"],
+    }))
+  })
+
+  it.effect('A security-advisory listing is read across its cursor pages and a repeated or cycling cursor is refused (spec/security/forwarding.md, "Story: Reconcile the exact privately submitted copy and verify its receipt"; spec/security/forwarding.md, "A complete matching listing chooses the earliest copy or permits retry after the quiet window")', () => effect {
+    const harness = try Harness
+    const path = "/repos/octo/tool-1/security-advisories"
+    const cursor = (after: string) => ({ path, link: `${path}?sort=created&direction=asc&per_page=2&after=${after}` })
+    const before = at(harness.seen, path).length
+    const listed = try harness.request("/advisories/octo/tool-1?perPage=2")
+    try sync(() => { harness.alterations.push(cursor("2"), cursor("2")) })
+    const repeated = try harness.request("/advisories/octo/tool-1?perPage=2")
+    try sync(() => { harness.alterations.push(cursor("2"), cursor("4"), cursor("2")) })
+    const cycling = try harness.request("/advisories/octo/tool-1?perPage=2")
+    const refused = { status: 200, body: { failure: "GitHubMalformed", path: `${path}?sort=created&direction=asc`, issue: "a next page link is not a continuation of this list" } }
+    try Effect.try(() => assert.deepStrictEqual({
+      listed,
+      repeated,
+      cycling,
+      cursors: at(harness.seen, path).slice(before).map((request) => request.after),
+    }, {
+      listed: { status: 200, body: { advisories: harness.advisories } },
+      repeated: refused,
+      cycling: refused,
+      cursors: [null, "2", null, "2", null, "2", "4"],
     }))
   })
 

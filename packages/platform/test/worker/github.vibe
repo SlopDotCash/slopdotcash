@@ -1,4 +1,4 @@
-// spec/points/ingestion.md, "A read classifies each response and waits only for a rate limit, a retried page or a gateway error"; spec/contributor/artifactTransport.md, "Each request carries a credential only at the GitHub authority"; spec/slopbot/webhookDelivery.md, "Bounded bytes and strict object decoding are required"; spec/slopbot/installation.md, "Every Slopbot effect requires an active installation"
+// spec/points/ingestion.md, "A read classifies each response and waits only for a rate limit, a retried page or a gateway error"; spec/contributor/artifactTransport.md, "Each request carries a credential only at the GitHub authority"; spec/slopbot/webhookDelivery.md, "Bounded bytes and strict object decoding are required"; spec/slopbot/installation.md, "Every Slopbot effect requires an active installation"; spec/security/forwarding.md, "Story: Reconcile the exact privately submitted copy and verify its receipt"
 import { webCrypto } from "../../src/crypto.vibe"
 import { json, outbound } from "../../src/http.vibe"
 import { worker } from "../../src/worker.vibe"
@@ -24,6 +24,7 @@ schema Account { id: number; login: string }
 schema InstalledRepositories { repositories: ReadonlyArray<Repository> }
 schema RepositorySummary { id: number; name: string }
 schema Issue { number: number }
+schema Advisory { ghsa_id: string }
 schema Comment { id: number; body: string }
 schema CommentRequest { text: string }
 
@@ -116,6 +117,19 @@ effect function account() {
     provide layer {
       const found = try (try GitHub).json(`/users/${login}`, Account)
       return { id: found.id, login: found.login, refusals }
+    }
+  })
+}
+
+effect function advisoryPages() {
+  const owner = try param("owner")
+  const name = try param("name")
+  const search = try query()
+  const layer = try client()
+  return try reported(effect {
+    provide layer {
+      const advisories = try (try GitHub).pages(`/repos/${owner}/${name}/security-advisories?sort=created&direction=asc`, Advisory, { perPage: Number(search.get("perPage") ?? "100") })
+      return { advisories: advisories.map((advisory) => advisory.ghsa_id) }
     }
   })
 }
@@ -224,6 +238,7 @@ export default worker({
     HttpRouter.add("GET", "/pages/:login", repositoryPages()),
     HttpRouter.add("GET", "/accounts/:login", account()),
     HttpRouter.add("GET", "/search", searchPages()),
+    HttpRouter.add("GET", "/advisories/:owner/:name", advisoryPages()),
     HttpRouter.add("GET", "/repos/:owner/:name", repository()),
     HttpRouter.add("GET", "/members/:org/:login", membership()),
     HttpRouter.add("POST", "/comments/:owner/:name/:number", comment()),

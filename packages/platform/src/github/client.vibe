@@ -330,17 +330,25 @@ effect function reached(response: HttpClientResponse.HttpClientResponse, path: s
   return { status: response.status, headers: response.headers, bytes: new Uint8Array(0) } satisfies Answer
 }
 
-function listedQuery(url: URL) {
-  return JSON.stringify([...url.searchParams].filter(([name]) => name !== "page").map((entry) => JSON.stringify(entry)).sort())
+function listedQuery(url: URL, cursor: string) {
+  return JSON.stringify([...url.searchParams].filter(([name]) => name !== cursor).map((entry) => JSON.stringify(entry)).sort())
 }
 
-function continues(first: URL, current: URL, next: URL) {
+function continues(first: URL, current: URL, next: URL, followed: ReadonlySet<string>) {
   const listed = repositoryPath.exec(first.pathname)
   const rewritten = repositoryIdPath.exec(next.pathname)
   const samePath = next.pathname === first.pathname || (listed !== null && rewritten !== null && (rewritten[1] ?? "") === (listed[1] ?? ""))
-  if (next.origin !== first.origin || !samePath || next.hash !== "" || listedQuery(next) !== listedQuery(first)) return false
+  if (next.origin !== first.origin || !samePath || next.hash !== "") return false
   const pages = current.searchParams.getAll("page")
   const following = next.searchParams.getAll("page")
+  const cursors = current.searchParams.getAll("after")
+  const advancing = next.searchParams.getAll("after")
+  if (pages.length === 0 && following.length === 0) {
+    if (listedQuery(next, "after") !== listedQuery(first, "after")) return false
+    return cursors.length <= 1 && advancing.length === 1 && advancing[0] !== "" && advancing[0] !== cursors[0] && !followed.has(advancing[0] ?? "")
+  }
+  if (cursors.length > 0 && pages.length === 0) return false
+  if (listedQuery(next, "page") !== listedQuery(first, "page")) return false
   if (pages.length > 1 || following.length !== 1) return false
   const page = pages[0]
   const target = following[0] ?? ""
@@ -450,6 +458,7 @@ export function githubWith(settings: Settings): Layer.Layer<GitHub, never, HttpC
         first.searchParams.set("per_page", String(options?.perPage ?? 100))
         const items: Array<(typeof itemSchema)["Type"]> = []
         const session: Session = { anonymous: false }
+        const followed = new Set(first.searchParams.getAll("after"))
         let current = first
         for (let page = 1; ; page++) {
           const answer = try read({ method: "GET", url: current.href, accept: githubJson }, options?.limitBytes ?? defaultLimitBytes, session)
@@ -459,8 +468,10 @@ export function githubWith(settings: Settings): Layer.Layer<GitHub, never, HttpC
           if (part === undefined) return items
           const target = /^\s*<([^<>]+)>/u.exec(part)?.[1]
           const next = target === undefined ? null : URL.parse(target)
-          if (next === null || !continues(first, current, next)) throw new GitHubMalformed({ path, issue: "a next page link is not a continuation of this list" })
+          if (next === null || !continues(first, current, next, followed)) throw new GitHubMalformed({ path, issue: "a next page link is not a continuation of this list" })
           if (page >= maxPages) throw new GitHubMalformed({ path, issue: `the list has more than ${maxPages} pages` })
+          const cursor = next.searchParams.get("after")
+          if (cursor !== null) followed.add(cursor)
           current = next
         }
       },
