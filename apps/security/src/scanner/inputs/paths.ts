@@ -38,13 +38,13 @@ export const SCANNER_FILES = [
 
 export const SCANNER_EXCLUDED = ["vibestack/examples/", "vibestack/fixtures/", "vibestack/selftests/", "vibestack/studio/"] as const;
 
-const NOT_RUN = /(?:\.test\.(?:vibe|[cm]?[jt]sx?)|\.md|(?:^|\/)test\/.*)$/u;
+const NOT_RUN = /(?:\.test\.(?:vibe|[cm]?[jt]sx?)|\.md|(?:^|\/)test\/.*)$/iu;
 
 /** @throws {never} */
 export function inScannerDirectory(path: string): boolean {
   return SCANNER_DIRECTORIES.some((directory) => path.startsWith(directory)) && !SCANNER_EXCLUDED.some((directory) => path.startsWith(directory)) && !NOT_RUN.test(path);
 }
-const CODE = /\.(?:vibe|[cm]?[jt]sx?)$/u;
+const CODE = /\.(?:vibe|[cm]?[jt]sx?)$/iu;
 const IMPORT = /(?<![@\w.$])(?:from\s*|import\s*\(\s*|import\s+|require\s*\(\s*)["']([^"'\n]+)["']|(?<![@\w.$])(?:import|require)\s*\(\s*`([^`$\n]+)`|(?<=^|[;\n{}])\s*import["']([^"'\n]+)["']/gmu;
 const QUINT_BLOCK = /^```quint\n([\s\S]*?)^```/gmu;
 const QUINT_IMPORT = /^\s*import\s+[^"\n]*\bfrom\s+"([^"\n]+)"/gmu;
@@ -69,7 +69,7 @@ export type Resolved =
 
 /** @throws {never} */
 export function followsImports(path: string): boolean {
-  return !path.startsWith(GENERATOR_DIRECTORY) && (CODE.test(path) || path.endsWith(".md"));
+  return !path.startsWith(GENERATOR_DIRECTORY) && (CODE.test(path) || path.toLowerCase().endsWith(".md"));
 }
 
 const SPECIFIER_BEFORE = /(?:from|import|require\s*\(|import\s*\()\s*$/u;
