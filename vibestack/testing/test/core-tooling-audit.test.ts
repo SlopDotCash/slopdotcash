@@ -154,6 +154,9 @@ describe("redact.ts secret leak and DAG fixes", () => {
     expect(JSON.stringify(scrubbed)).not.toContain(value);
     expect(findSecrets(payload).length).toBeGreaterThan(0);
     expect(findSecrets(scrubbed)).toEqual([]);
+    expect(redactUrl("https://example.test/cb?next=%3Ftoken%3Dsecret123")).not.toContain("secret123");
+    expect(redactUrl("https://example.test/cb#next=%3Faccess_token%3Dsecret123")).not.toContain("secret123");
+    expect(redactUrl("https://example.test/cb?next=%2Fhome%3Fpage%3D2")).toContain("page%3D2");
     expect(redactUrl("https://example.test/cb?page=2&theme=dark")).toContain("theme=dark");
   });
 });
