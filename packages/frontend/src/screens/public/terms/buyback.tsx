@@ -23,8 +23,9 @@ export const buyback: TermsPage = {
       <h2>Where the money comes from</h2>
       <ul>
         <li>
-          The 2% fee on contributor rewards and returned unused funds goes to
-          the buyback.
+          The pool fee on contributor rewards and returned unused funds
+          (2% through December 2026 and 10% from January 2027) goes to the
+          buyback.
         </li>
         <li>
           The 25% share from private security bounties with that published
