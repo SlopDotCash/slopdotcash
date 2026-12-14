@@ -1,6 +1,6 @@
 // spec/settlement/reviewFund.md, "Settlement emits one receipt per counted decision, stops cleanly at cap or budget, and totals each maintainer's payouts"
 import { assert, describe, it } from "@effect/vitest";
-import { poolFeeBase } from "../src/kernels/fees.ts";
+import { ordinaryFeeBase } from "../src/kernels/fees.ts";
 import {
   computePayoutSourceDigest,
   computeReceiptSha256,
@@ -88,7 +88,7 @@ const walkReport = (
   const payouts = [...byDecider.entries()]
     .filter(([, seen]) => seen.paid > 0)
     .map(([githubUserId, seen]) => {
-      const fee = poolFeeBase(seen.gross, 202701);
+      const fee = ordinaryFeeBase(seen.gross);
       return {
         githubUserId,
         githubLogin: githubUserId === "102" ? "bob" : "alice",
@@ -128,7 +128,7 @@ const report = (
   };
   const reportSha256 = computeReportSha256(base);
   const payouts = rows.map(([githubUserId, decisions, grossBase]) => {
-    const fee = poolFeeBase(BigInt(grossBase), 202701);
+    const fee = ordinaryFeeBase(BigInt(grossBase));
     return {
       githubUserId,
       githubLogin: "alice",
