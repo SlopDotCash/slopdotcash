@@ -3,8 +3,8 @@ import { parseResult, resultProblems, resultProven } from "../src/admission/resu
 
 const inventory = "a".repeat(64);
 
-function review(provider: string, model: string, runId = "review-1") {
-  return { provider, model, promptPolicyRevision: "slop-scan-review-4", inputManifestSha256: inventory, runId, status: "completed", verdict: "no-findings", risk: "low", findingCount: 0 };
+function review(provider: string, model: string, runId = "review-1", promptPolicyRevision = "slop-scan-review-4") {
+  return { provider, model, promptPolicyRevision, inputManifestSha256: inventory, runId, status: "completed", verdict: "no-findings", risk: "low", findingCount: 0 };
 }
 
 function clean(primaryReview: ReturnType<typeof review>, specialistReview: ReturnType<typeof review> | null = null) {
@@ -41,12 +41,13 @@ describe('Pinned scan reviewers (spec/security/admission.md, "The primary review
   it("proves a clean result only from the pinned Surplus primary and specialist profiles", () => {
     assert.deepStrictEqual(proven(clean(review("surplus", "claude-sonnet-5.5"))), { proven: true, problems: [] });
     assert.deepStrictEqual(proven(clean(review("surplus", "claude-sonnet-5.5"), review("surplus", "gpt-6.1-terra", "review-2"))), { proven: true, problems: [] });
-    for (const primary of [review("unapproved", "claude-sonnet-5.5"), review("orbio", "claude-sonnet-5.5"), review("surplus", "gpt-6.1-terra")]) {
+    assert.deepStrictEqual(proven(clean(review("surplus", "claude-sonnet-5.5", "review-1", "slop-scan-synthesis-4"), review("surplus", "gpt-6.1-terra", "review-2", "slop-scan-synthesis-4"))), { proven: true, problems: [] });
+    for (const primary of [review("unapproved", "claude-sonnet-5.5"), review("orbio", "claude-sonnet-5.5"), review("surplus", "gpt-6.1-terra"), review("surplus", "claude-sonnet-5.5", "review-1", "weakened-prompts-1")]) {
       const result = proven(clean(primary));
       assert.strictEqual(result.proven, false);
       assert.deepStrictEqual(result.problems, ["The primary review was not the pinned Surplus claude-sonnet-5.5 profile"]);
     }
-    for (const specialist of [review("unapproved", "gpt-6.1-terra", "review-2"), review("surplus", "claude-sonnet-5.5", "review-2")]) {
+    for (const specialist of [review("unapproved", "gpt-6.1-terra", "review-2"), review("surplus", "claude-sonnet-5.5", "review-2"), review("surplus", "gpt-6.1-terra", "review-2", "weakened-prompts-1")]) {
       const result = proven(clean(review("surplus", "claude-sonnet-5.5"), specialist));
       assert.strictEqual(result.proven, false);
       assert.deepStrictEqual(result.problems, ["The specialist review was not the pinned Surplus gpt-6.1-terra profile"]);

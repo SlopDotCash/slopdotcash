@@ -180,7 +180,7 @@ function scanResult(input: { readonly id: string; readonly projectId: string; re
     visibilityGaps: input.scan.state === "clean" ? [] : ["The dependency install did not finish"],
     execution: null,
     reusedAssessmentId: null,
-    primaryReview: { provider: "surplus", model: "claude-sonnet-5.5", promptPolicyRevision: "fixture-1", inputManifestSha256: input.inputs, runId: "review-1", status: "completed", verdict: "no-findings", risk: "low", findingCount: 0 },
+    primaryReview: { provider: "surplus", model: "claude-sonnet-5.5", promptPolicyRevision: "slop-scan-review-4", inputManifestSha256: input.inputs, runId: "review-1", status: "completed", verdict: "no-findings", risk: "low", findingCount: 0 },
     specialistReview: null,
     artifacts: [],
     findings: [],

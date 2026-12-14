@@ -75,7 +75,7 @@ export interface QueuedRow {
 
 /** @throws {never} */
 export function scanResult(row: QueuedRow, disposition: "clean" | "incomplete", report: EvidenceObject, inventory: EvidenceObject, runId: string, at: string): string {
-  const review = { provider: "surplus", model: "claude-sonnet-5.5", promptPolicyRevision: "fixture-prompts", inputManifestSha256: inventory.sha256, runId: `${runId}-primary`, status: "completed", verdict: "no-findings", risk: "low", findingCount: 0 };
+  const review = { provider: "surplus", model: "claude-sonnet-5.5", promptPolicyRevision: "slop-scan-review-4", inputManifestSha256: inventory.sha256, runId: `${runId}-primary`, status: "completed", verdict: "no-findings", risk: "low", findingCount: 0 };
   const complete = (items: number) => ({ state: disposition === "clean" ? "complete" : "partial", items });
   return JSON.stringify({
     schemaVersion: "slop-vetting-result-v2",

@@ -524,7 +524,7 @@ function scanProblems(result: ScanResult): string[] {
   if (result.visibilityGaps.some((gap) => !advisoryReviewGap(gap))) problems.push("The scan reported visibility gaps");
   const inventory = result.assessed.inputManifestSha256;
   const reviewProblems = (review: ScanReview, name: string, model: string) => {
-    if (review.provider !== "surplus" || review.model !== model) problems.push(`The ${name} review was not the pinned Surplus ${model} profile`);
+    if (review.provider !== "surplus" || review.model !== model || (review.promptPolicyRevision !== "slop-scan-review-4" && review.promptPolicyRevision !== "slop-scan-synthesis-4")) problems.push(`The ${name} review was not the pinned Surplus ${model} profile`);
     if (review.status !== "completed") problems.push(`The ${name} review did not complete`);
     else if (review.verdict === "malicious-suspected") problems.push(`The ${name} review suspects malice`);
     if (review.inputManifestSha256 !== inventory) problems.push(`The ${name} review did not read the assessed inventory`);
