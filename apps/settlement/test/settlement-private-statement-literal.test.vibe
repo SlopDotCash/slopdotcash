@@ -1,0 +1,11 @@
+// spec/settlement/payment.md, "A reserved vault accepts an exact canonical scanner event"
+import { assert, describe, it } from "@effect/vitest"
+import { privateStatement } from "../src/securityScope/engine.vibe"
+
+const citation = `spec/settlement/payment.md, "A reserved vault accepts an exact canonical scanner event"`
+
+describe("privateStatement", () => {
+  it(`rewrites tables and leaves quoted text alone (${citation})`, () => {
+    assert.deepStrictEqual(privateStatement({ text: "SELECT * FROM payment_events WHERE note = 'payment_events'", params: [] }).text, "SELECT * FROM security_payment_events WHERE note = 'payment_events'")
+  })
+})

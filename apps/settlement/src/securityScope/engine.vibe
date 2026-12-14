@@ -14,7 +14,7 @@ import { syncRegistryVaults } from "../vault/sync.vibe"
 const privateLedger = /\b(payment_obligations|payment_events|payment_outbox|payment_attempts|payment_attempt_failures|payment_chain_cursors|payment_solana_scans|payment_solana_scan_pages|vault_snapshots)\b/gu
 
 export function privateStatement(statement: Statement): Statement {
-  return { text: statement.text.replace(privateLedger, "security_$1"), params: statement.params }
+  return { text: statement.text.split(/('(?:[^']|'')*')/gu).map((part) => part.startsWith("'") ? part : part.replace(privateLedger, "security_$1")).join(""), params: statement.params }
 }
 
 module rewrite {
