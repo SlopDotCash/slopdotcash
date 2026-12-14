@@ -579,8 +579,22 @@ export function localInstallHelpers(files: ReadonlyArray<HelperInput>, roots: Re
         if (name === "cd") {
           directory = resolveTarget(words[offset]);
         } else if (name === "pushd" && arguments_.length === 1 && !arguments_[0]?.value.startsWith("-") && !arguments_[0]?.value.startsWith("+")) {
-          directoryStack.push(directory);
-          directory = resolveTarget(arguments_[0]);
+          const target = resolveTarget(arguments_[0]);
+          if (uncertain) {
+            directoryStack.push(null);
+            directory = null;
+          } else if (target !== null) {
+            directoryStack.push(directory);
+            directory = target;
+          } else {
+            const candidate =
+              arguments_[0] && directory !== null && !(source.file === true && SCRIPT_DIRECTORY.test(arguments_[0].value))
+                ? localPath(directory, arguments_[0], true)
+                : null;
+            missing(source.path, arguments_[0]);
+            directory = null;
+            if (candidate === null) directoryStack.length = 0;
+          }
         } else if (name === "popd" && arguments_.length === 0) {
           directory = uncertain || directoryStack.length === 0 ? null : (directoryStack.pop() ?? null);
           if (uncertain) directoryStack.length = 0;
