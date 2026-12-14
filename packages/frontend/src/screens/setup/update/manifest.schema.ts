@@ -43,7 +43,7 @@ export const ManagedManifest = Schema.Struct({
   id: Schema.String,
   slug: Schema.String,
   name: Schema.String,
-  status: Schema.optional(Schema.String),
+  status: Schema.optional(Schema.Literals(["active", "paused"])),
   headline: Schema.String,
   description: Schema.String,
   image: Schema.optional(Schema.String),
