@@ -1,0 +1,12 @@
+// spec/fees/directBountyIncome.md, "Booking uses the exact completed journal and both canonical timestamps"
+import { assert, describe, it } from "@effect/vitest"
+import { evmHashOf } from "../src/directIncome/times.vibe"
+
+const citation = `spec/fees/directBountyIncome.md, "Booking uses the exact completed journal and both canonical timestamps"`
+
+describe("evmHashOf", () => {
+  it(`authenticates a direct-income receipt named in any hex case (${citation})`, () => {
+    const hash = "0x" + "ab".repeat(32)
+    assert.deepStrictEqual([hash, "0x" + "AB".repeat(32), "0X" + "Ab".repeat(32), "ab".repeat(32), "0x" + "ab".repeat(31), "0x" + "ag".repeat(32)].map((value) => evmHashOf(value)), [hash, hash, hash, undefined, undefined, undefined])
+  })
+})

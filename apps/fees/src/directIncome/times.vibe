@@ -4,7 +4,10 @@ import { SolanaRpc, isSignature } from "@repo/platform/chain/solana"
 import type { TimedReceipt } from "../../gen/fees__directBountyIncome.effect.vibe"
 import type { Transfer } from "../../gen/settlement__directBounty.ts"
 
-const evmHash = /^0x[0-9a-f]{64}$/u
+export function evmHashOf(value: string): string | undefined {
+  const lowered = value.toLowerCase()
+  return /^0x[0-9a-f]{64}$/u.test(lowered) ? lowered : undefined
+}
 
 export function unauthenticated(transfer: Transfer): TimedReceipt {
   return { network: transfer.network, transaction: transfer.transaction, height: transfer.height, chainTime: 0, authenticated: false }
@@ -37,9 +40,10 @@ export effect function receiptTime(transfer: Transfer) {
   if (transfer.network === "Solana") return try solanaReceiptTime(transfer)
   const evm = try Effect.serviceOption(EvmRpc)
   if (Option.isNone(evm)) return unauthenticated(transfer)
-  if (!evmHash.test(transfer.transaction)) return unauthenticated(transfer)
+  const hash = evmHashOf(transfer.transaction)
+  if (hash === undefined) return unauthenticated(transfer)
   const read = effect {
-    const receipt = try evm.value.finalizedReceipt(transfer.transaction as Hex)
+    const receipt = try evm.value.finalizedReceipt(hash as Hex)
     if (receipt === undefined || receipt.status !== "success" || Number(receipt.blockNumber) !== transfer.height) return unauthenticated(transfer)
     const block = try evm.value.blockByNumber(receipt.blockNumber)
     if (block === undefined || block.hash !== receipt.blockHash || !validSeconds(block.timestamp)) return unauthenticated(transfer)
