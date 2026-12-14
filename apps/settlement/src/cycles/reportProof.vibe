@@ -93,9 +93,10 @@ function addressValid(wallet: ClaimWallet) {
   return wallet.chain === "solana" ? base58Length(wallet.address) === 32 : evmAccount.test(wallet.address) && wallet.address !== zeroAccount
 }
 
-function claimUrl(wallet: ClaimWallet) {
+export function claimUrl(wallet: ClaimWallet) {
   const url = URL.parse(wallet.sourceUrl)
-  return url !== null && url.protocol === "https:" && url.hostname === "api.slop.cash" && url.pathname === `/api/v1/wallet-claims/${wallet.sourceClaimId}`
+  const host = url === null ? "" : url.hostname.endsWith(".") && !url.hostname.endsWith("..") ? url.hostname.slice(0, -1) : url.hostname
+  return url !== null && url.protocol === "https:" && host === "api.slop.cash" && url.pathname === `/api/v1/wallet-claims/${wallet.sourceClaimId}`
     && url.search === "" && url.hash === "" && url.username === "" && url.password === "" && url.port === ""
 }
 

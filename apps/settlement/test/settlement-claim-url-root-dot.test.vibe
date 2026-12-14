@@ -1,0 +1,33 @@
+// spec/settlement/unsafeDestinations.md, "An existing cycle manifest keeps its identity"
+import { assert, describe, it } from "@effect/vitest"
+import { claimUrl } from "../src/cycles/reportProof.vibe"
+
+const citation = 'spec/settlement/unsafeDestinations.md, "An existing cycle manifest keeps its identity"'
+
+function wallet(sourceUrl: string) {
+  return {
+    address: "11111111111111111111111111111111",
+    chain: "solana",
+    observedAt: "2026-12-14T00:00:00.000Z",
+    sourceActorId: "actor",
+    sourceClaimId: "claim-1",
+    sourceRecordSha256: "0".repeat(64),
+    sourceUrl,
+  } as const
+}
+
+describe("claimUrl", () => {
+  it(`reads a wallet claim URL spelled with a DNS root dot (${citation})`, () => {
+    assert.deepStrictEqual(
+      {
+        plain: claimUrl(wallet("https://api.slop.cash/api/v1/wallet-claims/claim-1")),
+        rootDot: claimUrl(wallet("https://api.slop.cash./api/v1/wallet-claims/claim-1")),
+        doubleDot: claimUrl(wallet("https://api.slop.cash../api/v1/wallet-claims/claim-1")),
+        lookalike: claimUrl(wallet("https://api.slop.cash.example.com/api/v1/wallet-claims/claim-1")),
+        otherClaim: claimUrl(wallet("https://api.slop.cash./api/v1/wallet-claims/claim-2")),
+        http: claimUrl(wallet("http://api.slop.cash./api/v1/wallet-claims/claim-1")),
+      },
+      { plain: true, rootDot: true, doubleDot: false, lookalike: false, otherClaim: false, http: false },
+    )
+  })
+})
