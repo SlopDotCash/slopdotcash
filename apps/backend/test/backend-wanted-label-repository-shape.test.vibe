@@ -1,0 +1,16 @@
+// spec/backend/mergeActivity.md, "Wanted issues are read with the activity and their label is created once"
+import { assert, describe, it } from "@effect/vitest"
+import { repositoryParts } from "../src/projects/mergeActivity/wantedLabel.vibe"
+
+describe("wanted label repository", () => {
+  it("names no repository for anything but owner/name", () => {
+    assert.strictEqual(repositoryParts("owner/repo/extra"), undefined)
+    assert.strictEqual(repositoryParts("owner/"), undefined)
+    assert.strictEqual(repositoryParts("/repo"), undefined)
+    assert.strictEqual(repositoryParts("owner"), undefined)
+  })
+
+  it("reads an owner/name repository", () => {
+    assert.deepStrictEqual(repositoryParts("owner/repo"), { owner: "owner", name: "repo" })
+  })
+})

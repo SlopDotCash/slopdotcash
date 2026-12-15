@@ -27,12 +27,19 @@ effect function ensured(repository: string, label: string) {
   return try created(repository, label)
 }
 
+export function repositoryParts(repository: string): { readonly owner: string; readonly name: string } | undefined {
+  const parts = repository.split("/")
+  const [owner = "", name = ""] = parts
+  return parts.length === 2 && owner !== "" && name !== "" ? { owner, name } : undefined
+}
+
 export effect function ensureWantedLabel(repository: string, label: string) {
-  const [owner = "", name = ""] = repository.split("/")
+  const parts = repositoryParts(repository)
+  if (parts === undefined) return "LabelReadFailed" satisfies LabelAttempt
   const app = try GitHubApp
-  const installation = app.installationFor(owner, name) catch () => undefined
+  const installation = app.installationFor(parts.owner, parts.name) catch () => undefined
   if (installation === undefined) return "LabelReadFailed" satisfies LabelAttempt
-  provide app.asInstallation(installation, scopeOf(name)) {
+  provide app.asInstallation(installation, scopeOf(parts.name)) {
     const attempt: LabelAttempt = try ensured(repository, label)
     return attempt
   }
