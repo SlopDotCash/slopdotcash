@@ -51,3 +51,27 @@ describe("shell comments", () => {
     expect(shellWrites("echo ok # note\necho x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
   });
 });
+
+describe("shellWrites 7z commands", () => {
+  it("counts the archive an add, update, delete, or rename command writes", () => {
+    expect(shellWrites("7z a gen/x.7z src", "/repo")).toEqual(["/repo/gen/x.7z"]);
+    expect(shellWrites("7z u -tzip gen/x.zip src", "/repo")).toEqual(["/repo/gen/x.zip"]);
+    expect(shellWrites("7za d gen/x.7z member", "/repo")).toEqual(["/repo/gen/x.7z"]);
+    expect(shellWrites("7zz rn gen/x.7z old new", "/repo")).toEqual(["/repo/gen/x.7z"]);
+    expect(shellWrites("7z a -- -gen.7z src", "/repo")).toEqual(["/repo/-gen.7z"]);
+  });
+  it("counts extraction members under the output directory", () => {
+    expect(shellWrites("7z x /tmp/a.7z -ogen", "/repo")).toEqual(["/repo/gen"]);
+    expect(shellWrites("7z x /tmp/a.7z spec/lock.json", "/repo")).toEqual(["/repo/spec/lock.json"]);
+    expect(shellWrites("7z x /tmp/a.7z -ospec lock.json", "/repo")).toEqual(["/repo/spec/lock.json"]);
+    expect(shellWrites("7z e /tmp/a.7z -ospec nested/lock.json", "/repo")).toEqual(["/repo/spec/lock.json"]);
+    expect(shellWrites("7z x /tmp/a.7z -i!spec/lock.json", "/repo")).toEqual(["/repo/spec/lock.json"]);
+    expect(shellWrites("7z x /tmp/a.7z ../spec/lock.json", "/repo")).toEqual(["/repo/spec/lock.json"]);
+  });
+  it("does not count listing, testing, or stdout extraction", () => {
+    expect(shellWrites("7z l /tmp/a.7z", "/repo")).toEqual([]);
+    expect(shellWrites("7z t /tmp/a.7z", "/repo")).toEqual([]);
+    expect(shellWrites("7z a -so -si < src", "/repo")).toEqual([]);
+    expect(shellWrites("7z x /tmp/a.7z -so > out.txt", "/repo")).toEqual(["/repo/out.txt"]);
+  });
+});
