@@ -8,7 +8,7 @@ import type { FeePull } from "@repo/ports/slopbot"
 import { type StoredFeeSetting, feeSettingAbsent, feeSettingOn } from "../../gen/backend__submissionFeeSettings.effect.vibe"
 import { defaultMinor } from "../../gen/backend__submissionFeeTerms.effect.vibe"
 import { type Visibility } from "../../gen/slopbot__repositoryScope.effect.vibe"
-import { type Event, type FeeExemption, type FeeFacts, type FeeGate, type FeeMode, applies, apply, askInFlight, askStands, feeStep, settingAmount, settingOn } from "../../gen/slopbot__submissionFeeGate.effect.vibe"
+import { type Event, type FeeExemption, type FeeFacts, type FeeGate, type FeeMode, applies, apply, askInFlight, askStands, feeStep, settingAmount, settingOn, unpaidCloseSeconds } from "../../gen/slopbot__submissionFeeGate.effect.vibe"
 import { absentOn404 } from "../context/load.vibe"
 import type { ReviewJob } from "../jobs/job.vibe"
 import { gateOnlyProjectId, gateOnlyRepository, observeGateOnly } from "../marketplace/store.vibe"
@@ -189,13 +189,13 @@ effect function firstAsk(target: FeeTarget, model: FeeGate, facts: FeeFacts, gat
   try (try D1).run(askItem({ pull: feePullOf(pull), projectId: target.projectId, item, stableMinor, askedAt: at }))
   try requireScope(scopedOf(target), "contributor")
   const ways = try waysAt(stableMinor, at)
-  const body = try orDie(Effect.try(() => feeNeededComment({ owner: pull.owner, repo: pull.repo, number: pull.number, repositoryId: pull.repositoryId, item, stableMinor, ways })))
+  const body = try orDie(Effect.try(() => feeNeededComment({ owner: pull.owner, repo: pull.repo, number: pull.number, repositoryId: pull.repositoryId, item, stableMinor, ways, closes: true })))
   const commentId = postedAsk(target, gate?.comment_id ?? null, body) catch effect (error) => {
     const _handedBack = handBackLease(pull, at, leaseBefore) catch () => undefined
     throw error
   }
   try stepped(claimed, { type: "confirmAsk", commentId })
-  try markAsked(pull, commentId, at)
+  try markAsked(pull, commentId, at, try isoAt(nowMillis + unpaidCloseSeconds * 1000))
   return true
 }
 
@@ -472,7 +472,7 @@ effect function firstGateOnlyAsk(target: FeeTarget, model: FeeGate, facts: FeeFa
     throw error
   }
   try stepped(claimed, { type: "confirmAsk", commentId })
-  try markAsked(pull, commentId, at)
+  try markAsked(pull, commentId, at, null)
   return true
 }
 
