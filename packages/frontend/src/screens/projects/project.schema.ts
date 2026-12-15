@@ -28,7 +28,7 @@ const Reward = Schema.Struct({
   rewardStartAt: Schema.optional(Schema.String),
   honorSystem: Schema.optional(Schema.Boolean),
   fundingState: Schema.optional(Schema.String),
-}).check(Schema.makeFilter((reward) => reward.kind !== "external-prize-share" || reward.fundingState === undefined || reward.fundingState === "external-opportunity", { expected: "an external prize reward funding state is the external opportunity" }));
+}).check(Schema.makeFilter((reward) => (reward.kind !== "external-prize-share" || reward.fundingState === undefined || reward.fundingState === "external-opportunity") && (reward.kind !== "monthly-pool" || reward.fundingState !== "external-opportunity"), { expected: "an external prize reward funding state is the external opportunity and a monthly pool funding state is not" }));
 
 const Bounty = Schema.Struct({
   rewardMode: Schema.Literals(["separate", "bounty-only"]),
