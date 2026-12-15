@@ -47,7 +47,11 @@ const receipt = (
 
 const report = (
   receipts: ReadonlyArray<ReviewFundReceiptPayload>,
-  rows: ReadonlyArray<readonly [string, number, string]>,
+  rows: ReadonlyArray<readonly [string, number, string, (number | undefined)?]>,
+  overrides?: {
+    readonly totalPaidBase: string;
+    readonly counts: ReviewFundGivingReportPayload["counts"];
+  },
 ): ReviewFundGivingReportPayload => {
   const base: ReviewFundGivingReportPayload = {
     schemaVersion: "1",
@@ -57,8 +61,8 @@ const report = (
     feePerDecisionBase: "25000000",
     maintainerCapBase: "50000000",
     monthlyBudgetBase: "75000000",
-    totalPaidBase: "75000000",
-    counts: { counted: 3, paid: 3, stoppedAtMaintainerCap: 0, stoppedAtFundBudget: 0, excluded: 0 },
+    totalPaidBase: overrides?.totalPaidBase ?? "75000000",
+    counts: overrides?.counts ?? { counted: 3, paid: 3, stoppedAtMaintainerCap: 0, stoppedAtFundBudget: 0, excluded: 0 },
     decisionsSha256: "b".repeat(64),
     reportSha256: "0".repeat(64),
     settledAt: "2027-02-01T12:00:00.000Z",
@@ -67,13 +71,13 @@ const report = (
     payouts: [],
   };
   const reportSha256 = computeReportSha256(base);
-  const payouts = rows.map(([githubUserId, decisions, grossBase]) => {
+  const payouts = rows.map(([githubUserId, decisions, grossBase, paidDecisions]) => {
     const fee = ordinaryFeeBase(BigInt(grossBase));
     return {
       githubUserId,
       githubLogin: "alice",
       decisions,
-      paidDecisions: decisions,
+      paidDecisions: paidDecisions ?? decisions,
       grossBase,
       feeBase: fee.toString(),
       netBase: (BigInt(grossBase) - fee).toString(),
@@ -144,5 +148,23 @@ describe("review fund giving report verification", () => {
     assert.deepStrictEqual(outOfMonth.violations, [
       'Receipt #3 decidedAt "2026-12-20T10:00:00.000Z" is outside report period "2027-01"',
     ]);
+  });
+
+  it('refuses a report that pays a decider it also excludes in the same month (spec/settlement/reviewFund.md, "Settlement emits one receipt per counted decision, stops cleanly at cap or budget, and totals each maintainer\'s payouts")', () => {
+    const excludedEntry = { ...receipt(1, "101"), status: "excluded" as const, amountBase: "0" };
+    const excluded = { ...excludedEntry, receiptSha256: computeReceiptSha256(fund, period, excludedEntry) };
+    const mixed = verifyGivingReport(
+      report(
+        [excluded, receipt(2, "101")],
+        [["101", 2, "25000000", 1]],
+        {
+          totalPaidBase: "25000000",
+          counts: { counted: 2, paid: 1, stoppedAtMaintainerCap: 0, stoppedAtFundBudget: 0, excluded: 1 },
+        },
+      ),
+    );
+    assert.strictEqual(mixed.ok, false);
+    assert.strictEqual(mixed.checks.payouts, false);
+    assert.deepStrictEqual(mixed.violations, ["Excluded maintainer 101 also has a paid receipt"]);
   });
 });

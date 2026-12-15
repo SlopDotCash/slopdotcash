@@ -423,6 +423,7 @@ export function verifyGivingReport(
   }
 
   const seenPulls = new Set<string>();
+  const excludedDeciders = new Set<string>();
   const paidByDecider = new Map<string, bigint>();
   const decisionsByDecider = new Map<string, number>();
   const paidDecisionsByDecider = new Map<string, number>();
@@ -488,7 +489,10 @@ export function verifyGivingReport(
     } else {
       if (receipt.status === "stopped_at_maintainer_cap") cappedCount += 1;
       else if (receipt.status === "stopped_at_fund_budget") budgetCount += 1;
-      else excludedCount += 1;
+      else {
+        excludedCount += 1;
+        excludedDeciders.add(receipt.deciderGithubId);
+      }
       if (amount !== 0n) {
         verdictIndependence = false;
         violations.push(`Unpaid receipt #${String(receipt.sequence)} (${receipt.status}) has non-zero amount ${receipt.amountBase}`);
@@ -508,6 +512,13 @@ export function verifyGivingReport(
         maintainerCap = false;
         violations.push(`Maintainer ${decider} paid ${sum.toString()} exceeds maintainer cap ${cap.toString()}`);
       }
+    }
+  }
+
+  for (const decider of excludedDeciders) {
+    if (paidByDecider.has(decider)) {
+      payoutsOk = false;
+      violations.push(`Excluded maintainer ${decider} also has a paid receipt`);
     }
   }
 
