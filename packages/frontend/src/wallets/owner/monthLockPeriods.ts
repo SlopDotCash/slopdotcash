@@ -17,8 +17,9 @@ export function chainMonth(text: string): number {
   return Number(text.replace("-", ""));
 }
 
-/** @throws {never} */
+/** @throws {RangeError} */
 export function siteMonth(period: number): string {
+  if (!isChainMonth(period)) throw new RangeError("Invalid month");
   const text = String(period);
   return `${text.slice(0, 4)}-${text.slice(4)}`;
 }
