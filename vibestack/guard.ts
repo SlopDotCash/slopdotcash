@@ -273,11 +273,60 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+/**
+ * The file a git command writes without a redirect: the last `-o`/`--output`
+ * file of `git archive`, or the file operand of `git bundle create`. `-`
+ * (stdout), a cancelled `--no-output`, and forms git itself would refuse
+ * (an unsupported bundle version, an unknown bundle option, a missing rev)
+ * write no file the guard can name, so they count nothing. Global `-C`
+ * options move the directory the file resolves against, cumulatively.
+ */
+function gitWrites(words: string[], dir: string): string[] {
+  let at = 1;
+  let base = dir;
+  const valuedGlobals = new Set(["-c", "--git-dir", "--work-tree", "--namespace", "--config-env"]);
+  for (; words[at]?.startsWith("-"); at++) {
+    const word = words[at]!;
+    if (word === "-C" && words[at + 1]) base = path.resolve(base, words[++at]!);
+    else if (word.startsWith("-C") && word.length > 2) base = path.resolve(base, word.slice(2));
+    else if (valuedGlobals.has(word)) at++;
+  }
+  if (words[at] === "archive") {
+    const valued = new Set(["--format", "--prefix", "--add-file", "--add-virtual-file", "--mtime", "--remote", "--exec"]);
+    let output: string | undefined;
+    for (let i = at + 1; i < words.length; i++) {
+      const word = words[i]!;
+      if (word === "--") break;
+      else if (word === "--no-output") output = undefined;
+      else if (word === "-o" || word === "--output") output = words[++i];
+      else if (word.startsWith("--output=")) output = word.slice("--output=".length);
+      else if (word.startsWith("-o") && word.length > 2) output = word.slice(2);
+      else if (valued.has(word)) i++;
+    }
+    return output && output !== "-" ? [path.resolve(base, output)] : [];
+  }
+  if (words[at] === "bundle" && words[at + 1] === "create") {
+    const operands: string[] = [];
+    for (let i = at + 2; i < words.length; i++) {
+      const word = words[i]!;
+      if (!operands.length && word.startsWith("-") && word !== "-") {
+        if (word === "-q" || word === "--quiet" || word === "--progress" || word.startsWith("--no-")) continue;
+        const version = word === "--version" ? words[++i] : word.startsWith("--version=") ? word.slice("--version=".length) : undefined;
+        if (version === "2" || version === "3") continue;
+        return [];
+      }
+      operands.push(word);
+    }
+    return operands.length >= 2 && operands[0] !== "-" ? [path.resolve(base, operands[0]!)] : [];
+  }
+  return [];
+}
+
+/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and the file `git archive -o` or `git bundle create` writes, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
   return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target)).concat(verb === "git" ? gitWrites([verb, ...rest], dir) : []);
   });
 }
 
