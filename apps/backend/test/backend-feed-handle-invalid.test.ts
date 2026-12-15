@@ -13,4 +13,9 @@ describe("project feed handles", () => {
     expect(handleOf("alice.example.com")).toBe("alice.example.com");
     expect(handleOf("invalid.example.com")).toBe("invalid.example.com");
   });
+
+  it("serves no uppercase or trailing-dot spelling of the invalid domain either", () => {
+    expect(handleOf("alice.INVALID")).toBe(unknownHandle);
+    expect(handleOf("alice.invalid.")).toBe(unknownHandle);
+  });
 });
