@@ -159,6 +159,17 @@ export function fenceOf(line: string): Fence | null {
 }
 
 /** @throws {never} */
+function validBranchName(branch: string): boolean {
+  if (branch === "@" || branch === "HEAD" || branch.startsWith("-") || branch.startsWith("/") || branch.endsWith("/") || branch.endsWith(".")) return false;
+  if (branch.includes("..") || branch.includes("@{") || /[~^:?*[\\]/u.test(branch)) return false;
+  for (let i = 0; i < branch.length; i++) {
+    const code = branch.charCodeAt(i);
+    if (code <= 32 || code === 127) return false;
+  }
+  return branch.split("/").every((part) => part !== "" && !part.startsWith(".") && !part.endsWith(".lock"));
+}
+
+/** @throws {never} */
 export function declarationOf(line: string): string | null {
   //@ ensures \result !== null ==> \result.length > 0
   if (!startsAt(line, declarationPrefix, 0)) return null;
@@ -170,7 +181,8 @@ export function declarationOf(line: string): string | null {
   }
   if (j === declarationPrefix.length || j + 1 >= line.length) return null;
   if (line.charCodeAt(j) !== 96 || line.charCodeAt(j + 1) !== 46) return null;
-  return line.slice(declarationPrefix.length, j);
+  const branch = line.slice(declarationPrefix.length, j);
+  return validBranchName(branch) ? branch : null;
 }
 
 /** @throws {never} */
