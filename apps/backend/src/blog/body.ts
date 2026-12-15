@@ -13,9 +13,11 @@ export function validSlug(slug: string): boolean {
   return slugAllowed(slugPattern.test(slug), slug);
 }
 
+const nothingShown = /^[\p{M}\p{Cc}\p{Cf}\s\u2800\u3164\uffa0\u115f\u1160]*$/u;
+
 /** @throws {never} */
 function textOf(text: string): BlogText {
-  return { units: text.length, blank: text.trim() === "", nul: text.includes("\u0000") };
+  return { units: text.length, blank: nothingShown.test(text), nul: text.includes("\u0000") };
 }
 
 /** @throws {never} */
