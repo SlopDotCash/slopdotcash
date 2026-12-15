@@ -50,12 +50,14 @@ export function openMemoryD1(migrations: ReadonlyArray<SqlMigration>): MemoryD1 
   }
 
   let totalChanges = raw.prepare("SELECT total_changes() AS count");
+  let directChanges = raw.prepare("SELECT changes() AS count");
   let lastRowId = raw.prepare("SELECT last_insert_rowid() AS id");
 
   const reset = () => {
     raw.deserialize(snapshot);
     raw.exec("PRAGMA foreign_keys = ON;");
     totalChanges = raw.prepare("SELECT total_changes() AS count");
+    directChanges = raw.prepare("SELECT changes() AS count");
     lastRowId = raw.prepare("SELECT last_insert_rowid() AS id");
   };
 
@@ -65,7 +67,11 @@ export function openMemoryD1(migrations: ReadonlyArray<SqlMigration>): MemoryD1 
       const before = integerField(totalChanges.get(), "count");
       const rows = statement.all(...params).map((row) => ({ ...row }));
       const after = integerField(totalChanges.get(), "count");
-      const changes = Math.max(0, after - before);
+      // `total_changes()` also counts rows a trigger or a foreign-key cascade wrote; the
+      // statement's own count is `changes()`, as the run path below reports from the driver.
+      // A statement that wrote nothing leaves `changes()` holding an earlier statement's
+      // count, so it is read only where the total moved.
+      const changes = after > before ? integerField(directChanges.get(), "count") : 0;
       return {
         results: rows,
         meta: { changes, last_row_id: changes > 0 ? integerField(lastRowId.get(), "id") : 0 },
