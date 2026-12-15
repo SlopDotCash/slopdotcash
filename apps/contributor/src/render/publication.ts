@@ -22,7 +22,7 @@ export type Unavailable =
   | { readonly reason: "notUtf8"; readonly role: Role; readonly path: string }
   | { readonly reason: "guide"; readonly role: Role; readonly message: string };
 
-const referencePath = /^references\/[a-z0-9-]{1,96}\.md$/u;
+const referencePath = /^references\/[a-z0-9](?:[a-z0-9-]{0,94}[a-z0-9])?\.md$/u;
 export const isReferencePath = (path: string): boolean => referencePath.test(path);
 
 export type Publication =
