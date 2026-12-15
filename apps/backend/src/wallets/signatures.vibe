@@ -27,7 +27,7 @@ const possessionLifetimeMs = 15 * 60_000
 
 const challengeIdPattern = /^[0-9a-f]{32}$/u
 const claimIdPattern = /^[0-9a-zA-Z_-]{1,64}$/u
-const actorIdPattern = /^\d{1,20}$/u
+const actorIdPattern = /^[1-9][0-9]{0,18}$/u
 const canonicalKeys = "address,audience,challengeId,claimId,expiresAt,githubActorId,issuedAt,kind,schemaVersion"
 
 export interface PossessionChallenge {
@@ -43,6 +43,10 @@ export interface PossessionChallenge {
 }
 
 error PossessionProofInvalid { message: string }
+
+export function possessionActorIdValid(value: string): boolean {
+  return actorIdPattern.test(value)
+}
 
 export function solanaKey(address: string): Uint8Array | undefined {
   return isSolanaAddressText(address) ? publicKey(address) : undefined
@@ -124,7 +128,7 @@ export effect function assertPossessionChallenge(value: unknown) {
   const { challengeId, claimId, githubActorId, address } = value
   if (typeof challengeId !== "string" || !challengeIdPattern.test(challengeId)) throw invalid("Wallet possession challenge id is invalid")
   if (typeof claimId !== "string" || !claimIdPattern.test(claimId)) throw invalid("Wallet possession challenge claim id is invalid")
-  if (typeof githubActorId !== "string" || !actorIdPattern.test(githubActorId)) throw invalid("Wallet possession challenge actor id is invalid")
+  if (typeof githubActorId !== "string" || !possessionActorIdValid(githubActorId)) throw invalid("Wallet possession challenge actor id is invalid")
   if (typeof address !== "string" || solanaKey(address) === undefined) throw invalid("Wallet possession challenge address is invalid")
   const issuedAt = try timestamp(value.issuedAt, "issuedAt")
   const expiresAt = try timestamp(value.expiresAt, "expiresAt")

@@ -1,0 +1,17 @@
+// spec/backend/wallets.md, "The server issues an expiring challenge for the exact current registry claim"
+import { assert, describe, it } from "@effect/vitest"
+import { possessionActorIdValid } from "../src/wallets/signatures.vibe"
+
+describe("possession actor id", () => {
+  it("refuses a zero, padded or overlong actor id", () => {
+    assert.strictEqual(possessionActorIdValid("0"), false)
+    assert.strictEqual(possessionActorIdValid("00123"), false)
+    assert.strictEqual(possessionActorIdValid("1".repeat(20)), false)
+    assert.strictEqual(possessionActorIdValid(""), false)
+  })
+
+  it("keeps a canonical actor id", () => {
+    assert.strictEqual(possessionActorIdValid("123"), true)
+    assert.strictEqual(possessionActorIdValid("9".repeat(19)), true)
+  })
+})
