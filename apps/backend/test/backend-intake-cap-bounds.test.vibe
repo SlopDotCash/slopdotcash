@@ -1,0 +1,16 @@
+// spec/backend/intakeCap.md, "A recent count at or above the cap of an active project pauses it"
+import { assert, describe, it } from "@effect/vitest"
+import { capOf } from "../src/projects/feeGateReads.vibe"
+
+describe("intake cap", () => {
+  it("reads a cap outside 1 to 500 as off", () => {
+    assert.strictEqual(capOf({ active: 1, cap: -1 }), 0)
+    assert.strictEqual(capOf({ active: 1, cap: 501 }), 0)
+    assert.strictEqual(capOf(undefined), 0)
+  })
+
+  it("keeps a cap in bounds", () => {
+    assert.strictEqual(capOf({ active: 1, cap: 1 }), 1)
+    assert.strictEqual(capOf({ active: 1, cap: 500 }), 500)
+  })
+})

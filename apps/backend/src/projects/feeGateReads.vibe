@@ -10,9 +10,9 @@ schema SinceRow { since: string | null }
 
 const noCounts: ReadonlyMap<string, ReadonlyArray<IntakeCount>> = new Map()
 
-function capOf(row: CapRow | undefined) {
+export function capOf(row: CapRow | undefined) {
   const cap = row?.cap ?? 0
-  return Number.isSafeInteger(cap) ? cap : 0
+  return Number.isSafeInteger(cap) && cap >= 1 && cap <= 500 ? cap : 0
 }
 
 effect function projectPaused(intake: IntakeCounts.Shape, projectId: string, at: string) {
