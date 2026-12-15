@@ -1,0 +1,15 @@
+// spec/backend/projects.md, "Administrators hold, delist, change the steward or place a project"
+import { assert, describe, it } from "@effect/vitest"
+import { budgetStartsInTime } from "../src/projects/admin/routes.vibe"
+
+describe("review budget effective instant", () => {
+  it("refuses an unparseable or missing effective time", () => {
+    assert.strictEqual(budgetStartsInTime("not-an-instant", "2026-12-16T00:00:00.000Z"), false)
+    assert.strictEqual(budgetStartsInTime(undefined, "2026-12-16T00:00:00.000Z"), false)
+    assert.strictEqual(budgetStartsInTime("2026-12-31T00:00:00.000Z", "2026-12-16T00:00:00.000Z"), false)
+  })
+
+  it("keeps the next cycle start", () => {
+    assert.strictEqual(budgetStartsInTime("2027-01-01T00:00:00.000Z", "2026-12-16T00:00:00.000Z"), true)
+  })
+})

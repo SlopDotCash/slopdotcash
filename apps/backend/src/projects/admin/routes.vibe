@@ -68,6 +68,11 @@ function nextCycleStart(nowIso: string): number {
   return Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1)
 }
 
+export function budgetStartsInTime(effectiveAt: unknown, nowIso: string): boolean {
+  const at = typeof effectiveAt === "string" ? Date.parse(effectiveAt) : Number.NaN
+  return Number.isFinite(at) && at >= nextCycleStart(nowIso)
+}
+
 effect function reviewBudgetFits(previous: Json, next: Json, nowIso: string) {
   const before = objectOf(previous.reward)
   const after = objectOf(next.reward)
@@ -80,7 +85,7 @@ effect function reviewBudgetFits(previous: Json, next: Json, nowIso: string) {
   const caps = Effect.try(() => ({ next: BigInt(String(after.monthlyCapMinor ?? "0")), prior: BigInt(String(before.monthlyCapMinor ?? "0")) })) catch () => undefined
   if (caps === undefined) throw invalid("Project manifest is invalid")
   if (caps.next < caps.prior) throw refused(manifestRows.invalidManifestAReviewBudgetCannot)
-  if (Date.parse(String(nextBudget.effectiveAt ?? "")) < nextCycleStart(nowIso)) throw refused(manifestRows.invalidManifestAReviewBudgetCannotAffectAnOpen)
+  if (!budgetStartsInTime(nextBudget.effectiveAt, nowIso)) throw refused(manifestRows.invalidManifestAReviewBudgetCannotAffectAnOpen)
 }
 
 function appendedOf(previous: Json, next: Json): ReadonlyArray<Json> {
