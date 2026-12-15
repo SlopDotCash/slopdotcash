@@ -61,6 +61,16 @@ function isInstant(value: unknown): value is string {
   );
 }
 
+const readInstantShape = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/u;
+
+function readInstantMs(value: string): number | null {
+  if (!readInstantShape.test(value)) return null;
+  const ms = Date.parse(value);
+  if (!Number.isFinite(ms)) return null;
+  const canonical = value.includes(".") ? value : `${value.slice(0, -1)}.000Z`;
+  return new Date(ms).toISOString() === canonical ? ms : null;
+}
+
 function configuredMonthlyCapMinor(project: BacklogProjectManifest | null | undefined, nowMs: number): string | undefined {
   const reward = project?.reward;
   if (reward === undefined || reward === null) return undefined;
@@ -98,9 +108,9 @@ export function backlogFigures(rows: ReadonlyArray<BacklogCountRow> | undefined,
   let lastMergedAt: string | null = null;
   let fresh = false;
   for (const row of rows) {
-    const observed = Date.parse(row.observedAt);
+    const observed = readInstantMs(row.observedAt);
     if (
-      !Number.isFinite(observed)
+      observed === null
       || nowMs - observed > intakeCountMaxAgeMs
       || row.waitingOutside === null
       || !Number.isSafeInteger(row.waitingOutside)
@@ -109,10 +119,11 @@ export function backlogFigures(rows: ReadonlyArray<BacklogCountRow> | undefined,
     fresh = true;
     waiting += row.waitingOutside;
     const merged = row.lastMergedAt;
+    const mergedMs = merged === null ? null : readInstantMs(merged);
     if (
       merged !== null
-      && !Number.isNaN(Date.parse(merged))
-      && (lastMergedAt === null || Date.parse(merged) > Date.parse(lastMergedAt))
+      && mergedMs !== null
+      && (lastMergedAt === null || mergedMs > (readInstantMs(lastMergedAt) ?? 0))
     ) {
       lastMergedAt = merged;
     }
