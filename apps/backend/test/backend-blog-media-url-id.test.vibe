@@ -1,0 +1,11 @@
+// spec/backend/blog.md, "An upload is reserved for its size, sent in numbered parts by the holder of its upload address, and completes only with every part"
+import { assert, describe, it } from "@effect/vitest"
+import { blogMediaUrl } from "../src/client/blog.vibe"
+
+const citation = `spec/backend/blog.md, "An upload is reserved for its size, sent in numbered parts by the holder of its upload address, and completes only with every part"`
+
+describe("blogMediaUrl", () => {
+  it(`names one media item in one path segment (${citation})`, () => {
+    assert.deepStrictEqual([blogMediaUrl("../posts"), blogMediaUrl("media-1")], ["/api/v1/blog/media/..%2Fposts", "/api/v1/blog/media/media-1"])
+  })
+})

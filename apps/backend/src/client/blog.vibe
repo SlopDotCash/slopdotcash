@@ -11,7 +11,7 @@ export const blogPage = "/blog"
 export const blogManagePage = "/blog/manage"
 
 export function blogMediaUrl(id: string): string {
-  return `/api/v1/blog/media/${id}`
+  return `/api/v1/blog/media/${encodeURIComponent(id)}`
 }
 
 export schema BlogPostStatus = "draft" | "scheduled" | "published" | "withdrawn"
