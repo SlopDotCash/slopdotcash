@@ -635,6 +635,27 @@ export const publishSkillCommand = defineCommand({
       };
     }
 
+    const inapplicable: readonly (readonly [string, boolean])[] =
+      rawAction === "validate"
+        ? [
+            ["--registry", flags.registry !== undefined],
+            ["--out", flags.out !== undefined],
+            ["--token-env", flags["token-env"] !== undefined],
+            ["--dry-run", flags["dry-run"]],
+            ["--allow-working-tree", flags["allow-working-tree"]],
+          ]
+        : rawAction === "package"
+          ? [
+              ["--registry", flags.registry !== undefined],
+              ["--token-env", flags["token-env"] !== undefined],
+              ["--allow-working-tree", flags["allow-working-tree"]],
+            ]
+          : [];
+    const refused = inapplicable.find(([, present]) => present);
+    if (refused !== undefined) {
+      return { ok: false, message: `${refused[0]} does not take effect with ${rawAction}.`, exitCode: 2 };
+    }
+
     const commit = readGitCommit(ctx.rootDir);
     if (commit === undefined) {
       return { ok: false, message: `Could not read a 40-character git HEAD commit in ${ctx.rootDir}.`, exitCode: 1 };

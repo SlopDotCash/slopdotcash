@@ -130,4 +130,49 @@ describe("publish-skill refusal side effects", () => {
     }
   });
 
+  test("refuses flags that do not take effect with validate or package instead of ignoring them", async () => {
+    const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "slop-cli-publish-inapplicable-"));
+    try {
+      fs.mkdirSync(path.join(scratch, "skills", "slop-contributor"), { recursive: true });
+      fs.writeFileSync(
+        path.join(scratch, "skills", "slop-contributor", "SKILL.md"),
+        '---\nname: slop-contributor\ndescription: "Valid contributor skill"\n---\n\n# Slop\n',
+      );
+      execFileSync("git", ["-c", "init.defaultBranch=main", "init", "-q"], { cwd: scratch });
+      execFileSync("git", ["config", "user.email", "test@example.com"], { cwd: scratch });
+      execFileSync("git", ["config", "user.name", "Test"], { cwd: scratch });
+      execFileSync("git", ["add", "-A"], { cwd: scratch });
+      execFileSync("git", ["commit", "-q", "-m", "init"], { cwd: scratch });
+
+      for (const [argv, error] of [
+        [["publish-skill", "validate", "--registry", "clawhub", "--json"], "--registry does not take effect with validate."],
+        [["publish-skill", "validate", "--out", "packaged", "--json"], "--out does not take effect with validate."],
+        [["publish-skill", "validate", "--token-env", "SLOP_TOKEN", "--json"], "--token-env does not take effect with validate."],
+        [["publish-skill", "validate", "--dry-run", "--json"], "--dry-run does not take effect with validate."],
+        [["publish-skill", "validate", "--allow-working-tree", "--json"], "--allow-working-tree does not take effect with validate."],
+        [["publish-skill", "package", "--dry-run", "--registry", "clawhub", "--json"], "--registry does not take effect with package."],
+        [["publish-skill", "package", "--dry-run", "--token-env", "SLOP_TOKEN", "--json"], "--token-env does not take effect with package."],
+        [["publish-skill", "package", "--dry-run", "--allow-working-tree", "--json"], "--allow-working-tree does not take effect with package."],
+      ] as const) {
+        const recorder = createRecorder();
+        expect(await runCli({ argv: [...argv], commands, rootDir: scratch, cwd: scratch, io: recorder.io })).toBe(2);
+        expect(JSON.parse(recorder.out()) as unknown).toEqual({ ok: false, command: "publish-skill", error });
+      }
+      expect(fs.existsSync(path.join(scratch, "packaged"))).toBe(false);
+
+      const control = createRecorder();
+      expect(
+        await runCli({
+          argv: ["publish-skill", "validate", "--skill", "slop-contributor", "--json"],
+          commands,
+          rootDir: scratch,
+          cwd: scratch,
+          io: control.io,
+        }),
+      ).toBe(0);
+    } finally {
+      fs.rmSync(scratch, { recursive: true, force: true });
+    }
+  });
+
 });
