@@ -81,7 +81,9 @@ effect function signedDefinition(typed: BindingTypedDataView) {
 }
 
 export function wellFormedSignature(signature: string): boolean {
-  return signaturePattern.test(signature)
+  if (!signaturePattern.test(signature)) return false
+  const body = signature.slice(2).toLowerCase()
+  return body.slice(0, 64) !== "0".repeat(64) && body.slice(64, 128) !== "0".repeat(64) && recoveryBytes.includes(body.slice(128))
 }
 
 export effect function consentSignature(terms: BindingTerms, signature: string, claimWallet: string) {

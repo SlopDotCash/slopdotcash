@@ -1,0 +1,19 @@
+// spec/backend/bindingConsent.md, "EVM consent names one registered deployment, the authorized claim and an expected version"
+import { assert, describe, it } from "@effect/vitest"
+import { wellFormedSignature } from "../src/bindingConsent/signatures.vibe"
+
+const word = "0".repeat(63) + "1"
+const zero = "0".repeat(64)
+
+describe("consent signature shape", () => {
+  it("refuses a zero word or an unknown recovery byte", () => {
+    assert.strictEqual(wellFormedSignature(`0x${zero}${word}1b`), false)
+    assert.strictEqual(wellFormedSignature(`0x${word}${zero}1b`), false)
+    assert.strictEqual(wellFormedSignature(`0x${word}${word}ff`), false)
+  })
+
+  it("keeps a signature with named words and a recovery byte", () => {
+    assert.strictEqual(wellFormedSignature(`0x${word}${word}1b`), true)
+    assert.strictEqual(wellFormedSignature(`0x${word}${word}00`), true)
+  })
+})
