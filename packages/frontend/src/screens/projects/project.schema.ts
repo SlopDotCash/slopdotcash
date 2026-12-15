@@ -63,7 +63,7 @@ export const ProjectRecord = Schema.Struct({
   rewardAsset: Schema.optional(Asset),
   securityBounty: Schema.optional(Bounty),
   escrow: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Struct({ network: Schema.String, vault: Schema.String, kind: Schema.optional(Schema.String) })) })),
-});
+}).check(Schema.makeFilter((project) => { const identities = project.repositories.flatMap((repository) => [repository.id, ...(repository.aliases ?? [])].map((identity) => identity.toLowerCase())); return new Set(identities).size === identities.length; }, { expected: "project repository identities are unique and aliases number at most ten" }));
 
 export type ProjectRecord = typeof ProjectRecord.Type;
 

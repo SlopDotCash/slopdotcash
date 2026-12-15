@@ -19,10 +19,14 @@ it('reads a project where project repository identities are unique and aliases n
   expect(projectOf(projectOfFields({ repositories: [{ id: "demo/demo", aliases: ["demo/old-demo", "acme/demo"] }] }))).toBeDefined();
   expect(projectOf(projectOfFields({ repositories: [{ id: "demo/demo", aliases: ["demo/old-0", "demo/old-1", "demo/old-2", "demo/old-3", "demo/old-4", "demo/old-5", "demo/old-6", "demo/old-7", "demo/old-8", "demo/old-9"] }] }))).toBeDefined();
   expect(projectOf(projectOfFields({}))).toBeDefined();
+  expect(projectOf(projectOfFields({ repositories: [{ id: "demo/demo", aliases: ["demo/old-demo"] }, { id: "acme/demo", aliases: ["acme/old-demo"] }] }))).toBeDefined();
 });
 
 it('refuses a project where project repository identities are unique and aliases number at most ten does not hold (spec/frontend/projections.md, "Project visibility, collection and installation have separate predicates")', () => {
   expect(projectOf(projectOfFields({ repositories: [{ id: "demo/demo", aliases: ["demo/old-0", "demo/old-1", "demo/old-2", "demo/old-3", "demo/old-4", "demo/old-5", "demo/old-6", "demo/old-7", "demo/old-8", "demo/old-9", "demo/old-10"] }] }))).toBeUndefined();
   expect(projectOf(projectOfFields({ repositories: [{ id: "demo/demo", aliases: ["Demo/Demo"] }] }))).toBeUndefined();
   expect(projectOf(projectOfFields({ repositories: [{ id: "demo/demo", aliases: ["demo/old-demo", "DEMO/OLD-DEMO"] }] }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ repositories: [{ id: "demo/demo" }, { id: "Demo/Demo" }] }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ repositories: [{ id: "demo/demo", aliases: ["acme/demo"] }, { id: "acme/demo" }] }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ repositories: [{ id: "demo/demo", aliases: ["shared/old"] }, { id: "acme/demo", aliases: ["SHARED/OLD"] }] }))).toBeUndefined();
 });
