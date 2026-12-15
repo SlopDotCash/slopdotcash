@@ -1,0 +1,14 @@
+//@ backend dafny
+import { assert, describe, it } from "@effect/vitest"
+import { githubUserIdFromPack, legacyUserId } from "../src/projects/nodeId.ts"
+
+describe("node id fractional byte", () => {
+  it("refuses a fractional pack byte instead of throwing", () => {
+    assert.strictEqual(githubUserIdFromPack([146, 0, 206, 0, 0, 0, 1.5]), 0n)
+    assert.strictEqual(legacyUserId([48, 52, 58, 85, 115, 101, 114, 49.5]), 0n)
+  })
+  it("keeps whole-byte ids", () => {
+    assert.strictEqual(githubUserIdFromPack([146, 0, 206, 0, 0, 0, 7]), 7n)
+    assert.strictEqual(legacyUserId([48, 52, 58, 85, 115, 101, 114, 55]), 7n)
+  })
+})

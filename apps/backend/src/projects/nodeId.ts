@@ -58,7 +58,7 @@ export function githubUserIdFromPack(bytes: number[]): bigint {
     //@ invariant 0 <= i && i <= width
     //@ invariant id >= 0
     const byte = bytes[3 + i];
-    if (byte < 0 || byte > 255) return 0n;
+    if (!Number.isInteger(byte) || byte < 0 || byte > 255) return 0n;
     id = id * 256n + BigInt(byte);
     i = i + 1;
   }
@@ -77,7 +77,7 @@ export function legacyUserId(bytes: number[]): bigint {
     //@ invariant 7 <= i && i <= bytes.length
     //@ invariant id >= 0
     const byte = bytes[i];
-    if (byte < 48 || byte > 57) return 0n;
+    if (!Number.isInteger(byte) || byte < 48 || byte > 57) return 0n;
     id = id * 10n + BigInt(byte - 48);
     i = i + 1;
   }
