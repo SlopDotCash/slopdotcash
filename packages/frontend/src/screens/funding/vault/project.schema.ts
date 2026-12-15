@@ -40,8 +40,8 @@ export const FundingReward = Schema.Struct({
 });
 
 export const FundingProject = Schema.Struct({
-  id: Schema.String,
-  slug: Schema.String,
+  id: Schema.String.check(Schema.isPattern(/^\S(?:.*\S)?$/u)),
+  slug: Schema.String.check(Schema.isPattern(/^\S(?:.*\S)?$/u)),
   reward: FundingReward,
   escrow: Schema.optional(Schema.Struct({ chain: Schema.optional(Schema.String), feeMode: Schema.optional(Schema.Literals(["deduct-from-gross", "charged-on-top"])), deployments: Schema.Array(FundingDeployment) })),
 });
