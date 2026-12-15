@@ -160,7 +160,7 @@ export function reportSubject(caseId: string): FeeSubject | undefined {
 
 /** @throws {never} */
 export function standingSubject(githubId: string, item: string): FeeSubject | undefined {
-  return githubId !== "" && /^0x[0-9a-fA-F]{64}$/u.test(item) ? { kind: "StandingDeposit", githubId, item: item.toLowerCase() } : undefined;
+  return /^[1-9][0-9]*$/u.test(githubId) && /^0x[0-9a-fA-F]{64}$/u.test(item) ? { kind: "StandingDeposit", githubId, item: item.toLowerCase() } : undefined;
 }
 
 /** @throws {never} */
