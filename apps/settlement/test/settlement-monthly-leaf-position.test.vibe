@@ -1,9 +1,9 @@
 // spec/contracts/solanaEscrow.md, "Anyone commits a proved leaf from its month's reserve"
 import { assert, describe, it } from "@effect/vitest"
 import { SYSTEM_PROGRAM } from "@repo/platform/chain/solana"
-import type { Period } from "../src/kernels/calendar.ts"
 import type { Digest, U64 } from "../src/chain/solana/bytes.ts"
 import { commitMonthlyAward, releaseMonthlyAward, type LeafArguments } from "../src/chain/solana/instructions.ts"
+import type { Period } from "../src/kernels/calendar.ts"
 
 const source = "11".repeat(32) as Digest
 const node = { hash: source, total: 1n as U64 }
