@@ -1,6 +1,6 @@
 // spec/contracts/solanaEscrow.md, "The vault holds exactly the free, reserved and accrued funds plus uncredited transfers, above its rent reserve"; spec/settlement/escrow.md, "On Solana an uncommittable leaf returns to free funds and a later hand commit strands it"; spec/settlement/monthlyCommitment.md, "Solana signs one freeze time and refuses a month whose source is already consumed"; spec/contracts/solanaEscrow.md, "The pre-pledge build's 332-byte project grows to the current layout with no open pledges"; spec/contracts/solanaEscrow.md, "The owner pledges free funds to one period from the current one to eleven months ahead, raising and never lowering"
 import { sha256 } from "@noble/hashes/sha2.js";
-import { type Account, type Address, type Decoded, type TokenAccount, SYSTEM_PROGRAM, addressOf, decodeTokenAccount } from "@repo/platform/chain/solanaWire";
+import { type Account, type Address, type Decoded, type TokenAccount, SYSTEM_PROGRAM, TOKEN_PROGRAM, addressOf, decodeTokenAccount } from "@repo/platform/chain/solanaWire";
 import { type Digest, type I64, type U64, digestOf, readI64, readU32, readU64, sameBytes, utf8 } from "./bytes.ts";
 import { type Purpose, type TokenProgram, isTokenProgram } from "./pda.ts";
 
@@ -22,6 +22,7 @@ export type AccountIssue =
   | "wrongSize"
   | "wrongDiscriminator"
   | "invalidFlag"
+  | "invalidState"
   | "invalidPurpose"
   | "wrongMint"
   | "wrongAuthority"
@@ -319,6 +320,10 @@ export function decodeVault(account: Account | undefined, expected: { readonly p
     if (decoded.kind === "malformed") throw new Refused("tokenAccountLayout");
     if (decoded.value.mint !== expected.mint) throw new Refused("wrongMint");
     if (decoded.value.owner !== expected.project) throw new Refused("wrongAuthority");
+    const token = decoded.value;
+    if (token.delegate !== undefined || token.delegatedAmount !== 0n || token.closeAuthority !== undefined) throw new Refused("invalidState");
+    if (token.state !== 1 && !(tokenProgram === TOKEN_PROGRAM && token.state === 2)) throw new Refused("invalidState");
+    if (tokenProgram === TOKEN_PROGRAM ? account.data.length !== 165 : token.extensions.length > 1 || token.extensions.some((extension) => extension.type !== 7 || extension.length !== 0)) throw new Refused("invalidState");
     return { kind: "Token", tokenProgram, token: decoded.value, data: account.data };
   });
 }
