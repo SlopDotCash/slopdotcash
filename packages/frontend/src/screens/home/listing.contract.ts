@@ -26,8 +26,18 @@ const cycleCapSeparateBounty = named(separateBounty("open"), "cycle-cap-separate
   reward: { ...pool.reward, monthlyCapMinor: 0n, monthlyCapDisplay: "0 USDC", cycleCaps: [{ cycleId: "2026-12", monthlyCapMinor: 250_000_000n }] },
 });
 
+const eighteenDecimalStablecoin: ListedProject = {
+  ...pool,
+  id: "eighteen-decimal-stablecoin",
+  slug: "eighteen-decimal-stablecoin",
+  funding: funded(250_000_000_000_000_000_000n),
+  reward: { ...pool.reward, monthlyCapMinor: 0n, monthlyCapDisplay: "0 USDC" },
+  rewardAsset: { kind: "stablecoin", network: "base", address: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913", symbol: "USDC", decimals: 18 },
+};
+
 export const cardsTagAPositiveMonthAndNameAnOpenOfferAPrizeOrPointsOnly = vectors<ListedProject, CardReward>([
   [pool, { amount: "$5k", unit: "/mo", tag: "Vaulted" }],
+  [eighteenDecimalStablecoin, { amount: "$250", unit: "/mo", tag: "Vaulted" }],
   [promised, { amount: "250 USDC", unit: "/mo", tag: "Promised", warning: "Not vaulted" }],
   [unverified, { amount: "250 USDC", unit: "/mo", tag: "Promised", warning: "Vault funding unverified" }],
   [configured, { amount: "250 USDC", unit: "/mo", tag: "Configured", warning: "Not vaulted" }],
