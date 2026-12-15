@@ -1,0 +1,16 @@
+// spec/backend/blog.md, "An upload is reserved for its size, sent in numbered parts by the holder of its upload address, and completes only with every part"
+import { assert, describe, it } from "@effect/vitest"
+import { initial } from "../gen/backend__blog.effect.vibe"
+import { partGate } from "../src/blog/routes.vibe"
+
+describe("blog media part uploads", () => {
+  it.effect("refuses another part once every declared part is stored", () => effect {
+    assert.strictEqual(partGate(3, 3, initial.uploadKind), false)
+    assert.strictEqual(partGate(1, 1, initial.uploadKind), false)
+  })
+
+  it.effect("still allows a part while declared parts remain", () => effect {
+    assert.strictEqual(partGate(2, 3, initial.uploadKind), true)
+    assert.strictEqual(partGate(0, 1, initial.uploadKind), true)
+  })
+})

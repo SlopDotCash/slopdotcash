@@ -226,13 +226,17 @@ effect function reserved(postId: string, kind: BlogMediaKind, contentType: BlogM
   }
 }
 
+export function partGate(uploaded: number, partCount: number, uploadKind: (typeof initial)["uploadKind"]): boolean {
+  return canStorePart({ ...initial, status: "Draft", upload: "Uploading", uploadKind, declaredParts: partCount, storedParts: uploaded }, "Administrator")
+}
+
 effect function partStored(capability: string, partText: string) {
   if (!capabilityPattern.test(capability)) throw refused(404, "upload_not_found", "This upload address is not open.", { "cache-control": "no-store" })
   const media = try uploadByCapabilityOf(capability)
   const partNumber = /^[1-9]\d{0,1}$/u.test(partText) ? Number(partText) : 0
   if (partNumber < 1 || partNumber > media.part_count) throw refused(400, "invalid_part", "The part number is out of range.", { "cache-control": "no-store" })
   const uploaded = try storedPartCount(media.id)
-  if (!canStorePart({ ...initial, status: "Draft", upload: "Uploading", uploadKind: kindOf[media.kind], declaredParts: media.part_count, storedParts: Math.min(uploaded, media.part_count - 1) }, "Administrator")) {
+  if (!partGate(uploaded, media.part_count, kindOf[media.kind])) {
     throw refused(409, "upload_complete", "Every part is already stored.", { "cache-control": "no-store" })
   }
   const bytes = try bytesBody(blogPartBytes, [media.content_type])
