@@ -33,7 +33,7 @@ export interface RenderInput {
 export type Rendered =
   | { readonly kind: "rendered"; readonly files: ReadonlyArray<SkillFile> }
   | { readonly kind: "refusedManifest" }
-  | { readonly kind: "refusedTemplate"; readonly problem: "lacksSkill" | "carriesProjectJson" | "notUtf8" }
+  | { readonly kind: "refusedTemplate"; readonly problem: "lacksSkill" | "carriesProjectJson" | "notUtf8" | "unsafePath" }
   | { readonly kind: "refusedPlaceholder" };
 
 interface Renderable {
@@ -93,6 +93,10 @@ function renderable(role: Role, manifest: unknown, registry: RegistryBinding): R
   return { projectId, skillName, repository: repositoryId, integrationBranch, contribution };
 }
 
+function safeTemplatePath(path: string): boolean {
+  return path.length > 0 && !path.startsWith("/") && !path.includes("\\") && path.split("/").every((part) => part !== "" && part !== "." && part !== "..");
+}
+
 function decoded(bytes: Uint8Array): string | undefined {
   try {
     return decoder.decode(bytes);
@@ -105,6 +109,7 @@ function decoded(bytes: Uint8Array): string | undefined {
 export function renderProjectSkill({ role, templateFiles, manifest, registry }: RenderInput): Rendered {
   const project = renderable(role, manifest, registry);
   if (project === undefined) return { kind: "refusedManifest" };
+  if (templateFiles.some((file) => !safeTemplatePath(file.path))) return { kind: "refusedTemplate", problem: "unsafePath" };
   const skill = templateFiles.find((file) => file.path === "SKILL.md");
   if (skill === undefined) return { kind: "refusedTemplate", problem: "lacksSkill" };
   if (templateFiles.some((file) => file.path === "project.json")) return { kind: "refusedTemplate", problem: "carriesProjectJson" };
