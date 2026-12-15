@@ -97,11 +97,16 @@ const SECRET_VALUE_PATTERNS: readonly SecretPattern[] = [
   { name: "aws-access-key", regex: /\b(?:AKIA|ASIA)[0-9A-Z]{16}(?![0-9A-Z])/g },
   { name: "pypi-token", regex: /\bpypi-AgEI[A-Za-z0-9_-]{20,}\b/g },
   { name: "crates-token", regex: /\bcio[A-Za-z0-9]{20,}\b/g },
-  { name: "npm-token", regex: /\bnpm_[A-Za-z0-9]{20,}\b/g },
+{ name: "npm-token", regex: /\bnpm_[A-Za-z0-9]{20,}\b/g },
+  { name: "sentry-token", regex: /\bsntry[such]_[A-Za-z0-9_+/=-]{20,}(?![A-Za-z0-9_+/=-])/g },
+  { name: "netlify-token", regex: /\bnf[pcoub]_[A-Za-z0-9_-]{20,}(?![A-Za-z0-9_-])/g },
+  { name: "pinecone-token", regex: /\bpcsk_[A-Za-z0-9_-]{20,}(?![A-Za-z0-9_-])/g },
+  
   {
     name: "rpc-provider-url-key",
     regex: /\b(?:https?|wss?):\/\/[a-z0-9.-]+\.(?:g\.alchemy\.com\/v2\/|infura\.io\/(?:ws\/)?v3\/|helius-rpc\.com\/\?api-key=)[A-Za-z0-9_-]{12,}/gi,
   },
+  
   {
     name: "rpc-provider-url-key",
     regex: /\b(?:https?|wss?):\/\/rpc\.ankr\.com\/(?:premium-(?:http|ws)\/)?[a-z0-9_-]+\/(?:ws\/)?[0-9a-fA-F]{64}(?![0-9A-Za-z_-])/gi,
