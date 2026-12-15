@@ -34,7 +34,11 @@ export function transferAmount(request: OwnerRequest, transfer: RemainingTransfe
 
 /** @throws {never} */
 export function requestText(value: unknown): string {
-  return JSON.stringify(value, null, 2);
+  try {
+    return JSON.stringify(value, null, 2) ?? "null";
+  } catch {
+    return "null";
+  }
 }
 
 /** @throws {never} */
