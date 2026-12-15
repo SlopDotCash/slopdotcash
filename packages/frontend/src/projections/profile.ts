@@ -30,11 +30,13 @@ export interface DatedAward {
 
 /** @throws {never} */
 function asActor(source: ProfileActorSource): ProfileActor {
+  const login = source.login.trim();
+  const avatarUrl = source.avatarUrl?.trim();
   return {
     id: source.id,
     login: source.login,
-    avatarUrl: source.avatarUrl ?? `https://avatars.githubusercontent.com/${encodeURIComponent(source.login)}?size=160`,
-    url: `https://github.com/${encodeURIComponent(source.login)}`,
+    avatarUrl: avatarUrl ? avatarUrl : `https://avatars.githubusercontent.com/${encodeURIComponent(login)}?size=160`,
+    url: `https://github.com/${encodeURIComponent(login)}`,
     kind: "User",
   };
 }
