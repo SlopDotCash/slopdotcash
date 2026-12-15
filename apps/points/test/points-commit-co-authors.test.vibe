@@ -8,7 +8,7 @@ import { commitLineLoader } from "../src/collect/merged/commits.vibe"
 import { dirtyList, rereadsOf } from "../src/collect/delta/dirty.vibe"
 import * as wire from "../src/collect/merged/wire.vibe"
 import { requestsMatching, start, day } from "./support/u5/github.ts"
-import { coAuthored, queryCost } from "./support/u5/coAuthors.ts"
+import { coAuthored, coAuthoredBeyondFirstPage, queryCost } from "./support/u5/coAuthors.ts"
 
 effect function same(actual: unknown, expected: unknown) {
   try Effect.try(() => assert.deepStrictEqual(actual, expected))
@@ -46,6 +46,28 @@ it.live('Co-authors come from one small query over the commits whose message nam
   })
   try same(try search(true, true), { found: { pulls: 3, holds: false, named: undefined }, asked: 1, dirty: true, batches: 1 })
   try same((try search(true, false)).found, "MergedRecordInvalid")
+})
+
+it.live('Co-authors are read for a co-authored commit past the first hundred commits of its pull request (spec/points/census.md, "A live collection spends at most 9,900 GraphQL cost points per rate-limit window, keeps a 100-point reserve and recollects a changed review census once within the same budget"; spec/points/authorship.md, "Recipient line weights sum additions plus deletions over claimed commit paths")', () => effect {
+  const { world, pair, pull, fetcher, asked } = try Effect.try(() => coAuthoredBeyondFirstPage())
+  const references = try Effect.provide(collectSearchReferences({
+    target: { owner: "ada", name: "widgets", expectedNodeId: world.repositoryNodeId },
+    fromMs: start - 35 * day,
+    toMs: start,
+    qualifier: "merged",
+    kindQualifier: "is:pr is:merged",
+    expectedKind: "PullRequest",
+    stats: { searchSliceCount: 0 },
+    commitLines: commitLineLoader(),
+    repositoryNodeId: world.repositoryNodeId,
+  }), Layer.mergeAll(Layer.provide(graphqlClient({ token: Redacted.make(world.token), sleep: () => Effect.void }), outboundVia(fetcher)), NodeServices.layer))
+  const commits = references.find((reference) => reference.id === pull)?.outcome?.commits ?? []
+  try same({
+    commits: commits.length,
+    asked: asked.length,
+    late: commits.filter((commit) => commit.oid === pair).map((commit) => (commit.coAuthors ?? []).map((author) => `${author.login}:${author.kind}`)),
+    early: commits.slice(0, 100).filter((commit) => (commit.coAuthors ?? []).length > 0).length,
+  }, { commits: 101, asked: 1, late: [["grace:User", "helper[bot]:Bot"]], early: 0 })
 })
 
 it.effect('No listing query costs more than five points a page (spec/points/census.md, "A live collection spends at most 9,900 GraphQL cost points per rate-limit window, keeps a 100-point reserve and recollects a changed review census once within the same budget")', () => effect {
