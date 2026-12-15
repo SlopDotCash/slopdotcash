@@ -382,12 +382,13 @@ function parseJsonDocument(text: string): { readonly root: JsonNode; readonly en
   return { root, end: pos() }
 }
 
-function parsePackageSpecifier(raw: string): { readonly pkg: PackageName; readonly subpath: Subpath | null } | null {
+export function parsePackageSpecifier(raw: string): { readonly pkg: PackageName; readonly subpath: Subpath | null } | null {
   const clean = raw.replace(/[?#].*$/, "")
   if (!clean || clean.startsWith(".") || clean.startsWith("/") || clean.startsWith("#") || /^[a-zA-Z][a-zA-Z\d+.-]*:/.test(clean)) {
     return null
   }
   const parts = clean.split("/")
+  if (parts.some((part) => !part || part === "." || part === "..")) return null
   if (clean.startsWith("@")) {
     if (parts.length < 2 || !parts[0] || !parts[1]) return null
     const pkg = `${parts[0]}/${parts[1]}` as PackageName
