@@ -350,7 +350,7 @@ function reader(rpc: JsonRpc): EvmRpc.Shape {
     if (found.blockNumber > finalized.number) return undefined
     const canonical = try blockByNumber(found.blockNumber)
     const canonicalAtIndex = canonical !== undefined && canonical.hash === found.blockHash && canonical.transactions[found.transactionIndex] === found.transactionHash
-    return canonicalAtIndex && found.logs.every((log) => log.blockHash === found.blockHash && log.transactionHash === found.transactionHash) ? found : undefined
+    return canonicalAtIndex && found.logs.every((log, index) => !log.removed && log.blockNumber === found.blockNumber && log.blockHash === found.blockHash && log.transactionHash === found.transactionHash && log.transactionIndex === found.transactionIndex && (index === 0 || (found.logs[index - 1]?.logIndex ?? -1) < log.logIndex)) ? found : undefined
   }
   effect function logs(filter: LogFilter) {
     const fromBlock = try quantityParam("eth_getLogs", filter.fromBlock)
