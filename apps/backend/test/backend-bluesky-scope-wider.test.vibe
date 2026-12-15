@@ -1,0 +1,14 @@
+// spec/backend/blueskyReply.md, "A sign-in asks the account's own authorization server for permission to create posts and nothing else"; spec/backend/tangledLink.md, "A link asks for identity only and never a wider scope"
+import { assert, describe, it } from "@effect/vitest"
+import { scopeGrantAccepted } from "../src/bluesky/oauth.vibe"
+
+describe("granted scope", () => {
+  it("refuses a grant wider than the scope asked for", () => {
+    assert.strictEqual(scopeGrantAccepted("atproto", "atproto transition:generic"), false)
+  })
+
+  it("keeps an exact grant in any order and still refuses a short one", () => {
+    assert.strictEqual(scopeGrantAccepted("atproto repo:app.bsky.feed.post", "repo:app.bsky.feed.post atproto"), true)
+    assert.strictEqual(scopeGrantAccepted("atproto", ""), false)
+  })
+})
