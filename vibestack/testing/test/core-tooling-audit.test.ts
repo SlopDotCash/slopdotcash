@@ -144,6 +144,26 @@ describe("redact.ts secret leak and DAG fixes", () => {
     expect(findSecrets({ session_id: value }).length).toBeGreaterThan(0);
     expect(redactPayload({ session_count: 3 })).toEqual({ session_count: 3 });
   });
+
+  it("redacts and detects Buildkite, Typeform, Brevo, and RubyGems keys", () => {
+    const secrets = [
+      `bkua_${"A1b2C3d4".repeat(6)}`,
+      `tfp_${"Ab1_-".repeat(12)}`,
+      `xkeysib-${"a1B2".repeat(16)}-Ab1Cd2Ef3Gh4`,
+      `xsmtpsib-${"a1B2".repeat(16)}-Ab1Cd2Ef3Gh4`,
+      `rubygems_${"0123456789abcdef".repeat(3)}`,
+    ];
+    for (const secret of secrets) {
+      expect(redactStringSecrets(`config ${secret} end`)).toBe("config [REDACTED] end");
+      expect(redactPayload({ note: `x ${secret} y` })).toEqual({ note: "x [REDACTED] y" });
+      expect(findSecrets(`config ${secret} end`).length).toBeGreaterThan(0);
+      expect(findSecrets(redactStringSecrets(`config ${secret} end`))).toEqual([]);
+    }
+    for (const benign of ["bkua_short", "tfp_short", "xkeysib-short", "rubygems_deadbeef", "rubygems_api_key is a setting name"]) {
+      expect(redactStringSecrets(benign)).toBe(benign);
+      expect(findSecrets(benign)).toEqual([]);
+    }
+  });
 });
 
 describe("eslint.ts security, bypass, and false-positive fixes", () => {
