@@ -1,0 +1,19 @@
+// spec/backend/blueskyReply.md, "A sign-in asks the account's own authorization server for permission to create posts and nothing else"
+import { assert, describe, it } from "@effect/vitest"
+import { privateJwkOf } from "../src/bluesky/es256.ts"
+
+const named = "A".repeat(42) + "E"
+const zero = "A".repeat(43)
+const jwk = (d: string, x: string, y: string) => JSON.stringify({ kty: "EC", crv: "P-256", d, x, y })
+
+describe("private JWK zero coordinate", () => {
+  it("refuses a key with a zero coordinate", () => {
+    assert.strictEqual(privateJwkOf(jwk(zero, named, named)), undefined)
+    assert.strictEqual(privateJwkOf(jwk(named, zero, named)), undefined)
+    assert.strictEqual(privateJwkOf(jwk(named, named, zero)), undefined)
+  })
+
+  it("keeps a key whose coordinates are named", () => {
+    assert.deepStrictEqual(privateJwkOf(jwk(named, named, named)), { kty: "EC", crv: "P-256", x: named, y: named, d: named })
+  })
+})

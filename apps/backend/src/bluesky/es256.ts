@@ -16,6 +16,7 @@ export type JwtFields = Readonly<Record<string, unknown>>;
 const es256 = { name: "ECDSA", namedCurve: "P-256" } as const;
 const signing = { name: "ECDSA", hash: "SHA-256" } as const;
 const coordinate = /^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/u;
+const zeroCoordinate = "A".repeat(43);
 
 /** @throws {never} */
 function base64url(bytes: Uint8Array): string {
@@ -50,6 +51,7 @@ export function privateJwkOf(text: string): PrivateJwk | undefined {
   const { d, x, y } = value;
   if (typeof d !== "string" || typeof x !== "string" || typeof y !== "string") return undefined;
   if (!coordinate.test(d) || !coordinate.test(x) || !coordinate.test(y)) return undefined;
+  if (d === zeroCoordinate || x === zeroCoordinate || y === zeroCoordinate) return undefined;
   return { kty: "EC", crv: "P-256", x, y, d };
 }
 
