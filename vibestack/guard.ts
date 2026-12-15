@@ -273,11 +273,126 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+/** ranlib's long options, and whether each takes a value. */
+const RANLIB_LONGS: Record<string, boolean> = {
+  help: false,
+  version: false,
+  thin: false,
+  plugin: true,
+  target: true,
+  output: true,
+  "record-libdeps": true,
+};
+
+/** The words in a ranlib @file: whitespace-separated, with quotes and backslash escapes. */
+function ranlibResponseWords(text: string): string[] {
+  const words: string[] = [];
+  let word = "";
+  let quote: string | undefined;
+  let started = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i]!;
+    if (quote) {
+      if (ch === quote) quote = undefined;
+      else if (ch === "\\" && quote === '"' && i + 1 < text.length) word += text[++i];
+      else word += ch;
+    } else if (ch === "'" || ch === '"') {
+      quote = ch;
+      started = true;
+    } else if (ch === "\\" && i + 1 < text.length) {
+      word += text[++i];
+      started = true;
+    } else if (/\s/.test(ch)) {
+      if (started) {
+        words.push(word);
+        word = "";
+        started = false;
+      }
+    } else {
+      word += ch;
+      started = true;
+    }
+  }
+  if (started) words.push(word);
+  return words;
+}
+
+/**
+ * A ranlib command's words with @files expanded in place, or undefined when an
+ * @file is a directory or expands in a cycle: ranlib writes nothing then. A
+ * missing, oversized or non-file @file, and @@, stay operands as written.
+ */
+function expandRanlibResponse(words: string[], dir: string, stack: string[] = []): string[] | undefined {
+  const expanded: string[] = [];
+  for (const word of words) {
+    if (!word.startsWith("@") || word.startsWith("@@") || word.length === 1) {
+      expanded.push(word);
+      continue;
+    }
+    const file = path.resolve(dir, word.slice(1));
+    let stat: fs.Stats;
+    try {
+      stat = fs.statSync(file);
+    } catch {
+      expanded.push(word);
+      continue;
+    }
+    if (stat.isDirectory()) return undefined;
+    if (!stat.isFile() || stat.size > 1024 * 1024) {
+      expanded.push(word);
+      continue;
+    }
+    if (stack.includes(file)) return undefined;
+    let text: string;
+    try {
+      text = fs.readFileSync(file, "utf8");
+    } catch {
+      expanded.push(word);
+      continue;
+    }
+    const inner = expandRanlibResponse(ranlibResponseWords(text), dir, [...stack, file]);
+    if (!inner) return undefined;
+    expanded.push(...inner);
+  }
+  return expanded;
+}
+
+/** The archives a ranlib command indexes in place: its operands, after @file expansion. */
+function ranlibWrites(rest: string[], dir: string): string[] {
+  const words = expandRanlibResponse(rest, dir);
+  if (!words) return [];
+  const operands: string[] = [];
+  let options = true;
+  for (let i = 0; i < words.length; i++) {
+    const word = words[i]!;
+    if (options && word === "--") {
+      options = false;
+      continue;
+    }
+    if (options && word.startsWith("--") && word.length > 2) {
+      const eq = word.indexOf("=");
+      const name = eq >= 0 ? word.slice(2, eq) : word.slice(2);
+      const matches = Object.keys(RANLIB_LONGS).filter((long) => long.startsWith(name));
+      const long = matches.length === 1 ? matches[0]! : undefined;
+      if ((long === "help" || long === "version") && eq < 0) return [];
+      if (long && RANLIB_LONGS[long] && eq < 0) i++;
+      continue;
+    }
+    if (options && word.startsWith("-") && word.length > 1) {
+      if (/[hHvV]/.test(word.slice(1))) return [];
+      continue;
+    }
+    operands.push(word);
+  }
+  return operands;
+}
+
+/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i`, `perl -i` and `ranlib`, each resolved in the directory the command runs in. */
 export function shellWrites(line: string, cwd: string): string[] {
   return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    const indexed = verb === "ranlib" ? ranlibWrites(rest, dir) : [];
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...indexed].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
