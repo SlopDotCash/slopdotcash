@@ -2,7 +2,7 @@
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex, hexToBytes } from "@noble/hashes/utils.js";
 import type { Address } from "@repo/platform/chain/solanaWire";
-import { type Bytes32, U64_MAX } from "../../evm/abi.ts";
+import { type Bytes32, U64_MAX, isZero } from "../../evm/abi.ts";
 import { concat, u32le, utf8 } from "../bytes.ts";
 import { keyBytes } from "../pda.ts";
 
@@ -54,6 +54,13 @@ function node(left: Uint8Array, right: Uint8Array): Uint8Array {
 
 function levels(entries: ReadonlyArray<PrizeEntry>): ReadonlyArray<ReadonlyArray<Uint8Array>> {
   if (entries.length === 0 || entries.length > MAX_PRIZE_ENTRIES) throw new RangeError(`An award list holds 1 to ${MAX_PRIZE_ENTRIES} entries`);
+  let previous = "";
+  for (const entry of entries) {
+    const source = entry.sourceDigest.toLowerCase();
+    if (entry.actorId <= 0n || entry.gross <= 0n || isZero(entry.sourceDigest) || source <= previous)
+      throw new RangeError("Every staged entry has a positive actor and gross and a source above the one before");
+    previous = source;
+  }
   const all = [entries.map((entry) => bytes32Bytes(prizeLeaf(entry)))];
   for (let level = all[0]; level.length > 1; level = all[all.length - 1])
     all.push(Array.from({ length: Math.ceil(level.length / 2) }, (_, at) => {

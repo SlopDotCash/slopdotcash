@@ -67,8 +67,13 @@ it.effect(`roots and proofs equal the program's for 1, 2, 3, 7, 50 and 500 entri
     try Effect.flip(Effect.try({ try: () => prizeRoot([]), catch: (error) => error instanceof RangeError })),
     try Effect.flip(Effect.try({ try: () => prizeRoot([...many, many[0]]), catch: (error) => error instanceof RangeError })),
     try Effect.flip(Effect.try({ try: () => prizeProof(many, 500), catch: (error) => error instanceof RangeError })),
+    try Effect.flip(Effect.try({ try: () => prizeRoot([{ ...many[0], actorId: 0n }]), catch: (error) => error instanceof RangeError })),
+    try Effect.flip(Effect.try({ try: () => prizeRoot([{ ...many[0], gross: 0n }]), catch: (error) => error instanceof RangeError })),
+    try Effect.flip(Effect.try({ try: () => prizeRoot([{ ...many[0], sourceDigest: ZERO }]), catch: (error) => error instanceof RangeError })),
+    try Effect.flip(Effect.try({ try: () => prizeRoot([many[0], many[0]]), catch: (error) => error instanceof RangeError })),
+    try Effect.flip(Effect.try({ try: () => prizeRoot([many[1], many[0]]), catch: (error) => error instanceof RangeError })),
   ]
-  assert.deepStrictEqual(refusals, [true, true, true])
+  assert.deepStrictEqual(refusals, [true, true, true, true, true, true, true, true])
 })
 
 it.effect(`split and picks messages equal the program's 163 bytes (spec/contracts/solanaPrize.md, "Anyone proposes its own staged list, with the split signer's attestation, as the split once the window has ended and at least 72 hours before the backstop"; spec/contracts/solanaPrize.md, "The owner commits attested picks from its own staged list between the window end and the payout deadline, and the batch reserves its total at once")`, () => effect {
@@ -95,6 +100,8 @@ it.effect(`every service instruction equals the program client's accounts, flags
   const refusals = [
     stageEntries(at, { stager: bind.destination, prize: bind.prize, entries: [] }),
     stageEntries(at, { stager: bind.destination, prize: bind.prize, entries: [{ actorId: 1n, gross: 0n, sourceDigest: ZERO }] }),
+    stageEntries(at, { stager: bind.destination, prize: bind.prize, entries: [{ actorId: 1n, gross: 1n, sourceDigest: word("22".repeat(32)) }, { actorId: 2n, gross: 1n, sourceDigest: word("11".repeat(32)) }] }),
+    stageEntries(at, { stager: bind.destination, prize: bind.prize, entries: [{ actorId: 1n, gross: 1n, sourceDigest: word("11".repeat(32)) }, { actorId: 2n, gross: 1n, sourceDigest: word("11".repeat(32)) }] }),
     commitSplitAward(at, { payer: bind.destination, prize: bind.prize, entry: { actorId: 1n, gross: 1n, sourceDigest: ZERO }, index: -1, proof: [] }),
     prizeBindWallet(at, { ...bind, actorId: 0n }),
     prizeBindWallet(at, { ...bind, destination: bind.identityAuthority }),
@@ -102,7 +109,7 @@ it.effect(`every service instruction equals the program client's accounts, flags
     prizeBindWallet(at, { ...bind, claimDigest: ZERO }),
     prizeBindWallet(at, { ...bind, expectedVersion: 1n << 64n }),
   ]
-  assert.deepStrictEqual(refusals.map((made) => made.kind === "refused" ? made.issue : made.kind), ["invalidEntries", "invalidEntries", "invalidLeafPosition", "invalidIdentity", "invalidIdentity", "invalidIdentity", "invalidIdentity", "outsideRange"])
+  assert.deepStrictEqual(refusals.map((made) => made.kind === "refused" ? made.issue : made.kind), ["invalidEntries", "invalidEntries", "invalidEntries", "invalidEntries", "invalidLeafPosition", "invalidIdentity", "invalidIdentity", "invalidIdentity", "invalidIdentity", "outsideRange"])
 })
 
 it.effect(`the sponsor and funder builders equal the program client's accounts, flags and data and derive token accounts when none is named (spec/contracts/solanaPrize.md, "The signer becomes the owner of a prize over an allowed mint whose window ends in the future and whose payout deadline falls 14 to 90 days after it")`, () => effect {
