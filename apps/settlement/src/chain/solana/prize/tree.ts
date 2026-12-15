@@ -16,7 +16,7 @@ const MAX_PRIZE_ENTRIES = 500;
 
 /** @throws {never} */
 export function bytes32Bytes(value: Bytes32): Uint8Array {
-  return hexToBytes(value.slice(2));
+  return /^0x[0-9a-fA-F]{64}$/u.test(value) ? hexToBytes(value.slice(2)) : new Uint8Array(32);
 }
 
 /** @throws {never} */
