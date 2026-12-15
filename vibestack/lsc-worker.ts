@@ -286,7 +286,7 @@ const PATH_BEARING_TS_OPTIONS = new Set([
   "baseUrl", "paths", "rootDir", "rootDirs", "typeRoots", "outDir", "outFile",
   "declarationDir", "tsBuildInfoFile", "mapRoot", "sourceRoot", "plugins",
 ]);
-const MAY_HAVE_IMPORT = /\b(?:import|export)\b[^;\n]*\bfrom\b|^\s*import\s+["']/m;
+export const MAY_HAVE_IMPORT = /\b(?:import|export)\b[^;\n]*\bfrom\b|\bimport\s*\(|\bimport\s+["']|^\s*\/\/\/\s*<reference\b/m;
 
 function parseIsolatedSingleFileTsConfig(absPath: string, tsConfigPath: string | null): { raw: string; optionsKey: string; rawOptions: Record<string, unknown> } | undefined {
   if (!tsConfigPath || path.dirname(tsConfigPath) !== path.dirname(absPath)) return undefined;
