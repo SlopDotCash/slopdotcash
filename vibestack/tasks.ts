@@ -90,8 +90,14 @@ export function stripJsonc(text: string): string {
     }
     if (ch === "/" && text[i + 1] === "*") {
       i += 2;
-      while (i < text.length && !(text[i] === "*" && text[i + 1] === "/")) i++;
+      let newlines = 0;
+      while (i < text.length && !(text[i] === "*" && text[i + 1] === "/")) {
+        if (text[i] === "\n") newlines++;
+        i++;
+      }
       i++;
+      // A comment is whitespace: keep the tokens it separates apart, on their own lines.
+      out += ` ${"\n".repeat(newlines)}`;
       continue;
     }
     out += ch;
