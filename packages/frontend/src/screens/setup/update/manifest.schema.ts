@@ -1,6 +1,8 @@
 // spec/backend/projects.md, "Owner revisions publish at once against the expected revision"; spec/backend/projects.md, "Appending a repository pauses the project and its work counts from next month"; spec/backend/projects.md, "The maintainer share is an owner setting whose history only the server writes"; spec/backend/projects.md, "A current repository administrator moves the integration branch with a committed declaration"
 import { Schema } from "effect";
 
+const named = Schema.String.check(Schema.isPattern(/^\S(?:.*\S)?$/u));
+
 export const ListedRepository = Schema.Struct({
   id: Schema.String,
   aliases: Schema.optional(Schema.Array(Schema.String)),
@@ -42,10 +44,10 @@ export const ManagedAsset = Schema.Struct({
 export const ManagedManifest = Schema.Struct({
   id: Schema.String,
   slug: Schema.String,
-  name: Schema.String,
+  name: named,
   status: Schema.optional(Schema.String),
   headline: Schema.String,
-  description: Schema.String,
+  description: named,
   image: Schema.optional(Schema.String),
   slopbot: Schema.optional(
     Schema.Struct({
