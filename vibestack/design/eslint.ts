@@ -32,7 +32,8 @@ const noLiteralColors = {
   create(context: DesignContext) {
     const report = (node: DesignNode, value: unknown) => {
       if (typeof value !== "string") return
-      const trimmed = value.trim()
+      // A url(...) names a file or a fragment, not a color: url(red.png) and url(#fff) hold no literal color.
+      const trimmed = value.trim().replace(/url\(\s*(?:"[^"]*"|'[^']*'|[^)]*)\)/gi, "url()")
       if (trimmed.length < 3) return
       const hasHexOrFn = trimmed.includes("#") || trimmed.includes("(")
       if (!hasHexOrFn && !namedOnly.test(trimmed)) return
@@ -40,7 +41,9 @@ const noLiteralColors = {
       if (names.test(within ?? "")) return
       const holder = node.parent?.type === "TemplateLiteral" ? node.parent.parent : node.parent
       const keyName = holder?.key?.name ?? (typeof holder?.key?.value === "string" ? holder.key.value : "")
-      const style = within === "style" || holder?.type === "Property" && colored.test(keyName)
+      // In a style object the property decides: a font family or grid area named for a color is no color.
+      // A bare style string has no property, so the whole value is scanned.
+      const style = holder?.type === "Property" ? colored.test(keyName) || keyName.startsWith("--") : within === "style"
       if (style ? (hasHexOrFn ? inStyle.test(trimmed) : true) : (hasHexOrFn && anywhere.test(trimmed))) {
         context.report({ node, messageId: "literal", data: { value } })
       }
