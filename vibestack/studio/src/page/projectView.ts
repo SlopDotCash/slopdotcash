@@ -6,7 +6,7 @@ const missingComponentsProjects = new Set<string>();
 /** Display a package.json script with `pnpm ` and a full configured `studio.dev` command as-is. */
 export function formatAppCommand(script: string): string {
   const trimmed = script.trim();
-  return /[\s=/]/.test(trimmed) ? trimmed : `pnpm ${trimmed}`;
+  return trimmed === "" || /[\s=/]/.test(trimmed) ? trimmed : `pnpm ${trimmed}`;
 }
 
 /** Whether Studio should request `/api/components` for `snap` (false for non-React repos or projects known to lack a catalog). */
