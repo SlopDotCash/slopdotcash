@@ -278,7 +278,7 @@ it.effect('Share a post on X and embed it elsewhere (spec/backend/blog.md, "Stor
       ["https://slop.cash/api/v1/blog/posts/how-slop-works/player"], [later],
       [200, "application/rss+xml; charset=utf-8", "public, max-age=300", true],
       ["Slop blog", 'How "Slop" works', "A plain post"], ["https://slop.cash/blog/how-slop-works", "https://slop.cash/blog/plain-post"],
-      ["Mon, 07 Dec 2026 10:30:00 GMT", "Sun, 06 Dec 2026 09:00:00 GMT"], ["Guides, explainers and news from Slop.", "Points for accepted work &amp; more.", "No video here."],
+      ["Mon, 07 Dec 2026 10:30:00 GMT", "Sun, 06 Dec 2026 09:00:00 GMT"], ["Guides, explainers and news from Slop.", "Points for accepted work & more.", "No video here."],
       [["https://slop.cash/api/v1/blog/media/dddddddddddddddddddddddddddddddd", "4096", "video/mp4"]],
       [200, "", 405, "GET, HEAD", 404],
       ["Sitemap: https://slop.cash/sitemap.xml", "Sitemap: https://slop.cash/blog/sitemap.xml"]],
