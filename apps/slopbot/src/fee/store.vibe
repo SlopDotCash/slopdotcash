@@ -7,6 +7,7 @@ import { type FeeGate, type FeeMode, type GateState, type Settlement, askLeaseSe
 export const feeNeededReason = "fee-needed"
 export const feeNeededLabel = "slopbot:fee-needed"
 export const feePaidLabel = "slopbot:fee-paid"
+export const closedUnpaidReason = "closed: fee unpaid"
 export const askLeaseMillis = askLeaseSeconds * 1000
 
 const reasonLimit = 300
@@ -88,6 +89,7 @@ export function gateModel(gate: typeof GateRow.Type | undefined, item: Submissio
     labelNeeded: gate?.state === "asked",
     labelPaid: gate?.state === "paid",
     reviewsQueued: 0,
+    closedUnpaid: gate?.reason.startsWith(closedUnpaidReason) === true,
   }
 }
 
@@ -131,8 +133,8 @@ export effect function handBackLease(pull: PullRef, at: string, leaseBefore: str
     WHERE repository_id = ${pull.repositoryId} AND pull_number = ${pull.number} AND state = 'asking' AND updated_at = ${at}`)
 }
 
-export effect function markAsked(pull: PullRef, commentId: number, at: string) {
-  try (try D1).run(sql`UPDATE slopbot_fee_gates SET state = 'asked', comment_id = ${commentId}, updated_at = ${at}
+export effect function markAsked(pull: PullRef, commentId: number, at: string, nextCheckAt: string | null) {
+  try (try D1).run(sql`UPDATE slopbot_fee_gates SET state = 'asked', comment_id = ${commentId}, updated_at = ${at}, next_check_at = ${nextCheckAt}
     WHERE repository_id = ${pull.repositoryId} AND pull_number = ${pull.number} AND state = 'asking'`)
 }
 

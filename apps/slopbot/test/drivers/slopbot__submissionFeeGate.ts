@@ -1,4 +1,4 @@
-// spec/slopbot/submissionFeeGate.md, "Story: Ask an outside contributor's deposit before the review, and never close for it"
+// spec/slopbot/submissionFeeGate.md, "Story: Ask an outside contributor's deposit before the review, and close the pull request a day after an unpaid ask"
 import { Effect, Layer, ManagedRuntime, Redacted, Schema } from "effect";
 import { FetchHttpClient } from "effect/http";
 import type { D1Database, SqlValue } from "@repo/platform/bindings";
@@ -344,7 +344,7 @@ async function dispatched(key: string, event: Event): Promise<"accepted" | "refu
       if (event.commentId <= 0 || before?.state !== "asking") return "refused";
       const exit = await run(state, Effect.gen(function* () {
         yield* addLabels({ ref: pullOf(state), projectId, number: state.number, itemNodeId: "" }, [feeNeededLabel]);
-        yield* markAsked(pullOf(state), event.commentId, iso(state.now));
+        yield* markAsked(pullOf(state), event.commentId, iso(state.now), iso(state.now + 86_400));
       }));
       return verdict(exit._tag === "Success" && (await gateRow(state))?.state === "asked");
     }
@@ -380,6 +380,9 @@ async function dispatched(key: string, event: Event): Promise<"accepted" | "refu
       const outcome = await refreshed(state, event.facts, event.pull);
       return verdict(outcome === "installation removed or suspended" || outcome === "pull request not readable");
     }
+    case "closeUnpaid":
+      if (!present || paid || !reachable(event.pull) || before?.state !== "asked") return "refused";
+      return verdict((await refreshed(state, event.facts, event.pull)) === "submission fee unpaid; pull request closed");
     case "askAgain":
       if (event.commentId <= 0 || !present || paid || !reachable(event.pull) || before?.state !== "paid") return "refused";
       return verdict((await refreshed(state, event.facts, event.pull)) === "submission fee payment withdrawn; asked again");
