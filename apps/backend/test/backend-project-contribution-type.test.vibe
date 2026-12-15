@@ -1,0 +1,15 @@
+// spec/backend/projectComposition.md, "Collection and skills need an active, unrestricted, cleared project at the current revision"
+import { assert, describe, it } from "@effect/vitest"
+import { contributionPresent } from "../src/projects/public/reads.vibe"
+
+describe("project contribution presence", () => {
+  it("a null contribution is not a contribution", () => {
+    assert.strictEqual(contributionPresent("null"), false)
+    assert.strictEqual(contributionPresent(null), false)
+    assert.strictEqual(contributionPresent("text"), false)
+  })
+
+  it("an object contribution is present", () => {
+    assert.strictEqual(contributionPresent("object"), true)
+  })
+})
