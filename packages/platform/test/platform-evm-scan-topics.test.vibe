@@ -1,0 +1,57 @@
+// spec/settlement/evmScan.md, "A page starts at the cursor and never passes the finalized head"
+import { assert, it } from "@effect/vitest"
+import type { Address, Hex, Log } from "../src/chain/evm.vibe"
+import { type ScanRequest, scanWith } from "../src/chain/evmScan.vibe"
+
+const address = "0x00000000000000000000000000000000000000aa" as Address
+const topicA = `0x${"aa".repeat(32)}` as Hex
+const topicB = `0x${"bb".repeat(32)}` as Hex
+const topicC = `0x${"cc".repeat(32)}` as Hex
+const hash = `0x${"11".repeat(32)}` as Hex
+
+function logWith(topics: ReadonlyArray<Hex>): Log {
+  return {
+    address,
+    topics,
+    data: "0x",
+    blockNumber: 5n,
+    blockHash: hash,
+    transactionHash: hash,
+    transactionIndex: 0,
+    logIndex: 0,
+    removed: false,
+  }
+}
+
+effect function scanned(topics: ScanRequest["topics"], logs: ReadonlyArray<Log>) {
+  const page = scanWith({ address, topics, cursor: 4n, pageBlocks: 10n, finalizedHead: 10n }, () => succeed(logs)) catch (error) => error._tag
+  return typeof page === "string" ? page : page.logs.length
+}
+
+it.effect('A scanned page refuses a log outside the requested topics and keeps one that matches (spec/settlement/evmScan.md, "A page starts at the cursor and never passes the finalized head")', () => effect {
+  const matching = try scanned([topicA], [logWith([topicA])])
+  const wrongTopic = try scanned([topicA], [logWith([topicB])])
+  const orSecond = try scanned([[topicA, topicB]], [logWith([topicB])])
+  const orNone = try scanned([[topicA, topicB]], [logWith([topicC])])
+  const missingSecond = try scanned([topicA, topicB], [logWith([topicA])])
+  const wildcardSecond = try scanned([topicA, null], [logWith([topicA])])
+  const emptyFilter = try scanned([], [logWith([topicC])])
+  const emptyOr = try scanned([[]], [logWith([topicC])])
+  const upperCaseFilter = try scanned([`0x${"AA".repeat(32)}` as Hex], [logWith([topicA])])
+  const extraTopic = try scanned([topicA], [logWith([topicA, topicB])])
+  try Effect.try(() => assert.deepStrictEqual(
+    { matching, wrongTopic, orSecond, orNone, missingSecond, wildcardSecond, emptyFilter, emptyOr, upperCaseFilter, extraTopic },
+    {
+      matching: 1,
+      wrongTopic: "RpcMalformed",
+      orSecond: 1,
+      orNone: "RpcMalformed",
+      missingSecond: "RpcMalformed",
+      wildcardSecond: 1,
+      emptyFilter: 1,
+      emptyOr: 1,
+      upperCaseFilter: 1,
+      extraTopic: 1,
+    },
+  ))
+})
