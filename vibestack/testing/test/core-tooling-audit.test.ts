@@ -149,7 +149,7 @@ describe("redact.ts secret leak and DAG fixes", () => {
     const square = `sq0atp-${"q7".repeat(11)}`;
     const squareSecret = `sq0csp-${"Ab3-_".repeat(8)}x`;
     const nvidia = `nvapi-${"Ln6-".repeat(16)}`;
-    const google = `ya29.${"a9-".repeat(40)}`;
+    const google = `ya29.${"a9-".repeat(40)}.${"b7_".repeat(10)}`;
     for (const token of [square, squareSecret, nvidia, google]) {
       expect(redactStringSecrets(`leaked ${token} end`)).toBe("leaked [REDACTED] end");
       expect(JSON.stringify(redactPayload({ note: `x ${token}` }))).not.toContain(token);
