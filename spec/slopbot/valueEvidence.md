@@ -36,8 +36,12 @@ per-commit file listing stops with the limitation "file limit reached; Git
 evidence required" at 3,000 files. A repeated file path is incomplete too.
 The PR commit route stops at 250, so a larger PR is read through the
 immutable compare range, which must report the same total and contain
-every listed commit. A related private PR is withheld, which is a
-limitation. Discussion uses full GitHub issue and pull request URLs,
+every listed commit. A private PR that mentions this one is withheld, which
+is a limitation. A mention in the discussion of a repository that GitHub
+confirms is private or does not exist is ignored: no registered project is
+private, so it can hold no work that counts here, and anyone can write one.
+A repository that could not be read for another reason is a limitation
+(operator decision, 15 December 2026). Discussion uses full GitHub issue and pull request URLs,
 contiguous `owner/repo#123` references and bare `#123` references. A bare
 reference names an item in the current repository, including after a
 repository-shaped word separated by whitespace.
