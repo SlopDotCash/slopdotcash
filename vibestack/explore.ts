@@ -411,7 +411,7 @@ export function pageInputs(root: string, mode: TestProfile = "normal", project?:
  */
 export function explored(status: number, stdout: string, stderr: string, replay: boolean): Explored {
   const lines = `${stdout}\n${stderr}`.replace(COLOUR, "").split("\n");
-  const actions = lines.filter((l) => /^\d\d:\d\d\.\d{3} /.test(l));
+  const actions = lines.filter((l) => /^\d+:\d\d\.\d{3} /.test(l));
   const tail = lines.filter((l) => l.trim()).slice(-40).join("\n");
   const overlay = actions.filter((l) => /content: "[^"]*node_modules\/[^"]*:\d+:\d+"\)$/.test(l)).length;
   if (!replay && overlay > 0 && overlay * 2 >= actions.length) {
