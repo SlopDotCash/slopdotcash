@@ -92,7 +92,7 @@ export const AddedRepository = Schema.Struct({
   description: Schema.String,
   integrationBranch: Schema.String,
   githubId: Schema.String,
-  nodeId: Schema.String,
+  nodeId: Schema.String.check(Schema.isPattern(/^[A-Za-z0-9_=-]{1,100}$/u)),
 });
 
 export const PendingRepository = Schema.Struct({ entry: AddedRepository, ownDescription: Schema.Boolean });
