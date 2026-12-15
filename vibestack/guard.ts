@@ -273,11 +273,99 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+/** Each in-place compressor's added suffix, and the suffixes decompression strips (`.tgz` and kin restore `.tar`). */
+const COMPRESSORS: Record<string, { suffix: string; strip: [string, string][] }> = {
+  gzip: { suffix: ".gz", strip: [[".tgz", ".tar"], [".taz", ".tar"], [".gz", ""], [".z", ""], ["-gz", ""], [".zz", ""]] },
+  gunzip: { suffix: ".gz", strip: [[".tgz", ".tar"], [".taz", ".tar"], [".gz", ""], [".z", ""], ["-gz", ""], [".zz", ""]] },
+  bzip2: { suffix: ".bz2", strip: [[".tbz2", ".tar"], [".tbz", ".tar"], [".bz2", ""], [".bz", ""]] },
+  bunzip2: { suffix: ".bz2", strip: [[".tbz2", ".tar"], [".tbz", ".tar"], [".bz2", ""], [".bz", ""]] },
+  xz: { suffix: ".xz", strip: [[".txz", ".tar"], [".xz", ""], [".lzma", ""]] },
+  unxz: { suffix: ".xz", strip: [[".txz", ".tar"], [".xz", ""], [".lzma", ""]] },
+  zstd: { suffix: ".zst", strip: [[".tzst", ".tar"], [".tgz", ".tar"], [".txz", ".tar"], [".zst", ""], [".gz", ""], [".xz", ""], [".lzma", ""], [".lz4", ""]] },
+  unzstd: { suffix: ".zst", strip: [[".tzst", ".tar"], [".tgz", ".tar"], [".txz", ".tar"], [".zst", ""], [".gz", ""], [".xz", ""], [".lzma", ""], [".lz4", ""]] },
+};
+
+/** Long compressor options whose value is the next word, so it is never an operand. */
+const COMPRESSOR_VALUES = new Set(["--suffix", "--threads", "--memlimit", "--memlimit-compress", "--memlimit-decompress", "--format", "--check", "--block-size", "--block-list", "--filters", "--filter", "--delta", "--lzma1", "--lzma2", "--patch-from", "--train", "--maxdict", "--dictID", "--window-log", "--chain-log", "--hash-log", "--search-log", "--target-compressed-block-size", "--job-size", "--overlap"]);
+
+/**
+ * The files an in-place compressor writes or removes: `gzip FILE` writes `FILE.gz` and removes `FILE`, `gunzip
+ * FILE.gz` writes `FILE` and removes `FILE.gz` (gzip alone also reads `FILE.gz` for a bare `FILE`), and `zstd`
+ * keeps its input unless `--rm` and names its output with `-o`. Writing to standard output, testing and listing
+ * write nothing.
+ */
+function compressorWrites(verb: string, rest: string[]): string[] {
+  const { suffix, strip } = COMPRESSORS[verb]!;
+  let decompress = /^(?:gunzip|bunzip2|unxz|unzstd)$/.test(verb), keep = false, remove = false, recursive = false, quiet = false;
+  let customSuffix: string | undefined, output: string | undefined, outputDir: string | undefined;
+  const operands: string[] = [];
+  for (let i = 0; i < rest.length; i++) {
+    const word = rest[i]!;
+    if (word === "--") { operands.push(...rest.slice(i + 1)); break; }
+    if (word.startsWith("--")) {
+      const eq = word.indexOf("=");
+      const name = eq === -1 ? word : word.slice(0, eq);
+      const value = eq === -1 ? undefined : word.slice(eq + 1);
+      if (name === "--decompress" || name === "--uncompress") decompress = true;
+      else if (name === "--compress") decompress = false;
+      else if (name === "--keep") keep = true;
+      else if (name === "--rm") remove = true;
+      else if (name === "--recursive") recursive = true;
+      else if (/^--(?:stdout|to-stdout|test|list|help|version)$/.test(name)) quiet = true;
+      else if (name === "--suffix") customSuffix = value ?? rest[++i];
+      else if (name === "--output") output = value ?? rest[++i];
+      else if (name === "--output-dir") outputDir = value ?? rest[++i];
+      else if (COMPRESSOR_VALUES.has(name) && value === undefined) i++;
+      continue;
+    }
+    if (word.startsWith("-") && word !== "-") {
+      const cluster = word.slice(1);
+      for (let j = 0; j < cluster.length; j++) {
+        const letter = cluster[j]!;
+        if ("STMoD".includes(letter)) {
+          const attached = cluster.slice(j + 1);
+          const value = attached === "" ? rest[++i] : attached;
+          if (letter === "S") customSuffix = value;
+          if (letter === "o") output = value;
+          break;
+        }
+        if (letter === "d") decompress = true;
+        else if (letter === "z") decompress = false;
+        else if (letter === "k") keep = true;
+        else if (letter === "r") recursive = true;
+        else if ("ctlhV".includes(letter)) quiet = true;
+      }
+      continue;
+    }
+    operands.push(word);
+  }
+  if (quiet && output === undefined) return [];
+  const deletes = verb === "zstd" || verb === "unzstd" ? remove : !keep;
+  const out: string[] = [];
+  for (const operand of operands) {
+    if (operand === "-") continue;
+    let derived: string | undefined;
+    if (output !== undefined) derived = output === "-" ? undefined : output;
+    else if (!decompress) derived = operand + (customSuffix ?? suffix);
+    else {
+      const hit = strip.find(([ending]) => operand.toLowerCase().endsWith(ending) && operand.length > ending.length);
+      if (hit) derived = operand.slice(0, -hit[0].length) + hit[1];
+      else if (verb === "gzip" || verb === "gunzip") derived = operand;
+    }
+    if (derived === undefined) continue;
+    if (outputDir !== undefined && output === undefined) derived = `${outputDir.replace(/\/$/, "")}/${path.basename(derived)}`;
+    if (deletes || recursive) out.push(operand);
+    out.push(derived);
+  }
+  return [...new Set(out)];
+}
+
+/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and the files an in-place compressor writes or removes, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
   return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    const compressed = verb !== undefined && Object.hasOwn(COMPRESSORS, verb) ? compressorWrites(verb, rest) : [];
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...compressed].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
