@@ -54,7 +54,20 @@ effect function positiveInteger(value: string, upper: number, message: string) {
   return parsed
 }
 
+export function repeatedCollectArgument(args: ReadonlyArray<string>): string | undefined {
+  const seen = new Set<string>()
+  for (let index = 0; index < args.length; index += 2) {
+    const argument = args[index] ?? ""
+    if (argument === "--project") continue
+    if (seen.has(argument)) return argument
+    seen.add(argument)
+  }
+  return undefined
+}
+
 export effect function parseCollectArguments(args: ReadonlyArray<string>) {
+  const repeated = repeatedCollectArgument(args)
+  if (repeated !== undefined) throw refused(`Repeated argument: ${repeated}`)
   const projects: string[] = []
   let directory = ""
   let requestBudget = defaultRequestBudget

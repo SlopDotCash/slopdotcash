@@ -1,0 +1,19 @@
+// spec/points/quotaRecovery.md, "Only trusted production runs can restore the original campaign"
+import { assert, describe, it } from "@effect/vitest"
+import { repeatedCollectArgument } from "../src/programs/corrections.vibe"
+
+const citation = 'spec/points/quotaRecovery.md, "Only trusted production runs can restore the original campaign"'
+
+describe("repeatedCollectArgument", () => {
+  it(`names a repeated single-value collect argument (${citation})`, () => {
+    assert.deepStrictEqual(
+      {
+        month: repeatedCollectArgument(["--project", "slop", "--output", "out", "--month", "2026-11", "--month", "2026-12"]),
+        output: repeatedCollectArgument(["--project", "slop", "--output", "a", "--output", "b"]),
+        projects: repeatedCollectArgument(["--project", "slop", "--project", "feed", "--output", "out"]),
+        single: repeatedCollectArgument(["--project", "slop", "--output", "out", "--month", "2026-11"]),
+      },
+      { month: "--month", output: "--output", projects: undefined, single: undefined },
+    )
+  })
+})
