@@ -2,11 +2,13 @@
 import { Result, Schema } from "effect";
 import { FundingDeployment, type FundingProject } from "../vault/project.schema.ts";
 
+const named = Schema.String.check(Schema.isPattern(/^\S(?:.*\S)?$/u));
+
 export const BountyDeployment = FundingDeployment;
 
 export const BountyTerms = Schema.Struct({
-  amount: Schema.Struct({ network: Schema.NullOr(Schema.String) }),
-  intake: Schema.Struct({ repository: Schema.String }),
+  amount: Schema.Struct({ network: Schema.NullOr(named) }),
+  intake: Schema.Struct({ repository: named }),
   settlement: Schema.optional(Schema.Struct({ chain: Schema.optional(Schema.String), feeMode: Schema.optional(Schema.Literals(["deduct-from-gross", "charged-on-top"])), deployments: Schema.Array(BountyDeployment) })),
 });
 
