@@ -26,7 +26,11 @@ export interface RouteExpectedKeys {
 
 //@ pure
 export function validRole(role: RouteRole, index: number, keys: readonly string[], signed: number, readonlySigned: number, staticCount: number, readonlyUnsigned: number, loadedWritable: number): boolean {
-  if (index < 0 || index >= keys.length || keys[index] === "") return false;
+  const counts = [index, signed, readonlySigned, staticCount, readonlyUnsigned, loadedWritable];
+  if (counts.some((count) => !Number.isSafeInteger(count) || count < 0)) return false;
+  if (readonlySigned > signed || signed > staticCount || readonlyUnsigned > staticCount - signed) return false;
+  if (role.signer && signed === 0) return false;
+  if (index >= keys.length || keys[index] === "") return false;
   const writable = index < signed ? index < signed - readonlySigned : index < staticCount ? index < staticCount - readonlyUnsigned : index < staticCount + loadedWritable;
   return !((role.writable && !role.optional && !writable) || (role.signer && index !== 0));
 }
