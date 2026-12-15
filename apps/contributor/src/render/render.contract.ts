@@ -1,7 +1,7 @@
 // spec/contributor/skillRendering.md, "Rendering depends only on the template commit and the approved revision"; spec/contributor/skillRendering.md, "A maintainer note that would cross a template rule never takes effect"
 import { Arbitrary, Schema } from "effect";
 import { contract } from "vibestack/testing";
-import { type Role, contributionFields, templatePaths } from "./fields.ts";
+import { type Role, contributionFields, isProjectId, templatePaths } from "./fields.ts";
 import { type RenderInput, type Rendered, comparePaths, generatedSkillName, renderProjectSkill } from "./render.ts";
 
 const encoder = new TextEncoder();
@@ -57,3 +57,14 @@ const keepsTemplateText = (input: RenderInput, output: Rendered) => {
 };
 
 export const renderingIsDeterministic = contract({ input: inputs, run: renderProjectSkill, deterministic: true, invariant: keepsTemplateText });
+
+export const projectIdsStopAtTheLengthTheReviewerSkillNameAllows = contract({
+  input: Arbitrary.Constant([
+    ["a".repeat(43), true],
+    [`${"a".repeat(21)}-${"b".repeat(21)}`, true],
+    ["a".repeat(44), false],
+    ["a".repeat(48), false],
+  ] as ReadonlyArray<readonly [string, boolean]>),
+  run: (cases) => cases.map(([id]) => isProjectId(id)),
+  invariant: (cases, outcomes) => cases.every(([, expected], index) => outcomes[index] === expected),
+});
