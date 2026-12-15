@@ -56,6 +56,13 @@ function validHttpsUrl(raw: string): boolean {
   return parsed !== null && parsed.protocol === "https:" && parsed.username === "" && parsed.password === "" && parsed.hash === ""
 }
 
+export function monthWithinProgramme(startMonth: string, months: number, month: string): boolean {
+  if (!monthPattern.test(startMonth) || !monthPattern.test(month) || !Number.isSafeInteger(months) || months < 1) return false
+  const start = Number(startMonth.slice(0, 4)) * 12 + Number(startMonth.slice(5, 7)) - 1
+  const at = Number(month.slice(0, 4)) * 12 + Number(month.slice(5, 7)) - 1
+  return at >= start && at < start + months
+}
+
 function refused(status: number, code: string, message: string, headers: Readonly<Record<string, string>> = privateHeaders) {
   return new Refused({ status, code, message, headers })
 }
@@ -192,6 +199,7 @@ effect function payoutHandler(programmeId: string, actor: Actor) {
   const amount = parsePositiveMinor(input.amountMinor)
   if (amount === undefined) throw badRequest("amountMinor must be a positive integer string.")
   if (!monthPattern.test(input.month)) throw badRequest("month must be YYYY-MM.")
+  if (!monthWithinProgramme(row.start_month, row.months, input.month)) throw badRequest("month must be one of the programme months.")
   const txHash = input.txHash === undefined || input.txHash === null || input.txHash.trim() === "" ? null : input.txHash.trim()
   if (txHash !== null && !txHashPattern.test(txHash)) throw badRequest("txHash is invalid.")
   const note = (input.note ?? "").trim()

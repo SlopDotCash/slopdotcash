@@ -1,0 +1,13 @@
+// spec/backend/sponsorProgrammes.md, "A programme binds its sponsor, project, months, fee rate, rules digest, and signed terms"
+import { assert, describe, it } from "@effect/vitest"
+import { monthWithinProgramme } from "../src/sponsors/routes.vibe"
+
+describe("sponsor programme payout month", () => {
+  it.effect("names only a month the programme covers", () => effect {
+    assert.strictEqual(monthWithinProgramme("2026-11", 3, "2026-10"), false)
+    assert.strictEqual(monthWithinProgramme("2026-11", 3, "2026-11"), true)
+    assert.strictEqual(monthWithinProgramme("2026-11", 3, "2027-01"), true)
+    assert.strictEqual(monthWithinProgramme("2026-11", 3, "2027-02"), false)
+    assert.strictEqual(monthWithinProgramme("2026-11", 1, "2026-12"), false)
+  })
+})
