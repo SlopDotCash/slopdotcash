@@ -6,6 +6,8 @@ import { NoFields } from "./accounts.vibe"
 
 export { SPONSOR_PROGRAMME_TERMS, maxProgrammeMonths, minProgrammeMonths, sponsorAssetForNetwork, sponsorFeeBasisPoints }
 
+const ProgrammeMonths = Schema.Int.check(Schema.isGreaterThanOrEqualTo(minProgrammeMonths)).check(Schema.isLessThanOrEqualTo(maxProgrammeMonths))
+
 export schema SponsorAsset = "USDC" | "USDG"
 export schema SponsorNetwork = "base" | "solana" | "robinhood" | "ethereum"
 export schema SponsorProgrammeStatus = "active" | "completed" | "reallocated" | "refunded"
@@ -29,7 +31,7 @@ export schema SponsorProgrammeSummary {
   readonly sponsorName: string
   readonly sponsorWebsite: string | null
   readonly startMonth: string
-  readonly months: number
+  readonly months: ProgrammeMonths
   readonly monthlyBudgetMinor: string
   readonly asset: SponsorAsset
   readonly network: SponsorNetwork
@@ -90,7 +92,7 @@ export schema CreateSponsorProgrammeBody {
   readonly sponsorName: string
   readonly sponsorWebsite?: string | null
   readonly startMonth: string
-  readonly months: number
+  readonly months: ProgrammeMonths
   readonly monthlyBudgetMinor: string
   readonly asset: SponsorAsset
   readonly network: SponsorNetwork

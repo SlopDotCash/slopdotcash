@@ -1,0 +1,18 @@
+// spec/backend/sponsorProgrammes.md, "A programme binds its sponsor, project, months, fee rate, rules digest, and signed terms"
+import { assert, describe, it } from "@effect/vitest"
+import { CreateSponsorProgrammeBody } from "../src/client/sponsors.vibe"
+
+const body = (months: number) => ({ projectId: "project", sponsorName: "Sponsor", startMonth: "2027-01", months, monthlyBudgetMinor: "1000000", asset: "USDC", network: "base", rulesUrl: "https://example.com/rules", rulesSha256: "a".repeat(64), termsVersion: "1", termsSha256: "b".repeat(64) })
+
+describe("sponsor programme months", () => {
+  it("refuses months outside the programme bounds or between whole months", () => {
+    assert.strictEqual(Schema.is(CreateSponsorProgrammeBody)(body(0)), false)
+    assert.strictEqual(Schema.is(CreateSponsorProgrammeBody)(body(37)), false)
+    assert.strictEqual(Schema.is(CreateSponsorProgrammeBody)(body(1.5)), false)
+  })
+
+  it("keeps a whole number of months inside the bounds", () => {
+    assert.strictEqual(Schema.is(CreateSponsorProgrammeBody)(body(1)), true)
+    assert.strictEqual(Schema.is(CreateSponsorProgrammeBody)(body(36)), true)
+  })
+})
