@@ -3,6 +3,8 @@ import { Result, Schema } from "effect";
 
 const Person = Schema.Struct({ githubLogin: Schema.String });
 
+const named = Schema.String.check(Schema.isPattern(/^\S(?:.*\S)?$/u));
+
 export const ProgramFunding = Schema.Union([
   Schema.Struct({ state: Schema.Literal("pledged") }),
   Schema.Struct({ state: Schema.Literal("verified-available"), evidence: Schema.String, verifiedAt: Schema.String }),
@@ -35,15 +37,15 @@ export const ProgramTerms = Schema.Struct({
   split: Schema.Struct({ researcherBasisPoints: Schema.Number, slopBasisPoints: Schema.Number }),
   amount: ProgramAmount,
   funding: ProgramFunding,
-  capacity: Schema.Struct({ awards: Schema.NullOr(Schema.Number), closesAt: Schema.NullOr(Schema.String), exhaustionRule: Schema.String }),
+  capacity: Schema.Struct({ awards: Schema.NullOr(Schema.Number), closesAt: Schema.NullOr(Schema.String), exhaustionRule: named }),
   scope: ProgramScope,
   sponsor: Schema.Struct({ name: Schema.String }),
   intake: Schema.Struct({ repository: Schema.String }),
   approvers: Schema.Struct({ technical: Schema.Array(Person), financial: Schema.Array(Person), dispute: Schema.Array(Person) }),
   dispute: Schema.Struct({ process: Schema.String }),
   responseTargets: Schema.Struct({ acknowledgeHours: Schema.Number, triageBusinessDays: Schema.Number, updateIntervalDays: Schema.Number }),
-  disclosure: Schema.String,
-  safeHarbor: Schema.String,
+  disclosure: named,
+  safeHarbor: named,
 });
 
 export const ProgramProject = Schema.Struct({
