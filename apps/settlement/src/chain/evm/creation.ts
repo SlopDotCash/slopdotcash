@@ -92,7 +92,7 @@ export function minedCreationIssue(input: { readonly transactionId: Bytes32; rea
     || block.hash.toLowerCase() !== receipt.blockHash.toLowerCase() || block.number !== receipt.blockNumber)
     return "receiptMismatch";
   if (evmAddress(transaction.from) !== plan.from || transaction.to === undefined || evmAddress(transaction.to) !== plan.to
-    || transaction.input.toLowerCase() !== plan.data.toLowerCase() || transaction.value !== 0n || transaction.blockHash !== receipt.blockHash)
+    || transaction.input.toLowerCase() !== plan.data.toLowerCase() || transaction.value !== 0n || transaction.blockHash?.toLowerCase() !== receipt.blockHash.toLowerCase())
     return "transactionMismatch";
   if (receipt.status !== "success") return "creationFailed";
   return undefined;
