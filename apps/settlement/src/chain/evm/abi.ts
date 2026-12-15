@@ -75,6 +75,7 @@ export function answerWords(data: string, count: number): ReadonlyArray<string> 
 
 /** @throws {never} */
 export function wordUint(word: string, maximum: bigint): bigint | undefined {
+  if (!/^[0-9a-fA-F]{1,64}$/u.test(word)) return undefined;
   const value = BigInt(`0x${word}`);
   return value <= maximum ? value : undefined;
 }
@@ -86,6 +87,7 @@ export function wordAddress(word: string): EvmAddress | undefined {
 
 /** @throws {never} */
 export function wordBool(word: string): boolean | undefined {
+  if (!/^[0-9a-fA-F]{1,64}$/u.test(word)) return undefined;
   const value = BigInt(`0x${word}`);
   return value === 0n ? false : value === 1n ? true : undefined;
 }
