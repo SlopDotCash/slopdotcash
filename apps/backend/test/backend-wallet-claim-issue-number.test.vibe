@@ -1,0 +1,18 @@
+// spec/backend/wallets.md, "Public reuse requires an explicit choice for the effective signed claim"
+import { assert, describe, it } from "@effect/vitest"
+import { WalletClaimView } from "../src/client/wallets.vibe"
+
+const claim = (issueNumber: number | null) => ({ schemaVersion: 1, claimId: "claim", githubActorId: "123", githubLogin: "member", address: "0xabc", chain: "base", source: "d1_registry", issueRepository: "owner/repo", issueNumber, sourceBodySha256: "a".repeat(64), observedAt: "2026-12-16T00:00:00.000Z", recordDigest: "b".repeat(64), supersedesClaimId: null })
+
+describe("wallet claim issue number", () => {
+  it("refuses an issue number that is not a positive whole number", () => {
+    assert.strictEqual(Schema.is(WalletClaimView)(claim(0)), false)
+    assert.strictEqual(Schema.is(WalletClaimView)(claim(-1)), false)
+    assert.strictEqual(Schema.is(WalletClaimView)(claim(1.5)), false)
+  })
+
+  it("keeps a positive issue number and no issue", () => {
+    assert.strictEqual(Schema.is(WalletClaimView)(claim(7)), true)
+    assert.strictEqual(Schema.is(WalletClaimView)(claim(null)), true)
+  })
+})

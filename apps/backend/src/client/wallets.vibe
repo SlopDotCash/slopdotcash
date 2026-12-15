@@ -2,6 +2,8 @@
 import { type AnyRoute, type TierOrigins, route } from "@repo/platform/route"
 import { deploymentOrigins } from "@repo/platform/config"
 
+const IssueNumber = Schema.Int.check(Schema.isGreaterThan(0))
+
 export schema WalletClaimView {
   readonly schemaVersion: number
   readonly claimId: string
@@ -11,7 +13,7 @@ export schema WalletClaimView {
   readonly chain: string
   readonly source: string
   readonly issueRepository: string | null
-  readonly issueNumber: number | null
+  readonly issueNumber: IssueNumber | null
   readonly sourceBodySha256: string
   readonly observedAt: string
   readonly recordDigest: string
