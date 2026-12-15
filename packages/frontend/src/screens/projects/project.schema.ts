@@ -4,7 +4,9 @@ import { Result, Schema } from "effect";
 import type { PoolCommitment } from "../../kernels/assetText.ts";
 import type { CardProject, RewardAsset, SecurityBounty } from "../../kernels/rewardSummary.ts";
 
-const Repository = Schema.Struct({ id: Schema.String, aliases: Schema.optional(Schema.Array(Schema.String)), githubUrl: Schema.optional(Schema.String) });
+const named = Schema.String.check(Schema.isPattern(/^\S(?:.*\S)?$/u));
+
+const Repository = Schema.Struct({ id: named, aliases: Schema.optional(Schema.Array(named)), githubUrl: Schema.optional(Schema.String) });
 
 const Asset = Schema.Struct({
   kind: Schema.Literals(["native", "stablecoin", "token"]),
