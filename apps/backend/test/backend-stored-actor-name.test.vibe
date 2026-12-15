@@ -1,0 +1,15 @@
+// spec/backend/projects.md, "A project is one row of immutable revisions and separate application records"; spec/backend/projects.md, "An applicant cancels a pending application or update without GitHub access"
+import { assert, describe, it } from "@effect/vitest"
+import { actorOf } from "../src/projects/owner/records.vibe"
+
+describe("stored actor name", () => {
+  it("reads no actor from an empty id or login", () => {
+    assert.strictEqual(actorOf("", "octo"), null)
+    assert.strictEqual(actorOf("0123", "octo"), null)
+    assert.strictEqual(actorOf("123", ""), null)
+  })
+  it("keeps a named actor", () => {
+    assert.deepStrictEqual(actorOf("123", "octo"), { githubId: "123", githubLogin: "octo" })
+    assert.strictEqual(actorOf(null, "octo"), null)
+  })
+})
