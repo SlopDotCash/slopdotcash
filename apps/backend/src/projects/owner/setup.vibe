@@ -190,16 +190,18 @@ function admissionNote(state: Registry, manifest: Json): string {
   return `Admission scan of revision ${latestOf(state.security, repository).revision}`
 }
 
-function fundingOf(manifest: Json): unknown {
+export function fundingOf(manifest: Json): unknown {
   const bounty = objectOf(manifest.securityBounty)
   if (bounty?.rewardMode === "bounty-only") {
     const amount = objectOf(bounty.amount) ?? {}
     return { mode: "bounty", network: amount.network, symbol: amount.currency, awardAmountMinor: amount.grossMinor, decimals: amount.decimals, state: objectOf(bounty.funding)?.state === "pledged" ? "pledged" : "verified" }
   }
   const reward = objectOf(manifest.reward) ?? {}
-  if (reward.kind !== "monthly-pool" || typeof reward.monthlyCapMinor !== "string" || !/^[0-9]*[1-9][0-9]*$/u.test(reward.monthlyCapMinor)) return { mode: "none" }
+  if (reward.kind !== "monthly-pool" || typeof reward.monthlyCapMinor !== "string" || !/^[1-9][0-9]*$/u.test(reward.monthlyCapMinor)) return { mode: "none" }
+  if (typeof reward.chain !== "string" || reward.chain.trim() === "" || typeof reward.currency !== "string" || reward.currency.trim() === "") return { mode: "none" }
   const decimals = objectOf(manifest.rewardAsset)?.decimals
-  return { mode: "monthly", network: String(reward.chain), symbol: String(reward.currency), monthlyAmountMinor: reward.monthlyCapMinor, decimals: typeof decimals === "number" ? decimals : 6, state: reward.fundingState === "committed" ? "committed" : "pledged", payments: reward.paymentMode }
+  if (decimals !== undefined && (typeof decimals !== "number" || !Number.isSafeInteger(decimals) || decimals < 0 || decimals > 36)) return { mode: "none" }
+  return { mode: "monthly", network: reward.chain, symbol: reward.currency, monthlyAmountMinor: reward.monthlyCapMinor, decimals: decimals ?? 6, state: reward.fundingState === "committed" ? "committed" : "pledged", payments: reward.paymentMode }
 }
 
 const stateNames: Readonly<Record<SetupState, SetupStatus["state"]>> = {

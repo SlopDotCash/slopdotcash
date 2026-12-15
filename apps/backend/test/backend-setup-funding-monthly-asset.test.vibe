@@ -1,0 +1,19 @@
+// spec/backend/projectComposition.md, "The setup status names one next state from the same checks"
+import { assert, describe, it } from "@effect/vitest"
+import { fundingOf } from "../src/projects/owner/setup.vibe"
+
+const monthly = (reward: object, rewardAsset?: object) => fundingOf({ reward: { kind: "monthly-pool", monthlyCapMinor: "1000000", chain: "base", currency: "USDC", fundingState: "committed", paymentMode: "monthly", ...reward }, ...(rewardAsset === undefined ? {} : { rewardAsset }) })
+
+describe("setup funding monthly asset", () => {
+  it("names no monthly funding for an unusable asset or amount", () => {
+    assert.deepStrictEqual(monthly({}, { decimals: 99 }), { mode: "none" })
+    assert.deepStrictEqual(monthly({}, { decimals: 1.5 }), { mode: "none" })
+    assert.deepStrictEqual(monthly({ chain: undefined }), { mode: "none" })
+    assert.deepStrictEqual(monthly({ monthlyCapMinor: "0001000000" }), { mode: "none" })
+  })
+
+  it("keeps a usable monthly pool", () => {
+    assert.deepStrictEqual(monthly({}, { decimals: 6 }), { mode: "monthly", network: "base", symbol: "USDC", monthlyAmountMinor: "1000000", decimals: 6, state: "committed", payments: "monthly" })
+    assert.deepStrictEqual(monthly({}), { mode: "monthly", network: "base", symbol: "USDC", monthlyAmountMinor: "1000000", decimals: 6, state: "committed", payments: "monthly" })
+  })
+})
