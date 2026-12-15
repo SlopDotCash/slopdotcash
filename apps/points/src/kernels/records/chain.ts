@@ -9,6 +9,7 @@ interface Coverage { from: string; to: string }
 
 const penaltyRulePrefix = "slopbot-penalties-v";
 const traceDoublingFrom = "2026-12-01T00:00:00.000Z";
+const maxSafeAmount = 9007199254740991;
 
 function before(a: string, b: string): boolean {
   let i = 0;
@@ -45,7 +46,9 @@ function ruleFits(revision: Revision): boolean {
 
 function amountFits(award: Award): boolean {
   if (award.category === "evaluated-contribution") return award.amount >= 0 && award.amount <= 240 && award.amount % 30 === 0;
-  return award.category === "slopbot-penalty" ? award.amount <= 0 : award.amount >= 0;
+  return award.category === "slopbot-penalty"
+    ? award.amount <= 0 && award.amount >= -maxSafeAmount
+    : award.amount >= 0 && award.amount <= maxSafeAmount;
 }
 
 function awardFits(revision: Revision, generatedAt: string): boolean {
