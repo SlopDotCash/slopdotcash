@@ -51,3 +51,37 @@ describe("shell comments", () => {
     expect(shellWrites("echo ok # note\necho x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
   });
 });
+
+describe("shellWrites creation commands", () => {
+  it("counts the entries mkdir, mkfifo and mknod create", () => {
+    expect(shellWrites("mkdir -p gen/newdir", "/repo")).toEqual(["/repo/gen/newdir"]);
+    expect(shellWrites("mkdir -pm755 gen/a test/traces/b", "/repo")).toEqual(["/repo/gen/a", "/repo/test/traces/b"]);
+    expect(shellWrites("mkdir --par --mo=755 gen/a", "/repo")).toEqual(["/repo/gen/a"]);
+    expect(shellWrites("mkdir gen/a -p", "/repo")).toEqual(["/repo/gen/a"]);
+    expect(shellWrites("mkdir -- -p", "/repo")).toEqual(["/repo/-p"]);
+    expect(shellWrites("mkfifo -m 600 test/traces/pipe", "/repo")).toEqual(["/repo/test/traces/pipe"]);
+    expect(shellWrites("mknod gen/node p", "/repo")).toEqual(["/repo/gen/node"]);
+    expect(shellWrites("mknod gen/node c 1 3", "/repo")).toEqual(["/repo/gen/node"]);
+    expect(shellWrites("sudo mkdir gen/a", "/repo")).toEqual(["/repo/gen/a"]);
+    expect(shellWrites("cd gen && mkdir a", "/repo")).toEqual(["/repo/gen/a"]);
+  });
+
+  it("counts the name mktemp creates", () => {
+    expect(shellWrites("mktemp test/traces/run.XXXXXX", "/repo")).toEqual(["/repo/test/traces/run.XXXXXX"]);
+    expect(shellWrites("mktemp -p gen run.XXXXXX", "/repo")).toEqual(["/repo/gen/run.XXXXXX"]);
+    expect(shellWrites("mktemp --tmpdir=gen", "/repo")).toEqual(["/repo/gen/tmp.XXXXXXXXXX"]);
+    expect(shellWrites("mktemp --suffix=.json gen/lock.XXX", "/repo")).toEqual(["/repo/gen/lock.XXX.json"]);
+    expect(shellWrites("mktemp -d gen/dir.XXXXXX", "/repo")).toEqual(["/repo/gen/dir.XXXXXX"]);
+  });
+
+  it("does not count commands the tool would reject or a mktemp dry run", () => {
+    expect(shellWrites("mkdir --bogus gen/a", "/repo")).toEqual([]);
+    expect(shellWrites("mkdir --help", "/repo")).toEqual([]);
+    expect(shellWrites("mknod gen/node x 1 2", "/repo")).toEqual([]);
+    expect(shellWrites("mknod gen/node c 1", "/repo")).toEqual([]);
+    expect(shellWrites("mktemp -u test/traces/run.XXXXXX", "/repo")).toEqual([]);
+    expect(shellWrites("mktemp", "/repo")).toEqual([]);
+    expect(shellWrites("mktemp spec/lock.json", "/repo")).toEqual([]);
+    expect(shellWrites("mktemp --tmpdir gen/run.XXXXXX", "/repo")).toEqual([]);
+  });
+});
