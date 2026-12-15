@@ -426,7 +426,7 @@ export interface EscrowInvocation {
   readonly children: ReadonlyArray<ResolvedInstruction>;
 }
 
-export type InvocationIssue = "unresolvedAccount" | "missingStackHeight" | "innerOutsideTransaction";
+export type InvocationIssue = "unresolvedAccount" | "missingStackHeight" | "innerOutsideTransaction" | "duplicateInnerGroup";
 
 interface Flat {
   readonly instruction: ResolvedInstruction;
@@ -437,6 +437,12 @@ interface Flat {
 /** @throws {never} */
 export function escrowInvocations(fetched: FetchedTransaction, program: Address): Decoded<ReadonlyArray<EscrowInvocation>, InvocationIssue> {
   const message = fetched.transaction.message;
+  const seenGroups = new Set<number>();
+  for (const group of fetched.meta.innerInstructions) {
+    if (!Number.isSafeInteger(group.index) || group.index < 0 || group.index >= message.instructions.length) return { kind: "malformed", issue: "innerOutsideTransaction" };
+    if (seenGroups.has(group.index)) return { kind: "malformed", issue: "duplicateInnerGroup" };
+    seenGroups.add(group.index);
+  }
   const keys = resolvedKeys(message, { writable: fetched.meta.loadedWritable, readonly: fetched.meta.loadedReadonly });
   const flat: Flat[] = [];
   for (const [top, compiled] of message.instructions.entries()) {
@@ -452,7 +458,6 @@ export function escrowInvocations(fetched: FetchedTransaction, program: Address)
       }
     }
   }
-  if (fetched.meta.innerInstructions.some((inner) => inner.index >= message.instructions.length)) return { kind: "malformed", issue: "innerOutsideTransaction" };
   const found: EscrowInvocation[] = [];
   for (const [position, entry] of flat.entries()) {
     if (entry.instruction.program !== program || !byDiscriminator.has(hex(entry.instruction.data.slice(0, 8)))) continue;
