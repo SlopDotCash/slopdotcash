@@ -15,7 +15,7 @@ const Asset = Schema.Struct({
   decimals: Schema.Number,
 });
 
-const Budget = Schema.Struct({ committedMinor: Schema.String, fundingState: Schema.Literals(["pledged", "committed"]), monthlyCapDisplay: Schema.String });
+const Budget = Schema.Struct({ committedMinor: Schema.String, fundingState: Schema.Literals(["pledged", "committed"]), monthlyCapDisplay: Schema.String, paymentMode: Schema.optional(Schema.String) }).check(Schema.makeFilter((budget) => budget.paymentMode !== "enabled" || (budget.fundingState === "committed" && /^[1-9]\d*$/u.test(budget.committedMinor)), { expected: "an enabled review budget payment commits a positive amount" }));
 
 const Reward = Schema.Struct({
   kind: Schema.Literals(["monthly-pool", "external-prize-share"]),
