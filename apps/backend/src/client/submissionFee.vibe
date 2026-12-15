@@ -181,7 +181,7 @@ export function submissionFeeOptions(
   at: string,
   overrides: SubmissionFeeOptionOverrides = {},
 ): ReadonlyArray<FeeOption> {
-  if (baseUnits(stableMinor) === undefined) return []
+  if (!validStableFee(stableMinor)) return []
   const due = slopFeeDueAt(stableMinor, rates, at)
   const current = slopRatesAt(rates, at)?.current ?? null
   const slopNow = current === null ? undefined : slopFeeBase(stableMinor, current.slopPerUsd)

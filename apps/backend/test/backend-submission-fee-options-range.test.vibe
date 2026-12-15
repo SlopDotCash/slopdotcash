@@ -1,0 +1,19 @@
+// spec/backend/submissionFeeSettings.md, "Submission fee settings are exact, bounded and off unless enabled with a valid amount"
+import { assert, describe, it } from "@effect/vitest"
+import { submissionFeeOptions } from "../src/client/submissionFee.vibe"
+
+const at = "2026-12-01T00:00:00.000Z"
+
+describe("submission fee options range", () => {
+  it("offers no options for a stable amount outside the fee bounds", () => {
+    assert.deepStrictEqual(submissionFeeOptions("0", [], at), [])
+    assert.deepStrictEqual(submissionFeeOptions("999999", [], at), [])
+    assert.deepStrictEqual(submissionFeeOptions("10000001", [], at), [])
+  })
+
+  it("keeps offering options at and inside the bounds", () => {
+    assert.isAbove(submissionFeeOptions("1000000", [], at).length, 0)
+    assert.isAbove(submissionFeeOptions("2000000", [], at).length, 0)
+    assert.isAbove(submissionFeeOptions("10000000", [], at).length, 0)
+  })
+})
