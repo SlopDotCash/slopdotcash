@@ -13,15 +13,22 @@ const wei = amount(10n ** 30n)
 const pick = <const L extends ReadonlyArray<string>>(literals: L) => Arbitrary.schema(Schema.Literals(literals))
 
 function oldMessage(text: string) {
-  return text.split(/Request body:/u)[0].replace(/[a-z][a-z0-9+.-]*:\/\/\S+/giu, "<url>").replace(/\s+/gu, " ").trim().slice(0, 400) || "unknown error"
+  return text.split(/Request body:/u)[0].replace(/(?:[a-z][a-z0-9+.-]*:)?\/\/\S+/giu, "<url>").replace(/\s+/gu, " ").trim().slice(0, 400) || "unknown error"
 }
 
-const messagePart = pick(["https://rpc.example/v2/key-123", "wss://node.example:8443/abc?k=1", "Xa1.b-c+d://x", "1abc://after-digit", "plain", " ", "\t\n", "\u00a0", "\u2028", "\u3000", "Request body:", " {\"secret\":\"x\"}", ":// ", "://", "http:/", "Error:", "\u00fcn\u00efcode", "a".repeat(37)])
+const messagePart = pick(["https://rpc.example/v2/key-123", "wss://node.example:8443/abc?k=1", "Xa1.b-c+d://x", "1abc://after-digit", "plain", " ", "\t\n", "\u00a0", "\u2028", "\u3000", "Request body:", " {\"secret\":\"x\"}", ":// ", "://", "http:/", "Error:", "//rpc.example/v2/key-123", " //node.example/abc?k=1 ", "a // b", "\u00fcn\u00efcode", "a".repeat(37)])
 const messages = Arbitrary.map(Arbitrary.array(messagePart, { maxLength: 30 }), (parts) => parts.join(""))
 
 it.effect('Failure text keeps no RPC URL, no request body and at most 400 characters (spec/fees/runtime.md, "The preflight refuses an incomplete live configuration"; spec/fees/conversion.md, "Each evaluation records one outcome from the pinned order of checks")', () => effect {
   try holds(messages, (text) => errorText(text) === oldMessage(text))
   try holds(messages, (text) => { const out = errorText(text); return out.length > 0 && out.length <= 400 && !out.includes("Request body:") && !out.includes("rpc.example") })
+})
+
+it.effect('Failure text keeps no protocol-relative RPC URL (spec/fees/runtime.md, "The preflight refuses an incomplete live configuration"; spec/fees/conversion.md, "Each evaluation records one outcome from the pinned order of checks")', () => effect {
+  try Effect.try(() => {
+    assert.strictEqual(errorText("fetch //rpc.example/v2/key-123 failed"), "fetch <url> failed")
+    assert.strictEqual(errorText("ratio a // b"), "ratio a // b")
+  })
 })
 
 it.effect('Failure text does not split a surrogate pair at the 400-character cap (spec/fees/conversion.md, "Each evaluation records one outcome from the pinned order of checks")', () => effect {
