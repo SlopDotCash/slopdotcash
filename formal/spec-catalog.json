@@ -44435,17 +44435,17 @@
     },
     {
       "path": "spec/slopbot/submissionFeeGate.md",
-      "sha256": "4a24c07cafa01a1cc92be329348560c36a77db820b70ffcc539f935fd365ad2d",
+      "sha256": "27401ac2c75e40aab59c30175ce295e42c6da9b9804636180146f20c62966a14",
       "module": "slopbot__submissionFeeGate",
       "stories": [
         {
-          "heading": "Story: Ask an outside contributor's deposit before the review, and never close for it",
+          "heading": "Story: Ask an outside contributor's deposit before the review, and close the pull request a day after an unpaid ask",
           "line": 45
         }
       ],
       "rules": [
         {
-          "heading": "Story: Ask an outside contributor's deposit before the review, and never close for it / Only a live fee with a published contract asks, and only a new outside pull request of a project with the setting on",
+          "heading": "Story: Ask an outside contributor's deposit before the review, and close the pull request a day after an unpaid ask / Only a live fee with a published contract asks, and only a new outside pull request of a project with the setting on",
           "line": 53,
           "definitions": [
             "FeeMode",
@@ -44461,6 +44461,7 @@
             "askLeaseSeconds",
             "recheckSeconds",
             "daySeconds",
+            "unpaidCloseSeconds",
             "noItem",
             "initial",
             "settingOn",
@@ -44483,8 +44484,8 @@
           ]
         },
         {
-          "heading": "Story: Ask an outside contributor's deposit before the review, and never close for it / One job asks under a lease, and a failed write hands the lease back",
-          "line": 132,
+          "heading": "Story: Ask an outside contributor's deposit before the review, and close the pull request a day after an unpaid ask / One job asks under a lease, and a failed write hands the lease back",
+          "line": 133,
           "definitions": [
             "canClaimAsk",
             "claimAsk",
@@ -44500,8 +44501,8 @@
           ]
         },
         {
-          "heading": "Story: Ask an outside contributor's deposit before the review, and never close for it / Record-only mode notes the ask and writes nothing else",
-          "line": 168,
+          "heading": "Story: Ask an outside contributor's deposit before the review, and close the pull request a day after an unpaid ask / Record-only mode notes the ask and writes nothing else",
+          "line": 170,
           "definitions": [
             "canRecord",
             "record",
@@ -44511,8 +44512,8 @@
           ]
         },
         {
-          "heading": "Story: Ask an outside contributor's deposit before the review, and never close for it / An ask that stops applying is taken back and its unpaid item removed",
-          "line": 187,
+          "heading": "Story: Ask an outside contributor's deposit before the review, and close the pull request a day after an unpaid ask / An ask that stops applying is taken back and its unpaid item removed",
+          "line": 189,
           "definitions": [
             "canRelease",
             "release",
@@ -44525,8 +44526,8 @@
           ]
         },
         {
-          "heading": "Story: Ask an outside contributor's deposit before the review, and never close for it / A paid fee runs the held review, and Slopbot sets only a due outcome on a paid row",
-          "line": 219,
+          "heading": "Story: Ask an outside contributor's deposit before the review, and close the pull request a day after an unpaid ask / A paid fee runs the held review, and Slopbot sets only a due outcome on a paid row",
+          "line": 221,
           "definitions": [
             "FeeDecision",
             "keptDeadline",
@@ -44577,8 +44578,8 @@
           ]
         },
         {
-          "heading": "Story: Ask an outside contributor's deposit before the review, and never close for it / A withdrawn payment asks again",
-          "line": 422,
+          "heading": "Story: Ask an outside contributor's deposit before the review, and close the pull request a day after an unpaid ask / A withdrawn payment asks again",
+          "line": 424,
           "definitions": [
             "canObserveWithdrawn",
             "observeWithdrawn",
@@ -44590,8 +44591,22 @@
           ]
         },
         {
-          "heading": "Story: Ask an outside contributor's deposit before the review, and never close for it / Due checks are claimed before they are sent, 20 every five minutes",
-          "line": 447,
+          "heading": "Story: Ask an outside contributor's deposit before the review, and close the pull request a day after an unpaid ask / An ask still unpaid a day later closes the pull request",
+          "line": 453,
+          "definitions": [
+            "timedAsk",
+            "youngAsk",
+            "closeDue",
+            "canCloseUnpaid",
+            "closeUnpaid",
+            "stepCloseOnlyAnUnpaidDayOldAsk",
+            "alwaysClosedUnpaidWasAsked",
+            "sometimesClosedUnpaid"
+          ]
+        },
+        {
+          "heading": "Story: Ask an outside contributor's deposit before the review, and close the pull request a day after an unpaid ask / Due checks are claimed before they are sent, 20 every five minutes",
+          "line": 492,
           "definitions": [
             "feeDispatchBatch",
             "feeDispatchSeconds",
@@ -44608,8 +44623,8 @@
           ]
         },
         {
-          "heading": "Story: Ask an outside contributor's deposit before the review, and never close for it / Simulation samples cover every mode, exemption, setting and pull request state",
-          "line": 492,
+          "heading": "Story: Ask an outside contributor's deposit before the review, and close the pull request a day after an unpaid ask / Simulation samples cover every mode, exemption, setting and pull request state",
+          "line": 538,
           "definitions": [
             "liveFacts",
             "factsValues",
@@ -44631,6 +44646,7 @@
             "weight_observePaid",
             "weight_refreshPaid",
             "eval_witness_sometimesReleasedReviewQueued",
+            "eval_witness_sometimesClosedUnpaid",
             "eval_witness_sometimesUnreachableDeferred",
             "eval_witness_sometimesAskedAgain",
             "eval_witness_sometimesRefunded"
@@ -44657,7 +44673,15 @@
         },
         {
           "target": "../backend/wantedItems.md",
-          "line": 273
+          "line": 275
+        },
+        {
+          "target": "../points/reviews.md",
+          "line": 461
+        },
+        {
+          "target": "./marketplace.md",
+          "line": 467
         }
       ]
     },

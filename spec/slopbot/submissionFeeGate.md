@@ -42,13 +42,13 @@ without reserving it). `PullFacts` is the fee check's read of the pull
 request, the installation and the project's contributor scope. A shell
 obligation remains: no fact is taken from request text.
 
-## Story: Ask an outside contributor's deposit before the review, and never close for it
+## Story: Ask an outside contributor's deposit before the review, and close the pull request a day after an unpaid ask
 
 > As a project owner who turned the submission fee on, I want Slopbot to ask
 > a new outside contributor for the refundable deposit once, hold its free
-> review until the deposit is paid, and let the refund or the kept fee
-> follow what happens to the pull request, without ever closing it for the
-> fee.
+> review until the deposit is paid, let the refund or the kept fee
+> follow what happens to the pull request, and close a pull request whose
+> fee is still unpaid a day after the ask.
 
 ### Only a live fee with a published contract asks, and only a new outside pull request of a project with the setting on
 
@@ -83,13 +83,14 @@ type WantedLink = LinkUnread | InvitedWork | NotInvited
 type PullFacts = { readable: bool, open: bool, merged: bool, draft: bool, closedAt: int, appealOpen: bool, appealUpheldAt: int,
   contributorScope: bool, installationActive: bool, invited: WantedLink, keepMarked: bool, keepMarkedAt: int }
 type FeeGate = { now: int, gate: GateState, commentId: int, nextCheckAt: int, updatedAt: int, feeItem: FeeItem,
-  labelNeeded: bool, labelPaid: bool, reviewsQueued: int }
+  labelNeeded: bool, labelPaid: bool, reviewsQueued: int, closedUnpaid: bool }
 pure val askLeaseSeconds = 600
 pure val recheckSeconds = 86400
 pure val daySeconds = 86400
+pure val unpaidCloseSeconds = 86400
 pure val noItem: FeeItem = { present: false, paid: false, paidAt: 0, amountMinor: 0, settlement: NoSettlement }
 pure val initial: FeeGate = { now: 1793491200, gate: NoGate, commentId: 0, nextCheckAt: 0, updatedAt: 0, feeItem: noItem,
-  labelNeeded: false, labelPaid: false, reviewsQueued: 0 }
+  labelNeeded: false, labelPaid: false, reviewsQueued: 0, closedUnpaid: false }
 pure def settingOn(facts: FeeFacts): bool = S::feeSettingOn(facts.feeSetting)
 pure def settingAmount(facts: FeeFacts): int = S::feeSettingAmount(facts.feeSetting)
 pure def feeLive(facts: FeeFacts): bool = facts.mode == FeeLive and facts.contractPublished
@@ -136,7 +137,8 @@ released gate, or an asking gate whose ten-minute lease ran out; any other
 job meanwhile waits without writing. The claim upserts the unpaid item at
 the setting's amount (the amount is fixed at the first real ask), then
 writes the one fee comment and the label `slopbot:fee-needed`, and records
-the gate asked with the comment's ID. The comment carries the marker
+the gate asked with the comment's ID and a check due a day later
+(`unpaidCloseSeconds`). The comment carries the marker
 `<!-- slopbot:fee -->`; it is the stored comment, or found again only by the
 App's own account and the marker, never by text alone, so a pasted marker
 is not Slopbot's comment, and a deleted one is looked for once more before a
@@ -152,7 +154,7 @@ pure def claimAsk(g: FeeGate, facts: FeeFacts): FeeGate =
     feeItem: { present: true, paid: false, paidAt: 0, amountMinor: settingAmount(facts), settlement: NoSettlement } }
 pure def canConfirmAsk(g: FeeGate, commentId: int): bool = g.gate == Asking and commentId > 0
 pure def confirmAsk(g: FeeGate, commentId: int): FeeGate =
-  { ...g, gate: Asked, commentId: commentId, labelNeeded: true, updatedAt: g.now }
+  { ...g, gate: Asked, commentId: commentId, labelNeeded: true, updatedAt: g.now, nextCheckAt: g.now + unpaidCloseSeconds }
 pure def canFailAsk(g: FeeGate): bool = askInFlight(g)
 pure def failAsk(g: FeeGate): FeeGate = { ...g, updatedAt: g.updatedAt - askLeaseSeconds }
 pure def alwaysAskHasItem(g: FeeGate): bool =
@@ -203,7 +205,7 @@ held review when the pull request is open and not a draft
 pure def canRelease(g: FeeGate, facts: FeeFacts, commentId: int): bool =
   feeStep(g, facts) == FeeReleases and commentId > 0
 pure def release(g: FeeGate, facts: FeeFacts, commentId: int): FeeGate =
-  { ...g, gate: Released, commentId: commentId, labelNeeded: false, nextCheckAt: 0, updatedAt: g.now, feeItem: noItem }
+  { ...g, gate: Released, commentId: commentId, labelNeeded: false, nextCheckAt: 0, updatedAt: g.now, feeItem: noItem, closedUnpaid: false }
 pure def checkReleases(g: FeeGate, facts: FeeFacts): bool = askStands(g) and not(settingOn(facts))
 pure def canReleaseChecked(g: FeeGate, facts: FeeFacts, pull: PullFacts, commentId: int): bool =
   checkable(g, facts, pull) and not(g.feeItem.paid) and checkReleases(g, facts) and commentId > 0
@@ -427,7 +429,7 @@ gate whose item is unpaid asks again: while the project is open to
 contributor work the paid label comes off and the needed label goes back on
 an open pull request, the comment asks again, and the gate reads asked
 ("payment withdrawn"). An unpaid gate that is neither released nor paid only
-clears its timer.
+clears its timer, unless it closes below.
 
 ```quint
 pure def canObserveWithdrawn(g: FeeGate): bool = g.feeItem.paid and g.feeItem.settlement == NoSettlement
@@ -439,16 +441,60 @@ pure def askAgain(g: FeeGate, facts: FeeFacts, pull: PullFacts, commentId: int):
     labelPaid: if (pull.contributorScope) false else g.labelPaid,
     labelNeeded: if (pull.contributorScope) pull.open else g.labelNeeded }
 pure def canClearCheck(g: FeeGate, facts: FeeFacts, pull: PullFacts): bool =
-  checkable(g, facts, pull) and not(g.feeItem.paid) and g.gate != Paid and not(checkReleases(g, facts))
-pure def clearCheck(g: FeeGate, facts: FeeFacts, pull: PullFacts): FeeGate = { ...g, nextCheckAt: 0, updatedAt: g.now }
+  checkable(g, facts, pull) and not(g.feeItem.paid) and g.gate != Paid and not(checkReleases(g, facts)) and
+    not(canCloseUnpaid(g, facts, pull))
+pure def clearCheck(g: FeeGate, facts: FeeFacts, pull: PullFacts): FeeGate =
+  if (youngAsk(g)) { ...g, nextCheckAt: g.updatedAt + unpaidCloseSeconds }
+  else if (closeDue(g, facts, pull) and pull.invited == LinkUnread) { ...g, nextCheckAt: g.now + recheckSeconds, updatedAt: g.now }
+  else { ...g, nextCheckAt: 0, updatedAt: g.now }
 pure def sometimesAskedAgain(g: FeeGate): bool = g.gate == Asked and g.reviewsQueued > 0 and not(g.feeItem.paid)
+```
+
+### An ask still unpaid a day later closes the pull request
+
+The fee check of an asked gate whose item is still unpaid closes the pull
+request when the ask is at least a day old (`unpaidCloseSeconds` after the
+gate was asked), the project's setting is still on, the pull request is
+open, not merged and in the project's contributor scope, and Slopbot has not
+closed it for the fee before. The label `slopbot:fee-needed` stays, so the
+closed pull request is never sized and its reviews earn no credit
+([reviews](../points/reviews.md), "A pull request closed by its own author
+credits no review"). A pull request that closes a `slop-wanted` issue is
+left open, one whose link cannot be read is checked again a day later, and a
+check that comes before the day is over keeps the ask's timer. An ask
+without a timer (made before this rule, when its comment promised no close,
+or asked again after a withdrawn payment) never closes, and a
+[marketplace](./marketplace.md) gate-only repository is never closed for a
+fee. The deposit can still be paid afterwards and a maintainer can
+reopen the pull request; Slopbot never reopens it. The gate stays asked and
+clears its timer; a close GitHub does not confirm keeps the claim's timer,
+so the check runs again (operator decision, 14 December 2026).
+
+```quint
+pure def timedAsk(g: FeeGate): bool =
+  g.gate == Asked and not(g.feeItem.paid) and g.nextCheckAt > 0 and not(g.closedUnpaid)
+pure def youngAsk(g: FeeGate): bool = timedAsk(g) and g.now < g.updatedAt + unpaidCloseSeconds
+pure def closeDue(g: FeeGate, facts: FeeFacts, pull: PullFacts): bool =
+  checkable(g, facts, pull) and timedAsk(g) and not(youngAsk(g)) and settingOn(facts) and
+    pull.open and not(pull.merged) and pull.contributorScope
+pure def canCloseUnpaid(g: FeeGate, facts: FeeFacts, pull: PullFacts): bool =
+  closeDue(g, facts, pull) and pull.invited == NotInvited
+pure def closeUnpaid(g: FeeGate, facts: FeeFacts, pull: PullFacts): FeeGate =
+  { ...g, closedUnpaid: true, nextCheckAt: 0, updatedAt: g.now }
+pure def stepCloseOnlyAnUnpaidDayOldAsk(before: FeeGate, via: str, after: FeeGate): bool =
+  via == "closeUnpaid" implies
+    (before.gate == Asked and not(before.feeItem.paid) and before.now >= before.updatedAt + unpaidCloseSeconds and
+      after.feeItem == before.feeItem and after.labelNeeded == before.labelNeeded)
+pure def alwaysClosedUnpaidWasAsked(g: FeeGate): bool = g.closedUnpaid implies g.feeItem.present
+pure def sometimesClosedUnpaid(g: FeeGate): bool = g.closedUnpaid and g.gate == Asked
 ```
 
 ### Due checks are claimed before they are sent, 20 every five minutes
 
 The five-minute schedule, in live mode with a published contract, queues
 the checks no webhook announces, at most 20 a run, timed ones first: a gate
-whose timer is due, a paid item whose gate is not yet marked paid, a paid
+whose timer is due, a paid item whose gate is not yet marked paid (unless a
+fresh claim holds it; an ask's day-long timer does not hide the payment), a paid
 gate whose payment was withdrawn (unless a fresh claim holds it), and an
 asked, unpaid gate whose project no longer has the setting on. Each gate is
 claimed, its timer set ten minutes ahead, before its job is sent, so an
@@ -459,8 +505,8 @@ pull request, decides nothing and sets that time a day ahead
 from the checks that can; a paid gate whose payment was withdrawn keeps the
 claim's time, because its clause above passes over any later one.
 A webhook for a paid pull request with no outcome, or with a kept fee due, queues the same check.
-An unpaid fee never closes a pull request, and a failure of a fee step is
-not a review attempt.
+An unpaid fee closes a pull request only as above, and a failure of a fee
+step is not a review attempt.
 
 ```quint
 pure val feeDispatchBatch = 20
@@ -468,7 +514,7 @@ pure val feeDispatchSeconds = 300
 pure def dueForCheck(g: FeeGate, facts: FeeFacts): bool =
   g.gate != NoGate and g.feeItem.present and
   ((g.nextCheckAt > 0 and g.nextCheckAt <= g.now) or
-    (g.nextCheckAt == 0 and g.gate != Paid and g.feeItem.paid) or
+    (g.gate != Paid and g.feeItem.paid and (g.nextCheckAt == 0 or g.nextCheckAt > g.now + askLeaseSeconds)) or
     (g.gate == Paid and not(g.feeItem.paid) and g.feeItem.settlement == NoSettlement and
       (g.nextCheckAt == 0 or g.nextCheckAt <= g.now or g.nextCheckAt > g.now + askLeaseSeconds)) or
     (g.nextCheckAt == 0 and g.gate == Asked and not(g.feeItem.paid) and not(settingOn(facts))))
@@ -547,6 +593,12 @@ pure val eval_witness_sometimesReleasedReviewQueued = (
   ("claimAsk", liveFacts),
   ("confirmAsk", 41),
   ("releaseChecked", { ...liveFacts, feeSetting: S::feeSettingAbsent, settingSince: 0 }, openPull, 41)
+)
+pure val eval_witness_sometimesClosedUnpaid = (
+  ("claimAsk", liveFacts),
+  ("confirmAsk", 41),
+  ("elapse", 86400),
+  ("closeUnpaid", liveFacts, openPull)
 )
 pure val eval_witness_sometimesUnreachableDeferred = (
   ("claimAsk", liveFacts),

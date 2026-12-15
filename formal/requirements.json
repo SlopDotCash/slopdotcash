@@ -5,7 +5,7 @@
     "resolvedBranch": "main",
     "commit": "1ab0580604d66f57f662a6b47fab89b2a11e7da3",
     "path": "docs/slop-product-requirements.md",
-    "sha256": "3b364f72e5a62627aa23203eb1f311a4f03a3f939b9c3204bdeb1fd10d9f0cd2",
+    "sha256": "28cc0b096e5e218f0bbf5e7e9a0b99efca8fed56016f933a0afe9cbe43af78a3",
     "matchingMainCommit": null
   },
   "meaning": "Every source subsection is retained. Domain mapping is not transition equivalence or implementation acceptance.",
@@ -1029,7 +1029,7 @@
         {
           "spec": "spec/slopbot/submissionFeeGate.md",
           "rules": [
-            "Story: Ask an outside contributor's deposit before the review, and never close for it / Record-only mode notes the ask and writes nothing else"
+            "Story: Ask an outside contributor's deposit before the review, and close the pull request a day after an unpaid ask / Record-only mode notes the ask and writes nothing else"
           ]
         },
         {
