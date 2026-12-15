@@ -65,7 +65,14 @@ export const ManagedManifest = Schema.Struct({
   authority: Schema.optional(Schema.Struct({ repositoryId: Schema.String, repositoryNodeId: Schema.String })),
   links: Schema.Record(Schema.String, Schema.String),
   contribution: Schema.optional(Schema.Record(Schema.String, Schema.String)),
-  repositories: Schema.Array(ListedRepository),
+  repositories: Schema.Array(ListedRepository).check(
+    Schema.makeFilter(
+      (repositories) =>
+        repositories.length >= 1 &&
+        repositories.length <= 20 &&
+        new Set(repositories.map((repository) => repository.id.toLowerCase())).size === repositories.length,
+    ),
+  ),
   reward: ManagedReward,
   terms: Schema.optional(
     Schema.Struct({
