@@ -281,6 +281,17 @@ export function shellWrites(line: string, cwd: string): string[] {
   });
 }
 
+/** A delete command's operands: its flags taken off, and every word after `--` an operand, dash or not. */
+const operands = (args: string[]): string[] => {
+  const out: string[] = [];
+  let literal = false;
+  for (const word of args) {
+    if (!literal && word === "--") literal = true;
+    else if (literal || !word.startsWith("-")) out.push(word);
+  }
+  return out;
+};
+
 /** The files a shell command line deletes: the operands of `rm`, `git rm` and `unlink`, each resolved where it runs. */
 export function shellDeletes(line: string, cwd: string): string[] {
   return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir }) => {
@@ -290,7 +301,7 @@ export function shellDeletes(line: string, cwd: string): string[] {
       if (args[0] !== "rm") return [];
       args = args.slice(1);
     } else if (verb !== "rm" && verb !== "unlink") return [];
-    return args.filter((word) => !word.startsWith("-")).map((target) => path.resolve(base, target));
+    return operands(args).map((target) => path.resolve(base, target));
   });
 }
 
