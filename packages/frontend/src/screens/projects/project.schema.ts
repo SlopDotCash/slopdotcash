@@ -47,6 +47,8 @@ const Participation = Schema.Union([
   Schema.Struct({ state: Schema.Literal("permission-required") }),
 ]);
 
+const Slopbot = Schema.Struct({ closureScope: Schema.optional(Schema.String), automaticClosure: Schema.optional(Schema.Boolean) }).check(Schema.makeFilter((slopbot) => (slopbot.closureScope === undefined || slopbot.closureScope === "slop_only" || slopbot.closureScope === "all_prs") && (slopbot.closureScope !== "all_prs" || slopbot.automaticClosure === true), { expected: "a project slopbot closure scope names its automatic closure consent" }));
+
 export const ProjectRecord = Schema.Struct({
   id: Schema.String,
   slug: Schema.String,
@@ -62,6 +64,7 @@ export const ProjectRecord = Schema.Struct({
   reward: Reward,
   rewardAsset: Schema.optional(Asset),
   securityBounty: Schema.optional(Bounty),
+  slopbot: Schema.optional(Slopbot),
   escrow: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Struct({ network: Schema.String, vault: Schema.String, kind: Schema.optional(Schema.String) })) })),
 });
 
