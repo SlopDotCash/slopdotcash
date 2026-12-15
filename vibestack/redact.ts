@@ -98,6 +98,10 @@ const SECRET_VALUE_PATTERNS: readonly SecretPattern[] = [
   { name: "pypi-token", regex: /\bpypi-AgEI[A-Za-z0-9_-]{20,}\b/g },
   { name: "crates-token", regex: /\bcio[A-Za-z0-9]{20,}\b/g },
   { name: "npm-token", regex: /\bnpm_[A-Za-z0-9]{20,}\b/g },
+  { name: "dropbox-access-token", regex: /\bsl\.(?:u\.)?[A-Za-z0-9_-]{20,}(?![A-Za-z0-9_-])/g },
+  { name: "onepassword-service-account-token", regex: /\bops_eyJ[A-Za-z0-9+/=_-]{40,}(?![A-Za-z0-9+/=_-])/g },
+  { name: "turbopuffer-api-key", regex: /\btpuf_[A-Za-z0-9]{32}(?![A-Za-z0-9])/g },
+  { name: "jina-api-key", regex: /\bjina_[A-Za-z0-9_-]{20,}(?![A-Za-z0-9_-])/g },
   {
     name: "rpc-provider-url-key",
     regex: /\b(?:https?|wss?):\/\/[a-z0-9.-]+\.(?:g\.alchemy\.com\/v2\/|infura\.io\/(?:ws\/)?v3\/|helius-rpc\.com\/\?api-key=)[A-Za-z0-9_-]{12,}/gi,
