@@ -185,7 +185,7 @@ export function lookupKey(wizard: Wizard): string | undefined {
 
 /** @throws {never} */
 export function branchesOf(proposal: Proposal, lookup: Lookup): RepositoryLookup | undefined {
-  return lookup.state === "done" && lookup.facts.repository === proposal.repository ? lookup.facts : undefined;
+  return lookup.state === "done" && lookup.facts.repository.toLowerCase() === normalizeRepositoryInput(proposal.repository).toLowerCase() ? lookup.facts : undefined;
 }
 
 /** @throws {never} */
@@ -504,3 +504,4 @@ export function withAttempted(wizard: Wizard, step: StepIndex): Wizard {
 export function slugOf(p: Proposal): string {
   return slugify(p.name) || slugify(p.repository.split("/").at(-1) ?? "") || "new-project";
 }
+
