@@ -1,0 +1,79 @@
+// spec/settlement/monthlyExecution.md, "Story: Execute every published month fairly and in a safe order"; spec/settlement/monthlyExecution.md, "A newer admitting root goes first, so no older leaf reverts it"
+import { assert, layer } from "@effect/vitest"
+import { Response } from "miniflare"
+import type { D1Database, Fetcher } from "@repo/platform/bindings"
+import { D1, d1, sql } from "@repo/platform/d1"
+import { database, migrate, startWorker } from "@repo/platform/testing"
+import { settableClock } from "@repo/platform/testing/clock"
+import { migrationsDir } from "@repo/platform/testing/paths"
+import { runMonthlyCommitments } from "../src/jobs/commitments.vibe"
+import { MonthlyFacts } from "../src/monthly/store.vibe"
+import type { RegisteredDeployment } from "../src/vault/deployments.vibe"
+
+const network = "base-mainnet"
+const period = "2026-11"
+const vault = `0x${"5".repeat(40)}`
+const digest = "a".repeat(64)
+const projects = [
+  { projectId: "admission-active", active: true, restricted: false },
+  { projectId: "admission-paused", active: false, restricted: false },
+  { projectId: "admission-restricted", active: true, restricted: true },
+] as const
+
+service World {
+  readonly db: D1Database
+}
+
+const Started = Layer.effect(World, effect {
+  const mf = try acquireRelease(sync(() => startWorker({ d1: { SLOP_DB: "monthly-admission" } })), (started) => promise(() => started.dispose()))
+  const applied = try promise(() => migrate(mf, "SLOP_DB", migrationsDir))
+  const failed = applied.filter((file) => file.error !== undefined)
+  if (failed.length > 0) return try die(new Error(`migration ${failed[0]?.file} failed: ${failed[0]?.error}`))
+  return { db: try promise(() => database(mf, "SLOP_DB")) }
+})
+
+function authorization(projectId: string) {
+  return JSON.stringify({ plan: { family: "evm", request: { projectId, period, network }, deployment: { vault } } })
+}
+
+effect function seed() {
+  const statements = projects.flatMap(({ projectId }) => [
+    sql`INSERT INTO monthly_reward_bases (project_id, period, manifest, manifest_sha256, source_snapshot_sha256, cap_base, recipient_count, created_at) VALUES (${projectId}, ${period}, '{}', ${digest}, ${digest}, '50000000', 1, '2026-12-01T12:00:00.000Z')`,
+    sql`INSERT INTO monthly_payment_runs (project_id, period, trigger, actor_id, allocation_sequence, snapshot, snapshot_sha256, network, vault, total_gross_base, frozen_at, obligations_created_at) VALUES (${projectId}, ${period}, 'automatic', NULL, 0, '{}', ${digest}, ${network}, ${vault}, '1000000', '2026-12-04T00:00:00.000Z', '2026-12-04T00:05:00.000Z')`,
+    sql`INSERT INTO monthly_payment_authorizations (project_id, period, network, snapshot_sha256, authorization, published_at) VALUES (${projectId}, ${period}, ${network}, ${digest}, ${authorization(projectId)}, '2026-12-04T00:06:00.000Z')`,
+  ])
+  try (try D1).batch(statements)
+}
+
+layer(Layer.provideMerge(Layer.unwrap(effect {
+  const { db } = try World
+  const facts = Layer.succeed(MonthlyFacts, {
+    of: (projectId: string) => effect {
+      const standing = projects.find((project) => project.projectId === projectId)
+      return {
+        eligibility: { revision: 1, active: standing?.active ?? false, paused: standing?.active === false, restricted: standing?.restricted ?? false, retired: false, vaultRegistered: true, networkServed: true, monthlyPoolReward: true },
+        current: { number: 1, manifest: "{}", manifestSha256: digest },
+        served: new Set([network]),
+      }
+    },
+  })
+  return Layer.mergeAll(d1(db), facts, settableClock(Date.parse("2026-12-15T12:00:00.000Z")).layer)
+}), Started), { excludeTestServices: true, timeout: "300 seconds" })((it) => {
+  it.effect('Admission needs consent, an active and unrestricted project and an open window (spec/settlement/monthlyExecution.md, "Story: Execute every published month fairly and in a safe order"; spec/settlement/monthlyExecution.md, "A newer admitting root goes first, so no older leaf reverts it")', () => effect {
+    try seed()
+    const sent: string[] = []
+    const executor = {
+      fetch: (request: Request) => {
+        const url = new URL(request.url)
+        return request.json().then((body) => {
+          const plan = (body as { readonly plan: { readonly request: { readonly projectId: string } } }).plan
+          sent.push(`${plan.request.projectId} admit=${url.searchParams.get("admit")}`)
+          return new Response(JSON.stringify({ transactionId: "tx", alreadyCommitted: false, complete: true }), { headers: { "content-type": "application/json" } })
+        })
+      },
+    }
+    const deployments = projects.map(({ projectId }) => ({ projectId, network, vault, family: "evm", revision: 1 }) as unknown as RegisteredDeployment)
+    try runMonthlyCommitments([network], deployments, { evm: executor as unknown as Fetcher })
+    try Effect.try(() => assert.deepStrictEqual(sent.sort(), ["admission-active admit=true"]))
+  })
+})

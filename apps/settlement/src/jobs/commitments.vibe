@@ -6,6 +6,7 @@ import { windowClosesAt, windowOpensAt } from "../../gen/settlement__monthlyComm
 import { type Execution, batchLimit, initial as executionInitial, machineOver as executionMachineOver } from "../../gen/settlement__monthlyExecution.effect.vibe"
 import { type Period, cutoffAt, formatPeriod, parsePeriod, periodContaining, shiftPeriod } from "../kernels/calendar.ts"
 import type { NetworkKey } from "../kernels/networks.ts"
+import { MonthlyFacts } from "../monthly/store.vibe"
 import { monthConsent } from "../monthlyCommitment/store.vibe"
 import type { ExecutorBindings, Family } from "../payments/dispatch.vibe"
 import type { RegisteredDeployment } from "../vault/deployments.vibe"
@@ -110,8 +111,9 @@ effect function commitOne(encoded: string, deployments: ReadonlyArray<Registered
   const touched = try isoAt(nowSeconds * 1000)
   try (try D1).run(sql`INSERT INTO monthly_payment_execution (project_id, period, network, last_attempt) VALUES (${request.projectId}, ${request.period}, ${request.network}, ${touched}) ON CONFLICT (project_id, period, network) DO UPDATE SET last_attempt = excluded.last_attempt`)
   const automatic = try monthConsent(request)
+  const eligibility = (try (try MonthlyFacts).of(request.projectId)).eligibility
   const period = parsePeriod(request.period)
-  const admit = automatic && period !== undefined && nowSeconds >= windowOpensAt(period) && nowSeconds < windowClosesAt(period)
+  const admit = automatic && eligibility.active && !eligibility.restricted && period !== undefined && nowSeconds >= windowOpensAt(period) && nowSeconds < windowClosesAt(period)
   const resumable = candidate.plan.family === "solana" || candidate.plan.evmReservation !== undefined
   if (!admit && !resumable) return
   const matches = deployments.filter((deployment) => deployment.projectId === request.projectId && deployment.network === request.network && deployment.vault === candidate.plan.deployment.vault)
