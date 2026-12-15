@@ -84,8 +84,10 @@ function scaledRate(slopPerUsd: string): bigint | undefined {
   const match = RATE_PATTERN.exec(trimmed);
   if (match === null) return undefined;
   const whole = match[1] ?? "0";
-  const fraction = (match[2] ?? "").slice(0, 18).padEnd(18, "0");
-  const scaled = BigInt(whole) * ONE_SLOP + BigInt(fraction);
+  const digits = match[2] ?? "";
+  const fraction = digits.slice(0, 18).padEnd(18, "0");
+  const rest = digits.slice(18);
+  const scaled = BigInt(whole) * ONE_SLOP + BigInt(fraction) + (/[1-9]/u.test(rest) ? 1n : 0n);
   return scaled > 0n ? scaled : undefined;
 }
 
