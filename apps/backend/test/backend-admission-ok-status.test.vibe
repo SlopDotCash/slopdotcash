@@ -1,0 +1,17 @@
+// spec/backend/accounts.md, "A web sign-in consumes one web assertion and opens a public membership"
+import { assert, describe, it } from "@effect/vitest"
+import { okStatus } from "../src/accounts/routes/admission.vibe"
+
+describe("admission ok status", () => {
+  it("counts no fractional status as an ok answer", () => {
+    assert.strictEqual(okStatus(200.5), false)
+    assert.strictEqual(okStatus(299.9), false)
+    assert.strictEqual(okStatus(Number.NaN), false)
+  })
+
+  it("keeps whole ok and refusal statuses", () => {
+    assert.strictEqual(okStatus(200), true)
+    assert.strictEqual(okStatus(299), true)
+    assert.strictEqual(okStatus(404), false)
+  })
+})

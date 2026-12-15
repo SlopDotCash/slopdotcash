@@ -65,7 +65,7 @@ export function accountSettings(vars: AccountVars) {
 }
 
 export function okStatus(status: number) {
-  return status >= 200 && status <= 299
+  return Number.isInteger(status) && status >= 200 && status <= 299
 }
 
 export effect function exchangedVia(fetcher: Fetcher, request: HttpClientRequest.HttpClientRequest, limitBytes: number) {
