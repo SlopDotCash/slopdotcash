@@ -53,6 +53,10 @@ export effect function warned(failure: Failed) {
   try Effect.logWarning("[Slop atproto] Request failed", { stage: failure.stage, status: failure.status })
 }
 
+export function loginHintOf(typed: string) {
+  return typed.trim().replace(/^@+/u, "").toLowerCase()
+}
+
 export effect function begunSignIn(signer: ReplyClient, typed: string, ask: SignInAsk) {
   const unavailable = refuse(503, "temporarily_unavailable", ask.unavailable)
   const account = try accountOf(typed)
@@ -68,7 +72,7 @@ export effect function begunSignIn(signer: ReplyClient, typed: string, ask: Sign
   const capability = try randomText(32)
   const verifier = try randomText(32)
   const key = try promise(() => generatedPrivateJwk())
-  const pushed = try pushedRequest(client, endpoints, key, { redirectUri: `${try siteOrigin()}${ask.callbackPath}`, state, challenge: try challengeOf(verifier), loginHint: typed.trim().replace(/^@/u, "").toLowerCase(), scope: ask.scope })
+  const pushed = try pushedRequest(client, endpoints, key, { redirectUri: `${try siteOrigin()}${ask.callbackPath}`, state, challenge: try challengeOf(verifier), loginHint: loginHintOf(typed), scope: ask.scope })
   if (pushed.kind === "failed") {
     try warned(pushed)
     throw unavailable

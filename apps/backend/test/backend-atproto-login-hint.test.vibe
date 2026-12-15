@@ -1,0 +1,15 @@
+// spec/backend/blueskyReply.md, "An account is found from its handle, and only one whose data server names a single authorization server is signed in"
+import { assert, describe, it } from "@effect/vitest"
+import { loginHintOf } from "../src/atproto/signIn.vibe"
+
+describe("atproto login hint", () => {
+  it("strips every leading at sign", () => {
+    assert.strictEqual(loginHintOf("@@Alice.Example"), "alice.example")
+    assert.strictEqual(loginHintOf(" @@@alice.example "), "alice.example")
+  })
+
+  it("keeps a plain or singly-prefixed handle", () => {
+    assert.strictEqual(loginHintOf("@alice.example"), "alice.example")
+    assert.strictEqual(loginHintOf("alice.example"), "alice.example")
+  })
+})
