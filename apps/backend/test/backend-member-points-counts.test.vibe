@@ -1,0 +1,17 @@
+// spec/backend/accounts.md, "Public reads show only public open members and never publish anything"
+import { assert, describe, it } from "@effect/vitest"
+import { PublicMember } from "../src/client/accounts.vibe"
+
+const member = (welcome: number, socialPoints: number) => ({ actor: { id: "123", login: "member" }, joinedAt: "2026-12-16T00:00:00.000Z", public: true, welcome, socialPoints, referralCode: null })
+
+describe("member points counts", () => {
+  it("refuses negative or fractional points", () => {
+    assert.strictEqual(Schema.is(PublicMember)(member(-1, 0)), false)
+    assert.strictEqual(Schema.is(PublicMember)(member(0, 0.5)), false)
+  })
+
+  it("keeps whole non-negative points", () => {
+    assert.strictEqual(Schema.is(PublicMember)(member(0, 0)), true)
+    assert.strictEqual(Schema.is(PublicMember)(member(10, 25)), true)
+  })
+})

@@ -1,14 +1,16 @@
 // spec/backend/accounts.md, "A web sign-in consumes one web assertion and opens a public membership"; spec/backend/accounts.md, "Active memberships are public and a hide request is refused"; spec/backend/accounts.md, "Public reads show only public open members and never publish anything"; spec/backend/accounts.md, "Confirmed closure ends every session, hides the membership, disconnects X and withdraws both email consents"; spec/backend/xConnection.md, "A start replaces the member's earlier flows and binds the originating session"
 import { type AnyRoute, route } from "@repo/platform/route"
 
+const Points = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))
+
 export schema MemberActor { readonly id: string; readonly login: string }
 
 export schema PublicMember {
   readonly actor: MemberActor
   readonly joinedAt: string
   readonly public: boolean
-  readonly welcome: number
-  readonly socialPoints: number
+  readonly welcome: Points
+  readonly socialPoints: Points
   readonly referralCode: string | null
 }
 
@@ -16,8 +18,8 @@ export schema XProfile { readonly id: string; readonly username: string; readonl
 
 export schema Person {
   readonly actor: MemberActor
-  readonly welcome: number
-  readonly socialPoints: number
+  readonly welcome: Points
+  readonly socialPoints: Points
   readonly x: XProfile | null
 }
 
@@ -27,8 +29,8 @@ export schema LookedUpMember {
   readonly actor: MemberActor
   readonly joinedAt: string
   readonly public: boolean
-  readonly welcome: number
-  readonly socialPoints: number
+  readonly welcome: Points
+  readonly socialPoints: Points
 }
 
 export schema JoinRequest { readonly assertion: string; readonly public: boolean; readonly reopen?: boolean }
