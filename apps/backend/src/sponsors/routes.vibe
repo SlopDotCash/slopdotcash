@@ -40,6 +40,7 @@ import {
   summaryOfRow,
 } from "./store.vibe"
 import { SPONSOR_PROGRAMME_TERMS, sponsorAssetForNetwork } from "./terms.ts"
+import { validHttpsUrl } from "./urls.ts"
 
 const privateHeaders = { "cache-control": cacheControl(createSponsorProgramme.cache) }
 const publicHeaders = { "cache-control": cacheControl(listSponsorProgrammes.cache) }
@@ -50,11 +51,6 @@ const monthPattern = /^\d{4}-(?:0[1-9]|1[0-2])$/u
 const digestPattern = /^[0-9a-f]{64}$/u
 const txHashPattern = /^[A-Za-z0-9]{10,128}$/u
 
-function validHttpsUrl(raw: string): boolean {
-  if (raw.length < 9 || raw.length > 500 || !/^https:\/\/[^/\\\s]/iu.test(raw)) return false
-  const parsed = URL.parse(raw)
-  return parsed !== null && parsed.protocol === "https:" && parsed.username === "" && parsed.password === "" && parsed.hash === ""
-}
 
 function refused(status: number, code: string, message: string, headers: Readonly<Record<string, string>> = privateHeaders) {
   return new Refused({ status, code, message, headers })
