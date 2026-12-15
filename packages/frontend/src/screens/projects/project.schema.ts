@@ -27,7 +27,9 @@ const Reward = Schema.Struct({
   externalOpportunity: Schema.optional(Schema.Struct({ name: Schema.optional(Schema.String), advertisedAmountDisplay: Schema.optional(Schema.String), deadlineAt: Schema.optional(Schema.String), founderPledge: Schema.optional(Schema.Struct({ githubId: Schema.String })) })),
   rewardStartAt: Schema.optional(Schema.String),
   honorSystem: Schema.optional(Schema.Boolean),
-});
+  paymentMode: Schema.optional(Schema.String),
+  committedMinor: Schema.optional(Schema.String),
+}).check(Schema.makeFilter((reward) => reward.kind !== "monthly-pool" || reward.paymentMode !== "enabled" || reward.committedMinor === undefined || /^[1-9]\d*$/u.test(reward.committedMinor), { expected: "an enabled monthly pool payment commits a positive amount" }));
 
 const Bounty = Schema.Struct({
   rewardMode: Schema.Literals(["separate", "bounty-only"]),
