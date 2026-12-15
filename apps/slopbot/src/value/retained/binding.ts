@@ -58,7 +58,7 @@ export function retainedAncestors(graph: readonly number[][], start: number): An
     edge.push(-1);
     i = i + 1;
   }
-  if (start < 0) return { complete: true, seen: seen, depth: depth, parent: parent, edge: edge };
+  if (!Number.isInteger(start) || start < 0 || start >= graph.length) return { complete: true, seen: seen, depth: depth, parent: parent, edge: edge };
   seen[start] = true;
   let changed = true;
   let round = 0;
