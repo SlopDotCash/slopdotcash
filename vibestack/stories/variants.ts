@@ -25,7 +25,7 @@ class Code {
   }
 }
 const fields = (values: Record<string, unknown>) =>
-  Object.entries(values).map(([name, value]) => `${/^[A-Za-z_$][\w$]*$/.test(name) ? name : JSON.stringify(name)}: ${value instanceof Code ? value.text : value === undefined ? "undefined" : JSON.stringify(value)}`);
+  Object.entries(values).map(([name, value]) => `${name === "__proto__" ? '["__proto__"]' : /^[A-Za-z_$][\w$]*$/.test(name) ? name : JSON.stringify(name)}: ${value instanceof Code ? value.text : value === undefined ? "undefined" : JSON.stringify(value)}`);
 
 // Storybook's own rules (storybook/src/csf: `sanitize`, `toStartCaseStr`, `toId`), so that an id here is the id it serves.
 const sanitize = (text: string) => text.toLowerCase().replace(/[ ’–—―′¿'`~!@#$%^&*()_|+\-=?;:'",.<>{}[\]\\/]/gi, "-").replace(/-+/g, "-").replace(/^-+/, "").replace(/-+$/, "");
@@ -56,7 +56,8 @@ export function plan(c: Found, cap: number): Plan {
   const diagnostics: string[] = [];
 
   // What the type alone gives: a spy for a function, a label for text, the first option. Data is never invented.
-  const base: Record<string, unknown> = {};
+  // Null prototype, so a required prop named __proto__ is an ordinary own entry, not a prototype set.
+  const base: Record<string, unknown> = Object.create(null);
   for (const p of c.props) {
     if (Object.hasOwn(args, p.name) || covered.has(p.name)) continue;
     if (p.kind === "function") base[p.name] = new Code("fn()");
