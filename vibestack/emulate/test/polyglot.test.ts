@@ -425,9 +425,30 @@ describe("redact/polyglot & web3 secret redaction", () => {
       method: "POST",
     });
     expect(parity.ok).toBe(true);
+});
+
+  it("redacts and detects Axiom, Honeycomb, Mollie, and Telnyx API keys", () => {
+    const secrets: ReadonlyArray<readonly [string, string]> = [
+      ["xaat-AbCdEfGhIjKlMnOpQrStUvWxYz0123456789", "axiom-api-token"],
+      ["xapt-AbCdEfGhIjKlMnOpQrStUvWxYz0123456789", "axiom-api-token"],
+      ["hcaik_01hj41kvak3fg7y0295rzfh4bfAbCdEfGh", "honeycomb-api-key"],
+      ["live_AbCdEfGhIjKlMnOpQrStUvWxYz0123", "mollie-api-key"],
+      ["test_AbCdEfGhIjKlMnOpQrStUvWxYz0123", "mollie-api-key"],
+      ["KEY019EADCFDA2EB179C4ED6DCDFF8217FF01234567", "telnyx-api-key"],
+    ];
+    for (const [secret, reason] of secrets) {
+      expect(redactStringSecrets(`config ${secret} end`)).toBe(`config ${REDACTED} end`);
+      expect(findSecrets(`config ${secret} end`).map((m) => m.reason)).toEqual([reason]);
+      expect(redactPayload({ note: `config ${secret} end` })).toEqual({ note: `config ${REDACTED} end` });
+    }
+    const lookalikes = ["xaat-short","xaxt-AbCdEfGhIjKlMnOpQrStUvWxYz0123456789","hcaik_short","hcik_01hj41kvak3fg7y0295rzfh4bf","live_short","live_AbCdEfGhIjKlMnOpQrStUvWxYz012","test_AbCdEfGhIjKlMnOpQrStUvWxYz012","KEY123","KEYBOARD0123456789ABCDEF0123456789","KEY019EADCFDA2EB179C4ED6DCDFF8217F"];
+    for (const lookalike of lookalikes) {
+      expect(redactStringSecrets(`config ${lookalike} end`)).toBe(`config ${lookalike} end`);
+      expect(findSecrets(`config ${lookalike} end`)).toEqual([]);
+    }
   });
 
-  it("supports grpc kind, http/ws/grpc URL detection, and Python urllib.request/websockets/grpc client detection", () => {
+it("supports grpc kind, http/ws/grpc URL detection, and Python urllib.request/websockets/grpc client detection", () => {
     const root = makeTempDir("emulate-proto-py-");
     writeFiles(root, {
       "pyproject.toml": '[project]\nname = "svc"\n',
