@@ -10,7 +10,7 @@ export const ListedRepository = Schema.Struct({
 });
 
 export const ManagedExternalOpportunity = Schema.Struct({
-  name: Schema.String,
+  name: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(160)),
   advertisedAmountDisplay: Schema.String,
   url: Schema.String,
   deadlineAt: Schema.optional(Schema.String),
