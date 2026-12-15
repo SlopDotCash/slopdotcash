@@ -38,6 +38,26 @@ describe("manifestOf payout exclusions", () => {
     const open = await Effect.runPromise(manifestOf("eliza", manifest([entry({ untilCycle: null })])));
     expect(exclusionsOf(open)).toEqual([{ actor: 42, relationship: "ProjectOwner", fromPeriod: 202612, untilPeriod: 0 }]);
     const empty = await Effect.runPromise(manifestOf("eliza", manifest([])));
-    expect(exclusionsOf(empty)).toEqual([]);
-  });
-});
+    
+
+    await expect(
+      Effect.runPromise(manifestOf("eliza", manifest([entry(), entry({ fromCycle: "2027-01" })]))),
+    ).rejects.toThrow();
+    const adjacent = await Effect.runPromise(
+      manifestOf("eliza", manifest([entry(), entry({ fromCycle: "2027-02", untilCycle: "2027-03" })])),
+    );
+    expect(exclusionsOf(adjacent)).toHaveLength(2);
+    const otherActor = await Effect.runPromise(
+      manifestOf("eliza", manifest([entry(), entry({ actorId: "43", fromCycle: "2027-01" })])),
+    );
+    expect(exclusionsOf(otherActor)).toHaveLength(2);
+
+
+
+
+
+
+
+
+
+    expect(exclusionsOf(empty)).toEqual([]);  });});
