@@ -13,7 +13,9 @@ const Asset = Schema.Struct({
   address: Schema.String,
   symbol: Schema.String,
   decimals: Schema.Number,
-});
+  chainId: Schema.optional(Schema.NullOr(Schema.String)),
+  cluster: Schema.optional(Schema.NullOr(Schema.String)),
+}).check(Schema.makeFilter((asset) => (asset.chainId === undefined || asset.chainId === { base: { chainId: "8453", cluster: null }, ethereum: { chainId: "1", cluster: null }, robinhood: { chainId: "4663", cluster: null }, solana: { chainId: null, cluster: "mainnet-beta" } }[asset.network].chainId) && (asset.cluster === undefined || asset.cluster === { base: { chainId: "8453", cluster: null }, ethereum: { chainId: "1", cluster: null }, robinhood: { chainId: "4663", cluster: null }, solana: { chainId: null, cluster: "mainnet-beta" } }[asset.network].cluster), { expected: "a reward asset chain identity matches its network" }));
 
 const Budget = Schema.Struct({ committedMinor: Schema.String, fundingState: Schema.Literals(["pledged", "committed"]), monthlyCapDisplay: Schema.String });
 
