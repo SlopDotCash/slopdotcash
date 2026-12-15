@@ -246,7 +246,7 @@ export function withReadyLine(body: string, line: string | null): string {
   const kept = body.split("\n").filter((existing) => !existing.startsWith(readyLineMarker));
   if (line === null) return kept.join("\n");
   const details = kept.indexOf("<details><summary>Review details</summary>");
-  const at = details > 0 ? details : kept.length;
+  const at = details >= 0 ? details : kept.length;
   const before = kept.slice(0, at);
   while (before.length > 0 && before.at(-1) === "") before.pop();
   return [...before, "", line, "", ...kept.slice(at)].join("\n");
