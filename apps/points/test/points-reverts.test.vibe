@@ -560,6 +560,8 @@ layer(webCrypto, { excludeTestServices: true, timeout: "900 seconds" })((it) => 
       hidden: claims("Revert \"Add auth\"", "Cleans up.\n<!-- Reverts #300 -->", undo),
       unclosed: claims("Revert \"Add auth\"", "Cleans up.\n<!-- Reverts #300", undo),
       quoted: claims("Revert \"Add auth\"", "Cleans up.\n```\nReverts #300\n```", undo),
+      quotedBlockquote: claims("Revert \"Add auth\"", "Cleans up.\n> ```\n> Reverts #300\n> ```", undo),
+      claimAfterQuote: claims("Revert \"Add auth\"", "> ```\n> example\n> ```\nReverts #300", undo),
       editedLater: claims("Revert \"Add auth\"", "Reverts #300", undo, { bodyEditedAt: "2026-11-12T10:00:01.000Z" }),
       editUnknown: claims("Revert \"Add auth\"", "Reverts #300", undo, { bodyEditedAt: undefined }),
       unreadFiles: claims("Revert \"Add auth\"", "Reverts #300", typo, { commits: [changed("b", "mallory", typo, true)] }),
@@ -580,7 +582,7 @@ layer(webCrypto, { excludeTestServices: true, timeout: "900 seconds" })((it) => 
       for (const query of [searchReferencesQuery, reviewedMergedNodesQuery]) assert.match(query, /\blastEditedAt\b/u)
     })
     try Effect.try(() => assert.deepStrictEqual(outcome, {
-      hash: "credited, revert", hidden: "credited, credited", unclosed: "credited, credited", quoted: "credited, credited",
+      hash: "credited, revert", hidden: "credited, credited", unclosed: "credited, credited", quoted: "credited, credited", quotedBlockquote: "credited, credited", claimAfterQuote: "reverted, revert",
       editedLater: "credited, revert", editUnknown: "credited, revert", unreadFiles: "credited, revert", noCommits: "credited, revert",
       sameFile: "credited, revert", partial: "credited, revert", word: "credited, credited",
       proven: "reverted, revert", editedBefore: "reverted, revert", withExtras: "reverted, revert",
