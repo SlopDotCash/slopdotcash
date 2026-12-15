@@ -1,0 +1,12 @@
+// spec/backend/walletSignIn.md, "A sign-in challenge names one wallet, lasts five minutes and is used at most once"; spec/backend/walletSignIn.md, "A signed challenge opens a wallet session only for the one open, non-team account that authorized that wallet and allows wallet sign-in"; spec/backend/walletSignIn.md, "A wallet session ends at its expiry, at sign-out or when the account closes"; spec/backend/walletSignIn.md, "Wallet sign-in starts on; turning it on needs a GitHub session; turning it off works from either session and ends every wallet session"; spec/backend/walletSignIn.md, "An administrator can only turn a member's wallet sign-in off"
+import { assert, describe, it } from "@effect/vitest"
+import { walletOf } from "../src/walletSignIn/routes.vibe"
+
+describe("wallet signin zero address", () => {
+  it("refuses the zero EVM address", () => {
+    assert.strictEqual(walletOf("0x0000000000000000000000000000000000000000"), undefined)
+  })
+  it("keeps a named EVM address", () => {
+    assert.deepStrictEqual(walletOf("0x0000000000000000000000000000000000000001"), { family: "evm", address: "0x0000000000000000000000000000000000000001" })
+  })
+})
