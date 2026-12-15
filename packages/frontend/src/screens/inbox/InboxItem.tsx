@@ -48,7 +48,7 @@ function rowOf(notice: InboxNotice, openedHere = false): InboxRow {
 }
 
 function ageOf(at: string, readAtMs: number) {
-  return formatNoticeAge(noticeAge(Math.floor(readAtMs / minuteMs), Math.floor(Date.parse(at) / minuteMs)), at, readAtMs);
+  return formatNoticeAge(noticeAge(Math.floor((readAtMs - Date.parse(at)) / minuteMs), 0), at, readAtMs);
 }
 
 function AcknowledgedMark({ notice }: { notice: InboxNotice }) {
