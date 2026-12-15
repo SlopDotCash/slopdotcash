@@ -121,7 +121,10 @@ ${live.map(feedItem).join("\n")}
 
 /** @throws {never} */
 function plainText(text: string): string {
-  return text.replace(inlineMarks, (whole: string, bold?: string, italic?: string, code?: string, label?: string) => bold ?? italic ?? code ?? label ?? whole);
+  return text.replace(inlineMarks, (whole: string, bold?: string, italic?: string, code?: string, label?: string) => {
+    const inner = bold ?? italic ?? label;
+    return code ?? (inner === undefined ? whole : plainText(inner));
+  });
 }
 
 /** @throws {never} */
