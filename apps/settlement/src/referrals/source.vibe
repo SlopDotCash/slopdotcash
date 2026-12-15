@@ -61,6 +61,7 @@ schema HoldRow {
 export function eligibleSymbol(network: string, assetAddress: string, assetDecimals: number): string | undefined {
   if (!isNetworkKey(network)) return undefined
   const definition = NETWORKS[network]
+  if (definition.testnet) return undefined
   const wanted = definition.family === "evm" ? assetAddress.toLowerCase() : assetAddress
   const asset = definition.assets.find((entry) => (definition.family === "evm" ? entry.address.toLowerCase() : entry.address) === wanted)
   return asset !== undefined && asset.decimals === 6 && assetDecimals === 6 ? asset.symbol : undefined
