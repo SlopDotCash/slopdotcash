@@ -369,14 +369,16 @@ function validatePayoutExclusions(value: unknown, field: string): void {
 
 const maxProjectImageLength = 16_384;
 
-function assertProjectImage(value: unknown): void {
+export function assertProjectImage(value: unknown): void {
   if (typeof value !== "string" || value.length > maxProjectImageLength || !/^data:image\/(?:webp|jpeg);base64,[A-Za-z0-9+/]+={0,2}$/u.test(value)) fail("Project image must be a small WebP or JPEG image.");
+  const payload = value.slice(value.indexOf(",") + 1);
   let bytes: string;
   try {
-    bytes = atob(value.slice(value.indexOf(",") + 1));
+    bytes = atob(payload);
   } catch {
     fail("Project image encoding is invalid.");
   }
+  if (btoa(bytes) !== payload) fail("Project image encoding is invalid.");
   const valid = value.startsWith("data:image/webp;") ? bytes.slice(0, 4) === "RIFF" && bytes.slice(8, 12) === "WEBP" : bytes.startsWith("\xff\xd8\xff") && bytes.endsWith("\xff\xd9");
   if (!valid) fail("Project image bytes must match its WebP or JPEG type.");
 }
