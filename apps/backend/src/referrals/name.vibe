@@ -14,7 +14,18 @@ export function nameEvidence(text: string): NameEvidence {
   const key = syntaxValid ? text.toLowerCase() : ""
   const bare = key.replaceAll(/[-_]/gu, "")
   const segments = key.split(/[-_]+/gu).filter(Boolean)
-  const reservedPart = reservedParts.some((part) => bare.startsWith(part) || bare.endsWith(part) || segments.some((segment) => segment === part || segment.startsWith(part) || segment.endsWith(part)))
+  const boundaries: number[] = []
+  let at = 0
+  for (const segment of segments) { at += segment.length; boundaries.push(at) }
+  const splitPart = reservedParts.some((part) => {
+    let index = bare.indexOf(part)
+    while (index >= 0) {
+      if (boundaries.some((boundary) => index < boundary && boundary < index + part.length)) return true
+      index = bare.indexOf(part, index + 1)
+    }
+    return false
+  })
+  const reservedPart = splitPart || reservedParts.some((part) => bare.startsWith(part) || bare.endsWith(part) || segments.some((segment) => segment === part || segment.startsWith(part) || segment.endsWith(part)))
   return { text, key, syntaxValid, reserved: reservedNames.has(bare) || reservedPart }
 }
 

@@ -12,5 +12,8 @@ layer(Layer.empty, { excludeTestServices: true, timeout: "60 seconds" })((it) =>
     try Effect.try(() => assert.strictEqual(nameEvidence("slop-admin-team").reserved, true))
     try Effect.try(() => assert.strictEqual(nameEvidence("slop_support_desk").reserved, true))
     try Effect.try(() => assert.strictEqual(nameEvidence("slop-moderator-bot").reserved, true))
+    try Effect.try(() => assert.strictEqual(nameEvidence("team-sup-port-desk").reserved, true))
+    try Effect.try(() => assert.strictEqual(nameEvidence("team-adm-in-desk").reserved, true))
+    try Effect.try(() => assert.strictEqual(nameEvidence("team-badminton-desk").reserved, false))
   })
 })
