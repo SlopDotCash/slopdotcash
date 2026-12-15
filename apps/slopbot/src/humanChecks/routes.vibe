@@ -279,6 +279,8 @@ effect function deliverHandler(checkId: string, actor: Actor) {
   const notesDigest = try sha256Hex(input.notes)
   const report = JSON.stringify({ checkId, depositId: found.row.deposit_id, checker: actor.githubId, verdict, notesDigest, evidenceDigest, evidenceBytes })
   const reportDigest = `0x${try sha256Hex(report)}`
+  if (found.state.phase === "Assigned" && found.state.browserDelivered && found.state.checker === Number(actor.githubId) && found.state.reportDigest === reportDigest)
+    return json({ checkId, depositId: found.row.deposit_id, reportDigest }, 200, privateHeaders)
   const evidence = { digest: evidenceDigest, sizeBytes: evidenceBytes }
   try rejectedAs(advance(checkId, () => effect {
     return {

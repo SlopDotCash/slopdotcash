@@ -488,6 +488,10 @@ The assigned checker delivers from their own browser session within the
 delivery window: the verdict, notes and, for a hands-on kind, the evidence
 digest, and the host computes the report digest, the SHA-256 of the canonical
 delivery. The checker's own wallet then calls `deliver` with that digest.
+Repeating the identical browser delivery while the check is still assigned
+answers the recorded digest again, so a wallet step that failed or was
+refused can be retried from the same form; a different report is refused,
+because the browser delivery happens once.
 Until a finalized `Delivered` event carrying the same digest arrives, the
 requester sees no verdict, notes or evidence, so reading the work never
 precedes the end of the requester's right to revoke. When the delivery lands
