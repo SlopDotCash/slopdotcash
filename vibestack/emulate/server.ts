@@ -532,6 +532,15 @@ function encodeWsFrame(opcode: number, payload: Buffer): Buffer {
   return Buffer.concat([header, payload]);
 }
 
+/** A text message and a close reason are UTF-8 (RFC 6455 §5.6, §7.1.6); anything else fails the connection. */
+function decodeWsUtf8(payload: Buffer): string | undefined {
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(payload);
+  } catch {
+    return undefined;
+  }
+}
+
 function buildWsClosePayload(code?: number, reason?: string): Buffer {
   if (code === undefined) return Buffer.alloc(0);
   const reasonBuf = reason ? Buffer.from(reason, "utf8") : Buffer.alloc(0);
@@ -731,7 +740,11 @@ export function acceptWebSocket(
 
       if (opcode === 0x8) {
         const closeCode = payload.byteLength >= 2 ? payload.readUInt16BE(0) : 1005;
-        const closeReason = payload.byteLength > 2 ? payload.subarray(2).toString("utf8") : "";
+        const closeReason = payload.byteLength > 2 ? decodeWsUtf8(payload.subarray(2)) : "";
+        if (closeReason === undefined) {
+          failClose(1007, "invalid_utf8");
+          return;
+        }
         failClose(closeCode === 1005 ? 1000 : closeCode, closeReason);
         return;
       }
@@ -748,8 +761,14 @@ export function acceptWebSocket(
           return;
         }
         if (fin) {
-          if (opcode === 0x1) dispatchCallback(options?.onText?.(payload.toString("utf8"), handle));
-          else dispatchCallback(options?.onBinary?.(payload, handle));
+          if (opcode === 0x1) {
+            const text = decodeWsUtf8(payload);
+            if (text === undefined) {
+              failClose(1007, "invalid_utf8");
+              return;
+            }
+            dispatchCallback(options?.onText?.(text, handle));
+          } else dispatchCallback(options?.onBinary?.(payload, handle));
         } else {
           if (payload.byteLength > maxBufferBytes) {
             failClose(1009, "message_too_large");
@@ -778,8 +797,14 @@ export function acceptWebSocket(
           fragmentOpcode = null;
           fragmentChunks = [];
           fragmentBytes = 0;
-          if (resolvedOpcode === 0x1) dispatchCallback(options?.onText?.(full.toString("utf8"), handle));
-          else dispatchCallback(options?.onBinary?.(full, handle));
+          if (resolvedOpcode === 0x1) {
+            const text = decodeWsUtf8(full);
+            if (text === undefined) {
+              failClose(1007, "invalid_utf8");
+              return;
+            }
+            dispatchCallback(options?.onText?.(text, handle));
+          } else dispatchCallback(options?.onBinary?.(full, handle));
         }
         continue;
       }
