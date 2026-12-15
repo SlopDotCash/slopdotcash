@@ -273,11 +273,55 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+/** `fallocate`'s long options, as getopt_long reads an unambiguous prefix of one. */
+const FALLOCATE_LONG = ["collapse-range", "dig-holes", "insert-range", "length", "keep-size", "offset", "punch-hole", "zero-range", "posix", "verbose", "help", "version"];
+
+/**
+ * The file `fallocate` sizes: its one operand, when a length (`-l`/`--length`, attached, separate or clustered) or
+ * `--dig-holes` says it writes. Without either it errors and writes nothing, as it does for help, version and a
+ * second operand; `-o`/`--offset` only names where the range starts.
+ */
+function fallocateWrites(rest: string[]): string[] {
+  let writes = false;
+  const operands: string[] = [];
+  for (let at = 0; at < rest.length; at++) {
+    const word = rest[at]!;
+    if (word === "--") { operands.push(...rest.slice(at + 1)); break; }
+    if (word.startsWith("--")) {
+      const [name, attached] = word.slice(2).split(/=(.*)/s, 2) as [string, string | undefined];
+      const matches = FALLOCATE_LONG.filter((option) => option.startsWith(name));
+      const option = matches.length === 1 ? matches[0] : undefined;
+      if (option === "help" || option === "version") return [];
+      if (option === "dig-holes") writes = true;
+      if (option === "length" || option === "offset") {
+        if (option === "length") writes = true;
+        if (attached === undefined) at++;
+      }
+      continue;
+    }
+    if (word.startsWith("-") && word !== "-") {
+      for (let i = 1; i < word.length; i++) {
+        const letter = word[i]!;
+        if (letter === "h" || letter === "V") return [];
+        if (letter === "d") writes = true;
+        if (letter === "l" || letter === "o") {
+          if (letter === "l") writes = true;
+          if (i === word.length - 1) at++;
+          break;
+        }
+      }
+      continue;
+    }
+    operands.push(word);
+  }
+  return writes && operands.length === 1 ? operands : [];
+}
+
+/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and the file `fallocate` sizes, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
   return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...(verb === "fallocate" ? fallocateWrites(rest) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
