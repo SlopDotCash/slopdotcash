@@ -29,6 +29,40 @@ describe("shellWrites", () => {
   });
 });
 
+describe("curl and wget download files in the guard", () => {
+  it("counts curl's remote name, cookie jar and header dump as writes", () => {
+    expect(shellWrites("cd spec && curl -O https://example.com/lock.json", "/repo")).toEqual(["/repo/spec/lock.json"]);
+    expect(shellWrites("cd spec && curl -sLO https://example.com/lock.json", "/repo")).toEqual(["/repo/spec/lock.json"]);
+    expect(shellWrites("cd spec && curl --remote-name https://example.com/lock.json?x=1", "/repo")).toEqual(["/repo/spec/lock.json"]);
+    expect(shellWrites("curl --output-dir spec -O https://example.com/lock.json", "/repo")).toEqual(["/repo/spec/lock.json"]);
+    expect(shellWrites("curl --output-dir=spec -O https://example.com/lock.json", "/repo")).toEqual(["/repo/spec/lock.json"]);
+    expect(shellWrites("curl -c spec/lock.json https://example.com/", "/repo")).toEqual(["/repo/spec/lock.json"]);
+    expect(shellWrites("curl --cookie-jar=spec/lock.json https://example.com/", "/repo")).toEqual(["/repo/spec/lock.json"]);
+    expect(shellWrites("curl -D spec/lock.json https://example.com/", "/repo")).toEqual(["/repo/spec/lock.json"]);
+    expect(shellWrites("curl -sDspec/lock.json https://example.com/", "/repo")).toEqual(["/repo/spec/lock.json"]);
+    expect(shellWrites("curl --remote-name-all https://example.com/a.txt https://example.com/b.txt", "/repo")).toEqual(["/repo/a.txt", "/repo/b.txt"]);
+  });
+
+  it("counts wget's default download name, under -P, as a write", () => {
+    expect(shellWrites("cd spec && wget https://example.com/lock.json", "/repo")).toEqual(["/repo/spec/lock.json"]);
+    expect(shellWrites("wget -P spec https://example.com/lock.json", "/repo")).toEqual(["/repo/spec/lock.json"]);
+    expect(shellWrites("wget --directory-prefix=spec https://example.com/lock.json", "/repo")).toEqual(["/repo/spec/lock.json"]);
+    expect(shellWrites("wget -P gen https://example.com/", "/repo")).toEqual(["/repo/gen/index.html"]);
+    expect(shellWrites("cd spec && wget 'https://example.com/lock.json?x=1'", "/repo")).toEqual(["/repo/spec/lock.json?x=1"]);
+  });
+
+  it("does not count downloads to standard output, reads, or server-chosen names", () => {
+    expect(shellWrites("curl https://example.com/lock.json", "/repo")).toEqual([]);
+    expect(shellWrites("curl -c - -D - https://example.com/", "/repo")).toEqual([]);
+    expect(shellWrites("curl -H 'X-Mode: -O' https://example.com/lock.json", "/repo")).toEqual([]);
+    expect(shellWrites("curl -d @spec/lock.json https://example.com/", "/repo")).toEqual([]);
+    expect(shellWrites("curl -OJ https://example.com/lock.json", "/repo")).toEqual([]);
+    expect(shellWrites("wget -O - https://example.com/lock.json", "/repo")).toEqual([]);
+    expect(shellWrites("wget --spider https://example.com/lock.json", "/repo")).toEqual([]);
+    expect(shellWrites("wget -r https://example.com/lock.json", "/repo")).toEqual([]);
+  });
+});
+
 describe("decide remote commands", () => {
   it("asks before destructive remote subcommands in every entry form", () => {
     const kind = (command: string) => decide({ tool: "Bash", command, cwd: "/repo" }).kind;
