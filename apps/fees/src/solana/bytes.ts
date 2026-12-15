@@ -125,6 +125,6 @@ export function venuesOf(routePlan: unknown): string[] {
   if (!Array.isArray(routePlan)) return [];
   return routePlan
     .map((step: unknown) => (typeof step === "object" && step !== null && "swapInfo" in step ? (step as { swapInfo?: { label?: unknown } }).swapInfo?.label : undefined))
-    .filter((label): label is string => typeof label === "string" && label.trim() !== "")
+    .filter((label): label is string => typeof label === "string" && label.replace(/[\u200B-\u200D\u2060\uFEFF\u2800]/g, "").trim() !== "")
     .slice(0, 8);
 }
