@@ -1,0 +1,15 @@
+// spec/backend/identity.md, "A flow starts pending, carries its audience and mode, and expires after five minutes"; spec/backend/identity.md, "A website flow belongs to the browser that started it"; spec/backend/identity.md, "At most one poll receives the flow's identity"; spec/backend/identity.md, "Time advances and the hourly job removes only expired rows"
+import { assert, describe, it } from "@effect/vitest"
+import { githubOf } from "../src/identity/projection.vibe"
+
+describe("projection github actor", () => {
+  it("reads no actor from an empty or padded id", () => {
+    assert.deepStrictEqual(githubOf("", "octo", ""), { actor: 0, login: "octo", nodeId: 0 })
+    assert.strictEqual(githubOf("0123", "octo", "U_1").actor, 0)
+    assert.strictEqual(githubOf("12.5", "octo", "U_1").actor, 0)
+  })
+  it("keeps a canonical actor", () => {
+    assert.deepStrictEqual(githubOf("123", "octo", "U_1"), { actor: 123, login: "octo", nodeId: 1 })
+    assert.deepStrictEqual(githubOf(null, null, null), { actor: 0, login: "", nodeId: 0 })
+  })
+})

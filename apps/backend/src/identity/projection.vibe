@@ -57,7 +57,8 @@ export function modeOf(flowId: string): FlowMode {
 }
 
 export function githubOf(actorId: string | null, login: string | null, nodeId: string | null | undefined): GitHubIdentity {
-  return { actor: actorId === null ? 0 : Number(actorId), login: login ?? "", nodeId: nodeId === null || nodeId === undefined ? 0 : 1 }
+  const actor = actorId !== null && /^[1-9][0-9]{0,18}$/u.test(actorId) && Number.isSafeInteger(Number(actorId)) ? Number(actorId) : 0
+  return { actor, login: login ?? "", nodeId: nodeId === null || nodeId === undefined || nodeId === "" ? 0 : 1 }
 }
 
 function flowOf(row: FlowRow, id: number): Flow {
