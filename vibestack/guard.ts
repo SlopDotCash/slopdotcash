@@ -273,11 +273,36 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+/** The files a `ruby -i` segment rewrites in place, like `perl -i`: its operands once ruby's options are read as ruby reads them, where `i` takes the rest of its cluster as the backup extension and `e`, `r`, `I`, `C`, `F` and `E` take the rest of theirs as their value, excluding the `-e` script itself or, when there is no `-e`, the program file. */
+function rubyInPlaceWrites(args: string[]): string[] {
+  let inplace = false, script = false, options = true;
+  const operands: string[] = [];
+  for (let at = 0; at < args.length; at++) {
+    const word = args[at]!;
+    if (!options || word === "-" || !word.startsWith("-")) { operands.push(word); continue; }
+    if (word === "--") { options = false; continue; }
+    if (word.startsWith("--")) { if (!word.includes("=") && /^--(?:encoding|(?:external|internal)-encoding)$/.test(word)) at++; continue; }
+    for (let j = 1; j < word.length; j++) {
+      const letter = word[j]!;
+      if (letter === "i") { inplace = true; break; }
+      if ("erICFE".includes(letter)) {
+        if (letter === "e") script = true;
+        if (j === word.length - 1) at++;
+        break;
+      }
+      if ("0WKTx".includes(letter)) break;
+    }
+  }
+  if (!inplace) return [];
+  return (script ? operands : operands.slice(1)).filter((word) => word !== "-");
+}
+
+/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i`, `perl -i` and `ruby -i`, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
   return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    const targets = verb === "ruby" ? rubyInPlaceWrites(rest) : edits ? rest.filter((word) => !word.startsWith("-")) : [];
+    return [...writes, ...targets].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
