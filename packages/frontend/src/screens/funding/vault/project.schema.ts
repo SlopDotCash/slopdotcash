@@ -17,9 +17,9 @@ export const FundingDeployment = Schema.Struct({
     Schema.NullOr(
       Schema.Struct({
         vaultImplementation: Schema.String,
-        vaultImplementationCodeSha256: Schema.String,
+        vaultImplementationCodeSha256: Schema.String.check(Schema.isPattern(/^[0-9a-f]{64}$/u)),
         factoryImplementation: Schema.String,
-        factoryImplementationCodeSha256: Schema.String,
+        factoryImplementationCodeSha256: Schema.String.check(Schema.isPattern(/^[0-9a-f]{64}$/u)),
       }),
     ),
   ),
