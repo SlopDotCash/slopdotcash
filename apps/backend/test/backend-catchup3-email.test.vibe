@@ -114,12 +114,29 @@ function at(minutes: number) {
 }
 
 layer(Layer.provideMerge(Shell, Started), { excludeTestServices: true, timeout: "300 seconds" })((it) => {
-  it.effect('The enrollment snapshot moves its version guard on a destination change and on closure (spec/backend/email.md, "Verification is account-bound, single-use, unexpired and applies the consent requested with it"; spec/backend/email.md, "Account closure withdraws both consents and cancels pending verification"; spec/backend/accounts.md, "Confirmed closure ends every session, hides the membership, disconnects X and withdraws both email consents")', () => effect {
+  it.effect('The enrollment snapshot moves its version guard on a destination change and on closure (spec/backend/email.md, "Verification is account-bound, single-use, unexpired and applies the consent requested with it"; spec/backend/email.md, "Account closure withdraws both consents and cancels pending verification"; spec/backend/accounts.md, "Confirmed closure ends every session, hides the membership, disconnects X and withdraws both email consents"; spec/operations/notifications.md, "A committed enrollment change suppresses waiting mail that lost its consent")', () => effect {
     const { clock } = try World
     try sent({ kind: "signIn", assertion: { githubId, login, nodeId: "U_nora" }, reopen: false, sessionHash }, { kind: "session", hash: "" })
     const before = try snapshot()
     const first = try enrolled("nora@example.test", "nora-request-0001", "first-token", firstVersion)
+    const { db } = try World
+    const waitingAt = at(3)
+    for (const [key, state, version] of [["stale-queued", "queued", firstVersion], ["stale-retrying", "retrying", firstVersion], ["stale-sending", "sending", firstVersion], ["current-queued", "queued", secondVersion], ["unbound-queued", "queued", null]] as const) {
+      try promise(() => db.prepare("INSERT INTO activity_notification_outbox (event_key, recipient_github_id, essential, destination_version, state, next_attempt_at, created_at, updated_at) VALUES (?, ?, 0, ?, ?, ?, ?, ?)").bind(key, githubId, version, state, waitingAt, waitingAt, waitingAt).run())
+    }
+    try promise(() => db.prepare("INSERT INTO project_revisions (project_id, revision, manifest, manifest_sha256, reason, created_at) VALUES ('staleproj', 1, ?, ?, 'stale outbox seed', ?)").bind(JSON.stringify({ id: "staleproj", status: "active" }), "0".repeat(64), waitingAt).run())
+    try promise(() => db.prepare("INSERT INTO projects (id, status, revision, manifest, manifest_sha256, created_at, updated_at) VALUES ('staleproj', 'active', 1, ?, ?, ?, ?)").bind(JSON.stringify({ id: "staleproj", status: "active" }), "0".repeat(64), waitingAt, waitingAt).run())
+    try promise(() => db.prepare("INSERT INTO security_cases (id, project_id, advisory_repository, reporter_github_id, reporter_github_login, submission_state, receipt_state, remediation_state, award_state, payment_state, disclosure_state, recognition, appeal_state, revision, created_at, updated_at) VALUES ('sc_staleoutbox1', 'staleproj', 'stale/proj', ?, ?, 'claimed', 'received', 'not-started', 'not-applicable', 'not-applicable', 'embargoed', 'private', 'none', 1, ?, ?)").bind(githubId, login, waitingAt, waitingAt).run())
+    for (const [key, state] of [["stale-security-queued", "queued"], ["stale-security-retrying", "retrying"]] as const) {
+      try promise(() => db.prepare("INSERT INTO security_notification_outbox (event_key, recipient_github_id, case_id, destination_version, state, next_attempt_at, created_at, updated_at) VALUES (?, ?, 'sc_staleoutbox1', ?, ?, ?, ?, ?)").bind(key, githubId, firstVersion, state, waitingAt, waitingAt, waitingAt).run())
+    }
     const changed = try enrolled("nora@another.test", "nora-request-0002", "second-token", secondVersion)
+    const activityStates = try promise(() => db.prepare("SELECT event_key, state FROM activity_notification_outbox WHERE recipient_github_id = ? ORDER BY event_key").bind(githubId).all())
+    const securityStates = try promise(() => db.prepare("SELECT event_key, state FROM security_notification_outbox WHERE recipient_github_id = ? ORDER BY event_key").bind(githubId).all())
+    try Effect.try(() => assert.deepStrictEqual(
+      [...activityStates.results, ...securityStates.results].map((row) => [row.event_key, row.state]),
+      [["current-queued", "queued"], ["stale-queued", "suppressed"], ["stale-retrying", "suppressed"], ["stale-sending", "sending"], ["unbound-queued", "queued"], ["stale-security-queued", "suppressed"], ["stale-security-retrying", "suppressed"]],
+    ))
     try sent({ kind: "close", confirmation: login })
     clock.advance(minute)
     const closed = try snapshot()
