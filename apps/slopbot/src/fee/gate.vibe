@@ -167,7 +167,7 @@ export effect function releaseFee(target: FeeTarget, gate: GateRow, model: FeeGa
   try removeLabel(scopedOf(target), feeNeededLabel)
   const commentId = try writeFeeComment(target, gate.comment_id, feeReleasedComment(why))
   try stepped(model, event(commentId))
-  try keepGate(target.pull, { state: "released", reason: why, commentId, nextCheckAt: null }, at)
+  try keepGate(target.pull, { state: "released", reason: why, commentId, nextCheckAt: null, autoCloseAt: null }, at)
   try (try D1).run(releaseItem(feePullOf(target.pull)))
 }
 
@@ -195,7 +195,7 @@ effect function firstAsk(target: FeeTarget, model: FeeGate, facts: FeeFacts, gat
     throw error
   }
   try stepped(claimed, { type: "confirmAsk", commentId })
-  try markAsked(pull, commentId, at, try isoAt(nowMillis + unpaidCloseSeconds * 1000))
+  try markAsked(pull, commentId, at, try isoAt(nowMillis + unpaidCloseSeconds * 1000), try isoAt(nowMillis + unpaidCloseSeconds * 1000))
   return true
 }
 
@@ -435,7 +435,7 @@ export effect function releaseGateOnlyFee(target: FeeTarget, gate: GateRow, mode
   try removeGateOnlyLabel(target.pull, feeNeededLabel)
   const commentId = try writeFeeComment(target, gate.comment_id, feeReleasedComment(why))
   try stepped(model, event(commentId))
-  try keepGate(target.pull, { state: "released", reason: why, commentId, nextCheckAt: null }, at)
+  try keepGate(target.pull, { state: "released", reason: why, commentId, nextCheckAt: null, autoCloseAt: null }, at)
   try (try D1).run(releaseItem(feePullOf(target.pull)))
 }
 
@@ -472,7 +472,7 @@ effect function firstGateOnlyAsk(target: FeeTarget, model: FeeGate, facts: FeeFa
     throw error
   }
   try stepped(claimed, { type: "confirmAsk", commentId })
-  try markAsked(pull, commentId, at, null)
+  try markAsked(pull, commentId, at, null, null)
   return true
 }
 

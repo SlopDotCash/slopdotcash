@@ -44457,7 +44457,7 @@
     },
     {
       "path": "spec/slopbot/submissionFeeGate.md",
-      "sha256": "27401ac2c75e40aab59c30175ce295e42c6da9b9804636180146f20c62966a14",
+      "sha256": "dd642fd450bce422ed5e243adad5df4250cd30ed8ec2b187d7ffe99acc328fe2",
       "module": "slopbot__submissionFeeGate",
       "stories": [
         {
@@ -44524,7 +44524,7 @@
         },
         {
           "heading": "Story: Ask an outside contributor's deposit before the review, and close the pull request a day after an unpaid ask / Record-only mode notes the ask and writes nothing else",
-          "line": 170,
+          "line": 171,
           "definitions": [
             "canRecord",
             "record",
@@ -44535,7 +44535,7 @@
         },
         {
           "heading": "Story: Ask an outside contributor's deposit before the review, and close the pull request a day after an unpaid ask / An ask that stops applying is taken back and its unpaid item removed",
-          "line": 189,
+          "line": 190,
           "definitions": [
             "canRelease",
             "release",
@@ -44549,7 +44549,7 @@
         },
         {
           "heading": "Story: Ask an outside contributor's deposit before the review, and close the pull request a day after an unpaid ask / A paid fee runs the held review, and Slopbot sets only a due outcome on a paid row",
-          "line": 221,
+          "line": 222,
           "definitions": [
             "FeeDecision",
             "keptDeadline",
@@ -44601,7 +44601,7 @@
         },
         {
           "heading": "Story: Ask an outside contributor's deposit before the review, and close the pull request a day after an unpaid ask / A withdrawn payment asks again",
-          "line": 424,
+          "line": 425,
           "definitions": [
             "canObserveWithdrawn",
             "observeWithdrawn",
@@ -44614,7 +44614,7 @@
         },
         {
           "heading": "Story: Ask an outside contributor's deposit before the review, and close the pull request a day after an unpaid ask / An ask still unpaid a day later closes the pull request",
-          "line": 453,
+          "line": 454,
           "definitions": [
             "timedAsk",
             "youngAsk",
@@ -44623,12 +44623,14 @@
             "closeUnpaid",
             "stepCloseOnlyAnUnpaidDayOldAsk",
             "alwaysClosedUnpaidWasAsked",
-            "sometimesClosedUnpaid"
+            "sometimesClosedUnpaid",
+            "lawAskWithoutDeadlineNeverCloses",
+            "stepSchedulingKeepsAutoClose"
           ]
         },
         {
           "heading": "Story: Ask an outside contributor's deposit before the review, and close the pull request a day after an unpaid ask / Due checks are claimed before they are sent, 20 every five minutes",
-          "line": 492,
+          "line": 501,
           "definitions": [
             "feeDispatchBatch",
             "feeDispatchSeconds",
@@ -44646,7 +44648,7 @@
         },
         {
           "heading": "Story: Ask an outside contributor's deposit before the review, and close the pull request a day after an unpaid ask / Simulation samples cover every mode, exemption, setting and pull request state",
-          "line": 538,
+          "line": 547,
           "definitions": [
             "liveFacts",
             "factsValues",
@@ -44695,15 +44697,15 @@
         },
         {
           "target": "../backend/wantedItems.md",
-          "line": 275
+          "line": 276
         },
         {
           "target": "../points/reviews.md",
-          "line": 461
+          "line": 462
         },
         {
           "target": "./marketplace.md",
-          "line": 467
+          "line": 468
         }
       ]
     },
