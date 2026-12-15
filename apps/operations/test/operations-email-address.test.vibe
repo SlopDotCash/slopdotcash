@@ -15,4 +15,12 @@ describe("operations email addresses", () => {
     assert.isTrue(Schema.is(SenderAddress)("a.b-c_d@slop.cash"))
     assert.isTrue(Schema.is(EmailAddress)("nora.x+tag@example.test"))
   })
+  it("rejects an address longer than 254 characters", () => {
+    const atLimit = `${"a".repeat(64)}@${"b".repeat(63)}.${"c".repeat(63)}.${"d".repeat(61)}`
+    const overLimit = `${"a".repeat(64)}@${"b".repeat(63)}.${"c".repeat(63)}.${"d".repeat(62)}`
+    assert.strictEqual(atLimit.length, 254)
+    assert.strictEqual(overLimit.length, 255)
+    assert.isTrue(Schema.is(EmailAddress)(atLimit))
+    assert.isFalse(Schema.is(EmailAddress)(overLimit))
+  })
 })
