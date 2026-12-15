@@ -184,6 +184,10 @@ function urlReferences(text: string): ReadonlyArray<UrlReference> {
       references[existingIndex] = { url: normalized, presentation };
     }
   };
+  // An angle-bracket destination needs no balanced parentheses inside `<>`, so it is read whole first.
+  for (const match of text.matchAll(/(!?)\[[^\]]*\]\(\s*<(https:\/\/[^>\s]+)>(?:\s+["'][^)]*["'])?\s*\)/gi)) {
+    add(match[2] ?? "", match[1] === "!" ? "image" : "link");
+  }
   for (const match of text.matchAll(/(!?)\[[^\]]*\]\(\s*<?(https:\/\/(?:[^()\s>]|\([^()\s]*\))+)>?(?:\s+["'][^)]*["'])?\s*\)/gi)) {
     add(match[2] ?? "", match[1] === "!" ? "image" : "link");
   }

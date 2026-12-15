@@ -16,4 +16,11 @@ describe("trustedArtifacts inline markdown parentheses", () => {
     expect(trustedArtifacts(`[log](${plain})`, ["acme/widget"])[0]?.url).toBe(plain);
     expect(trustedArtifacts(`(see ${plain})`, ["acme/widget"])[0]?.url).toBe(plain);
   });
+
+  it("keeps an angle-bracket destination whose parentheses do not balance", () => {
+    const url = "https://github.com/acme/widget/releases/download/pr-evidence/run(1.log";
+    const artifacts = trustedArtifacts(`[log](<${url}>)`, ["acme/widget"]);
+    expect(artifacts).toHaveLength(1);
+    expect(artifacts[0]?.url).toBe(url);
+  });
 });
