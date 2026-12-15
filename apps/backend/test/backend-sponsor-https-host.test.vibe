@@ -1,0 +1,17 @@
+// spec/backend/sponsorProgrammes.md, "A programme binds its sponsor, project, months, fee rate, rules digest, and signed terms"
+import { assert, describe, it } from "@effect/vitest"
+import { validHttpsUrl } from "../src/sponsors/routes.vibe"
+
+describe("sponsor https host", () => {
+  it("refuses a local or address-literal host for a public programme link", () => {
+    assert.strictEqual(validHttpsUrl("https://localhost/rules"), false)
+    assert.strictEqual(validHttpsUrl("https://127.0.0.1/rules"), false)
+    assert.strictEqual(validHttpsUrl("https://intranet/rules"), false)
+    assert.strictEqual(validHttpsUrl("https://sponsor.internal/rules"), false)
+  })
+
+  it("keeps a public https link", () => {
+    assert.strictEqual(validHttpsUrl("https://sponsor.example/rules"), true)
+    assert.strictEqual(validHttpsUrl("http://sponsor.example/rules"), false)
+  })
+})
