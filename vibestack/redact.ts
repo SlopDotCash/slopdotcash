@@ -55,7 +55,8 @@ const SECRET_QUERY_EXACT = new Set([
   "x-amz-signature",
   "x-amz-credential",
   "x-amz-security-token",
-  "code",
+"code",
+  "code_verifier",
 ]);
 
 const SAFE_TELEMETRY_KEYS = new Set([
@@ -127,7 +128,7 @@ const SOLANA_KEYPAIR_CONTEXT_RE = /(?:keypair|secret|private)/i;
 
 const INLINE_ABSOLUTE_URL_RE = /\b(?:https?|wss?|postgres(?:ql)?|mysql|mariadb|mongodb(?:\+srv)?|rediss?|amqps?|ftps?|sftp|ldaps?|smtps?):\/\/[^\s"'`<>()]+/gi;
 const INLINE_SECRET_PARAM_RE =
-  /([?&#])(key|api[_-]?key|apikey|token|access[_-]?token|refresh[_-]?token|id[_-]?token|auth[_-]?token|secret|client[_-]?secret|sig|signature|password|passwd|auth|credential|jwt|private[_-]?key|session[_-]?id|session|sid|x-amz-signature|x-amz-credential|x-amz-security-token|code)=([^&#\s"'`<>]+)/gi;
+  /([?&#])(key|api[_-]?key|apikey|token|access[_-]?token|refresh[_-]?token|id[_-]?token|auth[_-]?token|secret|client[_-]?secret|sig|signature|password|passwd|auth|credential|jwt|private[_-]?key|session[_-]?id|session|sid|x-amz-signature|x-amz-credential|x-amz-security-token|code[_-]?verifier|code)=([^&#\s"'`<>]+)/gi;
 
 const VALID_VOLATILE_KINDS = new Set<string>([
   "uuid",
@@ -234,6 +235,7 @@ export function isSecretKeyName(key: string): boolean {
   const normalized = words.join("_");
   if (SAFE_TELEMETRY_KEYS.has(normalized)) return false;
   if (normalized === "session" || normalized === "session_id" || normalized === "sid") return true;
+  if (normalized === "code_verifier") return true;
   for (const word of words) {
     if (
       word === "secret" ||
