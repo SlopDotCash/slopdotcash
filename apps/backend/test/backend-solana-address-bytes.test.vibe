@@ -1,0 +1,15 @@
+//@ backend dafny
+import { assert, describe, it } from "@effect/vitest"
+import { isSolanaAddressText } from "../src/wallets/verify.ts"
+
+describe("solana address bytes", () => {
+  it("refuses base58 text that is not thirty-two bytes", () => {
+    assert.strictEqual(isSolanaAddressText("z".repeat(44)), false)
+    assert.strictEqual(isSolanaAddressText("1".repeat(33)), false)
+    assert.strictEqual(isSolanaAddressText("2".repeat(32)), false)
+  })
+  it("keeps a thirty-two byte address", () => {
+    assert.strictEqual(isSolanaAddressText("11111111111111111111111111111111"), true)
+    assert.strictEqual(isSolanaAddressText("4St4KPBhaHZw29gEaqstU9TzYHRfXLq7aat932r1uzW7"), true)
+  })
+})
