@@ -81,8 +81,8 @@ interface Diagnosis {
   readonly correlation: string | undefined
 }
 
-function mediaTypeOf(request: HttpServerRequest.HttpServerRequest) {
-  return (request.headers["content-type"] ?? "").split(";")[0] ?? ""
+export function importMediaTypeOf(contentType: string | undefined) {
+  return ((contentType ?? "").split(";")[0] ?? "").trim().toLowerCase()
 }
 
 effect function submission(mediaType: string, contentType: string, observe: IntakeObserver) {
@@ -111,7 +111,7 @@ effect function signedIn() {
 
 effect function importAnswer() {
   const request = try HttpServerRequest.HttpServerRequest
-  const mediaType = mediaTypeOf(request)
+  const mediaType = importMediaTypeOf(request.headers["content-type"])
   const sameOrigin = request.headers.origin === new URL(request.originalUrl).origin
   if (!sameOrigin || !importMediaTypes.some((accepted) => accepted === mediaType)) return refused(postSlopbotValueImport.originForbidden)
   const correlation = request.headers[intakeCorrelationHeader]
