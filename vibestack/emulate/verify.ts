@@ -143,6 +143,11 @@ function isUnixTimestamp(value: number, key?: string): boolean {
   );
 }
 
+/** A field named `__proto__` is data, not the fields object's prototype. */
+function setField(fields: Record<string, ShapeNode>, key: string, value: ShapeNode): void {
+  Object.defineProperty(fields, key, { value, enumerable: true, writable: true, configurable: true });
+}
+
 function shapeSignature(node: ShapeNode): string {
   switch (node.kind) {
     case "null":
@@ -186,9 +191,9 @@ function mergeShapes(a: ShapeNode, b: ShapeNode): ShapeNode {
       for (const key of [...keys].sort()) {
         const left = a.fields[key];
         const right = b.fields[key];
-        if (left && right) fields[key] = mergeShapes(left, right);
-        else if (left) fields[key] = mergeShapes(left, { kind: "null" });
-        else if (right) fields[key] = mergeShapes({ kind: "null" }, right);
+        if (left && right) setField(fields, key, mergeShapes(left, right));
+        else if (left) setField(fields, key, mergeShapes(left, { kind: "null" }));
+        else if (right) setField(fields, key, mergeShapes({ kind: "null" }, right));
       }
       return { kind: "object", fields };
     }
@@ -236,7 +241,7 @@ export function extractShape(value: unknown, options?: ExtractShapeOptions): Sha
         const lower = fieldKey.toLowerCase();
         if (ignore.has(lower)) continue;
         if (stripVolatileKeys && DEFAULT_VOLATILE_KEYS.has(lower)) continue;
-        fields[fieldKey] = visit((val as Record<string, unknown>)[fieldKey], fieldKey);
+        setField(fields, fieldKey, visit((val as Record<string, unknown>)[fieldKey], fieldKey));
       }
       return { kind: "object", fields };
     }
@@ -283,7 +288,7 @@ function stripIgnoredFromNode(node: ShapeNode, ignore: ReadonlySet<string>, stri
       const lower = k.toLowerCase();
       if (ignore.has(lower)) continue;
       if (stripVolatileKeys && DEFAULT_VOLATILE_KEYS.has(lower)) continue;
-      fields[k] = stripIgnoredFromNode(v, ignore, stripVolatileKeys);
+      setField(fields, k, stripIgnoredFromNode(v, ignore, stripVolatileKeys));
     }
     return { kind: "object", fields };
   }
