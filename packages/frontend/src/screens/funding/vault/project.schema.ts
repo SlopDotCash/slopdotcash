@@ -8,10 +8,10 @@ export const FundingDeployment = Schema.Struct({
   asset: Schema.String,
   owner: Schema.String,
   codeSha256: Schema.optional(Schema.NullOr(Schema.String)),
-  factory: Schema.optional(Schema.NullOr(Schema.String)),
+  factory: Schema.optional(Schema.NullOr(Schema.String.check(Schema.isPattern(/^\S(?:.*\S)?$/u)))),
   factoryCodeSha256: Schema.optional(Schema.NullOr(Schema.String)),
-  registrar: Schema.optional(Schema.NullOr(Schema.String)),
-  feeRecipient: Schema.optional(Schema.NullOr(Schema.String)),
+  registrar: Schema.optional(Schema.NullOr(Schema.String.check(Schema.isPattern(/^\S(?:.*\S)?$/u)))),
+  feeRecipient: Schema.optional(Schema.NullOr(Schema.String.check(Schema.isPattern(/^\S(?:.*\S)?$/u)))),
   bindingDelaySeconds: Schema.optional(Schema.NullOr(Schema.String)),
   evmUpgrade: Schema.optional(
     Schema.NullOr(
@@ -23,8 +23,8 @@ export const FundingDeployment = Schema.Struct({
       }),
     ),
   ),
-  programId: Schema.optional(Schema.NullOr(Schema.String)),
-  projectPda: Schema.optional(Schema.NullOr(Schema.String)),
+  programId: Schema.optional(Schema.NullOr(Schema.String.check(Schema.isPattern(/^\S(?:.*\S)?$/u)))),
+  projectPda: Schema.optional(Schema.NullOr(Schema.String.check(Schema.isPattern(/^\S(?:.*\S)?$/u)))),
   kind: Schema.optional(Schema.String),
 });
 
