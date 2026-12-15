@@ -119,6 +119,7 @@ export function hunkHeader(line: string): HunkHeader {
     newCount = count.value;
     at = count.next;
   }
+  if ((oldStart.value === 0) !== (oldCount === 0) || (newStart.value === 0) !== (newCount === 0)) return refusedHeader;
   if (!line.startsWith(" @@", at) || hasLineTerminator(line)) return refusedHeader;
   return { ok: true, oldStart: oldStart.value, oldCount: oldCount, newStart: newStart.value, newCount: newCount, label: line.slice(at + 3) };
 }
