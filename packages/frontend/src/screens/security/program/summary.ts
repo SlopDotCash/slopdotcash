@@ -113,7 +113,7 @@ export function shownSubmissions(submissions: ReadonlyArray<SubmissionView>, foc
 
 /** @throws {never} */
 export function knownCaseIds(submissions: ReadonlyArray<SubmissionView>, focusId: string | null): ReadonlyArray<string> {
-  return shownSubmissions(submissions, focusId).flatMap((entry) => (entry.caseId === null ? [] : [entry.caseId]));
+  return [...new Set(shownSubmissions(submissions, focusId).flatMap((entry) => (entry.caseId === null ? [] : [entry.caseId])))];
 }
 
 /** @throws {never} */
