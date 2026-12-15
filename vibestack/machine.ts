@@ -97,9 +97,14 @@ function cloneProven(state: object): object {
   if (state instanceof Set) return new Set(state);
   if (state instanceof Date) return new Date(state.getTime());
   if (ArrayBuffer.isView(state)) return structuredClone(state);
+  if (state instanceof RegExp) {
+    const copy = new RegExp(state.source, state.flags);
+    Object.defineProperties(copy, Object.getOwnPropertyDescriptors(state));
+    return copy;
+  }
   const proto: unknown = Object.getPrototypeOf(state);
   if (proto === Object.prototype || proto === null) return { ...state };
-  return Object.assign(Object.create(proto as object), state) as object;
+  return Object.defineProperties(Object.create(proto as object), Object.getOwnPropertyDescriptors(state)) as object;
 }
 
 /**
