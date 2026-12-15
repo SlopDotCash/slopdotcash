@@ -1,0 +1,17 @@
+// spec/settlement/referralAccrual.md, "A project captures an eligible signed-in referrer once"
+import { assert, describe, it } from "@effect/vitest"
+import { attributionOf } from "../src/referrals/attributions.vibe"
+
+const row = { project_id: "project", applicant_github_id: "11", steward_github_id: "22", referrer_github_id: "33", referrer_github_login: "octo-cat" }
+
+describe("referral attribution ids", () => {
+  it("names no attribution for empty or zero ids", () => {
+    assert.strictEqual(attributionOf({ ...row, applicant_github_id: "" }), undefined)
+    assert.strictEqual(attributionOf({ ...row, steward_github_id: "0" }), undefined)
+    assert.strictEqual(attributionOf({ ...row, referrer_github_id: "", referrer_github_login: "" }), undefined)
+  })
+
+  it("keeps an attribution with usable ids", () => {
+    assert.deepStrictEqual(attributionOf(row), { projectId: "project", applicantGithubId: "11", stewardGithubId: "22", referrerGithubId: "33", referrerGithubLogin: "octo-cat" })
+  })
+})
