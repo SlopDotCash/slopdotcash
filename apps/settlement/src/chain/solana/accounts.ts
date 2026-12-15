@@ -1,6 +1,7 @@
 // spec/contracts/solanaEscrow.md, "The vault holds exactly the free, reserved and accrued funds plus uncredited transfers, above its rent reserve"; spec/settlement/escrow.md, "On Solana an uncommittable leaf returns to free funds and a later hand commit strands it"; spec/settlement/monthlyCommitment.md, "Solana signs one freeze time and refuses a month whose source is already consumed"; spec/contracts/solanaEscrow.md, "The pre-pledge build's 332-byte project grows to the current layout with no open pledges"; spec/contracts/solanaEscrow.md, "The owner pledges free funds to one period from the current one to eleven months ahead, raising and never lowering"
 import { sha256 } from "@noble/hashes/sha2.js";
 import { type Account, type Address, type Decoded, type TokenAccount, SYSTEM_PROGRAM, addressOf, decodeTokenAccount } from "@repo/platform/chain/solanaWire";
+import { isPeriod } from "../../kernels/calendar.ts";
 import { type Digest, type I64, type U64, digestOf, readI64, readU32, readU64, sameBytes, utf8 } from "./bytes.ts";
 import { type Purpose, type TokenProgram, isTokenProgram } from "./pda.ts";
 
@@ -22,6 +23,8 @@ export type AccountIssue =
   | "wrongSize"
   | "wrongDiscriminator"
   | "invalidFlag"
+  | "invalidPeriod"
+  | "invalidState"
   | "invalidPurpose"
   | "wrongMint"
   | "wrongAuthority"
@@ -278,7 +281,9 @@ export function decodeMarker(account: Account | undefined, program: Address): De
 export function decodeMonthPledgePresence(account: Account | undefined, program: Address): Decoded<boolean, AccountIssue> {
   return decodedBy(() => {
     if (account === undefined) return false;
-    anchored(account, program, MONTH_PLEDGE_SIZE, "MonthPledge");
+    const data = anchored(account, program, MONTH_PLEDGE_SIZE, "MonthPledge");
+    if (!isPeriod(readU32(data, 40))) throw new Refused("invalidPeriod");
+    if (readU64(data, 44) === 0n) throw new Refused("invalidState");
     return true;
   });
 }
@@ -295,6 +300,7 @@ export interface MonthPledgeAccount {
 export function decodeMonthPledge(account: Account | undefined, program: Address): Decoded<MonthPledgeAccount, AccountIssue> {
   return decodedBy(() => {
     const data = anchored(account, program, MONTH_PLEDGE_SIZE, "MonthPledge");
+    if (readU64(data, 44) === 0n) throw new Refused("invalidState");
     return { project: key(data, 8), period: readU32(data, 40), amount: readU64(data, 44), open: flag(data, 52), bump: data[53] };
   });
 }
