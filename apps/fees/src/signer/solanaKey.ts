@@ -24,7 +24,9 @@ export function solanaKey(secret: string): SolanaKey | undefined {
   const seed = bytes.slice(0, 32);
   try {
     const address = base58.encode(ed25519.getPublicKey(seed));
-    return { address, publicHalf: base58.encode(bytes.slice(32)), sign: (message) => ed25519.sign(message, seed) };
+    const publicHalf = base58.encode(bytes.slice(32));
+    if (publicHalf !== address) return undefined;
+    return { address, publicHalf, sign: (message) => ed25519.sign(message, seed) };
   } catch {
     return undefined;
   }
