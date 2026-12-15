@@ -273,11 +273,42 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+/** The file operands an `awk -i inplace` (gawk's inplace extension) rewrites, or none without it. */
+function awkWrites(args: string[]): string[] {
+  let inplace = false, program = false, at = 0;
+  for (; at < args.length; at++) {
+    const word = args[at]!;
+    if (word === "--") { at++; break; }
+    if (!word.startsWith("-") || word === "-") break;
+    const long = /^--([a-z-]+)(?:=(.*))?$/.exec(word);
+    if (long) {
+      const names = ["assign", "bignum", "characters-as-bytes", "copyright", "debug", "dump-variables", "exec", "field-separator", "file", "gen-pot", "help", "include", "lint", "lint-old", "load", "no-optimize", "non-decimal-data", "optimize", "posix", "pretty-print", "profile", "re-interval", "sandbox", "source", "trace", "traditional", "use-lc-numeric", "version"].filter((name) => name.startsWith(long[1]!));
+      if (names.length === 1 && ["include", "file", "source", "exec", "field-separator", "assign", "load"].includes(names[0]!)) {
+        const value = long[2] ?? args[++at];
+        if (names[0] === "include" && value === "inplace") inplace = true;
+        if (names[0] === "file" || names[0] === "source" || names[0] === "exec") program = true;
+      }
+      continue;
+    }
+    if (word.startsWith("--")) continue;
+    const cluster = /^-([a-zA-Z]*?)([iFfveElW])(.*)$/.exec(word);
+    if (cluster && !/[dDLop]/.test(cluster[1]!)) {
+      const value = cluster[3] || args[++at];
+      if (cluster[2] === "i" && value === "inplace") inplace = true;
+      if (cluster[2] === "f" || cluster[2] === "e" || cluster[2] === "E") program = true;
+    }
+  }
+  if (!inplace) return [];
+  const operands = program ? args.slice(at) : args.slice(at + 1);
+  return operands.filter((word) => word !== "-" && !/^[A-Za-z_]\w*=/.test(word));
+}
+
+/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i` and `awk -i inplace`, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
   return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    const awk = verb === "awk" || verb === "gawk" ? awkWrites(rest) : [];
+    return [...writes, ...awk, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
