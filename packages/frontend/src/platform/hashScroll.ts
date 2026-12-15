@@ -20,6 +20,7 @@ interface Alignment {
   readonly queryOnly: boolean
   readonly startedMs: number
   readerInput: boolean
+  settled: boolean
 }
 
 const readerInputs = ["keydown", "pointerdown", "touchstart", "wheel"] as const
@@ -102,6 +103,7 @@ export function listenForFragments(decide: (alignment: HashAlignment) => AlignTo
   let resizer: ResizeObserver | undefined
 
   function settle() {
+    if (active !== undefined) active.settled = true
     observer?.disconnect()
     observer = undefined
     resizer?.disconnect()
@@ -111,7 +113,7 @@ export function listenForFragments(decide: (alignment: HashAlignment) => AlignTo
 
   function align() {
     const alignment = active
-    if (alignment === undefined) return
+    if (alignment === undefined || alignment.settled) return
     const decision = decided(alignment, decide)
     if (decision === "NoAlignment") return settle()
     if (decision === "RestorePosition" && alignment.restore !== undefined) scrollTo({ ...alignment.restore, behavior: "instant" })
@@ -150,7 +152,7 @@ export function listenForFragments(decide: (alignment: HashAlignment) => AlignTo
     history.replaceState({ ...currentState, __slopHashScroll: entry }, "")
     const restore = restoring ?? (queryOnly ? { left: scrollX, top: scrollY } : undefined)
     if (restore !== undefined) keepPosition(entry.key, restore)
-    active = { entry, targetId, restore, restoring: restoring !== undefined, queryOnly: restoring === undefined && queryOnly, startedMs: performance.now(), readerInput: false }
+    active = { entry, targetId, restore, restoring: restoring !== undefined, queryOnly: restoring === undefined && queryOnly, startedMs: performance.now(), readerInput: false, settled: false }
     for (const type of readerInputs) addEventListener(type, takeOver, { capture: true, passive: type !== "wheel" })
     if (document.body !== null) {
       observer = new MutationObserver(align)
