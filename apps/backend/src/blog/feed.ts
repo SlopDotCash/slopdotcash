@@ -129,8 +129,8 @@ function blockText(block: BlogBlock): string {
   switch (block.kind) {
     case "paragraph":
     case "heading":
-      return plainText(block.text);
     case "quote":
+      return plainText(block.text);
     case "code":
     case "xpost":
       return block.text;
