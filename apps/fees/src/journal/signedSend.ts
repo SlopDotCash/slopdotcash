@@ -46,7 +46,7 @@ export async function verifiedEvmSend(entry: ReservedSend): Promise<SendCheck<Ev
     const { r: _r, s: _s, v: _v, yParity: _y, ...unsigned } = parseTransaction(entry.rawTx as Hex);
     if (keccak256(serializeTransaction(unsigned)) !== entry.intentHash) return refused("the signed bytes differ from the reserved intent");
     const signer = await recoverTransactionAddress({ serializedTransaction: entry.rawTx as TransactionSerialized });
-    if (signer.toLowerCase() !== entry.wallet) return refused("the signature is not the reserved fee wallet's");
+    if (signer.toLowerCase() !== entry.wallet.toLowerCase()) return refused("the signature is not the reserved fee wallet's");
   } catch {
     return refused("the signature of the signed bytes cannot be recovered");
   }
