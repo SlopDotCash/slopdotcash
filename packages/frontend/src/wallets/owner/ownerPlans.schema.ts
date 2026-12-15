@@ -23,7 +23,7 @@ export const EvmBatchPlan = Schema.Struct({
   from: address,
   chainId: quantity,
   calls: Schema.Array(PlannedCall).check(Schema.isMinLength(1), Schema.isMaxLength(3)),
-  reference: Schema.String.check(Schema.isMaxLength(4096)),
+  reference: Schema.String.check(Schema.isPattern(/^(?:\S(?:[\s\S]*\S)?)?$/u), Schema.isMaxLength(4096)),
   transaction: hash,
 });
 
