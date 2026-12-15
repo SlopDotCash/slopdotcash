@@ -273,11 +273,81 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+/** How a GNU option takes its value: not at all, always, or only attached (`--opt=value`). */
+type OptionKind = "none" | "required" | "optional";
+
+/** Parse a creation command's words the way GNU getopt does (options may follow operands, `--` ends them, long names may be abbreviated, an optional value must be attached); undefined when the command line is one the tool would reject, so it creates nothing. */
+function creationArgs(args: string[], short: Record<string, OptionKind>, long: Record<string, OptionKind>): { operands: string[]; flags: Set<string>; values: Map<string, string | undefined> } | undefined {
+  const operands: string[] = [], flags = new Set<string>(), values = new Map<string, string | undefined>();
+  const names = { ...long, help: "none" as OptionKind, version: "none" as OptionKind };
+  let options = true;
+  for (let at = 0; at < args.length; at++) {
+    const word = args[at]!;
+    if (!options || word === "-" || !word.startsWith("-")) { operands.push(word); continue; }
+    if (word === "--") { options = false; continue; }
+    if (word.startsWith("--")) {
+      const eq = word.indexOf("=");
+      const given = eq === -1 ? word.slice(2) : word.slice(2, eq);
+      const matches = Object.keys(names).filter((name) => name.startsWith(given));
+      const name = Object.hasOwn(names, given) ? given : matches.length === 1 ? matches[0]! : undefined;
+      if (name === undefined || name === "help" || name === "version") return undefined;
+      const kind = names[name]!;
+      if (kind === "none") { if (eq !== -1) return undefined; flags.add(name); }
+      else if (eq !== -1) values.set(name, word.slice(eq + 1));
+      else if (kind === "required") { if (at + 1 >= args.length) return undefined; values.set(name, args[++at]); }
+      else values.set(name, undefined);
+      continue;
+    }
+    for (let i = 1; i < word.length; i++) {
+      const letter = word[i]!, kind = short[letter];
+      if (kind === undefined) return undefined;
+      if (kind === "none") { flags.add(letter); continue; }
+      const attached = word.slice(i + 1);
+      if (attached !== "") values.set(letter, attached);
+      else if (kind === "required") { if (at + 1 >= args.length) return undefined; values.set(letter, args[++at]); }
+      else values.set(letter, undefined);
+      break;
+    }
+  }
+  return { operands, flags, values };
+}
+
+/** The entries a creation command makes: `mkdir`, `mkfifo` and `mknod` operands, and the name `mktemp` will create (its template, in its directory), unless the command is a dry run or one the tool would reject. */
+function creationWrites(verb: string, rest: string[]): string[] {
+  if (verb === "mkdir" || verb === "mkfifo" || verb === "mknod") {
+    const parsed = creationArgs(rest, { m: "required", Z: "none", ...(verb === "mkdir" ? { p: "none" as OptionKind, v: "none" as OptionKind } : {}) },
+      { mode: "required", context: "optional", ...(verb === "mkdir" ? { parents: "none" as OptionKind, verbose: "none" as OptionKind } : {}) });
+    if (!parsed) return [];
+    if (verb !== "mknod") return parsed.operands;
+    const [name, type, ...device] = parsed.operands;
+    if (name === undefined || type === undefined || !/^[bcup]$/.test(type)) return [];
+    return type === "p" ? (device.length === 0 ? [name] : []) : device.length === 2 ? [name] : [];
+  }
+  if (verb !== "mktemp") return [];
+  const parsed = creationArgs(rest, { d: "none", q: "none", u: "none", t: "none", p: "required" },
+    { directory: "none", quiet: "none", "dry-run": "none", tmpdir: "optional", suffix: "required" });
+  if (!parsed || parsed.flags.has("u") || parsed.flags.has("dry-run") || parsed.operands.length > 1) return [];
+  const template = parsed.operands[0];
+  const suffix = parsed.values.get("suffix");
+  if (template !== undefined) {
+    const base = path.basename(template);
+    if (suffix === undefined ? !/X{3,}/.test(base) : !/X{3,}$/.test(base)) return [];
+  }
+  const named = template === undefined ? "tmp.XXXXXXXXXX" : template + (suffix ?? "");
+  const dir = parsed.values.get("p") ?? parsed.values.get("tmpdir");
+  if (parsed.flags.has("t")) return dir === undefined || template === undefined || template.includes("/") ? [] : [path.join(dir, named)];
+  if (parsed.values.has("p") || parsed.values.has("tmpdir")) {
+    return dir === undefined || (template !== undefined && path.isAbsolute(template)) ? [] : [path.join(dir, named)];
+  }
+  return template === undefined ? [] : [named];
+}
+
+/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and the entries `mkdir`, `mkfifo`, `mknod` and `mktemp` create, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
   return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    const created = verb === undefined ? [] : creationWrites(verb, rest);
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...created].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
