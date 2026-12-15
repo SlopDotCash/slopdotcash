@@ -103,18 +103,18 @@ export function buildSolanaSpecMeta(ir: ModuleIR): SolanaSpecMeta {
   };
 }
 
-function stripOptionalServerDeps(cargoToml: string): string {
+export function stripOptionalServerDeps(cargoToml: string): string {
   let inFeatures = false;
   return cargoToml
     .split("\n")
     .map((line) => {
       const trimmed = line.trim();
-      if (trimmed.startsWith("[")) inFeatures = trimmed === "[features]";
-      if (inFeatures && /^(?:tokio|axum)\s*=/.test(trimmed)) {
-        const key = trimmed.split("=")[0]!.trim();
+      if (trimmed.startsWith("[")) inFeatures = /^\[features\]\s*(?:#.*)?$/.test(trimmed);
+      if (inFeatures && /^(?:tokio|axum)(?:\.[A-Za-z0-9_-]+)?\s*=/.test(trimmed)) {
+        const key = trimmed.split("=")[0]!.trim().split(".")[0]!;
         return `${key} = []`;
       }
-      if (!inFeatures && /^(?:tokio|axum|uniffi)\s*=/.test(trimmed)) {
+      if (!inFeatures && /^(?:tokio|axum|uniffi)(?:\.[A-Za-z0-9_-]+)?\s*=/.test(trimmed)) {
         return undefined;
       }
       return line;
