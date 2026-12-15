@@ -12,14 +12,17 @@ request's month froze rewrites nothing: the pull request is published with a
 flag so its project's owner can cut the row.
 
 The scorer reads only what the census already collected for each merged pull
-request: its number, merge time, title and body. A revert merged outside the
+request: its number, merge time, title, body, the time the body was last
+edited and the files its commits changed. A revert merged outside the
 collected window is not seen. The shell turns the title and body into the
-record below. A title is a revert title when, trimmed, it starts with
-"Revert" in any case. A body's references are the forms `#N`,
+record below. A title is a revert title when, trimmed, its first word is
+"Revert" in any case; "Reverted" and "Reverting" are not. HTML comments,
+closed or not, and fenced code are left out of the body. A body's references are the forms `#N`,
 `owner/name#N` and `https://github.com/owner/name/pull/N`; a reference that
 names another repository is ignored, so a revert in another repository never
-touches this one. `revertsNumber` is the number of the first reference that
-follows the word "Reverts" (any case), or 0 when there is none.
+touches this one. `revertsNumber` is the number of a reference that follows
+the word "Reverts" (any case) and that the rule on proof below admits, or a
+reference to a pull request outside the window, or 0 when there is none.
 `fixesNumbers` lists the numbers of every reference that follows a closing
 keyword (close, closes, closed, fix, fixes, fixed, resolve, resolves,
 resolved, any case, with an optional colon). A fix reference to an issue
@@ -61,6 +64,58 @@ pure val rValues = Set(
 pure val tValues = Set(
   { number: 1, mergedAt: 1, revertTitle: false, revertsNumber: 0, fixesNumbers: noFixes },
   { number: 3, mergedAt: 3, revertTitle: true, revertsNumber: 1, fixesNumbers: noFixes })
+```
+
+### A claimed revert counts only when its merged changes undo the target and the claim was there at the merge
+
+The author of a merged pull request can edit its title and body for ever, and
+commit hashes are public, so neither proves anything. A claim counts for
+another pull request's credit only when both hold:
+
+- The body was never edited, or last edited no later than the merge. An edit
+  time that is not known does not count. The title needs no such check: the
+  claim in the body already stood when a maintainer merged it.
+- The merged changes undo the target: at least four fifths of the target's
+  changed lines are in files whose changes the revert takes back. A file is
+  taken back when the revert adds there as many lines as the target removed
+  and removes as many as it added. Where the target has several commits, whose
+  counts can include lines it wrote twice, the net change must be the opposite
+  and neither count larger than the one it undoes. A renamed file is compared
+  under both its names. When one pull request reverts several, a file they
+  share is compared with their sum. Other files in the revert do not matter.
+
+Files that were not read, or not read whole, prove nothing, and a commit hash
+in the body proves nothing. A claim that does not count leaves the other
+merge its credit; the pull request that made it still earns none, and the
+project's owner can cut a row by hand (operator decision, 15 December 2026).
+
+```quint
+type FileLines = { additions: int, deletions: int }
+pure val unknownEdit = -1
+pure def claimStood(mergedAt: int, bodyEditedAt: int): bool = bodyEditedAt != unknownEdit and bodyEditedAt <= mergedAt
+pure def fileUndone(target: FileLines, taken: FileLines, single: bool): bool =
+  target.additions + target.deletions > 0 and
+    (if (single) taken.additions == target.deletions and taken.deletions == target.additions
+     else taken.additions + taken.deletions > 0 and taken.additions - taken.deletions == target.deletions - target.additions and
+       taken.additions <= target.deletions and taken.deletions <= target.additions)
+pure def undoes(undoneLines: int, targetLines: int): bool = targetLines > 0 and undoneLines * 5 >= targetLines * 4
+pure def revertProven(mergedAt: int, bodyEditedAt: int, filesRead: bool, undoneLines: int, targetLines: int): bool =
+  claimStood(mergedAt, bodyEditedAt) and filesRead and undoes(undoneLines, targetLines)
+pure def lawLaterEditNeverProves(mergedAt: int, bodyEditedAt: int, filesRead: bool, undoneLines: int, targetLines: int): bool =
+  bodyEditedAt > mergedAt implies not(revertProven(mergedAt, bodyEditedAt, filesRead, undoneLines, targetLines))
+pure def lawUnreadFilesNeverProve(mergedAt: int, bodyEditedAt: int, undoneLines: int, targetLines: int): bool =
+  not(revertProven(mergedAt, bodyEditedAt, false, undoneLines, targetLines))
+pure def lawUnrelatedChangesNeverProve(mergedAt: int, bodyEditedAt: int, filesRead: bool, targetLines: int): bool =
+  not(revertProven(mergedAt, bodyEditedAt, filesRead, 0, targetLines))
+pure def lawExactInverseUndoesAFile(target: FileLines, single: bool): bool =
+  (target.additions >= 0 and target.deletions >= 0 and target.additions + target.deletions > 0) implies
+    fileUndone(target, { additions: target.deletions, deletions: target.additions }, single)
+pure val targetValues = Set({ additions: 0, deletions: 0 }, { additions: 1, deletions: 1 }, { additions: 40, deletions: 2 })
+pure val takenValues = targetValues
+pure val mergedAtValues = Set(5, 10)
+pure val bodyEditedAtValues = Set(0, 5, 11, unknownEdit)
+pure val undoneLinesValues = Set(0, 79, 80, 100)
+pure val targetLinesValues = Set(0, 100)
 ```
 
 ### A merge that an effective revert reverts is reverted, and a revert of a revert restores it
