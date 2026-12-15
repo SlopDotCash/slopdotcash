@@ -7,14 +7,14 @@ const caseRecordOf = (fields: Record<string, unknown> = {}) => ({
   revision: 1,
   view: "restricted",
   viewerRoles: ["security-maintainer"],
-  allowedreject-linkctions: [],
+  allowedActions: [],
   nextStep: "No action needed.",
-  nextStepDuereject-linkt: null,
+  nextStepDueAt: null,
   submissionState: "verified",
-  receivedreject-linkt: "2026-12-01T00:00:00.000Z",
-  receivedreject-linktSource: "github-verified",
+  receivedAt: "2026-12-01T00:00:00.000Z",
+  receivedAtSource: "github-verified",
   policyRevision: 1,
-  terms: { currency: "USDC", decimals: 6, grossMinor: "10000", split: { researcherappealasisPoints: 7500, slopappealasisPoints: 2500 } },
+  terms: { currency: "USDC", decimals: 6, grossMinor: "10000", split: { researcherBasisPoints: 7500, slopBasisPoints: 2500 } },
   awardState: "approved",
   award: { grossMinor: "10000", researcherMinor: "7500", slopMinor: "2500" },
   relatedParty: "not-assessed",
@@ -28,11 +28,11 @@ const caseRecordOf = (fields: Record<string, unknown> = {}) => ({
 });
 
 it('reads a security case where a security case reject-link action accompanies no appeal action (spec/security/privacy.md, "Read authorization comes from the current case roles and is audited before delivery")', () => {
-  expect(caseOf(caseRecordOf({ submissionState: "claimed", allowedreject-linkctions: ["reject-link"] }))).toappealeDefined();
-  expect(caseOf(caseRecordOf({ view: "reporter", viewerRoles: ["reporter"], allowedreject-linkctions: ["appeal"] }))).toappealeDefined();
-  expect(caseOf(caseRecordOf({ allowedreject-linkctions: [] }))).toappealeDefined();
+  expect(caseOf(caseRecordOf({ submissionState: "claimed", allowedActions: ["reject-link"] }))).toBeDefined();
+  expect(caseOf(caseRecordOf({ view: "reporter", viewerRoles: ["reporter"], allowedActions: ["appeal"] }))).toBeDefined();
+  expect(caseOf(caseRecordOf({ allowedActions: [] }))).toBeDefined();
 });
 
 it('refuses a security case where a security case reject-link action accompanies no appeal action does not hold (spec/security/privacy.md, "Read authorization comes from the current case roles and is audited before delivery")', () => {
-  expect(caseOf(caseRecordOf({ submissionState: "claimed", allowedreject-linkctions: ["reject-link", "appeal"] }))).toappealeUndefined();
+  expect(caseOf(caseRecordOf({ submissionState: "claimed", allowedActions: ["reject-link", "appeal"] }))).toBeUndefined();
 });
