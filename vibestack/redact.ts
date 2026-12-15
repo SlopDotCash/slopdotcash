@@ -163,8 +163,24 @@ function hasOnlyKeys(rec: Record<string, unknown>, allowed: readonly string[]): 
 
 /** Structural runtime check for `ShapeNode` descriptors (holds only type tags, never raw secret values). */
 export function isShapeNodeLike(value: unknown): boolean {
+  return shapeNodeLike(value, new Set());
+}
+
+function shapeNodeLike(value: unknown, path: Set<object>): boolean {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
-  const rec = value as Record<string, unknown>;
+  // A recursive type's descriptor refers back to itself. Revisiting a node on the current
+  // path is that cycle, not a new node to walk: the descriptor is shape-like exactly when
+  // every node around the cycle is, so the revisit itself holds.
+  if (path.has(value)) return true;
+  path.add(value);
+  try {
+    return shapeNodeKind(value as Record<string, unknown>, path);
+  } finally {
+    path.delete(value);
+  }
+}
+
+function shapeNodeKind(rec: Record<string, unknown>, path: Set<object>): boolean {
   const kind = rec.kind;
   if (typeof kind !== "string") return false;
 
@@ -186,19 +202,19 @@ export function isShapeNodeLike(value: unknown): boolean {
     case "array":
       return (
         hasOnlyKeys(rec, ["kind", "item", "empty"]) &&
-        isShapeNodeLike(rec.item) &&
+        shapeNodeLike(rec.item, path) &&
         (rec.empty === undefined || typeof rec.empty === "boolean")
       );
     case "object": {
       if (!hasOnlyKeys(rec, ["kind", "fields"])) return false;
       if (typeof rec.fields !== "object" || rec.fields === null || Array.isArray(rec.fields)) return false;
-      return Object.values(rec.fields as Record<string, unknown>).every((v) => isShapeNodeLike(v));
+      return Object.values(rec.fields as Record<string, unknown>).every((v) => shapeNodeLike(v, path));
     }
     case "union":
       return (
         hasOnlyKeys(rec, ["kind", "variants"]) &&
         Array.isArray(rec.variants) &&
-        rec.variants.every((v) => isShapeNodeLike(v))
+        rec.variants.every((v) => shapeNodeLike(v, path))
       );
     default:
       return false;
