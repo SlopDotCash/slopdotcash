@@ -257,6 +257,14 @@ the pull request in its log. It earns no assessed value until a new record is
 published, and the rest of the collection goes on (operator decision, 14
 December 2026: one unusable record had stopped a nine-hour collection).
 
+A current assessed record, single or joint, also reads as stale for the run
+when GitHub no longer resolves the account of a contributor or reviewer it
+would credit: Points already recorded stand, nothing new is credited, the run
+logs the account's node id, and the record is read again in the next run. A
+retained-attribution answer that needs such an account is held and is not
+saved for reuse (operator decision, 15 December 2026: one closed or suspended
+account had stopped a five-hour collection).
+
 A merged pull request's assessed record is also kept when later activity
 changed the digest but its registration, head, merge commit, acceptance time,
 base policy revision and rubric did not, and its assessment still validates
