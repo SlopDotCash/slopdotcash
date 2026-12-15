@@ -273,11 +273,57 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
+/**
+ * The output prefixes `split` and `csplit` write: split's prefix is its second operand (default `x`),
+ * csplit's is `-f`/`--prefix` (default `xx`). `--filter`, `--help` and `--version` write no pieces.
+ */
+const SPLIT_LONGS: Record<string, string[]> = {
+  split: ["suffix-length", "additional-suffix", "bytes", "line-bytes", "numeric-suffixes", "hex-suffixes", "elide-empty-files", "filter", "lines", "number", "separator", "unbuffered", "verbose", "help", "version"],
+  csplit: ["suffix-format", "prefix", "keep-files", "suppress-matched", "digits", "quiet", "silent", "elide-empty-files", "help", "version"],
+};
+const SPLIT_VALUES: Record<string, Set<string>> = {
+  split: new Set(["suffix-length", "additional-suffix", "bytes", "line-bytes", "filter", "lines", "number", "separator"]),
+  csplit: new Set(["suffix-format", "prefix", "digits"]),
+};
+const SPLIT_LETTERS: Record<string, string> = { split: "abClnt", csplit: "bfn" };
+function splitWrites(verb: string, rest: string[]): string[] {
+  const operands: string[] = [];
+  let prefix: string | undefined, filtered = false;
+  for (let at = 0; at < rest.length; at++) {
+    const word = rest[at]!;
+    if (word === "--") { operands.push(...rest.slice(at + 1)); break; }
+    if (word.startsWith("--")) {
+      const [name, attached] = word.slice(2).split(/=(.*)/s, 2) as [string, string | undefined];
+      const named = SPLIT_LONGS[verb]!.filter((long) => long.startsWith(name));
+      const option = named.length === 1 ? named[0] : name;
+      if (option === "help" || option === "version") return [];
+      const value = attached ?? (SPLIT_VALUES[verb]!.has(option) ? rest[++at] : undefined);
+      if (option === "filter") filtered = true;
+      if (option === "prefix") prefix = value;
+      continue;
+    }
+    if (word.startsWith("-") && word !== "-") {
+      const cluster = word.slice(1);
+      const valueAt = [...cluster].findIndex((letter) => SPLIT_LETTERS[verb]!.includes(letter));
+      if (valueAt !== -1) {
+        const attached = cluster.slice(valueAt + 1);
+        const value = attached === "" ? rest[++at] : attached;
+        if (verb === "csplit" && cluster[valueAt] === "f") prefix = value;
+      }
+      continue;
+    }
+    operands.push(word);
+  }
+  if (filtered) return [];
+  return [prefix ?? (verb === "split" ? operands[1] ?? "x" : "xx")];
+}
+
 /** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
   return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    const pieces = verb === "split" || verb === "csplit" ? splitWrites(verb, rest) : [];
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...pieces].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
