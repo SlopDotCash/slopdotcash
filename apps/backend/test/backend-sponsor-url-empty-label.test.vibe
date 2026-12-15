@@ -1,0 +1,16 @@
+// spec/backend/sponsorProgrammes.md, "A programme binds its sponsor, project, months, fee rate, rules digest, and signed terms"
+import { assert, describe, it } from "@effect/vitest"
+import { validHttpsUrl } from "../src/sponsors/routes.vibe"
+
+describe("sponsor programme HTTPS URLs", () => {
+  it.effect("refuses a sponsor or rules URL whose host has an empty label", () => effect {
+    assert.strictEqual(validHttpsUrl("https://.example.com/rules"), false)
+    assert.strictEqual(validHttpsUrl("https://example..com/rules"), false)
+  })
+
+  it.effect("accepts ordinary HTTPS URLs, including one trailing root dot", () => effect {
+    assert.strictEqual(validHttpsUrl("https://example.com/rules"), true)
+    assert.strictEqual(validHttpsUrl("https://example.com./rules"), true)
+    assert.strictEqual(validHttpsUrl("http://example.com/rules"), false)
+  })
+})
