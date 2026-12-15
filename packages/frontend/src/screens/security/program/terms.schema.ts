@@ -46,10 +46,12 @@ export const ProgramTerms = Schema.Struct({
   safeHarbor: Schema.String,
 });
 
+const named = Schema.String.check(Schema.isPattern(/^\S(?:.*\S)?$/u));
+
 export const ProgramProject = Schema.Struct({
-  id: Schema.String,
-  slug: Schema.String,
-  name: Schema.String,
+  id: named,
+  slug: named,
+  name: named,
   links: Schema.optional(Schema.Struct({ repository: Schema.optional(Schema.String) })),
   securityBounty: Schema.optional(ProgramTerms),
   security: Schema.optional(Schema.Struct({ reportDeposit: Schema.optional(Schema.Boolean) })),
