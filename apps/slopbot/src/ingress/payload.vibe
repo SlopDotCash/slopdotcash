@@ -231,9 +231,17 @@ function candidateJob(event: string, deliveryId: string, shape: Shape, qualityRe
   return undefined
 }
 
+function feeUnpaid(subject: Record<string, unknown> | undefined) {
+  const names = Array.isArray(subject?.labels)
+    ? subject.labels.map((label) => typeof label === "object" && label !== null ? (label as Record<string, unknown>).name : undefined)
+    : []
+  return names.includes("slopbot:fee-needed") && !names.includes("slopbot:fee-paid")
+}
+
 function stillOpen(event: string, shape: Shape) {
   const subject = event === "issue_comment" ? shape.issue : shape.pull
-  return shape.action !== "reopened" && subject?.state === "open"
+  if (subject?.state !== "open") return false
+  return shape.action !== "reopened" || feeUnpaid(subject)
 }
 
 function valueRequestOf(event: string, deliveryId: string, shape: Shape): ValueRequest | undefined {

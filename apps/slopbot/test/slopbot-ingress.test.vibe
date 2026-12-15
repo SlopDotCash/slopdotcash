@@ -244,6 +244,23 @@ layer(ingressArea({ SLOPBOT_EVIDENCE_CLOSURE_ENABLED: "true" }), { excludeTestSe
     ])
   })
 
+  it.effect('A reopen whose submission fee was never paid queues no value request, while a paid or unlabelled reopen does (spec/slopbot/webhookDelivery.md, "Current registration determines valuation and queue scope")', () => effect {
+    const area = try Area
+    try prepared(area)
+    const reopened = (number: number, names: ReadonlyArray<string>) => {
+      const event = pullEvent("reopened", "ada/widgets", 7001, number)
+      return { ...event, pull_request: { ...event.pull_request, state: "open", labels: names.map((name) => ({ name })) } }
+    }
+    try delivered(area, "pull_request", reopened(61, ["slopbot:fee-needed"]), { deliveryId: "w-unpaid-reopen" })
+    try delivered(area, "pull_request", reopened(62, ["slopbot:fee-needed", "slopbot:fee-paid"]), { deliveryId: "w-paid-reopen" })
+    try delivered(area, "pull_request", reopened(63, []), { deliveryId: "w-plain-reopen" })
+    const values = try area.sql("SELECT delivery_id, pull_request_number FROM slopbot_value_requests WHERE delivery_id LIKE 'w-%' ORDER BY delivery_id")
+    try same(values, [
+      { delivery_id: "w-paid-reopen", pull_request_number: 62 },
+      { delivery_id: "w-plain-reopen", pull_request_number: 63 },
+    ])
+  })
+
   it.effect('A failed lookup or queue send releases the receipt, and a pinned reopen source survives and refuses a changed source (spec/slopbot/webhookDelivery.md, "Story: Recover an uncertain queue submission without changing source authority"; spec/slopbot/webhookDelivery.md, "An accepted reopen pins exact source before sending"; spec/slopbot/webhookDelivery.md, "An ordinary pending receipt does not claim exclusive execution")', () => effect {
     const area = try Area
     try prepared(area)

@@ -166,7 +166,10 @@ pairs, normalizes source identifiers and comment commands, and keeps only
 known kinds. Ordinary review excludes a private repository and self-sent
 work except the exact recognized quality-comment marker and comment identity.
 Only active contributor registration can write the immutable value request,
-and only while the receipt it references exists.
+and only while the receipt it references exists. A reopen delivery whose
+payload still carries `slopbot:fee-needed` and not `slopbot:fee-paid` queues
+no value request either: a pull request whose submission fee was never paid
+is never sized, and its later paid merge or close queues its own request.
 A delivery whose payload states that its pull request is still open is not a
 value candidate, unless it is the reopen itself: an open pull request has
 nothing to size, and its merge or close, and every delivery after that,
