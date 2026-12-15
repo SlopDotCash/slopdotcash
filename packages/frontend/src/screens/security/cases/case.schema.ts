@@ -14,7 +14,7 @@ export const CaseTerms = Schema.Struct({
   asset: Schema.optional(Schema.NullOr(Schema.Struct({ kind: Schema.optional(Schema.String), symbol: Schema.String }))),
 });
 
-const Shares = Schema.Struct({ grossMinor: Schema.String, researcherMinor: Schema.String, slopMinor: Schema.String });
+const Shares = Schema.Struct({ grossMinor: Schema.String, researcherMinor: Schema.String, slopMinor: Schema.String }).check(Schema.makeFilter((shares) => /^[0-9]+$/u.test(shares.grossMinor) && /^[0-9]+$/u.test(shares.researcherMinor) && (BigInt(shares.grossMinor) % 4n === 0n || BigInt(shares.researcherMinor) === BigInt(shares.grossMinor)), { expected: "a security case award gross divides by four or pays the researcher the gross" }));
 
 const Analysis = Schema.Struct({
   state: Schema.Literals(["running", "complete", "failed", "unavailable"]),
