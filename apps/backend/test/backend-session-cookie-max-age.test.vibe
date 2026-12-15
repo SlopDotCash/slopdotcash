@@ -1,0 +1,16 @@
+// spec/backend/accounts.md, "Sign-out ends only the caller's session and revocation never reaches another account"
+import { assert, describe, it } from "@effect/vitest"
+import { cookieMaxAge, sessionCookieHeader } from "../src/session.vibe"
+
+describe("session cookie max age", () => {
+  it("emits no negative, fractional or non-finite Max-Age", () => {
+    assert.strictEqual(cookieMaxAge(-60), 0)
+    assert.strictEqual(cookieMaxAge(59.9), 59)
+    assert.strictEqual(cookieMaxAge(Number.NaN), 0)
+    assert.strictEqual(sessionCookieHeader("", -1).includes("Max-Age=0;"), true)
+  })
+
+  it("keeps a whole lifetime", () => {
+    assert.strictEqual(cookieMaxAge(3600), 3600)
+  })
+})
