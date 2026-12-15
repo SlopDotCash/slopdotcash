@@ -16,7 +16,7 @@ import { graphqlClient } from "../src/ingestion/graphql.vibe"
 import { snapshotAssembly } from "../src/score/assemble/assemble.vibe"
 import { acceptedReviewHistoryJson, repositoryRegistry } from "./support/catchup3-e1/world.ts"
 import { scoringInputs } from "./support/catchup3-e1/scoring.vibe"
-import { commitsChangingWhileRead, headChangesDuringReviews, issueChangingWhileRead, mergedWhileHydrating, mergedWithoutMergeTime, openCountDrift, pullChangingWhileRead, reopenedWhileRead, replayingFeeds, reviewCountDrift, searchCountDrift, searchCountDriftOnce } from "./support/delta/churn.ts"
+import { commitsChangingWhileRead, headChangesDuringReviews, issueChangingWhileRead, itemsGone, mergedWhileHydrating, mergedWithoutMergeTime, openCountDrift, pullChangingWhileRead, reopenedWhileRead, replayingFeeds, repositoryLost, reviewCountDrift, searchCountDrift, searchCountDriftOnce } from "./support/delta/churn.ts"
 import { deltaWorld, nodeIdOf, openItems, touch } from "./support/delta/world.ts"
 import { type Seeded, day, repository, seeded, start } from "./support/u5/github.ts"
 
@@ -345,6 +345,73 @@ describe(`A single item whose own pages change while it is read is read again al
           assert.isFalse(persistent.collection.work.outcomes.some((outcome) => outcome.id === world.ids.bulk))
           assert.match(dirty.reasons.get(world.ids.bulk) ?? "", /changed while its commits were read/u)
         })
+      })
+    }
+  })
+})
+
+function itemIds(collection: Collection) {
+  const { work } = collection
+  return [...new Set([...work.outcomes, ...work.mergedPullRequests, ...work.reviewedMergedPullRequests, ...work.closedUnmergedPullRequests, ...collection.openIssues, ...collection.openPullRequests].map((item) => item.id))].sort()
+}
+
+describe(`An item GitHub stops resolving while it is read is left out alone (${pages})`, () => {
+  it.live("whatever read finds it gone, a full run leaves out that item, dirties it and reads the rest with no recollection; strict still recollects; a lost repository still refuses", () => effect {
+    const world = try Effect.try(() => seeded())
+    provide layers(world) {
+      try scoped(effect {
+        const open = try Effect.try(() => openItems(world))
+        const clean = try collected(world, cutoff)
+        const cases = [
+          { query: "LeaderboardReviewedPullRequestReferences", gone: [world.ids.stacked], from: 1 },
+          { query: "LeaderboardPullRequestDetails", gone: [world.ids.stacked], from: 1 },
+          { query: "LeaderboardPullRequestDetails", gone: [world.ids.closed], from: 1 },
+          { query: "LeaderboardPullRequestDetails", gone: [nodeIdOf(world, open.pull)], from: 1 },
+          { query: "LeaderboardIssueDetails", gone: [nodeIdOf(world, open.issue)], from: 1 },
+          { query: "LeaderboardOutcomeCommits", gone: [world.ids.bulk], from: 1 },
+          { query: "LeaderboardReviewedPullRequestReferences", gone: [world.ids.paired, world.ids.stacked], from: 2 },
+          { query: "LeaderboardReviewedPullRequestReferences", gone: [world.ids.closed], from: 2 },
+        ]
+        for (const { query, gone, from } of cases) {
+          const dirty = recording()
+          const phases: string[] = []
+          const run = try collected(world, cutoff, { mode: "full", dirty, onPhase: (phase) => Effect.sync(() => { phases.push(phase) }) }, (fetcher) => itemsGone(fetcher, gone, query, from))
+          try check(() => {
+            assert.deepStrictEqual(itemIds(run.collection), itemIds(clean.collection).filter((id) => !gone.includes(id)), `${query} ${gone.join(",")}`)
+            for (const id of gone) assert.strictEqual(dirty.reasons.get(id), "GitHub no longer resolves the item")
+            assert.lengthOf(phases.filter((phase) => phase.startsWith("listing")), 1, `${query} recollected`)
+          })
+        }
+        const commit = recording()
+        const commitGone = try collected(world, cutoff, { mode: "full", dirty: commit }, (fetcher) => itemsGone(fetcher, [world.commitNodeIds.linus], "LeaderboardOutcomeCommitLines"))
+        const strictPhases: string[] = []
+        try collected(world, cutoff, { onPhase: (phase) => Effect.sync(() => { strictPhases.push(phase) }) }, (fetcher) => itemsGone(fetcher, [world.ids.stacked], "LeaderboardPullRequestDetails"))
+        const lost = try Effect.flip(collected(world, cutoff, { mode: "full", dirty: recording() }, (fetcher) => repositoryLost(itemsGone(fetcher, [world.ids.stacked], "LeaderboardPullRequestDetails"))))
+        try check(() => {
+          const left = itemIds(clean.collection).filter((id) => !itemIds(commitGone.collection).includes(id))
+          assert.isAbove(left.length, 0)
+          for (const id of left) assert.strictEqual(commit.reasons.get(id), "GitHub no longer resolves the item")
+          assert.lengthOf(strictPhases.filter((phase) => phase.startsWith("listing")), 2)
+          assert.notStrictEqual(tagOf(lost), "")
+        })
+      })
+    }
+  })
+
+  it.live("a delta keeps the base's version of an item that stops resolving while it is read again, and dirties it", () => effect {
+    const world = try Effect.try(() => seeded())
+    provide layers(world) {
+      try scoped(effect {
+        const base = try deltaBase(world)
+        const savedAt = base.collection.work.outcomes.find((outcome) => outcome.id === world.ids.stacked)?.updatedAt
+        for (const query of ["LeaderboardReviewedMergedNodes", "LeaderboardReviewedPullRequestReferences", "LeaderboardPullRequestDetails"]) {
+          const dirty = recording()
+          const run = try collected(world, cutoff, { mode: "delta", base, dirty }, (fetcher) => itemsGone(fetcher, [world.ids.stacked], query))
+          try check(() => {
+            assert.strictEqual(run.collection.work.outcomes.find((outcome) => outcome.id === world.ids.stacked)?.updatedAt, savedAt, query)
+            assert.strictEqual(dirty.reasons.get(world.ids.stacked), "GitHub no longer resolves the item", query)
+          })
+        }
       })
     }
   })

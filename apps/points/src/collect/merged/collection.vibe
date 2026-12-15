@@ -175,11 +175,13 @@ export effect function collectMergedWork<A, AE, AR, E = never, R = never>(input:
     for (const nodeId of unavailable) unavailableSources.push({ nodeId, reason: "NOT_FOUND", unavailableInMergedCensus: true })
     for (const repository of listed) repository.references = repository.references.filter((reference) => !unavailable.has(reference.id))
   }
-  const candidates = listed.flatMap((repository) => repository.references.flatMap((reference) => {
+  const listedCandidates = listed.flatMap((repository) => repository.references.flatMap((reference) => {
     const outcome = outcomeOf(reference)
     return outcome === null ? [] : [{ outcome, projectId: repository.target.projectId } satisfies HydrationCandidate]
   }))
-  const plan = try planMergedPullRequestHydration(candidates, input.verificationFromMs)
+  const plan = try planMergedPullRequestHydration(listedCandidates, input.verificationFromMs, input.rereads)
+  const candidates = listedCandidates.filter(({ outcome }) => plan.reviewCounts.has(outcome.id))
+  for (const repository of listed) repository.references = repository.references.filter((reference) => plan.reviewCounts.has(reference.id))
   let reviewCounts: ReviewCensus = plan.reviewCounts
   const finalReviewCensusCost = Math.ceil(candidates.length / reviewDetailBatchSize)
   const collections: RepositoryCollection<A>[] = []
@@ -194,7 +196,7 @@ export effect function collectMergedWork<A, AE, AR, E = never, R = never>(input:
     try ensureEstimatedBudget(estimate, finalReviewCensusCost)
     const detailed = try hydratePullRequests(detailedReferences, "merged", repository.target, repository.preflight.id, input.rereads)
     const reviewed = [...try hydrateReviewedPullRequests(valueReviewed, true, "merged", input.rereads), ...try hydrateReviewedPullRequests(legacyReviewed, false, "merged", input.rereads)]
-    reviewCounts = try reconcileReviewCensus(reviewCounts, [...detailed, ...reviewed], input.rereads?.dirty)
+    reviewCounts = try reconcileReviewCensus(reviewCounts, [...detailed, ...reviewed], input.rereads)
     const linkedIssueIds = new Set(detailed.flatMap((pull) => pull.closingIssueIds))
     const linkedClosedIssues = repository.closedIssueReferences.filter((reference) => linkedIssueIds.has(reference.id))
     try ensureEstimatedBudget(try estimateFirstPageDetailCost(0, linkedClosedIssues.length), finalReviewCensusCost)
@@ -250,12 +252,24 @@ function formalDecisionCount(reviews: ReadonlyArray<{ readonly state: string }>)
   return reviews.filter((review) => review.state === "APPROVED" || review.state === "CHANGES_REQUESTED").length
 }
 
-export effect function confirmReviewCensus<A>(work: MergedWork<A>, dirty?: DirtyList) {
-  const final = try collectReviewCensus(work.candidates.map(({ outcome }) => ({ id: outcome.id })))
-  try assertReviewCensusStable(work.plan.reviewCounts, final, dirty)
-  if (work.closedUnmergedPullRequests.length === 0) return
-  const closed = new Map(work.closedUnmergedPullRequests.map((pull) => [pull.id, { reviewCount: formalDecisionCount(pull.reviews), updatedAt: pull.updatedAt }]))
-  try assertReviewCensusStable(closed, try collectReviewCensus(work.closedUnmergedPullRequests), dirty)
+export effect function confirmReviewCensus<A>(work: MergedWork<A>, rereads?: Rereads) {
+  const final = try collectReviewCensus(work.candidates.filter(({ outcome }) => rereads?.failed.has(outcome.id) !== true).map(({ outcome }) => ({ id: outcome.id })), 1, rereads)
+  try assertReviewCensusStable(presentCensus(work.plan.reviewCounts, rereads), final, rereads?.dirty)
+  if (work.closedUnmergedPullRequests.length > 0) try confirmClosedCensus(work.closedUnmergedPullRequests, rereads)
+  if (rereads === undefined || rereads.failed.size === 0) return
+  for (const { target, preflight } of work.collections) {
+    if ((try preflightRepository(target, false)).id !== preflight.id) throw new MergedRecordInvalid({ message: `${target.id} changed identity while it was collected` })
+  }
+}
+
+effect function confirmClosedCensus(pulls: ReadonlyArray<PullRequestRecord>, rereads: Rereads | undefined) {
+  const closed = new Map(pulls.map((pull) => [pull.id, { reviewCount: formalDecisionCount(pull.reviews), updatedAt: pull.updatedAt }]))
+  const confirmed = try collectReviewCensus(pulls.filter(({ id }) => rereads?.failed.has(id) !== true), 1, rereads)
+  try assertReviewCensusStable(presentCensus(closed, rereads), confirmed, rereads?.dirty)
+}
+
+function presentCensus(census: ReviewCensus, rereads: Rereads | undefined): ReviewCensus {
+  return rereads === undefined ? census : new Map([...census].filter(([id]) => !rereads.failed.has(id)))
 }
 
 export function stillClosedUnmerged(pulls: ReadonlyArray<PullRequestRecord>, dirty: DirtyList | undefined) {

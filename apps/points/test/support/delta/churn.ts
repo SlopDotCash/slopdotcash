@@ -191,3 +191,35 @@ export function searchCountDriftOnce(inner: Fetcher): Fetcher {
     },
   );
 }
+
+/** @throws {never} */
+export function itemsGone(inner: Fetcher, gone: ReadonlyArray<string>, query: string, from = 1): Fetcher {
+  let seen = 0;
+  return {
+    fetch: async (incoming) => {
+      if (incoming.method !== "POST" || !new URL(incoming.url).pathname.endsWith("/graphql")) return inner.fetch(incoming);
+      const body = (await incoming.clone().json()) as GraphqlBody;
+      const { ids, id } = (body.variables ?? {}) as { readonly ids?: ReadonlyArray<string>; readonly id?: string };
+      const named = ids ?? (id === undefined ? [] : [id]);
+      if (body.query.includes(`${query}(`)) seen += 1;
+      if (seen < from || !named.some((node) => gone.includes(node))) return inner.fetch(incoming);
+      const rateLimit = { cost: 1, limit: 5000, remaining: 4999, resetAt: "2099-01-01T00:00:00Z" };
+      const lost = (node: string, path: ReadonlyArray<unknown>) => ({ type: "NOT_FOUND", path, message: `Could not resolve to a node with the global id of '${node}'` });
+      if (ids === undefined) return Response.json({ data: { node: null, rateLimit }, errors: [lost(named[0] ?? "", ["node"])] });
+      return Response.json({ data: { nodes: ids.map((node) => (gone.includes(node) ? null : { id: node })), rateLimit }, errors: ids.flatMap((node, index) => (gone.includes(node) ? [lost(node, ["nodes", index])] : [])) });
+    },
+  };
+}
+
+/** @throws {never} */
+export function repositoryLost(inner: Fetcher): Fetcher {
+  let calls = 0;
+  return rewritten(
+    inner,
+    (body) => (body.query.includes("LeaderboardPreflight(") ? body : undefined),
+    (_body, data) => {
+      calls += 1;
+      return calls === 1 ? undefined : { ...data, repository: null };
+    },
+  );
+}

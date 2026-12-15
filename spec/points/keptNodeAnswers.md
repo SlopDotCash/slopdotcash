@@ -89,6 +89,10 @@ only that, and prints `kept node answers: <n> reused, <m> read live, <c>
 compared, <d> differed` with the first differing node ids. A verification
 that compared at least one answer and found none different records its time
 in the folder, so a difference keeps the next collection verifying.
+The time is recorded whether or not the collection then finishes, since the
+comparison is complete once the answers were read (operator decision, 15
+December 2026: collections that failed hours later left every next one
+verifying).
 
 ```quint
 pure val verifyEveryMs = 604800000

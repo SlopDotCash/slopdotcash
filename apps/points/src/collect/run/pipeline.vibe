@@ -27,7 +27,7 @@ import { type EvaluationPull, evaluationExclusions } from "../feeds/evaluationRu
 import { type Qualification, doublingQualifications } from "../feeds/traces.vibe"
 import { workUnitJournal } from "../feeds/value.vibe"
 import { type PullRequestEvidence, evidenceVerificationCandidates, verifyPullRequestEvidence } from "../evidence/artifacts.vibe"
-import { type MergedRepository, type MergedWork, type RepositoryCollection, collectMergedWork, confirmReviewCensus, probeUnavailableSources } from "../merged/collection.vibe"
+import { type MergedRepository, type MergedWork, type RepositoryCollection, collectMergedWork, confirmReviewCensus, probeUnavailableSources, withoutItems } from "../merged/collection.vibe"
 import { commitLineLoader } from "../merged/commits.vibe"
 import { type ImplementationCollected, type ImplementationRequest, type JournalReader, implementationFacts } from "../implementation/facts.vibe"
 import type { MemoSession } from "../memo/memo.vibe"
@@ -474,7 +474,7 @@ effect function generation(request: CollectRequest, bounds: WindowBounds, regist
   const rereads = rereadsOf(request.dirty)
   const ids = identities()
   if (request.onPhase !== undefined) try request.onPhase("listing merged pull requests, issues and reviews")
-  const collected = try collectMergedWork({
+  const listed = try collectMergedWork({
     targets: setup.targets,
     nowMs: bounds.toMs,
     windowFromMs: bounds.fromMs,
@@ -484,7 +484,8 @@ effect function generation(request: CollectRequest, bounds: WindowBounds, regist
     recollection,
     ...(rereads === undefined ? {} : { rereads }),
   }, (repository, reservedCost) => openCollection(repository, reservedCost, bounds, ids, setup.views, rereads), commitLineLoader(undefined, request.memo?.commitLines))
-  try confirmReviewCensus(collected, request.dirty)
+  try confirmReviewCensus(listed, rereads)
+  const collected = withoutItems(listed, rereads?.failed ?? new Set())
   const generated: Generated = try completedGeneration(request, bounds, registry, recollection, setup, ids, collected, (try modeOf(request)) === "strict" ? "strict" : "full")
   return generated
 }

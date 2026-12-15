@@ -305,6 +305,7 @@ effect function written(args: ReadonlyArray<string>) {
         return try attempt(plan === "PlanStrict" ? "strict" : "full", undefined, undefined, opened, implementationMemo, true, false)
       }
       const keepPartial = effect {
+        if (keptNodes !== undefined) try recordVerification(keptNodes, keptNodes.stats)
         const partial = opened !== undefined && (try writePartialMemo(opened, cutoffAt))
         if (partial && opened?.output !== undefined && implementationDigest !== undefined && implementationMemo !== undefined) try writeImplementationMemo(implementationMemo, implementationDigest, opened.output)
       }
