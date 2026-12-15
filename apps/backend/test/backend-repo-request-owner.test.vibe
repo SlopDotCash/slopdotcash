@@ -1,0 +1,18 @@
+// spec/backend/repoRequests.md, "Only a member with merged work flags a public, original, unarchived repository that is not theirs and not on Slop"
+import { assert, describe, it } from "@effect/vitest"
+import { repositoryOf } from "../src/repoRequests/facts.vibe"
+
+const answer = { private: false, id: 1, full_name: "owner/repo", fork: false, archived: false, owner: { id: 2, login: "octo-cat" } }
+
+describe("requested repository owner", () => {
+  it("reads no owner with a zero id or an unusable login", () => {
+    assert.strictEqual(repositoryOf({ ...answer, owner: { id: 0, login: "octo-cat" } }).read, "RepoIncomplete")
+    assert.strictEqual(repositoryOf({ ...answer, owner: { id: 2, login: "" } }).read, "RepoIncomplete")
+    assert.strictEqual(repositoryOf({ ...answer, owner: { id: 2, login: "octo-" } }).read, "RepoIncomplete")
+  })
+
+  it("keeps a complete owner", () => {
+    assert.strictEqual(repositoryOf(answer).read, "RepoReadable")
+    assert.strictEqual(repositoryOf(answer).repo?.ownerId, "2")
+  })
+})
