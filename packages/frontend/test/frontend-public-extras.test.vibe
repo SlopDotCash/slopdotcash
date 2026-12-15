@@ -46,6 +46,9 @@ describe("public extra routes and heads", () => {
     assert.deepStrictEqual(extraRouteOf("/recruiting"), { kind: "Recruiting" })
     assert.strictEqual(extraRouteOf("/sponsor-programmes/a/b"), undefined)
     assert.strictEqual(extraRouteOf("/sponsors"), undefined)
+    assert.deepStrictEqual(extraRouteOf("//seasons"), { kind: "Seasons" })
+    assert.deepStrictEqual(extraRouteOf("/sponsor-programmes//prog-42"), { kind: "SponsorProgrammes", programmeId: "prog-42" })
+    assert.deepStrictEqual(extraRouteOf("/seasons/"), { kind: "Seasons" })
 
     assert.deepStrictEqual(extraRouteHead({ kind: "Seasons" }), {
       title: "Seasons · Slop",
