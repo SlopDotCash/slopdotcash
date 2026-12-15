@@ -25,8 +25,8 @@ const depositsAbi = parseAbi([
   "function depositsPaused() view returns (bool)",
 ]);
 
-const word = /^0x[0-9a-f]{64}$/u;
-const address = /^0x[0-9a-f]{40}$/u;
+const word = /^0x[0-9a-fA-F]{64}$/u;
+const address = /^0x[0-9a-fA-F]{40}$/u;
 const uint128Max = (1n << 128n) - 1n;
 
 type Hex = `0x${string}`;
