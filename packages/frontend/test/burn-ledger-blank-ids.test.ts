@@ -52,4 +52,12 @@ describe("burn ledger transaction and order ids", () => {
       expect(view({ orderId })?.entries[0]?.order).toBeUndefined();
     }
   });
+  it("offers no older page for a blank next cursor", () => {
+    for (const next of ["", "   ", null]) {
+      expect(ledgerView({ schemaVersion: "1", bought: "0", burned: "0", legs: [], lines: [], next, balance: null })?.next).toBeNull();
+    }
+  });
+  it("trims a padded next cursor before paging with it", () => {
+    expect(ledgerView({ schemaVersion: "1", bought: "0", burned: "0", legs: [], lines: [], next: " 123.456.789 ", balance: null })?.next).toBe("123.456.789");
+  });
 });
