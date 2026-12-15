@@ -16,9 +16,9 @@ export const FundingDeployment = Schema.Struct({
   evmUpgrade: Schema.optional(
     Schema.NullOr(
       Schema.Struct({
-        vaultImplementation: Schema.String,
+        vaultImplementation: Schema.String.check(Schema.isPattern(/^\S(?:.*\S)?$/u)),
         vaultImplementationCodeSha256: Schema.String,
-        factoryImplementation: Schema.String,
+        factoryImplementation: Schema.String.check(Schema.isPattern(/^\S(?:.*\S)?$/u)),
         factoryImplementationCodeSha256: Schema.String,
       }),
     ),
