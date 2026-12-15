@@ -52,7 +52,16 @@ export function errorText(text: string): string {
     } else {
       let token = c;
       let next = i + 1;
-      if (isLetter(c)) {
+      if (c === "/" && i + 2 < end && text.slice(i + 1, i + 2) === "/" && !isSpace(text.slice(i + 2, i + 3))) {
+        let k = i + 3;
+        while (k < end && !isSpace(text.slice(k, k + 1))) {
+          //@ invariant i + 3 <= k && k <= end
+          //@ decreases end - k
+          k += 1;
+        }
+        token = "<url>";
+        next = k;
+      } else if (isLetter(c)) {
         let j = i + 1;
         while (j < end && isSchemeChar(text.slice(j, j + 1))) {
           //@ invariant i < j && j <= end
