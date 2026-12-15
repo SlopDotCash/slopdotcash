@@ -2,6 +2,7 @@
 import { gzipSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import { contentsPath, gunzipped, responseSignature } from "../src/value/proofs/encoding.ts";
+import { jsonDigest } from "../src/value/proofs/jsonDigest.ts";
 
 describe("slopbot proof encoding helpers", () => {
   it("percent-encodes special characters in ref and rejects lone surrogates in contentsPath", () => {
@@ -27,5 +28,14 @@ describe("slopbot proof encoding helpers", () => {
     expect(await gunzipped(emptyGz, -1)).toBeUndefined();
     expect(await gunzipped(payloadGz, 5.5)).toBeUndefined();
     expect(await gunzipped(emptyGz, Number.POSITIVE_INFINITY)).toBeUndefined();
+  });
+
+  it("rejects a toJSON hook instead of digesting it as an empty object", () => {
+    expect(() => jsonDigest({ toJSON: () => ({ verdict: "pass" }) })).toThrow(TypeError);
+    expect(() => jsonDigest({ nested: { toJSON: () => ({ verdict: "pass" }) } })).toThrow(TypeError);
+    const list: unknown[] = [1, 2];
+    Object.assign(list, { toJSON: () => ({ verdict: "pass" }) });
+    expect(() => jsonDigest(list)).toThrow(TypeError);
+    expect(jsonDigest({ toJSON: "plain data" })).toBe(jsonDigest({ toJSON: "plain data" }));
   });
 });
