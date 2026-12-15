@@ -218,9 +218,10 @@ export interface AuthoredCommits {
 
 export effect function withCoAuthors<T extends AuthoredCommits>(entries: ReadonlyArray<T>) {
   const named = new Map<string, OutcomeCommitIdentity>()
-  const listed = entries.map(({ reference }) => {
+  const listed = entries.map(({ reference, commits }) => {
     const page = reference.commitPage
-    return new Set(page === null || page.totalCount > pullRequestCommitListLimit ? [] : page.commits.filter((commit) => coAuthorTrailer.test(commit.message ?? "")).map((commit) => commit.id))
+    const candidates = page === null ? [] : page.totalCount > pullRequestCommitListLimit ? commits : page.commits
+    return new Set(candidates.filter((commit) => coAuthorTrailer.test(commit.message ?? "")).map((commit) => commit.id))
   })
   for (const [index, entry] of entries.entries()) for (const commit of entry.commits) if (listed[index]?.has(commit.id) === true) named.set(commit.id, commit)
   if (named.size === 0) return entries
