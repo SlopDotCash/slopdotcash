@@ -128,7 +128,13 @@ export function workspaceHasDoctests(ownerDir: string): boolean {
     const rel = path.relative(ownerDir, abs).replaceAll(path.sep, "/");
     if (isRustTestFile(rel)) continue;
     try {
-      if (/^\s*\/\/[/!]\s*```/m.test(fs.readFileSync(abs, "utf8"))) return true;
+      const text = fs.readFileSync(abs, "utf8");
+      // Line doc comments (`///`, `//!`) and block doc comments (`/** … */`, `/*! … */`)
+      // both carry doctests; an ordinary block comment (`/* … */`, `/***/`) does not.
+      if (/^\s*\/\/[/!]\s*```/m.test(text)) return true;
+      for (const block of text.matchAll(/\/\*(?:\*(?!\*)|!(?!!))[\s\S]*?\*\//g)) {
+        if (block[0].includes("```")) return true;
+      }
     } catch {
       continue;
     }
