@@ -7,6 +7,9 @@ describe("shellWrites", () => {
     expect(shellWrites("uniq -c in.txt gen/f", "/repo")).toEqual(["/repo/gen/f"]);
     expect(shellWrites("uniq -f 2 in.txt gen/f", "/repo")).toEqual(["/repo/gen/f"]);
     expect(shellWrites("uniq --skip-fields=2 in.txt gen/f", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("uniq --skip-fields 2 in.txt gen/f", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("uniq --skip-chars 2 in.txt gen/f", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("uniq --check-chars 2 in.txt gen/f", "/repo")).toEqual(["/repo/gen/f"]);
     expect(shellWrites("uniq -- in.txt gen/f", "/repo")).toEqual(["/repo/gen/f"]);
     expect(shellWrites("uniq in.txt", "/repo")).toEqual([]);
     expect(shellWrites("uniq -f2 in.txt", "/repo")).toEqual([]);
