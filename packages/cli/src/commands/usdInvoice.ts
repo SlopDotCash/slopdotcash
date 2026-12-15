@@ -26,6 +26,18 @@ const ACTIONS: readonly InvoiceAction[] = [
   "void",
 ];
 
+const ACTION_FLAGS: Readonly<Record<InvoiceAction, readonly string[]>> = {
+  list: ["url", "cookie", "project", "status"],
+  inspect: ["url", "cookie", "id"],
+  attributions: ["url", "project"],
+  issue: ["url", "cookie", "id", "invoice-number", "project", "programme", "funder-name", "funder-url", "amount-cents", "gap-limit-seconds"],
+  "record-payment": ["url", "cookie", "id", "payment-ref"],
+  "link-funding": ["url", "cookie", "id", "network", "vault", "tx-id", "event-index"],
+  "request-refund": ["url", "cookie", "id"],
+  "complete-refund": ["url", "cookie", "id", "refund-ref"],
+  void: ["url", "cookie", "id"],
+};
+
 const STATUS_VALUES = [
   "issued",
   "voided",
@@ -394,6 +406,17 @@ export const usdInvoiceCommand = defineCommand({
       return {
         ok: false,
         message: `Pass a subcommand: ${ACTIONS.join(", ")}.`,
+        exitCode: 2,
+      };
+    }
+
+    const unusedFlag = Object.entries(flags).find(
+      ([name, value]) => value !== undefined && !ACTION_FLAGS[action].includes(name),
+    )?.[0];
+    if (unusedFlag !== undefined) {
+      return {
+        ok: false,
+        message: `--${unusedFlag} does not take effect for usd-invoice ${action}.`,
         exitCode: 2,
       };
     }
