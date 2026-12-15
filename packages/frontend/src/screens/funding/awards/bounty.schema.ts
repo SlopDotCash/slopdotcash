@@ -8,7 +8,7 @@ export const BountyTerms = Schema.Struct({
   amount: Schema.Struct({ network: Schema.NullOr(Schema.String) }),
   intake: Schema.Struct({ repository: Schema.String }),
   settlement: Schema.optional(Schema.Struct({ chain: Schema.optional(Schema.String), feeMode: Schema.optional(Schema.Literals(["deduct-from-gross", "charged-on-top"])), deployments: Schema.Array(BountyDeployment) })),
-});
+}).check(Schema.makeFilter((terms) => terms.settlement?.chain === undefined || terms.settlement.chain === terms.amount.network, { expected: "a named bounty settlement chain matches its amount network" }));
 
 export const BountyProject = Schema.Struct({ id: Schema.String, slug: Schema.String, securityBounty: BountyTerms });
 
