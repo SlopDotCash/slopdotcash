@@ -438,18 +438,19 @@ function inspectContractFiles(
 ): { readonly contractHash: string; readonly missingFiles: readonly string[] } {
   const resolvedRoot = path.resolve(root);
   const hash = createHash("sha256");
-  hash.update("vibestack-emulator-contract-v1\0");
+  hash.update("vibestack-emulator-contract-v2\0");
   const normalized = [...new Set(files.map((f) => normalizeContractFileEntry(f)))].sort();
   const missingFiles: string[] = [];
   for (const rel of normalized) {
     const abs = resolveSafeContractPath(resolvedRoot, rel);
-    hash.update(`F:${rel}\0`);
     const content = readRegularFileBufferNonBlocking(abs);
+    // The length is part of the hash: without it one file's bytes can spell the next file's header,
+    // and a file holding "<missing>" hashes as a missing one.
+    hash.update(`F:${rel}\0${content === undefined ? -1 : content.byteLength}\0`);
     if (content !== undefined) {
       hash.update(content);
     } else {
       missingFiles.push(rel);
-      hash.update("<missing>");
     }
     hash.update("\0");
   }
