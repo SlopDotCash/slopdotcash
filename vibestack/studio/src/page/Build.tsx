@@ -14,7 +14,7 @@ import {
 } from "./studio.ts";
 import { Code, Dot, Icon, IconButton, Markdown, Quint, Tooltip } from "./text.tsx";
 
-const elapsed = (job: JobView, now: number) => { const s = Math.round(((job.finished ?? now) - job.started) / 1000); return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${s % 60}s`; };
+export const elapsed = (job: JobView, now: number) => { const s = Math.max(0, Math.round(((job.finished ?? now) - job.started) / 1000)); return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${s % 60}s`; };
 /** A running job's time, ticking. */
 function Elapsed({ job }: { job: JobView }) {
   const [now, setNow] = useState(() => Date.now());
