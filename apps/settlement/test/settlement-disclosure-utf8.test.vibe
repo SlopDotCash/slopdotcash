@@ -1,0 +1,11 @@
+// spec/settlement/directTransfers.md, "An identical import is a no-op and a contradicting one fails the whole import"
+import { assert, describe, it } from "@effect/vitest"
+import { disclosureText } from "../src/directTransfers/disclosures.vibe"
+
+const citation = `spec/settlement/directTransfers.md, "An identical import is a no-op and a contradicting one fails the whole import"`
+
+describe("disclosureText", () => {
+  it(`refuses a direct-payment disclosure that is not exact UTF-8 (${citation})`, () => {
+    assert.deepStrictEqual([disclosureText(new TextEncoder().encode("{\"kind\":\"direct-payment-disclosure\"}")), disclosureText(Uint8Array.of(0x7b, 0x22, 0x61, 0x22, 0x3a, 0x22, 0xff, 0x22, 0x7d)), disclosureText(Uint8Array.of(0xc3, 0x28))], ["{\"kind\":\"direct-payment-disclosure\"}", undefined, undefined])
+  })
+})

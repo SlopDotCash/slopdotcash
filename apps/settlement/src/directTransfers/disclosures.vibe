@@ -131,6 +131,14 @@ const monthText = /^\d{4}-(0[1-9]|1[0-2])$/u
 const positiveText = /^[1-9]\d*$/u
 const integerText = /^-?\d+$/u
 
+export function disclosureText(bytes: Uint8Array): string | undefined {
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(bytes)
+  } catch {
+    return undefined
+  }
+}
+
 function jsonOf(text: string): unknown {
   try {
     return JSON.parse(text)
@@ -191,7 +199,7 @@ export effect function verifyDisclosure(disclosure: Disclosure, preparationBytes
   if (disclosure.kind !== "direct-payment-disclosure") fail("unsupported kind")
   const digest = try sha256Hex(preparationBytes)
   if (digest !== disclosure.preparation.sha256) fail(`preparation ${disclosure.preparation.path} is ${digest}, disclosure claims ${disclosure.preparation.sha256}`)
-  const preparation = Schema.decodeUnknownEffect(Preparation)(jsonOf(new TextDecoder().decode(preparationBytes))) catch effect () => {
+  const preparation = Schema.decodeUnknownEffect(Preparation)(jsonOf(disclosureText(preparationBytes) ?? "")) catch effect () => {
     return try refused([...failures, `preparation ${disclosure.preparation.path} is not a contributor preparation`])
   }
   if (preparation.projectId !== disclosure.projectId) fail(`projectId ${disclosure.projectId} does not match the preparation's ${preparation.projectId}`)
@@ -267,7 +275,7 @@ export effect function disclosureFiles(root: string) {
   const found: DisclosureFile[] = []
   for (const name of names.filter((entry) => entry.endsWith(".json")).sort()) {
     const bytes = try readText(files.join(directory, name))
-    const disclosure = Schema.decodeUnknownEffect(Disclosure)(jsonOf(new TextDecoder().decode(bytes))) catch effect () => {
+    const disclosure = Schema.decodeUnknownEffect(Disclosure)(jsonOf(disclosureText(bytes) ?? "")) catch effect () => {
       return try refused([`${name}: not a direct-payment disclosure`])
     }
     found.push({ name, disclosure })
