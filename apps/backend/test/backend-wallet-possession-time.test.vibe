@@ -1,0 +1,32 @@
+// spec/backend/wallets.md, "The server issues an expiring challenge for the exact current registry claim"
+import { assert, layer } from "@effect/vitest"
+import { webCrypto } from "@repo/platform/crypto"
+import { verifyPossession } from "../src/wallets/signatures.vibe"
+
+const challenge = {
+  kind: "slop-wallet-possession",
+  schemaVersion: "1",
+  audience: "slop.cash",
+  challengeId: "0123456789abcdef0123456789abcdef",
+  claimId: "claim-1",
+  githubActorId: "123",
+  address: "FVen3X669xLzsi6N2V91DoiyzHzg1uAgqiT8jZ9nS96Z",
+  issuedAt: "2026-01-01T00:00:00.000Z",
+  expiresAt: "2026-01-01T00:15:00.000Z",
+}
+const signature = "u6qiiAnz8g3TnBUwwmFqi82+tWyusWn6yZasj+TCyU4pwpKH+D9SPRkzuzzBX6dBUme3Unw+wKbopnesXvDbCw=="
+const issuedAt = Date.parse(challenge.issuedAt)
+const submission = (now: number) => ({ challenge, signature, claimId: challenge.claimId, githubActorId: challenge.githubActorId, address: challenge.address, now })
+
+layer(webCrypto, { excludeTestServices: true })((it) => {
+  it.effect("a possession challenge is not verified at a non-finite time", () => effect {
+    const refused = try Effect.exit(verifyPossession(submission(Number.NaN)))
+    assert.strictEqual(refused._tag, "Failure")
+    const infinite = try Effect.exit(verifyPossession(submission(Number.POSITIVE_INFINITY)))
+    assert.strictEqual(infinite._tag, "Failure")
+    const accepted = try verifyPossession(submission(issuedAt + 1000))
+    assert.strictEqual(accepted.signature, signature)
+    const expired = try Effect.exit(verifyPossession(submission(Date.parse(challenge.expiresAt))))
+    assert.strictEqual(expired._tag, "Failure")
+  })
+})

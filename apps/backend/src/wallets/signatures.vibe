@@ -152,6 +152,7 @@ interface PossessionSubmission {
 }
 
 export effect function verifyPossession(input: PossessionSubmission) {
+  if (!Number.isFinite(input.now)) throw invalid("Wallet possession challenge requires a finite verification time")
   const challenge = try assertPossessionChallenge(input.challenge)
   if (challenge.claimId !== input.claimId) throw invalid("Wallet possession challenge is bound to another claim")
   if (challenge.githubActorId !== input.githubActorId) throw invalid("Wallet possession challenge is bound to another actor")
