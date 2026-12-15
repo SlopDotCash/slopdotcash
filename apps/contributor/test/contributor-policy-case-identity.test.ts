@@ -5,7 +5,7 @@ import { planArtifacts, trustedArtifacts } from "../src/artifacts/policy.ts";
 const lower = "https://github.com/user-attachments/assets/aaaaaaaa-1111-2222-3333-444444444444";
 const upper = "https://github.com/user-attachments/assets/AAAAAAAA-1111-2222-3333-444444444444";
 
-describe("trustedArtifacts opaque-upload identity", () => {
+describe("trustedArtifacts artifact identity", () => {
   it("reads UUID case variants of one upload as one artifact", () => {
     expect(trustedArtifacts(`${lower}\n${upper}`, [])).toHaveLength(1);
   });
@@ -31,6 +31,34 @@ describe("trustedArtifacts opaque-upload identity", () => {
     expect(planned.artifacts).toHaveLength(1);
     expect(planned.limits).toHaveLength(2);
     expect(planned.limits.every((limit) => limit.status === "artifact-conflict")).toBe(true);
+  });
+
+  it("flags the same release upload reused across evidence rows under a repository case variant", () => {
+    const planned = planArtifacts({
+      body: [
+        "<!-- evidence-row:before-screenshots -->",
+        "![before](https://github.com/slopdotcash/slopdotcash/releases/download/pr-evidence/shot.png)",
+        "<!-- evidence-row:after-screenshots -->",
+        "![after](https://github.com/SlopDotCash/SlopDotCash/releases/download/pr-evidence/shot.png)",
+      ].join("\n"),
+      rows: [
+        { id: "before-screenshots", label: "Before screenshots" },
+        { id: "after-screenshots", label: "After screenshots" },
+      ],
+      uploadsOnly: false,
+      repositories: ["SlopDotCash/slopdotcash"],
+    });
+    expect(planned.artifacts).toHaveLength(1);
+    expect(planned.limits).toHaveLength(2);
+    expect(planned.limits.every((limit) => limit.status === "artifact-conflict")).toBe(true);
+  });
+
+  it("keeps release uploads with different file name case distinct", () => {
+    const text = [
+      "https://github.com/SlopDotCash/slopdotcash/releases/download/pr-evidence/shot.png",
+      "https://github.com/SlopDotCash/slopdotcash/releases/download/pr-evidence/Shot.png",
+    ].join("\n");
+    expect(trustedArtifacts(text, ["SlopDotCash/slopdotcash"])).toHaveLength(2);
   });
 
   it("keeps distinct uploads distinct", () => {
