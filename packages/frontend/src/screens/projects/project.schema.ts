@@ -52,6 +52,8 @@ export const ProjectRecord = Schema.Struct({
   slug: Schema.String,
   name: Schema.String,
   description: Schema.String,
+  eyebrow: Schema.optional(Schema.String),
+  headline: Schema.optional(Schema.String),
   image: Schema.optional(Schema.String),
   status: Schema.Literals(["active", "paused"]),
   listingTier: Schema.optional(Schema.Literals(["featured", "community", "retired"])),
@@ -63,7 +65,7 @@ export const ProjectRecord = Schema.Struct({
   rewardAsset: Schema.optional(Asset),
   securityBounty: Schema.optional(Bounty),
   escrow: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Struct({ network: Schema.String, vault: Schema.String, kind: Schema.optional(Schema.String) })) })),
-});
+}).check(Schema.makeFilter((project) => (project.eyebrow === undefined || (project.eyebrow.length >= 3 && project.eyebrow.length <= 80)) && (project.headline === undefined || (project.headline.length >= 8 && project.headline.length <= 120)), { expected: "a project eyebrow and headline run within their bounds" }));
 
 export type ProjectRecord = typeof ProjectRecord.Type;
 
