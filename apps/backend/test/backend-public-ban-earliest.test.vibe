@@ -1,0 +1,20 @@
+// spec/backend/access.md, "A moderator bans each responsible account the investigation identified"
+import { assert, describe, it } from "@effect/vitest"
+import { earliestBans } from "../src/access/routes.vibe"
+
+describe("public ban earliest", () => {
+  it("names each banned account once from its earliest ban", () => {
+    assert.deepStrictEqual(earliestBans([
+      { githubId: "123", bannedAt: "2026-12-02T00:00:00.000Z" },
+      { githubId: "123", bannedAt: "2026-12-01T00:00:00.000Z" },
+      { githubId: "", bannedAt: "2026-12-01T00:00:00.000Z" },
+      { githubId: "456", bannedAt: "not-a-date" },
+    ]), [{ githubId: "123", bannedAt: "2026-12-01T00:00:00.000Z" }])
+  })
+  it("keeps named bans in id order", () => {
+    assert.deepStrictEqual(earliestBans([
+      { githubId: "100", bannedAt: "2026-12-01T00:00:00.000Z" },
+      { githubId: "99", bannedAt: "2026-12-01T00:00:00.000Z" },
+    ]).map((ban) => ban.githubId), ["99", "100"])
+  })
+})

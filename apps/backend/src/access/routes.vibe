@@ -20,16 +20,21 @@ effect function appealsOf(actor: Actor) {
   }, 200, projectContract)
 }
 
-effect function publicBans() {
-  const loaded = try loadAccess()
+export function earliestBans(bans: ReadonlyArray<{ readonly githubId: string; readonly bannedAt: string }>) {
   const since = new Map<string, string>()
-  for (const ban of activeBans(loaded)) {
+  for (const ban of bans) {
+    if (!/^[1-9][0-9]{0,18}$/u.test(ban.githubId) || !Number.isFinite(millisOf(ban.bannedAt))) continue
     const current = since.get(ban.githubId)
     if (current === undefined || millisOf(ban.bannedAt) < millisOf(current)) since.set(ban.githubId, ban.bannedAt)
   }
+  return [...since].map(([githubId, bannedAt]) => ({ githubId, bannedAt })).toSorted(byGithubId)
+}
+
+effect function publicBans() {
+  const loaded = try loadAccess()
   return json({
     schemaVersion: "slop-account-bans:v1",
-    bans: [...since].map(([githubId, bannedAt]) => ({ githubId, bannedAt })).toSorted(byGithubId),
+    bans: earliestBans(activeBans(loaded)),
   }, 200, { ...projectContract, "cache-control": cacheControl(accountBans.cache) })
 }
 
