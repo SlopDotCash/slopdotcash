@@ -10,6 +10,7 @@ const policy = "a skill, agent or policy file";
 const vibestack = "a Vibestack specification, proof or generated file";
 const manifest = "the Slop project manifest";
 const security = "SECURITY.md";
+const secrets = "an environment or secrets file";
 const binary = "a binary file or a file without a text diff";
 const deleted = "a deleted file";
 const owner = "a path this project protects";
@@ -58,6 +59,7 @@ const filePatterns: ReadonlyArray<readonly [RegExp, string]> = [
   [/^hardhat\.config\.[a-z]+$/u, payments],
   [/^(?:license|licence|copying)(?:\.[^/]*)?$/u, policy],
   [/\.proof\.dfy$/u, vibestack],
+  [/^\.env(?:\.(?!example$|sample$|template$).+)?$/u, secrets],
 ];
 
 const binaryExtensions: ReadonlySet<string> = new Set([
