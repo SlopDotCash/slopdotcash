@@ -29,13 +29,18 @@ function messageOf(tag: string, error: unknown): string {
   return "message" in error && typeof error.message === "string" ? error.message : "";
 }
 
+function oneLine(text: string): string {
+  return text.replace(/\s+/gu, " ").trim();
+}
+
 /** @throws {never} */
 export function failureLine(cause: Cause.Cause<unknown>): string {
   const error = Cause.squash(cause);
-  const tag = tagOf(error);
-  const capped = (messageOf(tag, error) || (stepRefusal(error) ?? "")).slice(0, messageLimit);
+  const rawTag = tagOf(error);
+  const tag = oneLine(rawTag) || "Defect";
+  const capped = oneLine(messageOf(rawTag, error) || (stepRefusal(error) ?? "")).slice(0, messageLimit);
   const last = capped.charCodeAt(capped.length - 1);
-  const message = last >= 0xd800 && last <= 0xdbff ? capped.slice(0, -1) : capped;
+  const message = (last >= 0xd800 && last <= 0xdbff ? capped.slice(0, -1) : capped).trimEnd();
   return message === "" ? tag : `${tag}: ${message}`;
 }
 
