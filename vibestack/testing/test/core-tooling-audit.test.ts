@@ -144,6 +144,23 @@ describe("redact.ts secret leak and DAG fixes", () => {
     expect(findSecrets({ session_id: value }).length).toBeGreaterThan(0);
     expect(redactPayload({ session_count: 3 })).toEqual({ session_count: 3 });
   });
+
+  it("redacts Tailscale, Atlassian and New Relic tokens and flags them in findSecrets", () => {
+    const tokens = [
+      "tskey-api-AbCdEfGh12345678IjKlMnOp",
+      "tskey-auth-AbCdEfGh12345678IjKlMnOp",
+      "ATATT3xFfGF0AbCdEfGhIjKlMnOpQrStUvWxYz0123456789abcdEFGH",
+      "NRAK-AbCdEfGhIjKlMnOpQrStUvWxYz01",
+    ];
+    for (const token of tokens) {
+      expect(redactStringSecrets(`leak ${token} end`)).toBe("leak [REDACTED] end");
+      expect(findSecrets({ note: `leak ${token}` }).length).toBeGreaterThan(0);
+      expect(findSecrets(redactPayload({ note: `leak ${token}` }))).toEqual([]);
+    }
+    const benign = "tskey rotation scheduled, ATATT docs, NRAK prefix explained";
+    expect(redactStringSecrets(benign)).toBe(benign);
+    expect(findSecrets({ note: benign })).toEqual([]);
+  });
 });
 
 describe("eslint.ts security, bypass, and false-positive fixes", () => {
