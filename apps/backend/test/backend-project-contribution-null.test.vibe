@@ -1,0 +1,14 @@
+// spec/backend/listing.md, "A restricted project is closed on every public route and a paused one stays listed"
+import { assert, describe, it } from "@effect/vitest"
+import { contributionPresent } from "../src/projects/public/reads.vibe"
+
+describe("project contribution presence", () => {
+  it("does not count a JSON null contribution", () => {
+    assert.strictEqual(contributionPresent("null"), false)
+    assert.strictEqual(contributionPresent(null), false)
+  })
+
+  it("counts a stored contribution object", () => {
+    assert.strictEqual(contributionPresent("object"), true)
+  })
+})
