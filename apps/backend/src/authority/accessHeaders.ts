@@ -34,7 +34,7 @@ export function classifyAccessHeader(keys: string, installation: SetupText, id: 
   //@ ensures \result.kind === "installed" ==> id.kind === "id" && \result.id === id.value
   //@ ensures \result.kind === "suspended" ==> id.kind === "id" && \result.id === id.value
   if (installation.kind === "text" && installation.value === "missing" && keys === "installation") return { kind: "missing" };
-  if (id.kind === "invalid") return { kind: "bad-id" };
+  if (id.kind === "invalid" || !Number.isSafeInteger(id.value) || id.value <= 0) return { kind: "bad-id" };
   if (installation.kind === "text" && installation.value === "suspended" && keys === "installation,installationId") return { kind: "suspended", id: id.value };
   if (
     installation.kind === "text" &&
