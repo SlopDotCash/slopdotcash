@@ -2,6 +2,19 @@ import { describe, expect, it } from "vitest";
 import { decide, shellWrites } from "../../guard.ts";
 
 describe("shellWrites", () => {
+  it("counts uniq's output operand and sponge's file as writes", () => {
+    expect(shellWrites("uniq in.txt gen/f", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("uniq -c in.txt gen/f", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("uniq -f 2 in.txt gen/f", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("uniq --skip-fields=2 in.txt gen/f", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("uniq -- in.txt gen/f", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("uniq in.txt", "/repo")).toEqual([]);
+    expect(shellWrites("uniq -f2 in.txt", "/repo")).toEqual([]);
+    expect(shellWrites("uniq in.txt -", "/repo")).toEqual([]);
+    expect(shellWrites("sponge gen/f", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("sponge -a gen/f", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("sponge", "/repo")).toEqual([]);
+  });
   it("counts >&file as a write, like &>file and >file", () => {
     expect(shellWrites("echo x >&gen/f", "/repo")).toEqual(["/repo/gen/f"]);
     expect(shellWrites("echo x >& gen/f", "/repo")).toEqual(["/repo/gen/f"]);
