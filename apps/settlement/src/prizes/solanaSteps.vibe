@@ -96,7 +96,7 @@ effect function picksFacts(vault: Address, program: Address, networkDomain: stri
   const data = owned(staging, program)
   const decoded = data === undefined ? undefined : decodeStaging(data)
   const prefix = decoded !== undefined && decoded.prize === vault && decoded.stager === wallet && stagedPrefix(entries, decoded)
-  const step = picksStep(staging !== undefined, prefix, decoded?.count ?? 0, entries.length)
+  const step = picksStep(decoded !== undefined, prefix, decoded?.count ?? 0, entries.length)
   const offset = decoded?.count ?? 0
   const name = step === "PicksOpen" ? "picks-open" as const : step === "PicksStage" ? "picks-stage" as const : step === "PicksCommit" ? "picks-commit" as const : "picks-restart" as const
   return {

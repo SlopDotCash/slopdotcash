@@ -593,7 +593,10 @@ read at a confirmed block, against the signed list of the batch, which is the
 vault's next batch; a request naming any other batch is refused 422
 `invalid_step`, and a signed list with no entries counts as no signed list
 (409 `no_signed_list`). With no staging account the
-step opens it (`picks-open`). A staging account holding a strict prefix of the
+step opens it (`picks-open`); an account at the staging address that is not
+the program's staging account, such as lamports anyone sent to the address,
+is no staging account, so the step opens it rather than closing an account
+the program does not own. A staging account holding a strict prefix of the
 list, matched by its count, total and root, stages the next entries from that
 offset, at most 15 per transaction (`picks-stage`); a stage step with no
 entries or more than 15 is never built. A staging account holding

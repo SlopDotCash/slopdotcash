@@ -337,6 +337,7 @@ layer(Layer.provideMerge(started(false, "settlement-prize-solana-steps"), webCry
       try signedList(pot.prize, 1, first)
       const otherBatch = try refusalOf(SPONSOR, pot.id, { ...body, batch: 5 })
       const steps: Array<string> = []
+      try promise(() => chain.validator.airdrop(chain.addresses.staging(pot.prize, sponsor.address), 1_000_000n))
       const opened = try ask(SPONSOR, pot.id, body)
       steps.push(opened.step)
       try sent(opened, sponsor)
