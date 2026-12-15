@@ -214,7 +214,7 @@ export async function walkDeposits(input: { readonly registry: Registry; readonl
 
 /** @throws {never} */
 function pricedMicro(deposit: { readonly network: string; readonly assetAddress: string; readonly assetDecimals: number; readonly amountBase: string }): number | undefined {
-  if (!isNetworkKey(deposit.network) || deposit.assetDecimals !== 6) return undefined;
+  if (!isNetworkKey(deposit.network) || NETWORKS[deposit.network].testnet || deposit.assetDecimals !== 6) return undefined;
   const asset = walletKey(deposit.assetAddress);
   const reference = NETWORKS[deposit.network].assets.some((known) => known.decimals === 6 && known.address === asset);
   const value = baseUnits.test(deposit.amountBase) ? Number(deposit.amountBase) : Number.NaN;
