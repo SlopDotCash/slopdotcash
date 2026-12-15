@@ -1,7 +1,8 @@
-// spec/settlement/money.md, "The pool fee changes only together with the deployed vaults"
+// spec/settlement/money.md, "The pool fee changes only together with the deployed vaults"; spec/settlement/money.md, "Ordinary fees round upward and private splits require exact division"
 import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
 import { basisPointsScale, deployedVaultFeeDivisor, ordinaryFeeDivisor, withdrawalFeeBasisPoints } from "../gen/settlement__money.ts";
+import { ordinaryFeeBase } from "../src/kernels/fees.ts";
 
 const source = (path: string): string => readFileSync(new URL(`../../../${path}`, import.meta.url), "utf8");
 
@@ -26,4 +27,7 @@ test("the Solana vault fee divides by the deployed divisor", () => {
 test("the off-chain award and withdrawal rates equal the deployed vault rate", () => {
   expect(ordinaryFeeDivisor).toBe(deployedVaultFeeDivisor);
   expect(withdrawalFeeBasisPoints).toBe(basisPointsScale / deployedVaultFeeDivisor);
+  const gross = BigInt(basisPointsScale);
+  expect(ordinaryFeeBase(gross)).toBe(BigInt(withdrawalFeeBasisPoints));
+  expect(ordinaryFeeBase(gross + 1n)).toBe(BigInt(withdrawalFeeBasisPoints) + 1n);
 });
