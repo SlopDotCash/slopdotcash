@@ -211,7 +211,11 @@ function readProcessRecord(filePath: string): ManagedEmulatorProcess | undefined
     const parsed = JSON.parse(fs.readFileSync(filePath, "utf8")) as Record<string, unknown>;
     if (
       typeof parsed.service !== "string"
+      // A tracked emulator is a detached child: never init (signalling -1 reaches every process) and never this process.
       || typeof parsed.pid !== "number"
+      || !Number.isInteger(parsed.pid)
+      || parsed.pid <= 1
+      || parsed.pid === process.pid
       || typeof parsed.startCommand !== "string"
       || typeof parsed.baseUrlEnv !== "string"
       || typeof parsed.logFile !== "string"
