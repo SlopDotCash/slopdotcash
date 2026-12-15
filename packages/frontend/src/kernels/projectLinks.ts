@@ -25,7 +25,7 @@ export const maxLinkLength = 500;
 
 const xHandlePattern = /^[A-Za-z0-9_]{1,15}$/u;
 
-const xReservedHandles: ReadonlySet<string> = new Set(["bookmarks", "compose", "explore", "followers", "following", "home", "i", "lists", "login", "messages", "moments", "notifications", "profile", "search", "settings", "signup", "topics", "verified"]);
+const xReservedHandles: ReadonlySet<string> = new Set(["about", "account", "bookmarks", "compose", "explore", "flow", "followers", "following", "home", "i", "intent", "lists", "login", "logout", "messages", "moments", "notifications", "privacy", "profile", "search", "settings", "share", "signup", "topics", "tos", "verified"]);
 
 function isXHandle(name: string): boolean {
   return xHandlePattern.test(name) && !/^[0-9]+$/u.test(name) && !xReservedHandles.has(name.toLowerCase());

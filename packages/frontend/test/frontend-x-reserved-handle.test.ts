@@ -4,10 +4,11 @@ import { normalizeXInput, xHandle } from "../src/kernels/projectLinks.ts";
 
 describe("normalizeXInput", () => {
   it("refuses an X route or all-numeric name as a handle", () => {
-    for (const input of ["home", "@Explore", "settings", "i", "12345", "https://x.com/home", "https://x.com/12345"]) {
+    for (const input of ["home", "@Explore", "settings", "i", "intent", "share", "logout", "tos", "privacy", "about", "account", "flow", "12345", "https://x.com/home", "https://x.com/share", "https://x.com/intent", "https://x.com/12345"]) {
       expect(normalizeXInput(input).ok).toBe(false);
     }
     expect(xHandle("https://x.com/home")).toBeNull();
+    expect(xHandle("https://x.com/logout")).toBeNull();
   });
 
   it("keeps an ordinary handle", () => {
