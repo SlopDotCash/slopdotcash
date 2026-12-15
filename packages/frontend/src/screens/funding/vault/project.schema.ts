@@ -26,7 +26,7 @@ export const FundingDeployment = Schema.Struct({
   programId: Schema.optional(Schema.NullOr(Schema.String)),
   projectPda: Schema.optional(Schema.NullOr(Schema.String)),
   kind: Schema.optional(Schema.String),
-});
+}).check(Schema.makeFilter((deployment) => deployment.kind !== "prize" || deployment.evmUpgrade == null, { expected: "a funding prize deployment excludes an evm upgrade" }));
 
 export const FundingAsset = Schema.Struct({ network: Schema.String, address: Schema.String, decimals: Schema.Number });
 
