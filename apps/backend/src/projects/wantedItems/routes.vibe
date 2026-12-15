@@ -67,7 +67,7 @@ export function canonicalRepositoryPath(manifest: Json, repository: string): str
   for (const entry of listed) {
     if (!identitiesOf(entry).includes(wanted)) continue
     const current = currentOf(entry)
-    if (current !== undefined) return current
+    if (current !== undefined && current.trim() !== "") return current.trim()
   }
   return undefined
 }

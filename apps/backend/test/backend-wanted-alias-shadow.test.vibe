@@ -7,6 +7,8 @@ describe("wanted item repository path", () => {
     const manifest = { repositories: [{ aliases: ["owner/old"] }, { id: "owner/new", aliases: ["owner/old"] }] }
     assert.strictEqual(canonicalRepositoryPath(manifest, "owner/old"), "owner/new")
     assert.strictEqual(canonicalRepositoryPath(manifest, "OWNER/OLD"), "owner/new")
+    assert.strictEqual(canonicalRepositoryPath({ repositories: [{ id: "", aliases: ["owner/old"] }, { id: "owner/new", aliases: ["owner/old"] }] }, "owner/old"), "owner/new")
+    assert.strictEqual(canonicalRepositoryPath({ repositories: [{ id: " ", aliases: ["owner/old"] }, { id: "owner/new", aliases: ["owner/old"] }] }, "owner/old"), "owner/new")
   })
 
   it("keeps the listed path and refuses an unlisted one", () => {
