@@ -495,16 +495,16 @@ layer(Layer.mergeAll(Started, webCrypto, NodeServices.layer), { excludeTestServi
     }
   })
 
-  it.effect('Only a complete later cut with disjoint assessments can retain a qualified empty replay (spec/points/reviewedHistory.md, "A reviewed packet applies only to the baseline it was reviewed on and only as reviewed"; spec/points/assessmentAudit.md, "A read-only assessment audit reports a conclusion only at a complete, current journal cut")', () => effect {
-    const links: Readonly<Record<string, string>> = {
-      pull: "https://github.com/FiXtUrE/rEpO/pull/7#pullrequestreview-12",
-      issue: "https://github.com/fixture/repo/issues/7",
-      redirect: "https://github.com/fixture/repo/pull/11?redirect_url=%2Ffixture%2Frepo%2Fpull%2F7",
-      slug: "https://github.com/fixture/repo.git/pull/7",
-      escaped: "https://github.com/fixture/repo/%70ull/7",
-      commit: `https://github.com/fixture/repo/commit/${headSha}`,
-    }
-    for (const scenario of ["unchanged", "race", "scoped", "stale", "conflicting", "superseded", "linked", "malformed", "closed", "date", "foreign-review", ...Object.keys(links)]) {
+  const links: Readonly<Record<string, string>> = {
+    pull: "https://github.com/FiXtUrE/rEpO/pull/7#pullrequestreview-12",
+    issue: "https://github.com/fixture/repo/issues/7",
+    redirect: "https://github.com/fixture/repo/pull/11?redirect_url=%2Ffixture%2Frepo%2Fpull%2F7",
+    slug: "https://github.com/fixture/repo.git/pull/7",
+    escaped: "https://github.com/fixture/repo/%70ull/7",
+    commit: `https://github.com/fixture/repo/commit/${headSha}`,
+  }
+  const checkLaterCut = (scenarios: ReadonlyArray<string>) => effect {
+    for (const scenario of scenarios) {
       provide Layer.fresh(Started) {
         const world = try World
         provide d1(world.db), closedContextApi([], graph, restPull(null)) {
@@ -560,6 +560,18 @@ layer(Layer.mergeAll(Started, webCrypto, NodeServices.layer), { excludeTestServi
         }
       }
     }
+  }
+
+  it.effect('Only a complete later cut with disjoint assessments can retain a qualified empty replay (spec/points/reviewedHistory.md, "A reviewed packet applies only to the baseline it was reviewed on and only as reviewed"; spec/points/assessmentAudit.md, "A read-only assessment audit reports a conclusion only at a complete, current journal cut")', () => effect {
+    try checkLaterCut(["unchanged", "race", "scoped", "stale", "conflicting", "superseded"])
+  })
+
+  it.effect('A linked, malformed or inconsistent later assessment invalidates a qualified empty replay (spec/points/reviewedHistory.md, "A reviewed packet applies only to the baseline it was reviewed on and only as reviewed"; spec/points/assessmentAudit.md, "A read-only assessment audit reports a conclusion only at a complete, current journal cut")', () => effect {
+    try checkLaterCut(["linked", "malformed", "closed", "date", "foreign-review"])
+  })
+
+  it.effect('Evidence links to protected sources invalidate a qualified empty replay (spec/points/reviewedHistory.md, "A reviewed packet applies only to the baseline it was reviewed on and only as reviewed"; spec/points/assessmentAudit.md, "A read-only assessment audit reports a conclusion only at a complete, current journal cut")', () => effect {
+    try checkLaterCut(Object.keys(links))
   })
 
   it.effect('Reviewed imports retain their guards on a partial full upload and on databases before migration 0255 (spec/points/reviewedHistory.md, "A reviewed packet applies only to the baseline it was reviewed on and only as reviewed"; spec/points/journal.md, "An import stages only the revisions after a stored batch whose revisions are an exact prefix of the journal")', () => effect {
