@@ -131,9 +131,19 @@ const literalType = (v: Json): string =>
   : v !== null && typeof v === "object" ? `{ ${Object.entries(v).map(([k, x]) => `readonly ${JSON.stringify(k)}: ${literalType(x)}`).join("; ")} }`
   : JSON.stringify(v);
 
-/** What a program reads of an instance: its fields, the fields its kind derives, and of its machine the name alone. */
-export function instanceValue(value: Json, derived: Record<string, Json>): Json {
-  const trimmed = (v: Json): Json => (isMachine(v) ? { spec: v.spec } : Array.isArray(v) ? v.map(trimmed) : v !== null && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, trimmed(x)])) : v);
+const sameValue = (a: Json, b: Json): boolean =>
+  Array.isArray(a) && Array.isArray(b) ? a.length === b.length && a.every((item, at) => sameValue(item, b[at]))
+  : a !== null && b !== null && typeof a === "object" && typeof b === "object" && !Array.isArray(a) && !Array.isArray(b)
+    ? Object.keys(a).length === Object.keys(b).length && Object.entries(a).every(([k, x]) => k in b && sameValue(x, b[k]))
+    : a === b;
+
+/**
+ * What a program reads of an instance: its fields, the fields its kind derives, and of its machine the name alone.
+ * `reflected` is this spec's own machine as `plain` holds it, where the spec has one: only that value is trimmed,
+ * since a field of the instance's own may hold a record of the same four fields and is the program's to read whole.
+ */
+export function instanceValue(value: Json, derived: Record<string, Json>, reflected?: Json): Json {
+  const trimmed = (v: Json): Json => (reflected !== undefined && isMachine(v) && sameValue(v, reflected) ? { spec: v.spec } : Array.isArray(v) ? v.map(trimmed) : v !== null && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, trimmed(x)])) : v);
   return { ...trimmed(value), ...derived };
 }
 

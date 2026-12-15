@@ -87,7 +87,16 @@ export async function holding(memory: Memory, spec: Spec, specs: Spec[], model: 
     const of = answers.filter((a) => a.instance === instance && a.rule);
     for (const { rule, answer: said } of of) if (rule!.role === "wf") for (const problem of problems(said)) found.push(broken({ spec, instance, kind }, rule!, problem));
     const derived = Object.fromEntries(of.filter((a) => a.rule!.role === "derived").map((a) => [derivedField(a.rule!.name), a.answer]));
-    const value = instanceValue(answer, derived);
+    // This spec's reflected machine as `plain` holds it (sets sorted by their JSON), so that
+    // instanceValue trims that value alone and no record of the instance's own shaped like it.
+    const byJson = (a: Json, b: Json) => (JSON.stringify(a) < JSON.stringify(b) ? -1 : JSON.stringify(a) > JSON.stringify(b) ? 1 : 0);
+    const reflected = withMachine ? {
+      spec: spec.name,
+      steps: model.transitions.map((t) => t.name).sort(byJson),
+      senders: [...model.admits?.senders ?? []].sort(byJson),
+      admits: (model.admits?.steps ?? []).flatMap((s) => s.admitted.map((by) => [s.name, by])).sort(byJson),
+    } : undefined;
+    const value = instanceValue(answer, derived, reflected);
     for (const step of model.admits?.steps ?? []) {
       if (step.exact || !strings(value).includes(step.name)) continue;
       const guard = model.transitions.find((t) => t.name === step.name)?.guard;
