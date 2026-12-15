@@ -1,0 +1,15 @@
+// spec/backend/wallets.md, "Registration appends an immutable successor or returns the current registry row"
+import { assert, describe, it } from "@effect/vitest"
+import { validLogin } from "../src/wallets/records.vibe"
+
+describe("wallet claim login", () => {
+  it("refuses a login ending or doubling a hyphen", () => {
+    assert.strictEqual(validLogin("octo-"), false)
+    assert.strictEqual(validLogin("octo--cat"), false)
+  })
+
+  it("keeps a GitHub login", () => {
+    assert.strictEqual(validLogin("octo-cat"), true)
+    assert.strictEqual(validLogin("octocat"), true)
+  })
+})
