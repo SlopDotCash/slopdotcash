@@ -6,4 +6,4 @@ export const profiles = Object.freeze({
   nightly: Object.freeze({ runs: 20_000, seed: 2, explore: 300 }),
 });
 
-export const profile = (name: TestProfile = "normal") => profiles[name];
+export const profile = (name: TestProfile = "normal") => (Object.hasOwn(profiles, name) ? profiles[name] : profiles.normal);
