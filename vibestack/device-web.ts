@@ -397,7 +397,7 @@ export function planWebDevice(opts: WebDeviceOptions): WebDevicePlan {
     }
   }
 
-  const ips = opts.lanIps ?? lanAddresses();
+  const ips = [...new Set(opts.lanIps ?? lanAddresses())];
   const host = opts.host ?? (platform === "web" ? (ips.length > 0 ? "0.0.0.0" : "127.0.0.1") : "127.0.0.1");
   const port = opts.port ?? parsedUrlPort ?? (rawCommand ? parsePortFromCommand(rawCommand) : undefined) ?? DEFAULT_WEB_PORT;
   const localUrl = opts.serverUrl ?? `http://127.0.0.1:${String(port)}`;
