@@ -19,4 +19,18 @@ describe("prove", () => {
     expect([...copied]).toEqual([1, 2]);
     expect(copied.label).toBe("steps");
   });
+
+  it("keeps non-enumerable and __proto__ own properties on the copy", () => {
+    const state = new Map([["count", 1]]) as Map<string, number> & { label?: string };
+    Object.defineProperty(state, "hidden", { value: "h", enumerable: false });
+    Object.defineProperty(state, "__proto__", { value: { tag: 1 }, enumerable: true, writable: true, configurable: true });
+    state.label = "door";
+    prove("door", state, { type: "open" });
+    const second = prove("door", state, { type: "close" }) as typeof state;
+    expect(second.get("count")).toBe(1);
+    expect(second.label).toBe("door");
+    expect(Object.getOwnPropertyDescriptor(second, "hidden")).toMatchObject({ value: "h", enumerable: false });
+    expect(Object.hasOwn(second, "__proto__")).toBe(true);
+    expect(Object.getPrototypeOf(second)).toBe(Map.prototype);
+  });
 });

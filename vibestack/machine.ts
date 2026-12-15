@@ -93,14 +93,18 @@ const proofs = new WeakMap<object, { readonly spec: string; readonly event: Sent
 
 function cloneProven(state: object): object {
   // The copy is the state the event led to, so it keeps the state's own properties beside its contents.
-  if (Array.isArray(state)) return Object.assign([...state], state);
-  if (state instanceof Map) return Object.assign(new Map(state), state);
-  if (state instanceof Set) return Object.assign(new Set(state), state);
-  if (state instanceof Date) return Object.assign(new Date(state.getTime()), state);
-  if (ArrayBuffer.isView(state)) return Object.assign(structuredClone(state), state);
+  // Descriptors, not assignment: a non-enumerable own property survives, and an own `__proto__`
+  // field is recreated as a field instead of being assigned through the prototype setter.
+  const withOwn = <T extends object>(copy: T): T =>
+    Object.defineProperties(copy, Object.getOwnPropertyDescriptors(state));
+  if (Array.isArray(state)) return withOwn([...state]);
+  if (state instanceof Map) return withOwn(new Map(state));
+  if (state instanceof Set) return withOwn(new Set(state));
+  if (state instanceof Date) return withOwn(new Date(state.getTime()));
+  if (ArrayBuffer.isView(state)) return withOwn(structuredClone(state));
   const proto: unknown = Object.getPrototypeOf(state);
   if (proto === Object.prototype || proto === null) return { ...state };
-  return Object.assign(Object.create(proto as object), state) as object;
+  return withOwn(Object.create(proto as object)) as object;
 }
 
 /**
