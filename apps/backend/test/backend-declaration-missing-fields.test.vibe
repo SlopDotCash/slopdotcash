@@ -1,0 +1,31 @@
+// spec/backend/projects.md, "A current repository administrator moves the integration branch with a committed declaration"
+import { assert, describe, it } from "@effect/vitest"
+import { declarationMatches } from "../src/projects/owner/integrationBranch.vibe"
+
+const current = {
+  id: "project-1",
+  terms: { revision: "r1" },
+  authority: { repositoryId: "42" },
+  steward: { github: { actorId: "7", nodeId: "U_7" } },
+}
+const complete = {
+  kind: "slop-project-authority",
+  schemaVersion: "1",
+  projectId: "project-1",
+  policyRevision: "r1",
+  target: { id: "42", fullName: "owner/repo", integrationBranch: "slop" },
+  steward: { actorId: "7", nodeId: "U_7" },
+}
+
+describe("authority declaration identity", () => {
+  it("a declaration with missing identity fields does not match a manifest missing them too", () => {
+    const bare = { kind: "slop-project-authority", schemaVersion: "1", target: { fullName: "owner/repo", integrationBranch: "slop" }, steward: {} }
+    assert.strictEqual(declarationMatches(bare, {}, "owner/repo", "slop"), false)
+    assert.strictEqual(declarationMatches({ ...complete, steward: { actorId: "7" } }, current, "owner/repo", "slop"), false)
+  })
+
+  it("keeps matching a complete declaration and refusing a different one", () => {
+    assert.strictEqual(declarationMatches(complete, current, "owner/repo", "slop"), true)
+    assert.strictEqual(declarationMatches({ ...complete, projectId: "project-2" }, current, "owner/repo", "slop"), false)
+  })
+})

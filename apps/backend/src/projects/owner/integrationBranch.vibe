@@ -32,6 +32,9 @@ export function declarationMatches(value: unknown, current: Json, repository: st
   const steward = objectOf(declaration?.steward)
   if (declaration === undefined || target === undefined || steward === undefined) return false
   const github = objectOf(objectOf(current.steward)?.github) ?? {}
+  const present = (value: unknown) => value !== undefined && value !== null && value !== ""
+  if (!present(declaration.projectId) || !present(declaration.policyRevision) || !present(target.id) || !present(steward.actorId) || !present(steward.nodeId)) return false
+  if (repository === "" || branch === "") return false
   return (
     declaration.kind === "slop-project-authority" &&
     declaration.schemaVersion === "1" &&
