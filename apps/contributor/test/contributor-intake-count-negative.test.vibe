@@ -1,0 +1,13 @@
+// spec/contributor/publication.md, "Discovery leaves out a monthly pool its vaults do not fund this month, a project paused at its intake cap or out of rotation, and a failed count or funding read leaves out nothing"
+import { assert, describe, it } from "@effect/vitest"
+import { storedBacklogRead, storedCount } from "../src/publication/listing.vibe"
+
+const citation = `spec/contributor/publication.md, "Discovery leaves out a monthly pool its vaults do not fund this month, a project paused at its intake cap or out of rotation, and a failed count or funding read leaves out nothing"`
+
+describe("storedCount", () => {
+  it(`leaves out an intake count below zero (${citation})`, () => {
+    const at = "2026-12-15T00:00:00.000Z"
+    const count = (openOutside: number, waitingOutside: number) => ({ openOutside, waitingOutside, observedAt: at, lastMergedAt: null })
+    assert.deepStrictEqual([storedCount(count(3, 2)).length, storedCount(count(-1, 2)).length, storedCount(count(0, 0)).length, storedBacklogRead(count(3, 2)).length, storedBacklogRead(count(3, -2)).length, storedBacklogRead(count(0, 0)).length], [1, 0, 1, 1, 0, 1])
+  })
+})

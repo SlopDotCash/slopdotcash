@@ -182,9 +182,9 @@ function capOf(manifest: unknown): number {
   return Number.isSafeInteger(cap) && cap >= 1 ? cap : 0
 }
 
-function storedCount(count: IntakeCount): ReadonlyArray<StoredCount> {
+export function storedCount(count: IntakeCount): ReadonlyArray<StoredCount> {
   const observed = Date.parse(count.observedAt)
-  if (!Number.isFinite(observed) || !Number.isSafeInteger(count.openOutside)) return []
+  if (!Number.isFinite(observed) || !Number.isSafeInteger(count.openOutside) || count.openOutside < 0) return []
   return [{ read: true, count: count.openOutside, observedAt: Math.floor(observed / hourMs) }]
 }
 
@@ -216,9 +216,9 @@ function catchUpUntilOf(manifest: unknown): number {
   return Number.isFinite(until) ? Math.floor(until / hourMs) : 0
 }
 
-function storedBacklogRead(count: IntakeCount): ReadonlyArray<BacklogRead> {
+export function storedBacklogRead(count: IntakeCount): ReadonlyArray<BacklogRead> {
   const observed = Date.parse(count.observedAt)
-  if (!Number.isFinite(observed) || !Number.isSafeInteger(count.waitingOutside)) return []
+  if (!Number.isFinite(observed) || !Number.isSafeInteger(count.waitingOutside) || count.waitingOutside < 0) return []
   const mergedAt = count.lastMergedAt === null ? 0 : Date.parse(count.lastMergedAt)
   if (!Number.isFinite(mergedAt)) return []
   return [{ read: true, waiting: count.waitingOutside, lastMergedAt: Math.floor(mergedAt / hourMs), observedAt: Math.floor(observed / hourMs) }]
