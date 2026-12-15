@@ -468,4 +468,22 @@ layer(Layer.merge(Started, webCrypto), { excludeTestServices: true, timeout: "18
       unexpected: [[], []],
     })
   })
+
+  it.effect(`A model-refused poll still counts in its client's D1 window (spec/backend/identity.md, "At most one poll receives the flow's identity")`, () => effect {
+    const browser = { origin: site, "cf-connecting-ip": "198.51.100.77" }
+    const web = try begin("/v1/oauth/start", { audience: "slop-points-web" }, browser)
+    const signIn = try authorized(web, "octo")
+    try callback(signIn.callback, signIn.state, web.binding)
+    const issued = try poll("/v1/oauth/poll", web, "slop-points-web", browser)
+    try sql("UPDATE identity_oauth_flows SET status = 'callback_complete' WHERE id = ?", web.flow.flowId)
+    try sql("UPDATE identity_assertions SET created_at = ?, expires_at = ?, consumed_at = NULL WHERE github_actor_id = '7' AND audience = 'slop-points-web'", pastCreated, "2026-01-01T00:01:30.000Z")
+    const refused = try poll("/v1/oauth/poll", web, "slop-points-web", { origin: site, "cf-connecting-ip": "198.51.100.78" })
+    const key = try sha256Hex(`slop-identity-rate:v1:${stateKey}:oauth-poll:198.51.100.78`)
+    const counted = try sql("SELECT request_count FROM identity_rate_limits WHERE key_hash = ?", key)
+    try same({ issued: issued[0], refused, counted }, {
+      issued: 200,
+      refused: [503, { error: "assertion_unavailable", message: "Internal error" }],
+      counted: [{ request_count: 1 }],
+    })
+  })
 })

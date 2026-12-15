@@ -100,7 +100,12 @@ effect function windowed<E, R>(scope: RateScope, principal: string, now: number,
   const before = try limiter(currentWindow(key))
   const current = try loaded(viewOf(scope, before))
   if (!admitted(current.state, 1, scope)) throw new OverLimit()
-  try apply(current.state, eventOf(current), signedIn(noSender))
+  apply(current.state, eventOf(current), signedIn(noSender)) catch effect (error) => {
+    if (!(error instanceof Rejected)) throw error
+    const refused = try limiter(countRequest(key, now))
+    if (refused.count > limitOf(scope)) throw new WindowFull({ retryAfterSeconds: retryAfterSeconds(refused, now) })
+    throw error
+  }
   const counted = try limiter(countRequest(key, now))
   if (counted.count > limitOf(scope)) throw new WindowFull({ retryAfterSeconds: retryAfterSeconds(counted, now) })
   return priorOf(scope, counted)
