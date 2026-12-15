@@ -1,13 +1,13 @@
 // spec/points/census.md, "Pages follow the cursor chain and a changed count stops the pass"; spec/points/workUnits.md, "Story: Value one logical work unit once"; spec/points/census.md, "A delta replaces every item it read again by node id, carries the rest of the base and drops what left the window"; spec/points/census.md, "A split Search range whose children disagree with the parent count is repeated once"
 import { Graphql, ensureStartingBudget, executeNodeBatch, graphqlPageSize, reviewDetailBatchSize } from "../../ingestion/graphql.vibe"
 import { type SearchStats, collectSearch, searchRange } from "../../ingestion/search.vibe"
-import { collectReviewCensus, type ReviewCensus } from "../../census/reviews.vibe"
+import { collectReviewCensus, presentNodes, type ReviewCensus } from "../../census/reviews.vibe"
 import type { AuditedSource } from "../../corrections/reviewed/packet.vibe"
 import { type CommitLineLoader, completeOutcomeCommits } from "./commits.vibe"
-import { type Rereads, searchRangeMarker } from "../delta/dirty.vibe"
+import { type Rereads, goneIds, leaveOutGone, searchRangeMarker } from "../delta/dirty.vibe"
 import { itemReadOutcome } from "../../../gen/points__census.effect.vibe"
 import { selectDetailed } from "./detailSelection.ts"
-import { ActorNode, MergedRecordInvalid, type MergedOutcome, type NodeReference, type OutcomeCommitIdentity, OutcomeCommitConnection, type ReferenceKind, actorOf, arrayAt, chunks, commitSha, decoded, outcomeCommitsOf, preflightQuery, readChanged, reviewedMergedNodesQuery, searchReferencesQuery } from "./wire.vibe"
+import { ActorNode, MergedRecordInvalid, type MergedOutcome, type NodeReference, type OutcomeCommit, type OutcomeCommitIdentity, OutcomeCommitConnection, type ReferenceKind, actorOf, arrayAt, chunks, commitSha, decoded, outcomeCommitsOf, preflightQuery, readChanged, reviewedMergedNodesQuery, searchReferencesQuery } from "./wire.vibe"
 
 export type SearchQualifier = "closed" | "merged" | "updated"
 export type KindQualifier = "is:issue is:closed" | "is:pr is:merged" | "is:pr is:closed is:unmerged" | "is:pr" | "is:issue"
@@ -145,27 +145,49 @@ effect function rereadReference<E, R>(reference: NodeReference, census: SearchCe
   return read
 }
 
+effect function goneReference(reference: NodeReference, rereads: Rereads) {
+  try leaveOutGone(rereads, [reference.id])
+  return undefined
+}
+
 effect function outcomeCommits<E, R>(reference: NodeReference, census: SearchCensus<E, R>) {
   if (census.rereads === undefined) return { reference, commits: try completeOutcomeCommits(reference, census.target) }
   let current = reference
   for (let reread = 0; ; reread += 1) {
-    const read: { readonly commits: ReadonlyArray<OutcomeCommitIdentity> | null } | undefined = Effect.map(completeOutcomeCommits(current, census.target), (commits) => ({ commits })) catch effect (error) => {
+    const read: { readonly commits: ReadonlyArray<OutcomeCommitIdentity> | null } | "gone" | undefined = Effect.map(completeOutcomeCommits(current, census.target), (commits) => ({ commits })) catch effect (error) => {
+      if (goneIds(error)?.has(reference.id) === true) return "gone" as const
       if (!readChanged(error)) throw error
       return undefined
     }
+    if (read === "gone") return try goneReference(reference, census.rereads)
     if (read !== undefined) return { reference: current, commits: read.commits }
     if (itemReadOutcome(reread, false, false, false) !== "ItemReadAgain") {
       census.rereads.failed.add(reference.id)
       census.rereads.dirty.add(reference.id, "pull request changed while its commits were read")
       return undefined
     }
-    current = try rereadReference(current, census)
+    const again: NodeReference | undefined = rereadReference(current, census) catch effect (error) => {
+      if (goneIds(error)?.has(reference.id) !== true) throw error
+      return undefined
+    }
+    if (again === undefined) return try goneReference(reference, census.rereads)
+    current = again
   }
 }
 
+interface CompletedReference {
+  readonly reference: NodeReference
+  readonly outcome: MergedOutcome
+  readonly commits: ReadonlyArray<OutcomeCommitIdentity>
+}
+
+function goneCommits(error: unknown): ReadonlySet<string> {
+  return new Set(typeof error === "object" && error !== null && "goneCommits" in error && Array.isArray(error.goneCommits) ? error.goneCommits as ReadonlyArray<string> : [])
+}
+
 effect function completedReferences<E, R>(searched: ReadonlyArray<NodeReference>, census: SearchCensus<E, R>) {
-  const completed: { readonly reference: NodeReference; readonly outcome: MergedOutcome; readonly commits: ReadonlyArray<OutcomeCommitIdentity> }[] = []
-  const references: NodeReference[] = []
+  let completed: CompletedReference[] = []
+  let references: NodeReference[] = []
   for (const original of searched) {
     const read = try outcomeCommits(original, census)
     if (read === undefined) continue
@@ -175,7 +197,20 @@ effect function completedReferences<E, R>(searched: ReadonlyArray<NodeReference>
   }
   if (completed.length === 0) return references.map((reference) => ({ ...reference, commitPage: null }) satisfies NodeReference)
   if (census.repositoryNodeId === null) throw new MergedRecordInvalid({ message: "Commit statistics require a verified repository identity" })
-  const hydrated = try census.commitLines.hydrate(census.repositoryNodeId, completed.flatMap((entry) => entry.commits))
+  const { repositoryNodeId } = census
+  let hydrated: ReadonlyArray<OutcomeCommit> | undefined = undefined
+  while (hydrated === undefined) {
+    const listed = completed
+    hydrated = census.commitLines.hydrate(repositoryNodeId, listed.flatMap((entry) => entry.commits)) catch effect (error) => {
+      const gone = goneCommits(error)
+      const dropped = new Set(listed.flatMap((entry) => entry.commits.some((commit) => gone.has(commit.id)) ? [entry.reference.id] : []))
+      if (census.rereads === undefined || dropped.size === 0) throw error
+      try leaveOutGone(census.rereads, [...dropped])
+      completed = listed.filter((entry) => !dropped.has(entry.reference.id))
+      references = references.filter((reference) => !dropped.has(reference.id))
+      return undefined
+    }
+  }
   const outcomes = new Map<string, MergedOutcome>()
   let offset = 0
   for (const entry of completed) {
@@ -241,8 +276,10 @@ export effect function completeReviewedMergedReferences<E, R>(searched: Readonly
 
 export effect function mergedReferencesByIds<E, R>(ids: ReadonlyArray<string>, census: SearchCensus<E, R>) {
   const read: NodeReference[] = []
-  for (const group of chunks(ids, reviewDetailBatchSize)) {
-    const nodes = try arrayAt((try executeNodeBatch(reviewedMergedNodesQuery, group)).nodes, "merged nodes")
+  for (const asked of chunks(ids, reviewDetailBatchSize)) {
+    const { ids: group, data } = try presentNodes(reviewedMergedNodesQuery, asked, census.rereads)
+    if (data === undefined) continue
+    const nodes = try arrayAt(data.nodes, "merged nodes")
     if (group.length !== nodes.length) throw new MergedRecordInvalid({ message: "Merged nodes read by id are incomplete" })
     for (const [index, node] of nodes.entries()) {
       const path = `merged nodes[${index}]`
@@ -301,7 +338,8 @@ export function hydrationPlanOf(candidates: ReadonlyArray<HydrationCandidate>, v
   return { detailEligibleIds: selectDetailedMergedPullRequestIds(candidates, verificationFromMs), hydratedIds: selectDetailedMergedPullRequestIds(candidates, verificationFromMs, reviewed), reviewCounts }
 }
 
-export effect function planMergedPullRequestHydration(candidates: ReadonlyArray<HydrationCandidate>, verificationFromMs: number) {
+export effect function planMergedPullRequestHydration(candidates: ReadonlyArray<HydrationCandidate>, verificationFromMs: number, rereads?: Rereads) {
   if (!Number.isFinite(verificationFromMs)) throw new MergedRecordInvalid({ message: "verificationWindowFrom must be a valid date" })
-  return hydrationPlanOf(candidates, verificationFromMs, try collectReviewCensus(candidates.map(({ outcome }) => ({ id: outcome.id })), 2))
+  const reviewCounts = try collectReviewCensus(candidates.map(({ outcome }) => ({ id: outcome.id })), 2, rereads)
+  return hydrationPlanOf(candidates.filter(({ outcome }) => reviewCounts.has(outcome.id)), verificationFromMs, reviewCounts)
 }

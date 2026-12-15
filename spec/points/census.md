@@ -85,6 +85,14 @@ listed) is read again from scratch, alone, at most twice; one complete read
 is kept and two reads are never combined. If it still changes, a `delta`
 keeps the base's version when the base holds the item and otherwise leaves it
 out, a `full` read leaves it out, and in both the item goes on the dirty list.
+In `full` and `delta` modes an item GitHub stops resolving while it is read
+(`NOT_FOUND` for its own node, or for a commit it lists, in hydration, paging
+or a review census) is left out in the same way without another read, logged
+by node id and put on the dirty list, and the rest is read with no
+recollection (operator decision, 15 December 2026: one vanished pull request
+had restarted a four-hour listing). A run that left any item out confirms,
+before its evidence is read, that every repository still resolves to the same
+node; a repository that does not stops the run. Strict mode is unchanged.
 
 For the exact Slop historical replay, GitHub Search can omit a merged
 pull request that still belongs to the repository. The canonical census

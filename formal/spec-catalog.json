@@ -22402,7 +22402,7 @@
     },
     {
       "path": "spec/points/census.md",
-      "sha256": "e1efd59ae74ee3dbd0727c1da37d4d8471d4975a5f105e551ffb4e6a4683d927",
+      "sha256": "f93c9ab39b042f3dde3de184b223ee56ea4a8ba551fb7a5cbb88ec132b51bdf0",
       "module": "points__census",
       "stories": [
         {
@@ -22411,11 +22411,11 @@
         },
         {
           "heading": "Story: Reapply the current bands to eligible unpaid September and October work only",
-          "line": 595
+          "line": 603
         },
         {
           "heading": "Story: Delta collection",
-          "line": 631
+          "line": 639
         }
       ],
       "rules": [
@@ -22476,7 +22476,7 @@
         },
         {
           "heading": "Story: Collect a complete inventory and a decision for every item / Every retained item has a deterministic, fail-closed selection decision with all its reasons",
-          "line": 165,
+          "line": 173,
           "definitions": [
             "Reason",
             "Status",
@@ -22501,7 +22501,7 @@
         },
         {
           "heading": "Story: Collect a complete inventory and a decision for every item / Only a complete census is ready for publication",
-          "line": 232,
+          "line": 240,
           "definitions": [
             "alwaysItemsDistinct",
             "alwaysCursorsDistinct",
@@ -22514,7 +22514,7 @@
         },
         {
           "heading": "Story: Collect a complete inventory and a decision for every item / A maintainer claim counts only from a trusted association or a claim label, and a claim comment lapses after seven days",
-          "line": 252,
+          "line": 260,
           "definitions": [
             "claimMaxAgeMs",
             "ClaimSource",
@@ -22537,7 +22537,7 @@
         },
         {
           "heading": "Story: Collect a complete inventory and a decision for every item / A live collection spends at most 9,900 GraphQL cost points per rate-limit window, keeps a 100-point reserve and recollects a changed review census once within the same budget",
-          "line": 314,
+          "line": 322,
           "definitions": [
             "maxGenerationCost",
             "rateLimitReserve",
@@ -22574,7 +22574,7 @@
         },
         {
           "heading": "Story: Collect a complete inventory and a decision for every item / A split Search range whose children disagree with the parent count is repeated once",
-          "line": 426,
+          "line": 434,
           "definitions": [
             "searchSafeResultLimit",
             "minimumSearchSliceMs",
@@ -22607,7 +22607,7 @@
         },
         {
           "heading": "Story: Collect a complete inventory and a decision for every item / An optional discussion probe starts only with two available points and never waits for quota to probe",
-          "line": 508,
+          "line": 516,
           "definitions": [
             "probeCost",
             "ProbeAnswer",
@@ -22626,7 +22626,7 @@
         },
         {
           "heading": "Story: Collect a complete inventory and a decision for every item / Simulation samples include repeated cursors, count changes and blocked items",
-          "line": 548,
+          "line": 556,
           "definitions": [
             "human",
             "emptyPage",
@@ -22644,7 +22644,7 @@
         },
         {
           "heading": "Story: Reapply the current bands to eligible unpaid September and October work only / The band reapplication touches only eligible unpaid work from 1 September through 31 October 2026",
-          "line": 601,
+          "line": 609,
           "definitions": [
             "AwardStage",
             "BandedWork",
@@ -22661,7 +22661,7 @@
         },
         {
           "heading": "Story: Delta collection / A base is used only when its digests match and its last full read is under 8 days old",
-          "line": 633,
+          "line": 641,
           "definitions": [
             "baseMaxAgeMs",
             "BaseVerdict",
@@ -22674,7 +22674,7 @@
         },
         {
           "heading": "Story: Delta collection / A delta reads every item that search, the event log, the open list or the dirty list names as changed since the base, and every item a base record relates to one",
-          "line": 666,
+          "line": 674,
           "definitions": [
             "deltaLookbackMs",
             "changedSinceMs",
@@ -22690,7 +22690,7 @@
         },
         {
           "heading": "Story: Delta collection / A delta replaces every item it read again by node id, carries the rest of the base and drops what left the window",
-          "line": 724,
+          "line": 732,
           "definitions": [
             "inDeltaWindow",
             "baseKept",
@@ -22711,7 +22711,7 @@
         },
         {
           "heading": "Story: Delta collection / A delta reuses an unchanged item's saved answers and reads its journals, registry and feeds fresh",
-          "line": 779,
+          "line": 787,
           "definitions": [
             "reusesSaved",
             "lawStrictAndFullNeverReuse",
@@ -22723,7 +22723,7 @@
         },
         {
           "heading": "Story: Delta collection / A collection reads a base only for a delta, reads everything when the base cannot serve it, and saves a base only after it succeeded",
-          "line": 835,
+          "line": 843,
           "definitions": [
             "RequestedMode",
             "BaseStatus",
@@ -22737,7 +22737,7 @@
         },
         {
           "heading": "Story: Delta collection / A verify run compares a delta with a full read at the same cutoff and publishes the full read",
-          "line": 900,
+          "line": 908,
           "definitions": [
             "DifferenceVerdict",
             "differenceVerdict",
@@ -22750,7 +22750,7 @@
         },
         {
           "heading": "Story: Delta collection / A delta reads one in fifty unchanged merged pull requests live and saves no base when one scores differently",
-          "line": 939,
+          "line": 947,
           "definitions": [
             "deltaAuditOneIn",
             "auditSampled",
@@ -22790,15 +22790,15 @@
         },
         {
           "target": "./ingestion.md",
-          "line": 365
+          "line": 373
         },
         {
           "target": "./collectionMemo.md",
-          "line": 840
+          "line": 848
         },
         {
           "target": "./keptNodeAnswers.md",
-          "line": 841
+          "line": 849
         }
       ]
     },
