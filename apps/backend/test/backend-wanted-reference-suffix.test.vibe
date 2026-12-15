@@ -1,0 +1,12 @@
+// spec/backend/wantedItems.md, "Story: Find the wanted work of a project"
+import { assert, describe, it } from "@effect/vitest"
+import { wantedReferences } from "../src/client/wantedItems.vibe"
+
+describe("wanted item references", () => {
+  it.effect("reads no reference whose number runs into a word", () => effect {
+    assert.deepStrictEqual(wantedReferences("see /projects/foo#wanted-1abc"), [])
+    assert.deepStrictEqual(wantedReferences("see /projects/foo#wanted-1-2"), [])
+    assert.deepStrictEqual(wantedReferences("see /projects/foo#wanted-12."), [{ projectId: "foo", number: 12 }])
+    assert.deepStrictEqual(wantedReferences("(/projects/foo-bar#wanted-3)"), [{ projectId: "foo-bar", number: 3 }])
+  })
+})
