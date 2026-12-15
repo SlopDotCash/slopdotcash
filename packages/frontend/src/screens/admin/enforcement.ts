@@ -76,5 +76,7 @@ export function namesAccounts(action: EnforcementAction, decisionRequired: boole
 
 /** @throws {never} */
 export function isWebLink(reference: string): boolean {
-  return /^https?:\/\//iu.test(reference);
+  if (!/^https?:\/\/[^/\s?#]+/iu.test(reference) || /\s/u.test(reference)) return false;
+  const parsed = URL.parse(reference);
+  return parsed !== null && (parsed.protocol === "http:" || parsed.protocol === "https:") && parsed.hostname !== "";
 }
