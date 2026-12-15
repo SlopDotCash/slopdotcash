@@ -583,6 +583,10 @@ describe("emulate/verify", () => {
     const fakeGh = "ghp_1234567890abcdef1234567890abcdef";
     const fakeSlack = "xoxb-1234567890-abcdef123456";
     const fakeGoogle = "AIzaSyD-1234567890abcdef1234567890";
+    const fakeAgeSecret =
+      "AGE-SECRET-KEY-1" +
+      "QPZRY9X8GF2TVDW0S3JN54KHCE6MUA7L".repeat(2).slice(0, 58);
+    const fakeAgeRecipient = "age1" + "q".repeat(58);
 
     const headers = redactHeaders({
       Authorization: `Bearer ${fakeJwt}`,
