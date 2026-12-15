@@ -90,7 +90,7 @@ export const AddedRepository = Schema.Struct({
   displayName: Schema.String,
   githubUrl: Schema.String,
   description: Schema.String,
-  integrationBranch: Schema.String,
+  integrationBranch: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(255)),
   githubId: Schema.String,
   nodeId: Schema.String,
 });
