@@ -78,7 +78,7 @@ export function isSafePath(path: string): boolean {
     //@ decreases path.length + 1 - i
     if (i === path.length || path.charCodeAt(i) === 47) {
       const segment = path.slice(start, i);
-      if (segment.length === 0 || isDotSegment(segment)) return false;
+      if (segment.length === 0 || isDotSegment(segment) || segment.toLowerCase() === ".git") return false;
       start = i + 1;
     }
     i = i + 1;
