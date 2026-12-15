@@ -292,6 +292,38 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect(redactUrl("https://rpc.ankr.com/eth/a1b2c3d4")).toBe("https://rpc.ankr.com/eth/a1b2c3d4");
   });
 
+  it("redacts and detects Xendit, Midtrans, Zerion, and Sourcegraph secret keys", () => {
+    const secrets: ReadonlyArray<readonly [string, string]> = [
+      [`xnd_production_${"test".repeat(8)}`, "xendit-secret-key"],
+      [`xnd_development_${"test".repeat(8)}`, "xendit-secret-key"],
+      [`Mid-server-${"test".repeat(8)}`, "midtrans-server-key"],
+      [`SB-Mid-server-${"test".repeat(8)}`, "midtrans-server-key"],
+      [`zk_dev_${"test".repeat(8)}`, "zerion-api-key"],
+      [`zk_prod_${"test".repeat(8)}`, "zerion-api-key"],
+      [`sgp_${"ab12".repeat(10)}`, "sourcegraph-access-token"],
+      [`sgp_local_${"cd34".repeat(10)}`, "sourcegraph-access-token"],
+      [`sgp_${"ab12".repeat(4)}_${"ef56".repeat(10)}`, "sourcegraph-access-token"],
+    ];
+    for (const [secret, reason] of secrets) {
+      expect(redactStringSecrets(`config ${secret} end`)).toBe(`config ${REDACTED} end`);
+      expect(findSecrets(secret).some((m) => m.reason === reason)).toBe(true);
+    }
+    const lookalikes = [
+      `xnd_public_${"test".repeat(8)}`,
+      "xnd_production_short",
+      `Mid-client-${"test".repeat(8)}`,
+      `SB-Mid-client-${"test".repeat(8)}`,
+      `zk_test_${"test".repeat(8)}`,
+      "zk_dev_short",
+      `sgp_${"ab12".repeat(4)}`,
+      `sgp_${"ghij".repeat(10)}`,
+    ];
+    for (const lookalike of lookalikes) {
+      expect(redactStringSecrets(`config ${lookalike} end`)).toBe(`config ${lookalike} end`);
+      expect(findSecrets(lookalike)).toEqual([]);
+    }
+  });
+
   it("redacts contextual EVM private keys, Solana 64-byte keypairs, and Web3 headers without false positives", () => {
     const raw = {
       deployer: evmPrivKey,
