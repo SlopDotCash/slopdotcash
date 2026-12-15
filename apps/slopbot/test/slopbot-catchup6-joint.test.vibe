@@ -136,6 +136,18 @@ function ordinaryCountHandler(world: Seeded, head: string, merge: string, omit: 
   }
 }
 
+function withoutAccounts(inner: Handler, gone: (id: string) => boolean, asked: string[][]): Handler {
+  return async (request) => {
+    if (new URL(request.url).pathname !== "/graphql") return inner(request)
+    const body = await request.clone().json() as { readonly query: string; readonly variables: { readonly ids?: ReadonlyArray<string> } }
+    const ids = body.variables.ids ?? []
+    if (!body.query.includes("... on User{id login avatarUrl url}") || !ids.some(gone)) return inner(request)
+    asked.push([...ids])
+    const errors = ids.flatMap((id, index) => gone(id) ? [{ type: "NOT_FOUND", path: ["nodes", index], message: `Could not resolve to a node with the global id of '${id}'.` }] : [])
+    return WebResponse.json({ data: { nodes: ids.map((id) => gone(id) ? null : { __typename: "User", id }), rateLimit: { cost: 1, limit: 5000, remaining: 4999, resetAt: "2099-01-01T00:00:00Z" } }, errors })
+  }
+}
+
 effect function ordinaryRecord(world: Seeded, handler: Handler, number: number) {
   provide githubOverHandler(world, handler), acceptanceRecorder().layer, noRetainedCopies, webCrypto {
     const repositoryPolicy = policyOf(world)
@@ -233,6 +245,8 @@ describe('Recover complete history at a fixed sequence boundary (spec/slopbot/va
       const matched: WorkUnitRecord = { ...record, units }
       const kept: WorkUnitRecord = { ...changed, units }
       const before = [try readNow(matched, policyOf(world)), try readNow(kept)]
+      const askedAccounts: string[][] = []
+      const accountGone = try collected(world, { joint: new Map([[5, try journalRows([matched])]]), single: new Map() }, { value: [try outcomeOf(world, 5)], attribution: [] }, withoutAccounts(ordinaryCountHandler(world, head, merge, false), () => true, askedAccounts))
       const reviewed = (submittedAt: string) => Effect.try(() => git.addReview(repository, 5, { author: "carol", state: "APPROVED", body: "Seen after the merge.", submittedAt }))
       const late = try reviewed("2026-11-11T09:00:00Z")
       const after = [try readNow(matched, policyOf(world)), try readNow(kept)]
@@ -246,6 +260,8 @@ describe('Recover complete history at a fixed sequence boundary (spec/slopbot/va
       const statusNow = (recorded: WorkUnitRecord) => Effect.map(readNow(recorded), ([status]) => status)
       try same({
         before,
+        accountGone: [accountGone.kind, ...jointOf(accountGone).map(([, status, unavailable]) => [status, unavailable])],
+        accountReads: askedAccounts.length,
         after,
         shownToItsProducer: try statusNow(naming("none")),
         lateReviewPaid: try statusNow(naming("triage")),
@@ -256,6 +272,8 @@ describe('Recover complete history at a fixed sequence boundary (spec/slopbot/va
         otherRubric: try statusNow({ ...kept, rubricVersion: "slop-value-2026-01-01" }),
       }, {
         before: [["assessed", units, [0]], ["assessed", units, [0]]],
+        accountGone: ["loaded", ["stale", false]],
+        accountReads: 1,
         after: [["assessed", units, [1]], ["assessed", units, [1]]],
         shownToItsProducer: "assessed",
         lateReviewPaid: "stale",
