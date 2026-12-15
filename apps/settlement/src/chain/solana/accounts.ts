@@ -22,6 +22,7 @@ export type AccountIssue =
   | "wrongSize"
   | "wrongDiscriminator"
   | "invalidFlag"
+  | "invalidState"
   | "invalidPurpose"
   | "wrongMint"
   | "wrongAuthority"
@@ -144,6 +145,9 @@ export function decodeProject(account: Account | undefined, program: Address): D
   return decodedBy(() => {
     const data = anchored(account, program, PROJECT_SIZES, "Project");
     const pending = key(data, 257);
+    const reserved = readU64(data, 200);
+    const free = readU64(data, 208) - readU64(data, 216) - readU64(data, 224) - readU64(data, 232) - reserved;
+    if (free < 0n || readU64(data, 324) > reserved || (data.length === PROJECT_SIZE && readU64(data, 332) > free)) throw new Refused("invalidState");
     return {
       owner: key(data, 8),
       projectId: hash(data, 40),

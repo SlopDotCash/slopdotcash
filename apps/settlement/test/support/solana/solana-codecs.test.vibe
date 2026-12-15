@@ -66,7 +66,7 @@ layer(Layer.mergeAll(Started, outbound), { excludeTestServices: true, timeout: "
       return built.kind === "refused" && built.issue in PLEDGE_REFUSALS ? PLEDGE_REFUSALS[built.issue as keyof typeof PLEDGE_REFUSALS] : built.kind
     }
     const pledgeAccount = (flag: number) => decodeMonthPledge({ owner: id, lamports: 1n, executable: false, data: bytesOf(MONTH_PLEDGE_SIZE, entry(program.accounts, "MonthPledge").discriminator, [[8, keyBytes(project)], [40, u32le(202612)], [44, u64le(9n as U64)], [52, Uint8Array.of(flag, 254)]]) }, id)
-    const projectAccount = (size: number) => decodeProject({ owner: id, lamports: 1n, executable: false, data: bytesOf(size, entry(program.accounts, "Project").discriminator, size === PROJECT_SIZE ? [[332, u64le(77n as U64)]] : []) }, id)
+    const projectAccount = (size: number) => decodeProject({ owner: id, lamports: 1n, executable: false, data: bytesOf(size, entry(program.accounts, "Project").discriminator, size === PROJECT_SIZE ? [[208, u64le(77n as U64)], [332, u64le(77n as U64)]] : []) }, id)
     const badFlag = pledgeAccount(2)
     const pledgedOpen = (size: number) => {
       const decoded = projectAccount(size)
