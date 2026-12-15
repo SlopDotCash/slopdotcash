@@ -159,10 +159,12 @@ function readPrefixUtf8(realFile: string, maxBytes: number): string {
   }
 }
 
-function extractTitle(realFile: string, relPosix: string): string {
+export function extractTitle(realFile: string, relPosix: string): string {
   const fallback = path.posix.basename(relPosix, path.posix.extname(relPosix));
   try {
-    const chunk = readPrefixUtf8(realFile, TITLE_SCAN_BYTES);
+    const chunk = readPrefixUtf8(realFile, TITLE_SCAN_BYTES)
+      .replace(/<!--[\s\S]*?(?:-->|$)/g, "")
+      .replace(/<(script|style)\b[^>]*>[\s\S]*?(?:<\/\1\s*>|$)/gi, "");
     const openMatch = /<title\b[^>]*>/i.exec(chunk);
     if (!openMatch) return fallback;
     const start = openMatch.index + openMatch[0].length;
