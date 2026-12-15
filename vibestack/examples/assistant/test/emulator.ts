@@ -225,7 +225,7 @@ export async function startAssistantEmulator(
   });
 }
 
-async function requestJson(
+export async function requestJson(
   origin: string,
   method: "GET" | "POST",
   pathname: string,
@@ -241,7 +241,10 @@ async function requestJson(
     ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
   });
   const retryAfterHeader = res.headers.get("retry-after");
-  const retryAfter = retryAfterHeader ? Number(retryAfterHeader) : undefined;
+  const retryAfterSeconds = retryAfterHeader ? Number(retryAfterHeader) : undefined;
+  const retryAfterDate = retryAfterHeader && !Number.isFinite(retryAfterSeconds) ? Date.parse(retryAfterHeader) : Number.NaN;
+  const retryAfter = Number.isFinite(retryAfterSeconds) ? Math.max(0, retryAfterSeconds)
+    : Number.isFinite(retryAfterDate) ? Math.max(0, Math.ceil((retryAfterDate - Date.now()) / 1000)) : undefined;
   const parsedBody = await res.json();
   return {
     status: res.status,
