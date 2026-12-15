@@ -255,6 +255,7 @@ export const searchReferencesQuery = `
           body
           createdAt
           updatedAt
+          lastEditedAt
           mergedAt
           author { ...LeaderboardActor }
           additions
@@ -280,7 +281,7 @@ export const reviewedMergedNodesQuery = `
     nodes(ids: $ids) {
       __typename
       ... on PullRequest {
-        id state number title url body createdAt updatedAt mergedAt
+        id state number title url body createdAt updatedAt lastEditedAt mergedAt
         author { ...LeaderboardActor }
         additions deletions baseRefName baseRefOid headRefOid
         repository { id }
@@ -634,6 +635,7 @@ export interface MergedOutcome {
   readonly body: string
   readonly createdAt: string
   readonly updatedAt: string
+  readonly lastEditedAt?: string | null
   readonly mergedAt: string
   readonly headRefOid: string
   readonly author: Actor | null
