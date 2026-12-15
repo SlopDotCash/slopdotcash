@@ -118,6 +118,21 @@ it("renders a lucide Check icon inside a checked Checkbox", () => {
   expect(svg?.classList.contains("lucide-check")).toBe(true);
 });
 
+it("shows a metric detail of zero instead of dropping it", () => {
+  const host = show(
+    <dl>
+      <Metric label="Merges" value="3" detail={0} />
+    </dl>,
+  );
+  expect([...host.querySelectorAll("dd")].map((dd) => dd.textContent)).toEqual(["3", "0"]);
+  const empty = show(
+    <dl>
+      <Metric label="Merges" value="3" detail="" />
+    </dl>,
+  );
+  expect(empty.querySelectorAll("dd")).toHaveLength(1);
+});
+
 it("shows a name's first grapheme whole as its initial, never half a character", () => {
   expect(initialOf("\u{1f680} Rocket")).toBe("\u{1f680}");
   expect(initialOf("E\u0301lan")).toBe("E\u0301");
