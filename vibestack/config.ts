@@ -1152,7 +1152,7 @@ function expandWorkspacePattern(root: string, pattern: string): string[] {
     const re = hasWild ? new RegExp(`^${part.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replaceAll("*", "[^/]*")}$`) : undefined;
     if (part === "**") {
       for (const rel of frontier) {
-        if (index < parts.length - 1 && rel) next.push(rel);
+        if (index < parts.length - 1) next.push(rel);
         const walk = (at: string) => {
           let entries: fs.Dirent[];
           try { entries = fs.readdirSync(at ? path.join(root, at) : root, { withFileTypes: true }); } catch { return; }

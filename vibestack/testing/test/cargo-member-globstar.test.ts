@@ -18,6 +18,19 @@ describe("cargoWorkspaceMemberDirs", () => {
     }
   });
 
+  it("matches a root-level crate through a leading ** member glob", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cargo-globstar-"));
+    try {
+      fs.writeFileSync(path.join(dir, "Cargo.toml"), '[workspace]\nmembers = ["**/crates"]\n');
+      for (const member of ["crates", "a/crates", "a/b/crates"]) {
+        fs.mkdirSync(path.join(dir, member), { recursive: true });
+      }
+      expect([...cargoWorkspaceMemberDirs(dir)].sort()).toEqual(["a/b/crates", "a/crates", "crates"]);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it("still reads a one-level member glob as one level", () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cargo-globstar-"));
     try {
