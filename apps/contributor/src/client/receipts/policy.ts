@@ -95,6 +95,15 @@ export function usageVerdict(u: UsageFigures): UsageVerdict {
       || u.totalTokens !== 0 || !u.costIsZero || u.sessionCount !== 0) return "UnavailableNotZero";
     return "Consistent";
   }
-  if (!u.measured || u.totalTokens === 0 || u.sessionCount === 0) return "AvailableEmpty";
+  const counts = [u.inputTokens, u.outputTokens, u.cacheCreationTokens, u.cacheReadTokens, u.totalTokens, u.sessionCount];
+  let countsWhole = true;
+  let i = 0;
+  while (i < counts.length) {
+    //@ invariant 0 <= i && i <= counts.length
+    //@ decreases counts.length - i
+    if (!Number.isSafeInteger(counts[i]) || counts[i] < 0) countsWhole = false;
+    i = i + 1;
+  }
+  if (!u.measured || !countsWhole || u.totalTokens === 0 || u.sessionCount === 0) return "AvailableEmpty";
   return "Consistent";
 }
