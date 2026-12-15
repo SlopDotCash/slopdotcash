@@ -100,6 +100,10 @@ function approversOf(bounty: Bounty): ProgramApprovers {
   return { technical: ids(bounty.approvers.technical), financial: ids(bounty.approvers.financial), dispute: ids(bounty.approvers.dispute), sponsor: sponsor === undefined || sponsor === null ? [] : [sponsor] }
 }
 
+export function acknowledgeHoursOf(value: unknown): number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 1 && value <= 336 ? value : 0
+}
+
 effect function current(projectId: string) {
   const row = try first(ProjectRow, sql`SELECT manifest, revision FROM projects WHERE id = ${projectId}`)
   if (row === undefined) return undefined
@@ -111,7 +115,7 @@ effect function current(projectId: string) {
     approvers: bounty === undefined ? undefined : approversOf(bounty),
     status: bounty?.status,
     closesAt: bounty?.capacity.closesAt ?? undefined,
-    acknowledgeHours: typeof acknowledgeHours === "number" ? acknowledgeHours : 0,
+    acknowledgeHours: acknowledgeHoursOf(acknowledgeHours),
   } satisfies ReportingProgram
 }
 

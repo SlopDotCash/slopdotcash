@@ -1,0 +1,11 @@
+// spec/security/journey.md, "Story: Carry one report from durable receipt to a decision and optional forwarding"
+import { assert, describe, it } from "@effect/vitest"
+import { acknowledgeHoursOf } from "../src/receipt/program.vibe"
+
+const citation = `spec/security/journey.md, "Story: Carry one report from durable receipt to a decision and optional forwarding"`
+
+describe("acknowledgeHoursOf", () => {
+  it(`reads only a real acknowledgement window from a program (${citation})`, () => {
+    assert.deepStrictEqual([1, 24, 336, 0, -1, 1.5, 337, Number.NaN, Number.POSITIVE_INFINITY, "24", undefined].map((value) => acknowledgeHoursOf(value)), [1, 24, 336, 0, 0, 0, 0, 0, 0, 0, 0])
+  })
+})
