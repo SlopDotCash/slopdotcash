@@ -150,17 +150,17 @@ function shapeSignature(node: ShapeNode): string {
     case "number":
     case "string":
     case "unknown":
-      return node.kind;
+      return JSON.stringify([node.kind]);
     case "array":
-      return `array<${shapeSignature(node.item)}>`;
+      return JSON.stringify(["array", shapeSignature(node.item)]);
     case "object": {
       const entries = Object.keys(node.fields)
         .sort()
-        .map((k) => `${k}:${shapeSignature(node.fields[k]!)}`);
-      return `{${entries.join(",")}}`;
+        .map((k) => [k, shapeSignature(node.fields[k]!)]);
+      return JSON.stringify(["object", entries]);
     }
     case "union":
-      return node.variants.map(shapeSignature).sort().join("|");
+      return JSON.stringify(["union", node.variants.map(shapeSignature).sort()]);
   }
 }
 
