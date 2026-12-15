@@ -26,7 +26,7 @@ export const FundingDeployment = Schema.Struct({
   programId: Schema.optional(Schema.NullOr(Schema.String)),
   projectPda: Schema.optional(Schema.NullOr(Schema.String)),
   kind: Schema.optional(Schema.String),
-});
+}).check(Schema.makeFilter((deployment) => deployment.projectPda == null || deployment.projectPda.trim() === "" || (deployment.programId != null && deployment.programId.trim() !== ""), { expected: "a funding deployment project pda accompanies its program id" }));
 
 export const FundingAsset = Schema.Struct({ network: Schema.String, address: Schema.String, decimals: Schema.Number });
 
