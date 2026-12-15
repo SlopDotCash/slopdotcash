@@ -181,7 +181,7 @@ function mergeShapes(a: ShapeNode, b: ShapeNode): ShapeNode {
       return { kind: "array", item: mergeShapes(a.item, b.item) };
     }
     if (a.kind === "object" && b.kind === "object") {
-      const fields: Record<string, ShapeNode> = {};
+      const fields: Record<string, ShapeNode> = Object.create(null);
       const keys = new Set([...Object.keys(a.fields), ...Object.keys(b.fields)]);
       for (const key of [...keys].sort()) {
         const left = a.fields[key];
@@ -231,7 +231,7 @@ export function extractShape(value: unknown, options?: ExtractShapeOptions): Sha
       return { kind: "array", item: merged };
     }
     if (typeof val === "object") {
-      const fields: Record<string, ShapeNode> = {};
+      const fields: Record<string, ShapeNode> = Object.create(null);
       for (const fieldKey of Object.keys(val as Record<string, unknown>).sort()) {
         const lower = fieldKey.toLowerCase();
         if (ignore.has(lower)) continue;
@@ -278,7 +278,7 @@ function describeShape(node: ShapeNode): string {
 
 function stripIgnoredFromNode(node: ShapeNode, ignore: ReadonlySet<string>, stripVolatileKeys: boolean): ShapeNode {
   if (node.kind === "object") {
-    const fields: Record<string, ShapeNode> = {};
+    const fields: Record<string, ShapeNode> = Object.create(null);
     for (const [k, v] of Object.entries(node.fields)) {
       const lower = k.toLowerCase();
       if (ignore.has(lower)) continue;
