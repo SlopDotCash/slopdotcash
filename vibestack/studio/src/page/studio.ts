@@ -273,11 +273,15 @@ function isPctPoint(value: unknown): value is PctPoint {
     && value.length === 2
     && typeof value[0] === "number"
     && Number.isFinite(value[0])
+    && value[0] >= 0
+    && value[0] <= 100
     && typeof value[1] === "number"
-    && Number.isFinite(value[1]);
+    && Number.isFinite(value[1])
+    && value[1] >= 0
+    && value[1] <= 100;
 }
 
-function parseProtoMessage(data: unknown): ProtoToParentMessage | undefined {
+export function parseProtoMessage(data: unknown): ProtoToParentMessage | undefined {
   if (!data || typeof data !== "object") return undefined;
   const raw = data as Record<string, unknown>;
   if (raw.type === "vs-proto:ready" && typeof raw.file === "string" && typeof raw.title === "string") {
