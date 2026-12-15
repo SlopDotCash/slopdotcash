@@ -28,7 +28,7 @@ export const FundingDeployment = Schema.Struct({
   kind: Schema.optional(Schema.String),
 });
 
-export const FundingAsset = Schema.Struct({ network: Schema.String, address: Schema.String, decimals: Schema.Number });
+export const FundingAsset = Schema.Struct({ network: Schema.String.check(Schema.isPattern(/^\S(?:.*\S)?$/u)), address: Schema.String.check(Schema.isPattern(/^\S(?:.*\S)?$/u)), decimals: Schema.Number });
 
 export const FundingReward = Schema.Struct({
   kind: Schema.String,
