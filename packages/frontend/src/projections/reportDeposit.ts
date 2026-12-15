@@ -33,7 +33,7 @@ const statusText: Readonly<Record<ReportDepositState, string>> = {
 };
 
 const payPathPattern = /^\/fee\/report\/(sc_[A-Za-z0-9_-]{8,72})$/u;
-const baseUnitsPattern = /^[1-9][0-9]{0,38}$/u;
+const baseUnitsPattern = /^(?:0|[1-9][0-9]{0,38})$/u;
 
 /** @throws {never} */
 export function reportDepositStatus(value: unknown): ReportDepositStatus | null {
