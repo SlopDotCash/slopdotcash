@@ -23,6 +23,7 @@ import {
   widgetName,
   widgetPatch,
 } from "./support/evidenceWorker.vibe"
+import { answerNext } from "./support/workUnitsWorker.vibe"
 
 const helloBlobSha = "ce013625030ba8dba906f756967f9e9ca394464a"
 const filesPage = (page: number) => new RegExp(`^GET /repos/ada/widgets/pulls/1/files\\?per_page=100&page=${page}$`, "u")
@@ -148,9 +149,12 @@ it.live('Outgoing references resolve only through their link destination and pub
     }, {
       references,
       unavailable: [{ repository, repositoryNodeId: world.repositoryNodeId, number: 23 }],
-      limitations: ["Outgoing reference is unavailable or private"],
+      limitations: [],
       queries: 6,
     })
+    try failNext(world.fake, "GET /repos/carol/secret", { status: 503 })
+    const outage = try collectReferenceEvidence(repository, world.referencesPull)
+    try same(outage.limitations, ["Outgoing reference is unavailable or private"])
   }
 })
 
@@ -210,5 +214,34 @@ it.live('A closed pull request whose integration branch was renamed stays unreso
       moved: ["Indirect integration: registered integration branch is unavailable"],
       unavailable: "GitHubUnavailable",
     })
+  }
+})
+
+it.live('A pull request opened after the push that integrated the work has no indirect acceptance, while one already open then is examined (spec/slopbot/workUnits.md, "A claim is one changed path in one commit and belongs to its first accepted carrier")', () => effect {
+  const world = try seeded()
+  const source = {
+    repository,
+    repositoryNodeId: world.repositoryNodeId,
+    repositoryPolicy: { ...policyOf(world), integrationBranch: "main" },
+    pull: { number: 9, state: "closed", merged_at: null, closed_at: "2026-11-14T00:00:00Z", head: { sha: world.head } },
+    commits: [{ sha: world.head, parents: [{ sha: world.base }] }],
+    comments: [{ body: `Merged in https://github.com/${repository}/commit/${world.merge}` }],
+  } as unknown as IndirectSource
+  const changes = () => Effect.succeed({ commit: { sha: world.merge, parents: [{ sha: world.base }, { sha: world.head }], files: [] }, limitations: [] } as never)
+  const run = { id: 7, event: "push", head_branch: "main", head_sha: world.merge, created_at: "2026-11-12T00:00:00Z", html_url: `https://github.com/${repository}/actions/runs/7`, repository: { node_id: world.repositoryNodeId } }
+  effect function openedAt(created: string) {
+    try answerNext(world.fake, `/commits/${world.merge}?per_page=100&page=1`, { sha: world.merge, parents: [{ sha: world.base }, { sha: world.head }] })
+    try answerNext(world.fake, "/branches/main", { name: "main", commit: { sha: world.merge } })
+    try answerNext(world.fake, `/compare/${world.merge}...${world.merge}`, { status: "identical", merge_base_commit: { sha: world.merge } })
+    try answerNext(world.fake, "/actions/runs?", { total_count: 1, workflow_runs: [run] })
+    try answerNext(world.fake, `/compare/${world.head}...${world.head}`, { status: "identical", merge_base_commit: { sha: world.head } })
+    try answerNext(world.fake, `/compare/${world.head}...${world.base}`, { status: "behind", merge_base_commit: { sha: world.base } })
+    try answerNext(world.fake, "/pulls/9", { created_at: created })
+    return Effect.map(collectIndirectAcceptance(source, changes), (outcome) => outcome.acceptance === undefined && outcome.limitations.length === 0 ? "none" : "examined") catch () => "examined"
+  }
+  provide githubOver(world) {
+    const later = try openedAt("2026-11-13T00:00:00Z")
+    const earlier = try openedAt("2026-11-11T00:00:00Z")
+    try same({ later, earlier }, { later: "none", earlier: "examined" })
   }
 })

@@ -44847,7 +44847,7 @@
     },
     {
       "path": "spec/slopbot/valueEvidence.md",
-      "sha256": "919b5f2c1cab1ea144da74dcabff2872c6fdb382fa90726237de251bc1ddc04f",
+      "sha256": "c23444cf04010b54e885ee7f92f60ad74e70295357d48198501c0df9c662a3c4",
       "module": "slopbot__valueEvidence",
       "stories": [
         {
@@ -44879,7 +44879,7 @@
         },
         {
           "heading": "Story: Value only evidence that is complete and hash-verified / A merge with more than two parents that has the head as a parent integrates that head",
-          "line": 79,
+          "line": 83,
           "definitions": [
             "octopusIntegratesHead",
             "lawTwoParentsNeverOctopus",
@@ -44889,7 +44889,7 @@
         },
         {
           "heading": "Story: Value only evidence that is complete and hash-verified / Absence is proved only by a hash-verified tree, never by a 404",
-          "line": 101,
+          "line": 105,
           "definitions": [
             "TreeRead",
             "PathLookup",
@@ -44906,7 +44906,7 @@
         },
         {
           "heading": "Story: Value only evidence that is complete and hash-verified / A blob, tree or binary claim counts only when its git object hash matches the bytes read",
-          "line": 146,
+          "line": 150,
           "definitions": [
             "ObjectKind",
             "ObjectRead",
@@ -44928,7 +44928,7 @@
         },
         {
           "heading": "Story: Value only evidence that is complete and hash-verified / Line counts come from the exact patch or from hash-verified file text, and must sum to the commit's totals",
-          "line": 207,
+          "line": 211,
           "definitions": [
             "LineSource",
             "FileLines",
@@ -44948,7 +44948,7 @@
         },
         {
           "heading": "Story: Value only evidence that is complete and hash-verified / An accepted-patch replay counts only when every submitted file replays onto the accepted parent to the exact accepted bytes",
-          "line": 278,
+          "line": 282,
           "definitions": [
             "ReplayFile",
             "ReplayProof",
@@ -44962,7 +44962,7 @@
         },
         {
           "heading": "Story: Value only evidence that is complete and hash-verified / Accepted-commit census pages past the GraphQL limit through compare and refuses an overflow",
-          "line": 318,
+          "line": 322,
           "definitions": [
             "CensusPull",
             "CensusQuery",
@@ -44980,7 +44980,7 @@
         },
         {
           "heading": "Story: Value only evidence that is complete and hash-verified / A complete census is shared for an hour after the source it serves was accepted",
-          "line": 370,
+          "line": 374,
           "definitions": [
             "censusShareMillis",
             "censusReusable",
@@ -45945,7 +45945,7 @@
     },
     {
       "path": "spec/slopbot/workUnits.md",
-      "sha256": "60112f6912a48c4329e6e5a953d48e982d273bcfcb19520cf27e9f3fced6ff88",
+      "sha256": "84dcc9f78faca8e371e38bb6f487ff6336f9c3b784b99ba034bbaf9329434ebb",
       "module": "slopbot__workUnits",
       "stories": [
         {
@@ -45954,7 +45954,7 @@
         },
         {
           "heading": "Story: Append a joint record that consumes every affected predecessor",
-          "line": 267
+          "line": 323
         }
       ],
       "rules": [
@@ -45975,7 +45975,7 @@
         },
         {
           "heading": "Story: Prepare a group whose every claim is credited once / A referenced pull request that can never join the group is left out instead of holding it",
-          "line": 80,
+          "line": 83,
           "definitions": [
             "Discovery",
             "GroupJoin",
@@ -45988,8 +45988,25 @@
           ]
         },
         {
+          "heading": "Story: Prepare a group whose every claim is credited once / A mention joins two pull requests only from someone with standing",
+          "line": 119,
+          "definitions": [
+            "Mention",
+            "Pairing",
+            "linkedMention",
+            "possibleOriginal",
+            "mentionLeftOut",
+            "lawStrangerMentionNeedsAnOriginal",
+            "lawOpenMentionNeverJoins",
+            "lawTiedSourceIgnoresMentions",
+            "lawLinkedClosedMentionIsKept",
+            "mentionValues",
+            "pairingValues"
+          ]
+        },
+        {
           "heading": "Story: Prepare a group whose every claim is credited once / A pull request found only by reference in another UTC month is left out",
-          "line": 116,
+          "line": 172,
           "definitions": [
             "referenceOtherMonth",
             "lawSameMonthReferenceNotLeftOutForMonth",
@@ -46000,7 +46017,7 @@
         },
         {
           "heading": "Story: Prepare a group whose every claim is credited once / A carrier merged later outside the integration branch is left out",
-          "line": 141,
+          "line": 197,
           "definitions": [
             "promotedCarrier",
             "lawEarlierCarrierNeverLeftOut",
@@ -46011,7 +46028,7 @@
         },
         {
           "heading": "Story: Prepare a group whose every claim is credited once / A carrier too large to read whole is left out",
-          "line": 168,
+          "line": 224,
           "definitions": [
             "largeCarrier",
             "lawReadableCarrierNeverLeftOutForSize",
@@ -46020,7 +46037,7 @@
         },
         {
           "heading": "Story: Prepare a group whose every claim is credited once / An octopus merge that merged the head groups none of its parents",
-          "line": 198,
+          "line": 254,
           "definitions": [
             "octopusCarries",
             "lawOrdinaryMergeStillCarries",
@@ -46031,7 +46048,7 @@
         },
         {
           "heading": "Story: Prepare a group whose every claim is credited once / A candidate never merged that cannot be read whole is left out",
-          "line": 221,
+          "line": 277,
           "definitions": [
             "unreadUnmergedLeftOut",
             "lawMergedCandidateNeverLeftOutUnread",
@@ -46042,7 +46059,7 @@
         },
         {
           "heading": "Story: Prepare a group whose every claim is credited once / A complete partition assigns every claim to exactly one outcome",
-          "line": 247,
+          "line": 303,
           "definitions": [
             "completePartition",
             "lawPartialPartitionRefused",
@@ -46051,7 +46068,7 @@
         },
         {
           "heading": "Story: Append a joint record that consumes every affected predecessor / One transaction checks predecessors, legacy records, sources, claims and the publication fence",
-          "line": 269,
+          "line": 325,
           "definitions": [
             "JointRecord",
             "LegacyRecord",
@@ -46131,15 +46148,15 @@
         },
         {
           "target": "./historicalImport.md",
-          "line": 91
+          "line": 94
         },
         {
           "target": "../points/workUnits.md",
-          "line": 124
+          "line": 180
         },
         {
           "target": "./valueInference.md",
-          "line": 282
+          "line": 338
         }
       ]
     },
