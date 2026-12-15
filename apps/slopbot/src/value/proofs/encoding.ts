@@ -33,7 +33,24 @@ export function withoutWhitespace(text: string): string {
 
 /** @throws {never} */
 export function isGitLfsPointer(bytes: Uint8Array): boolean {
-  return new TextDecoder().decode(bytes.subarray(0, 80)).startsWith("version https://git-lfs.github.com/spec/");
+  if (bytes.length > 1024) return false;
+  let text: string;
+  try {
+    text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    return false;
+  }
+  const lines = text.split("\n");
+  if (lines.pop() !== "" || lines[0] !== "version https://git-lfs.github.com/spec/v1") return false;
+  const fields = new Map<string, string>();
+  for (const line of lines.slice(1)) {
+    const space = line.indexOf(" ");
+    if (space <= 0 || space === line.length - 1) return false;
+    const key = line.slice(0, space);
+    if (fields.has(key)) return false;
+    fields.set(key, line.slice(space + 1));
+  }
+  return /^sha256:[0-9a-f]{64}$/u.test(fields.get("oid") ?? "") && /^(?:0|[1-9][0-9]*)$/u.test(fields.get("size") ?? "");
 }
 
 function canonicalJson(value: unknown): string {
