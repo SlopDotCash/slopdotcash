@@ -90,6 +90,13 @@ function projectOfRepository(registry: ReceiptRegistry, repositoryId: unknown) {
   return registry.findLast((project) => project.repositories.some((repository) => repository.toLowerCase() === key));
 }
 
+function canonicalRepository(registry: ReceiptRegistry, repositoryId: unknown): string | undefined {
+  if (typeof repositoryId !== "string") return undefined;
+  const key = repositoryId.toLowerCase();
+  const project = projectOfRepository(registry, repositoryId);
+  return project?.repositories.find((repository) => repository.toLowerCase() === key);
+}
+
 const USAGE_REFUSALS: Record<Exclude<UsageVerdict, "Consistent">, string> = {
   UnavailableNotZero: "unavailable usage must contain zero values",
   AvailableEmpty: "available usage must contain tokens and sessions",
@@ -117,7 +124,9 @@ function markerOrRefusal(value: unknown, registry: ReceiptRegistry): RunMarker {
   ], "run marker.run.usage");
 
   const project = projectNamed(registry, run.project) ?? refuse("run marker project is not registered");
-  if (projectOfRepository(registry, run.repository)?.id !== project.id) refuse("run marker repository does not belong to the project");
+  const repository = canonicalRepository(registry, run.repository);
+  if (repository === undefined || projectOfRepository(registry, run.repository)?.id !== project.id)
+    refuse("run marker repository does not belong to the project");
   const schemaVersion = run.schema_version === "1" || run.schema_version === "2" ? run.schema_version : refuse("run marker schema_version is unsupported");
   if ((schemaVersion === "2") !== hasPolicyAcknowledgement) refuse("run marker policy acknowledgement does not match its schema");
   const runId = checked(RunId, run.run_id, "run marker run_id is invalid");
@@ -177,7 +186,7 @@ function markerOrRefusal(value: unknown, registry: ReceiptRegistry): RunMarker {
       schema_version: schemaVersion,
       run_id: runId,
       project: project.id,
-      repository: run.repository as string,
+      repository,
       started_at: startedAt,
       completed_at: completedAt,
       skill_sha256: skillSha256,
