@@ -18,7 +18,8 @@ export function wwwDotAt(text: string, i: number): boolean {
 //@ pure
 export function unsafeAt(text: string, i: number): boolean {
   //@ requires 0 <= i && i < text.length
-  return text.charCodeAt(i) === 60 ||
+  return text.charCodeAt(i) === 10 || text.charCodeAt(i) === 13 || text.charCodeAt(i) === 8232 || text.charCodeAt(i) === 8233 ||
+    text.charCodeAt(i) === 60 ||
     (text.charCodeAt(i) === 93 && i + 1 < text.length && (text.charCodeAt(i + 1) === 40 || text.charCodeAt(i + 1) === 58)) ||
     (text.charCodeAt(i) === 58 && i + 2 < text.length && text.charCodeAt(i + 1) === 47 && text.charCodeAt(i + 2) === 47) ||
     (text.charCodeAt(i) === 64 && i + 1 < text.length && text.charCodeAt(i + 1) !== 8203) ||
@@ -43,7 +44,8 @@ export function isNeutral(text: string): boolean {
 //@ pure
 export function piece(text: string, i: number): string {
   //@ requires 0 <= i && i < text.length
-  return text.charCodeAt(i) === 64 ? "@" + zeroWidthSpace
+  return text.charCodeAt(i) === 10 || text.charCodeAt(i) === 13 || text.charCodeAt(i) === 8232 || text.charCodeAt(i) === 8233 ? " "
+    : text.charCodeAt(i) === 64 ? "@" + zeroWidthSpace
     : text.charCodeAt(i) === 60 ? "&lt;"
     : text.charCodeAt(i) === 93 && i + 1 < text.length && (text.charCodeAt(i + 1) === 40 || text.charCodeAt(i + 1) === 58) ? "] "
     : text.charCodeAt(i) === 58 && i + 2 < text.length && text.charCodeAt(i + 1) === 47 && text.charCodeAt(i + 2) === 47 ? ":" + zeroWidthSpace
