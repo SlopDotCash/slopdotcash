@@ -34,7 +34,10 @@ const SECRET_HEADER_EXACT = new Set([
   "session-id",
 ]);
 
-const SECRET_HEADER_FRAGMENT = /(?:secret|token|key|password|passwd|credential|auth|cookie|signature)/i;
+const SECRET_HEADER_WORDS = new Set([
+  "secret", "secrets", "token", "tokens", "key", "keys", "apikey", "password", "passwords", "passwd",
+  "credential", "credentials", "auth", "oauth", "cookie", "cookies", "signature", "signatures", "session",
+]);
 
 const SECRET_QUERY_EXACT = new Set([
   "key",
@@ -287,7 +290,7 @@ export function isSecretKeyName(key: string): boolean {
 /** Determine whether an HTTP header name is sensitive and must be redacted. */
 export function isSecretHeaderName(name: string): boolean {
   const lower = name.toLowerCase();
-  return SECRET_HEADER_EXACT.has(lower) || SECRET_HEADER_FRAGMENT.test(lower);
+  return SECRET_HEADER_EXACT.has(lower) || splitIdentifierWords(name).some((word) => SECRET_HEADER_WORDS.has(word));
 }
 
 function isSecretParamName(name: string): boolean {
