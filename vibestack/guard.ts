@@ -272,12 +272,40 @@ const command = (words: string[]) => {
 
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
+/** How many words each `sqlite3` option that takes a value consumes after it, as `sqlite3 -help` lists them. */
+const SQLITE_VALUES = new Map([["-cmd", 1], ["-init", 1], ["-lookaside", 2], ["-maxsize", 1], ["-mmap", 1], ["-newline", 1], ["-nonce", 1], ["-nullvalue", 1], ["-pagecache", 2], ["-separator", 1], ["-vfs", 1]]);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+/**
+ * The database file a `sqlite3` command opens for writing, if any: its first operand, past the options and their
+ * values. `sqlite3 -help` creates a new database when the file does not exist, so even a `select` writes it;
+ * `-readonly`, `:memory:` and a `file:` URI opened `mode=ro` or `immutable=1` write nothing.
+ */
+function sqliteDatabase(args: string[]): string | undefined {
+  let readonly = false;
+  for (let at = 0; at < args.length; at++) {
+    let word = args[at]!;
+    if (word === "--") word = args[++at] ?? "";
+    else if (word.length > 1 && word.startsWith("-")) {
+      if (word === "-readonly") readonly = true;
+      if (word === "-A" || word === "-help" || word === "-version") return undefined;
+      at += SQLITE_VALUES.get(word) ?? 0;
+      continue;
+    }
+    if (readonly || !word || word === ":memory:") return undefined;
+    if (!word.startsWith("file:")) return word;
+    const [file = "", query = ""] = word.slice(5).split("?", 2);
+    if (!file || file === ":memory:" || /(?:^|&)(?:mode=ro|immutable=1)(?:&|$/)/.test(query)) return undefined;
+    try { return decodeURIComponent(file); } catch { return file; }
+  }
+  return undefined;
+}
+
+/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and the database `sqlite3` opens, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
   return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    const database = verb === "sqlite3" ? sqliteDatabase(rest) : undefined;
+        return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...(database ? [database] : [])].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
