@@ -88,6 +88,9 @@ const taken: [group: string, utilities: string, names: RegExp][] = [
   ["font", "font-", /^(?:thin|extralight|light|normal|medium|semibold|bold|extrabold|black|stretch(?:-.*)?)$/],
   ["weight", "font-", /^(?:sans|serif|mono|stretch(?:-.*)?)$/],
   ["gradient", "bg-gradient-", /^to(?:-.*)?$/],
+  // `rounded-sm` … `rounded-xl` are derived from `radius` in generate.ts, so a named radius of one of those
+  // names would write the same `--radius-<name>` custom property a second time instead of sitting beside it.
+  ["rounded", "rounded-", /^(?:sm|md|lg|xl)$/],
 ]
 /** Groups whose utilities share a prefix, so one name in both would be ambiguous: `text-<size>` and `text-<color>`. */
 const shared: [group: string, other: string, utility: string, sets: string][] = [
