@@ -6,8 +6,16 @@ describe("settableClock", () => {
     const clock = settableClock(1.9);
     assert.strictEqual(clock.now(), 1);
     clock.advance(2.9);
-    assert.strictEqual(clock.now(), 3);
+    assert.strictEqual(clock.now(), 4);
     clock.set(5.9);
     assert.strictEqual(clock.now(), 5);
+  });
+
+  it("fractional advances accumulate across calls", () => {
+    const clock = settableClock(0);
+    clock.advance(0.6);
+    assert.strictEqual(clock.now(), 0);
+    clock.advance(0.6);
+    assert.strictEqual(clock.now(), 1);
   });
 });
