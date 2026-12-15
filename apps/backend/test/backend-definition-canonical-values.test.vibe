@@ -1,0 +1,16 @@
+// spec/backend/projects.md, "Owner revisions publish at once against the expected revision"
+import { assert, describe, it } from "@effect/vitest"
+import { canonical } from "../src/projects/owner/definition.ts"
+
+describe("definition canonical values", () => {
+  it("tells values JSON spells alike apart, without throwing", () => {
+    assert.notStrictEqual(canonical([undefined]), canonical([null]))
+    assert.notStrictEqual(canonical(10n), canonical("10"))
+    assert.notStrictEqual(canonical(Number.NaN), canonical(null))
+    assert.notStrictEqual(canonical(-0), canonical(0))
+  })
+
+  it("keeps the canonical spelling of JSON values", () => {
+    assert.strictEqual(canonical({ b: 1, a: [true, "x", null] }), '{"a":[true,"x",null],"b":1}')
+  })
+})
