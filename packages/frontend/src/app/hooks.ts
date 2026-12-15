@@ -65,7 +65,14 @@ function newEntry<A, E, R>(
 
   const start = () => {
     entry.started = true;
-    const fiber = runtime.runFork(work());
+    let fiber: Fiber.Fiber<A, E>;
+    try {
+      fiber = runtime.runFork(work());
+    } catch (error) {
+      entry.shown = { status: "failed", message: messageOf(Cause.die(error)) };
+      notifyAll();
+      return;
+    }
     entry.fiber = fiber;
     fiber.addObserver((exit) => {
       if (entry.fiber !== fiber) return;
