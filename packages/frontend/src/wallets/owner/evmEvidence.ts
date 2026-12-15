@@ -131,7 +131,7 @@ export function receiptStatus(status: string): ReceiptStatus {
 
 /** @throws {never} */
 export function canonicalReceipt(receipt: WalletReceipt, hash: string, canonicalHash: string | undefined): boolean {
-  return canonicalHash === receipt.blockHash && receipt.transactionHash.toLowerCase() === hash.toLowerCase();
+  return canonicalHash !== undefined && canonicalHash.toLowerCase() === receipt.blockHash.toLowerCase() && receipt.transactionHash.toLowerCase() === hash.toLowerCase();
 }
 
 /** @throws {never} */
@@ -142,7 +142,7 @@ export function canonicalReceiptAtIndex(receipt: WalletReceipt, hash: string, bl
   if (canonicalHash === undefined || !hashPattern.test(canonicalHash)
     || index === undefined || index > BigInt(Number.MAX_SAFE_INTEGER) || !Array.isArray(transactions) || blockNumberOf(block) !== receipt.blockNumber) return false;
   const at: unknown = transactions[Number(index)];
-  return typeof at === "string" && at.toLowerCase() === hash && canonicalReceipt(receipt, hash, canonicalHash);
+  return typeof at === "string" && at.toLowerCase() === hash.toLowerCase() && canonicalReceipt(receipt, hash, canonicalHash);
 }
 
 /** @throws {never} */
