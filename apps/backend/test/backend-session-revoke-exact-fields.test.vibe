@@ -1,0 +1,15 @@
+// spec/backend/accounts.md, "Sign-out ends only the caller's session and revocation never reaches another account"
+import { assert, describe, it } from "@effect/vitest"
+import { exactRevocation } from "../src/accounts/routes/membership.vibe"
+
+describe("session revoke exact fields", () => {
+  it("refuses a revocation naming any other field", () => {
+    assert.strictEqual(exactRevocation({ id: "0123456789abcdef01234567", all: true }), false)
+    assert.strictEqual(exactRevocation({}), false)
+    assert.strictEqual(exactRevocation({ "id,all": true }), false)
+  })
+
+  it("keeps the exact request", () => {
+    assert.strictEqual(exactRevocation({ id: "0123456789abcdef01234567" }), true)
+  })
+})

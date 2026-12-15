@@ -93,6 +93,11 @@ export function keysOf(value: Readonly<Record<string, unknown>>) {
   return Object.keys(value).join()
 }
 
+export function exactRevocation(value: Readonly<Record<string, unknown>>): boolean {
+  const keys = Object.keys(value)
+  return keys.length === 1 && keys[0] === "id"
+}
+
 export effect function presentedSession() {
   const token = presentedToken((try HttpServerRequest.HttpServerRequest).cookies)
   if (token === undefined) return { kind: "absent" } satisfies Presented
@@ -179,7 +184,7 @@ effect function revokeSession() {
   const presented = try presentedSession()
   if (presented.kind !== "live") return sessionRefusal(presented)
   const value = try boundedObject(1024)
-  if (value === undefined) return bare(postPointsSessionsRevoke.invalidRequestV2)
+  if (value === undefined || !exactRevocation(value)) return bare(postPointsSessionsRevoke.invalidRequestV2)
   const prefix = value.id
   if (typeof prefix !== "string" || !revocationShape.test(prefix)) return bare(postPointsSessionsRevoke.invalidSession)
   const revoked = send({ kind: "revokeSession", prefix }, { kind: "session", hash: presented.hash }) catch effect (error) => match (error) {
