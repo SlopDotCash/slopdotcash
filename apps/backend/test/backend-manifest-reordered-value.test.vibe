@@ -1,0 +1,15 @@
+// spec/backend/projects.md, "Owner revisions publish at once against the expected revision"
+import { assert, describe, it } from "@effect/vitest"
+import { sameValue } from "../src/projects/owner/manifest.vibe"
+
+describe("manifest value comparison", () => {
+  it("a reordered object is the same manifest value", () => {
+    assert.strictEqual(sameValue({ mode: "direct", addresses: [{ network: "base", asset: "USDC" }] }, { addresses: [{ asset: "USDC", network: "base" }], mode: "direct" }), true)
+  })
+
+  it("a changed value or a reordered list is a different manifest value", () => {
+    assert.strictEqual(sameValue({ mode: "direct" }, { mode: "other" }), false)
+    assert.strictEqual(sameValue([1, 2], [2, 1]), false)
+    assert.strictEqual(sameValue(undefined, null), true)
+  })
+})

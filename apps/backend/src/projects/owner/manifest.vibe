@@ -29,8 +29,8 @@ const contributorTemplate = "skills/project-contributor-template"
 const reviewerTemplate = "skills/project-reviewer-template"
 const maxMonthlyCapMinor = 1_000_000_000_000_000n
 
-function sameValue(left: unknown, right: unknown): boolean {
-  return JSON.stringify(left ?? null) === JSON.stringify(right ?? null)
+export function sameValue(left: unknown, right: unknown): boolean {
+  return canonical(left ?? null) === canonical(right ?? null)
 }
 
 function list(value: unknown): ReadonlyArray<unknown> {
