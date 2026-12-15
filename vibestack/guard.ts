@@ -273,11 +273,64 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+/** The file a `shuf` command writes: its one `-o`/`--output` value, read as GNU getopt reads it — options permute past operands, a long option may be abbreviated to its unique prefix, and help, version, an unknown, ambiguous or malformed option, a second distinct output, a second `-i`, `-e` with `-i`, or an operand the mode does not take writes nothing. */
+function shufWrites(args: string[]): string[] {
+  const long: [string, boolean][] = [["echo", false], ["input-range", true], ["head-count", true], ["output", true], ["random-source", true], ["repeat", false], ["zero-terminated", false], ["help", false], ["version", false]];
+  const outputs: string[] = [];
+  let echo = false, range = false, operands = 0, options = true;
+  const apply = (name: string, value: string | undefined): boolean => {
+    if (name === "echo") echo = true;
+    else if (name === "input-range") {
+      const match = /^\s*\+?(\d+)-\s*\+?(\d+)$/.exec(value ?? "");
+      if (!match || range) return false;
+      const [lo, hi] = [match[1]!, match[2]!].map((n) => n.replace(/^0+(?=\d)/, ""));
+      const atMost = (a: string, b: string) => a.length < b.length || (a.length === b.length && a <= b);
+      if (!atMost(lo!, hi!) || !atMost(hi!, "18446744073709551615")) return false;
+      range = true;
+    } else if (name === "head-count") { if (!/^\s*\+?\d+$/.test(value ?? "")) return false; }
+    else if (name === "output") outputs.push(value ?? "");
+    else if (name === "random-source" && !value) return false;
+    return true;
+  };
+  for (let at = 0; at < args.length; at++) {
+    const word = args[at]!;
+    if (!options || word === "-" || !word.startsWith("-")) { operands++; continue; }
+    if (word === "--") { options = false; continue; }
+    if (word.startsWith("--")) {
+      const eq = word.indexOf("=", 2);
+      const name = eq === -1 ? word.slice(2) : word.slice(2, eq);
+      const matches = long.filter(([option]) => option.startsWith(name));
+      if (!name || matches.length !== 1) return [];
+      const [option, takes] = matches[0]!;
+      if (option === "help" || option === "version") return [];
+      let value = eq === -1 ? undefined : word.slice(eq + 1);
+      if (!takes && value !== undefined) return [];
+      if (takes && value === undefined) { value = args[++at]; if (value === undefined) return []; }
+      if (!apply(option, value)) return [];
+    } else {
+      const short: Record<string, string> = { e: "echo", i: "input-range", n: "head-count", o: "output", r: "repeat", z: "zero-terminated" };
+      for (let i = 1; i < word.length; i++) {
+        const option = short[word[i]!];
+        if (!option) return [];
+        if (option === "echo" || option === "repeat" || option === "zero-terminated") { if (!apply(option, undefined)) return []; continue; }
+        const value = i + 1 < word.length ? word.slice(i + 1) : args[++at];
+        if (value === undefined || !apply(option, value)) return [];
+        break;
+      }
+    }
+  }
+  if (echo && range) return [];
+  if (!echo && operands > (range ? 0 : 1)) return [];
+  const distinct = [...new Set(outputs)];
+  return distinct.length === 1 && distinct[0] ? distinct : [];
+}
+
+/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and the output file of `shuf -o`, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
   return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    const verbWrites = edits ? rest.filter((word) => !word.startsWith("-")) : verb === "shuf" ? shufWrites(rest) : [];
+    return [...writes, ...verbWrites].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
