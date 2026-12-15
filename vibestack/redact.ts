@@ -108,7 +108,11 @@ const SECRET_VALUE_PATTERNS: readonly SecretPattern[] = [
   },
   {
     name: "private-key-pem",
-    regex: /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z0-9 ]*PRIVATE KEY-----|$)/g,
+    regex: /-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----[\s\S]*?(?:-----END [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----|$)/g,
+  },
+  {
+    name: "private-key-putty",
+    regex: /PuTTY-User-Key-File-\d+:[^\r\n]*(?:\r?\n[^\r\n]*)*?(?:\r?\nPrivate-MAC:[^\r\n]*|$)/g,
   },
   { name: "bearer-token", regex: /\bBearer\s+[A-Za-z0-9._~+/=-]{8,}/gi },
   { name: "basic-auth", regex: /\bBasic\s+[A-Za-z0-9+/=]{6,}/gi },
