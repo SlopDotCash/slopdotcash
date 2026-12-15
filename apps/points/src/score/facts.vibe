@@ -149,6 +149,7 @@ export interface MergedPull extends AcceptanceMarkers {
   readonly url: string
   readonly title: string
   readonly body?: string
+  readonly bodyEditedAt?: string | null | undefined
   readonly mergedAt: string
   readonly author: Actor | null
   readonly headRefOid: string
