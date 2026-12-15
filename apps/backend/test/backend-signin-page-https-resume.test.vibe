@@ -1,0 +1,15 @@
+// spec/backend/identity.md, "The callback claims a pending flow once and clears its verifier before contacting GitHub"
+import { assert, describe, it } from "@effect/vitest"
+import { signedInPage } from "../src/identity/signInPage.ts"
+
+describe("signed-in page resume", () => {
+  it("resumes to an https site, not only an http one", () => {
+    assert.strictEqual(signedInPage("https://slop.cash/account", "nonce").includes('window.location.replace("https://slop.cash/account")'), true)
+    assert.strictEqual(signedInPage("http://localhost:8787/account", "nonce").includes('window.location.replace("http://localhost:8787/account")'), true)
+  })
+
+  it("resumes nowhere for a non-web site", () => {
+    assert.strictEqual(signedInPage("javascript:alert(1)", "nonce").includes("location.replace"), false)
+    assert.strictEqual(signedInPage("//evil.example/account", "nonce").includes("location.replace"), false)
+  })
+})
