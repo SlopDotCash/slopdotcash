@@ -1,5 +1,7 @@
 // spec/security/privacy.md, "Read authorization comes from the current case roles and is audited before delivery"; spec/security/cases.md, "Current technical approvers and triagers request information on the current report version"; spec/security/reportDeposit.md, "A report that waits for its deposit belongs to its reporter alone"
 import { Result, Schema } from "effect";
+const named = Schema.String.check(Schema.isPattern(/^\S(?:.*\S)?$/u));
+
 
 const Login = Schema.Struct({ githubLogin: Schema.String });
 
@@ -7,11 +9,11 @@ const Split = Schema.Struct({ researcherBasisPoints: Schema.Number, slopBasisPoi
 
 export const CaseTerms = Schema.Struct({
   grossMinor: Schema.optional(Schema.String),
-  currency: Schema.String,
+  currency: named,
   decimals: Schema.Number,
   fundingPolicy: Schema.optional(Schema.String),
   split: Schema.optional(Schema.NullOr(Split)),
-  asset: Schema.optional(Schema.NullOr(Schema.Struct({ kind: Schema.optional(Schema.String), symbol: Schema.String }))),
+  asset: Schema.optional(Schema.NullOr(Schema.Struct({ kind: Schema.optional(Schema.String), symbol: named }))),
 });
 
 const Shares = Schema.Struct({ grossMinor: Schema.String, researcherMinor: Schema.String, slopMinor: Schema.String });
