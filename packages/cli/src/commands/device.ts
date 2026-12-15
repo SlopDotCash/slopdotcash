@@ -5,7 +5,6 @@ import https from "node:https";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
-import { text } from "node:stream/consumers";
 import { scheduler } from "node:timers/promises";
 import { defineCommand, type CliContext, type CommandResult } from "../runner.ts";
 
@@ -19,6 +18,7 @@ const TCP_PROBE_MS = 250;
 const HTTP_PROBE_MS = 2000;
 const START_TIMEOUT_MS = 15_000;
 const MAX_OUTPUT_CHARS = 16_384;
+const MAX_PROBE_BYTES = 16_384;
 const VALID_HOST = /^(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*|\[[0-9A-Fa-f:.]+\]|[0-9A-Fa-f:]*:[0-9A-Fa-f:.]*)$/u;
 const VALID_IOS_TARGET = /^(?:booted|[0-9A-Fa-f-]{36})$/u;
 const VALID_ANDROID_TARGET = /^[A-Za-z0-9._:-]+$/u;
@@ -132,15 +132,30 @@ async function probeAppDir(baseUrl: string): Promise<string | undefined> {
   const target = new URL(APP_DIR_PATH, baseUrl);
   return new Promise((resolve) => {
     const onResponse = (response: http.IncomingMessage) => {
-      if (response.statusCode === 200) {
-        void text(response).then(
-          (body) => resolve(body.trim() || undefined),
-          () => resolve(undefined),
-        );
-      } else {
+      if (response.statusCode !== 200) {
         response.resume();
         resolve(undefined);
+        return;
       }
+      const declared = Number(response.headers["content-length"]);
+      if (Number.isSafeInteger(declared) && declared > MAX_PROBE_BYTES) {
+        response.destroy();
+        resolve(undefined);
+        return;
+      }
+      const chunks: Buffer[] = [];
+      let totalBytes = 0;
+      response.on("data", (chunk: Buffer) => {
+        totalBytes += chunk.byteLength;
+        if (totalBytes > MAX_PROBE_BYTES) {
+          response.destroy();
+          resolve(undefined);
+          return;
+        }
+        chunks.push(chunk);
+      });
+      response.once("end", () => resolve(Buffer.concat(chunks).toString("utf8").trim() || undefined));
+      response.once("error", () => resolve(undefined));
     };
     const req =
       target.protocol === "https:"
