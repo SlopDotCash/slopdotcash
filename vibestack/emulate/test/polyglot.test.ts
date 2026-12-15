@@ -292,6 +292,29 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect(redactUrl("https://rpc.ankr.com/eth/a1b2c3d4")).toBe("https://rpc.ankr.com/eth/a1b2c3d4");
   });
 
+  it("redacts and detects Sentry, Netlify, and Pinecone tokens without touching public lookalikes", () => {
+    const secrets: ReadonlyArray<readonly [string, string]> = [
+      [`sntrys_${"eyJpYXQiOjE3MDAwMDAwMDB9"}_${"a".repeat(43)}`, "sentry-token"],
+      [`sntryu_${"0123456789abcdef".repeat(4)}`, "sentry-token"],
+      [`sntrys_${"eyJhbGciOiJ="}_${"AbC+12".repeat(7)}A`, "sentry-token"],
+      [`nfp_${"Ab3dEf7h".repeat(5)}`, "netlify-token"],
+      [`nfc_${"Ab3dEf7h".repeat(5)}`, "netlify-token"],
+      [`nfo_${"Ab3dEf7h".repeat(5)}`, "netlify-token"],
+      [`nfb_${"Ab3dEf7h".repeat(5)}`, "netlify-token"],
+      [`pcsk_${"Ab3dEf7h".repeat(3)}_${"x".repeat(24)}`, "pinecone-token"],
+    ];
+    for (const [secret, reason] of secrets) {
+      expect(redactStringSecrets(`note ${secret} end`)).toBe(`note ${REDACTED} end`);
+      expect(findSecrets(secret).some((m) => m.reason === reason)).toBe(true);
+      expect(() => assertNoSecrets({ note: secret })).toThrow(SecretLeakError);
+      expect(() => assertNoSecrets(redactPayload({ note: secret }))).not.toThrow();
+    }
+    for (const benign of [`sntryx_${"a".repeat(43)}`, `nfx_${"a".repeat(40)}`, "pcsk_short", "sntrys_short", "nfp_short"]) {
+      expect(redactStringSecrets(`note ${benign} end`)).toBe(`note ${benign} end`);
+      expect(findSecrets(benign)).toEqual([]);
+    }
+  });
+
   it("redacts contextual EVM private keys, Solana 64-byte keypairs, and Web3 headers without false positives", () => {
     const raw = {
       deployer: evmPrivKey,
