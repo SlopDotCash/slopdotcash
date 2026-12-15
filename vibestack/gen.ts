@@ -114,6 +114,9 @@ const TAKEN = new Set([...EMITTED, ...HARNESS, ...REFLECTED, ...`
   if import in instanceof new null return super switch this throw true try typeof var void while with yield let static await
   eval arguments implements interface package private protected public
   assigned least greatest older hide
+  assert assume calc codatatype constructor datatype decreases ensures exists extern forall fresh ghost include
+  invariant iterator lemma match modifies module newtype opaque predicate reads refines requires reveal trait
+  while yields
 `.split(/\s+/).filter(Boolean)]);
 /** Whether a name is one gen, TypeScript or an Effect adapter keeps for itself, which a spec's instance cannot take either. */
 export const taken = (n: string) => TAKEN.has(n) || GENERATED.test(n) || ADAPTER.includes(n);
