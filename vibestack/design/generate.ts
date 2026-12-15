@@ -64,9 +64,16 @@ const table = (head: string[], rows: string[][]) =>
   [head, head.map(() => "---"), ...rows].map((row) => `| ${row.map(cell).join(" | ")} |`).join("\n")
 
 /** `design.md` with its token table regenerated; prose outside the markers is kept. */
+const markerAt = (doc: string, marker: string, after = 0): number => {
+  const line = new RegExp(`^[ \\t]*${marker.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}[ \\t]*\\r?$`, "gm")
+  line.lastIndex = after
+  const found = line.exec(doc)
+  return found ? found.index + found[0].indexOf(marker) : -1
+}
+
 export function syncDoc(doc: string, tokens: Tokens): string {
-  const from = doc.indexOf(start)
-  const to = from < 0 ? -1 : doc.indexOf(end, from + start.length)
+  const from = markerAt(doc, start)
+  const to = from < 0 ? -1 : markerAt(doc, end, from + start.length)
   if (from < 0 || to < 0) throw new Error(`design.md needs ${start} and ${end}`)
   const { color, motion, ...rest } = tokens
   const flat = leaves({ ...rest, ...motion }).map(([path, value]) => [`\`${path}\``, String(value)])
