@@ -63,7 +63,7 @@ export const ProjectRecord = Schema.Struct({
   rewardAsset: Schema.optional(Asset),
   securityBounty: Schema.optional(Bounty),
   escrow: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Struct({ network: Schema.String, vault: Schema.String, kind: Schema.optional(Schema.String) })) })),
-});
+}).check(Schema.makeFilter((project) => project.name.length >= 2 && project.name.length <= 80 && project.description.length >= 24 && project.description.length <= 600, { expected: "a project name and description run within their bounds" }));
 
 export type ProjectRecord = typeof ProjectRecord.Type;
 
