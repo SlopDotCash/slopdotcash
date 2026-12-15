@@ -237,8 +237,8 @@ export function discoverCodeDirs(root: string): string[] {
   return [...dirs].sort();
 }
 
-function transitiveImportedSpecs(spec: Spec, byName: Map<string, Spec>): string[] {
-  const seen = new Set<string>();
+export function transitiveImportedSpecs(spec: Spec, byName: Map<string, Spec>): string[] {
+  const seen = new Set<string>([spec.file]);
   const out: string[] = [];
   const visit = (current: Spec) => {
     for (const depName of [...current.imports, ...current.kinds.map((k) => k.module)]) {
