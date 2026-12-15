@@ -24,6 +24,10 @@ describe("review-fund usage errors", () => {
     [["review-fund", "report", "--project", "demo", "--fund", "Bad Fund", "--month", "2026-12", "--json"], 'Invalid review fund id "Bad Fund".'],
     [["review-fund", "report", "--project", "demo", "--fund", "pilot-fund", "--month", "2026-13", "--json"], 'Invalid month "2026-13". Pass --month as a month written YYYY-MM.'],
     [["review-fund", "receipt", "--project", "demo", "--fund", "pilot-fund", "--month", "2026-2", "--sequence", "1", "--json"], 'Invalid month "2026-2". Pass --month as a month written YYYY-MM.'],
+    [["review-fund", "list", "--project", "demo", "--fund", "pilot-fund", "--url", "http://127.0.0.1:9", "--json"], "--fund does not take effect with list."],
+    [["review-fund", "list", "--project", "demo", "--month", "2026-12", "--url", "http://127.0.0.1:9", "--json"], "--month does not take effect with list."],
+    [["review-fund", "list", "--project", "demo", "--sequence", "1", "--url", "http://127.0.0.1:9", "--json"], "--sequence does not take effect with list."],
+    [["review-fund", "report", "--project", "demo", "--fund", "pilot-fund", "--month", "2026-12", "--sequence", "1", "--url", "http://127.0.0.1:9", "--json"], "--sequence does not take effect with report."],
   ] as const) {
     test(`"${argv.join(" ")}" refuses with exit code 2 before any read`, async () => {
       const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "slop-cli-review-fund-"));

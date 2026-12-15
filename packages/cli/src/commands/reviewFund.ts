@@ -50,6 +50,20 @@ export const reviewFundCommand = defineCommand({
       return { ok: false, message: `Invalid project id "${project}".`, exitCode: 2 };
     }
 
+    const inapplicable: readonly (readonly [string, boolean])[] =
+      action === "list"
+        ? [
+            ["--fund", flags.fund !== undefined],
+            ["--month", flags.month !== undefined],
+            ["--sequence", flags.sequence !== undefined],
+          ]
+        : action === "report"
+          ? [["--sequence", flags.sequence !== undefined]]
+          : [];
+    const refused = inapplicable.find(([, present]) => present);
+    if (refused !== undefined) {
+      return { ok: false, message: `${refused[0]} does not take effect with ${action}.`, exitCode: 2 };
+    }
     const kernel = await import("@repo/settlement/kernels/reviewFundReport");
     try {
       if (action === "list") {
