@@ -15,7 +15,7 @@ export const windowSeconds = 60
 
 export function principalOf(headers: Readonly<Record<string, string | undefined>>) {
   const address = headers["cf-connecting-ip"]
-  return address !== undefined && address.length <= 64 ? address : "unattributed"
+  return address !== undefined && address.length >= 1 && address.length <= 64 && address.trim() === address && !/\s/u.test(address) ? address : "unattributed"
 }
 
 export effect function windowKey(secret: Redacted.Redacted<string>, scope: string, principal: string) {

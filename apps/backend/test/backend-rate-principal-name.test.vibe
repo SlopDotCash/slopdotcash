@@ -1,0 +1,15 @@
+// spec/backend/identity.md, "A flow starts pending, carries its audience and mode, and expires after five minutes"; spec/backend/accounts.md, "A web sign-in consumes one web assertion and opens a public membership"
+import { assert, describe, it } from "@effect/vitest"
+import { principalOf } from "../src/identity/rateWindow.vibe"
+
+describe("rate principal name", () => {
+  it("refuses an empty or spaced address as a principal", () => {
+    assert.strictEqual(principalOf({ "cf-connecting-ip": "" }), "unattributed")
+    assert.strictEqual(principalOf({ "cf-connecting-ip": " 203.0.113.7 " }), "unattributed")
+    assert.strictEqual(principalOf({ "cf-connecting-ip": "203.0.113.7 198.51.100.2" }), "unattributed")
+  })
+  it("keeps a named address", () => {
+    assert.strictEqual(principalOf({ "cf-connecting-ip": "203.0.113.7" }), "203.0.113.7")
+    assert.strictEqual(principalOf({}), "unattributed")
+  })
+})
