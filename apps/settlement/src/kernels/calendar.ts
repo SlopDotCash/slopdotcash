@@ -73,7 +73,6 @@ export function payoutExclusionEntriesValid(
         .every(
           (other) =>
             entry.actorId !== other.actorId ||
-            entry.relationship !== other.relationship ||
             (entry.untilCycle !== null && other.fromCycle >= entry.untilCycle) ||
             (other.untilCycle !== null && entry.fromCycle >= other.untilCycle),
         ),
