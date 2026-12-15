@@ -11,7 +11,9 @@ const keyPrefix = "/__slop-cache"
 export function cacheKey(url: string, generation: number): string {
   const parsed = URL.parse(url)
   const scope = `${keyPrefix}/g${generation}`
-  return parsed === null ? `https://cache.invalid${scope}/${encodeURIComponent(url)}` : `${parsed.origin}${scope}${parsed.pathname}${parsed.search}`
+  if (parsed === null) return `https://cache.invalid${scope}/${encodeURIComponent(url)}`
+  const query = new URLSearchParams([...parsed.searchParams].sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0))).toString()
+  return `${parsed.origin}${scope}${parsed.pathname}${query === "" ? "" : `?${query}`}`
 }
 
 effect function publicRepresentation(response: HttpServerResponse.HttpServerResponse, maxAgeSeconds: number) {

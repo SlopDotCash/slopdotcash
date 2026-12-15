@@ -1,0 +1,11 @@
+// spec/backend/listing.md, "A restricted project is closed on every public route and a paused one stays listed"
+import { assert, describe, it } from "@effect/vitest"
+import { cacheKey } from "../src/cache.vibe"
+
+const citation = `spec/backend/listing.md, "A restricted project is closed on every public route and a paused one stays listed"`
+
+describe("cacheKey", () => {
+  it(`names one entry for one query in any order (${citation})`, () => {
+    assert.deepStrictEqual([cacheKey("https://slop.cash/x?b=2&a=1", 0), cacheKey("https://slop.cash/x?a=1&b=2", 0), cacheKey("https://slop.cash/x?a=2&a=1", 0) === cacheKey("https://slop.cash/x?a=1&a=2", 0)], ["https://slop.cash/__slop-cache/g0/x?a=1&b=2", "https://slop.cash/__slop-cache/g0/x?a=1&b=2", false])
+  })
+})
