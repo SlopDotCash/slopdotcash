@@ -1,0 +1,16 @@
+// spec/backend/recruitingOptIn.md, "Recruiting opt-in starts off by default and never exposes a member's email"
+import { assert, describe, it } from "@effect/vitest"
+import { languagePattern, normalizeTokens } from "../src/recruiting/routes.vibe"
+
+
+describe("recruiting languages", () => {
+  it.effect("refuses a language ending in a separator", () => effect {
+    assert.strictEqual(normalizeTokens(["Go."], 8, languagePattern), undefined)
+    assert.strictEqual(normalizeTokens(["Go/"], 8, languagePattern), undefined)
+    assert.strictEqual(normalizeTokens(["Go-"], 8, languagePattern), undefined)
+  })
+
+  it.effect("still accepts ordinary language names", () => effect {
+    assert.deepStrictEqual(normalizeTokens(["Go", "C++", "C#", "Objective-C"], 8, languagePattern), ["Go", "C++", "C#", "Objective-C"])
+  })
+})

@@ -33,7 +33,7 @@ const privateHeaders = { "cache-control": cacheControl(updateRecruitingOptIn.cac
 const publicHeaders = { "cache-control": cacheControl(listRecruitingDirectory.cache) }
 
 const loginPattern = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$/u
-const languagePattern = /^[A-Za-z0-9][A-Za-z0-9 .+#/-]{0,31}$/u
+export const languagePattern = /^[A-Za-z0-9](?:[A-Za-z0-9 .+#/-]{0,30}[A-Za-z0-9+#])?$/u
 const projectIdPattern = /^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$/u
 const dailyIntroLimit = 10
 
@@ -45,7 +45,7 @@ function badRequest(message: string) {
   return refused(400, "invalid_request", message)
 }
 
-function normalizeTokens(values: ReadonlyArray<string> | undefined, maxCount: number, pattern: RegExp): ReadonlyArray<string> | undefined {
+export function normalizeTokens(values: ReadonlyArray<string> | undefined, maxCount: number, pattern: RegExp): ReadonlyArray<string> | undefined {
   if (values === undefined) return []
   const seen = new Set<string>()
   const out: string[] = []
