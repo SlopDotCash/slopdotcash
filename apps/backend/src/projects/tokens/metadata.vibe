@@ -226,13 +226,20 @@ function verdict(asset: VerifiedAsset) {
   return asset
 }
 
+export function priorAssetUsable(prior: StoredAsset & { readonly [key: string]: unknown }, expectedDecimals: number | undefined): boolean {
+  const decimals = prior.decimals
+  const symbol = prior.symbol
+  return Number.isSafeInteger(decimals) && decimals >= 0 && (expectedDecimals === undefined ? decimals <= maxRewardAssetDecimals : decimals === expectedDecimals) && (symbol === undefined || (typeof symbol === "string" && symbolPattern.test(symbol)))
+}
+
 export effect function verifiedAsset(submitted: unknown, prior: (StoredAsset & { readonly [key: string]: unknown }) | undefined) {
   const fields = typeof submitted === "object" && submitted !== null && !Array.isArray(submitted) ? submitted as Readonly<Record<string, unknown>> : undefined
   const choice = choiceOf(fields)
   if (choice instanceof Refused) throw choice
   const definition = rewardNetworks[choice.network]
   const fixed = { chainId: definition.chainId, cluster: definition.cluster }
-  if (prior !== undefined && prior.network === choice.network && prior.kind === choice.kind && prior.address === choice.address) return { ...prior, network: choice.network, symbol: definition.family === "solana" ? choice.symbol : typeof prior.symbol === "string" ? prior.symbol : choice.symbol }
+  const expectedDecimals = choice.kind === "token" ? undefined : choice.kind === "native" ? definition.native.decimals : definition.stablecoin.decimals
+  if (prior !== undefined && prior.network === choice.network && prior.kind === choice.kind && prior.address === choice.address && priorAssetUsable(prior, expectedDecimals)) return { ...prior, ...fixed, network: choice.network, symbol: definition.family === "solana" ? choice.symbol : typeof prior.symbol === "string" ? prior.symbol : choice.symbol }
   const verifiedAt = try isoNow()
   if (choice.kind !== "token") {
     const decimals = choice.kind === "native" ? definition.native.decimals : definition.stablecoin.decimals
