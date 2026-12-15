@@ -65,4 +65,4 @@ export function documentHead(route: Route, boot: RegistryBoot | undefined, pot?:
   };
 }
 
-export const domainOf = (hostname: string) => (publicDomain(hostname.toLowerCase().replace(/\.$/u, "")) === "SlopTech" ? "slop.tech" : "slop.cash");
+export const domainOf = (hostname: string) => (publicDomain(hostname.toLowerCase().replace(/\.+$/u, "")) === "SlopTech" ? "slop.tech" : "slop.cash");
