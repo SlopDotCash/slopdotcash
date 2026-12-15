@@ -1,13 +1,18 @@
+import { parseDefOrThrow } from "@informalsystems/quint";
 import { describe, expect, it } from "vitest";
-import { parseQuintValue } from "../src/graph.ts";
+import { graphOfSpec } from "../src/graph.ts";
 
-describe("parseQuintValue", () => {
-  it("reads an escaped string as the string it spells", () => {
-    expect(parseQuintValue('{ label: "a\\nb", quote: "\\"x\\"", plain: "y" }')).toEqual({
-      label: "a\nb",
-      quote: '"x"',
-      plain: "y",
-    });
-    expect(parseQuintValue("List(1, true)")).toEqual([1, true]);
-  });
+describe('studio initial state (spec/index.md, "Story: Preview the app")', () => {
+  it.each(["a\\nb", "a\\tb", "\\u0041", "a\\\\b", "a\\qb", "", " ", "a,b"])(
+    "reads a quoted initial value as Quint reads it: %j",
+    (s) => {
+      const d = 'pure val initial = { label: "' + s + '" }';
+      const md = ["# Demo", "", "## Domain", "", "### Start", "", "```quint", d, "```"].join("\n");
+      const q = (parseDefOrThrow(d) as any).expr.args[1].value;
+      const g = graphOfSpec("spec/index.md", "spec", md).initial.label;
+      expect([...g].map((c: string) => c.charCodeAt(0))).toEqual(
+        [...q].map((c: string) => c.charCodeAt(0)),
+      );
+    },
+  );
 });
