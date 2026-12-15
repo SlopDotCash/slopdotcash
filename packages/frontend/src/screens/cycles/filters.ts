@@ -9,9 +9,9 @@ export const filterKeys: ReadonlyArray<FilterKey> = ["project", "month", "state"
 export const filterLabels: Readonly<Record<FilterKey, string>> = { project: "Project", month: "Month", state: "State" };
 
 const patterns: Readonly<Record<FilterKey, RegExp>> = {
-  project: /^[a-z0-9-]{1,48}$/u,
-  month: /^\d{4}-(0[1-9]|1[0-2])$/u,
-  state: /^[a-z-]{1,40}$/u,
+  project: /^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$/u,
+  month: /^(?!0000)\d{4}-(0[1-9]|1[0-2])$/u,
+  state: /^[a-z](?:[a-z-]{0,38}[a-z])?$/u,
 };
 
 export interface ArchiveView {
