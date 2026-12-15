@@ -3,7 +3,7 @@ import { Graphql, ensureStartingBudget, executeNodeBatch, graphqlPageSize, revie
 import { type SearchStats, collectSearch, searchRange } from "../../ingestion/search.vibe"
 import { collectReviewCensus, presentNodes, type ReviewCensus } from "../../census/reviews.vibe"
 import type { AuditedSource } from "../../corrections/reviewed/packet.vibe"
-import { type CommitLineLoader, completeOutcomeCommits } from "./commits.vibe"
+import { type CommitLineLoader, completeOutcomeCommits, withCoAuthors } from "./commits.vibe"
 import { type Rereads, goneIds, leaveOutGone, searchRangeMarker } from "../delta/dirty.vibe"
 import { itemReadOutcome } from "../../../gen/points__census.effect.vibe"
 import { selectDetailed } from "./detailSelection.ts"
@@ -201,7 +201,11 @@ effect function completedReferences<E, R>(searched: ReadonlyArray<NodeReference>
   let hydrated: ReadonlyArray<OutcomeCommit> | undefined = undefined
   while (hydrated === undefined) {
     const listed = completed
-    hydrated = census.commitLines.hydrate(repositoryNodeId, listed.flatMap((entry) => entry.commits)) catch effect (error) => {
+    const lines = effect {
+      const authored = try withCoAuthors(listed)
+      return try census.commitLines.hydrate(repositoryNodeId, authored.flatMap((entry) => entry.commits))
+    }
+    hydrated = lines catch effect (error) => {
       const gone = goneCommits(error)
       const dropped = new Set(listed.flatMap((entry) => entry.commits.some((commit) => gone.has(commit.id)) ? [entry.reference.id] : []))
       if (census.rereads === undefined || dropped.size === 0) throw error
