@@ -336,7 +336,8 @@ function decideCommand(line: string, cwd: string): Verdict {
     if (worktree) {
       const target = path.resolve(worktree.base, worktree.target);
       const repository = projectOf(path.join(worktree.base, "-"));
-      const inside = repository !== undefined && !path.relative(repository, target).startsWith("..");
+      const rel = repository === undefined ? ".." : path.relative(repository, target);
+      const inside = repository !== undefined && rel !== ".." && !rel.startsWith(`..${path.sep}`);
       if (TEMPORARY_WORD.test(worktree.target) || (TEMPORARY.test(target) && !inside)) return { kind: "deny", reason: TEMPORARY_REASON };
     }
   }
@@ -349,7 +350,7 @@ function decideCommand(line: string, cwd: string): Verdict {
     if (EVIDENCE.test(file)) return { kind: "ask", reason: EVIDENCE_REASON };
     const root = projectOf(file);
     const inProject = root && path.relative(root, file);
-    if (inProject && !inProject.startsWith("..") && !inProject.split(path.sep).includes("node_modules") && TEST_FILE.test(inProject)) return { kind: "ask", reason: DELETE_TEST_REASON };
+    if (inProject && inProject !== ".." && !inProject.startsWith(`..${path.sep}`) && !inProject.split(path.sep).includes("node_modules") && TEST_FILE.test(inProject)) return { kind: "ask", reason: DELETE_TEST_REASON };
   }
   return ALLOW;
 }
