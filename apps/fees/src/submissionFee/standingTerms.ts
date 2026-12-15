@@ -104,7 +104,7 @@ export function standingDepositDeployed(
   contract: string | null = STANDING_DEPOSIT_CONTRACT,
   startBlock: number | null = STANDING_DEPOSIT_START_BLOCK,
 ): boolean {
-  return typeof contract === "string" && ADDRESS_PATTERN.test(contract) && typeof startBlock === "number" && Number.isSafeInteger(startBlock) && startBlock >= 0;
+  return typeof contract === "string" && ADDRESS_PATTERN.test(contract) && contract.toLowerCase() !== "0x0000000000000000000000000000000000000000" && typeof startBlock === "number" && Number.isSafeInteger(startBlock) && startBlock >= 0;
 }
 
 const refusalReasons: Readonly<Record<Exclude<StandingRefusal, "StandingNoRefusal">, StandingDepositRefusal>> = {
