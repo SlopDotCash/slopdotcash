@@ -272,10 +272,10 @@ export function lineReader(onLine: (line: string) => void, options: { maxLength?
     let offset = 0;
     let newline = pending.indexOf("\n", offset);
     while (newline >= 0) {
-      if (newline - offset > maxLength) {
+      if (Buffer.byteLength(pending.slice(offset, newline), "utf8") > maxLength) {
         overflowed = true;
         pending = "";
-        const error = new Error(`wire line exceeds ${maxLength} character limit`);
+        const error = new Error(`wire line exceeds ${maxLength} byte limit`);
         if (options.onOverflow) { options.onOverflow(error); return; }
         throw error;
       }
@@ -285,10 +285,10 @@ export function lineReader(onLine: (line: string) => void, options: { maxLength?
       newline = pending.indexOf("\n", offset);
     }
     if (offset > 0) pending = pending.slice(offset);
-    if (pending.length > maxLength) {
+    if (Buffer.byteLength(pending, "utf8") > maxLength) {
       overflowed = true;
       pending = "";
-      const error = new Error(`wire line exceeds ${maxLength} character limit`);
+      const error = new Error(`wire line exceeds ${maxLength} byte limit`);
       if (options.onOverflow) { options.onOverflow(error); return; }
       throw error;
     }
