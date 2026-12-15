@@ -41,6 +41,15 @@ export function matchingExpiryCoverage(a: RetainedExpiryCoverage, b: RetainedExp
     a.history.complete &&
     b.history.complete &&
     a.history.blocks > 0 &&
+    Number.isSafeInteger(a.history.blocks) &&
+    Number.isSafeInteger(a.history.blockhashSlot) &&
+    a.history.blockhashSlot >= 0 &&
+    Number.isSafeInteger(a.history.tipSlot) &&
+    a.history.tipSlot >= a.history.blockhashSlot &&
+    a.history.txId !== "" &&
+    a.history.blockhash !== "" &&
+    a.history.tipHash !== "" &&
+    a.history.digest !== "" &&
     a.history.txId === b.history.txId &&
     a.history.blockhash === b.history.blockhash &&
     a.history.blockhashSlot === b.history.blockhashSlot &&
