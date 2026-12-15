@@ -624,6 +624,11 @@ async function typecheckKotlinOwner(req: TypecheckRequest): Promise<StageOutcome
   if (!gradleExe && !kotlincExe) {
     return nativeMissingToolOutcome("Kotlin", "Install Gradle/kotlinc or add an executable ./gradlew wrapper.");
   }
+  // kotlinc alone typechecks the generated bridges; a Gradle project with no bridges
+  // gives it nothing to check, so that is a missing Gradle, not a passing typecheck.
+  if (!gradleExe && !bridgeFiles.length) {
+    return nativeMissingToolOutcome("Kotlin", "Install Gradle or add an executable ./gradlew wrapper.");
+  }
 
   const fp = await fingerprintKotlin(req.ownerDir);
   const inputs = kotlinInputFingerprint(req.ownerDir, "types", "normal");

@@ -1254,6 +1254,11 @@ async function typecheckSwiftOwner(req: TypecheckRequest): Promise<StageOutcome 
   if (!swiftcExe) {
     return nativeMissingToolOutcome("Swift", "Install Xcode or the Swift toolchain (https://swift.org).");
   }
+  // swiftc alone typechecks the generated bridges; a package with no bridges gives it
+  // nothing to check, so that is a missing Swift toolchain, not a passing typecheck.
+  if (!bridgeFiles.length && !swiftExe) {
+    return nativeMissingToolOutcome("Swift", "Install Xcode or the Swift toolchain (https://swift.org).");
+  }
 
   const fp = await fingerprintSwift(req.ownerDir);
   const inputs = swiftInputFingerprint(req.ownerDir, "types", "normal");
