@@ -19,6 +19,8 @@ describe('localInstallHelpers wrapped cd (spec/security/admission.md, "Every rev
     assert.deepStrictEqual(run("nohup cd sub; sh ./helper.sh"), { included: ["helper.sh"], gap: false });
     assert.deepStrictEqual(run("/usr/bin/time cd sub; sh ./helper.sh"), { included: ["helper.sh"], gap: false });
     assert.deepStrictEqual(run("'time' cd sub; sh ./helper.sh"), { included: ["helper.sh"], gap: false });
+    assert.deepStrictEqual(run("/bin/cd sub; sh ./helper.sh"), { included: ["helper.sh"], gap: false });
+    assert.deepStrictEqual(run("'cd' sub; sh ./helper.sh"), { included: ["helper.sh"], gap: false });
   });
 
   it("a cd the shell itself runs still enters its directory", () => {

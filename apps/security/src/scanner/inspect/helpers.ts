@@ -561,7 +561,7 @@ export function localInstallHelpers(files: ReadonlyArray<HelperInput>, roots: Re
         continue;
       }
       if (name === "cd") {
-        if (childProcess) continue;
+        if (childProcess || command.value !== "cd" || command.quoted) continue;
         if (inSubshell) {
           subshellCd = true;
           continue;
