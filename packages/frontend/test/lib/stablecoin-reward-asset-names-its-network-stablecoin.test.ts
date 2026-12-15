@@ -28,3 +28,9 @@ it('refuses a project where a stablecoin reward asset names its network stableco
   expect(projectOf(projectOfFields({ rewardAsset: { kind: "stablecoin", network: "base", address: "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913", symbol: "USDC", decimals: 18 } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ rewardAsset: { kind: "stablecoin", network: "solana", address: "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913", symbol: "USDC", decimals: 6 } }))).toBeUndefined();
 });
+
+it('reads a stablecoin reward asset naming its network stablecoin in any EVM hex casing (spec/frontend/projections.md, "Project visibility, collection and installation have separate predicates")', () => {
+  expect(projectOf(projectOfFields({ rewardAsset: { kind: "stablecoin", network: "base", address: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913", symbol: "USDC", decimals: 6 } }))).toBeDefined();
+  expect(projectOf(projectOfFields({ rewardAsset: { kind: "stablecoin", network: "base", address: "0x833589FCD6EDB6E08F4C7C32D4F71B54BDA02913", symbol: "USDC", decimals: 6 } }))).toBeDefined();
+  expect(projectOf(projectOfFields({ rewardAsset: { kind: "stablecoin", network: "solana", address: "epjfwdd5aufqssqem2qn1xzybapc8g4weggkzwydt1v", symbol: "USDC", decimals: 6 } }))).toBeUndefined();
+});
