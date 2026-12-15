@@ -1,0 +1,17 @@
+// spec/backend/blog.md, "oEmbed answers a published post's address with a player no larger than the consumer asked for"
+import { assert, describe, it } from "@effect/vitest"
+import { postSlugOf } from "../src/blog/routes.vibe"
+
+describe("oEmbed post address", () => {
+  it("refuses an address with credentials, a port, a query or a fragment", () => {
+    assert.strictEqual(postSlugOf("https://user:pass@slop.cash/blog/hello-world"), undefined)
+    assert.strictEqual(postSlugOf("https://slop.cash:8443/blog/hello-world"), undefined)
+    assert.strictEqual(postSlugOf("https://slop.cash/blog/hello-world?x=1"), undefined)
+    assert.strictEqual(postSlugOf("https://slop.cash/blog/hello-world#part"), undefined)
+  })
+
+  it("keeps the post's own address", () => {
+    assert.strictEqual(postSlugOf("https://slop.cash/blog/hello-world"), "hello-world")
+    assert.strictEqual(postSlugOf("https://www.slop.cash/blog/hello-world/"), "hello-world")
+  })
+})
