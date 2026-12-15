@@ -1,0 +1,35 @@
+import { assert, layer } from "@effect/vitest"
+import type { D1Database } from "@repo/platform/bindings"
+import { database, migrate, startWorker } from "@repo/platform/testing"
+import { migrationsDir } from "@repo/platform/testing/paths"
+import { blogReadsOf, documents } from "../src/worker/document.vibe"
+import { pageRequest, shellAssets, stubCaches } from "./support/served.ts"
+
+class Blog extends Context.Service<Blog, { readonly db: D1Database }>()("app/test/BlogSitemap") {}
+
+const Started = Layer.effect(Blog, effect {
+  const mf = try acquireRelease(sync(() => startWorker({ d1: { SLOP_DB: "app-blog-sitemap" } })), (started) => promise(() => started.dispose()))
+  const failed = (try promise(() => migrate(mf, "SLOP_DB", migrationsDir))).find((applied) => applied.error !== undefined)
+  if (failed !== undefined) return try die(new Error(`migration ${failed.file} failed: ${failed.error}`))
+  const caches = try promise(() => mf.getCaches())
+  try sync(() => stubCaches(caches))
+  return { db: try promise(() => database(mf, "SLOP_DB")) }
+})
+
+layer(Started, { excludeTestServices: true, timeout: "120 seconds" })((it) => {
+  it.effect('List every live post in the blog sitemap (spec/frontend/blog.md, "Story: Read the blog")', () => effect {
+    const { db } = try Blog
+    const body = JSON.stringify([{ kind: "paragraph", text: "Hello." }])
+    for (let index = 0; index < 201; index += 1) {
+      const at = new Date(Date.UTC(2026, 0, 1 + index)).toISOString()
+      try promise(() => db.prepare("INSERT INTO blog_posts (id, slug, title, summary, author_name, body_json, block_count, cover_media_id, video_media_id, status, ever_published, revision, created_by, created_at, updated_at, published_at) VALUES (?, ?, ?, ?, 'Slop', ?, 1, NULL, NULL, 'published', 1, 1, 'actor-7', ?, ?, ?)")
+        .bind(String(index).padStart(32, "0"), `post-${index}`, `Post ${index}`, "Summary.", body, at, at, at).run())
+    }
+    const response = try Effect.promise(() => documents(shellAssets(), "production", undefined, blogReadsOf(db)).fetch(pageRequest("/blog/sitemap.xml")))
+    const text = try Effect.promise(() => response.text())
+    try Effect.try(() => assert.deepStrictEqual(
+      [response.status, text.split("<loc>").length - 1, text.includes("<loc>https://slop.cash/blog/post-0</loc>")],
+      [200, 202, true],
+    ))
+  })
+})

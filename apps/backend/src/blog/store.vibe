@@ -106,7 +106,7 @@ effect function postOf(row: PostRow) {
 }
 
 export effect function publishedPosts() {
-  const found = try rows(PostRow, sql`SELECT ${postColumns} FROM blog_posts WHERE ${live(try isoNow())} ORDER BY published_at DESC, id ASC LIMIT 200`)
+  const found = try rows(PostRow, sql`SELECT ${postColumns} FROM blog_posts WHERE ${live(try isoNow())} ORDER BY published_at DESC, id ASC`)
   const media = try mediaById(found.flatMap(attached))
   const now = try Clock.currentTimeMillis
   return found.map((row) => summaryOf(row, media, now))
