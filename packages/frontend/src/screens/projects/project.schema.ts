@@ -63,7 +63,7 @@ export const ProjectRecord = Schema.Struct({
   rewardAsset: Schema.optional(Asset),
   securityBounty: Schema.optional(Bounty),
   escrow: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Struct({ network: Schema.String, vault: Schema.String, kind: Schema.optional(Schema.String) })) })),
-});
+).check(Schema.makeFilter((project) => project.listingTier !== "retired" || project.status === "paused", { expected: "a retired project listing accompanies a paused project" }));
 
 export type ProjectRecord = typeof ProjectRecord.Type;
 
