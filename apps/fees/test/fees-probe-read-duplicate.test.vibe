@@ -1,0 +1,22 @@
+// spec/fees/buybackRpc.md, "Operator qualification checks the expected Worker and an independent finalized block"
+import { assert, describe, it } from "@effect/vitest"
+import { safeSolanaProbeResult } from "../src/programs/solanaRpcProbe.vibe"
+
+const citation = `spec/fees/buybackRpc.md, "Operator qualification checks the expected Worker and an independent finalized block"`
+const reads = (methods: ReadonlyArray<string>) => methods.map((method) => ({ method, ok: true }))
+const answer = (methods: ReadonlyArray<string>) => ({
+  schemaVersion: 1,
+  rows: [
+    { provider: "candidate", reads: reads(methods) },
+    { provider: "recovery", reads: reads(["getGenesisHash", "getSlot", "getBlock", "getAccountInfo"]) },
+  ],
+})
+
+describe("safeSolanaProbeResult", () => {
+  it.effect(`refuses a probe answer that reads one method twice (${citation})`, () => effect {
+    const whole = try safeSolanaProbeResult(answer(["getGenesisHash", "getSlot", "getBlock", "getAccountInfo"]))
+    assert.deepStrictEqual(whole.rows[0]?.reads.map((read) => read.method), ["getGenesisHash", "getSlot", "getBlock", "getAccountInfo"])
+    const repeated = try exit(safeSolanaProbeResult(answer(["getGenesisHash", "getSlot", "getSlot", "getAccountInfo"])))
+    assert.isTrue(Exit.isFailure(repeated))
+  })
+})

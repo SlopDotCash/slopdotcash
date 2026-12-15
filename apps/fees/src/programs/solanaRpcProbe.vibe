@@ -97,6 +97,7 @@ export effect function safeSolanaProbeResult(value: unknown) {
     if (shape.provider !== provider) throw invalid("Invalid RPC probe provider")
     const checked: ProbeRead[] = []
     for (const read of shape.reads) checked.push(try safeRead(read))
+    if (new Set(checked.map((read) => read.method)).size !== checked.length) throw invalid("Invalid RPC probe reads")
     safe.push({
       provider,
       mainnet: fieldOf(row, "mainnet") === true,
