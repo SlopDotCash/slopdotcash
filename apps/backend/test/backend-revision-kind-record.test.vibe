@@ -1,0 +1,15 @@
+// spec/backend/projects.md, "A project is one row of immutable revisions and separate application records"
+import { assert, describe, it } from "@effect/vitest"
+import { recordedKind } from "../src/projects/store/rows.vibe"
+
+describe("revision kind record", () => {
+  it("does not read an unknown first-revision kind as created", () => {
+    assert.strictEqual(recordedKind({ revision: 1, kind: "Bogus" }), undefined)
+    assert.strictEqual(recordedKind({ revision: 2, kind: null }), undefined)
+  })
+
+  it("keeps the recorded kind and the unrecorded first revision", () => {
+    assert.strictEqual(recordedKind({ revision: 1, kind: null }), "Created")
+    assert.strictEqual(recordedKind({ revision: 2, kind: "Activated" }), "Activated")
+  })
+})

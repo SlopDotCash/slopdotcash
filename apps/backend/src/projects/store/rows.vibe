@@ -119,9 +119,9 @@ export effect function manifestOf(text: string, label: string) {
 
 const kinds: ReadonlyArray<Kind> = ["Created", "Activated", "OwnerUpdate", "RepositoryAppended", "Removed", "AdminHold", "AdminDelist", "AdminException", "RestrictionRetirement", "CommunityRestored", "Placement", "ConsentChanged", "VaultRegistered"]
 
-function recordedKind(row: { readonly revision: number; readonly kind: string | null }): Kind | undefined {
+export function recordedKind(row: { readonly revision: number; readonly kind: string | null }): Kind | undefined {
   const stored = kinds.find((kind) => kind === row.kind)
-  return stored ?? (row.revision === 1 ? "Created" : undefined)
+  return stored ?? (row.kind === null && row.revision === 1 ? "Created" : undefined)
 }
 
 export function projectReads(projectId: string): ReadonlyArray<Statement> {
