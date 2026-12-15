@@ -1,0 +1,13 @@
+// spec/backend/accounts.md, "Story: Sign in with GitHub and keep one immutable account"
+import { assert, describe, it } from "@effect/vitest"
+import { pointsPrincipal } from "../src/accounts/routes/admission.vibe"
+
+describe("points rate-limit principal", () => {
+  it.effect("reads one client address in any letter case as one principal", () => effect {
+    assert.strictEqual(pointsPrincipal({ "cf-connecting-ip": "2001:DB8::1" }), "2001:db8::1")
+    assert.strictEqual(pointsPrincipal({ "cf-connecting-ip": " 2001:db8::1 " }), "2001:db8::1")
+    assert.strictEqual(pointsPrincipal({ "cf-connecting-ip": "203.0.113.7" }), "203.0.113.7")
+    assert.strictEqual(pointsPrincipal({ "cf-connecting-ip": "  " }), "unattributed")
+    assert.strictEqual(pointsPrincipal({}), "unattributed")
+  })
+})

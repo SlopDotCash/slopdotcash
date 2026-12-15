@@ -64,6 +64,11 @@ export function accountSettings(vars: AccountVars) {
   })
 }
 
+export function pointsPrincipal(headers: Readonly<Record<string, string | undefined>>) {
+  const address = headers["cf-connecting-ip"]?.trim().toLowerCase()
+  return address !== undefined && address !== "" && address.length <= 64 ? address : "unattributed"
+}
+
 export function okStatus(status: number) {
   return status >= 200 && status <= 299
 }
@@ -83,7 +88,7 @@ effect function limited() {
   if (limiterSecret === undefined) throw new LimiterUnavailable()
   const request = try HttpServerRequest.HttpServerRequest
   const now = try nowSeconds()
-  const counted = try countRequest(try windowKey(limiterSecret, "points-web", request.headers["cf-connecting-ip"] ?? "unattributed"), now)
+  const counted = try countRequest(try windowKey(limiterSecret, "points-web", pointsPrincipal(request.headers)), now)
   if (counted.count <= pointsLimit) return undefined
   return bare(postPointsJoin.rateLimited, {}, { "retry-after": String(retryAfterSeconds(counted, now)) })
 }
