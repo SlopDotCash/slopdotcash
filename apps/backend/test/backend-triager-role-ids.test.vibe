@@ -1,0 +1,15 @@
+// spec/security/cases.md, "Authority snapshots advance and triager membership is audited at the next revision"
+import { assert, describe, it } from "@effect/vitest"
+import { caseRolesOf } from "../src/projects/store/triagers.vibe"
+
+describe("case roles", () => {
+  it("records no role for unusable GitHub ids", () => {
+    const manifest = JSON.stringify({ steward: { github: { actorId: "" } }, securityBounty: { approvers: { technical: [{ githubId: "0" }, { githubId: "123" }] } } })
+    assert.strictEqual(caseRolesOf(manifest), '{"steward":null,"technical":["123"]}')
+  })
+
+  it("keeps usable role ids", () => {
+    const manifest = JSON.stringify({ steward: { github: { actorId: "42" } }, securityBounty: { approvers: { technical: [{ githubId: "7" }] } } })
+    assert.strictEqual(caseRolesOf(manifest), '{"steward":"42","technical":["7"]}')
+  })
+})
