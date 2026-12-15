@@ -22,7 +22,8 @@ const shownRows = 5;
 const linkClass = "font-bold text-foreground underline-offset-4 hover:underline";
 
 function shortAddress(address: string): string {
-  return `${address.slice(0, address.startsWith("0x") ? 6 : 4)}…${address.slice(-4)}`;
+  const head = address.startsWith("0x") ? 6 : 4;
+  return address.length <= head + 4 ? address : `${address.slice(0, head)}…${address.slice(-4)}`;
 }
 
 function Depositor({ address }: { address: string }) {
