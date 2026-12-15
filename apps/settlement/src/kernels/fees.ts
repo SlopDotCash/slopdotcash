@@ -29,17 +29,16 @@ export function privateSplitPossibleBase(gross: bigint): boolean {
 
 /** @throws {never} */
 export function bountyFeeBase(gross: bigint): bigint {
-  //@ requires gross > 0 && gross % 4 === 0
-  //@ ensures \result > 0 && \result * 4 === gross
-  //@ ensures gross - \result === 3 * \result
-  return gross / 4n;
+  //@ ensures gross > 0 && gross % 4 === 0 ==> \result > 0 && \result * 4 === gross
+  //@ ensures !(gross > 0 && gross % 4 === 0) ==> \result === 0
+  return gross > 0n && gross % 4n === 0n ? gross / 4n : 0n;
 }
 
 /** @throws {never} */
 export function bountyResearcherBase(gross: bigint): bigint {
-  //@ requires gross > 0 && gross % 4 === 0
-  //@ ensures \result > 0 && \result * 4 === 3 * gross
-  return gross - gross / 4n;
+  //@ ensures gross > 0 && gross % 4 === 0 ==> \result > 0 && \result * 4 === 3 * gross
+  //@ ensures !(gross > 0 && gross % 4 === 0) ==> \result === 0
+  return gross > 0n && gross % 4n === 0n ? gross - gross / 4n : 0n;
 }
 
 /** @throws {never} */
