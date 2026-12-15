@@ -22,6 +22,7 @@ export type AccountIssue =
   | "wrongSize"
   | "wrongDiscriminator"
   | "invalidFlag"
+  | "invalidState"
   | "invalidPurpose"
   | "wrongMint"
   | "wrongAuthority"
@@ -143,6 +144,14 @@ function purposeAt(data: Uint8Array, at: number): Purpose {
 export function decodeProject(account: Account | undefined, program: Address): Decoded<ProjectAccount, AccountIssue> {
   return decodedBy(() => {
     const data = anchored(account, program, PROJECT_SIZES, "Project");
+    const owner = key(data, 8);
+    const identityAuthority = key(data, 104);
+    const feeRecipient = key(data, 136);
+    if (owner === SYSTEM_PROGRAM || identityAuthority === SYSTEM_PROGRAM || feeRecipient === SYSTEM_PROGRAM || identityAuthority === owner || identityAuthority === feeRecipient || feeRecipient === owner) throw new Refused("wrongAuthority");
+    const bindingDelay = readI64(data, 249);
+    const rotationDelay = readI64(data, 298);
+    if (bindingDelay < 0n || bindingDelay > 30n * 86400n || rotationDelay < 0n || rotationDelay > 90n * 86400n) throw new Refused("invalidState");
+    if (data[315] === 1 && readU64(data, 307) === 0n) throw new Refused("invalidState");
     const pending = key(data, 257);
     return {
       owner: key(data, 8),
