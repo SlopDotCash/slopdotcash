@@ -26,4 +26,12 @@ describe("trustedArtifacts artifact identity", () => {
     ].join("\n");
     expect(trustedArtifacts(text, ["SlopDotCash/slopdotcash"])).toHaveLength(2);
   });
+
+  it("keeps release uploads with different tag case distinct", () => {
+    const text = [
+      "https://github.com/SlopDotCash/slopdotcash/releases/download/pr-evidence-12/shot.png",
+      "https://github.com/SlopDotCash/slopdotcash/releases/download/PR-EVIDENCE-12/shot.png",
+    ].join("\n");
+    expect(trustedArtifacts(text, ["SlopDotCash/slopdotcash"])).toHaveLength(2);
+  });
 });

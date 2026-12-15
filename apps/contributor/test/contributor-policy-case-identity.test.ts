@@ -65,4 +65,12 @@ describe("trustedArtifacts artifact identity", () => {
     const other = "https://github.com/user-attachments/assets/bbbbbbbb-1111-2222-3333-444444444444";
     expect(trustedArtifacts(`${lower}\n${other}`, [])).toHaveLength(2);
   });
+
+  it("keeps release uploads with different tag case distinct", () => {
+    const text = [
+      "https://github.com/SlopDotCash/slopdotcash/releases/download/pr-evidence-12/shot.png",
+      "https://github.com/SlopDotCash/slopdotcash/releases/download/PR-EVIDENCE-12/shot.png",
+    ].join("\n");
+    expect(trustedArtifacts(text, ["SlopDotCash/slopdotcash"])).toHaveLength(2);
+  });
 });
