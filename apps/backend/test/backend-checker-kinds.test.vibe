@@ -1,0 +1,14 @@
+// spec/backend/checkerOptIn.md, "A member takes their chosen kinds only while opted in, and reads only their own opt-in"
+import { assert, layer } from "@effect/vitest"
+import { storedKinds } from "../src/checkerOptIn/store.vibe"
+
+layer(Layer.empty, { excludeTestServices: true, timeout: "60 seconds" })((it) => {
+  it.effect('storedKindsInvalidJson: stored kinds that are not JSON read as no kinds (spec/backend/checkerOptIn.md, "A member takes their chosen kinds only while opted in, and reads only their own opt-in")', () => effect {
+    const invalid = try storedKinds("{not json")
+    const empty = try storedKinds("[]")
+    const object = try storedKinds("{}")
+    try Effect.try(() => assert.deepStrictEqual(invalid, []))
+    try Effect.try(() => assert.deepStrictEqual(empty, []))
+    try Effect.try(() => assert.deepStrictEqual(object, []))
+  })
+})

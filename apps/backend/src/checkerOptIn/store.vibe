@@ -15,8 +15,8 @@ export function checkKind(raw: unknown): CheckKind | undefined {
   return allCheckKinds.find((kind) => kind === raw)
 }
 
-effect function storedKinds(raw: string) {
-  const parsed: unknown = try Effect.try(() => JSON.parse(raw) as unknown)
+export effect function storedKinds(raw: string) {
+  const parsed: unknown = Effect.try(() => JSON.parse(raw) as unknown) catch () => []
   if (!Array.isArray(parsed)) return [] as ReadonlyArray<CheckKind>
   return allCheckKinds.filter((kind) => parsed.includes(kind))
 }
