@@ -68,7 +68,7 @@ export function prizeDraftProblem(draft: PrizeDraft, now: number): string | null
   if (!plain(draft.title, 4, 80, false)) return "title";
   if (!plain(draft.description, 20, 2000, true)) return "description";
   const names = draft.repositories.map((name) => name.toLowerCase());
-  if (names.length < 1 || names.length > MAX_REPOSITORIES || names.some((name) => !repositoryName.test(name)) || new Set(names).size !== names.length) return "repositories";
+  if (names.length < 1 || names.length > MAX_REPOSITORIES || names.some((name) => !repositoryName.test(name) || name.split("/").some((part) => part === "." || part === "..")) || new Set(names).size !== names.length) return "repositories";
   if (!PRIZE_NETWORKS.includes(draft.network)) return "network";
   if (draft.rule !== "split" && draft.rule !== "picks") return "rule";
   const token = prizeTokenOf(draft.network, draft.token);
