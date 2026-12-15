@@ -616,7 +616,8 @@ same ID refuses. Each write first rechecks the review claim and the
 registered scope. The body discloses the provider, the requested model and
 the route step (or "deterministic pre-filter (no model)"), and names the
 served model as unverified. Every piece of model or repository text echoed
-into it is neutralized: each `@` is followed by a zero-width space, `<`
+into it is neutralized: line breaks become spaces, so echoed text stays
+on the line it was echoed into, each `@` is followed by a zero-width space, `<`
 becomes `&lt;`, `](` and `]:` gain a space after the bracket, `://`
 becomes `:` with a zero-width space before `//`, `www.` gains a
 zero-width space before the dot, and the result is cut to 1,500
