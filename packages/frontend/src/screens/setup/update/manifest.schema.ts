@@ -3,7 +3,7 @@ import { Schema } from "effect";
 
 export const ListedRepository = Schema.Struct({
   id: Schema.String,
-  aliases: Schema.optional(Schema.Array(Schema.String)),
+  aliases: Schema.optional(Schema.Array(Schema.String.check(Schema.isMaxLength(201), Schema.isPattern(/^(?!\.{1,2}\/)[A-Za-z0-9_.-]+\/(?!\.{1,2}$)[A-Za-z0-9_.-]+$/u))).check(Schema.isMaxLength(10))),
   githubUrl: Schema.optional(Schema.String),
   integrationBranch: Schema.optional(Schema.String),
   countsFrom: Schema.optional(Schema.String),
