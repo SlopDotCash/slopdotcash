@@ -34,9 +34,12 @@ function safeSiteHref(site: string): string {
   }
 }
 
+const nonceShape = /^[A-Za-z0-9+/=_-]{1,128}$/u;
+
 /** @throws {never} */
 export function contentSecurityPolicy(nonce: string): string {
-  return `default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${nonce}'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`;
+  const source = nonceShape.test(nonce) ? `'nonce-${nonce}'` : "'none'";
+  return `default-src 'none'; style-src 'unsafe-inline'; script-src ${source}; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`;
 }
 
 /** @throws {never} */
