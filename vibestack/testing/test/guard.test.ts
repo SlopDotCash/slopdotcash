@@ -54,6 +54,7 @@ describe("in-place compressors in the guard", () => {
     expect(shellWrites("xz spec/lock.json", "/repo")).toEqual(["/repo/spec/lock.json", "/repo/spec/lock.json.xz"]);
     expect(shellWrites("unxz spec/lock.json.xz", "/repo")).toEqual(["/repo/spec/lock.json.xz", "/repo/spec/lock.json"]);
     expect(shellWrites("gzip -S .zz spec/lock.json", "/repo")).toEqual(["/repo/spec/lock.json", "/repo/spec/lock.json.zz"]);
+    expect(shellWrites("gzip -d -S .qqq spec/lock.json.qqq", "/repo")).toEqual(["/repo/spec/lock.json.qqq", "/repo/spec/lock.json"]);
     expect(shellWrites("gzip -- notes.txt", "/repo")).toEqual(["/repo/notes.txt", "/repo/notes.txt.gz"]);
   });
 
