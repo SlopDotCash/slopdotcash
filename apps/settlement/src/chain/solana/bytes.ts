@@ -87,19 +87,23 @@ export function i64le(value: I64): Uint8Array {
   return bytes;
 }
 
+function readable(bytes: Uint8Array, at: number, width: number): boolean {
+  return Number.isSafeInteger(at) && at >= 0 && at + width <= bytes.length;
+}
+
 /** @throws {never} */
 export function readU32(bytes: Uint8Array, at: number): number {
-  return view(bytes).getUint32(at, true);
+  return readable(bytes, at, 4) ? view(bytes).getUint32(at, true) : 0;
 }
 
 /** @throws {never} */
 export function readU64(bytes: Uint8Array, at: number): U64 {
-  return view(bytes).getBigUint64(at, true) as U64;
+  return (readable(bytes, at, 8) ? view(bytes).getBigUint64(at, true) : 0n) as U64;
 }
 
 /** @throws {never} */
 export function readI64(bytes: Uint8Array, at: number): I64 {
-  return view(bytes).getBigInt64(at, true) as I64;
+  return (readable(bytes, at, 8) ? view(bytes).getBigInt64(at, true) : 0n) as I64;
 }
 
 /** @throws {never} */
