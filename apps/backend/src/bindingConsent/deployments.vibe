@@ -112,6 +112,11 @@ effect function entriesOf(policy: typeof Policy.Type | undefined) {
   return found
 }
 
+export function deploymentVaultKey(entry: { readonly network: string; readonly vault: string }): string {
+  const identity = Object.hasOwn(networks, entry.network) ? networks[entry.network] : undefined
+  return `${entry.network}:${identity?.family === "solana" ? entry.vault : entry.vault.toLowerCase()}`
+}
+
 function recordOf(entry: DeploymentEntry, fromPrizePot: boolean): PaymentDeployment | undefined {
   const identity = Object.hasOwn(networks, entry.network) ? networks[entry.network] : undefined
   const chain = chainOf(identity?.chain)
@@ -149,7 +154,7 @@ effect function registryDeployments(selected: ReadonlySet<string>) {
     for (const policy of [manifest.escrow, manifest.securityBounty?.settlement]) {
       const entries = try entriesOf(policy)
       for (const entry of entries ?? []) {
-        const key = `${entry.network}:${entry.programId ? entry.vault : entry.vault.toLowerCase()}`
+        const key = deploymentVaultKey(entry)
         if (vaults.has(key)) throw new DeploymentsUnavailable({ reason: "a payment vault cannot be shared between registry programs" })
         vaults.add(key)
         if (policy === manifest.escrow && entry.walletAuthorization === "automatic-v1" && entry.kind !== "prize") continue
@@ -164,7 +169,7 @@ effect function registryDeployments(selected: ReadonlySet<string>) {
   for (const prize of prizes) {
     const entry = try prizeEntryOf(try parsed(prize.deployment))
     if (entry === undefined || entry.kind !== "prize") continue
-    const key = `${entry.network}:${entry.programId ? entry.vault : entry.vault.toLowerCase()}`
+    const key = deploymentVaultKey(entry)
     if (vaults.has(key)) throw new DeploymentsUnavailable({ reason: "a payment vault cannot be shared between registry programs" })
     vaults.add(key)
     const record = recordOf(entry, true)

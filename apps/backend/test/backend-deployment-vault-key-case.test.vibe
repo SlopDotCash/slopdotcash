@@ -1,0 +1,21 @@
+// spec/settlement/prizePots.md, "Registered deployments reach the attesters, binding consent and the keeper"
+import { assert, describe, it } from "@effect/vitest"
+import { deploymentVaultKey } from "../src/bindingConsent/deployments.vibe"
+
+describe("payment vault identity", () => {
+  it("keeps Solana vault case and folds EVM vault case", () => {
+    assert.notStrictEqual(
+      deploymentVaultKey({ network: "solana", vault: "AbC1111111111111111111111111111111111111111" }),
+      deploymentVaultKey({ network: "solana", vault: "aBc1111111111111111111111111111111111111111" }),
+    )
+    assert.strictEqual(
+      deploymentVaultKey({ network: "base", vault: "0xAbC0000000000000000000000000000000000001" }),
+      deploymentVaultKey({ network: "base", vault: "0xabc0000000000000000000000000000000000001" }),
+    )
+  })
+
+  it("keeps different networks and vaults apart", () => {
+    assert.notStrictEqual(deploymentVaultKey({ network: "base", vault: "0xabc" }), deploymentVaultKey({ network: "bsc", vault: "0xabc" }))
+    assert.notStrictEqual(deploymentVaultKey({ network: "solana", vault: "AbC" }), deploymentVaultKey({ network: "solana", vault: "AbD" }))
+  })
+})
