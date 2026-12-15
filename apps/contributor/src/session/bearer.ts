@@ -26,8 +26,8 @@ export function tokenBounded(tokenLength: number): boolean {
 /** @throws {never} */
 //@ pure
 export function partsShaped(payloadLength: number, signatureLength: number): boolean {
-  //@ ensures \result === (1 <= payloadLength && payloadLength <= 4096 && signatureLength === 43)
-  return 1 <= payloadLength && payloadLength <= maxPayloadChars && signatureLength === signatureChars;
+  //@ ensures \result === (1 <= payloadLength && payloadLength <= 4096 && signatureLength === 43 && payloadLength === floor(payloadLength) && signatureLength === floor(signatureLength))
+  return Number.isInteger(payloadLength) && Number.isInteger(signatureLength) && 1 <= payloadLength && payloadLength <= maxPayloadChars && signatureLength === signatureChars;
 }
 
 /** @throws {never} */
