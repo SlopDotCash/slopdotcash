@@ -20,7 +20,7 @@ import {
 import { outbound } from "../src/http.vibe"
 import type { Handler } from "../src/testing.ts"
 import { type Account, type Anvil, anvil, artifact, forgeBuild } from "../src/testing/chains/anvil.ts"
-import { type Served, forward, replay, rpcCalls, rpcFaults, serve } from "../src/testing/chains/faults.ts"
+import { type Served, forward, isList, isRecord, mapResults, replay, rpcCalls, rpcFaults, serve } from "../src/testing/chains/faults.ts"
 
 service Chain {
   readonly anvil: Anvil
@@ -71,6 +71,15 @@ function revertingCalls(url: string, error: Readonly<Record<string, unknown>>): 
     const call = rpcCalls(bytes)?.calls[0]
     if (call?.method !== "eth_call") return forward(url)(replay(request, bytes))
     return new Response(JSON.stringify({ jsonrpc: "2.0", id: call.id, error }), { headers: { "content-type": "application/json" } })
+  }
+}
+
+function receiptLogsEdited(url: string, edit: Readonly<Record<string, unknown>>): Handler {
+  return async (request) => {
+    const bytes = new Uint8Array(await request.arrayBuffer())
+    const calls = rpcCalls(bytes)?.calls ?? []
+    const response = await forward(url)(replay(request, bytes))
+    return mapResults(response, calls, (call, result) => call.method !== "eth_getTransactionReceipt" || !isRecord(result) || !isList(result.logs) ? result : { ...result, logs: result.logs.map((log) => isRecord(log) ? { ...log, ...edit } : log) })
   }
 }
 
@@ -142,9 +151,14 @@ layer(Started, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
       try sync(() => chain.anvil.setFinalized(revertBlock))
       const final = try evm.finalizedReceipt(revertHash)
       const after = [(try evm.finalizedReceipt(paused.transactionHash))?.status, final?.status]
-      const missing = try evm.finalizedReceipt(unknownHash)
+      const inconsistent: Array<string | undefined> = []
+        for (const edit of [{ blockNumber: "0x0" }, { transactionIndex: "0x63" }, { removed: true }]) {
+          const editedUrl = try chain.serve(receiptLogsEdited(chain.anvil.url, edit))
+          inconsistent.push((try provided(effect { return try (try EvmRpc).finalizedReceipt(paused.transactionHash) }, [editedUrl]))?.status)
+        }
+        const missing = try evm.finalizedReceipt(unknownHash)
       try sync(() => chain.anvil.setFinalized(undefined))
-      return { included: included?.status, ordered: revertBlock > paused.blockNumber, early, between, after, canonical: final?.blockNumber === revertBlock, missing }
+      return { included: included?.status, ordered: revertBlock > paused.blockNumber, early, between, after, inconsistent, canonical: final?.blockNumber === revertBlock, missing }
     }, [chain.anvil.url])
     try Effect.try(() => assert.deepStrictEqual(seen, {
       included: "reverted",
@@ -152,6 +166,7 @@ layer(Started, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
       early: [undefined, undefined],
       between: ["success", undefined],
       after: ["success", "reverted"],
+        inconsistent: [undefined, undefined, undefined],
       canonical: true,
       missing: undefined,
     }))
