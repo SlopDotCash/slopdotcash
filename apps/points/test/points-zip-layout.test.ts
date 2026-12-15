@@ -129,4 +129,31 @@ describe("zip entry data", () => {
       expect(entryData(bytes, record).error).toBe(error);
     }
   });
+  it("refuses an entry whose local header disagrees with the central directory", () => {
+    const mutations: ReadonlyArray<(bytes: Uint8Array) => void> = [
+      (bytes) => put16(bytes, 8, 8),
+      (bytes) => put16(bytes, 6, 1),
+      (bytes) => put32(bytes, 14, 1),
+      (bytes) => put32(bytes, 18, 4),
+      (bytes) => put32(bytes, 22, 6),
+    ];
+    for (const mutate of mutations) {
+      const bytes = storedArchive("a.json", "a.json");
+      mutate(bytes);
+      const directory = directoryRecords(bytes, endRecordAt(bytes));
+      const record = directory.records[0];
+      if (record === undefined) throw new Error("missing central record");
+      expect(entryData(bytes, record).error).toBe(1);
+    }
+    const streamed = storedArchive("a.json", "a.json");
+    put16(streamed, 6, 8);
+    put16(streamed, 41 + 8, 8);
+    put32(streamed, 18, 0);
+    put32(streamed, 22, 0);
+    const directory = directoryRecords(streamed, endRecordAt(streamed));
+    const record = directory.records[0];
+    if (record === undefined) throw new Error("missing central record");
+    expect(entryData(streamed, record).error).toBe(0);
+  });
+
 });
