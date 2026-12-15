@@ -37,6 +37,7 @@ export function u64Bytes(value: bigint): Uint8Array | undefined {
 
 /** @throws {never} */
 export function shortVec(value: number): Uint8Array {
+  if (!Number.isInteger(value) || value < 0 || value > 65535) return Uint8Array.of(0);
   const bytes: number[] = [];
   let rest = value;
   do {
