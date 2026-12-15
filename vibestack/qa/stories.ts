@@ -43,8 +43,9 @@ export interface QaStory {
 
 const STORY_HEADING = /^Story:\s*/i;
 const QA_FILE_PATTERN = /(?:^|\/)(?:qa|e2e|capture)\/|(?:\.qa(?:\.test)?|\.flow)\.[^/.]+$/;
-const JS_TEST_FILE_PATTERN = /\.(?:test|spec)\.[^/.]+$/;
-const RUST_TEST_FILE_PATTERN = /(?:^|\/)tests\/.*\.rs$|_test\.rs$/;
+const JS_TEST_FILE_PATTERN = /\.(?:test|spec)\.(?:[cm]?[jt]sx?|vibe)$/;
+// Cargo runs tests/<name>.rs and tests/<name>/main.rs; a helper under tests/common/ is no test crate.
+const RUST_TEST_FILE_PATTERN = /(?:^|\/)tests\/(?:[^/]+|[^/]+\/main)\.rs$|_test\.rs$/;
 const RUST_DRIVER_FILE_PATTERN = /(?:^|\/)driver_[^/]+\.rs$/;
 const PYTHON_TEST_FILE_PATTERN = /(?:^|\/)(?:test_[^/]+|[^/]+_test)\.py$/;
 const SOLIDITY_TEST_FILE_PATTERN = /\.t\.sol$/;
@@ -110,6 +111,9 @@ export function isRunnableTestPath(file: string, dirs?: readonly string[], root?
   if (SOLIDITY_GENERATED_BASE_PATTERN.test(normalized)) return false;
 
   const local = stripLeadingCodeDir(normalized, dirs);
+  // isTestFile's broader patterns would call a tests/common helper and a foo.test.md runnable; neither runs.
+  if (/(?:^|\/)tests\/.*\.rs$/.test(local) && !RUST_TEST_FILE_PATTERN.test(local)) return false;
+  if (/\.(?:test|spec)\.[^/.]+$/.test(local) && !JS_TEST_FILE_PATTERN.test(local)) return false;
   if (isTestFile(local)) return true;
   if (JS_TEST_FILE_PATTERN.test(local)) return true;
   if (RUST_TEST_FILE_PATTERN.test(local)) return true;
