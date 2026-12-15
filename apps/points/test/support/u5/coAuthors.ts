@@ -45,6 +45,47 @@ export function coAuthored(gone: boolean): CoAuthored {
   };
 }
 
+/** @throws {Error} */
+export function coAuthoredBeyondFirstPage(): CoAuthored {
+  const world = seeded();
+  const { fake } = world;
+  const commits: string[] = [];
+  let parent = world.commits.linus;
+  for (let index = 0; index < 101; index += 1) {
+    parent = fake.world.addCommit(repository, {
+      branch: "long-pair",
+      parents: [parent],
+      author: "linus",
+      message: index === 100 ? "Pair up late\n\nCo-Authored-By: Grace <102+grace@users.noreply.github.com>" : `Step ${index}`,
+      files: { [`long/${index}.ts`]: `${index}\n` },
+    });
+    commits.push(parent);
+  }
+  const number = fake.world.addPull({ repo: repository, author: "linus", title: "Paired up late", mergedAt: new Date(start - day).toISOString(), commits, headSha: parent, headRef: "long-pair", files: [{ path: "long/100.ts", additions: 1, deletions: 0, status: "added" }] });
+  const inner = fetcherOf(world);
+  const asked: string[] = [];
+  const person = (login: string, id: string, type = "User") => ({ __typename: type, id, login, avatarUrl: `https://avatars.example/${login}`, url: `https://github.com/${login}` });
+  const extra = [null, { user: null }, { user: person("grace", "U_grace") }, { user: person("helper[bot]", "U_helper") }];
+  return {
+    world,
+    pair: parent,
+    plain: commits[0] ?? "",
+    pull: fake.world.pull(repository, number).nodeId,
+    asked,
+    fetcher: {
+      fetch: async (request) => {
+        const sent = request.method === "POST" && request.url.endsWith("/graphql") ? ((await request.clone().json()) as { readonly query: string; readonly variables?: { readonly ids?: ReadonlyArray<string> } }) : undefined;
+        const response = await inner.fetch(request);
+        if (sent?.query.includes("LeaderboardCommitAuthors") !== true) return response;
+        const ids = sent.variables?.ids ?? [];
+        asked.push(...ids);
+        const payload = (await response.json()) as { readonly data: { readonly nodes: ReadonlyArray<CommitNode> } & Readonly<Record<string, unknown>> };
+        return Response.json({ data: { ...payload.data, nodes: payload.data.nodes.map((node) => ({ ...node, authors: { nodes: [...node.authors.nodes, ...extra] } })) } });
+      },
+    },
+  };
+}
+
 /** @throws {never} */
 export function queryCost(document: string, batch: number): number {
   const fragments = new Map<string, string>();
