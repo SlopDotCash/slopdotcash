@@ -3,9 +3,10 @@
 
 //@ pure
 export function keptCount(available: number, limit: number): number {
-  //@ requires 0 <= available && 0 <= limit
-  //@ ensures 0 <= \result && \result <= limit && \result <= available
-  //@ ensures available <= limit ==> \result == available
+  //@ ensures \result >= 0
+  //@ ensures available >= 0 && limit >= 0 && available % 1 === 0 && limit % 1 === 0 ==> \result <= limit && \result <= available
+  //@ ensures available <= limit && available >= 0 && limit >= 0 && available % 1 === 0 && limit % 1 === 0 ==> \result == available
+  if (!Number.isSafeInteger(available) || !Number.isSafeInteger(limit) || available < 0 || limit < 0) return 0;
   return available < limit ? available : limit;
 }
 
