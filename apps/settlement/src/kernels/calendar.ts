@@ -27,7 +27,7 @@ export function parsePeriod(text: string): Period | undefined {
 }
 
 /** @throws {never} */
-export function payoutExclusionEntryValid(entry: { readonly actorId: string; readonly fromCycle: string; readonly untilCycle: string | null }): boolean {
+export function payoutExclusionEntryValid(entry: { readonly actorId: string; readonly relationship?: string; readonly fromCycle: string; readonly untilCycle: string | null }): boolean {
   const from = parsePeriod(entry.fromCycle);
   const until = entry.untilCycle === null ? 0 : parsePeriod(entry.untilCycle);
   return ACTOR_ID.test(entry.actorId) && Number.isSafeInteger(Number(entry.actorId))
@@ -60,6 +60,27 @@ export function automaticCutoffAt(value: Period): number | undefined {
 }
 
 /** @throws {never} */
+
+/** @throws {never} */
+export function payoutExclusionEntriesValid(
+  entries: readonly { readonly actorId: string; readonly relationship?: string; readonly fromCycle: string; readonly untilCycle: string | null }[],
+): boolean {
+  return (
+    entries.every(payoutExclusionEntryValid) &&
+    entries.every((entry, index) =>
+      entries
+        .slice(index + 1)
+        .every(
+          (other) =>
+            entry.actorId !== other.actorId ||
+            entry.relationship !== other.relationship ||
+            (entry.untilCycle !== null && other.fromCycle >= entry.untilCycle) ||
+            (other.untilCycle !== null && entry.fromCycle >= other.untilCycle),
+        ),
+    )
+  );
+}
+
 export function automaticPayDayAt(value: Period): number | undefined {
   return value >= FIRST_PERIOD ? payDayAt(value) : undefined;
 }
