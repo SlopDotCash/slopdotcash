@@ -82,7 +82,7 @@ export const ManagedManifest = Schema.Struct({
   ),
   rewardAsset: Schema.optional(ManagedAsset),
   escrow: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Unknown) })),
-  securityBounty: Schema.optional(Schema.Struct({ rewardMode: Schema.optional(Schema.String) })),
+  securityBounty: Schema.optional(Schema.Struct({ rewardMode: Schema.optional(Schema.Literals(["separate", "bounty-only"])) })),
 });
 
 export const AddedRepository = Schema.Struct({
