@@ -1,0 +1,18 @@
+// spec/backend/wallets.md, "An operator claim is digest-idempotent, keeps the claim line and authorizes nothing"
+import { assert, describe, it } from "@effect/vitest"
+import { validActorId, validLogin } from "../src/wallets/records.vibe"
+
+describe("wallet claim GitHub identity", () => {
+  it.effect("refuses a non-canonical actor id spelling", () => effect {
+    assert.strictEqual(validActorId("0"), false)
+    assert.strictEqual(validActorId("000123"), false)
+    assert.strictEqual(validActorId("123456789012345678901"), false)
+    assert.strictEqual(validActorId("123"), true)
+  })
+
+  it.effect("refuses a login ending in a hyphen", () => effect {
+    assert.strictEqual(validLogin("alice-"), false)
+    assert.strictEqual(validLogin("alice"), true)
+    assert.strictEqual(validLogin("alice-bob"), true)
+  })
+})
