@@ -141,7 +141,8 @@ export function compileV0(input: { readonly payer: Address; readonly blockhash: 
 
 /** @throws {never} */
 export function requiredSigners(message: Message): ReadonlyArray<Address> {
-  return message.accountKeys.slice(0, message.header.requiredSignatures);
+  const count = message.header.requiredSignatures;
+  return Number.isSafeInteger(count) && count > 0 ? message.accountKeys.slice(0, count) : [];
 }
 
 /** @throws {never} */
