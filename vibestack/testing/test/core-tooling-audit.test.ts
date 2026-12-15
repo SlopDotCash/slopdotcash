@@ -61,6 +61,25 @@ afterEach(() => {
 });
 
 describe("redact.ts secret leak and DAG fixes", () => {
+  it("redacts Figma, PlanetScale and Doppler tokens and flags them in findSecrets", () => {
+    const tokens = [
+      "figd_AbCdEfGhIjKlMnOpQrStUvWxYz0123456789abcd",
+      "pscale_tkn_AbCdEfGhIjKlMnOpQrStUvWxYz0123456789abcd",
+      "pscale_pw_AbCdEfGhIjKlMnOpQrStUvWxYz0123456789abcdEFGH",
+      "dp.st.AbCdEfGhIjKlMnOpQrStUvWxYz0123456789abcdEFGH",
+      "dp.st.dev.AbCdEfGhIjKlMnOpQrStUvWxYz0123456789abcdEFGH",
+      "dp.pt.AbCdEfGhIjKlMnOpQrStUvWxYz0123456789abcdEFGH",
+      "dp.sa.AbCdEfGhIjKlMnOpQrStUvWxYz0123456789abcdEFGH",
+    ];
+    for (const token of tokens) {
+      expect(redactStringSecrets(`leak ${token} end`)).toBe("leak [REDACTED] end");
+      expect(findSecrets(`leak ${token} end`).length).toBeGreaterThan(0);
+      expect(findSecrets(redactPayload({ note: `leak ${token} end` }))).toEqual([]);
+    }
+    const benign = "figd_ short, pscale_tkn_ docs, dp.st. prefix explained, dp.pt. rotation";
+    expect(redactStringSecrets(benign)).toBe(benign);
+    expect(findSecrets(benign)).toEqual([]);
+  });
   it("redacts numeric values under secret keys and flags them in findSecrets", () => {
     const payload = { password: 123456, credentials: { pin: 4321 }, password_digits: [1, 2, 3, 4], token_count: 42, auth: true };
     const scrubbed = redactPayload(payload);
