@@ -1,0 +1,14 @@
+// spec/backend/email.md, "A verification request records the requested consent and is idempotent per request key"
+import { assert, describe, it } from "@effect/vitest"
+import { emailAddress } from "../src/email/routes.vibe"
+
+describe("email verification address", () => {
+  it.effect("refuses a domain whose final label names no top-level domain", () => effect {
+    assert.strictEqual(emailAddress.test("a@example.123"), false)
+    assert.strictEqual(emailAddress.test("a@b.c"), false)
+    assert.strictEqual(emailAddress.test("a@127.0.0.1"), false)
+    assert.strictEqual(emailAddress.test("a@example.com"), true)
+    assert.strictEqual(emailAddress.test("a@mail.example.co.uk"), true)
+    assert.strictEqual(emailAddress.test("first.last+tag@sub.example.org"), true)
+  })
+})
