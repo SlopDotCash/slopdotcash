@@ -132,8 +132,24 @@ export function workspaceHasDoctests(ownerDir: string): boolean {
       // Line doc comments (`///`, `//!`) and block doc comments (`/** … */`, `/*! … */`)
       // both carry doctests; an ordinary block comment (`/* … */`, `/***/`) does not.
       if (/^\s*\/\/[/!]\s*```/m.test(text)) return true;
-      for (const block of text.matchAll(/\/\*(?:\*(?!\*)|!(?!!))[\s\S]*?\*\//g)) {
-        if (block[0].includes("```")) return true;
+      // Rust block comments nest, so scan with a depth counter: a fence after a
+      // nested ordinary comment is still inside the outer doc comment, and a
+      // `/**` opener inside an ordinary comment is not a doc comment.
+      for (let i = 0; i < text.length;) {
+        const start = text.indexOf("/*", i);
+        if (start < 0) break;
+        const doc =
+          (text[start + 2] === "*" && text[start + 3] !== "*" && text[start + 3] !== "/") ||
+          (text[start + 2] === "!" && text[start + 3] !== "!");
+        let depth = 1;
+        let j = start + 2;
+        while (j < text.length && depth > 0) {
+          if (text.startsWith("/*", j)) { depth++; j += 2; }
+          else if (text.startsWith("*/", j)) { depth--; j += 2; }
+          else j++;
+        }
+        if (doc && text.slice(start, j).includes("```")) return true;
+        i = j;
       }
     } catch {
       continue;

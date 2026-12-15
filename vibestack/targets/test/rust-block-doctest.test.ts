@@ -27,4 +27,9 @@ describe("workspaceHasDoctests", () => {
     expect(workspaceHasDoctests(ownerWith("/***\n```\nnot a doctest\n```\n*/\npub fn f() {}\n"))).toBe(false);
     expect(workspaceHasDoctests(ownerWith("/** Just words. */\npub fn f() {}\n"))).toBe(false);
   });
+  it("follows Rust block-comment nesting", () => {
+    expect(workspaceHasDoctests(ownerWith("/** outer /* inner */\n```\nlet x = 1;\n```\n*/\npub fn f() {}\n"))).toBe(true);
+    expect(workspaceHasDoctests(ownerWith("/*! outer /* inner */ ``` let x = 1; ``` */\npub fn f() {}\n"))).toBe(true);
+    expect(workspaceHasDoctests(ownerWith("/* note /**\n```\nnot a doctest\n```\n*/ still ordinary */\npub fn f() {}\n"))).toBe(false);
+  });
 });
