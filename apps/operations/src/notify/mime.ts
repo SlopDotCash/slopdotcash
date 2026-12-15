@@ -28,7 +28,14 @@ export function isByte(value: number): boolean {
 
 //@ pure
 export function isControl(code: number): boolean {
-  return code < 32 || (127 <= code && code <= 159) || code === 8232 || code === 8233;
+  return code < 32 || (127 <= code && code <= 159) || code === 8232 || code === 8233
+    || code === 173 || (1536 <= code && code <= 1541) || code === 1564 || code === 1757
+    || code === 1807 || code === 2192 || code === 2193 || code === 2274 || code === 6158
+    || code === 8203 || code === 8206 || code === 8207 || (8234 <= code && code <= 8238)
+    || (8288 <= code && code <= 8292) || (8294 <= code && code <= 8303)
+    || code === 65279 || (65529 <= code && code <= 65531)
+    || code === 10240 || code === 12644 || code === 65440 || code === 4447 || code === 4448
+    || (65024 <= code && code <= 65039) || (57344 <= code && code <= 63743);
 }
 
 //@ pure

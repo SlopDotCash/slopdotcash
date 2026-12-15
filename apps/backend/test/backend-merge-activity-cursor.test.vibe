@@ -1,0 +1,16 @@
+// spec/backend/mergeActivity.md, "A bounded daily run reads due repositories of active projects"
+import { assert, describe, it } from "@effect/vitest"
+import { mergeActivityNextCursor } from "../src/projects/mergeActivity/github.vibe"
+
+describe("merge activity page cursor", () => {
+  it("follows a fresh cursor and stops when there is no next page", () => {
+    assert.strictEqual(mergeActivityNextCursor({ hasNextPage: true, endCursor: "c1" }, new Set()), "c1")
+    assert.strictEqual(mergeActivityNextCursor({ hasNextPage: false, endCursor: null }, new Set(["c1"])), null)
+  })
+
+  it("refuses a next page whose cursor is missing, empty or repeated", () => {
+    assert.strictEqual(mergeActivityNextCursor({ hasNextPage: true, endCursor: null }, new Set()), "refused")
+    assert.strictEqual(mergeActivityNextCursor({ hasNextPage: true, endCursor: "" }, new Set()), "refused")
+    assert.strictEqual(mergeActivityNextCursor({ hasNextPage: true, endCursor: "c1" }, new Set(["c1"])), "refused")
+  })
+})

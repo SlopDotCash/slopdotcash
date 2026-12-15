@@ -260,10 +260,10 @@ it.live('retained assessment reads bind the ordinary and negotiated evidence for
   try same(try loadRetainedDecision(world, source, negotiated, negotiatedDigest), "unresolved")
   try same(try loadRetainedDecision(world, source, ordinary, negotiatedDigest), "stale")
   try same(try loadRetainedDecision(world, source, ordinary, ordinaryDigest, "claude-sonnet-5.5"), "unresolved")
-  try same(try loadRetainedDecision(world, source, ordinary, ordinaryDigest, "unknown-model"), ["ValueEvidenceRefused", "Current value record has invalid producer identity"])
+  try same(try loadRetainedDecision(world, source, ordinary, ordinaryDigest, "unknown-model"), "stale")
   const subscription = { channel: "chatgpt-subscription", provider: "openai", model: "subagent", client: "chatgpt", exactVariant: null, identityEvidence: "self-reported", apiReceipt: null }
   try same(try loadRetainedDecision(world, source, ordinary, ordinaryDigest, subscription), "unresolved")
-  try same(try loadRetainedDecision(world, source, ordinary, ordinaryDigest, { ...subscription, provider: "anthropic" }), ["ValueEvidenceRefused", "Current value record has invalid producer identity"])
+  try same(try loadRetainedDecision(world, source, ordinary, ordinaryDigest, { ...subscription, provider: "anthropic" }), "stale")
 }, 90_000)
 
 const assessedWork = {

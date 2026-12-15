@@ -283,7 +283,8 @@ function parseFrontmatter(rawContent: string): FrontmatterResult {
   }
 
   const description = top.get("description")?.trim();
-  if (description === undefined || description === "") return { ok: false, message: "Missing or empty 'description' in frontmatter." };
+  const visibleDescription = description?.replace(/[\p{Cc}\p{Co}\p{Cs}\p{Zl}\p{Zp}\p{Cf}\u2800\u3164\uffa0\u115f\u1160]/gu, "").trim();
+  if (description === undefined || visibleDescription === undefined || visibleDescription === "") return { ok: false, message: "Missing or empty 'description' in frontmatter." };
   if (description.includes("<") || description.includes(">")) {
     return { ok: false, message: "Description cannot contain angle brackets (< or >)." };
   }

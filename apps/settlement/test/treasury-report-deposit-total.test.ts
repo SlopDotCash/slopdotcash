@@ -31,14 +31,22 @@ function page(deposits: ReadonlyArray<ReturnType<typeof deposit>>, total: number
   return { projectId: "alpha", deposits, total };
 }
 
-function report(pages: ReadonlyArray<unknown>) {
+function report(pages: ReadonlyArray<unknown>, cycles: ReadonlyArray<unknown> = []) {
   return treasuryReport({
     registry,
     month: reportMonth("2027-02"),
     deposits: [{ projectId: "alpha", pages }],
-    cycleIndex: { generatedAt: "2027-02-10T00:00:00.000Z", cycles: [] },
+    cycleIndex: { generatedAt: "2027-02-10T00:00:00.000Z", cycles },
   });
 }
+
+const cycle = {
+  projectId: "alpha",
+  cycleId: "2027-01",
+  kind: "monthly-pool",
+  approvedAt: "2027-02-01T00:00:00.000Z",
+  reward: { approvedMinor: "5000000", paidMinor: "1000000" },
+};
 
 function fullPage(depositedAt: string, total: number, oldestAt = depositedAt) {
   const deposits = Array.from({ length: 50 }, () => deposit(depositedAt));
@@ -65,5 +73,12 @@ describe("treasuryReport deposit page totals", () => {
       fullPage("2026-12-20T12:00:00.000Z", 120, "2026-09-01T12:00:00.000Z"),
     ]);
     assert.strictEqual(walked.month, "2027-02");
+  });
+
+  it(`refuses a cycle index that names one pooled cycle twice instead of counting its award twice (${citation})`, () => {
+    const pages = [page([deposit("2027-01-20T12:00:00.000Z")], 1)];
+    assert.strictEqual(report(pages, [cycle]).pools[0]?.project, "alpha");
+    assert.throws(() => report(pages, [cycle, cycle]), /the cycle index names the 2027-01 cycle of alpha twice/);
+    assert.throws(() => report(pages, [cycle, { ...cycle, reward: { approvedMinor: "9000000", paidMinor: "0" } }]), /names the 2027-01 cycle of alpha twice/);
   });
 });

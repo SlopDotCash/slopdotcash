@@ -347,6 +347,11 @@ and the source recorded unavailable in that attempt, with no recollection; a
 probe that resolves the batch, reports other sources or fails otherwise
 discards the attempt and the collection recollects once, as above. The
 recollection holds such a member on its own single probe.
+The value read applies the recollection's rule in every attempt (operator
+decision, 14 December 2026): a joint member it cannot resolve is held on its
+single probe, the run logs its node id, and the collection goes on, because a
+full recollection now takes longer than the run's time limit. A held member
+earns nothing in that run.
 A joint value-record member that GitHub resolves but that is no longer
 closed (its author reopened it) holds its work unit in the same way, with no
 probe and no recollection: the record earns nothing while the member is open,

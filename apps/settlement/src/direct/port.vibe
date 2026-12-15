@@ -14,7 +14,7 @@ const networks: Readonly<Record<string, Network>> = { base: "Base", ethereum: "E
 
 export function legsOf(current: Journal): ReadonlyArray<DirectLeg> {
   const intent = currentIntent(current)
-  const network = intent === undefined ? undefined : networks[intent.chain]
+  const network = intent === undefined || !Object.hasOwn(networks, intent.chain) ? undefined : networks[intent.chain]
   if (intent === undefined || network === undefined) return []
   return intent.transfers.map((transfer, index) => {
     const leg = current.legs.find((entry) => entry.legIndex === (intent.chain === "solana" ? 0 : index))

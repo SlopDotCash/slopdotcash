@@ -81,9 +81,10 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
     const body = { category: "wallet-drainer", evidence }
     const maintainer = try posted(world, `/api/v1/project-flags/${twoRepositories}`, body, "601")
     const unavailable = try posted(world, `/api/v1/project-flags/${twoRepositories}`, body, "602")
+    const invisible = try posted(world, `/api/v1/project-flags/${twoRepositories}`, { category: "wallet-drainer", evidence: "\u200b".repeat(20) }, "601")
     try Effect.try(() => assert.deepStrictEqual(
-      [maintainer, unavailable].map((answer) => [answer.status, answer.error]),
-      [[403, "maintainer_cannot_flag"], [503, "flagger_standing_unavailable"]],
+      [maintainer, unavailable, invisible].map((answer) => [answer.status, answer.error]),
+      [[403, "maintainer_cannot_flag"], [503, "flagger_standing_unavailable"], [400, "invalid_request"]],
     ))
   })
 })

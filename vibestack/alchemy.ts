@@ -364,16 +364,30 @@ function compareCodePoints(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0;
 }
 
-function collectAssetFiles(rootDir: string, relDir = "", out: string[] = []): string[] {
+function collectAssetFiles(
+  rootDir: string,
+  relDir = "",
+  out: string[] = [],
+  ancestors: ReadonlySet<string> = new Set([fs.realpathSync(rootDir)]),
+): string[] {
   const current = relDir ? path.join(rootDir, relDir) : rootDir;
   const entries = fs.readdirSync(current, { withFileTypes: true }).sort((a, b) => compareCodePoints(a.name, b.name));
   for (const entry of entries) {
     if (entry.name === ".DS_Store") continue;
     const rel = relDir ? `${relDir}/${entry.name}` : entry.name;
-    if (entry.isDirectory()) {
+    const full = path.join(current, entry.name);
+    const linked = entry.isSymbolicLink() ? fs.statSync(full, { throwIfNoEntry: false }) : undefined;
+    if (entry.isSymbolicLink() && linked === undefined) {
+      throw new Error(`Asset directory contains a broken symbolic link: ${rel}`);
+    }
+    if (entry.isDirectory() || linked?.isDirectory() === true) {
       if (ASSET_SKIP_DIRS.has(entry.name)) continue;
-      collectAssetFiles(rootDir, rel, out);
-    } else if (entry.isFile() || (entry.isSymbolicLink() && fs.statSync(path.join(current, entry.name), { throwIfNoEntry: false })?.isFile() === true)) {
+      const real = fs.realpathSync(full);
+      if (ancestors.has(real)) {
+        throw new Error(`Asset directory contains a symbolic link cycle: ${rel}`);
+      }
+      collectAssetFiles(rootDir, rel, out, new Set([...ancestors, real]));
+    } else if (entry.isFile() || linked?.isFile() === true) {
       out.push(rel);
     }
   }
@@ -1078,6 +1092,7 @@ function createS3R2Client(config: Extract<R2BucketConfig, { readonly kind: "s3" 
       const keys: string[] = [];
       const children: string[] = [];
       let continuationToken: string | undefined;
+      const seenTokens = new Set<string>();
       for (;;) {
         const query: [string, string][] = [["list-type", "2"], ["prefix", prefix]];
         if (delimiter) query.push(["delimiter", delimiter]);
@@ -1092,6 +1107,10 @@ function createS3R2Client(config: Extract<R2BucketConfig, { readonly kind: "s3" 
         const truncated = extractXmlTagValues(xml, "IsTruncated")[0] === "true";
         continuationToken = extractXmlTagValues(xml, "NextContinuationToken")[0];
         if (!truncated || !continuationToken) break;
+        if (seenTokens.has(continuationToken)) {
+          throw new R2RequestError("R2 S3 list continuation token did not advance", response.status);
+        }
+        seenTokens.add(continuationToken);
       }
       return { keys, children };
     },
@@ -1139,6 +1158,7 @@ function createApiR2Client(config: Extract<R2BucketConfig, { readonly kind: "api
       const keys: string[] = [];
       const children: string[] = [];
       let cursor: string | undefined;
+      const seenCursors = new Set<string>();
       for (;;) {
         const url = new URL(objectsBase);
         if (prefix) url.searchParams.set("prefix", prefix);
@@ -1168,6 +1188,10 @@ function createApiR2Client(config: Extract<R2BucketConfig, { readonly kind: "api
         for (const item of payload.result_info?.delimited ?? []) if (typeof item === "string") children.push(item);
         const nextCursor = payload.result_info?.cursor;
         if (!payload.result_info?.is_truncated || !nextCursor) break;
+        if (seenCursors.has(nextCursor)) {
+          throw new R2RequestError("Cloudflare R2 API list cursor did not advance", response.status);
+        }
+        seenCursors.add(nextCursor);
         cursor = nextCursor;
       }
       return { keys, children };
@@ -1343,16 +1367,20 @@ export async function resolveAlchemyStateLayer<TState = unknown>(
 ): Promise<Layer<TState, never, never>> {
   const env = options.env ?? process.env;
   const load = loadFromOrigin(options.from);
-  if (env.ALCHEMY_STATE_STORE === "cloudflare") {
+  const accountId = env.CLOUDFLARE_ACCOUNT_ID?.trim();
+  const store = env.ALCHEMY_STATE_STORE?.trim().toLowerCase();
+  if (store) {
+    if (store !== "cloudflare") {
+      throw new Error(`ALCHEMY_STATE_STORE "${env.ALCHEMY_STATE_STORE}" is not a known state store; use "cloudflare" or leave it unset for R2/local state`);
+    }
     const StateStoreMod = await load("@alchemy.run/cloudflare/StateStore");
     return StateStoreMod.state({
-      ...(env.CLOUDFLARE_ACCOUNT_ID ? { accountId: env.CLOUDFLARE_ACCOUNT_ID } : {}),
+      ...(accountId ? { accountId } : {}),
     });
   }
-  const bucket = env.R2_STATE_BUCKET;
-  const accountId = env.CLOUDFLARE_ACCOUNT_ID;
-  const accessKeyId = env.R2_STATE_ACCESS_KEY_ID;
-  const secretAccessKey = env.R2_STATE_SECRET_ACCESS_KEY;
+  const bucket = env.R2_STATE_BUCKET?.trim();
+  const accessKeyId = env.R2_STATE_ACCESS_KEY_ID?.trim();
+  const secretAccessKey = env.R2_STATE_SECRET_ACCESS_KEY?.trim();
   if (bucket && accountId && accessKeyId && secretAccessKey) {
     const [EffectMod, LayerMod, ScopeMod, BucketStateMod, StateMod] = await Promise.all([
       load("effect/Effect"),
@@ -1381,12 +1409,21 @@ export async function resolveAlchemyStateLayer<TState = unknown>(
         const make = BucketStateMod.makeBucketState({
           id: "r2",
           label: "Cloudflare R2",
-          prefix: env.R2_STATE_PREFIX ?? options.defaultPrefix ?? "alchemy/",
+          prefix: env.R2_STATE_PREFIX?.trim() || options.defaultPrefix || "alchemy/",
           objects: EffectMod.succeed(objects),
         }).pipe(ScopeMod.provide(scope), EffectMod.provideContext(context));
         return yield* EffectMod.cached(make);
       }),
     );
+  }
+  if (bucket || accessKeyId || secretAccessKey) {
+    const missing = [
+      ...(bucket ? [] : ["R2_STATE_BUCKET"]),
+      ...(accountId ? [] : ["CLOUDFLARE_ACCOUNT_ID"]),
+      ...(accessKeyId ? [] : ["R2_STATE_ACCESS_KEY_ID"]),
+      ...(secretAccessKey ? [] : ["R2_STATE_SECRET_ACCESS_KEY"]),
+    ];
+    throw new Error(`Remote R2 state is partly configured; missing ${missing.join(", ")}. Set the whole R2 state environment or none of it, so state does not fork to local`);
   }
   const LocalStateMod = await load("alchemy/State/LocalState");
   return LocalStateMod.localState();

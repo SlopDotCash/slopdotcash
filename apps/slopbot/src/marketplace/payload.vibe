@@ -87,7 +87,7 @@ function planOf(plan: typeof PurchasePlanPart.Type | undefined, accountType: str
 export function parsePurchase(deliveryNumber: number, payload: Readonly<Record<string, unknown>>): ParsedPurchase {
   const body = decodedPart(MarketplaceWebhookBody, payload)
   const actionName = body?.action ?? ""
-  const action: PurchaseAction = purchaseActions[actionName] ?? "OtherPurchaseAction"
+  const action: PurchaseAction = Object.hasOwn(purchaseActions, actionName) ? purchaseActions[actionName] ?? "OtherPurchaseAction" : "OtherPurchaseAction"
   const purchase = body?.marketplace_purchase
   const account = validAccount(purchase?.account)
   const accountType = account === undefined ? "UserAccount" : accountKindOf(account.type)
