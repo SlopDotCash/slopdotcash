@@ -16,4 +16,11 @@ describe("parseTokens color names", () => {
     expect(parseTokens({ ...base, color: { light: { ...theme, brand: "oklch(0.5 0.1 200)" }, dark: theme } }).color.light.brand)
       .toBe("oklch(0.5 0.1 200)");
   });
+
+  it("refuses a safe-area color name in dark too, through its required light twin", () => {
+    expect(() => parseTokens({ ...base, color: { light: { ...theme, "safe-top": "oklch(0.5 0.1 200)" }, dark: { ...theme, "safe-top": "oklch(0.5 0.1 200)" } } }))
+      .toThrow("color.light.safe-top");
+    expect(() => parseTokens({ ...base, color: { light: theme, dark: { ...theme, "safe-top": "oklch(0.5 0.1 200)" } } }))
+      .toThrow("color.dark.safe-top: no light value");
+  });
 });
