@@ -16,8 +16,8 @@ export function usefulImageDimensions(width: number, height: number): boolean {
 /** @throws {never} */
 //@ pure
 export function transientHttpStatus(status: number): boolean {
-  //@ ensures \result === (status === 408 || status === 429 || (500 <= status && status <= 599))
-  return status === 408 || status === 429 || (500 <= status && status <= 599);
+  //@ ensures \result === (Number.isInteger(status) && (status === 408 || status === 429 || (500 <= status && status <= 599)))
+  return Number.isInteger(status) && (status === 408 || status === 429 || (500 <= status && status <= 599));
 }
 
 /** @throws {never} */
