@@ -42,6 +42,7 @@ export function jsonDigest(value: unknown): string {
       emit(encoded);
       return;
     }
+    if (typeof (item as Record<string, unknown>).toJSON === "function") throw new TypeError("Evidence contains non-JSON data");
     if (ancestors.has(item)) throw new TypeError("Cyclic evidence");
     ancestors.add(item);
     if (Array.isArray(item)) {
