@@ -4,7 +4,7 @@ import { validGithubUrl } from "../src/runs/validation.ts";
 
 describe("validGithubUrl", () => {
   it("refuses a GitHub URL spelled with a tab, newline or backslash the URL parser silently removes or rewrites", () => {
-    for (const value of ["https://git\thub.com/owner/repo", "https://git\nhub.com/owner/repo", "https://github.com\\owner/repo", "https://github.com/owner\\repo"]) {
+    for (const value of ["https://git\thub.com/owner/repo", "https://git\nhub.com/owner/repo", "https://github.com\\owner/repo", "https://github.com/owner\\repo", "https://%67ithub.com/owner/repo", "https://github%2ecom/owner/repo"]) {
       expect(validGithubUrl(value)).toBe(false);
     }
   });
