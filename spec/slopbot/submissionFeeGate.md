@@ -497,13 +497,17 @@ whose timer is due, a paid item whose gate is not yet marked paid (unless a
 fresh claim holds it; an ask's day-long timer does not hide the payment), a paid
 gate whose payment was withdrawn (unless a fresh claim holds it), and an
 asked, unpaid gate whose project no longer has the setting on. Each gate is
-claimed, its timer set ten minutes ahead, before its job is sent, so an
-overlapping run does not queue it twice; the job sets the next time itself.
-A job that finds the installation removed or suspended, or cannot read the
-pull request, decides nothing and sets that time a day ahead
-(`recheckSeconds`), so gates that cannot be checked do not take every run
-from the checks that can; a paid gate whose payment was withdrawn keeps the
-claim's time, because its clause above passes over any later one.
+claimed before its job is sent, so an overlapping run does not queue it
+twice; the job sets the next time itself. A gate with a timer has that timer
+set ten minutes ahead. An asked gate without a timer keeps none: its claim
+holds the gate's time ten minutes ahead instead, and it is due again only
+once that time passes, so claiming or deferring it never gives the ask the
+timer that would close its pull request above. A job that finds the
+installation removed or suspended, or cannot read the pull request, decides
+nothing and sets a timed gate's time a day ahead (`recheckSeconds`), so
+gates that cannot be checked do not take every run from the checks that can;
+a paid gate whose payment was withdrawn keeps the claim's time, because its
+clause above passes over any later one.
 A webhook for a paid pull request with no outcome, or with a kept fee due, queues the same check.
 An unpaid fee closes a pull request only as above, and a failure of a fee
 step is not a review attempt.
@@ -517,20 +521,25 @@ pure def dueForCheck(g: FeeGate, facts: FeeFacts): bool =
     (g.gate != Paid and g.feeItem.paid and (g.nextCheckAt == 0 or g.nextCheckAt > g.now + askLeaseSeconds)) or
     (g.gate == Paid and not(g.feeItem.paid) and g.feeItem.settlement == NoSettlement and
       (g.nextCheckAt == 0 or g.nextCheckAt <= g.now or g.nextCheckAt > g.now + askLeaseSeconds)) or
-    (g.nextCheckAt == 0 and g.gate == Asked and not(g.feeItem.paid) and not(settingOn(facts))))
+    (g.nextCheckAt == 0 and g.gate == Asked and not(g.feeItem.paid) and g.updatedAt <= g.now and not(settingOn(facts))))
 pure def canDispatch(g: FeeGate, facts: FeeFacts): bool = feeLive(facts) and dueForCheck(g, facts)
-pure def dispatch(g: FeeGate, facts: FeeFacts): FeeGate = { ...g, nextCheckAt: g.now + askLeaseSeconds }
+pure def dispatch(g: FeeGate, facts: FeeFacts): FeeGate =
+  if (g.nextCheckAt == 0 and g.gate == Asked and not(g.feeItem.paid)) { ...g, updatedAt: g.now + askLeaseSeconds }
+  else { ...g, nextCheckAt: g.now + askLeaseSeconds }
 pure def stepDispatchClaimsAhead(before: FeeGate, via: str, after: FeeGate): bool =
-  via == "dispatch" implies after.nextCheckAt == before.now + askLeaseSeconds
+  via == "dispatch" implies
+    (if (before.nextCheckAt == 0 and before.gate == Asked and not(before.feeItem.paid))
+       after.nextCheckAt == 0 and after.updatedAt == before.now + askLeaseSeconds
+     else after.nextCheckAt == before.now + askLeaseSeconds)
 pure def withdrawnPaid(g: FeeGate): bool = g.gate == Paid and not(g.feeItem.paid)
 pure def canDeferUnreachable(g: FeeGate, facts: FeeFacts, pull: PullFacts): bool =
   feeLive(facts) and g.gate != NoGate and g.feeItem.present and not(pull.installationActive and pull.readable)
 pure def deferUnreachable(g: FeeGate, facts: FeeFacts, pull: PullFacts): FeeGate =
-  if (withdrawnPaid(g)) g else { ...g, nextCheckAt: g.now + recheckSeconds }
+  if (withdrawnPaid(g) or g.nextCheckAt == 0) g else { ...g, nextCheckAt: g.now + recheckSeconds }
 pure def stepUnreachableDecidesNothing(before: FeeGate, via: str, after: FeeGate): bool =
   via == "deferUnreachable" implies
     ({ ...after, nextCheckAt: before.nextCheckAt } == before and
-      after.nextCheckAt == (if (withdrawnPaid(before)) before.nextCheckAt else before.now + recheckSeconds))
+      after.nextCheckAt == (if (withdrawnPaid(before) or before.nextCheckAt == 0) before.nextCheckAt else before.now + recheckSeconds))
 pure def sometimesUnreachableDeferred(g: FeeGate): bool = g.gate == Asked and g.nextCheckAt == g.now + recheckSeconds
 pure def sometimesDispatched(g: FeeGate): bool = g.nextCheckAt > g.now and g.gate == Paid
 ```

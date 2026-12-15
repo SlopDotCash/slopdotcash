@@ -96,7 +96,7 @@ export effect function dispatchFeeChecks() {
        OR (g.state <> 'paid' AND i.paid_at IS NOT NULL AND (g.next_check_at IS NULL OR g.next_check_at > ${later}))
        OR (g.state = 'paid' AND i.paid_at IS NULL AND i.outcome IS NULL
            AND (g.next_check_at IS NULL OR g.next_check_at <= ${at} OR g.next_check_at > ${later}))
-       OR (g.next_check_at IS NULL AND g.state = 'asked' AND i.paid_at IS NULL
+       OR (g.next_check_at IS NULL AND g.state = 'asked' AND i.paid_at IS NULL AND g.updated_at <= ${at}
            AND i.project_id NOT IN (SELECT value FROM json_each(${settingOn})))
     ORDER BY g.next_check_at IS NULL, g.next_check_at, g.updated_at LIMIT ${feeDispatchBatch}`)
   let sent = 0

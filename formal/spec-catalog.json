@@ -44457,7 +44457,7 @@
     },
     {
       "path": "spec/slopbot/submissionFeeGate.md",
-      "sha256": "27401ac2c75e40aab59c30175ce295e42c6da9b9804636180146f20c62966a14",
+      "sha256": "4a07572f041384b32ea771d31622c72fed0e0887db3ef2fcbc1243da29bffc45",
       "module": "slopbot__submissionFeeGate",
       "stories": [
         {
@@ -44646,7 +44646,7 @@
         },
         {
           "heading": "Story: Ask an outside contributor's deposit before the review, and close the pull request a day after an unpaid ask / Simulation samples cover every mode, exemption, setting and pull request state",
-          "line": 538,
+          "line": 547,
           "definitions": [
             "liveFacts",
             "factsValues",

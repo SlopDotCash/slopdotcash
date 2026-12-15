@@ -179,7 +179,7 @@ effect function deferred(checked: Checked) {
 
 effect function unreachable(job: SubmissionFeeJob, gate: GateRow, item: SubmissionFeeItem, nowMillis: number, outcome: string) {
   const withdrawn = gate.state === "paid" && item.paidAt === null && item.outcome === null
-  if (!withdrawn) try claimCheck(job, try isoAt(nowMillis + recheckSeconds * 1000))
+  if (!withdrawn && gate.next_check_at !== null) try claimCheck(job, try isoAt(nowMillis + recheckSeconds * 1000))
   return done(outcome)
 }
 

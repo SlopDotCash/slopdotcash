@@ -45,6 +45,7 @@ module host {
     readonly fake: GitHubFake
     failLabels: boolean
     unreadLink: boolean
+    failPullRead: boolean
     readonly reports: Map<number, Record<string, unknown>>
   }
   /** @throws {never} */
@@ -54,6 +55,7 @@ module host {
       const path = new URL(request.url).pathname
       if (current.failLabels && request.method === "POST" && path.endsWith("/labels")) return new WorkerResponse("{\"message\":\"unavailable\"}", { status: 500 })
       if (current.unreadLink && path.endsWith("/graphql")) return new WorkerResponse("{\"errors\":[{\"message\":\"unavailable\"}]}", { status: 200, headers: { "content-type": "application/json" } })
+      if (current.failPullRead && request.method === "GET" && /\/pulls\/\d+$/u.test(path)) return new WorkerResponse("{\"message\":\"not found\"}", { status: 404 })
       const found = /\/pulls\/(\d+)$/u.exec(path)
       const answer = await current.fake.handler(request)
       const report = found === null || request.method !== "GET" ? undefined : current.reports.get(Number(found[1]))
@@ -193,7 +195,7 @@ const World = Layer.effect(FeeWorld, effect {
     return seeded
   })
   const clock = settableClock(t0)
-  const fees: Fees = { fake, db, clock, sent: [], overlap: undefined, mode: "FeeLive", manifest: settingOn(true), paused: false, failLabels: false, unreadLink: false, reports: new Map() }
+  const fees: Fees = { fake, db, clock, sent: [], overlap: undefined, mode: "FeeLive", manifest: settingOn(true), paused: false, failLabels: false, unreadLink: false, failPullRead: false, reports: new Map() }
   const token = try Effect.try(() => fake.tokens.installation(installationId))
   return { fees, services: servicesOf(fees, token) }
 })
@@ -449,7 +451,17 @@ layer(World, { timeout: "240 seconds" })((it) => {
     const kept = [try stateOf(paidOne), try stateOf(older), try stateOf(wanted)]
     try Effect.try(() => { fees.fake.world.pull(repo, unpaidOne).state = "open" })
     try refreshed(unpaidOne, t0 + 3 * day)
-    try same({ promised, early, dueClosing: [unpaidOne, unread, wanted].every((number) => due.includes(number)), dueOlder: due.includes(older), closedNow, unreadNow, kept, reopened: try stateOf(unpaidOne) }, {
+    fees.manifest = settingOn(false)
+    fees.sent.length = 0
+    try at(t0 + day, dispatchFeeChecks())
+    const dueOlderOff = fees.sent.flatMap((job) => job.kind === "submission_fee" ? [job.number] : []).includes(older)
+    fees.failPullRead = true
+    const olderUnread = (try refreshed(older, t0 + day)).outcome
+    fees.failPullRead = false
+    const olderTimer = (try gateOf(older))?.next_check_at
+    fees.manifest = settingOn(true)
+    const olderLater = [(try refreshed(older, t0 + 2 * day)).outcome, try stateOf(older)]
+    try same({ promised, early, dueClosing: [unpaidOne, unread, wanted].every((number) => due.includes(number)), dueOlder: due.includes(older), closedNow, unreadNow, kept, reopened: try stateOf(unpaidOne), dueOlderOff, olderUnread, olderTimer, olderLater }, {
       promised: true,
       early: ["submission fee not paid", "open"],
       dueClosing: true,
@@ -458,6 +470,10 @@ layer(World, { timeout: "240 seconds" })((it) => {
       unreadNow: ["submission fee not paid", "open", iso(t0 + 2 * day)],
       kept: ["open", "open", "open"],
       reopened: "open",
+      dueOlderOff: true,
+      olderUnread: "pull request not readable",
+      olderTimer: null,
+      olderLater: ["submission fee not paid", "open"],
     })
   })
 
@@ -1092,7 +1108,7 @@ layer(World, { timeout: "240 seconds" })((it) => {
       unread: { n: standingCoverBatch },
     })
   })
-  it.effect('Asked pull requests whose installation was removed or that can no longer be read are looked at again a day later, so they do not take every run from a paid fee that waits for its held review (spec/slopbot/submissionFeeGate.md, "Due checks are claimed before they are sent, 20 every five minutes")', () => effect {
+  it.effect('Asked pull requests whose installation was removed or that can no longer be read keep no timer and do not take every run from a paid fee that waits for its held review (spec/slopbot/submissionFeeGate.md, "Due checks are claimed before they are sent, 20 every five minutes")', () => effect {
     const { fees } = try FeeWorld
     const tRun = Date.parse("2027-01-10T00:00:00.000Z")
     const runs = 5
@@ -1137,14 +1153,14 @@ layer(World, { timeout: "240 seconds" })((it) => {
       return (try Effect.promise(() => fees.db.prepare(sql).bind(...values).all())).results[0]
     }
     const undecided = try count("SELECT COUNT(*) AS n FROM slopbot_fee_gates g JOIN submission_fee_items i ON i.repository_id = g.repository_id AND i.pull_number = g.pull_number WHERE g.repository_id IN (?, ?) AND g.state = 'asked' AND i.paid_at IS NULL AND i.outcome IS NULL", goneRepository, unreadRepository)
-    const aDayAhead = try count("SELECT COUNT(*) AS n FROM slopbot_fee_gates WHERE repository_id IN (?, ?) AND state = 'asked' AND next_check_at > ? AND next_check_at <= ?", goneRepository, unreadRepository, iso(tRun + day), iso(lastRun + day + hour))
+    const stillUntimed = try count("SELECT COUNT(*) AS n FROM slopbot_fee_gates WHERE repository_id IN (?, ?) AND state = 'asked' AND next_check_at IS NULL", goneRepository, unreadRepository)
     const withdrawnHeld = try count("SELECT COUNT(*) AS n FROM slopbot_fee_gates WHERE repository_id = ? AND pull_number = ? AND state = 'paid' AND next_check_at <= ?", goneRepository, withdrawnPull, iso(lastRun + 10 * 60_000))
     const waiting = try seen(paidWaiting)
-    try same({ gate: waiting.gate, heldReview, undecided, aDayAhead, withdrawnHeld }, {
+    try same({ gate: waiting.gate, heldReview, undecided, stillUntimed, withdrawnHeld }, {
       gate: "paid",
       heldReview: true,
       undecided: { n: left + unread },
-      aDayAhead: { n: left + unread },
+      stillUntimed: { n: left + unread },
       withdrawnHeld: { n: 1 },
     })
   })

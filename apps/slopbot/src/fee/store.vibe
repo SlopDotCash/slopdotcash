@@ -148,7 +148,13 @@ export interface ReadGate {
 }
 
 export effect function claimDueCheck(pull: Pick<PullRef, "repositoryId" | "number">, read: ReadGate, nextCheckAt: string) {
-  const changes = try (try D1).run(sql`UPDATE slopbot_fee_gates SET next_check_at = ${nextCheckAt}
+  const changes = try (try D1).run(sql`UPDATE slopbot_fee_gates
+    SET next_check_at = CASE WHEN next_check_at IS NULL AND state = 'asked'
+          AND EXISTS (SELECT 1 FROM submission_fee_items i WHERE i.repository_id = slopbot_fee_gates.repository_id AND i.pull_number = slopbot_fee_gates.pull_number AND i.paid_at IS NULL)
+          THEN NULL ELSE ${nextCheckAt} END,
+        updated_at = CASE WHEN next_check_at IS NULL AND state = 'asked'
+          AND EXISTS (SELECT 1 FROM submission_fee_items i WHERE i.repository_id = slopbot_fee_gates.repository_id AND i.pull_number = slopbot_fee_gates.pull_number AND i.paid_at IS NULL)
+          THEN ${nextCheckAt} ELSE updated_at END
     WHERE repository_id = ${pull.repositoryId} AND pull_number = ${pull.number} AND updated_at = ${read.updatedAt} AND next_check_at IS ${read.nextCheckAt}`)
   return changes === 1
 }
