@@ -257,7 +257,7 @@ export function openComponent(idOrName?: string) {
 }
 
 export function prototypeUrl(slot: number, token: string, file: string, filesStamp: string): string {
-  const encoded = file.split("/").map(encodeURIComponent).join("/");
+  const encoded = file.split("/").map((segment) => segment === "." ? "%2E" : segment === ".." ? "%2E%2E" : encodeURIComponent(segment)).join("/");
   return `/prototypes/${encodeURIComponent(token)}/${slot}/${encoded}?h=${encodeURIComponent(filesStamp)}`;
 }
 
