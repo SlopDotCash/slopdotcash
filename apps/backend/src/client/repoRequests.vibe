@@ -15,13 +15,13 @@ export const repoPathRule = "Enter the repository as owner/name."
 export const repoInputRule = "Enter the repository as owner/name or paste its GitHub link."
 
 export function validRepoPath(value: unknown): value is string {
-  return typeof value === "string" && repoPath.test(value)
+  return typeof value === "string" && repoPath.test(value) && !/\.git$/iu.test(value)
 }
 
 export function parseRepoInput(value: string): string | undefined {
   const text = value.trim()
   const link = githubLink.exec(text)
-  const path = link === null ? text.replace(/\/+$/u, "") : `${link[1]}/${(link[2] ?? "").replace(/\.git$/iu, "")}`
+  const path = link === null ? text.replace(/\/+$/u, "").replace(/\.git$/iu, "") : `${link[1]}/${(link[2] ?? "").replace(/\.git$/iu, "")}`
   return validRepoPath(path) ? path : undefined
 }
 
