@@ -4,6 +4,8 @@ import { Result, Schema } from "effect";
 import type { PoolCommitment } from "../../kernels/assetText.ts";
 import type { CardProject, RewardAsset, SecurityBounty } from "../../kernels/rewardSummary.ts";
 
+const named = Schema.String.check(Schema.isPattern(/^\S(?:.*\S)?$/u));
+
 const Repository = Schema.Struct({ id: Schema.String, aliases: Schema.optional(Schema.Array(Schema.String)), githubUrl: Schema.optional(Schema.String) });
 
 const Asset = Schema.Struct({
@@ -20,10 +22,10 @@ const Reward = Schema.Struct({
   kind: Schema.Literals(["monthly-pool", "external-prize-share"]),
   monthlyCapMinor: Schema.String,
   monthlyCapDisplay: Schema.String,
-  chain: Schema.optional(Schema.NullOr(Schema.String)),
+  chain: Schema.optional(Schema.NullOr(named)),
   cycleCaps: Schema.optional(Schema.Array(Schema.Struct({ cycleId: Schema.String, monthlyCapMinor: Schema.String }))),
   reviewBudget: Schema.optional(Budget),
-  externalOpportunity: Schema.optional(Schema.Struct({ name: Schema.optional(Schema.String), advertisedAmountDisplay: Schema.optional(Schema.String) })),
+  externalOpportunity: Schema.optional(Schema.Struct({ name: Schema.optional(named), advertisedAmountDisplay: Schema.optional(named) })),
   honorSystem: Schema.optional(Schema.Boolean),
 });
 
