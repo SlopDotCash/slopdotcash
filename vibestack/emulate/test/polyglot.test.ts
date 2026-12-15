@@ -292,6 +292,25 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect(redactUrl("https://rpc.ankr.com/eth/a1b2c3d4")).toBe("https://rpc.ankr.com/eth/a1b2c3d4");
   });
 
+  it("redacts and detects Docker, Replicate, Perplexity, and xAI tokens", () => {
+    const tokens: readonly (readonly [string, string])[] = [
+      ["docker-token", `dckr_pat_${"D4c-".repeat(6)}D4c`],
+      ["docker-token", `dckr_oat_${"O4t-".repeat(8)}`],
+      ["replicate-token", `r8_${"Ab-3".repeat(9)}x`],
+      ["perplexity-api-key", `pplx-${"z9".repeat(24)}`],
+      ["xai-api-key", `xai-${"Qw4_".repeat(20)}`],
+    ];
+    for (const [reason, token] of tokens) {
+      expect(redactStringSecrets(`config ${token} end`)).toBe(`config ${REDACTED} end`);
+      expect(findSecrets(token).some((m) => m.reason === reason)).toBe(true);
+      expect(() => assertNoSecrets(redactStringSecrets(token))).not.toThrow();
+    }
+    for (const lookalike of ["dckr_pat_short", "r8_short", "pplx-short", "xai-short"]) {
+      expect(redactStringSecrets(lookalike)).toBe(lookalike);
+      expect(findSecrets(lookalike)).toEqual([]);
+    }
+  });
+
   it("redacts contextual EVM private keys, Solana 64-byte keypairs, and Web3 headers without false positives", () => {
     const raw = {
       deployer: evmPrivKey,
