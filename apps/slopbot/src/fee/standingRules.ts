@@ -119,7 +119,7 @@ export function standingDepositDue(
   coverStates: ReadonlyArray<StandingCoverState>,
   nowMillis: number,
 ): StandingDepositOutcome | null {
-  if (deposit === null || deposit.outcome !== null || deposit.paidAt === null) return null;
+  if (deposit === null || deposit.outcome !== null || deposit.paidAt === null || deposit.cancelledAt) return null;
   if (coverStates.includes("strike")) return "kept_due";
   const ends = standingCoverEndsAt(deposit);
   if (ends === null) return null;
