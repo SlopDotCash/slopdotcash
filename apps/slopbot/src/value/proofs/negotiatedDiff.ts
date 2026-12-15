@@ -68,9 +68,12 @@ export function modifiedDiffSection(diff: string, path: string): DiffSection | u
   if (start < 0 || lines.lastIndexOf(expected) !== start) return undefined;
   const index = /^index ([a-f0-9]{7,40})\.\.([a-f0-9]{7,40}) (100644|100755)$/u.exec(lines[start + 1] ?? "");
   if (index === null || lines[start + 2] !== `--- a/${path}` || lines[start + 3] !== `+++ b/${path}`) return undefined;
+  const beforePrefix = index[1] ?? "";
+  const afterPrefix = index[2] ?? "";
+  if (/^0+$/u.test(beforePrefix) || /^0+$/u.test(afterPrefix) || (beforePrefix.length === 40 && beforePrefix === afterPrefix)) return undefined;
   const next = lines.findIndex((line, position) => position > start && line.startsWith("diff --git "));
   const hunks = lines.slice(start + 4, next < 0 ? lines.length : next);
-  return completeHunks(hunks) ? { patch: hunks.join("\n"), beforePrefix: index[1] ?? "", afterPrefix: index[2] ?? "", mode: index[3] ?? "" } : undefined;
+  return completeHunks(hunks) ? { patch: hunks.join("\n"), beforePrefix, afterPrefix, mode: index[3] ?? "" } : undefined;
 }
 
 /** @throws {never} */
