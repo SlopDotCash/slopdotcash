@@ -2,7 +2,7 @@
 import type { Amount } from "../../gen/settlement__money.ts";
 import { mainnet, mainnetExecution, reviewedActivation } from "../../gen/settlement__signer.ts";
 import { toAmount } from "./amounts.ts";
-import { FIRST_PERIOD, type Period, cutoffAt, periodContaining, periodStartSeconds, shiftPeriod } from "./calendar.ts";
+import { FIRST_PERIOD, type Period, cutoffAt, isPeriod, periodContaining, periodEndSeconds, periodStartSeconds, shiftPeriod } from "./calendar.ts";
 import { NETWORKS, isNetworkKey } from "./networks.ts";
 
 export type PoolRead = "PoolLoading" | "PoolCurrent" | "PoolStale" | "PoolFailed";
@@ -88,10 +88,11 @@ export function poolFacts({ pool, read, vaults, pays, nowSeconds }: {
   });
   const pledging = paying.filter(pledgeSupported);
   const counted = paying.filter((vault) => vault.freeBalance !== null && !pledgeSupported(vault));
-  const earlier = (vault: FactsVault) => (vault.monthStarts ?? []).some((start) => start.period < period);
+  const recordedInPeriod = (start: FactsMonthStart) => isPeriod(start.period) && start.blockTime >= periodStartSeconds(start.period) && start.blockTime < periodEndSeconds(start.period);
+  const earlier = (vault: FactsVault) => (vault.monthStarts ?? []).some((start) => start.period < period && recordedInPeriod(start));
   const firstReads = counted.flatMap((vault) => {
     const fresh = !earlier(vault);
-    const first = vault.monthStarts?.find((start) => start.period === period && (fresh || start.blockTime - periodStartSeconds(period) < firstReadWindowSeconds));
+    const first = vault.monthStarts?.find((start) => start.period === period && recordedInPeriod(start) && (fresh || start.blockTime - periodStartSeconds(period) < firstReadWindowSeconds));
     if (first === undefined) return [];
     const withdrawn = vault.totalGrossWithdrawn !== undefined && vault.totalGrossWithdrawn > first.totalGrossWithdrawn ? vault.totalGrossWithdrawn - first.totalGrossWithdrawn : 0n;
     const holds = (vault.freeBalance ?? 0n) + withdrawn;
