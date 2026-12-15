@@ -1,0 +1,24 @@
+// spec/backend/blog.md, "A post shows a video only once its upload is stored, and a new video replaces it only after the old one is detached"
+import { assert, describe, it } from "@effect/vitest"
+import { modelOf } from "../src/blog/store.vibe"
+
+const row = {
+  id: "post", slug: "post", title: "Title", summary: "Summary", author_name: "Author", body_json: "[]",
+  block_count: 0, cover_media_id: null, video_media_id: "", status: "draft" as const, ever_published: 0,
+  revision: 1, created_at: "2026-12-16T00:00:00.000Z", updated_at: "2026-12-16T00:00:00.000Z",
+  published_at: null, notice_state: "none" as const, notice_sent: null,
+}
+
+describe("blog empty video id", () => {
+  it("counts an empty video id as no video", () => {
+    const model = modelOf(row, undefined, 0, 0)
+    assert.strictEqual(model.hasVideo, false)
+    assert.strictEqual(model.videoParts, 0)
+  })
+
+  it("keeps a stored video id as a video", () => {
+    const model = modelOf({ ...row, video_media_id: "media-1" }, undefined, 0, 0)
+    assert.strictEqual(model.hasVideo, true)
+    assert.strictEqual(model.videoParts, 1)
+  })
+})

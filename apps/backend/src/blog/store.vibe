@@ -67,7 +67,7 @@ effect function mediaById(ids: ReadonlyArray<string>) {
 }
 
 function attached(row: PostRow): ReadonlyArray<string> {
-  return [row.cover_media_id, row.video_media_id].filter((id): id is string => id !== null)
+  return [row.cover_media_id, row.video_media_id].filter((id): id is string => id !== null && id !== "")
 }
 
 function statusOf(row: PostRow, now: number): BlogPostStatus {
@@ -164,6 +164,7 @@ export effect function storedMediaOfKind(ids: ReadonlyArray<string>, kind: BlogM
 
 export function modelOf(row: PostRow | undefined, upload: MediaRow | undefined, uploadedParts: number, now: number): Post {
   if (row === undefined) return initial
+  const videoId = row.video_media_id === null || row.video_media_id === "" ? null : row.video_media_id
   return {
     status: row.status === "draft" ? "Draft" : row.status === "published" ? "Published" : "Withdrawn",
     slug: row.slug,
@@ -171,8 +172,8 @@ export function modelOf(row: PostRow | undefined, upload: MediaRow | undefined, 
     blocks: row.block_count,
     revision: row.revision,
     everPublished: row.ever_published === 1,
-    hasVideo: row.video_media_id !== null,
-    videoParts: row.video_media_id === null ? 0 : 1,
+    hasVideo: videoId !== null,
+    videoParts: videoId === null ? 0 : 1,
     upload: upload === undefined ? "NoUpload" : upload.status === "uploading" ? "Uploading" : upload.status === "stored" ? "Stored" : "NoUpload",
     uploadKind: upload?.kind === "image" ? "ImageMedia" : "VideoMedia",
     declaredParts: upload === undefined || upload.status === "abandoned" ? 0 : upload.part_count,
