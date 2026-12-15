@@ -9,6 +9,8 @@ export const identitiesFoldOnlyKnownProviderAliases = vectors<readonly [string, 
     [[" OpenAI-Codex ", "gpt-5"], { provider: "openai", model: "gpt-5", key: "openai/gpt-5" }],
     [["openai", "openai/gpt-5"], { provider: "openai", model: "gpt-5", key: "openai/gpt-5" }],
     [["z-ai", "glm-5-4"], { provider: "zai", model: "glm-5.4", key: "zai/glm-5.4" }],
+    [["openai", "gpt-5-10"], { provider: "openai", model: "gpt-5.10", key: "openai/gpt-5.10" }],
+    [["anthropic", "claude-4-20250929"], { provider: "anthropic", model: "claude-4-20250929", key: "anthropic/claude-4-20250929" }],
   ],
   ([provider, model]) => modelIdentityKey(provider, model),
 );
