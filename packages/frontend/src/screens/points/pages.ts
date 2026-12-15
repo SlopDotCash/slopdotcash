@@ -17,5 +17,7 @@ export function usePages(requested: number, count: number | undefined, size: num
 
 /** @throws {never} */
 export function pageRows<T>(rows: ReadonlyArray<T>, pages: Pages, size: number): ReadonlyArray<T> {
+  if (!Number.isSafeInteger(pages.page) || !Number.isSafeInteger(pages.pages) || !Number.isSafeInteger(size)) return [];
+  if (pages.page < 1 || pages.page > pages.pages || size < 1) return [];
   return rows.slice((pages.page - 1) * size, pages.page * size);
 }
