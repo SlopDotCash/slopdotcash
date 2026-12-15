@@ -87,7 +87,9 @@ export function requestKeyOf(githubId: string, requestKey: string) {
 }
 
 export function seconds(iso: string) {
-  return Math.floor(millisOf(iso) / 1000)
+  const millis = millisOf(iso)
+  if (!Number.isFinite(millis)) throw new RowMismatch({ text: "stored instant", issue: iso })
+  return Math.floor(millis / 1000)
 }
 
 function version(names: Names, text: string | null | undefined) {

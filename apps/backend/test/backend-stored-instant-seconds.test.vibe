@@ -1,0 +1,14 @@
+// spec/backend/accounts.md, "Members are keyed by an immutable actor and numeric GitHub ID, and sessions by server-issued IDs"
+import { assert, describe, it } from "@effect/vitest"
+import { seconds } from "../src/accounts/store/codec.vibe"
+
+describe("stored instant seconds", () => {
+  it("refuses an unparseable stored instant instead of NaN seconds", () => {
+    assert.throws(() => seconds("not-an-instant"))
+    assert.throws(() => seconds(""))
+  })
+
+  it("keeps whole seconds for a stored instant", () => {
+    assert.strictEqual(seconds("2026-12-16T00:00:00.999Z"), 1797379200)
+  })
+})
