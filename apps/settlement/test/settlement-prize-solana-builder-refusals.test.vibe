@@ -1,0 +1,34 @@
+// spec/contracts/solanaPrize.md, "The signer becomes the owner of a prize over an allowed mint whose window ends in the future and whose payout deadline falls 14 to 90 days after it"; spec/contracts/solanaPrize.md, "Each stager writes its own list, and every staged entry has a positive actor and gross and a source above the one before"
+import { assert, describe, it } from "@effect/vitest"
+import { SYSTEM_PROGRAM } from "@repo/platform/chain/solana"
+import type { Bytes32 } from "../src/chain/evm/abi.ts"
+import { prizeAddresses } from "../src/chain/solana/prize/addresses.ts"
+import { createPrize, depositPrize, prizePay, stageEntries, withdrawUnused } from "../src/chain/solana/prize/instructions.ts"
+
+const ZERO = `0x${"00".repeat(32)}` as Bytes32
+const ONE = `0x${"00".repeat(31)}01` as Bytes32
+const at = prizeAddresses(SYSTEM_PROGRAM)
+const terms = { program: SYSTEM_PROGRAM, owner: SYSTEM_PROGRAM, prizeId: ONE, mint: SYSTEM_PROGRAM, windowStart: 100n, windowEnd: 200n, payoutDeadline: 200n + 14n * 86_400n, rule: "split" as const, statedAmount: 1n }
+
+describe("Solana prize builders", () => {
+  it.effect('prize terms, amounts, list size and pay identity the program must refuse never become instructions (spec/contracts/solanaPrize.md, "The signer becomes the owner of a prize over an allowed mint whose window ends in the future and whose payout deadline falls 14 to 90 days after it")', () => effect {
+    const entry = { actorId: 1n, gross: 1n, sourceDigest: ONE }
+    const refusals = [
+      createPrize({ ...terms, prizeId: ZERO }),
+      createPrize({ ...terms, statedAmount: 0n }),
+      createPrize({ ...terms, windowStart: 200n }),
+      createPrize({ ...terms, windowStart: 201n }),
+      depositPrize({ program: SYSTEM_PROGRAM, prize: SYSTEM_PROGRAM, depositor: SYSTEM_PROGRAM, mint: SYSTEM_PROGRAM, amount: 0n }),
+      withdrawUnused({ program: SYSTEM_PROGRAM, prize: SYSTEM_PROGRAM, owner: SYSTEM_PROGRAM, mint: SYSTEM_PROGRAM, gross: 0n }),
+      stageEntries(at, { stager: SYSTEM_PROGRAM, prize: SYSTEM_PROGRAM, entries: Array.from({ length: 501 }, () => entry) }),
+      prizePay({ payer: SYSTEM_PROGRAM, prize: SYSTEM_PROGRAM, sourceDigest: ONE, actorId: 0n, mint: SYSTEM_PROGRAM, destination: SYSTEM_PROGRAM, expectedVersion: 1n }),
+      prizePay({ payer: SYSTEM_PROGRAM, prize: SYSTEM_PROGRAM, sourceDigest: ZERO, actorId: 1n, mint: SYSTEM_PROGRAM, destination: SYSTEM_PROGRAM, expectedVersion: 1n }),
+      prizePay({ payer: SYSTEM_PROGRAM, prize: SYSTEM_PROGRAM, sourceDigest: ONE, actorId: 1n, mint: SYSTEM_PROGRAM, destination: SYSTEM_PROGRAM, expectedVersion: 0n }),
+    ]
+    assert.deepStrictEqual(refusals.map((made) => made.kind === "refused" ? made.issue : made.kind),
+      ["outsideRange", "outsideRange", "outsideRange", "outsideRange", "outsideRange", "outsideRange", "invalidEntries", "invalidIdentity", "invalidIdentity", "outsideRange"])
+    assert.strictEqual(createPrize(terms).kind, "built")
+    assert.strictEqual(stageEntries(at, { stager: SYSTEM_PROGRAM, prize: SYSTEM_PROGRAM, entries: [entry] }).kind, "built")
+    assert.strictEqual(prizePay({ payer: SYSTEM_PROGRAM, prize: SYSTEM_PROGRAM, sourceDigest: ONE, actorId: 1n, mint: SYSTEM_PROGRAM, destination: SYSTEM_PROGRAM, expectedVersion: 1n }).kind, "built")
+  }))
+})

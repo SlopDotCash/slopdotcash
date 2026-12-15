@@ -24,7 +24,7 @@ export function openStaging(at: PrizeAddresses, args: { readonly stager: Address
 
 /** @throws {never} */
 export function stageEntries(at: PrizeAddresses, args: { readonly stager: Address; readonly prize: Address; readonly entries: ReadonlyArray<PrizeEntry> }): Built<Instruction> {
-  if (args.entries.length === 0 || !args.entries.every(validEntry)) return refused("invalidEntries");
+  if (args.entries.length === 0 || args.entries.length > 500 || !args.entries.every(validEntry)) return refused("invalidEntries");
   return call(at, "stage_entries", [meta(args.stager, false, true), meta(at.staging(args.prize, args.stager), true)], vector(args.entries.map(prizeEntryBytes)));
 }
 
@@ -132,7 +132,8 @@ export function prizeBindingInstructions(at: PrizeAddresses, terms: PrizeBinding
 export function prizePay(at: PrizeAddresses, args: { readonly payer: Address; readonly prize: Address; readonly sourceDigest: Bytes32; readonly actorId: bigint; readonly mint: Address; readonly destination: Address; readonly tokenProgram?: Address; readonly expectedVersion: bigint }): Built<Instruction> {
   const { prize, mint, destination } = args;
   const tokenProgram = args.tokenProgram ?? TOKEN_PROGRAM;
-  if (!inU64(args.actorId) || !inU64(args.expectedVersion)) return refused("outsideRange");
+  if (args.actorId === 0n || isZero(args.sourceDigest)) return refused("invalidIdentity");
+  if (!inU64(args.actorId) || !inU64(args.expectedVersion) || args.expectedVersion === 0n) return refused("outsideRange");
   return call(at, "pay", [
     meta(args.payer, true, true),
     meta(at.config(), false),
@@ -180,7 +181,7 @@ export function createPrize(args: {
   const windowStart = i64(args.windowStart);
   const windowEnd = i64(args.windowEnd);
   const payoutDeadline = i64(args.payoutDeadline);
-  if (windowStart === undefined || windowEnd === undefined || payoutDeadline === undefined || !inU64(args.statedAmount) || !Object.hasOwn(PRIZE_RULES, args.rule)) return refused("outsideRange");
+  if (windowStart === undefined || windowEnd === undefined || payoutDeadline === undefined || !inU64(args.statedAmount) || args.statedAmount === 0n || isZero(args.prizeId) || args.windowEnd <= args.windowStart || !Object.hasOwn(PRIZE_RULES, args.rule)) return refused("outsideRange");
   const prize = at.prize(args.owner, args.prizeId);
   return call(at, "create_prize", [
     meta(args.owner, true, true),
@@ -206,7 +207,7 @@ export function depositPrize(args: {
 }): Built<Instruction> {
   const at = prizeAddresses(args.program);
   const tokenProgram = args.tokenProgram ?? TOKEN_PROGRAM;
-  if (!inU64(args.amount)) return refused("outsideRange");
+  if (!inU64(args.amount) || args.amount === 0n) return refused("outsideRange");
   return call(at, "deposit", [
     meta(args.depositor, false, true),
     meta(args.prize, true),
@@ -251,7 +252,7 @@ export function withdrawUnused(args: {
 }): Built<Instruction> {
   const at = prizeAddresses(args.program);
   const tokenProgram = args.tokenProgram ?? TOKEN_PROGRAM;
-  if (!inU64(args.gross)) return refused("outsideRange");
+  if (!inU64(args.gross) || args.gross === 0n) return refused("outsideRange");
   return call(at, "withdraw_unused", [
     meta(args.owner, false, true),
     meta(args.prize, true),
