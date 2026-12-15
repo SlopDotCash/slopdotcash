@@ -90,11 +90,12 @@ function edgeHighlighted(edge: GraphEdge, list: string[] | undefined): boolean {
   return targets.has(edge.name) || (edge.guard !== undefined && targets.has(edge.guard));
 }
 
-function cleanExpr(expr: string): string {
-  return expr
-    .replace(/^not\s*\(\s*([^()]+?)\s*==\s*([^()]+?)\s*\)$/, "$1 != $2")
-    .replace(/\b[a-z]\./g, "")
-    .replace(/\s+/g, " ")
+export function cleanExpr(expr: string): string {
+  const negated = expr.replace(/^not\s*\(\s*([^()]+?)\s*==\s*([^()]+?)\s*\)$/, "$1 != $2");
+  return negated
+    .split(/("(?:[^"\\]|\\.)*")/)
+    .map((part, i) => (i % 2 ? part : part.replace(/\b[a-z]\./g, "").replace(/\s+/g, " ")))
+    .join("")
     .trim();
 }
 
