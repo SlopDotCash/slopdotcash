@@ -1,0 +1,12 @@
+// spec/security/cases.md, "A case is received once, from a Slop receipt, a verified GitHub receipt or a confirmed legacy claim"
+import { assert, describe, it } from "@effect/vitest"
+import { type PrivateReport, distinctReports } from "../src/receipt/github.vibe"
+
+const citation = `spec/security/cases.md, "A case is received once, from a Slop receipt, a verified GitHub receipt or a confirmed legacy claim"`
+
+describe("distinctReports", () => {
+  it(`lists a private advisory once however often it is read (${citation})`, () => {
+    const report = (ghsa: string, summary: string): PrivateReport => ({ ghsa, state: "draft", createdAt: "2026-12-15T00:00:00.000Z", author: { githubId: "1", login: "reporter" }, report: { summary, description: "", severity: null, cvss: null, cweIds: [], packages: [] }, referenceLines: [] })
+    assert.deepStrictEqual(distinctReports([report("GHSA-2222-3333-4444", "first"), report("GHSA-5555-6666-7777", "other"), report("GHSA-2222-3333-4444", "again")]).map((entry) => entry.report.summary), ["first", "other"])
+  })
+})
