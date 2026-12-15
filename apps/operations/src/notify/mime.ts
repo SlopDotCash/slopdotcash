@@ -207,6 +207,27 @@ export function stripControls(value: string): string {
 }
 
 /** @throws {never} */
+export function asciiToken(value: string): string {
+  //@ ensures forall(k, 0 <= k && k < \result.length ==> isPrintableAscii(\result.charCodeAt(k)) && \result.charCodeAt(k) !== 32 && \result.charCodeAt(k) !== 60 && \result.charCodeAt(k) !== 62)
+  const bytes = utf8(stripControls(value));
+  const hex = (byte: number) => (48 <= byte && byte <= 57) || (65 <= byte && byte <= 70) || (97 <= byte && byte <= 102);
+  let token = "";
+  let i = 0;
+  while (i < bytes.length) {
+    //@ invariant 0 <= i && i <= bytes.length
+    //@ invariant forall(k, 0 <= k && k < token.length ==> isPrintableAscii(token.charCodeAt(k)) && token.charCodeAt(k) !== 32 && token.charCodeAt(k) !== 60 && token.charCodeAt(k) !== 62)
+    //@ decreases bytes.length - i
+    const byte = bytes[i];
+    const escaped = byte === 37 && i + 2 < bytes.length && hex(bytes[i + 1]) && hex(bytes[i + 2]);
+    token = token + (escaped || (byte > 32 && byte < 127 && byte !== 37 && byte !== 60 && byte !== 62)
+      ? String.fromCharCode(byte)
+      : "%" + hexDigit(Math.floor(byte / 16)) + hexDigit(byte % 16));
+    i = i + 1;
+  }
+  return token;
+}
+
+/** @throws {never} */
 export function isAsciiText(value: string): boolean {
   //@ ensures \result <==> forall(k, 0 <= k && k < value.length ==> isPrintableAscii(value.charCodeAt(k)))
   let i = 0;
@@ -287,10 +308,10 @@ export function inboxMime(mail: InboxMime): string {
   const to = stripControls(mail.to);
   const subject = encodeHeaderValue(mail.subject);
   const date = stripControls(mail.date);
-  const deliveryId = stripControls(mail.deliveryId);
+  const deliveryId = asciiToken(mail.deliveryId);
   const attempt = decimal(mail.attempt);
   const body = quotedPrintable(mail.text);
-  const unsubscribeUrl = stripControls(mail.unsubscribeUrl);
+  const unsubscribeUrl = asciiToken(mail.unsubscribeUrl);
   const unsubscribe = unsubscribeUrl === "" ? "" : `List-Unsubscribe: <${unsubscribeUrl}>\r\nList-Unsubscribe-Post: List-Unsubscribe=One-Click\r\n`;
   return `From: ${from}\r\nTo: ${to}\r\nSubject: ${subject}\r\nDate: ${date}\r\nMessage-ID: <slop-notice-${deliveryId}-${attempt}@slop.cash>\r\n${unsubscribe}MIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n${body}`;
 }
@@ -301,7 +322,7 @@ export function adminMime(mail: AdminMime): string {
   const to = stripControls(mail.to);
   const subject = encodeHeaderValue(mail.subject);
   const date = stripControls(mail.date);
-  const messageId = stripControls(`<${mail.messageId}@slop.cash>`);
+  const messageId = `<${asciiToken(mail.messageId)}@slop.cash>`;
   const body = quotedPrintable(mail.text);
   return `From: ${from}\r\nTo: ${to}\r\nSubject: ${subject}\r\nDate: ${date}\r\nMessage-ID: ${messageId}\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n${body}`;
 }
