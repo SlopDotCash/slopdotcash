@@ -46,9 +46,9 @@ function entryOf(view: PostView, account: FeedAccount, lines: "kept" | "joined")
   return entryServed(byProject, labelled(view), text === "") ? { view, byProject, text } : undefined
 }
 
-function postPath(uri: string) {
+export function postPath(uri: string) {
   const parts = postUri.exec(uri)
-  return parts === null ? undefined : `${parts[1]}/post/${parts[2]}`
+  return parts === null || parts[2] === "." || parts[2] === ".." ? undefined : `${parts[1]}/post/${parts[2]}`
 }
 
 function instantOf(iso: string) {

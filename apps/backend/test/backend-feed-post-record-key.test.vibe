@@ -1,0 +1,12 @@
+// spec/backend/projectFeed.md, "A feed holds at most five recent posts with at most ten replies each, kept for five minutes"
+import { assert, describe, it } from "@effect/vitest"
+import { postPath } from "../src/projects/feed/bluesky.vibe"
+
+describe("project feed post address", () => {
+  it.effect("serves no post whose record key is a dot segment", () => effect {
+    assert.strictEqual(postPath("at://did:plc:abc123/app.bsky.feed.post/."), undefined)
+    assert.strictEqual(postPath("at://did:plc:abc123/app.bsky.feed.post/.."), undefined)
+    assert.strictEqual(postPath("at://did:plc:abc123/app.bsky.feed.post/3l2abc"), "did:plc:abc123/post/3l2abc")
+    assert.strictEqual(postPath("at://did:plc:abc123/app.bsky.feed.post/a.b"), "did:plc:abc123/post/a.b")
+  })
+})
