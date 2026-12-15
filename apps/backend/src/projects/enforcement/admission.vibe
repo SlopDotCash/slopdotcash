@@ -69,6 +69,15 @@ export effect function manifestJson(row: ProjectRow) {
   return try orDie(Effect.try(() => JSON.parse(row.manifest) as unknown))
 }
 
+const referrerIdShape = /^[1-9][0-9]*$/u
+const referrerLoginShape = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$/u
+
+export function referrerOf(githubId: string | null, githubLogin: string | null) {
+  if (githubId === null || githubLogin === null || !referrerIdShape.test(githubId)) return null
+  if (!referrerLoginShape.test(githubLogin) || githubLogin.includes("--")) return null
+  return { githubId, githubLogin }
+}
+
 export effect function adminProjectView(row: ProjectRow) {
   return {
     id: row.id,
@@ -78,7 +87,7 @@ export effect function adminProjectView(row: ProjectRow) {
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     sourceApplicationId: row.source_application_id,
-    referrer: row.referrer_github_id === null || row.referrer_github_login === null ? null : { githubId: row.referrer_github_id, githubLogin: row.referrer_github_login },
+    referrer: referrerOf(row.referrer_github_id, row.referrer_github_login),
     manifest: try manifestJson(row),
   }
 }

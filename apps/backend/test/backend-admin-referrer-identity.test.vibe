@@ -1,0 +1,16 @@
+// spec/backend/projects.md, "Administrators hold, delist, change the steward or place a project"
+import { assert, describe, it } from "@effect/vitest"
+import { referrerOf } from "../src/projects/enforcement/admission.vibe"
+
+describe("admin referrer identity", () => {
+  it("shows no referrer for empty or unusable stored values", () => {
+    assert.strictEqual(referrerOf("", ""), null)
+    assert.strictEqual(referrerOf("0", "octo-cat"), null)
+    assert.strictEqual(referrerOf("33", "octo-"), null)
+  })
+
+  it("keeps a usable referrer", () => {
+    assert.deepStrictEqual(referrerOf("33", "octo-cat"), { githubId: "33", githubLogin: "octo-cat" })
+    assert.strictEqual(referrerOf(null, null), null)
+  })
+})
