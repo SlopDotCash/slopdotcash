@@ -1,0 +1,15 @@
+// spec/security/enforcement.md, "Restriction state, appeals and findings stay consistent"
+import { assert, describe, it } from "@effect/vitest"
+import { nextSequenceOf } from "../src/projects/enforcement/views.vibe"
+
+describe("enforcement next sequence", () => {
+  it("counts past a gap in the stored sequences", () => {
+    assert.strictEqual(nextSequenceOf([{ sequence: 1 }, { sequence: 3 }]), 4)
+    assert.strictEqual(nextSequenceOf([{ sequence: 7 }]), 8)
+  })
+
+  it("starts at one and follows a run", () => {
+    assert.strictEqual(nextSequenceOf([]), 1)
+    assert.strictEqual(nextSequenceOf([{ sequence: 1 }, { sequence: 2 }]), 3)
+  })
+})

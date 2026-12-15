@@ -46,6 +46,10 @@ export effect function recordView(loaded: Records, row: JournalRow, shape: "list
   return shape === "listed" ? { ...base, createdAt: row.created_at, ...decisions } : { ...base, ...decisions, createdAt: row.created_at }
 }
 
+export function nextSequenceOf(rows: ReadonlyArray<{ readonly sequence: number }>): number {
+  return rows.reduce((next, row) => Number.isSafeInteger(row.sequence) && row.sequence >= 0 ? Math.max(next, row.sequence + 1) : next, 1)
+}
+
 export interface ListedManifest {
   readonly status: string
   readonly listingTier: string
@@ -68,7 +72,7 @@ export effect function enforcementState(loaded: Records, projectId: string, mani
       const row = rows[index]
       return row === undefined || row.actor_github_id === null || row.actor_github_login === null ? [] : [{ githubId: row.actor_github_id, githubLogin: row.actor_github_login }]
     }),
-    nextSequence: rows.length + 1,
+    nextSequence: nextSequenceOf(rows),
     revisionPending: episode.state !== "clear" && !(manifest.status === "paused" && manifest.listingTier === "retired"),
     moderation,
     decisionRequired: awaitsMaliceDecision(history, episode.state),
