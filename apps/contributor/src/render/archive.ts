@@ -28,14 +28,16 @@ function header(signature: number, size: number, name: Uint8Array) {
   return { bytes, view };
 }
 
-/** @throws {never} */
+/** @throws {RangeError} */
 export function storedZip(entries: ReadonlyArray<SkillFile>): Uint8Array {
+  if (entries.length > 0xffff) throw new RangeError("A skill archive holds at most 65535 entries");
   const sorted = [...entries].sort((left, right) => comparePaths(left.path, right.path));
   const locals: Uint8Array[] = [];
   const centrals: Uint8Array[] = [];
   let offset = 0;
   for (const { path, bytes } of sorted) {
     const name = encoder.encode(path);
+    if (name.length > 0xffff) throw new RangeError("A skill archive entry name is at most 65535 bytes");
     const crc = crc32(bytes);
     const local = header(0x04034b50, 30, name);
     local.view.setUint16(4, 20, true);
