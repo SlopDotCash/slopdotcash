@@ -75,7 +75,12 @@ const projectSections: Readonly<Record<AdminView, ProjectSection>> = { AdminOver
 
 /** @throws {never} */
 export function adminAddressOf(address: string): AdminAddress {
-  const url = new URL(address, "https://slop.invalid");
+  let url: URL;
+  try {
+    url = new URL(address, "https://slop.invalid");
+  } catch {
+    return { project: null, view: adminView({ section: "SectionAbsent", projectSelected: false, vettingFragment: false }) };
+  }
   const project = url.searchParams.get("project") || null;
   const section = url.searchParams.get("section");
   const param = section === null ? "SectionAbsent" : Object.hasOwn(sectionParams, section) ? (sectionParams[section] ?? "SectionOther") : "SectionOther";
