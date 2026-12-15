@@ -482,7 +482,7 @@ export function localInstallHelpers(files: ReadonlyArray<HelperInput>, roots: Re
       let handled = false;
       let childProcess = false;
       for (let spec = wrapperOf(command); spec; spec = command === undefined ? undefined : wrapperOf(command)) {
-        if (posix.basename(command.value) !== "time") childProcess = true;
+        if (command.value !== "time" || command.quoted) childProcess = true;
         let split: Word | undefined;
         let gap = false;
         if (spec === SU) {
