@@ -291,6 +291,31 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect(redactUrl("https://rpc.ankr.com/eth")).toBe("https://rpc.ankr.com/eth");
     expect(redactUrl("https://rpc.ankr.com/eth/a1b2c3d4")).toBe("https://rpc.ankr.com/eth/a1b2c3d4");
   });
+  it("redacts and detects Apify, Tavily, Firecrawl, and Cerebras API keys", () => {
+    const cases: Array<[string, string]> = [
+      [`apify_api_${"Test1234".repeat(4)}`, "apify-api-token"],
+      [`tvly-${"test1234".repeat(5)}`, "tavily-api-key"],
+      [`tvly-dev-${"test1234".repeat(5)}`, "tavily-api-key"],
+      [`fc-${"0123456789abcdef".repeat(2)}`, "firecrawl-api-key"],
+      [`csk-${"a1b2c3d4".repeat(6)}`, "cerebras-api-key"],
+    ];
+    for (const [secret, reason] of cases) {
+      expect(redactStringSecrets(`config ${secret} end`)).toBe(`config ${REDACTED} end`);
+      expect(findSecrets(secret).some((match) => match.reason === reason)).toBe(true);
+    }
+    const lookalikes = [
+      "apify_api_short123",
+      `apify_public_${"Test1234".repeat(4)}`,
+      "tvly-short123",
+      "fc-0123abcd",
+      `fc-${"g".repeat(32)}`,
+      "csk-short123",
+    ];
+    for (const lookalike of lookalikes) {
+      expect(redactStringSecrets(`config ${lookalike} end`)).toBe(`config ${lookalike} end`);
+      expect(findSecrets(lookalike)).toEqual([]);
+    }
+  });
 
   it("redacts contextual EVM private keys, Solana 64-byte keypairs, and Web3 headers without false positives", () => {
     const raw = {
