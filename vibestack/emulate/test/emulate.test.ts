@@ -633,6 +633,19 @@ describe("emulate/verify", () => {
       },
     });
 
+    expect(redactStringSecrets("identity " + fakeAgeSecret + " end")).toBe(
+      "identity " + REDACTED + " end",
+    );
+    expect(redactPayload({ note: fakeAgeSecret })).toEqual({
+      note: REDACTED,
+    });
+    expect(() => assertNoSecrets({ note: fakeAgeSecret })).toThrow(
+      SecretLeakError,
+    );
+    expect(redactStringSecrets(fakeAgeRecipient)).toBe(fakeAgeRecipient);
+    expect(() =>
+      assertNoSecrets({ note: fakeAgeRecipient }),
+    ).not.toThrow();
     expect(() => assertNoSecrets(payload)).not.toThrow();
     expect(() => assertNoSecrets({ note: `leaked ${fakeSk}` })).toThrow(SecretLeakError);
     expect(() => assertNoSecrets({ note: fakeJwt })).toThrow(SecretLeakError);
