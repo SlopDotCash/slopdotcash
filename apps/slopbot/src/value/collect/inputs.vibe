@@ -93,6 +93,7 @@ const producerInvalid = "Current value record has invalid producer identity"
 const assessmentInvalid = "Current value assessment does not validate against source"
 const scopeIncomplete = "Retained attribution needs complete, unambiguous original commit scope"
 const retainedDeferred = "Retained attribution deferred for this collection"
+const actorUnavailable = "Retained source creator account is not resolvable on GitHub"
 const beyondMemoFormat = "the answer does not fit the memo format"
 
 interface Run {
@@ -102,6 +103,7 @@ interface Run {
   readonly sources: Map<string, WorkUnitSource>
   readonly observed: Map<string, ReadonlyArray<AttributionObservation>>
   readonly actors: Map<string, ValueActor>
+  readonly unavailableActors: Set<string>
   readonly pages: CommitPages
   readonly probe: ValueCensus["unavailableJointSources"]
   readonly closedContexts: ReadonlyMap<string, HistoricalClosedContext> | undefined
@@ -290,20 +292,31 @@ function resolvedUser(node: unknown, id: string | undefined): ValueActor | undef
   return { id, login, avatarUrl: avatar.toString(), url, kind: id.startsWith("BOT_") ? "Bot" : "User" }
 }
 
-effect function hydrateActors(run: Run, ids: Iterable<string>) {
-  const missing = [...new Set(ids)].filter((id) => !run.actors.has(id))
-  for (let offset = 0; offset < missing.length; offset += actorBatch) {
-    const batch = missing.slice(offset, offset + actorBatch)
-    const answer = try (try Graphql).execute(actorQuery, { ids: batch })
-    const nodes = answer["nodes"]
-    if (!Array.isArray(nodes) || nodes.length !== batch.length) throw refused("Value coauthor identities are incomplete")
-    const listed: ReadonlyArray<unknown> = nodes
-    for (const [index, node] of listed.entries()) {
-      const actor = resolvedUser(node, batch[index])
-      if (actor === undefined) throw refused("Value coauthor is not a resolved GitHub User identity")
-      run.actors.set(actor.id, actor)
-    }
+effect function readActors(run: Run, batch: ReadonlyArray<string>) {
+  const answer = (try Graphql).execute(actorQuery, { ids: batch }) catch effect (error) => {
+    if (error._tag !== "SourceNodeUnavailable") throw error
+    const gone = error.sources.filter(({ nodeId }) => batch.includes(nodeId))
+    if (gone.length === 0) throw error
+    for (const { nodeId } of gone) run.unavailableActors.add(nodeId)
+    try writeDiagnostic(run.options.attributionLog, `[slop.cash] contributor account not resolvable on GitHub: ${gone.map(({ nodeId, reason }) => `${nodeId} (${reason})`).join(", ")}\n`)
+    return undefined
   }
+  if (answer === undefined) return
+  const nodes = answer["nodes"]
+  if (!Array.isArray(nodes) || nodes.length !== batch.length) throw refused("Value coauthor identities are incomplete")
+  const listed: ReadonlyArray<unknown> = nodes
+  for (const [index, node] of listed.entries()) {
+    const actor = resolvedUser(node, batch[index])
+    if (actor === undefined) throw refused("Value coauthor is not a resolved GitHub User identity")
+    run.actors.set(actor.id, actor)
+  }
+}
+
+effect function hydrateActors(run: Run, ids: Iterable<string>) {
+  const wanted = [...new Set(ids)]
+  const unread = () => wanted.filter((id) => !run.actors.has(id) && !run.unavailableActors.has(id))
+  for (let batch = unread().slice(0, actorBatch); batch.length > 0; batch = unread().slice(0, actorBatch)) try readActors(run, batch)
+  return wanted.every((id) => run.actors.has(id))
 }
 
 function incomplete(limitations: ReadonlyArray<string>): RetainedCredit {
@@ -380,7 +393,7 @@ function attributionFence(outcome: CensusOutcome, headRefOid: string, mergedAt: 
 }
 
 function memoResult(answer: AttributionAnswer): AttributionMemoResult | null {
-  if (answer.kind === "hold") return answer.limitations.includes(retainedDeferred) || answer.limitations.includes(attributionSourceChanged) ? null : { kind: "hold", limitations: answer.limitations }
+  if (answer.kind === "hold") return answer.limitations.includes(retainedDeferred) || answer.limitations.includes(actorUnavailable) || answer.limitations.includes(attributionSourceChanged) ? null : { kind: "hold", limitations: answer.limitations }
   return answer.kind === "none" ? { kind: "none" } : { kind: "authors", authors: answer.rows }
 }
 
@@ -422,7 +435,7 @@ effect function resolveRetainedAuthors(run: Run, outcome: CensusOutcome, mergedA
   const credit = retainedCredit(accepted, sources)
   if (credit.kind === "incomplete") return held(credit.limitations)
   const bindings = [...credit.bindings].filter(([sha]) => eligible.has(sha))
-  try hydrateActors(run, bindings.map(([, binding]) => binding.actorNodeId))
+  if (!(try hydrateActors(run, bindings.map(([, binding]) => binding.actorNodeId)))) return held([actorUnavailable])
   const credits: RetainedCommitCredit[] = []
   const rows: AuthorRow[] = []
   for (const [commitSha, binding] of bindings) {
@@ -459,7 +472,7 @@ effect function reusedAttribution(run: Run, outcome: CensusOutcome, entry: Attri
   const result = entry.result
   if (result.kind === "none") return noAttribution
   if (result.kind === "hold") return held(result.limitations)
-  try hydrateActors(run, result.authors.map((row) => row[1]))
+  if (!(try hydrateActors(run, result.authors.map((row) => row[1])))) return undefined
   const credits: RetainedCommitCredit[] = []
   for (const [commitSha, actorNodeId, originalPullRequestId, originalPullRequestUrl, originalCommitSha] of result.authors) {
     const actor = run.actors.get(actorNodeId)
@@ -729,7 +742,7 @@ effect function savedDecision(run: Run, outcome: CensusOutcome, history: History
   const dependencyReadAgain = dependsOn.some((id) => !prior.unchanged(id))
   if (rows === undefined || !decisionReused(true, sameRows(fields["history"], rows), dependencyReadAgain)) return undefined
   const actors = fields["implementationActorNodeIds"]
-  if (fields["status"] === "assessed") try hydrateActors(run, Array.isArray(actors) ? actors.filter((id): id is string => typeof id === "string") : [])
+  if (fields["status"] === "assessed" && !(try hydrateActors(run, Array.isArray(actors) ? actors.filter((id): id is string => typeof id === "string") : []))) return undefined
   run.decisionSources.push({ sourceId: outcome.id, dependsOn })
   run.reused.decisionsReused += 1
   return saved
@@ -788,6 +801,12 @@ effect function observe(run: Run, id: string, digest: string | null, changed: st
   run.observedGroups.set(id, digest)
 }
 
+effect function creditableJoint(run: Run, decision: JointDecision) {
+  if (decision.status !== "assessed" || (try hydrateActors(run, jointActorIds(decision.evidence, decision.assessment)))) return decision
+  const stale: JointDecision = { history: decision.history, throughSequence: decision.throughSequence, latestDigest: decision.latestDigest, status: "stale" }
+  return stale
+}
+
 effect function consumedGroup(run: Run, outcome: CensusOutcome, graph: JointHistory, reading: ReadAhead) {
   const current = graph.current
   try observe(run, outcome.id, current?.row.record_digest ?? null, "Joint value history changed during snapshot collection")
@@ -812,7 +831,7 @@ effect function consumedGroup(run: Run, outcome: CensusOutcome, graph: JointHist
       if (decision !== undefined) {
         const saved = run.prior?.legacy.get(digest)
         run.jointLegacy.push({ recordDigest: digest, members: [...(saved?.members ?? [])].map(([sourceId, legacyDigest]) => ({ sourceId, legacyDigest })), dependsOn: saved?.dependsOn ?? [] })
-        if (decision.status === "assessed") try hydrateActors(run, jointActorIds(decision.evidence, decision.assessment))
+        decision = try creditableJoint(run, decision)
       }
     }
     if (decision === undefined) {
@@ -834,7 +853,7 @@ effect function consumedGroup(run: Run, outcome: CensusOutcome, graph: JointHist
         if (dependencies.every((ids) => ids !== undefined)) {
           run.jointLegacy.push({ recordDigest: digest, members: bindings.map((member) => ({ sourceId: member.pullRequestNodeId, legacyDigest: legacyDigests.get(member.pullRequestNodeId) ?? null })), dependsOn: [...new Set(dependencies.flatMap((ids) => ids ?? []))].sort() })
         }
-        if (decision.status === "assessed") try hydrateActors(run, jointActorIds(decision.evidence, decision.assessment))
+        decision = try creditableJoint(run, decision)
       }
     }
     run.groups.set(digest, decision)
@@ -860,7 +879,9 @@ effect function outcomeDecision(run: Run, outcome: CensusOutcome, position: numb
   const decision = try valueDecision(repository, collected, history, first, reading, run.histories, run)
   const dependsOn = run.dependencies.get(outcome.id)
   if (dependsOn !== undefined) run.decisionSources.push({ sourceId: outcome.id, dependsOn })
-  if (decision.status === "assessed") try hydrateActors(run, decision.implementationActorNodeIds)
+  if (decision.status === "assessed" && !(try hydrateActors(run, decision.implementationActorNodeIds))) {
+    return { history: decision.history, latestDigest: decision.latestDigest, implementationActorNodeIds: decision.implementationActorNodeIds, status: "stale" as const }
+  }
   return decision
 }
 
@@ -895,6 +916,7 @@ effect function loaded(options: ValueInputsOptions, input: ValueCensus) {
     sources: new Map(),
     observed: new Map(),
     actors: new Map(),
+    unavailableActors: new Set(),
     pages: publicationCommitPages(),
     probe: input.unavailableJointSources,
     closedContexts: input.historicalClosedContexts,
