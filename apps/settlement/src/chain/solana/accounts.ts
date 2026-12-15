@@ -189,6 +189,7 @@ export interface AwardAccount {
 export function decodeAward(account: Account | undefined, program: Address): Decoded<AwardAccount, AccountIssue> {
   return decodedBy(() => {
     const data = anchored(account, program, AWARD_SIZE, "Obligation");
+    if (key(data, 48) === SYSTEM_PROGRAM) throw new Refused("wrongAuthority");
     return {
       gross: readU64(data, 8),
       source: hash(data, 16),
@@ -248,6 +249,7 @@ export interface MonthAccount {
 export function decodeMonth(account: Account | undefined, program: Address): Decoded<MonthAccount, AccountIssue> {
   return decodedBy(() => {
     const data = anchored(account, program, MONTH_SIZE, "MonthlyAllocation");
+    if (key(data, 8) === SYSTEM_PROGRAM) throw new Refused("wrongAuthority");
     return {
       project: key(data, 8),
       period: readU32(data, 40),
@@ -263,7 +265,11 @@ export function decodeMonth(account: Account | undefined, program: Address): Dec
 
 /** @throws {never} */
 export function decodeOrigin(account: Account | undefined, program: Address): Decoded<{ readonly obligation: Address }, AccountIssue> {
-  return decodedBy(() => ({ obligation: key(anchored(account, program, ORIGIN_SIZE, "Origin"), 8) }));
+  return decodedBy(() => {
+    const data = anchored(account, program, ORIGIN_SIZE, "Origin");
+    if (key(data, 8) === SYSTEM_PROGRAM) throw new Refused("wrongAuthority");
+    return { obligation: key(data, 8) };
+  });
 }
 
 /** @throws {never} */
@@ -295,6 +301,7 @@ export interface MonthPledgeAccount {
 export function decodeMonthPledge(account: Account | undefined, program: Address): Decoded<MonthPledgeAccount, AccountIssue> {
   return decodedBy(() => {
     const data = anchored(account, program, MONTH_PLEDGE_SIZE, "MonthPledge");
+    if (key(data, 8) === SYSTEM_PROGRAM) throw new Refused("wrongAuthority");
     return { project: key(data, 8), period: readU32(data, 40), amount: readU64(data, 44), open: flag(data, 52), bump: data[53] };
   });
 }
