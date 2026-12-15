@@ -1,0 +1,23 @@
+// spec/backend/projects.md, "Authority is one read bound to the acting account and the stored repository"
+import { assert, describe, it } from "@effect/vitest"
+import { classifyAccessHeader } from "../src/authority/accessHeaders.ts"
+
+const installed = (value: number) => classifyAccessHeader(
+  "installation,installationId,permission,roleName",
+  { kind: "text", value: "installed" },
+  { kind: "id", value },
+  { kind: "text", value: "admin" },
+  { kind: "none" },
+)
+
+describe("access header id", () => {
+  it("refuses a zero, negative or fractional installation id", () => {
+    assert.deepStrictEqual(installed(0), { kind: "bad-id" })
+    assert.deepStrictEqual(installed(-1), { kind: "bad-id" })
+    assert.deepStrictEqual(installed(1.5), { kind: "bad-id" })
+  })
+
+  it("keeps a positive whole installation id", () => {
+    assert.deepStrictEqual(installed(7), { kind: "installed", id: 7, permission: "admin", role: { kind: "none" } })
+  })
+})
