@@ -72,8 +72,19 @@ export function validGithubUrl(value: unknown): value is string {
 
 /** @throws {never} */
 export function traceContentType(value: string): TraceContentType | undefined {
-  const base = (value.split(";", 1)[0] ?? "").trim().toLowerCase();
-  return contentTypes.find((type) => type === base);
+  const [basePart, ...params] = value.split(";");
+  const base = (basePart ?? "").trim().toLowerCase();
+  const type = contentTypes.find((candidate) => candidate === base);
+  if (type === undefined) return undefined;
+  for (const param of params) {
+    const equals = param.indexOf("=");
+    const key = (equals === -1 ? param : param.slice(0, equals)).trim().toLowerCase();
+    if (key !== "charset") continue;
+    const raw = equals === -1 ? "" : param.slice(equals + 1).trim();
+    const charset = (raw.length >= 2 && raw.startsWith('"') && raw.endsWith('"') ? raw.slice(1, -1) : raw).toLowerCase();
+    if (charset !== "utf-8") return undefined;
+  }
+  return type;
 }
 
 /** @throws {never} */
