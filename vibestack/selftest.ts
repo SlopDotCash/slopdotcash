@@ -6823,7 +6823,8 @@ export function signedIn<const By extends Who>(by: By): Sender<By> { return auth
       otherPackageManager(scratch({ "package.json": '{"packageManager":"pnpm@10.24.0"}\n', "pnpm-lock.yaml": "" })),
       otherPackageManager(scratch({ "package.json": "{}\n", "package-lock.json": "{}" }))?.split(":")[0],
       otherPackageManager(scratch({ "package.json": '{"packageManager":"yarn@4.0.0"}\n' }))?.split(":")[0],
-    ], [undefined, undefined, "package-lock.json is another package manager's lock file", "package.json names yarn@4.0.0 as its packageManager"], "doctor fails on a second package manager");
+      otherPackageManager(scratch({ "package.json": '{"packageManager":"pnpm@10.24.0"}\n', "deno.lock": '{"version":"4"}\n' }))?.split(":")[0],
+    ], [undefined, undefined, "package-lock.json is another package manager's lock file", "package.json names yarn@4.0.0 as its packageManager", "deno.lock is another package manager's lock file"], "doctor fails on a second package manager");
     assert.deepEqual(stackProblems(scratch({
       "pnpm-workspace.yaml": "packages:\n  - apps/*\ncatalog:\n  tailwindcss: ^3.4.0\n  alchemy: 2.0.0-beta.85\nonlyBuiltDependencies:\n  - esbuild\n",
       "package.json": '{"devDependencies":{"turbo":"^2.0.0","nx":"^20.0.0"},"scripts":{"ship":"wrangler deploy","check":"spec check"}}\n',
