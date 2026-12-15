@@ -292,6 +292,22 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect(redactUrl("https://rpc.ankr.com/eth/a1b2c3d4")).toBe("https://rpc.ankr.com/eth/a1b2c3d4");
   });
 
+  it("redacts and detects Groq, DigitalOcean, and Google OAuth client secrets", () => {
+    const groqToken = "gsk_" + "X".repeat(52);
+    const digitalOceanToken = "dop_v1_" + "0123456789abcdef".repeat(4);
+    const googleOAuthSecret = "GOCSPX-" + "X".repeat(24);
+    const config = "groq=" + groqToken + " digitalocean=" + digitalOceanToken + " google=" + googleOAuthSecret + " end";
+    const redacted = redactStringSecrets(config);
+    expect(redacted).toBe("groq=" + REDACTED + " digitalocean=" + REDACTED + " google=" + REDACTED + " end");
+    expect(findSecrets(groqToken).some((m) => m.reason === "groq-api-key")).toBe(true);
+    expect(findSecrets(digitalOceanToken).some((m) => m.reason === "digitalocean-token")).toBe(true);
+    expect(findSecrets(googleOAuthSecret).some((m) => m.reason === "google-oauth-secret")).toBe(true);
+    expect(() => assertNoSecrets(redacted)).not.toThrow();
+    const lookalike = "gsk_short dop_v1_short GOCSPX-short";
+    expect(redactStringSecrets(lookalike)).toBe(lookalike);
+    expect(findSecrets(lookalike)).toEqual([]);
+  });
+
   it("redacts contextual EVM private keys, Solana 64-byte keypairs, and Web3 headers without false positives", () => {
     const raw = {
       deployer: evmPrivKey,
