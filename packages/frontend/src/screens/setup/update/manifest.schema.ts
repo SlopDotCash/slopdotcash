@@ -45,7 +45,7 @@ export const ManagedManifest = Schema.Struct({
   name: Schema.String,
   status: Schema.optional(Schema.String),
   headline: Schema.String,
-  description: Schema.String,
+  description: Schema.String.check(Schema.isMinLength(24), Schema.isMaxLength(600)),
   image: Schema.optional(Schema.String),
   slopbot: Schema.optional(
     Schema.Struct({
