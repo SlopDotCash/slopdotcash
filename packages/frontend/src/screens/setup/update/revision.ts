@@ -187,13 +187,20 @@ function exactEntry(item: unknown): boolean {
   return isJson(item) && isJson(item.entry) && Object.keys(item.entry).sort().join(",") === addedKeys;
 }
 
+function uniqueAdded(list: ReadonlyArray<PendingRepository>): boolean {
+  const ids = new Set(list.map(({ entry }) => entry.id.toLowerCase()));
+  const githubIds = new Set(list.map(({ entry }) => entry.githubId));
+  const nodeIds = new Set(list.map(({ entry }) => entry.nodeId));
+  return ids.size === list.length && githubIds.size === list.length && nodeIds.size === list.length;
+}
+
 /** @throws {never} */
 export function pendingRepositories(text: string): ReadonlyArray<PendingRepository> {
   if (text === "") return [];
   const value = parsed(text);
   if (!Array.isArray(value) || value.length > maxPendingRepositories || !value.every(exactEntry)) return [];
   const decoded = decodePending(value);
-  return Result.isSuccess(decoded) && decoded.success.every(({ entry }) => validAdded(entry)) ? decoded.success : [];
+  return Result.isSuccess(decoded) && decoded.success.every(({ entry }) => validAdded(entry)) && uniqueAdded(decoded.success) ? decoded.success : [];
 }
 
 /** @throws {never} */
