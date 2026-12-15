@@ -223,11 +223,7 @@ function amountsWellFormed(evidence: FileEvidence, accruals: ReadonlyArray<unkno
   const parameters = field(body, "parameters");
   const totals = field(body, "totals");
   const fixed = [field(parameters, "rateBasePerMicro"), field(parameters, "projectCapBase"), field(parameters, "poolBase"), field(totals, "poolAccruedBase"), field(totals, "treeTotalBase"), row.treeTotalBase];
-  const perAccrual = accruals.flatMap((entry) => {
-    const outcome = field(entry, "outcome");
-    const amounts = [field(entry, "accruedBase"), field(entry, "computedBase")];
-    return typeof outcome === "string" && COUNTED.has(outcome) ? [...amounts, field(entry, "grossBase")] : amounts;
-  });
+  const perAccrual = accruals.flatMap((entry) => [field(entry, "accruedBase"), field(entry, "computedBase"), field(entry, "grossBase")]);
   const perReferrer = referrers.map((entry) => field(entry, "cumulativeBase"));
   return [...fixed, ...perAccrual, ...perReferrer].every((value) => units(value) !== undefined);
 }
