@@ -9,8 +9,8 @@ export function positiveBudgetFits(perTransaction: bigint, perDay: bigint): bool
 
 /** @throws {never} */
 export function withinBudget(maximum: bigint, committed: bigint, perTransaction: bigint, perDay: bigint): boolean {
-  //@ ensures \result <==> maximum <= perTransaction && committed <= perDay
-  return maximum <= perTransaction && committed <= perDay;
+  //@ ensures \result <==> maximum >= 0 && committed >= 0 && maximum <= perTransaction && committed <= perDay
+  return maximum >= 0n && committed >= 0n && maximum <= perTransaction && committed <= perDay;
 }
 
 /** @throws {never} */
