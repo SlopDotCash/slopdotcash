@@ -56,7 +56,7 @@ function retiredLegacyStaging(deployment: Deployment) {
 
 function quotaDelay(failure: RateLimited, now: number): QuotaDelay {
   const reset = failure.secondary || failure.resetAt === undefined ? undefined : failure.resetAt + 1_000
-  const valid = failure.secondary ? failure.retryAfterSeconds !== undefined : reset !== undefined && reset > now
+  const valid = (reset !== undefined && reset > now) || failure.observedRetryAfterSeconds !== null || (failure.secondary && failure.retryAfterSeconds !== undefined)
   return { valid, retryAt: Math.max(reset ?? now, now + failure.retryAfter) }
 }
 

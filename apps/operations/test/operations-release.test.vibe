@@ -1086,6 +1086,8 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, Layer
       "x-ratelimit-reset": String(Math.floor(Date.now() / 1_000) + 1),
     })
     const quotaReset = try staged(inOrder, () => refuseNext(fake, repository, historyPage, 403, freshPrimaryQuotaHeaders))
+    const quotaRetryAfter = try staged(inOrder, () => refuseNext(fake, repository, historyPage, 403, { "x-ratelimit-remaining": "0", "retry-after": "0" }))
+    const quotaPastResetRetryAfter = try staged(inOrder, (now) => refuseNext(fake, repository, historyPage, 403, { "x-ratelimit-remaining": "0", "x-ratelimit-reset": String(now - 10), "retry-after": "0" }))
     const quotaAtStatuses = try staged([{ sha: tested }, { sha: newer, workflow: controller }], () => refuseNext(fake, repository, "/statuses", 429, { "retry-after": "0" }, { history: provenanceChanged }))
     const quotaAtRun = try staged([{ sha: tested }, { sha: newer, workflow: controller }], () => refuseNext(fake, repository, "/actions/runs/", 429, { "retry-after": "0" }, { history: provenanceChanged }))
     const unauthorized = try staged(inOrder, () => refuseNext(fake, repository, historyPage, 401, { "retry-after": "0" }))
@@ -1205,6 +1207,8 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, Layer
       stagedNewer: stagedNewer.step,
       quotaReset: quotaReset.step,
       quotaResetWaited: quotaReset.waitedMillis >= 1_000,
+      quotaRetryAfter: quotaRetryAfter.step,
+      quotaPastResetRetryAfter: quotaPastResetRetryAfter.step,
       quotaAtStatuses: quotaAtStatuses.step,
       quotaAtRun: quotaAtRun.step,
       unauthorized: unauthorized.step,
@@ -1317,6 +1321,8 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, Layer
         stagedNewer: { outcome: "ReleaseStopped:Superseded", reads: ["history", "statuses", "run"], calls: [], rereadSamePage: false },
         quotaReset: { outcome: "ReleaseStopped:PartiallyPublished", reads: ["history", "history"], calls: ["prepare"], rereadSamePage: true },
         quotaResetWaited: true,
+        quotaRetryAfter: { outcome: "ReleaseStopped:PartiallyPublished", reads: ["history", "history"], calls: ["prepare"], rereadSamePage: true },
+        quotaPastResetRetryAfter: { outcome: "ReleaseStopped:PartiallyPublished", reads: ["history", "history"], calls: ["prepare"], rereadSamePage: true },
         quotaAtStatuses: { outcome: "StagingHistoryRefused: Unknown staging deployment provenance; require human review", reads: ["history", "statuses", "history"], calls: [], rereadSamePage: false },
         quotaAtRun: { outcome: "StagingHistoryRefused: Unknown staging deployment provenance; require human review", reads: ["history", "statuses", "run", "history"], calls: [], rereadSamePage: false },
         unauthorized: { outcome: "StagingHistoryRefused: GitHub staging provenance read failed (HTTP 401)", reads: ["history"], calls: [], rereadSamePage: false },
