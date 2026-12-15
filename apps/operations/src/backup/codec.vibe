@@ -61,8 +61,18 @@ export effect function encoded(value: unknown) {
   return try orDie(Effect.try(() => new TextEncoder().encode(JSON.stringify(value))))
 }
 
+export function receiptText(bytes: Uint8Array): string | undefined {
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(bytes)
+  } catch {
+    return undefined
+  }
+}
+
 export effect function parsed<S extends Schema.Constraint>(schema: S, key: string, bytes: Uint8Array) {
-  const value: unknown = try Effect.try({ try: () => JSON.parse(new TextDecoder().decode(bytes)), catch: () => new ReceiptInvalid({ key }) })
+  const text = receiptText(bytes)
+  if (text === undefined) throw new ReceiptInvalid({ key })
+  const value: unknown = try Effect.try({ try: () => JSON.parse(text), catch: () => new ReceiptInvalid({ key }) })
   const decoded = Schema.decodeUnknownEffect(schema)(value) catch effect () => { throw new ReceiptInvalid({ key }) }
   return decoded
 }

@@ -1,0 +1,11 @@
+// spec/operations/backup.md, "Restoration verifies the whole chain and reads back the exact bytes, never over live evidence"
+import { assert, describe, it } from "@effect/vitest"
+import { receiptText } from "../src/backup/codec.vibe"
+
+const citation = `spec/operations/backup.md, "Restoration verifies the whole chain and reads back the exact bytes, never over live evidence"`
+
+describe("receiptText", () => {
+  it(`refuses a backup receipt that is not exact UTF-8 (${citation})`, () => {
+    assert.deepStrictEqual([receiptText(new TextEncoder().encode("{\"day\":\"2026-12-15\"}")), receiptText(Uint8Array.of(0x7b, 0x22, 0x61, 0x22, 0x3a, 0x22, 0xff, 0x22, 0x7d)), receiptText(Uint8Array.of(0xc3, 0x28))], ["{\"day\":\"2026-12-15\"}", undefined, undefined])
+  })
+})
