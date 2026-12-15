@@ -273,11 +273,53 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+/** A C compiler driver by its plain, cross-prefixed or versioned name: `gcc`, `x86_64-linux-gnu-gcc-13`, `clang++`. */
+const COMPILER = /(?:^|-)(?:gcc|g\+\+|cc|c\+\+|clang|clang\+\+)(?:-\d+(?:\.\d+)*)?$/;
+
+/** Compiler options that take the next word as their value, so that word is not an input file. */
+const COMPILER_VALUES = new Set([
+  "-I", "-L", "-D", "-U", "-include", "-imacros", "-iprefix", "-iwithprefix", "-iwithprefixbefore", "-isystem",
+  "-iquote", "-idirafter", "-isysroot", "--sysroot", "-B", "-b", "-V", "-x", "-std", "-target", "--target", "-arch",
+  "-mllvm", "-Xclang", "-Xlinker", "-Xcompiler", "-Xpreprocessor", "-Xassembler", "-u", "-e", "-T", "-z", "-A", "-G",
+  "-MF", "-MT", "-MQ", "-MJ", "-dumpbase", "-dumpdir", "-wrapper", "--specs", "-plugin", "-imultilib", "-aux-info",
+  "--config", "-rpath", "-install_name", "-compatibility_version", "-current_version", "-exported_symbols_list",
+  "-reexport_library", "-image_base",
+]);
+
+/** Whether a compiler option only reports, or checks syntax, so the `-o` beside it names no file that is written. */
+const compilerInfo = (word: string) =>
+  /^(?:--?help(?:-[\w-]+)?(?:=.*)?|--?version|-dump(?:version|machine|fullversion|specs)|--?print-[\w-]+|-###|-fsyntax-only|--?target-help)$/.test(word);
+
+/**
+ * The file a compiler's `-o` or `--output` writes: the last one named, since an earlier one is never opened, and
+ * nothing when it is `-` for stdout, when an option only reports, when `--` makes the driver refuse the line, when
+ * no input file or library is given, or when `-c`, `-S` or `-E` is given more than the one input it allows with `-o`.
+ * An attached `-o=f` writes the file named `=f`, as the driver reads it.
+ */
+function compilerWrites(rest: string[]): string[] {
+  let output: string | undefined, sources = 0, links = 0, stage = false;
+  for (let at = 0; at < rest.length; at++) {
+    const word = rest[at]!;
+    if (word === "--" || compilerInfo(word)) return [];
+    if (word === "-o" || word === "--output") output = rest[++at];
+    else if (word.startsWith("-o") && word.length > 2) output = word.slice(2);
+    else if (word.startsWith("--output=")) output = word.slice("--output=".length);
+    else if (word === "-c" || word === "-S" || word === "-E") stage = true;
+    else if (word === "-l" || word === "-framework" || word === "-weak_framework" || word === "-force_load") { links++; at++; }
+    else if (/^-l.+/.test(word)) links++;
+    else if (COMPILER_VALUES.has(word)) at++;
+    else if (!word.startsWith("-") || word === "-") sources++;
+  }
+  if (!output || output === "-" || (stage ? sources !== 1 : sources + links === 0)) return [];
+  return [output];
+}
+
+/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and a compiler's `-o` file, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
   return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    const compiler = verb !== undefined && COMPILER.test(verb) ? compilerWrites(rest) : [];
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...compiler].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
