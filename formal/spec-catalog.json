@@ -22402,7 +22402,7 @@
     },
     {
       "path": "spec/points/census.md",
-      "sha256": "32aaec21763b366cd5153c8dda8d668a1b15ebc36944fb9c8f9d0dcba7c8a059",
+      "sha256": "e1efd59ae74ee3dbd0727c1da37d4d8471d4975a5f105e551ffb4e6a4683d927",
       "module": "points__census",
       "stories": [
         {
@@ -22411,11 +22411,11 @@
         },
         {
           "heading": "Story: Reapply the current bands to eligible unpaid September and October work only",
-          "line": 590
+          "line": 595
         },
         {
           "heading": "Story: Delta collection",
-          "line": 626
+          "line": 631
         }
       ],
       "rules": [
@@ -22574,7 +22574,7 @@
         },
         {
           "heading": "Story: Collect a complete inventory and a decision for every item / A split Search range whose children disagree with the parent count is repeated once",
-          "line": 421,
+          "line": 426,
           "definitions": [
             "searchSafeResultLimit",
             "minimumSearchSliceMs",
@@ -22607,7 +22607,7 @@
         },
         {
           "heading": "Story: Collect a complete inventory and a decision for every item / An optional discussion probe starts only with two available points and never waits for quota to probe",
-          "line": 503,
+          "line": 508,
           "definitions": [
             "probeCost",
             "ProbeAnswer",
@@ -22626,7 +22626,7 @@
         },
         {
           "heading": "Story: Collect a complete inventory and a decision for every item / Simulation samples include repeated cursors, count changes and blocked items",
-          "line": 543,
+          "line": 548,
           "definitions": [
             "human",
             "emptyPage",
@@ -22644,7 +22644,7 @@
         },
         {
           "heading": "Story: Reapply the current bands to eligible unpaid September and October work only / The band reapplication touches only eligible unpaid work from 1 September through 31 October 2026",
-          "line": 596,
+          "line": 601,
           "definitions": [
             "AwardStage",
             "BandedWork",
@@ -22661,7 +22661,7 @@
         },
         {
           "heading": "Story: Delta collection / A base is used only when its digests match and its last full read is under 8 days old",
-          "line": 628,
+          "line": 633,
           "definitions": [
             "baseMaxAgeMs",
             "BaseVerdict",
@@ -22674,7 +22674,7 @@
         },
         {
           "heading": "Story: Delta collection / A delta reads every item that search, the event log, the open list or the dirty list names as changed since the base, and every item a base record relates to one",
-          "line": 661,
+          "line": 666,
           "definitions": [
             "deltaLookbackMs",
             "changedSinceMs",
@@ -22690,7 +22690,7 @@
         },
         {
           "heading": "Story: Delta collection / A delta replaces every item it read again by node id, carries the rest of the base and drops what left the window",
-          "line": 719,
+          "line": 724,
           "definitions": [
             "inDeltaWindow",
             "baseKept",
@@ -22711,7 +22711,7 @@
         },
         {
           "heading": "Story: Delta collection / A delta reuses an unchanged item's saved answers and reads its journals, registry and feeds fresh",
-          "line": 774,
+          "line": 779,
           "definitions": [
             "reusesSaved",
             "lawStrictAndFullNeverReuse",
@@ -22723,7 +22723,7 @@
         },
         {
           "heading": "Story: Delta collection / A collection reads a base only for a delta, reads everything when the base cannot serve it, and saves a base only after it succeeded",
-          "line": 830,
+          "line": 835,
           "definitions": [
             "RequestedMode",
             "BaseStatus",
@@ -22737,7 +22737,7 @@
         },
         {
           "heading": "Story: Delta collection / A verify run compares a delta with a full read at the same cutoff and publishes the full read",
-          "line": 895,
+          "line": 900,
           "definitions": [
             "DifferenceVerdict",
             "differenceVerdict",
@@ -22750,7 +22750,7 @@
         },
         {
           "heading": "Story: Delta collection / A delta reads one in fifty unchanged merged pull requests live and saves no base when one scores differently",
-          "line": 934,
+          "line": 939,
           "definitions": [
             "deltaAuditOneIn",
             "auditSampled",
@@ -22790,15 +22790,15 @@
         },
         {
           "target": "./ingestion.md",
-          "line": 360
+          "line": 365
         },
         {
           "target": "./collectionMemo.md",
-          "line": 835
+          "line": 840
         },
         {
           "target": "./keptNodeAnswers.md",
-          "line": 836
+          "line": 841
         }
       ]
     },
@@ -26204,7 +26204,7 @@
     },
     {
       "path": "spec/points/reviews.md",
-      "sha256": "9e9f44fe496b6af5503e4fe1f115ac75b0748da342688f3beb474fa00b2a5094",
+      "sha256": "0e0b2f0d33390d450c20149b661096ce75337ae800ab130c7560e02666aaffa2",
       "module": "points__reviews",
       "stories": [
         {
@@ -26301,7 +26301,7 @@
         },
         {
           "heading": "Story: Credit the first five distinct useful reviewers / A review of a merged pull request that awaits its value assessment earns provisional credit",
-          "line": 208,
+          "line": 214,
           "definitions": [
             "ReviewValueState",
             "ReviewAwardKey",
@@ -26318,7 +26318,7 @@
         },
         {
           "heading": "Story: Credit the first five distinct useful reviewers / Simulation samples exercise missing, matching and conflicting evidence",
-          "line": 252,
+          "line": 258,
           "definitions": [
             "review1",
             "evidenceValues",
@@ -26340,11 +26340,11 @@
         },
         {
           "target": "./scoringPolicy.md",
-          "line": 212
+          "line": 218
         },
         {
           "target": "./corrections.md",
-          "line": 226
+          "line": 232
         }
       ]
     },
@@ -33760,7 +33760,7 @@
     },
     {
       "path": "spec/settlement/money.md",
-      "sha256": "b78fe966b4bb2d622bd3ec1d915d90a35f3383e2075995c504a194d24334aa10",
+      "sha256": "81db69143706c8adf46e278f8b4e0bac23a704b89b3674d3512690806f02f788",
       "module": "settlement__money",
       "stories": [
         {
@@ -33769,11 +33769,11 @@
         },
         {
           "heading": "Story: Admit the exact supported token behavior",
-          "line": 287
+          "line": 306
         },
         {
           "heading": "Story: Multiply and divide full-width monetary values",
-          "line": 309
+          "line": 328
         }
       ],
       "rules": [
@@ -33873,8 +33873,17 @@
           ]
         },
         {
-          "heading": "Story: Preserve every base unit / Ordinary fees round upward and private splits require exact division",
+          "heading": "Story: Preserve every base unit / The pool fee changes only together with the deployed vaults",
           "line": 200,
+          "definitions": [
+            "deployedVaultFeeDivisor",
+            "deployedVaultFee",
+            "lawPoolFeeMatchesDeployedVaults"
+          ]
+        },
+        {
+          "heading": "Story: Preserve every base unit / Ordinary fees round upward and private splits require exact division",
+          "line": 219,
           "definitions": [
             "ordinaryFee",
             "ordinaryNet",
@@ -33886,7 +33895,7 @@
         },
         {
           "heading": "Story: Preserve every base unit / A security fee charged on top rounds up and leaves the whole award to the researcher",
-          "line": 213,
+          "line": 232,
           "definitions": [
             "securityFeeOnTop",
             "sponsoredReserved",
@@ -33907,7 +33916,7 @@
         },
         {
           "heading": "Story: Preserve every base unit / Contract amounts stay inside the unsigned integer range of their network",
-          "line": 273,
+          "line": 292,
           "definitions": [
             "maxU64",
             "maxU128",
@@ -33917,7 +33926,7 @@
         },
         {
           "heading": "Story: Admit the exact supported token behavior / Token-2022 admission permits only immutable metadata and immutable token ownership",
-          "line": 289,
+          "line": 308,
           "definitions": [
             "AssetKind",
             "token2022Admissible",
@@ -33926,7 +33935,7 @@
         },
         {
           "heading": "Story: Multiply and divide full-width monetary values / Multiplication accumulates shifted limb products without converting the amount to a number",
-          "line": 311,
+          "line": 330,
           "definitions": [
             "multiplySmall",
             "multiplyAmounts",
@@ -33936,7 +33945,7 @@
         },
         {
           "heading": "Story: Multiply and divide full-width monetary values / Full-width products preserve value, distributivity, and exact cancellation",
-          "line": 332,
+          "line": 351,
           "definitions": [
             "lawMultiplyCongruence",
             "lawMultiplyCommutative",
@@ -33948,7 +33957,7 @@
         },
         {
           "heading": "Story: Multiply and divide full-width monetary values / Long division chooses each quotient limb by ten fixed binary decisions",
-          "line": 356,
+          "line": 375,
           "definitions": [
             "quotientBits",
             "quotientCandidate",
@@ -33963,7 +33972,7 @@
         },
         {
           "heading": "Story: Multiply and divide full-width monetary values / Full-width ordinary and private fee calculations conserve every base unit",
-          "line": 387,
+          "line": 406,
           "definitions": [
             "ordinaryFeeAmount",
             "ordinaryNetAmount",
@@ -33976,7 +33985,7 @@
         },
         {
           "heading": "Story: Multiply and divide full-width monetary values / The legacy floor fee is exactly one base unit below the ordinary fee when 50 does not divide the gross, and equal to it otherwise",
-          "line": 403,
+          "line": 422,
           "definitions": [
             "legacyFloorFeeAmount",
             "ordinaryFeeEvidenceMatches",
@@ -33985,7 +33994,7 @@
         },
         {
           "heading": "Story: Multiply and divide full-width monetary values / Multiplication, division and derived fees preserve valid limb representations",
-          "line": 436,
+          "line": 455,
           "definitions": [
             "lawMultiplySmallValid",
             "lawMultiplyValid",
@@ -33996,7 +34005,7 @@
         },
         {
           "heading": "Story: Multiply and divide full-width monetary values / Simulation samples exercise missing, matching and conflicting evidence",
-          "line": 455,
+          "line": 474,
           "definitions": [
             "assetValues",
             "decimalsValues",
@@ -34019,11 +34028,11 @@
       "references": [
         {
           "target": "../contracts/evmEscrow.md",
-          "line": 409
+          "line": 428
         },
         {
           "target": "./payment.md",
-          "line": 420
+          "line": 439
         }
       ]
     },
@@ -45712,7 +45721,7 @@
     },
     {
       "path": "spec/slopbot/webhookDelivery.md",
-      "sha256": "120bff79eadcf133eb5a7458480b81f54c1221e1780831d0c10c090a630269a3",
+      "sha256": "fdeebb05fce6ab1d286d213350d17cf1ca2b8b7f4b157448c4cfd7751554d3c9",
       "module": "slopbot__webhookDelivery",
       "stories": [
         {
@@ -45725,7 +45734,7 @@
         },
         {
           "heading": "Story: Recover an uncertain queue submission without changing source authority",
-          "line": 244
+          "line": 248
         }
       ],
       "rules": [
@@ -45794,7 +45803,7 @@
         },
         {
           "heading": "Story: Record the delivery and make independent routing decisions / An opened pull request carrying the participation footer waits 60 seconds for its receipt while the evidence switch is on",
-          "line": 217,
+          "line": 221,
           "definitions": [
             "receiptDelaySeconds",
             "queueDelaySeconds",
@@ -45804,7 +45813,7 @@
         },
         {
           "heading": "Story: Recover an uncertain queue submission without changing source authority / An accepted reopen pins exact source before sending",
-          "line": 246,
+          "line": 250,
           "definitions": [
             "validReopen",
             "canBindReopen",
@@ -45820,7 +45829,7 @@
         },
         {
           "heading": "Story: Recover an uncertain queue submission without changing source authority / A downstream reopen decision rechecks the exact retained source",
-          "line": 296,
+          "line": 300,
           "definitions": [
             "reopenDecision",
             "canConfirmReopen",
@@ -45884,7 +45893,7 @@
         },
         {
           "target": "./jobQueue.md",
-          "line": 407
+          "line": 411
         }
       ]
     },

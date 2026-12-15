@@ -197,6 +197,25 @@ pure def lawWithdrawalsChargeTheWithdrawalRate(scalarGross: int): bool = scalarG
     and scalarGross * withdrawalFeeBasisPoints <= ordinaryFee(scalarGross) * basisPointsScale
 ```
 
+### The pool fee changes only together with the deployed vaults
+
+The ordinary fee is computed twice: by the deployed escrow vaults on chain
+and by the settlement code that records, checks and pays their awards. When
+the two disagree every award and withdrawal is refused as a chain event
+mismatch and payouts stop. `deployedVaultFeeDivisor`, 50, is the divisor the
+deployed EVM and Solana escrow contracts use. `ordinaryFeeDivisor` and the
+withdrawal rate must equal it, and a test reads the contract sources to
+confirm it. Operator decision, 14 December 2026: the pool fee changes only in
+the same release as an upgrade of every deployed vault that charges the new
+rate; a change to the off-chain rate alone is refused.
+
+```quint
+pure val deployedVaultFeeDivisor = 50
+pure def deployedVaultFee(scalarGross: int): int = if (scalarGross <= 0) 0 else scalarGross / deployedVaultFeeDivisor + (if (scalarGross % deployedVaultFeeDivisor == 0) 0 else 1)
+pure def lawPoolFeeMatchesDeployedVaults(scalarGross: int): bool = ordinaryFee(scalarGross) == deployedVaultFee(scalarGross)
+  and withdrawalFeeBasisPoints * deployedVaultFeeDivisor == basisPointsScale
+```
+
 ### Ordinary fees round upward and private splits require exact division
 
 Scalar compatibility helpers retain existing safe-integer callers. Full-width fee and allocation operations below use limb arithmetic. A one-unit ordinary award has zero net. A private 75/25 award requires exact quarter division and never adds the ordinary fee.

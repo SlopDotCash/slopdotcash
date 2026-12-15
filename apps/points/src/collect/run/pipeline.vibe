@@ -308,10 +308,11 @@ export effect function valueInputs(work: MergedWork<OpenCollection>, recollectio
   const held: ProbedSource[] = []
   const unconfirmed: SourceNodeUnavailable[] = []
   const unavailableJointSources = (ids: ReadonlyArray<string>) => effect {
-    const probed = provideService(probeUnavailableSources(ids, recollection, true), Graphql, graphql) catch effect (error) => {
+    const probed = provideService(probeUnavailableSources(ids, { ...recollection, allowJointHolds: true }, true), Graphql, graphql) catch effect (error) => {
       if (error._tag === "SourceNodeUnavailable") unconfirmed.push(error)
       throw new ValueEvidenceRefused({ message: failureMessage(error) })
     }
+    if (probed.length > 0) try Console.error(`[slop.cash] joint source not resolvable on GitHub, held for this collection: ${probed.map((source) => `${source.nodeId} (${source.reason})`).join(", ")}`)
     held.push(...probed)
     return probed.map((source) => source.nodeId)
   }

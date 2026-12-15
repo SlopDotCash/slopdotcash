@@ -222,6 +222,12 @@ export const submitPrizePicks = route({
   invalid: { status: 422, code: "invalid_picks", message: "These picks are not valid." },
 })
 
+export function prizeBatchOf(text: string): number | undefined {
+  if (!/^[1-9][0-9]*$/u.test(text)) return undefined
+  const batch = Number(text)
+  return batch <= 4294967295 ? batch : undefined
+}
+
 export const prizePicksList = route({
   method: "GET",
   path: "/api/v1/prizes/:id/picks/:batch",

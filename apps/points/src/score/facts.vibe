@@ -212,6 +212,7 @@ export interface ClosedPull {
   readonly reviews: ReadonlyArray<Review>
   readonly assessment: ClosedAssessment | null
   readonly reviewValues: ReadonlyArray<ReviewValue>
+  readonly feeUnpaid?: boolean
   readonly externalPrize: boolean
   readonly evaluationRun?: boolean
 }
