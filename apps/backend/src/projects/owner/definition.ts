@@ -884,6 +884,7 @@ function validateProjectDefinition(value: unknown, { trusted, historical }: Defi
     seenNodeIds.add(nodeId);
   });
   const terms = validateTerms(project.terms, primary, validReward, steward, { allowLegacyUnsupportedOwnershipClaim: historical, historical });
+  if (!historical && authority.state === "verified" && record(authority.proof, "project.authority.proof").policyRevision !== terms.revision) fail("repository proof does not bind the current policy revision");
   const receiptPolicy = record(terms.receiptPolicy, "project.terms.receiptPolicy");
   if (project.status === "active" && authority.state !== "verified" && (receiptPolicy.state !== "pending-authority-activation" || validReward.paymentMode !== "disabled")) fail("active projects without verified repository authority require pending receipts and disabled payments");
   if (project.status === "active" && authority.state === "verified" && (receiptPolicy.state !== "active" || receiptPolicy.activatedAt !== record(authority.proof, "project.authority.proof").verifiedAt)) fail("active projects require receipt cutover at the immutable authority activation");
