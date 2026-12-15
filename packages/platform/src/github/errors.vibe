@@ -99,12 +99,12 @@ function usableReset(headers: ResponseHeaders) {
 
 function usableRetryAfter(headers: ResponseHeaders) {
   const after = headers["retry-after"]?.trim() ?? ""
-  return digits.test(after) ? Number(after) * 1_000 : undefined
+  return digits.test(after) ? Math.min(Number(after) * 1_000, maxReportedSeconds * 1_000) : undefined
 }
 
 export function rateLimitHints(headers: ResponseHeaders, nowMillis: number): RateLimitHints {
   const reset = usableReset(headers)
-  return { primaryDelay: reset === undefined ? 0 : Math.max(0, reset - nowMillis + 1_000), retryAfter: usableRetryAfter(headers) ?? 0 }
+  return { primaryDelay: reset === undefined ? 0 : Math.min(maxReportedSeconds * 1_000, Math.max(0, reset - nowMillis + 1_000)), retryAfter: usableRetryAfter(headers) ?? 0 }
 }
 
 export function rateLimited(status: number, headers: ResponseHeaders, nowMillis: number, path: string, message: string, secondaryMessage = false): RateLimited {
@@ -123,7 +123,7 @@ export function rateLimited(status: number, headers: ResponseHeaders, nowMillis:
     ...hints,
     ...(delay > 0 ? { wait: delay } : status === 429 || secondaryMessage ? { wait: unhintedWait } : {}),
     ...(hinted ? { retryAfterSeconds: Math.min(maxReportedSeconds, Math.ceil(delay / 1_000)) } : {}),
-    ...(digits.test(reset) ? { resetAt: Number(reset) * 1_000 } : {}),
+    ...(digits.test(reset) && Number.isSafeInteger(Number(reset) * 1_000) ? { resetAt: Number(reset) * 1_000 } : {}),
     ...(requestId === undefined ? {} : { requestId }),
     secondary: headers["x-ratelimit-remaining"] !== "0",
   })

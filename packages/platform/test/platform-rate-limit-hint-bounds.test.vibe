@@ -1,0 +1,23 @@
+// spec/points/ingestion.md, "A read classifies each response and waits only for a rate limit, a retried page or a gateway error"
+import { assert, describe, it } from "@effect/vitest"
+import { rateLimitHints, rateLimited } from "../src/github/errors.vibe"
+
+describe('GitHub rate limit hints (spec/points/ingestion.md, "A read classifies each response and waits only for a rate limit, a retried page or a gateway error")', () => {
+  it("bounds an absurd hint instead of carrying an unsafe millisecond value", () => {
+    const now = 1_700_000_000_000
+    assert.deepStrictEqual(rateLimitHints({ "x-ratelimit-remaining": "0", "x-ratelimit-reset": "1700000060", "retry-after": "30" }, now), {
+      primaryDelay: 61_000,
+      retryAfter: 30_000,
+    })
+    assert.deepStrictEqual(rateLimitHints({ "x-ratelimit-remaining": "0", "x-ratelimit-reset": "999999999999999", "retry-after": "999999999999999" }, now), {
+      primaryDelay: 3_600_000,
+      retryAfter: 3_600_000,
+    })
+    const limited = rateLimited(429, { "x-ratelimit-remaining": "0", "x-ratelimit-reset": "999999999999999" }, now, "/repos/a/b", "rate limited")
+    assert.strictEqual(limited.wait, 3_600_000)
+    assert.strictEqual(limited.retryAfterSeconds, 3_600)
+    assert.strictEqual(limited.resetAt, undefined)
+    const ordinary = rateLimited(429, { "x-ratelimit-remaining": "0", "x-ratelimit-reset": "1700000060" }, now, "/repos/a/b", "rate limited")
+    assert.strictEqual(ordinary.resetAt, 1_700_000_060_000)
+  })
+})
