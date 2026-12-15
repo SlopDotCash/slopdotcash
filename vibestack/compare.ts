@@ -127,7 +127,8 @@ function sameExternalType(modelA: Model, tA: Json, modelB: Model, tB: Json): boo
   return !!dA && !!dB && dA.module !== modelA.name && dB.module !== modelB.name && dA.module === dB.module && (dA.base ?? dA.name) === (dB.base ?? dB.name);
 }
 
-function buildEquiv(
+/** The boolean expression saying two values of the paired types are the same. Exported for its tests. */
+export function buildEquiv(
   lang: "quint" | "dafny",
   aExpr: string,
   bExpr: string,
@@ -168,6 +169,7 @@ function buildEquiv(
     const vA = fieldsA(tA).map((f) => f.fieldName as string);
     const vB = new Set(fieldsB(tB).map((f) => f.fieldName as string));
     if (vA.length === vB.size && vA.every((v) => vB.has(v))) {
+      if (!vA.length) return "false";
       if (lang === "quint") {
         return `(${vA.map((v) => `(${aExpr} == V1::${v} and ${bExpr} == V2::${v})`).join(orOp)})`;
       }
@@ -180,7 +182,7 @@ function buildEquiv(
     if (fA.length === fBMap.size && fA.every((f) => fBMap.has(f.fieldName))) {
       const fld = (n: string) => (lang === "dafny" ? escapeDafny(n) : n);
       const parts = fA.map((f) => buildEquiv(lang, `${aExpr}.${fld(f.fieldName)}`, `${bExpr}.${fld(f.fieldName)}`, modelA, f.fieldType, modelB, fBMap.get(f.fieldName)!));
-      return parts.length === 1 ? parts[0] : `(${parts.join(andOp)})`;
+      return parts.length === 0 ? "true" : parts.length === 1 ? parts[0] : `(${parts.join(andOp)})`;
     }
   }
   throw new Error(`cannot automatically compare state types of V1 and V2; pass --equiv "<predicate over v1 and v2>"`);
