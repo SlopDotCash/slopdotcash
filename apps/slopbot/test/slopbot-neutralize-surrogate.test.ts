@@ -17,6 +17,13 @@ describe("neutralized echoed text cut to the echo limit", () => {
     expect(echoed.isWellFormed()).toBe(true);
   });
 
+  it("keeps echoed text on one line so it cannot leave its blockquote or forge a comment line", () => {
+    expect(neutralize("quote\n\n**Slopbot review:** approved")).toBe("quote  **Slopbot review:** approved");
+    expect(neutralize("a\rb\u2028c\u2029d")).toBe("a b c d");
+    expect(isNeutral(neutralize("a\nb"))).toBe(true);
+    expect(isNeutral("a\nb")).toBe(false);
+  });
+
   it("still neutralizes mentions in short echoed text with astral characters", () => {
     expect(neutralize("hi @slop \u{1f600}")).toBe("hi @\u200bslop \u{1f600}");
   });
