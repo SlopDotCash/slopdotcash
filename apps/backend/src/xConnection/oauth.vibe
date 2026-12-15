@@ -13,12 +13,16 @@ export type ProviderIdentity = { readonly kind: "identity"; readonly xId: string
 const answerBytes = 16384
 const deadlineMs = 15_000
 const longestToken = 4096
-const xIdShape = /^[0-9]{1,30}$/u
+const xIdShape = /^[1-9][0-9]{0,29}$/u
 const usernameShape = /^[A-Za-z0-9_]{1,15}$/u
 const unreachable: Outcome = { kind: "unreachable" }
 
 function failed(stage: string, status?: number): Failed {
   return status === undefined ? { kind: "failed", stage } : { kind: "failed", stage, status }
+}
+
+export function identityWellFormed(xId: string, username: string): boolean {
+  return xIdShape.test(xId) && usernameShape.test(username)
 }
 
 function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
@@ -64,7 +68,7 @@ export effect function currentXUser(token: Redacted.Redacted<string>) {
   const username = isRecord(data) ? data.username : undefined
   const xId = typeof id === "string" ? id : ""
   const name = typeof username === "string" ? username : ""
-  return { kind: "identity", xId, username: name, wellFormed: xIdShape.test(xId) && usernameShape.test(name) } satisfies ProviderIdentity
+  return { kind: "identity", xId, username: name, wellFormed: identityWellFormed(xId, name) } satisfies ProviderIdentity
 }
 
 export effect function revokeToken(client: XClient, token: Redacted.Redacted<string>) {

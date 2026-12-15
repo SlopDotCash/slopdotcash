@@ -1,0 +1,14 @@
+// spec/backend/xConnection.md, "The verified X ID is reserved forever to the first GitHub identity that links it"
+import { assert, describe, it } from "@effect/vitest"
+import { identityWellFormed } from "../src/xConnection/oauth.vibe"
+
+describe("X identity", () => {
+  it("refuses a zero or leading-zero X id", () => {
+    assert.strictEqual(identityWellFormed("0", "octo"), false)
+    assert.strictEqual(identityWellFormed("00123", "octo"), false)
+  })
+
+  it("keeps a canonical X id", () => {
+    assert.strictEqual(identityWellFormed("123", "octo_cat"), true)
+  })
+})
