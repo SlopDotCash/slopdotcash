@@ -82,7 +82,20 @@ export function metadataPayloadValid(bytes: Uint8Array): boolean {
   const count = u32(bytes, stringsEnd);
   if (count * 8 > bytes.length) return false;
   const end = walkFields(bytes, stringsEnd + 4, count * 2);
-  return end >= 0 && zeroTail(bytes, end);
+  if (end < 0 || !zeroTail(bytes, end)) return false;
+  const decoder = new TextDecoder("utf-8", { fatal: true });
+  let at = 64;
+  for (let field = 0; field < 3 + count * 2; field += 1) {
+    if (field === 3) at += 4;
+    const length = u32(bytes, at);
+    try {
+      decoder.decode(bytes.subarray(at + 4, at + 4 + length));
+    } catch {
+      return false;
+    }
+    at = at + 4 + length;
+  }
+  return true;
 }
 
 /** @throws {never} */
