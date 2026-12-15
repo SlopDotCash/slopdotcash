@@ -1,0 +1,17 @@
+// spec/backend/email.md, "A verification request records the requested consent and is idempotent per request key"
+import { assert, describe, it } from "@effect/vitest"
+import { verificationAddress } from "../src/email/routes.vibe"
+
+describe("email verification address", () => {
+  it.effect("measures the 254 limit after trimming, as the spec orders", () => effect {
+    const valid = `${"a".repeat(64)}@${"b".repeat(63)}.${"c".repeat(63)}.${"d".repeat(57)}.com`
+    assert.strictEqual(valid.length, 254)
+    assert.strictEqual(verificationAddress(`  ${valid}  `), valid)
+    assert.strictEqual(verificationAddress(` ${valid}x `), undefined)
+  })
+
+  it.effect("still refuses malformed addresses", () => effect {
+    assert.strictEqual(verificationAddress(" a@example.com "), "a@example.com")
+    assert.strictEqual(verificationAddress("a b@example.com"), undefined)
+  })
+})
