@@ -265,6 +265,17 @@ export function isSecretKeyName(key: string): boolean {
   if (words.at(-1) === "phrase" && words.some((word) => word === "seed" || word === "recovery" || word === "backup")) {
     return true;
   }
+  // A secret named for what it holds (`accessTokenValue`, `keyMaterial`) is still the secret.
+  if (
+    words.some(
+      (word, at) =>
+        (word === "key" || word === "keys" || word === "token" || word === "tokens" ||
+          word === "signature" || word === "signatures" || word === "sig") &&
+        ["value", "values", "material", "data", "text", "string", "content"].includes(words[at + 1] ?? ""),
+    )
+  ) {
+    return true;
+  }
   const last = words.at(-1);
   if (
     last === "key" ||
