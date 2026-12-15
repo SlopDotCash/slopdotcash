@@ -118,6 +118,15 @@ it("renders a lucide Check icon inside a checked Checkbox", () => {
   expect(svg?.classList.contains("lucide-check")).toBe(true);
 });
 
+it("offers the wallet choice again when the connected address is blank", () => {
+  const wallets = [{ id: "alpha", name: "Alpha" }];
+  const blank = show(<WalletChooser legend="Choose a wallet" wallets={wallets} address="   " onConnect={() => undefined} />);
+  expect(blank.querySelector("button")?.textContent).toContain("Connect Alpha");
+  const connected = show(<WalletChooser legend="Choose a wallet" wallets={wallets} address="0xabc" onConnect={() => undefined} />);
+  expect(connected.textContent).toContain("0xabc");
+  expect(connected.textContent).not.toContain("Connect Alpha");
+});
+
 it("shows a name's first grapheme whole as its initial, never half a character", () => {
   expect(initialOf("\u{1f680} Rocket")).toBe("\u{1f680}");
   expect(initialOf("E\u0301lan")).toBe("E\u0301");
