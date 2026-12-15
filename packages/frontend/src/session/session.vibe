@@ -58,10 +58,14 @@ function settled(read: WebSession | null | { readonly failure: CallFailure }): S
   return { status: "signedIn", session: read }
 }
 
+function sameSession(left: WebSession, right: WebSession): boolean {
+  return left.githubId === right.githubId && left.githubLogin === right.githubLogin && left.admin === right.admin && (left.wallet === true) === (right.wallet === true)
+}
+
 function afterReturn(shown: SessionView, answer: SessionView): SessionView {
   if (shown.status !== "signedIn") return answer
   if (answer.status === "failed") return shown
-  return answer.status === "signedIn" && answer.session.githubId === shown.session.githubId ? shown : answer
+  return answer.status === "signedIn" && sameSession(answer.session, shown.session) ? shown : answer
 }
 
 export const sessionLayer = Layer.effect(Session, effect {
