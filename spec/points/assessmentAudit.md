@@ -150,7 +150,9 @@ record (one source, no implementation claims, one review-only unit), the
 source is exact, the assessed review and its actor are the same, and the
 review was submitted before the close (#3201; a replay may leave out one
 same-repository related pull request created after the recorded assessment
-when both digests still match). An accepted pull request GitHub no longer
+when both digests still match; a related pull request GitHub can no longer
+resolve is not left out, and the review keeps its recorded source, operator
+decision, 14 December 2026). An accepted pull request GitHub no longer
 returns keeps its prior Points only with native merge ancestry on the
 registered integration lineage, the same prior canonical award, GitHub's
 confirmation that the public source is missing, the unavailable-source hold

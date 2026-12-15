@@ -998,7 +998,7 @@ effect function valueRead<A, E, R>(stage: ValueReadStage, read: A!E!R) {
 effect function answered<E extends { readonly _tag: string }>(read: ValueInputsRead!E) {
   return read catch effect (error) => match (error) {
     when FeedOutage: throw new ValueFeedUnavailable({ message: "The hosted value feed is unavailable" });
-    default: throw new ValueEvidenceRefused({ message: failureText(error) });
+    default: throw new ValueEvidenceRefused({ message: error._tag === "SourceNodeUnavailable" && "sources" in error && Array.isArray(error.sources) ? `${failureText(error)} (${error.sources.map((source: { readonly nodeId: string; readonly reason: string }) => `${source.nodeId} ${source.reason}`).join(", ")})` : failureText(error) });
   }
 }
 
