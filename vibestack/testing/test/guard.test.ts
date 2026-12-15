@@ -1,6 +1,28 @@
 import { describe, expect, it } from "vitest";
 import { decide, shellWrites } from "../../guard.ts";
 
+describe("shellWrites yq", () => {
+  it("counts yq -i operands as writes", () => {
+    expect(shellWrites("yq -i '.a = 1' gen/f.yaml", "/repo")).toEqual(["/repo/gen/f.yaml"]);
+    expect(shellWrites("yq --inplace '.a = 1' gen/f.yaml", "/repo")).toEqual(["/repo/gen/f.yaml"]);
+    expect(shellWrites("yq eval -i '.a = 1' gen/f.yaml", "/repo")).toEqual(["/repo/gen/f.yaml"]);
+    expect(shellWrites("yq e -iP '.a = 1' gen/f.yaml", "/repo")).toEqual(["/repo/gen/f.yaml"]);
+    expect(shellWrites("yq -i -o json '.a = 1' gen/f.yaml", "/repo")).toEqual(["/repo/gen/f.yaml"]);
+    expect(shellWrites("yq -i --indent 2 '.a = 1' gen/a.yaml gen/b.yaml", "/repo")).toEqual(["/repo/gen/a.yaml", "/repo/gen/b.yaml"]);
+    expect(shellWrites("yq -i --arg x y '.a = $x' gen/f.yaml", "/repo")).toEqual(["/repo/gen/f.yaml"]);
+    expect(shellWrites("yq -i --from-file expr.yq gen/f.yaml", "/repo")).toEqual(["/repo/gen/f.yaml"]);
+    expect(shellWrites("yq -i -- '.a = 1' gen/f.yaml", "/repo")).toEqual(["/repo/gen/f.yaml"]);
+    expect(shellWrites("yq -i -ojson '.a = 1' gen/f.yaml", "/repo")).toEqual(["/repo/gen/f.yaml"]);
+  });
+
+  it("does not count yq without -i, stdin, or --help", () => {
+    expect(shellWrites("yq '.a = 1' gen/f.yaml", "/repo")).toEqual([]);
+    expect(shellWrites("yq eval '.a = 1' gen/f.yaml", "/repo")).toEqual([]);
+    expect(shellWrites("yq -i '.a = 1' -", "/repo")).toEqual([]);
+    expect(shellWrites("yq --help", "/repo")).toEqual([]);
+  });
+});
+
 describe("shellWrites", () => {
   it("counts >&file as a write, like &>file and >file", () => {
     expect(shellWrites("echo x >&gen/f", "/repo")).toEqual(["/repo/gen/f"]);
