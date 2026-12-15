@@ -15,7 +15,8 @@ export service TraceObjects {
 }
 
 export function objectKey(digest: string): string {
-  return `traces/sha256/${digest.slice(0, 2)}/${digest}`
+  const lowered = digest.toLowerCase()
+  return `traces/sha256/${lowered.slice(0, 2)}/${lowered}`
 }
 
 effect function kept(objects: Bucket, key: string, trace: StoredTrace) {

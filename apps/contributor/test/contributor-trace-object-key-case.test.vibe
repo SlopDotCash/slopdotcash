@@ -1,0 +1,12 @@
+// spec/contributor/traceServer.md, "A reserved upload is eventually stored or failed, and a stored one attached or failed"
+import { assert, describe, it } from "@effect/vitest"
+import { objectKey } from "../src/traces/objects.vibe"
+
+const citation = `spec/contributor/traceServer.md, "A reserved upload is eventually stored or failed, and a stored one attached or failed"`
+
+describe("objectKey", () => {
+  it(`names one object for one digest in either case (${citation})`, () => {
+    const digest = "ab".repeat(32)
+    assert.deepStrictEqual([objectKey(digest.toUpperCase()), objectKey(digest)], [`traces/sha256/ab/${digest}`, `traces/sha256/ab/${digest}`])
+  })
+})
