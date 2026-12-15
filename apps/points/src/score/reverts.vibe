@@ -48,8 +48,32 @@ interface ChangedFiles {
   readonly single: boolean
 }
 
+const fenceLine = /^ {0,3}((?:>[ ]?)*)(`{3,}|~{3,})(.*)$/u
+const quotePrefix = /^ {0,3}((?:>[ ]?)*)/u
+
+function quoteDepth(prefix: string) {
+  return prefix.split(">").length - 1
+}
+
 function visible(body: string) {
-  return body.replace(/<!--[\s\S]*?(?:-->|$)/gu, " ").replace(/^ {0,3}(`{3,}|~{3,})[\s\S]*?(?:^ {0,3}\1|(?![\s\S]))/gmu, " ")
+  const kept: string[] = []
+  let fence: { readonly char: string; readonly length: number; readonly depth: number } | undefined
+  for (const line of body.replace(/<!--[\s\S]*?(?:-->|$)/gu, " ").split("\n")) {
+    if (fence !== undefined && fence.depth > 0 && quoteDepth(quotePrefix.exec(line)?.[1] ?? "") < fence.depth) fence = undefined
+    const match = fenceLine.exec(line)
+    if (fence === undefined) {
+      const marker = match?.[2]
+      if (match !== null && marker !== undefined && !(marker.startsWith("`") && (match[3] ?? "").includes("`"))) {
+        fence = { char: marker[0] ?? "", length: marker.length, depth: quoteDepth(match[1] ?? "") }
+        continue
+      }
+      kept.push(line)
+      continue
+    }
+    const marker = match?.[2]
+    if (match !== null && marker !== undefined && quoteDepth(match[1] ?? "") === fence.depth && marker.startsWith(fence.char) && marker.length >= fence.length && (match[3] ?? "").trim() === "") fence = undefined
+  }
+  return kept.join("\n")
 }
 
 function changedFilesOf(pull: MergedPull): ChangedFiles | undefined {
