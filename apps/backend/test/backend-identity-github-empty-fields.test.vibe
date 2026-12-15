@@ -6,6 +6,7 @@ describe("projected GitHub identity", () => {
   it("counts empty identity fields as absent", () => {
     assert.deepStrictEqual(githubOf("", "octo", ""), { actor: 0, login: "octo", nodeId: 0 })
     assert.deepStrictEqual(githubOf("not-a-number", "octo", null), { actor: 0, login: "octo", nodeId: 0 })
+    assert.deepStrictEqual(githubOf("123", "octo", " "), { actor: 123, login: "octo", nodeId: 0 })
   })
 
   it("keeps a present identity", () => {
