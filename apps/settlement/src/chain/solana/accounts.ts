@@ -2,7 +2,7 @@
 import { sha256 } from "@noble/hashes/sha2.js";
 import { type Account, type Address, type Decoded, type TokenAccount, SYSTEM_PROGRAM, addressOf, decodeTokenAccount } from "@repo/platform/chain/solanaWire";
 import { type Digest, type I64, type U64, digestOf, readI64, readU32, readU64, sameBytes, utf8 } from "./bytes.ts";
-import { type Purpose, type TokenProgram, isTokenProgram } from "./pda.ts";
+import { type Purpose, type TokenProgram, awardId, isTokenProgram } from "./pda.ts";
 
 export const CONFIG_SIZE = 105;
 export const PROJECT_SIZE = 340;
@@ -23,6 +23,7 @@ export type AccountIssue =
   | "wrongDiscriminator"
   | "invalidFlag"
   | "invalidPurpose"
+  | "invalidAward"
   | "wrongMint"
   | "wrongAuthority"
   | "nativeVaultData"
@@ -189,7 +190,7 @@ export interface AwardAccount {
 export function decodeAward(account: Account | undefined, program: Address): Decoded<AwardAccount, AccountIssue> {
   return decodedBy(() => {
     const data = anchored(account, program, AWARD_SIZE, "Obligation");
-    return {
+    const award = {
       gross: readU64(data, 8),
       source: hash(data, 16),
       project: key(data, 48),
@@ -200,6 +201,8 @@ export function decodeAward(account: Account | undefined, program: Address): Dec
       paid: flag(data, 136),
       committedAt: readI64(data, 137),
     };
+    if (awardId(award.project, award.source) !== award.awardId) throw new Refused("invalidAward");
+    return award;
   });
 }
 
