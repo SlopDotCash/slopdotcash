@@ -1,19 +1,20 @@
-// spec/slopbot/submissionFeeGate.md, "An ask that stops applying is taken back and its unpaid item removed"; spec/slopbot/submissionFeeGate.md, "A paid fee runs the held review, and Slopbot sets only a due outcome on a paid row"; spec/slopbot/submissionFeeGate.md, "A withdrawn payment asks again"; spec/slopbot/submissionFeeGate.md, "Due checks are claimed before they are sent, 20 every five minutes"; spec/slopbot/marketplace.md, "A gate-only repository uses bounded submission fee settings and requires an active plan, active installation and no pool registration"
+// spec/slopbot/submissionFeeGate.md, "An ask still unpaid a day later closes the pull request"; spec/slopbot/submissionFeeGate.md, "An ask that stops applying is taken back and its unpaid item removed"; spec/slopbot/submissionFeeGate.md, "A paid fee runs the held review, and Slopbot sets only a due outcome on a paid row"; spec/slopbot/submissionFeeGate.md, "A withdrawn payment asks again"; spec/slopbot/submissionFeeGate.md, "Due checks are claimed before they are sent, 20 every five minutes"; spec/slopbot/marketplace.md, "A gate-only repository uses bounded submission fee settings and requires an active plan, active installation and no pool registration"
 import { isoAt } from "@repo/platform/clock"
 import type { SubmissionFeeItem } from "@repo/ports/slopbot"
 import { feeSettingAbsent } from "../../gen/backend__submissionFeeSettings.effect.vibe"
-import { type FeeFacts, type FeeGate, type PullFacts, askInFlight, askStands, closedUndecided, feeLive, keepMarkedOf, recheckSeconds, settingOn, settlementFor } from "../../gen/slopbot__submissionFeeGate.effect.vibe"
+import { type FeeFacts, type FeeGate, type PullFacts, askInFlight, askStands, canCloseUnpaid, closeDue, closedUndecided, feeLive, keepMarkedOf, recheckSeconds, settingOn, settlementFor } from "../../gen/slopbot__submissionFeeGate.effect.vibe"
 import { WebhookSettings } from "../ingress/webhook.vibe"
 import { activeInstallation } from "../installation/store.vibe"
 import type { ReviewJob, SubmissionFeeJob } from "../jobs/job.vibe"
 import { gateOnlyProjectId, observeGateOnly } from "../marketplace/store.vibe"
+import { requestClose } from "../closeAttempt/github.vibe"
 import { addLabels, removeLabel } from "../publish/labels.vibe"
 import { scopeAllows } from "../publish/scope.vibe"
 import { observe } from "../scope/facts.vibe"
 import { type CommentFacts, type FeeOutcomeNote, feeNeededComment, feePaidComment } from "./comments.ts"
 import { type FeePullRead, type FeeTarget, addGateOnlyLabels, feePullOf, publishedWays, readFeePull, readGateOnlyRepository, releaseFee, releaseGateOnlyFee, removeGateOnlyLabel, scopedOf, stepped, storedFeeSetting, waysAt, writeFeeComment } from "./gate.vibe"
 import { itemByPull, reopenKeptOnMerge, setDueOutcome, slopbotCloseAppeal } from "./items.vibe"
-import { type GateRow, SubmissionFeeMode, askLeaseMillis, claimCheck, feeNeededLabel, feeNeededReason, feePaidLabel, gateModel, gateRow, keepGate, secondsOf } from "./store.vibe"
+import { type GateRow, SubmissionFeeMode, askLeaseMillis, claimCheck, closedUnpaidReason, feeNeededLabel, feeNeededReason, feePaidLabel, gateModel, gateRow, keepGate, secondsOf } from "./store.vibe"
 import { ensureKeepLabel, wantedLink } from "./wanted.vibe"
 
 export interface FeeRefresh {
@@ -83,12 +84,26 @@ effect function askedAgain(checked: Checked) {
   return done("submission fee payment withdrawn; asked again")
 }
 
+effect function closedForFee(checked: Checked, pull: PullFacts) {
+  const { job, target, gate, model, facts, at } = checked
+  const answer = try requestClose({ repositoryId: job.repositoryId, itemKind: "pull_request", number: job.number })
+  if (answer.kind !== "closed") return done(`submission fee unpaid; close not confirmed (${answer.status})`)
+  try stepped(model, { type: "closeUnpaid", facts, pull })
+  try keepGate(target.pull, { state: gate.state, reason: closedUnpaidReason, commentId: gate.comment_id, nextCheckAt: null }, at)
+  return done("submission fee unpaid; pull request closed")
+}
+
 effect function unpaid(checked: Checked) {
-  const { target, gate, model, facts, pull, at } = checked
+  const { job, target, gate, model, facts, pull, at } = checked
   if (askStands(model) && !settingOn(facts)) return try released(checked)
   if (gate.state === "paid") return try askedAgain(checked)
-  try stepped(model, { type: "clearCheck", facts, pull })
-  try keepGate(target.pull, { state: gate.state, reason: gate.reason, commentId: gate.comment_id, nextCheckAt: null }, at)
+  let linked: PullFacts = checked.gateOnly ? { ...pull, contributorScope: false } : pull
+  if (closeDue(model, facts, linked)) {
+    linked = { ...pull, invited: (try wantedLink(job, target.projectId, pull.keepMarked)).invited }
+    if (canCloseUnpaid(model, facts, linked)) return try closedForFee(checked, linked)
+  }
+  const next = try stepped(model, { type: "clearCheck", facts, pull: linked })
+  try keepGate(target.pull, { state: gate.state, reason: gate.reason, commentId: gate.comment_id, nextCheckAt: isoOfSeconds(next.nextCheckAt) }, isoOfSeconds(next.updatedAt) ?? at)
   return done("submission fee not paid")
 }
 

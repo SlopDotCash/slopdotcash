@@ -93,7 +93,7 @@ export effect function dispatchFeeChecks() {
     FROM slopbot_fee_gates g
     JOIN submission_fee_items i ON i.repository_id = g.repository_id AND i.pull_number = g.pull_number
     WHERE (g.next_check_at IS NOT NULL AND g.next_check_at <= ${at})
-       OR (g.next_check_at IS NULL AND g.state <> 'paid' AND i.paid_at IS NOT NULL)
+       OR (g.state <> 'paid' AND i.paid_at IS NOT NULL AND (g.next_check_at IS NULL OR g.next_check_at > ${later}))
        OR (g.state = 'paid' AND i.paid_at IS NULL AND i.outcome IS NULL
            AND (g.next_check_at IS NULL OR g.next_check_at <= ${at} OR g.next_check_at > ${later}))
        OR (g.next_check_at IS NULL AND g.state = 'asked' AND i.paid_at IS NULL
