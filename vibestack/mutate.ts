@@ -58,12 +58,16 @@ function flatAnd(e: Json): Json[] {
   return cur ? [cur] : [];
 }
 
-/** Skip strings and line comments while tracking bracket depth to split top-level expressions in `.qnt`. */
+/** Skip strings and comments while tracking bracket depth to split top-level expressions in `.qnt`. */
 function scanNext(src: string, i: number): number {
   const ch = src[i];
   if (ch === "/" && src[i + 1] === "/") {
     const nl = src.indexOf("\n", i + 2);
     return nl < 0 ? src.length : nl;
+  }
+  if (ch === "/" && src[i + 1] === "*") {
+    const close = src.indexOf("*/", i + 2);
+    return close < 0 ? src.length : close + 2;
   }
   if (ch === '"') {
     for (let j = i + 1; j < src.length; j++) {
@@ -171,7 +175,7 @@ function splitTopLevelSpans(
 }
 
 /** Extract top-level `and` conjunct spans from a Quint definition body (`a and b` or `and { a, b }`). */
-function extractConjunctSpans(qnt: string, span: { start: number; end: number }): ConjunctSpan[] {
+export function extractConjunctSpans(qnt: string, span: { start: number; end: number }): ConjunctSpan[] {
   let { start, end } = trimSpan(qnt, span.start, span.end);
   if (qnt[start] === "{" && qnt[end - 1] === "}" && enclosesWholeSpan(qnt, start, end)) {
     ({ start, end } = trimSpan(qnt, start + 1, end - 1));
@@ -185,20 +189,24 @@ function extractConjunctSpans(qnt: string, span: { start: number; end: number })
     ({ start, end } = trimSpan(qnt, start + 1, end - 1));
   }
 
+  // A comment standing between two conjuncts is not itself a conjunct.
+  const conjuncts = (spans: ConjunctSpan[]) =>
+    spans.filter((span) => !/^(?:\s|\/\*[\s\S]*?\*\/|\/\/[^\n]*)+$/.test(span.text));
+
   // Form 1: `and { c0, c1, ... }`
   const andBlock = /^and\s*\{/.exec(qnt.slice(start, end));
   if (andBlock && qnt[end - 1] === "}") {
-    return splitTopLevelSpans(qnt, start + andBlock[0].length, end - 1, (i) => (qnt[i] === "," ? 1 : 0));
+    return conjuncts(splitTopLevelSpans(qnt, start + andBlock[0].length, end - 1, (i) => (qnt[i] === "," ? 1 : 0)));
   }
 
   // Form 2: `c0 and c1 and ...`
-  return splitTopLevelSpans(qnt, start, end, (i) => (
+  return conjuncts(splitTopLevelSpans(qnt, start, end, (i) => (
     qnt.startsWith("and", i)
     && (i === start || !/\w/.test(qnt[i - 1]))
     && (i + 3 >= end || !/\w/.test(qnt[i + 3]))
       ? 3
       : 0
-  ));
+  )));
 }
 
 async function runWithConcurrency<T, R>(items: readonly T[], limit: number, worker: (item: T) => Promise<R>): Promise<R[]> {
