@@ -1,0 +1,11 @@
+// spec/backend/wantedItems.md, "The public list serves a project's open items, newest first, at most 50"
+import { assert, describe, it } from "@effect/vitest"
+import { wantedAnchor } from "../src/client/wantedItems.vibe"
+
+const citation = `spec/backend/wantedItems.md, "The public list serves a project's open items, newest first, at most 50"`
+
+describe("wantedAnchor", () => {
+  it(`names only a real item number (${citation})`, () => {
+    assert.deepStrictEqual([wantedAnchor(Number.NaN), wantedAnchor(0), wantedAnchor(-1), wantedAnchor(1.5), wantedAnchor(3)], ["wanted-0", "wanted-0", "wanted-0", "wanted-0", "wanted-3"])
+  })
+})
