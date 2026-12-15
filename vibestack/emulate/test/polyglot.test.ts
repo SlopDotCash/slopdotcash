@@ -292,6 +292,37 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect(redactUrl("https://rpc.ankr.com/eth/a1b2c3d4")).toBe("https://rpc.ankr.com/eth/a1b2c3d4");
   });
 
+  it("redacts and detects Cal.com, Polar, Mercury, and OneSignal tokens without false positives", () => {
+    const body = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+    const tokens: readonly (readonly [string, string])[] = [
+      [`cal_live_${body}`, "calcom-api-key"],
+      [`cal_test_${body}`, "calcom-api-key"],
+      [`polar_oat_${body}`, "polar-token"],
+      [`polar_at_u_${body}`, "polar-token"],
+      [`polar_cst_${body}`, "polar-token"],
+      [`secret-token:mercury_production_wma_${body}abcd_yrucrem`, "mercury-api-token"],
+      [`mercury_sandbox_wma_${body}abcd_yrucrem`, "mercury-api-token"],
+      [`os_v2_app_${"a2b3c4d5".repeat(8)}`, "onesignal-api-key"],
+      [`os_v2_org_${"a2b3c4d5".repeat(8)}`, "onesignal-api-key"],
+    ];
+    for (const [token, reason] of tokens) {
+      expect(redactStringSecrets(`config ${token} end`)).toBe(`config ${REDACTED} end`);
+      expect(findSecrets(token).some((m) => m.reason === reason)).toBe(true);
+      expect(() => assertNoSecrets(token)).toThrow(SecretLeakError);
+    }
+    for (const lookalike of [
+      "cal_live_short",
+      `cal_${body}`,
+      "polar_oat_short",
+      `polar_org_${body}`,
+      "mercury_production_wma_short_yrucrem",
+      `mercury_production_wma_${body}abcd`,
+      "os_v2_app_short",
+      `os_v2_app_${"A2B3C4D5".repeat(8)}`,
+    ]) {
+      expect(redactStringSecrets(`config ${lookalike} end`)).toBe(`config ${lookalike} end`);
+    }
+  });
   it("redacts contextual EVM private keys, Solana 64-byte keypairs, and Web3 headers without false positives", () => {
     const raw = {
       deployer: evmPrivKey,
