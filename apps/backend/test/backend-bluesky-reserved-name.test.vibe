@@ -1,0 +1,17 @@
+// spec/backend/blueskyReply.md, "Every address the server calls is https on a public name with a byte limit, a deadline and no redirect"
+import { assert, describe, it } from "@effect/vitest"
+import { didAccepted, reachable } from "../src/bluesky/oauth.vibe"
+
+describe("bluesky reserved names", () => {
+  it("a reserved .test or .example name is not a public address", () => {
+    assert.strictEqual(reachable("https://pds.example.test"), false)
+    assert.strictEqual(reachable("https://pds.example.example"), false)
+    assert.strictEqual(didAccepted("did:web:pds.example.test"), false)
+  })
+
+  it("keeps an ordinary public https address reachable", () => {
+    assert.strictEqual(reachable("https://pds.example.com"), true)
+    assert.strictEqual(didAccepted("did:web:pds.example.com"), true)
+    assert.strictEqual(reachable("https://pds.example.invalid"), false)
+  })
+})
