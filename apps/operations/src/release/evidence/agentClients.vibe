@@ -16,7 +16,7 @@ export const requiredClients: ReadonlyArray<string> = ["claude-code", "codex", "
 export const allWorkflows: ReadonlyArray<Workflow> = ["slop-skill", "contributor-skill"]
 
 export const legacyServedRevision = "bd8ab0f67fa344e04e06910ad15257184c6e41a2"
-export const skippedServedRevisions: ReadonlyArray<string> = [legacyServedRevision, "b3131001fc24299e4f0f26a821eabaa3af3eeb21", "b92fa755e68fb881f27bacc4649f4e343a56bcd7"]
+export const skippedServedRevisions: ReadonlyArray<string> = [legacyServedRevision, "b3131001fc24299e4f0f26a821eabaa3af3eeb21"]
 
 const recordsBytesLimit = 1024 * 1024
 const manifestBytesLimit = 1024 * 1024
@@ -103,39 +103,16 @@ export function coveredBy4821(base: string | undefined, parent: string, workflow
     && files.length === exceptionFiles.length && exceptionFiles.every((file) => files.includes(file))
 }
 
-const servedBeforeDecember14 = "b92fa755e68fb881f27bacc4649f4e343a56bcd7"
-const promotionDecember14 = "53ded646443f09d52b49e569f96234ecb8d7fc76"
-const memoPath = "apps/points/src/collect/memo/memo.vibe"
-const correctedMemo = "246ed213afaefa9a9fc18b61dab14fa84b84f4a6"
-const december14Files = [
-  "apps/operations/src/release/evidence/agentClients.vibe",
-  "apps/operations/test/operations-evidence.test.vibe",
-  memoPath,
-  "docs/migration.md",
-]
-
-export function coveredByDecember14(base: string | undefined, parent: string, workflows: ReadonlyArray<Workflow>, files: ReadonlyArray<string>, memo: string) {
-  return base === servedBeforeDecember14 && parent === promotionDecember14 && memo === correctedMemo
-    && workflows.length === 2 && workflows.includes("slop-skill") && workflows.includes("contributor-skill")
-    && files.length === december14Files.length && december14Files.every((file) => files.includes(file))
-}
-
 export effect function agentClientGate(recordsPath: string, root: string) {
   const sourceSha = try Config.String("GITHUB_SHA")
   if (!revision.test(sourceSha)) throw refused("GITHUB_SHA is not a full commit SHA")
   const { base, workflows } = try releasedWorkflows(root, sourceSha)
   if (workflows.length === 0) return { base, workflows, records: 0 }
-  if (base === servedBefore4821 || base === servedBeforeDecember14) {
+  if (base === servedBefore4821) {
     const bytes = gitBytes({ args: ["-C", root, "rev-parse", "--verify", `${sourceSha}^1`], limit: 128, seconds: 30 }, "release parent unavailable") catch () => undefined
     const parent = new TextDecoder().decode(bytes).trim()
     if (parent === promotion4821 && coveredBy4821(base, parent, workflows, try changedFiles(root, parent, sourceSha))) {
       return { base, workflows, records: 0, exception: "operator exception for #4821" }
-    }
-    if (parent === promotionDecember14) {
-      const blob = gitBytes({ args: ["-C", root, "rev-parse", "--verify", `${sourceSha}:${memoPath}`], limit: 128, seconds: 30 }, "release memo unavailable") catch () => undefined
-      if (coveredByDecember14(base, parent, workflows, try changedFiles(root, parent, sourceSha), new TextDecoder().decode(blob).trim())) {
-        return { base, workflows, records: 0, exception: "one-time operator exception for the #7020 release with corrected attribution digest" }
-      }
     }
   }
   const records = try readRecords(recordsPath)
