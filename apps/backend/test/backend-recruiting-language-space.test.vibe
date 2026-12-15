@@ -1,0 +1,16 @@
+// spec/backend/recruitingOptIn.md, "Recruiting opt-in starts off by default and never exposes a member's email"
+import { assert, describe, it } from "@effect/vitest"
+import { normalizeTokens } from "../src/recruiting/routes.vibe"
+
+const languagePattern = /^[A-Za-z0-9][A-Za-z0-9 .+#/-]{0,31}$/u
+
+describe("recruiting language tokens", () => {
+  it("repeated spaces in a language are stored as one space", () => {
+    assert.deepStrictEqual(normalizeTokens(["Visual  Basic", "visual basic", "Go"], 10, languagePattern), ["Visual Basic", "Go"])
+  })
+
+  it("keeps ordinary language names and refuses invalid ones", () => {
+    assert.deepStrictEqual(normalizeTokens(["C++", "F#", "Objective-C"], 10, languagePattern), ["C++", "F#", "Objective-C"])
+    assert.strictEqual(normalizeTokens(["bad!"], 10, languagePattern), undefined)
+  })
+})

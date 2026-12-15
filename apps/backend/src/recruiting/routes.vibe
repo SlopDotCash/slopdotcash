@@ -45,12 +45,12 @@ function badRequest(message: string) {
   return refused(400, "invalid_request", message)
 }
 
-function normalizeTokens(values: ReadonlyArray<string> | undefined, maxCount: number, pattern: RegExp): ReadonlyArray<string> | undefined {
+export function normalizeTokens(values: ReadonlyArray<string> | undefined, maxCount: number, pattern: RegExp): ReadonlyArray<string> | undefined {
   if (values === undefined) return []
   const seen = new Set<string>()
   const out: string[] = []
   for (const raw of values) {
-    const trimmed = raw.trim()
+    const trimmed = raw.trim().replace(/\s+/gu, " ")
     if (trimmed === "") continue
     if (!pattern.test(trimmed)) return undefined
     const key = trimmed.toLowerCase()
@@ -101,7 +101,7 @@ effect function updateOptInHandler(actor: Actor) {
 effect function directoryHandler(query: URLSearchParams) {
   const rawLanguage = query.get("language")
   const rawProject = query.get("project")
-  const language = rawLanguage === null || rawLanguage.trim() === "" ? undefined : rawLanguage.trim()
+  const language = rawLanguage === null || rawLanguage.trim() === "" ? undefined : rawLanguage.trim().replace(/\s+/gu, " ")
   const project = rawProject === null || rawProject.trim() === "" ? undefined : rawProject.trim().toLowerCase()
   if (language !== undefined && !languagePattern.test(language)) {
     return json({ error: "invalid_request", message: "language filter is invalid." }, 400, { "cache-control": "no-store" })
