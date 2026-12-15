@@ -32,7 +32,7 @@ export const ManagedReward = Schema.Struct({
 });
 
 export const ManagedAsset = Schema.Struct({
-  network: Schema.String,
+  network: Schema.Literals(["base", "ethereum", "robinhood", "solana"]),
   kind: Schema.String,
   address: Schema.String,
   symbol: Schema.String,
