@@ -9,6 +9,7 @@ describe("requested repository owner", () => {
     assert.strictEqual(repositoryOf({ ...answer, owner: { id: 0, login: "octo-cat" } }).read, "RepoIncomplete")
     assert.strictEqual(repositoryOf({ ...answer, owner: { id: 2, login: "" } }).read, "RepoIncomplete")
     assert.strictEqual(repositoryOf({ ...answer, owner: { id: 2, login: "octo-" } }).read, "RepoIncomplete")
+    assert.strictEqual(repositoryOf({ ...answer, owner: { id: 2, login: "octo--cat" } }).read, "RepoIncomplete")
   })
 
   it("keeps a complete owner", () => {

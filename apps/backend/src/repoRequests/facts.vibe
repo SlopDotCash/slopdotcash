@@ -39,7 +39,7 @@ function safeId(value: unknown): value is number {
   return typeof value === "number" && Number.isSafeInteger(value)
 }
 
-const ownerLoginShape = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$/u
+const ownerLoginShape = /^[A-Za-z0-9](?:-?[A-Za-z0-9]){0,38}$/u
 
 export function repositoryOf(answer: Readonly<Record<string, unknown>>): RepositoryRead {
   if (answer.private !== false) return missing
