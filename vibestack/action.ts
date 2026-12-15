@@ -87,7 +87,7 @@ const DAFNY_SUMMARY = /^Dafny program verifier finished with \d+ verified, \d+ e
 const refused = (r: Ran) => r.status === 2 && /^\d+ (?:resolution\/type|parse) errors? detected in /m.test(r.out);
 
 /** Whether LemmaScript refused its input, as it does again for the same input: an error of its own, not of the system it runs on. */
-const declined = (r: Ran) => r.status === 1 && /^(?:ERROR|WARNING): /m.test(r.stderr) && !/\bE[A-Z]{2,}: |could not run `git diff`/.test(r.stderr);
+export const declined = (r: Ran) => r.status === 1 && /^(?:ERROR|WARNING): /m.test(r.stderr) && !/\bE(?!RROR:)[A-Z]{2,}: |could not run `git diff`/.test(r.stderr);
 
 /**
  * The tools run as actions. Each names its program: Quint and LemmaScript by the bytes of their launchers, every package
