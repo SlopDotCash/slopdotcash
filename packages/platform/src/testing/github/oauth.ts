@@ -120,10 +120,15 @@ export class Credentials {
     if (account === undefined || account.kind !== "User" || !/^https?:\/\//u.test(redirect) || challenge === "" || url.searchParams.get("code_challenge_method") !== "S256") {
       return Response.json({ error: "invalid_request" }, { status: 400 });
     }
+    let target: URL;
+    try {
+      target = new URL(redirect);
+    } catch {
+      return Response.json({ error: "invalid_request" }, { status: 400 });
+    }
     this.#issued += 1;
     const code = `fake${String(this.#issued).padStart(16, "0")}`;
     this.#codes.set(code, { app, account, redirectUri: redirect, challenge, expiresAt: this.world.now() + 600_000 });
-    const target = new URL(redirect);
     target.searchParams.set("code", code);
     target.searchParams.set("state", url.searchParams.get("state") ?? "");
     return new Response(null, { status: 302, headers: { location: target.href } });

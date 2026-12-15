@@ -48,3 +48,16 @@ describe("GitHub fake closing keywords", () => {
     expect(answer.data.repository.issue.closedByPullRequestsReferences.nodes.map((node) => node.number).sort((a, b) => a - b)).toEqual([2, 3, 4, 5]);
   });
 });
+
+describe("GitHub fake OAuth authorize redirect", () => {
+  it('refuses a redirect_uri that passes the scheme check but is not a URL, instead of throwing (spec/backend/identity.md, "The callback claims a pending flow once and clears its verifier before contacting GitHub")', async () => {
+    const fake = githubFake();
+    fake.world.addUser({ id: 900012, login: "maintainer" });
+    const authorize = (redirect: string) => fake.fetch(`https://github.com/login/oauth/authorize?client_id=Iv1.slop-fake&login=maintainer&redirect_uri=${encodeURIComponent(redirect)}&code_challenge=challenge&code_challenge_method=S256&state=s`, { redirect: "manual" });
+    expect((await authorize("https://")).status).toBe(400);
+    expect((await authorize("https://[::1")).status).toBe(400);
+    const consented = await authorize("https://example.test/callback");
+    expect(consented.status).toBe(302);
+    expect(consented.headers.get("location")).toContain("https://example.test/callback?code=");
+  });
+});
