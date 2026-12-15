@@ -25,7 +25,7 @@ export const usageAdapters = { codex: "codex", "claude-code": "claude", "grok-bu
 export const publicSiteOrigin = "https://slop.cash";
 
 const projectIdPattern = /^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$/u;
-const repositoryIdPattern = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/u;
+const repositoryIdPattern = /^[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*\/[A-Za-z0-9_.-]+$/u;
 const digestPattern = /^[0-9a-f]{64}$/u;
 const forbiddenBranchCharacters = /[~^:?*[\\]/u;
 
@@ -37,8 +37,8 @@ export function isProjectId(value: unknown): value is string {
 /** @throws {never} */
 export function isRepositoryId(value: unknown): value is string {
   if (typeof value !== "string" || !repositoryIdPattern.test(value)) return false;
-  const [owner, repo] = value.split("/");
-  return owner !== "." && owner !== ".." && repo !== "." && repo !== "..";
+  const [, repo] = value.split("/");
+  return repo !== "." && repo !== "..";
 }
 
 /** @throws {never} */
