@@ -63,7 +63,7 @@ export const ManagedManifest = Schema.Struct({
   ),
   security: Schema.optional(Schema.Struct({ reportDeposit: Schema.optional(Schema.Boolean) })),
   authority: Schema.optional(Schema.Struct({ repositoryId: Schema.String, repositoryNodeId: Schema.String })),
-  links: Schema.Record(Schema.String, Schema.String),
+  links: Schema.Record(Schema.String, Schema.String.check(Schema.isMaxLength(500), Schema.isPattern(/^https:\/\/[^/\\\s]/iu))),
   contribution: Schema.optional(Schema.Record(Schema.String, Schema.String)),
   repositories: Schema.Array(ListedRepository),
   reward: ManagedReward,
