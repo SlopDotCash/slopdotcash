@@ -294,7 +294,35 @@ const COMPRESSOR_VALUES = new Set(["--suffix", "--threads", "--memlimit", "--mem
  * keeps its input unless `--rm` and names its output with `-o`. Writing to standard output, testing and listing
  * write nothing.
  */
-function compressorWrites(verb: string, rest: string[]): string[] {
+/**
+ * The long options each compressor accepts: GNU getopt_long takes any unique
+ * prefix of one (`--keep`, `--decomp`, `--suf=.zz`, `--stdou`, `--rec`), so an
+ * abbreviated spelling must count the same as the full one. An ambiguous
+ * prefix is refused by the tool itself and counts as nothing.
+ */
+const LONG_OPTIONS: Record<string, string[]> = {
+  gzip: ["decompress", "compress", "keep", "stdout", "to-stdout", "test", "list", "recursive", "force", "suffix", "fast", "best", "no-name", "name", "quiet", "verbose", "help", "version", "license", "synchronous", "rsyncable", "no-time"],
+  bzip2: ["decompress", "compress", "keep", "stdout", "test", "force", "quiet", "verbose", "help", "version", "fast", "best", "small", "license"],
+  xz: ["decompress", "compress", "keep", "stdout", "to-stdout", "test", "list", "recursive", "force", "suffix", "format", "check", "quiet", "verbose", "help", "version", "fast", "best", "sparse", "no-sparse", "single-thread", "threads", "memory", "block-size", "block-list", "flush-timeout", "ignore-check", "no-adjust", "delta", "lzma1", "lzma2", "extreme", "robot", "info-memory", "long-help"],
+  zstd: ["decompress", "compress", "keep", "stdout", "to-stdout", "test", "list", "recursive", "force", "suffix", "rm", "output", "output-dir", "output-dir-flat", "output-dir-mirror", "format", "quiet", "verbose", "help", "version", "fast", "ultra", "single-thread", "threads", "memory", "long", "check", "no-check", "sparse", "no-sparse", "window-log", "chain-log", "hash-log", "search-log", "no-progress", "progress", "adapt", "stream-size", "dictid", "no-dictid", "rsyncable", "exclude-compressed", "filelist"],
+};
+LONG_OPTIONS.gunzip = LONG_OPTIONS.gzip;
+LONG_OPTIONS.zcat = LONG_OPTIONS.gzip;
+LONG_OPTIONS.bunzip2 = LONG_OPTIONS.bzip2;
+LONG_OPTIONS.bzcat = LONG_OPTIONS.bzip2;
+LONG_OPTIONS.unxz = LONG_OPTIONS.xz;
+LONG_OPTIONS.xzcat = LONG_OPTIONS.xz;
+LONG_OPTIONS.unzstd = LONG_OPTIONS.zstd;
+LONG_OPTIONS.zstdcat = LONG_OPTIONS.zstd;
+
+function resolveLong(verb: string, name: string): string {
+  const options = LONG_OPTIONS[verb] ?? [];
+  if (options.includes(name)) return name;
+  const matches = options.filter((option) => option.startsWith(name));
+  return matches.length === 1 ? matches[0] : name;
+}
+
+function compressorWrites(verb: string, rest: string[], dir: string): string[] {
   const { suffix, strip } = COMPRESSORS[verb]!;
   let decompress = /^(?:gunzip|bunzip2|unxz|unzstd)$/.test(verb), keep = false, remove = false, recursive = false, quiet = false;
   let customSuffix: string | undefined, output: string | undefined, outputDir: string | undefined;
@@ -304,7 +332,7 @@ function compressorWrites(verb: string, rest: string[]): string[] {
     if (word === "--") { operands.push(...rest.slice(i + 1)); break; }
     if (word.startsWith("--")) {
       const eq = word.indexOf("=");
-      const name = eq === -1 ? word : word.slice(0, eq);
+      const name = "--" + resolveLong(verb, (eq === -1 ? word : word.slice(0, eq)).slice(2));
       const value = eq === -1 ? undefined : word.slice(eq + 1);
       if (name === "--decompress" || name === "--uncompress") decompress = true;
       else if (name === "--compress") decompress = false;
@@ -342,7 +370,35 @@ function compressorWrites(verb: string, rest: string[]): string[] {
   if (quiet && output === undefined) return [];
   const deletes = verb === "zstd" || verb === "unzstd" ? remove : !keep;
   const out: string[] = [];
+    // A recursive operand is a directory: the writes are the files under it
+  // (`gzip -r spec` compresses and removes spec/lock.json), not the
+  // directory itself. Expand it from disk; a directory that cannot be read
+  // keeps the operand itself, so an owned path is still counted.
+  const targets: string[] = [];
   for (const operand of operands) {
+    if (!recursive || operand === "-") {
+      targets.push(operand);
+      continue;
+    }
+    const found: string[] = [];
+    const walk = (rel: string): void => {
+      let entries: fs.Dirent[];
+      try {
+        entries = fs.readdirSync(path.resolve(dir, rel), { withFileTypes: true });
+      } catch {
+        return;
+      }
+      for (const entry of entries) {
+        const child = `${rel.replace(/\/+$/, "")}/${entry.name}`;
+        if (entry.isDirectory()) walk(child);
+        else if (entry.isFile()) found.push(child);
+      }
+    };
+    walk(operand);
+    targets.push(...(found.length > 0 ? found : [operand]));
+  }
+  for (const operand of targets) {
+  
     if (operand === "-") continue;
     let derived: string | undefined;
     if (output !== undefined) derived = output === "-" ? undefined : output;
@@ -364,7 +420,7 @@ function compressorWrites(verb: string, rest: string[]): string[] {
 export function shellWrites(line: string, cwd: string): string[] {
   return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    const compressed = verb !== undefined && Object.hasOwn(COMPRESSORS, verb) ? compressorWrites(verb, rest) : [];
+    const compressed = verb !== undefined && Object.hasOwn(COMPRESSORS, verb) ? compressorWrites(verb, rest, dir) : [];
     return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...compressed].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
