@@ -41,9 +41,11 @@ interface Queued {
   readonly ready: string
 }
 
-function pathOf(repository: ListedRepository) {
+export function listedPathOf(repository: ListedRepository) {
   if (repository.githubUrl === undefined) return repository.id
-  return URL.parse(repository.githubUrl)?.pathname.replace(/^\/|\/$/gu, "") ?? ""
+  const url = URL.parse(repository.githubUrl)
+  if (url === null || url.protocol !== "https:" || (url.hostname !== "github.com" && url.hostname !== "www.github.com") || url.username !== "" || url.password !== "" || url.port !== "") return ""
+  return url.pathname.replace(/^\/|\/$/gu, "")
 }
 
 function intakeOf(settings: SlopbotSettings | undefined) {
@@ -76,7 +78,7 @@ effect function registered() {
     const listing = try listingOf(row)
     projects.push({
       projectId: row.id,
-      listed: listing.repositories.map(pathOf).filter(validRepositoryPath),
+      listed: listing.repositories.map(listedPathOf).filter(validRepositoryPath),
       measured: listing.status === "active" && listing.listingTier !== "retired",
       intake: intakeOf(listing.slopbot),
       label: labelOf(listing.slopbot),

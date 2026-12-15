@@ -1,0 +1,16 @@
+// spec/backend/mergeActivity.md, "A bounded daily run reads due repositories of active projects"
+import { assert, describe, it } from "@effect/vitest"
+import { listedPathOf } from "../src/projects/mergeActivity/job.vibe"
+
+describe("merge activity github host", () => {
+  it("reads no repository path from another host or scheme", () => {
+    assert.strictEqual(listedPathOf({ id: "owner/repo", githubUrl: "https://evil.example/owner/repo" }), "")
+    assert.strictEqual(listedPathOf({ id: "owner/repo", githubUrl: "http://github.com/owner/repo" }), "")
+    assert.strictEqual(listedPathOf({ id: "owner/repo", githubUrl: "https://github.com@evil.example/owner/repo" }), "")
+  })
+
+  it("keeps a GitHub URL and the bare id", () => {
+    assert.strictEqual(listedPathOf({ id: "old/name", githubUrl: "https://github.com/owner/repo" }), "owner/repo")
+    assert.strictEqual(listedPathOf({ id: "owner/repo" }), "owner/repo")
+  })
+})
