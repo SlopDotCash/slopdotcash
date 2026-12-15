@@ -244,7 +244,7 @@ export function decodeMonthlyReserve(answers: { readonly root: string; readonly 
   const words = answerWords(answers.reserve, 5);
   if (root === undefined || words === undefined) return undefined;
   const [total, remaining, count, admittedAt] = [wordUint(words[1], U128_MAX), wordUint(words[2], U128_MAX), wordUint(words[3], U32_MAX), wordUint(words[4], U64_MAX)];
-  if (total === undefined || remaining === undefined || count === undefined || admittedAt === undefined) return undefined;
+  if (total === undefined || remaining === undefined || count === undefined || admittedAt === undefined || remaining > total) return undefined;
   return { root, allocationDigest: wordBytes32(words[0]), total, remaining, count: Number(count), admittedAt };
 }
 
