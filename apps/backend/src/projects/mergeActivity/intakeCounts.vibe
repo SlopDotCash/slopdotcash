@@ -1,13 +1,25 @@
 // spec/backend/intakeCap.md, "A recent count at or above the cap of an active project pauses it"; spec/backend/intakeCap.md, "The count takes every open outside pull request that is not a draft, answered or not"
-import { D1, rows, sql } from "@repo/platform/d1"
+import { D1, RowMismatch, rows, sql } from "@repo/platform/d1"
 import { type IntakeCount, IntakeCounts } from "@repo/ports/backend"
 
 schema CountRow { project_id: string; observed_at: string; open_outside: number; waiting_outside: number | null; last_merged_at: string | null }
 
+export function intakeCountOf(row: { readonly project_id: string; readonly observed_at: string; readonly open_outside: number; readonly waiting_outside: number | null; readonly last_merged_at: string | null }): IntakeCount | undefined {
+  const waitingOutside = row.waiting_outside ?? 0
+  if (row.project_id === "" || !Number.isFinite(Date.parse(row.observed_at))) return undefined
+  if (!Number.isSafeInteger(row.open_outside) || row.open_outside < 0 || !Number.isSafeInteger(waitingOutside) || waitingOutside < 0) return undefined
+  if (row.last_merged_at !== null && !Number.isFinite(Date.parse(row.last_merged_at))) return undefined
+  return { openOutside: row.open_outside, observedAt: row.observed_at, waitingOutside, lastMergedAt: row.last_merged_at }
+}
+
 effect function counts() {
   const found = try rows(CountRow, sql`SELECT project_id, observed_at, open_outside, waiting_outside, last_merged_at FROM repository_merge_activity WHERE observed_at IS NOT NULL AND open_outside IS NOT NULL`)
   const index = new Map<string, IntakeCount[]>()
-  for (const row of found) index.set(row.project_id, [...index.get(row.project_id) ?? [], { openOutside: row.open_outside, observedAt: row.observed_at, waitingOutside: row.waiting_outside ?? 0, lastMergedAt: row.last_merged_at }])
+  for (const row of found) {
+    const count = intakeCountOf(row)
+    if (count === undefined) throw new RowMismatch({ text: `intake count of ${row.project_id}`, issue: "a stored intake count is not a whole non-negative count" })
+    index.set(row.project_id, [...index.get(row.project_id) ?? [], count])
+  }
   return index
 }
 

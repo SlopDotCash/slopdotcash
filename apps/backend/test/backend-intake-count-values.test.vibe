@@ -1,0 +1,18 @@
+// spec/backend/intakeCap.md, "A recent count at or above the cap of an active project pauses it"
+import { assert, describe, it } from "@effect/vitest"
+import { intakeCountOf } from "../src/projects/mergeActivity/intakeCounts.vibe"
+
+const row = { project_id: "project", observed_at: "2026-12-16T00:00:00.000Z", open_outside: 3, waiting_outside: 1, last_merged_at: null }
+
+describe("intake count values", () => {
+  it("refuses negative, fractional and undated counts", () => {
+    assert.strictEqual(intakeCountOf({ ...row, open_outside: -1 }), undefined)
+    assert.strictEqual(intakeCountOf({ ...row, waiting_outside: 0.5 }), undefined)
+    assert.strictEqual(intakeCountOf({ ...row, observed_at: "not-an-instant" }), undefined)
+  })
+
+  it("keeps whole counts, with a missing waiting count as zero", () => {
+    assert.deepStrictEqual(intakeCountOf(row), { openOutside: 3, observedAt: row.observed_at, waitingOutside: 1, lastMergedAt: null })
+    assert.strictEqual(intakeCountOf({ ...row, waiting_outside: null })?.waitingOutside, 0)
+  })
+})
