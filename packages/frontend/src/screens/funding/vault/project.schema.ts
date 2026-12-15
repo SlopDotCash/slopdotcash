@@ -33,9 +33,9 @@ export const FundingAsset = Schema.Struct({ network: Schema.String, address: Sch
 export const FundingReward = Schema.Struct({
   kind: Schema.String,
   chain: Schema.optional(Schema.String),
-  monthlyCapMinor: Schema.optional(Schema.String),
+  monthlyCapMinor: Schema.optional(Schema.String.check(Schema.isPattern(/^(0|[1-9][0-9]*)$/u))),
   monthlyCapDisplay: Schema.optional(Schema.String),
-  cycleCaps: Schema.optional(Schema.Array(Schema.Struct({ cycleId: Schema.String, monthlyCapMinor: Schema.String }))),
+  cycleCaps: Schema.optional(Schema.Array(Schema.Struct({ cycleId: Schema.String, monthlyCapMinor: Schema.String.check(Schema.isPattern(/^(0|[1-9][0-9]*)$/u)) }))),
   asset: Schema.optional(Schema.NullOr(FundingAsset)),
 });
 
