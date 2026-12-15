@@ -130,14 +130,26 @@ export effect function baseUnitsDisplay(value: bigint, decimals: number) {
 
 export type Amount = { readonly kind: "amount"; readonly minor: string; readonly display: string } | { readonly kind: "invalid"; readonly reason: string }
 
+export function monthlyAssetOf(asset: Json | undefined): { readonly decimals: number; readonly symbol: string | undefined } | undefined {
+  if (asset === undefined) return { decimals: 6, symbol: undefined }
+  if (asset.kind === "stablecoin" && asset.decimals === undefined) return { decimals: 6, symbol: undefined }
+  if (typeof asset.decimals !== "number" || !Number.isSafeInteger(asset.decimals) || asset.decimals < 0 || asset.decimals > 36) return undefined
+  if (asset.kind === "stablecoin") return { decimals: asset.decimals, symbol: undefined }
+  const symbol = typeof asset.symbol === "string" ? asset.symbol.trim() : ""
+  return symbol === "" ? undefined : { decimals: asset.decimals, symbol }
+}
+
 export effect function monthlyAmount(text: string, asset: Json | undefined) {
-  const decimals = typeof asset?.decimals === "number" && Number.isSafeInteger(asset.decimals) && asset.decimals >= 0 && asset.decimals <= 36 ? asset.decimals : 6
+  const parsedAsset = monthlyAssetOf(asset)
+  if (parsedAsset === undefined) return { kind: "invalid", reason: "reward asset must name usable decimals and a symbol" } satisfies Amount
+  const decimals = parsedAsset.decimals
   const match = /^(0|[1-9]\d{0,12})(?:\.(\d{1,36}))?$/u.exec(text)
   if (match === null) return { kind: "invalid", reason: "amount must be a plain decimal number" } satisfies Amount
   const fraction = match[2] ?? ""
   if (fraction.length > decimals) return { kind: "invalid", reason: `amount has more decimal places than the asset's ${decimals}` } satisfies Amount
   const minor = (try digits(match[1] ?? "0")) * (try scaleOf(decimals)) + (try digits(fraction.padEnd(decimals, "0")))
-  if (asset !== undefined && asset.kind !== "stablecoin") return { kind: "amount", minor: minor.toString(), display: `${try baseUnitsDisplay(minor, decimals)} ${String(asset.symbol)}` } satisfies Amount
+  if (minor <= 0n) return { kind: "invalid", reason: "monthly amount must be positive" } satisfies Amount
+  if (parsedAsset.symbol !== undefined) return { kind: "amount", minor: minor.toString(), display: `${try baseUnitsDisplay(minor, decimals)} ${parsedAsset.symbol}` } satisfies Amount
   if (minor > maxMonthlyCapMinor || minor % 10_000n !== 0n) return { kind: "invalid", reason: "monthly cap must be cent-precise and at most $1B" } satisfies Amount
   const cents = Number((minor % 1_000_000n) / 10_000n)
   return { kind: "amount", minor: minor.toString(), display: `$${groupedWhole(minor / 1_000_000n)}${cents === 0 ? "" : `.${String(cents).padStart(2, "0")}`}` } satisfies Amount

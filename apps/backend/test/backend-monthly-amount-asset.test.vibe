@@ -1,0 +1,19 @@
+// spec/backend/projects.md, "An honor-system promise is the owner's opt-in on a positive monthly pool and changes no amount or payment"
+import { assert, describe, it } from "@effect/vitest"
+import { monthlyAssetOf } from "../src/projects/owner/manifest.vibe"
+
+describe("monthly amount asset", () => {
+  it("refuses an asset with unusable decimals or no symbol", () => {
+    assert.strictEqual(monthlyAssetOf({ kind: "token", decimals: 99, symbol: "TOK" }), undefined)
+    assert.strictEqual(monthlyAssetOf({ kind: "token", decimals: "6", symbol: "TOK" }), undefined)
+    assert.strictEqual(monthlyAssetOf({ kind: "token", decimals: 6 }), undefined)
+    assert.strictEqual(monthlyAssetOf({ kind: "stablecoin", decimals: 99 }), undefined)
+  })
+
+  it("keeps a usable asset and the plain stablecoin default", () => {
+    assert.deepStrictEqual(monthlyAssetOf({ kind: "token", decimals: 18, symbol: " TOK " }), { decimals: 18, symbol: "TOK" })
+    assert.deepStrictEqual(monthlyAssetOf({ kind: "stablecoin", decimals: 6 }), { decimals: 6, symbol: undefined })
+    assert.deepStrictEqual(monthlyAssetOf(undefined), { decimals: 6, symbol: undefined })
+    assert.deepStrictEqual(monthlyAssetOf({ kind: "stablecoin" }), { decimals: 6, symbol: undefined })
+  })
+})
