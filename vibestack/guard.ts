@@ -287,7 +287,6 @@ const outputWrites = (verb: string, rest: string[]): string[] => {
     }
     if (verb === "uniq" && ["--skip-fields", "--skip-chars", "--check-chars"].includes(word)) {
       i++;
-      i++;
       continue;
     }
     if (word.startsWith("-") && word !== "-") {
