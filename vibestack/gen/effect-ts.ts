@@ -287,7 +287,10 @@ export function schemaLines(
     if (key === "number") return `(${MAP_CODEC}(${CODEC}.String.check(${CODEC}.isPattern(/^(?:0|-?[1-9][0-9]{0,14})$/)), ${value}) as unknown as ${CODEC}.Codec<any>)`;
     if (key === "bigint") return `(${MAP_CODEC}(${CODEC}.String.check(${CODEC}.isPattern(/^(?:0|-?[1-9][0-9]*)$/)), ${value}) as unknown as ${CODEC}.Codec<any>)`;
     const variants = variantsOf(key);
-    if (variants) return `(${MAP_CODEC}(${CODEC}.String.check(${CODEC}.isPattern(/^(?:${variants.join("|")})$/)), ${value}) as unknown as ${CODEC}.Codec<any>)`;
+    if (variants) {
+      const spelled = variants.map((v) => v.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|");
+      return `(${MAP_CODEC}(${CODEC}.String.check(${CODEC}.isPattern(/^(?:${spelled})$/)), ${value}) as unknown as ${CODEC}.Codec<any>)`;
+    }
     const keySchema = named(key);
     return `(${MAP_CODEC}(${CODEC}.String.check(${CODEC}.makeFilter((k) => ${CODEC}.is(${keySchema})(k))), ${value}) as unknown as ${CODEC}.Codec<any>)`;
   };
