@@ -48,10 +48,9 @@ export function textLineCount(text: string): number {
 
 /** @throws {never} */
 export function decimal(value: number): string {
-  //@ requires value >= 0
   const digits = "0123456789";
-  if (value === 0) return "0";
-  let rest = value;
+  if (!Number.isFinite(value) || value <= 0) return "0";
+  let rest = Math.trunc(value);
   let text = "";
   while (rest > 0) {
     //@ invariant rest >= 0
@@ -65,8 +64,9 @@ export function decimal(value: number): string {
 
 /** @throws {never} */
 export function rangeOf(count: number): string {
-  //@ requires count >= 0
-  return count === 1 ? "1" : "1," + decimal(count);
+  if (!Number.isFinite(count) || count <= 0) return "0,0";
+  const whole = Math.trunc(count);
+  return whole === 1 ? "1" : "1," + decimal(whole);
 }
 
 /** @throws {never} */
