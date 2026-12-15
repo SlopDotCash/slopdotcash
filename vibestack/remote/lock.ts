@@ -40,7 +40,8 @@ export async function appendJsonlRotated(file: string, entry: unknown, lockPath:
       appended = true;
       if (fs.statSync(file).size <= maxBytes) return;
       const lines = fs.readFileSync(file, "utf8").trimEnd().split("\n");
-      const kept = lines.slice(-keepLines).join("\n") + "\n";
+      const keptLines = keepLines > 0 ? lines.slice(-keepLines) : [];
+      const kept = keptLines.length ? keptLines.join("\n") + "\n" : "";
       writeAtomically(file, kept);
     }, 60_000);
   } catch {
