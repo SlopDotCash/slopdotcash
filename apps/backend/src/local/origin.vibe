@@ -7,7 +7,7 @@ export interface ReturnOrigin {
   readonly port: number
 }
 
-const localFlow = /^flow_local_([il])_([0-9]{4,5})_[A-Za-z0-9_-]{32}$/u
+const localFlow = /^flow_local_([il])_([0-9]{1,5})_[A-Za-z0-9_-]{32}$/u
 
 export function returnOriginOf(text: unknown): ReturnOrigin | undefined {
   if (typeof text !== "string" || !localDevelopmentOrigin(text)) return undefined
@@ -25,6 +25,7 @@ export function localFlowId(origin: ReturnOrigin, random: string) {
 export function localFlowOrigin(flowId: string): string | undefined {
   const match = localFlow.exec(flowId)
   if (match === null) return undefined
-  const origin = `http://${match[1] === "i" ? "127.0.0.1" : "localhost"}:${match[2] ?? ""}`
-  return localDevelopmentOrigin(origin) ? origin : undefined
+  const port = Number(match[2])
+  if (!Number.isSafeInteger(port) || port < 1 || port > 65535 || String(port) !== match[2]) return undefined
+  return `http://${match[1] === "i" ? "127.0.0.1" : "localhost"}:${port}`
 }
