@@ -2,18 +2,40 @@
 import { sha256Hex } from "@repo/platform/crypto"
 
 export error PrivateStorageRefused { reason: string }
-
+function within(parent: string, child: string, separator: string): boolean {
+  return child === parent || child.startsWith(parent.endsWith(separator) ? parent : `${parent}${separator}`)
+}
+effect function canonicalPath(target: string) {
+  const fs = try FileSystem.FileSystem
+  const path = try Path.Path
+  let current = target
+  const suffix: string[] = []
+  while (true) {
+    const real = fs.realPath(current) catch () => undefined
+    if (real !== undefined) return path.join(real, ...suffix.reverse())
+    const info = fs.lstat(current) catch () => undefined
+    if (info?.type === "SymbolicLink") throw new PrivateStorageRefused({ reason: "Private local storage must not contain symbolic links" })
+    const parent = path.dirname(current)
+    if (parent === current) return current
+    suffix.push(path.basename(current))
+    current = parent
+  }
+}
 export effect function dataDirectory(root: string, override: string | undefined) {
   const path = try Path.Path
   const repo = path.resolve(root)
   if (override !== undefined && override !== "") {
     const chosen = path.resolve(root, override)
     const legacy = path.resolve(root, ".slop-dev")
-    const inside = chosen.startsWith(`${repo}${path.sep}`) && chosen !== legacy && !chosen.startsWith(`${legacy}${path.sep}`)
-    if (chosen === repo || repo.startsWith(`${chosen}${path.sep}`) || inside) {
+    const chosenCanonical = try canonicalPath(chosen)
+    const repoCanonical = try canonicalPath(repo)
+    const legacyCanonical = try canonicalPath(legacy)
+    const inside = within(repo, chosen, path.sep) && !within(legacy, chosen, path.sep)
+    const canonicalInside = within(repoCanonical, chosenCanonical, path.sep) && !within(legacyCanonical, chosenCanonical, path.sep)
+    if (within(chosen, repo, path.sep) || within(chosenCanonical, repoCanonical, path.sep) || inside || canonicalInside) {
       throw new PrivateStorageRefused({ reason: "SLOP_DEV_DATA_DIR must be a dedicated private directory outside the repository or under .slop-dev" })
     }
-    return chosen
+    return chosenCanonical
   }
   const home = try (try Experimental.Process.Process).homeDirectory
   return path.join(home, ".local", "share", "slop-dev", (try sha256Hex(repo)).slice(0, 16))
