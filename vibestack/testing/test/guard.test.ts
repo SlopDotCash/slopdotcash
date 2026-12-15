@@ -43,6 +43,39 @@ describe("decide remote commands", () => {
   });
 });
 
+describe("in-place compressors in the guard", () => {
+  it("counts the file each compressor writes and the input it removes", () => {
+    expect(shellWrites("gzip spec/lock.json", "/repo")).toEqual(["/repo/spec/lock.json", "/repo/spec/lock.json.gz"]);
+    expect(shellWrites("gunzip spec/lock.json.gz", "/repo")).toEqual(["/repo/spec/lock.json.gz", "/repo/spec/lock.json"]);
+    expect(shellWrites("gzip -d spec/lock.json.gz", "/repo")).toEqual(["/repo/spec/lock.json.gz", "/repo/spec/lock.json"]);
+    expect(shellWrites("gunzip spec/lock.json", "/repo")).toEqual(["/repo/spec/lock.json"]);
+    expect(shellWrites("bzip2 spec/lock.json", "/repo")).toEqual(["/repo/spec/lock.json", "/repo/spec/lock.json.bz2"]);
+    expect(shellWrites("bunzip2 spec/lock.json.bz2", "/repo")).toEqual(["/repo/spec/lock.json.bz2", "/repo/spec/lock.json"]);
+    expect(shellWrites("xz spec/lock.json", "/repo")).toEqual(["/repo/spec/lock.json", "/repo/spec/lock.json.xz"]);
+    expect(shellWrites("unxz spec/lock.json.xz", "/repo")).toEqual(["/repo/spec/lock.json.xz", "/repo/spec/lock.json"]);
+    expect(shellWrites("gzip -S .zz spec/lock.json", "/repo")).toEqual(["/repo/spec/lock.json", "/repo/spec/lock.json.zz"]);
+    expect(shellWrites("gzip -- notes.txt", "/repo")).toEqual(["/repo/notes.txt", "/repo/notes.txt.gz"]);
+  });
+
+  it("counts zstd output, which keeps its input unless --rm or -o names the file", () => {
+    expect(shellWrites("zstd spec/lock.json", "/repo")).toEqual(["/repo/spec/lock.json.zst"]);
+    expect(shellWrites("unzstd spec/lock.json.zst", "/repo")).toEqual(["/repo/spec/lock.json"]);
+    expect(shellWrites("zstd --rm spec/lock.json", "/repo")).toEqual(["/repo/spec/lock.json", "/repo/spec/lock.json.zst"]);
+    expect(shellWrites("zstd -o spec/lock.json in.txt", "/repo")).toEqual(["/repo/spec/lock.json"]);
+    expect(shellWrites("zstd --output=spec/lock.json in.txt", "/repo")).toEqual(["/repo/spec/lock.json"]);
+  });
+
+  it("does not count standard output, testing, listing or a kept input as a write", () => {
+    expect(shellWrites("gzip -c spec/lock.json", "/repo")).toEqual([]);
+    expect(shellWrites("gzip -t spec/lock.json.gz", "/repo")).toEqual([]);
+    expect(shellWrites("gzip -l spec/lock.json.gz", "/repo")).toEqual([]);
+    expect(shellWrites("xz --stdout spec/lock.json", "/repo")).toEqual([]);
+    expect(shellWrites("gzip -k notes.txt", "/repo")).toEqual(["/repo/notes.txt.gz"]);
+    expect(shellWrites("gzip -", "/repo")).toEqual([]);
+    expect(shellWrites("unxz notes.txt", "/repo")).toEqual([]);
+  });
+});
+
 describe("shell comments", () => {
   it("does not count commented-out redirects or deletes as writes", () => {
     expect(shellWrites("echo ok # > gen/f", "/repo")).toEqual([]);
