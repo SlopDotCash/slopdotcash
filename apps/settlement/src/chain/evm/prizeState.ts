@@ -1,7 +1,7 @@
-// spec/settlement/prizeSigner.md, "Story: Sign a ready prize award list once"; spec/settlement/prizePots.md, "A pot is funded when it holds its stated amount"
+// spec/settlement/prizeSigner.md, "Story: Sign a ready prize award list once"; spec/settlement/prizePots.md, "A pot is funded when it holds its stated amount"; spec/contracts/evmPrize.md, "Anyone proposes the split signer's attested split once the window has ended, at least 72 hours before the backstop, and only a split that will commit"
 import { decodeFunctionResult, encodeFunctionData, parseAbi } from "viem";
-import { type Bytes32, type EvmAddress, type Hex, U64_MAX, U128_MAX, bytes32 } from "./abi.ts";
-import { type PrizeAward, PRIZE_CHUNK_MAX, prizeAwardRoot, prizeChunks, prizePicksDigest, prizeSplitDigest, prizeSplitRoot } from "./prizeTypedData.ts";
+import { type Bytes32, type EvmAddress, type Hex, U64_MAX, U128_MAX, bytes32, isZero } from "./abi.ts";
+import { type PrizeAward, PRIZE_CHUNK_MAX, PRIZE_CHUNKS_MAX, prizeAwardRoot, prizeChunks, prizePicksDigest, prizeSplitDigest, prizeSplitRoot } from "./prizeTypedData.ts";
 
 const stateAbi = parseAbi([
   "function split() view returns (bytes32 root, uint128 total, uint32 count, uint32 round, uint64 proposedAt, bool objected, bool committed)",
@@ -50,9 +50,16 @@ export function consumedSourceCall(source: Bytes32): Hex {
 /** @throws {never} */
 export function decodePrizeSplit(split: Hex, chunks: Hex): PrizeSplitState | undefined {
   try {
-    const [, , , round, proposedAt, objected, committed] = decodeFunctionResult({ abi: stateAbi, functionName: "split", data: split });
+    const [root, total, awards, round, proposedAt, objected, committed] = decodeFunctionResult({ abi: stateAbi, functionName: "split", data: split });
     const [count, committedChunks, voided] = decodeFunctionResult({ abi: stateAbi, functionName: "splitChunks", data: chunks });
-    return { round, proposedAt, chunks: count, objected, committed, committedChunks, voided };
+    const fullMask = (1 << count) - 1;
+    const wellFormed = round === 0
+      ? isZero(root as Bytes32) && total === 0n && awards === 0 && proposedAt === 0n && !objected && !committed && !voided && count === 0 && committedChunks === 0
+      : !isZero(root as Bytes32) && total > 0n && awards > 0 && awards <= count * PRIZE_CHUNK_MAX && proposedAt > 0n
+        && count >= 1 && count <= PRIZE_CHUNKS_MAX && (committedChunks & ~fullMask) === 0
+        && committed === (committedChunks === fullMask)
+        && !(objected && voided) && !((objected || voided) && committedChunks !== 0);
+    return wellFormed ? { round, proposedAt, chunks: count, objected, committed, committedChunks, voided } : undefined;
   } catch {
     return undefined;
   }
