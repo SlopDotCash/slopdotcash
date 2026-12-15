@@ -334,5 +334,9 @@ layer(Services, { excludeTestServices: true, timeout: "900 seconds" })((it) => {
     const linked = try fs.symlink(path.join(scratch, "elsewhere"), path.join(data, "link"))
     const symlinked = privateDirectory(data) catch (error) => error._tag
     try same([linked, symlinked], [undefined, "PrivateStorageRefused"])
+    try fs.symlink(repoRoot, path.join(scratch, "repo-link"))
+    const linkedInside = dataDirectory(repoRoot, path.join(scratch, "repo-link", "data")) catch (error) => error._tag
+    const linkedLegacy = try dataDirectory(repoRoot, path.join(scratch, "repo-link", ".slop-dev", "data"))
+    try same([linkedInside, linkedLegacy], ["PrivateStorageRefused", path.join(try fs.realPath(repoRoot), ".slop-dev", "data")])
   }), { timeout: 180_000 })
 })
