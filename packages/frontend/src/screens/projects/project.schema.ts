@@ -63,7 +63,7 @@ export const ProjectRecord = Schema.Struct({
   rewardAsset: Schema.optional(Asset),
   securityBounty: Schema.optional(Bounty),
   escrow: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Struct({ network: Schema.String, vault: Schema.String, kind: Schema.optional(Schema.String) })) })),
-});
+).check(Schema.makeFilter((project) => project.rewardAsset === undefined || project.reward.kind === "monthly-pool", { expected: "a project reward asset accompanies a monthly-pool reward" }));
 
 export type ProjectRecord = typeof ProjectRecord.Type;
 
