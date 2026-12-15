@@ -300,9 +300,11 @@ function boundRowBlock(block: string): string {
         out.push(line);
         continue;
       }
-      const next = lines.slice(index + 1).find((candidate) => candidate.trim());
-      if (next !== undefined && /^<details\b/i.test(next.trim())) {
-        out.push(line);
+      let next = index + 1;
+      while (next < lines.length && (lines[next] ?? "").trim() === "") next += 1;
+      if (next < lines.length && /^<details\b/i.test((lines[next] ?? "").trim())) {
+        for (let blank = index; blank < next; blank += 1) out.push(lines[blank] ?? "");
+        index = next - 1;
         continue;
       }
       break;
