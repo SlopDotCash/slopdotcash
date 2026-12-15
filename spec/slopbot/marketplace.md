@@ -80,7 +80,11 @@ later effective time, and only with a plan permitted for the account type).
 A delayed `pending_change` naming the plan already active at that same
 effective time records nothing: the scheduled change has already taken
 effect, whichever delivery arrived first. `pending_change_cancelled` clears
-a pending change while keeping the current active plan untouched. A delivery missing an account completes without
+a pending change while keeping the current active plan untouched. A pending
+change's effective time is the future date it takes effect, so recording or
+cancelling it does not move the stored effective time: that time stays the
+active plan's, and an immediate purchase, change or pending-change
+cancellation before the scheduled date still applies. A delivery missing an account completes without
 modifying the subscription. A delivery whose effective time is missing or
 invalid fails without marking the delivery processed, so GitHub's redelivery
 may retry it.
@@ -111,9 +115,9 @@ pure def changedBy(e: PurchaseEvent, s: Subscription): Subscription =
     { ...s, known: true, activePlan: RS::NoPlan, pendingPlan: RS::NoPlan,
       accountType: if (s.known) s.accountType else e.accountType, cancelled: true, effectiveAt: e.effectiveAt }
   else if (e.kind == PendingChange)
-    { ...s, pendingPlan: e.pendingPlan, effectiveAt: e.effectiveAt }
+    { ...s, pendingPlan: e.pendingPlan }
   else
-    { ...s, pendingPlan: RS::NoPlan, effectiveAt: e.effectiveAt }
+    { ...s, pendingPlan: RS::NoPlan }
 pure def canDeliver(s: Subscription, e: PurchaseEvent): bool =
   e.delivery > 0 and not(s.processed.includes(e.delivery)) and e.effectiveAt >= 0
 pure def deliver(s: Subscription, e: PurchaseEvent): Subscription =

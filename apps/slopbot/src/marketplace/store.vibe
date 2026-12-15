@@ -195,7 +195,7 @@ function upsertCancelled(account: MarketplaceAccount, effectiveAt: number, at: s
 function updatePending(accountId: number, login: string, pendingPlan: MarketplacePlan, effectiveAt: number, at: string) {
   const tier = planToStored[pendingPlan]
   return sql`UPDATE slopbot_marketplace_accounts
-    SET account_login = ${login}, pending_plan_tier = ${tier}, effective_at = ${effectiveAt}, updated_at = ${at}
+    SET account_login = ${login}, pending_plan_tier = ${tier}, updated_at = ${at}
     WHERE account_id = ${accountId} AND cancelled_at IS NULL AND effective_at <= ${effectiveAt}
       AND NOT (${tier} <> 'none' AND effective_at = ${effectiveAt} AND plan_tier = ${tier})`
 }
