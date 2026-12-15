@@ -70,8 +70,10 @@ export function slugifyStory(specFile: string, title: string): string {
     .replace(/^[^/]+\//, "")
     .replace(/\.md$/i, "");
   const cleanTitle = title.replace(STORY_HEADING, "");
+  const transliterations: Record<string, string> = { "ø": "o", "æ": "ae", "ß": "ss", "ł": "l", "đ": "d", "ð": "d", "þ": "th", "œ": "oe", "ħ": "h", "ŋ": "n", "ı": "i", "ŧ": "t" };
   const cleanPart = (value: string) => value
     .toLowerCase()
+    .replace(/[øæßłđðþœħŋıŧ]/g, (letter) => transliterations[letter] ?? letter)
     .normalize("NFKD")
     .replace(/\p{M}/gu, "")
     .replace(/[^a-z0-9]+/g, "-")
