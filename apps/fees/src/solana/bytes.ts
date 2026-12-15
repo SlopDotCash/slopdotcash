@@ -77,7 +77,11 @@ export function wideOf(value: number): bigint {
 
 /** @throws {never} */
 export function jsonText(value: unknown): string {
-  return JSON.stringify(value) ?? "null";
+  try {
+    return JSON.stringify(value) ?? "null";
+  } catch {
+    return "null";
+  }
 }
 
 /** @throws {never} */
