@@ -97,7 +97,15 @@ const SECRET_VALUE_PATTERNS: readonly SecretPattern[] = [
   { name: "aws-access-key", regex: /\b(?:AKIA|ASIA)[0-9A-Z]{16}(?![0-9A-Z])/g },
   { name: "pypi-token", regex: /\bpypi-AgEI[A-Za-z0-9_-]{20,}\b/g },
   { name: "crates-token", regex: /\bcio[A-Za-z0-9]{20,}\b/g },
-  { name: "npm-token", regex: /\bnpm_[A-Za-z0-9]{20,}\b/g },
+{ name: "npm-token", regex: /\bnpm_[A-Za-z0-9]{20,}\b/g },
+  { name: "calcom-api-key", regex: /\bcal_(?:live|test)_[A-Za-z0-9]{20,}(?![A-Za-z0-9])/g },
+  { name: "polar-token", regex: /\bpolar_(?:oat|at_u|cst)_[A-Za-z0-9]{20,}(?![A-Za-z0-9])/g },
+  {
+    name: "mercury-api-token",
+    regex:
+      /\b(?:secret-token:)?mercury_(?:production|sandbox)_[a-z]{3,6}_[A-Za-z0-9_]{20,}_yrucrem(?![A-Za-z0-9_])/g,
+  },
+  { name: "onesignal-api-key", regex: /\bos_v2_(?:app|org)_[a-z2-7]{40,}(?![a-z2-7])/g },
   {
     name: "rpc-provider-url-key",
     regex: /\b(?:https?|wss?):\/\/[a-z0-9.-]+\.(?:g\.alchemy\.com\/v2\/|infura\.io\/(?:ws\/)?v3\/|helius-rpc\.com\/\?api-key=)[A-Za-z0-9_-]{12,}/gi,
