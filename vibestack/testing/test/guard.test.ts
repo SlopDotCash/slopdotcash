@@ -1,3 +1,6 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { decide, shellWrites } from "../../guard.ts";
 
@@ -74,6 +77,35 @@ describe("in-place compressors in the guard", () => {
     expect(shellWrites("gzip -k notes.txt", "/repo")).toEqual(["/repo/notes.txt.gz"]);
     expect(shellWrites("gzip -", "/repo")).toEqual([]);
     expect(shellWrites("unxz notes.txt", "/repo")).toEqual([]);
+  });
+
+  it("counts a digit level flag like any other compressor flag", () => {
+    expect(shellWrites("gzip -9 spec/lock.json", "/repo")).toEqual(["/repo/spec/lock.json", "/repo/spec/lock.json.gz"]);
+    expect(shellWrites("gzip -9f spec/lock.json", "/repo")).toEqual(["/repo/spec/lock.json", "/repo/spec/lock.json.gz"]);
+  });
+
+  it("counts abbreviated long options like the full spelling", () => {
+    expect(shellWrites("gzip --kee spec/lock.json", "/repo")).toEqual(["/repo/spec/lock.json.gz"]);
+    expect(shellWrites("gzip --decomp spec/lock.json.gz", "/repo")).toEqual(["/repo/spec/lock.json.gz", "/repo/spec/lock.json"]);
+    expect(shellWrites("gzip --suf=.zz spec/lock.json", "/repo")).toEqual(["/repo/spec/lock.json", "/repo/spec/lock.json.zz"]);
+    expect(shellWrites("gzip --suf .zz spec/lock.json", "/repo")).toEqual(["/repo/spec/lock.json", "/repo/spec/lock.json.zz"]);
+    expect(shellWrites("gzip --stdou spec/lock.json", "/repo")).toEqual([]);
+  });
+
+  it("counts the files under a recursive operand, not the directory", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "guard-"));
+    try {
+      fs.writeFileSync(path.join(root, "pnpm-workspace.yaml"), "");
+      fs.mkdirSync(path.join(root, "spec"));
+      fs.writeFileSync(path.join(root, "spec", "lock.json"), "{}");
+      fs.mkdirSync(path.join(root, "docs"));
+      fs.writeFileSync(path.join(root, "docs", "notes.txt"), "hi");
+      expect(shellWrites("gzip -r spec", root)).toEqual([path.join(root, "spec", "lock.json"), path.join(root, "spec", "lock.json.gz")]);
+      expect(decide({ tool: "Bash", command: "gzip -r spec", cwd: root }).kind).toBe("deny");
+      expect(shellWrites("gzip --rec docs", root)).toEqual([path.join(root, "docs", "notes.txt"), path.join(root, "docs", "notes.txt.gz")]);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
   });
 });
 
