@@ -51,7 +51,11 @@ export function evmChainIdOf(network: string): bigint | undefined {
 
 /** @throws {never} */
 export function canonicalJson(value: unknown): string {
-  return JSON.stringify(value) ?? "";
+  try {
+    return JSON.stringify(value) ?? "";
+  } catch {
+    return "";
+  }
 }
 
 /** @throws {never} */
