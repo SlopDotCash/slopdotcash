@@ -386,7 +386,7 @@ export function rootEventOf(log: ChainLog, eventName: "RootPosted" | "RootVoided
 
 /** @throws {never} */
 export function smallEpoch(epoch: bigint): number {
-  return epoch <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(epoch) : -1;
+  return epoch >= 0n && epoch <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(epoch) : -1;
 }
 
 /** @throws {never} */
