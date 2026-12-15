@@ -79,13 +79,14 @@ export interface VaultKeys {
 
 /** @throws {never} */
 export function vaultKeys(projectId: string, deployment: FundingDeployment, period: string): VaultKeys {
-  const target = `${deployment.network}:${deployment.vault}:${deployment.asset}`;
+  const hex = (value: string) => (value.startsWith("0x") || value.startsWith("0X") ? value.toLowerCase() : value);
+  const target = `${deployment.network}:${hex(deployment.vault)}:${hex(deployment.asset)}`;
   return {
     creation: `${storageKeys.vaultSetup.key}${projectId}`,
     transfer: `${storageKeys.vaultAction.key}${target}`,
     batch: `${storageKeys.vaultAction.key}${target}:batch`,
     commitment: `${storageKeys.awardCommitment.key}${projectId}:${period}`,
-    setting: `${storageKeys.vaultMonthly.key}${deployment.network}:${deployment.vault}`,
+    setting: `${storageKeys.vaultMonthly.key}${deployment.network}:${hex(deployment.vault)}`,
     release: `${storageKeys.monthlyRelease.key}${projectId}:${period}:${deployment.network}`,
   };
 }
