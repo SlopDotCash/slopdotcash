@@ -101,15 +101,15 @@ const SECRET_VALUE_PATTERNS: readonly SecretPattern[] = [
   { name: "circleci-token", regex: /\bCCI(?:PAT|PRJ)_[A-Za-z0-9]{22}_[0-9a-fA-F]{40}(?![A-Za-z0-9])/g },
   { name: "flutterwave-secret-key", regex: /\bFLWSECK(?:_TEST)?-[0-9a-fA-F]{32}-X(?![A-Za-z0-9])/g },
   { name: "flutterwave-encryption-key", regex: /\bFLWSECK(?:_TEST)?-[0-9a-fA-F]{12}(?![0-9A-Za-z-])/g },
-  { name: "pubnub-secret-key", regex: /\bsec-c-[A-Za-z0-9-]{36,}(?![A-Za-z0-9-])/g },
+    { name: "pubnub-secret-key", regex: /\bsec-c-[A-Za-z0-9-]{36,}(?![A-Za-z0-9-])/g },
   {
     name: "launchdarkly-sdk-key",
     regex: /\bsdk-(?=[A-Za-z0-9-]*\d)[A-Za-z0-9]{20,}(?:-[A-Za-z0-9]+)*(?![A-Za-z0-9-])/g,
   },
-  {
+    {
     name: "rpc-provider-url-key",
     regex: /\b(?:https?|wss?):\/\/[a-z0-9.-]+\.(?:g\.alchemy\.com\/v2\/|infura\.io\/(?:ws\/)?v3\/|helius-rpc\.com\/\?api-key=)[A-Za-z0-9_-]{12,}/gi,
-  }
+    },
   {
     name: "rpc-provider-url-key",
     regex: /\b(?:https?|wss?):\/\/rpc\.ankr\.com\/(?:premium-(?:http|ws)\/)?[a-z0-9_-]+\/(?:ws\/)?[0-9a-fA-F]{64}(?![0-9A-Za-z_-])/gi,
