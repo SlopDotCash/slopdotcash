@@ -19,8 +19,13 @@ export function base64Text(bytes: Uint8Array): string {
 
 /** @throws {never} */
 export function contentsPath(repository: string, path: string, ref: string): string | undefined {
+  const repositoryParts = repository.split("/");
+  const pathParts = path.split("/");
+  const unsafe = (part: string) => part === "" || part === "." || part === "..";
+  if (repositoryParts.length !== 2 || repositoryParts.some(unsafe) || pathParts.some(unsafe)) return undefined;
   try {
-    return `/repos/${repository}/contents/${path.split("/").map(encodeURIComponent).join("/")}?ref=${encodeURIComponent(ref)}`;
+    const encodedRepository = repositoryParts.map(encodeURIComponent).join("/");
+    return `/repos/${encodedRepository}/contents/${pathParts.map(encodeURIComponent).join("/")}?ref=${encodeURIComponent(ref)}`;
   } catch {
     return undefined;
   }
