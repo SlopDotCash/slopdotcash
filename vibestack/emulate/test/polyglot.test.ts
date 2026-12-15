@@ -292,6 +292,27 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect(redactUrl("https://rpc.ankr.com/eth/a1b2c3d4")).toBe("https://rpc.ankr.com/eth/a1b2c3d4");
   });
 
+  it("redacts and detects Resend, PostHog secret, and Mailgun tokens without touching public lookalikes", () => {
+    const secrets: ReadonlyArray<readonly [string, string]> = [
+      [`re_${"Ab3dEf7h"}_${"x".repeat(24)}`, "resend-token"],
+      [`phx_${"A".repeat(43)}`, "posthog-token"],
+      [`phs_${"B".repeat(43)}`, "posthog-token"],
+      [`pha_${"C".repeat(43)}`, "posthog-token"],
+      [`phr_${"D".repeat(43)}`, "posthog-token"],
+      [`key-${"0123456789abcdef".repeat(2)}`, "mailgun-token"],
+    ];
+    for (const [secret, reason] of secrets) {
+      expect(redactStringSecrets(`note ${secret} end`)).toBe(`note ${REDACTED} end`);
+      expect(findSecrets(secret).some((m) => m.reason === reason)).toBe(true);
+      expect(() => assertNoSecrets({ note: secret })).toThrow(SecretLeakError);
+      expect(() => assertNoSecrets(redactPayload({ note: secret }))).not.toThrow();
+    }
+    for (const benign of [`phc_${"A".repeat(43)}`, `pubkey-${"0123456789abcdef".repeat(2)}`, "re_short", "key-short", "phx_short"]) {
+      expect(redactStringSecrets(`note ${benign} end`)).toBe(`note ${benign} end`);
+      expect(findSecrets(benign)).toEqual([]);
+    }
+  });
+
   it("redacts contextual EVM private keys, Solana 64-byte keypairs, and Web3 headers without false positives", () => {
     const raw = {
       deployer: evmPrivKey,
