@@ -70,7 +70,7 @@ export function commitLineLoader<E = never, R = never>(recover?: RecoverStatisti
       effect function statisticsBatch(ids: ReadonlyArray<string>): JsonRecord!(GraphqlFailure | MergedRecordInvalid | E)!(Graphql | R) {
         const client = try Graphql
         return client.execute(outcomeCommitLinesQuery, { ids }, { commitStatistics: true }) catch effect (error) => {
-          if (error._tag === "SourceNodeUnavailable") throw new MergedRecordInvalid({ message: "Commit statistics are unavailable" })
+          if (error._tag === "SourceNodeUnavailable") throw new MergedRecordInvalid({ message: "Commit statistics are unavailable", goneCommits: error.sources.map((source) => source.nodeId) })
           if (error._tag === "GraphqlUpstream" && ids.length >= 2) {
             const middle = Math.ceil(ids.length / 2)
             const head = try statisticsBatch(ids.slice(0, middle))

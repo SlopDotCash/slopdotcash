@@ -1,30 +1,51 @@
 // spec/points/authorship.md, "Commit identity, observations and line evidence remain bound together"; spec/points/census.md, "Pages follow the cursor chain and a changed count stops the pass"
 import { itemReadOutcome } from "../../../gen/points__census.effect.vibe"
 import type { Actor } from "../../score/facts.vibe"
-import type { Rereads } from "../delta/dirty.vibe"
+import { detailBatchSize } from "../../ingestion/graphql.vibe"
+import { type Rereads, goneIds, leaveOutGone } from "../delta/dirty.vibe"
 
-export error MergedRecordInvalid { message: string; churn?: boolean }
+export error MergedRecordInvalid { message: string; churn?: boolean; goneCommits?: ReadonlyArray<string> }
+
+effect function presentItems<T, A, E, R>(items: ReadonlyArray<T>, id: (item: T) => string, read: (part: ReadonlyArray<T>) => ReadonlyArray<A>!E!R, rereads: Rereads) {
+  while (true) {
+    const part = items.filter((item) => !rereads.failed.has(id(item)))
+    if (part.length === 0) return [] as ReadonlyArray<A>
+    const done: ReadonlyArray<A> | "changed" | "gone" = read(part) catch effect (error) => {
+      if (readChanged(error)) return "changed" as const
+      const gone = goneIds(error)
+      if (gone === undefined) throw error
+      const named = part.map(id).filter((item) => gone.has(item))
+      if (named.length === 0) return "changed" as const
+      try leaveOutGone(rereads, named)
+      return "gone" as const
+    }
+    if (done === "changed") return undefined
+    if (done !== "gone") return done
+  }
+}
 
 export effect function eachItem<T, A, E, R>(items: ReadonlyArray<T>, id: (item: T) => string, read: (part: ReadonlyArray<T>) => ReadonlyArray<A>!E!R, rereads: Rereads | undefined, reason: string) {
   if (rereads === undefined) return try read(items)
   const whole: ReadonlyArray<A> | undefined = read(items) catch effect (error) => {
-    if (!readChanged(error)) throw error
+    if (!readChanged(error) && goneIds(error) === undefined) throw error
     return undefined
   }
   if (whole !== undefined) return whole
   const kept: A[] = []
-  for (const item of items) {
-    let done: ReadonlyArray<A> | undefined = undefined
-    for (let reread = 0; done === undefined && itemReadOutcome(reread, false, false, false) === "ItemReadAgain"; reread += 1) {
-      done = read([item]) catch effect (error) => {
-        if (!readChanged(error)) throw error
-        return undefined
-      }
+  for (const batch of chunks(items, detailBatchSize)) {
+    const together: ReadonlyArray<A> | undefined = try presentItems(batch, id, read, rereads)
+    if (together !== undefined) {
+      kept.push(...together)
+      continue
     }
-    if (done !== undefined) kept.push(...done)
-    else {
-      rereads.failed.add(id(item))
-      rereads.dirty.add(id(item), reason)
+    for (const item of batch) {
+      let done: ReadonlyArray<A> | undefined = undefined
+      for (let reread = 0; done === undefined && itemReadOutcome(reread, false, false, false) === "ItemReadAgain"; reread += 1) done = try presentItems([item], id, read, rereads)
+      if (done !== undefined) kept.push(...done)
+      else {
+        rereads.failed.add(id(item))
+        rereads.dirty.add(id(item), reason)
+      }
     }
   }
   return kept
