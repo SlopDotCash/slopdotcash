@@ -1,0 +1,18 @@
+// spec/backend/local.md, "A handoff binds one actor, exact loopback origin and environment"
+import { assert, describe, it } from "@effect/vitest"
+import { localFlowId, localFlowOrigin } from "../src/local/origin.vibe"
+
+const random = "a".repeat(32)
+
+describe("local flow port", () => {
+  it("reads back the origin of a flow on a short port", () => {
+    assert.strictEqual(localFlowOrigin(localFlowId({ host: "127.0.0.1", port: 443 }, random)), "http://127.0.0.1:443")
+    assert.strictEqual(localFlowOrigin(localFlowId({ host: "localhost", port: 80 }, random)), "http://localhost:80")
+  })
+
+  it("keeps a usual port and refuses an impossible one", () => {
+    assert.strictEqual(localFlowOrigin(localFlowId({ host: "localhost", port: 8787 }, random)), "http://localhost:8787")
+    assert.strictEqual(localFlowOrigin(`flow_local_l_99999_${random}`), undefined)
+    assert.strictEqual(localFlowOrigin(`flow_local_l_08787_${random}`), undefined)
+  })
+})
