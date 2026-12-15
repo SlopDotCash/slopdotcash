@@ -292,6 +292,35 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect(redactUrl("https://rpc.ankr.com/eth/a1b2c3d4")).toBe("https://rpc.ankr.com/eth/a1b2c3d4");
   });
 
+  it("redacts and detects ClickUp, Plaid, Paddle, and Stytch tokens without false positives", () => {
+    const tokens: Array<[string, string]> = [
+      ["pk_12345678_ABCDEFGHIJKLMNOPQRSTUVWXYZ012345", "clickup-personal-token"],
+      ["access-production-123e4567-e89b-12d3-a456-426614174000", "plaid-token"],
+      ["processor-sandbox-123e4567-e89b-12d3-a456-426614174000", "plaid-token"],
+      ["pdl_live_apikey_01gtgztp8f4kek3yd4g1wrksa3_q6TGTJyvoIz7LDtXT65bX7_AQO", "paddle-api-key"],
+      ["pdl_sdbx_apikey_01gtgztp8f4kek3yd4g1wrksa3_q6TGTJyvoIz7LDtXT65bX7_AQO", "paddle-api-key"],
+      ["secret-live-80JASucyk7z_G8Z-7dVwZVGXL5NT_qGAQ2I=", "stytch-secret"],
+      ["secret-test-80JASucyk7z_G8Z-7dVwZVGXL5NT_qGAQ2I=", "stytch-secret"],
+    ];
+    for (const [token, reason] of tokens) {
+      expect(redactStringSecrets(`config ${token} end`)).toBe(`config ${REDACTED} end`);
+      expect(findSecrets(token).some((m) => m.reason === reason)).toBe(true);
+      expect(() => assertNoSecrets(token)).toThrow(SecretLeakError);
+    }
+    const lookalikes = [
+      "pk_123_short",
+      "pk_live_ABCDEFGHIJKLMNOPQRSTUVWXYZ012345",
+      "access-production-not-a-uuid",
+      "pdl_live_apikey_short",
+      "secret-live-short",
+      "project-live-123e4567-e89b-12d3-a456-426614174000",
+      "public-token-live-ABCDEFGHIJKLMNOPQRSTUVWXYZ012345",
+    ];
+    for (const lookalike of lookalikes) {
+      expect(redactStringSecrets(`config ${lookalike} end`)).toBe(`config ${lookalike} end`);
+    }
+  });
+
   it("redacts contextual EVM private keys, Solana 64-byte keypairs, and Web3 headers without false positives", () => {
     const raw = {
       deployer: evmPrivKey,
