@@ -797,7 +797,7 @@ function formatStateCompact(state: unknown): string {
   return `{ ${entries.map(([k, v]) => `${k}: ${formatStateValue(v, true)}`).join(", ")} }`;
 }
 
-function evaluateGuardClause(
+export function evaluateGuardClause(
   clause: string,
   state: unknown,
   sender: string | undefined,
@@ -810,19 +810,19 @@ function evaluateGuardClause(
     return sender === byEq[1] ? { status: "ok", label: "✓" } : { status: "bad", label: `✗ (${sender})` };
   }
   if (rec) {
-    const eq = /^\w+\.([A-Za-z_]\w*)\s*==\s*([A-Za-z0-9_"-]+)$/.exec(clause);
+    const eq = /^\w+\.([A-Za-z_]\w*)\s*==\s*([A-Za-z0-9_".-]+)$/.exec(clause);
     if (eq && eq[1] in rec) {
       const actual = String(rec[eq[1]]);
       const expected = eq[2].replace(/^"|"$/g, "");
       return actual === expected ? { status: "ok", label: "✓" } : { status: "bad", label: `✗ (${actual})` };
     }
-    const neq = /^\w+\.([A-Za-z_]\w*)\s*!=\s*([A-Za-z0-9_"-]+)$/.exec(clause);
+    const neq = /^\w+\.([A-Za-z_]\w*)\s*!=\s*([A-Za-z0-9_".-]+)$/.exec(clause);
     if (neq && neq[1] in rec) {
       const actual = String(rec[neq[1]]);
       const expected = neq[2].replace(/^"|"$/g, "");
       return actual !== expected ? { status: "ok", label: "✓" } : { status: "bad", label: `✗ (${actual})` };
     }
-    const cmp = /^\w+\.([A-Za-z_]\w*)\s*(>|>=|<|<=)\s*(-?\d+)$/.exec(clause);
+    const cmp = /^\w+\.([A-Za-z_]\w*)\s*(>|>=|<|<=)\s*(-?\d+(?:\.\d+)?)$/.exec(clause);
     if (cmp && typeof rec[cmp[1]] === "number") {
       const val = rec[cmp[1]] as number;
       const rhs = Number(cmp[3]);
