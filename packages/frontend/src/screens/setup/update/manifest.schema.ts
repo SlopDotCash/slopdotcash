@@ -4,7 +4,7 @@ import { Schema } from "effect";
 export const ListedRepository = Schema.Struct({
   id: Schema.String,
   aliases: Schema.optional(Schema.Array(Schema.String)),
-  githubUrl: Schema.optional(Schema.String),
+  githubUrl: Schema.optional(Schema.String.check(Schema.isMaxLength(221), Schema.isPattern(/^https:\/\/github\.com\/(?!\.{1,2}\/)[A-Za-z0-9_.-]+\/(?!\.{1,2}\/?$)[A-Za-z0-9_.-]+\/?$/u))),
   integrationBranch: Schema.optional(Schema.String),
   countsFrom: Schema.optional(Schema.String),
 });
