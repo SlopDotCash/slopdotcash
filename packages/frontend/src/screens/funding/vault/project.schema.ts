@@ -12,7 +12,7 @@ export const FundingDeployment = Schema.Struct({
   factoryCodeSha256: Schema.optional(Schema.NullOr(Schema.String)),
   registrar: Schema.optional(Schema.NullOr(Schema.String)),
   feeRecipient: Schema.optional(Schema.NullOr(Schema.String)),
-  bindingDelaySeconds: Schema.optional(Schema.NullOr(Schema.String)),
+  bindingDelaySeconds: Schema.optional(Schema.NullOr(Schema.String.check(Schema.isPattern(/^(0|[1-9][0-9]*)$/u)))),
   evmUpgrade: Schema.optional(
     Schema.NullOr(
       Schema.Struct({
