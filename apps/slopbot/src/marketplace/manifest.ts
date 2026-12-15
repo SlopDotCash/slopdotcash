@@ -95,7 +95,8 @@ export function planTierFromPrice(monthlyPriceInCents: number, yearlyPriceInCent
   if (!Number.isSafeInteger(monthlyPriceInCents) || !Number.isSafeInteger(yearlyPriceInCents)) return "NoPlan";
   if (monthlyPriceInCents < 0 || yearlyPriceInCents < 0) return "NoPlan";
   if (monthlyPriceInCents === 0 && yearlyPriceInCents === 0) return "FreePlan";
-  return accountType === "Organization" ? "PaidOrgPlan" : "NoPlan";
+  const listed = marketplacePlans.find((plan) => plan.tier === "PaidOrgPlan");
+  return accountType === "Organization" && listed !== undefined && monthlyPriceInCents === listed.monthlyPriceInCents ? "PaidOrgPlan" : "NoPlan";
 }
 
 /** @throws {never} */
