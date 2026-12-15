@@ -18,6 +18,7 @@ const projectOfFields = (fields: Record<string, unknown> = {}) => ({
 it('reads a project where a project external opportunity text fits its published bounds (spec/frontend/projections.md, "Project visibility, collection and installation have separate predicates")', () => {
   expect(projectOf(projectOfFields({ reward: { ...{ kind: "external-prize-share", monthlyCapMinor: "0", monthlyCapDisplay: "$0 platform pool", chain: null }, externalOpportunity: { name: "Demo Prize", advertisedAmountDisplay: "$10,000" } } }))).toBeDefined();
   expect(projectOf(projectOfFields({ reward: { ...{ kind: "external-prize-share", monthlyCapMinor: "0", monthlyCapDisplay: "$0 platform pool", chain: null }, externalOpportunity: { name: "Demo Prize" } } }))).toBeDefined();
+  expect(projectOf(projectOfFields({ reward: { ...{ kind: "external-prize-share", monthlyCapMinor: "0", monthlyCapDisplay: "$0 platform pool", chain: null }, externalOpportunity: { name: "x".repeat(160) + " ", advertisedAmountDisplay: " $10,000 " } } }))).toBeDefined();
   expect(projectOf(projectOfFields({ reward: { kind: "monthly-pool", monthlyCapMinor: "500000000", monthlyCapDisplay: "$500", chain: "base" } }))).toBeDefined();
 });
 
@@ -26,4 +27,6 @@ it('refuses a project where a project external opportunity text fits its publish
   expect(projectOf(projectOfFields({ reward: { ...{ kind: "external-prize-share", monthlyCapMinor: "0", monthlyCapDisplay: "$0 platform pool", chain: null }, externalOpportunity: { name: "x".repeat(161), advertisedAmountDisplay: "$10,000" } } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ reward: { ...{ kind: "external-prize-share", monthlyCapMinor: "0", monthlyCapDisplay: "$0 platform pool", chain: null }, externalOpportunity: { name: "Demo Prize", advertisedAmountDisplay: "" } } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ reward: { ...{ kind: "external-prize-share", monthlyCapMinor: "0", monthlyCapDisplay: "$0 platform pool", chain: null }, externalOpportunity: { name: "Demo Prize", advertisedAmountDisplay: "x".repeat(81) } } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ reward: { ...{ kind: "external-prize-share", monthlyCapMinor: "0", monthlyCapDisplay: "$0 platform pool", chain: null }, externalOpportunity: { name: "   ", advertisedAmountDisplay: "$10,000" } } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ reward: { ...{ kind: "external-prize-share", monthlyCapMinor: "0", monthlyCapDisplay: "$0 platform pool", chain: null }, externalOpportunity: { name: "Demo Prize", advertisedAmountDisplay: " " } } }))).toBeUndefined();
 });
