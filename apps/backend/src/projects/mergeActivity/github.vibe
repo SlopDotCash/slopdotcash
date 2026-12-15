@@ -145,7 +145,7 @@ function scopeOf(name: string) {
 }
 
 export function ownIssue(repository: string, number: number, url: string) {
-  return url.toLowerCase() === `https://github.com/${repository}/issues/${number}`.toLowerCase()
+  return Number.isSafeInteger(number) && number > 0 && url.toLowerCase() === `https://github.com/${repository}/issues/${number}`.toLowerCase()
 }
 
 function wantedOf(repository: string, node: typeof WantedNode.Type): WantedIssue | undefined {

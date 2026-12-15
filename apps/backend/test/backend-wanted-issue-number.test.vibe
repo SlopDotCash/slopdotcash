@@ -1,0 +1,16 @@
+// spec/backend/mergeActivity.md, "Wanted issues are read with the activity and their label is created once"
+import { assert, describe, it } from "@effect/vitest"
+import { ownIssue } from "../src/projects/mergeActivity/github.vibe"
+
+describe("wanted issue identity", () => {
+  it("an issue number below one is not the repository's own wanted issue", () => {
+    assert.strictEqual(ownIssue("owner/widgets", -1, "https://github.com/owner/widgets/issues/-1"), false)
+    assert.strictEqual(ownIssue("owner/widgets", 0, "https://github.com/owner/widgets/issues/0"), false)
+    assert.strictEqual(ownIssue("owner/widgets", 1.5, "https://github.com/owner/widgets/issues/1.5"), false)
+  })
+
+  it("keeps an ordinary own issue and refuses another repository's", () => {
+    assert.strictEqual(ownIssue("owner/widgets", 7, "https://github.com/Owner/Widgets/issues/7"), true)
+    assert.strictEqual(ownIssue("owner/widgets", 7, "https://github.com/owner/other/issues/7"), false)
+  })
+})
