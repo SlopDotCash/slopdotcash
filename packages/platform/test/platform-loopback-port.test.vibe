@@ -1,0 +1,19 @@
+// spec/backend/local.md, "A handoff binds one actor, exact loopback origin and environment"
+import { assert, it } from "@effect/vitest"
+import { localDevelopmentOrigin, loopbackOrigin } from "../src/config.vibe"
+
+it("loopback origins accept any port from 1 to 65535", () => {
+  assert.deepStrictEqual(
+    {
+      standard: loopbackOrigin("http://127.0.0.1:80"),
+      below1000: loopbackOrigin("http://127.0.0.1:999"),
+      localStandard: localDevelopmentOrigin("http://localhost:443"),
+      dev: loopbackOrigin("http://127.0.0.1:4466"),
+      max: loopbackOrigin("http://127.0.0.1:65535"),
+      zero: loopbackOrigin("http://127.0.0.1:0"),
+      overMax: loopbackOrigin("http://127.0.0.1:65536"),
+      missing: loopbackOrigin(undefined),
+    },
+    { standard: true, below1000: true, localStandard: true, dev: true, max: true, zero: false, overMax: false, missing: false },
+  )
+})
