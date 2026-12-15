@@ -15,9 +15,12 @@ const period = "2026-11"
 const vault = `0x${"5".repeat(40)}`
 const digest = "a".repeat(64)
 const projects = [
-  { projectId: "admission-active", active: true, restricted: false },
-  { projectId: "admission-paused", active: false, restricted: false },
-  { projectId: "admission-restricted", active: true, restricted: true },
+  { projectId: "admission-active", active: true, restricted: false, retired: false, family: "evm", reserved: false },
+  { projectId: "admission-paused", active: false, restricted: false, retired: false, family: "evm", reserved: false },
+  { projectId: "admission-restricted", active: true, restricted: true, retired: false, family: "evm", reserved: false },
+  { projectId: "admission-retired", active: true, restricted: false, retired: true, family: "evm", reserved: false },
+  { projectId: "admission-reserved-paused", active: false, restricted: false, retired: false, family: "evm", reserved: true },
+  { projectId: "admission-solana-restricted", active: true, restricted: true, retired: false, family: "solana", reserved: false },
 ] as const
 
 service World {
@@ -32,16 +35,16 @@ const Started = Layer.effect(World, effect {
   return { db: try promise(() => database(mf, "SLOP_DB")) }
 })
 
-function authorization(projectId: string) {
-  return JSON.stringify({ plan: { family: "evm", request: { projectId, period, network }, deployment: { vault } } })
+function authorization(project: (typeof projects)[number]) {
+  return JSON.stringify({ plan: { family: project.family, request: { projectId: project.projectId, period, network }, deployment: { vault }, ...(project.reserved ? { evmReservation: { version: 2 } } : {}) } })
 }
 
 effect function seed() {
-  const statements = projects.flatMap(({ projectId }) => [
+  const statements = projects.flatMap((project) => { const { projectId } = project; return [
     sql`INSERT INTO monthly_reward_bases (project_id, period, manifest, manifest_sha256, source_snapshot_sha256, cap_base, recipient_count, created_at) VALUES (${projectId}, ${period}, '{}', ${digest}, ${digest}, '50000000', 1, '2026-12-01T12:00:00.000Z')`,
     sql`INSERT INTO monthly_payment_runs (project_id, period, trigger, actor_id, allocation_sequence, snapshot, snapshot_sha256, network, vault, total_gross_base, frozen_at, obligations_created_at) VALUES (${projectId}, ${period}, 'automatic', NULL, 0, '{}', ${digest}, ${network}, ${vault}, '1000000', '2026-12-04T00:00:00.000Z', '2026-12-04T00:05:00.000Z')`,
-    sql`INSERT INTO monthly_payment_authorizations (project_id, period, network, snapshot_sha256, authorization, published_at) VALUES (${projectId}, ${period}, ${network}, ${digest}, ${authorization(projectId)}, '2026-12-04T00:06:00.000Z')`,
-  ])
+    sql`INSERT INTO monthly_payment_authorizations (project_id, period, network, snapshot_sha256, authorization, published_at) VALUES (${projectId}, ${period}, ${network}, ${digest}, ${authorization(project)}, '2026-12-04T00:06:00.000Z')`,
+  ] })
   try (try D1).batch(statements)
 }
 
@@ -51,7 +54,7 @@ layer(Layer.provideMerge(Layer.unwrap(effect {
     of: (projectId: string) => effect {
       const standing = projects.find((project) => project.projectId === projectId)
       return {
-        eligibility: { revision: 1, active: standing?.active ?? false, paused: standing?.active === false, restricted: standing?.restricted ?? false, retired: false, vaultRegistered: true, networkServed: true, monthlyPoolReward: true },
+        eligibility: { revision: 1, active: standing?.active ?? false, paused: standing?.active === false, restricted: standing?.restricted ?? false, retired: standing?.retired ?? false, vaultRegistered: true, networkServed: true, monthlyPoolReward: true },
         current: { number: 1, manifest: "{}", manifestSha256: digest },
         served: new Set([network]),
       }
@@ -72,8 +75,8 @@ layer(Layer.provideMerge(Layer.unwrap(effect {
         })
       },
     }
-    const deployments = projects.map(({ projectId }) => ({ projectId, network, vault, family: "evm", revision: 1 }) as unknown as RegisteredDeployment)
-    try runMonthlyCommitments([network], deployments, { evm: executor as unknown as Fetcher })
-    try Effect.try(() => assert.deepStrictEqual(sent.sort(), ["admission-active admit=true"]))
+    const deployments = projects.map(({ projectId, family }) => ({ projectId, network, vault, family, revision: 1 }) as unknown as RegisteredDeployment)
+    try runMonthlyCommitments([network], deployments, { evm: executor as unknown as Fetcher, solana: executor as unknown as Fetcher })
+    try Effect.try(() => assert.deepStrictEqual(sent.sort(), ["admission-active admit=true", "admission-reserved-paused admit=false", "admission-solana-restricted admit=false"]))
   })
 })

@@ -1,4 +1,4 @@
-// spec/settlement/monthlyExecution.md, "Each run attempts the least recently attempted rows first"; spec/settlement/monthlyExecution.md, "A newer admitting root goes first, so no older leaf reverts it"; spec/settlement/monthlyExecution.md, "Each published month has one execution row, and only finalized evidence completes it"; spec/settlement/monthPledges.md, "Publication, a newer attempt and on-chain admission need a pledge in the run's own vault or the automatic default on"
+// spec/settlement/monthlyExecution.md, "Each run attempts the least recently attempted rows first"; spec/settlement/monthlyExecution.md, "A newer admitting root goes first, so no older leaf reverts it"; spec/settlement/monthlyExecution.md, "Each published month has one execution row, and only finalized evidence completes it"; spec/settlement/monthPledges.md, "Publication, a newer attempt and on-chain admission need a pledge in the run's own vault or the automatic default on"; spec/settlement/monthlyCommitment.md, "An admitted month stays resumable after opt-out or the window closes"
 import { serviceClient } from "@repo/platform/binding"
 import { isoAt } from "@repo/platform/clock"
 import { D1, first, sql } from "@repo/platform/d1"
@@ -113,7 +113,7 @@ effect function commitOne(encoded: string, deployments: ReadonlyArray<Registered
   const automatic = try monthConsent(request)
   const eligibility = (try (try MonthlyFacts).of(request.projectId)).eligibility
   const period = parsePeriod(request.period)
-  const admit = automatic && eligibility.active && !eligibility.restricted && period !== undefined && nowSeconds >= windowOpensAt(period) && nowSeconds < windowClosesAt(period)
+  const admit = automatic && eligibility.active && !eligibility.paused && !eligibility.restricted && !eligibility.retired && period !== undefined && nowSeconds >= windowOpensAt(period) && nowSeconds < windowClosesAt(period)
   const resumable = candidate.plan.family === "solana" || candidate.plan.evmReservation !== undefined
   if (!admit && !resumable) return
   const matches = deployments.filter((deployment) => deployment.projectId === request.projectId && deployment.network === request.network && deployment.vault === candidate.plan.deployment.vault)
