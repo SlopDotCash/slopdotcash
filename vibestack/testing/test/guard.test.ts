@@ -29,6 +29,30 @@ describe("shellWrites", () => {
   });
 });
 
+describe("shellWrites git restore and checkout paths", () => {
+  it("counts restore worktree pathspecs as writes", () => {
+    expect(shellWrites("git restore gen/f.ts", "/repo")).toEqual(["/repo/gen/f.ts"]);
+    expect(shellWrites("git restore --source=HEAD~1 -- gen/f.ts src/a.ts", "/repo")).toEqual(["/repo/gen/f.ts", "/repo/src/a.ts"]);
+    expect(shellWrites("git restore -s HEAD gen/f.ts", "/repo")).toEqual(["/repo/gen/f.ts"]);
+    expect(shellWrites("git -C sub restore gen/f.ts", "/repo")).toEqual(["/repo/sub/gen/f.ts"]);
+    expect(shellWrites("git restore --staged --worktree gen/f.ts", "/repo")).toEqual(["/repo/gen/f.ts"]);
+    expect(shellWrites("git restore --stag --workt gen/f.ts", "/repo")).toEqual(["/repo/gen/f.ts"]);
+    expect(shellWrites("git restore ':(exclude)gen/f.ts' src/a.ts", "/repo")).toEqual(["/repo/src/a.ts"]);
+  });
+  it("does not count a staged-only restore as a write", () => {
+    expect(shellWrites("git restore --staged gen/f.ts", "/repo")).toEqual([]);
+    expect(shellWrites("git restore -S gen/f.ts", "/repo")).toEqual([]);
+    expect(shellWrites("git restore --staged --pathspec-from-file=list.txt", "/repo")).toEqual([]);
+  });
+  it("counts checkout pathspecs, not a branch switch", () => {
+    expect(shellWrites("git checkout HEAD -- gen/f.ts", "/repo")).toEqual(["/repo/gen/f.ts"]);
+    expect(shellWrites("git checkout -- gen/f.ts", "/repo")).toEqual(["/repo/gen/f.ts"]);
+    expect(shellWrites("git checkout HEAD gen/f.ts", "/repo")).toEqual(["/repo/gen/f.ts"]);
+    expect(shellWrites("git checkout main", "/repo")).toEqual([]);
+    expect(shellWrites("git checkout -b feature", "/repo")).toEqual([]);
+  });
+});
+
 describe("decide remote commands", () => {
   it("asks before destructive remote subcommands in every entry form", () => {
     const kind = (command: string) => decide({ tool: "Bash", command, cwd: "/repo" }).kind;
