@@ -144,6 +144,25 @@ describe("redact.ts secret leak and DAG fixes", () => {
     expect(findSecrets({ session_id: value }).length).toBeGreaterThan(0);
     expect(redactPayload({ session_count: 3 })).toEqual({ session_count: 3 });
   });
+
+  it("redacts Square, NVIDIA, and Google OAuth tokens in captured text and payloads", () => {
+    const square = `sq0atp-${"q7".repeat(11)}`;
+    const squareSecret = `sq0csp-${"Ab3-_".repeat(8)}x`;
+    const nvidia = `nvapi-${"Ln6-".repeat(16)}`;
+    const google = `ya29.${"a9-".repeat(40)}`;
+    for (const token of [square, squareSecret, nvidia, google]) {
+      expect(redactStringSecrets(`leaked ${token} end`)).toBe("leaked [REDACTED] end");
+      expect(JSON.stringify(redactPayload({ note: `x ${token}` }))).not.toContain(token);
+      expect(findSecrets(token).length).toBeGreaterThan(0);
+    }
+    expect(findSecrets(square).some((m) => m.reason === "square-token")).toBe(true);
+    expect(findSecrets(nvidia).some((m) => m.reason === "nvidia-token")).toBe(true);
+    expect(findSecrets(google).some((m) => m.reason === "google-oauth-token")).toBe(true);
+    for (const kept of ["sq0atp-short", "nvapi-short", "ya29.short", "ya29"]) {
+      expect(redactStringSecrets(`kept ${kept} end`)).toContain(kept);
+      expect(findSecrets(kept)).toEqual([]);
+    }
+  });
 });
 
 describe("eslint.ts security, bypass, and false-positive fixes", () => {
