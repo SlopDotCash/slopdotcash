@@ -273,11 +273,90 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+/** curl's long options that take the next word as their value when it is not attached with `=`. */
+const CURL_VALUES = new Set(["--abstract-unix-socket", "--alt-svc", "--aws-sigv4", "--cacert", "--capath", "--cert", "--cert-type", "--ciphers", "--config", "--connect-timeout", "--connect-to", "--continue-at", "--cookie", "--crlfile", "--curves", "--data", "--data-ascii", "--data-binary", "--data-raw", "--data-urlencode", "--delegation", "--dns-interface", "--dns-ipv4-addr", "--dns-ipv6-addr", "--dns-servers", "--doh-url", "--engine", "--etag-compare", "--expect100-timeout", "--form", "--form-escape", "--form-string", "--ftp-account", "--ftp-alternative-to-user", "--ftp-port", "--ftp-ssl-ccc-mode", "--happy-eyeballs-timeout-ms", "--header", "--hostpubmd5", "--hostpubsha256", "--hsts", "--interface", "--json", "--keepalive-time", "--key", "--key-type", "--krb", "--libcurl", "--limit-rate", "--local-port", "--login-options", "--mail-auth", "--mail-from", "--mail-rcpt", "--max-filesize", "--max-redirs", "--max-time", "--netrc-file", "--noproxy", "--oauth2-bearer", "--output", "--pass", "--pinnedpubkey", "--preproxy", "--proto", "--proto-default", "--proto-redir", "--proxy", "--proxy-cacert", "--proxy-capath", "--proxy-cert", "--proxy-cert-type", "--proxy-ciphers", "--proxy-crlfile", "--proxy-header", "--proxy-key", "--proxy-key-type", "--proxy-pass", "--proxy-pinnedpubkey", "--proxy-service-name", "--proxy-tls13-ciphers", "--proxy-tlspassword", "--proxy-tlsuser", "--proxy-user", "--pubkey", "--quote", "--range", "--rate", "--referer", "--request", "--resolve", "--retry", "--retry-delay", "--retry-max-time", "--sasl-authzid", "--service-name", "--socks5", "--socks5-gssapi-service", "--speed-limit", "--speed-time", "--ssl-reqd", "--stderr", "--telnet-option", "--tftp-blksize", "--time-cond", "--tls-max", "--tls13-ciphers", "--tlspassword", "--tlsuser", "--trace-config", "--unix-socket", "--upload-file", "--url-query", "--user", "--user-agent", "--variable", "--write-out"]);
+/** curl's short options that take a value, attached to the cluster or as the next word; `-c` and `-D` name files and are read separately. */
+const CURL_VALUE_LETTERS = "bdeFHKmoPQrTuwxyzACEUX";
+/** wget's long options that take the next word as their value when it is not attached with `=`. */
+const WGET_VALUES = new Set(["--accept", "--accept-regex", "--append-output", "--base", "--bind-address", "--body-data", "--body-file", "--ca-certificate", "--ca-directory", "--certificate", "--certificate-type", "--ciphers", "--compression", "--connect-timeout", "--dns-timeout", "--domains", "--exclude-directories", "--exclude-domains", "--execute", "--header", "--http-password", "--http-user", "--https-only", "--ignore-length", "--include-directories", "--input-file", "--level", "--limit-rate", "--load-cookies", "--local-encoding", "--max-redirect", "--method", "--output-file", "--password", "--post-data", "--post-file", "--private-key", "--private-key-type", "--proxy-password", "--proxy-user", "--quota", "--random-file", "--read-timeout", "--referer", "--regex-type", "--reject", "--reject-regex", "--remote-encoding", "--restrict-file-names", "--retry-connrefused", "--save-cookies", "--secure-protocol", "--start-pos", "--timeout", "--tries", "--user", "--user-agent", "--wait", "--waitretry", "--warc-cdx", "--warc-header", "--warc-max-size", "--warc-tempdir"]);
+/** wget's short options that take a value, attached to the cluster or as the next word; `-O` and `-P` are read separately. */
+const WGET_VALUE_LETTERS = "aoUetTARIXDlQwiB";
+
+/** The file name a download of `url` lands in: curl strips the query, wget keeps it and percent-decodes; a bare directory is wget's `index.html` and no name at all for curl. */
+function downloadName(url: string, wget: boolean): string | undefined {
+  const bare = url.split("#")[0]!;
+  const address = wget ? bare : bare.split("?")[0]!;
+  const name = address.slice(address.lastIndexOf("/") + 1);
+  if (!name) return wget ? `index.html${bare.includes("?") ? `?${bare.split("?").slice(1).join("?")}` : ""}` : undefined;
+  if (/[{}\[\]]/.test(name)) return undefined;
+  if (!wget) return name === "." || name === ".." ? undefined : name;
+  try { return decodeURIComponent(name); } catch { return name; }
+}
+
+/**
+ * The files a `curl` or `wget` command writes without naming them as an output option: curl's `-O` remote name (under
+ * `--output-dir`), its `-c` cookie jar and `-D` header dump, and wget's default download name (under `-P`). An explicit
+ * output option, `--spider`, recursion and a server-chosen name leave wget's name to whoever counts those.
+ */
+function downloadFiles(verb: string | undefined, rest: string[]): string[] {
+  if (verb !== "curl" && verb !== "wget") return [];
+  const wget = verb === "wget";
+  const files: string[] = [];
+  let dir = "", remote = false, remoteAll = false, named = false, spider = false, recursive = false, serverName = false;
+  const urls: string[] = [];
+  const take = (at: number, attached: string) => attached || rest[at + 1] || "";
+  for (let at = 0; at < rest.length; at++) {
+    const word = rest[at]!;
+    if (word === "--") { urls.push(...rest.slice(at + 1)); break; }
+    if (!word.startsWith("-") || word === "-") { urls.push(word); continue; }
+    if (word.startsWith("--")) {
+      const eq = word.indexOf("=");
+      const name = eq === -1 ? word : word.slice(0, eq);
+      const attached = eq === -1 ? "" : word.slice(eq + 1);
+      const value = () => { const v = take(at, attached); if (!attached) at++; return v; };
+      if (!wget && (name === "--remote-name" || name === "--remote-name-all")) { if (name.endsWith("-all")) remoteAll = true; else remote = true; }
+      else if (!wget && name === "--output-dir") dir = value();
+      else if (!wget && (name === "--cookie-jar" || name === "--dump-header")) { const file = value(); if (file && file !== "-") files.push(file); }
+      else if (!wget && name === "--url") urls.push(value());
+      else if (wget && name === "--directory-prefix") dir = value();
+      else if (wget && name === "--output-document") { named = true; value(); }
+      else if (wget && name === "--spider") spider = true;
+      else if (wget && /^(?:--recursive|--mirror|--page-requisites|--force-directories)$/.test(name)) recursive = true;
+      else if (!wget && name === "--remote-header-name") serverName = true;
+      else if (wget && /^(?:--content-disposition|--trust-server-names)$/.test(name)) serverName = true;
+      else if ((wget ? WGET_VALUES : CURL_VALUES).has(name) && !attached) at++;
+      continue;
+    }
+    const letters = word.slice(1);
+    for (let i = 0; i < letters.length; i++) {
+      const letter = letters[i]!;
+      const attached = letters.slice(i + 1);
+      const value = () => { const v = take(at, attached); if (!attached) at++; return v; };
+      if (!wget && letter === "O") { remote = true; continue; }
+      if (!wget && (letter === "c" || letter === "D")) { const file = value(); if (file && file !== "-") files.push(file); break; }
+      if (wget && letter === "P") { dir = value(); break; }
+      if (wget && letter === "O") { named = true; value(); break; }
+      if (wget && /[rmpx]/.test(letter)) recursive = true;
+      if (!wget && letter === "J") serverName = true;
+      if ((wget ? WGET_VALUE_LETTERS : CURL_VALUE_LETTERS).includes(letter)) { value(); break; }
+    }
+  }
+  if (wget && (named || spider || recursive || serverName)) return files;
+  if (!wget && serverName) return files;
+  for (const url of urls) {
+    if (!wget && !remote && !remoteAll) continue;
+    remote = false;
+    const name = downloadName(url, wget);
+    if (name) files.push(dir ? path.join(dir, name) : name);
+  }
+  return files;
+}
+
+/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and curl/wget download files, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
   return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...downloadFiles(verb, rest)].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
