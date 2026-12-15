@@ -1,0 +1,29 @@
+// spec/backend/projects.md, "Complete the contribution rules that generate the project skills"
+import { assert, describe, it } from "@effect/vitest"
+import { fieldsCompleteOf } from "../src/projects/store/codec.vibe"
+
+function manifest(approvedScope: string) {
+  return {
+    contribution: {
+      approvedScope,
+      contributionGuide: "guide",
+      supportedTasks: "tasks",
+      requiredTests: "tests",
+      reviewExpectations: "review",
+      securityContact: "security",
+      closurePolicy: "closure",
+      maintainerNotes: "notes",
+    },
+  } as unknown as Parameters<typeof fieldsCompleteOf>[0]
+}
+
+describe("complete contribution fields", () => {
+  it("does not count a whitespace-only approved scope as complete", () => {
+    assert.strictEqual(fieldsCompleteOf(manifest("      ")), false)
+    assert.strictEqual(fieldsCompleteOf(manifest("  abc  ")), false)
+  })
+
+  it("counts a real approved scope as complete", () => {
+    assert.strictEqual(fieldsCompleteOf(manifest("fix bugs")), true)
+  })
+})
