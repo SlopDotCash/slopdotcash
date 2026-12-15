@@ -71,6 +71,12 @@ const pairHash = (left: Bytes32, right: Bytes32) => keccak256(`0x01${left.slice(
 /** @throws {RangeError} */
 export function allocationRoot(entries: ReadonlyArray<MonthlyEntry>): Bytes32 {
   if (entries.length === 0) throw new RangeError("Empty monthly allocation");
+  const sources = new Set<string>();
+  for (const entry of entries) {
+    const source = entry.sourceDigest.toLowerCase();
+    if (sources.has(source)) throw new RangeError("Repeated monthly source");
+    sources.add(source);
+  }
   let level = entries.map(monthlyLeaf);
   while (level.length > 1) level = Array.from({ length: Math.ceil(level.length / 2) }, (_, i) => (2 * i + 1 < level.length ? pairHash(level[2 * i], level[2 * i + 1]) : level[2 * i]));
   return level[0];
@@ -113,10 +119,11 @@ export function sumNode(left: AllocationNode, right: AllocationNode): Allocation
 
 /** @throws {RangeError} */
 export function sumTree(entries: ReadonlyArray<MonthlyEntry>): SumTree {
-  const sources = new Set<Bytes32>();
+  const sources = new Set<string>();
   const leaves = entries.map((entry): AllocationNode => {
-    if (sources.has(entry.sourceDigest)) throw new RangeError("Repeated monthly source");
-    sources.add(entry.sourceDigest);
+    const source = entry.sourceDigest.toLowerCase();
+    if (sources.has(source)) throw new RangeError("Repeated monthly source");
+    sources.add(source);
     return { hash: monthlyLeaf(entry), total: entry.gross };
   });
   const levels = [leaves];
