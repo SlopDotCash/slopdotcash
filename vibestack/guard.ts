@@ -273,11 +273,101 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+/** tar long options that take the next word as their value. */
+const TAR_VALUES = new Set(["--add-file","--after-date","--blocking-factor","--checkpoint-action","--directory","--exclude","--exclude-from","--exclude-ignore","--exclude-ignore-recursive","--exclude-tag","--exclude-tag-all","--exclude-tag-under","--file","--files-from","--format","--group","--group-map","--hole-detection","--index-file","--info-script","--label","--level","--listed-incremental","--mode","--mtime","--new-volume-script","--newer","--newer-mtime","--no-quote-chars","--owner","--owner-map","--quote-chars","--quoting-style","--record-size","--rmt-command","--rsh-command","--sort","--sparse-version","--starting-file","--strip-components","--suffix","--tape-length","--to-command","--transform","--use-compress-program","--volno-file","--warning","--xattrs-exclude","--xattrs-include","--xform"]);
+/** The files a tar or unzip command writes: extraction targets under `-C`/`-d`, or the archive a creating tar writes. */
+function archiveWrites(verb: string, rest: string[], dir: string): string[] {
+  if (verb === "tar") {
+    let mode = "", archive: string | undefined, at = dir, strip = 0, stdout = false;
+    const members: string[] = [];
+    const take = (letter: string, value: string | undefined) => {
+      if (letter === "f") archive = value;
+      else if (letter === "C" && value !== undefined) at = path.resolve(at, value);
+    };
+    let i = 0;
+    if (rest[0] && !rest[0].startsWith("-") && /^[A-Za-z]+$/.test(rest[0]) && /[cxtrudA]/.test(rest[0])) {
+      const old = rest[0];
+      mode = [...old].find((letter) => "cxtrudA".includes(letter)) ?? "";
+      if (old.includes("O")) stdout = true;
+      i = 1;
+      if (old.includes("f")) archive = rest[i++];
+    }
+    for (; i < rest.length; i++) {
+      const word = rest[i]!;
+      if (word === "--") { for (i++; i < rest.length; i++) members.push(path.resolve(at, rest[i]!.split("/").slice(strip).join("/"))); break; }
+      if (word.startsWith("--")) {
+        const [name, inline] = word.split(/=(.*)/s, 2) as [string, string | undefined];
+        const value = inline ?? (TAR_VALUES.has(name) ? rest[++i] : undefined);
+        if (name === "--extract" || name === "--get") mode = "x";
+        else if (name === "--create") mode = "c";
+        else if (name === "--list") mode = "t";
+        else if (name === "--append") mode = "r";
+        else if (name === "--update") mode = "u";
+        else if (name === "--catenate" || name === "--concatenate") mode = "A";
+        else if (name === "--diff" || name === "--compare") mode = "d";
+        else if (name === "--to-stdout" || name === "--to-command") stdout = true;
+        else if (name === "--one-top-level" && inline !== undefined) at = path.resolve(at, inline);
+        else if (name === "--file") archive = value;
+        else if (name === "--directory" && value !== undefined) at = path.resolve(at, value);
+        else if (name === "--strip-components") strip = Math.max(0, Number.parseInt(value ?? "", 10) || 0);
+        continue;
+      }
+      if (word.startsWith("-") && word !== "-") {
+        const cluster = word.slice(1);
+        for (let j = 0; j < cluster.length; j++) {
+          const letter = cluster[j]!;
+          if ("cxtrudA".includes(letter)) mode = letter;
+          else if (letter === "O") stdout = true;
+          else if ("fCTFgVbLIKN".includes(letter)) {
+            const value = j + 1 < cluster.length ? cluster.slice(j + 1) : rest[++i];
+            take(letter, value);
+            break;
+          }
+        }
+        continue;
+      }
+      members.push(path.resolve(at, word.split("/").slice(strip).join("/")));
+    }
+    if (mode === "x") return stdout ? [] : members.length ? members : [at];
+    if (mode !== "" && "cruA".includes(mode) && archive && archive !== "-") return [path.resolve(dir, archive)];
+    return [];
+  }
+  if (verb === "unzip") {
+    let exdir = dir, junk = false, lower = false, pipe = false, seenArchive = false, excluded = false;
+    const members: string[] = [];
+    for (let i = 0; i < rest.length; i++) {
+      const word = rest[i]!;
+      if (/^-[A-Za-z]+$/.test(word)) {
+        const cluster = word.slice(1);
+        for (let j = 0; j < cluster.length; j++) {
+          const letter = cluster[j]!;
+          if ("plvtzZ".includes(letter)) pipe = true;
+          else if (letter === "j") junk = true;
+          else if (letter === "L") lower = true;
+          else if (letter === "x") excluded = true;
+          else if ("dOIP".includes(letter)) {
+            const value = j + 1 < cluster.length ? cluster.slice(j + 1) : rest[++i];
+            if (letter === "d" && value !== undefined) { exdir = path.resolve(dir, value); excluded = false; }
+            break;
+          }
+        }
+        continue;
+      }
+      if (!seenArchive) { seenArchive = true; continue; }
+      if (!excluded) members.push(word);
+    }
+    if (pipe || !seenArchive) return [];
+    const place = (member: string) => path.resolve(exdir, lower ? (junk ? path.basename(member) : member).toLowerCase() : junk ? path.basename(member) : member);
+    return members.length ? members.map(place) : [exdir];
+  }
+  return [];
+}
+/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and tar/unzip extraction targets, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
   return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    const targets = [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return verb ? [...targets, ...archiveWrites(verb, rest, dir)] : targets;
   });
 }
 
