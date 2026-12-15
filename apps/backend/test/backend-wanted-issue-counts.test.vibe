@@ -1,0 +1,17 @@
+// spec/backend/mergeActivity.md, "Wanted issues are read with the activity and their label is created once"
+import { assert, describe, it } from "@effect/vitest"
+import { wantedOf } from "../src/projects/mergeActivity/github.vibe"
+
+const node = { number: 7, title: "Help wanted", url: "https://github.com/owner/repo/issues/7", closedByPullRequestsReferences: { totalCount: 2 } }
+
+describe("wanted issue counts", () => {
+  it("refuses a non-positive number and a fractional or negative count", () => {
+    assert.strictEqual(wantedOf("owner/repo", { ...node, number: 0, url: "https://github.com/owner/repo/issues/0" }), undefined)
+    assert.strictEqual(wantedOf("owner/repo", { ...node, closedByPullRequestsReferences: { totalCount: 1.5 } }), undefined)
+    assert.strictEqual(wantedOf("owner/repo", { ...node, closedByPullRequestsReferences: { totalCount: -1 } }), undefined)
+  })
+
+  it("keeps a wanted issue with whole counts", () => {
+    assert.deepStrictEqual(wantedOf("owner/repo", node), { number: 7, title: "Help wanted", url: node.url, openPullRequests: 2 })
+  })
+})
