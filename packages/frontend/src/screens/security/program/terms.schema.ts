@@ -44,7 +44,7 @@ export const ProgramTerms = Schema.Struct({
   responseTargets: Schema.Struct({ acknowledgeHours: Schema.Number, triageBusinessDays: Schema.Number, updateIntervalDays: Schema.Number }),
   disclosure: Schema.String,
   safeHarbor: Schema.String,
-});
+}).check(Schema.makeFilter((terms) => !(terms.split.researcherBasisPoints === 10000 && terms.split.slopBasisPoints === 0) || terms.fundingPolicy === "after-approval", { expected: "a security program full-award split accompanies after-approval funding" }));
 
 export const ProgramProject = Schema.Struct({
   id: Schema.String,
