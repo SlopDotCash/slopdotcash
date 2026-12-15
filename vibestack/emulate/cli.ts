@@ -175,7 +175,7 @@ function getAllFlags(parsed: ParsedFlags, name: string): readonly string[] {
   return parsed.values.get(name) ?? [];
 }
 
-function parseHeaderFlags(rawHeaders: readonly string[]): Record<string, string> {
+export function parseHeaderFlags(rawHeaders: readonly string[]): Record<string, string> {
   const out: Record<string, string> = {};
   for (const raw of rawHeaders) {
     const colon = raw.indexOf(":");
@@ -183,6 +183,7 @@ function parseHeaderFlags(rawHeaders: readonly string[]): Record<string, string>
     const key = raw.slice(0, colon).trim();
     const val = raw.slice(colon + 1).trim();
     if (!key) throw new Error("Invalid --header flag: header name cannot be empty");
+    for (const existing of Object.keys(out)) if (existing.toLowerCase() === key.toLowerCase()) delete out[existing];
     out[key] = val;
   }
   return out;
