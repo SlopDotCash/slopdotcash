@@ -82,6 +82,7 @@ checkout. In a Slop shell, set `VIBESTACK_EMULATORS_DIR` to its absolute path.
 ```sh
 pnpm cli emulate twins x cloudflare --run smoke --json
 pnpm cli emulate twins x cloudflare --run smoke --browse --json
+pnpm cli emulate twins x cloudflare --run smoke --tasks --json
 ```
 
 The first command gives browser and API links into the same synthetic run.
@@ -91,6 +92,11 @@ fresh run and checks sign-in, demo verification, search and reset. Set
 a loopback origin other than `http://127.0.0.1:4319`. These checks supply
 local simulation evidence only. The API emulator manifest, live captures,
 OAuth credentials and provider verification status are separate.
+
+With `--tasks`, give the browser agent a selected site's `data.tasks[].prompt`.
+Check `requiresConfirmation` before the final action. A read-only site
+returns a research task. Run the command again to check `completed` in the
+same run. Adding `--browse` keeps browser QA in its own isolated session.
 
 ## Contributing
 

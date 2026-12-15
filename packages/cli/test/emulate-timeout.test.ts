@@ -70,7 +70,11 @@ describe("emulate --timeout flag and lifecycle subcommands", () => {
     };
     expect(helpPayload.ok).toBe(true);
     expect(helpPayload.command).toBe("help");
-    expect(helpPayload.data.usage).toBe("pnpm cli emulate <audit|status|capture|verify|start|stop|ps> [options] [--json] | pnpm cli emulate twins [site ...] [--run <name>] [--browse] [--json]");
+    expect(helpPayload.data.usage).toBe("pnpm cli emulate <audit|status|capture|verify|start|stop|ps> [options] [--json] | pnpm cli emulate twins [site ...] [--run <name>] [--browse] [--tasks] [--json]");
+    expect(helpPayload.data.flags.tasks).toEqual({
+      kind: "boolean",
+      description: "Show browser practice prompts and progress for this run",
+    });
     expect(helpPayload.data.flags.timeout).toEqual({
       kind: "string",
       description: "Readiness or shutdown timeout in milliseconds for start or stop",
@@ -89,6 +93,7 @@ describe("emulate --timeout flag and lifecycle subcommands", () => {
     expect(human.out()).toContain("<audit|status|capture|verify|start|stop|ps>");
     expect(human.out()).toContain("--timeout <value>");
     expect(human.out()).toContain("--browse");
+    expect(human.out()).toContain("--tasks");
   });
 
   test('website checks refuse live API capture arguments in either direction (spec/governance.md, "Story: Complete the approved MVP with auditable evidence")', async () => {
@@ -96,6 +101,8 @@ describe("emulate --timeout flag and lifecycle subcommands", () => {
       [["emulate", "twins", "x", "--url", "https://example.invalid"], "--url is unavailable for website twins."],
       [["emulate", "twins", "x", "--run", "local", "--header", "x-test: private"], "--header is unavailable for website twins."],
       [["emulate", "capture", "--browse"], "--run and --browse require emulate twins."],
+      [["emulate", "capture", "--tasks"], "--tasks requires emulate twins."],
+      [["emulate", "twins", "gmail", "--tasks", "--url", "https://example.invalid"], "--url is unavailable for website twins."],
     ] as const) {
       const rec = createRecorder();
       expect(await runCli({ argv: [...argv, "--json"], commands, rootDir: process.cwd(), cwd: process.cwd(), io: rec.io })).toBe(2);

@@ -6,6 +6,7 @@ import { buildDelegatedArgs, runDelegatedTool } from "./delegate.ts";
 interface EmulateFlags {
   readonly run: string | undefined;
   readonly browse: boolean;
+  readonly tasks: boolean;
   readonly manifest: string | undefined;
   readonly "strict-verified": boolean;
   readonly service: string | undefined;
@@ -30,7 +31,7 @@ function parsePositiveTimeout(raw: string): string | undefined {
 }
 
 interface WebsiteClient {
-  websiteCommand(options: { sites: readonly string[]; run: string | undefined; browse: boolean }): Promise<CommandResult>;
+  websiteCommand(options: { sites: readonly string[]; run: string | undefined; browse: boolean; tasks: boolean }): Promise<CommandResult>;
 }
 
 function isWebsiteClient(value: unknown): value is WebsiteClient {
@@ -40,7 +41,7 @@ function isWebsiteClient(value: unknown): value is WebsiteClient {
 // spec/governance.md, "Story: Complete the approved MVP with auditable evidence"
 async function runWebsites(sites: readonly string[], flags: EmulateFlags): Promise<CommandResult> {
   for (const [name, value] of Object.entries(flags)) {
-    if (name === "run" || name === "browse" || value === undefined || value === false || (Array.isArray(value) && value.length === 0)) continue;
+    if (name === "run" || name === "browse" || name === "tasks" || value === undefined || value === false || (Array.isArray(value) && value.length === 0)) continue;
     return { ok: false, message: `--${name} is unavailable for website twins. Use VIBESTACK_TWINS_URL for the loopback server.`, exitCode: 2 };
   }
   const root = process.env.VIBESTACK_EMULATORS_DIR;
@@ -49,7 +50,10 @@ async function runWebsites(sites: readonly string[], flags: EmulateFlags): Promi
   }
   const client: unknown = await import(pathToFileURL(path.join(root, "qa/consumer.mjs")).href);
   if (!isWebsiteClient(client)) return { ok: false, message: "Update the vibestack-emulators checkout to use website checks.", exitCode: 2 };
-  return client.websiteCommand({ sites, run: flags.run, browse: flags.browse });
+  if (flags.tasks && (!("practiceTasks" in client) || typeof client.practiceTasks !== "function")) {
+    return { ok: false, message: "Update the vibestack-emulators checkout to use --tasks.", exitCode: 2 };
+  }
+  return client.websiteCommand({ sites, run: flags.run, browse: flags.browse, tasks: flags.tasks });
 }
 
 export async function runEmulate(
@@ -58,6 +62,7 @@ export async function runEmulate(
 ): Promise<CommandResult> {
   const subcommand = positionals[0];
   if (subcommand === "twins") return runWebsites(positionals.slice(1), flags);
+  if (flags.tasks) return { ok: false, message: "--tasks requires emulate twins.", exitCode: 2 };
   if (flags.browse || flags.run !== undefined) return { ok: false, message: "--run and --browse require emulate twins.", exitCode: 2 };
   const { findUnexpectedEmulatePositional, runEmulateCommand } = await import("vibestack/emulate");
   if (subcommand !== undefined) {

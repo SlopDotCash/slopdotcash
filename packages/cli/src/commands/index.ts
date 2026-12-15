@@ -14,7 +14,7 @@ import { verifyLiveCommand } from "./verifyLive.ts";
 const emulateCommand = defineCommand({
   name: "emulate",
   summary: "Audit services, manage API emulators, verify parity or check local website twins",
-  usage: "pnpm cli emulate <audit|status|capture|verify|start|stop|ps> [options] [--json] | pnpm cli emulate twins [site ...] [--run <name>] [--browse] [--json]",
+  usage: "pnpm cli emulate <audit|status|capture|verify|start|stop|ps> [options] [--json] | pnpm cli emulate twins [site ...] [--run <name>] [--browse] [--tasks] [--json]",
   flags: {
     run: {
       kind: "string",
@@ -23,6 +23,10 @@ const emulateCommand = defineCommand({
     browse: {
       kind: "boolean",
       description: "Exercise selected website twins in an isolated Puppeteer run",
+    },
+    tasks: {
+      kind: "boolean",
+      description: "Show browser practice prompts and progress for this run",
     },
     manifest: {
       kind: "string",
