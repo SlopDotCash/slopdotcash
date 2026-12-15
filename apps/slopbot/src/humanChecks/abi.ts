@@ -202,7 +202,29 @@ export function eventNameOf(text: string): CheckEventName | undefined {
 export function storedFields(text: string): CheckEventFields | undefined {
   try {
     const parsed: unknown = JSON.parse(text);
-    return typeof parsed === "object" && parsed !== null && !Array.isArray(parsed) ? parsed : undefined;
+    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return undefined;
+    const fields = parsed as Readonly<Record<string, unknown>>;
+    const shaped = Object.entries(fields).every(([key, value]) => {
+      switch (key) {
+        case "checkId":
+        case "digest":
+          return typeof value === "string" && word.test(value);
+        case "requester":
+        case "checker":
+        case "payee":
+        case "from":
+          return typeof value === "string" && address.test(value);
+        case "amount":
+          return typeof value === "string" && /^(0|[1-9][0-9]*)$/u.test(value);
+        case "shareBps":
+          return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 && value <= 10_000;
+        case "refund":
+          return typeof value === "boolean";
+        default:
+          return false;
+      }
+    });
+    return shaped ? (fields as CheckEventFields) : undefined;
   } catch {
     return undefined;
   }
