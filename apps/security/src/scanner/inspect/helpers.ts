@@ -322,8 +322,8 @@ const NON_EXECUTING = options(
     "apt apt-get yum dnf apk brew port pacman zypper choco snap",
 );
 
-const AWK_EXECUTING = /\bsystem\s*\(|\|\s*["']|\bgetline\b[^\n]*\|/u;
-const SED_EXECUTING = /(?:^|[;{\n])\s*(?:[0-9]+(?:\s*,\s*(?:[0-9]+|\$))?|\$|\/[^/\n]*\/)?\s*e(?:\s|$)|\bs([/|#,:;@!%~_-])(?:\\.|(?!\1)[^\n])*\1(?:\\.|(?!\1)[^\n])*\1[0-9a-z]*e(?:\s|$|;)/u;
+const AWK_EXECUTING = /\bsystem\s*\(|\|\s*["']|\|\s*getline\b|\bgetline\b[^\n]*\||\b(?:print|printf)\b[^\n;{}]*\|\s*[A-Za-z_]\w*\s*(?:[;})]|$)/u;
+const SED_EXECUTING = /(?:^|[;{\n])\s*(?:(?:[0-9]+(?:\s*,\s*(?:[0-9]+|\$|\/[^/\n]*\/))?|\$|\/[^/\n]*\/(?:\s*,\s*(?:[0-9]+|\$|\/[^/\n]*\/))?)\s*!?\s*e|e)(?:\s|$)|\bs([/|#,:;@!%~_-])(?:\\.|(?!\1)[^\n])*\1(?:\\.|(?!\1)[^\n])*\1[0-9a-z]*e(?:\s|$|;)/u;
 
 function executingFilter(name: string, words: ReadonlyArray<Word>): boolean {
   if (/^(?:g|m|n)?awk$/u.test(name)) return words.some((word) => AWK_EXECUTING.test(word.value));

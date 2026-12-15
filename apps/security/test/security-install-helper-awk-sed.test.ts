@@ -21,11 +21,20 @@ describe('localInstallHelpers awk/sed execution (spec/security/admission.md, "Ev
     assert.deepStrictEqual(run("sed '1,2e ./helper.sh' package.json"), { included: [], gap: true });
     assert.deepStrictEqual(run("sed '/x/e ./helper.sh' package.json"), { included: [], gap: true });
     assert.deepStrictEqual(run("sed 's|x|y|e' package.json"), { included: [], gap: true });
+    assert.deepStrictEqual(run("awk 'BEGIN { \"./helper.sh\" | getline line }'"), { included: [], gap: true });
+    assert.deepStrictEqual(run("awk 'BEGIN { c = \"./helper.sh\"; c | getline line }'"), { included: [], gap: true });
+    assert.deepStrictEqual(run("awk 'BEGIN { c = \"./helper.sh\"; print \"x\" | c }'"), { included: [], gap: true });
+    assert.deepStrictEqual(run("sed '1!e ./helper.sh' package.json"), { included: [], gap: true });
+    assert.deepStrictEqual(run("sed '/x/!e ./helper.sh' package.json"), { included: [], gap: true });
   });
 
   it("plain awk and sed filtering stays covered", () => {
     assert.deepStrictEqual(run("awk '{ print $1 }' package.json"), { included: [], gap: false });
     assert.deepStrictEqual(run("sed -n '1p' package.json"), { included: [], gap: false });
     assert.deepStrictEqual(run("sed 's/x/y/' package.json"), { included: [], gap: false });
+    assert.deepStrictEqual(run("awk '/a|b/ { print $1 }' package.json"), { included: [], gap: false });
+    assert.deepStrictEqual(run("awk '{ print \"a | b\" }' package.json"), { included: [], gap: false });
+    assert.deepStrictEqual(run("sed -n '1!p' package.json"), { included: [], gap: false });
+    assert.deepStrictEqual(run("sed '/x/!d' package.json"), { included: [], gap: false });
   });
 });
