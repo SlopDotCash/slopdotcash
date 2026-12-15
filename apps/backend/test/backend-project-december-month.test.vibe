@@ -1,0 +1,47 @@
+// spec/backend/projects.md, "Appending a repository pauses the project and its work counts from next month"
+import { assert, describe, it } from "@effect/vitest"
+import { projectState } from "../src/projects/store/codec.vibe"
+
+function manifest(repositories: ReadonlyArray<{ id: string; githubId?: string }>, monthlyCapMinor: string) {
+  return {
+    id: "demo",
+    status: "active",
+    listingTier: "community",
+    steward: { github: { actorId: "51", nodeId: "U_51", login: "member-51" } },
+    authority: { repositoryId: "3101", repositoryNodeId: "R_3101" },
+    terms: { repositoryLicense: { state: "verified", spdx: "MIT", url: null, commitSha: null, fileSha256: null } },
+    repositories,
+    reward: { kind: "monthly-pool", chain: "base", fundingState: "pledged", committedMinor: "0", monthlyCapMinor, paymentMode: "disabled" },
+    funding: {},
+  }
+}
+
+function revision(revisionNumber: number, kind: "Created" | "RepositoryAppended", createdAt: string, current: ReturnType<typeof manifest>) {
+  return {
+    row: { revision: revisionNumber, manifest: "{}", manifest_sha256: "a".repeat(64), reason: "test", actor_github_id: "51", actor_github_login: "member-51", created_at: createdAt, kind },
+    manifest: current,
+    kind,
+  }
+}
+
+describe("project December month", () => {
+  it("a repository appended in December counts from January, not month thirteen", () => {
+    const first = manifest([{ id: "owner/demo" }], "1000000")
+    const second = manifest([{ id: "owner/demo" }, { id: "owner/extra", githubId: "3102" }], "2000000")
+    const state = projectState({
+      projectId: "demo",
+      project: { id: "demo", revision: 2, status: "active", manifest: "{}", manifest_sha256: "a".repeat(64), created_at: "2026-11-15T00:00:00.000Z", updated_at: "2026-12-15T00:00:00.000Z", source_application_id: null, referrer_github_id: null, referrer_github_login: null },
+      current: second,
+      revisions: [
+        revision(1, "Created", "2026-11-15T00:00:00.000Z", first),
+        revision(2, "RepositoryAppended", "2026-12-15T00:00:00.000Z", second),
+      ],
+      applications: [],
+    }, { administrators: [], month: 202612 })
+    assert.deepStrictEqual(state.starts, [
+      { repositoryId: 3101, month: 202611 },
+      { repositoryId: 3102, month: 202701 },
+    ])
+    assert.deepStrictEqual(state.economic, [{ fromMonth: 202701, revision: 2 }])
+  })
+})

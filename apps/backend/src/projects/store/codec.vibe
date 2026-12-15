@@ -236,7 +236,7 @@ function startsOf(revisions: ReadonlyArray<Revisioned>) {
       if (starts.some((start) => start.repositoryId === repositoryId)) continue
       const created = monthOf(entry.row.created_at)
       const explicit = entry.kind === "AdminException" ? entry.manifest.repositories[index]?.countsFrom : undefined
-      const month = starts.length === 0 ? created : explicit !== undefined ? monthOf(explicit) : created + 1
+      const month = starts.length === 0 ? created : explicit !== undefined ? monthOf(explicit) : nextMonth(created)
       starts.push({ repositoryId, month })
     }
   }
@@ -248,7 +248,7 @@ function economicOf(revisions: ReadonlyArray<Revisioned>) {
     const previous = revisions[index - 1]?.manifest
     if ((entry.kind !== "OwnerUpdate" && entry.kind !== "RepositoryAppended" && entry.kind !== "AdminException") || previous === undefined) return []
     if (sameJson(previous.reward, entry.manifest.reward) && sameJson(previous.rewardAsset, entry.manifest.rewardAsset)) return []
-    const fromMonth = monthOf(entry.row.created_at) + 1
+    const fromMonth = nextMonth(monthOf(entry.row.created_at))
     return fromMonth > clockStart ? [{ fromMonth, revision: entry.row.revision }] : []
   })
 }
