@@ -25,7 +25,21 @@ describe("shellWrites", () => {
     expect(shellWrites("cd -P gen && echo x > f", "/repo")).toEqual(["/repo/gen/f"]);
     expect(shellWrites("cd -L gen && echo x > f", "/repo")).toEqual(["/repo/gen/f"]);
     expect(shellWrites("cd -- gen && echo x > f", "/repo")).toEqual(["/repo/gen/f"]);
-    expect(shellWrites("cd gen && echo x > f", "/repo")).toEqual(["/repo/gen/f"]);
+        expect(shellWrites("cd gen && echo x > f", "/repo")).toEqual(["/repo/gen/f"]);
+  });
+  it("counts the database a sqlite3 command opens for writing, not a read-only or in-memory one", () => {
+    expect(shellWrites("sqlite3 gen/x.db 'create table t (a);'", "/repo")).toEqual(["/repo/gen/x.db"]);
+    expect(shellWrites("sqlite3 gen/x.db 'select 1;'", "/repo")).toEqual(["/repo/gen/x.db"]);
+    expect(shellWrites("sqlite3 -batch -cmd '.mode list' gen/x.db 'select 1;'", "/repo")).toEqual(["/repo/gen/x.db"]);
+    expect(shellWrites("sqlite3 -separator , -init setup.sql gen/x.db 'select 1;'", "/repo")).toEqual(["/repo/gen/x.db"]);
+    expect(shellWrites("sqlite3 -lookaside 100 10 -pagecache 100 10 gen/x.db", "/repo")).toEqual(["/repo/gen/x.db"]);
+    expect(shellWrites("sqlite3 -- -weird.db 'select 1;'", "/repo")).toEqual(["/repo/-weird.db"]);
+    expect(shellWrites("sqlite3 'file:gen/x.db?mode=rwc' 'select 1;'", "/repo")).toEqual(["/repo/gen/x.db"]);
+    expect(shellWrites("sqlite3 -readonly gen/x.db 'select 1;'", "/repo")).toEqual([]);
+    expect(shellWrites("sqlite3 :memory: 'select 1;'", "/repo")).toEqual([]);
+    expect(shellWrites("sqlite3 'file:gen/x.db?mode=ro' 'select 1;'", "/repo")).toEqual([]);
+    expect(shellWrites("sqlite3 'file:gen/x.db?immutable=1' 'select 1;'", "/repo")).toEqual([]);
+    expect(shellWrites("sqlite3 -version", "/repo")).toEqual([]);
   });
 });
 
