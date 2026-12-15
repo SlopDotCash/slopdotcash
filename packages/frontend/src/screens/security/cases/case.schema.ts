@@ -32,7 +32,7 @@ const AppealTriage = Schema.Struct({
   rationale: Schema.NullOr(Schema.String),
   confidence: Schema.NullOr(Schema.Number),
   escalationReasons: Schema.Array(Schema.String),
-});
+}).check(Schema.makeFilter((triage) => triage.confidence === null || triage.confidence >= 0.9 || triage.escalationReasons.includes("confidence-below-floor"), { expected: "a security case appeal triage confidence below the floor accompanies its below-floor reason" }));
 
 const Recovery = Schema.Struct({
   generation: Schema.Number,
