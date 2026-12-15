@@ -252,18 +252,29 @@ export function carriesGitHubCredential(url: string): boolean {
 }
 
 function substantiveTrajectoryValue(value: unknown, minimumLength: number): boolean {
-  const serialized = typeof value === "string" ? value.trim() : JSON.stringify(value);
+  let serialized: string | undefined;
+  try {
+    serialized = typeof value === "string" ? value.trim() : JSON.stringify(value);
+  } catch {
+    return false;
+  }
   if (!serialized || serialized.length < minimumLength) return false;
   const semantic = serialized.replace(/[^a-z0-9]+/gi, "").toLowerCase();
   return semantic.length >= minimumLength && new Set(semantic).size >= 4;
 }
 
-function hasMeaningfulTrajectoryKey(value: unknown, acceptedKeys: ReadonlySet<string>, minimumLength: number): boolean {
-  if (Array.isArray(value)) return value.some((entry: unknown) => hasMeaningfulTrajectoryKey(entry, acceptedKeys, minimumLength));
+function hasMeaningfulTrajectoryKey(value: unknown, acceptedKeys: ReadonlySet<string>, minimumLength: number, seen: WeakSet<object> = new WeakSet()): boolean {
+  if (Array.isArray(value)) {
+    if (seen.has(value)) return false;
+    seen.add(value);
+    return value.some((entry: unknown) => hasMeaningfulTrajectoryKey(entry, acceptedKeys, minimumLength, seen));
+  }
   if (!value || typeof value !== "object") return false;
+  if (seen.has(value)) return false;
+  seen.add(value);
   for (const [key, entry] of Object.entries(value)) {
     if (acceptedKeys.has(key.toLowerCase().replace(/[-_]/g, "")) && substantiveTrajectoryValue(entry, minimumLength)) return true;
-    if (hasMeaningfulTrajectoryKey(entry, acceptedKeys, minimumLength)) return true;
+    if (hasMeaningfulTrajectoryKey(entry, acceptedKeys, minimumLength, seen)) return true;
   }
   return false;
 }
