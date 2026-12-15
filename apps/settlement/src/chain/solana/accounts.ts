@@ -22,6 +22,7 @@ export type AccountIssue =
   | "wrongSize"
   | "wrongDiscriminator"
   | "invalidFlag"
+  | "invalidState"
   | "invalidPurpose"
   | "wrongMint"
   | "wrongAuthority"
@@ -144,6 +145,8 @@ export function decodeProject(account: Account | undefined, program: Address): D
   return decodedBy(() => {
     const data = anchored(account, program, PROJECT_SIZES, "Project");
     const pending = key(data, 257);
+    const purpose = purposeAt(data, 306);
+    if (purpose !== "Ordinary" && (flag(data, 315) || readU64(data, 307) !== 0n || readU64(data, 324) !== 0n || (data.length === PROJECT_SIZE && readU64(data, 332) !== 0n))) throw new Refused("invalidState");
     return {
       owner: key(data, 8),
       projectId: hash(data, 40),
@@ -163,7 +166,7 @@ export function decodeProject(account: Account | undefined, program: Address): D
       rotationEffectiveAt: readI64(data, 289),
       rotationConfirmed: flag(data, 297),
       rotationDelay: readI64(data, 298),
-      purpose: purposeAt(data, 306),
+      purpose,
       monthlyCap: readU64(data, 307),
       monthlyEnabled: flag(data, 315),
       accruedFees: readU64(data, 316),
