@@ -9,5 +9,8 @@ describe("points rate-limit principal", () => {
     assert.strictEqual(pointsPrincipal({ "cf-connecting-ip": "203.0.113.7" }), "203.0.113.7")
     assert.strictEqual(pointsPrincipal({ "cf-connecting-ip": "  " }), "unattributed")
     assert.strictEqual(pointsPrincipal({}), "unattributed")
+    assert.strictEqual(pointsPrincipal({ "cf-connecting-ip": "a".repeat(64) }), "a".repeat(64))
+    assert.strictEqual(pointsPrincipal({ "cf-connecting-ip": "a".repeat(65) }), "unattributed")
+    assert.strictEqual(pointsPrincipal({ "cf-connecting-ip": ` ${"2001:db8::1".padEnd(80, "0")} ` }), "unattributed")
   })
 })

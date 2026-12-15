@@ -64,6 +64,10 @@ export function accountSettings(vars: AccountVars) {
   })
 }
 
+// `cf-connecting-ip` is set by the Cloudflare edge in its canonical spelling, not by the
+// client, so trimming and lowercasing is enough to make one address one principal; equivalent
+// spellings of the same address do not arrive in this header. A value longer than any real
+// address (64 chars) is not an address at all and joins the shared `unattributed` bucket.
 export function pointsPrincipal(headers: Readonly<Record<string, string | undefined>>) {
   const address = headers["cf-connecting-ip"]?.trim().toLowerCase()
   return address !== undefined && address !== "" && address.length <= 64 ? address : "unattributed"
