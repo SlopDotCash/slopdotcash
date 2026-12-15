@@ -273,11 +273,60 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+/** Whether a word is a chmod mode: octal, or symbolic clauses like `u+x`, `a+rX` and `-x`. */
+const isMode = (word: string) => /^(?:[0-7]{1,4}|0[0-7]{4})$/.test(word)
+  || word.split(",").every((clause) => /^[ugoa]*([-+=]([rwxXst]*|[ugo]))+$/.test(clause) || /^[-+=][0-7]+$/.test(clause));
+/**
+ * The files a `chmod`, `chown` or `chgrp` segment changes: the operands after its mode, owner or
+ * group, or every operand beside `--reference` (whose file is only read). Options may follow the
+ * operands, long options may abbreviate to a unique prefix, and a chmod mode may start with `-`.
+ * A form that changes nothing — `--help`, an invalid mode, an unknown or ambiguous option, a
+ * missing operand — counts nothing.
+ */
+function permissionWrites(verb: string, rest: string[]): string[] {
+  const longs = ["changes", "silent", "quiet", "verbose", "no-preserve-root", "preserve-root", "recursive", "help", "version", "reference",
+    ...(verb === "chmod" ? [] : ["dereference", "no-dereference"]), ...(verb === "chown" ? ["from"] : [])];
+  const letters = verb === "chmod" ? "cfvR" : "cfvRh";
+  let reference = false, dashMode = false, ended = false;
+  const pending: string[] = [], files: string[] = [];
+  for (let at = 0; at < rest.length; at++) {
+    const word = rest[at]!;
+    if (!ended && word === "--") { ended = true; continue; }
+    if (!ended && word.startsWith("--") && word.length > 2) {
+      const eq = word.indexOf("=");
+      const name = eq === -1 ? word.slice(2) : word.slice(2, eq);
+      const matches = longs.filter((option) => option.startsWith(name));
+      const option = matches.includes(name) ? name : matches.length === 1 ? matches[0] : undefined;
+      if (!option || option === "help" || option === "version") return [];
+      if (option === "reference" || option === "from") {
+        const value = eq === -1 ? rest[++at] : word.slice(eq + 1);
+        if (!value) return [];
+        if (option === "reference") reference = true;
+      } else if (eq !== -1) return [];
+      continue;
+    }
+    if (!ended && verb === "chmod" && word.startsWith("-") && word.length > 1 && isMode(word)) { dashMode = true; continue; }
+    if (!ended && word.startsWith("-") && word.length > 1) {
+      if ([...word.slice(1)].some((letter) => !letters.includes(letter))) return [];
+      continue;
+    }
+    (dashMode || reference ? files : pending).push(word);
+  }
+  if (reference && dashMode) return [];
+  if (reference || dashMode) return [...pending, ...files];
+  const [spec, ...operands] = pending;
+  if (!spec || !operands.length) return [];
+  const valid = verb === "chmod" ? isMode(spec)
+    : verb === "chown" ? /^[\w.-]*(:[\w.-]*)?$/.test(spec) && spec !== ":" && spec !== "."
+      : /^[\w.-]+$/.test(spec);
+  return valid ? operands : [];
+}
+/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i`, `perl -i`, `chmod`, `chown` and `chgrp`, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
   return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    const permission = verb === "chmod" || verb === "chown" || verb === "chgrp" ? permissionWrites(verb, rest) : [];
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...permission].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
