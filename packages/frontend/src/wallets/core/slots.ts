@@ -58,7 +58,11 @@ export function attemptOfText(text: string | null): Attempt {
     return { ...empty, bytesId: text };
   }
   const record = recordOf(parsed);
-  if (record === undefined) return { ...empty, bytesId: text };
+  if (record === undefined) {
+    const blank = typeof parsed === "object" && parsed !== null && !Array.isArray(parsed) &&
+      Object.keys(parsed).length === 2 && (parsed as Record<string, unknown>).attemptId === "" && (parsed as Record<string, unknown>).request === "";
+    return blank ? empty : { ...empty, bytesId: text };
+  }
   return { identity: record.attemptId, bytesId: record.request, hash: record.hash ?? "", candidate: record.candidate ?? "" };
 }
 
