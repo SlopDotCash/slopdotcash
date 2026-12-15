@@ -1,0 +1,15 @@
+// spec/backend/projects.md, "Owner revisions publish at once against the expected revision"
+import { assert, describe, it } from "@effect/vitest"
+import { truncatedReason } from "../src/projects/store/store.vibe"
+
+describe("project revision reason", () => {
+  it.effect("never stores half of a surrogate pair", () => effect {
+    const split = truncatedReason(`${"a".repeat(999)}\u{1F600}tail`)
+    assert.strictEqual(split, "a".repeat(999))
+    assert.strictEqual(split.isWellFormed(), true)
+    const whole = truncatedReason(`${"a".repeat(998)}\u{1F600}tail`)
+    assert.strictEqual(whole, `${"a".repeat(998)}\u{1F600}`)
+    assert.strictEqual(truncatedReason("short"), "short")
+    assert.strictEqual(truncatedReason("a".repeat(1001)), "a".repeat(1000))
+  })
+})

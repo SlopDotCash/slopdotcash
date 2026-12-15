@@ -63,6 +63,13 @@ export error RevisionMissing { projectId: string; event: string }
 export error RevisionMismatch { projectId: string; field: string }
 export error ApplicationMissing { projectId: string; event: string }
 
+export function truncatedReason(reason: string): string {
+  if (reason.length <= 1000) return reason
+  const cut = reason.slice(0, 1000)
+  const last = cut.charCodeAt(cut.length - 1)
+  return last >= 0xd800 && last <= 0xdbff ? cut.slice(0, -1) : cut
+}
+
 const repositoryConflict = /UNIQUE constraint failed: project_repositories\./u
 
 export function isRepositoryConflict(error: ConstraintViolation): boolean {
@@ -241,7 +248,7 @@ effect function created(current: Loaded, after: Registry, action: Action, at: st
   const { projectId } = action
   const stamped = try stamp(projectId, action.revision, "create", after, current.rows)
   const actor = action.revision?.actor
-  const reason = (action.revision?.reason ?? "").slice(0, 1000)
+  const reason = truncatedReason(action.revision?.reason ?? "")
   return {
     stamped,
     writes: [
@@ -266,7 +273,7 @@ effect function published(current: Loaded, after: Registry, action: Action, at: 
   const field = checked(manifest, projectId, after, current.rows)
   if (field !== undefined) throw new RevisionMismatch({ projectId, field })
   const decision = action.revision?.reason
-  const reason = `Published application ${application.id}${decision === undefined ? "" : `: ${decision}`}`.slice(0, 1000)
+  const reason = truncatedReason(`Published application ${application.id}${decision === undefined ? "" : `: ${decision}`}`)
   const pending = sql`EXISTS (SELECT 1 FROM project_applications WHERE id = ${application.id} AND status = 'pending')`
   return {
     stamped: { text, sha256: application.manifest_sha256, manifest },
@@ -275,7 +282,7 @@ effect function published(current: Loaded, after: Registry, action: Action, at: 
       sql`INSERT INTO project_revision_kinds (project_id, revision, kind) SELECT ${projectId}, 1, 'Created' WHERE ${pending}`,
       sql`INSERT INTO projects (id, status, revision, manifest, manifest_sha256, created_at, updated_at, source_application_id, referrer_github_id, referrer_github_login) SELECT ${projectId}, 'paused', 1, ${text}, ${application.manifest_sha256}, ${at}, ${at}, ${application.id}, ${application.referrer_github_id}, ${application.referrer_github_login} WHERE ${pending}`,
       ...repositoryKeysOf(manifest).map((key) => sql`INSERT INTO project_repositories (repository_key, project_id) SELECT ${key}, ${projectId} WHERE ${pending}`),
-      sql`UPDATE project_applications SET status = 'approved', decided_at = ${at}, decided_by_github_id = ${application.applicant_github_id}, decided_by_github_login = ${application.applicant_github_login}, decision_reason = ${decision?.slice(0, 1000) ?? null} WHERE id = ${application.id} AND status = 'pending'`,
+      sql`UPDATE project_applications SET status = 'approved', decided_at = ${at}, decided_by_github_id = ${application.applicant_github_id}, decided_by_github_login = ${application.applicant_github_login}, decision_reason = ${decision === undefined ? null : truncatedReason(decision)} WHERE id = ${application.id} AND status = 'pending'`,
     ],
   } satisfies Written
 }
@@ -311,7 +318,7 @@ effect function revisionNotice(current: Loaded, projectId: string, revision: num
 effect function appended(current: Loaded, after: Registry, action: Action, at: string) {
   const { projectId } = action
   const stamped = try stamp(projectId, action.revision, action.event.type, after, current.rows)
-  const reason = (action.revision?.reason ?? "").slice(0, 1000)
+  const reason = truncatedReason(action.revision?.reason ?? "")
   const actor = action.revision?.actor
   const expected = current.state.project.revision
   const next = after.project.revision
