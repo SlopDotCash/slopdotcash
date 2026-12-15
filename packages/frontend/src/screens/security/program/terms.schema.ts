@@ -3,6 +3,8 @@ import { Result, Schema } from "effect";
 
 const Person = Schema.Struct({ githubLogin: Schema.String });
 
+const named = Schema.String.check(Schema.isPattern(/^\S(?:.*\S)?$/u));
+
 export const ProgramFunding = Schema.Union([
   Schema.Struct({ state: Schema.Literal("pledged") }),
   Schema.Struct({ state: Schema.Literal("verified-available"), evidence: Schema.String, verifiedAt: Schema.String }),
@@ -37,10 +39,10 @@ export const ProgramTerms = Schema.Struct({
   funding: ProgramFunding,
   capacity: Schema.Struct({ awards: Schema.NullOr(Schema.Number), closesAt: Schema.NullOr(Schema.String), exhaustionRule: Schema.String }),
   scope: ProgramScope,
-  sponsor: Schema.Struct({ name: Schema.String }),
-  intake: Schema.Struct({ repository: Schema.String }),
+  sponsor: Schema.Struct({ name: named }),
+  intake: Schema.Struct({ repository: named }),
   approvers: Schema.Struct({ technical: Schema.Array(Person), financial: Schema.Array(Person), dispute: Schema.Array(Person) }),
-  dispute: Schema.Struct({ process: Schema.String }),
+  dispute: Schema.Struct({ process: named }),
   responseTargets: Schema.Struct({ acknowledgeHours: Schema.Number, triageBusinessDays: Schema.Number, updateIntervalDays: Schema.Number }),
   disclosure: Schema.String,
   safeHarbor: Schema.String,
