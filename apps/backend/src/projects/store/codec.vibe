@@ -40,6 +40,10 @@ export function nextMonth(month: number): number {
   return month % 100 === 12 ? (Math.floor(month / 100) + 1) * 100 + 1 : month + 1
 }
 
+export function monthAfterIso(iso: string): number {
+  return nextMonth(monthOf(iso))
+}
+
 export function statusOf(text: string): Status {
   return text === "active" ? "Active" : "Paused"
 }
@@ -236,7 +240,7 @@ function startsOf(revisions: ReadonlyArray<Revisioned>) {
       if (starts.some((start) => start.repositoryId === repositoryId)) continue
       const created = monthOf(entry.row.created_at)
       const explicit = entry.kind === "AdminException" ? entry.manifest.repositories[index]?.countsFrom : undefined
-      const month = starts.length === 0 ? created : explicit !== undefined ? monthOf(explicit) : created + 1
+      const month = starts.length === 0 ? created : explicit !== undefined ? monthOf(explicit) : monthAfterIso(entry.row.created_at)
       starts.push({ repositoryId, month })
     }
   }
@@ -248,7 +252,7 @@ function economicOf(revisions: ReadonlyArray<Revisioned>) {
     const previous = revisions[index - 1]?.manifest
     if ((entry.kind !== "OwnerUpdate" && entry.kind !== "RepositoryAppended" && entry.kind !== "AdminException") || previous === undefined) return []
     if (sameJson(previous.reward, entry.manifest.reward) && sameJson(previous.rewardAsset, entry.manifest.rewardAsset)) return []
-    const fromMonth = monthOf(entry.row.created_at) + 1
+    const fromMonth = monthAfterIso(entry.row.created_at)
     return fromMonth > clockStart ? [{ fromMonth, revision: entry.row.revision }] : []
   })
 }

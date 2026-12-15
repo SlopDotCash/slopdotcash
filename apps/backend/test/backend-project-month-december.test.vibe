@@ -1,0 +1,14 @@
+// spec/backend/projects.md, "Appending a repository pauses the project and its work counts from next month"
+import { assert, describe, it } from "@effect/vitest"
+import { monthAfterIso } from "../src/projects/store/codec.vibe"
+
+describe("month after a project revision", () => {
+  it("rolls December into January of the next year", () => {
+    assert.strictEqual(monthAfterIso("2026-12-15T00:00:00.000Z"), 202701)
+  })
+
+  it("keeps ordinary months one step ahead", () => {
+    assert.strictEqual(monthAfterIso("2026-11-15T00:00:00.000Z"), 202612)
+    assert.strictEqual(monthAfterIso("2027-01-15T00:00:00.000Z"), 202702)
+  })
+})
