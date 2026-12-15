@@ -26,6 +26,11 @@ describe("blog article text", () => {
     expect(articleBody("Read [the guide](https://example.com/a_(b)) today.")).toBe("Read the guide today.");
   });
 
+  it("a link whose address nests parentheses twice or escapes them leaves only its label", () => {
+    expect(articleBody("Read [the guide](https://example.com/a_((b))) today.")).toBe("Read the guide today.");
+    expect(articleBody(String.raw`Read [the guide](https://example.com/a_\(b\)) today.`)).toBe("Read the guide today.");
+  });
+
   it("keeps ordinary links and marks as their text", () => {
     expect(articleBody("Read [the guide](https://example.com/a) today.")).toBe("Read the guide today.");
     expect(articleBody("**bold** and `code **x**`")).toBe("bold and code **x**");
