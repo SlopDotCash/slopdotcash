@@ -189,8 +189,9 @@ function mergeShapes(a: ShapeNode, b: ShapeNode): ShapeNode {
       const fields: Record<string, ShapeNode> = {};
       const keys = new Set([...Object.keys(a.fields), ...Object.keys(b.fields)]);
       for (const key of [...keys].sort()) {
-        const left = a.fields[key];
-        const right = b.fields[key];
+        // Own reads only: a missing `__proto__`/`constructor` field must not read the prototype as a shape.
+        const left = Object.hasOwn(a.fields, key) ? a.fields[key] : undefined;
+        const right = Object.hasOwn(b.fields, key) ? b.fields[key] : undefined;
         if (left && right) setField(fields, key, mergeShapes(left, right));
         else if (left) setField(fields, key, mergeShapes(left, { kind: "null" }));
         else if (right) setField(fields, key, mergeShapes({ kind: "null" }, right));
