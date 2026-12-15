@@ -1,0 +1,15 @@
+// spec/backend/email.md, "A verification request records the requested consent and is idempotent per request key"; spec/backend/email.md, "Delivery of the verification mail has its own state"; spec/backend/email.md, "Consent changes are compare-and-set and enabling binds the exact destination version"
+import { assert, describe, it } from "@effect/vitest"
+import { verificationSent } from "../src/email/mailService.vibe"
+
+describe("verification unreadable sent", () => {
+  it("does not count unreadable bytes as sent", () => {
+    assert.strictEqual(verificationSent({ kind: "unreadable", status: 200 }), false)
+    assert.strictEqual(verificationSent({ kind: "unreachable", status: 200 }), false)
+    assert.strictEqual(verificationSent(undefined), false)
+  })
+  it("counts an answered success", () => {
+    assert.strictEqual(verificationSent({ kind: "answered", status: 200 }), true)
+    assert.strictEqual(verificationSent({ kind: "answered", status: 500 }), false)
+  })
+})

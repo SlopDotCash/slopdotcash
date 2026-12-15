@@ -25,9 +25,13 @@ export effect function enrollmentAvailable() {
   return outcome.value.enrollmentAvailable === true
 }
 
+export function verificationSent(outcome: { readonly kind: string; readonly status: number } | undefined): boolean {
+  return outcome !== undefined && outcome.kind === "answered" && okStatus(outcome.status)
+}
+
 export effect function sendVerification(githubId: string, id: string, token: string) {
   const outcome = try asked("/v1/email/verification", { githubId, id, token })
-  return outcome !== undefined && outcome.kind !== "unreachable" && okStatus(outcome.status)
+  return verificationSent(outcome)
 }
 
 export effect function eligibility(githubId: string) {
