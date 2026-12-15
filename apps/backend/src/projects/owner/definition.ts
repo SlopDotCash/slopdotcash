@@ -828,11 +828,16 @@ function validateProjectDefinition(value: unknown, { trusted, historical }: Defi
   if (project.schemaVersion !== "1") fail("project schemaVersion is unsupported");
   const id = text(project.id, "project.id", { max: maxProjectIdLength, pattern: projectIdPattern });
   if (project.slug !== id) fail("project.slug must equal project.id");
-  text(project.name, "project.name", { max: 80, min: 2 });
-  text(project.eyebrow, "project.eyebrow", { max: 80, min: 3 });
+  const shown = (value: unknown, field: string, bounds: Bounds) => {
+    const result = text(value, field, bounds);
+    if (!historical && result.trim() === "") fail(`${field} must not be blank`);
+    return result;
+  };
+  shown(project.name, "project.name", { max: 80, min: 2 });
+  shown(project.eyebrow, "project.eyebrow", { max: 80, min: 3 });
   if (project.image !== undefined) assertProjectImage(project.image);
-  text(project.headline, "project.headline", { max: 120, min: 8 });
-  text(project.description, "project.description", { max: 600, min: 24 });
+  shown(project.headline, "project.headline", { max: 120, min: 8 });
+  shown(project.description, "project.description", { max: 600, min: 24 });
   if (project.contribution !== undefined) validateContribution(project.contribution);
   if (project.slopbot !== undefined) validateSlopbot(project.slopbot);
   if (project.security !== undefined) validateSecurity(project.security);
