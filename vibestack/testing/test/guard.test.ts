@@ -29,6 +29,46 @@ describe("shellWrites", () => {
   });
 });
 
+describe("shellWrites rsync", () => {
+  it("counts a local destination file as a write", () => {
+    expect(shellWrites("rsync notes.txt gen/copy.txt", "/repo")).toEqual([
+      "/repo/gen/copy.txt",
+    ]);
+  });
+
+  it("skips option values before the destination", () => {
+    expect(
+      shellWrites("rsync -a --exclude '*.log' -e ssh src gen/", "/repo"),
+    ).toEqual(["/repo/gen/src"]);
+  });
+
+  it("lands a source in a destination directory", () => {
+    expect(shellWrites("rsync notes.txt spec/", "/repo")).toEqual([
+      "/repo/spec/notes.txt",
+    ]);
+  });
+
+  it("keeps the whole source path with -R", () => {
+    expect(
+      shellWrites("rsync -R src/deep/notes.txt gen", "/repo"),
+    ).toEqual(["/repo/gen/src/deep/notes.txt"]);
+  });
+
+  it("does not count a --files-from lock as a source", () => {
+    expect(
+      shellWrites("rsync --files-from=spec/lock src/ gen/", "/repo"),
+    ).toEqual(["/repo/gen"]);
+  });
+
+  it("writes nothing for a dry run, a lone operand or a remote destination", () => {
+    expect(shellWrites("rsync --dry-run src/ gen/", "/repo")).toEqual([]);
+    expect(shellWrites("rsync -an src/ gen/", "/repo")).toEqual([]);
+    expect(shellWrites("rsync --list-only src/ gen/", "/repo")).toEqual([]);
+    expect(shellWrites("rsync gen/", "/repo")).toEqual([]);
+    expect(shellWrites("rsync src/ host:gen/", "/repo")).toEqual([]);
+  });
+});
+
 describe("decide remote commands", () => {
   it("asks before destructive remote subcommands in every entry form", () => {
     const kind = (command: string) => decide({ tool: "Bash", command, cwd: "/repo" }).kind;
