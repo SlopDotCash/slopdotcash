@@ -1,0 +1,12 @@
+// spec/backend/referralCodes.md, "Write admission binds an authenticated member and the reviewed name bytes"
+import { assert, layer } from "@effect/vitest"
+import { nameEvidence } from "../src/referrals/name.vibe"
+
+layer(Layer.empty, { excludeTestServices: true, timeout: "60 seconds" })((it) => {
+  it.effect('referralNameReservedPart: a name that only contains a reserved word inside another word is not reserved (spec/backend/referralCodes.md, "Write admission binds an authenticated member and the reviewed name bytes")', () => effect {
+    try Effect.try(() => assert.strictEqual(nameEvidence("badminton").reserved, false))
+    try Effect.try(() => assert.strictEqual(nameEvidence("slop-support").reserved, true))
+    try Effect.try(() => assert.strictEqual(nameEvidence("support-team").reserved, true))
+    try Effect.try(() => assert.strictEqual(nameEvidence("alice-dev").reserved, false))
+  })
+})
