@@ -51,3 +51,36 @@ describe("shell comments", () => {
     expect(shellWrites("echo ok # note\necho x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
   });
 });
+
+describe("shellWrites objcopy", () => {
+  it("counts the output operand, and the only operand it rewrites in place", () => {
+    expect(shellWrites("objcopy in.o gen/f", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("objcopy -S spec/lock.json", "/repo")).toEqual(["/repo/spec/lock.json"]);
+    expect(shellWrites("objcopy -O binary in.o gen/f", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("objcopy -Obinary in.o gen/f", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("objcopy --output-target=binary in.o gen/f", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("objcopy --only-keep-debug in.o gen/f", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("objcopy -j .text in.o gen/f", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("objcopy -j.text in.o gen/f", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("objcopy in.o gen/f -S", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("objcopy -- in.o gen/f", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("sudo objcopy in.o gen/f", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("cd gen && objcopy in.o f", "/repo")).toEqual(["/repo/gen/f"]);
+  });
+  it("counts each --dump-section file beside the output", () => {
+    expect(shellWrites("objcopy --dump-section .text=test/traces/dump in.o gen/f", "/repo")).toEqual(["/repo/gen/f", "/repo/test/traces/dump"]);
+    expect(shellWrites("objcopy --dump=.text=gen/dump src.o", "/repo")).toEqual(["/repo/src.o", "/repo/gen/dump"]);
+  });
+  it("does not count forms objcopy refuses or that write to standard output", () => {
+    expect(shellWrites("objcopy --help in.o gen/f", "/repo")).toEqual([]);
+    expect(shellWrites("objcopy -V in.o gen/f", "/repo")).toEqual([]);
+    expect(shellWrites("objcopy --bogus in.o gen/f", "/repo")).toEqual([]);
+    expect(shellWrites("objcopy -Z in.o gen/f", "/repo")).toEqual([]);
+    expect(shellWrites("objcopy --strip in.o gen/f", "/repo")).toEqual([]);
+    expect(shellWrites("objcopy --verbose=x in.o gen/f", "/repo")).toEqual([]);
+    expect(shellWrites("objcopy --dump-section dump in.o gen/f", "/repo")).toEqual([]);
+    expect(shellWrites("objcopy in.o gen/f extra", "/repo")).toEqual([]);
+    expect(shellWrites("objcopy in.o -", "/repo")).toEqual([]);
+    expect(shellWrites("objcopy -O binary", "/repo")).toEqual([]);
+  });
+});
