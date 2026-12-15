@@ -1,0 +1,18 @@
+// spec/backend/blog.md, "A scheduled post is public only from its live time, and a post keeps the time it first went live"
+import { assert, describe, it } from "@effect/vitest"
+import { feedXml } from "../src/blog/feed.ts"
+
+const post = (slug: string) => ({ slug, title: slug, summary: slug, authorName: "Slop", publishedAt: "2026-12-01T00:00:00.000Z", updatedAt: "2026-12-01T00:00:00.000Z", cover: null, video: null })
+const items = (xml: string) => xml.split("<item>").length - 1
+
+describe("blog feed limit", () => {
+  it("serves no items for a negative or unusable limit", () => {
+    assert.strictEqual(items(feedXml([post("a"), post("b")], -1)), 0)
+    assert.strictEqual(items(feedXml([post("a"), post("b")], Number.NaN)), 0)
+  })
+
+  it("keeps a whole-number limit", () => {
+    assert.strictEqual(items(feedXml([post("a"), post("b")], 1)), 1)
+    assert.strictEqual(items(feedXml([post("a"), post("b")], 10)), 2)
+  })
+})
