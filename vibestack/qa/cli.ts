@@ -82,7 +82,7 @@ const VALUE_FLAG_KEYS: Record<string, "base" | "story" | "status" | "evidence" |
   "--branch": "branch",
 };
 
-function parseFlags(args: readonly string[]): ParsedFlags {
+export function parseFlags(args: readonly string[]): ParsedFlags {
   const out: ParsedFlags = { json: false, summary: false, all: false, noCache: false, positionals: [] };
 
   for (let i = 0; i < args.length; i++) {
@@ -102,14 +102,19 @@ function parseFlags(args: readonly string[]): ParsedFlags {
       const flagName = arg.slice(0, eqIdx);
       const key = VALUE_FLAG_KEYS[flagName];
       if (!key) throw new Error(`unknown option: ${flagName}`);
-      out[key] = arg.slice(eqIdx + 1);
+      const inline = arg.slice(eqIdx + 1);
+      if (inline === "") throw new Error(`${flagName} requires a value`);
+      out[key] = inline;
       continue;
     }
 
     const valueKey = VALUE_FLAG_KEYS[arg];
     if (valueKey) {
       const value = args[i + 1];
-      if (value === undefined) throw new Error(`${arg} requires a value`);
+      // The next flag is not this flag's value ("--story --json" is a missing
+      // story, not a story named --json); a value that starts with -- can
+      // still be written with "=".
+      if (value === undefined || value.startsWith("--")) throw new Error(`${arg} requires a value`);
       out[valueKey] = value;
       i += 1;
       continue;
