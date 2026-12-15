@@ -122,8 +122,17 @@ const refreshMsOf = (staleMs: number) => Math.min(60_000, Math.max(10, Math.floo
 function staleness(lock: string, staleMs: number): () => boolean | null {
   let untouched: { readonly mtimeMs: number; readonly since: number } | null = null;
   return () => {
+    let rawPid: string;
     try {
-      const rawPid = fs.readFileSync(path.join(lock, "pid"), "utf8").trim();
+      rawPid = fs.readFileSync(path.join(lock, "pid"), "utf8").trim();
+    } catch (error) {
+      // A visible lock always carries its pid (written before the atomic rename), so a lock
+      // directory without one is foreign or corrupt, not a holder: break it instead of
+      // waiting forever. A vanished lock (the directory is gone too) is still just vanished,
+      // and the breaker re-checks before removing, so a fresh holder is never broken.
+      return (error as NodeJS.ErrnoException).code === "ENOENT" && fs.existsSync(lock) ? true : null;
+    }
+    try {
       const holder = /^\d+$/.test(rawPid) ? Number(rawPid) : NaN;
       if ((read(path.join(lock, "boot")) ?? BOOT) !== BOOT || !holderAlive(holder)) return true;
       const { mtimeMs } = fs.statSync(lock);
