@@ -322,6 +322,15 @@ const NON_EXECUTING = options(
     "apt apt-get yum dnf apk brew port pacman zypper choco snap",
 );
 
+const AWK_EXECUTING = /\bsystem\s*\(|\|\s*["']|\bgetline\b[^\n]*\|/u;
+const SED_EXECUTING = /(?:^|[;{\n])\s*(?:[0-9]+(?:\s*,\s*(?:[0-9]+|\$))?|\$|\/[^/\n]*\/)?\s*e(?:\s|$)|\bs([/|#,:;@!%~_-])(?:\\.|(?!\1)[^\n])*\1(?:\\.|(?!\1)[^\n])*\1[0-9a-z]*e(?:\s|$|;)/u;
+
+function executingFilter(name: string, words: ReadonlyArray<Word>): boolean {
+  if (/^(?:g|m|n)?awk$/u.test(name)) return words.some((word) => AWK_EXECUTING.test(word.value));
+  if (name === "sed") return words.some((word) => SED_EXECUTING.test(word.value));
+  return false;
+}
+
 type OptionStep = { readonly offset: number; readonly split?: Word } | { readonly gap: true; readonly offset?: undefined };
 
 function wrapperOption(spec: Wrapper, words: ReadonlyArray<Word>, offset: number): OptionStep {
@@ -646,6 +655,7 @@ export function localInstallHelpers(files: ReadonlyArray<HelperInput>, roots: Re
           }
         } else if (!inline && stdinWords) missing(source.path);
       } else if (command.dynamic || command.value.includes("/")) include(command, "direct");
+      else if (executingFilter(name, words.slice(offset))) missing(source.path);
       else if (!NON_EXECUTING.has(name) && words.slice(offset).some((word) => launches(directory, word))) missing(source.path);
     }
   }
