@@ -128,6 +128,63 @@ export effect function publishCycleIndex(out: string, index: CycleIndex) {
   return try outcome
 }
 
+export function repeatedJsonKey(text: string): boolean {
+  let at = 0
+  const skipSpace = () => { while (at < text.length && " \t\n\r".includes(text[at] ?? "")) at += 1 }
+  const stringToken = (): string => {
+    const start = at
+    at += 1
+    while (at < text.length) {
+      const ch = text[at] ?? ""
+      at += ch === "\\" ? 2 : 1
+      if (ch === "\"") break
+    }
+    try {
+      const value: unknown = JSON.parse(text.slice(start, at))
+      return typeof value === "string" ? value : ""
+    } catch {
+      return ""
+    }
+  }
+  const value = (): boolean => {
+    skipSpace()
+    const ch = text[at] ?? ""
+    if (ch === "{") {
+      at += 1
+      const keys = new Set<string>()
+      skipSpace()
+      if (text[at] === "}") { at += 1; return false }
+      for (;;) {
+        skipSpace()
+        const key = stringToken()
+        if (keys.has(key)) return true
+        keys.add(key)
+        skipSpace()
+        at += 1
+        if (value()) return true
+        skipSpace()
+        if (text[at] === "}") { at += 1; return false }
+        at += 1
+      }
+    }
+    if (ch === "[") {
+      at += 1
+      skipSpace()
+      if (text[at] === "]") { at += 1; return false }
+      for (;;) {
+        if (value()) return true
+        skipSpace()
+        if (text[at] === "]") { at += 1; return false }
+        at += 1
+      }
+    }
+    if (ch === "\"") { stringToken(); return false }
+    while (at < text.length && !" \t\n\r,}]".includes(text[at] ?? "")) at += 1
+    return false
+  }
+  return value()
+}
+
 export effect function checkCycleIndex(out: string, index: CycleIndex) {
   const fs = try FileSystem.FileSystem
   const files = try Path.Path
@@ -136,6 +193,7 @@ export effect function checkCycleIndex(out: string, index: CycleIndex) {
     throw stale(`${files.join(out, indexName)} is missing`)
   }
   const parsed: unknown = try Effect.try({ try: () => JSON.parse(text), catch: () => stale("the published cycle index is not JSON") })
+  if (repeatedJsonKey(text)) throw stale("the published cycle index repeats a field")
   const published = try validIndex(parsed)
   if (indexText({ ...published, generatedAt: index.generatedAt }) !== indexText(index)) throw stale("the published cycle index differs from the cycle history")
 }
