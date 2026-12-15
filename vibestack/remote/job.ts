@@ -546,7 +546,15 @@ export type StayedOnBy = "self" | "laptop";
 /** One run of the stay-on command, stopped after `timeoutMs`: null when it worked, else why it did not. */
 function renew(stayOn: StayOn, timeoutMs: number): Promise<string | null> {
   return new Promise((resolve) => {
-    const child = spawn(stayOn.argv[0]!, stayOn.argv.slice(1), { stdio: "ignore", detached: true, env: { ...process.env, BOAT_NO_UPDATE: "1" } });
+    let child: ReturnType<typeof spawn>;
+    try {
+      child = spawn(stayOn.argv[0]!, stayOn.argv.slice(1), { stdio: "ignore", detached: true, env: { ...process.env, BOAT_NO_UPDATE: "1" } });
+    } catch (error) {
+      // spawn refuses some argv synchronously (an empty command, a NUL byte):
+      // that is a failed renewal to report and retry, not a crash of the owner.
+      resolve((error as Error).message);
+      return;
+    }
     const late = setTimeout(() => {
       if (child.pid) { try { process.kill(-child.pid, "SIGKILL"); } catch { /* gone */ } }
       resolve(`no answer in ${Math.round(timeoutMs / 1000)} s`);
