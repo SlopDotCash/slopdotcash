@@ -16,8 +16,13 @@ export async function squareImage(file: Blob, maxLength: number): Promise<string
     context.drawImage(bitmap, (bitmap.width - crop) / 2, (bitmap.height - crop) / 2, crop, crop, 0, 0, side, side);
     const webp = canvas.toDataURL("image/webp", 0.8);
     const format = webp.startsWith("data:image/webp;") ? "image/webp" : "image/jpeg";
-    const image = format === "image/webp" ? webp : canvas.toDataURL(format, 0.8);
-    return image.length > maxLength ? canvas.toDataURL(format, 0.5) : image;
+    if (format === "image/webp" && webp.length <= maxLength) return webp;
+    let image = webp;
+    for (const quality of format === "image/webp" ? [0.5, 0.35, 0.2, 0.1] : [0.8, 0.5, 0.35, 0.2, 0.1]) {
+      image = canvas.toDataURL(format, quality);
+      if (image.length <= maxLength) break;
+    }
+    return image;
   } finally {
     bitmap.close();
   }
