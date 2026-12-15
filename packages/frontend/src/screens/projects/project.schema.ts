@@ -27,7 +27,7 @@ const Reward = Schema.Struct({
   externalOpportunity: Schema.optional(Schema.Struct({ name: Schema.optional(Schema.String), advertisedAmountDisplay: Schema.optional(Schema.String), deadlineAt: Schema.optional(Schema.String), founderPledge: Schema.optional(Schema.Struct({ githubId: Schema.String })) })),
   rewardStartAt: Schema.optional(Schema.String),
   honorSystem: Schema.optional(Schema.Boolean),
-});
+}).check(Schema.makeFilter((reward) => reward.cycleCaps === undefined || (reward.cycleCaps.length > 0 && reward.cycleCaps.every((cap, index, caps) => /^\d{4}-(?:0[1-9]|1[0-2])$/u.test(cap.cycleId) && (caps[index - 1]?.cycleId ?? "") < cap.cycleId)), { expected: "a project cycle cap list names unique chronological months" }));
 
 const Bounty = Schema.Struct({
   rewardMode: Schema.Literals(["separate", "bounty-only"]),
