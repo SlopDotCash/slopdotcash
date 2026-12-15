@@ -3,10 +3,10 @@ import { type Period, formatPeriod } from "@repo/settlement/kernels/calendar";
 import { Result, Schema } from "effect";
 
 export const FundingDeployment = Schema.Struct({
-  network: Schema.String,
-  vault: Schema.String,
-  asset: Schema.String,
-  owner: Schema.String,
+  network: Schema.String.check(Schema.isPattern(/^\S(?:.*\S)?$/u)),
+  vault: Schema.String.check(Schema.isPattern(/^\S(?:.*\S)?$/u)),
+  asset: Schema.String.check(Schema.isPattern(/^\S(?:.*\S)?$/u)),
+  owner: Schema.String.check(Schema.isPattern(/^\S(?:.*\S)?$/u)),
   codeSha256: Schema.optional(Schema.NullOr(Schema.String)),
   factory: Schema.optional(Schema.NullOr(Schema.String)),
   factoryCodeSha256: Schema.optional(Schema.NullOr(Schema.String)),
