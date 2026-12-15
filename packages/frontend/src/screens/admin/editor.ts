@@ -199,9 +199,17 @@ export function builtManifest(project: AdminProject, draft: ManifestDraft): Buil
   };
 }
 
+function canonicalJson(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
+  if (value !== null && typeof value === "object") {
+    return `{${Object.keys(value).sort().map((key) => `${JSON.stringify(key)}:${canonicalJson((value as Record<string, unknown>)[key])}`).join(",")}}`;
+  }
+  return JSON.stringify(value) ?? "undefined";
+}
+
 /** @throws {never} */
 export function changedFields(current: JsonRecord, next: JsonRecord): ReadonlyArray<string> {
-  return [...new Set([...Object.keys(current), ...Object.keys(next)])].filter((key) => JSON.stringify(current[key]) !== JSON.stringify(next[key]));
+  return [...new Set([...Object.keys(current), ...Object.keys(next)])].filter((key) => canonicalJson(current[key]) !== canonicalJson(next[key]));
 }
 
 /** @throws {never} */
