@@ -27,7 +27,7 @@ export const treasuryTerms = { monthlyBudgetMicro, programmeMonths, programmeBud
 const maxReportProjects = 500;
 const maxDepositPages = 2000;
 
-const projectId = /^[a-z0-9][a-z0-9-]*$/u;
+const projectId = /^[a-z0-9](?:[a-z0-9-]{0,41}[a-z0-9])?$/u;
 const evmWallet = /^0x[0-9a-fA-F]{40}$/iu;
 const solanaWallet = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/u;
 const base58Alphabet = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
