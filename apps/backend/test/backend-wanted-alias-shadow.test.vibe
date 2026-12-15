@@ -1,0 +1,18 @@
+// spec/backend/wantedItems.md, "Only a current owner adds an item, to a repository the project lists, with a title and a description"
+import { assert, describe, it } from "@effect/vitest"
+import { canonicalRepositoryPath } from "../src/projects/wantedItems/routes.vibe"
+
+describe("wanted item repository path", () => {
+  it("an alias naming no current repository does not shadow the listed one", () => {
+    const manifest = { repositories: [{ aliases: ["owner/old"] }, { id: "owner/new", aliases: ["owner/old"] }] }
+    assert.strictEqual(canonicalRepositoryPath(manifest, "owner/old"), "owner/new")
+    assert.strictEqual(canonicalRepositoryPath(manifest, "OWNER/OLD"), "owner/new")
+  })
+
+  it("keeps the listed path and refuses an unlisted one", () => {
+    const manifest = { repositories: [{ id: "owner/new", aliases: ["owner/old"] }] }
+    assert.strictEqual(canonicalRepositoryPath(manifest, "owner/old"), "owner/new")
+    assert.strictEqual(canonicalRepositoryPath(manifest, "owner/missing"), undefined)
+    assert.strictEqual(canonicalRepositoryPath({ repositories: [{ aliases: ["owner/old"] }] }, "owner/old"), undefined)
+  })
+})

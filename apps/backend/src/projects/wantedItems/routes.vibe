@@ -65,7 +65,9 @@ export function canonicalRepositoryPath(manifest: Json, repository: string): str
   const listed = Array.isArray(manifest.repositories) ? manifest.repositories : []
   const wanted = repository.toLowerCase()
   for (const entry of listed) {
-    if (identitiesOf(entry).includes(wanted)) return currentOf(entry)
+    if (!identitiesOf(entry).includes(wanted)) continue
+    const current = currentOf(entry)
+    if (current !== undefined) return current
   }
   return undefined
 }
