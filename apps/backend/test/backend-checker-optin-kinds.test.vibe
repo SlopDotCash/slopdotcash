@@ -1,0 +1,16 @@
+// spec/backend/checkerOptIn.md, "A member takes their chosen kinds only while opted in, and reads only their own opt-in"
+import { assert, describe, it } from "@effect/vitest"
+import { CheckerOptInState, UpdateCheckerOptInBody } from "../src/client/checkerOptIn.vibe"
+
+describe("checker opt-in kinds", () => {
+  it("refuses a kind that is not a checker kind, and a kind named twice", () => {
+    assert.strictEqual(Schema.is(UpdateCheckerOptInBody)({ optedIn: true, kinds: ["Nope"] }), false)
+    assert.strictEqual(Schema.is(UpdateCheckerOptInBody)({ optedIn: true, kinds: ["ManualQa", "ManualQa"] }), false)
+    assert.strictEqual(Schema.is(CheckerOptInState)({ optedIn: true, kinds: ["DeviceTest", "DeviceTest"], updatedAt: null }), false)
+  })
+
+  it("keeps distinct named kinds and an absent list", () => {
+    assert.strictEqual(Schema.is(UpdateCheckerOptInBody)({ optedIn: true, kinds: ["ManualQa", "DeviceTest"] }), true)
+    assert.strictEqual(Schema.is(UpdateCheckerOptInBody)({ optedIn: false }), true)
+  })
+})
