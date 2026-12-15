@@ -282,7 +282,7 @@ export const simulated = (qnt: string, opaques: Opaque[]): string => {
     let i = declaration.lastIndex;
     while (i < text.length && /\s/.test(text[i]!)) i++;
     if (text[i] !== "(") continue;
-    // The matching close paren of the argument list, past nested types and line comments.
+    // The matching close paren of the argument list, past nested types and comments.
     let depth = 0;
     let close = -1;
     for (let j = i; j < text.length; j++) {
@@ -290,6 +290,12 @@ export const simulated = (qnt: string, opaques: Opaque[]): string => {
         const newline = text.indexOf("\n", j);
         if (newline < 0) break;
         j = newline;
+        continue;
+      }
+      if (text.startsWith("/*", j)) {
+        const closeComment = text.indexOf("*/", j + 2);
+        if (closeComment < 0) break;
+        j = closeComment + 1;
         continue;
       }
       if (text[j] === "(") depth++;
@@ -310,6 +316,12 @@ export const simulated = (qnt: string, opaques: Opaque[]): string => {
     let end = j;
     let comment = "";
     while (end < text.length) {
+      if (text.startsWith("/*", end)) {
+        const closeComment = text.indexOf("*/", end + 2);
+        if (closeComment < 0) { end = text.length; break; }
+        end = closeComment + 2;
+        continue;
+      }
       if (text.startsWith("//", end)) {
         const newline = text.indexOf("\n", end);
         const lineEnd = newline < 0 ? text.length : newline;
@@ -327,7 +339,7 @@ export const simulated = (qnt: string, opaques: Opaque[]): string => {
       else if (ch === "\n" && depth === 0) break;
       end++;
     }
-    const strip = (part: string) => part.replace(/\/\/[^\n]*/g, " ").replace(/\s+/g, " ").trim();
+    const strip = (part: string) => part.replace(/\/\*[\s\S]*?\*\//g, " ").replace(/\/\/[^\n]*/g, " ").replace(/\s+/g, " ").replace(/\s+,/g, ",").trim();
     const args = strip(text.slice(i + 1, close));
     const result = strip(text.slice(j, end));
     if (!result) continue;

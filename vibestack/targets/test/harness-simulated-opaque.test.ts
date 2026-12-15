@@ -32,6 +32,22 @@ describe("simulated", () => {
     expect(out).toContain("var opaque_f: int -> ((int) => int) var opaque_f_else: (int) => int def f(p0)");
   });
 
+  it("reads past a block comment holding an unbalanced paren, and one spanning lines after the result", () => {
+    const qnt = [
+      "module m {",
+      "  const f: (int /* the count (unbalanced */, str) => bool /* whether",
+      "    it holds */",
+      "  pure def g(x: int): bool = f(x, \"a\")",
+      "}",
+      "",
+    ].join("\n");
+    const out = simulated(qnt, opaques);
+    expect(out).toContain("var opaque_f: (int, str) -> bool var opaque_f_else: bool def f(p0, p1)");
+    expect(out).not.toContain("/*");
+    expect(out.split("\n")).toHaveLength(qnt.split("\n").length);
+    expect(out).toContain("def g(x: int): bool");
+  });
+
   it("rewrites a one-line declaration as before and leaves other consts alone", () => {
     const qnt = "module m {\n  const f: (int, str) => bool\n  const limit: int\n}\n";
     const out = simulated(qnt, opaques);
