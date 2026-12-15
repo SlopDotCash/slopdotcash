@@ -1,0 +1,14 @@
+// spec/backend/access.md, "A moderator bans each responsible account the investigation identified"
+import { assert, describe, it } from "@effect/vitest"
+import { accountsApplyTo } from "../src/projects/enforcement/routes.vibe"
+
+describe("enforcement responsible accounts", () => {
+  it.effect("only ban and account reinstatement take responsible accounts, so other actions refuse them before any GitHub lookup", () => effect {
+    assert.strictEqual(accountsApplyTo("ban"), true)
+    assert.strictEqual(accountsApplyTo("reinstate_accounts"), true)
+    assert.strictEqual(accountsApplyTo("quarantine"), false)
+    assert.strictEqual(accountsApplyTo("reinstate"), false)
+    assert.strictEqual(accountsApplyTo("deny_reinstatement"), false)
+    assert.strictEqual(accountsApplyTo("request_reinstatement"), false)
+  })
+})

@@ -73,16 +73,27 @@ function tierText(registry: Registry): string {
   return registry.project.tier === "Featured" ? "featured" : registry.project.tier === "Retired" ? "retired" : "community"
 }
 
+export function accountsApplyTo(action: Action): boolean {
+  return action === "ban" || action === "reinstate_accounts"
+}
+
 effect function responsibleAccounts(value: unknown) {
   if (value === undefined) return []
   if (!Array.isArray(value)) throw refused(decisionRows.invalidRequestSelectTheResponsibleAccounts)
   const accounts: GithubActor[] = []
+  const seen = new Map<string, string>()
   for (const selected of value as ReadonlyArray<unknown>) {
     if (typeof selected !== "object" || selected === null) throw refused(decisionRows.invalidRequestEnterAGitHubAccount)
     const { githubLogin: login, githubId } = selected as { readonly githubLogin?: unknown; readonly githubId?: unknown }
     if (typeof login !== "string") throw refused(decisionRows.invalidRequestEnterAGitHubAccount)
+    const known = seen.get(login.toLowerCase())
+    if (known !== undefined) {
+      if (githubId !== undefined && githubId !== known) throw refused(decisionRows.accountChanged)
+      continue
+    }
     const account = try lookupActor(login)
     if (account === undefined || (githubId !== undefined && githubId !== account.githubId)) throw refused(decisionRows.accountChanged)
+    seen.set(login.toLowerCase(), account.githubId)
     if (!accounts.some((entry) => entry.githubId === account.githubId)) accounts.push({ githubId: account.githubId, login: account.githubLogin })
   }
   return accounts
@@ -380,10 +391,11 @@ effect function moderatorDecision(actor: Actor, projectId: string, preview: bool
   const body = try strictBody(EnforcementRequest, bodyBytes)
   const action = actions.find((candidate) => candidate === body.action)
   if (action === undefined) throw refused(decisionRows.invalidRequestInvalidEnforcementAction)
-  const accounts = try responsibleAccounts(body.responsibleAccounts)
   const { reason, evidenceReference } = try texts(body, decisionRows)
   const revision = try positiveInteger(body.expectedRevision, decisionRows.invalidRequestInvalidExpectedRevision)
   const sequence = try positiveInteger(body.expectedSequence, decisionRows.invalidRequestInvalidExpectedSequence)
+  if (!accountsApplyTo(action) && Array.isArray(body.responsibleAccounts) && body.responsibleAccounts.length > 0) throw refused(decisionRows.invalidRequestSelectTheResponsibleAccounts)
+  const accounts = try responsibleAccounts(body.responsibleAccounts)
   return try decided({ projectId, action, accounts, reason, evidenceReference, expected: { revision, sequence }, actor, scope: "any" }, preview)
 }
 
