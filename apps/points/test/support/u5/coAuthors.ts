@@ -45,7 +45,7 @@ export function coAuthored(gone: boolean): CoAuthored {
   };
 }
 
-/** GitHub's published rule: one request per connection per parent, summed and divided by 100. @throws {never} */
+/** @throws {never} */
 export function queryCost(document: string, batch: number): number {
   const fragments = new Map<string, string>();
   const bodyAt = (open: number) => {
