@@ -1,0 +1,16 @@
+// spec/backend/sponsorProgrammes.md, "Only an out-of-rotation project unlocks a sponsor reallocation or refund intent"
+import { assert, describe, it } from "@effect/vitest"
+import { intentInsertAllowed } from "../src/sponsors/store.vibe"
+
+describe("sponsor balance intent", () => {
+  it("records no second pending intent and no unusable amount", () => {
+    assert.strictEqual(intentInsertAllowed(50n, 100n, true), false)
+    assert.strictEqual(intentInsertAllowed(0n, 100n, false), false)
+    assert.strictEqual(intentInsertAllowed(-1n, 100n, false), false)
+    assert.strictEqual(intentInsertAllowed(101n, 100n, false), false)
+  })
+
+  it("keeps a first intent within the available balance", () => {
+    assert.strictEqual(intentInsertAllowed(100n, 100n, false), true)
+  })
+})

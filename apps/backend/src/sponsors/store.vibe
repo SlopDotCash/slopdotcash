@@ -368,7 +368,12 @@ export interface NewIntent {
   readonly createdBy: string
 }
 
+export function intentInsertAllowed(amountMinor: bigint, availableMinor: bigint, pending: boolean): boolean {
+  return !pending && amountMinor > 0n && amountMinor <= availableMinor
+}
+
 export effect function insertIntent(row: ProgrammeRow, input: NewIntent, nowMs: number) {
+  if (input.programmeId !== row.id || !intentInsertAllowed(input.amountMinor, availableMinorOf(row), (try pendingIntentOf(row.id)) !== undefined)) return undefined
   const at = try isoAt(nowMs)
   const intentId = `int-${try randomId()}`
   const receiptId = `rcpt-${try randomId()}`
@@ -385,7 +390,8 @@ export effect function insertIntent(row: ProgrammeRow, input: NewIntent, nowMs: 
           AND spent_minor = ${row.spent_minor}
           AND reallocated_minor = ${row.reallocated_minor}
           AND refunded_minor = ${row.refunded_minor}
-      )`,
+      )
+        AND NOT EXISTS (SELECT 1 FROM sponsor_balance_intents WHERE programme_id = ${row.id} AND status = 'pending')`,
     sql`INSERT INTO sponsor_programme_receipts (id, programme_id, kind, month, amount_minor, target_project_id, tx_hash, note, recorded_at)
       SELECT ${receiptId}, ${input.programmeId}, ${receiptKind}, NULL, ${input.amountMinor.toString()}, ${input.targetProjectId}, NULL, ${input.note}, ${at}
       WHERE changes() = 1`,
