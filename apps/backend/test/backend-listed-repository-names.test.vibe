@@ -1,0 +1,14 @@
+// spec/backend/projectRegistry.md, "A new or appended repository must be unlisted and unrestricted by id and path"
+import { assert, describe, it } from "@effect/vitest"
+import { namesOf } from "../src/projects/owner/routes.vibe"
+
+describe("listed repository names", () => {
+  it("counts only a repository path as a name", () => {
+    assert.deepStrictEqual(namesOf({ id: "", aliases: [null, 123, "not-a-path", "Old/Name"] }), ["old/name"])
+    assert.deepStrictEqual(namesOf({ aliases: [] }), [])
+  })
+
+  it("keeps the repository and its aliases", () => {
+    assert.deepStrictEqual(namesOf({ id: "Owner/Repo", aliases: ["old/repo"] }), ["owner/repo", "old/repo"])
+  })
+})

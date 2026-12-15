@@ -181,8 +181,10 @@ effect function decodedManifest(manifest: Json, trusted: Trusted) {
   return manifestOf(JSON.stringify(manifest), "submitted manifest") catch effect () => { throw refusal(putProjectsById.invalidManifestProjectManifestIsInvalid) }
 }
 
-function namesOf(entry: Json): ReadonlyArray<string> {
-  return [String(entry.id ?? ""), ...(Array.isArray(entry.aliases) ? entry.aliases.map(String) : [])].map((name) => name.toLowerCase())
+export function namesOf(entry: Json): ReadonlyArray<string> {
+  return [entry.id, ...(Array.isArray(entry.aliases) ? entry.aliases : [])]
+    .filter((name): name is string => typeof name === "string" && validRepositoryPath(name))
+    .map((name) => name.toLowerCase())
 }
 
 effect function notAlreadyListed(manifest: Json) {
