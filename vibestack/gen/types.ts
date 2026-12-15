@@ -49,6 +49,20 @@ export function parseIrJson(text: string): Json {
     if (key === "value" && typeof value === "number" && !Number.isSafeInteger(value)) {
       const src = context?.source;
       if (src !== undefined && DECIMAL_INT.test(src)) return BigInt(src);
+      // The same integer spelled with a fraction or an exponent (1.23e19,
+      // 123.0) is still an integer literal; rebuild it digit for digit.
+      const spelled = src?.match(/^(-?)(\d+)(?:\.(\d+))?(?:[eE]([+-]?\d+))?$/);
+      if (spelled) {
+        const digits = spelled[2] + (spelled[3] ?? "");
+        const shift = Number(spelled[4] ?? 0) - (spelled[3]?.length ?? 0);
+        if (Number.isSafeInteger(shift) && shift >= 0 && digits.length + shift <= 4096) {
+          return BigInt(spelled[1] + digits) * 10n ** BigInt(shift);
+        }
+        if (shift < 0 && digits.endsWith("0".repeat(-shift))) {
+          const kept = digits.slice(0, shift);
+          return kept ? BigInt(spelled[1] + kept) : 0n;
+        }
+      }
     }
     return value;
   };
