@@ -273,11 +273,70 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i`, `perl -i` and `yq -i`, each resolved where it runs. */
+/** How many values each yq long option that takes a separate value consumes. */
+const YQ_VALUES: Record<string, number> = {
+  "--output-format": 1,
+  "--input-format": 1,
+  "--indent": 1,
+  "--split-exp": 1,
+  "--split-exp-file": 1,
+  "--front-matter": 1,
+  "--width": 1,
+  "--arg": 2,
+  "--argjson": 2,
+  "--rawfile": 2,
+  "--slurpfile": 2,
+};
+
+/** The files `yq -i` rewrites: its file operands after the expression, or none without `-i`. */
+function yqWrites(rest: string[]): string[] {
+  let inplace = false;
+  let expression = false;
+  const files: string[] = [];
+  for (let i = 0; i < rest.length; i++) {
+    const word = rest[i];
+    if (i === 0 && (word === "eval" || word === "e")) continue;
+    if (word === "--") {
+      for (const operand of rest.slice(i + 1)) {
+        if (!expression) expression = true;
+        else if (operand !== "-") files.push(operand);
+      }
+      break;
+    }
+    if (word.startsWith("--")) {
+      const name = word.split("=")[0];
+      if (name === "--help" || name === "--version") return [];
+      if (name === "--inplace") inplace = true;
+      else if (name === "--expression" || name === "--from-file") {
+        expression = true;
+        if (!word.includes("=")) i += 1;
+      } else if (name in YQ_VALUES && !word.includes("=")) i += YQ_VALUES[name];
+      continue;
+    }
+    if (/^-[a-zA-Z]/.test(word)) {
+      for (let j = 1; j < word.length; j++) {
+        const flag = word[j];
+        if (flag === "h" || flag === "V") return [];
+        if (flag === "i") inplace = true;
+        if ("opIs".includes(flag)) {
+          if (j === word.length - 1) i += 1;
+          break;
+        }
+      }
+      continue;
+    }
+    if (!expression) expression = true;
+    else if (word !== "-") files.push(word);
+  }
+  return inplace ? files : [];
+}
+
 export function shellWrites(line: string, cwd: string): string[] {
   return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    const targets = verb === "yq" ? yqWrites(rest) : edits ? rest.filter((word) => !word.startsWith("-")) : [];
+    return [...writes, ...targets].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
