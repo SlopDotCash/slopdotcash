@@ -62,12 +62,12 @@ export interface AssembledFile {
 
 /** @throws {TypeError | RangeError} */
 export function assembleFile(input: FileInput): AssembledFile {
-  const leaves = input.referrers.flatMap((referrer) => (referrer.wallet === null ? [] : [{ address: referrer.wallet, cumulativeBase: referrer.cumulativeBase }]));
+  const leaves = input.referrers.flatMap((referrer) => (referrer.wallet === null ? [] : [{ address: (/^0x/iu.test(referrer.wallet) ? referrer.wallet.toLowerCase() : referrer.wallet), cumulativeBase: referrer.cumulativeBase }]));
   const tree = buildTree(leaves);
   const proofs = new Map((tree?.leaves ?? []).map((leaf) => [leaf.address, { hash: leaf.hash, proof: leaf.proof }]));
   const treeTotal = leaves.reduce((sum, leaf) => sum + leaf.cumulativeBase, 0n);
   const referrers = input.referrers.map((referrer) => {
-    const leaf = referrer.wallet === null ? undefined : proofs.get(referrer.wallet);
+    const leaf = referrer.wallet === null ? undefined : proofs.get((/^0x/iu.test(referrer.wallet) ? referrer.wallet.toLowerCase() : referrer.wallet));
     const base = { githubId: referrer.githubId, githubLogin: referrer.githubLogin, cumulativeBase: referrer.cumulativeBase.toString(), wallet: referrer.wallet };
     return leaf === undefined ? base : { ...base, leaf };
   });
