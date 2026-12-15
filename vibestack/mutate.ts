@@ -65,6 +65,10 @@ function scanNext(src: string, i: number): number {
     const nl = src.indexOf("\n", i + 2);
     return nl < 0 ? src.length : nl;
   }
+  if (ch === "/" && src[i + 1] === "*") {
+    const close = src.indexOf("*/", i + 2);
+    return close < 0 ? src.length : close + 2;
+  }
   if (ch === '"') {
     for (let j = i + 1; j < src.length; j++) {
       if (src[j] === "\\") { j++; continue; }
@@ -171,7 +175,7 @@ function splitTopLevelSpans(
 }
 
 /** Extract top-level `and` conjunct spans from a Quint definition body (`a and b` or `and { a, b }`). */
-function extractConjunctSpans(qnt: string, span: { start: number; end: number }): ConjunctSpan[] {
+export function extractConjunctSpans(qnt: string, span: { start: number; end: number }): ConjunctSpan[] {
   let { start, end } = trimSpan(qnt, span.start, span.end);
   if (qnt[start] === "{" && qnt[end - 1] === "}" && enclosesWholeSpan(qnt, start, end)) {
     ({ start, end } = trimSpan(qnt, start + 1, end - 1));
