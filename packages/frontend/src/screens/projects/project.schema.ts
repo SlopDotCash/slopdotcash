@@ -17,6 +17,31 @@ const Asset = Schema.Struct({
 
 const Budget = Schema.Struct({ committedMinor: Schema.String, fundingState: Schema.Literals(["pledged", "committed"]), monthlyCapDisplay: Schema.String });
 
+function nodeIdNamesActor(nodeId: string, actorId: string): boolean {
+  try {
+    if (nodeId.startsWith("U_")) {
+      const body = nodeId.slice(2);
+      if (body.length < 4 || body.length > 64 || !/^[A-Za-z0-9_-]+$/u.test(body)) return false;
+      const bytes = atob(body.replace(/-/gu, "+").replace(/_/gu, "/").padEnd(Math.ceil(body.length / 4) * 4, "="));
+      if (btoa(bytes).replace(/\+/gu, "-").replace(/\//gu, "_").replace(/=+$/u, "") !== body) return false;
+      const width = bytes.charCodeAt(2) === 206 ? 4 : bytes.charCodeAt(2) === 207 ? 8 : 0;
+      if (bytes.length < 3 || bytes.charCodeAt(0) !== 146 || bytes.charCodeAt(1) !== 0 || width === 0 || bytes.length !== 3 + width) return false;
+      let id = 0n;
+      for (let index = 0; index < width; index += 1) id = id * 256n + BigInt(bytes.charCodeAt(3 + index));
+      return (width !== 8 || id > 4294967295n) && id.toString() === actorId;
+    }
+    const padding = nodeId.endsWith("==") ? 2 : nodeId.endsWith("=") ? 1 : 0;
+    const end = nodeId.length - padding;
+    if (end < 4 || end > 64 || !/^[A-Za-z0-9+/]+={0,2}$/u.test(nodeId)) return false;
+    const remainder = end % 4;
+    if ((remainder === 0 && padding !== 0) || (remainder === 2 && padding !== 2) || (remainder === 3 && padding !== 1) || remainder === 1) return false;
+    const decoded = atob(nodeId);
+    return btoa(decoded) === nodeId && decoded === `04:User${actorId}`;
+  } catch {
+    return false;
+  }
+}
+
 const Reward = Schema.Struct({
   kind: Schema.Literals(["monthly-pool", "external-prize-share"]),
   monthlyCapMinor: Schema.String,
@@ -28,7 +53,7 @@ const Reward = Schema.Struct({
   rewardStartAt: Schema.optional(Schema.String),
   honorSystem: Schema.optional(Schema.Boolean),
   payoutExclusions: Schema.optional(Schema.Array(Schema.Struct({ actorId: Schema.String, nodeId: Schema.String, login: Schema.String, relationship: Schema.Literals(["owner", "funded-employee", "related-party"]), fromCycle: Schema.String, untilCycle: Schema.NullOr(Schema.String) }))),
-}).check(Schema.makeFilter((reward) => reward.payoutExclusions === undefined || (reward.payoutExclusions.length > 0 && reward.payoutExclusions.every((entry) => /^[1-9][0-9]{0,19}$/u.test(entry.actorId) && /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$/u.test(entry.login) && /^\d{4}-(?:0[1-9]|1[0-2])$/u.test(entry.fromCycle) && (entry.untilCycle === null || (/^\d{4}-(?:0[1-9]|1[0-2])$/u.test(entry.untilCycle) && entry.untilCycle > entry.fromCycle)))), { expected: "a nonempty project payout exclusion list names its actors relationships and months" }));
+}).check(Schema.makeFilter((reward) => reward.payoutExclusions === undefined || (reward.payoutExclusions.length > 0 && reward.payoutExclusions.every((entry) => /^[1-9][0-9]{0,19}$/u.test(entry.actorId) && nodeIdNamesActor(entry.nodeId, entry.actorId) && /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$/u.test(entry.login) && /^\d{4}-(?:0[1-9]|1[0-2])$/u.test(entry.fromCycle) && (entry.untilCycle === null || (/^\d{4}-(?:0[1-9]|1[0-2])$/u.test(entry.untilCycle) && entry.untilCycle > entry.fromCycle)))), { expected: "a nonempty project payout exclusion list names its actors relationships and months" }));
 
 const Bounty = Schema.Struct({
   rewardMode: Schema.Literals(["separate", "bounty-only"]),
