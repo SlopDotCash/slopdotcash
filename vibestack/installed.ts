@@ -97,7 +97,8 @@ const keepSaid = () => {
 const hookExit = () => { if (!exitHooked) { exitHooked = true; process.once("exit", keepSaid); } };
 
 export function isRestoredCiCache(): boolean {
-  return process.env.CI === "true" || process.env.GITHUB_ACTIONS === "true";
+  const on = (value: string | undefined) => value !== undefined && ["true", "1"].includes(value.trim().toLowerCase());
+  return on(process.env.CI) || on(process.env.GITHUB_ACTIONS);
 }
 
 export function stampsMatchRestored(recorded: string, current: string): boolean {
