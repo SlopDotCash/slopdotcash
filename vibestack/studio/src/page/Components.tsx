@@ -21,10 +21,10 @@ import { CollapsibleSection, Dot, Icon, IconButton, InlineMarkdown, InspectorTog
 
 const STORYBOOK = "http://localhost:6006";
 
-function argsParam(args: Record<string, Arg>): string {
+export function argsParam(args: Record<string, Arg>): string {
   const safe = (s: string) => /^[\w .-]*$/.test(s);
   return Object.entries(args)
-    .filter(([, v]) => typeof v !== "string" || safe(v))
+    .filter(([, v]) => (typeof v !== "string" || safe(v)) && (typeof v !== "number" || Number.isFinite(v)))
     .map(([k, v]) => `${k}:${typeof v === "boolean" ? `!${v}` : encodeURIComponent(String(v))}`)
     .join(";");
 }
