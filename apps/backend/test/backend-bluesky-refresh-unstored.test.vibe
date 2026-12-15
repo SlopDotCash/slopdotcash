@@ -1,0 +1,18 @@
+// spec/backend/blueskyReply.md, "An expired access token is refreshed by the one request that wins a conditional write"
+import { assert, describe, it } from "@effect/vitest"
+import { refreshedOutcome } from "../src/bluesky/sessions.vibe"
+
+const session = { version: 2, accessEndsAt: 100 } as unknown as Parameters<typeof refreshedOutcome>[0]
+const granted = { accessEndsAt: 200 } as unknown as Parameters<typeof refreshedOutcome>[1]
+
+describe("stored Bluesky refresh", () => {
+  it("does not hand back refreshed tokens the conditional write did not store", () => {
+    assert.strictEqual(refreshedOutcome(session, granted, 0), "busy")
+  })
+
+  it("hands back the refreshed session when the write lands", () => {
+    const outcome = refreshedOutcome(session, granted, 1)
+    assert.strictEqual(outcome === "busy" ? undefined : outcome.version, 3)
+    assert.strictEqual(outcome === "busy" ? undefined : outcome.accessEndsAt, 200)
+  })
+})

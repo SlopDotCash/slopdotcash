@@ -160,10 +160,14 @@ export effect function claimRefresh(tokenHash: string, version: number, now: num
   return changed === 1
 }
 
+export function refreshedOutcome(session: Session, granted: Granted, changed: number) {
+  return changed === 1 ? { ...session, ...granted, version: session.version + 1 } satisfies Session : "busy" as const
+}
+
 export effect function storeRefreshed(storeKey: StoreKey, tokenHash: string, session: Session, granted: Granted) {
   const sealed = try sealedSession(storeKey, tokenHash, granted, session.key)
-  try (try D1).run(sql`UPDATE bluesky_sessions SET sealed = ${sealed}, access_ends_at = ${granted.accessEndsAt}, auth_nonce = ${granted.authNonce ?? null}, version = version + 1, refresh_claimed_until = 0 WHERE token_hash = ${tokenHash} AND version = ${session.version}`)
-  return { ...session, ...granted, version: session.version + 1 } satisfies Session
+  const changed = try (try D1).run(sql`UPDATE bluesky_sessions SET sealed = ${sealed}, access_ends_at = ${granted.accessEndsAt}, auth_nonce = ${granted.authNonce ?? null}, version = version + 1, refresh_claimed_until = 0 WHERE token_hash = ${tokenHash} AND version = ${session.version}`)
+  return refreshedOutcome(session, granted, changed)
 }
 
 export effect function keepDataNonce(tokenHash: string, nonce: string) {
