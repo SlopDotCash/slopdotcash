@@ -82,9 +82,14 @@ export effect function ledgerOf(actor: string, obligationId: string) {
   return { kind: "private", settlement, obligation, attempts, outbox: try outboxOf("Private", obligationId) } satisfies Ledger
 }
 
+export function authorizedAttemptIndex(authorized: number, positions: ReadonlyArray<number>): number {
+  return authorized > 0 ? positions.indexOf(authorized) : -1
+}
+
 function attemptFor(solana: Partition, attempts: ReadonlyArray<AttemptRow>) {
   const authorized = activeAuthorization(solana.state).claim
-  return attempts.find((attempt) => authorized > 0 && positionOf(solana, attempt.claim_id) === authorized) ?? attempts[0]
+  const index = authorizedAttemptIndex(authorized, attempts.map((attempt) => positionOf(solana, attempt.claim_id)))
+  return index < 0 ? undefined : attempts[index]
 }
 
 function generationOf(evidence: PaymentEvidence): SolanaGeneration {
