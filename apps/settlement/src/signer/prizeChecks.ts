@@ -117,6 +117,7 @@ export function prizePrecheck(row: PrizeListRow, view: PrizeTimingView): PrizePr
 export function prizeDecision(row: PrizeListRow, view: PrizeVaultView, awards: ReadonlyArray<PrizeAward>, excluded: ReadonlyArray<bigint>, consumed: ReadonlySet<Bytes32>): PrizeDecision {
   const barred = new Set([...TEAM_GITHUB_IDS.map((id) => wholeAmount(id, U64_MAX)), ...excluded]);
   if (awards.some((award) => barred.has(award.actorId))) return refused("excluded_actor");
+  if (new Set(awards.map((award) => award.actorId)).size !== awards.length) return refused("bad_entries");
   if (awards.some((award) => consumed.has(award.sourceDigest.toLowerCase() as Bytes32))) return refused("source_used");
   const plan = prizeListPlan(view.chainId, view.vault, row.kind, row.sequence, awards);
   if (plan === undefined || wholeAmount(row.total, U128_MAX) !== plan.total || row.count !== plan.count) return refused("bad_entries");
