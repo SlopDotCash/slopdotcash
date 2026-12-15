@@ -100,7 +100,12 @@ function leafArguments(leaf: LeafArguments): Uint8Array {
 }
 
 function positioned(leaf: LeafArguments): boolean {
-  return Number.isSafeInteger(leaf.index) && Number.isSafeInteger(leaf.count) && leaf.index >= 0 && leaf.index < leaf.count && leaf.count <= 0xffffffff;
+  if (!Number.isSafeInteger(leaf.index) || !Number.isSafeInteger(leaf.count) || leaf.index < 0 || leaf.index >= leaf.count || leaf.count > 0xffffffff) return false;
+  if (leaf.actor === 0n || leaf.gross === 0n) return false;
+  let siblings = 0;
+  for (let at = leaf.index, width = leaf.count; width > 1; at = Math.floor(at / 2), width = Math.ceil(width / 2))
+    if (at % 2 === 1 || at + 1 < width) siblings += 1;
+  return leaf.proof.length === siblings;
 }
 
 /** @throws {never} */
