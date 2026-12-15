@@ -81,7 +81,17 @@ export const ManagedManifest = Schema.Struct({
     }),
   ),
   rewardAsset: Schema.optional(ManagedAsset),
-  escrow: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Unknown) })),
+  escrow: Schema.optional(
+    Schema.Struct({
+      deployments: Schema.Array(
+        Schema.Struct({
+          network: Schema.String.check(Schema.isMinLength(1)),
+          vault: Schema.String.check(Schema.isMinLength(1)),
+          kind: Schema.optional(Schema.Literals(["escrow", "prize"])),
+        }),
+      ),
+    }),
+  ),
   securityBounty: Schema.optional(Schema.Struct({ rewardMode: Schema.optional(Schema.String) })),
 });
 
