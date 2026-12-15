@@ -52,7 +52,31 @@ export const ManagedManifest = Schema.Struct({
       automaticClosure: Schema.optional(Schema.Boolean),
       closureScope: Schema.optional(Schema.String),
       evaluationRuns: Schema.optional(Schema.Boolean),
-      readyLabel: Schema.optional(Schema.Unknown),
+      readyLabel: Schema.optional(
+        Schema.Struct({
+          enabled: Schema.Boolean,
+          approvals: Schema.Number.check(Schema.isInt(), Schema.isBetween({ minimum: 1, maximum: 10 })),
+          maxChangedLines: Schema.Number.check(Schema.isInt(), Schema.isBetween({ minimum: 1, maximum: 5000 })),
+          maxChangedFiles: Schema.Number.check(Schema.isInt(), Schema.isBetween({ minimum: 1, maximum: 300 })),
+          protectedPaths: Schema.Array(Schema.String).check(
+            Schema.makeFilter(
+              (paths) =>
+                paths.length <= 50 &&
+                new Set(paths).size === paths.length &&
+                paths.every(
+                  (path) =>
+                    path.length >= 1 &&
+                    path.length <= 200 &&
+                    /^[A-Za-z0-9._\-/*@+]+$/u.test(path) &&
+                    !path.startsWith("/") &&
+                    !path.includes("//") &&
+                    !/\*{3,}/u.test(path) &&
+                    path.split("/").every((segment) => segment !== "." && segment !== ".."),
+                ),
+            ),
+          ),
+        }),
+      ),
       intakeCap: Schema.optional(Schema.Number),
       catchUpUntil: Schema.optional(Schema.String),
       catchUpHistory: Schema.optional(Schema.Array(Schema.Struct({ startedAt: Schema.String }))),
