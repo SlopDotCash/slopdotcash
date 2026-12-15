@@ -10,7 +10,7 @@ import type { Share } from "../../gen/settlement__allocation.ts"
 import type { Amount } from "../../gen/settlement__money.ts"
 import { type BanExclusion, type Change, type Cut, type CutNotice, type Eligibility, type Event, type Monthly, type MonthlyPhase, type Obligation, type ObligationState, type RevisionFact, type NotAState, apply, canCloseProposalWindow, canObservePledge, canObserveSettings, closeProposalWindow, lateProposalAt, observePledge, observeSettings, decodeState, initial, noEligibility, noRevision, replaceShare } from "../../gen/settlement__monthly.effect.vibe"
 import { MAX_BASE_UNITS, fromAmount, parseBaseUnits } from "../kernels/amounts.ts"
-import { type Period, formatPeriod, parsePeriod, payoutExclusionEntryValid, periodStartSeconds } from "../kernels/calendar.ts"
+import { type Period, formatPeriod, parsePeriod, payoutExclusionEntriesValid, periodStartSeconds } from "../kernels/calendar.ts"
 import { ordinaryFeeBase, payoutFeeAccepted } from "../kernels/fees.ts"
 import { isChain, isNetworkKey, maxBaseUnitsForChain } from "../kernels/networks.ts"
 import { pledgedIn } from "../../gen/settlement__monthPledges.effect.vibe"
@@ -207,8 +207,8 @@ export effect function manifestOf(projectId: string, text: string) {
     throw new ManifestInvalid({ projectId, issue: "not a project manifest" })
   }
   if (manifest.id !== projectId) throw new ManifestInvalid({ projectId, issue: "names another project" })
-  if ((manifest.reward.payoutExclusions ?? []).some((entry) => !payoutExclusionEntryValid(entry)))
-    throw new ManifestInvalid({ projectId, issue: "a payout exclusion names no actor or month it covers" })
+  if (!payoutExclusionEntriesValid(manifest.reward.payoutExclusions ?? []))
+    throw new ManifestInvalid({ projectId, issue: "a payout exclusion names no actor or month it covers, or two exclusions overlap for one actor and relationship" })
   const escrow = manifest.escrow
   return escrow === undefined ? manifest : { ...manifest, escrow: { ...escrow, deployments: escrow.deployments.filter((entry) => entry.kind !== "prize") } }
 }
