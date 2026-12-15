@@ -1,0 +1,14 @@
+// spec/backend/accounts.md, "Public reads show only public open members and never publish anything"
+import { assert, describe, it } from "@effect/vitest"
+import { directoryTokens } from "../src/recruiting/store.vibe"
+
+describe("recruiting directory tokens", () => {
+  it("lists one language in one letter case", () => {
+    assert.deepStrictEqual(directoryTokens(["TypeScript", "typescript", "Go"]), ["Go", "TypeScript"])
+    assert.deepStrictEqual(directoryTokens(["typescript", "TypeScript"]), ["typescript"])
+  })
+
+  it("keeps distinct languages sorted", () => {
+    assert.deepStrictEqual(directoryTokens(["Rust", "Go", "C++"]), ["C++", "Go", "Rust"])
+  })
+})

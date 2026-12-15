@@ -47,6 +47,19 @@ schema TokenRow { readonly token: string }
 const dayMs = 24 * 60 * 60 * 1000
 const duplicateWindowMs = 30 * dayMs
 
+export function directoryTokens(tokens: ReadonlyArray<string>): ReadonlyArray<string> {
+  const seen = new Set<string>()
+  const distinct: string[] = []
+  for (const token of tokens) {
+    const key = token.toLowerCase()
+    if (!seen.has(key)) {
+      seen.add(key)
+      distinct.push(token)
+    }
+  }
+  return distinct.sort((left, right) => left.localeCompare(right))
+}
+
 effect function parseStringArray(raw: string | null) {
   if (raw === null) return [] as ReadonlyArray<string>
   const parsed = Effect.try(() => JSON.parse(raw) as unknown) catch () => []
@@ -178,8 +191,8 @@ export effect function queryDirectory(languageFilter: string | undefined, projec
   }
   return {
     members,
-    languages: languageRows.map((entry) => entry.token).sort((left, right) => left.localeCompare(right)),
-    projects: projectRows.map((entry) => entry.token).sort((left, right) => left.localeCompare(right)),
+    languages: directoryTokens(languageRows.map((entry) => entry.token)),
+    projects: directoryTokens(projectRows.map((entry) => entry.token)),
   } satisfies RecruitingDirectoryAnswer
 }
 
