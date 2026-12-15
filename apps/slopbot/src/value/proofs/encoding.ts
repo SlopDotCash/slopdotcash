@@ -31,9 +31,32 @@ export function withoutWhitespace(text: string): string {
   return text.replace(/\s+/gu, "");
 }
 
+const lfsPointerLine = /^[a-z0-9][a-z0-9-]* \S+$/u;
+const lfsOidLine = /^oid sha256:[0-9a-f]{64}$/u;
+const lfsSizeLine = /^size [0-9]+$/u;
+
 /** @throws {never} */
 export function isGitLfsPointer(bytes: Uint8Array): boolean {
-  return new TextDecoder().decode(bytes.subarray(0, 80)).startsWith("version https://git-lfs.github.com/spec/");
+  if (bytes.length === 0 || bytes.length > 1024) return false;
+  let text: string;
+  try {
+    text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    return false;
+  }
+  const lines = text.split("\n").map((line) => (line.endsWith("\r") ? line.slice(0, -1) : line));
+  if (lines[lines.length - 1] === "") lines.pop();
+  if (lines.length < 3) return false;
+  if (!/^version https:\/\/git-lfs\.github\.com\/spec\/\S+$/u.test(lines[0] ?? "")) return false;
+  let oid = 0;
+  let size = 0;
+  for (const line of lines.slice(1)) {
+    if (!lfsPointerLine.test(line)) return false;
+    if (lfsOidLine.test(line)) oid += 1;
+    else if (lfsSizeLine.test(line)) size += 1;
+    else if (line.startsWith("oid ") || line.startsWith("size ") || line.startsWith("version ")) return false;
+  }
+  return oid === 1 && size === 1;
 }
 
 function canonicalJson(value: unknown): string {
