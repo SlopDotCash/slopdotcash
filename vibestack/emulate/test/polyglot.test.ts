@@ -292,6 +292,22 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect(redactUrl("https://rpc.ankr.com/eth/a1b2c3d4")).toBe("https://rpc.ankr.com/eth/a1b2c3d4");
   });
 
+  it("redacts and detects Hugging Face, Supabase, and Linear tokens", () => {
+    const huggingFaceToken = "hf_" + "X".repeat(34);
+    const supabaseToken = "sbp_" + "6".repeat(40);
+    const linearApiKey = "lin_api_" + "L8v".repeat(13) + "Q";
+    const config = "huggingface=" + huggingFaceToken + " supabase=" + supabaseToken + " linear=" + linearApiKey + " end";
+    const redacted = redactStringSecrets(config);
+    expect(redacted).toBe("huggingface=" + REDACTED + " supabase=" + REDACTED + " linear=" + REDACTED + " end");
+    expect(findSecrets(huggingFaceToken).some((m) => m.reason === "huggingface-token")).toBe(true);
+    expect(findSecrets(supabaseToken).some((m) => m.reason === "supabase-token")).toBe(true);
+    expect(findSecrets(linearApiKey).some((m) => m.reason === "linear-api-key")).toBe(true);
+    expect(() => assertNoSecrets(redacted)).not.toThrow();
+    const lookalike = "hf_short sbp_short lin_api_short";
+    expect(redactStringSecrets(lookalike)).toBe(lookalike);
+    expect(findSecrets(lookalike)).toEqual([]);
+  });
+
   it("redacts contextual EVM private keys, Solana 64-byte keypairs, and Web3 headers without false positives", () => {
     const raw = {
       deployer: evmPrivKey,
