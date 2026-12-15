@@ -47,6 +47,8 @@ const Participation = Schema.Union([
   Schema.Struct({ state: Schema.Literal("permission-required") }),
 ]);
 
+const Contribution = Schema.Struct({ approvedScope: Schema.String, contributionGuide: Schema.String, supportedTasks: Schema.String, requiredTests: Schema.String, reviewExpectations: Schema.String, securityContact: Schema.String, closurePolicy: Schema.String, maintainerNotes: Schema.String }).check(Schema.makeFilter((contribution) => Object.entries(contribution).every(([field, entry]) => entry.isWellFormed() && [...entry].length >= (field === "approvedScope" ? 6 : 0) && [...entry].length <= 2000), { expected: "project contribution fields run within their bounds" }));
+
 export const ProjectRecord = Schema.Struct({
   id: Schema.String,
   slug: Schema.String,
@@ -62,6 +64,7 @@ export const ProjectRecord = Schema.Struct({
   reward: Reward,
   rewardAsset: Schema.optional(Asset),
   securityBounty: Schema.optional(Bounty),
+  contribution: Schema.optional(Contribution),
   escrow: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Struct({ network: Schema.String, vault: Schema.String, kind: Schema.optional(Schema.String) })) })),
 });
 
