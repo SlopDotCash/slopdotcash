@@ -44,6 +44,10 @@ export service BlogMedia {
   open(key: string, range: ByteRange | undefined): (OpenedMedia | undefined)!MediaUnavailable
 }
 
+export function uploadPartsValid(parts: ReadonlyArray<UploadedPart>): boolean {
+  return parts.length >= 1 && parts.every((part, index) => part.partNumber === index + 1 && part.etag !== "")
+}
+
 function failed(operation: string, key: string) {
   return (cause: unknown) => new MediaUnavailable({ operation, key, message: cause instanceof Error ? cause.message : String(cause) })
 }
@@ -69,10 +73,10 @@ export function blogMedia(binding: MediaBucket | undefined) {
       tryPromise({ try: () => binding.resumeMultipartUpload(key, uploadId).uploadPart(partNumber, bytes), catch: failed("part", key) }),
       (uploaded) => uploaded.etag,
     ),
-    finish: (key, uploadId, parts) => Effect.map(
+    finish: (key, uploadId, parts) => uploadPartsValid(parts) ? Effect.map(
       tryPromise({ try: () => binding.resumeMultipartUpload(key, uploadId).complete(parts), catch: failed("finish", key) }),
       (stored) => stored.size,
-    ),
+    ) : fail(new MediaUnavailable({ operation: "finish", key, message: "upload parts are not every numbered part" })),
     abort: (key, uploadId) => tryPromise({ try: () => binding.resumeMultipartUpload(key, uploadId).abort(), catch: failed("abort", key) }),
     size: (key) => Effect.map(
       tryPromise({ try: () => binding.head(key), catch: failed("size", key) }),

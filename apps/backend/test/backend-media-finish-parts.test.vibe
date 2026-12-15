@@ -1,0 +1,15 @@
+// spec/backend/blog.md, "An upload is reserved for its size, sent in numbered parts by the holder of its upload address, and completes only with every part"; spec/backend/blog.md, "A post shows a video only once its upload is stored, and a new video replaces it only after the old one is detached"
+import { assert, describe, it } from "@effect/vitest"
+import { uploadPartsValid } from "../src/blog/media.vibe"
+
+describe("media finish parts", () => {
+  it("refuses empty, gapped, duplicated or unnamed parts", () => {
+    assert.strictEqual(uploadPartsValid([]), false)
+    assert.strictEqual(uploadPartsValid([{ partNumber: 2, etag: "a" }]), false)
+    assert.strictEqual(uploadPartsValid([{ partNumber: 1, etag: "a" }, { partNumber: 1, etag: "b" }]), false)
+    assert.strictEqual(uploadPartsValid([{ partNumber: 1, etag: "" }]), false)
+  })
+  it("keeps every numbered part in order", () => {
+    assert.strictEqual(uploadPartsValid([{ partNumber: 1, etag: "a" }, { partNumber: 2, etag: "b" }]), true)
+  })
+})
