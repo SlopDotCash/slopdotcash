@@ -3,6 +3,8 @@ import { type AnyRoute, route } from "@repo/platform/route"
 import { AppealState } from "@repo/ports/security"
 import { feedCacheSeconds } from "../../gen/backend__projectFeed.effect.vibe"
 
+const Sha256 = Schema.String.check(Schema.isPattern(/^[0-9a-f]{64}$/u))
+
 export schema RestrictionState = "quarantined" | "banned"
 export { AppealState }
 
@@ -18,7 +20,7 @@ export schema RevisionReceipt {
   readonly schemaVersion: "1"
   readonly projectId: string
   readonly revision: number
-  readonly manifestSha256: string
+  readonly manifestSha256: Sha256
   readonly manifestText: string
 }
 
@@ -36,7 +38,7 @@ export const RevisionList = Schema.Struct({
     projectId: Schema.String,
     revision: Schema.Number,
     manifest: JsonObject,
-    manifestSha256: Schema.String,
+    manifestSha256: Sha256,
     reason: Schema.String,
     createdAt: Schema.String,
   })),
@@ -46,7 +48,7 @@ export const ProjectDetail = Schema.Struct({
   schemaVersion: Schema.Literal("1"),
   project: JsonObject,
   revision: Schema.Number,
-  manifestSha256: Schema.String,
+  manifestSha256: Sha256,
   updatedAt: Schema.String,
   skillsPublished: Schema.Boolean,
   vetting: JsonObject,

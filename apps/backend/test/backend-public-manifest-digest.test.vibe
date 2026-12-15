@@ -1,0 +1,19 @@
+// spec/backend/revisionReceipts.md, "A revision receipt serves manifest text whose SHA-256 equals the approved revision digest"
+import { assert, describe, it } from "@effect/vitest"
+import { RevisionReceipt } from "../src/client/projects.vibe"
+
+const receipt = (manifestSha256: string) => ({ schemaVersion: "1", projectId: "project", revision: 1, manifestSha256, manifestText: "{}" })
+
+describe("public manifest digest", () => {
+  it("refuses a manifest digest that is not a SHA-256 hex digest", () => {
+    assert.strictEqual(Schema.is(RevisionReceipt)(receipt("")), false)
+    assert.strictEqual(Schema.is(RevisionReceipt)(receipt("abc")), false)
+    assert.strictEqual(Schema.is(RevisionReceipt)(receipt("A".repeat(64))), false)
+    assert.strictEqual(Schema.is(RevisionReceipt)(receipt("g".repeat(64))), false)
+  })
+
+  it("keeps a SHA-256 hex digest", () => {
+    assert.strictEqual(Schema.is(RevisionReceipt)(receipt("a".repeat(64))), true)
+    assert.strictEqual(Schema.is(RevisionReceipt)(receipt("0123456789abcdef".repeat(4))), true)
+  })
+})
