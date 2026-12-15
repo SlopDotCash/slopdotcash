@@ -729,25 +729,45 @@ export async function checkAnchorIdlDrift(
 }
 
 export function parseCargoAuditJson(stdout: string): { readonly ok: boolean; readonly advisories: readonly string[] } {
-  const start = stdout.indexOf("{");
-  if (start < 0) return { ok: true, advisories: [] };
-  try {
-    const parsed = JSON.parse(stdout.slice(start)) as {
-      vulnerabilities?: {
-        list?: { advisory?: { id?: string; title?: string }; package?: { name?: string; version?: string } }[];
-      };
+  type Audit = {
+    vulnerabilities?: {
+      list?: ({ advisory?: { id?: string; title?: string }; package?: { name?: string; version?: string } } | null)[];
     };
-    const list = Array.isArray(parsed.vulnerabilities?.list) ? parsed.vulnerabilities.list : [];
-    const advisories = list.map((v) => {
-      const id = v.advisory?.id ?? "RUSTSEC";
-      const title = v.advisory?.title ?? "vulnerability";
-      const pkg = v.package?.name ? ` (${v.package.name}@${v.package.version ?? "?"})` : "";
-      return `[${id}]${pkg} ${title}`;
-    });
-    return { ok: advisories.length === 0, advisories };
-  } catch {
-    return { ok: true, advisories: [] };
+  };
+  // cargo-audit may print warnings before its JSON and notes after it; find the
+  // balanced object that actually carries the vulnerabilities table.
+  for (let start = stdout.indexOf("{"); start >= 0; start = stdout.indexOf("{", start + 1)) {
+    let depth = 0;
+    let inString = false;
+    for (let i = start; i < stdout.length; i++) {
+      const ch = stdout[i];
+      if (inString) {
+        if (ch === "\\") i++;
+        else if (ch === '"') inString = false;
+        continue;
+      }
+      if (ch === '"') inString = true;
+      else if (ch === "{") depth++;
+      else if (ch === "}" && --depth === 0) {
+        let parsed: Audit | undefined;
+        try { parsed = JSON.parse(stdout.slice(start, i + 1)) as Audit; } catch { /* not this object */ }
+        if (parsed && typeof parsed.vulnerabilities === "object" && parsed.vulnerabilities !== null) {
+          const list = Array.isArray(parsed.vulnerabilities.list) ? parsed.vulnerabilities.list : [];
+          const advisories = list.map((v) => {
+            const id = v?.advisory?.id ?? "RUSTSEC";
+            const title = v?.advisory?.title ?? "vulnerability";
+            const pkg = v?.package?.name ? ` (${v.package.name}@${v.package.version ?? "?"})` : "";
+            return `[${id}]${pkg} ${title}`;
+          });
+          return { ok: advisories.length === 0, advisories };
+        }
+        break;
+      }
+    }
   }
+  // Output that mentions vulnerabilities but never yields the table is not a pass.
+  if (/vulnerabilit/i.test(stdout)) return { ok: false, advisories: ["[RUSTSEC] unparseable cargo-audit output"] };
+  return { ok: true, advisories: [] };
 }
 
 function findCargoLockfile(ownerDir: string): string | undefined {
