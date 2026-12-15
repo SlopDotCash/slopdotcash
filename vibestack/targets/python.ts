@@ -57,7 +57,7 @@ function walkPythonFiles(dir: string, relBase: string, out: string[]): void {
       walkPythonFiles(path.join(dir, item.name), relBase ? `${relBase}/${item.name}` : item.name, out);
     } else if (item.isFile()) {
       const rel = relBase ? `${relBase}/${item.name}` : item.name;
-      if (item.name.endsWith(".py") || item.name.endsWith(".pyi") || item.name === "_vibestack.semgrep.yml") {
+      if (item.name.endsWith(".py") || item.name.endsWith(".pyi") || item.name.endsWith(".usf") || item.name === "_vibestack.semgrep.yml") {
         out.push(rel);
       }
     }
