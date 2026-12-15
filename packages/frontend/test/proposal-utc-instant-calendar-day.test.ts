@@ -17,7 +17,17 @@ describe("parseUtcInstant calendar day", () => {
     ["2026-12-01T00:00", "2026-12-01T00:00:00.000Z"],
     ["2026-12-15T00:00:30", "2026-12-15T00:00:30.000Z"],
     ["2026-12-01T00:00:00.000Z", "2026-12-01T00:00:00.000Z"],
+    ["2026-12-01T10:00:00.500", "2026-12-01T10:00:00.500Z"],
+    ["2026-12-01T10:00+07:00", "2026-12-01T03:00:00.000Z"],
   ])("keeps the valid UTC instant %j", (value, expected) => {
     expect(parseUtcInstant(value)).toBe(expected);
+  });
+
+  it.each([
+    "2026-12-01 10:00:00",
+    "12/01/2026",
+    "Dec 1 2026 10:00 UTC",
+  ])("rejects the non-ISO instant %j instead of reading it in the local time zone", (value) => {
+    expect(parseUtcInstant(value)).toBeUndefined();
   });
 });
