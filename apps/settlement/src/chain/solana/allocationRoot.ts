@@ -43,7 +43,7 @@ export function sumNode(left: AllocationNode, right: AllocationNode): Allocation
 export function solanaAllocationRoot(entries: ReadonlyArray<MonthlyEntry>): Allocation {
   if (entries.length === 0) return { kind: "refused", issue: "empty" };
   if (entries.length > MAX_LEAVES) return { kind: "refused", issue: "tooManyLeaves" };
-  if (entries.some((entry) => entry.actor === 0n || entry.gross === 0n)) return { kind: "refused", issue: "invalidAward" };
+  if (entries.some((entry) => u64(entry.actor) === undefined || u64(entry.gross) === undefined || entry.actor === 0n || entry.gross === 0n)) return { kind: "refused", issue: "invalidAward" };
   if (new Set(entries.map((entry) => entry.source)).size !== entries.length) return { kind: "refused", issue: "repeatedSource" };
   const levels: AllocationNode[][] = [entries.map(leafNode)];
   for (let level = levels[0]; level.length > 1; level = levels[levels.length - 1]) {
