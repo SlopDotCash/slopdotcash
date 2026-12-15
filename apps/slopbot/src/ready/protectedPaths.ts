@@ -28,7 +28,7 @@ const anyDirectories: ReadonlyMap<string, string> = new Map([
 const fileNames: ReadonlyMap<string, string> = new Map([
   ...[
     ".gitlab-ci.yml", ".gitlab-ci.yaml", ".travis.yml", "azure-pipelines.yml", "azure-pipelines.yaml", "jenkinsfile", "appveyor.yml", ".appveyor.yml", "bitbucket-pipelines.yml",
-    ".drone.yml", ".woodpecker.yml", "cloudbuild.yaml", "cloudbuild.yml", ".pre-commit-config.yaml", ".gitmodules",
+    ".drone.yml", ".woodpecker.yml", ".woodpecker.yaml", "cloudbuild.yaml", "cloudbuild.yml", ".pre-commit-config.yaml", ".gitmodules",
   ].map((name) => [name, ci] as const),
   ...[
     "package.json", "package-lock.json", "npm-shrinkwrap.json", "yarn.lock", ".yarnrc", ".yarnrc.yml", ".npmrc",

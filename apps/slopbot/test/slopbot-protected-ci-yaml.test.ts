@@ -8,6 +8,8 @@ describe("defaultPathReason CI files", () => {
     expect(defaultPathReason("nested/.gitlab-ci.yaml")).toBe("CI or GitHub settings");
     expect(defaultPathReason("azure-pipelines.yaml")).toBe("CI or GitHub settings");
     expect(defaultPathReason(".appveyor.yml")).toBe("CI or GitHub settings");
+    expect(defaultPathReason(".woodpecker.yaml")).toBe("CI or GitHub settings");
+    expect(defaultPathReason("nested/.woodpecker.yaml")).toBe("CI or GitHub settings");
   });
 
   it("keeps the established spellings and ordinary files as they were", () => {
