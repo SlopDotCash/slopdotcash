@@ -198,11 +198,32 @@ export function eventNameOf(text: string): CheckEventName | undefined {
   return eventNames.find((name) => name === text);
 }
 
+const storedFieldPatterns: Readonly<Record<string, RegExp>> = {
+  checkId: word,
+  requester: address,
+  amount: /^(?:0|[1-9][0-9]*)$/u,
+  checker: address,
+  digest: word,
+  payee: address,
+  from: address,
+};
+
 /** @throws {never} */
 export function storedFields(text: string): CheckEventFields | undefined {
   try {
     const parsed: unknown = JSON.parse(text);
-    return typeof parsed === "object" && parsed !== null && !Array.isArray(parsed) ? parsed : undefined;
+    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return undefined;
+    for (const [key, value] of Object.entries(parsed)) {
+      if (key === "shareBps") {
+        if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0 || value > 10000) return undefined;
+      } else if (key === "refund") {
+        if (typeof value !== "boolean") return undefined;
+      } else {
+        const pattern = Object.hasOwn(storedFieldPatterns, key) ? storedFieldPatterns[key] : undefined;
+        if (pattern === undefined || typeof value !== "string" || !pattern.test(value)) return undefined;
+      }
+    }
+    return parsed;
   } catch {
     return undefined;
   }
