@@ -97,8 +97,8 @@ interface Journal {
   readonly history: Pick<Loaded, "journal" | "bans" | "releases">
 }
 
-function accountsOf<R extends { readonly github_id: string }>(rows: ReadonlyArray<R>): number[] {
-  return [...new Set(rows.map((entry) => numberOf(entry.github_id)))]
+export function accountsOf<R extends { readonly github_id: string }>(rows: ReadonlyArray<R>): number[] {
+  return [...new Set(rows.map((entry) => numberOf(entry.github_id)).filter((id) => id > 0))]
 }
 
 function projectRequestAt(journal: Journal, row: JournalRow): ProjectRequestRead {

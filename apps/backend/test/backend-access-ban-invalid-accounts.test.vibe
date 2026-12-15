@@ -1,0 +1,13 @@
+// spec/security/enforcement.md, "A moderator quarantines a clear project or bans it, and decides a service ban"
+import { assert, describe, it } from "@effect/vitest"
+import { accountsOf } from "../src/access/store.vibe"
+
+describe("banned accounts", () => {
+  it("names no account zero for unusable GitHub ids", () => {
+    assert.deepStrictEqual(accountsOf([{ github_id: "" }, { github_id: "0" }, { github_id: "0123" }]), [])
+  })
+
+  it("keeps usable accounts once", () => {
+    assert.deepStrictEqual(accountsOf([{ github_id: "123" }, { github_id: "123" }, { github_id: "456" }]), [123, 456])
+  })
+})
