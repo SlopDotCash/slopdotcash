@@ -1,0 +1,16 @@
+// spec/backend/blueskyReply.md, "A reply goes only to a top-level post now in a listed project's feed"
+import { assert, describe, it } from "@effect/vitest"
+import { usableCid } from "../src/projects/feed/bluesky.vibe"
+
+describe("feed reply target", () => {
+  it("names no target for an empty or padded content id", () => {
+    assert.strictEqual(usableCid(""), false)
+    assert.strictEqual(usableCid("   "), false)
+    assert.strictEqual(usableCid(" bafyrei "), false)
+    assert.strictEqual(usableCid(undefined), false)
+  })
+
+  it("keeps a present content id", () => {
+    assert.strictEqual(usableCid("bafyreiabc"), true)
+  })
+})

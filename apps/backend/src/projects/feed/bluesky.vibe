@@ -118,8 +118,12 @@ export effect function recentPosts(account: FeedAccount) {
   return posts.filter((post) => post !== undefined)
 }
 
+export function usableCid(cid: string | undefined): cid is string {
+  return cid !== undefined && cid.trim() === cid && cid !== ""
+}
+
 export effect function replyTargetOf(account: FeedAccount, postUrl: string) {
   const shown = (try shownEntries(account)).find((each) => each.url === postUrl)
   const cid = shown?.entry.view.cid
-  return shown === undefined || cid === undefined || !replyTarget(true, shown.isAReply) ? undefined : { uri: shown.entry.view.uri, cid } satisfies ReplyTarget
+  return shown === undefined || !usableCid(cid) || !replyTarget(true, shown.isAReply) ? undefined : { uri: shown.entry.view.uri, cid } satisfies ReplyTarget
 }
