@@ -1,0 +1,11 @@
+// spec/contributor/traceServer.md, "The clock, private-intake observation and ban state come from their owning services"
+import { assert, describe, it } from "@effect/vitest"
+import { secondsAt } from "../src/traces/facts.vibe"
+
+const citation = `spec/contributor/traceServer.md, "The clock, private-intake observation and ban state come from their owning services"`
+
+describe("secondsAt", () => {
+  it(`reads an unreadable trace time as no time (${citation})`, () => {
+    assert.deepStrictEqual([secondsAt("2026-12-15T00:00:00.000Z"), secondsAt("not-a-time"), secondsAt("2026-13-40T99:99:99.000Z"), secondsAt("")], [1797292800, -1, -1, -1])
+  })
+})

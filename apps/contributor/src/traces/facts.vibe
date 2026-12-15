@@ -7,7 +7,8 @@ import { type Intake, intakeClockSkew } from "../../gen/contributor__traceServer
 const unobserved: Intake = { observed: false, enabled: false, verifiedAt: 0 }
 
 export function secondsAt(iso: string): number {
-  return Math.floor(millisOf(iso) / 1000)
+  const seconds = Math.floor(millisOf(iso) / 1000)
+  return Number.isSafeInteger(seconds) ? seconds : -1
 }
 
 export function intakeOf(observation: IntakeObservation | undefined, now: number): Intake {
