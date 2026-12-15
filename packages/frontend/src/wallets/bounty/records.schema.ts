@@ -18,7 +18,11 @@ export const AttemptId = pattern(/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}
 
 export const SolanaSignature = pattern(/^[1-9A-HJ-NP-Za-km-z]{64,88}$/u).check(Schema.makeFilter((text: string) => isSignature(text), { expected: "a base58 64-byte signature" }));
 
-export const DirectTransaction = Schema.Struct({ from: Schema.String, to: Schema.String, value: Schema.String, data: Schema.String, chainId: Quantity, nonce: Nonce });
+const Address = pattern(/^0[xX][0-9a-fA-F]{40}$/u);
+
+const CallData = pattern(/^0[xX](?:[0-9a-fA-F]{2})*$/u);
+
+export const DirectTransaction = Schema.Struct({ from: Address, to: Address, value: Quantity, data: CallData, chainId: Quantity, nonce: Nonce });
 
 export const JournalEntry = Schema.Struct({ transaction: DirectTransaction, hash: Schema.NullOr(EvmHash), candidate: Schema.optionalKey(EvmHash), requestId: Schema.optionalKey(RequestId) });
 
