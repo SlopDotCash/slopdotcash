@@ -13,7 +13,9 @@ export schema LocalStartRequest { readonly audience: "slop-points-web"; readonly
 export schema Started { readonly flowId: string; readonly authorizationUrl: string; readonly pollCapability: string; readonly expiresAt: string; readonly pollAfterSeconds: number }
 export schema PollRequest { readonly flowId: string; readonly pollCapability: string; readonly audience: IdentityAudience }
 export schema PollPending { readonly status: "pending"; readonly retryAfterSeconds: number }
-export schema AssertionIssued { readonly status: "complete"; readonly assertion: string; readonly assertionType: "SlopIdentity"; readonly expiresAt: string }
+const Assertion = Schema.String.check(Schema.isPattern(/^slop_assert_v1_[A-Za-z0-9_-]{40,128}$/u))
+
+export schema AssertionIssued { readonly status: "complete"; readonly assertion: Assertion; readonly assertionType: "SlopIdentity"; readonly expiresAt: string }
 export schema IdentityDelivered { readonly status: "complete"; readonly returnOrigin: string; readonly githubActorId: string; readonly githubLogin: string; readonly githubNodeId: string }
 export schema Polled = PollPending | AssertionIssued
 export schema LocalPolled = PollPending | IdentityDelivered

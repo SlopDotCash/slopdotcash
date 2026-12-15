@@ -1,0 +1,18 @@
+// spec/backend/identity.md, "The assertion is consumed atomically by its own audience before it expires"
+import { assert, describe, it } from "@effect/vitest"
+import { AssertionIssued } from "../src/client/identity.vibe"
+
+const issued = (assertion: string) => ({ status: "complete", assertion, assertionType: "SlopIdentity", expiresAt: "2026-12-16T00:05:00.000Z" })
+const assertion = `slop_assert_v1_${"a".repeat(43)}`
+
+describe("identity assertion shape", () => {
+  it("refuses an issued assertion that is not an assertion token", () => {
+    assert.strictEqual(Schema.is(AssertionIssued)(issued("")), false)
+    assert.strictEqual(Schema.is(AssertionIssued)(issued("not-an-assertion")), false)
+    assert.strictEqual(Schema.is(AssertionIssued)(issued("slop_assert_v1_short")), false)
+  })
+
+  it("keeps an assertion token", () => {
+    assert.strictEqual(Schema.is(AssertionIssued)(issued(assertion)), true)
+  })
+})
