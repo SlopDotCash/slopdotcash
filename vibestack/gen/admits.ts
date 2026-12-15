@@ -14,7 +14,7 @@ export interface Admission { senders: string[]; steps: { name: string; admitted:
 /** A condition this module does not evaluate: it leaves the table as it was, and no longer exact. */
 class Unread extends Error {}
 
-type Value = boolean | number | string | Value[];
+type Value = boolean | number | bigint | string | Value[];
 
 /** The conjuncts of a guard: what its top-level `and`s join. */
 const conjuncts = (e: Json): Json[] => (e.kind === "app" && e.opcode === "and" ? e.args.flatMap(conjuncts) : [e]);
@@ -41,7 +41,9 @@ function reading(funs: Json[], vals: Json[], variants: ReadonlySet<string>) {
     if (depth > 32) throw new Unread();
     const value = (x: Json) => evaluate(x, env, depth);
     if (e.kind === "bool" || e.kind === "str") return e.value;
-    if (e.kind === "int") return Number(e.value);
+    if (e.kind === "int") {
+      try { return typeof e.value === "bigint" ? e.value : BigInt(e.value); } catch { throw new Unread(); }
+    }
     if (e.kind === "name") {
       if (env.has(e.name)) return env.get(e.name)!;
       const constant = constants.get(e.name);
