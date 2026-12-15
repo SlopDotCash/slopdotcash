@@ -1,0 +1,14 @@
+// spec/backend/wantedItems.md, "The public list serves a project's open items, newest first, at most 50"
+import { assert, describe, it } from "@effect/vitest"
+import { wantedReferences } from "../src/client/wantedItems.vibe"
+
+describe("wanted references", () => {
+  it("does not read an anchor that continues past its number", () => {
+    assert.deepStrictEqual(wantedReferences("/projects/abc#wanted-1x"), [])
+    assert.deepStrictEqual(wantedReferences("/projects/abc#wanted-1.5"), [])
+  })
+
+  it("keeps a finished anchor", () => {
+    assert.deepStrictEqual(wantedReferences("see /projects/abc#wanted-1)"), [{ projectId: "abc", number: 1 }])
+  })
+})
