@@ -22,4 +22,18 @@ describe("emulate capture flags", () => {
     expect(fetched).toBe(0);
     expect(errors.join("")).toContain("--service requires a value");
   });
+
+  it("refuses a value flag followed by the terminator or an unknown flag", async () => {
+    for (const next of ["--", "--help", "--bogus"]) {
+      const root = fs.mkdtempSync(path.join(os.tmpdir(), "vibestack-emulate-"));
+      const errors: string[] = [];
+      const code = await runEmulateCommand(["capture", "--service", next, "--url", "https://example.test/items"], root, {
+        stdout: (chunk) => errors.push(chunk),
+        stderr: (chunk) => errors.push(chunk),
+        fetchImpl: (async () => new Response("{}")) as typeof fetch,
+      });
+      expect(code).toBe(2);
+      expect(errors.join("")).toContain("--service requires a value");
+    }
+  });
 });
