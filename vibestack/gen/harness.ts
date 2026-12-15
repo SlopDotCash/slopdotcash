@@ -267,12 +267,89 @@ export function harness(
 /**
  * The spec's module as the harness of a spec with opaque functions imports it: each `const f: (A, B) => R` becomes a
  * table the harness chooses, and every definition may read it, so none is `pure`. Every line stays where it was.
+ * The declaration may be written over several lines, and its result may itself be a function type: the argument
+ * list is read to its matching close paren, not to the last `) =>` on the line.
  */
-export const simulated = (qnt: string, opaques: Opaque[]): string => qnt.replace(/^(\s*)pure (def|val)\b/gm, "$1$2").replace(/^(\s*)const (\w+)\s*:\s*\((.*)\)\s*=>\s*(.*)$/gm, (line, indent, name, args, result) => {
-  const o = opaques.find((o) => o.name === name);
-  if (!o) return line;
-  const ps = o.params.map((p) => p.name);
-  const key = ps.length === 1 ? ps[0] : `(${ps.join(", ")})`;
-  return `${indent}var opaque_${name}: ${ps.length === 1 ? args : `(${args})`} -> ${result} var opaque_${name}_else: ${result} `
-    + `def ${name}(${ps.join(", ")}) = if (opaque_${name}.keys().contains(${key})) opaque_${name}.get(${key}) else opaque_${name}_else`;
-});
+export const simulated = (qnt: string, opaques: Opaque[]): string => {
+  const text = qnt.replace(/^(\s*)pure (def|val)\b/gm, "$1$2");
+  const declaration = /^([ \t]*)const (\w+)[ \t]*:/gm;
+  let out = "";
+  let at = 0;
+  let found: RegExpExecArray | null;
+  while ((found = declaration.exec(text)) !== null) {
+    const opaque = opaques.find((o) => o.name === found![2]);
+    if (!opaque) continue;
+    let i = declaration.lastIndex;
+    while (i < text.length && /\s/.test(text[i]!)) i++;
+    if (text[i] !== "(") continue;
+    // The matching close paren of the argument list, past nested types and line comments.
+    let depth = 0;
+    let close = -1;
+    for (let j = i; j < text.length; j++) {
+      if (text.startsWith("//", j)) {
+        const newline = text.indexOf("\n", j);
+        if (newline < 0) break;
+        j = newline;
+        continue;
+      }
+      if (text[j] === "(") depth++;
+      else if (text[j] === ")" && --depth === 0) {
+        close = j;
+        break;
+      }
+    }
+    if (close < 0) continue;
+    let j = close + 1;
+    while (j < text.length && /\s/.test(text[j]!)) j++;
+    if (!text.startsWith("=>", j)) continue;
+    j += 2;
+    while (j < text.length && /\s/.test(text[j]!)) j++;
+    // The result type runs to the end of its line, or further while a bracket it opened is
+    // still open; a trailing line comment is kept, after the definition that replaces it.
+    depth = 0;
+    let end = j;
+    let comment = "";
+    while (end < text.length) {
+      if (text.startsWith("//", end)) {
+        const newline = text.indexOf("\n", end);
+        const lineEnd = newline < 0 ? text.length : newline;
+        if (depth === 0) {
+          comment = text.slice(end, lineEnd).trim();
+          end = lineEnd;
+          break;
+        }
+        end = lineEnd;
+        continue;
+      }
+      const ch = text[end]!;
+      if ("([{".includes(ch)) depth++;
+      else if (")]}".includes(ch)) depth--;
+      else if (ch === "\n" && depth === 0) break;
+      end++;
+    }
+    const strip = (part: string) => part.replace(/\/\/[^\n]*/g, " ").replace(/\s+/g, " ").trim();
+    const args = strip(text.slice(i + 1, close));
+    const result = strip(text.slice(j, end));
+    if (!result) continue;
+    const ps = opaque.params.map((param) => param.name);
+    // A result that is itself a function type keeps its parens as the table's value type.
+    let resultDepth = 0;
+    let functionResult = false;
+    for (let k = 0; k < result.length; k++) {
+      if ("([{".includes(result[k]!)) resultDepth++;
+      else if (")]}".includes(result[k]!)) resultDepth--;
+      else if (resultDepth === 0 && result.startsWith("=>", k)) functionResult = true;
+    }
+    const tableResult = functionResult ? `(${result})` : result;
+    const key = ps.length === 1 ? ps[0] : `(${ps.join(", ")})`;
+    const lines = text.slice(found.index, end).split("\n").length - 1;
+    out += text.slice(at, found.index)
+      + `${found[1]}var opaque_${opaque.name}: ${ps.length === 1 ? args : `(${args})`} -> ${tableResult} var opaque_${opaque.name}_else: ${result} `
+      + `def ${opaque.name}(${ps.join(", ")}) = if (opaque_${opaque.name}.keys().contains(${key})) opaque_${opaque.name}.get(${key}) else opaque_${opaque.name}_else`
+      + (comment ? ` ${comment}` : "")
+      + "\n".repeat(lines);
+    at = end;
+    declaration.lastIndex = end;
+  }
+  return out + text.slice(at);
+};
