@@ -73,7 +73,7 @@ export const ManagedManifest = Schema.Struct({
         Schema.NullOr(
           Schema.Struct({
             organizer: Schema.String,
-            rulesUrl: Schema.String,
+            rulesUrl: Schema.String.check(Schema.isMaxLength(500), Schema.isPattern(/^https:\/\/[^/\\\s]/iu)),
             rulesSha256: Schema.NullOr(Schema.String),
           }),
         ),
