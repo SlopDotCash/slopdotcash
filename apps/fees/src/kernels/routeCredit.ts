@@ -47,14 +47,14 @@ export function routeTokenChange(before: readonly RouteTokenBalance[], after: re
 export function routeTokenCredit(before: readonly RouteTokenBalance[], after: readonly RouteTokenBalance[], source: number, destination: number, wallet: number, inputMint: number, outputMint: number, inputProgram: number, outputProgram: number, nativeInput: boolean, amountIn: bigint, minimumOut: bigint): RouteTokenChange {
   //@ ensures 0 <= \result.error && \result.error <= 3
   //@ ensures \result.error != 0 ==> \result.amount == 0
-  //@ ensures \result.error == 0 ==> \result.amount >= minimumOut
+  //@ ensures \result.error == 0 ==> \result.amount >= minimumOut && \result.amount > 0
   //@ ensures \result.error == 0 ==> exists(p, 0 <= p && p < after.length && after[p].accountIndex == destination && forall(j, 0 <= j && j < p ==> after[j].accountIndex != destination) && sameHolding(after[p], wallet, outputMint, outputProgram) && (exists(r, 0 <= r && r < before.length && before[r].accountIndex == destination && forall(j, 0 <= j && j < r ==> before[j].accountIndex != destination) && sameHolding(before[r], wallet, outputMint, outputProgram) && \result.amount == after[p].amount - before[r].amount) || (forall(j, 0 <= j && j < before.length ==> before[j].accountIndex != destination) && \result.amount == after[p].amount)))
   //@ ensures \result.error == 0 ==> exists(q, 0 <= q && q < after.length && after[q].accountIndex == source && forall(j, 0 <= j && j < q ==> after[j].accountIndex != source) && sameHolding(after[q], wallet, inputMint, inputProgram) && (exists(r, 0 <= r && r < before.length && before[r].accountIndex == source && forall(j, 0 <= j && j < r ==> before[j].accountIndex != source) && sameHolding(before[r], wallet, inputMint, inputProgram) && ((nativeInput && before[r].amount == after[q].amount) || (!nativeInput && before[r].amount - after[q].amount == amountIn))) || (nativeInput && forall(j, 0 <= j && j < before.length ==> before[j].accountIndex != source) && after[q].amount == 0)))
   const input = routeTokenChange(before, after, source, wallet, inputMint, inputProgram, nativeInput);
   if (input.error !== 0) return input;
   const output = routeTokenChange(before, after, destination, wallet, outputMint, outputProgram, true);
   if (output.error !== 0) return output;
-  if (-input.amount !== (nativeInput ? 0n : amountIn) || output.amount < minimumOut) return { error: 3, amount: 0n };
+  if (amountIn < 0n || minimumOut <= 0n || -input.amount !== (nativeInput ? 0n : amountIn) || output.amount < minimumOut) return { error: 3, amount: 0n };
   return output;
 }
 
