@@ -35,6 +35,11 @@ export const repositoryAccess = route({
 const repositoryPattern = /^([A-Za-z0-9_.-]{1,100})\/([A-Za-z0-9_.-]{1,100})$/u
 const loginPattern = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/u
 const numericId = /^[1-9][0-9]{0,19}$/u
+
+export function accessIdOf(text: string): number {
+  const value = numericId.test(text) ? Number(text) : 0
+  return Number.isSafeInteger(value) ? value : 0
+}
 const noStore = { "cache-control": "no-store" }
 
 const permissionNames: Readonly<Record<Exclude<GrantedPermission, "PermissionUnknown">, AccessInstalled["permission"]>> = {
@@ -84,8 +89,8 @@ effect function repositoryAccessAnswer() {
   const includeRepository = url.searchParams.get("includeRepository") === "1"
   const query: AccessQuery = {
     repositoryWellFormed: parts !== null,
-    repositoryId: numericId.test(repositoryId) ? Number(repositoryId) : 0,
-    githubId: numericId.test(githubId) ? Number(githubId) : 0,
+    repositoryId: accessIdOf(repositoryId),
+    githubId: accessIdOf(githubId),
     loginWellFormed: loginPattern.test(login),
   }
   if (!accessQueryValid(query)) return answered(accessAnswer(query, unavailableFacts), { facts: unavailableFacts, roleName: null, repository: undefined }, false)

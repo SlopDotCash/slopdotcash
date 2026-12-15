@@ -1,0 +1,11 @@
+// spec/slopbot/reportingReadiness.md, "The repository-access route answers installation presence and a login's base permission and never returns a token"
+import { assert, describe, it } from "@effect/vitest"
+import { accessIdOf } from "../src/access/route.vibe"
+
+const citation = `spec/slopbot/reportingReadiness.md, "The repository-access route answers installation presence and a login's base permission and never returns a token"`
+
+describe("accessIdOf", () => {
+  it(`refuses a repository access id past exact integer range (${citation})`, () => {
+    assert.deepStrictEqual(["1", "9007199254740991", "9007199254740993", "99999999999999999999", "01", ""].map((text) => accessIdOf(text)), [1, 9007199254740991, 0, 0, 0, 0])
+  })
+})
