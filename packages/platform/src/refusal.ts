@@ -4,7 +4,11 @@ const stateFields: ReadonlyArray<string> = ["phase", "_tag", "tag", "kind", "sta
 const messageFields: ReadonlyArray<string> = ["reason", "message", "issue"];
 
 function field(value: unknown, key: string): unknown {
-  return typeof value === "object" && value !== null ? Reflect.get(value, key) : undefined;
+  try {
+    return typeof value === "object" && value !== null ? Reflect.get(value, key) : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 function named(value: unknown): string | undefined {
