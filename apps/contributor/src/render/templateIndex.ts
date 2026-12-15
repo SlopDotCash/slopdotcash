@@ -186,6 +186,8 @@ export function decodeTemplateIndex(text: string): DecodedIndex {
   const sourcePaths = index.renderer.sources.map((source) => source.path);
   if (sourcePaths.length !== rendererSourcePaths.length || sourcePaths.some((path, n) => path !== rendererSourcePaths[n]))
     return { kind: "wrongRendererSources" };
+  if (index.renderer.paths.length !== rendererSourcePaths.length || index.renderer.paths.some((path, n) => path !== rendererSourcePaths[n]))
+    return { kind: "wrongRendererSources" };
   const recomputed = templateSha256({
     contributor: index.contributor,
     reviewer: index.reviewer,
