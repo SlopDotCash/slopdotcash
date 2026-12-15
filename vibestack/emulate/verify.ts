@@ -134,7 +134,9 @@ function isUnixTimestamp(value: number, key?: string): boolean {
     lower.includes("created") ||
     lower.includes("updated") ||
     lower.includes("expir") ||
-    lower.includes("at") ||
+    // An `at` that ends the name as its own word (`createdAt`, `updated_at`), not one inside it
+    // (`latitude`, `data`, `format` are not times however timestamp-shaped their value is).
+    /(?:^|[_-])at$/.test(lower) || /At$/.test(key) ||
     lower === "ts" ||
     lower === "iat" ||
     lower === "exp" ||
