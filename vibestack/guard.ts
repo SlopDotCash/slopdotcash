@@ -274,10 +274,62 @@ const command = (words: string[]) => {
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
 /** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+const FORMATTER_VALUES: Record<string, Set<string>> = {
+  prettier: new Set(["--config", "--config-precedence", "--ignore-path", "--plugin", "--parser", "--stdin-filepath", "--log-level", "--cache-location", "--cache-strategy", "--tab-width", "--print-width", "--trailing-comma", "--prose-wrap", "--arrow-parens", "--end-of-line", "--quote-props", "--html-whitespace-sensitivity", "--embedded-language-formatting"]),
+  eslint: new Set(["--config", "--ext", "--ignore-pattern", "--ignore-path", "--rule", "--plugin", "--parser", "--parser-options", "--format", "--cache-location", "--cache-strategy", "--resolve-plugins-relative-to", "--max-warnings", "--stdin-filename", "--fix-type", "--flag", "--concurrency", "--suppressions-location"]),
+};
+function formatterWrites(verb: string, rest: string[]): string[] {
+  const values = FORMATTER_VALUES[verb];
+  if (!values) return [];
+  let writing = false, dry = false, query = false, stdin = false, suppressing = false;
+  let suppressions: string | undefined;
+  const operands: string[] = [], outputs: string[] = [];
+  for (let at = 0; at < rest.length; at++) {
+    const word = rest[at]!;
+    if (word === "--") { operands.push(...rest.slice(at + 1)); break; }
+    if (word.startsWith("--")) {
+      const eq = word.indexOf("=");
+      const name = eq === -1 ? word : word.slice(0, eq);
+      const value = eq === -1 ? undefined : word.slice(eq + 1);
+      const next = () => value ?? rest[++at];
+      if (verb === "prettier" && name === "--write" && value !== "false") writing = true;
+      else if (verb === "eslint" && name === "--fix" && value !== "false") writing = true;
+      else if (name === "--fix-dry-run" && value !== "false") dry = true;
+      else if (name === "--stdin") stdin = true;
+      else if (name === "--suppress-all" || name === "--prune-suppressions") suppressing = true;
+      else if (/^--(?:help|version|find-config-path|file-info|support-info|print-config|inspect-config|init)$/.test(name)) query = true;
+      else if (verb === "eslint" && name === "--output-file") { const file = next(); if (file) outputs.push(file); }
+      else if (verb === "eslint" && name === "--suppressions-location") suppressions = next();
+      else if (values.has(name) && value === undefined) at++;
+      continue;
+    }
+    if (word.startsWith("-") && word !== "-") {
+      const cluster = word.slice(1);
+      if (verb === "prettier") {
+        if (cluster.includes("w")) writing = true;
+        if (/[hv]/.test(cluster)) query = true;
+      } else {
+        const first = [...cluster].findIndex((letter) => "cfo".includes(letter));
+        if (/[hv]/.test(first === -1 ? cluster : cluster.slice(0, first))) query = true;
+        if (first !== -1) {
+          const attached = cluster.slice(first + 1);
+          const value = attached === "" ? rest[++at] : attached;
+          if (cluster[first] === "o" && value) outputs.push(value);
+        }
+      }
+      continue;
+    }
+    operands.push(word);
+  }
+  if (query) return [];
+  if (suppressing) outputs.push(suppressions ?? "eslint-suppressions.json");
+  return [...outputs, ...(writing && !dry && !stdin ? operands.filter((operand) => operand !== "-") : [])];
+}
+
 export function shellWrites(line: string, cwd: string): string[] {
   return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...formatterWrites(verb ?? "", rest)].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
