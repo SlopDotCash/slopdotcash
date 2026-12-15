@@ -485,7 +485,7 @@ function validateTerms(value: unknown, repository: Json, reward: Json, steward: 
   if (license.state === "unknown") {
     if ([license.commitSha, license.fileSha256, license.spdx, license.url].some((entry) => entry !== null)) fail(`${field}.repositoryLicense unknown state must not invent terms`);
   } else if (license.state === "verified") {
-    text(license.spdx, `${field}.repositoryLicense.spdx`, { max: 80, pattern: /^[A-Za-z0-9-.+]+(?: (?:AND|OR|WITH) [A-Za-z0-9-.+]+)*$/u });
+    text(license.spdx, `${field}.repositoryLicense.spdx`, { max: 80, pattern: /^[A-Za-z0-9][A-Za-z0-9-.+]*(?: (?:AND|OR|WITH) [A-Za-z0-9][A-Za-z0-9-.+]*)*$/u });
     const licenseCommit = commit(license.commitSha, `${field}.repositoryLicense.commitSha`);
     digest(license.fileSha256, `${field}.repositoryLicense.fileSha256`);
     immutableGithubUrl(license.url, `${field}.repositoryLicense.url`, repositoryIds, licenseCommit, "LICENSE");
