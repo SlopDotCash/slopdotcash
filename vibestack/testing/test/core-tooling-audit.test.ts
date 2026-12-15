@@ -144,6 +144,26 @@ describe("redact.ts secret leak and DAG fixes", () => {
     expect(findSecrets({ session_id: value }).length).toBeGreaterThan(0);
     expect(redactPayload({ session_count: 3 })).toEqual({ session_count: 3 });
   });
+
+  it("redacts and detects Twilio, Postman, LangSmith, and Render API keys", () => {
+    const secrets = [
+      `SK${"0123456789abcdef".repeat(2)}`,
+      `PMAK-${"0123456789abcdef01234567"}-${"0123456789abcdef0123456789abcdef01"}`,
+      `lsv2_pt_${"A".repeat(40)}`,
+      `lsv2_sk_${"B".repeat(40)}`,
+      `rnd_${"A".repeat(32)}`,
+    ];
+    for (const secret of secrets) {
+      expect(redactStringSecrets(`config ${secret} end`)).toBe("config [REDACTED] end");
+      expect(redactPayload({ note: `x ${secret} y` })).toEqual({ note: "x [REDACTED] y" });
+      expect(findSecrets(`config ${secret} end`).length).toBeGreaterThan(0);
+      expect(findSecrets(redactStringSecrets(`config ${secret} end`))).toEqual([]);
+    }
+    for (const benign of ["SK123 short", "PMAK-short", "lsv2_pt_short", "rnd_short", "task SK-1234 done"]) {
+      expect(redactStringSecrets(benign)).toBe(benign);
+      expect(findSecrets(benign)).toEqual([]);
+    }
+  });
 });
 
 describe("eslint.ts security, bypass, and false-positive fixes", () => {
