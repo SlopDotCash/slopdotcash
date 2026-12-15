@@ -132,6 +132,7 @@ function registryAnswer(world: ProfileWorld) {
       skill: {},
       repositories: [{ id: entry.repository, githubUrl: `https://github.com/${entry.repository}`, displayName: entry.repository, description: "", integrationBranch: "main" }],
     })),
+    restrictions: [],
   };
 }
 

@@ -29,6 +29,7 @@ export function registryAnswer(world: Seeded) {
       skill: { publishAtRoot: false },
       repositories: [{ ...listing, aliases: [] }],
     }],
+    restrictions: [],
   };
 }
 

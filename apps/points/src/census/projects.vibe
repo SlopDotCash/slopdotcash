@@ -1,4 +1,4 @@
-// spec/points/census.md, "Collection starts only for a collected project and never moves its window back"; spec/slopbot/valueHistory.md, "The publisher and the collector read a record's source digest the same way"
+// spec/points/census.md, "Collection starts only for a collected project and never moves its window back"; spec/backend/projectComposition.md, "Collection and skills need an active, unrestricted, cleared project at the current revision"; spec/slopbot/valueHistory.md, "The publisher and the collector read a record's source digest the same way"
 import { boundedBytes } from "@repo/platform/browser"
 import { ProjectContribution } from "@repo/ports/backend"
 import { type ProjectView, collected } from "../../gen/points__census.effect.vibe"
@@ -112,6 +112,9 @@ export effect function registryAnswer(value: unknown) {
     if (!minorUnits.test(project.reward.committedMinor) || !minorUnits.test(project.reward.monthlyCapMinor)) {
       throw new RegistryMalformed({ message: `Project ${project.id} reward amounts are not minor units` })
     }
+  }
+  if (answer.restrictions === undefined) {
+    throw new RegistryMalformed({ message: "Project registry response does not list its restrictions" })
   }
   return answer
 }
