@@ -1,0 +1,18 @@
+// spec/backend/sponsorProgrammes.md, "A programme binds its sponsor, project, months, fee rate, rules digest, and signed terms"
+import { assert, describe, it } from "@effect/vitest"
+import { parseNonNegativeMinor } from "../src/sponsors/amounts.ts"
+
+const cap = (1n << 128n) - 1n
+
+describe("sponsor minor cap", () => {
+  it("reads an amount past the minor cap as no amount", () => {
+    assert.strictEqual(parseNonNegativeMinor((cap + 1n).toString()), 0n)
+    assert.strictEqual(parseNonNegativeMinor("9".repeat(100)), 0n)
+  })
+
+  it("keeps amounts inside the cap", () => {
+    assert.strictEqual(parseNonNegativeMinor("0"), 0n)
+    assert.strictEqual(parseNonNegativeMinor(cap.toString()), cap)
+    assert.strictEqual(parseNonNegativeMinor("001"), 0n)
+  })
+})
