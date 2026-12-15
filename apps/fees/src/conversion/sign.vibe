@@ -47,7 +47,9 @@ export effect function signIntent(session: Session, token: string, quote: QuoteF
   const currentIntent = pendingIntent(session.state, session.runId)
   const scale = session.instance.tokens[currentIntent.token - 1]?.scale ?? 1n
   const approvedAmount = safeNumber(signed.approvedAmount / scale)
-  const allowance = safeNumber(signed.allowance / scale)
+  const amountIn = quote.amountIn / scale
+  const scaledAllowance = signed.allowance / scale
+  const allowance = safeNumber(signed.kind === "Approval" && signed.allowance < quote.amountIn && scaledAllowance >= amountIn && amountIn > 0n ? amountIn - 1n : scaledAllowance)
   const pricedFeeMicro = safeNumber(signed.pricedFeeMicro)
   if (approvedAmount === undefined || allowance === undefined || pricedFeeMicro === undefined) return try failed(session, "sign: the approval, allowance or priced fee exceeds the journal's exact range")
   if (!(try renewed(session, true))) return recorded.Quoted

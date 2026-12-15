@@ -57,6 +57,7 @@ interface Stand {
   readonly signed: Array<string>
   balances: ReadonlyMap<string, bigint>
   signing: "forged" | "journaled"
+  approval?: boolean
   quote: (token: string, amount: bigint) => QuoteRead
   broadcast: (rawTx: string) => Answer
   status: (send: OpenSend) => SendStatus
@@ -90,12 +91,13 @@ function chainStand(stand: Stand, base: Instance) {
     },
     sign: (intent, reserved) => effect {
       stand.calls.push("sign")
-      const send: SignedSend = { kind: "Conversion", tx: 1, nonce: reserved.nonce, gasLimit: 1000, fees: signedFees, inspection: "Inspected", outputToFeeWallet: true, minimumOutput: 0, deadline, blockhashSlot: 0, toPinnedRouter: true, approvedAmount: 0, allowance: Number(intent.quote.amountIn), pricedFeeMicro: 1000 }
+      const approval = stand.approval === true
+      const send: SignedSend = { kind: approval ? "Approval" : "Conversion", tx: 1, nonce: reserved.nonce, gasLimit: 1000, fees: signedFees, inspection: "Inspected", outputToFeeWallet: true, minimumOutput: 0, deadline, blockhashSlot: 0, toPinnedRouter: true, approvedAmount: approval ? 1 : 0, allowance: approval ? 0 : Number(intent.quote.amountIn), pricedFeeMicro: 1000 }
       const facts = stand.signing === "forged"
         ? { txId: "0x6666666666666666666666666666666666666666666666666666666666666666", rawTx: "0x02f8", expiresAt: undefined }
         : try promise(() => factsFor({ type: "sign", runId: 1, send }, generationNames(0), base))
       stand.signed.push(facts.rawTx ?? "")
-      return { kind: "Conversion", txId: facts.txId ?? "", rawTx: facts.rawTx ?? "", gasLimit: 1000, fees: signedFees, inspection: "Inspected", outputToFeeWallet: true, minimumOutput: intent.quote.minimumOutput, deadline, blockhashSlot: 0, expiresAt: facts.expiresAt, toPinnedRouter: true, approvedAmount: 0n, allowance: intent.quote.amountIn, pricedFeeMicro: 1000n }
+      return { kind: approval ? "Approval" : "Conversion", txId: facts.txId ?? "", rawTx: facts.rawTx ?? "", gasLimit: 1000, fees: signedFees, inspection: "Inspected", outputToFeeWallet: true, minimumOutput: approval ? 0n : intent.quote.minimumOutput, deadline, blockhashSlot: 0, expiresAt: facts.expiresAt, toPinnedRouter: true, approvedAmount: approval ? intent.quote.amountIn : 0n, allowance: approval ? intent.quote.amountIn - 1n : intent.quote.amountIn, pricedFeeMicro: 1000n }
     },
     broadcast: (rawTx) => effect {
       stand.calls.push(`broadcast ${stand.signed.indexOf(rawTx)}`)
@@ -346,6 +348,26 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
     }, {
       huge: ["ran", { ...none, Quoted: 1 }, ["quote A 1000000000000000000", "quote A 1960000000000"], ["A quoted dry_run 1960000000000 -"]],
       over: ["ran", { ...none, Quoted: 1 }, ["quote A 9007000000000000", "quote A 1960000000000"], ["A quoted dry_run 1960000000000 -"]],
+    })
+  })
+
+  it.effect(`An approval for a scaled token whose allowance sits just below the input is submitted, not failed by truncation (spec/fees/conversion.md, "Native gas is reserved before signing and committed atomically with the signed row")`, () => effect {
+    const world = try opened(117, "Live")
+    world.tokens = [{ address: tokenA, asset: "ProjectToken" }]
+    world.stand.balances = new Map([[tokenA, 1000000000000000001n]])
+    world.stand.quote = (_token, amount) => found(amount, amount / 2000n)
+    world.stand.approval = true
+    const converted = try run(world, "Recovery")
+    try same({
+      status: converted.status,
+      records: converted.records,
+      calls: world.stand.calls,
+      rows: try recorded(world),
+    }, {
+      status: "ran",
+      records: { ...none, Submitted: 1 },
+      calls: ["quote A 1000000000000000000", "quote A 1960000000000", "reserve 0", "sign", "broadcast 0"],
+      rows: ["A submitted live 1960000000000 -"],
     })
   })
 
