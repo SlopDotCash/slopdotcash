@@ -25,6 +25,24 @@ describe("plan", () => {
     expect(planned.base).toContain("toString:");
   });
 
+  it("gives a required prop named __proto__ an own story value", () => {
+    const planned = plan(
+      {
+        ...found(),
+        props: [
+          { name: "__proto__", kind: "boolean", required: true },
+          { name: "label", kind: "string", required: true },
+        ],
+      } as Parameters<typeof plan>[0],
+      12,
+    );
+    const args = planned.catalog[0]?.args ?? {};
+    expect(Object.hasOwn(args, "__proto__")).toBe(true);
+    expect(args["__proto__"]).toBe(false);
+    expect(Object.getPrototypeOf(args)).toBe(Object.prototype);
+    expect(planned.base).toContain("__proto__:");
+  });
+
   it("still lets metadata args give that prop its value", () => {
     const planned = plan(
       found({

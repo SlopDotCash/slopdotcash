@@ -56,7 +56,7 @@ export function plan(c: Found, cap: number): Plan {
   const diagnostics: string[] = [];
 
   // What the type alone gives: a spy for a function, a label for text, the first option. Data is never invented.
-  const base: Record<string, unknown> = {};
+  const base: Record<string, unknown> = Object.create(null);
   for (const p of c.props) {
     if (Object.hasOwn(args, p.name) || covered.has(p.name)) continue;
     if (p.kind === "function") base[p.name] = new Code("fn()");
