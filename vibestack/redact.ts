@@ -98,6 +98,10 @@ const SECRET_VALUE_PATTERNS: readonly SecretPattern[] = [
   { name: "pypi-token", regex: /\bpypi-AgEI[A-Za-z0-9_-]{20,}\b/g },
   { name: "crates-token", regex: /\bcio[A-Za-z0-9]{20,}\b/g },
   { name: "npm-token", regex: /\bnpm_[A-Za-z0-9]{20,}\b/g },
+  { name: "fireworks-api-key", regex: /\bfw_[A-Za-z0-9]{16,}(?![A-Za-z0-9])/g },
+  { name: "runpod-api-key", regex: /\brpa_[A-Za-z0-9]{20,}(?![A-Za-z0-9])/g },
+  { name: "e2b-api-key", regex: /\be2b_[0-9a-f]{32,}(?![0-9a-z])/g },
+  { name: "browserbase-api-key", regex: /\bbb_(?:live|test)_[A-Za-z0-9_-]{16,}(?![A-Za-z0-9_-])/g },
   {
     name: "rpc-provider-url-key",
     regex: /\b(?:https?|wss?):\/\/[a-z0-9.-]+\.(?:g\.alchemy\.com\/v2\/|infura\.io\/(?:ws\/)?v3\/|helius-rpc\.com\/\?api-key=)[A-Za-z0-9_-]{12,}/gi,
