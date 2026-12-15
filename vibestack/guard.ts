@@ -348,7 +348,7 @@ function compressorWrites(verb: string, rest: string[]): string[] {
     if (output !== undefined) derived = output === "-" ? undefined : output;
     else if (!decompress) derived = operand + (customSuffix ?? suffix);
     else {
-      const hit = strip.find(([ending]) => operand.toLowerCase().endsWith(ending) && operand.length > ending.length);
+      const hit = customSuffix && operand.length > customSuffix.length && operand.endsWith(customSuffix) ? [customSuffix, ""] : strip.find(([ending]) => operand.toLowerCase().endsWith(ending) && operand.length > ending.length);
       if (hit) derived = operand.slice(0, -hit[0].length) + hit[1];
       else if (verb === "gzip" || verb === "gunzip") derived = operand;
     }
