@@ -105,7 +105,16 @@ export function cacheCredentials(env: NodeJS.ProcessEnv, args: string[], declare
     if (arg === "--api") endpoint = options[index + 1];
     else if (arg.startsWith("--api=")) endpoint = arg.slice("--api=".length);
   }
-  return { ...env, ...token !== undefined && env.TURBO_TOKEN === undefined && !supplied("--token") && endpoint === credentials.apiUrl
+  // The same endpoint spelled with a trailing slash, its default port, or a
+  // differently-cased host is still the endpoint the token was issued for.
+  const sameEndpoint = (a: string | undefined, b: string) => {
+    if (a === undefined) return false;
+    try {
+      const norm = (u: string) => { const p = new URL(u); return p.origin + p.pathname.replace(/\/+$/, ""); };
+      return norm(a) === norm(b);
+    } catch { return a === b; }
+  };
+  return { ...env, ...token !== undefined && env.TURBO_TOKEN === undefined && !supplied("--token") && sameEndpoint(endpoint, credentials.apiUrl)
     ? { TURBO_API: credentials.apiUrl, TURBO_TOKEN: token } : {} };
 }
 
