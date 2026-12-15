@@ -1,3 +1,6 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { decide, shellWrites } from "../../guard.ts";
 
@@ -49,5 +52,21 @@ describe("shell comments", () => {
     expect(shellWrites("echo a#b > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
     expect(shellWrites("echo '# > gen/f'", "/repo")).toEqual([]);
     expect(shellWrites("echo ok # note\necho x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
+  });
+});
+
+describe("decide paths under a directory whose name starts with two dots", () => {
+  it("still asks before deleting a test there, and allows a worktree there inside the repository", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "guard-"));
+    try {
+      fs.mkdirSync(path.join(root, ".git"));
+      fs.mkdirSync(path.join(root, "..foo"));
+      const kind = (command: string) => decide({ tool: "Bash", command, cwd: root }).kind;
+      expect(kind("rm ..foo/x.test.ts")).toBe("ask");
+      expect(kind("rm src/x.test.ts")).toBe("ask");
+      expect(kind("git worktree add ..foo/wt")).toBe("allow");
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
   });
 });
