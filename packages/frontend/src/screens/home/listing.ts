@@ -114,9 +114,13 @@ export function listingOfMonth(project: Pick<ListedProject, "funding" | "promise
 /** @throws {RangeError} */
 function monthAmountDisplay(amount: bigint, asset: ListedProject["rewardAsset"]): string {
   if (asset !== undefined && asset.kind !== "stablecoin") return formatRewardMinor(amount, asset);
-  if (amount % 10_000n !== 0n) throw new RangeError("monthly cap must be cent-precise");
-  const cents = (amount % 1_000_000n) / 10_000n;
-  return `$${formatBaseUnits({ value: amount / 1_000_000n, decimals: 0 })}${cents === 0n ? "" : `.${cents.toString().padStart(2, "0")}`}`;
+  const decimals = asset?.decimals ?? 6;
+  if (decimals < 2) return formatRewardMinor(amount, asset);
+  const unit = 10n ** BigInt(decimals);
+  const cent = unit / 100n;
+  if (amount % cent !== 0n) throw new RangeError("monthly cap must be cent-precise");
+  const cents = (amount % unit) / cent;
+  return `$${formatBaseUnits({ value: amount / unit, decimals: 0 })}${cents === 0n ? "" : `.${cents.toString().padStart(2, "0")}`}`;
 }
 
 /** @throws {RangeError} */
@@ -134,8 +138,9 @@ function vaultedDisplay(project: ListedProject, amount: bigint): string {
   const kind = project.rewardAsset?.kind;
   if (kind === "token") return cap.replace(/^[\d,]+(?=\s)/u, (digits) => compactNumber.format(BigInt(digits.replaceAll(",", ""))).toLowerCase());
   if (kind !== undefined && kind !== "stablecoin") return cap;
-  if (amount % 1_000_000n !== 0n) return cap;
-  return prizeCompact.format(amount / 1_000_000n).replace(/K$/u, "k");
+  const unit = 10n ** BigInt(project.rewardAsset?.decimals ?? 6);
+  if (amount % unit !== 0n) return cap;
+  return prizeCompact.format(amount / unit).replace(/K$/u, "k");
 }
 
 /** @throws {RangeError} */
