@@ -255,6 +255,33 @@ describe("redact/polyglot & web3 secret redaction", () => {
   const evmPublicAddr = "0x71C7656EC7ab88b098defB751B7401B5f6d8976F";
   const solanaKeypair = Array.from({ length: 64 }, (_, i) => (i * 7) % 256);
 
+  it("redacts and detects Heroku, Contentful, and SonarQube tokens without touching public lookalikes", () => {
+    const secrets: Array<[string, string]> = [
+      [`HRKU-${"Ab3dEf7h".repeat(7)}Ab3d`, "heroku-token"],
+      [`CFPAT-${"Ab3dEf7h".repeat(5)}`, "contentful-token"],
+      [`squ_${"0123456789abcdef".repeat(2)}0123`, "sonarqube-token"],
+      [`sqa_${"0123456789abcdef".repeat(2)}0123`, "sonarqube-token"],
+      [`sqp_${"0123456789abcdef".repeat(2)}0123`, "sonarqube-token"],
+    ];
+    for (const [secret, reason] of secrets) {
+      expect(redactStringSecrets(`note ${secret} end`)).toBe(`note ${REDACTED} end`);
+      expect(findSecrets(secret).some((m) => m.reason === reason)).toBe(true);
+      expect(() => assertNoSecrets(secret)).toThrow();
+      expect(() => assertNoSecrets(redactPayload({ note: secret }))).not.toThrow();
+    }
+    const benign = [
+      `HRKU-${"a".repeat(20)}`,
+      "CFPAT-short",
+      "squ_short",
+      `sqx_${"a".repeat(36)}`,
+      `HRKX-${"a".repeat(60)}`,
+    ];
+    for (const value of benign) {
+      expect(redactStringSecrets(`note ${value} end`)).toBe(`note ${value} end`);
+      expect(findSecrets(value)).toEqual([]);
+    }
+  });
+
   it("redacts and detects PyPI, Crates, npm, and Web3 RPC provider URL keys", () => {
     expect(redactStringSecrets(`token=${pypiToken}`)).toBe(`token=${REDACTED}`);
     expect(redactStringSecrets(`token=${cratesToken}`)).toBe(`token=${REDACTED}`);
