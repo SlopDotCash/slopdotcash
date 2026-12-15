@@ -80,8 +80,15 @@ effect function signedDefinition(typed: BindingTypedDataView) {
   } satisfies TypedDataDefinition
 }
 
+const curveOrder = "fffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141"
+const zeroScalar = "0".repeat(64)
+
 export function wellFormedSignature(signature: string): boolean {
-  return signaturePattern.test(signature)
+  if (!signaturePattern.test(signature)) return false
+  const body = signature.slice(2).toLowerCase()
+  const r = body.slice(0, 64)
+  const s = body.slice(64, 128)
+  return recoveryBytes.includes(body.slice(128)) && r !== zeroScalar && r < curveOrder && s !== zeroScalar && s < curveOrder
 }
 
 export effect function consentSignature(terms: BindingTerms, signature: string, claimWallet: string) {

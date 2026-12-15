@@ -1,0 +1,22 @@
+// spec/backend/bindingConsent.md, "Authorization stores a consent the attester can still submit and never edits an earlier one"
+import { assert, describe, it } from "@effect/vitest"
+import { wellFormedSignature } from "../src/bindingConsent/signatures.vibe"
+
+const one = `${"0".repeat(63)}1`
+const order = "fffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141"
+const signature = (r: string, s: string, v: string) => `0x${r}${s}${v}`
+
+describe("consent signature form", () => {
+  it("refuses an impossible recovery byte or scalar", () => {
+    for (const bad of [signature(one, one, "ff"), signature(one, one, "02"), signature("0".repeat(64), one, "1b"), signature(one, "0".repeat(64), "1b"), signature(order, one, "1b"), signature(one, order, "1c"), signature("f".repeat(64), one, "1b")]) {
+      assert.strictEqual(wellFormedSignature(bad), false, bad)
+    }
+  })
+
+  it("keeps a well-formed signature, upper-half s included", () => {
+    assert.strictEqual(wellFormedSignature(signature(one, one, "1b")), true)
+    assert.strictEqual(wellFormedSignature(signature(one, `7${"f".repeat(63)}`, "1c")), true)
+    assert.strictEqual(wellFormedSignature(signature(one, one, "00")), true)
+    assert.strictEqual(wellFormedSignature("0x1234"), false)
+  })
+})
