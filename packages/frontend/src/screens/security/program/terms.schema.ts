@@ -44,7 +44,7 @@ export const ProgramTerms = Schema.Struct({
   responseTargets: Schema.Struct({ acknowledgeHours: Schema.Number, triageBusinessDays: Schema.Number, updateIntervalDays: Schema.Number }),
   disclosure: Schema.String,
   safeHarbor: Schema.String,
-});
+}).check(Schema.makeFilter((terms) => terms.capacity.awards !== null || terms.fundingPolicy === "after-approval", { expected: "a security program unbounded award capacity accompanies after-approval funding" }));
 
 export const ProgramProject = Schema.Struct({
   id: Schema.String,
