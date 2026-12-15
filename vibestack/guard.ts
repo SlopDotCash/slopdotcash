@@ -273,11 +273,130 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+/**
+ * Info-ZIP `zip`'s long options by what they do to the command line: take a value, take a list of patterns, show
+ * something and exit, act on the archive with no input files, or neither. `zip` accepts any unambiguous abbreviation
+ * (`--ou` is `--output-file`) and a trailing `-` negates the negatable ones.
+ */
+const ZIP_LONG: Record<string, "value" | "list" | "show" | "action" | "flag" | "out" | "log"> = {
+  ...Object.fromEntries(["temp-path", "dot-size", "suffixes", "password", "split-size", "from-date", "before-date", "unzip-command", "unicode", "compression-method"].map((name) => [name, "value"])),
+  ...Object.fromEntries(["include", "exclude"].map((name) => [name, "list"])),
+  ...Object.fromEntries(["help", "more-help", "license", "show-command", "show-files", "show-options", "show-unicode", "show-just-unicode", "version"].map((name) => [name, "show"])),
+  ...Object.fromEntries(["adjust-sfx", "junk-sfx", "latest-time", "archive-comment"].map((name) => [name, "action"])),
+  "output-file": "out",
+  "logfile-path": "log",
+  ...Object.fromEntries(["store", "no-dir-entries", "difference-archive", "encrypt", "fix", "fixfix", "fifo", "filesync", "freshen", "force-descriptors", "force-zip64", "grow", "junk-paths", "DOS-names", "to-crlf", "from-crlf", "log-append", "log-info", "move", "must-match", "no-wild", "paths", "quiet", "recurse-paths", "recurse-patterns", "regex", "split-pause", "split-verbose", "split-bell", "show-debug", "test", "update", "copy-entries", "verbose", "wild-stop-dirs", "strip-extra", "symlinks", "names-stdin", "delete", "entry-comments",
+    ...Array.from({ length: 10 }, (_, i) => `compress-${i}`),
+    "display-bytes", "display-counts", "display-dots", "display-globaldots", "display-usize", "display-volume"].map((name) => [name, "flag"])),
+};
+
+/** `zip`'s two-letter short options, which a cluster is read as before its single letters (`-FS` is filesync, not freshen+delete). */
+const ZIP_TWO: Record<string, "value" | "show" | "flag"> = {
+  ds: "value", lf: "value", tt: "value", TT: "value", UN: "value",
+  h2: "show", sc: "show", sf: "show", so: "show", su: "show", sU: "show",
+  ...Object.fromEntries(["db", "dc", "dd", "dg", "du", "dv", "DF", "FF", "FI", "FS", "fd", "fz", "la", "li", "ll", "MM", "nw", "RE", "sp", "sv", "sb", "sd", "ws"].map((name) => [name, "flag"])),
+};
+
+/** The archive file `zip` writes for a name: `.zip` is added when the last path component has no dot (`archive` is `archive.zip`, `spec/lock.json` and `.hidden` are themselves). */
+const zipName = (name: string) => (path.basename(name).includes(".") ? name : `${name}.zip`);
+
+/**
+ * The files a `zip` command writes: its archive (the first operand), or the `--out`/`-O` archive instead when one is
+ * given, and its `-lf` logfile. Nothing is written by a show-and-exit option, by streaming to stdout (`zip - …`, no
+ * archive, `--out -`), by an archive named with nothing to do to it (`zip a.zip`, `zip -T a.zip`), or by a command
+ * `zip` rejects (an unknown or ambiguous option, `--` before the archive, `-F`/`-U` without `--out`). Patterns after
+ * a separate `-x`/`-i` are not operands until an option or `@` ends the list; an attached `-xPATTERN` is one pattern.
+ * Split archives (`-s`) also write their `.z01`… parts, and `-m` deletes the inputs; neither is counted here.
+ */
+function zipWrites(rest: string[]): string[] {
+  let archive: string | undefined, out: string | undefined, log: string | undefined;
+  let inputs = 0, action = false, show = false, fixOrCopy = false, listing = false, invalid = false, verbatim = false;
+  const operand = (word: string) => { if (archive === undefined) archive = word; else inputs++; };
+  for (let at = 0; at < rest.length && !invalid; at++) {
+    const word = rest[at]!;
+    if (verbatim) { operand(word); continue; }
+    if (listing && !word.startsWith("-") && word !== "@") continue;
+    listing = false;
+    if (word === "@") continue;
+    if (word === "--") { if (archive === undefined) invalid = true; else verbatim = true; continue; }
+    if (!word.startsWith("-") || word === "-") { operand(word); continue; }
+    if (word.startsWith("--")) {
+      const eq = word.indexOf("=");
+      const spelled = (eq === -1 ? word.slice(2) : word.slice(2, eq)).replace(/-$/, "");
+      const matches = Object.hasOwn(ZIP_LONG, spelled) ? [spelled] : Object.keys(ZIP_LONG).filter((name) => name.startsWith(spelled));
+      const kind = matches.length === 1 ? ZIP_LONG[matches[0]!] : undefined;
+      if (!kind || spelled === "") { invalid = true; break; }
+      if (matches[0] === "names-stdin") inputs++;
+      if (matches[0] === "fix" || matches[0] === "fixfix" || matches[0] === "copy-entries") fixOrCopy = true;
+      if (kind === "show") show = true;
+      else if (kind === "action") action = true;
+      else if (kind === "list") { if (eq === -1) listing = true; }
+      else if (kind !== "flag") {
+        const value = eq === -1 ? rest[++at] : word.slice(eq + 1);
+        if (value === undefined) invalid = true;
+        else if (kind === "out") out = value;
+        else if (kind === "log") log = value;
+      }
+      continue;
+    }
+    // A short-option cluster, read as zip reads it: two-letter options first, a value letter takes the rest of the
+    // cluster (or the next word), `-x`/`-i` take the rest as one pattern or the following words as a list.
+    for (let i = 1; i < word.length && !invalid; i++) {
+      const two = word.slice(i, i + 2);
+      const pair = ZIP_TWO[two];
+      if (pair) {
+        i++;
+        if (pair === "show") show = true;
+        else if (pair === "value") {
+          let value = word.slice(i + 1).replace(/^=/, "");
+          if (value === "") value = rest[++at] ?? "";
+          if (value === "") invalid = true;
+          else if (two === "lf") log = value;
+          i = word.length;
+        }
+        continue;
+      }
+      const letter = word[i]!;
+      if (letter === "-" && i === word.length - 1) continue;
+      if ("0123456789cDdegjkpqRrTuyX".includes(letter)) continue;
+      if (letter === "F" || letter === "U") { fixOrCopy = true; continue; }
+      if (letter === "h" || letter === "H" || letter === "?" || letter === "L") { show = true; continue; }
+      if (letter === "A" || letter === "J" || letter === "o" || letter === "z") { action = true; continue; }
+      if (letter === "@") { inputs++; continue; }
+      if (letter === "d" || letter === "f") continue;
+      if (letter === "x" || letter === "i") {
+        if (i + 1 < word.length) i = word.length;
+        else if (at + 1 >= rest.length) invalid = true;
+        else listing = true;
+        continue;
+      }
+      if ("bnOPstZ".includes(letter)) {
+        let value = word.slice(i + 1).replace(/^=/, "");
+        if (value === "") value = rest[++at] ?? "";
+        if (value === "") invalid = true;
+        else if (letter === "O") out = value;
+        i = word.length;
+        continue;
+      }
+      if (letter === "l" || letter === "m" || letter === "v") continue;
+      invalid = true;
+    }
+  }
+  if (invalid) return [];
+  const writes = log ? [log] : [];
+  if (show || archive === undefined || (fixOrCopy && out === undefined)) return writes;
+  if (out !== undefined) return out === "-" ? writes : [...writes, zipName(out)];
+  if (archive === "-" || (inputs === 0 && !action)) return writes;
+  return [...writes, zipName(archive)];
+}
+
+
+/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and the archive a `zip` command creates, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
   return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    const targets = verb === "zip" ? zipWrites(rest) : edits ? rest.filter((word) => !word.startsWith("-")) : [];
+    return [...writes, ...targets].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
