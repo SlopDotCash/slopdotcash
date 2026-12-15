@@ -46,7 +46,7 @@ export const ManagedManifest = Schema.Struct({
   status: Schema.optional(Schema.String),
   headline: Schema.String,
   description: Schema.String,
-  image: Schema.optional(Schema.String),
+  image: Schema.optional(Schema.String.check(Schema.isMaxLength(16384), Schema.isPattern(/^data:image\/(?:webp|jpeg);base64,[A-Za-z0-9+/]+={0,2}$/u))),
   slopbot: Schema.optional(
     Schema.Struct({
       automaticClosure: Schema.optional(Schema.Boolean),
