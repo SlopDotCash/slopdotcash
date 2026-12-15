@@ -147,6 +147,7 @@ export function prizeSplitRoot(chunks: ReadonlyArray<ReadonlyArray<PrizeAward>>)
 
 /** @throws {RangeError} */
 export function prizeSplitDigest(chainId: bigint, vault: EvmAddress, split: PrizeSplit): Hex {
+  if (split.total === 0n || split.count === 0 || /^0x0*$/u.test(split.root)) throw new RangeError("Invalid prize split");
   checked(split.total, U128_MAX, "Invalid prize split");
   checked(BigInt(split.count), U32_MAX, "Invalid prize split");
   checked(BigInt(split.round), U32_MAX, "Invalid prize split");
@@ -155,6 +156,7 @@ export function prizeSplitDigest(chainId: bigint, vault: EvmAddress, split: Priz
 
 /** @throws {RangeError} */
 export function prizePicksDigest(chainId: bigint, vault: EvmAddress, picks: PrizePicks): Hex {
+  if (picks.total === 0n || picks.count === 0 || /^0x0*$/u.test(picks.root)) throw new RangeError("Invalid prize picks");
   checked(picks.total, U128_MAX, "Invalid prize picks");
   checked(BigInt(picks.count), U32_MAX, "Invalid prize picks");
   checked(BigInt(picks.batch), U32_MAX, "Invalid prize picks");
