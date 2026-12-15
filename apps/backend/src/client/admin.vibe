@@ -49,10 +49,12 @@ export schema EnforcementStateView {
 
 export schema ReferrerView { githubId: string; githubLogin: string }
 
+const ProjectRevision = Schema.Int.check(Schema.isGreaterThan(0))
+
 const adminProjectFields = {
   id: Schema.String,
   status: Schema.String,
-  revision: Schema.Number,
+  revision: ProjectRevision,
   manifestSha256: Schema.String,
   createdAt: Schema.String,
   updatedAt: Schema.String,
@@ -81,8 +83,8 @@ export const EnforcementRequest = Schema.Struct({
 })
 
 export schema RevisionPreview {
-  before: number
-  after: number | null
+  before: ProjectRevision
+  after: ProjectRevision | null
   statusBefore: string
   statusAfter: string
   listingTierBefore: string

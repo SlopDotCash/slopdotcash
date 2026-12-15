@@ -1,0 +1,20 @@
+// spec/backend/projects.md, "Administrators hold, delist, change the steward or place a project"
+import { assert, describe, it } from "@effect/vitest"
+import { AdminProjectView, RevisionPreview } from "../src/client/admin.vibe"
+
+const project = (revision: number) => ({ id: "project", status: "active", revision, manifestSha256: "a".repeat(64), createdAt: "2026-12-16T00:00:00.000Z", updatedAt: "2026-12-16T00:00:00.000Z", sourceApplicationId: null, referrer: null, manifest: {} })
+const preview = (before: number, after: number | null) => ({ before, after, statusBefore: "active", statusAfter: "active", listingTierBefore: "listed", listingTierAfter: "listed" })
+
+describe("admin project revision", () => {
+  it("refuses a revision that is not a positive whole number", () => {
+    assert.strictEqual(Schema.is(AdminProjectView)(project(0)), false)
+    assert.strictEqual(Schema.is(AdminProjectView)(project(1.5)), false)
+    assert.strictEqual(Schema.is(RevisionPreview)(preview(1, 0)), false)
+  })
+
+  it("keeps positive revisions and no after revision", () => {
+    assert.strictEqual(Schema.is(AdminProjectView)(project(1)), true)
+    assert.strictEqual(Schema.is(RevisionPreview)(preview(1, 2)), true)
+    assert.strictEqual(Schema.is(RevisionPreview)(preview(1, null)), true)
+  })
+})
