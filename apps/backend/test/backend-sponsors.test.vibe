@@ -181,7 +181,15 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "24
       json: { ...payload, termsSha256: "b".repeat(64) },
       headers: { cookie: sponsor.cookie },
     }))
-    const signedOutCreate = shown(try area.request("/api/v1/sponsor-programmes", { json: payload }))
+    const emptyLabelRulesRefused = shown(try area.request("/api/v1/sponsor-programmes", {
+    json: { ...payload, id: "acme-empty-label-rules", rulesUrl: "https://docs..example.com/sponsor-rules-v1.md" },
+    headers: { cookie: sponsor.cookie },
+  }))
+  const emptyLabelWebsiteRefused = shown(try area.request("/api/v1/sponsor-programmes", {
+    json: { ...payload, id: "acme-empty-label-website", sponsorWebsite: "https://.example.com" },
+    headers: { cookie: sponsor.cookie },
+  }))
+  const signedOutCreate = shown(try area.request("/api/v1/sponsor-programmes", { json: payload }))
     const ownerCreate = shown(try area.request("/api/v1/sponsor-programmes", { json: payload, headers: { cookie: owner.cookie } }))
     const crossOriginCreate = shown(try area.request("/api/v1/sponsor-programmes", { json: payload, headers: { cookie: sponsor.cookie }, origin: "https://evil.example" }))
     const created = try area.request("/api/v1/sponsor-programmes", { json: payload, headers: { cookie: sponsor.cookie } })
@@ -344,6 +352,8 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "24
       wrongAssetRefused: wrongAssetRefused[0],
       wrongTermsVersionRefused: wrongTermsVersionRefused[0],
       wrongTermsDigestRefused: wrongTermsDigestRefused[0],
+      emptyLabelRulesRefused: emptyLabelRulesRefused[0],
+      emptyLabelWebsiteRefused: emptyLabelWebsiteRefused[0],
       signedOutCreate: signedOutCreate[0],
       ownerCreate,
       crossOriginCreate: crossOriginCreate[0],
@@ -390,6 +400,8 @@ layer(Layer.merge(Backend, webCrypto), { excludeTestServices: true, timeout: "24
       wrongAssetRefused: 400,
       wrongTermsVersionRefused: 400,
       wrongTermsDigestRefused: 400,
+        emptyLabelRulesRefused: 400,
+        emptyLabelWebsiteRefused: 400,
       signedOutCreate: 401,
       ownerCreate: [403, "sponsor_cannot_own_project"],
       crossOriginCreate: 403,

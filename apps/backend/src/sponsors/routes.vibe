@@ -53,7 +53,8 @@ const txHashPattern = /^[A-Za-z0-9]{10,128}$/u
 function validHttpsUrl(raw: string): boolean {
   if (raw.length < 9 || raw.length > 500 || !/^https:\/\/[^/\\\s]/iu.test(raw)) return false
   const parsed = URL.parse(raw)
-  return parsed !== null && parsed.protocol === "https:" && parsed.username === "" && parsed.password === "" && parsed.hash === ""
+  if (parsed === null || parsed.protocol !== "https:" || parsed.username !== "" || parsed.password !== "" || parsed.hash !== "") return false
+  return !parsed.hostname.replace(/\.$/u, "").split(".").some((label) => label === "")
 }
 
 function refused(status: number, code: string, message: string, headers: Readonly<Record<string, string>> = privateHeaders) {
