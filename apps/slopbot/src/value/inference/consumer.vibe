@@ -140,7 +140,7 @@ const revertShaHint = /\b[0-9a-f]{7,40}\b/giu
 export function revertedPullNumbers(repository: string, pull: { readonly merged_at: string | null; readonly title?: string; readonly body?: string | null; readonly html_url?: string }): ReadonlyArray<number> {
   if (pull.merged_at === null) return []
   const title = pull.title ?? ""
-  if (!title.trim().toLowerCase().startsWith("revert")) return []
+  if (!/^revert\b/iu.test(title.trim())) return []
   const body = pull.body ?? ""
   const urlPath = URL.parse(pull.html_url ?? "")?.pathname.split("/") ?? []
   const names = new Set([repository.toLowerCase(), `${urlPath[1] ?? ""}/${urlPath[2] ?? ""}`.toLowerCase()])
