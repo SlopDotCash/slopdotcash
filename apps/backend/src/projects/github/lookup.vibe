@@ -245,12 +245,17 @@ effect function licenseAt(identity: Identity, path: string, defaultBranch: strin
   return { state: "verified", spdx, commitSha, fileSha256: try sha256Hex(bytes) } satisfies RepositoryLicense
 }
 
+export function ownerIdentityOf(owner: Readonly<Record<string, unknown>> | undefined) {
+  if (owner === undefined || !positiveId(owner.id) || typeof owner.login !== "string" || !githubLogin.test(owner.login) || typeof owner.node_id !== "string" || !nodeIdPattern.test(owner.node_id) || (owner.type !== "User" && owner.type !== "Organization")) return undefined
+  return { login: owner.login, actorId: String(owner.id), nodeId: owner.node_id, kind: owner.type === "User" ? "individual" as const : "organization" as const }
+}
+
 export effect function lookupRepository(path: string) {
   if (!validRepositoryPath(path)) throw refusal(putProjectsById.invalidRequestEnterTheRepositoryAs)
   if (!(try ReadToken).configured) throw refusal(putProjectsById.githubUnavailableThePublicGitHubLookup)
   const repository = try restJson(`/repos/${path}`)
   if (repository === undefined || repository.private === true) throw refusal(putProjectsById.notFoundGitHubHasNoPublic)
-  const owner = record(repository.owner)
+  const owner = ownerIdentityOf(record(repository.owner))
   const fullName = repository.full_name
   const nodeId = repository.node_id
   const defaultBranch = repository.default_branch
@@ -262,11 +267,7 @@ export effect function lookupRepository(path: string) {
     typeof fullName !== "string" ||
     !validRepositoryPath(fullName) ||
     !validIntegrationBranch(defaultBranch) ||
-    owner === undefined ||
-    !positiveId(owner.id) ||
-    typeof owner.login !== "string" ||
-    typeof owner.node_id !== "string" ||
-    (owner.type !== "User" && owner.type !== "Organization")
+    owner === undefined
   )
     throw refusal(putProjectsById.githubUnavailableGitHubReturnedIncompleteRepository)
   const identity = { numericId: repository.id, nodeId }
@@ -283,7 +284,7 @@ export effect function lookupRepository(path: string) {
     branchCommits,
     fork: repository.fork !== false,
     archived: repository.archived !== false,
-    owner: { login: owner.login, actorId: String(owner.id), nodeId: owner.node_id, kind: owner.type === "User" ? "individual" : "organization" },
+    owner,
     license,
   } satisfies RepositoryLookup
 }

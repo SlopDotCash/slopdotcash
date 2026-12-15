@@ -1,0 +1,20 @@
+// spec/backend/projects.md, "Authority is one read bound to the acting account and the stored repository"
+import { assert, describe, it } from "@effect/vitest"
+import { ownerIdentityOf } from "../src/projects/github/lookup.vibe"
+
+describe("repository owner identity", () => {
+  it("reads no owner from empty login or node id fields", () => {
+    assert.strictEqual(ownerIdentityOf({ id: 7, login: "", node_id: "U_7", type: "User" }), undefined)
+    assert.strictEqual(ownerIdentityOf({ id: 7, login: "octo", node_id: "", type: "User" }), undefined)
+    assert.strictEqual(ownerIdentityOf({ id: 0, login: "octo", node_id: "U_7", type: "User" }), undefined)
+  })
+
+  it("reads a complete owner", () => {
+    assert.deepStrictEqual(ownerIdentityOf({ id: 7, login: "octo", node_id: "U_7", type: "Organization" }), {
+      login: "octo",
+      actorId: "7",
+      nodeId: "U_7",
+      kind: "organization",
+    })
+  })
+})
