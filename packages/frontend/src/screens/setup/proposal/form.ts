@@ -345,11 +345,24 @@ function validCalendarDay(value: string): boolean {
   return day <= (daysInMonth[month - 1] ?? 31) + (month === 2 && leap ? 1 : 0);
 }
 
+const localFractionPattern = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d+$/u;
+const zonedInstantPattern = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})$/u;
+const dateOnlyPattern = /^\d{4}-\d{2}-\d{2}$/u;
+
 /** @throws {never} */
 export function parseUtcInstant(value: string): string | undefined {
   const trimmed = value.trim();
   if (trimmed === "" || !validCalendarDay(trimmed)) return undefined;
-  const candidate = localMinutePattern.test(trimmed) ? `${trimmed}:00.000Z` : localSecondPattern.test(trimmed) ? `${trimmed}.000Z` : trimmed;
+  const candidate = localMinutePattern.test(trimmed)
+    ? `${trimmed}:00.000Z`
+    : localSecondPattern.test(trimmed)
+      ? `${trimmed}.000Z`
+      : localFractionPattern.test(trimmed)
+        ? `${trimmed}Z`
+        : zonedInstantPattern.test(trimmed) || dateOnlyPattern.test(trimmed)
+          ? trimmed
+          : undefined;
+  if (candidate === undefined) return undefined;
   const ms = Date.parse(candidate);
   return Number.isFinite(ms) ? new Date(ms).toISOString() : undefined;
 }
