@@ -2,6 +2,8 @@
 import { type Period, formatPeriod } from "@repo/settlement/kernels/calendar";
 import { Result, Schema } from "effect";
 
+const named = Schema.String.check(Schema.isPattern(/^\S(?:.*\S)?$/u));
+
 export const FundingDeployment = Schema.Struct({
   network: Schema.String,
   vault: Schema.String,
@@ -23,8 +25,8 @@ export const FundingDeployment = Schema.Struct({
       }),
     ),
   ),
-  programId: Schema.optional(Schema.NullOr(Schema.String)),
-  projectPda: Schema.optional(Schema.NullOr(Schema.String)),
+  programId: Schema.optional(Schema.NullOr(named)),
+  projectPda: Schema.optional(Schema.NullOr(named)),
   kind: Schema.optional(Schema.String),
 });
 
