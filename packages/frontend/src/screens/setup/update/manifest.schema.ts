@@ -42,7 +42,7 @@ export const ManagedAsset = Schema.Struct({
 export const ManagedManifest = Schema.Struct({
   id: Schema.String,
   slug: Schema.String,
-  name: Schema.String,
+  name: Schema.String.check(Schema.isMinLength(2), Schema.isMaxLength(80)),
   status: Schema.optional(Schema.String),
   headline: Schema.String,
   description: Schema.String,
