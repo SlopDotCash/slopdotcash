@@ -25919,18 +25919,18 @@
     },
     {
       "path": "spec/points/reverts.md",
-      "sha256": "cb17a8e0729ed040293181661924ee3e3f6fe8c4ee29610e2a1b15c9dcf86dc0",
+      "sha256": "cd7059ccd53009bb2c5e666a9dbd4b3ce0a2294e8a27a228346bb1ae9da46ab2",
       "module": "points__reverts",
       "stories": [
         {
           "heading": "Story: Take back credit for a merge that a later merge reverts",
-          "line": 36
+          "line": 39
         }
       ],
       "rules": [
         {
           "heading": "Story: Take back credit for a merge that a later merge reverts / A revert names an earlier merged pull request of its own repository by its title and a Reverts reference",
-          "line": 43,
+          "line": 46,
           "definitions": [
             "RevertPull",
             "noFixes",
@@ -25943,8 +25943,30 @@
           ]
         },
         {
+          "heading": "Story: Take back credit for a merge that a later merge reverts / A claimed revert counts only when its merged changes undo the target and the claim was there at the merge",
+          "line": 69,
+          "definitions": [
+            "FileLines",
+            "unknownEdit",
+            "claimStood",
+            "fileUndone",
+            "undoes",
+            "revertProven",
+            "lawLaterEditNeverProves",
+            "lawUnreadFilesNeverProve",
+            "lawUnrelatedChangesNeverProve",
+            "lawExactInverseUndoesAFile",
+            "targetValues",
+            "takenValues",
+            "mergedAtValues",
+            "bodyEditedAtValues",
+            "undoneLinesValues",
+            "targetLinesValues"
+          ]
+        },
+        {
           "heading": "Story: Take back credit for a merge that a later merge reverts / A merge that an effective revert reverts is reverted, and a revert of a revert restores it",
-          "line": 66,
+          "line": 121,
           "definitions": [
             "revertedNumbers",
             "noPulls",
@@ -25957,7 +25979,7 @@
         },
         {
           "heading": "Story: Take back credit for a merge that a later merge reverts / A reverted merge and every revert earn no merge credit",
-          "line": 95,
+          "line": 150,
           "definitions": [
             "mergeCredited",
             "lawRevertNeverCredited",
@@ -25967,7 +25989,7 @@
         },
         {
           "heading": "Story: Take back credit for a merge that a later merge reverts / A revert never rewrites a frozen month; it flags the reverted merge for its owner",
-          "line": 107,
+          "line": 162,
           "definitions": [
             "RevertEffect",
             "revertEffect",
@@ -25977,7 +25999,7 @@
         },
         {
           "heading": "Story: Take back credit for a merge that a later merge reverts / A later fix only flags the earlier merge and never changes credit",
-          "line": 121,
+          "line": 176,
           "definitions": [
             "fixes",
             "laterFixedBy",
