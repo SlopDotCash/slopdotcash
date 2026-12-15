@@ -26,7 +26,8 @@ export interface PenaltyDeductions {
 }
 
 export function eventThirds(event: { readonly scoreThirds?: number; readonly points: number }): number {
-  return event.scoreThirds ?? Math.round(event.points * 3)
+  const thirds = event.scoreThirds ?? Math.round(event.points * 3)
+  return Number.isSafeInteger(thirds) && thirds >= 0 ? thirds : 0
 }
 
 export function penaltyDeductions(registry: Registry, events: ReadonlyArray<ScoreEvent>, penalties: ReadonlyArray<PublishedPenalty>): PenaltyDeductions {

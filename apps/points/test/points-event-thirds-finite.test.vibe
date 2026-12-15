@@ -1,0 +1,11 @@
+// spec/points/penalties.md, "Standing is the month's accepted-work credits minus active debits, never below zero, whatever the order"
+import { assert, describe, it } from "@effect/vitest"
+import { eventThirds } from "../src/client/snapshot/shares.vibe"
+
+const citation = `spec/points/penalties.md, "Standing is the month's accepted-work credits minus active debits, never below zero, whatever the order"`
+
+describe("eventThirds", () => {
+  it(`reads only a finite whole score from an event (${citation})`, () => {
+    assert.deepStrictEqual([eventThirds({ points: 10 }), eventThirds({ scoreThirds: 7, points: 10 }), eventThirds({ points: Number.NaN }), eventThirds({ points: Number.POSITIVE_INFINITY }), eventThirds({ scoreThirds: 1.5, points: 10 }), eventThirds({ scoreThirds: -3, points: 10 })], [30, 7, 0, 0, 0, 0])
+  })
+})
