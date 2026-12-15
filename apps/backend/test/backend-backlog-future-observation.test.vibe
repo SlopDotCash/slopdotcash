@@ -1,0 +1,17 @@
+// spec/backend/backlogRule.md, "Fifty or more waiting pull requests take a project out of rotation"
+import { assert, describe, it } from "@effect/vitest"
+import { backlogFigures } from "../src/projects/backlogRule.ts"
+
+const now = Date.parse("2026-12-16T00:00:00.000Z")
+const row = (observedAt: string, waitingOutside: number) => ({ observedAt, waitingOutside, lastMergedAt: null })
+
+describe("backlog future observation", () => {
+  it("counts no waiting work from an observation dated in the future", () => {
+    assert.strictEqual(backlogFigures([row("2026-12-17T00:00:00.000Z", 60)], now), null)
+    assert.deepStrictEqual(backlogFigures([row("2026-12-17T00:00:00.000Z", 60), row("2026-12-15T23:00:00.000Z", 3)], now), { waiting: 3, lastMergedAt: null })
+  })
+
+  it("keeps a fresh past observation", () => {
+    assert.deepStrictEqual(backlogFigures([row("2026-12-15T23:00:00.000Z", 60)], now), { waiting: 60, lastMergedAt: null })
+  })
+})
