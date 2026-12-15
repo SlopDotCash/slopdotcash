@@ -87,6 +87,14 @@ export function sharePercent(shareBps: number): string {
 
 /** @throws {never} */
 export function utcTime(iso: string): string {
+  const day = /^(\d{4})-(\d{2})-(\d{2})(?:T|$)/u.exec(iso);
+  if (day !== null) {
+    const year = Number(day[1]);
+    const month = Number(day[2]);
+    const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+    const days = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
+    if (days === undefined || Number(day[3]) < 1 || Number(day[3]) > days) return iso;
+  }
   const at = new Date(iso);
   return Number.isNaN(at.getTime()) ? iso : `${timeFormat.format(at)} UTC`;
 }
