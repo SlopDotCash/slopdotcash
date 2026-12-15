@@ -55,7 +55,7 @@ export const ManagedManifest = Schema.Struct({
       readyLabel: Schema.optional(Schema.Unknown),
       intakeCap: Schema.optional(Schema.Number),
       catchUpUntil: Schema.optional(Schema.String),
-      catchUpHistory: Schema.optional(Schema.Array(Schema.Struct({ startedAt: Schema.String }))),
+      catchUpHistory: Schema.optional(Schema.Array(Schema.Struct({ startedAt: Schema.String.check(Schema.isPattern(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/u), Schema.makeFilter((value: string) => Number.isFinite(Date.parse(value)) && new Date(value).toISOString() === value)) }))),
       submissionFee: Schema.optional(Schema.Unknown),
       wantedIssues: Schema.optional(Schema.Boolean),
       seasons: Schema.optional(Schema.Boolean),
