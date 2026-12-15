@@ -72,7 +72,7 @@ export const ManagedManifest = Schema.Struct({
       externalPrize: Schema.optional(
         Schema.NullOr(
           Schema.Struct({
-            organizer: Schema.String,
+            organizer: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(160)),
             rulesUrl: Schema.String,
             rulesSha256: Schema.NullOr(Schema.String),
           }),
