@@ -255,6 +255,35 @@ describe("redact/polyglot & web3 secret redaction", () => {
   const evmPublicAddr = "0x71C7656EC7ab88b098defB751B7401B5f6d8976F";
   const solanaKeypair = Array.from({ length: 64 }, (_, i) => (i * 7) % 256);
 
+  it("redacts and detects Dropbox, 1Password, turbopuffer, and Jina API keys", () => {
+    const secrets: Array<[string, string]> = [
+      ["sl.AbCdEfGhIjKlMnOpQrStUvWxYz0123456789AbCd", "dropbox-access-token"],
+      ["sl.u.AbCdEfGhIjKlMnOpQrStUvWxYz0123456789AbCd", "dropbox-access-token"],
+      ["ops_eyJAbCdEfGhIjKlMnOpQrStUvWxYz0123456789AbCdEfGhIjKlMnOp", "onepassword-service-account-token"],
+      ["tpuf_AbCdEfGhIjKlMnOpQrStUvWxYz012345", "turbopuffer-api-key"],
+      ["jina_AbCdEfGhIjKlMnOpQrStUvWxYz0123456789", "jina-api-key"],
+    ];
+    for (const [secret, reason] of secrets) {
+      expect(redactStringSecrets("config " + secret + " end")).toBe("config " + REDACTED + " end");
+      expect(findSecrets("config " + secret + " end").map((match) => match.reason)).toEqual([reason]);
+      expect(redactPayload({ value: "config " + secret + " end" })).toEqual({ value: "config " + REDACTED + " end" });
+    }
+    const lookalikes = [
+      "sl.short",
+      "slx.AbCdEfGhIjKlMnOpQrStUvWxYz0123456789",
+      "ops_short",
+      "ops_eyJshort",
+      "tpuf_short",
+      "tpuf_AbCdEfGhIjKlMnOpQrStUvWxYz01234",
+      "jina_short",
+      "jina-embeddings-v3",
+    ];
+    for (const lookalike of lookalikes) {
+      expect(redactStringSecrets("config " + lookalike + " end")).toBe("config " + lookalike + " end");
+      expect(findSecrets("config " + lookalike + " end")).toEqual([]);
+    }
+  });
+
   it("redacts and detects PyPI, Crates, npm, and Web3 RPC provider URL keys", () => {
     expect(redactStringSecrets(`token=${pypiToken}`)).toBe(`token=${REDACTED}`);
     expect(redactStringSecrets(`token=${cratesToken}`)).toBe(`token=${REDACTED}`);
