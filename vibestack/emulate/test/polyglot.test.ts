@@ -583,4 +583,24 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect(psAfter.code).toBe(0);
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
+
+  it("redacts and detects Fireworks, RunPod, E2B, and Browserbase API keys", () => {
+    const secrets: ReadonlyArray<readonly [string, string]> = [
+      ["fw_AbCdEfGhIjKlMnOpQrStUv", "fireworks-api-key"],
+      ["rpa_AbCdEfGhIjKlMnOpQrStUvWxYz0123456789", "runpod-api-key"],
+      ["e2b_0123456789abcdef0123456789abcdef01234567", "e2b-api-key"],
+      ["bb_live_AbCdEfGhIjKlMnOpQrStUv", "browserbase-api-key"],
+      ["bb_test_AbCdEfGhIjKlMnOpQrStUv", "browserbase-api-key"],
+    ];
+    for (const [secret, reason] of secrets) {
+      expect(redactStringSecrets(`config ${secret} end`)).toBe(`config ${REDACTED} end`);
+      expect(findSecrets(`config ${secret} end`).map((m) => m.reason)).toEqual([reason]);
+      expect(redactPayload({ note: `config ${secret} end` })).toEqual({ note: `config ${REDACTED} end` });
+    }
+    const lookalikes = ["fw_short","rpa_short","e2b_short","e2b_0123abcd","bb_live_short","bb_prod_AbCdEfGhIjKlMnOpQrStUv","fwx_AbCdEfGhIjKlMnOpQrStUv","rp_AbCdEfGhIjKlMnOpQrStUvWxYz0123456789"];
+    for (const lookalike of lookalikes) {
+      expect(redactStringSecrets(`config ${lookalike} end`)).toBe(`config ${lookalike} end`);
+      expect(findSecrets(`config ${lookalike} end`)).toEqual([]);
+    }
+  });
 });
