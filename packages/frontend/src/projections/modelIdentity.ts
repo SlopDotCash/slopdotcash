@@ -32,6 +32,7 @@ export function modelIdentityKey(provider: string, model: string): ModelIdentity
 export function exactModelKey(identifier: string): string | null {
   const separator = identifier.indexOf("/");
   if (separator <= 0) return null;
+  if (identifier.split("/").some((segment) => segment.trim() === "")) return null;
   const provider = identifier.slice(0, separator).trim();
   const model = identifier.slice(separator + 1).trim();
   if (provider === "" || model === "" || isUnavailableModelIdentifier(model)) return null;
