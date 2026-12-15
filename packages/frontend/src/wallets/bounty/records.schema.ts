@@ -24,7 +24,7 @@ export const JournalEntry = Schema.Struct({ transaction: DirectTransaction, hash
 
 export const Journal = Schema.Record(Schema.String, JournalEntry);
 
-export const SolanaRecord = Schema.Struct({ attemptId: Schema.optionalKey(AttemptId), transaction: Schema.String, signature: Schema.NullOr(SolanaSignature), candidate: Schema.optionalKey(SolanaSignature) });
+export const SolanaRecord = Schema.Struct({ attemptId: Schema.optionalKey(AttemptId), transaction: pattern(/^[A-Za-z0-9+/]+={0,2}$/u), signature: Schema.NullOr(SolanaSignature), candidate: Schema.optionalKey(SolanaSignature) });
 
 export const HistorySignature = Schema.Struct({ message: Schema.String, signature: Schema.String });
 
