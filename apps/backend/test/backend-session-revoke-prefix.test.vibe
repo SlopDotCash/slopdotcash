@@ -1,0 +1,21 @@
+// spec/backend/accounts.md, "Sign-out ends only the caller's session and revocation never reaches another account"
+import { assert, describe, it } from "@effect/vitest"
+import { revokeTargetOf } from "../src/accounts/store/store.vibe"
+
+const sessions = [
+  { id: 1, actor: 7, hash: "abc111" },
+  { id: 2, actor: 7, hash: "abc222" },
+  { id: 3, actor: 8, hash: "abc333" },
+]
+
+describe("session revocation prefix", () => {
+  it("revokes no session when the prefix names more than one", () => {
+    assert.strictEqual(revokeTargetOf(sessions, 7, "abc"), undefined)
+    assert.strictEqual(revokeTargetOf(sessions, 7, ""), undefined)
+  })
+
+  it("revokes the one session the prefix names", () => {
+    assert.strictEqual(revokeTargetOf(sessions, 7, "abc2"), 2)
+    assert.strictEqual(revokeTargetOf(sessions, 8, "abc"), 3)
+  })
+})

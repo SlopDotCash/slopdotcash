@@ -97,6 +97,12 @@ function senderEnrollment(state: Accounts, by: number): Enrollment | undefined {
   return state.members.find((member) => member.actor === actor && actor > 0)?.email
 }
 
+export function revokeTargetOf(sessions: ReadonlyArray<{ readonly id: number; readonly actor: number; readonly hash: string }>, owner: number, prefix: string): number | undefined {
+  if (prefix === "" || owner === 0) return undefined
+  const matches = sessions.filter((session) => session.actor === owner && session.hash.startsWith(prefix))
+  return matches.length === 1 ? matches[0]?.id : undefined
+}
+
 function versionText(names: Names, version: number, supplied: string) {
   return version === 0 ? "" : named(names, "version", version) ?? supplied
 }
@@ -113,8 +119,8 @@ function eventOf(intent: Intent, loaded: Loaded, by: number): Event {
     case "signOut": return { type: "signOut" }
     case "revokeSession": {
       const owner = member === undefined ? 0 : known(names, "actor", member.actor_id)
-      const found = state.sessions.find((session) => intent.prefix !== "" && session.actor === owner && (named(names, "session", session.id) ?? "").startsWith(intent.prefix))
-      return { type: "revokeSession", target: found?.id ?? state.lastSession + 1 }
+      const target = revokeTargetOf(state.sessions.map((session) => ({ id: session.id, actor: session.actor, hash: named(names, "session", session.id) ?? "" })), owner, intent.prefix)
+      return { type: "revokeSession", target: target ?? state.lastSession + 1 }
     }
     case "publishMembership": return { type: "publishMembership", requestPublic: intent.requestPublic }
     case "close": {
