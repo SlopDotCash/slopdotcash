@@ -1,0 +1,15 @@
+// spec/backend/identity.md, "The callback claims a pending flow once and clears its verifier before contacting GitHub"
+import { assert, describe, it } from "@effect/vitest"
+import { sealedOf } from "../src/identity/pkce.vibe"
+
+describe("sealed verifier parts", () => {
+  it("refuses a sealed text that is not exactly an iv and a ciphertext", () => {
+    assert.strictEqual(sealedOf("ivonly"), undefined)
+    assert.strictEqual(sealedOf("iv.cipher.extra"), undefined)
+    assert.strictEqual(sealedOf(".cipher"), undefined)
+    assert.strictEqual(sealedOf("iv."), undefined)
+  })
+  it("keeps a two-part sealed text", () => {
+    assert.deepStrictEqual(sealedOf("aXY.Y2lwaGVy"), { iv: "aXY", ciphertext: "Y2lwaGVy" })
+  })
+})

@@ -33,9 +33,17 @@ export function sameText(left: string, right: string) {
   return timingSafeEqual(utf8(left), utf8(right))
 }
 
+export function sealedOf(text: string): Sealed | undefined {
+  const parts = text.split(".")
+  if (parts.length !== 2) return undefined
+  const [iv = "", ciphertext = ""] = parts
+  return /^[A-Za-z0-9_-]+$/u.test(iv) && /^[A-Za-z0-9_-]+$/u.test(ciphertext) ? { iv, ciphertext } : undefined
+}
+
 export effect function sealVerifier(key: Redacted.Redacted<string>, verifier: string, flowId: string) {
-  const [iv = "", ciphertext = ""] = (try aesGcmSeal(key, utf8(verifier), associated(flowId))).split(".")
-  return { iv, ciphertext } satisfies Sealed
+  const sealed = sealedOf(try aesGcmSeal(key, utf8(verifier), associated(flowId)))
+  if (sealed === undefined) throw new VerifierInvalid()
+  return sealed
 }
 
 export effect function openVerifier(key: Redacted.Redacted<string>, sealed: Sealed, flowId: string) {
