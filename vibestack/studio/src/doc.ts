@@ -195,5 +195,6 @@ export function promptFor(m: Manifest | undefined, { check }: { check: string },
     text = `${head}\n\n${lines.slice(0, n).join("\n")}${more(lines.length - n)}`;
     if (text.length <= limit) return text;
   }
-  return head.slice(0, limit);
+  const cut = head.slice(0, limit);
+  return /[\uD800-\uDBFF]$/.test(cut) ? cut.slice(0, -1) : cut;
 }
