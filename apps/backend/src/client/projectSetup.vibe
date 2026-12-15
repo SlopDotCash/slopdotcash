@@ -4,6 +4,8 @@ import { ScanClearanceView } from "@repo/ports/security"
 
 export { type ProtectedPath, type ReadyLabelConfig, type ReadyLabelSetting, type ReadyLabelSettings, presentSetting, protectedPathOf, protectedPathProblem, readyLabelDefaults, readyLabelLimits, readyLabelOn, readyLabelProblem, readyLabelSetting, readyLabelSettingsOf, readyLabelValid } from "../projects/owner/readyLabel.ts"
 
+const NumericId = Schema.String.check(Schema.isPattern(/^[1-9][0-9]{0,18}$/u))
+
 export schema GithubActor { readonly githubId: string; readonly githubLogin: string }
 
 export schema ProjectRecord {
@@ -109,14 +111,14 @@ export schema MyApplications { readonly applications: ReadonlyArray<PublicApplic
 export schema Cancelled { readonly application: PublicApplication }
 export schema OwnedRepository { readonly repository: string; readonly description: string | null }
 export schema OwnedRepositories { readonly repositories: ReadonlyArray<OwnedRepository> }
-export schema RepositoryOwner { readonly login: string; readonly actorId: string; readonly nodeId: string; readonly kind: "individual" | "organization" }
+export schema RepositoryOwner { readonly login: string; readonly actorId: NumericId; readonly nodeId: string; readonly kind: "individual" | "organization" }
 export schema VerifiedLicense { readonly state: "verified"; readonly spdx: string; readonly commitSha: string; readonly fileSha256: string }
 export schema UnknownLicense { readonly state: "unknown"; readonly reason: string }
 export schema RepositoryLicense = VerifiedLicense | UnknownLicense
 export schema RepositoryLookup {
   readonly repository: string
   readonly description: string | null
-  readonly numericId: string
+  readonly numericId: NumericId
   readonly nodeId: string
   readonly defaultBranch: string
   readonly branches: ReadonlyArray<string>

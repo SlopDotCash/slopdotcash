@@ -1,0 +1,18 @@
+// spec/backend/projects.md, "Creation and stored-application publication record a paused revision 1"
+import { assert, describe, it } from "@effect/vitest"
+import { RepositoryLookup } from "../src/client/projectSetup.vibe"
+
+const lookup = (numericId: string, actorId: string) => ({ repository: "owner/repo", description: null, numericId, nodeId: "R_1", defaultBranch: "main", branches: ["main"], branchCommits: { main: "a".repeat(40) }, fork: false, archived: false, owner: { login: "owner", actorId, nodeId: "U_1", kind: "individual" }, license: { state: "unknown", reason: "none" } })
+
+describe("repository numeric id", () => {
+  it("refuses a numeric id that is empty, zero or zero-padded", () => {
+    assert.strictEqual(Schema.is(RepositoryLookup)(lookup("", "123")), false)
+    assert.strictEqual(Schema.is(RepositoryLookup)(lookup("0", "123")), false)
+    assert.strictEqual(Schema.is(RepositoryLookup)(lookup("00123", "123")), false)
+    assert.strictEqual(Schema.is(RepositoryLookup)(lookup("123", "0")), false)
+  })
+
+  it("keeps canonical numeric ids", () => {
+    assert.strictEqual(Schema.is(RepositoryLookup)(lookup("123", "456")), true)
+  })
+})
