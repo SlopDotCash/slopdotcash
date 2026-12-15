@@ -1,0 +1,17 @@
+// spec/backend/readyLabelSettings.md, "Ready-label settings are bounded, off when absent or disabled, and only add protected paths"
+import { assert, describe, it } from "@effect/vitest"
+import { protectedPathProblem } from "../src/projects/owner/readyLabel.ts"
+
+describe("protected path segment", () => {
+  it("refuses a trailing slash and a partial double-star segment", () => {
+    assert.notStrictEqual(protectedPathProblem("src/"), null)
+    assert.notStrictEqual(protectedPathProblem("src/**.ts"), null)
+    assert.notStrictEqual(protectedPathProblem("a/**b/c"), null)
+  })
+
+  it("keeps whole-segment patterns", () => {
+    assert.strictEqual(protectedPathProblem("src/**/*.ts"), null)
+    assert.strictEqual(protectedPathProblem("*.ts"), null)
+    assert.strictEqual(protectedPathProblem(".env"), null)
+  })
+})
