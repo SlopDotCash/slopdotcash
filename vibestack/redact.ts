@@ -97,7 +97,7 @@ const SECRET_VALUE_PATTERNS: readonly SecretPattern[] = [
   { name: "aws-access-key", regex: /\b(?:AKIA|ASIA)[0-9A-Z]{16}(?![0-9A-Z])/g },
   { name: "pypi-token", regex: /\bpypi-AgEI[A-Za-z0-9_-]{20,}\b/g },
   { name: "crates-token", regex: /\bcio[A-Za-z0-9]{20,}\b/g },
-{ name: "npm-token", regex: /\bnpm_[A-Za-z0-9]{20,}\b/g },
+  { name: "npm-token", regex: /\bnpm_[A-Za-z0-9]{20,}\b/g },
   { name: "twilio-api-key", regex: /\bSK[0-9a-fA-F]{32}(?![0-9A-Za-z])/g },
   { name: "postman-api-key", regex: /\bPMAK-[0-9a-fA-F]{24}-[0-9a-fA-F]{34}(?![0-9A-Za-z])/g },
   { name: "langsmith-api-key", regex: /\blsv2_(?:pt|sk)_[A-Za-z0-9_-]{20,}(?![A-Za-z0-9_-])/g },
