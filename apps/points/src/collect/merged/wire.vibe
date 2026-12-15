@@ -1,7 +1,7 @@
 // spec/points/authorship.md, "Commit identity, observations and line evidence remain bound together"; spec/points/census.md, "Pages follow the cursor chain and a changed count stops the pass"
 import { itemReadOutcome } from "../../../gen/points__census.effect.vibe"
 import type { Actor } from "../../score/facts.vibe"
-import { detailBatchSize } from "../../ingestion/graphql.vibe"
+import { detailBatchSize, reviewDetailBatchSize } from "../../ingestion/graphql.vibe"
 import { type Rereads, goneIds, leaveOutGone } from "../delta/dirty.vibe"
 
 export error MergedRecordInvalid { message: string; churn?: boolean; goneCommits?: ReadonlyArray<string> }
@@ -26,11 +26,18 @@ effect function presentItems<T, A, E, R>(items: ReadonlyArray<T>, id: (item: T) 
 
 export effect function eachItem<T, A, E, R>(items: ReadonlyArray<T>, id: (item: T) => string, read: (part: ReadonlyArray<T>) => ReadonlyArray<A>!E!R, rereads: Rereads | undefined, reason: string) {
   if (rereads === undefined) return try read(items)
-  const whole: ReadonlyArray<A> | undefined = read(items) catch effect (error) => {
-    if (!readChanged(error) && goneIds(error) === undefined) throw error
-    return undefined
+  const kept: A[] = []
+  for (const group of chunks(items, reviewDetailBatchSize)) {
+    const whole: ReadonlyArray<A> | undefined = read(group) catch effect (error) => {
+      if (!readChanged(error) && goneIds(error) === undefined) throw error
+      return undefined
+    }
+    kept.push(...whole ?? try eachChanged(group, id, read, rereads, reason))
   }
-  if (whole !== undefined) return whole
+  return kept
+}
+
+effect function eachChanged<T, A, E, R>(items: ReadonlyArray<T>, id: (item: T) => string, read: (part: ReadonlyArray<T>) => ReadonlyArray<A>!E!R, rereads: Rereads, reason: string) {
   const kept: A[] = []
   for (const batch of chunks(items, detailBatchSize)) {
     const together: ReadonlyArray<A> | undefined = try presentItems(batch, id, read, rereads)
