@@ -1,0 +1,18 @@
+// spec/backend/identity.md, "The assertion is consumed atomically by its own audience before it expires"
+import { assert, describe, it } from "@effect/vitest"
+import { assertionBearerOf } from "../src/identity/routes.vibe"
+
+const token = `slop_assert_v1_${"a".repeat(43)}`
+
+describe("identity bearer case", () => {
+  it("reads the bearer scheme in any letter case", () => {
+    assert.strictEqual(assertionBearerOf(`bearer ${token}`), token)
+    assert.strictEqual(assertionBearerOf(`BEARER  ${token}`), token)
+  })
+
+  it("keeps the plain spelling and refuses other schemes", () => {
+    assert.strictEqual(assertionBearerOf(`Bearer ${token}`), token)
+    assert.strictEqual(assertionBearerOf(`Basic ${token}`), undefined)
+    assert.strictEqual(assertionBearerOf(token), undefined)
+  })
+})
