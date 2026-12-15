@@ -31,12 +31,12 @@ export function authenticationRequired(origin: string): string {
   return `Authentication required: send a personal agent key as Authorization: Bearer <key>. Create one under Settings, Agent access at ${origin}/account#agent-access.`;
 }
 
-const JsonRpcIdSchema = Schema.Union([Schema.String, Schema.Finite]);
+const JsonRpcIdSchema = Schema.Union([Schema.String, Schema.Int]);
 export type JsonRpcId = typeof JsonRpcIdSchema.Type;
 
 export const JsonRpcRequest = Schema.Struct({
   jsonrpc: Schema.Literal("2.0"),
-  id: Schema.optionalKey(Schema.NullOr(JsonRpcIdSchema)),
+  id: Schema.optionalKey(JsonRpcIdSchema),
   method: Schema.String,
   params: Schema.optionalKey(Schema.Unknown),
 });
