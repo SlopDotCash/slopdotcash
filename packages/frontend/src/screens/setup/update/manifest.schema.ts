@@ -64,7 +64,14 @@ export const ManagedManifest = Schema.Struct({
   security: Schema.optional(Schema.Struct({ reportDeposit: Schema.optional(Schema.Boolean) })),
   authority: Schema.optional(Schema.Struct({ repositoryId: Schema.String, repositoryNodeId: Schema.String })),
   links: Schema.Record(Schema.String, Schema.String),
-  contribution: Schema.optional(Schema.Record(Schema.String, Schema.String)),
+  contribution: Schema.optional(
+    Schema.Record(Schema.String, Schema.String).check(
+      Schema.makeFilter((contribution) => {
+        const fields = ["approvedScope", "contributionGuide", "supportedTasks", "requiredTests", "reviewExpectations", "securityContact", "closurePolicy", "maintainerNotes"];
+        return Object.keys(contribution).sort().join(",") === [...fields].sort().join(",") && (contribution.approvedScope?.length ?? 0) >= 6;
+      }),
+    ),
+  ),
   repositories: Schema.Array(ListedRepository),
   reward: ManagedReward,
   terms: Schema.optional(
