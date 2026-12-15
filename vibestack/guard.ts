@@ -273,11 +273,55 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+/** The file `iconv` writes through `-o`/`--output`; `-f`/`-t` values and input operands are not writes, and `-` is standard output. */
+function iconvWrites(rest: string[]): string[] {
+  const out: string[] = [];
+  for (let i = 0; i < rest.length; i++) {
+    const word = rest[i]!;
+    if (word === "--") break;
+    if (word.startsWith("--")) {
+      const eq = word.indexOf("=");
+      const name = eq === -1 ? word : word.slice(0, eq);
+      if (name === "--output") {
+        const value = eq === -1 ? rest[++i] : word.slice(eq + 1);
+        if (value && value !== "-") out.push(value);
+      } else if ((name === "--from-code" || name === "--to-code") && eq === -1) i++;
+      continue;
+    }
+    if (word.startsWith("-") && word !== "-") {
+      const cluster = word.slice(1);
+      for (let j = 0; j < cluster.length; j++) {
+        const letter = cluster[j]!;
+        if (letter === "f" || letter === "t" || letter === "o") {
+          const attached = cluster.slice(j + 1);
+          const value = attached === "" ? rest[++i] : attached;
+          if (letter === "o" && value && value !== "-") out.push(value);
+          break;
+        }
+      }
+    }
+  }
+  return out;
+}
+
+/** The files `openssl` writes through `-out`, `-keyout`, `-certout` or `-writerand`; `-outform` and input options are not writes, and `-` is standard output. */
+function opensslWrites(rest: string[]): string[] {
+  const out: string[] = [];
+  for (let i = 0; i < rest.length; i++) {
+    const match = /^--?(?:out|keyout|certout|writerand)(?:=(.*))?$/.exec(rest[i]!);
+    if (!match) continue;
+    const value = match[1] === undefined ? rest[++i] : match[1];
+    if (value && value !== "-") out.push(value);
+  }
+  return out;
+}
+
+/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and the output files of `iconv` and `openssl`, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
   return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+const operands = edits ? rest.filter((word) => !word.startsWith("-")) : verb === "iconv" ? iconvWrites(rest) : verb === "openssl" ? opensslWrites(rest) : [];
+    return [...writes, ...operands].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
