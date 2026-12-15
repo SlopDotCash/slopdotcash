@@ -1,0 +1,26 @@
+// spec/backend/projectRegistry.md, "Each permanent repository id and each path key belongs to at most one project"
+import { assert, describe, it } from "@effect/vitest"
+import { identityOf } from "../src/projectRegistry/claims.vibe"
+
+describe("appended repository identity", () => {
+  it("claims no id key for an appended repository with no usable GitHub id", () => {
+    const identity = identityOf({
+      authority: { repositoryId: "10" },
+      repositories: [
+        { id: "a/b" },
+        { id: "c/d", githubId: "" },
+        { id: "e/f", githubId: "0" },
+        { id: "g/h", githubId: "0123" },
+      ],
+    })
+    assert.deepStrictEqual(identity.keys.filter((key) => key.startsWith("github:")), [])
+  })
+
+  it("still claims the id key of an appended repository with a usable id", () => {
+    const identity = identityOf({
+      authority: { repositoryId: "10" },
+      repositories: [{ id: "a/b" }, { id: "c/d", githubId: "123" }],
+    })
+    assert.strictEqual(identity.keys.includes("github:123"), true)
+  })
+})
