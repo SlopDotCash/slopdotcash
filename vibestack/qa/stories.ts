@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { loadConfig } from "../config.ts";
@@ -75,7 +76,11 @@ export function slugifyStory(specFile: string, title: string): string {
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "");
   const left = cleanPart(specStem);
-  const right = cleanPart(cleanTitle);
+  // A title with no ASCII letters or digits (e.g. Japanese) cleans to nothing;
+  // a short hash of it keeps its slug distinct and stable instead of leaving
+  // every such story in the spec to be numbered by discovery order.
+  const right = cleanPart(cleanTitle)
+    || (cleanTitle.trim() ? createHash("sha256").update(cleanTitle.trim()).digest("hex").slice(0, 8) : "");
   return [left, right].filter(Boolean).join("--") || "story";
 }
 
