@@ -631,6 +631,13 @@ async function testSolanaOwner(req: TestRequest): Promise<StageOutcome | undefin
     if (!useNextest && !workspaceHasDoctests(req.ownerDir)) ownerArgs.push("--all-targets");
     suites.push({ args: ownerArgs, failMsg: "Solana Mollusk/unit tests failed" });
   }
+  // cargo-nextest does not run doctests, so they get their own `cargo test --doc` pass.
+  if (hasOwner && useNextest && workspaceHasDoctests(req.ownerDir)) {
+    suites.push({
+      args: ["test", ...(wsMode ? ["--workspace"] : ["--manifest-path", cargoToml]), "--doc"],
+      failMsg: "Solana doctests failed",
+    });
+  }
   if (hasGenProps && !(wsMode && isSolanaGenInWorkspace(req.ownerDir, cargoToml))) {
     suites.push({
       args: [...runner, "--manifest-path", genManifest, "--test", "solana_properties"],

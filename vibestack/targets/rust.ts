@@ -639,6 +639,15 @@ async function testRustOwner(req: TestRequest): Promise<StageOutcome | undefined
     if (!r.ok) {
       return { ok: false, summary: "Rust tests failed", detail: r.output, cacheable: false };
     }
+    // cargo-nextest does not run doctests, so they get their own `cargo test --doc` pass;
+    // without it a doctest-only failure passes unseen whenever nextest is installed.
+    if (isNextest && workspaceHasDoctests(req.ownerDir)) {
+      const docArgs = ["test", ...(isWorkspace ? ["--workspace"] : ["--manifest-path", ownerManifest]), ...(useLocked ? ["--locked"] : []), "--doc"];
+      const doc = await runCargoCommand(docArgs, req.ownerDir, undefined, req.memory.actionSignal);
+      if (!doc.ok) {
+        return { ok: false, summary: "Rust doctests failed", detail: doc.output, cacheable: false };
+      }
+    }
   }
 
   if (hasGenProps && !genIncludedInWorkspace) {
