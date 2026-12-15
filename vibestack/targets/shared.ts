@@ -437,7 +437,13 @@ export function resolveCargoTargetExecutable(
     : env.CARGO_TARGET_DIR
       ? path.resolve(cwd, env.CARGO_TARGET_DIR)
       : path.join(resolveCargoWorkspaceRoot(baseDir), "target");
-  const profileDir = parsed.profile ?? (parsed.release ? "release" : "debug");
+  // Cargo's built-in profiles keep historical directory names: dev, test and check build
+  // into `debug`, bench into `release`; only a user-defined profile uses its own name.
+  const profileDir = parsed.profile === "dev" || parsed.profile === "test" || parsed.profile === "check"
+    ? "debug"
+    : parsed.profile === "bench"
+      ? "release"
+      : parsed.profile ?? (parsed.release ? "release" : "debug");
   const ext = process.platform === "win32" ? ".exe" : "";
   return parsed.target
     ? path.join(targetDir, parsed.target, profileDir, `${parsed.binName}${ext}`)
