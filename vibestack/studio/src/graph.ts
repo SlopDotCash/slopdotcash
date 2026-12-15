@@ -275,9 +275,10 @@ function parseRecordFields(body: string): { name: string; type: string }[] | und
 }
 
 function parseEnumVariants(body: string): string[] | undefined {
-  const parts = splitTopLevel(body, "|");
-  if (parts.length < 2) return undefined;
-  return parts.every((p) => /^[A-Z][A-Za-z0-9_]*$/.test(p)) ? parts : undefined;
+  // A variant may carry a payload (`Closed(int)`); the variant is still `Closed`.
+  const parts = splitTopLevel(body, "|").map((p) => /^([A-Z][A-Za-z0-9_]*)(?:\([\s\S]*\))?$/.exec(p)?.[1]);
+  if (parts.length < 2 || parts.some((p) => !p)) return undefined;
+  return parts as string[];
 }
 
 function parseQuintValue(raw: string): unknown {
@@ -493,6 +494,8 @@ function extractTargetBranches(body: string, statusField: string, variants: stri
   }
   const clean = value.trim();
   if (variants.includes(clean)) return [{ to: clean }];
+  const payloadCall = /^([A-Z][A-Za-z0-9_]*)\([\s\S]*\)$/.exec(clean)?.[1];
+  if (payloadCall && variants.includes(payloadCall)) return [{ to: payloadCall }];
   if (enumParam && clean === enumParam) return [{ to: "__PARAM__", isParam: true }];
   return [{ to: "__SELF__" }];
 }
@@ -578,8 +581,10 @@ function buildEnumProjection(
   variants: string[],
 ): ProjectionOutput {
   const { parsed, initialObj, transitions, guards, roles } = ctx;
-  const initialStatus = typeof initialObj?.[statusField] === "string" && variants.includes(initialObj[statusField])
-    ? initialObj[statusField] : variants[0];
+  const initialRaw = typeof initialObj?.[statusField] === "string" ? initialObj[statusField] : "";
+  const initialCall = /^([A-Z][A-Za-z0-9_]*)\([\s\S]*\)$/.exec(initialRaw)?.[1];
+  const initialStatus = variants.includes(initialRaw) ? initialRaw
+    : initialCall && variants.includes(initialCall) ? initialCall : variants[0];
   const nodeMap = new Map<string, GraphNode>(variants.map((v) => [v, { id: v, label: v, ...(v === initialStatus ? { initial: true } : {}), invariants: [] }]));
   const globalInvariants: SpecModelGraph["globalInvariants"] = [];
   for (const def of parsed.defs) {
