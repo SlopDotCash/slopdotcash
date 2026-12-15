@@ -1,9 +1,10 @@
-// spec/settlement/monthly.md, "The owner may finalize early; the coordinator freezes at the cutoff unless the default is off"; spec/settlement/monthly.md, "The trusted workflow proposes in the first three days for an active, funded project with a registered vault"; spec/settlement/monthly.md, "A month's pay day is one fixed day of the following UTC month, after its cutoff and on a day every month has"
+// spec/settlement/monthly.md, "The owner may finalize early; the coordinator freezes at the cutoff unless the default is off"; spec/settlement/monthly.md, "The trusted workflow proposes in the first three days for an active, funded project with a registered vault"; spec/settlement/monthly.md, "A month's pay day is one fixed day of the following UTC month, after its cutoff and on a day every month has"; spec/settlement/payoutExclusions.md, "A project's exclusion list starts empty and is revised only for later months"
 import { cutoffSeconds, firstAutomaticPeriod, monthEnd, monthStart, payDayAt, proposalWindowSeconds, validPeriod } from "../../gen/settlement__monthly.ts";
 
 export type Period = number & { readonly __brand: "Period" };
 
 const PERIOD_TEXT = /^(\d{4})-(0[1-9]|1[0-2])$/u;
+const ACTOR_ID = /^[1-9][0-9]{0,15}$/u;
 
 /** @throws {never} */
 export function isPeriod(value: number): value is Period {
@@ -23,6 +24,14 @@ export function parsePeriod(text: string): Period | undefined {
   const match = PERIOD_TEXT.exec(text);
   const value = match ? Number(match[1]) * 100 + Number(match[2]) : 0;
   return isPeriod(value) ? value : undefined;
+}
+
+/** @throws {never} */
+export function payoutExclusionEntryValid(entry: { readonly actorId: string; readonly fromCycle: string; readonly untilCycle: string | null }): boolean {
+  const from = parsePeriod(entry.fromCycle);
+  const until = entry.untilCycle === null ? 0 : parsePeriod(entry.untilCycle);
+  return ACTOR_ID.test(entry.actorId) && Number.isSafeInteger(Number(entry.actorId))
+    && from !== undefined && until !== undefined && (until === 0 || until > from);
 }
 
 /** @throws {never} */
