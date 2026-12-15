@@ -126,8 +126,7 @@ const EVM_PRIVATE_KEY_RE = /\b(?:0x)?[0-9a-fA-F]{64}\b/g;
 const SOLANA_KEYPAIR_CONTEXT_RE = /(?:keypair|secret|private)/i;
 
 const INLINE_ABSOLUTE_URL_RE = /\b(?:https?|wss?|postgres(?:ql)?|mysql|mariadb|mongodb(?:\+srv)?|rediss?|amqps?|ftps?|sftp|ldaps?|smtps?):\/\/[^\s"'`<>()]+/gi;
-const INLINE_SECRET_PARAM_RE =
-  /([?&#])(key|api[_-]?key|apikey|token|access[_-]?token|refresh[_-]?token|id[_-]?token|auth[_-]?token|secret|client[_-]?secret|sig|signature|password|passwd|auth|credential|jwt|private[_-]?key|session[_-]?id|session|sid|x-amz-signature|x-amz-credential|x-amz-security-token|code)=([^&#\s"'`<>]+)/gi;
+const INLINE_SECRET_PARAM_RE = /([?&#])([A-Za-z0-9][A-Za-z0-9_.-]*)=([^&#\s"'`<>]+)/g;
 
 const VALID_VOLATILE_KINDS = new Set<string>([
   "uuid",
@@ -370,7 +369,7 @@ function containsEvmPrivateKey(text: string): boolean {
 function redactInlineParamsAndPatterns(text: string): string {
   INLINE_SECRET_PARAM_RE.lastIndex = 0;
   const scrubbed = text.replace(INLINE_SECRET_PARAM_RE, (full, sep: string, param: string, val: string) =>
-    isRedactedToken(val) ? full : `${sep}${param}=${REDACTED}`,
+    isRedactedToken(val) || !isSecretParamName(param) ? full : `${sep}${param}=${REDACTED}`,
   );
   return redactPatternMatches(scrubbed);
 }
@@ -614,7 +613,7 @@ function scanInlineSecretParams(value: string, currentPath: string, out: SecretM
   for (const m of value.matchAll(INLINE_SECRET_PARAM_RE)) {
     const paramKey = m[2]!;
     const paramVal = m[3]!;
-    if (!isRedactedToken(paramVal)) {
+    if (!isRedactedToken(paramVal) && isSecretParamName(paramKey)) {
       const matchPath = `${currentPath}?${paramKey}`;
       const reason = `unredacted-secret-query:${paramKey}`;
       const dedup = `${matchPath}\0${reason}`;
