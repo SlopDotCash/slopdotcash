@@ -1,0 +1,17 @@
+// spec/backend/bindingConsent.md, "EVM consent names one registered deployment, the authorized claim and an expected version"
+import { assert, describe, it } from "@effect/vitest"
+import { vaultKeyOf } from "../src/bindingConsent/deployments.vibe"
+
+describe("registry deployment vault keys", () => {
+  it.effect("keeps distinct Solana vaults apart even without a programId", () => effect {
+    const a = vaultKeyOf({ network: "solana-mainnet", vault: "AbC111" })
+    const b = vaultKeyOf({ network: "solana-mainnet", vault: "aBc111" })
+    assert.notStrictEqual(a, b)
+  })
+
+  it.effect("folds EVM vault case even when a stray programId is recorded", () => effect {
+    const a = vaultKeyOf({ network: "base-mainnet", vault: "0xAbC0000000000000000000000000000000000001" })
+    const b = vaultKeyOf({ network: "base-mainnet", vault: "0xabc0000000000000000000000000000000000001" })
+    assert.strictEqual(a, b)
+  })
+})
