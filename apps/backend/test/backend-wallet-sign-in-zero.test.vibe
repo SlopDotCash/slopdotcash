@@ -5,6 +5,8 @@ import { walletOf } from "../src/walletSignIn/routes.vibe"
 describe("wallet sign-in address", () => {
   it.effect("issues no challenge for the zero address", () => effect {
     assert.strictEqual(walletOf("0x0000000000000000000000000000000000000000"), undefined)
+    assert.strictEqual(walletOf("11111111111111111111111111111111"), undefined)
+    assert.strictEqual(JSON.stringify(walletOf("F2uqifvAxwM9WcWAHTFmrMaVcFL3P16iYYUt4TDarWfs")), JSON.stringify({ family: "solana", address: "F2uqifvAxwM9WcWAHTFmrMaVcFL3P16iYYUt4TDarWfs" }))
     assert.strictEqual(JSON.stringify(walletOf("0x0000000000000000000000000000000000000001")), JSON.stringify({ family: "evm", address: "0x0000000000000000000000000000000000000001" }))
     assert.strictEqual(JSON.stringify(walletOf("0xAbC0000000000000000000000000000000000001")), JSON.stringify({ family: "evm", address: "0xabc0000000000000000000000000000000000001" }))
   })

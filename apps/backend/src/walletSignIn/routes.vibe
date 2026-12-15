@@ -42,7 +42,7 @@ function hexOf(bytes: Uint8Array) {
 
 export function walletOf(address: string): { readonly family: Family; readonly address: string } | undefined {
   if (evmAddressShape.test(address)) return /^0x0{40}$/iu.test(address) ? undefined : { family: "evm", address: address.toLowerCase() }
-  return signableSolanaAddress(address) ? { family: "solana", address } : undefined
+  return address !== "11111111111111111111111111111111" && signableSolanaAddress(address) ? { family: "solana", address } : undefined
 }
 
 export function walletSignInMessage(origin: string, address: string, nonce: string, expiresAt: string) {
