@@ -44981,7 +44981,7 @@
     },
     {
       "path": "spec/slopbot/valueHistory.md",
-      "sha256": "9004804a026063b97b9ecb94c633f711e24c63d02fde6b4985ee98a1483cc7af",
+      "sha256": "4e6ec785d0036d5bb71df8f8f0ed5c9edbd78cf4b7d9ebd1e083bb36d4eac01e",
       "module": "slopbot__valueHistory",
       "stories": [
         {
@@ -45110,7 +45110,7 @@
         },
         {
           "heading": "Story: Reuse the exact current assessment before spending again / Simulation includes pinned pages, sibling roots and alternate evidence",
-          "line": 322,
+          "line": 330,
           "definitions": [
             "rootRecord",
             "siblingRecord",
