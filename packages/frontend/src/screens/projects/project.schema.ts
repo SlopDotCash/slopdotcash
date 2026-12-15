@@ -13,7 +13,7 @@ const Asset = Schema.Struct({
   address: Schema.String,
   symbol: Schema.String,
   decimals: Schema.Number,
-});
+}).check(Schema.makeFilter((asset) => asset.kind !== "native" || (asset.address === { base: { address: "0x0000000000000000000000000000000000000000", symbol: "ETH", decimals: 18 }, ethereum: { address: "0x0000000000000000000000000000000000000000", symbol: "ETH", decimals: 18 }, robinhood: { address: "0x0000000000000000000000000000000000000000", symbol: "ETH", decimals: 18 }, solana: { address: "11111111111111111111111111111111", symbol: "SOL", decimals: 9 } }[asset.network].address && asset.symbol === { base: { address: "0x0000000000000000000000000000000000000000", symbol: "ETH", decimals: 18 }, ethereum: { address: "0x0000000000000000000000000000000000000000", symbol: "ETH", decimals: 18 }, robinhood: { address: "0x0000000000000000000000000000000000000000", symbol: "ETH", decimals: 18 }, solana: { address: "11111111111111111111111111111111", symbol: "SOL", decimals: 9 } }[asset.network].symbol && asset.decimals === { base: { address: "0x0000000000000000000000000000000000000000", symbol: "ETH", decimals: 18 }, ethereum: { address: "0x0000000000000000000000000000000000000000", symbol: "ETH", decimals: 18 }, robinhood: { address: "0x0000000000000000000000000000000000000000", symbol: "ETH", decimals: 18 }, solana: { address: "11111111111111111111111111111111", symbol: "SOL", decimals: 9 } }[asset.network].decimals), { expected: "a native reward asset names its network native coin" }));
 
 const Budget = Schema.Struct({ committedMinor: Schema.String, fundingState: Schema.Literals(["pledged", "committed"]), monthlyCapDisplay: Schema.String });
 
