@@ -70,17 +70,19 @@ export const SolanaSettingPlan = Schema.Struct({
   blockhash,
 });
 
+const named = Schema.String.check(Schema.isPattern(/^\S(?:.*\S)?$/u));
+
 export const VaultCreationPlan = Schema.Struct({
   kind: Schema.Literal("vaultCreation"),
-  network: Schema.String,
+  network: named,
   claimId: Schema.String,
   automatic: Schema.Boolean,
   payoutPolicy: Schema.Literals(["ordinary", "security-bounty"]),
   feeMode: Schema.optional(Schema.Literals(["deduct-from-gross", "charged-on-top"])),
   expectedRevision: Schema.Number,
-  owner: Schema.String,
-  asset: Schema.String,
-  capDisplay: Schema.String,
+  owner: named,
+  asset: named,
+  capDisplay: named,
 });
 
 export const OwnerPlan = Schema.Union([EvmCallPlan, EvmDepositPlan, EvmBatchPlan, EvmAwardBatchPlan, SolanaFundingPlan, SolanaCommitmentPlan, EvmReleasePlan, EvmSettingPlan, SolanaSettingPlan, VaultCreationPlan]);
