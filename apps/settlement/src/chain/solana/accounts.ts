@@ -22,6 +22,7 @@ export type AccountIssue =
   | "wrongSize"
   | "wrongDiscriminator"
   | "invalidFlag"
+  | "invalidState"
   | "invalidPurpose"
   | "wrongMint"
   | "wrongAuthority"
@@ -219,13 +220,18 @@ export interface BindingAccount {
 export function decodeBinding(account: Account | undefined, program: Address): Decoded<BindingAccount, AccountIssue> {
   return decodedBy(() => {
     const data = anchored(account, program, BINDING_SIZE, "WalletBinding");
+    const authority = key(data, 40);
+    const destination = key(data, 112);
+    if (authority === SYSTEM_PROGRAM || destination === SYSTEM_PROGRAM || destination === authority) throw new Refused("wrongAuthority");
+    const version = readU64(data, 144);
+    if (readU64(data, 72) === 0n || version === 0n || readU64(data, 160) > version || readI64(data, 152) <= 0n || sameBytes(data.slice(8, 40), new Uint8Array(32)) || data[168] > 3) throw new Refused("invalidState");
     return {
       claimDigest: hash(data, 8),
-      authority: key(data, 40),
+      authority,
       actor: readU64(data, 72),
       network: hash(data, 80),
-      destination: key(data, 112),
-      version: readU64(data, 144),
+      destination,
+      version,
       boundAt: readI64(data, 152),
       paidVersion: readU64(data, 160),
       vetoCount: data[168],
