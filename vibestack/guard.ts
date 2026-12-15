@@ -273,11 +273,83 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+/** Git's unambiguous abbreviation of a long option: `--stag` is `--staged` when only one known option starts that way. */
+const longName = (name: string, known: string[]) => {
+  const matches = known.filter((option) => option.startsWith(name));
+  return matches.length === 1 ? matches[0]! : name;
+};
+/**
+ * The working-tree files a `git restore` or `git checkout` overwrites. `restore --staged` alone touches
+ * only the index, so it writes nothing; a checkout with no pathspec is a branch switch. Operands before
+ * `--` in a checkout are the tree-ish, those after are pathspecs. Exclude pathspecs write nothing, and
+ * `:(top)`/`:/` magic is taken off the path it names.
+ */
+function gitWrites(verb: string | undefined, rest: string[], dir: string): string[] {
+  if (verb !== "git") return [];
+  let base = dir, at = 0;
+  const globalValues = ["--git-dir", "--work-tree", "--namespace", "--exec-path", "--config-env", "--attr-source"];
+  for (; at < rest.length && rest[at]!.startsWith("-"); at++) {
+    const word = rest[at]!;
+    if (word.startsWith("--")) {
+      const eq = word.indexOf("=");
+      const name = longName(eq < 0 ? word : word.slice(0, eq), globalValues);
+      if (globalValues.includes(name)) {
+        const value = eq < 0 ? rest[++at] : word.slice(eq + 1);
+        if (name === "--work-tree" && value) base = path.resolve(base, value);
+      }
+    } else {
+      for (let j = 1; j < word.length; j++) {
+        if (word[j] !== "C" && word[j] !== "c") continue;
+        const value = j + 1 < word.length ? word.slice(j + 1) : rest[++at];
+        if (word[j] === "C" && value) base = path.resolve(base, value);
+        break;
+      }
+    }
+  }
+  const sub = rest[at];
+  if (sub !== "restore" && sub !== "checkout") return [];
+  const valueLongs = ["--source", "--conflict", "--pathspec-from-file", "--recurse-submodules"];
+  const operands: string[] = [];
+  let staged = false, worktree = false, options = true, separatedAt = -1;
+  for (let i = at + 1; i < rest.length; i++) {
+    const word = rest[i]!;
+    if (!options || word === "-" || !word.startsWith("-")) { operands.push(word); continue; }
+    if (word === "--") { options = false; separatedAt = operands.length; continue; }
+    if (word.startsWith("--")) {
+      const eq = word.indexOf("=");
+      const name = longName(eq < 0 ? word : word.slice(0, eq),
+        [...valueLongs, "--staged", "--worktree", "--no-staged", "--no-worktree", "--patch", "--merge", "--ours", "--theirs", "--quiet", "--progress", "--no-progress", "--overlay", "--no-overlay", "--ignore-unmerged", "--ignore-skip-worktree-bits", "--pathspec-file-nul", "--force", "--detach", "--orphan", "--no-track", "--track", "--guess", "--no-guess"]);
+      if (name === "--staged") staged = true;
+      else if (name === "--worktree") worktree = true;
+      else if (name === "--no-staged") staged = false;
+      else if (name === "--no-worktree") worktree = false;
+      else if (eq < 0 && valueLongs.includes(name) && name !== "--recurse-submodules") i++;
+      continue;
+    }
+    for (let j = 1; j < word.length; j++) {
+      const letter = word[j]!;
+      if (letter === "S") staged = true;
+      else if (letter === "W") worktree = true;
+      else if (letter === "s" || (sub === "checkout" && (letter === "b" || letter === "B"))) {
+        if (j + 1 === word.length) i++;
+        break;
+      }
+    }
+  }
+  if (sub === "restore" && staged && !worktree) return [];
+  const paths = sub === "checkout" ? operands.slice(separatedAt < 0 ? 1 : separatedAt) : operands;
+  return paths
+    .filter((spec) => !/^:(?:!|\^|\([^)]*(?:exclude)[^)]*\))/.test(spec))
+    .map((spec) => spec.replace(/^:\([^)]*\)/, "").replace(/^:\//, ""))
+    .filter(Boolean)
+    .map((target) => path.resolve(base, target));
+}
+/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and the pathspecs `git restore`/`git checkout` overwrite, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
   return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target))
+      .concat(gitWrites(verb, rest, dir));
   });
 }
 
