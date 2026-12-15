@@ -9,6 +9,12 @@ describe("canonical manifest text", () => {
     expect(canonical(1n)).toBe("1n");
   });
 
+  it("tells negative zero and undefined from zero and null", () => {
+    expect(canonical({ a: -0 })).toBe('{"a":-0}');
+    expect(canonical({ a: undefined })).not.toBe(canonical({ a: null }));
+    expect(canonical(Symbol("x"))).not.toBe(canonical("Symbol(x)"));
+  });
+
   it("keeps ordinary values in sorted-key form", () => {
     expect(canonical({ b: 1, a: "x" })).toBe('{"a":"x","b":1}');
     expect(canonical(null)).toBe("null");

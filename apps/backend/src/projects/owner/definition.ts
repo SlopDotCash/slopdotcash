@@ -29,6 +29,9 @@ export function canonical(value: unknown): string {
   if (isRecord(value)) return `{${Object.keys(value).sort().map((key) => `${JSON.stringify(key)}:${canonical(value[key])}`).join(",")}}`;
   if (typeof value === "bigint") return `${value}n`;
   if (typeof value === "number" && !Number.isFinite(value)) return String(value);
+  if (Object.is(value, -0)) return "-0";
+  if (value === undefined) return "undefined";
+  if (typeof value === "function" || typeof value === "symbol") return String(value);
   return JSON.stringify(value) ?? "null";
 }
 
