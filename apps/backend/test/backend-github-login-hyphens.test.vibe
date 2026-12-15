@@ -1,0 +1,18 @@
+// spec/backend/projects.md, "Authority is one read bound to the acting account and the stored repository"
+import { assert, describe, it } from "@effect/vitest"
+import { githubLogin } from "../src/projects/github/lookup.vibe"
+
+describe("GitHub login shape", () => {
+  it("a login with consecutive hyphens is not a GitHub login", () => {
+    assert.strictEqual(githubLogin.test("a--b"), false)
+    assert.strictEqual(githubLogin.test("-ab"), false)
+    assert.strictEqual(githubLogin.test("ab-"), false)
+  })
+
+  it("keeps ordinary GitHub logins within the length bound", () => {
+    assert.strictEqual(githubLogin.test("a"), true)
+    assert.strictEqual(githubLogin.test("member-51"), true)
+    assert.strictEqual(githubLogin.test("x".repeat(39)), true)
+    assert.strictEqual(githubLogin.test("x".repeat(40)), false)
+  })
+})
