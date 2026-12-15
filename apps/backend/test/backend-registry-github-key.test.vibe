@@ -1,0 +1,15 @@
+// spec/backend/projectRegistry.md, "A restriction binds every claim of its project and closes any project sharing them"
+import { assert, describe, it } from "@effect/vitest"
+import { identityOf } from "../src/projectRegistry/claims.vibe"
+
+describe("registry identity", () => {
+  it.effect("names a repository id canonically however it was spelled", () => effect {
+    const identity = identityOf({
+      authority: { repositoryId: "0101" },
+      repositories: [{ id: "a/one" }, { id: "a/two", githubId: "0123" }],
+    })
+    assert.deepStrictEqual(identity.githubIds, ["101", "123"])
+    assert.deepStrictEqual(identity.keys, ["a/one", "a/two", "github:101", "github:123"])
+    assert.deepStrictEqual(identityOf({ authority: { repositoryId: "0" }, repositories: [{ id: "a/one" }] }).githubIds, [])
+  })
+})
