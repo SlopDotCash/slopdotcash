@@ -160,8 +160,17 @@ const SHELL_BLOCK_END = "# <<< vibestack remote <<<";
 function withBlock(text: string, start: string, end: string, block: string): string {
   const at = text.indexOf(start);
   const until = text.indexOf(end, at);
-  if (at >= 0 && until > at) return text.slice(0, at) + block + text.slice(until + end.length);
-  return `${text}${text && !text.endsWith("\n") ? "\n" : ""}${block}\n`;
+  if (at < 0 || until <= at) return `${text}${text && !text.endsWith("\n") ? "\n" : ""}${block}\n`;
+  let out = text.slice(0, at) + block + text.slice(until + end.length);
+  // A second copy of the block (pasted, or left by an older setup) would run
+  // after the refreshed one and override it; drop every later copy.
+  for (;;) {
+    const next = out.indexOf(start, at + block.length);
+    const nextUntil = next < 0 ? -1 : out.indexOf(end, next);
+    if (next < 0 || nextUntil <= next) return out;
+    const after = nextUntil + end.length;
+    out = out.slice(0, next) + out.slice(out[after] === "\n" ? after + 1 : after);
+  }
 }
 
 export function withShellBlock(text: string, bin: string): string {
