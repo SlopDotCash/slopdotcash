@@ -625,29 +625,39 @@ export function typeWalks(typedefs: Json[], module: string, prefix = "", sealed 
   };
   /** A key as the generated object stores it (wide integer keys are canonical decimal strings). */
   const storedKey = (t: Json, k: string) => (isWideInt(t.arg) ? `String(${k})` : k);
+  /**
+   * Whether a leaf kind is reachable from a type through lists, function results, record fields and variant
+   * payloads. Mutually recursive types make this a least fixpoint: seeding a provisional `false` and caching
+   * whatever finishes under it poisons the partner (A = {b: B, tags: set<str>}, B = {a: A} would answer
+   * holdsSet(B) = false when A is asked first), so the walk is an explicit reachability search and only final
+   * answers are cached — the root's `true`, or `false` for every type the exhausted search visited.
+   */
+  const reaches = (t0: Json, cache: WeakMap<object, boolean>, leaf: (t: Json) => boolean): boolean => {
+    const root = resolve(t0);
+    const cached = cache.get(root);
+    if (cached !== undefined) return cached;
+    const seen = new Set<object>();
+    const stack: Json[] = [root];
+    let found = false;
+    while (stack.length > 0) {
+      const t = resolve(stack.pop()!);
+      if (seen.has(t)) continue;
+      seen.add(t);
+      if (leaf(t)) { found = true; break; }
+      if (t.kind === "list") stack.push(t.elem);
+      if (t.kind === "fun") stack.push(t.res);
+      if (t.kind === "rec") for (const f of fields(t)) stack.push(f.fieldType);
+      if (tagged(t)) for (const f of fields(t)) { const p = payload(f); if (p) stack.push(p); }
+    }
+    if (found) cache.set(root, true);
+    else for (const t of seen) cache.set(t, false);
+    return found;
+  };
   const holdsSetCache = new WeakMap<object, boolean>();
   /** Whether a value of the type can hold a set: equality would compare it in order in the proof, where a set is a sequence. */
-  const holdsSet = (t0: Json): boolean => {
-    const t = resolve(t0);
-    let known = holdsSetCache.get(t);
-    if (known !== undefined) return known;
-    holdsSetCache.set(t, false);
-    known = t.kind === "set" || (t.kind === "list" && holdsSet(t.elem)) || (t.kind === "fun" && holdsSet(t.res))
-      || (t.kind === "rec" && fields(t).some((f) => holdsSet(f.fieldType))) || (tagged(t) && fields(t).some((f) => !!payload(f) && holdsSet(payload(f)!)));
-    holdsSetCache.set(t, known);
-    return known;
-  };
+  const holdsSet = (t0: Json): boolean => reaches(t0, holdsSetCache, (t) => t.kind === "set");
   const needsCanonCache = new WeakMap<object, boolean>();
-  const needsCanon = (t0: Json): boolean => {
-    const t = resolve(t0);
-    let known = needsCanonCache.get(t);
-    if (known !== undefined) return known;
-    needsCanonCache.set(t, false);
-    known = t.kind === "int" || t.kind === "set" || (t.kind === "list" && needsCanon(t.elem)) || (t.kind === "fun" && needsCanon(t.res))
-      || (t.kind === "rec" && fields(t).some((f) => needsCanon(f.fieldType))) || (tagged(t) && fields(t).some((f) => !!payload(f) && needsCanon(payload(f)!)));
-    needsCanonCache.set(t, known);
-    return known;
-  };
+  const needsCanon = (t0: Json): boolean => reaches(t0, needsCanonCache, (t) => t.kind === "int" || t.kind === "set");
   let ownersByKey: Map<string, Json[]> | undefined;
   const ownerCache = new Map<string, Json>();
   /** The type a variant belongs to. */

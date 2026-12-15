@@ -35,4 +35,15 @@ describe("typeWalks on a recursive type", () => {
     expect(types.shape({ kind: "const", name: "Point" })).toBe("{x:int,y:int}");
     expect(types.holdsSet({ kind: "const", name: "Point" })).toBe(false);
   });
+
+  it("sees through mutually recursive types whichever is asked first", () => {
+    const a = { name: "A", base: "A", module: "tree", type: rec([["b", { kind: "const", name: "B" }], ["tags", { kind: "set", elem: { kind: "str" } }]]) };
+    const b = { name: "B", base: "B", module: "tree", type: rec([["a", { kind: "const", name: "A" }]]) };
+    const askedAFirst = typeWalks([a, b] as never, "tree");
+    expect(askedAFirst.holdsSet({ kind: "const", name: "A" })).toBe(true);
+    expect(askedAFirst.holdsSet({ kind: "const", name: "B" })).toBe(true);
+    const askedBFirst = typeWalks([a, b] as never, "tree");
+    expect(askedBFirst.holdsSet({ kind: "const", name: "B" })).toBe(true);
+    expect(askedBFirst.holdsSet({ kind: "const", name: "A" })).toBe(true);
+  });
 });
