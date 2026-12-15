@@ -94,7 +94,7 @@ export function standingDepositCovers(facts: StandingCoverFacts): boolean {
   const opened = Date.parse(openedAt);
   if (ends === null || !Number.isFinite(opened)) return false;
   if (opened >= ends) return false;
-  return Number.isSafeInteger(openCovered) && openCovered < standingDepositOpenCap;
+  return Number.isSafeInteger(openCovered) && openCovered >= 0 && openCovered < standingDepositOpenCap;
 }
 
 /** @throws {never} */
