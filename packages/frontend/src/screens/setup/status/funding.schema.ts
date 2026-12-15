@@ -1,12 +1,14 @@
 // spec/frontend/presentation.md, "Setup readiness shows authority, Slopbot, security and funding separately"
 import { Result, Schema } from "effect";
 
+const named = Schema.String.check(Schema.isPattern(/^\S(?:.*\S)?$/u));
+
 export const NoFunding = Schema.Struct({ mode: Schema.Literal("none") });
 
 export const MonthlyFunding = Schema.Struct({
   mode: Schema.Literal("monthly"),
-  network: Schema.String,
-  symbol: Schema.String,
+  network: named,
+  symbol: named,
   monthlyAmountMinor: Schema.String,
   decimals: Schema.Number,
 });
