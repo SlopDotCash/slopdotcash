@@ -175,6 +175,7 @@ interface CycleFundingCase {
 
 export const openCyclesReadVaultFundingWhileClosedCyclesKeepCommittedMinor = vectors<CycleFundingCase, ReturnType<typeof cyclePoolFunding>>([
   [{ cycleId: "2026-12", fundingState: "pledged", vaults: [{ freeBalance: 600_000_000n, monthStarts: [start(600_000_000n)] }], now: "2026-12-10T00:00:00Z" }, { funded: true, fundedMinor: 600_000_000n }],
+  [{ cycleId: "2026-12", fundingState: "pledged", vaults: [{ vault: `0X${VAULT.slice(2)}`, freeBalance: 600_000_000n, monthStarts: [start(600_000_000n)] }], now: "2026-12-10T00:00:00Z" }, { funded: true, fundedMinor: 600_000_000n }],
   [{ cycleId: "2026-12", fundingState: "pledged", vaults: [{ freeBalance: 600_000_000n, monthStarts: [start(600_000_000n)] }, { freeBalance: 600_000_000n, monthStarts: [start(600_000_000n)] }], now: "2026-12-10T00:00:00Z" }, { funded: true, fundedMinor: 600_000_000n }],
   [{ cycleId: "2026-12", fundingState: "pledged", vaults: [{ freeBalance: 150_000_000n, monthStarts: [start(150_000_000n)] }, { freeBalance: 150_000_000n, monthStarts: [start(150_000_000n)] }], now: "2026-12-10T00:00:00Z" }, { funded: false, fundedMinor: 150_000_000n }],
   [{ cycleId: "2026-12", fundingState: "pledged", vaults: [{ freeBalance: 150_000_000n, monthStarts: [start(150_000_000n)] }, { vault: VAULT, freeBalance: 150_000_000n, monthStarts: [start(150_000_000n)] }], now: "2026-12-10T00:00:00Z" }, { funded: false, fundedMinor: 150_000_000n }],
