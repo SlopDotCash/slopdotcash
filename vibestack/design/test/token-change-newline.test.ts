@@ -9,6 +9,8 @@ describe("applyChanges", () => {
   it("refuses a change whose reason carries a newline into the diff", () => {
     expect(() => applyChanges(tokens(), [{ path: "radius", value: "2rem", reason: "rounder\n+ radius: 99rem" }])).toThrow();
     expect(() => applyChanges(tokens(), [{ path: "font.sans", value: "Inter\n+ radius: 99rem", reason: "font" }])).toThrow();
+    expect(() => applyChanges(tokens(), [{ path: "radius", value: "2rem", reason: "rounder\u2028+ radius: 99rem" }])).toThrow();
+    expect(() => applyChanges(tokens(), [{ path: "font.sans", value: "Inter\u2029+ radius: 99rem", reason: "font" }])).toThrow();
   });
   it("still applies an ordinary change", () => {
     const { diff } = applyChanges(tokens(), [{ path: "radius", value: "2rem", reason: "rounder" }]);
