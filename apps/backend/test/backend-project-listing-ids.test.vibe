@@ -1,0 +1,15 @@
+// spec/operations/payoutAudience.md, "A payout exception reaches a user steward, or the lister of an Organization steward when one is recorded"
+import { assert, describe, it } from "@effect/vitest"
+import { listingOf } from "../src/projects/live.vibe"
+
+const facts = { steward_type: null, from_application: 1, applicant_github_id: "", first_actor_github_id: "0", intake_repository: null }
+
+describe("project listing ids", () => {
+  it("names no lister for empty or zero ids", () => {
+    assert.deepStrictEqual(listingOf(facts), { fromApplication: true })
+  })
+
+  it("keeps usable ids", () => {
+    assert.deepStrictEqual(listingOf({ ...facts, applicant_github_id: "123", first_actor_github_id: "456" }), { fromApplication: true, applicantGithubId: "123", firstActorGithubId: "456" })
+  })
+})

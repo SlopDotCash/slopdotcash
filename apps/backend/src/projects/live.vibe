@@ -50,10 +50,16 @@ function repositoriesOf(manifest: Manifest) {
   }))
 }
 
-function listingOf(facts: ListingFacts | undefined): ProjectListing {
+function usableGithubId(value: string | null): string | undefined {
+  return value !== null && /^[1-9][0-9]{0,19}$/u.test(value) ? value : undefined
+}
+
+export function listingOf(facts: ListingFacts | undefined): ProjectListing {
   if (facts === undefined) return { fromApplication: false }
-  const applicant = facts.applicant_github_id === null ? {} : { applicantGithubId: facts.applicant_github_id }
-  const firstActor = facts.first_actor_github_id === null ? {} : { firstActorGithubId: facts.first_actor_github_id }
+  const applicantId = usableGithubId(facts.applicant_github_id)
+  const firstActorId = usableGithubId(facts.first_actor_github_id)
+  const applicant = applicantId === undefined ? {} : { applicantGithubId: applicantId }
+  const firstActor = firstActorId === undefined ? {} : { firstActorGithubId: firstActorId }
   return { fromApplication: facts.from_application === 1, ...applicant, ...firstActor }
 }
 
