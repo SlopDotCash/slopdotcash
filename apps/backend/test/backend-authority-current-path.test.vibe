@@ -1,0 +1,17 @@
+// spec/backend/projects.md, "Authority is one read bound to the acting account and the stored repository"
+import { assert, describe, it } from "@effect/vitest"
+import { currentPath } from "../src/authority/live.vibe"
+
+describe("authority repository path", () => {
+  it("a non-GitHub address or extra path segments name no repository path", () => {
+    assert.strictEqual(currentPath("https://evil.example/owner/repo"), undefined)
+    assert.strictEqual(currentPath("https://github.com/owner/repo/issues/1"), undefined)
+    assert.strictEqual(currentPath("http://github.com/owner/repo"), undefined)
+  })
+
+  it("keeps the plain GitHub owner and repository path", () => {
+    assert.strictEqual(currentPath("https://github.com/Owner/Repo"), "Owner/Repo")
+    assert.strictEqual(currentPath("https://github.com/Owner/Repo/"), "Owner/Repo")
+    assert.strictEqual(currentPath(undefined), undefined)
+  })
+})
