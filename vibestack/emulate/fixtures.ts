@@ -172,7 +172,8 @@ function extractTools(req: unknown): readonly string[] {
 
 function extractTurn(req: unknown, callCount: number): number {
   const obj = asRecord(req);
-  if (typeof obj?.turn === "number" && Number.isFinite(obj.turn)) return obj.turn;
+  // A turn is 1-based: a zero, negative or fractional one is no turn, so the call count stands in for it.
+  if (typeof obj?.turn === "number" && Number.isInteger(obj.turn) && obj.turn >= 1) return obj.turn;
   return callCount;
 }
 
