@@ -100,6 +100,11 @@ function isEip1193(value: unknown): value is Eip1193 {
 }
 
 /** @throws {never} */
+function isLegacySolana(value: unknown): value is LegacySolana {
+  return isRecord(value) && typeof value.connect === "function" && typeof value.signMessage === "function";
+}
+
+/** @throws {never} */
 export function announcementOf(detail: unknown): Announcement | undefined {
   if (!isRecord(detail) || !isRecord(detail.info) || !isEip1193(detail.provider)) return undefined;
   const { uuid, name, rdns, icon } = detail.info;
@@ -177,7 +182,7 @@ export function legacyEvmProviders(): ReadonlyArray<NamedLegacy<Eip1193>> {
 export function legacySolanaProviders(): ReadonlyArray<NamedLegacy<LegacySolana>> {
   const page = browserWindow();
   if (page === undefined) return [];
-  const found = [...new Set([page.phantom?.solana, page.solana])].filter((provider): provider is LegacySolana => provider !== undefined);
+  const found = [...new Set([page.phantom?.solana, page.solana])].filter(isLegacySolana);
   return found.map((provider) => ({
     provider,
     name: provider === page.phantom?.solana || provider.isPhantom === true ? "Phantom" : provider.isSolflare === true ? "Solflare" : "Browser wallet",
