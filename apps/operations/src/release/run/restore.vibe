@@ -34,7 +34,6 @@ schema ProducerRun {
 }
 schema JobStep { readonly name: string; readonly conclusion: string | null }
 schema Job { readonly name: string; readonly conclusion: string | null; readonly steps?: ReadonlyArray<JobStep> | null }
-schema AttemptJobs { readonly jobs: ReadonlyArray<Job> }
 schema ArtifactRun { readonly id: number; readonly head_sha: string }
 schema Artifact {
   readonly id: number
@@ -45,7 +44,6 @@ schema Artifact {
   readonly size_in_bytes: number
   readonly workflow_run: ArtifactRun
 }
-schema RunArtifacts { readonly artifacts: ReadonlyArray<Artifact> }
 
 const prepareJob = "Prepare checked browser bundle"
 const collectStep = "Generate live contribution data"
@@ -78,8 +76,8 @@ function followedOf(run: ProducerRun): FollowedRun {
   }
 }
 
-function collected(jobs: AttemptJobs) {
-  const [job, ...others] = jobs.jobs.filter((candidate) => candidate.name === prepareJob)
+function collected(jobs: ReadonlyArray<Job>) {
+  const [job, ...others] = jobs.filter((candidate) => candidate.name === prepareJob)
   if (job === undefined || others.length > 0) return undefined
   const steps = (job.steps ?? []).filter((step) => step.name === collectStep)
   return job.conclusion === "success" && steps.length === 1 && steps[0]?.conclusion === "success"
@@ -160,11 +158,11 @@ export effect function restoreCollected(input: RestoreInput) {
       && commitSha.test(producerRun.head_sha) && positiveId.test(String(producerRun.run_attempt)) && ancestor,
     "Data producer is not a completed trusted main release",
   )
-  const fresh = collected(try github.json(`${base}/attempts/${producerRun.run_attempt}/jobs?per_page=100`, AttemptJobs, { limitBytes: readLimitBytes }))
+  const fresh = collected(try github.pages(`${base}/attempts/${producerRun.run_attempt}/jobs`, Job, { perPage: 100, maxPages: 10, limitBytes: readLimitBytes, itemsKey: "jobs" }))
   try demand(fresh !== undefined, "Expected one preparation job in the producer attempt")
   try demand(fresh === true, "Producer did not complete a fresh contribution collection")
-  const listed = try github.json(`${base}/artifacts?per_page=100`, RunArtifacts, { limitBytes: readLimitBytes })
-  const [artifact, ...others] = listed.artifacts.filter((candidate) => candidate.name === `slop-source-${producerRun.head_sha}`)
+  const listed = try github.pages(`${base}/artifacts`, Artifact, { perPage: 100, maxPages: 10, limitBytes: readLimitBytes, itemsKey: "artifacts" })
+  const [artifact, ...others] = listed.filter((candidate) => candidate.name === `slop-source-${producerRun.head_sha}`)
   if (artifact === undefined || others.length > 0) throw refused("Expected one checked bundle from the producer")
   const ageHours = ageHoursOf(artifact.created_at, try Clock.currentTimeMillis)
   try demand(boundArtifact(artifact, producerRun, ageHours), "Checked bundle is expired, oversized or has unverified identity")

@@ -59,6 +59,7 @@ module stagedGitHub {
     readonly createdAt: string
     readonly expired?: boolean
     readonly step?: string
+    readonly duplicatePreparePage?: boolean
   }
 
   /** @throws {never} */
@@ -67,7 +68,14 @@ module stagedGitHub {
     const run = `/repos/${repository}/actions/runs/${producer.id}`
     const artifact = producer.id + 1
     fake.alterNext(new RegExp(`^GET ${run}$`, "u"), json({ id: producer.id, repository: { full_name: repository }, head_repository: { full_name: repository }, head_branch: "main", event: "push", path: ".github/workflows/deploy.yml", status: "completed", head_sha: producer.sha, run_attempt: 2 }))
-    fake.alterNext(`GET ${run}/attempts/2/jobs`, json({ jobs: [{ name: "Prepare checked browser bundle", conclusion: "success", steps: [{ name: "Generate live contribution data", conclusion: producer.step ?? "success" }] }] }))
+    const prepare = { name: "Prepare checked browser bundle", conclusion: "success", steps: [{ name: "Generate live contribution data", conclusion: producer.step ?? "success" }] }
+    if (producer.duplicatePreparePage === true) {
+      const filler = Array.from({ length: 99 }, (_, index) => ({ name: `Filler ${index}`, conclusion: "success", steps: [] }))
+      fake.alterNext(`GET ${run}/attempts/2/jobs`, () => new Response(JSON.stringify({ jobs: [...filler, prepare] }), { status: 200, headers: { "content-type": "application/json", link: `<https://api.github.com${run}/attempts/2/jobs?per_page=100&page=2>; rel="next"` } }))
+      fake.alterNext(`GET ${run}/attempts/2/jobs`, json({ jobs: [prepare] }))
+    } else {
+      fake.alterNext(`GET ${run}/attempts/2/jobs`, json({ jobs: [prepare] }))
+    }
     fake.alterNext(`GET ${run}/artifacts`, json({ artifacts: [{ id: artifact, name: `slop-source-${producer.sha}`, expired: producer.expired ?? false, created_at: producer.createdAt, digest: producer.digest, size_in_bytes: new TextEncoder().encode(producer.archive).byteLength, workflow_run: { id: producer.id, head_sha: producer.sha } }] }))
     fake.alterNext(new RegExp(`^GET /repos/${repository}/actions/artifacts/${artifact}/zip$`, "u"), () => new Response(null, { status: 302, headers: { location: `https://artifacts.slop.invalid/${producer.id}.zip` } }))
     fake.alterNext(new RegExp(`^GET /${producer.id}\\.zip$`, "u"), () => new Response(producer.archive, { status: 200 }))
@@ -1184,6 +1192,7 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, Layer
       digestMismatch: try restoring("digest-mismatch", { ...producer(7051), digest: `sha256:${"0".repeat(64)}` }),
       ownRun: try restoring("own-run", producer(7061), "41"),
       withoutPublished: try restoring("without-published", producer(7081), "7081", false),
+      duplicatePreparePage: try restoring("duplicate-prepare-page", { ...producer(7091), duplicatePreparePage: true }),
       unanchoredCommand,
       commandArchived,
       coverageRetained: try covered("Production", { use_published_data: true, data_from_run: "7001" }),
@@ -1294,6 +1303,7 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, Layer
         digestMismatch: { refused: "Bundle archive did not match its GitHub digest", archived: false },
         ownRun: { refused: "Invalid collected data request", archived: false },
         withoutPublished: { refused: "Invalid collected data request", archived: false },
+        duplicatePreparePage: { refused: "Expected one preparation job in the producer attempt", archived: false },
         unanchoredCommand: "ReleaseRefused:restoreCollection",
         commandArchived: false,
         coverageRetained: "ok",
