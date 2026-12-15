@@ -200,8 +200,18 @@ export function builtManifest(project: AdminProject, draft: ManifestDraft): Buil
 }
 
 /** @throws {never} */
+function canonicalJson(value: unknown): string | undefined {
+  if (Array.isArray(value)) return `[${value.map((entry) => canonicalJson(entry) ?? "null").join(",")}]`;
+  if (typeof value === "object" && value !== null)
+    return `{${Object.entries(value)
+      .sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0))
+      .map(([key, entry]) => `${JSON.stringify(key)}:${canonicalJson(entry) ?? "null"}`)
+      .join(",")}}`;
+  return JSON.stringify(value);
+}
+
 export function changedFields(current: JsonRecord, next: JsonRecord): ReadonlyArray<string> {
-  return [...new Set([...Object.keys(current), ...Object.keys(next)])].filter((key) => JSON.stringify(current[key]) !== JSON.stringify(next[key]));
+  return [...new Set([...Object.keys(current), ...Object.keys(next)])].filter((key) => canonicalJson(current[key]) !== canonicalJson(next[key]));
 }
 
 /** @throws {never} */
