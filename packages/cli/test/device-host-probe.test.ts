@@ -68,6 +68,31 @@ describe("device host binding, loopback classification, and IPv6 probeAppDir", (
     }
   });
 
+  test("defaultDeviceOps.probeAppDir refuses an app-dir body larger than a path can be", async () => {
+    let body = "x".repeat(65_536);
+    const server = http.createServer((req, res) => {
+      if (req.url === "/__vibestack/app-dir") {
+        res.writeHead(200, { "content-type": "text/plain" });
+        res.end(body);
+        return;
+      }
+      res.writeHead(404);
+      res.end();
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    try {
+      const address = server.address();
+      if (address === null || typeof address === "string") throw new Error("expected tcp address");
+      const baseUrl = `http://127.0.0.1:${String(address.port)}/`;
+      expect(await defaultDeviceOps.probeAppDir(baseUrl)).toBeUndefined();
+      body = "/workspace/apps/app\n";
+      expect(await defaultDeviceOps.probeAppDir(baseUrl)).toBe("/workspace/apps/app");
+    } finally {
+      server.closeAllConnections();
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  });
+
   test("treats ::1, [::1], expanded IPv6 loopback, dotted IPv4-mapped IPv6 loopback, 127.x, and case-insensitive localhost as loopback and unbrackets Vite bind host", async () => {
     const ws = makeWorkspace();
     try {
