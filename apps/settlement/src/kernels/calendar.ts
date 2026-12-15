@@ -80,6 +80,7 @@ export function periodContaining(epochSeconds: number): Period {
 
 /** @throws {RangeError} */
 export function shiftPeriod(value: Period, months: number): Period {
+  if (!Number.isSafeInteger(months)) throw new RangeError(`${months} is not a whole number of months`);
   const index = Math.trunc(value / 100) * 12 + (value % 100) - 1 + months;
   return period(Math.floor(index / 12) * 100 + (index % 12) + 1);
 }
