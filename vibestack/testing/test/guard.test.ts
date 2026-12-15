@@ -29,6 +29,25 @@ describe("shellWrites", () => {
   });
 });
 
+describe("iconv and openssl output options in the guard", () => {
+  it("counts iconv and openssl output files as writes, not their inputs", () => {
+    expect(shellWrites("iconv -f UTF-8 -t ASCII -o gen/f in.txt", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("iconv --from-code=UTF-8 --output=gen/f in.txt", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("iconv -co gen/f in.txt", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("iconv -ogen/f in.txt", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("openssl enc -in in.txt -out gen/f", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("openssl genpkey -algorithm RSA -out gen/key.pem", "/repo")).toEqual(["/repo/gen/key.pem"]);
+    expect(shellWrites("openssl req -new -keyout gen/key.pem -out gen/req.csr", "/repo")).toEqual(["/repo/gen/key.pem", "/repo/gen/req.csr"]);
+    expect(shellWrites("openssl x509 -in cert.pem -out=gen/cert.pem", "/repo")).toEqual(["/repo/gen/cert.pem"]);
+  });
+  it("does not count standard output or non-output options as writes", () => {
+    expect(shellWrites("iconv -f UTF-8 -t ASCII -o - in.txt", "/repo")).toEqual([]);
+    expect(shellWrites("iconv -f UTF-8 -t ASCII in.txt", "/repo")).toEqual([]);
+    expect(shellWrites("openssl enc -outform PEM -in in.txt -out -", "/repo")).toEqual([]);
+    expect(shellWrites("openssl dgst -sha256 in.txt", "/repo")).toEqual([]);
+  });
+});
+
 describe("decide remote commands", () => {
   it("asks before destructive remote subcommands in every entry form", () => {
     const kind = (command: string) => decide({ tool: "Bash", command, cwd: "/repo" }).kind;
