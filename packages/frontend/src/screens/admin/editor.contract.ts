@@ -32,6 +32,7 @@ export const addressesOpenTheirAdministrationView = vectors<string, readonly [st
 export const theEditorChangesOnlyWhatTheAdministratorChanged = vectors<string, unknown>(
   [
     ["untouched", []],
+    ["reordered reward keys", []],
     ["status", ["status"]],
     ["featured", ["listingTier"]],
     ["controlled", editorMessages.controlledKeys],
@@ -47,6 +48,10 @@ export const theEditorChangesOnlyWhatTheAdministratorChanged = vectors<string, u
     edited((draft) => {
       const fields = JSON.parse(draft.text) as Record<string, unknown>;
       switch (name) {
+        case "reordered reward keys": {
+          const reward = fields.reward as Record<string, unknown>;
+          return { ...draft, text: withProjectField(fields, "reward", Object.fromEntries(Object.entries(reward).reverse())) };
+        }
         case "status":
           return { ...draft, status: "paused" };
         case "featured":
