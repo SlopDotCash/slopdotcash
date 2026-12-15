@@ -9,7 +9,7 @@ import { gitObjectId, textBytes } from "@repo/platform/git/bytes"
 import { outboundVia } from "@repo/platform/http"
 import { type Handler, internet } from "@repo/platform/testing/internet"
 import { asFetch } from "@repo/platform/testing/quotes"
-import { Graphql, graphqlClient } from "@repo/points/collect"
+import { Graphql, SourceNodeUnavailable, graphqlClient } from "@repo/points/collect"
 import { type ValueCensus, ValueInputs } from "@repo/ports/points"
 import { historyOrigin, workUnitHistoryPath } from "@repo/ports/slopbot"
 import { rebindHistoricalStandaloneReview } from "../src/value/collect/closedReview.vibe"
@@ -437,6 +437,7 @@ function referenceGraphql(node: unknown, asked: unknown[]) {
   return Layer.succeed(Graphql, {
     execute: (_document, variables) => effect {
       asked.push(variables)
+      if (node === "gone") throw new SourceNodeUnavailable({ message: "gone", sources: [{ nodeId: "PR_kwDOstack11", reason: "NOT_FOUND" }] })
       return { node }
     },
     compareCommitPage: () => Effect.succeed({}),
@@ -472,6 +473,7 @@ describe('Rebind a stale standalone closure review (spec/points/assessmentAudit.
     const kept: boolean[] = []
     for (const node of wrongNodes) kept.push((try rebound(fixture, node, fixture.record)) === fixture.current)
     for (const record of wrongRecords) kept.push((try rebound(fixture, fixture.observed, record)) === fixture.current)
-    try same(kept, [true, true, true, true, true])
+    kept.push((try rebound(fixture, "gone", fixture.record)) === fixture.current)
+    try same(kept, [true, true, true, true, true, true])
   })
 })
