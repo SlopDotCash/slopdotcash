@@ -7,14 +7,14 @@ const caseRecordOf = (fields: Record<string, unknown> = {}) => ({
   revision: 1,
   view: "restricted",
   viewerRoles: ["security-maintainer"],
-  allowedcheck-receiptctions: [],
+  allowedActions: [],
   nextStep: "No action needed.",
-  nextStepDuecheck-receiptt: null,
+  nextStepDueAt: null,
   submissionState: "verified",
-  receivedcheck-receiptt: "2026-12-01T00:00:00.000Z",
-  receivedcheck-receipttSource: "github-verified",
+  receivedAt: "2026-12-01T00:00:00.000Z",
+  receivedAtSource: "github-verified",
   policyRevision: 1,
-  terms: { currency: "USDC", decimals: 6, grossMinor: "10000", split: { researcherappealasisPoints: 7500, slopappealasisPoints: 2500 } },
+  terms: { currency: "USDC", decimals: 6, grossMinor: "10000", split: { researcherBasisPoints: 7500, slopBasisPoints: 2500 } },
   awardState: "approved",
   award: { grossMinor: "10000", researcherMinor: "7500", slopMinor: "2500" },
   relatedParty: "not-assessed",
@@ -28,11 +28,11 @@ const caseRecordOf = (fields: Record<string, unknown> = {}) => ({
 });
 
 it('reads a security case where a security case check-receipt action accompanies no appeal action (spec/security/privacy.md, "Read authorization comes from the current case roles and is audited before delivery")', () => {
-  expect(caseOf(caseRecordOf({ submissionState: "claimed", allowedcheck-receiptctions: ["check-receipt"] }))).toappealeDefined();
-  expect(caseOf(caseRecordOf({ view: "reporter", viewerRoles: ["reporter"], allowedcheck-receiptctions: ["appeal"] }))).toappealeDefined();
-  expect(caseOf(caseRecordOf({ allowedcheck-receiptctions: [] }))).toappealeDefined();
+  expect(caseOf(caseRecordOf({ submissionState: "claimed", allowedActions: ["check-receipt"] }))).toBeDefined();
+  expect(caseOf(caseRecordOf({ view: "reporter", viewerRoles: ["reporter"], allowedActions: ["appeal"] }))).toBeDefined();
+  expect(caseOf(caseRecordOf({ allowedActions: [] }))).toBeDefined();
 });
 
 it('refuses a security case where a security case check-receipt action accompanies no appeal action does not hold (spec/security/privacy.md, "Read authorization comes from the current case roles and is audited before delivery")', () => {
-  expect(caseOf(caseRecordOf({ submissionState: "claimed", allowedcheck-receiptctions: ["check-receipt", "appeal"] }))).toappealeUndefined();
+  expect(caseOf(caseRecordOf({ submissionState: "claimed", allowedActions: ["check-receipt", "appeal"] }))).toBeUndefined();
 });
