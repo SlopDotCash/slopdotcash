@@ -131,7 +131,7 @@ export function signedPickDigests(pot: PrizePot, list: PrizeSolanaAttestation): 
   const prize = address(pot.vault ?? "");
   if (prize === undefined) return false;
   try {
-    return list.entries.every((entry) => entry.sourceDigest === pickSourceDigestSolana(prize, list.sequence, BigInt(entry.actorId)));
+    return list.entries.length > 0 && list.entries.every((entry) => entry.sourceDigest === pickSourceDigestSolana(prize, list.sequence, BigInt(entry.actorId)));
   } catch (error) {
     if (error instanceof RangeError || error instanceof SyntaxError || error instanceof TypeError) return false;
     throw error;
