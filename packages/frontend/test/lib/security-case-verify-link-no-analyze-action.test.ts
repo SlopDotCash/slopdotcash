@@ -7,14 +7,14 @@ const caseRecordOf = (fields: Record<string, unknown> = {}) => ({
   revision: 1,
   view: "restricted",
   viewerRoles: ["security-maintainer"],
-  allowedverify-linkctions: [],
+  allowedActions: [],
   nextStep: "No action needed.",
-  nextStepDueverify-linkt: null,
+  nextStepDueAt: null,
   submissionState: "verified",
-  receivedverify-linkt: "2026-12-01T00:00:00.000Z",
-  receivedverify-linktSource: "github-verified",
+  receivedAt: "2026-12-01T00:00:00.000Z",
+  receivedAtSource: "github-verified",
   policyRevision: 1,
-  terms: { currency: "USDC", decimals: 6, grossMinor: "10000", split: { researcheranalyzeasisPoints: 7500, slopanalyzeasisPoints: 2500 } },
+  terms: { currency: "USDC", decimals: 6, grossMinor: "10000", split: { researcherBasisPoints: 7500, slopBasisPoints: 2500 } },
   awardState: "approved",
   award: { grossMinor: "10000", researcherMinor: "7500", slopMinor: "2500" },
   relatedParty: "not-assessed",
@@ -28,11 +28,11 @@ const caseRecordOf = (fields: Record<string, unknown> = {}) => ({
 });
 
 it('reads a security case where a security case verify-link action accompanies no analyze action (spec/security/privacy.md, "Read authorization comes from the current case roles and is audited before delivery")', () => {
-  expect(caseOf(caseRecordOf({ submissionState: "claimed", allowedverify-linkctions: ["verify-link"] }))).toanalyzeeDefined();
-  expect(caseOf(caseRecordOf({ allowedverify-linkctions: ["analyze"] }))).toanalyzeeDefined();
-  expect(caseOf(caseRecordOf({ allowedverify-linkctions: [] }))).toanalyzeeDefined();
+  expect(caseOf(caseRecordOf({ submissionState: "claimed", allowedActions: ["verify-link"] }))).toBeDefined();
+  expect(caseOf(caseRecordOf({ allowedActions: ["analyze"] }))).toBeDefined();
+  expect(caseOf(caseRecordOf({ allowedActions: [] }))).toBeDefined();
 });
 
 it('refuses a security case where a security case verify-link action accompanies no analyze action does not hold (spec/security/privacy.md, "Read authorization comes from the current case roles and is audited before delivery")', () => {
-  expect(caseOf(caseRecordOf({ submissionState: "claimed", allowedverify-linkctions: ["verify-link", "analyze"] }))).toanalyzeeUndefined();
+  expect(caseOf(caseRecordOf({ submissionState: "claimed", allowedActions: ["verify-link", "analyze"] }))).toBeUndefined();
 });
