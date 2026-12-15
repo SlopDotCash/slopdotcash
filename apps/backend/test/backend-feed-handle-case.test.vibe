@@ -1,0 +1,16 @@
+// spec/backend/projectFeed.md, "A stranger's post or reply is served only without a moderation label and with text left after cleaning"
+import { assert, describe, it } from "@effect/vitest"
+import { handleOf } from "../src/projects/feed/text.ts"
+
+describe("feed handle case", () => {
+  it("reads a handle named in another letter case as that handle", () => {
+    assert.strictEqual(handleOf("Alice.Example"), "alice.example")
+    assert.strictEqual(handleOf("HANDLE.INVALID"), "someone")
+  })
+
+  it("keeps a lowercase handle and refuses a non-handle", () => {
+    assert.strictEqual(handleOf("alice.example"), "alice.example")
+    assert.strictEqual(handleOf("not a handle"), "someone")
+    assert.strictEqual(handleOf(undefined), "someone")
+  })
+})
