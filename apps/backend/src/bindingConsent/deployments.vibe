@@ -85,7 +85,7 @@ export function deploymentModel(deployment: PaymentDeployment): Deployment {
     chainId: deployment.chainId,
     family: deployment.family === "evm" ? "Evm" : "Svm",
     registered: true,
-    solanaContext: deployment.programId !== null && deployment.projectPda !== null && deployment.networkDomain !== null,
+    solanaContext: [deployment.programId, deployment.projectPda, deployment.networkDomain].every((named) => named !== null && named !== ""),
   }
 }
 
