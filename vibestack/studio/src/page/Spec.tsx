@@ -78,6 +78,13 @@ function keys(e: KeyboardEvent, id: string) {
   else if ((e.metaKey || e.ctrlKey) && (e.key === "Delete" || e.key === "Backspace")) { e.preventDefault(); removeNode(id); }
 }
 
+/** The target a Move menu value names: its kind, then the spec file or story uid, which may itself hold a pipe. */
+export function moveTarget(value: string): { spec: string } | { uid: string; where: "after" } {
+  const at = value.indexOf("|");
+  const target = value.slice(at + 1);
+  return value.slice(0, at) === "spec" ? { spec: target } : { uid: target, where: "after" };
+}
+
 /** "Move to…": every story of every spec for a rule, every other spec for a story. Keyboard users' drag and drop. */
 function MoveMenu({ id, kind }: { id: string; kind: "story" | "rule" }) {
   useStudioSelector(structureVersion);
@@ -86,7 +93,7 @@ function MoveMenu({ id, kind }: { id: string; kind: "story" | "rule" }) {
   return (
     <select title="Move to…" aria-label="Move to" value="" onClick={(e) => e.stopPropagation()}
       className="h-6 cursor-pointer rounded-sm bg-transparent px-1 text-xs text-muted-foreground hover:bg-accent"
-      onChange={(e) => { const [type, value] = e.target.value.split("|"); move(id, type === "spec" ? { spec: value } : { uid: value, where: "after" }); }}>
+      onChange={(e) => move(id, moveTarget(e.target.value))}>
       <option value="" disabled>Move ▾</option>
       {kind === "rule"
         ? specs.map((spec) => <optgroup key={spec.file} label={specLabel(spec.file)}>{spec.outline.stories.map((s) => <option key={s.id} value={`story|${ui(spec.file, s.id)}`}>{s.title.trim() || "(untitled)"}</option>)}</optgroup>)
