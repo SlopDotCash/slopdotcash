@@ -274,10 +274,100 @@ const command = (words: string[]) => {
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
 /** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+/** Long rsync options that take the next word as their value (the `--name=value` form needs no skip). */
+const RSYNC_VALUES = new Set([
+  "info", "debug", "stderr", "backup-dir", "suffix", "chmod",
+  "checksum-choice", "cc", "block-size", "rsh", "rsync-path", "max-delete",
+  "max-size", "min-size", "max-alloc", "partial-dir", "usermap", "groupmap",
+  "chown", "timeout", "contimeout", "modify-window", "temp-dir",
+  "compare-dest", "copy-dest", "link-dest", "compress-choice", "zc",
+  "compress-level", "zl", "skip-compress", "filter", "exclude",
+  "exclude-from", "include", "include-from", "files-from", "copy-as",
+  "address", "port", "sockopts", "outbuf", "remote-option", "out-format",
+  "log-file", "log-file-format", "password-file", "early-input", "bwlimit",
+  "stop-after", "stop-at", "write-batch", "only-write-batch", "read-batch",
+  "protocol", "iconv", "checksum-seed",
+]);
+
+/**
+ * The local files an `rsync` writes: its last operand is the destination, and
+ * every earlier operand lands in it when it is a directory (named with a
+ * trailing slash, already a directory on disk, or `--relative`, which keeps
+ * each source path whole). A source with a trailing slash pours its contents
+ * into the destination itself. A dry run, a lone operand and a remote
+ * `host:path` destination write nothing here.
+ */
+function rsyncWrites(rest: string[], dir: string): string[] {
+  const operands: string[] = [];
+  let dry = false;
+  let relative = false;
+  let options = true;
+  for (let at = 0; at < rest.length; at++) {
+    const word = rest[at]!;
+    if (options && word === "--") {
+      options = false;
+      continue;
+    }
+    if (options && word.startsWith("--")) {
+      const eq = word.indexOf("=");
+      const name = word.slice(2, eq === -1 ? undefined : eq);
+      if (name === "dry-run" || name === "list-only") dry = true;
+      if (name === "relative") relative = true;
+      if (eq === -1 && RSYNC_VALUES.has(name)) at++;
+      continue;
+    }
+    if (options && word.startsWith("-") && word !== "-") {
+      for (let i = 1; i < word.length; i++) {
+        const flag = word[i]!;
+        if (flag === "n") dry = true;
+        else if (flag === "R") relative = true;
+        else if ("BefTM@".includes(flag)) {
+          if (i === word.length - 1) at++;
+          break;
+        }
+      }
+      continue;
+    }
+    operands.push(word);
+  }
+  if (dry || operands.length < 2) return [];
+  const dest = operands[operands.length - 1]!;
+  const sources = operands.slice(0, -1);
+  const colon = dest.indexOf(":");
+  if (dest === "-" || (colon > 0 && !dest.slice(0, colon).includes("/")))
+    return [];
+  let intoDir = relative || dest.endsWith("/");
+  if (!intoDir) {
+    try {
+      intoDir = fs.statSync(path.resolve(dir, dest)).isDirectory();
+    } catch {
+      intoDir = false;
+    }
+  }
+  if (!intoDir) return [dest];
+  const targets = new Set<string>();
+  for (const source of sources) {
+    if (source.endsWith("/")) {
+      targets.add(dest);
+      continue;
+    }
+    const at = source.indexOf(":");
+    const stripped =
+      at > 0 && !source.slice(0, at).includes("/")
+        ? source.slice(at + 1)
+        : source;
+    let name = relative ? stripped : path.posix.basename(stripped);
+    while (name.startsWith("/")) name = name.slice(1);
+    targets.add(name && name !== "." ? path.join(dest, name) : dest);
+  }
+  return [...targets];
+}
+
 export function shellWrites(line: string, cwd: string): string[] {
   return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
-    const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    const copied = verb === "rsync" ? rsyncWrites(rest, dir) : [];
+      const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
+    return [...writes, ...copied, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
