@@ -143,7 +143,10 @@ export function limitedLevels(selfCgroup: string, readFile: (file: string) => st
 
 /** Pure. The smaller of a cgroup's memory.max and memory.high, or none where both are "max" or missing. */
 export function limitOf(dir: string, readFile: (file: string) => string | undefined): number | undefined {
-  const limits = ["memory.max", "memory.high"].map((name) => Number(readFile(path.join(dir, name))?.trim())).filter(Number.isFinite);
+  const limits = ["memory.max", "memory.high"]
+    .map((name) => readFile(path.join(dir, name))?.trim())
+    .filter((text): text is string => text !== undefined && /^\d+$/.test(text))
+    .map(Number);
   return limits.length ? Math.min(...limits) : undefined;
 }
 
@@ -361,8 +364,9 @@ function domain(): Domain | null {
 /** A level as it is now: its limit, which a box raises as other runs end, and what it has left below it. */
 function levelNow(level: Level): Level & { room: number } {
   const limit = limitOf(level.dir, read) ?? level.limit;
-  const current = Number(read(path.join(level.dir, "memory.current"))?.trim());
-  return { dir: level.dir, limit, room: Number.isFinite(current) ? limit - workingSet(current, read(path.join(level.dir, "memory.stat")) ?? "") : limit };
+  const currentText = read(path.join(level.dir, "memory.current"))?.trim();
+  const current = currentText !== undefined && /^\d+$/.test(currentText) ? Number(currentText) : undefined;
+  return { dir: level.dir, limit, room: current !== undefined ? limit - workingSet(current, read(path.join(level.dir, "memory.stat")) ?? "") : limit };
 }
 
 /** Whether the process a lease names is the one that took it. */
