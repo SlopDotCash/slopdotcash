@@ -11,7 +11,7 @@ export const ListedRepository = Schema.Struct({
 
 export const ManagedExternalOpportunity = Schema.Struct({
   name: Schema.String,
-  advertisedAmountDisplay: Schema.String,
+  advertisedAmountDisplay: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(80)),
   url: Schema.String,
   deadlineAt: Schema.optional(Schema.String),
   founderPledge: Schema.optional(Schema.Struct({ githubId: Schema.String, basisPoints: Schema.Number })),
