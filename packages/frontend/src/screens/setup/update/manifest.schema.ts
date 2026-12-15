@@ -13,7 +13,7 @@ export const ManagedExternalOpportunity = Schema.Struct({
   name: Schema.String,
   advertisedAmountDisplay: Schema.String,
   url: Schema.String,
-  deadlineAt: Schema.optional(Schema.String),
+  deadlineAt: Schema.optional(Schema.String.check(Schema.isPattern(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/u), Schema.makeFilter((value: string) => Number.isFinite(Date.parse(value)) && new Date(value).toISOString() === value))),
   founderPledge: Schema.optional(Schema.Struct({ githubId: Schema.String, basisPoints: Schema.Number })),
 });
 
