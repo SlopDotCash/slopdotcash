@@ -1,0 +1,12 @@
+// spec/backend/mergeActivity.md, "A success replaces the values; a failure keeps them with their date"
+import { assert, describe, it } from "@effect/vitest"
+import { type StoredRow, summaryOf } from "../src/projects/mergeActivity/store.vibe"
+
+const citation = `spec/backend/mergeActivity.md, "A success replaces the values; a failure keeps them with their date"`
+
+describe("summaryOf", () => {
+  it(`reads only real merge activity values from a stored row (${citation})`, () => {
+    const row = (patch: Partial<StoredRow>): StoredRow => ({ project_id: "eliza", repository: "elizaOS/eliza", observed_at: "2026-12-15T00:00:00.000Z", attempted_at: "2026-12-15T00:00:00.000Z", failure: null, last_merged_at: null, waiting_outside: 3, waiting_capped: 0, merged_outside_30d: 2, median_merge_hours: 1.5, open_outside: 4, open_outside_capped: 0, wanted_label: null, wanted_issues: null, wanted_label_ready: null, ...patch })
+    assert.deepStrictEqual([summaryOf(row({})), summaryOf(row({ waiting_outside: -1, merged_outside_30d: 1.5, median_merge_hours: -2, open_outside: Number.POSITIVE_INFINITY }))].map((summary) => [summary.waitingOutside, summary.mergedOutside30d, summary.medianDoubled, summary.openOutside]), [[3, 2, 3, 4], [0, 0, -1, 0]])
+  })
+})

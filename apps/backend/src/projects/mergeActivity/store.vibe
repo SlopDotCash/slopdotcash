@@ -63,16 +63,26 @@ function hoursOf(iso: string | null) {
   return iso === null ? 0 : hourOf(millisOf(iso))
 }
 
-function summaryOf(stored: StoredRow): Summary {
+function countOf(value: number | null): number {
+  return value !== null && Number.isSafeInteger(value) && value >= 0 ? value : 0
+}
+
+function medianDoubledOf(value: number | null): number {
+  if (value === null || !Number.isFinite(value) || value < 0) return -1
+  const doubled = Math.round(value * 2)
+  return Number.isSafeInteger(doubled) ? doubled : -1
+}
+
+export function summaryOf(stored: StoredRow): Summary {
   if (stored.observed_at === null) return noSummary
-  const waitingOutside = stored.waiting_outside ?? 0
+  const waitingOutside = countOf(stored.waiting_outside)
   return {
     lastMergedAt: hoursOf(stored.last_merged_at),
     waitingOutside,
     waitingCapped: stored.waiting_capped === 1,
-    mergedOutside30d: stored.merged_outside_30d ?? 0,
-    medianDoubled: stored.median_merge_hours === null ? -1 : Math.round(stored.median_merge_hours * 2),
-    openOutside: stored.open_outside ?? waitingOutside,
+    mergedOutside30d: countOf(stored.merged_outside_30d),
+    medianDoubled: medianDoubledOf(stored.median_merge_hours),
+    openOutside: stored.open_outside === null ? waitingOutside : countOf(stored.open_outside),
     openOutsideCapped: stored.open_outside_capped === 1,
   }
 }
