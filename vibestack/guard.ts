@@ -274,10 +274,16 @@ const command = (words: string[]) => {
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
 /** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+/** A command's file operands: options before `--`, and every word after it, dash-named files included. */
+const operands = (words: string[]): string[] => {
+  const dashDash = words.indexOf("--");
+  return dashDash === -1 ? words.filter((word) => !word.startsWith("-")) : [...words.slice(0, dashDash).filter((word) => !word.startsWith("-")), ...words.slice(dashDash + 1)];
+};
+
 export function shellWrites(line: string, cwd: string): string[] {
   return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...(edits ? operands(rest) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
@@ -290,7 +296,7 @@ export function shellDeletes(line: string, cwd: string): string[] {
       if (args[0] !== "rm") return [];
       args = args.slice(1);
     } else if (verb !== "rm" && verb !== "unlink") return [];
-    return args.filter((word) => !word.startsWith("-")).map((target) => path.resolve(base, target));
+    return operands(args).map((target) => path.resolve(base, target));
   });
 }
 
