@@ -40,7 +40,7 @@ export const humanCheckResolverAbi = [
   },
 ] as const;
 
-const word = /^0x[0-9a-f]{64}$/u;
+const word = /^0x[0-9a-fA-F]{64}$/u;
 const disputedState = 4;
 
 /** @throws {never} */
