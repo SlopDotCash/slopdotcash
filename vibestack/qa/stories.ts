@@ -72,6 +72,8 @@ export function slugifyStory(specFile: string, title: string): string {
   const cleanTitle = title.replace(STORY_HEADING, "");
   const cleanPart = (value: string) => value
     .toLowerCase()
+    .normalize("NFKD")
+    .replace(/\p{M}/gu, "")
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "");
   const left = cleanPart(specStem);
