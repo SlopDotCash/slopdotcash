@@ -28,6 +28,19 @@ type Signed =
   | { readonly kind: "refused"; readonly response: HttpServerResponse.HttpServerResponse }
 
 const emailAddress = /^(?=[^@]{1,64}@)[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+(?:\.[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+)*@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$/u
+const reservedEmailTlds = new Set(["example", "test", "invalid", "localhost", "local", "internal", "onion", "alt"])
+const reservedEmailDomains = ["example.com", "example.net", "example.org"]
+
+export function validEmailAddress(address: string): boolean {
+  if (!emailAddress.test(address)) return false
+  const domain = address.slice(address.lastIndexOf("@") + 1).toLowerCase()
+  const labels = domain.split(".")
+  const tld = labels.at(-1) ?? ""
+  if (reservedEmailTlds.has(tld)) return false
+  if (tld === "arpa" && labels.at(-2) === "home") return false
+  return !reservedEmailDomains.some((reserved) => domain === reserved || domain.endsWith(`.${reserved}`))
+}
+
 const requestKeyShape = /^[A-Za-z0-9_-]{16,128}$/u
 const emailToken = /^[a-f0-9]{64}$/u
 const unsubscribeToken = /^[a-f0-9]{64}\.[a-f0-9]{64}$/u
@@ -217,7 +230,7 @@ effect function requestVerification() {
   const value = try boundedObject(bodyBytes)
   if (value === undefined) return privateBare(rows.invalidRequestS400)
   const { email: address, enabled: activity, idempotencyKey: requestKey, securityEnabled: security } = value
-  if (Object.keys(value).sort().join() !== "email,enabled,idempotencyKey,securityEnabled" || typeof address !== "string" || address.length > 254 || !emailAddress.test(address.trim())
+  if (Object.keys(value).sort().join() !== "email,enabled,idempotencyKey,securityEnabled" || typeof address !== "string" || address.length > 254 || !validEmailAddress(address.trim())
     || typeof requestKey !== "string" || !requestKeyShape.test(requestKey) || typeof activity !== "boolean" || typeof security !== "boolean") return privateBare(rows.invalidRequestS400)
   const trimmed = address.trim()
   const atIndex = trimmed.lastIndexOf("@")

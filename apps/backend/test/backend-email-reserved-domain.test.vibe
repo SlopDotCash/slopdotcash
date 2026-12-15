@@ -1,0 +1,17 @@
+// spec/backend/email.md, "A verification request records the requested consent and is idempotent per request key"
+import { assert, describe, it } from "@effect/vitest"
+import { validEmailAddress } from "../src/email/routes.vibe"
+
+describe("email verification address", () => {
+  it.effect("refuses an address under a reserved domain", () => effect {
+    assert.strictEqual(validEmailAddress("a@foo.example"), false)
+    assert.strictEqual(validEmailAddress("a@foo.test"), false)
+    assert.strictEqual(validEmailAddress("a@foo.invalid"), false)
+    assert.strictEqual(validEmailAddress("a@example.com"), false)
+    assert.strictEqual(validEmailAddress("a@mail.example.org"), false)
+    assert.strictEqual(validEmailAddress("a@router.home.arpa"), false)
+    assert.strictEqual(validEmailAddress("a@example.co.uk"), true)
+    assert.strictEqual(validEmailAddress("a@notexample.com"), true)
+    assert.strictEqual(validEmailAddress("first.last+tag@sub.example.org.uk"), true)
+  })
+})
