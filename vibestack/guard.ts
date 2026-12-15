@@ -273,11 +273,115 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+/** GNU strip's long options, and whether each takes a value; `--output-file` is the long spelling of `-o`. */
+const STRIP_LONGS: Record<string, boolean> = {
+  "input-target": true, "output-target": true, "target": true, "input-format": true, "output-format": true,
+  "format": true, "remove-section": true, "remove-relocations": true, "strip-symbol": true,
+  "keep-section": true, "keep-symbol": true, "output-file": true,
+  "preserve-dates": false, "enable-deterministic-archives": false, "disable-deterministic-archives": false,
+  "strip-section-headers": false, "strip-all": false, "strip-debug": false, "strip-dwo": false,
+  "strip-unneeded": false, "only-keep-debug": false, "merge-notes": false, "no-merge-notes": false,
+  "keep-section-symbols": false, "keep-file-symbols": false, "wildcard": false, "discard-all": false,
+  "discard-locals": false, "verbose": false, "version": false, "help": false, "info": false,
+};
+
+/** The words of a strip `@file`: whitespace-separated, with quotes and backslash escapes, as binutils reads it. */
+function responseWords(text: string): string[] {
+  const words: string[] = [];
+  let word = "", quote = "", started = false;
+  for (let at = 0; at < text.length; at++) {
+    const char = text[at]!;
+    if (char === "\\" && at + 1 < text.length) { word += text[++at]; started = true; }
+    else if (quote) { if (char === quote) quote = ""; else word += char; }
+    else if (char === "'" || char === '"') { quote = char; started = true; }
+    else if (/\s/.test(char)) { if (started) words.push(word); word = ""; started = false; }
+    else { word += char; started = true; }
+  }
+  if (started) words.push(word);
+  return words;
+}
+
+/**
+ * A strip command's words with each `@file` before `--` replaced by the words that file holds, as binutils expands
+ * it before reading any option, so an `-o` may hide in one. A missing `@file` stays an operand strip fails on while
+ * the rest still runs; a directory or a cycle of `@file`s makes strip write nothing, which undefined says.
+ */
+function expandResponse(words: string[], dir: string, stack: string[], state: { ended: boolean }): string[] | undefined {
+  const out: string[] = [];
+  for (const word of words) {
+    if (state.ended) { out.push(word); continue; }
+    if (word === "--") { state.ended = true; out.push(word); continue; }
+    if (!word.startsWith("@") || word.length === 1) { out.push(word); continue; }
+    const file = path.resolve(dir, word.slice(1));
+    let stat: fs.Stats;
+    try { stat = fs.statSync(file); } catch { out.push(word); continue; }
+    if (stat.isDirectory()) return undefined;
+    if (!stat.isFile() || stat.size > 1_048_576) { out.push(word); continue; }
+    const real = fs.realpathSync(file);
+    if (stack.includes(real)) return undefined;
+    let text: string;
+    try { text = fs.readFileSync(file, "utf8"); } catch { out.push(word); continue; }
+    const expanded = expandResponse(responseWords(text), dir, [...stack, real], state);
+    if (!expanded) return undefined;
+    out.push(...expanded);
+  }
+  return out;
+}
+
+/**
+ * The files a `strip` command writes: its operands, which it rewrites in place, or only the `-o`/`--output-file`
+ * file when one is named (the last one, and then exactly one operand may follow). Options may follow the operands
+ * as getopt permutes them and a long option may be abbreviated to its unique prefix. Help, version, `--info`, an
+ * unknown or ambiguous option and a missing value or operand write nothing, as GNU strip reads them.
+ */
+function stripWrites(rest: string[], dir: string): string[] {
+  const words = expandResponse(rest, dir, [], { ended: false });
+  if (!words) return [];
+  let output: string | undefined, ended = false;
+  const operands: string[] = [];
+  for (let at = 0; at < words.length; at++) {
+    const word = words[at]!;
+    if (!ended && word === "--") { ended = true; continue; }
+    if (!ended && word.startsWith("--") && word.length > 2) {
+      const eq = word.indexOf("=");
+      const name = eq === -1 ? word.slice(2) : word.slice(2, eq);
+      const matches = Object.keys(STRIP_LONGS).filter((option) => option.startsWith(name));
+      const option = matches.includes(name) ? name : matches.length === 1 ? matches[0] : undefined;
+      if (!option || option === "help" || option === "version" || option === "info") return [];
+      if (STRIP_LONGS[option]) {
+        const value = eq === -1 ? words[++at] : word.slice(eq + 1);
+        if (value === undefined) return [];
+        if (option === "output-file") output = value;
+      } else if (eq !== -1) return [];
+      continue;
+    }
+    if (!ended && word.startsWith("-") && word.length > 1) {
+      for (let letter = 1; letter < word.length; letter++) {
+        const flag = word[letter]!;
+        if ("hHV".includes(flag)) return [];
+        if ("IOFRNKo".includes(flag)) {
+          const value = letter + 1 < word.length ? word.slice(letter + 1) : words[++at];
+          if (value === undefined) return [];
+          if (flag === "o") output = value;
+          break;
+        }
+        if (!"pDUSsgdMwxXv".includes(flag)) return [];
+      }
+      continue;
+    }
+    operands.push(word);
+  }
+  if (!operands.length) return [];
+  if (output !== undefined) return operands.length === 1 && output !== "" ? [output] : [];
+  return operands;
+}
+
+/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and the files `strip` rewrites, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
   return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    const stripped = verb === "strip" ? stripWrites(rest, dir) : [];
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...stripped].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
