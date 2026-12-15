@@ -1,0 +1,16 @@
+// spec/backend/checkerOptIn.md, "A member takes their chosen kinds only while opted in, and reads only their own opt-in"
+import { assert, describe, it } from "@effect/vitest"
+import { memberOf } from "../src/checkerOptIn/store.vibe"
+
+describe("checker member id", () => {
+  it("counts no member for an id that is not a canonical GitHub id", () => {
+    assert.strictEqual(memberOf(""), 0)
+    assert.strictEqual(memberOf("0123"), 0)
+    assert.strictEqual(memberOf("1e3"), 0)
+    assert.strictEqual(memberOf("99999999999999999999"), 0)
+  })
+
+  it("keeps a canonical member id", () => {
+    assert.strictEqual(memberOf("123"), 123)
+  })
+})

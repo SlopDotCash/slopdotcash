@@ -11,6 +11,11 @@ schema OptInRow {
   readonly updated_at: string
 }
 
+export function memberOf(githubId: string): number {
+  const member = /^[1-9][0-9]{0,19}$/u.test(githubId) ? Number(githubId) : 0
+  return Number.isSafeInteger(member) ? member : 0
+}
+
 export function checkKind(raw: unknown): CheckKind | undefined {
   return allCheckKinds.find((kind) => kind === raw)
 }
@@ -26,7 +31,7 @@ export effect function readCheckerOptIn(githubId: string) {
     OptInRow,
     sql`SELECT opted_in, kinds_json, changes, updated_at FROM checker_opt_in WHERE github_id = ${githubId}`,
   )
-  const member = Number(githubId)
+  const member = memberOf(githubId)
   if (row === undefined) return { optIn: { member, optedIn: false, kinds: [], changes: 0 } satisfies CheckerOptIn, updatedAt: null }
   const kinds = try storedKinds(row.kinds_json)
   return {
