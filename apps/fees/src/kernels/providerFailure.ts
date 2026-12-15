@@ -145,5 +145,5 @@ export function providerErrorLog(error: unknown, rpc: RpcProvider, fallback: str
 
 /** @throws {never} */
 export function rpcProviderOf(network: string): RpcProvider {
-  return network.toLowerCase() === "solana" ? "solana-rpc" : "evm-rpc";
+  return network.trim().toLowerCase() === "solana" ? "solana-rpc" : "evm-rpc";
 }
