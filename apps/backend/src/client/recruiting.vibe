@@ -10,6 +10,8 @@ import {
 
 export { maxLanguages, maxMessageLength, maxProjects, minMessageLength, recruitingDisclosure }
 
+const IntroMessage = Schema.String.check(Schema.isMinLength(minMessageLength)).check(Schema.isMaxLength(maxMessageLength))
+
 export schema RecruitingOptInState {
   readonly optedIn: boolean
   readonly disclosure: string
@@ -53,7 +55,7 @@ export schema RecruitingIntroBody {
   readonly targetLogin: string
   readonly company: string
   readonly roleTitle: string
-  readonly message: string
+  readonly message: IntroMessage
   readonly projectId?: string | null
 }
 

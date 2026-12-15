@@ -1,0 +1,17 @@
+// spec/backend/recruitingOptIn.md, "Introductions reach only opted-in open contributors through Slop Inbox with zero emails"
+import { assert, describe, it } from "@effect/vitest"
+import { RecruitingIntroBody } from "../src/client/recruiting.vibe"
+
+const body = (message: string) => ({ targetLogin: "member", company: "Company", roleTitle: "Engineer", message })
+
+describe("recruiting introduction message", () => {
+  it("refuses a message shorter or longer than the introduction bounds", () => {
+    assert.strictEqual(Schema.is(RecruitingIntroBody)(body("hi")), false)
+    assert.strictEqual(Schema.is(RecruitingIntroBody)(body("a".repeat(1001))), false)
+  })
+
+  it("keeps a message inside the bounds", () => {
+    assert.strictEqual(Schema.is(RecruitingIntroBody)(body("a".repeat(10))), true)
+    assert.strictEqual(Schema.is(RecruitingIntroBody)(body("a".repeat(1000))), true)
+  })
+})
