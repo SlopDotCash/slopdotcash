@@ -7,9 +7,9 @@ export function decimalToMinor(text: string, decimals: number): string | undefin
   if (!Number.isInteger(decimals) || decimals < 0 || decimals > 36) return undefined;
   const match = typedAmount.exec(text.trim());
   if (match === null) return undefined;
-  const whole = (match[1] ?? "").replaceAll(",", "");
+  const whole = (match[1] ?? "").replaceAll(",", "").replace(/^0+(?=\d)/u, "");
   if (whole.length > 16) return undefined;
-  const fraction = match[2] ?? "";
+  const fraction = (match[2] ?? "").replace(/0+$/u, "");
   if (fraction.length > decimals) return undefined;
   const minor = BigInt(whole) * 10n ** BigInt(decimals) + BigInt(fraction.padEnd(decimals, "0") || "0");
   return minor === 0n ? undefined : minor.toString();
