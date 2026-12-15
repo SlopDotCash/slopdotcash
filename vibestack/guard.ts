@@ -273,11 +273,40 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
+/** The archive or extraction targets a 7z-family command writes. */
+const sevenZipWrites = (rest: string[]): string[] => {
+  const at = rest.findIndex((word) => !word.startsWith("-"));
+  if (at === -1) return [];
+  const sub = rest[at]!;
+  const args = rest.slice(at + 1);
+  if (args.includes("-so")) return [];
+  const operands: string[] = [];
+  const included: string[] = [];
+  let outDir: string | undefined;
+  let literal = false;
+  for (const word of args) {
+    if (!literal && word === "--") { literal = true; continue; }
+    if (!literal && word.startsWith("-o") && word.length > 2) { outDir = word.slice(2); continue; }
+    if (!literal && word.startsWith("-i!")) { included.push(word.slice(3)); continue; }
+    if (!literal && word.startsWith("-") && word !== "-") continue;
+    operands.push(word);
+  }
+  if (/^(?:a|u|d|rn)$/.test(sub)) return operands.slice(0, 1);
+  if (sub !== "x" && sub !== "e") return [];
+  const members = [...(args.includes("-an") ? operands : operands.slice(1)), ...included]
+    .map((member) => member.split(/[\\/]/).filter((part) => part && part !== "." && part !== "..").join("/"))
+    .filter(Boolean);
+  const base = outDir ?? ".";
+  if (!members.length) return [base];
+  return members.map((member) => path.join(base, sub === "e" ? path.basename(member) : member));
+};
+
 /** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
   return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    const archive = /^(?:7z|7za|7zr|7zz)$/.test(verb ?? "") ? sevenZipWrites(rest) : [];
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...archive].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
