@@ -1,0 +1,15 @@
+// spec/backend/accounts.md, "Members are keyed by an immutable actor and numeric GitHub ID, and sessions by server-issued IDs"
+import { assert, describe, it } from "@effect/vitest"
+import { githubLogin, numericId } from "../src/accounts/routes/membership.vibe"
+
+describe("membership assertion identity", () => {
+  it.effect("names a canonical GitHub actor and login", () => effect {
+    assert.strictEqual(numericId.test("0"), false)
+    assert.strictEqual(numericId.test("000123"), false)
+    assert.strictEqual(numericId.test("123456789012345678901"), false)
+    assert.strictEqual(numericId.test("123"), true)
+    assert.strictEqual(githubLogin.test("alice-"), false)
+    assert.strictEqual(githubLogin.test("alice"), true)
+    assert.strictEqual(githubLogin.test("alice-bob"), true)
+  })
+})
