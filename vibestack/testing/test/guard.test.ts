@@ -43,6 +43,22 @@ describe("decide remote commands", () => {
   });
 });
 
+describe("patch writes", () => {
+  it("counts the file patch rewrites, its -o output and its reject file", () => {
+    expect(shellWrites("patch gen/f < fix.diff", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("patch gen/f fix.diff", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("patch -o gen/f orig fix.diff", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("patch --output=gen/f orig fix.diff", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("patch -d gen f < fix.diff", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("patch -r gen/rej orig fix.diff", "/repo")).toEqual(["/repo/orig", "/repo/gen/rej"]);
+  });
+  it("does not count a dry run or a patch whose file names are in the patch", () => {
+    expect(shellWrites("patch --dry-run gen/f < fix.diff", "/repo")).toEqual([]);
+    expect(shellWrites("patch -i fix.diff", "/repo")).toEqual([]);
+    expect(shellWrites("patch -p1 < fix.diff", "/repo")).toEqual([]);
+  });
+});
+
 describe("shell comments", () => {
   it("does not count commented-out redirects or deletes as writes", () => {
     expect(shellWrites("echo ok # > gen/f", "/repo")).toEqual([]);
