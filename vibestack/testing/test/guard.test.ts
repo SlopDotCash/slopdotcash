@@ -29,6 +29,41 @@ describe("shellWrites", () => {
   });
 });
 
+describe("shellWrites archives", () => {
+  it("counts tar extraction members under -C as writes", () => {
+    expect(shellWrites("tar -xf /tmp/a.tar spec/lock.json", "/repo")).toEqual(["/repo/spec/lock.json"]);
+    expect(shellWrites("tar xf /tmp/a.tar -C spec lock.json", "/repo")).toEqual(["/repo/spec/lock.json"]);
+    expect(shellWrites("tar --extract --file=/tmp/a.tar --directory=spec lock.json", "/repo")).toEqual(["/repo/spec/lock.json"]);
+    expect(shellWrites("tar -xvf a.tar -C spec lock.json -C ../other x.txt", "/repo")).toEqual(["/repo/spec/lock.json", "/repo/other/x.txt"]);
+    expect(shellWrites("tar -xf a.tar --strip-components=1 pkg/spec/lock.json", "/repo")).toEqual(["/repo/spec/lock.json"]);
+    expect(shellWrites("tar -xf /tmp/a.tar -C gen", "/repo")).toEqual(["/repo/gen"]);
+  });
+
+  it("counts the archive a creating tar writes", () => {
+    expect(shellWrites("tar -cf spec/lock.json src", "/repo")).toEqual(["/repo/spec/lock.json"]);
+    expect(shellWrites("tar -rf spec/lock.json src", "/repo")).toEqual(["/repo/spec/lock.json"]);
+    expect(shellWrites("tar -cf - src > out.tar", "/repo")).toEqual(["/repo/out.tar"]);
+  });
+
+  it("counts unzip extraction members as writes", () => {
+    expect(shellWrites("unzip -o /tmp/a.zip spec/lock.json", "/repo")).toEqual(["/repo/spec/lock.json"]);
+    expect(shellWrites("unzip -o /tmp/a.zip -d spec lock.json", "/repo")).toEqual(["/repo/spec/lock.json"]);
+    expect(shellWrites("unzip -o /tmp/a.zip -x keep.txt -d spec lock.json", "/repo")).toEqual(["/repo/spec/lock.json"]);
+    expect(shellWrites("unzip -oj a.zip spec/lock.json -d gen", "/repo")).toEqual(["/repo/gen/lock.json"]);
+    expect(shellWrites("unzip -o a.zip SPEC/LOCK.JSON -L", "/repo")).toEqual(["/repo/spec/lock.json"]);
+    expect(shellWrites("unzip -o /tmp/a.zip -d gen", "/repo")).toEqual(["/repo/gen"]);
+  });
+
+  it("does not count listing or piping archives as writes", () => {
+    expect(shellWrites("tar -tf a.tar", "/repo")).toEqual([]);
+    expect(shellWrites("tar -df a.tar", "/repo")).toEqual([]);
+    expect(shellWrites("tar -xf a.tar -O", "/repo")).toEqual([]);
+    expect(shellWrites("unzip -l a.zip", "/repo")).toEqual([]);
+    expect(shellWrites("unzip -p a.zip", "/repo")).toEqual([]);
+    expect(shellWrites("unzip -t a.zip", "/repo")).toEqual([]);
+  });
+});
+
 describe("decide remote commands", () => {
   it("asks before destructive remote subcommands in every entry form", () => {
     const kind = (command: string) => decide({ tool: "Bash", command, cwd: "/repo" }).kind;
