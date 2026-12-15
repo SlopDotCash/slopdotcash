@@ -56,7 +56,7 @@ export const ManagedManifest = Schema.Struct({
       intakeCap: Schema.optional(Schema.Number),
       catchUpUntil: Schema.optional(Schema.String),
       catchUpHistory: Schema.optional(Schema.Array(Schema.Struct({ startedAt: Schema.String }))),
-      submissionFee: Schema.optional(Schema.Unknown),
+      submissionFee: Schema.optional(Schema.Struct({ enabled: Schema.Boolean, amountMinor: Schema.optional(Schema.String.check(Schema.isPattern(/^(?:[1-9][0-9]{6}|10000000)$/u))), standingDeposits: Schema.optional(Schema.Boolean) })),
       wantedIssues: Schema.optional(Schema.Boolean),
       seasons: Schema.optional(Schema.Boolean),
     }),
