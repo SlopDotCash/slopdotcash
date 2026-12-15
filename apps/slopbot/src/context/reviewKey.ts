@@ -16,13 +16,26 @@ export interface ReviewKeyInput {
   readonly securityOnly: boolean;
 }
 
+function escapedPart(part: string): string {
+  let text = "";
+  let i = 0;
+  while (i < part.length) {
+    //@ invariant 0 <= i && i <= part.length
+    //@ decreases part.length - i
+    const character = part.slice(i, i + 1);
+    text = text + (character === "\\" || character === "|" ? "\\" + character : character);
+    i = i + 1;
+  }
+  return text;
+}
+
 export function joinedParts(parts: string[]): string {
   //@ requires parts.length >= 1
-  let text = parts[0];
+  let text = escapedPart(parts[0]);
   let i = 1;
   while (i < parts.length) {
     //@ invariant 1 <= i && i <= parts.length
-    text = text + "|" + parts[i];
+    text = text + "|" + escapedPart(parts[i]);
     i = i + 1;
   }
   return text;
