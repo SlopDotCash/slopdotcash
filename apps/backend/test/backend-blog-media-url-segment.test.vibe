@@ -1,0 +1,14 @@
+// spec/backend/blog.md, "An upload is reserved for its size, sent in numbered parts by the holder of its upload address, and completes only with every part"
+import { assert, describe, it } from "@effect/vitest"
+import { blogMediaUrl } from "../src/client/blog.vibe"
+
+describe("blog media url segment", () => {
+  it("keeps an id inside its one path segment", () => {
+    assert.strictEqual(blogMediaUrl("a/b?x#y"), "/api/v1/blog/media/a%2Fb%3Fx%23y")
+    assert.strictEqual(blogMediaUrl(".."), "/api/v1/blog/media/%2E%2E")
+  })
+
+  it("keeps a plain id", () => {
+    assert.strictEqual(blogMediaUrl("media-1"), "/api/v1/blog/media/media-1")
+  })
+})
