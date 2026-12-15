@@ -1,0 +1,11 @@
+// spec/backend/sponsorProgrammes.md, "A programme binds its sponsor, project, months, fee rate, rules digest, and signed terms"
+import { assert, describe, it } from "@effect/vitest"
+import { canonicalTxHash } from "../src/sponsors/routes.vibe"
+
+describe("sponsor programme transaction hash", () => {
+  it.effect("reads an EVM transaction hash in any letter case as the same transaction", () => effect {
+    assert.strictEqual(canonicalTxHash("base", "0xABCDEF0123456789"), "0xabcdef0123456789")
+    assert.strictEqual(canonicalTxHash("ethereum", "0xABCDEF0123456789"), canonicalTxHash("ethereum", "0xabcdef0123456789"))
+    assert.strictEqual(canonicalTxHash("solana", "AbC123"), "AbC123")
+  })
+})

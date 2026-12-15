@@ -56,6 +56,10 @@ function validHttpsUrl(raw: string): boolean {
   return parsed !== null && parsed.protocol === "https:" && parsed.username === "" && parsed.password === "" && parsed.hash === ""
 }
 
+export function canonicalTxHash(network: string, txHash: string): string {
+  return network === "solana" ? txHash : txHash.toLowerCase()
+}
+
 function refused(status: number, code: string, message: string, headers: Readonly<Record<string, string>> = privateHeaders) {
   return new Refused({ status, code, message, headers })
 }
@@ -165,7 +169,7 @@ effect function depositHandler(programmeId: string, actor: Actor) {
   if (amount === undefined) throw badRequest("amountMinor must be a positive integer string.")
   const month = input.month === undefined || input.month === null || input.month === "" ? null : input.month
   if (month !== null && !monthPattern.test(month)) throw badRequest("month must be YYYY-MM.")
-  const txHash = input.txHash === undefined || input.txHash === null || input.txHash.trim() === "" ? null : input.txHash.trim()
+  const txHash = input.txHash === undefined || input.txHash === null || input.txHash.trim() === "" ? null : canonicalTxHash(row.network, input.txHash.trim())
   if (txHash !== null && !txHashPattern.test(txHash)) throw badRequest("txHash is invalid.")
   const note = (input.note ?? "").trim()
   if ([...note].length > 500) throw badRequest("note must be at most 500 characters.")
@@ -192,7 +196,7 @@ effect function payoutHandler(programmeId: string, actor: Actor) {
   const amount = parsePositiveMinor(input.amountMinor)
   if (amount === undefined) throw badRequest("amountMinor must be a positive integer string.")
   if (!monthPattern.test(input.month)) throw badRequest("month must be YYYY-MM.")
-  const txHash = input.txHash === undefined || input.txHash === null || input.txHash.trim() === "" ? null : input.txHash.trim()
+  const txHash = input.txHash === undefined || input.txHash === null || input.txHash.trim() === "" ? null : canonicalTxHash(row.network, input.txHash.trim())
   if (txHash !== null && !txHashPattern.test(txHash)) throw badRequest("txHash is invalid.")
   const note = (input.note ?? "").trim()
   if ([...note].length > 500) throw badRequest("note must be at most 500 characters.")
