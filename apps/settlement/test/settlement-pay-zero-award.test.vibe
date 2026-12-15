@@ -1,0 +1,18 @@
+// spec/contracts/evmEscrow.md, "Anyone pays a matured obligation to its actor's latest unvetoed binding"
+import { assert, describe, it } from "@effect/vitest"
+import type { Bytes32 } from "../src/chain/evm/abi.ts"
+import { payCalldata } from "../src/chain/evm/actions.ts"
+
+const ZERO = `0x${"00".repeat(32)}` as Bytes32
+const ONE = `0x${"00".repeat(31)}01` as Bytes32
+
+describe("payCalldata", () => {
+  it.effect('a zero award id never becomes pay calldata (spec/contracts/evmEscrow.md, "Anyone pays a matured obligation to its actor\'s latest unvetoed binding")', () => effect {
+    const refusals = [
+      try Effect.flip(Effect.try({ try: () => payCalldata(ZERO, 1n), catch: (error) => error instanceof RangeError ? error.message : "unexpected" })),
+      try Effect.flip(Effect.try({ try: () => payCalldata(ONE, 0n), catch: (error) => error instanceof RangeError ? error.message : "unexpected" })),
+    ]
+    assert.deepStrictEqual(refusals, ["Payment needs a committed award", "Payment needs an active binding"])
+    assert.match(payCalldata(ONE, 1n), /^0x[0-9a-f]+$/u)
+  }))
+})
