@@ -292,6 +292,24 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect(redactUrl("https://rpc.ankr.com/eth/a1b2c3d4")).toBe("https://rpc.ankr.com/eth/a1b2c3d4");
   });
 
+  it("redacts and detects Notion, Airtable, and Grafana tokens", () => {
+    const tokens: Array<[string, string]> = [
+      ["notion-token", `ntn_${"1".repeat(11)}${"X".repeat(35)}`],
+      ["airtable-token", `pat${"A".repeat(14)}.${"a".repeat(64)}`],
+      ["grafana-token", `glsa_${"X".repeat(32)}_${"a".repeat(8)}`],
+    ];
+    for (const [reason, token] of tokens) {
+      const redacted = redactStringSecrets(`config ${token} end`);
+      expect(redacted).toBe(`config ${REDACTED} end`);
+      expect(findSecrets(`config ${token} end`).some((m) => m.reason === reason)).toBe(true);
+      expect(() => assertNoSecrets(redacted)).not.toThrow();
+    }
+    for (const lookalike of ["ntn_short", "patshort", "glsa_short"]) {
+      expect(redactStringSecrets(lookalike)).toBe(lookalike);
+      expect(findSecrets(lookalike)).toEqual([]);
+    }
+  });
+
   it("redacts contextual EVM private keys, Solana 64-byte keypairs, and Web3 headers without false positives", () => {
     const raw = {
       deployer: evmPrivKey,
