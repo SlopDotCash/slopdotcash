@@ -20,11 +20,15 @@ export function openingOf(path: string, search: string, hash: string): Event {
 
 const sections: Readonly<Record<string, string>> = { awards: "#monthly-awards", funding: "#funding" };
 
+export function sectionOf(name: string): string {
+  return Object.hasOwn(sections, name) ? sections[name] ?? "" : "";
+}
+
 export function canonicalAddress(path: string, search: string, hash: string): string | undefined {
   const segments = segmentsOf(path);
   if (segments === undefined) return undefined;
   const target = canonical(segments, hash === "#security-settings");
   if (equal_app(target, segments)) return undefined;
-  const section = segments[0] === "wallet" ? "#wallets" : hash || (sections[segments[2] ?? ""] ?? "");
+  const section = segments[0] === "wallet" ? "#wallets" : hash || sectionOf(segments[2] ?? "");
   return `${pathTo(target)}${search}${section}`;
 }
