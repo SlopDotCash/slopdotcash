@@ -10,7 +10,9 @@ export const BountyTerms = Schema.Struct({
   settlement: Schema.optional(Schema.Struct({ chain: Schema.optional(Schema.String), feeMode: Schema.optional(Schema.Literals(["deduct-from-gross", "charged-on-top"])), deployments: Schema.Array(BountyDeployment) })),
 });
 
-export const BountyProject = Schema.Struct({ id: Schema.String, slug: Schema.String, securityBounty: BountyTerms });
+const named = Schema.String.check(Schema.isPattern(/^\S(?:.*\S)?$/u));
+
+export const BountyProject = Schema.Struct({ id: named, slug: named, securityBounty: BountyTerms });
 
 export type BountyDeployment = typeof BountyDeployment.Type;
 export type BountyProject = typeof BountyProject.Type;
