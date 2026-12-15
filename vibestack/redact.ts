@@ -98,6 +98,9 @@ const SECRET_VALUE_PATTERNS: readonly SecretPattern[] = [
   { name: "pypi-token", regex: /\bpypi-AgEI[A-Za-z0-9_-]{20,}\b/g },
   { name: "crates-token", regex: /\bcio[A-Za-z0-9]{20,}\b/g },
   { name: "npm-token", regex: /\bnpm_[A-Za-z0-9]{20,}\b/g },
+  { name: "square-token", regex: /\bsq0(?:atp|csp)-[A-Za-z0-9_-]{20,}(?![A-Za-z0-9_-])/g },
+  { name: "nvidia-token", regex: /\bnvapi-[A-Za-z0-9_-]{20,}(?![A-Za-z0-9_-])/g },
+  { name: "google-oauth-token", regex: /\bya29\.[A-Za-z0-9_-]{20,}(?![A-Za-z0-9_-])/g },
   {
     name: "rpc-provider-url-key",
     regex: /\b(?:https?|wss?):\/\/[a-z0-9.-]+\.(?:g\.alchemy\.com\/v2\/|infura\.io\/(?:ws\/)?v3\/|helius-rpc\.com\/\?api-key=)[A-Za-z0-9_-]{12,}/gi,
