@@ -3,8 +3,10 @@ import { sha256Of } from "@repo/platform/git/bytes";
 
 /** @throws {never} */
 export function base64Bytes(text: string): Uint8Array | undefined {
+  const compact = text.replace(/\s+/gu, "");
   try {
-    return Uint8Array.from(atob(text), (character) => character.charCodeAt(0));
+    const bytes = Uint8Array.from(atob(compact), (character) => character.charCodeAt(0));
+    return base64Text(bytes) === compact ? bytes : undefined;
   } catch {
     return undefined;
   }
