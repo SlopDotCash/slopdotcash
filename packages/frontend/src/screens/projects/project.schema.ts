@@ -28,7 +28,7 @@ const Reward = Schema.Struct({
   rewardStartAt: Schema.optional(Schema.String),
   honorSystem: Schema.optional(Schema.Boolean),
   payoutExclusions: Schema.optional(Schema.Array(Schema.Struct({ actorId: Schema.String, nodeId: Schema.String, login: Schema.String, relationship: Schema.Literals(["owner", "funded-employee", "related-party"]), fromCycle: Schema.String, untilCycle: Schema.NullOr(Schema.String) }))),
-}).check(Schema.makeFilter((reward) => reward.payoutExclusions === undefined || reward.payoutExclusions.every((entry, index, exclusions) => exclusions.slice(index + 1).every((other) => other.actorId !== entry.actorId || !((entry.untilCycle === null || other.fromCycle < entry.untilCycle) && (other.untilCycle === null || entry.fromCycle < other.untilCycle)))), { expected: "project payout exclusions of one actor do not overlap" }));
+}).check(Schema.makeFilter((reward) => reward.payoutExclusions === undefined || (reward.payoutExclusions.every((entry) => /^\d{4}-(?:0[1-9]|1[0-2])$/u.test(entry.fromCycle) && (entry.untilCycle === null || (/^\d{4}-(?:0[1-9]|1[0-2])$/u.test(entry.untilCycle) && entry.fromCycle < entry.untilCycle))) && reward.payoutExclusions.every((entry, index, exclusions) => exclusions.slice(index + 1).every((other) => other.actorId !== entry.actorId || !((entry.untilCycle === null || other.fromCycle < entry.untilCycle) && (other.untilCycle === null || entry.fromCycle < other.untilCycle))))), { expected: "project payout exclusions of one actor do not overlap" }));
 
 const Bounty = Schema.Struct({
   rewardMode: Schema.Literals(["separate", "bounty-only"]),
