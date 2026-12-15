@@ -59,7 +59,7 @@ effect function sitemapProjects(location: string) {
     view: {
       registered: true,
       retired: project.listingTier === "retired",
-      legacy: false,
+      legacy: project.listingTier !== "featured" && project.listingTier !== "community" && project.listingTier !== "retired",
       paused: project.status !== "active",
       flagged: false,
       quarantined: false,
