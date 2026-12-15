@@ -53,7 +53,11 @@ export effect function rebindHistoricalStandaloneReview(source: WorkUnitSource, 
     || reference.id === pull.node_id || reference.number === pull.number || reference.repository.toLowerCase() !== binding.repository.toLowerCase()
     || evidenceUrls.filter((url) => url === reference.url).length !== 1
   ) return source
-  const answer = try (try Graphql).execute(referenceCreationQuery, { id: reference.id })
+  const answer = (try Graphql).execute(referenceCreationQuery, { id: reference.id }) catch effect (error) => {
+    if (error._tag === "SourceNodeUnavailable") return undefined
+    throw error
+  }
+  if (answer === undefined) return source
   const observed = Option.getOrUndefined(Schema.decodeUnknownOption(ReferenceAnswer)(answer))?.node ?? undefined
   if (
     observed === undefined || observed.__typename !== "PullRequest" || observed.id !== reference.id || observed.number !== reference.number || observed.url !== reference.url

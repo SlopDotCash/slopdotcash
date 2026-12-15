@@ -22014,7 +22014,7 @@
     },
     {
       "path": "spec/points/assessmentAudit.md",
-      "sha256": "bfac690848becd916cb8398659620d3fbbb0044a10e6046ad87b95b537c19e80",
+      "sha256": "7b2b9f17c1fdac40c4c113fdf69cd271569fbe9d239ceff17203c9e779d5b7fd",
       "module": "points__assessmentAudit",
       "stories": [
         {
@@ -22101,7 +22101,7 @@
         },
         {
           "heading": "Story: Audit the assessments of a historical scope before owner review / A replay qualifies only an exact merged scope, and its private review is staged only on request after exact readback",
-          "line": 211,
+          "line": 213,
           "definitions": [
             "canStageReview",
             "stageReview",
