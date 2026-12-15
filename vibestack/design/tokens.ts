@@ -175,7 +175,7 @@ export function applyChanges(tokens: Tokens, input: unknown): { tokens: Tokens; 
   const next = structuredClone(tokens), current = new Map(leaves(tokens))
   const diff = input.map((change: unknown, index) => {
     const fields = isRecord(change) ? Object.keys(change).sort().join() : ""
-    if (!isRecord(change) || fields !== "path,reason,value" || !Object.values(change).every((field) => typeof field === "string" && /\S/.test(field)))
+    if (!isRecord(change) || fields !== "path,reason,value" || !Object.values(change).every((field) => typeof field === "string" && /\S/.test(field) && !/[\r\n]/.test(field)))
       throw new Error(`changes[${index}]: expected exactly non-empty strings path, value and reason`)
     const { path, value, reason } = change as unknown as TokenChange
     if (!current.has(path)) throw new Error(`unknown token path: ${path}`)
