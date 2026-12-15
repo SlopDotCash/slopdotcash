@@ -11,6 +11,7 @@
 //   <cache>/image/<provider>.<repoKey>.json            SaveState: the last save and how it ended
 //   <cache>/facts/<worktreeKey>.json                   BoxFacts of the worktree's box after its last green run
 import { spawn } from "node:child_process";
+import { createHash } from "node:crypto";
 import os from "node:os";
 import path from "node:path";
 import { isBoxFacts, type BoxFacts, type Sealed } from "./adopt.ts";
@@ -129,7 +130,10 @@ export function recordImage(provider: string, repoKey: string, image: ImageFacts
 /** A name no earlier save of the repository has: the repository's key and the time, in what boat accepts (lowercase letters, digits and dashes) and within its length. */
 export function imageName(repoKey: string, now: number): string {
   const stamp = Math.floor(now / 1000).toString(36);
-  return `vs-${repoKey.toLowerCase().replace(/[^a-z0-9-]+/g, "-").slice(0, NAME_LENGTH - stamp.length - 4)}-${stamp}`;
+  // The slug is cut to fit, so a hash of the whole key keeps two long keys apart.
+  const hash = createHash("sha256").update(repoKey).digest("hex").slice(0, 8);
+  const slug = repoKey.toLowerCase().replace(/[^a-z0-9-]+/g, "-").slice(0, NAME_LENGTH - stamp.length - 13).replace(/-+$/, "");
+  return `vs-${slug}-${hash}-${stamp}`;
 }
 
 const ago = (ms: number) => {
