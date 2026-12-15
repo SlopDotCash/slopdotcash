@@ -40,8 +40,8 @@ function hexOf(bytes: Uint8Array) {
   return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("")
 }
 
-function walletOf(address: string): { readonly family: Family; readonly address: string } | undefined {
-  if (evmAddressShape.test(address)) return { family: "evm", address: address.toLowerCase() }
+export function walletOf(address: string): { readonly family: Family; readonly address: string } | undefined {
+  if (evmAddressShape.test(address)) return /^0x0{40}$/iu.test(address) ? undefined : { family: "evm", address: address.toLowerCase() }
   return signableSolanaAddress(address) ? { family: "solana", address } : undefined
 }
 
