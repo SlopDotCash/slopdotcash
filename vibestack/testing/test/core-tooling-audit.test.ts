@@ -144,6 +144,38 @@ describe("redact.ts secret leak and DAG fixes", () => {
     expect(findSecrets({ session_id: value }).length).toBeGreaterThan(0);
     expect(redactPayload({ session_count: 3 })).toEqual({ session_count: 3 });
   });
+  it("redacts and detects CircleCI, Flutterwave, PubNub, and LaunchDarkly keys", () => {
+    const pubnubBody = "NjcyM2EwM2UtNjEzOC00ZTc1LWJmZGYtYzE1N2NkOTEyZThl";
+    const secrets = [
+      `CCIPAT_${"A1b2C3d4E5f6G7h8I9j0K1"}_${"0123456789abcdef".repeat(2)}01234567`,
+      `CCIPRJ_${"A1b2C3d4E5f6G7h8I9j0K1"}_${"0123456789abcdef".repeat(2)}01234567`,
+      `FLWSECK-${"0123456789abcdef".repeat(2)}-X`,
+      `FLWSECK_TEST-${"0123456789abcdef".repeat(2)}-X`,
+      "FLWSECK_TEST-0123456789ab",
+      `sec-c-${pubnubBody}`,
+      `sdk-${"a1B2c3D4".repeat(5)}`,
+    ];
+    for (const secret of secrets) {
+      expect(redactStringSecrets(`config ${secret} end`)).toBe("config [REDACTED] end");
+      expect(redactPayload({ note: `x ${secret} y` })).toEqual({ note: "x [REDACTED] y" });
+      expect(findSecrets(`config ${secret} end`).length).toBeGreaterThan(0);
+      expect(findSecrets(redactStringSecrets(`config ${secret} end`))).toEqual([]);
+    }
+    for (const benign of [
+      "CCIPAT_short",
+      `FLWPUBK-${"0123456789abcdef".repeat(2)}-X`,
+      `FLWPUBK_TEST-${"0123456789abcdef".repeat(2)}-X`,
+      "FLWSECK-short-X",
+      `pub-c-${pubnubBody}`,
+      `sub-c-${pubnubBody}`,
+      "sec-c-short",
+      "sdk-documentation-and-examples",
+      "mob-abcdefghijklmnopqrstuvwxyz0123456789",
+    ]) {
+      expect(redactStringSecrets(benign)).toBe(benign);
+      expect(findSecrets(benign)).toEqual([]);
+    }
+  });
 });
 
 describe("eslint.ts security, bypass, and false-positive fixes", () => {
