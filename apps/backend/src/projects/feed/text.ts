@@ -16,6 +16,7 @@ const paragraphGaps = /\n{3,}/gu;
 const stackedMarks = /(\p{M}{4})\p{M}+/gu;
 const handleShape = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$/u;
 const longestHandle = 253;
+const reservedTlds = new Set(["invalid", "test", "example", "localhost", "local", "internal", "onion"]);
 const cut = "\u2026";
 const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 
@@ -43,5 +44,5 @@ export function cleanText(input: unknown, lines: Lines): string {
 
 /** @throws {never} */
 export function handleOf(input: unknown): string {
-  return typeof input === "string" && input.length <= longestHandle && handleShape.test(input) && input !== "handle.invalid" ? input : unknownHandle;
+  return typeof input === "string" && input.length <= longestHandle && handleShape.test(input) && !reservedTlds.has(input.slice(input.lastIndexOf(".") + 1)) ? input : unknownHandle;
 }
