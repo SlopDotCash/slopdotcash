@@ -1,0 +1,15 @@
+// spec/backend/email.md, "Unsubscribe withdraws both categories only for the destination version its token was issued for"
+import { assert, describe, it } from "@effect/vitest"
+import { privateHeadersOf } from "../src/accounts/routes/refusals.vibe"
+
+describe("private refusal headers", () => {
+  it("stays private and no-store whatever extra headers say", () => {
+    assert.strictEqual(privateHeadersOf({ "cache-control": "public, max-age=3600" })["cache-control"], "private, no-store")
+  })
+
+  it("keeps unrelated headers such as retry-after", () => {
+    const headers = privateHeadersOf({ "retry-after": "30" })
+    assert.strictEqual(headers["retry-after"], "30")
+    assert.strictEqual(headers["cache-control"], "private, no-store")
+  })
+})
