@@ -581,6 +581,38 @@ describe("redact/polyglot & web3 secret redaction", () => {
 
     const psAfter = await runCli(["ps", "--json"]);
     expect(psAfter.code).toBe(0);
-    expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
+        expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
+  });
+  it("redacts and detects WooCommerce, Matrix, Nostr, and Stellar secrets", () => {
+    const hex40 = "0123456789abcdef0123456789abcdef01234567";
+    const bech58 = "qpzry9x8gf2tvdw0s3jn54khce6mua7lqpzry9x8gf2tvdw0s3jn54khce";
+    const base32Tail = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567ABCDEFGHIJKLMNOPQRSTUV";
+    const secrets: ReadonlyArray<readonly [string, string]> = [
+      [`cs_${hex40}`, "woocommerce-api-key"],
+      [`ck_${hex40}`, "woocommerce-api-key"],
+      ["syt_QWxpY2VFeGFtcGxl_AbCdEfGhIjKlMnOpQrSt_UvWxYz", "matrix-access-token"],
+      [`nsec1${bech58}`, "nostr-secret-key"],
+      [`SB${base32Tail}`, "stellar-secret-seed"],
+    ];
+    for (const [secret, reason] of secrets) {
+      expect(redactStringSecrets(`config ${secret} end`)).toBe(`config ${REDACTED} end`);
+      expect(findSecrets(`config ${secret} end`).map((m) => m.reason)).toEqual([reason]);
+      expect(redactPayload({ note: `config ${secret} end` })).toEqual({ note: `config ${REDACTED} end` });
+    }
+    const lookalikes = [
+      "cs_short",
+      "ck_short",
+      "syt_short",
+      "syt_YWxpY2U_short_0X0S",
+      `npub1${bech58}`,
+      "nsec1short",
+      `GB${base32Tail}`,
+      `SE${base32Tail}`,
+      "SBABCDEFGHIJKLMNOPQRSTUVWXYZ234567",
+    ];
+    for (const lookalike of lookalikes) {
+      expect(redactStringSecrets(`config ${lookalike} end`)).toBe(`config ${lookalike} end`);
+      expect(findSecrets(`config ${lookalike} end`)).toEqual([]);
+    }
   });
 });
