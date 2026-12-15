@@ -85,14 +85,27 @@ export function contentTypeOf(path: string) {
   return undefined
 }
 
+// Whole directives only: a substring match lets `nosniffx`, `publicx` or a tenfold
+// `max-age=315360000` satisfy a policy that is not actually in force.
+function directiveTokens(value: string) {
+  return value.toLowerCase().split(/[;,]/u).map((part) => part.trim().replace(/\s+/gu, " ")).filter((part) => part !== "")
+}
+
 export function securityHeaderIssue(headers: Readonly<Record<string, string | undefined>>) {
   for (const [name, required] of requiredSecurityHeaders) {
     const value = headers[name]
     if (value === undefined || value === "") return `the production response omitted ${name}`
-    const missing = required.find((policy) => !value.toLowerCase().includes(policy.toLowerCase()))
+    const tokens = directiveTokens(value)
+    const missing = required.find((policy) => !tokens.includes(policy.toLowerCase()))
     if (missing !== undefined) return `the production ${name} omitted the required policy ${missing}`
   }
   return undefined
+}
+
+export function assetCacheIssue(cacheControl: string) {
+  const tokens = directiveTokens(cacheControl)
+  const omitted = ["public", "max-age=31536000", "immutable"].find((directive) => !tokens.includes(directive))
+  return omitted === undefined ? undefined : `the production asset cache-control omitted ${omitted}`
 }
 
 effect function answered(url: string, limit: number, label: string) {
@@ -190,8 +203,8 @@ export effect function productionNetwork(cacheKey: string, assetPath: string, in
   const asset = try answered(assetUrl, pagesBounds.fileBytes, "the production asset")
   if (asset.status !== 200) throw refused(`the production asset returned HTTP ${asset.status}`)
   const cacheControl = asset.headers["cache-control"] ?? ""
-  const omitted = ["public", "max-age=31536000", "immutable"].find((directive) => !cacheControl.toLowerCase().includes(directive))
-  if (omitted !== undefined) throw refused(`the production asset cache-control omitted ${omitted}`)
+  const cacheIssue = assetCacheIssue(cacheControl)
+  if (cacheIssue !== undefined) throw refused(cacheIssue)
   return {
     dns: { hostname: productionHostname, addresses },
     tls,
