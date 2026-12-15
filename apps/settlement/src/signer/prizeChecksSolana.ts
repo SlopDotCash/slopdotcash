@@ -50,6 +50,7 @@ export function solanaEntries(row: PrizeListRow, view: SolanaPrizeView, awards: 
   if (row.kind === "picks" && (first === undefined || first.sourceDigest <= view.lastPickSource)) return refused("bad_entries");
   const barred = new Set([...TEAM_GITHUB_IDS.map((id) => wholeAmount(id, U64_MAX)), ...excluded]);
   if (entries.some((entry) => barred.has(entry.actorId))) return refused("excluded_actor");
+  if (new Set(entries.map((entry) => entry.actorId)).size !== entries.length) return refused("bad_entries");
   if (entries.length > SOLANA_SPLIT_MAX || entries.some((entry, index) => entry.gross > U64_MAX || (index > 0 && entry.sourceDigest <= (entries[index - 1]?.sourceDigest ?? entry.sourceDigest)))) return refused("bad_entries");
   return { kind: "entries", entries };
 }
