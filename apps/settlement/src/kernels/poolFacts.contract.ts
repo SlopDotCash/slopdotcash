@@ -7,6 +7,7 @@ import { type FactsVault, type PoolFacts, poolFacts } from "./poolFacts.ts";
 
 const VAULT = "0x4F891b8c3d3fab9150fcdc94176b96863cd02899";
 const seconds = (iso: string) => Date.parse(iso) / 1000;
+const november: Period = periodContaining(seconds("2026-11-01T00:00:00Z"));
 const december: Period = periodContaining(seconds("2026-12-01T00:00:00Z"));
 const january: Period = periodContaining(seconds("2027-01-01T00:00:00Z"));
 const midDecember = seconds("2026-12-15T12:00:00Z");
@@ -75,6 +76,14 @@ const cases: ReadonlyArray<readonly [ReadonlyArray<FactsVault>, Shown]> = [
   [
     [vault({ network: "base-mainnet", openPledgedGross: cap, pledges: [{ period: december, amount: cap, open: false }] }), vault({ vault: "0xother" })],
     { freeNow: 0n, monthStartRead: false, freeAtStart: 0n, withdrawnSince: false, pledgeSupport: false, pledged: 0n },
+  ],
+  [
+    [vault({ totalGrossWithdrawn: 0n, monthStarts: [{ period: november, freeBalance: cap, totalGrossWithdrawn: 0n, blockTime: seconds("2026-11-15T13:00:00Z") }, { period: december, freeBalance: cap, totalGrossWithdrawn: 0n, blockTime: seconds("2026-11-30T23:30:00Z") }] })],
+    { freeNow: cap, monthStartRead: false, freeAtStart: 0n, withdrawnSince: false, pledgeSupport: false, pledged: 0n },
+  ],
+  [
+    [vault({ totalGrossWithdrawn: 0n, monthStarts: [{ period: december, freeBalance: cap, totalGrossWithdrawn: 0n, blockTime: seconds("2027-01-05T00:00:00Z") }] })],
+    { freeNow: cap, monthStartRead: false, freeAtStart: 0n, withdrawnSince: false, pledgeSupport: false, pledged: 0n },
   ],
 ];
 
