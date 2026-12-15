@@ -285,7 +285,11 @@ function parseQuintValue(raw: string): unknown {
   if (text === "true") return true;
   if (text === "false") return false;
   if (/^-?\d+$/.test(text)) return Number(text);
-  if (text.startsWith('"') && text.endsWith('"')) return text.slice(1, -1);
+  if (text.startsWith('"') && text.endsWith('"')) {
+    // A Quint string literal carries escapes; read it as the string it names,
+    // not as its source text. An unparseable literal keeps the raw reading.
+    try { return JSON.parse(text) as string; } catch { return text.slice(1, -1); }
+  }
   if (/^[A-Z][A-Za-z0-9_]*$/.test(text)) return text;
   if (text.startsWith("List(") && text.endsWith(")")) {
     const inner = text.slice(5, -1).trim();
