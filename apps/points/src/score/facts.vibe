@@ -575,7 +575,7 @@ export function compareCodeUnits(left: string, right: string) {
 }
 
 export function workUnitSlug(text: string) {
-  return text.toLowerCase().replace(/[^a-z0-9_-]+/gu, "_")
+  return text.toLowerCase().replace(/[^a-z0-9-]+/gu, (run) => [...run].map((char) => char === "_" ? "__" : char === "/" ? "_" : `_x${char.codePointAt(0)?.toString(16)}_`).join(""))
 }
 
 export function isBot(actor: Actor | null) {
