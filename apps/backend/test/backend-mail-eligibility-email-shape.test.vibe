@@ -1,0 +1,20 @@
+// spec/backend/email.md, "Consent changes are compare-and-set and enabling binds the exact destination version"
+import { assert, describe, it } from "@effect/vitest"
+import { eligibilityOf } from "../src/email/mailService.vibe"
+
+const destinationVersion = "a".repeat(64)
+
+describe("mail eligibility", () => {
+  it("is not available naming no usable email address", () => {
+    assert.strictEqual(eligibilityOf({ available: true, email: "", destinationVersion }), undefined)
+    assert.strictEqual(eligibilityOf({ available: true, email: "not an address", destinationVersion }), undefined)
+  })
+
+  it("stays available naming a usable address and version", () => {
+    assert.deepStrictEqual(
+      eligibilityOf({ available: true, email: "a@example.com", destinationVersion }),
+      { available: true, email: "a@example.com", destinationVersion },
+    )
+    assert.deepStrictEqual(eligibilityOf({ available: false }), { available: false })
+  })
+})
