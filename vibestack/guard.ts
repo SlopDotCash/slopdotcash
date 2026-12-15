@@ -273,11 +273,68 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+/** objcopy's long options by what follows them, as getopt_long reads them: a value in the next word or after `=`, a value only after `=` for the optional ones, or no value. An unambiguous prefix names an option, as `--dump` names `--dump-section`. */
+const OBJCOPY_VALUES = new Set(["input-target", "output-target", "binary-architecture", "target", "only-section", "add-gnu-debuglink", "remove-section", "remove-relocations", "strip-symbol", "strip-unneeded-symbol", "keep-section", "keep-symbol", "localize-symbol", "globalize-symbol", "keep-global-symbol", "weaken-symbol", "interleave-width", "byte", "gap-fill", "pad-to", "set-start", "change-start", "adjust-start", "change-addresses", "adjust-vma", "change-section-address", "adjust-section-vma", "change-section-lma", "change-section-vma", "set-section-flags", "set-section-alignment", "add-section", "update-section", "dump-section", "rename-section", "long-section-names", "reverse-bytes", "redefine-sym", "redefine-syms", "srec-len", "strip-symbols", "strip-unneeded-symbols", "keep-symbols", "localize-symbols", "globalize-symbols", "keep-global-symbols", "weaken-symbols", "add-symbol", "alt-machine-code", "prefix-symbols", "prefix-sections", "prefix-alloc-sections", "file-alignment", "heap", "image-base", "section-alignment", "stack", "subsystem", "elf-stt-common", "verilog-data-width"]);
+const OBJCOPY_OPTIONAL = new Set(["interleave", "compress-debug-sections"]);
+const OBJCOPY_FLAGS = new Set(["debugging", "preserve-dates", "enable-deterministic-archives", "disable-deterministic-archives", "strip-section-headers", "strip-all", "strip-debug", "strip-dwo", "strip-unneeded", "only-keep-debug", "extract-dwo", "extract-symbol", "keep-section-symbols", "keep-file-symbols", "localize-hidden", "weaken", "wildcard", "discard-all", "discard-locals", "change-warnings", "no-change-warnings", "adjust-warnings", "no-adjust-warnings", "change-leading-char", "remove-leading-char", "srec-forceS3", "writable-text", "readonly-text", "pure", "impure", "decompress-debug-sections", "merge-notes", "no-merge-notes", "verbose", "help", "version", "info"]);
+/**
+ * The files an objcopy command writes: its output operand, or its only operand, which it rewrites in place, and each
+ * `--dump-section name=file` file. An unknown, ambiguous or malformed option, a third operand, and `--help`, `--version`
+ * and `--info` write nothing; `-` as the output is standard output, while a dump to `-` is a file of that name.
+ */
+function objcopyWrites(rest: string[]): string[] {
+  const operands: string[] = [], dumps: string[] = [];
+  let options = true, stops = false;
+  for (let at = 0; at < rest.length; at++) {
+    const word = rest[at]!;
+    if (options && word === "--") { options = false; continue; }
+    if (options && word.startsWith("@")) continue;
+    if (options && word.startsWith("--") && word.length > 2) {
+      const eq = word.indexOf("=");
+      const name = eq === -1 ? word.slice(2) : word.slice(2, eq);
+      const attached = eq === -1 ? undefined : word.slice(eq + 1);
+      const names = [...OBJCOPY_VALUES, ...OBJCOPY_OPTIONAL, ...OBJCOPY_FLAGS];
+      const matches = names.includes(name) ? [name] : names.filter((option) => option.startsWith(name));
+      if (matches.length !== 1) return [];
+      const option = matches[0]!;
+      if (OBJCOPY_FLAGS.has(option)) {
+        if (attached !== undefined) return [];
+        if (option === "help" || option === "version" || option === "info") stops = true;
+      } else if (OBJCOPY_VALUES.has(option)) {
+        const value = attached ?? rest[++at];
+        if (value === undefined) return [];
+        if (option === "dump-section") {
+          const split = value.indexOf("=");
+          if (split === -1) return [];
+          if (value.slice(split + 1)) dumps.push(value.slice(split + 1));
+        }
+      }
+      continue;
+    }
+    if (options && word.startsWith("-") && word !== "-") {
+      for (let at2 = 1; at2 < word.length; at2++) {
+        const letter = word[at2]!;
+        if (letter === "h" || letter === "V") { stops = true; continue; }
+        if ("pDUSgwxXMv".includes(letter)) continue;
+        if (letter === "i") break;
+        if (!"IOBFjRNKLGWb".includes(letter)) return [];
+        if (at2 === word.length - 1 && rest[++at] === undefined) return [];
+        break;
+      }
+      continue;
+    }
+    operands.push(word);
+  }
+  if (stops || operands.length === 0 || operands.length > 2) return [];
+  const output = operands[1] ?? operands[0]!;
+  return [...(output === "-" ? [] : [output]), ...dumps];
+}
+/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and the files objcopy writes, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
   return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    const targets = [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...(verb === "objcopy" ? objcopyWrites(rest) : [])];
+    return targets.filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
