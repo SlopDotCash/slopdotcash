@@ -1,0 +1,22 @@
+// spec/backend/mergeActivity.md, "A success replaces the values; a failure keeps them with their date"
+import { assert, describe, it } from "@effect/vitest"
+import { repositoryCountsOf } from "../src/projects/mergeActivity/routes.vibe"
+
+const row = {
+  project_id: "project", repository: "owner/repo", observed_at: "2026-12-16T00:00:00.000Z", failure: null,
+  last_merged_at: null, waiting_outside: 3, waiting_capped: 1, merged_outside_30d: 2,
+  median_merge_hours: 4.5, open_outside: 5, open_outside_capped: 0, wanted_label: null, wanted_issues: null,
+}
+
+describe("merge activity served counts", () => {
+  it("refuses counts and flags that cannot be served as written", () => {
+    assert.strictEqual(repositoryCountsOf({ ...row, waiting_outside: -1 }), undefined)
+    assert.strictEqual(repositoryCountsOf({ ...row, waiting_capped: 2 }), undefined)
+    assert.strictEqual(repositoryCountsOf({ ...row, open_outside: 1.5 }), undefined)
+    assert.strictEqual(repositoryCountsOf({ ...row, observed_at: "not-an-instant" }), undefined)
+  })
+
+  it("keeps whole counts and their flags", () => {
+    assert.deepStrictEqual(repositoryCountsOf(row), { waitingOutside: 3, waitingCapped: true, mergedOutsideLast30Days: 2, medianHoursToMerge: 4.5, openOutside: 5, openOutsideCapped: false })
+  })
+})

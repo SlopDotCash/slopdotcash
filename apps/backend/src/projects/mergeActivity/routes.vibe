@@ -45,19 +45,35 @@ effect function wantedOf(row: ServedRow) {
   return { wantedLabel: row.wanted_label, wantedIssues }
 }
 
-effect function repositoryOf(row: ServedRow) {
-  const wanted = try wantedOf(row)
+export function repositoryCountsOf(row: ServedRow) {
+  const whole = (value: number) => Number.isSafeInteger(value) && value >= 0
+  const flag = (value: number | null) => value === 0 || value === 1
+  if (!whole(row.waiting_outside) || !whole(row.merged_outside_30d) || !flag(row.waiting_capped)) return undefined
+  if (row.open_outside !== null && !whole(row.open_outside)) return undefined
+  if (row.open_outside_capped !== null && !flag(row.open_outside_capped)) return undefined
+  if (row.median_merge_hours !== null && (!Number.isFinite(row.median_merge_hours) || row.median_merge_hours < 0)) return undefined
+  if (!Number.isFinite(Date.parse(row.observed_at))) return undefined
+  if (row.last_merged_at !== null && !Number.isFinite(Date.parse(row.last_merged_at))) return undefined
   return {
-    repository: row.repository,
-    observedAt: row.observed_at,
-    lastAttemptFailed: row.failure !== null,
-    lastMergedAt: row.last_merged_at,
     waitingOutside: row.waiting_outside,
     waitingCapped: row.waiting_capped === 1,
     mergedOutsideLast30Days: row.merged_outside_30d,
     medianHoursToMerge: row.median_merge_hours,
     openOutside: row.open_outside,
     openOutsideCapped: row.open_outside_capped === 1,
+  }
+}
+
+effect function repositoryOf(row: ServedRow) {
+  const wanted = try wantedOf(row)
+  const counts = repositoryCountsOf(row)
+  if (counts === undefined) throw new RowMismatch({ text: `merge activity of ${row.project_id} ${row.repository}`, issue: "served counts are not usable" })
+  return {
+    repository: row.repository,
+    observedAt: row.observed_at,
+    lastAttemptFailed: row.failure !== null,
+    lastMergedAt: row.last_merged_at,
+    ...counts,
     ...wanted,
   } satisfies MergeRepository
 }
