@@ -311,6 +311,10 @@ export function parseForgeTestJson(stdout: string): ForgeTestSummary {
     if (!trimmed.startsWith("{")) continue;
     try {
       const parsed = JSON.parse(trimmed) as Record<string, { test_results?: Record<string, { status?: string; reason?: string | null }> }>;
+      // A JSON log line after the summary is not the summary; keep looking
+      // for a line that actually carries test results.
+      const suites = parsed && typeof parsed === "object" && !Array.isArray(parsed) ? Object.values(parsed) : [];
+      if (!suites.some((body) => body?.test_results && typeof body.test_results === "object" && !Array.isArray(body.test_results))) continue;
       let passed = 0;
       let failed = 0;
       let skipped = 0;
