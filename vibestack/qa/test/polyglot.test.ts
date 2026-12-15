@@ -32,6 +32,7 @@ import {
   pytestRunner,
   readCargoManifestPackageName,
   resolveCargoFileTarget,
+  resolvePytestInvocation,
   resolveSafeGradlewPath,
   selectQaRunner,
   swiftRunner,
@@ -163,6 +164,13 @@ describe("qa/runners parsers and selection", () => {
     expect(vault!.assertions[1]).toMatchObject({ title: "testWithdrawOverdraft()", status: "failed", durationMs: 4 });
     expect(vault!.messages[0]).toContain("InsufficientBalance()");
     expect(vault!.messages[0]).toContain("balance=0");
+  });
+
+  it("finds pytest in a Windows venv layout", () => {
+    const root = makeProject({ ".venv/Scripts/pytest.exe": "" });
+    const pytestExe = path.join(root, ".venv", "Scripts", "pytest.exe");
+    fs.chmodSync(pytestExe, 0o755);
+    expect(resolvePytestInvocation(root, root, "win32")).toEqual({ bin: pytestExe, prefixArgs: [] });
   });
 
   it("selects the right QaRunner for every language extension and ownerLang", () => {
