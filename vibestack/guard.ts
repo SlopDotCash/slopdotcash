@@ -273,11 +273,38 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
+/** The file a command writes through its output operand: `uniq`'s second operand (its
+ * first is the input) and `sponge`'s file operand. Options that take a value are
+ * skipped so their values are not mistaken for operands. */
+const outputWrites = (verb: string, rest: string[]): string[] => {
+  if (verb !== "uniq" && verb !== "sponge") return [];
+  const operands: string[] = [];
+  for (let i = 0; i < rest.length; i++) {
+    const word = rest[i]!;
+    if (word === "--") {
+      operands.push(...rest.slice(i + 1));
+      break;
+    }
+    if (verb === "uniq" && ["--skip-fields", "--skip-chars", "--check-chars"].includes(word)) {
+      i++;
+      i++;
+      continue;
+    }
+    if (word.startsWith("-") && word !== "-") {
+      if (verb === "uniq" && /^-[a-zA-Z]*[fsw]$/.test(word)) i++;
+      continue;
+    }
+    operands.push(word);
+  }
+  if (verb === "sponge") return operands;
+  return operands[1] && operands[1] !== "-" ? [operands[1]] : [];
+};
+
 /** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
   return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...outputWrites(verb ?? "", rest), ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
