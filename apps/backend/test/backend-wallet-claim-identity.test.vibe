@@ -12,6 +12,7 @@ describe("wallet claim GitHub identity", () => {
 
   it.effect("refuses a login ending in a hyphen", () => effect {
     assert.strictEqual(validLogin("alice-"), false)
+    assert.strictEqual(validLogin("alice--bob"), false)
     assert.strictEqual(validLogin("alice"), true)
     assert.strictEqual(validLogin("alice-bob"), true)
   })
