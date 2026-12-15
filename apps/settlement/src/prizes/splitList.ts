@@ -66,6 +66,6 @@ export function proposedOrder<T extends { readonly login: string; readonly amoun
   return [...entries].sort((left, right) => {
     const a = whole(left.amount);
     const b = whole(right.amount);
-    return a > b ? -1 : a < b ? 1 : left.login.localeCompare(right.login);
+    return a > b ? -1 : a < b ? 1 : left.login < right.login ? -1 : left.login > right.login ? 1 : 0;
   });
 }
