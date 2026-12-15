@@ -17,11 +17,13 @@ const GENERATED = ".cache/generated/tests";
 const TESTS = ["test/**/*.test.{ts,tsx,vibe}", "generated/stories/stories.test.tsx"];
 const BROWSER = ["test/**/*.browser.test.{ts,tsx,vibe}", "generated/stories/stories.browser.test.tsx"];
 
-function wantsBrowserProject(argv: readonly string[]): boolean {
+export function wantsBrowserProject(argv: readonly string[]): boolean {
   if (!argv.some((arg) => /vitest/i.test(arg))) return true;
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
-    if (arg === "--browser" || arg.startsWith("--browser=") || arg.startsWith("--browser.")) return true;
+    if (arg === "--browser") return true;
+    if (arg.startsWith("--browser=") && arg.slice("--browser=".length) !== "false") return true;
+    if (arg.startsWith("--browser.") && !arg.endsWith("=false")) return true;
     if (arg === "--project" || arg === "-p") {
       const value = argv[++i];
       if (value && value !== "node" && value !== "!browser") return true;
