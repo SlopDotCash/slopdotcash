@@ -122,7 +122,10 @@ pure def lawHeldImportAppliesNothing(r: Release, s: Scored): bool =
 
 The ratification names the exact accepted head, and its maintainer holds
 write, maintain or admin permission on the same project in the authority
-record read with it. Neither a ratification nor an assessment changes a
+record read with it. A score, approval or review record counts only where
+it renders in its source: one quoted inside another markdown fence or
+hidden in an HTML comment is not a record, so quoting an example neither
+ratifies nor makes the source hold two records. Neither a ratification nor an assessment changes a
 frozen source; only settlement's freeze of the source's project and reward
 month freezes it. Any accepted source that is not ratified can be held; a
 held source keeps the Points it already has and takes no assessment or

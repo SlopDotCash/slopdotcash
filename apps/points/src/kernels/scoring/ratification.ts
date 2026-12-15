@@ -295,6 +295,106 @@ export function recordLine(body: string, at: number, name: string): string {
   return body.slice(content, end);
 }
 
+export interface FenceState { marker: number; length: number }
+
+/** @throws {never} */
+export function lineEndAt(body: string, at: number): number {
+  //@ requires 0 <= at && at <= body.length
+  //@ ensures at <= \result && \result <= body.length
+  let end = at;
+  while (end < body.length && body.charCodeAt(end) !== 10) {
+    //@ invariant at <= end && end <= body.length
+    //@ decreases body.length - end
+    end = end + 1;
+  }
+  return end;
+}
+
+/** @throws {never} */
+export function fenceRunAt(body: string, at: number, marker: number): number {
+  //@ requires 0 <= at && at <= body.length
+  //@ ensures 0 <= \result && at + \result <= body.length
+  let run = 0;
+  while (at + run < body.length && body.charCodeAt(at + run) === marker) {
+    //@ invariant 0 <= run && at + run <= body.length
+    //@ decreases body.length - at - run
+    run = run + 1;
+  }
+  return run;
+}
+
+/** @throws {never} */
+export function fenceAt(body: string, at: number): FenceState {
+  //@ requires 0 <= at && at <= body.length
+  //@ ensures \result.marker === 0 || \result.marker === 96 || \result.marker === 126
+  //@ ensures \result.marker === 0 ==> \result.length === 0
+  //@ ensures \result.marker !== 0 ==> \result.length >= 3
+  const open = skipFenceIndent(body, at);
+  if (open >= body.length) return { marker: 0, length: 0 };
+  const marker = body.charCodeAt(open);
+  if (marker !== 96 && marker !== 126) return { marker: 0, length: 0 };
+  const run = fenceRunAt(body, open, marker);
+  if (run < 3) return { marker: 0, length: 0 };
+  if (marker === 96) {
+    let i = open + run;
+    const end = lineEndAt(body, at);
+    while (i < end) {
+      //@ invariant open + run <= i && i <= end
+      //@ decreases end - i
+      if (body.charCodeAt(i) === 96) return { marker: 0, length: 0 };
+      i = i + 1;
+    }
+  }
+  return { marker: marker, length: run };
+}
+
+/** @throws {never} */
+export function isFenceClose(body: string, at: number, marker: number, length: number): boolean {
+  //@ requires 0 <= at && at <= body.length
+  const open = skipFenceIndent(body, at);
+  if (open >= body.length || body.charCodeAt(open) !== marker) return false;
+  const run = fenceRunAt(body, open, marker);
+  if (run < length) return false;
+  const after = skipBlanks(body, open + run);
+  return after >= body.length || isLineBreak(body.charCodeAt(after));
+}
+
+/** @throws {never} */
+export function commentAfter(body: string, from: number, to: number, open: boolean): boolean {
+  //@ requires 0 <= from && from <= to && to <= body.length
+  let inside = open;
+  let i = from;
+  while (i < to) {
+    //@ invariant from <= i && i <= to
+    //@ decreases to - i
+    if (inside) {
+      if (body.startsWith("-->", i) && i + 3 <= to) {
+        inside = false;
+        i = i + 3;
+      } else {
+        i = i + 1;
+      }
+    } else if (body.charCodeAt(i) === 96) {
+      const run = fenceRunAt(body, i, 96);
+      let close = i + run;
+      let found = -1;
+      while (close < to && found < 0) {
+        //@ invariant i + run <= close && close <= to
+        //@ decreases to - close
+        if (body.charCodeAt(close) === 96 && fenceRunAt(body, close, 96) === run) found = close;
+        else close = close + 1;
+      }
+      i = found >= 0 ? found + run : i + run;
+    } else if (body.startsWith("<!--", i) && i + 4 <= to) {
+      inside = true;
+      i = i + 4;
+    } else {
+      i = i + 1;
+    }
+  }
+  return inside;
+}
+
 /** @throws {never} */
 export function fencedRecord(body: string, name: string): FencedRecord {
   //@ ensures \result.count >= 0
@@ -302,18 +402,40 @@ export function fencedRecord(body: string, name: string): FencedRecord {
   let count = 0;
   let text = "";
   let at = 0;
+  let fenceMarker = 0;
+  let fenceLength = 0;
+  let inComment = false;
   while (at <= body.length) {
     //@ invariant 0 <= at && at <= body.length + 1
     //@ invariant count >= 0
     //@ invariant count === 0 ==> text === ""
     //@ decreases body.length + 1 - at
-    const end = isLineStart(body, at) ? fencedRecordEnd(body, at, name) : -1;
-    if (end > 0) {
-      if (count === 0) text = recordLine(body, at, name);
-      count = count + 1;
-      at = end + 1;
+    const lineEnd = lineEndAt(body, at <= body.length ? at : body.length);
+    if (fenceMarker !== 0) {
+      if (isFenceClose(body, at, fenceMarker, fenceLength)) {
+        fenceMarker = 0;
+        fenceLength = 0;
+      }
+      at = lineEnd + 1;
+    } else if (inComment) {
+      inComment = commentAfter(body, at, lineEnd, true);
+      at = lineEnd + 1;
     } else {
-      at = at + 1;
+      const end = fencedRecordEnd(body, at, name);
+      if (end > 0) {
+        if (count === 0) text = recordLine(body, at, name);
+        count = count + 1;
+        at = end + 1;
+      } else {
+        const fence = fenceAt(body, at);
+        if (fence.marker !== 0) {
+          fenceMarker = fence.marker;
+          fenceLength = fence.length;
+        } else {
+          inComment = commentAfter(body, at, lineEnd, false);
+        }
+        at = lineEnd + 1;
+      }
     }
   }
   return { count: count, text: text };
