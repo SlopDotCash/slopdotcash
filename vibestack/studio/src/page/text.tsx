@@ -148,7 +148,7 @@ export const Dot = ({ mark, label }: { mark: Mark; label: string }) => (
 );
 
 /** Inline Markdown: code, links (to another spec, or out), strong and emphasis. */
-function inline(s: string, file: string): ReactNode[] {
+export function inline(s: string, file: string): ReactNode[] {
   const out: ReactNode[] = [];
   let end = 0;
   for (const m of s.matchAll(/`([^`]+)`|\[([^\]]+)\]\(([^)]+)\)|\*\*([^*]+)\*\*|\*([^*]+)\*/g)) {
@@ -159,7 +159,9 @@ function inline(s: string, file: string): ReactNode[] {
       let link: URL | undefined;
       try { link = new URL(m[3], new URL(file, "https://spec.invalid/")); } catch { link = undefined; }
       const local = link?.origin === "https://spec.invalid";
-      const name = local ? decodeURIComponent(link!.pathname).slice(1).replace(/\/$/, "") : "";
+      let pathname = link?.pathname ?? "";
+      try { pathname = decodeURIComponent(pathname); } catch { /* a malformed percent escape names no spec */ }
+      const name = local ? pathname.slice(1).replace(/\/$/, "") : "";
       const target = local && S.specs.find((spec) => !spec.deleted && [name, `${name}.md`, `${name}/index.md`].includes(spec.file));
       out.push(target ? <a key={k} href={`#${encodeURIComponent(target.file)}`} className="text-primary" onClick={(e) => { e.preventDefault(); select(target.file); }}>{m[2]}</a>
         : link && !local && /^https?:$/.test(link.protocol) ? <a key={k} href={link.href} target="_blank" rel="noreferrer" className="text-primary">{m[2]}</a> : m[0]);
