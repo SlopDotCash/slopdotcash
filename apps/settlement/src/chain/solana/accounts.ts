@@ -25,6 +25,7 @@ export type AccountIssue =
   | "invalidPurpose"
   | "wrongMint"
   | "wrongAuthority"
+  | "wrongState"
   | "nativeVaultData"
   | "tokenAccountLayout";
 
@@ -319,6 +320,7 @@ export function decodeVault(account: Account | undefined, expected: { readonly p
     if (decoded.kind === "malformed") throw new Refused("tokenAccountLayout");
     if (decoded.value.mint !== expected.mint) throw new Refused("wrongMint");
     if (decoded.value.owner !== expected.project) throw new Refused("wrongAuthority");
+    if (decoded.value.state !== 1) throw new Refused("wrongState");
     return { kind: "Token", tokenProgram, token: decoded.value, data: account.data };
   });
 }
