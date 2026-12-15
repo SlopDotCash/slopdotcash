@@ -29,8 +29,8 @@ export function githubIdKey(githubId: string): string {
 }
 
 export function identityOf(manifest: RepositoryClaims): Identity {
-  const githubIds = [...new Set(repositoryIdsOf(manifest).filter((id) => id > 0).map(String))]
-  const appended = manifest.repositories.slice(1).flatMap((repository) => repository.githubId === undefined ? [] : [repository.githubId])
+  const githubIds = [...new Set(repositoryIdsOf(manifest).filter((id) => Number.isSafeInteger(id) && id > 0).map(String))]
+  const appended = manifest.repositories.slice(1).flatMap((repository) => repository.githubId === undefined || !/^[1-9][0-9]{0,18}$/u.test(repository.githubId) ? [] : [repository.githubId])
   return { githubIds, keys: [...new Set([...repositoryKeysOf(manifest), ...appended.map(githubIdKey)])] }
 }
 

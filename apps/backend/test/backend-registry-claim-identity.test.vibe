@@ -1,0 +1,16 @@
+// spec/backend/projectRegistry.md, "Each permanent repository id and each path key belongs to at most one project"; spec/backend/projectRegistry.md, "A restriction binds every claim of its project and closes any project sharing them"; spec/backend/projectComposition.md, "Account bans and registry conflicts refuse new projects and owner writes"
+import { assert, describe, it } from "@effect/vitest"
+import { identityOf } from "../src/projectRegistry/claims.vibe"
+
+describe("registry claim identity", () => {
+  it("names no claim from a fractional or empty id", () => {
+    const identity = identityOf({ authority: { repositoryId: "12.5" }, repositories: [{ id: "a/one" }, { id: "a/two", githubId: "" }, { id: "a/three", githubId: "034" }] })
+    assert.deepStrictEqual(identity.githubIds.filter((id) => id.includes(".")), [])
+    assert.strictEqual(identity.keys.includes("github:"), false)
+    assert.strictEqual(identity.keys.includes("github:034"), false)
+  })
+  it("keeps canonical appended ids", () => {
+    const identity = identityOf({ authority: { repositoryId: "7" }, repositories: [{ id: "a/one" }, { id: "a/two", githubId: "34" }] })
+    assert.strictEqual(identity.keys.includes("github:34"), true)
+  })
+})
