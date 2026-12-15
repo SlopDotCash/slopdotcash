@@ -1146,10 +1146,28 @@ function expandWorkspacePattern(root: string, pattern: string): string[] {
   if (!norm || norm.startsWith("/") || norm.includes("..")) return [];
   const parts = norm.split("/").filter(Boolean);
   let frontier = [""];
-  for (const part of parts) {
+  for (const [index, part] of parts.entries()) {
     const next: string[] = [];
     const hasWild = part.includes("*");
     const re = hasWild ? new RegExp(`^${part.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replaceAll("*", "[^/]*")}$`) : undefined;
+    if (part === "**") {
+      for (const rel of frontier) {
+        if (index < parts.length - 1 && rel) next.push(rel);
+        const walk = (at: string) => {
+          let entries: fs.Dirent[];
+          try { entries = fs.readdirSync(at ? path.join(root, at) : root, { withFileTypes: true }); } catch { return; }
+          for (const entry of entries) {
+            if (!entry.isDirectory() || entry.name.startsWith(".")) continue;
+            const child = at ? `${at}/${entry.name}` : entry.name;
+            next.push(child);
+            walk(child);
+          }
+        };
+        walk(rel);
+      }
+      frontier = [...new Set(next)];
+      continue;
+    }
     for (const rel of frontier) {
       const base = rel ? path.join(root, rel) : root;
       if (!hasWild) {
