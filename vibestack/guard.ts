@@ -273,11 +273,50 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+/**
+ * The files `patch` writes: its first operand, patched in place, or the `-o`/`--output` file instead, and any
+ * `-r`/`--reject-file` file, all under a `-d`/`--directory` change of directory. A `--dry-run` writes nothing,
+ * and with no operand the file names are in the patch itself, which the guard does not read.
+ */
+function patchWrites(args: string[], dir: string): string[] {
+  const longValues = new Set(["strip", "fuzz", "input", "output", "reject-file", "ifdef", "version-control", "prefix", "basename-prefix", "suffix", "get", "directory", "quoting-style", "reject-format", "read-only"]);
+  let base = dir, output: string | undefined, reject: string | undefined, dry = false, options = true;
+  const operands: string[] = [];
+  for (let at = 0; at < args.length; at++) {
+    const word = args[at]!;
+    if (/^\d*<$/.test(word)) { at++; continue; }
+    if (/^\d*</.test(word)) continue;
+    if (!options || !word.startsWith("-") || word === "-") { operands.push(word); continue; }
+    if (word === "--") { options = false; continue; }
+    if (word.startsWith("--")) {
+      const [name, inline] = word.slice(2).split(/=(.*)/s, 2) as [string, string | undefined];
+      if (name === "dry-run") dry = true;
+      else if (longValues.has(name)) {
+        const value = inline ?? args[++at];
+        if (name === "output") output = value;
+        else if (name === "reject-file") reject = value;
+        else if (name === "directory" && value) base = path.resolve(base, value);
+      }
+      continue;
+    }
+    for (let i = 1; i < word.length; i++) {
+      if (!"pFiordDVBYzgdx".includes(word[i]!)) continue;
+      const value = word.slice(i + 1) || args[++at];
+      if (word[i] === "o") output = value;
+      else if (word[i] === "r") reject = value;
+      else if (word[i] === "d" && value) base = path.resolve(base, value);
+      break;
+    }
+  }
+  if (dry) return [];
+  return [output ?? operands[0], reject].filter((target): target is string => Boolean(target) && target !== "-").map((target) => path.resolve(base, target));
+}
+
+/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and what `patch` writes, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
   return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...(verb === "patch" ? patchWrites(rest, dir) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
