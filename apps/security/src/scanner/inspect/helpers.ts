@@ -322,6 +322,45 @@ const NON_EXECUTING = options(
     "apt apt-get yum dnf apk brew port pacman zypper choco snap",
 );
 
+function tarExecutes(words: ReadonlyArray<Word>): boolean {
+  const runs = (value: string | undefined, dynamic: boolean) => {
+    if (dynamic || value === undefined) return true;
+    const program = value.trim().split(/\s+/u)[0] ?? "";
+    return program.includes("/") || !NON_EXECUTING.has(program);
+  };
+  for (let index = 0; index < words.length; index += 1) {
+    const word = words[index];
+    if (word === undefined || word.value === "--") break;
+    const long = /^--(checkpoint-action|use-compress-program|to-command|info-script|new-volume-script)(?:=([\s\S]*))?$/u.exec(word.value);
+    if (long) {
+      const attached = long[2];
+      const argument = attached === undefined ? words[index + 1] : undefined;
+      if (attached === undefined) index += 1;
+      const value = attached ?? argument?.value;
+      if (long[1] === "checkpoint-action") {
+        if (value?.startsWith("exec=") && runs(value.slice(5), word.dynamic || (argument?.dynamic ?? false))) return true;
+      } else if (runs(value, word.dynamic || (argument?.dynamic ?? false))) return true;
+      continue;
+    }
+    const cluster = word.value.startsWith("-") ? word.value.slice(1) : index === 0 && /^[A-Za-z]+$/u.test(word.value) ? word.value : undefined;
+    if (cluster === undefined || !/^[A-Za-z]/u.test(cluster)) continue;
+    for (let at = 0; at < cluster.length; at += 1) {
+      const letter = cluster[at] ?? "";
+      if (letter === "I" || letter === "F") {
+        const attached = cluster.slice(at + 1);
+        const argument = attached === "" ? words[index + 1] : undefined;
+        if (runs(attached === "" ? argument?.value : attached, word.dynamic || (argument?.dynamic ?? false))) return true;
+        break;
+      }
+      if ("bCfKLNTVX".includes(letter)) {
+        if (at === cluster.length - 1) index += 1;
+        break;
+      }
+    }
+  }
+  return false;
+}
+
 type OptionStep = { readonly offset: number; readonly split?: Word } | { readonly gap: true; readonly offset?: undefined };
 
 function wrapperOption(spec: Wrapper, words: ReadonlyArray<Word>, offset: number): OptionStep {
@@ -646,6 +685,7 @@ export function localInstallHelpers(files: ReadonlyArray<HelperInput>, roots: Re
           }
         } else if (!inline && stdinWords) missing(source.path);
       } else if (command.dynamic || command.value.includes("/")) include(command, "direct");
+      else if (name === "tar" && tarExecutes(words.slice(offset))) missing(source.path);
       else if (!NON_EXECUTING.has(name) && words.slice(offset).some((word) => launches(directory, word))) missing(source.path);
     }
   }
