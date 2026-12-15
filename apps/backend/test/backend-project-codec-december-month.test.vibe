@@ -1,0 +1,54 @@
+// spec/backend/projects.md, "Appending a repository pauses the project and its work counts from next month"
+import { assert, describe, it } from "@effect/vitest"
+import { projectState } from "../src/projects/store/codec.vibe"
+
+function manifest(repositories: ReadonlyArray<unknown>, monthlyCapMinor: string) {
+  return {
+    status: "paused",
+    listingTier: "community",
+    steward: { github: { actorId: "51" } },
+    authority: { repositoryId: "111" },
+    repositories,
+    terms: { repositoryLicense: { state: "verified", spdx: "MIT", url: "https://github.com/owner/demo/blob/abc/LICENSE", commitSha: "abc", fileSha256: "def" } },
+    reward: { kind: "monthly-pool", chain: "base", monthlyCapMinor, fundingState: "pledged", committedMinor: "0", paymentMode: "disabled" },
+    funding: { addresses: [], commitments: [] },
+  }
+}
+
+function stateIn(createdAt: string, appendedAt: string) {
+  const primary = { id: "owner/demo", integrationBranch: "main" }
+  const appended = { id: "owner/extra", integrationBranch: "main", githubId: "222" }
+  const first = manifest([primary], "1000000000")
+  const second = manifest([primary, appended], "2000000000")
+  const rows = {
+    projectId: "demo",
+    project: undefined,
+    current: second,
+    applications: [],
+    revisions: [
+      { row: { revision: 1, actor_github_id: "51", created_at: createdAt }, manifest: first, kind: "Created" },
+      { row: { revision: 2, actor_github_id: "51", created_at: appendedAt }, manifest: second, kind: "RepositoryAppended" },
+    ],
+  }
+  return projectState(rows as never, { administrators: [], month: 202701 })
+}
+
+describe("project codec month rollover", () => {
+  it("counts a repository appended in December from January, not month thirteen", () => {
+    const state = stateIn("2026-12-10T00:00:00.000Z", "2026-12-20T00:00:00.000Z")
+    assert.deepStrictEqual(state.starts, [
+      { repositoryId: 111, month: 202612 },
+      { repositoryId: 222, month: 202701 },
+    ])
+    assert.deepStrictEqual(state.economic, [{ fromMonth: 202701, revision: 2 }])
+  })
+
+  it("counts a repository appended in November from December", () => {
+    const state = stateIn("2026-11-10T00:00:00.000Z", "2026-11-20T00:00:00.000Z")
+    assert.deepStrictEqual(state.starts, [
+      { repositoryId: 111, month: 202611 },
+      { repositoryId: 222, month: 202612 },
+    ])
+    assert.deepStrictEqual(state.economic, [{ fromMonth: 202612, revision: 2 }])
+  })
+})
