@@ -78,8 +78,7 @@ function storedAsset(value: unknown): (StoredAsset & Json) | undefined {
 const bountyAmountPattern = /^(0|[1-9]\d{0,12})(?:\.(\d{1,36}))?$/u
 
 effect function grossMinorOf(amount: string, decimals: number) {
-  const fraction = bountyAmountPattern.exec(amount)?.[2] ?? ""
-  if (bountyAmountPattern.test(amount) && !(fraction.length > decimals) && !(Number.isInteger(decimals) && decimals >= 0 && decimals <= 36)) throw refusal(putProjectsById.invalidManifestNoStore, "The bounty amount is invalid: asset decimals must be an integer from 0 to 36")
+  if (bountyAmountPattern.test(amount) && !(Number.isInteger(decimals) && decimals >= 0 && decimals <= 36)) throw refusal(putProjectsById.invalidManifestNoStore, "The bounty amount is invalid: asset decimals must be an integer from 0 to 36")
   const parsed = try monthlyAmount(amount, { decimals })
   if (parsed.kind === "invalid") throw refusal(putProjectsById.invalidManifestNoStore, `The bounty amount is invalid: ${parsed.reason}`)
   return parsed.minor

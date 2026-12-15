@@ -1,0 +1,20 @@
+// spec/security/program.md, "A program revision needs current owner authority and exact split rules"
+import { assert, describe, it } from "@effect/vitest"
+import { withBountyAmount } from "../src/projects/owner/securityProgram.vibe"
+
+describe("bounty amount asset decimals", () => {
+  it.effect("refuses a bounty amount whose asset decimals are not a whole number from 0 to 36", () => effect {
+    const manifest = { securityBounty: { amount: { decimals: 1.5, grossMinor: "0" } } }
+    const refused = withBountyAmount(manifest, undefined, "1.55") catch () => undefined
+    assert.strictEqual(refused, undefined)
+    const negative = { securityBounty: { amount: { decimals: -1, grossMinor: "0" } } }
+    const refusedNegative = withBountyAmount(negative, undefined, "1.5") catch () => undefined
+    assert.strictEqual(refusedNegative, undefined)
+  })
+
+  it.effect("reads a bounty amount at a valid decimals count", () => effect {
+    const manifest = { securityBounty: { amount: { decimals: 6, grossMinor: "0" } } }
+    const next = try withBountyAmount(manifest, undefined, "1.55")
+    assert.deepStrictEqual(next, { securityBounty: { amount: { decimals: 6, grossMinor: "1550000" } } })
+  })
+})
