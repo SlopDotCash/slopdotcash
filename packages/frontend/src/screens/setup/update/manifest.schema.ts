@@ -87,7 +87,7 @@ export const ManagedManifest = Schema.Struct({
 
 export const AddedRepository = Schema.Struct({
   id: Schema.String,
-  displayName: Schema.String,
+  displayName: Schema.String.check(Schema.isMaxLength(201), Schema.isPattern(/^(?!\.{1,2}\/)[A-Za-z0-9_.-]+\/(?!\.{1,2}$)[A-Za-z0-9_.-]+$/u)),
   githubUrl: Schema.String,
   description: Schema.String,
   integrationBranch: Schema.String,
