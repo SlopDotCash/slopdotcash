@@ -213,7 +213,11 @@ export function failureOf(caught: unknown): WalletFailure {
 
 /** @throws {never} */
 export function providerRequest(provider: Eip1193, method: string, params: ReadonlyArray<unknown>): Promise<unknown> {
-  return provider.request(params.length === 0 ? { method } : { method, params });
+  try {
+    return provider.request(params.length === 0 ? { method } : { method, params });
+  } catch (caught) {
+    return Promise.reject(caught);
+  }
 }
 
 /** @throws {never} */
