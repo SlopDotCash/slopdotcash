@@ -60,6 +60,7 @@ module stagedGitHub {
     readonly expired?: boolean
     readonly step?: string
     readonly duplicatePreparePage?: boolean
+    readonly duplicateArtifactPage?: boolean
   }
 
   /** @throws {never} */
@@ -76,7 +77,14 @@ module stagedGitHub {
     } else {
       fake.alterNext(`GET ${run}/attempts/2/jobs`, json({ jobs: [prepare] }))
     }
-    fake.alterNext(`GET ${run}/artifacts`, json({ artifacts: [{ id: artifact, name: `slop-source-${producer.sha}`, expired: producer.expired ?? false, created_at: producer.createdAt, digest: producer.digest, size_in_bytes: new TextEncoder().encode(producer.archive).byteLength, workflow_run: { id: producer.id, head_sha: producer.sha } }] }))
+    const bundle = { id: artifact, name: `slop-source-${producer.sha}`, expired: producer.expired ?? false, created_at: producer.createdAt, digest: producer.digest, size_in_bytes: new TextEncoder().encode(producer.archive).byteLength, workflow_run: { id: producer.id, head_sha: producer.sha } }
+    if (producer.duplicateArtifactPage === true) {
+      const filler = Array.from({ length: 99 }, (_, index) => ({ ...bundle, id: artifact + 100 + index, name: `filler-${index}` }))
+      fake.alterNext(`GET ${run}/artifacts`, () => new Response(JSON.stringify({ artifacts: [...filler, bundle] }), { status: 200, headers: { "content-type": "application/json", link: `<https://api.github.com${run}/artifacts?per_page=100&page=2>; rel="next"` } }))
+      fake.alterNext(`GET ${run}/artifacts`, json({ artifacts: [{ ...bundle, id: artifact + 1 }] }))
+    } else {
+      fake.alterNext(`GET ${run}/artifacts`, json({ artifacts: [bundle] }))
+    }
     fake.alterNext(new RegExp(`^GET /repos/${repository}/actions/artifacts/${artifact}/zip$`, "u"), () => new Response(null, { status: 302, headers: { location: `https://artifacts.slop.invalid/${producer.id}.zip` } }))
     fake.alterNext(new RegExp(`^GET /${producer.id}\\.zip$`, "u"), () => new Response(producer.archive, { status: 200 }))
   }
@@ -1193,6 +1201,7 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, Layer
       ownRun: try restoring("own-run", producer(7061), "41"),
       withoutPublished: try restoring("without-published", producer(7081), "7081", false),
       duplicatePreparePage: try restoring("duplicate-prepare-page", { ...producer(7091), duplicatePreparePage: true }),
+      duplicateArtifactPage: try restoring("duplicate-artifact-page", { ...producer(7092), duplicateArtifactPage: true }),
       unanchoredCommand,
       commandArchived,
       coverageRetained: try covered("Production", { use_published_data: true, data_from_run: "7001" }),
@@ -1304,6 +1313,7 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer, Layer
         ownRun: { refused: "Invalid collected data request", archived: false },
         withoutPublished: { refused: "Invalid collected data request", archived: false },
         duplicatePreparePage: { refused: "Expected one preparation job in the producer attempt", archived: false },
+        duplicateArtifactPage: { refused: "Expected one checked bundle from the producer", archived: false },
         unanchoredCommand: "ReleaseRefused:restoreCollection",
         commandArchived: false,
         coverageRetained: "ok",
