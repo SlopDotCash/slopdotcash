@@ -176,7 +176,7 @@ export function InlineMarkdown({ text, file = "", className }: { text: string; f
   return <span className={className}>{inline(text, file)}</span>;
 }
 
-function splitMarkdownBlocks(text: string): { at: number; block: string }[] {
+export function splitMarkdownBlocks(text: string): { at: number; block: string }[] {
   const lines = text.trim().split("\n");
   const blocks: { at: number; block: string }[] = [];
   let current: string[] = [];
@@ -198,6 +198,7 @@ function splitMarkdownBlocks(text: string): { at: number; block: string }[] {
       if (close.test(line)) {
         fenceChar = "";
         fenceLen = 0;
+        flush();
       }
       continue;
     }
