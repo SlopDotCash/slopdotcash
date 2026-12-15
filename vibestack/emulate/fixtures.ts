@@ -598,6 +598,19 @@ function deterministicFrequency(transcript: string): number {
 export function createVoiceTranscriptMap(initialTranscripts?: readonly string[]): VoiceTranscriptMap {
   const byTranscript = new Map<string, VoiceTranscriptEntry>();
   const byHash = new Map<string, string>();
+  // Audio two transcripts share (the same tone options) names neither of them: keeping the later
+  // registration would transcribe the first one's PCM as the second.
+  const ambiguousHashes = new Set<string>();
+  const rememberHash = (hash: string, transcript: string): void => {
+    if (ambiguousHashes.has(hash)) return;
+    const existing = byHash.get(hash);
+    if (existing !== undefined && existing !== transcript) {
+      byHash.delete(hash);
+      ambiguousHashes.add(hash);
+    } else {
+      byHash.set(hash, transcript);
+    }
+  };
 
   const register = (transcript: string, options?: Omit<WavFixtureOptions, "transcriptTag">): VoiceTranscriptEntry => {
     const toneOpts: WavFixtureOptions = {
@@ -614,8 +627,8 @@ export function createVoiceTranscriptMap(initialTranscripts?: readonly string[])
     const pcmHash = sha256Hex(pcm);
     const entry: VoiceTranscriptEntry = { transcript, wav, pcm, wavHash, pcmHash };
     byTranscript.set(transcript, entry);
-    byHash.set(wavHash, transcript);
-    byHash.set(pcmHash, transcript);
+    rememberHash(wavHash, transcript);
+    rememberHash(pcmHash, transcript);
     return entry;
   };
 
@@ -645,6 +658,7 @@ export function createVoiceTranscriptMap(initialTranscripts?: readonly string[])
     clear(): void {
       byTranscript.clear();
       byHash.clear();
+      ambiguousHashes.clear();
     },
   };
 }
