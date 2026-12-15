@@ -276,7 +276,26 @@ function parseRecordFields(body: string): { name: string; type: string }[] | und
 
 function parseEnumVariants(body: string): string[] | undefined {
   // A variant may carry a payload (`Closed(int)`); the variant is still `Closed`.
-  const parts = splitTopLevel(body, "|").map((p) => /^([A-Z][A-Za-z0-9_]*)(?:\([\s\S]*\))?$/.exec(p)?.[1]);
+  // The payload must be one balanced parenthesised group: `Closed(int)xyz)` is
+  // malformed, not `Closed`, so the enum falls back instead of guessing.
+  const variantName = (part: string): string | undefined => {
+    const name = /^([A-Z][A-Za-z0-9_]*)/.exec(part)?.[1];
+    if (!name) return undefined;
+    const rest = part.slice(name.length);
+    if (!rest) return name;
+    if (!rest.startsWith("(") || !rest.endsWith(")")) return undefined;
+    let depth = 0;
+    for (let i = 0; i < rest.length; i++) {
+      if (rest[i] === "(") depth++;
+      else if (rest[i] === ")") {
+        depth--;
+        if (depth === 0 && i < rest.length - 1) return undefined;
+        if (depth < 0) return undefined;
+      }
+    }
+    return depth === 0 ? name : undefined;
+  };
+  const parts = splitTopLevel(body, "|").map(variantName);
   if (parts.length < 2 || parts.some((p) => !p)) return undefined;
   return parts as string[];
 }
