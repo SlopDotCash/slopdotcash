@@ -27,3 +27,9 @@ it('refuses a project where a native reward asset names its network native coin 
   expect(projectOf(projectOfFields({ rewardAsset: { kind: "native", network: "solana", address: "11111111111111111111111111111111", symbol: "SOL", decimals: 18 } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ rewardAsset: { kind: "native", network: "solana", address: "0x0000000000000000000000000000000000000000", symbol: "ETH", decimals: 18 } }))).toBeUndefined();
 });
+
+it('reads a native reward asset naming the ethereum and robinhood native coin (spec/frontend/projections.md, "Project visibility, collection and installation have separate predicates")', () => {
+  expect(projectOf(projectOfFields({ rewardAsset: { kind: "native", network: "ethereum", address: "0x0000000000000000000000000000000000000000", symbol: "ETH", decimals: 18 } }))).toBeDefined();
+  expect(projectOf(projectOfFields({ rewardAsset: { kind: "native", network: "robinhood", address: "0x0000000000000000000000000000000000000000", symbol: "ETH", decimals: 18 } }))).toBeDefined();
+  expect(projectOf(projectOfFields({ rewardAsset: { kind: "native", network: "robinhood", address: "0x0000000000000000000000000000000000000000", symbol: "SOL", decimals: 9 } }))).toBeUndefined();
+});
