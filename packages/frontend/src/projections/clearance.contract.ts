@@ -42,3 +42,25 @@ export const completedReviewWithoutVerdictIsNotClear = vectors<ScanReviewOutcome
   ],
   reviewOf,
 );
+
+const checksOf = (openFindings: ReadonlyArray<{ readonly category: string; readonly count: number }>) =>
+  scanClearanceView({
+    state: "incomplete",
+    heldArtifacts: 0,
+    scan: {
+      flaggedChecks: [],
+      checksNotRun: [],
+      incompleteSurfaces: [],
+      visibilityGaps: [],
+      openFindings,
+      review: { primary: { status: "completed", verdict: "no-findings", risk: "low" }, specialist: null, escalated: false },
+    },
+  })?.checks;
+
+export const zeroCountFindingsDoNotBlockClearance = vectors<ReadonlyArray<{ readonly category: string; readonly count: number }>, ReturnType<typeof checksOf>>(
+  [
+    [[{ category: "secret-scan", count: 0 }], [{ tone: "success", icon: "pass", label: "No check flagged" }]],
+    [[{ category: "secret-scan", count: 2 }], [{ tone: "danger", icon: "fail", label: "secret scan · 2 high" }]],
+  ],
+  checksOf,
+);
