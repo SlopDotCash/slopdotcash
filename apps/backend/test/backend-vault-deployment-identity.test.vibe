@@ -1,0 +1,17 @@
+// spec/backend/projects.md, "A finalized owner vault registration appends one revision for the current maintainer"
+import { assert, describe, it } from "@effect/vitest"
+import { sameDeployment } from "../src/projects/vault/register.vibe"
+
+describe("recorded vault deployment", () => {
+  it("does not match a deployment naming no network or transaction", () => {
+    assert.strictEqual(sameDeployment({}, {}), false)
+    assert.strictEqual(sameDeployment({ network: "base" }, { network: "base" }), false)
+    assert.strictEqual(sameDeployment({ deploymentTransaction: "0xabc" }, { deploymentTransaction: "0xabc" }), false)
+  })
+
+  it("matches the same named deployment", () => {
+    const deployment = { network: "base", deploymentTransaction: "0xabc" }
+    assert.strictEqual(sameDeployment(deployment, deployment), true)
+    assert.strictEqual(sameDeployment({ network: "base", deploymentTransaction: "0xdef" }, deployment), false)
+  })
+})

@@ -72,9 +72,11 @@ function isFullAward(manifest: Json): boolean {
   return split?.researcherBasisPoints === 10000 && split.slopBasisPoints === 0
 }
 
-function sameDeployment(entry: unknown, deployment: Json): boolean {
+export function sameDeployment(entry: unknown, deployment: Json): boolean {
   const recorded = objectOf(entry)
-  return recorded !== undefined && recorded.network === deployment.network && recorded.deploymentTransaction === deployment.deploymentTransaction
+  const network = deployment.network
+  const transaction = deployment.deploymentTransaction
+  return recorded !== undefined && typeof network === "string" && network !== "" && typeof transaction === "string" && transaction !== "" && recorded.network === network && recorded.deploymentTransaction === transaction
 }
 
 function sameAsset(left: unknown, right: unknown): boolean {
