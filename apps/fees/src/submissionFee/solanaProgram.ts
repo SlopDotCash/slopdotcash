@@ -584,6 +584,8 @@ export function submissionSettlement(transaction: unknown, programId: string, de
     const isReclaim = !isResolve && sameBytes(call.data.subarray(0, 8), RECLAIM_IX_DISCRIMINATOR);
     if (!isResolve && !isReclaim) continue;
     if (call.accounts[2] !== deposit) continue;
+    if (isReclaim && call.data.length !== 8)
+      return { ok: false, issue: "Malformed reclaim instruction" };
     let kind: SubmissionSettlement["kind"] = "reclaimed";
     if (isResolve) {
       if (call.data.length !== 17 || (call.data[8] !== 0 && call.data[8] !== 1))
