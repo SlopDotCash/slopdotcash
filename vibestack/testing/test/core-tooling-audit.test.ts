@@ -144,6 +144,32 @@ describe("redact.ts secret leak and DAG fixes", () => {
     expect(findSecrets({ session_id: value }).length).toBeGreaterThan(0);
     expect(redactPayload({ session_count: 3 })).toEqual({ session_count: 3 });
   });
+
+  it("redacts a PKCE code_verifier in payloads, form bodies and URLs, and flags it in findSecrets", () => {
+    const verifier = "pkce-verifier-0123456789-abcdefghijklmnopqrstuv";
+    const payload = {
+      grant_type: "authorization_code",
+      code_verifier: verifier,
+      code_challenge: "challenge-public-hash",
+      code_challenge_method: "S256",
+    };
+    const scrubbed = redactPayload(payload);
+    expect(scrubbed.code_verifier).toBe("[REDACTED]");
+    expect(scrubbed.code_challenge).toBe("challenge-public-hash");
+    expect(scrubbed.code_challenge_method).toBe("S256");
+    expect(findSecrets(payload).length).toBeGreaterThan(0);
+    expect(findSecrets(scrubbed)).toEqual([]);
+    const form = redactStringSecrets(
+      `grant_type=authorization_code&code_verifier=${verifier}&code_challenge=challenge-public-hash`,
+    );
+    expect(form).not.toContain(verifier);
+    expect(form).toContain("code_challenge=challenge-public-hash");
+    expect(findSecrets({ body: `grant_type=authorization_code&code_verifier=${verifier}` }).length).toBeGreaterThan(0);
+    const url = redactUrl(`https://example.test/token?code_verifier=${verifier}&code_challenge=challenge-public-hash`);
+    expect(url).not.toContain(verifier);
+    expect(url).toContain("code_challenge=challenge-public-hash");
+    expect(redactPayload({ verifier_count: 3 })).toEqual({ verifier_count: 3 });
+  });
 });
 
 describe("eslint.ts security, bypass, and false-positive fixes", () => {
