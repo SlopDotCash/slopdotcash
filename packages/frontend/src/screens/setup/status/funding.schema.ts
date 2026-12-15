@@ -14,7 +14,7 @@ export const MonthlyFunding = Schema.Struct({
 export const BountyFunding = Schema.Struct({
   mode: Schema.Literal("bounty"),
   network: Schema.optional(Schema.NullOr(Schema.String)),
-  symbol: Schema.String,
+  symbol: Schema.String.check(Schema.isPattern(/^\S(?:.*\S)?$/u)),
   awardAmountMinor: Schema.String,
   decimals: Schema.Number,
   state: Schema.String,
