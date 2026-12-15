@@ -239,7 +239,7 @@ export async function installQuintEvaluator(
 
 /** Another package manager's lock file, or a `packageManager` that is not pnpm, at the project's root: the stack has one package manager. */
 export function otherPackageManager(root: string): string | undefined {
-  const lock = ["package-lock.json", "npm-shrinkwrap.json", "yarn.lock", "bun.lock", "bun.lockb"].find((file) => fs.existsSync(path.join(root, file)));
+  const lock = ["package-lock.json", "npm-shrinkwrap.json", "yarn.lock", "bun.lock", "bun.lockb", "deno.lock"].find((file) => fs.existsSync(path.join(root, file)));
   if (lock) return `${lock} is another package manager's lock file: the stack uses pnpm alone; delete it and run pnpm install`;
   let manager: unknown;
   try { manager = (JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8")) as { packageManager?: unknown }).packageManager; } catch { return undefined; }
