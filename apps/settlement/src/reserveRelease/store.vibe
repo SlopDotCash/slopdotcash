@@ -51,10 +51,15 @@ export effect function retainPlan<P>(plan: P) {
   return planId
 }
 
+export effect function planTextOf(planId: string, text: string) {
+  if ((try sha256Hex(text)) !== planId) throw new PlanUnreadable({ planId })
+  return try Effect.try({ try: () => JSON.parse(text) as unknown, catch: () => new PlanUnreadable({ planId }) })
+}
+
 export effect function planOf(planId: string) {
   const text = try (try KeyValueStore.KeyValueStore).get(planKey(planId))
   if (text === undefined) return undefined
-  return try Effect.try({ try: () => JSON.parse(text) as unknown, catch: () => new PlanUnreadable({ planId }) })
+  return try planTextOf(planId, text)
 }
 
 export effect function recordAttempt(scope: ReleaseScope, attempt: number, transaction: string) {

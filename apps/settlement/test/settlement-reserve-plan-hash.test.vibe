@@ -1,0 +1,19 @@
+// spec/settlement/reserveRelease.md, "A reserve retains the admitted root and complete allocation"
+import { assert, describe, it } from "@effect/vitest"
+import { sha256Hex, webCrypto } from "@repo/platform/crypto"
+import { planTextOf } from "../src/reserveRelease/store.vibe"
+
+const citation = `spec/settlement/reserveRelease.md, "A reserve retains the admitted root and complete allocation"`
+
+describe("planTextOf", () => {
+  it.effect(`reads a reserve plan only under its own digest (${citation})`, () => effect {
+    provide webCrypto {
+      const text = JSON.stringify({ period: "2026-12", total: "100" })
+      const planId = try sha256Hex(text)
+      assert.deepStrictEqual(try planTextOf(planId, text), { period: "2026-12", total: "100" })
+      const other = try sha256Hex(JSON.stringify({ period: "2026-12", total: "200" }))
+      const outcome = try exit(planTextOf(other, text))
+      assert.isTrue(Exit.isFailure(outcome))
+    }
+  })
+})
