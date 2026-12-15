@@ -101,6 +101,46 @@ function extractFlags<F extends FlagSpecs>(
   return parsed as FlagValues<F>;
 }
 
+function duplicateSingleValueFlag<F extends FlagSpecs>(specs: F, argv: readonly string[]): string | undefined {
+  const byShort = new Map<string, string>();
+  for (const [name, spec] of Object.entries(specs)) {
+    if (spec.short !== undefined) byShort.set(spec.short, name);
+  }
+  const seen = new Set<string>();
+  const record = (name: string): string | undefined => {
+    const spec = specs[name];
+    if (spec === undefined || spec.kind !== "string" || spec.multiple === true) return undefined;
+    if (seen.has(name)) return name;
+    seen.add(name);
+    return undefined;
+  };
+  for (let index = 0; index < argv.length; index += 1) {
+    const token = argv[index] ?? "";
+    if (token === "--") break;
+    if (token.startsWith("--") && token.length > 2) {
+      const equals = token.indexOf("=");
+      const name = equals === -1 ? token.slice(2) : token.slice(2, equals);
+      const duplicate = record(name);
+      if (duplicate !== undefined) return duplicate;
+      if (equals === -1 && specs[name]?.kind === "string") index += 1;
+      continue;
+    }
+    if (token.startsWith("-") && token.length > 1) {
+      for (let offset = 1; offset < token.length; offset += 1) {
+        const name = byShort.get(token[offset] ?? "");
+        if (name === undefined) continue;
+        const duplicate = record(name);
+        if (duplicate !== undefined) return duplicate;
+        if (specs[name]?.kind === "string") {
+          if (offset === token.length - 1) index += 1;
+          break;
+        }
+      }
+    }
+  }
+  return undefined;
+}
+
 export function defineCommand<const F extends FlagSpecs = Record<never, never>>(
   spec: CommandSpec<F>,
 ): RegisteredCommand {
@@ -125,6 +165,10 @@ export function defineCommand<const F extends FlagSpecs = Record<never, never>>(
         return { ok: false, message, exitCode: 2 };
       }
       if (parsed.values.help === true) return "help";
+      const duplicate = duplicateSingleValueFlag(flags, argv);
+      if (duplicate !== undefined) {
+        return { ok: false, message: `Flag --${duplicate} may only be given once.`, exitCode: 2 };
+      }
       try {
         return await spec.run(
           {
