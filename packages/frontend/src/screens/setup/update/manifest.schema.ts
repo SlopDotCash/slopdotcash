@@ -25,7 +25,7 @@ export const ManagedReward = Schema.Struct({
   committedMinor: Schema.optional(Schema.String),
   fundingState: Schema.optional(Schema.String),
   paymentMode: Schema.optional(Schema.String),
-  rewardStartAt: Schema.optional(Schema.String),
+  rewardStartAt: Schema.optional(Schema.String.check(Schema.isPattern(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/u), Schema.makeFilter((value: string) => Number.isFinite(Date.parse(value)) && new Date(value).toISOString() === value))),
   honorSystem: Schema.optional(Schema.Boolean),
   maintainerShare: Schema.optional(Schema.Number),
   externalOpportunity: Schema.optional(ManagedExternalOpportunity),
