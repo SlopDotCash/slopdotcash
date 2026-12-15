@@ -144,6 +144,40 @@ describe("redact.ts secret leak and DAG fixes", () => {
     expect(findSecrets({ session_id: value }).length).toBeGreaterThan(0);
     expect(redactPayload({ session_count: 3 })).toEqual({ session_count: 3 });
   });
+
+  it("redacts PGP private key blocks and PuTTY private key files", () => {
+    const pgp = [
+      "-----BEGIN PGP PRIVATE KEY BLOCK-----",
+      "Comment: test",
+      "",
+      "lQOYBGRhdGE=",
+      "=abcd",
+      "-----END PGP PRIVATE KEY BLOCK-----",
+    ].join("\n");
+    const putty = [
+      "PuTTY-User-Key-File-3: ssh-ed25519",
+      "Encryption: none",
+      "Comment: test",
+      "Public-Lines: 2",
+      "AAAAC3NzaC1lZDI1NTE5",
+      "AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl",
+      "Private-Lines: 1",
+      "AAAAIHNlY3JldA==",
+      "Private-MAC: 0123456789abcdef0123456789abcdef01234567",
+    ].join("\n");
+    const publicBlock = [
+      "-----BEGIN PGP PUBLIC KEY BLOCK-----",
+      "",
+      "mQENBGRhdGE=",
+      "-----END PGP PUBLIC KEY BLOCK-----",
+    ].join("\n");
+    expect(redactStringSecrets(pgp)).toBe("[REDACTED]");
+    expect(redactStringSecrets(`key:\n${putty}\nafter`)).toBe("key:\n[REDACTED]\nafter");
+    expect(redactStringSecrets(publicBlock)).toBe(publicBlock);
+    expect(findSecrets(pgp).length).toBeGreaterThan(0);
+    expect(findSecrets(putty).length).toBeGreaterThan(0);
+    expect(findSecrets(redactPayload({ pgp, putty }))).toEqual([]);
+  });
 });
 
 describe("eslint.ts security, bypass, and false-positive fixes", () => {
