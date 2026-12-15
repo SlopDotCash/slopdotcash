@@ -81,7 +81,7 @@ export function pruneFlags(include: readonly string[]): string[] {
  */
 function filterExpanded(worktree: string, include: readonly string[], listed: string): string[] {
   const found = new Set(listed.split(NUL).filter((file) =>
-    file && !file.endsWith("/") && !file.split("/").some((part) => part === "node_modules" || part.toLowerCase() === ".git")
+    file && !file.endsWith("/") && !file.split("/").some((part) => part === "node_modules" || part.toLowerCase().replace(/[. ]+$/, "") === ".git")
     && include.some((glob) => path.matchesGlob(file, glob))));
   return [...found].filter((file) => {
     try { return fs.statSync(path.join(worktree, file)).isFile(); } catch { return false; }
@@ -241,7 +241,8 @@ export function planDelta(delta: readonly PathDelta[], current: (file: string) =
 }
 
 /** A path a sync may write: relative, inside the worktree, never into a .git directory. */
-export const safePath = (file: string) => !file.startsWith("/") && !file.split("/").some((part) => part === ".." || part === "." || part.toLowerCase() === ".git" || part === "");
+// Windows strips trailing dots and spaces from each component, so ".git.", ".git " and ".. " resolve like ".git" and ".." there.
+export const safePath = (file: string) => !file.startsWith("/") && !file.split("/").some((part) => part === "" || /^[. ]+$/.test(part) || part.toLowerCase().replace(/[. ]+$/, "") === ".git");
 
 function isInsideRoot(realRoot: string, candidate: string): boolean {
   return candidate === realRoot || candidate.startsWith(realRoot + path.sep);
