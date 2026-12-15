@@ -5,7 +5,7 @@ export const ListedRepository = Schema.Struct({
   id: Schema.String,
   aliases: Schema.optional(Schema.Array(Schema.String)),
   githubUrl: Schema.optional(Schema.String),
-  integrationBranch: Schema.optional(Schema.String),
+  integrationBranch: Schema.optional(Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(255))),
   countsFrom: Schema.optional(Schema.String),
 });
 
