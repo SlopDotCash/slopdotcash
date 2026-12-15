@@ -188,6 +188,15 @@ export const anInvalidEarlierStepIsWhereTheFormStays = vectors<readonly [Proposa
   },
 );
 
+export const loadedBranchesBelongToTheRepositoryInAnyCase = vectors<readonly [Proposal, Lookup], unknown>(
+  [
+    [[{ ...filled, repository: "OCTO-ORG/ENGINE" }, { state: "done", facts }], undefined],
+    [[{ ...filled, repository: "https://github.com/OCTO-ORG/ENGINE" }, { state: "done", facts }], undefined],
+    [[{ ...filled, repository: "octocat/hello-world" }, { state: "done", facts }], "Wait for the repository branches to load."],
+  ],
+  ([proposal, lookup]) => setupErrors(proposal, lookup).integrationBranch,
+);
+
 export const newProjectLinksAddOnlyAValidWebsiteAndXAccount = vectors<Proposal, unknown>(
   [
     [filled, { repository: "https://github.com/octo-org/engine", issues: "https://github.com/octo-org/engine/issues" }],
@@ -349,3 +358,4 @@ export const legalTermsAreCarriedTrimmedIntoTheManifest = vectors<Proposal, read
     return [terms.copyright.claimedLegalHolder, terms.inbound.termsUrl, terms.inbound.version, terms.inbound.acceptance, terms.assignment?.assignee, terms.assignment?.instrumentUrl, terms.assignment?.version] as const;
   },
 );
+
