@@ -84,7 +84,11 @@ function filterExpanded(worktree: string, include: readonly string[], listed: st
     file && !file.endsWith("/") && !file.split("/").some((part) => part === "node_modules" || part === ".git")
     && include.some((glob) => path.matchesGlob(file, glob))));
   return [...found].filter((file) => {
-    try { return fs.statSync(path.join(worktree, file)).isFile(); } catch { return false; }
+    const full = path.join(worktree, file);
+    try { return fs.statSync(full).isFile(); } catch {
+      // A broken symlink is still a file git sees and `git add` records the link itself.
+      try { return fs.lstatSync(full).isSymbolicLink(); } catch { return false; }
+    }
   }).sort();
 }
 
