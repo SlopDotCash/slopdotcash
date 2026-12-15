@@ -45,11 +45,13 @@ const Participation = Schema.Union([
   Schema.Struct({ state: Schema.Literal("permission-required") }),
 ]);
 
+const named = Schema.String.check(Schema.isPattern(/^\S(?:.*\S)?$/u));
+
 export const ProjectRecord = Schema.Struct({
   id: Schema.String,
-  slug: Schema.String,
-  name: Schema.String,
-  description: Schema.String,
+  slug: named,
+  name: named,
+  description: named,
   image: Schema.optional(Schema.String),
   status: Schema.Literals(["active", "paused"]),
   listingTier: Schema.optional(Schema.Literals(["featured", "community", "retired"])),
