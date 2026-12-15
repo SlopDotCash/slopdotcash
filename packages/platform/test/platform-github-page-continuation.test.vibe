@@ -1,0 +1,12 @@
+// spec/points/ingestion.md, "A read classifies each response and waits only for a rate limit, a retried page or a gateway error"
+import { assert, describe, it } from "@effect/vitest"
+import { continues } from "../src/github/client.vibe"
+
+const citation = `spec/points/ingestion.md, "A read classifies each response and waits only for a rate limit, a retried page or a gateway error"`
+
+describe("continues", () => {
+  it(`follows only a canonically numbered GitHub page (${citation})`, () => {
+    const at = (page: string) => new URL(`https://api.github.com/repos/a/b/pulls?page=${page}`)
+    assert.deepStrictEqual([continues(at("1"), at("1"), at("2")), continues(at("01"), at("01"), at("2")), continues(at("1.0"), at("1.0"), at("2")), continues(at("+1"), at("+1"), at("2")), continues(at("2"), at("2"), at("2")), continues(at("2"), at("2"), at("4"))], [true, false, false, false, false, false])
+  })
+})

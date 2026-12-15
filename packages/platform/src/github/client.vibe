@@ -330,7 +330,7 @@ effect function reached(response: HttpClientResponse.HttpClientResponse, path: s
   return { status: response.status, headers: response.headers, bytes: new Uint8Array(0) } satisfies Answer
 }
 
-function continues(first: URL, current: URL, next: URL) {
+export function continues(first: URL, current: URL, next: URL) {
   const listed = repositoryPath.exec(first.pathname)
   const rewritten = repositoryIdPath.exec(next.pathname)
   const samePath = next.pathname === first.pathname || (listed !== null && rewritten !== null && (rewritten[1] ?? "") === (listed[1] ?? ""))
@@ -338,6 +338,7 @@ function continues(first: URL, current: URL, next: URL) {
   const page = current.searchParams.get("page")
   const following = next.searchParams.get("page")
   if (page === null && following === null) return true
+  if (page !== null && !pageNumber.test(page)) return false
   return following !== null && pageNumber.test(following) && Number(following) === Number(page ?? "1") + 1
 }
 
