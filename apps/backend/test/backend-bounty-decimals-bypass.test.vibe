@@ -1,0 +1,17 @@
+// spec/security/program.md, "A program revision needs current owner authority and exact split rules"
+import { assert, describe, it } from "@effect/vitest"
+import { bountyDecimalsUsable } from "../src/projects/owner/securityProgram.vibe"
+
+describe("bounty asset decimals", () => {
+  it("refuses decimals outside whole 0 to 36", () => {
+    assert.strictEqual(bountyDecimalsUsable(-1), false)
+    assert.strictEqual(bountyDecimalsUsable(2.5), false)
+    assert.strictEqual(bountyDecimalsUsable(37), false)
+  })
+
+  it("keeps usable decimals", () => {
+    assert.strictEqual(bountyDecimalsUsable(0), true)
+    assert.strictEqual(bountyDecimalsUsable(6), true)
+    assert.strictEqual(bountyDecimalsUsable(36), true)
+  })
+})
