@@ -29,6 +29,34 @@ describe("shellWrites", () => {
   });
 });
 
+describe("formatter writes", () => {
+  it("counts prettier and eslint in-place files as shell writes", () => {
+    expect(shellWrites("prettier --write gen/f.ts", "/repo")).toEqual(["/repo/gen/f.ts"]);
+    expect(shellWrites("prettier -w spec/lock.json", "/repo")).toEqual(["/repo/spec/lock.json"]);
+    expect(shellWrites("prettier --write --config cfg.mjs --parser typescript gen/f.ts", "/repo")).toEqual(["/repo/gen/f.ts"]);
+    expect(shellWrites("eslint --fix gen/f.ts", "/repo")).toEqual(["/repo/gen/f.ts"]);
+    expect(shellWrites("eslint --fix -c cfg.mjs gen/f.ts", "/repo")).toEqual(["/repo/gen/f.ts"]);
+    expect(shellWrites("eslint --fix --rule no-console gen/f.ts", "/repo")).toEqual(["/repo/gen/f.ts"]);
+    expect(shellWrites("cd sub && prettier --write ../gen/f.ts", "/repo")).toEqual(["/repo/gen/f.ts"]);
+  });
+  it("counts eslint output and suppressions files as shell writes", () => {
+    expect(shellWrites("eslint -o gen/report.txt src/f.ts", "/repo")).toEqual(["/repo/gen/report.txt"]);
+    expect(shellWrites("eslint --output-file=gen/report.txt src/f.ts", "/repo")).toEqual(["/repo/gen/report.txt"]);
+    expect(shellWrites("eslint --suppress-all src/f.ts", "/repo")).toEqual(["/repo/eslint-suppressions.json"]);
+    expect(shellWrites("eslint --prune-suppressions --suppressions-location gen/s.json src/f.ts", "/repo")).toEqual(["/repo/gen/s.json"]);
+  });
+  it("counts no writes for read-only formatter runs", () => {
+    expect(shellWrites("prettier gen/f.ts", "/repo")).toEqual([]);
+    expect(shellWrites("prettier --check gen/f.ts", "/repo")).toEqual([]);
+    expect(shellWrites("prettier --write=false gen/f.ts", "/repo")).toEqual([]);
+    expect(shellWrites("eslint gen/f.ts", "/repo")).toEqual([]);
+    expect(shellWrites("eslint --fix-dry-run gen/f.ts", "/repo")).toEqual([]);
+    expect(shellWrites("eslint --fix --stdin --stdin-filename gen/f.ts", "/repo")).toEqual([]);
+    expect(shellWrites("eslint --print-config gen/f.ts", "/repo")).toEqual([]);
+    expect(shellWrites("prettier --find-config-path gen/f.ts", "/repo")).toEqual([]);
+  });
+});
+
 describe("decide remote commands", () => {
   it("asks before destructive remote subcommands in every entry form", () => {
     const kind = (command: string) => decide({ tool: "Bash", command, cwd: "/repo" }).kind;
