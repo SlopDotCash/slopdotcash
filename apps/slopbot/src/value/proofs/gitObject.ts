@@ -64,7 +64,7 @@ export function isDotSegment(segment: string): boolean {
 /** @throws {never} */
 export function isSafeSegment(segment: string): boolean {
   //@ ensures \result ==> 0 < segment.length && segment.length <= pathLengthLimit
-  return segment.length > 0 && segment.length <= pathLengthLimit && !hasUnsafeCharacter(segment, false) && !isDotSegment(segment);
+  return segment.length > 0 && segment.length <= pathLengthLimit && !hasUnsafeCharacter(segment, false) && !isDotSegment(segment) && segment.toLowerCase() !== ".git";
 }
 
 /** @throws {never} */
