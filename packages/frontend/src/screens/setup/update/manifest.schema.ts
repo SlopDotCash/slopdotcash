@@ -53,7 +53,7 @@ export const ManagedManifest = Schema.Struct({
       closureScope: Schema.optional(Schema.String),
       evaluationRuns: Schema.optional(Schema.Boolean),
       readyLabel: Schema.optional(Schema.Unknown),
-      intakeCap: Schema.optional(Schema.Number),
+      intakeCap: Schema.optional(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 500 }))),
       catchUpUntil: Schema.optional(Schema.String),
       catchUpHistory: Schema.optional(Schema.Array(Schema.Struct({ startedAt: Schema.String }))),
       submissionFee: Schema.optional(Schema.Unknown),
