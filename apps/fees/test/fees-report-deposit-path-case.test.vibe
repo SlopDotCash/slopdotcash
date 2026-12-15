@@ -1,0 +1,11 @@
+// spec/fees/submissionFeeReportDeposits.md, "A deposit pays a report only as SLOP to the burn address on Robinhood Chain for an asked row"
+import { assert, describe, it } from "@effect/vitest"
+import { reportDepositPath } from "../src/client/submissionFee.vibe"
+
+const citation = `spec/fees/submissionFeeReportDeposits.md, "A deposit pays a report only as SLOP to the burn address on Robinhood Chain for an asked row"`
+
+describe("reportDepositPath", () => {
+  it(`names one case in one path segment (${citation})`, () => {
+    assert.deepStrictEqual([reportDepositPath("../rate"), reportDepositPath("sc_12345678")], ["/api/v1/submission-fee/reports/..%2Frate", "/api/v1/submission-fee/reports/sc_12345678"])
+  })
+})

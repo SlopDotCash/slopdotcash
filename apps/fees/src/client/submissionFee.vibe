@@ -97,7 +97,7 @@ export function submissionFeeItemPath(repositoryId: number, pullNumber: number) 
 }
 
 export function reportDepositPath(caseId: string) {
-  return `${submissionFeePath}/reports/${caseId}`
+  return `${submissionFeePath}/reports/${encodeURIComponent(caseId)}`
 }
 
 export const submissionFeeRate = route({ method: "GET", path: "/api/v1/submission-fee/rate", access: "public", limitKib: 1, request: undefined, answer: SubmissionFeeRateAnswer, rejected: "not_found", cache: submissionFeeCache })
