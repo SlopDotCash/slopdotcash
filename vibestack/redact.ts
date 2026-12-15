@@ -55,7 +55,7 @@ const SECRET_QUERY_EXACT = new Set([
   "x-amz-signature",
   "x-amz-credential",
   "x-amz-security-token",
-"code",
+  "code",
   "code_verifier",
 ]);
 
