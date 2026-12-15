@@ -1273,10 +1273,15 @@ export const cargoRunner: QaRunner = {
 // 3. Pytest Runner (uv run pytest / .venv/bin/pytest / pytest + --junitxml)
 // ---------------------------------------------------------------------------
 
-function resolvePytestInvocation(root: string, ownerDir: string): { bin: string; prefixArgs: string[] } | undefined {
+export function resolvePytestInvocation(
+  root: string,
+  ownerDir: string,
+  platform: NodeJS.Platform = process.platform,
+): { bin: string; prefixArgs: string[] } | undefined {
+  const venvBin = platform === "win32" ? ["Scripts", "pytest.exe"] : ["bin", "pytest"];
   const venvCandidates = [
-    path.join(ownerDir, ".venv", "bin", "pytest"),
-    path.join(root, ".venv", "bin", "pytest"),
+    path.join(ownerDir, ".venv", ...venvBin),
+    path.join(root, ".venv", ...venvBin),
   ];
   for (const candidate of venvCandidates) {
     if (isExecutableFile(candidate)) return { bin: candidate, prefixArgs: [] };
