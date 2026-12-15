@@ -360,6 +360,13 @@ decision, 14 December 2026): a joint member it cannot resolve is held on its
 single probe, the run logs its node id, and the collection goes on, because a
 full recollection now takes longer than the run's time limit. A held member
 earns nothing in that run.
+GitHub charges a query by the page sizes it asks for, so no listing query
+nests a third connection under a page of items (operator decision, 15 December
+2026: co-authors nested under the commits of a search page had cost 101
+points a page instead of 1, and the listing waited hours for the reset). The
+co-authors of a merged pull request's listed commits are read apart, 100
+commits a query, only for commits whose message carries a `Co-authored-by`
+line, which is where GitHub takes them from.
 A joint value-record member that GitHub resolves but that is no longer
 closed (its author reopened it) holds its work unit in the same way, with no
 probe and no recollection: the record earns nothing while the member is open,
