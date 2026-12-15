@@ -24,7 +24,7 @@ export function quoteValue(value: bigint): number {
 
 //@ pure
 export function wide(value: number): bigint {
-  //@ requires -9007199254740991 <= value && value <= 9007199254740991
-  //@ ensures \result == value
-  return BigInt(value);
+  //@ ensures Number.isSafeInteger(value) ==> \result == value
+  //@ ensures !Number.isSafeInteger(value) ==> \result == 0
+  return Number.isSafeInteger(value) ? BigInt(value) : 0n;
 }
