@@ -1,0 +1,16 @@
+// spec/backend/repoRequests.md, "The public board counts active flags per repository, never names who flagged, and leaves out a repository on Slop"
+import { assert, describe, it } from "@effect/vitest"
+import { parseRepoInput } from "../src/client/repoRequests.vibe"
+
+describe("repository request input", () => {
+  it("owner/name.git names the same repository as its GitHub link", () => {
+    assert.strictEqual(parseRepoInput("owner/widgets.git"), "owner/widgets")
+    assert.strictEqual(parseRepoInput("https://github.com/owner/widgets.git"), "owner/widgets")
+    assert.strictEqual(parseRepoInput("owner/widgets.GIT/"), "owner/widgets")
+  })
+
+  it("keeps an ordinary repository and refuses a suffix with no name", () => {
+    assert.strictEqual(parseRepoInput("owner/widgets"), "owner/widgets")
+    assert.strictEqual(parseRepoInput("owner/.git"), undefined)
+  })
+})
