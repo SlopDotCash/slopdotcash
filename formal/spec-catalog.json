@@ -45782,7 +45782,7 @@
     },
     {
       "path": "spec/slopbot/webhookDelivery.md",
-      "sha256": "fdeebb05fce6ab1d286d213350d17cf1ca2b8b7f4b157448c4cfd7751554d3c9",
+      "sha256": "35b379472acecc3880987f4edbc95730495992f0aec8072b0b5ce6df47a7faf5",
       "module": "slopbot__webhookDelivery",
       "stories": [
         {
@@ -45794,8 +45794,12 @@
           "line": 104
         },
         {
-          "heading": "Story: Recover an uncertain queue submission without changing source authority",
+          "heading": "Story: Redeliver the deliveries Slopbot failed to accept",
           "line": 248
+        },
+        {
+          "heading": "Story: Recover an uncertain queue submission without changing source authority",
+          "line": 333
         }
       ],
       "rules": [
@@ -45873,8 +45877,38 @@
           ]
         },
         {
+          "heading": "Story: Redeliver the deliveries Slopbot failed to accept / A failed delivery is redelivered at most three times, never once accepted, and at most 100 a run",
+          "line": 257,
+          "definitions": [
+            "Redelivery",
+            "noRedelivery",
+            "redeliveryAttemptsPerGuid",
+            "redeliveriesPerRun",
+            "redeliveryPagesPerRun",
+            "redeliverySettleSeconds",
+            "redeliveryWindowSeconds",
+            "failedDeliveryStatus",
+            "acceptedDeliveryStatus",
+            "inRedeliveryWindow",
+            "redelivers",
+            "afterRedelivery",
+            "afterAccepted",
+            "lawRedeliversOnlyAFailedDelivery",
+            "lawNeverRedeliversAnAcceptedGuid",
+            "lawAtMostThreeRedeliveriesPerGuid",
+            "lawRunIsBounded",
+            "lawAnEntryIsAskedForOnce",
+            "lawAcceptedStaysAccepted",
+            "statusValues",
+            "deliveryValues",
+            "ageSecondsValues",
+            "recordValues",
+            "sentThisRunValues"
+          ]
+        },
+        {
           "heading": "Story: Recover an uncertain queue submission without changing source authority / An accepted reopen pins exact source before sending",
-          "line": 250,
+          "line": 335,
           "definitions": [
             "validReopen",
             "canBindReopen",
@@ -45890,7 +45924,7 @@
         },
         {
           "heading": "Story: Recover an uncertain queue submission without changing source authority / A downstream reopen decision rechecks the exact retained source",
-          "line": 300,
+          "line": 385,
           "definitions": [
             "reopenDecision",
             "canConfirmReopen",
@@ -45954,7 +45988,7 @@
         },
         {
           "target": "./jobQueue.md",
-          "line": 411
+          "line": 496
         }
       ]
     },
