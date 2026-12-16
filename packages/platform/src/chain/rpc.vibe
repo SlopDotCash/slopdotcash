@@ -17,7 +17,9 @@ export type RpcFailure = RpcUnavailable | RpcMalformed | RpcRefused | WrongChain
 
 export function boundedMessage(error: unknown): string {
   const text = error instanceof Error ? error.message : String(error)
-  return text.split(/Request body:/u)[0]?.replace(/[a-z][a-z0-9+.-]*:\/\/\S+/giu, "<url>").replace(/\s+/gu, " ").trim().slice(0, 400) || "unknown error"
+  const capped = text.split(/Request body:/u)[0]?.replace(/[a-z][a-z0-9+.-]*:\/\/\S+/giu, "<url>").replace(/\s+/gu, " ").trim().slice(0, 400) ?? ""
+  const last = capped.charCodeAt(capped.length - 1)
+  return (last >= 0xd800 && last <= 0xdbff ? capped.slice(0, -1) : capped) || "unknown error"
 }
 
 const sensitiveParam = /key|token|secret|auth|pass|sig|cred|jwt/iu
