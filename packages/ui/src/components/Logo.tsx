@@ -23,8 +23,13 @@ export type LogoProps = Omit<ComponentProps<"span">, "children"> & {
   label?: string;
 };
 
+export function logoLabelOf(label: string): string {
+  return label.trim() !== "" ? label : "Slop";
+}
+
 /** The Slop mark: an orange tile with an ink "S", alone or with its wordmark. */
-export function Logo({ variant = "default", size = "md", wordmark = false, label = "Slop", className, ...props }: LogoProps) {
+export function Logo({ variant = "default", size = "md", wordmark = false, label: given = "Slop", className, ...props }: LogoProps) {
+  const label = logoLabelOf(given);
   const { tile, ink } = marks[variant];
   const [type, side, name] = sizes[size];
   const dot = label.indexOf(".");
