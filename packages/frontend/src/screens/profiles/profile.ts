@@ -97,7 +97,8 @@ export function moneyReceived({ tier, cycles, direct, vault }: MoneyParts): bigi
 
 /** @throws {never} */
 export function censusMatches(people: ReadonlyArray<ProfileRecord>, login: string, actorId: string | undefined): ReadonlyArray<ProfileRecord> {
-  return people.filter((person) => (actorId ? person.id === actorId : person.login.toLowerCase() === login.toLowerCase()));
+  const wanted = login.trim().toLowerCase();
+  return people.filter((person) => (actorId ? person.id === actorId : wanted !== "" && person.login.trim().toLowerCase() === wanted));
 }
 
 /** @throws {never} */
