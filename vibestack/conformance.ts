@@ -485,7 +485,7 @@ export function planModel<S, E>(
   }
   const ordered = orderEventsDiverse(events);
   const allTransitions = [...new Set([...(options.transitions ?? []), ...ordered.map((item) => item.type)])].sort(compareText);
-  if (!ordered.length || maxStates === 0 || maxPaths === 0) {
+  if (!ordered.length || maxStates === 0 || maxDepth === 0 || maxPaths === 0) {
     return {
       strategy,
       paths: [],
