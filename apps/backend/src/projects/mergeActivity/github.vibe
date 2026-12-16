@@ -127,7 +127,7 @@ function maintainer(node: Associated) {
 export function mergeActivityNextCursor(info: PageInfo, seen: ReadonlySet<string>): string | null | "refused" {
   if (!info.hasNextPage) return null
   const next = info.endCursor
-  return next === null || next === "" || seen.has(next) ? "refused" : next
+  return next === null || next === "" || /\s/u.test(next) || seen.has(next) ? "refused" : next
 }
 
 function failureOf(error: GitHubFailure) {
