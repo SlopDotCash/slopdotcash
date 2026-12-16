@@ -33,6 +33,13 @@ export const completedReviewWithoutVerdictIsNotClear = vectors<ScanReviewOutcome
       ],
     ],
     [
+      { status: "completed", verdict: "no-findings", risk: null },
+      [
+        { tone: "warning", icon: "review", label: "Primary: no risk" },
+        { tone: "info", icon: "note", label: "Slop-side block" },
+      ],
+    ],
+    [
       { status: "completed", verdict: "no-findings", risk: "low" },
       [
         { tone: "success", icon: "pass", label: "Primary: clear" },
