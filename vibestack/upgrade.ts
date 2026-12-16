@@ -692,8 +692,12 @@ function isCatalogAllowedVersion(spec: string): boolean {
   return !/^(?:file:|link:|workspace:|https?:|git\+|git:|github:)/i.test(spec);
 }
 
-function formatYamlScalar(value: string): string {
-  return /[:\s#"'{}[\],&*?|>!%@`]/.test(value) ? JSON.stringify(value) : value;
+export function formatYamlScalar(value: string): string {
+  const plain = value !== ""
+    && !/^(?:true|false|null|~|yes|no|on|off)$/i.test(value)
+    && !/^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/.test(value)
+    && !/^[-?:](?:\s|$)/.test(value);
+  return plain && !/[:\s#"'{}[\],&*?|>!%@`]/.test(value) ? value : JSON.stringify(value);
 }
 
 /** The key a top-level line of pnpm-workspace.yaml opens a block of indented lines with, a comment after it allowed; none for a key written with its value. */
