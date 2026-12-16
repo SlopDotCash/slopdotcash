@@ -83,7 +83,7 @@ export function issued(names: Names, space: Namespace) {
 }
 
 export function requestKeyOf(githubId: string, requestKey: string) {
-  return `${githubId}\n${requestKey}`
+  return `${githubId.length}:${githubId}\n${requestKey}`
 }
 
 export function seconds(iso: string) {
