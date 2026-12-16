@@ -1,0 +1,11 @@
+// spec/backend/sponsorProgrammes.md, "Only an out-of-rotation project unlocks a sponsor reallocation or refund intent"
+import { assert, describe, it } from "@effect/vitest"
+import { intentExecutable } from "../src/sponsors/routes.vibe"
+
+describe("sponsor intent execution", () => {
+  it("executes only while the project is still out of rotation", () => {
+    assert.strictEqual(intentExecutable({ out_of_rotation: 1 }), true)
+    assert.strictEqual(intentExecutable({ out_of_rotation: 0 }), false)
+    assert.strictEqual(intentExecutable({ out_of_rotation: 2 }), false)
+  })
+})
