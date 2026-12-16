@@ -191,7 +191,7 @@ function urlReferences(text: string): ReadonlyArray<UrlReference> {
   for (const match of text.matchAll(/<(img|video|source)\b[^>]*\bsrc\s*=\s*["'](https:\/\/[^"']+)["'][^>]*>/gi)) {
     add(match[2] ?? "", (match[1] ?? "").toLowerCase() === "img" ? "image" : "video");
   }
-  for (const match of text.matchAll(/https:\/\/[^\s<>"'`)\]]+/gi)) {
+  for (const match of text.matchAll(/https:\/\/(?:[^\s<>"'()[\]]|\([^\s<>"'()[\]]*\))+/gi)) {
     add(match[0].replace(/[.,;:!?]+$/g, ""), "link");
   }
   return references;

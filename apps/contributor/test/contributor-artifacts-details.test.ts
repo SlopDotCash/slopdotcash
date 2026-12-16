@@ -48,3 +48,16 @@ test("planArtifacts still stops at a blank line after a single-line closed <deta
 
   expect(planned.references.map((ref) => ref.url)).toEqual([logUrl]);
 });
+
+test("bare artifact URLs keep balanced parentheses in the filename", () => {
+  const url =
+    "https://github.com/Acme/widgets/releases/download/pr-evidence-123/shot_(1).png";
+  const body = ["<!-- evidence-row:after-screenshots -->", `Proof: (${url})`].join("\n");
+  const planned = planArtifacts({
+    body,
+    rows: [{ id: "after-screenshots", label: "After screenshots" }],
+    uploadsOnly: false,
+    repositories: ["Acme/widgets"],
+  });
+  expect(planned.references.map((ref) => ref.url)).toEqual([url]);
+});
