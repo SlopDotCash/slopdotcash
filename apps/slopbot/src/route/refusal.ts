@@ -41,7 +41,22 @@ function patternRefuses(pattern: string, value: string): boolean {
   }
 }
 
+function branches(value: unknown): ReadonlyArray<JsonSchema> {
+  return Array.isArray(value) ? value.filter(isSchema) : [];
+}
+
 function walk(value: unknown, schema: JsonSchema, path: string): string | undefined {
+  const anyOf = branches(schema.anyOf);
+  if (anyOf.length > 0 && !anyOf.some((branch) => walk(value, branch, path) === undefined))
+    return `${at(path)} does not match any allowed form`;
+  const oneOf = branches(schema.oneOf);
+  if (oneOf.length > 0 && oneOf.filter((branch) => walk(value, branch, path) === undefined).length !== 1)
+    return `${at(path)} does not match exactly one allowed form`;
+  for (const branch of branches(schema.allOf)) {
+    const problem = walk(value, branch, path);
+    if (problem !== undefined) return problem;
+  }
+  if (isSchema(schema.not) && walk(value, schema.not, path) === undefined) return `${at(path)} matches a forbidden form`;
   const type = schema.type;
   const types = Array.isArray(type) ? type.filter((entry): entry is string => typeof entry === "string") : typeof type === "string" ? [type] : [];
   if (types.length > 0 && !types.some((entry) => typeMatches(value, entry))) return `${at(path)} is ${jsonType(value)}, expected ${types.join(" or ")}`;
