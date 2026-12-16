@@ -144,9 +144,10 @@ export function mergeActivityCardLine(rows: ReadonlyArray<MergeActivityRow> | un
   return parts.join(" · ");
 }
 
+const named = Schema.String.check(Schema.isPattern(/^\S(?:.*\S)?$/u));
 const Cohort = Schema.Struct({ name: Schema.String, size: Schema.Number, classifiable: Schema.Number, aiPrimary: Schema.Number, aiExternalPr: Schema.Number });
 const Focus = Schema.Struct({ area: Schema.String, repos: Schema.Number, prs: Schema.Number, contributors: Schema.Number, primaryContributors: Schema.Number });
-const Repository = Schema.Struct({ repo: Schema.String, prs: Schema.Number, contributors: Schema.Number, stars: Schema.Number });
+const Repository = Schema.Struct({ repo: named, prs: Schema.Number, contributors: Schema.Number, stars: Schema.Number });
 const WhoBuilds = Schema.Struct({
   generatedAt: Schema.String,
   leaderboardGeneratedAt: Schema.String,
@@ -165,8 +166,8 @@ const WhoBuilds = Schema.Struct({
   focus: Schema.Array(Focus),
   topAi: Schema.Array(Schema.Struct({ ...Repository.fields, desc: Schema.String })),
   recognizable: Schema.Array(Repository),
-  topOther: Schema.Array(Schema.Struct({ repo: Schema.String, prs: Schema.Number, area: Schema.String, stars: Schema.Number, desc: Schema.String })),
-  massAccounts: Schema.Array(Schema.Struct({ login: Schema.String, prs: Schema.Number, repos: Schema.Number })),
+  topOther: Schema.Array(Schema.Struct({ repo: named, prs: Schema.Number, area: Schema.String, stars: Schema.Number, desc: Schema.String })),
+  massAccounts: Schema.Array(Schema.Struct({ login: named, prs: Schema.Number, repos: Schema.Number })),
 });
 
 type WhoBuildsRecord = typeof WhoBuilds.Type;
