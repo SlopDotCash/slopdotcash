@@ -29,6 +29,10 @@ export type ConfirmDialogProps = {
   trigger?: ReactElement;
 };
 
+export function actionLabelOf(label: string, fallback: string): string {
+  return label.trim() !== "" ? label : fallback;
+}
+
 /** The confirmation of one irreversible step and the one way to change it: the generated confirmation machine. */
 export const useConfirmation = (start: Confirmation = initial) => useReducer(step, start);
 
@@ -38,7 +42,9 @@ export const useConfirmation = (start: Confirmation = initial) => useReducer(ste
  * spec/ui/confirmation.md, "Only an explicit confirm starts the work"; "The work's answer closes the dialog or keeps it open with the reason".
  * @model spec/ui/confirmation.md
  */
-export function ConfirmDialog({ state, onSend, title, children, confirmLabel, cancelLabel = "Cancel", destructive = false, reason, trigger }: ConfirmDialogProps) {
+export function ConfirmDialog({ state, onSend, title, children, confirmLabel: givenConfirm, cancelLabel: givenCancel = "Cancel", destructive = false, reason, trigger }: ConfirmDialogProps) {
+  const confirmLabel = actionLabelOf(givenConfirm, "Confirm");
+  const cancelLabel = actionLabelOf(givenCancel, "Cancel");
   const send = (event: ConfirmationEvent) => {
     if (enabled(state, event)) onSend(event);
   };
