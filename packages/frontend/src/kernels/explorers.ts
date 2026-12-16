@@ -46,9 +46,10 @@ export function transactionUrl(network: string, id: string | null | undefined): 
 
 /** @throws {never} */
 export function assetUrl({ kind, network, address }: ExplorerAsset): string {
+  const trimmed = address.trim().replace(/\p{Cf}/gu, "");
   if (network === "solana") {
-    if (kind === "native") return "https://solscan.io/";
-    return address.endsWith("pump") ? `https://pump.fun/coin/${encodeURIComponent(address)}` : `https://solscan.io/token/${encodeURIComponent(address)}`;
+    if (kind === "native" || trimmed === "") return "https://solscan.io/";
+    return trimmed.endsWith("pump") ? `https://pump.fun/coin/${encodeURIComponent(trimmed)}` : `https://solscan.io/token/${encodeURIComponent(trimmed)}`;
   }
-  return kind === "native" ? `${evmExplorerOrigin(network)}/` : `${evmExplorerOrigin(network)}/token/${encodeURIComponent(address)}`;
+  return kind === "native" || trimmed === "" ? `${evmExplorerOrigin(network)}/` : `${evmExplorerOrigin(network)}/token/${encodeURIComponent(trimmed)}`;
 }
