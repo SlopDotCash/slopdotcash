@@ -110,20 +110,28 @@ export function cacheCredentials(env: NodeJS.ProcessEnv, args: string[], declare
 }
 
 const packageVersions = new Map<string, { file: string; stamp: string; version: string }>();
-export function packageVersion(dep: string): string {
-  const known = packageVersions.get(dep);
+export function packageVersion(dep: string, startDir: string = import.meta.dirname): string {
+  const cacheKey = `${startDir}\0${dep}`;
+  const known = packageVersions.get(cacheKey);
   if (known) {
     try {
       if (stamp([known.file]) === known.stamp) return known.version;
     } catch { /* search again below */ }
   }
-  for (let dir = import.meta.dirname; dir !== path.dirname(dir); dir = path.dirname(dir)) {
+  for (let dir = startDir; ; dir = path.dirname(dir)) {
     const file = path.join(dir, "node_modules", dep, "package.json");
     if (fs.existsSync(file)) {
-      const version = `${dep}@${JSON.parse(fs.readFileSync(file, "utf8")).version}`;
-      packageVersions.set(dep, { file, stamp: stamp([file]), version });
-      return version;
+      try {
+        const parsed: unknown = JSON.parse(fs.readFileSync(file, "utf8"));
+        const raw = typeof parsed === "object" && parsed !== null ? (parsed as { version?: unknown }).version : undefined;
+        if (typeof raw === "string" && raw.trim()) {
+          const version = `${dep}@${raw}`;
+          packageVersions.set(cacheKey, { file, stamp: stamp([file]), version });
+          return version;
+        }
+      } catch { /* a malformed package.json names no version; keep looking upward */ }
     }
+    if (dir === path.dirname(dir)) break;
   }
   return dep;
 }
