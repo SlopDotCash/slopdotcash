@@ -29,9 +29,9 @@ const TS_MANIFESTS = ["package.json"] as const;
 const TS_LOCKFILES = ["pnpm-lock.yaml", "package-lock.json", "yarn.lock"] as const;
 const TS_IGNORE_DIRS = ["node_modules", "dist", ".vibe", ".turbo"] as const;
 
-function packageHasReact(ownerDir: string): boolean {
+export function packageHasReact(ownerDir: string): boolean {
   const pkg = manifest(ownerDir);
-  return ["dependencies", "devDependencies", "peerDependencies"].some((kind) => Boolean(pkg[kind]?.react));
+  return ["dependencies", "devDependencies", "peerDependencies", "optionalDependencies"].some((kind) => Boolean(pkg[kind]?.react));
 }
 
 function conformanceStub(name: string, source: string): string {
