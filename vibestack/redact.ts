@@ -98,6 +98,10 @@ const SECRET_VALUE_PATTERNS: readonly SecretPattern[] = [
   { name: "pypi-token", regex: /\bpypi-AgEI[A-Za-z0-9_-]{20,}\b/g },
   { name: "crates-token", regex: /\bcio[A-Za-z0-9]{20,}\b/g },
   { name: "npm-token", regex: /\bnpm_[A-Za-z0-9]{20,}\b/g },
+  { name: "signalwire-token", regex: /\b(?:PT[A-Za-z0-9]{48}|(?:swapi_|swpat_|swpsk_)[A-Za-z0-9]{36}|(?:pat_|PSK_)[A-Za-z0-9]{24})(?![A-Za-z0-9])/g },
+  { name: "builder-key", regex: /\bb[pt]k-[A-Za-z0-9_-]{20,}(?![A-Za-z0-9_-])/g },
+  { name: "fauna-secret", regex: /\bfn[A-Za-z0-9_-]{37,38}(?![A-Za-z0-9_-])/g },
+  { name: "descope-key", regex: /\bK2[A-Za-z0-9]{60,}(?![A-Za-z0-9])/g },
   {
     name: "rpc-provider-url-key",
     regex: /\b(?:https?|wss?):\/\/[a-z0-9.-]+\.(?:g\.alchemy\.com\/v2\/|infura\.io\/(?:ws\/)?v3\/|helius-rpc\.com\/\?api-key=)[A-Za-z0-9_-]{12,}/gi,
