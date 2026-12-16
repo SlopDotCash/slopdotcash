@@ -181,7 +181,23 @@ function enrollment(names: Names, githubId: string, preferences: ReadonlyArray<P
   }
 }
 
+export function verificationRowShaped(row: VerificationRow): boolean {
+  const instant = (text: string) => /^\d{4}-\d{2}-\d{2}T/u.test(text) && Number.isFinite(Date.parse(text))
+  const created = Date.parse(row.created_at)
+  const settled = (text: string | null) => text === null || (instant(text) && Date.parse(text) >= created)
+  return row.id.trim() !== "" && /^[1-9][0-9]*$/u.test(row.github_id)
+    && row.request_key.trim() !== "" && /^[^\s@]+@[^\s@]+\.[^\s@]+$/u.test(row.email)
+    && row.address_key.trim() !== "" && row.token_hash.trim() !== ""
+    && (row.activity_enabled === 0 || row.activity_enabled === 1)
+    && (row.security_enabled === 0 || row.security_enabled === 1)
+    && instant(row.created_at) && instant(row.expires_at) && Date.parse(row.expires_at) > created
+    && settled(row.cancelled_at) && settled(row.consumed_at)
+    && !(row.cancelled_at !== null && row.consumed_at !== null)
+    && (row.destination_version === null || row.destination_version.trim() !== "")
+}
+
 effect function verificationOf(names: Names, row: VerificationRow) {
+  if (!verificationRowShaped(row)) throw new RowMismatch({ text: "notification_email_verifications", issue: `verification ${row.id} is not shaped` })
   const id = intern(names, "verification", row.id)
   const consumed = row.consumed_at !== null
   return {
