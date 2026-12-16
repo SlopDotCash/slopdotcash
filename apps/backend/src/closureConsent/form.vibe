@@ -41,7 +41,7 @@ export function withClosureScope(manifest: Json, scope: ClosureScope): Json {
   const slopbot = objectOf(manifest.slopbot) ?? {}
   const others = Object.fromEntries(Object.entries(slopbot).filter(([key]) => key !== "closureScope"))
   const { slopbot: _dropped, ...rest } = manifest
-  if (scope === "SlopOnly") return Object.keys(others).length === 0 ? rest : { ...rest, slopbot: others }
+  if (scope === "SlopOnly" || !checkedIn(manifest)) return Object.keys(others).length === 0 ? rest : { ...rest, slopbot: others }
   return { ...rest, slopbot: { ...others, closureScope: "all_prs" } }
 }
 

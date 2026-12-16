@@ -1,0 +1,13 @@
+// spec/backend/closureConsent.md, "Automatic closure covers slop.cash pull requests by default unless the maintainer opts into closing all pull requests"
+import { assert, describe, it } from "@effect/vitest"
+import { withClosureScope } from "../src/closureConsent/form.vibe"
+
+describe("closure scope consent", () => {
+  it("records the wider scope only with consent", () => {
+    assert.deepStrictEqual(withClosureScope({ slopbot: { automaticClosure: true } }, "AllPullRequests"), { slopbot: { automaticClosure: true, closureScope: "all_prs" } })
+  })
+  it("drops the wider scope without consent", () => {
+    assert.deepStrictEqual(withClosureScope({ slopbot: { automaticClosure: false, closureScope: "all_prs" } }, "AllPullRequests"), { slopbot: { automaticClosure: false } })
+    assert.deepStrictEqual(withClosureScope({}, "AllPullRequests"), {})
+  })
+})
