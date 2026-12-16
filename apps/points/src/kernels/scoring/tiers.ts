@@ -11,19 +11,19 @@ export const scoreTiers: ScoreTier[] = ["micro", "small", "medium", "large", "xl
 /** @throws {never} */
 //@ pure
 export function scoreTierThirds(tier: ScoreTier): number {
-  return tier === "micro" ? 1 : tier === "small" ? 3 : tier === "medium" ? 9 : tier === "large" ? 24 : tier === "xl" ? 45 : 75;
+  return tier === "micro" ? 1 : tier === "small" ? 3 : tier === "medium" ? 9 : tier === "large" ? 24 : tier === "xl" ? 45 : tier === "exceptional" ? 75 : 0;
 }
 
 /** @throws {never} */
 //@ pure
 export function valueTierThirds(tier: ValueTier): number {
-  return tier === "none" ? 0 : tier === "micro" ? 1 : tier === "small" ? 3 : tier === "medium" ? 9 : tier === "large" ? 24 : tier === "xl" ? 45 : 75;
+  return tier === "none" ? 0 : tier === "micro" ? 1 : tier === "small" ? 3 : tier === "medium" ? 9 : tier === "large" ? 24 : tier === "xl" ? 45 : tier === "exceptional" ? 75 : 0;
 }
 
 /** @throws {never} */
 //@ pure
 export function reviewTierThirds(tier: ReviewTier): number {
-  return tier === "none" ? 0 : tier === "triage" ? 1 : tier === "standard" ? 3 : tier === "deep" ? 9 : 24;
+  return tier === "none" ? 0 : tier === "triage" ? 1 : tier === "standard" ? 3 : tier === "deep" ? 9 : tier === "specialist" ? 24 : 0;
 }
 
 /** @throws {never} */
@@ -57,7 +57,8 @@ export function valueTierBand(tier: ValueTier): number {
     : tier === "medium" ? 2
     : tier === "large" ? 3
     : tier === "xl" ? 4
-    : 5;
+    : tier === "exceptional" ? 5
+    : 0;
 }
 
 /** @throws {never} */
