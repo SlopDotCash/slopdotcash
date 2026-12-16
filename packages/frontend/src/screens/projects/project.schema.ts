@@ -17,6 +17,21 @@ const Asset = Schema.Struct({
 
 const Budget = Schema.Struct({ committedMinor: Schema.String, fundingState: Schema.Literals(["pledged", "committed"]), monthlyCapDisplay: Schema.String });
 
+const monthlyCapDisplayOf = (value: string, asset: { readonly kind: string; readonly symbol: string; readonly decimals: number } | undefined): string | undefined => {
+  if (!/^(?:0|[1-9]\d*)$/u.test(value)) return undefined;
+  const amount = BigInt(value);
+  const grouped = (whole: bigint) => whole.toString().replace(/\B(?=(\d{3})+(?!\d))/gu, ",");
+  if (asset === undefined || asset.kind === "stablecoin") {
+    if (amount > 1_000_000_000_000_000n || amount % 10_000n !== 0n) return undefined;
+    const cents = Number((amount % 1_000_000n) / 10_000n);
+    return `$${grouped(amount / 1_000_000n)}${cents === 0 ? "" : `.${String(cents).padStart(2, "0")}`}`;
+  }
+  if (value.length > 39 || amount > (1n << 128n) - 1n || !Number.isInteger(asset.decimals) || asset.decimals < 0 || asset.decimals > 36) return undefined;
+  const scale = 10n ** BigInt(asset.decimals);
+  const fraction = (amount % scale).toString().padStart(asset.decimals, "0").replace(/0+$/u, "");
+  return `${grouped(amount / scale)}${fraction === "" ? "" : `.${fraction}`} ${asset.symbol}`;
+};
+
 const Reward = Schema.Struct({
   kind: Schema.Literals(["monthly-pool", "external-prize-share"]),
   monthlyCapMinor: Schema.String,
@@ -63,7 +78,7 @@ export const ProjectRecord = Schema.Struct({
   rewardAsset: Schema.optional(Asset),
   securityBounty: Schema.optional(Bounty),
   escrow: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Struct({ network: Schema.String, vault: Schema.String, kind: Schema.optional(Schema.String) })) })),
-});
+}).check(Schema.makeFilter((project) => project.reward.kind !== "monthly-pool" || (project.reward.monthlyCapDisplay.length <= 80 && monthlyCapDisplayOf(project.reward.monthlyCapMinor, project.rewardAsset) === project.reward.monthlyCapDisplay), { expected: "the monthly pool cap display spells its monthly cap" }));
 
 export type ProjectRecord = typeof ProjectRecord.Type;
 
