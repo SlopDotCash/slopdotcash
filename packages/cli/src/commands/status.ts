@@ -29,6 +29,14 @@ function readJsonRecord(filePath: string): Record<string, unknown> | undefined {
   return parsed as Record<string, unknown>;
 }
 
+function hasGenDirectory(dir: string): boolean {
+  try {
+    return fs.statSync(path.join(dir, "gen")).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
 function readScriptNames(manifest: Record<string, unknown>): readonly string[] {
   const scripts = manifest.scripts;
   if (typeof scripts !== "object" || scripts === null || Array.isArray(scripts)) return [];
@@ -56,7 +64,7 @@ function listWorkspacePackages(rootDir: string): readonly PackageSummary[] {
       name,
       path: relPath,
       scripts: readScriptNames(manifest),
-      hasGen: fs.existsSync(path.join(pkgDir, "gen")),
+      hasGen: hasGenDirectory(pkgDir),
     });
   }
   return results;
@@ -127,7 +135,7 @@ export const statusCommand = defineCommand({
 
     const data: WorkspaceStatus = {
       project,
-      rootGen: fs.existsSync(path.join(ctx.rootDir, "gen")),
+      rootGen: hasGenDirectory(ctx.rootDir),
       specs: listSpecs(ctx.rootDir),
       packages,
     };
