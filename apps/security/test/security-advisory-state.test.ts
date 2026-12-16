@@ -14,6 +14,13 @@ describe("advisoryGithubLine", () => {
     });
   });
 
+  it("labels a withdrawn advisory instead of hiding its GitHub line", () => {
+    expect(advisoryGithubLine({ githubState: "withdrawn", receiptState: "duplicate", maintainer: true })).toEqual({
+      label: "Withdrawn",
+      closeOnGithub: false,
+    });
+  });
+
   it("returns null for unknown states including Object.prototype property names", () => {
     expect(advisoryGithubLine({ githubState: "toString", receiptState: "duplicate", maintainer: true })).toBeNull();
     expect(advisoryGithubLine({ githubState: "constructor", receiptState: "rejected", maintainer: false })).toBeNull();
