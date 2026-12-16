@@ -16,10 +16,18 @@ function isDelivery(state: string): state is keyof typeof deliveries {
   return Object.hasOwn(deliveries, state)
 }
 
+export function consentedDestinationOf(found: Destination | undefined) {
+  return found !== undefined && found.email.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/u.test(found.email)
+    && /^\S{1,256}$/u.test(found.destination_version)
+    && /^\d{4}-\d{2}-\d{2}T/u.test(found.verified_at) && Number.isFinite(Date.parse(found.verified_at))
+    ? { address: found.email, version: found.destination_version }
+    : undefined
+}
+
 effect function consented(githubId: string, category: "SecurityMail" | "ActivityMail") {
   const enabled = category === "SecurityMail" ? sql`p.security_enabled = 1` : sql`p.enabled = 1`
   const found = try first(Destination, sql`SELECT d.email, d.destination_version, d.verified_at FROM notification_email_destinations d JOIN notification_email_preferences p ON p.github_id = d.github_id WHERE d.github_id = ${githubId} AND ${enabled} AND p.destination_version = d.destination_version`)
-  return found === undefined ? undefined : { address: found.email, version: found.destination_version }
+  return consentedDestinationOf(found)
 }
 
 effect function enrollment(githubId: string) {
