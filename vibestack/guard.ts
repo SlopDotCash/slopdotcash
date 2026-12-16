@@ -273,11 +273,71 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+/** Tailwind options that take the next word as their value, so that value is never read as an output option. */
+const TAILWIND_VALUES = new Set(["input", "config", "content"]);
+
+/**
+ * The files a Tailwind CLI run writes: the `--output`/`-o` file it compiles to, under `--cwd` when that is given,
+ * and for `init` the config file it creates (`tailwind.config.js`, `tailwind.config.ts` with `--ts`, or the name
+ * given) plus `postcss.config.js` with `-p`/`--postcss`. A run with no output counts nothing, since it prints to
+ * stdout, and neither do a `-` output, the print-and-exit runs (`--help`, `--version`), `canonicalize`, or
+ * options after `--`.
+ */
+const tailwindWrites = (rest: string[]): string[] => {
+  if (rest[0] === "canonicalize") return [];
+  if (rest[0] === "init") {
+    let config: string | undefined, postcss = false, ts = false, exits = false, operands = false;
+    for (const word of rest.slice(1)) {
+      if (word === "--" && !operands) { operands = true; continue; }
+      if (!operands && (word === "--help" || word === "-h")) exits = true;
+      else if (!operands && (word === "-p" || word === "--postcss" || (/^-[a-zA-Z]+$/.test(word) && word.includes("p")))) postcss = true;
+      else if (!operands && word === "--ts") ts = true;
+      else if ((operands || !word.startsWith("-")) && config === undefined) config = word;
+    }
+    if (exits) return [];
+    return [config ?? (ts ? "tailwind.config.ts" : "tailwind.config.js"), ...(postcss ? ["postcss.config.js"] : [])];
+  }
+  const args = rest[0] === "build" ? rest.slice(1) : rest;
+  let exits = false;
+  let output: string | undefined, cwd: string | undefined;
+  for (let at = 0; at < args.length; at++) {
+    const word = args[at]!;
+    if (word === "--") break;
+    const long = /^--([\w-]+)(?:=(.*))?$/.exec(word);
+    if (long) {
+      const name = long[1]!, inline = long[2];
+      const value = () => inline ?? (args[at + 1] !== undefined && !args[at + 1]!.startsWith("-") ? args[++at] : undefined);
+      if (name === "output") output = value();
+      else if (name === "cwd") cwd = value();
+      else if (name === "help" || name === "version") exits = true;
+      else if (name === "postcss") { if (inline === undefined) value(); }
+      else if (inline === undefined && TAILWIND_VALUES.has(name)) value();
+      continue;
+    }
+    if (/^-[a-zA-Z]/.test(word)) {
+      for (let i = 1; i < word.length; i++) {
+        const letter = word[i]!;
+        if (letter === "h") { exits = true; continue; }
+        if ("oic".includes(letter)) {
+          const attached = word.slice(i + 1).replace(/^=/, "");
+          const value = attached !== "" ? attached : args[at + 1] !== undefined && !args[at + 1]!.startsWith("-") ? args[++at] : undefined;
+          if (letter === "o") output = value;
+          break;
+        }
+      }
+    }
+  }
+  if (exits || !output || output === "-") return [];
+  return [cwd && !path.isAbsolute(output) ? path.join(cwd, output) : output];
+};
+
+/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and the files a Tailwind CLI run writes, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = command(words);
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    const tailwind = verb !== undefined && /^(?:tailwindcss(?:@\S+)?|@tailwindcss\/cli(?:@\S+)?)$/.test(verb) ? tailwindWrites(rest) : [];
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...tailwind].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
