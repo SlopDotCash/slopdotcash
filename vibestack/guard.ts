@@ -273,11 +273,74 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+/**
+ * The directories a Hugo run writes when it is told where: `-d`/`--destination`, the filesystem path a
+ * build (the bare `hugo` command, or `hugo build`) writes its published files to, resolved against
+ * the project `--source` names (the directory it runs in by default), since a relative destination is
+ * relative to that source; `--cacheDir`, its filesystem cache; and the `--trace` file. `hugo server`
+ * writes and serves from the destination by default too. A run naming none of them is not counted:
+ * the `public` destination and the temporary cache defaults are the project configuration's to move.
+ * `--renderToMemory` renders instead of writing the destination, and `--ignoreCache` ignores the
+ * cache, so neither directory is counted then. Only a build or the server writes there: `config`,
+ * `list` and `version` print, and `--help` prints and exits. An option value that merely names
+ * something to read or serve (`--config`, `--contentDir`, `--baseURL`) is not a write.
+ */
+function hugoWrites(rest: string[], dir: string): string[] {
+  const valued = new Set(["baseURL", "bind", "clock", "config", "configDir", "contentDir", "disableKinds", "environment", "ignoreVendorPaths", "layoutDir", "liveReloadPort", "logLevel", "poll", "port", "renderSegments", "theme", "themesDir"]);
+  let subcommand: string | undefined, destination: string | undefined, cacheDir: string | undefined, source: string | undefined, trace: string | undefined;
+  let renderToMemory = false, ignoreCache = false, literal = false;
+  const take = (at: number) => rest[at + 1] !== undefined && !rest[at + 1]!.startsWith("-") ? rest[at + 1] : undefined;
+  for (let at = 0; at < rest.length; at++) {
+    const word = rest[at]!;
+    if (literal) continue;
+    if (word === "--") { literal = true; continue; }
+    if (!word.startsWith("-") || word === "-") { subcommand ??= word; continue; }
+    if (word.startsWith("--")) {
+      const eq = word.indexOf("=");
+      const name = eq === -1 ? word.slice(2) : word.slice(2, eq);
+      let value = eq === -1 ? undefined : word.slice(eq + 1);
+      if ((name === "help" || name === "version") && value !== "false") return [];
+      if (value === undefined && (name === "destination" || name === "cacheDir" || name === "source" || name === "trace" || valued.has(name))) {
+        value = take(at);
+        if (value !== undefined) at++;
+      }
+      if (name === "destination") destination = value ?? destination;
+      else if (name === "cacheDir") cacheDir = value ?? cacheDir;
+      else if (name === "source") source = value ?? source;
+      else if (name === "trace") trace = value ?? trace;
+      else if (name === "renderToMemory") renderToMemory = value !== "false";
+      else if (name === "ignoreCache") ignoreCache = value !== "false";
+      continue;
+    }
+    const cluster = word.slice(1);
+    for (let i = 0; i < cluster.length; i++) {
+      const letter = cluster[i]!;
+      if (letter === "h") return [];
+      if (letter === "M") { renderToMemory = cluster.slice(i + 1) !== "=false"; continue; }
+      if ("dsbceltp".includes(letter)) {
+        let value: string | undefined = cluster.slice(i + 1).replace(/^=/, "") || undefined;
+        if (value === undefined) { value = take(at); if (value !== undefined) at++; }
+        if (letter === "d") destination = value ?? destination;
+        else if (letter === "s") source = value ?? source;
+        break;
+      }
+    }
+  }
+  if (subcommand !== undefined && subcommand !== "build" && subcommand !== "server") return [];
+  const out: string[] = [];
+  if (destination !== undefined && !renderToMemory) out.push(path.resolve(dir, source ?? ".", destination));
+  if (cacheDir !== undefined && !ignoreCache) out.push(path.resolve(dir, cacheDir));
+  if (trace !== undefined) out.push(path.resolve(dir, trace));
+  return [...new Set(out)];
+}
+
+/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and the directories a Hugo run writes, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = command(words);
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    const verbWrites = verb !== undefined && /^hugo(?:@.+)?$/.test(verb) ? hugoWrites(rest, dir) : [];
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...verbWrites].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
