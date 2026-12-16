@@ -47,7 +47,7 @@ export const implementationSlot = "0x360894a13ba1a3210667c828492db98dca3e2076cc3
 
 /** @throws {never} */
 export function units(value: number): bigint {
-  return Number.isSafeInteger(value) ? BigInt(value) : -1n;
+  return Number.isSafeInteger(value) && value >= 0 ? BigInt(value) : -1n;
 }
 
 /** @throws {never} */
