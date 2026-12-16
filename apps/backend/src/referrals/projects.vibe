@@ -28,16 +28,33 @@ function pathOf(pathname: string): Path {
   return rest === "/" ? "TrailingSlash" : "ChildPath"
 }
 
+export function registrationsOf(found: ReadonlyArray<ReferredRow>): ReadonlyArray<Registration> {
+  const byId = new Map<string, Registration>()
+  const conflicted = new Set<string>()
+  for (const row of found) {
+    if (row.status !== "active" && row.status !== "paused") continue
+    if (!/^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$/u.test(row.id)) continue
+    if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/u.test(row.created_at) || !Number.isFinite(Date.parse(row.created_at))) continue
+    if (!/^[1-9]\d{0,18}$/u.test(row.referrer_github_id)) continue
+    if (!/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$/u.test(row.referrer_github_login) || row.referrer_github_login.includes("--")) continue
+    const registration: Registration = {
+      projectId: row.id,
+      status: row.status === "active" ? "Active" : "Paused",
+      listedAt: row.created_at,
+      publicListing: true,
+      referrerId: row.referrer_github_id,
+      referrerLogin: row.referrer_github_login,
+    }
+    const current = byId.get(row.id)
+    if (current === undefined) byId.set(row.id, registration)
+    else if (JSON.stringify(current) !== JSON.stringify(registration)) conflicted.add(row.id)
+  }
+  return [...byId.values()].filter((registration) => !conflicted.has(registration.projectId))
+}
+
 effect function registrations() {
   const found = try rows(ReferredRow, sql`SELECT id, status, created_at, referrer_github_id, referrer_github_login FROM projects WHERE referrer_github_id IS NOT NULL AND referrer_github_login IS NOT NULL ORDER BY created_at, id`)
-  return found.map((row): Registration => ({
-    projectId: row.id,
-    status: row.status === "active" ? "Active" : "Paused",
-    listedAt: row.created_at,
-    publicListing: true,
-    referrerId: row.referrer_github_id,
-    referrerLogin: row.referrer_github_login,
-  }))
+  return registrationsOf(found)
 }
 
 effect function registry(method: Method, path: Path) {

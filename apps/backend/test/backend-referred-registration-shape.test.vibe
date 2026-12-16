@@ -1,0 +1,18 @@
+// spec/backend/referralProjects.md, "Every registered project with complete immutable attribution appears, in registry order"
+import { assert, describe, it } from "@effect/vitest"
+import { registrationsOf } from "../src/referrals/projects.vibe"
+
+const row = { id: "alpha", status: "active", created_at: "2026-12-16T00:00:00Z", referrer_github_id: "42", referrer_github_login: "ada" }
+
+describe("referred registration shape", () => {
+  it("does not serve an unknown status as paused or an unshaped referrer", () => {
+    assert.deepStrictEqual(registrationsOf([{ ...row, status: "removed" }]), [])
+    assert.deepStrictEqual(registrationsOf([{ ...row, referrer_github_id: "0042" }]), [])
+    assert.deepStrictEqual(registrationsOf([{ ...row, created_at: "zzz" }]), [])
+    assert.deepStrictEqual(registrationsOf([row, { ...row, status: "paused" }]), [])
+  })
+  it("keeps a shaped registration once", () => {
+    assert.deepStrictEqual(registrationsOf([row, row]).length, 1)
+    assert.deepStrictEqual(registrationsOf([row])[0]?.status, "Active")
+  })
+})
