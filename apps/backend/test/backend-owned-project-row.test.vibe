@@ -1,0 +1,23 @@
+// spec/backend/projects.md, "A project is one row of immutable revisions and separate application records"
+import { assert, describe, it } from "@effect/vitest"
+import { ownedProjectOf } from "../src/projects/owner/records.vibe"
+
+const row = {
+  id: "my-project", status: "active", revision: 2, manifest: "{}", manifest_sha256: "a".repeat(64),
+  created_at: "2026-12-01T00:00:00Z", updated_at: "2026-12-01T00:00:00Z",
+  source_application_id: null, referrer_github_id: null, referrer_github_login: null,
+}
+const manifest = { slug: "my-project", name: "My Project", listingTier: "community" }
+
+describe("owned project row", () => {
+  it("serves no unshaped owned project", () => {
+    assert.strictEqual(ownedProjectOf(row, { ...manifest, slug: "other-project" }), undefined)
+    assert.strictEqual(ownedProjectOf(row, { ...manifest, name: " " }), undefined)
+    assert.strictEqual(ownedProjectOf({ ...row, status: "archived" }, manifest), undefined)
+    assert.strictEqual(ownedProjectOf(row, { ...manifest, listingTier: "gold" }), undefined)
+    assert.strictEqual(ownedProjectOf({ ...row, revision: 0 }, manifest), undefined)
+  })
+  it("keeps a shaped owned project", () => {
+    assert.strictEqual(ownedProjectOf(row, manifest)?.slug, "my-project")
+  })
+})

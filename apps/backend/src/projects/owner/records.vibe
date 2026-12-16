@@ -1,5 +1,5 @@
 // spec/backend/projects.md, "A project is one row of immutable revisions and separate application records"; spec/backend/projects.md, "An applicant cancels a pending application or update without GitHub access"
-import { first, rows, sql } from "@repo/platform/d1"
+import { RowMismatch, first, rows, sql } from "@repo/platform/d1"
 import type { OwnedProject, ProjectRecord, PublicApplication } from "../../client/projectSetup.vibe"
 import { type Json, objectOf } from "./revisionChanges.ts"
 
@@ -104,8 +104,21 @@ function text(value: unknown): string {
   return typeof value === "string" ? value : ""
 }
 
+export function ownedProjectOf(row: StoredProject, manifest: Json): OwnedProject | undefined {
+  const slug = text(manifest.slug)
+  const name = text(manifest.name)
+  const listingTier = text(manifest.listingTier)
+  const shaped = /^[a-z0-9](?:[a-z0-9-]{0,41}[a-z0-9])?$/u.test(row.id) && slug === row.id
+    && name.trim() !== "" && (row.status === "active" || row.status === "paused")
+    && (listingTier === "community" || listingTier === "featured" || listingTier === "retired")
+    && Number.isSafeInteger(row.revision) && row.revision >= 1
+  return shaped ? { id: row.id, slug, name, status: row.status, listingTier, revision: row.revision } : undefined
+}
+
 export function ownedProject(row: StoredProject, manifest: Json): OwnedProject {
-  return { id: row.id, slug: text(manifest.slug), name: text(manifest.name), status: row.status, listingTier: text(manifest.listingTier), revision: row.revision }
+  const owned = ownedProjectOf(row, manifest)
+  if (owned === undefined) throw new RowMismatch({ text: `project ${row.id}`, issue: "a stored owned project is not shaped" })
+  return owned
 }
 
 export function applicationStatus(row: StoredApplication): string {
