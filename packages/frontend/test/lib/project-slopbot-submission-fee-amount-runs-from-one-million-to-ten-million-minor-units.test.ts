@@ -19,6 +19,7 @@ it('reads a project where a project slopbot submission fee amount runs from one 
   expect(projectOf(projectOfFields({ slopbot: { submissionFee: { enabled: true, amountMinor: "1000000" } } }))).toBeDefined();
   expect(projectOf(projectOfFields({ slopbot: { submissionFee: { enabled: true, amountMinor: "10000000" } } }))).toBeDefined();
   expect(projectOf(projectOfFields({ slopbot: { submissionFee: { enabled: false } } }))).toBeDefined();
+  expect(projectOf(projectOfFields({ slopbot: { submissionFee: { enabled: false, amountMinor: "500000" } } }))).toBeDefined();
   expect(projectOf(projectOfFields({}))).toBeDefined();
 });
 
