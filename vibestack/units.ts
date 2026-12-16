@@ -132,6 +132,7 @@ export function publishGen(root: string, staged: ReadonlyMap<string, string>, cl
   const needsOracle = skipRootTs || projectNeedsOracle(oracleRoot);
   const diskKeys = new Set<string>();
   let undo: string | undefined;
+  let undoCount = 0;
   try {
     for (const [file, text] of staged) {
       if (skipRootTs && isRootTsArtifact(dir, file)) continue;
@@ -144,7 +145,7 @@ export function publishGen(root: string, staged: ReadonlyMap<string, string>, cl
       let saved: string | undefined;
       if (previous !== undefined) {
         undo ??= fs.mkdtempSync(path.join(dir, ".undo-"));
-        saved = path.join(undo, path.basename(file));
+        saved = path.join(undo, String(undoCount++));
         try { fs.linkSync(file, saved); } catch { fs.renameSync(file, saved); }
       }
       changed.set(file, saved);
