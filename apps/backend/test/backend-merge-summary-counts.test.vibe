@@ -1,0 +1,19 @@
+// spec/backend/mergeActivity.md, "A success replaces the values; a failure keeps them with their date"
+import { assert, describe, it } from "@effect/vitest"
+import { summaryOf } from "../src/projects/mergeActivity/store.vibe"
+
+const row = (patch: object) => ({ project_id: "p", repository: "owner/repo", observed_at: "2026-12-01T00:00:00.000Z", attempted_at: "2026-12-01T00:00:00.000Z", failure: null, last_merged_at: null, waiting_outside: 2, waiting_capped: 0, merged_outside_30d: 3, median_merge_hours: 1.5, open_outside: 4, open_outside_capped: 1, wanted_label: null, wanted_issues: null, wanted_label_ready: null, ...patch })
+
+describe("merge summary counts", () => {
+  it("reads no summary from negative or fractional counts", () => {
+    const none = summaryOf(row({ observed_at: null }))
+    assert.deepStrictEqual(summaryOf(row({ waiting_outside: -1 })), none)
+    assert.deepStrictEqual(summaryOf(row({ merged_outside_30d: 1.5 })), none)
+    assert.deepStrictEqual(summaryOf(row({ median_merge_hours: -2 })), none)
+    assert.deepStrictEqual(summaryOf(row({ waiting_capped: 2 })), none)
+  })
+  it("keeps whole counts", () => {
+    assert.strictEqual(summaryOf(row({})).waitingOutside, 2)
+    assert.strictEqual(summaryOf(row({})).medianDoubled, 3)
+  })
+})

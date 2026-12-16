@@ -63,8 +63,15 @@ function hoursOf(iso: string | null) {
   return iso === null ? 0 : hourOf(millisOf(iso))
 }
 
-function summaryOf(stored: StoredRow): Summary {
-  if (stored.observed_at === null) return noSummary
+export function summaryOf(stored: StoredRow): Summary {
+  const count = (value: number | null) => value === null || (Number.isSafeInteger(value) && value >= 0)
+  const flag = (value: number | null) => value === null || value === 0 || value === 1
+  const median = stored.median_merge_hours
+  if (stored.observed_at === null || !Number.isFinite(millisOf(stored.observed_at))
+    || (stored.last_merged_at !== null && !Number.isFinite(millisOf(stored.last_merged_at)))
+    || !count(stored.waiting_outside) || !count(stored.merged_outside_30d) || !count(stored.open_outside)
+    || !flag(stored.waiting_capped) || !flag(stored.open_outside_capped)
+    || !(median === null || (Number.isFinite(median) && median >= 0))) return noSummary
   const waitingOutside = stored.waiting_outside ?? 0
   return {
     lastMergedAt: hoursOf(stored.last_merged_at),
