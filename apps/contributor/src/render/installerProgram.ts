@@ -148,8 +148,12 @@ def rate_limit_detail(error, authenticated):
     if not token_sent:
         parts.append("the anonymous budget is shared by every process behind this public IP")
     reset = error.headers.get("X-RateLimit-Reset")
-    if reset is not None and re.fullmatch(r"[0-9]+", reset):
-        reset_at = int(reset)
+    reset_at = None
+    if reset is not None and re.fullmatch(r"[0-9]{1,12}", reset):
+        candidate = int(reset)
+        if candidate <= 253402300799:
+            reset_at = candidate
+    if reset_at is not None:
         reset_text = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(reset_at))
         wait_minutes = max(0, math.ceil((reset_at - time.time()) / 60))
         parts.append(f"resets at {reset_text} (about {wait_minutes} min)")
