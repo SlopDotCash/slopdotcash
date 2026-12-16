@@ -51,3 +51,55 @@ describe("shell comments", () => {
     expect(shellWrites("echo ok # note\necho x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
   });
 });
+
+describe("shellWrites docusaurus", () => {
+  it("counts the directory a Docusaurus run writes", () => {
+    expect(shellWrites("docusaurus build --out-dir gen", "/repo")).toEqual(["/repo/gen"]);
+    expect(shellWrites("docusaurus build --out-dir=test/traces", "/repo")).toEqual(["/repo/test/traces"]);
+    expect(shellWrites("docusaurus build gen --out-dir .spec-cache", "/repo")).toEqual(["/repo/.spec-cache"]);
+    expect(shellWrites("docusaurus build --config gen/docusaurus.config.js --out-dir gen", "/repo")).toEqual(["/repo/gen"]);
+    expect(shellWrites("docusaurus build --locale fr --out-dir test/traces", "/repo")).toEqual(["/repo/test/traces"]);
+    expect(shellWrites("docusaurus build -l fr --out-dir gen", "/repo")).toEqual(["/repo/gen"]);
+    expect(shellWrites("docusaurus build -lfr --out-dir gen", "/repo")).toEqual(["/repo/gen"]);
+    expect(shellWrites("docusaurus build --dev --no-minify --bundle-analyzer --out-dir gen", "/repo")).toEqual(["/repo/gen"]);
+    expect(shellWrites("docusaurus build --out-dir build --out-dir gen", "/repo")).toEqual(["/repo/gen"]);
+    expect(shellWrites("docusaurus build --out-dir /elsewhere/gen", "/repo")).toEqual(["/elsewhere/gen"]);
+    expect(shellWrites("cd sub && docusaurus build --out-dir gen", "/repo")).toEqual(["/repo/sub/gen"]);
+    expect(shellWrites("cd sub && docusaurus build --out-dir ../gen", "/repo")).toEqual(["/repo/gen"]);
+    expect(shellWrites("docusaurus deploy --out-dir gen", "/repo")).toEqual(["/repo/gen"]);
+    expect(shellWrites("docusaurus deploy --target-dir gen --out-dir test/traces", "/repo")).toEqual(["/repo/test/traces"]);
+    expect(shellWrites("docusaurus deploy --locale fr --config gen/docusaurus.config.js --out-dir .spec-cache", "/repo")).toEqual(["/repo/.spec-cache"]);
+    expect(shellWrites("docusaurus deploy --skip-build=false --out-dir gen", "/repo")).toEqual(["/repo/gen"]);
+    expect(shellWrites("docusaurus serve --build --dir gen", "/repo")).toEqual(["/repo/gen"]);
+    expect(shellWrites("docusaurus serve --dir test/traces --build --port 3000 --host gen", "/repo")).toEqual(["/repo/test/traces"]);
+    expect(shellWrites("docusaurus serve -h gen -p 3000 --build --dir gen", "/repo")).toEqual(["/repo/gen"]);
+    expect(shellWrites("pnpm exec docusaurus build --out-dir gen", "/repo")).toEqual(["/repo/gen"]);
+    expect(shellWrites("npx docusaurus deploy --out-dir gen", "/repo")).toEqual(["/repo/gen"]);
+    expect(shellWrites("docusaurus build --out-dir gen --locale fr", "/repo")).toEqual(["/repo/gen"]);
+  });
+
+  it("does not count runs that write nowhere named", () => {
+    expect(shellWrites("docusaurus", "/repo")).toEqual([]);
+    expect(shellWrites("docusaurus build", "/repo")).toEqual([]);
+    expect(shellWrites("docusaurus build gen", "/repo")).toEqual([]);
+    expect(shellWrites("docusaurus build --config gen/docusaurus.config.js --locale gen", "/repo")).toEqual([]);
+    expect(shellWrites("docusaurus build --out-dir", "/repo")).toEqual([]);
+    expect(shellWrites("docusaurus build --out-dir=", "/repo")).toEqual([]);
+    expect(shellWrites("docusaurus deploy", "/repo")).toEqual([]);
+    expect(shellWrites("docusaurus deploy --skip-build --out-dir gen", "/repo")).toEqual([]);
+    expect(shellWrites("docusaurus deploy --target-dir gen", "/repo")).toEqual([]);
+    expect(shellWrites("docusaurus serve --dir gen", "/repo")).toEqual([]);
+    expect(shellWrites("docusaurus serve --build", "/repo")).toEqual([]);
+    expect(shellWrites("docusaurus start --host gen --port 3000 --config gen/docusaurus.config.js", "/repo")).toEqual([]);
+    expect(shellWrites("docusaurus clear gen", "/repo")).toEqual([]);
+    expect(shellWrites("docusaurus write-translations gen --locale fr", "/repo")).toEqual([]);
+    expect(shellWrites("docusaurus build --help --out-dir gen", "/repo")).toEqual([]);
+    expect(shellWrites("docusaurus --help build --out-dir gen", "/repo")).toEqual([]);
+    expect(shellWrites("docusaurus --version", "/repo")).toEqual([]);
+    expect(shellWrites("docusaurus -V", "/repo")).toEqual([]);
+    expect(shellWrites("docusaurus -h", "/repo")).toEqual([]);
+    expect(shellWrites("docusaurus build -- --out-dir gen", "/repo")).toEqual([]);
+    expect(shellWrites("docusaurus swizzle @docusaurus/theme-classic Footer --eject", "/repo")).toEqual([]);
+    expect(shellWrites("docusaurus write-heading-ids gen docs/a.md", "/repo")).toEqual([]);
+  });
+});
