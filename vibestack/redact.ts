@@ -98,6 +98,10 @@ const SECRET_VALUE_PATTERNS: readonly SecretPattern[] = [
   { name: "pypi-token", regex: /\bpypi-AgEI[A-Za-z0-9_-]{20,}\b/g },
   { name: "crates-token", regex: /\bcio[A-Za-z0-9]{20,}\b/g },
   { name: "npm-token", regex: /\bnpm_[A-Za-z0-9]{20,}\b/g },
+  { name: "onfido-api-token", regex: /\bapi_(?:live|sandbox)(?:_us|_ca)?[._][A-Za-z0-9_-]{20,}(?![A-Za-z0-9_-])/g },
+  { name: "mintlify-api-key", regex: /\bmint_(?:dsc_|us_)?[A-Za-z0-9_-]{20,}(?![A-Za-z0-9_-])/g },
+  { name: "pinterest-token", regex: /\bpin[arc]_[A-Za-z0-9_-]{20,}(?![A-Za-z0-9_-])/g },
+  { name: "yandex-oauth-token", regex: /\by[0-6]_[-_A-Za-z0-9]{55,199}(?![-_A-Za-z0-9])/g },
   {
     name: "rpc-provider-url-key",
     regex: /\b(?:https?|wss?):\/\/[a-z0-9.-]+\.(?:g\.alchemy\.com\/v2\/|infura\.io\/(?:ws\/)?v3\/|helius-rpc\.com\/\?api-key=)[A-Za-z0-9_-]{12,}/gi,
