@@ -138,10 +138,16 @@ function parseFlags(args: readonly string[]): ParsedFlags {
       if (eq >= 0) {
         const key = stripped.slice(0, eq);
         const val = stripped.slice(eq + 1);
-        if (!VALUE_FLAGS.has(key)) {
+        if (BOOLEAN_FLAGS.has(key)) {
+          if (val !== "true" && val !== "false") {
+            throw new CliUsageError(`--${key} must be true or false`);
+          }
+          if (val === "true") booleans.add(key);
+        } else if (!VALUE_FLAGS.has(key)) {
           throw new CliUsageError(`unknown option: --${key}`);
+        } else {
+          pushValue(key, val);
         }
-        pushValue(key, val);
       } else if (VALUE_FLAGS.has(stripped)) {
         const next = args[i + 1];
         if (next === undefined) throw new CliUsageError(`--${stripped} requires a value`);
