@@ -47,6 +47,8 @@ const Participation = Schema.Union([
   Schema.Struct({ state: Schema.Literal("permission-required") }),
 ]);
 
+const Slopbot = Schema.Struct({ intakeCap: Schema.optional(Schema.Number) }).check(Schema.makeFilter((slopbot) => slopbot.intakeCap === undefined || (Number.isSafeInteger(slopbot.intakeCap) && slopbot.intakeCap >= 1 && slopbot.intakeCap <= 500), { expected: "the project slopbot intake cap is a whole number from one to five hundred" }));
+
 export const ProjectRecord = Schema.Struct({
   id: Schema.String,
   slug: Schema.String,
@@ -62,6 +64,7 @@ export const ProjectRecord = Schema.Struct({
   reward: Reward,
   rewardAsset: Schema.optional(Asset),
   securityBounty: Schema.optional(Bounty),
+  slopbot: Schema.optional(Slopbot),
   escrow: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Struct({ network: Schema.String, vault: Schema.String, kind: Schema.optional(Schema.String) })) })),
 });
 
