@@ -101,6 +101,49 @@ function extractFlags<F extends FlagSpecs>(
   return parsed as FlagValues<F>;
 }
 
+function repeatedStringFlag(argv: readonly string[], flags: FlagSpecs): string | undefined {
+  const byShort = new Map<string, readonly [string, FlagSpec]>();
+  for (const [name, spec] of Object.entries(flags)) {
+    if (spec.short !== undefined) byShort.set(spec.short, [name, spec]);
+  }
+  const seen = new Set<string>();
+  const count = (name: string, spec: FlagSpec): string | undefined => {
+    if (spec.kind !== "string" || spec.multiple === true) return undefined;
+    if (seen.has(name)) return name;
+    seen.add(name);
+    return undefined;
+  };
+  for (let index = 0; index < argv.length; index += 1) {
+    const token = argv[index] ?? "";
+    if (token === "--") break;
+    if (token.startsWith("--")) {
+      const equals = token.indexOf("=");
+      const name = equals < 0 ? token.slice(2) : token.slice(2, equals);
+      const spec = flags[name];
+      if (spec === undefined) continue;
+      const repeated = count(name, spec);
+      if (repeated !== undefined) return repeated;
+      if (spec.kind === "string" && equals < 0) index += 1;
+      continue;
+    }
+    if (token.startsWith("-") && token.length > 1) {
+      for (const short of token.slice(1)) {
+        const entry = byShort.get(short);
+        if (entry === undefined) break;
+        const [name, spec] = entry;
+        const repeated = count(name, spec);
+        if (repeated !== undefined) return repeated;
+        if (spec.kind === "string") {
+          // An attached remainder is the value; a bare short flag takes the next token.
+          if (token === `-${short}`) index += 1;
+          break;
+        }
+      }
+    }
+  }
+  return undefined;
+}
+
 export function defineCommand<const F extends FlagSpecs = Record<never, never>>(
   spec: CommandSpec<F>,
 ): RegisteredCommand {
@@ -125,6 +168,10 @@ export function defineCommand<const F extends FlagSpecs = Record<never, never>>(
         return { ok: false, message, exitCode: 2 };
       }
       if (parsed.values.help === true) return "help";
+      const repeated = repeatedStringFlag(argv, flags);
+      if (repeated !== undefined) {
+        return { ok: false, message: `--${repeated} must be given only once.`, exitCode: 2 };
+      }
       try {
         return await spec.run(
           {
