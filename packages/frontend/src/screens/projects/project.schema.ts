@@ -47,6 +47,10 @@ const Participation = Schema.Union([
   Schema.Struct({ state: Schema.Literal("permission-required") }),
 ]);
 
+const AuthorityVerifiedOnly = Schema.Struct({ state: Schema.Literals(["verified", "unverified"]) });
+
+const MandatoryTerms = Schema.Struct({ inbound: Schema.Struct({ mode: Schema.Literals(["license", "cla", "assignment", "dco", "mixed", "unknown"]) }), repositoryLicense: Schema.Struct({ state: Schema.Literals(["unknown", "verified"]) }), externalPrize: Schema.NullOr(Schema.Struct({ version: Schema.String })) });
+
 export const ProjectRecord = Schema.Struct({
   id: Schema.String,
   slug: Schema.String,
@@ -63,7 +67,9 @@ export const ProjectRecord = Schema.Struct({
   rewardAsset: Schema.optional(Asset),
   securityBounty: Schema.optional(Bounty),
   escrow: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Struct({ network: Schema.String, vault: Schema.String, kind: Schema.optional(Schema.String) })) })),
-});
+  authority: Schema.optional(AuthorityVerifiedOnly),
+  terms: Schema.optional(MandatoryTerms),
+}).check(Schema.makeFilter((project) => { if (project.status !== "active" || project.authority === undefined || project.authority.state !== "verified") return true; const terms = project.terms; return terms !== undefined && terms.inbound.mode !== "unknown" && terms.repositoryLicense.state !== "unknown" && (project.reward.kind !== "external-prize-share" || (terms.externalPrize !== null && terms.externalPrize.version !== "unknown")); }, { expected: "an active verified project names known mandatory terms" }));
 
 export type ProjectRecord = typeof ProjectRecord.Type;
 
