@@ -212,10 +212,10 @@ export const OVERFLOW_CHECK_SCRIPT = `(() => {
   return findings;
 })()`;
 
-function matchesAny(value: string, patterns: readonly (string | RegExp)[] | undefined): boolean {
+export function matchesAny(value: string, patterns: readonly (string | RegExp)[] | undefined): boolean {
   if (!patterns?.length) return false;
   return patterns.some((pattern) => {
-    if (typeof pattern === "string") return value.includes(pattern);
+    if (typeof pattern === "string") return pattern.length > 0 && value.includes(pattern);
     pattern.lastIndex = 0;
     return pattern.test(value);
   });
