@@ -96,5 +96,6 @@ export function usageVerdict(u: UsageFigures): UsageVerdict {
     return "Consistent";
   }
   if (!u.measured || u.totalTokens === 0 || u.sessionCount === 0) return "AvailableEmpty";
+  if (u.totalTokens < u.inputTokens + u.outputTokens + u.cacheCreationTokens + u.cacheReadTokens) return "AvailableEmpty";
   return "Consistent";
 }
