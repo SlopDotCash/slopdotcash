@@ -102,7 +102,6 @@ const SECRET_VALUE_PATTERNS: readonly SecretPattern[] = [
   { name: "clojars-deploy-token", regex: /\bCLOJARS_[A-Za-z0-9]{60}(?![A-Za-z0-9_-])/g },
   { name: "friendli-api-key", regex: /\bflp_[A-Za-z0-9_-]{16,}(?![A-Za-z0-9_-])/g },
   { name: "pimlico-api-key", regex: /\bpim_[A-Za-z0-9_-]{16,}(?![A-Za-z0-9_-])/g },
-  
   {
     name: "rpc-provider-url-key",
     regex: /\b(?:https?|wss?):\/\/[a-z0-9.-]+\.(?:g\.alchemy\.com\/v2\/|infura\.io\/(?:ws\/)?v3\/|helius-rpc\.com\/\?api-key=)[A-Za-z0-9_-]{12,}/gi,
