@@ -28,6 +28,7 @@ const projectIdPattern = /^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$/u;
 const repositoryIdPattern = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/u;
 const digestPattern = /^[0-9a-f]{64}$/u;
 const forbiddenBranchCharacters = /[~^:?*[\\]/u;
+const bidiControlCharacters = /[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/u;
 
 /** @throws {never} */
 export function isProjectId(value: unknown): value is string {
@@ -60,6 +61,7 @@ export function isIntegrationBranch(value: unknown): value is string {
     !value.includes("..") &&
     !value.includes("@{") &&
     !forbiddenBranchCharacters.test(value) &&
+    !bidiControlCharacters.test(value) &&
     [...value].every((character) => {
       const code = character.charCodeAt(0);
       return code > 32 && code !== 127;
