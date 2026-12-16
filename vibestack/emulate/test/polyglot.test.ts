@@ -583,4 +583,36 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect(psAfter.code).toBe(0);
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
+
+  it("redacts and detects Trigger.dev, Inngest, Prefect, and Weights & Biases keys", () => {
+    const secrets: ReadonlyArray<readonly [string, string]> = [
+      ["tr_prod_AbCdEfGhIjKlMnOpQrStUvWx", "trigger-dev-key"],
+      ["tr_dev_sk_AbCdEfGhIjKlMnOpQrStUvWxYz0123", "trigger-dev-key"],
+      ["tr_pat_AbCdEfGhIjKlMnOpQrStUvWxYz0123456789AbCd", "trigger-dev-key"],
+      ["signkey-prod-AbCdEfGhIjKlMnOpQrStUvWxYz0123456789", "inngest-signing-key"],
+      ["pnu_AbCdEfGhIjKlMnOpQrStUvWxYz0123456789", "prefect-api-token"],
+      ["wandb_v1_AbCdEfGhIjKlMnOpQrStUvWxYz0123456789", "wandb-api-key"],
+    ];
+    for (const [secret, reason] of secrets) {
+      expect(redactStringSecrets(`config ${secret} end`)).toBe(`config ${REDACTED} end`);
+      expect(findSecrets(`config ${secret} end`).map((m) => m.reason)).toEqual([reason]);
+      expect(redactPayload({ note: `config ${secret} end` })).toEqual({ note: `config ${REDACTED} end` });
+    }
+    const lookalikes = [
+      "tr_prod_short",
+      "tr_prod_AbCdEfGhIjKlMnOpQrS",
+      "tr_xxx_AbCdEfGhIjKlMnOpQrStUvWxYz0123",
+      "signkey-prod-short",
+      "signkey-AbCdEfGhIjKlMnOpQrStUvWxYz0123456789",
+      "pnu_short",
+      "pnu_AbCdEfGhIjKlMnOpQrStUvWxYz012345678",
+      "pnu_AbCdEfGhIjKlMnOpQrStUvWxYz0123456789A",
+      "wandb_v1_short",
+      "wandb_v2_AbCdEfGhIjKlMnOpQrStUvWxYz0123456789",
+    ];
+    for (const lookalike of lookalikes) {
+      expect(redactStringSecrets(`config ${lookalike} end`)).toBe(`config ${lookalike} end`);
+      expect(findSecrets(`config ${lookalike} end`)).toEqual([]);
+    }
+  });
 });
