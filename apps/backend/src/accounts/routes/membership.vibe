@@ -46,8 +46,8 @@ export type Presented =
   | { readonly kind: "live"; readonly member: MemberView; readonly hash: string }
   | { readonly kind: "wallet" }
 
-const numericId = /^\d+$/u
-const githubLogin = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/u
+const numericId = /^[1-9][0-9]{0,19}$/u
+const githubLogin = /^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$/u
 const nodeIdShape = /^[A-Za-z0-9_=-]{4,256}$/u
 const assertionShape = /^slop_assert_v1_[A-Za-z0-9_-]{40,128}$/u
 const cursorShape = /^[A-Za-z0-9_=-]{4,256}$/u
@@ -110,18 +110,21 @@ effect function memberByActor(actor: string) {
   return try first(MemberView, sql`SELECT ${memberColumns} FROM points_members m WHERE m.actor_id = ${actor}`)
 }
 
+export function assertedOf(value: unknown): Asserted | undefined {
+  if (!isRecord(value)) return undefined
+  const { audience, githubActorId, githubLogin: login, githubNodeId } = value
+  if (audience !== pointsAudience || typeof githubActorId !== "string" || !numericId.test(githubActorId) || typeof login !== "string" || !githubLogin.test(login)) return undefined
+  if (typeof githubNodeId !== "string" || !nodeIdShape.test(githubNodeId)) return undefined
+  return { githubId: githubActorId, login, nodeId: githubNodeId } satisfies Asserted
+}
+
 effect function consumeAssertion(assertion: string) {
   const { identity } = try AccountSettings
   const outcome = try exchangedVia(identity, postJson(consumeUrl, { audience: pointsAudience }, { authorization: `Bearer ${assertion}` }), identityAnswerBytes)
   if (outcome.kind === "unreachable") throw new IdentityUnavailable()
   if (outcome.status === 401) return "expired" as const
   if (!okStatus(outcome.status) || outcome.kind !== "answered") throw new IdentityUnavailable()
-  const value = outcome.value
-  if (!isRecord(value)) return "invalid" as const
-  const { audience, githubActorId, githubLogin: login, githubNodeId } = value
-  if (audience !== pointsAudience || typeof githubActorId !== "string" || !numericId.test(githubActorId) || typeof login !== "string" || !githubLogin.test(login)) return "invalid" as const
-  if (typeof githubNodeId !== "string" || !nodeIdShape.test(githubNodeId)) return "invalid" as const
-  return { githubId: githubActorId, login, nodeId: githubNodeId } satisfies Asserted
+  return assertedOf(outcome.value) ?? "invalid" as const
 }
 
 effect function join() {

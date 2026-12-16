@@ -1,0 +1,17 @@
+// spec/backend/accounts.md, "A web sign-in consumes one web assertion and opens a public membership"
+import { assert, describe, it } from "@effect/vitest"
+import { assertedOf } from "../src/accounts/routes/membership.vibe"
+
+const answer = (githubActorId: string, githubLogin: string) => ({ audience: "slop-points-web", githubActorId, githubLogin, githubNodeId: "U_42" })
+
+describe("assertion github id", () => {
+  it("refuses an assertion naming no whole GitHub account", () => {
+    assert.strictEqual(assertedOf(answer("0", "ada")), undefined)
+    assert.strictEqual(assertedOf(answer("0042", "ada")), undefined)
+    assert.strictEqual(assertedOf(answer("42", "ada-")), undefined)
+    assert.strictEqual(assertedOf(answer("42", "a--b")), undefined)
+  })
+  it("keeps a shaped assertion", () => {
+    assert.deepStrictEqual(assertedOf(answer("42", "ada-lovelace")), { githubId: "42", login: "ada-lovelace", nodeId: "U_42" })
+  })
+})
