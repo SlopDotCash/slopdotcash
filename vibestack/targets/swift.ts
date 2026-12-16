@@ -717,11 +717,22 @@ function swiftTypeStr(t: NativeType): string {
   }
 }
 
+/** A Swift string literal: Swift has no \b, \f or \uXXXX escape, so control characters are written \u{...}. */
+export function swiftStrLit(value: string): string {
+  let out = '"';
+  for (const ch of value) {
+    const code = ch.codePointAt(0)!;
+    out += ch === '"' ? '\\"' : ch === "\\" ? "\\\\" : ch === "\n" ? "\\n" : ch === "\r" ? "\\r" : ch === "\t" ? "\\t"
+      : code < 0x20 || code === 0x7f ? `\\u{${code.toString(16)}}` : ch;
+  }
+  return out + '"';
+}
+
 function swiftExprDialect(): NativeExprDialect {
   return {
     boolLit: (v) => (v ? "true" : "false"),
     intLit: (v) => `Int64(${v})`,
-    strLit: (v) => JSON.stringify(v),
+    strLit: swiftStrLit,
     ident: swiftIdent,
     enumRef: (enumName, variant) => `${enumName}.${swiftIdent(toNativeCamel(variant))}`,
     taggedCtor: (unionName, variant, fields) => {
