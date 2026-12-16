@@ -242,8 +242,9 @@ export function spareLimit(asked: number, ceiling: number, othersReserved: numbe
 
 /** Pure. What a cgroup holds that the kernel cannot take back: memory.current less its page cache, shared memory kept. */
 export function workingSet(current: number, stat: string): number {
-  const field = (name: string) => Number(new RegExp(`^${name} (\\d+)$`, "m").exec(stat)?.[1] ?? 0);
-  return Math.max(0, current - field("file") + field("shmem"));
+  const field = (name: string) => Number(new RegExp(`^${name} (\\d+)\\s*$`, "m").exec(stat)?.[1] ?? 0);
+  const held = Number.isFinite(current) ? Math.max(0, current) : 0;
+  return Math.max(0, held - field("file") + field("shmem"));
 }
 
 /**
