@@ -161,9 +161,18 @@ export function revivedFromParts(root: unknown, parts: Iterable<unknown>): unkno
     if (keys.length === 1 && only !== undefined && tags.has(only)) {
       const held = value[only];
       if (only === partTag) return at(held);
-      if (only === undefinedTag) return undefined;
-      if (only === bigintTag) return BigInt(String(held));
-      if (only === bytesTag) return Uint8Array.from(held as ReadonlyArray<number>);
+      if (only === undefinedTag) {
+        if (held !== true) throw new Error("an undefined entry is not marked true");
+        return undefined;
+      }
+      if (only === bigintTag) {
+        if (typeof held !== "string" || !/^-?(0|[1-9][0-9]*)$/u.test(held)) throw new Error("a bigint entry is not a whole number");
+        return BigInt(held);
+      }
+      if (only === bytesTag) {
+        if (!Array.isArray(held) || held.some((byte) => typeof byte !== "number" || !Number.isInteger(byte) || byte < 0 || byte > 255)) throw new Error("a bytes entry is not a list of bytes");
+        return Uint8Array.from(held as ReadonlyArray<number>);
+      }
       if (only === partsTag) {
         if (!Array.isArray(held)) throw new Error("a list of parts is not a list");
         return (held as ReadonlyArray<unknown>).flatMap((number) => at(number) as ReadonlyArray<unknown>);
