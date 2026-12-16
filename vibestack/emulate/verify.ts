@@ -533,8 +533,18 @@ function isBinaryMediaType(media: string): boolean {
     media.startsWith("image/") ||
     media.startsWith("audio/") ||
     media.startsWith("video/") ||
+    media.startsWith("font/") ||
     media === "application/octet-stream" ||
-    media === "application/pdf"
+    media === "application/pdf" ||
+    media === "application/zip" ||
+    media === "application/gzip" ||
+    media === "application/x-gzip" ||
+    media === "application/x-tar" ||
+    media === "application/x-7z-compressed" ||
+    media === "application/x-rar-compressed" ||
+    media === "application/x-bzip2" ||
+    media === "application/x-xz" ||
+    media === "application/zstd"
   );
 }
 
