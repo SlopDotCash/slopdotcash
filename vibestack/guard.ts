@@ -273,11 +273,63 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+/** Long pandoc options that take the next word as their value, so that value is never read as an option of its own. */
+const PANDOC_VALUES = new Set([
+  "abbreviations", "bibliography", "chunk-template", "citation-abbreviations", "columns", "csl", "css", "data-dir", "default-image-extension",
+  "defaults", "dpi", "eol", "epub-chapter-level", "epub-cover-image", "epub-embed-font", "epub-metadata", "epub-subdirectory", "filter",
+  "from", "highlight-style", "id-prefix", "include-after-body", "include-before-body", "include-in-header", "lua-filter", "markdown-headings",
+  "metadata", "metadata-file", "number-offset", "pdf-engine", "pdf-engine-opt", "print-default-data-file", "print-default-template",
+  "print-highlight-style", "read", "reference-doc", "reference-location", "request-header", "resource-path", "shift-heading-level-by",
+  "slide-level", "split-level", "syntax-definition", "syntax-highlighting", "tab-stop", "template", "title-prefix", "to", "toc-depth",
+  "top-level-division", "track-changes", "variable", "verbosity", "wrap", "write",
+]);
+
+/**
+ * The files a pandoc command writes besides its redirections: its `-o`/`--output` file (`-` is stdout), its `--log` file and the
+ * directory (or `.zip`) its `--extract-media` creates and fills. Each is single-valued, so the last one named is the one written;
+ * input files and the values of other options write nothing, and `--help`/`--version` print instead of converting.
+ */
+function pandocWrites(args: string[]): string[] {
+  if (args.some((arg) => arg === "--help" || arg === "--version" || /^-[sNi]*[hv]$/.test(arg))) return [];
+  const found = new Map<string, string>();
+  const put = (kind: string, value: string | undefined) => { if (value) found.set(kind, value); };
+  for (let at = 0; at < args.length; at++) {
+    const arg = args[at]!;
+    if (arg === "--") break;
+    if (arg.startsWith("--")) {
+      const eq = arg.indexOf("=");
+      const name = eq === -1 ? arg.slice(2) : arg.slice(2, eq);
+      const inline = eq === -1 ? undefined : arg.slice(eq + 1);
+      const value = () => inline ?? args[++at];
+      if (name === "output") { const file = value(); if (file !== "-") put("output", file); else found.delete("output"); }
+      else if (name === "log") put("log", value());
+      else if (name === "extract-media") put("media", value());
+      else if (inline === undefined && PANDOC_VALUES.has(name)) at++;
+      continue;
+    }
+    if (arg.startsWith("-") && arg !== "-") {
+      for (let i = 1; i < arg.length; i++) {
+        const letter = arg[i]!;
+        if (letter === "o") {
+          const file = arg.slice(i + 1) || args[++at];
+          if (file !== "-") put("output", file); else found.delete("output");
+          break;
+        }
+        if ("frtwdMVHBAcD".includes(letter)) {
+          if (i === arg.length - 1) at++;
+          break;
+        }
+      }
+    }
+  }
+  return [...found.values()];
+}
+
+/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and the files pandoc writes, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
   return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...(verb === "pandoc" ? pandocWrites(rest) : edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
