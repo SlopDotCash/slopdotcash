@@ -61,9 +61,13 @@ export function bare(row: { readonly status: number; readonly error: string }) {
   return json({ error: row.error }, row.status)
 }
 
+export function retryAfterSecondsOf(seconds: number): number {
+  return Number.isFinite(seconds) && seconds > 0 ? Math.ceil(seconds) : edgeRetryAfterSeconds
+}
+
 function tooMany(retryAfterSeconds: number) {
   const row = startRows.rateLimitedTooManyRequestsTry
-  return json({ error: row.error, message: row.message }, row.status, { "retry-after": String(retryAfterSeconds) })
+  return json({ error: row.error, message: row.message }, row.status, { "retry-after": String(retryAfterSecondsOf(retryAfterSeconds)) })
 }
 
 function limiterDown() {

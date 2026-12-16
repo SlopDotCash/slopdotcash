@@ -1,0 +1,14 @@
+// spec/backend/identity.md, "A flow starts pending, carries its audience and mode, and expires after five minutes"
+import { assert, describe, it } from "@effect/vitest"
+import { retryAfterSecondsOf } from "../src/identity/flows.vibe"
+
+describe("identity retry after", () => {
+  it("waits whole seconds", () => {
+    assert.strictEqual(retryAfterSecondsOf(2.1), 3)
+    assert.strictEqual(retryAfterSecondsOf(-5), 60)
+    assert.strictEqual(retryAfterSecondsOf(Number.NaN), 60)
+  })
+  it("keeps a whole wait", () => {
+    assert.strictEqual(retryAfterSecondsOf(2), 2)
+  })
+})
