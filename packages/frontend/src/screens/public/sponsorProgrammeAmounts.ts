@@ -2,7 +2,7 @@
 import { formatBaseUnits } from "@repo/settlement/kernels/amounts";
 
 const stableDecimals = 6;
-const decimalPattern = /^(?<whole>\d{1,3}(?:,\d{3})+|\d+)(?:\.(?<fraction>\d{1,6}))?$/u;
+const decimalPattern = /^(?<whole>\d{1,3}(?:,\d{3})+|\d+)(?:\.(?<fraction>\d+))?$/u;
 const minorPattern = /^(?:0|[1-9][0-9]*)$/u;
 
 function parseMinor(minor: string): bigint | undefined {
@@ -24,7 +24,9 @@ export function parseStableDisplayToMinor(raw: string): string | undefined {
   const matched = decimalPattern.exec(trimmed);
   if (matched?.groups === undefined) return undefined;
   const whole = (matched.groups.whole ?? "").replaceAll(",", "");
-  const fraction = (matched.groups.fraction ?? "").padEnd(stableDecimals, "0");
+  const typedFraction = matched.groups.fraction ?? "";
+  if (/[^0]/u.test(typedFraction.slice(stableDecimals))) return undefined;
+  const fraction = typedFraction.slice(0, stableDecimals).padEnd(stableDecimals, "0");
   const minor = BigInt(whole) * 1_000_000n + BigInt(fraction);
   return minor > 0n ? minor.toString() : undefined;
 }
