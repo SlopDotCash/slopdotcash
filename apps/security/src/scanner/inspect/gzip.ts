@@ -125,7 +125,8 @@ function derivedTail(name: string, maxLength: number): string {
 }
 
 /** @throws {never} */
-function derivedGzipPath(digest: string, sourcePath: string, name: string, usedPaths: Set<string>): string {
+function derivedGzipPath(digest: string, sourcePath: string, rawName: string, usedPaths: Set<string>): string {
+  const name = rawName.split("/").filter((part) => part !== "" && part !== "." && part !== "..").join("/") || "payload.bin";
   const direct = `/slop-scan/gzip/${digest}/${name}`;
   if (direct.length <= MAX_DERIVED_PATH && !usedPaths.has(direct)) {
     usedPaths.add(direct);
