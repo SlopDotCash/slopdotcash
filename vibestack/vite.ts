@@ -1146,9 +1146,9 @@ export function designTokens(options: DesignTokensOptions = {}): Plugin {
   };
 }
 
-function normalizeBasePrefix(rawBase: string): string {
-  if (!rawBase || rawBase === "/" || rawBase.startsWith(".")) return "";
-  return rawBase.replace(/\/$/, "");
+export function normalizeBasePrefix(rawBase: string): string {
+  if (!rawBase || rawBase.startsWith(".")) return "";
+  return rawBase.replace(/\/+$/, "");
 }
 
 function mobileHmrClientSource(epoch: string, safeAreaOverlay: boolean, wakeReconnect: boolean, basePrefix: string): string {
