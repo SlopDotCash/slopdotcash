@@ -409,9 +409,11 @@ export function hashAssetDirectory(dir: string): HashedAssetDirectory {
   for (const rel of files) {
     const fd = fs.openSync(path.join(absDir, rel), "r");
     try {
-      const size = fs.fstatSync(fd).size;
+      const stat = fs.fstatSync(fd);
+      const size = stat.size;
       totalBytes += size;
-      hasher.update(`${rel}\0${String(size)}\0`);
+      // The executable bit is part of what is deployed: a chmod alone must change the hash.
+      hasher.update(`${rel}\0${String(size)}\0${stat.mode & 0o111 ? "x" : "-"}\0`);
       for (;;) {
         const read = fs.readSync(fd, chunk, 0, chunk.byteLength, null);
         if (read === 0) break;
