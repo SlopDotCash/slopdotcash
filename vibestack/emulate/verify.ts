@@ -522,6 +522,29 @@ export function validateCapturedExchange(raw: unknown, source = "capture"): Capt
   if (typeof reqRec.url !== "string" || !reqRec.url.trim()) {
     throw new Error(`Invalid capture file (${source}): request.url must be a non-empty string`);
   }
+  if (typeof rec.capturedAt !== "string" || !rec.capturedAt.trim()) {
+    throw new Error(`Invalid capture file (${source}): capturedAt must be a non-empty string`);
+  }
+  const isStringRecord = (value: unknown): value is Record<string, string> =>
+    typeof value === "object" && value !== null && !Array.isArray(value)
+    && Object.values(value).every((entry) => typeof entry === "string");
+  if (!isStringRecord(reqRec.headers)) {
+    throw new Error(`Invalid capture file (${source}): request.headers must be a string record`);
+  }
+  const res = rec.response;
+  if (typeof res !== "object" || res === null || Array.isArray(res)) {
+    throw new Error(`Invalid capture file (${source}): missing response object`);
+  }
+  const resRec = res as Record<string, unknown>;
+  if (!Number.isInteger(resRec.status) || (resRec.status as number) < 100 || (resRec.status as number) > 599) {
+    throw new Error(`Invalid capture file (${source}): response.status must be an HTTP status code`);
+  }
+  if (typeof resRec.contentType !== "string") {
+    throw new Error(`Invalid capture file (${source}): response.contentType must be a string`);
+  }
+  if (!isStringRecord(resRec.headers)) {
+    throw new Error(`Invalid capture file (${source}): response.headers must be a string record`);
+  }
   if (!isResponseShape(rec.shape)) {
     throw new Error(`Invalid capture file (${source}): missing or malformed response shape`);
   }
