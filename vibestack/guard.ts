@@ -273,11 +273,48 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+/**
+ * The directory an Eleventy run writes: its explicit `--output` directory, resolved relative to the
+ * directory the command runs in, not to `--input`. A run naming no `--output` counts nothing: the
+ * `_site` default is the project configuration's to move. `--dryrun` and `--to=json`/`--to=ndjson`
+ * write nothing (`--to=fs` is the default); `--serve`, `--watch` and `--ignore-initial` still write.
+ * `--help`/`--version` print and exit. Read/serve option values are not writes.
+ */
+function eleventyWrites(rest: string[], dir: string): string[] {
+  const valued = new Set(["config", "formats", "input", "loader", "pathprefix", "port"]);
+  let output: string | undefined, to: string | undefined;
+  let dryrun = false, literal = false;
+  const take = (at: number) => rest[at + 1] !== undefined && !rest[at + 1]!.startsWith("-") ? rest[at + 1] : undefined;
+  for (let at = 0; at < rest.length; at++) {
+    const word = rest[at]!;
+    if (literal || !word.startsWith("--")) continue;
+    if (word === "--") { literal = true; continue; }
+    const eq = word.indexOf("=");
+    const name = eq === -1 ? word.slice(2) : word.slice(2, eq);
+    let value = eq === -1 ? undefined : word.slice(eq + 1);
+    if ((name === "help" || name === "version") && value !== "false") return [];
+    if (value === undefined && (name === "output" || name === "to" || valued.has(name))) {
+      value = take(at);
+      if (value !== undefined) at++;
+    }
+    if (name === "output") output = value || output;
+    else if (name === "to") to = value ?? to;
+    else if (name === "dryrun") dryrun = value !== "false";
+  }
+  if (output === undefined || dryrun || (to !== undefined && to !== "fs")) return [];
+  return [path.resolve(dir, output)];
+}
+
+/**
+ * The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and
+ * `perl -i`, and the directory an Eleventy run writes, each resolved where the command runs.
+ */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = command(words);
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    const verbWrites = verb !== undefined && /^(?:@11ty\/)?eleventy(?:@.+)?$/.test(verb) ? eleventyWrites(rest, dir) : [];
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...verbWrites].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
