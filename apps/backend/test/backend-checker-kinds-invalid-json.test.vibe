@@ -1,0 +1,10 @@
+// spec/backend/checkerOptIn.md, "A member takes their chosen kinds only while opted in, and reads only their own opt-in"
+import { assert, describe, it } from "@effect/vitest"
+import { parseStoredKinds } from "../src/checkerOptIn/store.vibe"
+
+describe("stored checker kinds", () => {
+  it("reads invalid JSON as no kinds instead of failing", () => {
+    assert.deepEqual(parseStoredKinds("not json"), [])
+    assert.deepEqual(parseStoredKinds("{}"), [])
+  })
+})

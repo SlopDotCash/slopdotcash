@@ -15,10 +15,19 @@ export function checkKind(raw: unknown): CheckKind | undefined {
   return allCheckKinds.find((kind) => kind === raw)
 }
 
-effect function storedKinds(raw: string) {
-  const parsed: unknown = try Effect.try(() => JSON.parse(raw) as unknown)
-  if (!Array.isArray(parsed)) return [] as ReadonlyArray<CheckKind>
+export function parseStoredKinds(raw: string): ReadonlyArray<CheckKind> {
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(raw) as unknown
+  } catch {
+    return []
+  }
+  if (!Array.isArray(parsed)) return []
   return allCheckKinds.filter((kind) => parsed.includes(kind))
+}
+
+effect function storedKinds(raw: string) {
+  return parseStoredKinds(raw)
 }
 
 export effect function readCheckerOptIn(githubId: string) {
