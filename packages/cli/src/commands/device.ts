@@ -328,8 +328,9 @@ export const defaultDeviceOps: DeviceOps = {
 
 function parsePort(raw: string | undefined): number | undefined {
   if (raw === undefined) return DEFAULT_PORT;
-  if (!/^\d+$/u.test(raw)) return undefined;
-  const parsed = Number(raw);
+  const trimmed = raw.trim();
+  if (!/^\d+$/u.test(trimmed)) return undefined;
+  const parsed = Number(trimmed);
   return Number.isSafeInteger(parsed) && parsed >= 1 && parsed <= 65535 ? parsed : undefined;
 }
 
