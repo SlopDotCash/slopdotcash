@@ -79,8 +79,8 @@ function tsconfigChain(root: string): [string, string][] {
   return [...seen].sort().map((file) => [file, fileDigestIfExists(file)]);
 }
 
-const isVitestScript = (script: string) =>
-  /^(?:[A-Za-z_]\w*=\S+\s+)*(?:(?:pnpm\s+exec|npx|pnpx)\s+)?(?:(?:[^\s;&|]*\/)?vitest)(?:\s|$)/.test(script.trim())
+export const isVitestScript = (script: string) =>
+  /^(?:[A-Za-z_]\w*=\S+\s+)*(?:(?:pnpm\s+(?:exec|dlx)|pnpm|yarn(?:\s+dlx)?|npx|pnpx|bunx|bun\s+x)\s+)?(?:(?:[^\s;&|]*\/)?vitest)(?:\s|$)/.test(script.trim())
   && !/[;&|]/.test(script)
   && !/(?:^|\s)--max-?[Ww]orkers(?:=|\s|$)/.test(script);
 
