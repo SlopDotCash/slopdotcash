@@ -25,7 +25,7 @@ export function siteMonth(period: number): string {
 
 /** @throws {never} */
 export function monthName(period: number): string {
-  return monthFormat.format(new Date(`${siteMonth(period)}-01T00:00:00Z`));
+  return isChainMonth(period) ? monthFormat.format(new Date(`${siteMonth(period)}-01T00:00:00Z`)) : "—";
 }
 
 /** @throws {never} */
