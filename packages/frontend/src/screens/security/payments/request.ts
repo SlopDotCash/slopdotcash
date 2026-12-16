@@ -34,7 +34,21 @@ export function transferAmount(request: OwnerRequest, transfer: RemainingTransfe
 
 /** @throws {never} */
 export function requestText(value: unknown): string {
-  return JSON.stringify(value, null, 2);
+  const stack: object[] = [];
+  const text = JSON.stringify(
+    value,
+    function replacer(this: unknown, _key: string, entry: unknown): unknown {
+      if (typeof entry === "bigint") return entry.toString();
+      if (typeof entry === "object" && entry !== null) {
+        while (stack.length > 0 && stack[stack.length - 1] !== this) stack.pop();
+        if (stack.includes(entry)) return "[circular]";
+        stack.push(entry);
+      }
+      return entry;
+    },
+    2,
+  );
+  return text ?? "null";
 }
 
 /** @throws {never} */
