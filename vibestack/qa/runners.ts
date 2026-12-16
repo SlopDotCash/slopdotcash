@@ -324,12 +324,12 @@ export function buildSwiftTestFilter(filters: readonly string[]): string | undef
 
 export function matchAssertionToTestName(assertion: QaAssertionResult, testName: string): boolean {
   if (assertion.fullName === testName || assertion.title === testName) return true;
-  const baseTitle = assertion.title.replace(/\(.*\)$/, "").split("[", 1)[0]!;
+  const baseTitle = assertion.title.replace(/\(.*\)$/, "").split("[", 1)[0]!.trimEnd();
   if (baseTitle === testName) return true;
   if (assertion.fullName.endsWith(`::${testName}`) || assertion.fullName.endsWith(`.${testName}`) || assertion.fullName.endsWith(`/${testName}`)) {
     return true;
   }
-  const baseFull = assertion.fullName.replace(/\(.*\)$/, "").split("[", 1)[0]!;
+  const baseFull = assertion.fullName.replace(/\(.*\)$/, "").split("[", 1)[0]!.trimEnd();
   return baseFull === testName || baseFull.endsWith(`::${testName}`) || baseFull.endsWith(`.${testName}`) || baseFull.endsWith(`/${testName}`);
 }
 
