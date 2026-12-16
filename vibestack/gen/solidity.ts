@@ -52,7 +52,8 @@ export interface SolidityEmitResult {
 export function toSolidityPascal(name: string): string {
   const parts = name.split(/[^A-Za-z0-9]+/).filter(Boolean);
   if (parts.length === 1 && /^[A-Z]/.test(parts[0])) return parts[0];
-  return parts.map((p) => p.charAt(0).toUpperCase() + p.slice(1)).join("") || "Contract";
+  const pascal = parts.map((p) => p.charAt(0).toUpperCase() + p.slice(1)).join("") || "Contract";
+  return /^[0-9]/.test(pascal) ? `_${pascal}` : pascal;
 }
 
 export function toSolidityCamel(name: string): string {
