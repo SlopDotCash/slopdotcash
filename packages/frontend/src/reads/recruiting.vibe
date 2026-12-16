@@ -38,9 +38,21 @@ export function recruitingDirectoryQueryPath(filters?: RecruitingDirectoryFilter
   return query === "" ? recruitingDirectoryPath : `${recruitingDirectoryPath}?${query}`
 }
 
+function memberIdentity(member: RecruitingMember): string {
+  const id = member.githubId.trim()
+  return /^[0-9]+$/u.test(id) ? `github:${id.replace(/^0+(?=[0-9])/u, "")}` : `login:${member.login.trim().toLowerCase()}`
+}
+
+export function recruitingDirectoryValid(directory: RecruitingDirectory): boolean {
+  const identities = new Set(directory.members.map(memberIdentity))
+  return identities.size === directory.members.length
+}
+
 export effect function loadRecruitingDirectory(filters?: RecruitingDirectoryFilter) {
   const body = try fetchBounded(recruitingDirectoryQueryPath(filters), limitBytes, "The recruiting directory")
-  return Schema.decodeUnknownEffect(RecruitingDirectorySchema)(body) catch effect () => {
+  const directory = Schema.decodeUnknownEffect(RecruitingDirectorySchema)(body) catch effect () => {
     throw new Unreadable({ message: "The recruiting directory is not in the expected shape." })
   }
+  if (!recruitingDirectoryValid(directory)) throw new Unreadable({ message: "The recruiting directory lists a member twice." })
+  return directory
 }
