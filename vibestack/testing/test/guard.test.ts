@@ -51,3 +51,42 @@ describe("shell comments", () => {
     expect(shellWrites("echo ok # note\necho x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
   });
 });
+
+describe("shellWrites sass", () => {
+  it("counts the output file a Dart Sass run compiles to", () => {
+    expect(shellWrites("sass src/input.scss gen/output.css", "/repo")).toEqual(["/repo/gen/output.css", "/repo/gen/output.css.map"]);
+    expect(shellWrites("sass src/input.scss spec/lock.json", "/repo")).toEqual(["/repo/spec/lock.json"]);
+    expect(shellWrites("npx sass src/input.scss test/traces/output.css", "/repo")).toEqual(["/repo/test/traces/output.css", "/repo/test/traces/output.css.map"]);
+    expect(shellWrites("pnpm exec sass --style=compressed src/input.scss gen/output.css", "/repo")).toEqual(["/repo/gen/output.css", "/repo/gen/output.css.map"]);
+    expect(shellWrites("sass gen/input.scss out.css", "/repo")).toEqual(["/repo/out.css", "/repo/out.css.map"]);
+    expect(shellWrites("cd gen && sass ../input.scss output.css", "/repo")).toEqual(["/repo/gen/output.css", "/repo/gen/output.css.map"]);
+    expect(shellWrites("sass --stdin gen/output.css", "/repo")).toEqual(["/repo/gen/output.css", "/repo/gen/output.css.map"]);
+    expect(shellWrites("sass - gen/output.css", "/repo")).toEqual(["/repo/gen/output.css", "/repo/gen/output.css.map"]);
+    expect(shellWrites("sass --load-path gen --style compressed src/input.scss out.css", "/repo")).toEqual(["/repo/out.css", "/repo/out.css.map"]);
+    expect(shellWrites("sass -Igen -scompressed src/input.scss gen/output.css", "/repo")).toEqual(["/repo/gen/output.css", "/repo/gen/output.css.map"]);
+    expect(shellWrites("sass -- src/input.scss gen/output.css", "/repo")).toEqual(["/repo/gen/output.css", "/repo/gen/output.css.map"]);
+  });
+  it("counts every output of a many-to-many Sass run", () => {
+    expect(shellWrites("sass src/input.scss:gen/output.css themes:public/css", "/repo")).toEqual(["/repo/gen/output.css", "/repo/gen/output.css.map", "/repo/public/css"]);
+    expect(shellWrites("sass --watch themes:gen/css", "/repo")).toEqual(["/repo/gen/css"]);
+    expect(shellWrites("sass --update src/a.scss:gen/a.css src/b.scss:gen/b.css", "/repo")).toEqual(["/repo/gen/a.css", "/repo/gen/a.css.map", "/repo/gen/b.css", "/repo/gen/b.css.map"]);
+    expect(shellWrites("sass gen/", "/repo")).toEqual(["/repo/gen"]);
+  });
+  it("does not count a Sass run that prints instead of writing", () => {
+    expect(shellWrites("sass src/input.scss", "/repo")).toEqual([]);
+    expect(shellWrites("sass --stdin", "/repo")).toEqual([]);
+    expect(shellWrites("sass -", "/repo")).toEqual([]);
+    expect(shellWrites("sass src/input.scss -", "/repo")).toEqual([]);
+    expect(shellWrites("sass --help src/input.scss gen/output.css", "/repo")).toEqual([]);
+    expect(shellWrites("sass -h", "/repo")).toEqual([]);
+    expect(shellWrites("sass --version", "/repo")).toEqual([]);
+    expect(shellWrites("sass --interactive", "/repo")).toEqual([]);
+    expect(shellWrites("sass --load-path gen src/input.scss", "/repo")).toEqual([]);
+    expect(shellWrites("sass -I gen src/input.scss", "/repo")).toEqual([]);
+    expect(shellWrites("sass --style=gen/output.css src/input.scss", "/repo")).toEqual([]);
+  });
+  it("counts no source map when Sass is told not to write one", () => {
+    expect(shellWrites("sass --no-source-map src/input.scss gen/output.css", "/repo")).toEqual(["/repo/gen/output.css"]);
+    expect(shellWrites("sass --embed-source-map src/input.scss gen/output.css", "/repo")).toEqual(["/repo/gen/output.css"]);
+  });
+});
