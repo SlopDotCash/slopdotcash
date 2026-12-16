@@ -26,6 +26,11 @@ const monthName = new Intl.DateTimeFormat("en", { month: "long", timeZone: "UTC"
 const deciders = "split among the maintainers who merge or close outside pull requests";
 
 /** @throws {never} */
+function validShare(basisPoints: number): boolean {
+  return Number.isInteger(basisPoints) && basisPoints >= 0 && basisPoints <= 10_000;
+}
+
+/** @throws {never} */
 function shareText(basisPoints: number): string {
   return basisPoints > 0 ? `${basisPoints / 100}%` : "none";
 }
@@ -43,6 +48,7 @@ export function publishedShare(project: RegistryProject, now: Date): ShareShown 
   if (period === undefined) return { tag: "NoShare" };
   const reward = Result.isSuccess(decoded) ? decoded.success.reward : undefined;
   const setting = reward?.maintainerShare ?? 0;
+  if (!validShare(setting) || (reward?.maintainerShareHistory ?? []).some((entry) => !validShare(entry.basisPoints))) return { tag: "NoShare" };
   const history = (reward?.maintainerShareHistory ?? []).flatMap((entry) => {
     const throughMonth = parsePeriod(entry.throughCycle);
     return throughMonth === undefined ? [] : [{ throughMonth, basisPoints: entry.basisPoints }];
