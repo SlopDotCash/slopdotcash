@@ -46,9 +46,9 @@ function whoBuildsDateLabel(date: string): string {
 }
 
 /** @throws {never} */
-function percentOfRatio(ratio: number): string {
-  if (ratio <= 0) return "0%";
-  const rounded = Math.round(100 * ratio);
+export function percentOfRatio(ratio: number): string {
+  if (Number.isNaN(ratio) || ratio <= 0) return "0%";
+  const rounded = Math.round(100 * Math.min(ratio, 1));
   return rounded === 0 ? "under 1%" : `${rounded}%`;
 }
 
