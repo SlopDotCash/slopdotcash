@@ -144,6 +144,23 @@ describe("redact.ts secret leak and DAG fixes", () => {
     expect(findSecrets({ session_id: value }).length).toBeGreaterThan(0);
     expect(redactPayload({ session_count: 3 })).toEqual({ session_count: 3 });
   });
+
+  it("redacts Firebase legacy, MongoDB Atlas, Sui and Mailchimp keys and flags them in findSecrets", () => {
+    const tokens = [
+      `AAAA${"b".repeat(7)}:APA91b${"C".repeat(120)}`,
+      `${"Ab12".repeat(2)}.atlasv1.${"xY9_".repeat(12)}`,
+      `suiprivkey1${"q".repeat(50)}`,
+      `${"a1b2c3d4".repeat(4)}-us14`,
+    ];
+    for (const token of tokens) {
+      expect(redactStringSecrets(`leak ${token} end`)).toBe("leak [REDACTED] end");
+      expect(findSecrets({ note: token }).length).toBeGreaterThan(0);
+      expect(findSecrets(redactPayload({ note: token }))).toEqual([]);
+    }
+    const benign = "APA91b prefix, atlasv1 docs, suiprivkey1 format, mailchimp -us14 datacenter";
+    expect(redactStringSecrets(benign)).toBe(benign);
+    expect(findSecrets({ note: benign })).toEqual([]);
+  });
 });
 
 describe("eslint.ts security, bypass, and false-positive fixes", () => {
