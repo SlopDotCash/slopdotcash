@@ -230,7 +230,8 @@ function sanitizeSlug(raw: string, fallback: string, maxLen = 24): string {
 }
 
 function resolveUserSlug(env: Readonly<Record<string, string | undefined>>): string {
-  const raw = env.USER ?? env.USERNAME ?? (() => {
+  const fromEnv = [env.USER, env.USERNAME].find((value) => value?.trim());
+  const raw = fromEnv ?? (() => {
     try {
       return os.userInfo().username;
     } catch {
