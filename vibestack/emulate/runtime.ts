@@ -205,13 +205,14 @@ function readLogTail(logPath: string, maxChars = 800): string {
   }
 }
 
-function readProcessRecord(filePath: string): ManagedEmulatorProcess | undefined {
+export function readProcessRecord(filePath: string): ManagedEmulatorProcess | undefined {
   if (!fs.existsSync(filePath)) return undefined;
   try {
     const parsed = JSON.parse(fs.readFileSync(filePath, "utf8")) as Record<string, unknown>;
     if (
       typeof parsed.service !== "string"
-      || typeof parsed.pid !== "number"
+      || !Number.isSafeInteger(parsed.pid) || (parsed.pid as number) <= 0
+      || (parsed.port !== undefined && (!Number.isSafeInteger(parsed.port) || (parsed.port as number) < 1 || (parsed.port as number) > 65535))
       || typeof parsed.startCommand !== "string"
       || typeof parsed.baseUrlEnv !== "string"
       || typeof parsed.logFile !== "string"
