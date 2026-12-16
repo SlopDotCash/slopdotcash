@@ -144,6 +144,27 @@ describe("redact.ts secret leak and DAG fixes", () => {
     expect(findSecrets({ session_id: value }).length).toBeGreaterThan(0);
     expect(redactPayload({ session_count: 3 })).toEqual({ session_count: 3 });
   });
+
+  it("redacts Dodo and Dub and Autumn and Loops credentials and flags them in findSecrets", () => {
+    const tokens = [
+      `dodo_test_${"a1".repeat(16)}.${"b2".repeat(16)}`,
+      `dodo_live_${"c3".repeat(16)}`,
+      `dub_${"d4".repeat(16)}`,
+      `dub_test_${"e5".repeat(16)}`,
+      `am_sk_test_${"f6".repeat(16)}`,
+      `am_sk_prod_${"a7".repeat(16)}`,
+      `am_sk_${"b8".repeat(16)}`,
+      `loops_ak_${"c9".repeat(24)}_${"d0".repeat(3)}`,
+    ];
+    for (const token of tokens) {
+      expect(redactStringSecrets(`leak ${token} end`)).toBe("leak [REDACTED] end");
+      expect(findSecrets({ note: token }).length).toBeGreaterThan(0);
+      expect(findSecrets(redactPayload({ note: token }))).toEqual([]);
+    }
+    const benign = `dodo_short dodo_test_short dub_short dub_test_short am_sk_short am_sk_test_short loops_ak_short dub_pk_${"e1".repeat(16)} dub_pk_test_${"f2".repeat(16)}`;
+    expect(redactStringSecrets(benign)).toBe(benign);
+    expect(findSecrets({ note: benign })).toEqual([]);
+  });
 });
 
 describe("eslint.ts security, bypass, and false-positive fixes", () => {
