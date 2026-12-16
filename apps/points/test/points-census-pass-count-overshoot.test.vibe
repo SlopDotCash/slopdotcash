@@ -1,0 +1,68 @@
+// spec/points/census.md, "Pages follow the cursor chain and a changed count stops the pass"
+import { assert, it } from "@effect/vitest"
+import { type CensusInput, type CensusSource, type GitHubFacts, type ListedPage, type OpenReference, censusPass, identities } from "../src/census/collect.vibe"
+
+const repositoryId = "R_example"
+const view = { registered: true, paused: false, retired: false, legacy: false, quarantined: false }
+const facts: GitHubFacts = { kind: "IssueItem", open: true, author: null, slopbot: false, title: "", body: "", labels: [], assignees: [], comments: [], linkedPullRequests: 0, draft: false, filesAvailable: true, reviewDecision: "", activeReviewRequests: 0 }
+const reference = (nodeId: string): OpenReference => ({ nodeId, kind: "IssueItem", openVersion: "2026-12-01T00:00:00Z:" })
+
+interface Page {
+  readonly references: ReadonlyArray<string>
+  readonly totalCount: number
+  readonly hasNextPage: boolean
+  readonly endCursor: string | null
+}
+
+effect function checked(page: (reads: number) => Page) {
+  const counter = { reads: 0 }
+  const input: CensusInput = { projectId: "widgets", view, lowerDay: 0, publishedLower: 0, referenceTime: 0, repositoryId, identities: identities() }
+  const source: CensusSource<never, never> = {
+    label: "issues",
+    kind: "IssueItem",
+    read: (_after) => effect {
+      counter.reads += 1
+      const current = page(counter.reads)
+      return { repositoryId, totalCount: current.totalCount, hasNextPage: current.hasNextPage, endCursor: current.endCursor, references: current.references.map(reference) } satisfies ListedPage
+    },
+    hydrate: (references) => effect {
+      return references.map((entry) => ({ nodeId: entry.nodeId, facts }))
+    },
+  }
+  const outcome = censusPass(input, source) catch (error) => `${error._tag}: ${"message" in error ? error.message : ""}`
+  return { result: typeof outcome === "string" ? outcome : `${outcome.census.phase}:${outcome.entries.length}`, reads: counter.reads }
+}
+
+it.effect('A census pass stops when the recorded references pass the counted total instead of paging on for a finish that can no longer happen (spec/points/census.md, "Pages follow the cursor chain and a changed count stops the pass")', () => effect {
+  const overshoot = try checked((reads) => ({ references: [`I_${reads}`], totalCount: 2, hasNextPage: reads < 8, endCursor: `over-${reads}` }))
+  const overshootFirstPage = try checked((reads) => reads === 1
+    ? { references: ["I_1", "I_2"], totalCount: 1, hasNextPage: true, endCursor: "cursor-0" }
+    : { references: [`I_${reads + 1}`], totalCount: 1, hasNextPage: reads < 8, endCursor: `over-${reads}` })
+  const equalityThenTerminalDuplicate = try checked((reads) => reads === 1
+    ? { references: ["I_1", "I_2"], totalCount: 2, hasNextPage: true, endCursor: "cursor-0" }
+    : { references: ["I_1"], totalCount: 2, hasNextPage: false, endCursor: null })
+  const terminalOvershoot = try checked((reads) => reads === 1
+    ? { references: ["I_1"], totalCount: 2, hasNextPage: true, endCursor: "cursor-0" }
+    : { references: ["I_2", "I_3"], totalCount: 2, hasNextPage: false, endCursor: null })
+  const countGrowsToCover = try checked((reads) => reads === 1
+    ? { references: ["I_1", "I_2"], totalCount: 2, hasNextPage: true, endCursor: "cursor-0" }
+    : reads === 2
+      ? { references: ["I_3"], totalCount: 3, hasNextPage: true, endCursor: "cursor-1" }
+      : reads === 3
+        ? { references: ["I_1", "I_2"], totalCount: 3, hasNextPage: true, endCursor: "cursor-2" }
+        : { references: ["I_3"], totalCount: 3, hasNextPage: false, endCursor: null })
+  const honest = try checked((reads) => reads === 1
+    ? { references: ["I_1"], totalCount: 2, hasNextPage: true, endCursor: "cursor-0" }
+    : { references: ["I_2"], totalCount: 2, hasNextPage: false, endCursor: null })
+  try Effect.try(() => assert.deepStrictEqual(
+    { overshoot, overshootFirstPage, equalityThenTerminalDuplicate, terminalOvershoot, countGrowsToCover, honest },
+    {
+      overshoot: { result: "OpenSetChanged: Open issues changed during listing: expected 2, received 3 unique references", reads: 3 },
+      overshootFirstPage: { result: "OpenSetChanged: Open issues changed during listing: expected 1, received 2 unique references", reads: 1 },
+      equalityThenTerminalDuplicate: { result: "ReadyForPublication:2", reads: 2 },
+      terminalOvershoot: { result: "OpenSetChanged: Open issues changed during listing: expected 2, received 3 unique references", reads: 2 },
+      countGrowsToCover: { result: "ReadyForPublication:3", reads: 4 },
+      honest: { result: "ReadyForPublication:2", reads: 2 },
+    },
+  ))
+})

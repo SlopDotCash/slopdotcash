@@ -213,6 +213,10 @@ export effect function censusPass<E, R>(input: CensusInput, source: CensusSource
     const recorded = run.send({ type: "recordPage", page: { ...counted, items: pageEntries.map((entry) => entry.item) } }) catch effect () => {
       return try broken(run, `Open ${source.label} cursor did not advance`)
     }
+    if (!recorded.terminalSeen && recorded.items.length > recorded.totalCount) {
+      try failed(run)
+      throw new OpenSetChanged({ message: `Open ${source.label} changed during listing: expected ${recorded.totalCount}, received ${recorded.items.length} unique references` })
+    }
     for (const entry of pageEntries) {
       if (!entries.some((kept) => kept.item.id === entry.item.id)) entries.push(entry)
     }
