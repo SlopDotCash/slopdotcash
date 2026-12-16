@@ -115,7 +115,7 @@ export const seasonTableCommand = defineCommand({
     try {
       const season = kernel.seasonNamed(
         kernel.parseSeasons(localSeasonsText === undefined ? await readJson(origin, kernel.seasonsPath) : (JSON.parse(localSeasonsText) as unknown)),
-        flags.season,
+        flags.season.trim(),
       );
       const published = kernel.revisionsToRead(season, await readJson(origin, kernel.revisionsPath, maxRevisionListBytes));
       const admissions = await inBatches(published, async (row) => kernel.admissionOf(row, await readJson(origin, kernel.revisionReceiptPath(row))));
