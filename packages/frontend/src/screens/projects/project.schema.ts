@@ -36,8 +36,9 @@ const Bounty = Schema.Struct({
   amount: Schema.Struct({
     decimals: Schema.Number,
     grossMinor: Schema.String,
-    asset: Schema.optional(Schema.Struct({ kind: Schema.Literals(["native", "stablecoin", "token"]), symbol: Schema.String })),
-  }),
+    asset: Schema.optional(Schema.Struct({ kind: Schema.Literals(["native", "stablecoin", "token"]), symbol: Schema.String, decimals: Schema.optional(Schema.Number) })),
+    currency: Schema.optional(Schema.String),
+  }).check(Schema.makeFilter((amount) => amount.asset?.decimals !== undefined ? amount.decimals === amount.asset.decimals : amount.asset === undefined && amount.currency === "USD" ? amount.decimals === 2 : amount.asset === undefined && amount.currency === "USDC" ? amount.decimals === 6 : true, { expected: "a security bounty amount decimals matches its asset or legacy currency" })),
   funding: Schema.Struct({ state: Schema.String }),
   capacity: Schema.optional(Schema.Struct({ closesAt: Schema.NullOr(Schema.String) })),
 });
