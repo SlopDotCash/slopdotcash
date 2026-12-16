@@ -144,6 +144,26 @@ describe("redact.ts secret leak and DAG fixes", () => {
     expect(findSecrets({ session_id: value }).length).toBeGreaterThan(0);
     expect(redactPayload({ session_count: 3 })).toEqual({ session_count: 3 });
   });
+
+  it("redacts SignalWire and Builder.io and Fauna and Descope credentials and flags them in findSecrets", () => {
+    const tokens = [
+      `swapi_${"a1".repeat(18)}`,
+      `swpat_${"b2".repeat(18)}`,
+      `PT${"a1".repeat(24)}`,
+      `bpk-${"a1".repeat(16)}`,
+      `btk-${"b2".repeat(16)}`,
+      `fn${"a1".repeat(19)}`,
+      `K2${"a1".repeat(34)}`,
+    ];
+    for (const token of tokens) {
+      expect(redactStringSecrets(`leak ${token} end`)).toBe("leak [REDACTED] end");
+      expect(findSecrets({ note: token }).length).toBeGreaterThan(0);
+      expect(findSecrets(redactPayload({ note: token }))).toEqual([]);
+    }
+    const benign = "swapi_short swpat_short PTshort bpk-short btk-short fnshort K2short";
+    expect(redactStringSecrets(benign)).toBe(benign);
+    expect(findSecrets({ note: benign })).toEqual([]);
+  });
 });
 
 describe("eslint.ts security, bypass, and false-positive fixes", () => {
