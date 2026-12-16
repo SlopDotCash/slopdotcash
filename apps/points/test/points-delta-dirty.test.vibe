@@ -8,7 +8,8 @@ import { outboundVia } from "@repo/platform/http"
 import type { Fetcher } from "@repo/platform/bindings"
 import { type ValueCensus, ValueInputs } from "@repo/ports/points"
 import { decodeBase, encodeBase } from "../src/collect/base/base.vibe"
-import { type DirtyList, searchRangeMarker } from "../src/collect/delta/dirty.vibe"
+import { type DirtyList, rereadsOf, searchRangeMarker } from "../src/collect/delta/dirty.vibe"
+import { MergedRecordInvalid, eachItem, maxMalformedItems } from "../src/collect/merged/wire.vibe"
 import { openEvidenceCurrent } from "../src/census/collect.vibe"
 import { withoutItems } from "../src/collect/merged/collection.vibe"
 import { type Collection, type CollectRequest, SnapshotAssembly, collectSnapshot } from "../src/collect/run/pipeline.vibe"
@@ -16,7 +17,7 @@ import { graphqlClient } from "../src/ingestion/graphql.vibe"
 import { snapshotAssembly } from "../src/score/assemble/assemble.vibe"
 import { acceptedReviewHistoryJson, repositoryRegistry } from "./support/catchup3-e1/world.ts"
 import { scoringInputs } from "./support/catchup3-e1/scoring.vibe"
-import { commitsChangingWhileRead, headChangesDuringReviews, issueChangingWhileRead, itemsGone, mergedWhileHydrating, mergedWithoutMergeTime, openCountDrift, pullChangingWhileRead, reopenedWhileRead, replayingFeeds, repositoryLost, reviewCountDrift, searchCountDrift, searchCountDriftOnce } from "./support/delta/churn.ts"
+import { commitsChangingWhileRead, headChangesDuringReviews, issueChangingWhileRead, itemsGone, mergedWhileHydrating, mergedWithoutMergeTime, openCountDrift, pullChangingWhileRead, reopenedWhileRead, replayingFeeds, repositoryLost, renamedWhileRead, reviewCensusUnreadable, reviewCountDrift, searchResultUnreadable, commitStatisticsUnreadable, searchCountDrift, searchCountDriftOnce } from "./support/delta/churn.ts"
 import { deltaWorld, nodeIdOf, openItems, touch } from "./support/delta/world.ts"
 import { type Seeded, day, repository, seeded, start } from "./support/u5/github.ts"
 
@@ -440,7 +441,7 @@ describe(`Open evidence verification dirties a changed pull request outside stri
   })
 })
 
-describe(`Every kind of single-item change is read again, and a malformed answer still stops the run (${pages})`, () => {
+describe(`Every kind of single-item change is read again, and a malformed answer costs only its item (${pages})`, () => {
   it.live("an open issue whose nested totals change once is read again; strict fails with the old message", () => effect {
     const world = try Effect.try(() => seeded())
     provide layers(world) {
@@ -507,17 +508,77 @@ describe(`Every kind of single-item change is read again, and a malformed answer
     }
   })
 
-  it.live("a merged pull request answered without a merge time stops full and delta runs", () => effect {
+  it.live("a merged pull request answered without a merge time stops a strict run; a full run leaves it out, a delta keeps the base's version, and both put it on the dirty list", () => effect {
     const world = try Effect.try(() => seeded())
     provide layers(world) {
       try scoped(effect {
         const malformed = (fetcher: Fetcher) => mergedWithoutMergeTime(fetcher, world.ids.stacked)
-        const full = try Effect.flip(collected(world, cutoff, { mode: "full", dirty: recording() }, malformed))
+        const strict = try Effect.flip(collected(world, cutoff, {}, malformed))
+        const fullDirty = recording()
+        const full = try collected(world, cutoff, { mode: "full", dirty: fullDirty }, malformed)
         const base = try deltaBase(world)
-        const delta = try Effect.flip(collected(world, cutoff, { mode: "delta", base, dirty: recording() }, malformed))
+        const savedAt = base.collection.work.outcomes.find((outcome) => outcome.id === world.ids.stacked)?.updatedAt
+        const deltaDirty = recording()
+        const delta = try collected(world, cutoff, { mode: "delta", base, dirty: deltaDirty }, malformed)
         try check(() => {
-          assert.match(messageOf(full), /changed state during collection; expected merged/u)
-          assert.match(messageOf(delta), /changed state during collection; expected merged/u)
+          assert.match(messageOf(strict), /changed state during collection; expected merged/u)
+          assert.isFalse(full.collection.work.outcomes.some((outcome) => outcome.id === world.ids.stacked))
+          assert.isTrue(full.collection.work.outcomes.some((outcome) => outcome.id === world.ids.paired))
+          assert.match(fullDirty.reasons.get(world.ids.stacked) ?? "", /expected merged/u)
+          assert.strictEqual(delta.collection.work.outcomes.find((outcome) => outcome.id === world.ids.stacked)?.updatedAt, savedAt)
+          assert.match(deltaDirty.reasons.get(world.ids.stacked) ?? "", /expected merged/u)
+        })
+      })
+    }
+  })
+
+  it.live("a search result, a review census entry or a commit's line counts that cannot be read stop a strict run and leave only their pull request out of a full one", () => effect {
+    const world = try Effect.try(() => seeded())
+    provide layers(world) {
+      try scoped(effect {
+        const broken: ReadonlyArray<readonly [string, (fetcher: Fetcher) => Fetcher]> = [
+          [world.ids.stacked, (fetcher) => searchResultUnreadable(fetcher, world.ids.stacked)],
+          [world.ids.stacked, (fetcher) => reviewCensusUnreadable(fetcher, world.ids.stacked)],
+          [world.ids.paired, (fetcher) => commitStatisticsUnreadable(fetcher, world.commitNodeIds.grace)],
+        ]
+        for (const [id, wrap] of broken) {
+          const strict = try Effect.exit(collected(world, cutoff, {}, wrap))
+          const dirty = recording()
+          const full = try collected(world, cutoff, { mode: "full", dirty }, wrap)
+          try check(() => {
+            assert.isTrue(Exit.isFailure(strict))
+            assert.isFalse(full.collection.work.outcomes.some((outcome) => outcome.id === id))
+            assert.isTrue(full.collection.work.outcomes.some((outcome) => outcome.id === world.ids.bulk))
+            assert.isTrue(dirty.reasons.has(id))
+          })
+        }
+      })
+    }
+  })
+
+  it.effect("an item that cannot be read is left out only while fewer than one hundred were, so a change in GitHub's answers still stops the run", () => effect {
+    const dirty = recording()
+    const open = rereadsOf(dirty)
+    if (open === undefined) throw new NoCollection({ message: "no rereads" })
+    const items = Array.from({ length: maxMalformedItems + 1 }, (_, index) => `PR_${index}`)
+    const read = (part: ReadonlyArray<string>) => effect { throw new MergedRecordInvalid({ message: `${part[0] ?? ""} must be a PullRequest` }) }
+    const few = try eachItem(items.slice(0, maxMalformedItems), (id) => id, read, open, "unused")
+    const stopped = try Effect.exit(eachItem(items.slice(maxMalformedItems), (id) => id, read, open, "unused"))
+    try check(() => assert.deepStrictEqual([few, dirty.reasons.size, maxMalformedItems, Exit.isFailure(stopped)], [[], 100, 100, true]))
+  })
+
+  it.live('an account renamed while it is read stops a strict run and is shown with one identity by a full one (spec/points/window.md, "A pull request that stops assembly is held for the run, up to a bound that still catches a systemic fault")', () => effect {
+    const world = try Effect.try(() => seeded())
+    try Effect.try(() => world.fake.world.addIssue({ repo: repository, author: "grace", title: "Opened by the same account", createdAt: iso(start - 20 * day) }))
+    provide layers(world) {
+      try scoped(effect {
+        const renaming = (fetcher: Fetcher) => renamedWhileRead(fetcher, "grace", "grace-renamed")
+        const strict = try Effect.exit(collected(world, cutoff, {}, renaming))
+        const full = try collected(world, cutoff, { mode: "full", dirty: recording() }, renaming)
+        const logins = new Set([...JSON.stringify(full.raw).matchAll(/"login":"(grace[^"]*)"/gu)].map(([, login]) => login))
+        try check(() => {
+          assert.isTrue(Exit.isFailure(strict))
+          assert.deepStrictEqual([...logins], ["grace"])
         })
       })
     }

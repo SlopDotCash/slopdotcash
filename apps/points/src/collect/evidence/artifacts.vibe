@@ -3,6 +3,7 @@ import { millisOf } from "@repo/platform/clock"
 import { sha256Hex } from "@repo/platform/crypto"
 import { type EvidenceCategory, type VerifiedArtifact, assessEvidence } from "../../kernels/scoring/evidence.ts"
 import { type Actor, isBot, sameActor } from "../../score/facts.vibe"
+import type { DirtyList } from "../delta/dirty.vibe"
 import type { PullRequestRecord, ReviewRecord } from "../merged/hydrate.vibe"
 import { type MergedOutcome, dedupedById } from "../merged/wire.vibe"
 import { chunkCrc } from "./crc.ts"
@@ -481,6 +482,7 @@ export interface EvidenceCandidate {
 export interface PullRequestEvidenceOptions {
   readonly repositories: ReadonlyArray<string>
   readonly token?: Redacted.Redacted<string>
+  readonly dirty?: DirtyList
 }
 
 interface UnavailableEvidenceArtifact {
@@ -626,7 +628,9 @@ export effect function verifyPullRequestEvidence(pullRequests: ReadonlyArray<Pul
     return { pullRequestId: pullRequest.id, artifacts, failedCategories: [...failedCategories], unavailable }
   }, { concurrency: evidenceVerificationConcurrency })
   const unavailable = verdicts.flatMap((verdict) => verdict.unavailable)
-  if (unavailable.length > 0) throw new EvidenceUnavailable({ message: unavailableMessage(unavailable) })
+  if (unavailable.length > 0 && options.dirty === undefined) throw new EvidenceUnavailable({ message: unavailableMessage(unavailable) })
+  for (const verdict of verdicts) if (verdict.unavailable.length > 0) options.dirty?.add(verdict.pullRequestId, "evidence artifact unavailable")
+  if (unavailable.length > 0) try Console.error(`[slop.cash] left unverified for this run: ${unavailableMessage(unavailable)}`)
   const failed = new Set(verdicts.flatMap((verdict) => verdict.failedCategories.map((category) => `${verdict.pullRequestId}\u0000${category}`)))
   const remotelyVerified = verdicts
     .flatMap((verdict) => verdict.artifacts)

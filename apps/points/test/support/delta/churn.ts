@@ -6,6 +6,8 @@ interface GraphqlBody {
   readonly variables?: Record<string, unknown>;
 }
 
+export const serviceDown: Fetcher = { fetch: () => Promise.resolve(new Response("down", { status: 503 })) };
+
 type Rewrite = (body: GraphqlBody, data: Record<string, unknown>) => Record<string, unknown> | undefined;
 
 /** @throws {never} */
@@ -162,6 +164,37 @@ export function reopenedWhileRead(inner: Fetcher, id: string, times: number): Fe
 /** @throws {never} */
 export function mergedWithoutMergeTime(inner: Fetcher, id: string): Fetcher {
   return nodeChanging(inner, ["LeaderboardPullRequestDetails", "LeaderboardMergedPullRequestReviews"], id, 1000, (node) => ({ ...node, mergedAt: null }));
+}
+
+/** @throws {never} */
+export function reviewCensusUnreadable(inner: Fetcher, id: string): Fetcher {
+  return nodeChanging(inner, ["LeaderboardReviewedPullRequestReferences"], id, 1000, (node) => ({ ...node, updatedAt: "not a time" }));
+}
+
+/** @throws {never} */
+export function searchResultUnreadable(inner: Fetcher, id: string): Fetcher {
+  return rewritten(
+    inner,
+    (body) => (body.query.includes("LeaderboardSearchReferences") ? body : undefined),
+    (_body, data) => {
+      const search = data["search"] as { readonly nodes: ReadonlyArray<Record<string, unknown>> };
+      return { ...data, search: { ...search, nodes: search.nodes.map((node) => (node["id"] === id ? { ...node, mergedAt: null } : node)) } };
+    },
+  );
+}
+
+/** @throws {never} */
+export function commitStatisticsUnreadable(inner: Fetcher, commitId: string): Fetcher {
+  return nodeChanging(inner, ["LeaderboardOutcomeCommitLines"], commitId, 1000, (node) => ({ ...node, additions: -1 }));
+}
+
+/** @throws {never} */
+export function renamedWhileRead(inner: Fetcher, login: string, renamed: string): Fetcher {
+  return rewritten(
+    inner,
+    (body) => (body.query.includes("LeaderboardIssueDetails") ? body : undefined),
+    (_body, data) => JSON.parse(JSON.stringify(data).replaceAll(`"login":"${login}"`, `"login":"${renamed}"`)) as Record<string, unknown>,
+  );
 }
 
 /** @throws {never} */
