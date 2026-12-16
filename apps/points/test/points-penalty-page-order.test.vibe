@@ -1,0 +1,55 @@
+import { assert, it } from "@effect/vitest"
+import { webCrypto } from "@repo/platform/crypto"
+import { outboundVia } from "@repo/platform/http"
+import { projectPenaltyHistory, projectPenaltyState } from "../src/collect/feeds/penalties.vibe"
+import { penaltyPage, penaltyRow, scripted } from "./support/u6/feeds.ts"
+
+const penaltiesUrl = (project: string, after: string) => `https://slopbot.slop.cash/v1/penalties?project=${project}&after=${after}&history=1`
+
+effect function same(actual: unknown, expected: unknown) {
+  try Effect.try(() => assert.deepStrictEqual(actual, expected))
+}
+
+function described(error: unknown) {
+  const tagged = error as { readonly _tag?: string; readonly reason?: string }
+  return `${tagged._tag ?? "defect"}: ${tagged.reason ?? ""}`
+}
+
+effect function outcome<A, E, R>(read: A!E!R) {
+  const settled: string = Effect.as(read, "ok") catch (error) => described(error)
+  return settled
+}
+
+it.live('Penalty feed pages rise strictly within a page, so a debit is read once per PR (spec/points/penalties.md, "A confirmed close records the published debit once per PR, never after a confirmed reopen of that revision")', () => effect {
+  const net = scripted()
+  const spam = penaltyRow("PR_kwA", "42", "spam", 3, "2026-11-03T10:00:00.000Z")
+  const scam = penaltyRow("PR_kwB", "43", "scam", 24, "2026-11-04T10:00:00.000Z", "2026-11-05T00:00:00.000Z", "appeal_upheld")
+  const busywork = penaltyRow("PR_kwC", "42", "busywork", 1, "2026-11-06T10:00:00.000Z")
+  net.reply(penaltiesUrl("honest", ""), { json: penaltyPage("honest", [spam, scam], "PR_kwB") })
+  net.reply(penaltiesUrl("honest", "PR_kwB"), { json: penaltyPage("honest", [busywork], null) })
+  net.reply(penaltiesUrl("dupactive", ""), { json: penaltyPage("dupactive", [spam, spam], null, "slop-penalties:v1") })
+  net.reply(penaltiesUrl("duphistory", ""), { json: penaltyPage("duphistory", [spam, spam], "PR_kwA") })
+  net.reply(penaltiesUrl("disordered", ""), { json: penaltyPage("disordered", [scam, spam, busywork], "PR_kwC") })
+  net.reply(penaltiesUrl("crosspage", ""), { json: penaltyPage("crosspage", [spam], "PR_kwA") })
+  net.reply(penaltiesUrl("crosspage", "PR_kwA"), { json: penaltyPage("crosspage", [spam], null) })
+  provide outboundVia(net.fetcher), webCrypto {
+    const honest = try projectPenaltyState("honest")
+    try same({
+      active: honest.penalties.map((row) => row.itemNodeId),
+      history: honest.history?.map((row) => row.itemNodeId),
+      dupactive: try outcome(projectPenaltyState("dupactive")),
+      duphistory: try outcome(projectPenaltyHistory("duphistory")),
+      disordered: try outcome(projectPenaltyState("disordered")),
+      crosspage: try outcome(projectPenaltyState("crosspage")),
+      unexpected: net.unexpected,
+    }, {
+      active: ["PR_kwA", "PR_kwC"],
+      history: ["PR_kwA", "PR_kwB", "PR_kwC"],
+      dupactive: "FeedRefused: Penalty feed page is out of order",
+      duphistory: "FeedRefused: Penalty feed page is out of order",
+      disordered: "FeedRefused: Penalty feed page is out of order",
+      crosspage: "FeedRefused: Penalty feed page is out of order",
+      unexpected: [],
+    })
+  }
+})

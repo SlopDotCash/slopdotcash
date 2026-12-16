@@ -65,9 +65,11 @@ effect function penaltyRecords(projectId: string, history: boolean, allowLegacy:
     const versionAllowed = page.schemaVersion === (history ? penaltyHistoryVersion : penaltiesVersion) || (allowLegacy && page.schemaVersion === penaltiesVersion)
     if (!versionAllowed || (version !== undefined && version !== page.schemaVersion) || page.project !== projectId || page.records.length > maximumPageRecords || !(nextAfter === null || nextAfter > after)) try refuse(envelopeRefused)
     version = page.schemaVersion
+    let previous = after
     for (const raw of page.records) {
       const row = try decodedFeed(PublishedRow, raw, penaltyFeed, recordRefused)
-      if (row.item_node_id <= after || (nextAfter !== null && row.item_node_id > nextAfter)) try refuse("Penalty feed page is out of order")
+      if (row.item_node_id <= previous || (nextAfter !== null && row.item_node_id > nextAfter)) try refuse("Penalty feed page is out of order")
+      previous = row.item_node_id
       if (version === penaltyHistoryVersion) full.push(try historyRecord(row, projectId))
       else active.push({ itemNodeId: row.item_node_id, authorGithubId: row.author_github_id, category: row.category, tableVersion: row.table_version, debitThirds: row.debit_thirds, period: row.period, recordedAt: row.recorded_at })
     }
