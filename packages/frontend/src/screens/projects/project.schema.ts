@@ -5,7 +5,7 @@ import { Result, Schema } from "effect";
 import type { PoolCommitment } from "../../kernels/assetText.ts";
 import type { CardProject, RewardAsset, SecurityBounty } from "../../kernels/rewardSummary.ts";
 
-const Repository = Schema.Struct({ id: Schema.String, aliases: Schema.optional(Schema.Array(Schema.String)), githubUrl: Schema.optional(Schema.String) });
+const Repository = Schema.Struct({ id: Schema.String, aliases: Schema.optional(Schema.Array(Schema.String)), githubUrl: Schema.optional(Schema.String), description: Schema.optional(Schema.String), displayName: Schema.optional(Schema.String) }).check(Schema.makeFilter((repository) => (repository.description === undefined || (repository.description.length >= 12 && repository.description.length <= 500)) && (repository.displayName === undefined || (repository.displayName.length >= 1 && repository.displayName.length <= 201)), { expected: "the project repository description and display name run within their bounds" }));
 
 const Asset = Schema.Struct({
   kind: Schema.Literals(["native", "stablecoin", "token"]),
