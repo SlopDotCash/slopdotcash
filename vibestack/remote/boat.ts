@@ -30,7 +30,8 @@ export function boatTypeFor(memoryBytes: number, cpus: number, maxType: BoatType
  */
 export function boatTypesToTry(preferred: BoatType, available: readonly BoatType[]): BoatType[] {
   const types = BOAT_TYPES.map((t) => t.type).filter((type) => !available.length || available.includes(type));
-  const top = types.findLast((type) => rank(type) <= rank(preferred)) ?? types[0]!;
+  const top = types.findLast((type) => rank(type) <= rank(preferred));
+  if (!top) return [];
   return types.filter((type) => type === top || (rank(type) < rank(top) && rank(type) >= rank("default"))).reverse();
 }
 
