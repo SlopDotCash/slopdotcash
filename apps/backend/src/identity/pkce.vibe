@@ -30,7 +30,9 @@ export effect function digestOf(text: string) {
 }
 
 export function sameText(left: string, right: string) {
-  return timingSafeEqual(utf8(left), utf8(right))
+  const leftBytes = utf8(left)
+  const rightBytes = utf8(right)
+  return leftBytes.length === rightBytes.length && timingSafeEqual(leftBytes, rightBytes)
 }
 
 export effect function sealVerifier(key: Redacted.Redacted<string>, verifier: string, flowId: string) {

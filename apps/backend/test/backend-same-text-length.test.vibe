@@ -1,0 +1,15 @@
+// spec/backend/identity.md, "The callback claims a pending flow once and clears its verifier before contacting GitHub"
+import { assert, describe, it } from "@effect/vitest"
+import { sameText } from "../src/identity/pkce.vibe"
+
+describe("same text length", () => {
+  it("answers true only for the same text", () => {
+    assert.deepStrictEqual(sameText("state-value", "state-value"), true)
+    assert.deepStrictEqual(sameText("state-value", "state-valuf"), false)
+  })
+  it("answers false, not a failure, for different lengths", () => {
+    assert.deepStrictEqual(sameText("state-value", "short"), false)
+    assert.deepStrictEqual(sameText("", "x"), false)
+    assert.deepStrictEqual(sameText("é", "e"), false)
+  })
+})
