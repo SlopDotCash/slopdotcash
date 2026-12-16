@@ -33,6 +33,9 @@ export const theBuiltInSetCoversEachNamedCategory = exactly<string, string | nul
   ["AGENTS.md", "a skill, agent or policy file"],
   ["docs/CLAUDE.md", "a skill, agent or policy file"],
   ["LICENSE", "a skill, agent or policy file"],
+  ["LICENSE-MIT", "a skill, agent or policy file"],
+  ["LICENSE-APACHE", "a skill, agent or policy file"],
+  ["docs/LICENCE-MIT.txt", "a skill, agent or policy file"],
   ["spec/slopbot/review.md", "a Vibestack specification, proof or generated file"],
   ["spec/lock.json", "a Vibestack specification, proof or generated file"],
   ["apps/slopbot/gen/slopbot__review.ts", "a Vibestack specification, proof or generated file"],
@@ -50,6 +53,8 @@ export const theBuiltInSetCoversEachNamedCategory = exactly<string, string | nul
   ["src/parser.ts", null],
   ["docs/guide.md", null],
   ["README.md", null],
+  ["docs/licensing.md", null],
+  ["LICENSE2", null],
 ], (path) => protectedPathReason(path, []));
 
 export const ownerPatternsOnlyAddProtectedPaths = exactly<readonly [string, ReadonlyArray<string>], string | null>([
