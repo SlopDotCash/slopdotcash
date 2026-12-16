@@ -1,0 +1,14 @@
+// spec/backend/wallets.md, "The server issues an expiring challenge for the exact current registry claim"
+import { assert, describe, it } from "@effect/vitest"
+import { millis } from "../src/wallets/store.vibe"
+
+describe("stored millis invalid", () => {
+  it("reads an unreadable stored time as the epoch", () => {
+    assert.strictEqual(millis("not-a-date"), 0)
+    assert.strictEqual(millis(""), 0)
+    assert.strictEqual(millis(null), 0)
+  })
+  it("keeps a stored instant", () => {
+    assert.strictEqual(millis("2026-12-01T00:00:00.000Z"), Date.parse("2026-12-01T00:00:00.000Z"))
+  })
+})

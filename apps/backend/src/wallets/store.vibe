@@ -154,8 +154,10 @@ function positions<T>(rows: ReadonlyArray<T>, id: (row: T) => string): ReadonlyM
   return new Map(rows.map((row, index) => [id(row), index + 1]))
 }
 
-function millis(text: string | null): number {
-  return text === null ? 0 : millisOf(text)
+export function millis(text: string | null): number {
+  if (text === null) return 0
+  const value = millisOf(text)
+  return Number.isFinite(value) && value > 0 ? value : 0
 }
 
 effect function partitionState(partition: Partition, context: Context, found: ReadonlyArray<Rows>) {
