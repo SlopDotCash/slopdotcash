@@ -1,0 +1,14 @@
+// spec/backend/accounts.md, "Members are keyed by an immutable actor and numeric GitHub ID, and sessions by server-issued IDs"
+import { assert, describe, it } from "@effect/vitest"
+import { callerOf } from "../src/caller/live.vibe"
+
+describe("caller member shape", () => {
+  it("refuses a session member that names no whole account", () => {
+    assert.deepStrictEqual(callerOf({ actor_id: "U_42", github_id: "0042", login: "ada" }), undefined)
+    assert.deepStrictEqual(callerOf({ actor_id: "U_42", github_id: "42", login: "a--b" }), undefined)
+    assert.deepStrictEqual(callerOf({ actor_id: "", github_id: "42", login: "ada" }), undefined)
+  })
+  it("keeps a whole member", () => {
+    assert.deepStrictEqual(callerOf({ actor_id: "U_42", github_id: "42", login: "ada" }), { githubId: "42", login: "ada", actorId: "U_42" })
+  })
+})

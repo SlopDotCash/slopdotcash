@@ -6,6 +6,13 @@ import { getProjectSetup } from "../client/refusals.vibe"
 import { sessionMember, walletSessionMember } from "../session.vibe"
 
 const githubIdPattern = /^[1-9][0-9]{0,19}$/u
+const loginPattern = /^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$/u
+const actorIdPattern = /^[A-Za-z0-9_=-]{4,256}$/u
+
+export function callerOf(member: { readonly actor_id: string; readonly github_id: string; readonly login: string }) {
+  if (!githubIdPattern.test(member.github_id) || !loginPattern.test(member.login) || !actorIdPattern.test(member.actor_id)) return undefined
+  return { githubId: member.github_id, login: member.login, actorId: member.actor_id }
+}
 
 effect function signedIn(route?: Pick<AnyRoute, "walletSignIn">) {
   const member = try sessionMember()
@@ -18,14 +25,15 @@ effect function current(route?: Pick<AnyRoute, "walletSignIn">) {
     if (error._tag === "RowMismatch") return try Effect.die(error)
     throw error
   }
-  if (member === undefined) throw new Unauthenticated()
+  const caller = member === undefined ? undefined : callerOf(member)
+  if (caller === undefined) throw new Unauthenticated()
   const expected = (try HttpServerRequest.HttpServerRequest).headers["x-slop-expected-github-id"]
   if (expected !== undefined) {
     const malformed = getProjectSetup.invalidExpectedActor
     if (!githubIdPattern.test(expected)) throw refuse(malformed.status, malformed.error, malformed.message)
-    if (expected !== member.github_id) throw new ActorChanged({ expected })
+    if (expected !== caller.githubId) throw new ActorChanged({ expected })
   }
-  return { githubId: member.github_id, login: member.login, actorId: member.actor_id }
+  return caller
 }
 
 export const CallerLive = Layer.effect(Caller, effect {
