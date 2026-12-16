@@ -273,11 +273,69 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+/**
+ * The directory a Jekyll run writes when it is told where: for `build`/`b` and `serve`/`s` (which
+ * builds before it serves, and rebuilds when a source file changes) the explicit
+ * `-d`/`--destination`, the directory the generated site is written to and cleaned on each build,
+ * resolved where the command runs; for `new` and `new-theme` the path the scaffold is created at.
+ * A build or serve naming no destination is not counted: the `./_site` default is the project
+ * configuration's to move. Only those subcommands write there: `clean` removes the destination
+ * instead, `doctor` and `help` print, and `--help`/`-h` and `--version`/`-v` print and exit
+ * (`-V` is verbose). An option value that merely names something to read or serve (`--source`,
+ * `--config`, `--layouts`, `--plugins`, `--baseurl`, `--host`, `--port`) is not a write.
+ */
+function jekyllWrites(rest: string[], dir: string): string[] {
+  const valued = new Set(["baseurl", "config", "host", "layouts", "limit_posts", "livereload-ignore", "livereload-max-delay", "livereload-min-delay", "livereload-port", "plugins", "port", "source", "ssl-cert", "ssl-key"]);
+  let subcommand: string | undefined, destination: string | undefined, scaffold: string | undefined;
+  let literal = false;
+  const take = (at: number) => rest[at + 1] !== undefined && !rest[at + 1]!.startsWith("-") ? rest[at + 1] : undefined;
+  for (let at = 0; at < rest.length; at++) {
+    const word = rest[at]!;
+    if (literal) continue;
+    if (word === "--") { literal = true; continue; }
+    if (!word.startsWith("-") || word === "-") {
+      if (subcommand === undefined) subcommand = word;
+      else scaffold ??= word;
+      continue;
+    }
+    if (word.startsWith("--")) {
+      const eq = word.indexOf("=");
+      const name = eq === -1 ? word.slice(2) : word.slice(2, eq);
+      let value = eq === -1 ? undefined : word.slice(eq + 1);
+      if ((name === "help" || name === "version") && value !== "false") return [];
+      if (value === undefined && (name === "destination" || valued.has(name))) {
+        value = take(at);
+        if (value !== undefined) at++;
+      }
+      if (name === "destination") destination = value || destination;
+      continue;
+    }
+    const cluster = word.slice(1);
+    for (let i = 0; i < cluster.length; i++) {
+      const letter = cluster[i]!;
+      if (letter === "h" || letter === "v") return [];
+      if ("dsbpHP".includes(letter)) {
+        let value: string | undefined = cluster.slice(i + 1).replace(/^=/, "") || undefined;
+        if (value === undefined) { value = take(at); if (value !== undefined) at++; }
+        if (letter === "d") destination = value || destination;
+        break;
+      }
+    }
+  }
+  if (subcommand === "build" || subcommand === "b" || subcommand === "serve" || subcommand === "s") {
+    return destination === undefined ? [] : [path.resolve(dir, destination)];
+  }
+  if ((subcommand === "new" || subcommand === "new-theme") && scaffold !== undefined) return [path.resolve(dir, scaffold)];
+  return [];
+}
+
+/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and the directory a Jekyll run writes, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = command(words);
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    const verbWrites = verb === "jekyll" ? jekyllWrites(rest, dir) : [];
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...verbWrites].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
