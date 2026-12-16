@@ -25,4 +25,6 @@ it('reads a project where a project reward does not claim committed funding (spe
 it('refuses a project where a project reward does not claim committed funding does not hold (spec/frontend/projections.md, "Project visibility, collection and installation have separate predicates")', () => {
   expect(projectOf(projectOfFields({ reward: { kind: "monthly-pool", monthlyCapMinor: "500000000", monthlyCapDisplay: "$500", chain: "base", fundingState: "committed" } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ reward: { kind: "monthly-pool", monthlyCapMinor: "500000000", monthlyCapDisplay: "$500", chain: "base", fundingState: "pledged", reviewBudget: { committedMinor: "100000000", fundingState: "committed", monthlyCapDisplay: "$100" } } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ reward: { kind: "monthly-pool", monthlyCapMinor: "500000000", monthlyCapDisplay: "$500", chain: "base", fundingState: "Committed" } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ reward: { kind: "monthly-pool", monthlyCapMinor: "500000000", monthlyCapDisplay: "$500", chain: "base", fundingState: "committed " } }))).toBeUndefined();
 });
