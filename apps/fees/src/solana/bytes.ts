@@ -35,8 +35,9 @@ export function u64Bytes(value: bigint): Uint8Array | undefined {
   return bytes;
 }
 
-/** @throws {never} */
+/** @throws {RangeError} */
 export function shortVec(value: number): Uint8Array {
+  if (!Number.isSafeInteger(value) || value < 0 || value > 0xffff) throw new RangeError("shortVec value is not a compact-u16");
   const bytes: number[] = [];
   let rest = value;
   do {
