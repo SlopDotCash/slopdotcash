@@ -167,7 +167,7 @@ export function collectTargetFastStamps(
         path.join(home, ".local", "share", "solana", "install", "active_release", "bin"),
       ];
       const files = [
-        ...walkMatchingFiles(ownerDir, SOLANA_SKIP, (n) => n.endsWith(".rs") || n === "Anchor.toml" || n === "Cargo.toml" || n === "Cargo.lock" || n === "codama.json" || n.endsWith("_spec_meta.json")),
+        ...walkMatchingFiles(ownerDir, SOLANA_SKIP, (n) => n.endsWith(".rs") || n.endsWith(".vfx") || n === "Anchor.toml" || n === "Cargo.toml" || n === "Cargo.lock" || n === "codama.json" || n.endsWith("_spec_meta.json")),
         ...solanaIdlPaths(ownerDir),
       ];
       return stampPaths(root, files, clock, undefined, SOLANA_BINS.map((name) => ({ name, path: locateExecutable(name, extraDirs) })));
