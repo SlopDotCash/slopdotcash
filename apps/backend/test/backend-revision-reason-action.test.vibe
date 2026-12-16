@@ -1,0 +1,16 @@
+// spec/security/enforcement.md, "A moderator quarantines a clear project or bans it, and decides a service ban"
+import { assert, describe, it } from "@effect/vitest"
+import { revisionReason } from "../src/projects/enforcement/routes.vibe"
+
+describe("enforcement revision reason", () => {
+  it("names a reinstatement decision as itself, not a quarantine", () => {
+    assert.strictEqual(revisionReason("deny_reinstatement", "enf_1"), "Reinstatement denied after independent review (enf_1)")
+    assert.strictEqual(revisionReason("request_reinstatement", "enf_1"), "Reinstatement requested (enf_1)")
+    assert.strictEqual(revisionReason("reinstate_accounts", "enf_1"), "Accounts reinstated after independent review (enf_1)")
+  })
+  it("keeps the quarantine, ban and reinstatement reasons", () => {
+    assert.strictEqual(revisionReason("quarantine", "enf_1"), "Quarantined by a project moderator (enf_1)")
+    assert.strictEqual(revisionReason("ban", "enf_1"), "Banned by a project moderator (enf_1)")
+    assert.strictEqual(revisionReason("reinstate", "enf_1"), "Reinstated after independent review (enf_1)")
+  })
+})

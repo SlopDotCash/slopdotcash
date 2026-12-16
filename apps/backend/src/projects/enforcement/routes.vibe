@@ -105,8 +105,20 @@ function resultOf(before: Registry, after: Registry): string {
   return after.security.revisionPending && !before.security.revisionPending ? "revision_pending" : "no_revision_needed"
 }
 
-function revisionReason(action: Action, recordId: string): string {
-  const label = action === "reinstate" ? "Reinstated after independent review" : action === "ban" ? "Banned by a project moderator" : "Quarantined by a project moderator"
+export function revisionReason(action: Action, recordId: string): string {
+  const label = action === "reinstate"
+    ? "Reinstated after independent review"
+    : action === "reinstate_accounts"
+      ? "Accounts reinstated after independent review"
+      : action === "ban"
+        ? "Banned by a project moderator"
+        : action === "quarantine"
+          ? "Quarantined by a project moderator"
+          : action === "deny_reinstatement"
+            ? "Reinstatement denied after independent review"
+            : action === "request_reinstatement"
+              ? "Reinstatement requested"
+              : "Enforcement decision recorded"
   return `${label} (${recordId})`
 }
 
