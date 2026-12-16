@@ -75,7 +75,7 @@ export function copyLocalImports(
 ): void {
   if (!srcDir) return;
   const resolvedBound = path.resolve(specRootBound);
-  for (const m of specText.matchAll(/\bimport\s+[\w.*]+(?:\s+as\s+\w+)?\s+from\s+"([^"]+)"/g)) {
+  for (const m of specText.matchAll(/\bimport(?:\s|\/\/[^\n]*|\/\*[\s\S]*?\*\/)+[\w.*]+(?:(?:\s|\/\/[^\n]*|\/\*[\s\S]*?\*\/)+as(?:\s|\/\/[^\n]*|\/\*[\s\S]*?\*\/)+\w+)?(?:\s|\/\/[^\n]*|\/\*[\s\S]*?\*\/)+from(?:\s|\/\/[^\n]*|\/\*[\s\S]*?\*\/)+"([^"]+)"/g)) {
     const target = m[1];
     if (isStd(target) || target.startsWith("std/")) continue;
     const candidates = target.endsWith(".md") ? [target] : [`${target}.md`, `${target}/index.md`];
