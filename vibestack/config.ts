@@ -285,7 +285,7 @@ function parseFaces(raw: unknown, field: string, source: string): OwnerFacesConf
   return faces;
 }
 
-function parseExplore(raw: unknown, field: string, source: string): OwnerExploreConfig {
+export function parseExplore(raw: unknown, field: string, source: string): OwnerExploreConfig {
   if (!isRecord(raw)) throw new Error(`${source}: ${field} must be an object`);
   const explore: OwnerExploreConfig = {};
   if (raw.command !== undefined) {
@@ -293,7 +293,9 @@ function parseExplore(raw: unknown, field: string, source: string): OwnerExplore
   }
   if (raw.url !== undefined) {
     const url = parseNonEmptyString(raw.url, `${field}.url`, source);
-    if (!/^https?:\/\/\S+$/.test(url)) {
+    let parsedUrl: URL | undefined;
+    try { parsedUrl = new URL(url); } catch { /* reported below */ }
+    if (!parsedUrl || (parsedUrl.protocol !== "http:" && parsedUrl.protocol !== "https:") || !parsedUrl.hostname) {
       throw new Error(`${source}: ${field}.url must be an http:// or https:// URL`);
     }
     explore.url = url;
