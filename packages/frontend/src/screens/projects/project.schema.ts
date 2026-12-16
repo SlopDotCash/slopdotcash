@@ -69,6 +69,7 @@ export const ProjectRecord = Schema.Struct({
   if (currency === undefined || project.reward.kind !== "monthly-pool") return true;
   const assets: Record<string, string> = { base: "USDC", ethereum: "USDC", robinhood: "USDG", solana: "USDC" };
   const chain = project.reward.chain;
+  if (project.rewardAsset !== undefined && project.rewardAsset.network !== chain) return false;
   const expected = project.rewardAsset?.symbol ?? (chain !== null && chain !== undefined && Object.hasOwn(assets, chain) ? assets[chain] : null);
   return currency === expected;
 }, { expected: "a monthly pool currency names its chain or asset currency" }));
