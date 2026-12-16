@@ -118,6 +118,13 @@ it("renders a lucide Check icon inside a checked Checkbox", () => {
   expect(svg?.classList.contains("lucide-check")).toBe(true);
 });
 
+it("renders a dash, not a check, inside an indeterminate Checkbox", () => {
+  const host = show(<Checkbox aria-label="Some terms" checked="indeterminate" />);
+  expect(host.querySelector('[data-state="indeterminate"]')).not.toBeNull();
+  expect(host.querySelector("svg.lucide-minus")).not.toBeNull();
+  expect(host.querySelector("svg.lucide-check")?.classList.contains("group-data-[state=indeterminate]:hidden")).toBe(true);
+});
+
 it("shows a name's first grapheme whole as its initial, never half a character", () => {
   expect(initialOf("\u{1f680} Rocket")).toBe("\u{1f680}");
   expect(initialOf("E\u0301lan")).toBe("E\u0301");
