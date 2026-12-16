@@ -254,7 +254,7 @@ export function bindWallet(terms: WalletBindingTerms): Built<Instruction> {
   const { program, project, destination, authorization } = terms;
   if (terms.actor === 0n || isZeroDigest(terms.claimDigest) || destination === terms.identityAuthority || destination === project || destination === vaultAddress(program, project))
     return refused("invalidIdentity");
-  if (authorization && (!walletUuid.test(authorization.claimId) || !walletUuid.test(authorization.nonce) || !challengeTimestamp.test(authorization.challengeExpiresAt)))
+  if (authorization && (!walletUuid.test(authorization.claimId) || !walletUuid.test(authorization.nonce) || !challengeTimestamp.test(authorization.challengeExpiresAt) || Number.isNaN(Date.parse(authorization.challengeExpiresAt)) || new Date(authorization.challengeExpiresAt).toISOString() !== authorization.challengeExpiresAt))
     return refused("invalidIdentity");
   return built({
     program,
