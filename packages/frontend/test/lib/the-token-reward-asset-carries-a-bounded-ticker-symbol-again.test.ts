@@ -19,6 +19,8 @@ it('reads a project where the token reward asset carries a bounded ticker symbol
   expect(projectOf(projectOfFields({ rewardAsset: { kind: "token", network: "base", address: "0x1111111111111111111111111111111111111111", symbol: "DEMO$1", decimals: 18 } }))).toBeDefined();
   expect(projectOf(projectOfFields({ rewardAsset: { kind: "token", network: "base", address: "0x1111111111111111111111111111111111111111", symbol: "D".repeat(16), decimals: 18 } }))).toBeDefined();
   expect(projectOf(projectOfFields({}))).toBeDefined();
+  expect(projectOf(projectOfFields({ rewardAsset: { kind: "stablecoin", network: "base", address: "0x1111111111111111111111111111111111111111", symbol: "NOT A TICKER!", decimals: 6 } }))).toBeDefined();
+  expect(projectOf(projectOfFields({ rewardAsset: { kind: "token", network: "base", address: "0x1111111111111111111111111111111111111111", symbol: ".", decimals: 18 } }))).toBeDefined();
 });
 
 it('refuses a project where the token reward asset carries a bounded ticker symbol does not hold (spec/frontend/projections.md, "Project visibility, collection and installation have separate predicates")', () => {
