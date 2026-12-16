@@ -273,11 +273,65 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+/**
+ * The directories and file a Sphinx run writes: the second positional, the output directory the
+ * documentation generated from the source directory is placed in, the explicit
+ * `-d`/`--doctree-dir` cache directory the parsed source files are cached in, and the explicit
+ * `-w`/`--warning-file` warnings are written to, each resolved where the command runs. Filenames
+ * after the output directory name sources to build, not writes, and an option value that merely
+ * names something to read or configure (`--builder`, `--conf-dir`, `--define`, `--tag`) is not a
+ * write. `-M help` lists the make-mode targets and `--help`/`--version`/`-h` print and exit
+ * (`-v` is verbose), and a run naming no output directory writes nowhere.
+ */
+function sphinxWrites(rest: string[], dir: string): string[] {
+  const valued = new Set(["builder", "conf-dir", "define", "html-define", "jobs", "tag"]);
+  const positionals: string[] = [];
+  let doctreeDir: string | undefined, warningFile: string | undefined;
+  let literal = false;
+  const take = (at: number) => rest[at + 1] !== undefined && !rest[at + 1]!.startsWith("-") ? rest[at + 1] : undefined;
+  for (let at = 0; at < rest.length; at++) {
+    const word = rest[at]!;
+    if (literal) { positionals.push(word); continue; }
+    if (word === "--") { literal = true; continue; }
+    if (!word.startsWith("-") || word === "-") { positionals.push(word); continue; }
+    if (word.startsWith("--")) {
+      const eq = word.indexOf("=");
+      const name = eq === -1 ? word.slice(2) : word.slice(2, eq);
+      let value = eq === -1 ? undefined : word.slice(eq + 1);
+      if ((name === "help" || name === "version") && value !== "false") return [];
+      if (value === undefined && (name === "doctree-dir" || name === "warning-file" || valued.has(name))) {
+        value = take(at);
+        if (value !== undefined) at++;
+      }
+      if (name === "doctree-dir") doctreeDir = value || doctreeDir;
+      if (name === "warning-file") warningFile = value || warningFile;
+      continue;
+    }
+    const cluster = word.slice(1);
+    for (let i = 0; i < cluster.length; i++) {
+      const letter = cluster[i]!;
+      if (letter === "h") return [];
+      if ("MbtjcDAdw".includes(letter)) {
+        let value: string | undefined = cluster.slice(i + 1).replace(/^=/, "") || undefined;
+        if (value === undefined) { value = take(at); if (value !== undefined) at++; }
+        if (letter === "M" && value === "help") return [];
+        if (letter === "d") doctreeDir = value || doctreeDir;
+        if (letter === "w") warningFile = value || warningFile;
+        break;
+      }
+    }
+  }
+  if (positionals.length < 2) return [];
+  return [positionals[1]!, doctreeDir, warningFile].filter((target): target is string => Boolean(target)).map((target) => path.resolve(dir, target));
+}
+
+/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and the directories and file a Sphinx run writes, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = command(words);
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    const verbWrites = verb === "sphinx-build" ? sphinxWrites(rest, dir) : [];
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...verbWrites].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
