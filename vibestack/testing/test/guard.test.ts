@@ -51,3 +51,25 @@ describe("shell comments", () => {
     expect(shellWrites("echo ok # note\necho x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
   });
 });
+
+describe("shellWrites pandoc", () => {
+  it("counts the output, log and extracted-media files pandoc writes", () => {
+    expect(shellWrites("pandoc -o spec/lock.json in.md", "/repo")).toEqual(["/repo/spec/lock.json"]);
+    expect(shellWrites("pandoc --output=gen/out.html in.md", "/repo")).toEqual(["/repo/gen/out.html"]);
+    expect(shellWrites("pandoc --output gen/out.html in.md", "/repo")).toEqual(["/repo/gen/out.html"]);
+    expect(shellWrites("pandoc -sogen/out.html in.md", "/repo")).toEqual(["/repo/gen/out.html"]);
+    expect(shellWrites("pandoc --log=gen/pandoc.log in.md", "/repo")).toEqual(["/repo/gen/pandoc.log"]);
+    expect(shellWrites("pandoc --extract-media=test/traces in.md", "/repo")).toEqual(["/repo/test/traces"]);
+    expect(shellWrites("cd spec && pandoc -o lock.json ../in.md", "/repo")).toEqual(["/repo/spec/lock.json"]);
+  });
+
+  it("counts only the last output pandoc names, and nothing for stdout, inputs or option values", () => {
+    expect(shellWrites("pandoc -o first.html -o gen/last.html in.md", "/repo")).toEqual(["/repo/gen/last.html"]);
+    expect(shellWrites("pandoc -o - in.md", "/repo")).toEqual([]);
+    expect(shellWrites("pandoc in.md", "/repo")).toEqual([]);
+    expect(shellWrites("pandoc --metadata title=-o --variable out=gen/x in.md", "/repo")).toEqual([]);
+    expect(shellWrites("pandoc -f markdown -t html in.md", "/repo")).toEqual([]);
+    expect(shellWrites("pandoc -- -o", "/repo")).toEqual([]);
+    expect(shellWrites("pandoc --help -o gen/out.html", "/repo")).toEqual([]);
+  });
+});
