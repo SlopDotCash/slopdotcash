@@ -83,7 +83,7 @@ interface PreviewEntry {
 const VIRTUAL_ENTRY = "/@studio-preview/main.tsx";
 const VIRTUAL_THEME = "virtual:studio-preview-theme.css";
 const VIRTUAL_SB_TEST = "\0virtual:studio-storybook-test";
-const LOCAL_ORIGIN_RE = /^http:\/\/(?:localhost|127\.0\.0\.1):\d+$/i;
+const LOCAL_ORIGIN_RE = /^http:\/\/(?:localhost|127\.0\.0\.1|\[::1\]):\d+$/i;
 const LOCAL_HOST_RE = /^(?:localhost|127\.0\.0\.1):\d+$/i;
 const servers = new Map<string, PreviewEntry>();
 
@@ -92,7 +92,7 @@ function firstHeader(headers: Record<string, string | string[] | undefined> | un
   return Array.isArray(value) ? value[0] : value;
 }
 
-function isAllowedOrigin(origin: string | undefined, allowedOrigins: Set<string>): boolean {
+export function isAllowedOrigin(origin: string | undefined, allowedOrigins: Set<string>): boolean {
   if (!origin) return false;
   return allowedOrigins.size > 0 ? allowedOrigins.has(origin) : LOCAL_ORIGIN_RE.test(origin);
 }
@@ -444,7 +444,7 @@ if (import.meta.hot) {
 
 const mountRoot = ReactDomClient.createRoot || ReactDomClient.default?.createRoot;
 const ALLOWED_ORIGINS = new Set(${originsLiteral});
-const LOCAL_ORIGIN_RE = /^http:\\/\\/(?:localhost|127\\.0\\.0\\.1):\\d+$/i;
+const LOCAL_ORIGIN_RE = /^http:\\/\\/(?:localhost|127\\.0\\.0\\.1|\\[::1\\]):\\d+$/i;
 const isAllowedOrigin = (origin) => typeof origin === "string" && (ALLOWED_ORIGINS.size > 0 ? ALLOWED_ORIGINS.has(origin) : LOCAL_ORIGIN_RE.test(origin));
 
 const SKIP_NAMES = new Set(["PreviewApp", "PreviewBoundary", "Fragment", "Suspense", "StrictMode", "Provider", "Consumer"]);
