@@ -1,7 +1,7 @@
 // spec/backend/sponsorProgrammes.md, "A programme binds its sponsor, project, months, fee rate, rules digest, and signed terms"; spec/backend/sponsorProgrammes.md, "The project owner can never withdraw or redirect a sponsor's balance"; spec/backend/sponsorProgrammes.md, "Only an out-of-rotation project unlocks a sponsor reallocation or refund intent"
 import { isoAt } from "@repo/platform/clock"
 import { randomId } from "@repo/platform/crypto"
-import { D1, first, rows, sql } from "@repo/platform/d1"
+import { D1, RowMismatch, first, rows, sql } from "@repo/platform/d1"
 import { sponsorFeeBasisPoints } from "../../gen/backend__sponsorProgrammes.effect.vibe"
 import {
   SponsorAsset,
@@ -131,7 +131,20 @@ export function intentOfRow(row: IntentRow): SponsorBalanceIntent {
   }
 }
 
-export function receiptOfRow(row: ReceiptRow): SponsorProgrammeReceipt {
+export function programmeReceiptOf(row: ReceiptRow): SponsorProgrammeReceipt | undefined {
+  const month = /^\d{4}-(?:0[1-9]|1[0-2])$/u
+  const monthly = row.kind === "terms_signed" || row.kind === "monthly_payout"
+  const targeted = row.kind === "reallocation_intent" || row.kind === "reallocation_executed"
+  const zero = row.kind === "terms_signed" || row.kind === "out_of_rotation"
+  const shaped = row.id.trim() !== "" && row.programme_id.trim() !== ""
+    && (monthly ? row.month !== null && month.test(row.month) : row.kind === "deposit" ? row.month === null || month.test(row.month) : row.month === null)
+    && (zero ? row.amount_minor === "0" : /^[1-9][0-9]*$/u.test(row.amount_minor))
+    && (targeted ? row.target_project_id !== null && /^[a-z0-9](?:[a-z0-9-]{0,41}[a-z0-9])?$/u.test(row.target_project_id) : row.target_project_id === null)
+    && (row.kind === "deposit" || row.kind === "monthly_payout"
+      ? row.tx_hash === null || /^[A-Za-z0-9]{10,128}$/u.test(row.tx_hash)
+      : row.tx_hash === null)
+    && /^\d{4}-\d{2}-\d{2}T/u.test(row.recorded_at) && Number.isFinite(Date.parse(row.recorded_at))
+  if (!shaped) return undefined
   return {
     id: row.id,
     programmeId: row.programme_id,
@@ -143,6 +156,12 @@ export function receiptOfRow(row: ReceiptRow): SponsorProgrammeReceipt {
     note: row.note,
     recordedAt: row.recorded_at,
   }
+}
+
+export function receiptOfRow(row: ReceiptRow): SponsorProgrammeReceipt {
+  const receipt = programmeReceiptOf(row)
+  if (receipt === undefined) throw new RowMismatch({ text: `sponsor receipt ${row.id}`, issue: "a stored sponsor receipt row is not shaped" })
+  return receipt
 }
 
 export effect function isProjectOwner(projectId: string, githubId: string) {

@@ -1,0 +1,23 @@
+// spec/backend/sponsorProgrammes.md, "Only an out-of-rotation project unlocks a sponsor reallocation or refund intent"
+import { assert, describe, it } from "@effect/vitest"
+import { programmeReceiptOf } from "../src/sponsors/store.vibe"
+
+const good = {
+  id: "rcpt-1", programme_id: "prog-1", kind: "monthly_payout" as const, month: "2026-12",
+  amount_minor: "500", target_project_id: null, tx_hash: "abc1234567", note: "paid",
+  recorded_at: "2026-12-01T00:00:00Z",
+}
+
+describe("sponsor receipt row", () => {
+  it("serves no unshaped receipt", () => {
+    assert.strictEqual(programmeReceiptOf({ ...good, month: "2026-13" }), undefined)
+    assert.strictEqual(programmeReceiptOf({ ...good, amount_minor: "0" }), undefined)
+    assert.strictEqual(programmeReceiptOf({ ...good, target_project_id: "other-project" }), undefined)
+    assert.strictEqual(programmeReceiptOf({ ...good, kind: "refund_executed", month: null, tx_hash: "abc1234567" }), undefined)
+    assert.strictEqual(programmeReceiptOf({ ...good, recorded_at: "soon" }), undefined)
+  })
+  it("keeps a shaped receipt", () => {
+    assert.strictEqual(programmeReceiptOf(good)?.amountMinor, "500")
+    assert.strictEqual(programmeReceiptOf({ ...good, kind: "out_of_rotation", month: null, amount_minor: "0", tx_hash: null })?.kind, "out_of_rotation")
+  })
+})
