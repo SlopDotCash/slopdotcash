@@ -24,6 +24,16 @@ const linkClass = "text-primary underline underline-offset-4 hover:decoration-2"
 const pendingStatus: ReadonlySet<ReadStatus> = new Set(["Idle", "Loading"]);
 const problemStatus: ReadonlySet<ReadStatus> = new Set(["Failed", "Invalid", "Unavailable", "Denied", "Cancelled", "Stale"]);
 
+export function previewPeopleLink(site: string): { readonly href: string; readonly label: string } | null {
+  try {
+    const url = new URL(site);
+    if (url.protocol !== "https:" && url.protocol !== "http:") return null;
+    return { href: `${site.replace(/\/+$/u, "")}/points#people`, label: url.hostname };
+  } catch {
+    return null;
+  }
+}
+
 export function XAccountLink({ account }: { account: XProfile }) {
   return (
     <ExternalLink href={`https://x.com/intent/user?user_id=${encodeURIComponent(account.id)}`} className={linkClass} title={`Account connected ${account.verifiedAt.slice(0, 10)}`}>
@@ -82,16 +92,17 @@ export function People({ census, members, stewards, query }: PeopleProps) {
   const membersProblem = read !== undefined && problemStatus.has(read.status);
   const anyPending = censusPending || membersPending;
   const bothEmpty = !shown && !anyPending && !censusProblem && !membersProblem;
+  const previewLink = members.kind === "preview" ? previewPeopleLink(members.site) : null;
   return (
     <section id="people" aria-labelledby="people-heading" className={panelClass}>
       <h2 id="people-heading" className="mb-1 text-2xl leading-page font-extrabold tracking-amount uppercase">
         People
       </h2>
       {censusProblem ? <DataState status={census.status} onRetry={census.onRetry} retryLabel="Retry contributors" /> : null}
-      {members.kind === "preview" ? (
+      {previewLink !== null ? (
         <p>
-          <a href={`${members.site}/points#people`} className={linkClass}>
-            View on {new URL(members.site).hostname}
+          <a href={previewLink.href} className={linkClass}>
+            View on {previewLink.label}
           </a>
         </p>
       ) : membersProblem ? (
