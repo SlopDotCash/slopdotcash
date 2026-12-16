@@ -18,7 +18,8 @@ type Publication =
 /** @throws {never} */
 export function applicationName(application: Pick<SetupApplication, "id" | "manifest" | "repository">): string {
   const manifest = application.manifest;
-  return typeof manifest === "object" && manifest !== null && "name" in manifest && typeof manifest.name === "string" ? manifest.name : (application.repository ?? application.id);
+  const named = typeof manifest === "object" && manifest !== null && "name" in manifest && typeof manifest.name === "string" && manifest.name.trim() !== "" ? manifest.name : undefined;
+  return named ?? (typeof application.repository === "string" && application.repository.trim() !== "" ? application.repository : application.id);
 }
 
 export type PendingApplicationProps = {
