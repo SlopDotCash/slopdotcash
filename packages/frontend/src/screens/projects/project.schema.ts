@@ -39,6 +39,7 @@ const Bounty = Schema.Struct({
     asset: Schema.optional(Schema.Struct({ kind: Schema.Literals(["native", "stablecoin", "token"]), symbol: Schema.String })),
   }),
   funding: Schema.Struct({ state: Schema.String }),
+  scope: Schema.optional(Schema.Struct({ severityRubric: Schema.optional(Schema.String.check(Schema.makeFilter((value) => value.length >= 12 && value.length <= 2000 && value.trim() === value, { expected: "a security bounty scope severity rubric is unpadded text within its bound" }))) })),
   capacity: Schema.optional(Schema.Struct({ closesAt: Schema.NullOr(Schema.String) })),
 });
 
