@@ -7,6 +7,7 @@ import os from "node:os";
 import path from "node:path";
 import { text } from "node:stream/consumers";
 import { scheduler } from "node:timers/promises";
+import { shellQuote } from "vibestack/util";
 import { defineCommand, type CliContext, type CommandResult } from "../runner.ts";
 
 const DEFAULT_APP = "apps/app";
@@ -378,7 +379,7 @@ function resolveAppDir(rootDir: string, requested: string | undefined): { readon
 }
 
 function buildCommands(appRel: string, port: number, platform: NodeJS.Platform): readonly string[] {
-  const appFlag = appRel === DEFAULT_APP ? "" : ` --app ${appRel}`;
+  const appFlag = appRel === DEFAULT_APP ? "" : ` --app ${shellQuote(appRel)}`;
   return [
     ...(platform === "darwin" ? [`pnpm cli device --ios${appFlag} --port ${String(port)}`] : []),
     `pnpm cli device --android${appFlag} --port ${String(port)}`,
