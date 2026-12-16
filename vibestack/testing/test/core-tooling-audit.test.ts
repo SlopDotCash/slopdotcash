@@ -163,7 +163,6 @@ describe("redact.ts secret leak and DAG fixes", () => {
     expect(redactStringSecrets(benign)).toBe(benign);
     expect(findSecrets({ note: benign })).toEqual([]);
   });
-  });
 });
 
 describe("eslint.ts security, bypass, and false-positive fixes", () => {
