@@ -1,0 +1,10 @@
+// spec/backend/projectFeed.md, "A feed holds at most five recent posts with at most ten replies each, kept for five minutes"
+import { assert, describe, it } from "@effect/vitest"
+import { projectPostOf } from "../src/projects/feed/bluesky.vibe"
+
+describe("project feed post", () => {
+  it("treats account and maintainer posts as project posts", () => {
+    assert.strictEqual(projectPostOf({ byProject: true }), true)
+    assert.strictEqual(projectPostOf({ byProject: false }), false)
+  })
+})

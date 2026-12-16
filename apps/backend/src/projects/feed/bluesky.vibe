@@ -79,8 +79,12 @@ effect function repliesTo(uri: string, account: FeedAccount) {
   return entries.slice(0, servedCount(entries.length, feedReplyLimit)).map((entry) => ({ key: entry.key, handle: handleOf(entry.view.author.handle), text: entry.text, byProject: entry.byProject }) satisfies FeedReply)
 }
 
+export function projectPostOf(entry: Pick<Entry, "byProject">): boolean {
+  return entry.byProject
+}
+
 effect function postOf(entry: Entry, url: string, account: FeedAccount) {
-  const own = entry.view.author.did === account.did
+  const own = projectPostOf(entry)
   return {
     url,
     postedAt: entry.view.indexedAt,
