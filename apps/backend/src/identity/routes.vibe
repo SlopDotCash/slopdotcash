@@ -25,8 +25,10 @@ const codeShape = /^[A-Za-z0-9_./-]{8,512}$/u
 const bearerAssertion = /^Bearer (slop_assert_v1_[A-Za-z0-9_-]{40,128})$/u
 const htmlType = "text/html; charset=utf-8"
 
-function stateCookieOf(value: string, maxAge: number) {
-  return `${stateCookie}=${value}; Path=/; Max-Age=${maxAge}; Secure; HttpOnly; SameSite=Lax`
+export function stateCookieOf(value: string, maxAge: number) {
+  const shaped = /^[A-Za-z0-9_-]*$/u.test(value) ? value : ""
+  const age = Number.isSafeInteger(maxAge) && maxAge >= 0 ? maxAge : 0
+  return `${stateCookie}=${shaped}; Path=/; Max-Age=${age}; Secure; HttpOnly; SameSite=Lax`
 }
 
 effect function htmlAnswer(status: number, page: (nonce: string) => string, headers: Readonly<Record<string, string>> = {}) {

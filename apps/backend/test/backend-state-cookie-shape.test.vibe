@@ -1,0 +1,15 @@
+// spec/backend/identity.md, "A website flow belongs to the browser that started it"
+import { assert, describe, it } from "@effect/vitest"
+import { stateCookieOf } from "../src/identity/routes.vibe"
+
+describe("state cookie shape", () => {
+  it("opens no cookie attribute from an unshaped value or age", () => {
+    assert.strictEqual(stateCookieOf("x; Domain=evil.example", 60), "__Host-slop_oauth_state=; Path=/; Max-Age=60; Secure; HttpOnly; SameSite=Lax")
+    assert.strictEqual(stateCookieOf("abc", -1), "__Host-slop_oauth_state=abc; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Lax")
+    assert.strictEqual(stateCookieOf("abc", 1.5), "__Host-slop_oauth_state=abc; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Lax")
+  })
+  it("keeps a shaped state cookie", () => {
+    assert.strictEqual(stateCookieOf("AbC-123_x", 300), "__Host-slop_oauth_state=AbC-123_x; Path=/; Max-Age=300; Secure; HttpOnly; SameSite=Lax")
+    assert.strictEqual(stateCookieOf("", 0), "__Host-slop_oauth_state=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Lax")
+  })
+})
