@@ -98,6 +98,10 @@ const SECRET_VALUE_PATTERNS: readonly SecretPattern[] = [
   { name: "pypi-token", regex: /\bpypi-AgEI[A-Za-z0-9_-]{20,}\b/g },
   { name: "crates-token", regex: /\bcio[A-Za-z0-9]{20,}\b/g },
   { name: "npm-token", regex: /\bnpm_[A-Za-z0-9]{20,}\b/g },
+  { name: "authress-access-key", regex: /\b(?:sc|ext|scauth|authress)_[A-Za-z0-9]{5,30}\.[A-Za-z0-9]{4,6}\.acc[_-][a-z0-9-]{10,32}\.[A-Za-z0-9+/_=-]{30,120}(?![A-Za-z0-9+/_=-])/g },
+    { name: "schematic-secret-key", regex: /\bsch_(?:prod|stag|dev)[-_]?[A-Za-z0-9_-]{16,}(?![A-Za-z0-9_-])/g },
+  { name: "growthbook-pat", regex: /\bgb_pat_[A-Za-z0-9_-]{16,}(?![A-Za-z0-9_-])/g },
+  { name: "unleash-secure-token", regex: /(?<![A-Za-z0-9_-])(?:(?:[A-Za-z0-9][A-Za-z0-9_-]*|\*|\[\]):(?:[A-Za-z0-9][A-Za-z0-9_-]*|\*)\.|user:)v2_[A-Za-z0-9_-]{16,}_(?=[A-Za-z0-9_-]{16,}(?![A-Za-z0-9_-]))[A-Za-z0-9_-]+/g },
   {
     name: "rpc-provider-url-key",
     regex: /\b(?:https?|wss?):\/\/[a-z0-9.-]+\.(?:g\.alchemy\.com\/v2\/|infura\.io\/(?:ws\/)?v3\/|helius-rpc\.com\/\?api-key=)[A-Za-z0-9_-]{12,}/gi,
