@@ -353,7 +353,15 @@ function programScript(argv: readonly string[]): string | null {
 /** The name `commands` overrides are looked up by. */
 export function scriptOf(tool: Tool, args: readonly string[]): string | null {
   if (tool === "vsr") return programScript(args);
-  if (tool !== "pnpm") return args.find((arg) => !arg.startsWith("-")) ?? null;
+  if (tool !== "pnpm") {
+    for (let i = 0; i < args.length; i++) {
+      const arg = args[i]!;
+      if (arg === "-p" || arg === "--package") { i++; continue; }
+      if (arg.startsWith("--package=") || arg.startsWith("-")) continue;
+      return arg;
+    }
+    return null;
+  }
   const { name, index } = pnpmSubcommand(args);
   if (name === "exec" || name === "dlx") {
     const rest = args.slice(index + 1);
