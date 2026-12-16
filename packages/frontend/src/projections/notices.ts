@@ -77,7 +77,7 @@ const deliveryLabels: Readonly<Record<EmailDelivery, string>> = {
 
 /** @throws {never} */
 export function noticePresentation(notice: Pick<InboxNotice, "kind" | "eventKey" | "subject" | "actionPath" | "pointsDisputeReceipt">): NoticePresentation {
-  return presentations[notice.kind](notice);
+  return presentations[notice.kind]?.(notice) ?? present(notice.subject, "Notice", "Open project");
 }
 
 /** @throws {never} */
@@ -91,5 +91,5 @@ export function caseRevision(notice: Pick<InboxNotice, "kind" | "eventKey">): st
 }
 
 export function emailDeliveryLabel(delivery: EmailDelivery): string {
-  return deliveryLabels[delivery];
+  return deliveryLabels[delivery] ?? "Email: uncertain";
 }
