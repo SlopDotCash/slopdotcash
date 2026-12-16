@@ -17,11 +17,13 @@ export const AdminAsset = Schema.Struct({
   verifiedAt: Schema.optional(Schema.String),
 });
 
+const named = Schema.String.check(Schema.isPattern(/^\S(?:.*\S)?$/u));
+
 export const AdminManifest = Schema.Struct({
   name: Schema.String,
   slug: Schema.String,
-  listingTier: Schema.String,
-  repositories: Schema.Array(Schema.Struct({ id: Schema.String })),
+  listingTier: named,
+  repositories: Schema.Array(Schema.Struct({ id: named })),
   reward: Schema.Struct({ kind: Schema.String, chain: Schema.optional(Schema.NullOr(Schema.String)) }),
   rewardAsset: Schema.optional(AdminAsset),
   contribution: Schema.optional(Schema.Record(Schema.String, Schema.String)),
