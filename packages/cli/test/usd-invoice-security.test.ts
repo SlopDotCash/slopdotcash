@@ -157,6 +157,30 @@ describe("usd-invoice operator redirect, transport, and cookie secret hardening"
     expect(rec.err()).not.toContain(secretWire);
   });
 
+  test("rejects http:// origins whose IPv4-mapped IPv6 host only starts with the loopback prefix", async () => {
+    const fetchMock = vi.fn(() => Promise.resolve(new Response("{}", { status: 200 })));
+    vi.stubGlobal("fetch", fetchMock);
+    const scratch = os.tmpdir();
+
+    // ::ffff:7f0:1 is 7.240.0.1 and ::ffff:7f:1 is 0.127.0.1: the mapped
+    // group must be a whole 7fXX group (127.x) to name a loopback host.
+    for (const url of ["http://[::ffff:7f0:1]", "http://[::ffff:7f:1]"]) {
+      const rec = createRecorder();
+      expect(
+        await runCli({
+          argv: ["usd-invoice", "list", "--url", url, "--cookie", "slop_session=mapped-host-secret", "--json"],
+          commands,
+          rootDir: scratch,
+          cwd: scratch,
+          io: rec.io,
+        }),
+      ).toBe(2);
+      expect(rec.out()).toContain("https://");
+      expect(rec.out()).not.toContain("mapped-host-secret");
+    }
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   test("rejects malformed operator cookies containing control or non-ByteString characters without echoing cookie secrets", async () => {
     let serverHits = 0;
     const server = createServer((req, res) => {
