@@ -25,6 +25,22 @@ function newestActors(collection: Collection) {
 export function settledActors<T>(snapshot: T, collection: Collection): T {
   const actors = newestActors(collection)
   const logins = new Map<string, string>([...actors.values()].map((actor: Named) => [actor.id, actor.login] as const))
+  const collect = (value: unknown): void => {
+    if (Array.isArray(value)) {
+      for (const item of value) collect(item)
+      return
+    }
+    if (typeof value !== "object" || value === null) return
+    if (isActor(value)) {
+      if (!actors.has(value.id)) {
+        actors.set(value.id, value)
+        logins.set(value.id, value.login)
+      }
+      return
+    }
+    for (const item of Object.values(value)) collect(item)
+  }
+  collect(snapshot)
   const settled = (value: unknown): unknown => {
     if (Array.isArray(value)) return value.map(settled)
     if (typeof value !== "object" || value === null) return value
