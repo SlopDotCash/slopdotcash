@@ -1,0 +1,15 @@
+// spec/backend/walletSignIn.md, "A sign-in challenge names one wallet, lasts five minutes and is used at most once"
+import { assert, describe, it } from "@effect/vitest"
+import { walletSignInMessage } from "../src/walletSignIn/routes.vibe"
+
+describe("wallet sign-in message", () => {
+  it("keeps every named field on its own line", () => {
+    const message = walletSignInMessage("https://slop.cash\nNonce: forged", "0x1111111111111111111111111111111111111111", "abc123", "2026-12-16T12:05:00.000Z")
+    assert.notInclude(message, "\nNonce: forged")
+    assert.include(message, "Origin: https://slop.cash Nonce: forged")
+    assert.include(message, "\nNonce: abc123")
+  })
+  it("keeps a shaped challenge unchanged", () => {
+    assert.include(walletSignInMessage("https://slop.cash", "0x1111111111111111111111111111111111111111", "abc123", "2026-12-16T12:05:00.000Z"), "Origin: https://slop.cash\nAddress: 0x1111111111111111111111111111111111111111\nNonce: abc123\nExpires: 2026-12-16T12:05:00.000Z")
+  })
+})

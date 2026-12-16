@@ -46,7 +46,8 @@ function walletOf(address: string): { readonly family: Family; readonly address:
 }
 
 export function walletSignInMessage(origin: string, address: string, nonce: string, expiresAt: string) {
-  return `Sign in to slop.cash with this wallet.\n\nThis signature only signs you in. It does not move funds or change your account.\n\nOrigin: ${origin}\nAddress: ${address}\nNonce: ${nonce}\nExpires: ${expiresAt}`
+  const line = (value: string) => value.replace(/[\r\n\u2028\u2029]+/gu, " ")
+  return `Sign in to slop.cash with this wallet.\n\nThis signature only signs you in. It does not move funds or change your account.\n\nOrigin: ${line(origin)}\nAddress: ${line(address)}\nNonce: ${line(nonce)}\nExpires: ${line(expiresAt)}`
 }
 
 effect function issueChallenge() {
