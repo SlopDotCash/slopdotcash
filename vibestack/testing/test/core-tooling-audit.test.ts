@@ -144,6 +144,18 @@ describe("redact.ts secret leak and DAG fixes", () => {
     expect(findSecrets({ session_id: value }).length).toBeGreaterThan(0);
     expect(redactPayload({ session_count: 3 })).toEqual({ session_count: 3 });
   });
+
+  it("redacts Outline and Ionic and Twitch and Salesforce credentials and flags them in findSecrets", () => {
+    const tokens = [`ol_api_${"a1".repeat(19)}`, `ol_api_${"b2".repeat(19)}`, `ion_${"c3".repeat(16)}`, `ion_${"d4".repeat(16)}`, `oauth:${"e5".repeat(15)}`, `oauth:${"f6".repeat(15)}`, `00D${"A1".repeat(6)}!AQ${"a7".repeat(16)}`, `00D${"B2".repeat(6)}!AQ${"b8".repeat(16)}`];
+    for (const token of tokens) {
+      expect(redactStringSecrets(`leak ${token} end`)).toBe("leak [REDACTED] end");
+      expect(findSecrets({ note: token }).length).toBeGreaterThan(0);
+      expect(findSecrets(redactPayload({ note: token }))).toEqual([]);
+    }
+    const benign = "ol_api_short ion_short oauth:short 00D000000000000 00D000000000000!short";
+    expect(redactStringSecrets(benign)).toBe(benign);
+    expect(findSecrets({ note: benign })).toEqual([]);
+  });
 });
 
 describe("eslint.ts security, bypass, and false-positive fixes", () => {
