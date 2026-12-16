@@ -97,7 +97,11 @@ const SECRET_VALUE_PATTERNS: readonly SecretPattern[] = [
   { name: "aws-access-key", regex: /\b(?:AKIA|ASIA)[0-9A-Z]{16}(?![0-9A-Z])/g },
   { name: "pypi-token", regex: /\bpypi-AgEI[A-Za-z0-9_-]{20,}\b/g },
   { name: "crates-token", regex: /\bcio[A-Za-z0-9]{20,}\b/g },
-  { name: "npm-token", regex: /\bnpm_[A-Za-z0-9]{20,}\b/g },
+    { name: "npm-token", regex: /\bnpm_[A-Za-z0-9]{20,}\b/g },
+    { name: "wakatime-api-key", regex: /\bwaka_(?:(?:tok|sec)_[A-Za-z0-9_-]{20,}|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})(?![A-Za-z0-9_-])/g },
+    { name: "readme-api-token", regex: /\brdme_[a-z0-9]{20,}(?![A-Za-z0-9])/g },
+    { name: "samsara-api-token", regex: /\bsamsara_api_[A-Za-z0-9_-]{20,}(?![A-Za-z0-9_-])/g },
+    { name: "voyage-api-key", regex: /\b(?:pa|al)-(?=[A-Za-z0-9_-]*[0-9])(?=[A-Za-z0-9_-]*[A-Z])[A-Za-z0-9_-]{20,}(?![A-Za-z0-9_-])/g },
   {
     name: "rpc-provider-url-key",
     regex: /\b(?:https?|wss?):\/\/[a-z0-9.-]+\.(?:g\.alchemy\.com\/v2\/|infura\.io\/(?:ws\/)?v3\/|helius-rpc\.com\/\?api-key=)[A-Za-z0-9_-]{12,}/gi,
