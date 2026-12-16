@@ -13,6 +13,9 @@ const projectOfFields = (fields: Record<string, unknown> = {}) => ({
   repositories: [{ id: "demo/demo" }],
   reward: { kind: "monthly-pool", monthlyCapMinor: "500000000", monthlyCapDisplay: "$500", chain: "base" },
   ...fields,
+  expect(projectOf(projectOfFields({ reward: { ...{ kind: "external-prize-share", monthlyCapMinor: "0", monthlyCapDisplay: "$0 platform pool", chain: null, externalOpportunity: { name: "Demo prize" } }, unusedFunds: null } }))).toBeDefined();
+  expect(projectOf(projectOfFields({ reward: { ...{ kind: "monthly-pool", monthlyCapMinor: "500000000", monthlyCapDisplay: "$500", chain: "base" }, unusedFunds: "rollover-without-cap-increase" } }))).toBeDefined();
+
 });
 
 it('reads a project where an external prize reward unused funds stay not applicable (spec/settlement/prizePots.md, "A pot is an external prize's contributor pool when it splits that project's work over its event")', () => {
@@ -23,4 +26,6 @@ it('reads a project where an external prize reward unused funds stay not applica
 
 it('refuses a project where an external prize reward unused funds stay not applicable does not hold (spec/settlement/prizePots.md, "A pot is an external prize's contributor pool when it splits that project's work over its event")', () => {
   expect(projectOf(projectOfFields({ reward: { kind: "external-prize-share", monthlyCapMinor: "0", monthlyCapDisplay: "$0 platform pool", chain: null, externalOpportunity: { name: "Demo prize" }, unusedFunds: "rollover-without-cap-increase" } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ reward: { ...{ kind: "monthly-pool", monthlyCapMinor: "500000000", monthlyCapDisplay: "$500", chain: "base" }, unusedFunds: "not-applicable" } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ reward: { ...{ kind: "monthly-pool", monthlyCapMinor: "500000000", monthlyCapDisplay: "$500", chain: "base" }, unusedFunds: "banana" } }))).toBeUndefined();
 });
