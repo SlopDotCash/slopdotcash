@@ -68,6 +68,12 @@ effect function collectRange<R, E, Q, CE, CQ>(slicing: SearchSlicing<R, E, Q>, f
   if (first.totalCount >= searchSafeResultLimit) return try split()
   const references = [...first.nodes]
   const visited = new Set<string>()
+  const seenIds = new Set<string>()
+  for (const node of first.nodes) {
+    const key = slicing.id(node)
+    if (key === "") throw new SearchIncomplete({ message: "GitHub record is missing its immutable node ID" })
+    seenIds.add(key)
+  }
   let page: SearchPage<R> = first
   let changed = false
   while (page.hasNextPage) {
@@ -81,6 +87,16 @@ effect function collectRange<R, E, Q, CE, CQ>(slicing: SearchSlicing<R, E, Q>, f
       if (listingOutcome(attempt, true) === "ListingRepeated") return try collectRange(slicing, from, to, complete, attempt + 1)
       changed = true
     }
+    let added = 0
+    for (const node of page.nodes) {
+      const key = slicing.id(node)
+      if (key === "") throw new SearchIncomplete({ message: "GitHub record is missing its immutable node ID" })
+      if (!seenIds.has(key)) {
+        seenIds.add(key)
+        added += 1
+      }
+    }
+    if (page.hasNextPage && added === 0) throw new SearchIncomplete({ message: `GitHub Search page added no new references but claims another page for ${range}; refusing to page on without progress` })
     references.push(...page.nodes)
   }
   const deduped = try dedupedByNodeId(references, slicing.id)

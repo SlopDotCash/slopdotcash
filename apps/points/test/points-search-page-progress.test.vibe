@@ -1,0 +1,47 @@
+// spec/points/census.md, "Pages follow the cursor chain and a changed count stops the pass"
+import { assert, it } from "@effect/vitest"
+import { type SearchPage, collectSearch, searchRange } from "../src/ingestion/search.vibe"
+
+interface Reference {
+  readonly id: string
+}
+
+const from = Date.parse("2026-12-01T00:00:00Z")
+const to = Date.parse("2026-12-02T00:00:00Z")
+
+effect function checkedSearch(page: (reads: number) => SearchPage<Reference>) {
+  const stats = { searchSliceCount: 0 }
+  let reads = 0
+  const collected = collectSearch({
+    read: (_range, _after) => Effect.sync(() => {
+      reads += 1
+      return page(reads)
+    }),
+    id: (node: Reference) => node.id,
+    stats,
+  }, from, to) catch (error) => `${error._tag}: ${error.message}`
+  return { collected: typeof collected === "string" ? collected : collected.map((node) => node.id), reads }
+}
+
+it.effect('Search collection refuses a page that adds no new references instead of paging on with fresh cursors (spec/points/census.md, "Pages follow the cursor chain and a changed count stops the pass")', () => effect {
+  const range = try searchRange(from, to)
+  const emptyPage = try checkedSearch((reads) => reads === 1
+    ? { totalCount: 3, nodes: [{ id: "I_1" }], hasNextPage: true, endCursor: "cursor-0" }
+    : { totalCount: 3, nodes: [], hasNextPage: reads < 8, endCursor: `empty-${reads}` })
+  const duplicate = try checkedSearch((reads) => reads === 1
+    ? { totalCount: 3, nodes: [{ id: "I_1" }], hasNextPage: true, endCursor: "cursor-0" }
+    : { totalCount: 3, nodes: [{ id: "I_1" }], hasNextPage: reads < 8, endCursor: `duplicate-${reads}` })
+  const honest = try checkedSearch((reads) => reads === 1
+    ? { totalCount: 3, nodes: [{ id: "I_1" }], hasNextPage: true, endCursor: "cursor-0" }
+    : reads === 2
+      ? { totalCount: 3, nodes: [{ id: "I_1" }, { id: "I_2" }], hasNextPage: true, endCursor: "cursor-1" }
+      : { totalCount: 3, nodes: [{ id: "I_3" }], hasNextPage: false, endCursor: null })
+  try Effect.try(() => assert.deepStrictEqual(
+    { emptyPage, duplicate, honest },
+    {
+      emptyPage: { collected: `SearchIncomplete: GitHub Search page added no new references but claims another page for ${range}; refusing to page on without progress`, reads: 2 },
+      duplicate: { collected: `SearchIncomplete: GitHub Search page added no new references but claims another page for ${range}; refusing to page on without progress`, reads: 2 },
+      honest: { collected: ["I_1", "I_2", "I_3"], reads: 3 },
+    },
+  ))
+})
