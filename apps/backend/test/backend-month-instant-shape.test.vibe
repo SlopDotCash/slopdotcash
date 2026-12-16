@@ -1,0 +1,16 @@
+// spec/backend/projects.md, "A project is one row of immutable revisions and separate application records"
+import { assert, describe, it } from "@effect/vitest"
+import { monthOf } from "../src/projects/store/codec.vibe"
+
+describe("month instant shape", () => {
+  it("names no month for an unshaped instant", () => {
+    assert.strictEqual(monthOf("2026-13-01T00:00:00Z"), 0)
+    assert.strictEqual(monthOf("2026-02-30T00:00:00Z"), 0)
+    assert.strictEqual(monthOf("2026-12"), 0)
+    assert.strictEqual(monthOf("2026-12-31T23:00:00-02:00"), 0)
+  })
+  it("keeps the month of a shaped UTC instant", () => {
+    assert.strictEqual(monthOf("2026-12-01T00:00:00Z"), 202612)
+    assert.strictEqual(monthOf("2026-12-01T00:00:00.000Z"), 202612)
+  })
+})

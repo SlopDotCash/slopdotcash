@@ -32,8 +32,14 @@ export function idOf(text: string | number | null | undefined): number {
   return Number.isSafeInteger(value) && value > 0 ? value : 0
 }
 
+const monthInstantShape = /^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]{3})?Z$/u
+
 export function monthOf(iso: string): number {
-  return Number(iso.slice(0, 4)) * 100 + Number(iso.slice(5, 7))
+  if (!monthInstantShape.test(iso)) return 0
+  const month = Number(iso.slice(0, 4)) * 100 + Number(iso.slice(5, 7))
+  const day = Number(iso.slice(8, 10))
+  const daysInMonth = new Date(Date.UTC(Math.floor(month / 100), month % 100, 0)).getUTCDate()
+  return day <= daysInMonth ? month : 0
 }
 
 export function nextMonth(month: number): number {
