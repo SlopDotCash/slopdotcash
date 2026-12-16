@@ -583,4 +583,39 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect(psAfter.code).toBe(0);
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
+
+  it("redacts and detects Fly.io, Kaggle, Dynatrace, and Mercado Pago tokens", () => {
+    const secrets: ReadonlyArray<readonly [string, string]> = [
+      ["FlyV1 fm2_AbCdEfGhIjKlMnOpQrStUvWxYz0123456789AbCdEfGhIjKl", "fly-io-token"],
+      ["fm1a_AbCdEfGhIjKlMnOpQrStUvWxYz0123456789AbCdEfGhIjKl", "fly-io-token"],
+      ["fo1_AbCdEfGhIjKlMnOpQrStUvWxYz0123456789AbCdEfG", "fly-io-token"],
+      ["KGAT_AbCdEfGhIjKlMnOpQrStUvWxYz012345", "kaggle-token"],
+      ["KGRT_AbCdEfGhIjKlMnOpQrStUvWxYz012345", "kaggle-token"],
+      ["dt0c01.ABCDEFGHIJKLMNOPQRSTUVWX.ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZAB", "dynatrace-token"],
+      ["APP_USR-1234567890-123456-0123456789abcdef0123456789abcdef-1234567", "mercado-pago-access-token"],
+    ];
+    for (const [secret, reason] of secrets) {
+      expect(redactStringSecrets(`config ${secret} end`)).toBe(`config ${REDACTED} end`);
+      expect(findSecrets(`config ${secret} end`).map((m) => m.reason)).toEqual([reason]);
+      expect(redactPayload({ note: `config ${secret} end` })).toEqual({ note: `config ${REDACTED} end` });
+    }
+    const lookalikes = [
+      "fm2_short",
+      "FlyV1 fm2_short",
+      "fo1_short",
+      "fo1_AbCdEfGhIjKlMnOpQrStUvWxYz0123456789AbCdEf",
+      "fo1_AbCdEfGhIjKlMnOpQrStUvWxYz0123456789AbCdEfGh",
+      "KGAT_short",
+      "KGAT_AbCdEfGhIjKlMnOpQrStUvWxYz01234",
+      "dt0c01.ABCDEFGHIJKLMNOPQRSTUVWX.short",
+      "dt0c01.SHORT.ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZAB",
+      "APP_USR-short",
+      "APP_USR-12345678-1234-1234-1234-123456789012",
+    ];
+    for (const lookalike of lookalikes) {
+      expect(redactStringSecrets(`config ${lookalike} end`)).toBe(`config ${lookalike} end`);
+      expect(findSecrets(`config ${lookalike} end`)).toEqual([]);
+    }
+
+  });
 });
