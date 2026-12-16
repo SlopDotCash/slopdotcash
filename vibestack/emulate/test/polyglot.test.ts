@@ -583,4 +583,30 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect(psAfter.code).toBe(0);
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
+  it("redacts and detects Duffel, Chromatic, Xata, and DevCycle server tokens", () => {
+    const secrets: ReadonlyArray<readonly [string, string]> = [
+      ["duffel_live_AbCdEfGhIjKlMnOpQrStUvWxYz0123456789", "duffel-token"],
+      ["duffel_test_AbCdEfGhIjKlMnOpQrStUvWxYz0123456789", "duffel-token"],
+      ["chpt_AbCdEfGhIjKlMnOp", "chromatic-project-token"],
+      ["xau_AbCdEfGhIjKlMnOpQrStUv", "xata-api-key"],
+      ["dvc_server_AbCdEfGhIjKlMnOpQrStUvWxYz012345", "devcycle-server-key"],
+    ];
+    for (const [secret, reason] of secrets) {
+      expect(redactStringSecrets(`config ${secret} end`)).toBe(`config ${REDACTED} end`);
+      expect(findSecrets(`config ${secret} end`).map((m) => m.reason)).toEqual([reason]);
+      expect(redactPayload({ note: `config ${secret} end` })).toEqual({ note: `config ${REDACTED} end` });
+    }
+    const lookalikes = [
+      "duffel_live_short",
+      "duffel_prod_AbCdEfGhIjKlMnOpQrStUvWxYz0123456789",
+      "chpt_short",
+      "xau_short",
+      "dvc_server_short",
+      "dvc_client_AbCdEfGhIjKlMnOpQrStUvWxYz012345",
+    ];
+    for (const lookalike of lookalikes) {
+      expect(redactStringSecrets(`config ${lookalike} end`)).toBe(`config ${lookalike} end`);
+      expect(findSecrets(`config ${lookalike} end`)).toEqual([]);
+    }
+  });
 });
