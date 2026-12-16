@@ -50,9 +50,13 @@ export effect function challengeOf(verifier: string) {
   return base64url(try orDie(crypto.digest("SHA-256", utf8(verifier))))
 }
 
+export function assertionMessageOf(flowId: string, capability: string, actorId: string): string {
+  return JSON.stringify(["slop-identity-assertion:v1", flowId, capability, actorId])
+}
+
 export effect function assertionToken(key: Redacted.Redacted<string>, flowId: string, capability: string, actorId: string) {
   const secret = fromBase64url(Redacted.value(key))
   if (secret === undefined || secret.length !== 32) return try die(new Error("IDENTITY_ASSERTION_KEY is not 32 bytes of unpadded base64url"))
-  const mac = try hmacSha256(secret, `slop-identity-assertion:v1:${flowId}:${capability}:${actorId}`)
+  const mac = try hmacSha256(secret, assertionMessageOf(flowId, capability, actorId))
   return `slop_assert_v1_${base64url(mac)}`
 }

@@ -1,0 +1,13 @@
+// spec/backend/identity.md, "At most one poll receives the flow's identity"
+import { assert, describe, it } from "@effect/vitest"
+import { assertionMessageOf } from "../src/identity/pkce.vibe"
+
+describe("assertion field encoding", () => {
+  it("keeps field boundaries unambiguous", () => {
+    assert.notStrictEqual(assertionMessageOf("a:b", "c", "42"), assertionMessageOf("a", "b:c", "42"))
+    assert.notStrictEqual(assertionMessageOf("a", "b", "42"), assertionMessageOf("a", "b:42", ""))
+  })
+  it("keeps the same fields stable", () => {
+    assert.deepStrictEqual(assertionMessageOf("flow", "capability", "42"), assertionMessageOf("flow", "capability", "42"))
+  })
+})
