@@ -273,6 +273,8 @@ export function invalidateCheckInputs(root?: string) {
   const memo = checkMemoStore.getStore();
   if (!memo) return;
   if (root === undefined) {
+    memo.evaluators.clear();
+    memo.dafnyPath = undefined;
     memo.gitIgnored.clear();
     memo.gitRepoIgnored.clear();
     memo.testInputs.clear();
@@ -286,6 +288,8 @@ export function invalidateCheckInputs(root?: string) {
     || key.startsWith(`${resolved}\0`) || key.startsWith(`${real}\0`)
     || key.startsWith(`${resolved}${path.sep}`) || key.startsWith(`${real}${path.sep}`)
     || resolved.startsWith(`${key}${path.sep}`) || real.startsWith(`${key}${path.sep}`);
+  for (const key of memo.evaluators.keys()) if (isRelatedPath(key)) memo.evaluators.delete(key);
+  memo.dafnyPath = undefined;
   for (const key of memo.gitIgnored.keys()) if (isRelatedPath(key)) memo.gitIgnored.delete(key);
   for (const key of memo.gitRepoIgnored.keys()) if (isRelatedPath(key)) memo.gitRepoIgnored.delete(key);
   memo.testInputs.clear();
