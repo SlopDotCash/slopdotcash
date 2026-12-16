@@ -1,0 +1,20 @@
+// spec/backend/listing.md, "A restricted project is closed on every public route and a paused one stays listed"
+import { assert, describe, it } from "@effect/vitest"
+import { standingOf } from "../src/listing/view.vibe"
+
+describe("restriction standing once", () => {
+  it("refuses conflicting restrictions for one project", () => {
+    let threw = false
+    try {
+      standingOf([{ projectId: "alpha", state: "banned" }, { projectId: "alpha", state: "quarantined" }])
+    } catch {
+      threw = true
+    }
+    assert.deepStrictEqual(threw, true)
+  })
+  it("keeps an identical restriction once, sorted", () => {
+    const standing = standingOf([{ projectId: "beta", state: "banned" }, { projectId: "alpha", state: "banned" }, { projectId: "beta", state: "banned" }])
+    assert.deepStrictEqual(standing.restricted.map((facts) => facts.projectId), ["alpha", "beta"])
+    assert.deepStrictEqual(standing.byProject.size, 2)
+  })
+})

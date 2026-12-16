@@ -32,7 +32,7 @@ export interface ProjectFacts extends StoredProject {
 const contributorTemplate = "skills/project-contributor-template"
 const decodeIdentity = Schema.decodeUnknownEffect(Schema.fromJsonString(IdentityFields))
 
-function byId(left: RestrictionFacts, right: RestrictionFacts): number {
+function byId<T extends { readonly projectId: string }>(left: T, right: T): number {
   return left.projectId < right.projectId ? -1 : left.projectId > right.projectId ? 1 : 0
 }
 
@@ -40,9 +40,20 @@ function stateOf(restriction: Exclude<Restriction, "Clear">): RestrictionState {
   return restriction === "ServiceBan" || restriction === "ModeratorBan" ? "banned" : "quarantined"
 }
 
+export function standingOf<T extends { readonly projectId: string }>(found: ReadonlyArray<T>): { readonly restricted: ReadonlyArray<T>; readonly byProject: ReadonlyMap<string, T> } {
+  const byProject = new Map<string, T>()
+  for (const facts of found) {
+    if (facts.projectId === "") throw new RowMismatch({ text: "restriction standing", issue: "a restriction names no project" })
+    const current = byProject.get(facts.projectId)
+    if (current === undefined) byProject.set(facts.projectId, facts)
+    else if (JSON.stringify(current) !== JSON.stringify(facts)) throw new RowMismatch({ text: `project ${facts.projectId}`, issue: "conflicting restrictions name one project" })
+  }
+  const restricted = [...byProject.values()].sort(byId)
+  return { restricted, byProject }
+}
+
 export effect function standing() {
-  const restricted = [...try (try PublicSecurity).restrictions()].sort(byId)
-  return { restricted, byProject: new Map(restricted.map((facts) => [facts.projectId, facts])) } satisfies Standing
+  return standingOf([...try (try PublicSecurity).restrictions()]) satisfies Standing
 }
 
 export effect function sourceOf(project: StoredProject, current: Standing) {
