@@ -54,7 +54,10 @@ export interface SourceRecord extends TreeEntry {
 
 /** @throws {never} */
 export function exactPin(repository: string, commitSha: string): boolean {
-  return REPOSITORY.test(repository) && !repository.split("/").some((part) => part === "." || part === "..") && SHA.test(commitSha);
+  const [owner = "", name = ""] = repository.split("/");
+  const ownerOk = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$/u.test(owner) && !owner.includes("--");
+  const nameOk = name.length <= 100 && !/^\.+$/u.test(name) && !/\.git$/iu.test(name);
+  return REPOSITORY.test(repository) && ownerOk && nameOk && SHA.test(commitSha);
 }
 
 /** @throws {never} */
