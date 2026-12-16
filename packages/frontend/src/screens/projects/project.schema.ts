@@ -39,6 +39,7 @@ const Bounty = Schema.Struct({
     asset: Schema.optional(Schema.Struct({ kind: Schema.Literals(["native", "stablecoin", "token"]), symbol: Schema.String })),
   }),
   funding: Schema.Struct({ state: Schema.String }),
+  scope: Schema.optional(Schema.Struct({ sourceRevisions: Schema.Array(Schema.Struct({ repository: Schema.String, commit: Schema.String.check(Schema.isPattern(/^[0-9a-f]{40}$/u)) })).check(Schema.makeFilter((entries) => entries.length >= 1 && entries.length <= 20, { expected: "a security bounty scope pins one to twenty source revisions" })) })),
   capacity: Schema.optional(Schema.Struct({ closesAt: Schema.NullOr(Schema.String) })),
 });
 
@@ -122,6 +123,7 @@ export function projectOf(record: unknown): ShownProject | undefined {
   const caps = reward.cycleCaps ?? [];
   const amounts = minors([reward.monthlyCapMinor, reward.reviewBudget?.committedMinor ?? "0", bounty?.amount.grossMinor ?? "0", ...caps.map((cap) => cap.monthlyCapMinor)]);
   if (amounts === undefined) return undefined;
+  if (bounty?.scope?.sourceRevisions !== undefined && !bounty.scope.sourceRevisions.every((source) => project.repositories.some((repository) => repository.id.toLowerCase() === source.repository.toLowerCase()))) return undefined;
   const [monthlyCapMinor = 0n, committedMinor = 0n, grossMinor = 0n, ...capMinors] = amounts;
   return {
     id: project.id,
