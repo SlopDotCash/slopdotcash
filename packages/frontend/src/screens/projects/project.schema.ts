@@ -47,6 +47,8 @@ const Participation = Schema.Union([
   Schema.Struct({ state: Schema.Literal("permission-required") }),
 ]);
 
+const AssignmentInstrument = Schema.Struct({ assignee: Schema.String.check(Schema.makeFilter((value) => value.trim().length >= 1 && value.length <= 240, { expected: "a project assignment instrument is a shaped signed record" })), fileSha256: Schema.String.check(Schema.makeFilter((value) => /^[0-9a-f]{64}$/u.test(value), { expected: "a project assignment instrument is a shaped signed record" })), instrumentUrl: Schema.String.check(Schema.makeFilter((value) => { const parsed = URL.parse(value); return value.length <= 500 && /^https:\/\/[^/\\\s]/iu.test(value) && parsed !== null && parsed.protocol === "https:" && parsed.username === "" && parsed.password === "" && parsed.hash === "" && (parsed.hostname.includes(":") || parsed.hostname.replace(/\.$/u, "").split(".").every((label) => label.length <= 63 && /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/iu.test(label))); }, { expected: "a project assignment instrument is a shaped signed record" })), signedAt: Schema.String.check(Schema.makeFilter((value) => /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/u.test(value) && Number.isFinite(Date.parse(value)) && new Date(value).toISOString() === value, { expected: "a project assignment instrument is a shaped signed record" })), version: Schema.String.check(Schema.makeFilter((value) => value.trim().length >= 1 && value.length <= 80, { expected: "a project assignment instrument is a shaped signed record" })) });
+
 export const ProjectRecord = Schema.Struct({
   id: Schema.String,
   slug: Schema.String,
@@ -62,6 +64,7 @@ export const ProjectRecord = Schema.Struct({
   reward: Reward,
   rewardAsset: Schema.optional(Asset),
   securityBounty: Schema.optional(Bounty),
+  terms: Schema.optional(Schema.Struct({ assignment: Schema.NullOr(AssignmentInstrument) })),
   escrow: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Struct({ network: Schema.String, vault: Schema.String, kind: Schema.optional(Schema.String) })) })),
 });
 
