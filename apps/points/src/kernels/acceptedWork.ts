@@ -23,7 +23,8 @@ export function reviewIdentityOf(url: string, repositoryId: (ownerRepo: string) 
     segments.push(decoded);
   }
   const ownerRepo = `${segments[0] ?? ""}/${segments[1] ?? ""}`;
-  return `${(repositoryId(ownerRepo) ?? ownerRepo).toLowerCase()}/pull/${path[3] ?? ""}`;
+  const repository = repositoryId(ownerRepo)?.trim();
+  return `${(repository ? repository : ownerRepo).toLowerCase()}/pull/${path[3] ?? ""}`;
 }
 
 /** @throws {never} */
