@@ -36,8 +36,8 @@ const storyId = (component: string, exportName: string) => `${component}--${sani
 
 /** A story's export name: the words of a label run together, each capitalized. */
 const pascal = (label: string) => {
-  const name = label.split(/[^A-Za-z0-9]+/).filter(Boolean).map((word) => word[0].toUpperCase() + word.slice(1)).join("");
-  return /^[A-Z]/.test(name) ? name : `Story${name}`;
+  const name = label.split(/[^\p{L}\p{N}]+/u).filter(Boolean).map((word) => word[0].toUpperCase() + word.slice(1)).join("");
+  return /^\p{Lu}/u.test(name) ? name : `Story${name}`;
 };
 
 /** A bound as `[least, greatest]`, when the metadata wrote it as two numbers. */
