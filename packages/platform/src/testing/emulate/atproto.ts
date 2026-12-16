@@ -65,6 +65,7 @@ export interface AtprotoState {
   readonly refusedTokens: string[];
   readonly createdRecords: AtprotoCreatedRecord[];
   issued: number;
+  parIssued: number;
   lifetime: number;
   scope: string;
   authNonce: string;
@@ -225,6 +226,7 @@ function createInitialState(): AtprotoState {
     refusedTokens: [],
     createdRecords: [],
     issued: 0,
+    parIssued: 0,
     lifetime: 3600,
     scope: "atproto transition:generic",
     authNonce,
@@ -368,7 +370,8 @@ function handleAuthServer(state: AtprotoState, req: ParsedRequest, res: ServerRe
     return;
   }
   if (req.pathname === "/oauth/par" && req.method === "POST") {
-    const seq = state.issued + 1;
+    state.parIssued = (state.parIssued ?? 0) + 1;
+    const seq = state.parIssued;
     sendJson(
       res,
       201,
