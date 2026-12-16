@@ -61,6 +61,8 @@ const identityAnswerBytes = 16 * 1024
 
 const memberColumns = sql`m.actor_id, m.github_id, m.login, m.joined_at, m.public, m.welcome, COALESCE((SELECT points FROM points_x_awards a WHERE a.actor_id = m.actor_id AND a.awarded_at < ${participationPointsEnd}), 0) AS social_points, (SELECT code FROM referral_codes c WHERE c.github_id = m.github_id AND c.retired_at IS NULL) AS referral_code`
 
+export const openMember = sql`m.closed_at IS NULL`
+
 export const clearedSession = sessionCookieHeader("", 0)
 
 export function publicMember(member: MemberView) {
@@ -97,7 +99,7 @@ export effect function presentedSession() {
   const token = presentedToken((try HttpServerRequest.HttpServerRequest).cookies)
   if (token === undefined) return { kind: "absent" } satisfies Presented
   const hash = try sha256Hex(token)
-  const member = try first(MemberView, sql`SELECT ${memberColumns} FROM points_members m JOIN points_sessions s ON s.actor_id = m.actor_id WHERE s.token_hash = ${hash} AND s.expires_at > ${try isoNow()}`)
+  const member = try first(MemberView, sql`SELECT ${memberColumns} FROM points_members m JOIN points_sessions s ON s.actor_id = m.actor_id WHERE s.token_hash = ${hash} AND s.expires_at > ${try isoNow()} AND ${openMember}`)
   if (member !== undefined) return { kind: "live", member, hash } satisfies Presented
   return ((try walletSessionMember()) === undefined ? { kind: "expired" } : { kind: "wallet" }) satisfies Presented
 }
@@ -230,7 +232,7 @@ effect function people(query: URLSearchParams) {
   const limit = query.get("limit")
   if (limit !== null && (!pageSizeShape.test(limit) || Number(limit) > maxPageSize)) return bare(getPointsPeople.invalidLimit)
   const pageSize = limit === null ? defaultPageSize : Number(limit)
-  const row = try first(ItemsRow, sql`SELECT json_group_array(json(item)) AS items FROM (SELECT json_object('actor', json_object('id', m.actor_id, 'login', m.login), 'welcome', CASE WHEN m.joined_at < ${participationPointsEnd} THEN m.welcome ELSE 0 END, 'socialPoints', COALESCE(a.points, 0), 'x', CASE WHEN l.public = 1 THEN json_object('id', l.x_id, 'username', l.username, 'verifiedAt', l.verified_at) ELSE NULL END) AS item FROM points_members m LEFT JOIN points_x_awards a ON a.actor_id = m.actor_id AND a.awarded_at < ${participationPointsEnd} LEFT JOIN points_x_links l ON l.actor_id = m.actor_id WHERE m.public = 1 AND m.actor_id > ${after} ORDER BY m.actor_id LIMIT ${pageSize + 1})`)
+  const row = try first(ItemsRow, sql`SELECT json_group_array(json(item)) AS items FROM (SELECT json_object('actor', json_object('id', m.actor_id, 'login', m.login), 'welcome', CASE WHEN m.joined_at < ${participationPointsEnd} THEN m.welcome ELSE 0 END, 'socialPoints', COALESCE(a.points, 0), 'x', CASE WHEN l.public = 1 THEN json_object('id', l.x_id, 'username', l.username, 'verifiedAt', l.verified_at) ELSE NULL END) AS item FROM points_members m LEFT JOIN points_x_awards a ON a.actor_id = m.actor_id AND a.awarded_at < ${participationPointsEnd} LEFT JOIN points_x_links l ON l.actor_id = m.actor_id WHERE m.public = 1 AND ${openMember} AND m.actor_id > ${after} ORDER BY m.actor_id LIMIT ${pageSize + 1})`)
   const parsed: unknown = try orDie(Effect.try(() => JSON.parse(row?.items ?? "[]") as unknown))
   const items = (try orDie(Schema.decodeUnknownEffect(People)({ people: parsed, next: null }))).people
   return pointsJson({ people: items.slice(0, pageSize), next: items.length > pageSize ? items[pageSize - 1]?.actor.id ?? null : null })
@@ -239,7 +241,7 @@ effect function people(query: URLSearchParams) {
 effect function lookUpMember(query: URLSearchParams) {
   const login = query.get("login") ?? ""
   if (!githubLogin.test(login)) return bare(getPointsMember.invalidLogin)
-  const row = try first(LookupRow, sql`SELECT CASE WHEN COUNT(*) = 1 AND m.public = 1 THEN json_object('actor', json_object('id', m.actor_id, 'login', m.login), 'joinedAt', m.joined_at, 'public', json('true'), 'welcome', CASE WHEN m.joined_at < ${participationPointsEnd} THEN m.welcome ELSE 0 END, 'socialPoints', COALESCE((SELECT points FROM points_x_awards a WHERE a.actor_id = m.actor_id AND a.awarded_at < ${participationPointsEnd}), 0)) ELSE NULL END AS member FROM points_members m WHERE lower(m.login) = lower(${login})`)
+  const row = try first(LookupRow, sql`SELECT CASE WHEN COUNT(*) = 1 THEN json_object('actor', json_object('id', m.actor_id, 'login', m.login), 'joinedAt', m.joined_at, 'public', json('true'), 'welcome', CASE WHEN m.joined_at < ${participationPointsEnd} THEN m.welcome ELSE 0 END, 'socialPoints', COALESCE((SELECT points FROM points_x_awards a WHERE a.actor_id = m.actor_id AND a.awarded_at < ${participationPointsEnd}), 0)) ELSE NULL END AS member FROM points_members m WHERE lower(m.login) = lower(${login}) AND m.public = 1 AND ${openMember}`)
   const text = row?.member ?? null
   if (text === null) return pointsJson(null)
   const parsed: unknown = try orDie(Effect.try(() => JSON.parse(text) as unknown))

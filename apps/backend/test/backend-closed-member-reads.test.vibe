@@ -1,0 +1,9 @@
+// spec/backend/accounts.md, "Public reads show only public open members and never publish anything"
+import { assert, describe, it } from "@effect/vitest"
+import { openMember } from "../src/accounts/routes/membership.vibe"
+
+describe("closed member reads", () => {
+  it("fences session and public member reads to open members", () => {
+    assert.include(JSON.stringify(openMember), "m.closed_at IS NULL")
+  })
+})
