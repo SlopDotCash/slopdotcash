@@ -1026,7 +1026,7 @@ export function normalizeWorkspacePatterns(rawPatterns: readonly string[]): Work
   const seenExclude = new Set<string>();
 
   for (const raw of rawPatterns) {
-    let body = raw.trim().replace(/\\/g, "/");
+    let body = raw.trim().replace(/\\/g, "/").replace(/\/{2,}/g, "/");
     const negated = body.startsWith("!");
     if (negated) body = body.slice(1).trim();
     while (body.startsWith("./")) body = body.slice(2);
