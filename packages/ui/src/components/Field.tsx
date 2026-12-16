@@ -9,7 +9,13 @@ import { StatusIcon } from "./Status.tsx";
  * What ties a control to its error and hint: the control's attributes, and the messages in the order they describe it.
  */
 // spec/ui/controls.md, "An invalid field is described by its error, then its hint"
-export function useDescription(error?: ReactNode, hint?: ReactNode) {
+export function messageTextOf(message: ReactNode): ReactNode | undefined {
+  return typeof message === "string" && message.trim() === "" ? undefined : message;
+}
+
+export function useDescription(errorGiven?: ReactNode, hintGiven?: ReactNode) {
+  const error = messageTextOf(errorGiven);
+  const hint = messageTextOf(hintGiven);
   const id = useId();
   const invalid = Boolean(error);
   const parts = describedBy({ invalid, hasError: invalid, hasHint: Boolean(hint) });
