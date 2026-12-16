@@ -1,0 +1,17 @@
+// spec/backend/projects.md, "The maintainer share is an owner setting whose history only the server writes"
+import { assert, describe, it } from "@effect/vitest"
+import { shareOfReward } from "../src/projects/store/codec.vibe"
+
+describe("maintainer share range", () => {
+  it("reads no share outside whole basis points", () => {
+    assert.strictEqual(shareOfReward({ maintainerShare: -1 }), 0)
+    assert.strictEqual(shareOfReward({ maintainerShare: 10001 }), 0)
+    assert.strictEqual(shareOfReward({ maintainerShare: 1.5 }), 0)
+  })
+  it("keeps a shaped maintainer share", () => {
+    assert.strictEqual(shareOfReward({ maintainerShare: 0 }), 0)
+    assert.strictEqual(shareOfReward({ maintainerShare: 2500 }), 2500)
+    assert.strictEqual(shareOfReward({ maintainerShare: 10000 }), 10000)
+    assert.strictEqual(shareOfReward(undefined), 0)
+  })
+})

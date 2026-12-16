@@ -151,7 +151,7 @@ export interface RewardFields {
 
 export function shareOfReward(reward: RewardFields | undefined): number {
   const share = reward?.maintainerShare
-  return typeof share === "number" && Number.isSafeInteger(share) ? share : 0
+  return typeof share === "number" && Number.isSafeInteger(share) && share >= 0 && share <= 10000 ? share : 0
 }
 
 function shareEntryOf(entry: unknown): ShareEntry {
