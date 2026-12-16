@@ -63,7 +63,10 @@ export const ProjectRecord = Schema.Struct({
   rewardAsset: Schema.optional(Asset),
   securityBounty: Schema.optional(Bounty),
   escrow: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Struct({ network: Schema.String, vault: Schema.String, kind: Schema.optional(Schema.String) })) })),
-});
+  skill: Schema.optional(Schema.Struct({ sourcePath: Schema.String })),
+  reviewSkill: Schema.optional(Schema.Struct({ sourcePath: Schema.String })),
+  contribution: Schema.optional(Schema.Struct({})),
+}).check(Schema.makeFilter((project) => { if (project.skill === undefined || project.reviewSkill === undefined) return true; const generated = project.skill.sourcePath === "skills/project-contributor-template"; return generated === (project.reviewSkill.sourcePath === "skills/project-reviewer-template") && (!generated || project.contribution !== undefined); }, { expected: "generated project skills pair both templates with a contribution record" }));
 
 export type ProjectRecord = typeof ProjectRecord.Type;
 
