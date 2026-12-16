@@ -98,6 +98,10 @@ const SECRET_VALUE_PATTERNS: readonly SecretPattern[] = [
   { name: "pypi-token", regex: /\bpypi-AgEI[A-Za-z0-9_-]{20,}\b/g },
   { name: "crates-token", regex: /\bcio[A-Za-z0-9]{20,}\b/g },
   { name: "npm-token", regex: /\bnpm_[A-Za-z0-9]{20,}\b/g },
+  { name: "fly-io-token", regex: /\b(?:FlyV1\s+)?(?:(?:fm1a|fm1r|fm2)_[A-Za-z0-9+/_=-]{40,}|fo1_[A-Za-z0-9_-]{43})(?![A-Za-z0-9+/_=-])/g },
+  { name: "kaggle-token", regex: /\b(?:KGAT|KGRT)_[A-Za-z0-9]{32,}(?![A-Za-z0-9])/g },
+  { name: "dynatrace-token", regex: /\bdt0[a-z][0-9]{2}\.[A-Z0-9]{24}\.[A-Z0-9]{64}(?![A-Z0-9])/g },
+  { name: "mercado-pago-access-token", regex: /\bAPP_USR-[0-9]{6,}-[0-9]{6}-[A-Za-z0-9]{12,}-[0-9]+(?![A-Za-z0-9-])/g },
   {
     name: "rpc-provider-url-key",
     regex: /\b(?:https?|wss?):\/\/[a-z0-9.-]+\.(?:g\.alchemy\.com\/v2\/|infura\.io\/(?:ws\/)?v3\/|helius-rpc\.com\/\?api-key=)[A-Za-z0-9_-]{12,}/gi,
