@@ -252,15 +252,22 @@ const isOurHook = (hook: unknown) => isObject(hook) && typeof hook.command === "
  * Vibestack's command in a host's hook list made current in place, or with `fresh` undefined taken out, touching no other
  * command: a group that held only Vibestack's goes with it, and the command is appended when the list lacks it.
  */
-function placeOurHook(items: unknown[], fresh: Record<string, unknown> | undefined): unknown[] {
+export function placeOurHook(items: unknown[], fresh: Record<string, unknown> | undefined): unknown[] {
   let placed = !fresh;
   const once = (hook: unknown) => placed ? [] : (placed = true, [hook]);
   const inner = fresh && Array.isArray(fresh.hooks) ? fresh.hooks[0] as unknown : fresh;
   const kept = items.flatMap((item) => {
     if (isOurHook(item)) return once(fresh);
     if (!isObject(item) || !Array.isArray(item.hooks) || !item.hooks.some(isOurHook)) return [item];
+    const others = item.hooks.filter((hook) => !isOurHook(hook));
+    // A group whose matcher is not ours keeps it for its other hooks; ours goes in a group of its own.
+    if (fresh && "matcher" in fresh && item.matcher !== fresh.matcher && others.length && !placed) {
+      placed = true;
+      return [{ ...item, hooks: others }, fresh];
+    }
     const hooks = item.hooks.flatMap((hook) => isOurHook(hook) ? once(inner) : [hook]);
-    return hooks.length ? [{ ...item, ...(fresh && "matcher" in fresh ? { matcher: fresh.matcher } : {}), hooks }] : [];
+    const received = inner !== undefined && hooks.includes(inner);
+    return hooks.length ? [{ ...item, ...(received && fresh && "matcher" in fresh ? { matcher: fresh.matcher } : {}), hooks }] : [];
   });
   return placed ? kept : [...kept, fresh];
 }
