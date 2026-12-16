@@ -82,7 +82,7 @@ function usdMicro(payment: PublicVaultPayment, tier: Tier): boolean {
   if (!isNetworkKey(payment.network)) return false;
   const network = NETWORKS[payment.network];
   if (network.testnet && tier !== "staging") return false;
-  const evm = payment.assetAddress.startsWith("0x");
+  const evm = /^0x/iu.test(payment.assetAddress);
   return payment.assetDecimals === 6 && network.assets.some((asset) => asset.decimals === 6 && (evm ? asset.address.toLowerCase() === payment.assetAddress.toLowerCase() : asset.address === payment.assetAddress));
 }
 
