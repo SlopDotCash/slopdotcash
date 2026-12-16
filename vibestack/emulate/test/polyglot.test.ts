@@ -583,4 +583,39 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect(psAfter.code).toBe(0);
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
+
+  it("redacts and detects Cloudflare, Databricks, Vault, and Pulumi tokens", () => {
+    const secrets: ReadonlyArray<readonly [string, string]> = [
+      ["cfut_AbCdEfGhIjKlMnOpQrStUvWxYz0123456789AbCdEfGhIjKl", "cloudflare-token"],
+      ["cfat_AbCdEfGhIjKlMnOpQrStUvWxYz0123456789AbCdEfGhIjKl", "cloudflare-token"],
+      ["cfk_AbCdEfGhIjKlMnOpQrStUvWxYz0123456789AbCdEfGhIjKl", "cloudflare-token"],
+      ["cfoat_AbCdEfGhIjKlMnOpQrStUvWxYz0123456789AbCdEfGhIjKl", "cloudflare-token"],
+      ["dapi0123456789abcdef0123456789abcdef", "databricks-token"],
+      ["dapi0123456789abcdef0123456789abcdef-2", "databricks-token"],
+      ["hvs.AbCdEfGhIjKlMnOpQrStUvWx", "vault-token"],
+      ["hvb.AbCdEfGhIjKlMnOpQrStUvWx", "vault-token"],
+      ["hvr.AbCdEfGhIjKlMnOpQrStUvWx", "vault-token"],
+      ["pul-0123456789abcdef0123456789abcdef01234567", "pulumi-token"],
+    ];
+    for (const [secret, reason] of secrets) {
+      expect(redactStringSecrets(`config ${secret} end`)).toBe(`config ${REDACTED} end`);
+      expect(findSecrets(`config ${secret} end`).map((m) => m.reason)).toEqual([reason]);
+      expect(redactPayload({ note: `config ${secret} end` })).toEqual({ note: `config ${REDACTED} end` });
+    }
+    const lookalikes = [
+      "cfut_short",
+      "cfxx_AbCdEfGhIjKlMnOpQrStUvWxYz0123456789AbCdEfGhIjKl",
+      "dapi0123456789abcdef0123456789abcde",
+      "dapigggggggggggggggggggggggggggggggg",
+      "hvs.short",
+      "hvx.AbCdEfGhIjKlMnOpQrStUvWx",
+      "pul-0123456789abcdef0123456789abcdef0123456",
+      "pul-gggggggggggggggggggggggggggggggggggggggg",
+    ];
+    for (const lookalike of lookalikes) {
+      expect(redactStringSecrets(`config ${lookalike} end`)).toBe(`config ${lookalike} end`);
+      expect(findSecrets(`config ${lookalike} end`)).toEqual([]);
+    }
+  });
+  });
 });
