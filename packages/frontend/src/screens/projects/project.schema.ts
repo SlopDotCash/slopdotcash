@@ -27,6 +27,8 @@ const Reward = Schema.Struct({
   externalOpportunity: Schema.optional(Schema.Struct({ name: Schema.optional(Schema.String), advertisedAmountDisplay: Schema.optional(Schema.String), deadlineAt: Schema.optional(Schema.String), founderPledge: Schema.optional(Schema.Struct({ githubId: Schema.String })) })),
   rewardStartAt: Schema.optional(Schema.String),
   honorSystem: Schema.optional(Schema.Boolean),
+  paymentMode: Schema.optional(Schema.Literals(["disabled", "enabled"])),
+  committedMinor: Schema.optional(Schema.String.annotate({ toArbitrary: () => (fc) => fc.constant("0") })),
 });
 
 const Bounty = Schema.Struct({
@@ -63,7 +65,7 @@ export const ProjectRecord = Schema.Struct({
   rewardAsset: Schema.optional(Asset),
   securityBounty: Schema.optional(Bounty),
   escrow: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Struct({ network: Schema.String, vault: Schema.String, kind: Schema.optional(Schema.String) })) })),
-});
+}).check(Schema.makeFilter((project) => project.securityBounty?.rewardMode !== "bounty-only" || ((project.reward.paymentMode === undefined || project.reward.paymentMode === "disabled") && (project.reward.committedMinor === undefined || project.reward.committedMinor === "0")), { expected: "a bounty only security bounty keeps payments disabled and commits nothing" }));
 
 export type ProjectRecord = typeof ProjectRecord.Type;
 
