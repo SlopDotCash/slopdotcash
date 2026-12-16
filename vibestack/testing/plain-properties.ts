@@ -107,9 +107,9 @@ function deepEqual(a: unknown, b: unknown): boolean {
   return keysA.every((k, i) => k === keysB[i] && deepEqual((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k]));
 }
 
-function isStandardValid(schema: StandardSchemaLike, input: unknown): { ok: true; value: unknown } | { ok: false } {
-  const res = schema["~standard"].validate(input);
-  if ("issues" in res) return { ok: false };
+export function isStandardValid(schema: StandardSchemaLike, input: unknown): { ok: true; value: unknown } | { ok: false } {
+  const res = schema["~standard"].validate(input) as { value?: unknown; issues?: unknown };
+  if (Array.isArray(res.issues) && res.issues.length > 0) return { ok: false };
   return { ok: true, value: res.value };
 }
 
