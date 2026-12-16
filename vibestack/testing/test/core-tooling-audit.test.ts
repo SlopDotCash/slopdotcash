@@ -144,6 +144,17 @@ describe("redact.ts secret leak and DAG fixes", () => {
     expect(findSecrets({ session_id: value }).length).toBeGreaterThan(0);
     expect(redactPayload({ session_count: 3 })).toEqual({ session_count: 3 });
   });
+
+  it("redacts passcode and one-time-code fields like password fields", () => {
+    const payload = { passcode: "482916", otp: 731205, totp_code: "918273", otp_count: 3 };
+    const scrubbed = redactPayload(payload);
+    expect(scrubbed.passcode).toBe("[REDACTED]");
+    expect(scrubbed.otp).toBe("[REDACTED]");
+    expect(scrubbed.totp_code).toBe("[REDACTED]");
+    expect(scrubbed.otp_count).toBe(3);
+    expect(findSecrets(payload).length).toBeGreaterThanOrEqual(3);
+    expect(findSecrets(scrubbed)).toEqual([]);
+  });
 });
 
 describe("eslint.ts security, bypass, and false-positive fixes", () => {
