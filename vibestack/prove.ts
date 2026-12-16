@@ -263,14 +263,22 @@ function declarationAt(line: string): { indent: number; kind: string; name: stri
 const LIBRARY_KINDS = new Set(["lemma", "function", "predicate"]);
 
 /** Every name a Dafny text declares at the top level, constructors of its datatypes included. */
-function declaredNames(dfy: string): Set<string> {
+export function declaredNames(dfy: string): Set<string> {
   const names = new Set<string>();
-  for (const line of dfy.split("\n")) {
+  const lines = dfy.split("\n");
+  for (let at = 0; at < lines.length; at++) {
+    const line = lines[at];
     const d = declarationAt(line);
     if (!d || d.indent) continue; // inside a declaration or a module
     names.add(d.name);
     const data = line.match(/^(?:co)?datatype\s+\w+(?:<[^>]*>)?\s*=(.*)$/);
-    if (data) for (const c of data[1].matchAll(/(?:^|\|)\s*([A-Za-z_][\w']*)/g)) names.add(c[1]);
+    if (!data) continue;
+    let body = data[1];
+    // Constructors may be written over the lines after the `=`, each opening with `|` or following one.
+    while (at + 1 < lines.length && (/^\s*\|/.test(lines[at + 1]) || ((body.trim() === "" || body.trimEnd().endsWith("|")) && /^\s+\S/.test(lines[at + 1])))) {
+      body += `\n${lines[++at]}`;
+    }
+    for (const c of body.matchAll(/(?:^|\|)\s*([A-Za-z_][\w']*)/g)) names.add(c[1]);
   }
   return names;
 }
