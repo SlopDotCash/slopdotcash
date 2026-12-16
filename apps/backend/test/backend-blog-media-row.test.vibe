@@ -1,0 +1,21 @@
+// spec/backend/blog.md, "An upload is reserved for its size, sent in numbered parts by the holder of its upload address, and completes only with every part"
+import { assert, describe, it } from "@effect/vitest"
+import { blogMediaOf } from "../src/blog/store.vibe"
+
+const good = {
+  id: "media-1", kind: "image" as const, content_type: "image/png" as const, size_bytes: 1024,
+  width: 800, height: 600, part_count: 1, object_key: "k", upload_id: "u", status: "stored" as const,
+  post_id: "post-1", created_at: "2026-12-01T00:00:00Z",
+}
+
+describe("blog media row", () => {
+  it("serves no unshaped media", () => {
+    assert.strictEqual(blogMediaOf({ ...good, size_bytes: 0 }), undefined)
+    assert.strictEqual(blogMediaOf({ ...good, width: 0 }), undefined)
+    assert.strictEqual(blogMediaOf({ ...good, height: 10001 }), undefined)
+    assert.strictEqual(blogMediaOf({ ...good, content_type: "video/mp4" }), undefined)
+  })
+  it("keeps shaped media", () => {
+    assert.strictEqual(blogMediaOf(good)?.url, "/api/v1/blog/media/media-1")
+  })
+})

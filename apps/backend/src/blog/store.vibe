@@ -1,6 +1,6 @@
 // spec/backend/blog.md, "Only an administrator creates, edits, renames, publishes, withdraws or attaches media to a post"; spec/backend/blog.md, "A post is published only with a title, a summary and a body, and stays complete while it is live"; spec/backend/blog.md, "A post's address never changes once it has been published"; spec/backend/blog.md, "An upload is reserved for its size, sent in numbered parts by the holder of its upload address, and completes only with every part"; spec/backend/blog.md, "A scheduled post is public only from its live time, and a post keeps the time it first went live"; spec/backend/blog.md, "The administrators are emailed once, when a post is first live, and never again"
 import { isoAt, isoNow, millisOf } from "@repo/platform/clock"
-import { D1, type Statement, allChunked, decodedJson, first, list, rows, sql } from "@repo/platform/d1"
+import { D1, RowMismatch, type Statement, allChunked, decodedJson, first, list, rows, sql } from "@repo/platform/d1"
 import type { BlogNoticePost } from "@repo/ports/backend"
 import type { NoticeState, Post } from "../../gen/backend__blog.effect.vibe"
 import { canClaimNotice, initial, maxNoticesPerRun, scheduled } from "../../gen/backend__blog.effect.vibe"
@@ -57,8 +57,22 @@ const postColumns = sql`id, slug, title, summary, author_name, body_json, block_
 const live = (now: string) => sql`status = 'published' AND published_at <= ${now}`
 const mediaColumns = sql`id, kind, content_type, size_bytes, width, height, part_count, object_key, upload_id, status, post_id, created_at`
 
+export function blogMediaOf(row: MediaRow): BlogMedia | undefined {
+  const paired = row.kind === "video"
+    ? row.content_type === "video/mp4" || row.content_type === "video/webm"
+    : row.content_type === "image/png" || row.content_type === "image/jpeg" || row.content_type === "image/webp"
+  const shaped = row.id.trim() !== "" && paired
+    && Number.isSafeInteger(row.size_bytes) && row.size_bytes >= 1
+    && [row.width, row.height].every((side) => Number.isSafeInteger(side) && side >= 1 && side <= 10000)
+  return shaped
+    ? { id: row.id, kind: row.kind, contentType: row.content_type, sizeBytes: row.size_bytes, width: row.width, height: row.height, url: blogMediaUrl(row.id) }
+    : undefined
+}
+
 function mediaOf(row: MediaRow): BlogMedia {
-  return { id: row.id, kind: row.kind, contentType: row.content_type, sizeBytes: row.size_bytes, width: row.width, height: row.height, url: blogMediaUrl(row.id) }
+  const media = blogMediaOf(row)
+  if (media === undefined) throw new RowMismatch({ text: `blog media ${row.id}`, issue: "a stored blog media row is not shaped" })
+  return media
 }
 
 effect function mediaById(ids: ReadonlyArray<string>) {
