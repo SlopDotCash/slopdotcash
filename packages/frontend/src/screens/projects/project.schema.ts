@@ -27,8 +27,8 @@ const Reward = Schema.Struct({
   externalOpportunity: Schema.optional(Schema.Struct({ name: Schema.optional(Schema.String), advertisedAmountDisplay: Schema.optional(Schema.String), deadlineAt: Schema.optional(Schema.String), founderPledge: Schema.optional(Schema.Struct({ githubId: Schema.String })) })),
   rewardStartAt: Schema.optional(Schema.String),
   honorSystem: Schema.optional(Schema.Boolean),
-  unusedFunds: Schema.optional(Schema.String),
-}).check(Schema.makeFilter((reward) => reward.kind !== "monthly-pool" || reward.unusedFunds === undefined || reward.unusedFunds === "rollover-without-cap-increase", { expected: "a monthly pool unused funds roll over with no cap increase" }));
+  unusedFunds: Schema.optional(Schema.NullOr(Schema.String)),
+}).check(Schema.makeFilter((reward) => reward.unusedFunds == null || (reward.kind === "monthly-pool" ? reward.unusedFunds === "rollover-without-cap-increase" : reward.unusedFunds === "not-applicable"), { expected: "a monthly pool unused funds roll over with no cap increase" }));
 
 const Bounty = Schema.Struct({
   rewardMode: Schema.Literals(["separate", "bounty-only"]),

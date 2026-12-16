@@ -13,6 +13,9 @@ const projectOfFields = (fields: Record<string, unknown> = {}) => ({
   repositories: [{ id: "demo/demo" }],
   reward: { kind: "monthly-pool", monthlyCapMinor: "500000000", monthlyCapDisplay: "$500", chain: "base" },
   ...fields,
+  expect(projectOf(projectOfFields({ reward: { ...{ kind: "monthly-pool", monthlyCapMinor: "500000000", monthlyCapDisplay: "$500", chain: "base" }, unusedFunds: null } }))).toBeDefined();
+  expect(projectOf(projectOfFields({ reward: { ...{ kind: "external-prize-share", monthlyCapMinor: "0", monthlyCapDisplay: "$0 platform pool", chain: null, externalOpportunity: { name: "Demo prize" } }, unusedFunds: "not-applicable" } }))).toBeDefined();
+
 });
 
 it('reads a project where a monthly pool unused funds roll over with no cap increase (spec/frontend/projections.md, "Project visibility, collection and installation have separate predicates")', () => {
@@ -24,4 +27,6 @@ it('reads a project where a monthly pool unused funds roll over with no cap incr
 it('refuses a project where a monthly pool unused funds roll over with no cap increase does not hold (spec/frontend/projections.md, "Project visibility, collection and installation have separate predicates")', () => {
   expect(projectOf(projectOfFields({ reward: { kind: "monthly-pool", monthlyCapMinor: "500000000", monthlyCapDisplay: "$500", chain: "base", unusedFunds: "not-applicable" } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ reward: { kind: "monthly-pool", monthlyCapMinor: "500000000", monthlyCapDisplay: "$500", chain: "base", unusedFunds: "burn" } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ reward: { ...{ kind: "external-prize-share", monthlyCapMinor: "0", monthlyCapDisplay: "$0 platform pool", chain: null, externalOpportunity: { name: "Demo prize" } }, unusedFunds: "rollover-without-cap-increase" } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ reward: { ...{ kind: "monthly-pool", monthlyCapMinor: "500000000", monthlyCapDisplay: "$500", chain: "base" }, unusedFunds: "banana" } }))).toBeUndefined();
 });
