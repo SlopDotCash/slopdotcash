@@ -152,14 +152,31 @@ export effect function withMonthlyAmount(manifest: Json, amount: string | undefi
   return { ...manifest, reward: { ...reward, monthlyCapMinor: parsed.minor, monthlyCapDisplay: parsed.display } } satisfies Json
 }
 
+export function utcPeriodOf(iso: string): string | undefined {
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/u.test(iso)) return undefined
+  const at = new Date(iso)
+  if (!Number.isFinite(at.getTime())) return undefined
+  return `${String(at.getUTCFullYear()).padStart(4, "0")}-${String(at.getUTCMonth() + 1).padStart(2, "0")}`
+}
+
 export function utcPeriod(iso: string): string {
-  return iso.slice(0, 7)
+  const period = utcPeriodOf(iso)
+  if (period === undefined) throw new RangeError(`not a shaped instant: ${iso}`)
+  return period
+}
+
+export function shiftPeriodOf(period: string, delta: number): string | undefined {
+  const match = /^(\d{4})-(0[1-9]|1[0-2])$/u.exec(period)
+  if (match === null || !Number.isSafeInteger(delta)) return undefined
+  const total = Number(match[1]) * 12 + (Number(match[2]) - 1) + delta
+  if (total < 0 || total > 9999 * 12 + 11) return undefined
+  return `${String(Math.floor(total / 12)).padStart(4, "0")}-${String((total % 12) + 1).padStart(2, "0")}`
 }
 
 export function shiftPeriod(period: string, delta: number): string {
-  const [year = 0, month = 1] = period.split("-").map(Number)
-  const total = year * 12 + (month - 1) + delta
-  return `${String(Math.floor(total / 12)).padStart(4, "0")}-${String((total % 12) + 1).padStart(2, "0")}`
+  const shifted = shiftPeriodOf(period, delta)
+  if (shifted === undefined) throw new RangeError(`not a shaped monthly period: ${period}`)
+  return shifted
 }
 
 function monthsThrough(rewardStartAt: string, last: string): ReadonlyArray<string> {

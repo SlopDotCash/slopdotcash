@@ -1,0 +1,17 @@
+// spec/backend/projects.md, "Appending a repository pauses the project and its work counts from next month"
+import { assert, describe, it } from "@effect/vitest"
+import { shiftPeriodOf, utcPeriodOf } from "../src/projects/owner/manifest.vibe"
+
+describe("monthly period shape", () => {
+  it("names no period for an unshaped instant or month", () => {
+    assert.strictEqual(utcPeriodOf("2026-13-01T00:00:00Z"), undefined)
+    assert.strictEqual(utcPeriodOf("2026-12-01"), undefined)
+    assert.strictEqual(shiftPeriodOf("2026-13", 1), undefined)
+    assert.strictEqual(shiftPeriodOf("2026-12", 0.5), undefined)
+  })
+  it("keeps a shaped UTC monthly period", () => {
+    assert.strictEqual(utcPeriodOf("2027-01-01T00:30:00+14:00"), "2026-12")
+    assert.strictEqual(shiftPeriodOf("2026-12", 1), "2027-01")
+    assert.strictEqual(shiftPeriodOf("2026-01", -1), "2025-12")
+  })
+})
