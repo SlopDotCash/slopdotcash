@@ -18,6 +18,7 @@ const repositoryPath = /^(?!\.{1,2}\/)[A-Za-z0-9_.-]+\/(?!\.{1,2}$)[A-Za-z0-9_.-
 const repositoryLink = /^(?:https?:\/\/)?(?:www\.)?github\.com\/([^/\s?#]+)\/([^/\s?#]+?)(?:\.git)?(?:\/[^\s]*)?(?:[?#][^\s]*)?$/iu;
 const repositorySsh = /^(?:ssh:\/\/)?git@github\.com[:/]([^/\s]+)\/([^/\s]+?)(?:\.git)?\/?$/iu;
 const repositoryBare = /^([A-Za-z0-9_-]+)\/([A-Za-z0-9_.-]+)\/$/u;
+const repositoryBareGit = /^([A-Za-z0-9_-]+)\/([A-Za-z0-9_.-]+?)\.git\/?$/u;
 
 export const emptyProposal = Object.freeze({
   name: "",
@@ -105,7 +106,7 @@ export function validRepositoryPath(value: string): boolean {
 /** @throws {never} */
 export function normalizeRepositoryInput(value: string): string {
   const trimmed = value.trim();
-  const match = repositoryLink.exec(trimmed) ?? repositorySsh.exec(trimmed) ?? repositoryBare.exec(trimmed);
+  const match = repositoryLink.exec(trimmed) ?? repositorySsh.exec(trimmed) ?? repositoryBareGit.exec(trimmed) ?? repositoryBare.exec(trimmed);
   return match ? normalizeRepositoryInput(`${match[1]}/${match[2]}`) : trimmed;
 }
 
