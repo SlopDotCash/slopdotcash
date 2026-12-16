@@ -32,8 +32,9 @@ const SOLANA_BINS = ["rustc", "cargo", "cargo-build-sbf", "anchor", "cargo-kani"
 const SWIFT_BINS = ["swift", "swiftc"] as const;
 const KOTLIN_BINS = ["gradle", "kotlinc", "java"] as const;
 
-function isExecutableFile(candidate: string): boolean {
+export function isExecutableFile(candidate: string): boolean {
   try {
+    if (!fs.statSync(candidate).isFile()) return false;
     fs.accessSync(candidate, fs.constants.X_OK);
     return true;
   } catch {
