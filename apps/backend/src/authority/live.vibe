@@ -58,6 +58,18 @@ function roleOf(value: unknown): SetupRole {
   return typeof value === "string" && rolePattern.test(value) ? { kind: "role", value } : { kind: "invalid" }
 }
 
+export function repositoryIdentityValid(repository: RepositoryIdentity): boolean {
+  const [owner, name, ...rest] = repository.full_name.split("/")
+  return Number.isSafeInteger(repository.id) && repository.id >= 1
+    && /^[A-Za-z0-9_=-]{4,256}$/u.test(repository.node_id)
+    && Number.isSafeInteger(repository.owner.id) && repository.owner.id >= 1
+    && /^[A-Za-z0-9_=-]{4,256}$/u.test(repository.owner.node_id)
+    && /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$/u.test(repository.owner.login)
+    && (repository.owner.type === "User" || repository.owner.type === "Organization")
+    && rest.length === 0 && owner?.toLowerCase() === repository.owner.login.toLowerCase()
+    && name !== undefined && name !== "." && name !== ".." && /^[A-Za-z0-9._-]{1,100}$/u.test(name)
+}
+
 effect function parsedAccess(value: unknown) {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return undefined
   const body = value as Readonly<Record<string, unknown>>
@@ -73,7 +85,7 @@ effect function parsedAccess(value: unknown) {
   if (header.kind === "suspended") return { installation: "suspended", installationId: header.id } satisfies RepositoryAccess
   if (header.kind !== "installed") return undefined
   const repository = body.repository === undefined ? undefined : Schema.decodeUnknownEffect(RepositoryIdentity)(body.repository) catch () => "malformed" as const
-  if (repository === "malformed") return undefined
+  if (repository === "malformed" || (repository !== undefined && !repositoryIdentityValid(repository))) return undefined
   return { installation: "installed", installationId: header.id, permission: header.permission, roleName: header.role.kind === "role" ? header.role.value : null, repository } satisfies RepositoryAccess
 }
 

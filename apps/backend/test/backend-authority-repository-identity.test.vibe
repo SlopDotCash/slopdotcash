@@ -1,0 +1,16 @@
+// spec/backend/projects.md, "Authority is one read bound to the acting account and the stored repository"
+import { assert, describe, it } from "@effect/vitest"
+import { repositoryIdentityValid } from "../src/authority/live.vibe"
+
+const good = { id: 7, node_id: "R_kgDO", full_name: "octo/repo", private: false, owner: { id: 3, node_id: "U_kgDO", login: "octo", type: "User" } }
+
+describe("authority repository identity", () => {
+  it("rejects an unshaped repository identity", () => {
+    assert.strictEqual(repositoryIdentityValid({ ...good, id: 0 }), false)
+    assert.strictEqual(repositoryIdentityValid({ ...good, full_name: "other/repo" }), false)
+    assert.strictEqual(repositoryIdentityValid({ ...good, owner: { ...good.owner, type: "Bot" } }), false)
+  })
+  it("keeps a shaped repository identity", () => {
+    assert.strictEqual(repositoryIdentityValid(good), true)
+  })
+})
