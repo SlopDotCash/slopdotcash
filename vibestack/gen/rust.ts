@@ -55,6 +55,7 @@ export function toPascalCase(name: string): string {
 
 export function rustIdent(name: string): string {
   const snake = toSnakeCase(name);
+  if (snake === "_") return "_item";
   if (NON_RAW_KEYWORDS.has(snake)) return `${snake}_`;
   if (RUST_KEYWORDS.has(snake)) return `r#${snake}`;
   if (/^[0-9]/.test(snake)) return `_${snake}`;
@@ -63,6 +64,8 @@ export function rustIdent(name: string): string {
 
 export function rustTypeIdent(name: string): string {
   const clean = name.replace(/[^A-Za-z0-9_]/g, "_");
+  if (!clean) return "Item";
+  if (clean === "_") return "_Item";
   const ident = /^[0-9]/.test(clean) ? `T_${clean}` : clean;
   if (NON_RAW_KEYWORDS.has(ident)) return `${ident}_`;
   if (RUST_KEYWORDS.has(ident)) return `r#${ident}`;
