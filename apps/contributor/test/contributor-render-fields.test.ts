@@ -17,4 +17,12 @@ describe("isRepositoryId", () => {
     expect(isRepositoryId("../repo")).toBe(false);
     expect(isRepositoryId("./repo")).toBe(false);
   });
+
+  it("rejects unnamed or .git-suffixed segments", () => {
+    expect(isRepositoryId(".../...")).toBe(false);
+    expect(isRepositoryId("-/-")).toBe(false);
+    expect(isRepositoryId("owner/...")).toBe(false);
+    expect(isRepositoryId("owner/repo.git")).toBe(false);
+    expect(isRepositoryId("owner/.git")).toBe(false);
+  });
 });
