@@ -1,5 +1,5 @@
 // spec/frontend/projections.md, "Award, funding and settlement status are independent facts"; spec/frontend/projections.md, "Payment states keep award, funding and settlement apart"
-import type { Chain } from "@repo/settlement/kernels/networks";
+import { type Chain, isNetworkKey, NETWORKS } from "@repo/settlement/kernels/networks";
 import { cn, focusRing, ListItem, NetworkMark, Status, target, TransactionStatus } from "@repo/ui";
 import type { ReactNode } from "react";
 import { CHAIN_NAMES, networkLabel } from "../../kernels/assetText.ts";
@@ -23,8 +23,8 @@ export type PayoutRowProps = {
 const linkClass = "text-primary underline underline-offset-4 hover:decoration-2";
 
 /** @throws {never} */
-function testNetwork(network: string): boolean {
-  return /test/iu.test(networkLabel(network));
+export function testNetwork(network: string): boolean {
+  return isNetworkKey(network) && NETWORKS[network].testnet;
 }
 
 export function PayoutRow({ chain, network, projectId, amount, note, status, statusTitle, statusHref, explorerUrl, explorerLabel = "View transaction", children }: PayoutRowProps) {
