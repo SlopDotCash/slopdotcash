@@ -1004,7 +1004,7 @@ export function parseCargoTestOutput(stdout: string, stderr = ""): QaAssertionRe
   }
 
   const assertions: QaAssertionResult[] = [];
-  const lineRe = /^test\s+([A-Za-z0-9_:$<>-]+)\s+\.\.\.\s+(ok|FAILED|ignored)\b/gm;
+  const lineRe = /^test\s+([\p{L}\p{N}_:$<>-]+)\s+\.\.\.\s+(ok|FAILED|ignored)\b/gmu;
   for (const match of stdout.matchAll(lineRe)) {
     const fullName = match[1]!;
     const rawStatus = match[2]!;
