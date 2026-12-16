@@ -1,0 +1,12 @@
+// spec/backend/email.md, "Consent changes are compare-and-set and enabling binds the exact destination version"
+import { assert, describe, it } from "@effect/vitest"
+import { consentBound } from "../src/email/routes.vibe"
+
+describe("email consent view", () => {
+  it("reads enabled only for the current bound destination version", () => {
+    assert.strictEqual(consentBound("v1", "v1"), true)
+    assert.strictEqual(consentBound("v1", undefined), false)
+    assert.strictEqual(consentBound("v1", "v2"), false)
+    assert.strictEqual(consentBound(null, "v1"), false)
+  })
+})
