@@ -108,6 +108,16 @@ describe("slop333 standings counted totals", () => {
       december,
     ])).toEqual([["alice", 50]]);
   });
+
+  it("a penalty recorded with a positive amount does not raise the standing (spec/points/journal.md, \"Public totals are views of the latest revisions, with penalties bounded by the month's credit\")", () => {
+    const revisions = [
+      row("k-m1", "merged-pull-request", 100, { sourceId: "PR_51", workUnitId: "wu-m51" }),
+      row("k-pen-pos", "slopbot-penalty", 40, { sourceId: "pen-pos", workUnitId: "wu-pen-pos" }),
+      row("k-pen-neg", "slopbot-penalty", -30, { sourceId: "pen-neg", workUnitId: "wu-pen-neg" }),
+    ];
+    expect(points(revisions)).toEqual([["alice", 70]]);
+    expect(standingHistory({ generatedAt: at, revisions }).members[0]?.awards.map((award) => award.amount)).toEqual([100, -30]);
+  });
   it("evidence and payout recognition do not add to monthly standings (spec/frontend/projections.md, \"Monthly and lifetime standings sum the same accepted-work history\")", () => {
     const merged = row("k-m10", "merged-pull-request", 10, { sourceId: "PR_41", workUnitId: "wu-m10" });
     expect(monthPoints([merged], at)).toEqual([["alice", 10]]);
