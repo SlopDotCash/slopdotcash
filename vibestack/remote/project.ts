@@ -176,6 +176,8 @@ export function requirementsFor(layers: readonly RemoteProject[], script: string
   const commandNames = new Set(layers.flatMap((layer) => Object.keys(layer.commands ?? {})));
   const mergedCommands: CommandOverride[] = [...commandNames].map((name) => Object.assign({}, ...layers.map((layer) => ({ ...layer.commands?.["*"], ...layer.commands?.[name] }))));
   const largestGb = Math.max(merged.memoryGb ?? DEFAULTS.memoryGb, ...mergedCommands.flatMap((command) => (command.local ? [] : [command.memoryGb ?? 0])));
+  const envByName = new Map<string, string | undefined>();
+  for (const [, name, value] of env) envByName.set(name!, value);
   return {
     memoryBytes,
     setupMemoryBytes: Math.max(memoryBytes, Math.round(largestGb * GB)),
@@ -194,8 +196,8 @@ export function requirementsFor(layers: readonly RemoteProject[], script: string
     include: merged.include ?? DEFAULTS.include,
     outputs: merged.outputs ?? DEFAULTS.outputs,
     lazyOutputs: merged.lazyOutputs ?? DEFAULTS.lazyOutputs,
-    envNames: env.flatMap(([, name, value]) => (value === undefined ? [name!] : [])),
-    envValues: Object.fromEntries(env.flatMap(([, name, value]) => (value === undefined ? [] : [[name!, value]]))),
+    envNames: [...envByName].flatMap(([name, value]) => (value === undefined ? [name] : [])),
+    envValues: Object.fromEntries([...envByName].flatMap(([name, value]) => (value === undefined ? [] : [[name, value]]))),
     setup: merged.setup ?? DEFAULTS.setup,
     setupInputs: merged.setupInputs ?? DEFAULTS.setupInputs,
     provision: merged.provision ?? [],
