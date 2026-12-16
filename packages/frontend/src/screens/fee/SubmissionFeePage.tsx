@@ -56,6 +56,11 @@ function Terms({ ways, solana }: { ways: readonly FeeWay[]; solana: SolanaFeeWay
   );
 }
 
+export function reclaimDueAt(paidAt: string, nowMs: number): boolean {
+  const at = Date.parse(paidAt);
+  return !Number.isFinite(at) || nowMs - at >= reclaimDays * 86_400_000;
+}
+
 function Opened({ runtime, pay, named, number }: { runtime: FeeRuntime; pay: FeePay; named: string; number: string }) {
   const { state, shown } = usePay(runtime, pay);
   const nowMs = useNow();
@@ -74,7 +79,7 @@ function Opened({ runtime, pay, named, number }: { runtime: FeeRuntime; pay: Fee
       && isSolanaFeeNetwork(record.paid.network)
       && record.outcome !== "refunded"
       && record.outcome !== "kept"
-      && nowMs - Date.parse(record.paid.at) >= reclaimDays * 86_400_000);
+      && reclaimDueAt(record.paid.at, nowMs));
   const reclaimWay = reclaimDue ? publishedSolana : null;
   const anyDue = due.length > 0 || solanaDue !== null;
   const pullNumber = Number(number);
