@@ -1159,7 +1159,7 @@ function expandWorkspacePattern(root: string, pattern: string): string[] {
         let entries: fs.Dirent[];
         try { entries = fs.readdirSync(base, { withFileTypes: true }); } catch { continue; }
         for (const entry of entries) {
-          if (!entry.isDirectory() || entry.name.startsWith(".") || !re!.test(entry.name)) continue;
+          if (!entry.isDirectory() || (entry.name.startsWith(".") && !part.startsWith(".")) || !re!.test(entry.name)) continue;
           next.push(rel ? `${rel}/${entry.name}` : entry.name);
         }
       }
