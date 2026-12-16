@@ -1,6 +1,6 @@
 // spec/backend/blog.md, "Only an administrator creates, edits, renames, publishes, withdraws or attaches media to a post"; spec/backend/blog.md, "A post is published only with a title, a summary and a body, and stays complete while it is live"; spec/backend/blog.md, "A post's address never changes once it has been published"; spec/backend/blog.md, "An upload is reserved for its size, sent in numbered parts by the holder of its upload address, and completes only with every part"; spec/backend/blog.md, "A scheduled post is public only from its live time, and a post keeps the time it first went live"; spec/backend/blog.md, "The administrators are emailed once, when a post is first live, and never again"
 import { isoAt, isoNow, millisOf } from "@repo/platform/clock"
-import { D1, type Statement, allChunked, decodedJson, first, list, rows, sql } from "@repo/platform/d1"
+import { D1, RowMismatch, type Statement, allChunked, decodedJson, first, list, rows, sql } from "@repo/platform/d1"
 import type { BlogNoticePost } from "@repo/ports/backend"
 import type { NoticeState, Post } from "../../gen/backend__blog.effect.vibe"
 import { canClaimNotice, initial, maxNoticesPerRun, scheduled } from "../../gen/backend__blog.effect.vibe"
@@ -78,7 +78,21 @@ function noticeOf(row: PostRow): Pick<BlogPost, "notice" | "noticeSent"> {
   return row.notice_sent === null ? { notice: row.notice_state } : { notice: row.notice_state, noticeSent: row.notice_sent }
 }
 
-function summaryOf(row: PostRow, media: ReadonlyMap<string, BlogMedia>, now: number): BlogPostSummary {
+export function blogSummaryOf(row: PostRow, media: ReadonlyMap<string, BlogMedia>, now: number): BlogPostSummary | undefined {
+  const cover = row.cover_media_id === null ? null : media.get(row.cover_media_id)
+  const video = row.video_media_id === null ? null : media.get(row.video_media_id)
+  const shaped = row.id.trim() !== "" && /^\S+$/u.test(row.slug) && row.title.trim() !== "" && row.summary.trim() !== ""
+    && row.author_name.trim() !== "" && Number.isSafeInteger(row.revision) && row.revision >= 1
+    && Number.isSafeInteger(row.block_count) && row.block_count >= 0 && (row.ever_published === 0 || row.ever_published === 1)
+    && /^\d{4}-\d{2}-\d{2}T/u.test(row.created_at) && Number.isFinite(Date.parse(row.created_at))
+    && /^\d{4}-\d{2}-\d{2}T/u.test(row.updated_at) && Date.parse(row.updated_at) >= Date.parse(row.created_at)
+    && (row.status === "published"
+      ? row.ever_published === 1 && row.published_at !== null && Number.isFinite(Date.parse(row.published_at))
+      : row.status === "draft" ? row.published_at === null
+      : row.published_at === null || Number.isFinite(Date.parse(row.published_at)))
+    && (row.cover_media_id === null || row.cover_media_id !== row.video_media_id)
+  if (!shaped || cover === undefined || video === undefined) return undefined
+  if ((cover !== null && cover.kind !== "image") || (video !== null && video.kind !== "video")) return undefined
   return {
     id: row.id,
     slug: row.slug,
@@ -88,9 +102,15 @@ function summaryOf(row: PostRow, media: ReadonlyMap<string, BlogMedia>, now: num
     publishedAt: row.published_at,
     updatedAt: row.updated_at,
     status: statusOf(row, now),
-    cover: row.cover_media_id === null ? null : media.get(row.cover_media_id) ?? null,
-    video: row.video_media_id === null ? null : media.get(row.video_media_id) ?? null,
+    cover,
+    video,
   }
+}
+
+function summaryOf(row: PostRow, media: ReadonlyMap<string, BlogMedia>, now: number): BlogPostSummary {
+  const summary = blogSummaryOf(row, media, now)
+  if (summary === undefined) throw new RowMismatch({ text: `blog post ${row.id}`, issue: "a stored blog post row is not shaped" })
+  return summary
 }
 
 effect function postOf(row: PostRow) {

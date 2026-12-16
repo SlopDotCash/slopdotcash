@@ -1,0 +1,25 @@
+// spec/backend/blog.md, "A scheduled post is public only from its live time, and a post keeps the time it first went live"
+import { assert, describe, it } from "@effect/vitest"
+import { blogSummaryOf } from "../src/blog/store.vibe"
+
+const good = {
+  id: "post-1", slug: "hello", title: "Hello", summary: "Hi", author_name: "Ada", body_json: "[]", block_count: 1,
+  cover_media_id: "img-1", video_media_id: null, status: "published" as const, ever_published: 1, revision: 2,
+  created_at: "2026-12-01T00:00:00Z", updated_at: "2026-12-02T00:00:00Z", published_at: "2026-12-02T00:00:00Z",
+  notice_state: "none" as const, notice_sent: null,
+}
+const media = new Map([["img-1", { id: "img-1", kind: "image" as const, contentType: "image/png" as const, sizeBytes: 10, width: 2, height: 2, url: "/media/img-1" }]])
+const now = Date.parse("2026-12-03T00:00:00Z")
+
+describe("blog summary row", () => {
+  it("serves no unshaped summary", () => {
+    assert.strictEqual(blogSummaryOf({ ...good, title: " " }, media, now), undefined)
+    assert.strictEqual(blogSummaryOf({ ...good, published_at: null }, media, now), undefined)
+    assert.strictEqual(blogSummaryOf({ ...good, cover_media_id: "missing" }, media, now), undefined)
+    assert.strictEqual(blogSummaryOf(good, new Map([["img-1", { ...media.get("img-1")!, kind: "video" as const }]]), now), undefined)
+  })
+  it("keeps a shaped summary", () => {
+    assert.strictEqual(blogSummaryOf(good, media, now)?.cover?.id, "img-1")
+    assert.strictEqual(blogSummaryOf({ ...good, status: "draft", published_at: null, ever_published: 0 }, media, now)?.status, "draft")
+  })
+})
