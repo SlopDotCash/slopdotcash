@@ -273,11 +273,67 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+/** Rollup options that take the next word as their value, so that value is never read as an output option. */
+const ROLLUP_VALUES = new Set(["--config", "--format", "--external", "--globals", "--input", "--name", "--plugin", "--banner", "--footer", "--intro", "--outro", "--chunkfilenames", "--entryfilenames", "--assetfilenames", "--sourcemapfile", "--sourcemapfilenames", "--sourcemapbaseurl", "--paths", "--environment", "--configplugin", "--bundleconfigas", "--preservemodulesroot", "--virtualdirname", "--context", "--modulecontext", "--loglevel", "--exports", "--interop", "--amd.id", "--watch.include", "--watch.exclude"]);
+
+/**
+ * The files a `rollup` command writes from its explicit output options: the `--file`/`-o` bundle, its `.map` beside it
+ * when a sourcemap is switched on (not `inline`), and the `--dir`/`-d` chunk directory. A bare `rollup` counts
+ * nothing, since it prints to stdout or a config file may move the output.
+ */
+function rollupWrites(words: string[], dir: string): string[] {
+  if (words[0] !== "rollup") return [];
+  let file: string | undefined, outDir: string | undefined, sourcemap = false;
+  const args = words.slice(1);
+  for (let at = 0; at < args.length; at++) {
+    const word = args[at]!;
+    if (word === "--") break;
+    const take = (inline: string | undefined) => inline ?? (args[at + 1] !== undefined && (args[at + 1] === "-" || !args[at + 1]!.startsWith("-")) ? args[++at] : undefined);
+    if (word.startsWith("--")) {
+      const eq = word.indexOf("=");
+      const name = (eq === -1 ? word : word.slice(0, eq)).toLowerCase();
+      const inline = eq === -1 ? undefined : word.slice(eq + 1);
+      if (name === "--help" || name === "--version") return [];
+      else if (name === "--file") file = take(inline);
+      else if (name === "--dir") outDir = take(inline);
+      else if (name === "--sourcemap") {
+        if (inline !== undefined) sourcemap = inline !== "false" && inline !== "inline";
+        else if (args[at + 1] === "inline" || args[at + 1] === "hidden") sourcemap = args[++at] === "hidden";
+        else sourcemap = true;
+      }
+      else if (name === "--no-sourcemap") sourcemap = false;
+      else if (inline === undefined && ROLLUP_VALUES.has(name)) take(undefined);
+    } else if (word.startsWith("-") && word.length > 1) {
+      const cluster = word.slice(1);
+      for (let j = 0; j < cluster.length; j++) {
+        const letter = cluster[j]!;
+        const rest = cluster.slice(j + 1);
+        if (letter === "h" || letter === "v") return [];
+        else if (letter === "o" || letter === "d") {
+          const target = rest.replace(/^=/, "") || take(undefined);
+          if (letter === "o") file = target; else outDir = target;
+          break;
+        }
+        else if (letter === "m") {
+          if (/^=?(?:inline|hidden|false|true)$/.test(rest)) { sourcemap = rest.includes("hidden") || rest.includes("true"); break; }
+          if (rest === "" && (args[at + 1] === "inline" || args[at + 1] === "hidden")) sourcemap = args[++at] === "hidden";
+          else sourcemap = true;
+        }
+        else if ("cfeginp".includes(letter)) { if (!rest) take(undefined); break; }
+      }
+    }
+  }
+  const writes = [file, ...(file && sourcemap ? [`${file}.map`] : []), outDir];
+  return writes.filter((target): target is string => Boolean(target)).map((target) => path.resolve(dir, target));
+}
+
+/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and the explicit output of a `rollup` run, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = words;
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target))
+      .concat(rollupWrites(command(words), dir));
   });
 }
 
