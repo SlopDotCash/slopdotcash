@@ -89,7 +89,7 @@ export function isSafePath(path: string): boolean {
 /** @throws {never} */
 //@ pure
 export function entryTypeOfMode(mode: string): string {
-  return mode === "040000"
+  return mode === "040000" || mode === "40000"
     ? "tree"
     : mode === "100644" || mode === "100755" || mode === "120000"
       ? "blob"
