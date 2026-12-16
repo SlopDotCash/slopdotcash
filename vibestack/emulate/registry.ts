@@ -856,29 +856,42 @@ function parsePnpmWorkspaceGlobs(root: string): { readonly includes: string[]; r
   const content = fs.readFileSync(wsFile, "utf8");
   const includes: string[] = [];
   const excludes: string[] = [];
+  const add = (raw: string) => {
+    let val = raw.trim();
+    if ((val.startsWith("'") && val.endsWith("'")) || (val.startsWith('"') && val.endsWith('"'))) {
+      val = val.slice(1, -1);
+    }
+    val = val.trim();
+    if (!val) return;
+    if (val.startsWith("!")) excludes.push(normalizeRelPosix(val.slice(1)));
+    else includes.push(normalizeRelPosix(val));
+  };
   let inPackages = false;
   for (const rawLine of content.split(/\r?\n/)) {
     const noComment = rawLine.replace(/#.*$/, "");
     if (!noComment.trim()) continue;
-    if (/^\s*packages\s*:\s*$/.test(noComment)) {
-      inPackages = true;
+    const packages = /^\s*packages\s*:\s*(.*)$/.exec(noComment);
+    if (packages) {
+      const rest = packages[1]!.trim();
+      if (rest.startsWith("[")) {
+        // A flow sequence on the key's own line: `packages: ['apps/*', '!apps/skip']`.
+        for (const item of rest.replace(/^\[|\]\s*$/g, "").matchAll(/'([^']*)'|"([^"]*)"|([^,]+)/g)) {
+          add(item[1] ?? item[2] ?? item[3] ?? "");
+        }
+        inPackages = false;
+      } else {
+        inPackages = rest === "";
+      }
       continue;
     }
     if (inPackages) {
-      if (!/^\s/.test(noComment)) {
-        inPackages = false;
+      // A block sequence may sit at the key's own indentation, unindented.
+      const itemMatch = /^\s*-\s*(.+?)\s*$/.exec(noComment);
+      if (itemMatch) {
+        add(itemMatch[1]!);
         continue;
       }
-      const itemMatch = /^\s*-\s*(.+?)\s*$/.exec(noComment);
-      if (!itemMatch) continue;
-      let val = itemMatch[1]!.trim();
-      if ((val.startsWith("'") && val.endsWith("'")) || (val.startsWith('"') && val.endsWith('"'))) {
-        val = val.slice(1, -1);
-      }
-      val = val.trim();
-      if (!val) continue;
-      if (val.startsWith("!")) excludes.push(normalizeRelPosix(val.slice(1)));
-      else includes.push(normalizeRelPosix(val));
+      if (!/^\s/.test(noComment)) inPackages = false;
     }
   }
   return includes.length > 0 ? { includes, excludes } : undefined;
