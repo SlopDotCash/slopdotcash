@@ -155,5 +155,5 @@ export function baseUnits(text: string, positive: boolean): bigint | undefined {
 
 /** @throws {never} */
 export function evmChainIdOf(chainId: number): bigint {
-  return BigInt(chainId);
+  return Number.isSafeInteger(chainId) && chainId > 0 ? BigInt(chainId) : 0n;
 }
