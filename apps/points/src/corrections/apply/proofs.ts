@@ -17,6 +17,12 @@ export function connectedLabels(candidates: number, members: readonly number[], 
   //@ ensures \result.length === candidates
   //@ ensures forall(k, 0 <= k && k < candidates ==> 0 <= \result[k] && \result[k] < candidates)
   //@ ensures forall(j, 0 <= j && j < members.length ==> forall(k, 0 <= k && k < members.length && sources[j] === sources[k] ==> \result[members[j]] === \result[members[k]]))
+  if (!Number.isSafeInteger(candidates) || candidates < 0 || !Number.isSafeInteger(sourceCount) || sourceCount < 0) return [];
+  if (members.length !== sources.length ||
+    members.some((member) => !Number.isSafeInteger(member) || member < 0 || member >= candidates) ||
+    sources.some((source) => !Number.isSafeInteger(source) || source < 0 || source >= sourceCount)) {
+    return Array.from({ length: candidates }, (_, candidate) => candidate);
+  }
   let labels: number[] = [];
   let candidate = 0;
   while (candidate < candidates) {
