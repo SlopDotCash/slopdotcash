@@ -1,0 +1,17 @@
+// spec/backend/repoRequests.md, "A flag counts for 90 days, renews in place and is withdrawn without being deleted"
+import { assert, describe, it } from "@effect/vitest"
+import { flagOfRow } from "../src/repoRequests/store.vibe"
+
+const row = (withdrawn_at: string | null) => ({ repo_id: "1", github_id: "2", full_name: "a/b", created_at: "2026-12-01T00:00:00.000Z", flagged_at: "2026-12-01T00:00:00.000Z", expires_at: "2027-03-01T00:00:00.000Z", withdrawn_at }) as never
+
+describe("flag withdrawn at", () => {
+  it("withdraws no flag on an unshaped withdrawal time", () => {
+    assert.strictEqual(flagOfRow(row("")).withdrawn, false)
+    assert.strictEqual(flagOfRow(row("never")).withdrawn, false)
+    assert.strictEqual(flagOfRow(row("2026-13-01T00:00:00.000Z")).withdrawn, false)
+    assert.strictEqual(flagOfRow(row(null)).withdrawn, false)
+  })
+  it("keeps a shaped withdrawal time", () => {
+    assert.strictEqual(flagOfRow(row("2026-12-02T00:00:00.000Z")).withdrawn, true)
+  })
+})

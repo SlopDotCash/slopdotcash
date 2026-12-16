@@ -9,7 +9,7 @@ schema FlagRow { repo_id: string; github_id: string; full_name: string; created_
 schema CountRow { n: number }
 schema BoardEntry { repo_id: string; n: number; newest: string; full_name: string }
 
-function flagOfRow(row: FlagRow): RepoFlag {
+export function flagOfRow(row: FlagRow): RepoFlag {
   return {
     repoId: row.repo_id,
     account: row.github_id,
@@ -17,7 +17,7 @@ function flagOfRow(row: FlagRow): RepoFlag {
     createdAt: millisOf(row.created_at),
     flaggedAt: millisOf(row.flagged_at),
     expiresAt: millisOf(row.expires_at),
-    withdrawn: row.withdrawn_at !== null,
+    withdrawn: row.withdrawn_at !== null && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$/u.test(row.withdrawn_at) && Number.isFinite(Date.parse(row.withdrawn_at)),
   }
 }
 
