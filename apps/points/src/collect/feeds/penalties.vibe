@@ -74,8 +74,7 @@ effect function penaltyRecords(projectId: string, history: boolean, allowLegacy:
       else active.push({ itemNodeId: row.item_node_id, authorGithubId: row.author_github_id, category: row.category, tableVersion: row.table_version, debitThirds: row.debit_thirds, period: row.period, recordedAt: row.recorded_at })
     }
     if (nextAfter === null) return (version === penaltyHistoryVersion ? { kind: "history", records: full } : { kind: "active", records: active }) satisfies PenaltyRead
-    const last = version === penaltyHistoryVersion ? full.at(-1)?.itemNodeId : active.at(-1)?.itemNodeId
-    if (nextAfter !== last) try refuse("Penalty feed cursor skips records")
+    if (page.records.length === 0 || nextAfter !== previous) try refuse("Penalty feed cursor skips records")
     after = nextAfter
   }
 }
@@ -103,7 +102,7 @@ export effect function assertPenaltyHistory(records: ReadonlyArray<PenaltyHistor
   const seen = new Set<string>()
   for (const row of records) {
     if (!recordValid(row, projectIds, through)) try refuse(recordRefused)
-    const key = `${row.projectId}\u0000${row.itemNodeId}`
+    const key = `${row.projectId}^@${row.itemNodeId}`
     if (seen.has(key)) try refuse("Penalty history repeats a pull request")
     seen.add(key)
   }

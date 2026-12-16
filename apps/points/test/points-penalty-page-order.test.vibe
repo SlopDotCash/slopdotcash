@@ -32,6 +32,10 @@ it.live('Penalty feed pages rise strictly within a page, so a debit is read once
   net.reply(penaltiesUrl("disordered", ""), { json: penaltyPage("disordered", [scam, spam, busywork], "PR_kwC") })
   net.reply(penaltiesUrl("crosspage", ""), { json: penaltyPage("crosspage", [spam], "PR_kwA") })
   net.reply(penaltiesUrl("crosspage", "PR_kwA"), { json: penaltyPage("crosspage", [spam], null) })
+  net.reply(penaltiesUrl("emptypage", ""), { json: penaltyPage("emptypage", [], "PR_kwA") })
+  net.reply(penaltiesUrl("skippedcursor", ""), { json: penaltyPage("skippedcursor", [spam], "PR_kwB") })
+  net.reply(penaltiesUrl("emptysecond", ""), { json: penaltyPage("emptysecond", [spam], "PR_kwA") })
+  net.reply(penaltiesUrl("emptysecond", "PR_kwA"), { json: penaltyPage("emptysecond", [], "PR_kwB") })
   provide outboundVia(net.fetcher), webCrypto {
     const honest = try projectPenaltyState("honest")
     try same({
@@ -41,6 +45,9 @@ it.live('Penalty feed pages rise strictly within a page, so a debit is read once
       duphistory: try outcome(projectPenaltyHistory("duphistory")),
       disordered: try outcome(projectPenaltyState("disordered")),
       crosspage: try outcome(projectPenaltyState("crosspage")),
+      emptypage: try outcome(projectPenaltyState("emptypage")),
+      skippedcursor: try outcome(projectPenaltyState("skippedcursor")),
+      emptysecond: try outcome(projectPenaltyState("emptysecond")),
       unexpected: net.unexpected,
     }, {
       active: ["PR_kwA", "PR_kwC"],
@@ -49,6 +56,9 @@ it.live('Penalty feed pages rise strictly within a page, so a debit is read once
       duphistory: "FeedRefused: Penalty feed page is out of order",
       disordered: "FeedRefused: Penalty feed page is out of order",
       crosspage: "FeedRefused: Penalty feed page is out of order",
+      emptypage: "FeedRefused: Penalty feed cursor skips records",
+      skippedcursor: "FeedRefused: Penalty feed cursor skips records",
+      emptysecond: "FeedRefused: Penalty feed cursor skips records",
       unexpected: [],
     })
   }
