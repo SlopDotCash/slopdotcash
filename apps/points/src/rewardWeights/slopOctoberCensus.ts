@@ -15,7 +15,8 @@ export function slopOctoberCensusText(repository: string, repositoryNodeId: stri
     .sort((left, right) => left.number - right.number);
   const byId = new Map(official.map((row) => [row.id, row]));
   if (official.length === 0 || byId.size !== official.length || new Set(official.map(({ number }) => number)).size !== official.length ||
-    official.some(({ acceptedSha }) => acceptedSha === null)) {
+    official.some((row) => row.id.trim() === "" || !Number.isSafeInteger(row.number) || row.number < 1 ||
+      !/^[a-f0-9]{40}$/u.test(row.headSha) || row.acceptedSha === null || !/^[a-f0-9]{40}$/u.test(row.acceptedSha))) {
     throw new Error("The official Slop October census is incomplete.");
   }
   for (const source of archive?.sources ?? []) {
