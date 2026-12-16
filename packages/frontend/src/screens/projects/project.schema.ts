@@ -47,6 +47,10 @@ const Participation = Schema.Union([
   Schema.Struct({ state: Schema.Literal("permission-required") }),
 ]);
 
+const FundingRoute = Schema.Struct({ address: Schema.String, asset: Schema.String, effectiveAt: Schema.String.check(Schema.makeFilter((value) => /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/u.test(value) && Number.isFinite(Date.parse(value)) && new Date(value).toISOString() === value, { expected: "project funding routes name supported non-overlapping receiving addresses" })), network: Schema.String, replacedAt: Schema.NullOr(Schema.String.check(Schema.makeFilter((value) => /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/u.test(value) && Number.isFinite(Date.parse(value)) && new Date(value).toISOString() === value, { expected: "project funding routes name supported non-overlapping receiving addresses" }))) });
+
+const FundingRoutes = Schema.Struct({ addresses: Schema.Array(FundingRoute) }).check(Schema.makeFilter((funding) => { const assets: Record<string, string> = { base: "USDC", bitcoin: "BTC", ethereum: "USDC", solana: "USDC" }; const routes = funding.addresses; if (routes.length > 32) return false; const seen = new Set(); return routes.every((route, index) => { if (!Object.hasOwn(assets, route.network) || assets[route.network] !== route.asset || route.address.trim().length === 0) return false; if (route.replacedAt !== null && route.replacedAt <= route.effectiveAt) return false; const key = `${route.network}:${route.asset}:${route.address}`; if (seen.has(key)) return false; seen.add(key); return routes.slice(0, index).filter((other) => other.network === route.network && other.asset === route.asset).every((other) => (other.replacedAt !== null && other.replacedAt <= route.effectiveAt) || (route.replacedAt !== null && route.replacedAt <= other.effectiveAt)); }); }, { expected: "project funding routes name supported non-overlapping receiving addresses" }));
+
 export const ProjectRecord = Schema.Struct({
   id: Schema.String,
   slug: Schema.String,
@@ -62,6 +66,7 @@ export const ProjectRecord = Schema.Struct({
   reward: Reward,
   rewardAsset: Schema.optional(Asset),
   securityBounty: Schema.optional(Bounty),
+  funding: Schema.optional(FundingRoutes),
   escrow: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Struct({ network: Schema.String, vault: Schema.String, kind: Schema.optional(Schema.String) })) })),
 });
 
