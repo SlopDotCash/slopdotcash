@@ -277,17 +277,12 @@ export function seasonOutcomes(raw: unknown, keys: ToolKeys): SeasonOutcomes {
   const snapshot = Schema.decodeUnknownSync(Leaderboard)(raw);
   const projectOf = new Map<string, string>();
   for (const repository of snapshot.repositories) {
-    if (projectOf.has(repository.id)) throw new RangeError(`the leaderboard snapshot names repository ${repository.id} twice`);
-    projectOf.set(repository.id, repository.projectId);
-  }
-  const seenPulls = new Set<string>();
-  for (const pull of snapshot.pullRequestOutcomes ?? []) {
-    if (seenPulls.has(pull.id)) throw new RangeError(`the leaderboard snapshot names pull request ${pull.id} twice`);
-    seenPulls.add(pull.id);
+    const key = repository.id.toLowerCase();
+    if (!projectOf.has(key)) projectOf.set(key, repository.projectId);
   }
   const toolsOf = (values: ReadonlyArray<string>, key: (value: string) => string | null) => [...new Set(values.flatMap((value) => key(value) ?? []))];
   const pulls = snapshot.pullRequestOutcomes?.flatMap((pull) => {
-    const project = projectOf.get(pull.repository);
+    const project = projectOf.get(pull.repository.toLowerCase());
     if (project === undefined) return [];
     return [{ id: pull.id, project, month: monthOfInstant(pull.outcomeAt ?? pull.openedAt), state: pullStates[pull.state], models: toolsOf(pull.models, keys.model), clients: toolsOf(pull.clients, keys.client) }];
   });
