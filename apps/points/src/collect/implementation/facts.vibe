@@ -1,4 +1,4 @@
-// spec/points/census.md, "A delta reuses an unchanged item's saved answers and reads its journals, registry and feeds fresh"; spec/points/authorship.md, "A fresh unassessed implementation is held when its acceptance repeats rewarded work or has no commit census"; spec/points/authorship.md, "Earlier accepted work owns its commits across windows, and a standalone assessment that overlaps it waits for joint review"; spec/points/authorship.md, "Only accepted unique commits contribute line weight, a merge only through its one merge resolution"
+// spec/points/window.md, "A pull request that stops assembly is held for the run, up to a bound that still catches a systemic fault"; spec/points/census.md, "A delta reuses an unchanged item's saved answers and reads its journals, registry and feeds fresh"; spec/points/authorship.md, "A fresh unassessed implementation is held when its acceptance repeats rewarded work or has no commit census"; spec/points/authorship.md, "Earlier accepted work owns its commits across windows, and a standalone assessment that overlaps it waits for joint review"; spec/points/authorship.md, "Only accepted unique commits contribute line weight, a merge only through its one merge resolution"
 import { millisOf } from "@repo/platform/clock"
 import type { PointsJournal } from "../../kernels/records/records.schema.ts"
 import { recoverPublished } from "../../recovery/published.vibe"
@@ -8,6 +8,7 @@ import type { MergedRepository } from "../merged/collection.vibe"
 import type { MergedOutcome } from "../merged/wire.vibe"
 import type { ImplementationMemo, ImplementationMemoStats } from "./memo.vibe"
 import { type AcceptedImplementationProofs, type AcceptedLineProof, ImplementationEvidenceUnavailable, type LineProofReader, type ProofReader, type ProofRepository, emptyChangeDigest } from "./native.vibe"
+import { maxMalformedItems } from "../merged/wire.vibe"
 import { earlierImplementationPredecessor, implementationNodes, readPreviousImplementationSources } from "./previous.vibe"
 import { type AcceptedImplementationSource, type AcceptedLineSource, type CurrentAcceptance, currentAcceptance, dedupedSources, implementationDigestCandidates, implementationSourcesByShape } from "./sources.vibe"
 
@@ -186,8 +187,16 @@ export effect function implementationFacts(input: ImplementationInput) {
   const outcomes = input.repositories.flatMap((repository) => repository.outcomes)
   const nodes = try acceptanceAnswers([...new Set(outcomes.map((outcome) => outcome.id))], input.saved)
   const acceptances = new Map<string, CurrentAcceptance>()
+  const unreadable = new Set<string>()
   for (const [index, outcome] of outcomes.entries()) {
-    if (!acceptances.has(outcome.id)) acceptances.set(outcome.id, try currentAcceptance(nodes.get(outcome.id), outcome, `implementation sources[${index}]`))
+    if (acceptances.has(outcome.id) || unreadable.has(outcome.id)) continue
+    const read = currentAcceptance(nodes.get(outcome.id), outcome, `implementation sources[${index}]`) catch effect (error) => {
+      if (input.reuseLineProofs === undefined || unreadable.size >= maxMalformedItems) throw error
+      unreadable.add(outcome.id)
+      try Console.error(`[slop.cash] ${outcome.id} (${outcome.url}) has no readable accepted implementation and stays unresolved for this run: ${error.message}`)
+      return undefined
+    }
+    if (read !== undefined) acceptances.set(outcome.id, read)
   }
   const acceptedImplementationDigests = new Map<string, string>()
   const previousImplementationDigests = new Set<string>()
@@ -260,6 +269,7 @@ export effect function implementationFacts(input: ImplementationInput) {
     }
     if (failed !== "retry") break
   }
+  for (const id of unreadable) unresolvedImplementationSources.add(id)
   const markers = new Map([...acceptances].map(([id, acceptance]) => [id, acceptance.markers] as const))
   const acceptedTextAttribution = new Map<string, AcceptedTextAttribution | null>()
   const readLines = request.readLines

@@ -249,7 +249,7 @@ effect function evidenceAttempt(collected: MergedWork<OpenCollection>, open: Ope
   const work = attempt > 1 ? { ...collected, collections: reopened } : collected
   const detailed = work.mergedPullRequests.filter((pull) => work.plan.detailEligibleIds.has(pull.id))
   const pulls = dedupedById(work.collections.flatMap(openPullRequestsOf))
-  const evidence = try verifyPullRequestEvidence([...detailed, ...pulls], { repositories, ...(token === undefined ? {} : { token }) })
+  const evidence = try verifyPullRequestEvidence([...detailed, ...pulls], { repositories, ...(token === undefined ? {} : { token }), ...(open.rereads === undefined ? {} : { dirty: open.rereads.dirty }) })
   for (const collection of work.collections) {
     const listed = openPullRequestsOf(collection)
     const candidates = new Set(evidenceVerificationCandidates(listed, repositories).map(({ pullRequest }) => pullRequest.id))
@@ -545,7 +545,7 @@ effect function completedGeneration(request: CollectRequest, bounds: WindowBound
   const { work, evidence } = try verifiedEvidence(collected, { bounds, ids, views, ...(request.dirty === undefined ? {} : { rereads: rereadsOf(request.dirty) }) }, registry.targets.map((target) => target.id), request.evidenceToken)
   if (request.onPhase !== undefined) try request.onPhase("commit attributions and value histories")
   const { value, held } = try valueInputs(work, recollection, undefined, reuse, request.dirty)
-  const contexts = try valueContextPullRequests(value.jointValueDecisions, censusSourceIds(work))
+  const contexts = try valueContextPullRequests(value.jointValueDecisions, censusSourceIds(work), request.dirty)
   const directCommits = try collectDirectCommitInputs(work, value, bounds)
   const deadline = request.discussionCheckpoint?.deadlineMs
   const checkedAt = try Clock.currentTimeMillis
@@ -614,7 +614,7 @@ effect function auditPass(request: CollectRequest, implementationRequest: Implem
   if (implementation !== undefined) found.push(try implementationVerdicts(first, implementation, sample, sinceMs))
   const auditDirty = dirtyList()
   const { value, held } = try valueInputs(work, recollection, undefined, { base: first, unchanged }, auditDirty, request.auditValues, sample)
-  const contexts = try valueContextPullRequests(value.jointValueDecisions, censusSourceIds(work))
+  const contexts = try valueContextPullRequests(value.jointValueDecisions, censusSourceIds(work), auditDirty)
   const directCommits = try collectDirectCommitInputs(work, value, bounds)
   const metadata = try collectSourceMetadata(work, held, value.heldWorkUnits, bounds.to, millisOf(first.verificationWindowFrom), "delta")
   const { directCommitRecords: _records, directCommitActors: _actors, evaluationPulls: firstPulls, ...carried } = first
@@ -624,7 +624,7 @@ effect function auditPass(request: CollectRequest, implementationRequest: Implem
     ...carried,
     value,
     valueContextPullRequests: contexts,
-    source: metadata.source,
+    source: { ...metadata.source, fetchedAt: first.generatedAt },
     ...(implementation === undefined ? {} : { implementation }),
     ...(evaluationPulls === undefined ? {} : { evaluationPulls }),
     ...(directCommits.records.length === 0 ? {} : { directCommitRecords: directCommits.records }),
