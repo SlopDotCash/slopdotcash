@@ -97,7 +97,7 @@ export const modelFile = (abs: string, spec: string, observe?: (file: string) =>
 const ancestors = (dir: string): string[] => (dirname(dir) === dir ? [dir] : [dir, ...ancestors(dirname(dir))]);
 export const modelTags = (text: string) => [...new Set([...text.matchAll(/@model\s+(\S+)/g)].map((m) => m[1]))];
 
-const skippedSource = /(^|\/)(node_modules|\.[^/]+)\/|\.(test|spec|stories|meta)\.tsx?$|\.d\.ts$/;
+const skippedSource = /(^|\/)(?:node_modules\/|\.[^/]+(?:\/|$))|\.(test|spec|stories|meta)\.tsx?$|\.d\.ts$/;
 export const isComponentSource = (file: string) => file.endsWith(".tsx") && !skippedSource.test(file);
 
 const EXCLUDED_DIRS = ["**/node_modules/**", "**/dist/**", "**/generated/**", "**/.git/**", "**/.cache/**", "**/.vibe/**", "**/storybook-static/**"];
