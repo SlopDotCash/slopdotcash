@@ -132,7 +132,7 @@ function exact(points: number): number {
 
 /** @throws {never} */
 function boundedDebit(credit: number, requested: number): number {
-  return credit <= 0 ? 0 : requested < credit ? requested : credit;
+  return credit <= 0 || requested <= 0 ? 0 : requested < credit ? requested : credit;
 }
 
 /** @throws {RangeError} */
@@ -162,11 +162,11 @@ export function standingHistory(journal: JournalRows, projectId?: string): Stand
     const period = periodOf(occurredAt);
     const key = `${actor.id}\0${project}\0${period}`;
     const bucket = credits.get(key) ?? { actorId: actor.id, period, earned: 0, credit: 0, requested: 0 };
-    if (category === penalty) bucket.requested = exact(bucket.requested - amount);
+    if (category === penalty) bucket.requested = exact(bucket.requested + (amount < 0 ? -amount : 0));
     else if (acceptedWork.has(category) && countedAwardKeys.has(row.award.key)) bucket.earned = exact(bucket.earned + amount);
     if (acceptedWork.has(category) && countedAwardKeys.has(row.award.key)) bucket.credit = exact(bucket.credit + amount);
     credits.set(key, bucket);
-    if (amount !== 0 && (category === penalty || countedAwardKeys.has(row.award.key))) awards.set(actor.id, [...(awards.get(actor.id) ?? []), { occurredAt, amount }]);
+    if (amount !== 0 && ((category === penalty && amount < 0) || countedAwardKeys.has(row.award.key))) awards.set(actor.id, [...(awards.get(actor.id) ?? []), { occurredAt, amount }]);
   }
   const entries = new Map<string, StandingEntry>();
   for (const bucket of credits.values()) {
