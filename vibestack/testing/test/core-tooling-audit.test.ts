@@ -154,7 +154,7 @@ describe("redact.ts secret leak and DAG fixes", () => {
           `default:production.v2_${"f2".repeat(11)}_${"a3".repeat(22)}`,
           `*:development.v2_${"b4".repeat(11)}_${"c5".repeat(22)}`,
           `user:v2_${"d6".repeat(11)}_${"e7".repeat(22)}`,
-          ];  
+          ];
         for (const token of tokens) {
           expect(redactStringSecrets(`leak ${token} end`)).toBe("leak [REDACTED] end");
           expect(findSecrets({ note: token }).length).toBeGreaterThan(0);
