@@ -97,7 +97,11 @@ const SECRET_VALUE_PATTERNS: readonly SecretPattern[] = [
   { name: "aws-access-key", regex: /\b(?:AKIA|ASIA)[0-9A-Z]{16}(?![0-9A-Z])/g },
   { name: "pypi-token", regex: /\bpypi-AgEI[A-Za-z0-9_-]{20,}\b/g },
   { name: "crates-token", regex: /\bcio[A-Za-z0-9]{20,}\b/g },
-  { name: "npm-token", regex: /\bnpm_[A-Za-z0-9]{20,}\b/g },
+{ name: "npm-token", regex: /\bnpm_[A-Za-z0-9]{20,}\b/g },
+  { name: "adyen-api-key", regex: /\bAQ[EF][A-Za-z0-9]{20,}(?![A-Za-z0-9])/g },
+  { name: "mailersend-api-token", regex: /\bmlsn\.[A-Za-z0-9]{30,}(?![A-Za-z0-9])/g },
+  { name: "akamai-edgegrid-token", regex: /\bakab-[a-z0-9]{20,}-[a-z0-9]{5,}(?![A-Za-z0-9.-])/g },
+  { name: "exoscale-api-key", regex: /\bEXO[A-Za-z0-9]{24}(?![A-Za-z0-9])/g },
   {
     name: "rpc-provider-url-key",
     regex: /\b(?:https?|wss?):\/\/[a-z0-9.-]+\.(?:g\.alchemy\.com\/v2\/|infura\.io\/(?:ws\/)?v3\/|helius-rpc\.com\/\?api-key=)[A-Za-z0-9_-]{12,}/gi,
@@ -742,3 +746,5 @@ export function assertNoSecrets(value: unknown, context?: string): void {
     throw new SecretLeakError(matches, context);
   }
 }
+
+  
