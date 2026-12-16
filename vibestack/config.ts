@@ -170,6 +170,8 @@ export const OWNER_MANIFEST_FILES = [
   "Package.swift",
   "build.gradle.kts",
   "build.gradle",
+  "settings.gradle.kts",
+  "settings.gradle",
 ] as const;
 
 const MODES = new Set<string>(["vibelang", "typescript", "specs-only"]);
@@ -195,7 +197,7 @@ export function detectOwnerLang(dir: string): TargetLang | undefined {
   if (fs.existsSync(path.join(dir, "Cargo.toml"))) return "rust";
   if (fs.existsSync(path.join(dir, "pyproject.toml"))) return "python";
   if (fs.existsSync(path.join(dir, "Package.swift"))) return "swift";
-  if (fs.existsSync(path.join(dir, "build.gradle.kts")) || fs.existsSync(path.join(dir, "build.gradle"))) return "kotlin";
+  if (["build.gradle.kts", "build.gradle", "settings.gradle.kts", "settings.gradle"].some((file) => fs.existsSync(path.join(dir, file)))) return "kotlin";
   return undefined;
 }
 
