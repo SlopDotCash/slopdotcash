@@ -21,6 +21,11 @@ export interface BacklogNoticeSummary {
   readonly failed: number
 }
 
+export function backlogEpisodeOf(manifest: BacklogProjectManifest): string {
+  const history = manifest.slopbot?.catchUpHistory ?? []
+  return `${history.length}:${history.at(-1)?.startedAt ?? "none"}`
+}
+
 export function backlogNotices(projects: ReadonlyArray<{ readonly projectId: string; readonly manifest: BacklogProjectManifest }>, counts: ReadonlyMap<string, ReadonlyArray<BacklogCountRow>>, nowMs: number): ReadonlyArray<BacklogNotice> {
   const notices: BacklogNotice[] = []
   for (const { projectId, manifest } of projects) {
@@ -31,9 +36,9 @@ export function backlogNotices(projects: ReadonlyArray<{ readonly projectId: str
         notices.push({ projectId, eventKey: `${key}:preview`, detail: backlogPreviewDetail(state) })
       }
     } else if (state.outOfRotation) {
-      notices.push({ projectId, eventKey: `${key}:out:${state.reason}:${state.figures?.lastMergedAt ?? "none"}`, detail: backlogOutDetail(state) })
+      notices.push({ projectId, eventKey: `${key}:out:${state.reason}:${state.figures?.lastMergedAt ?? "none"}:${backlogEpisodeOf(manifest)}`, detail: backlogOutDetail(state) })
     } else if (dormancyNear(state)) {
-      notices.push({ projectId, eventKey: `${key}:warn:${state.figures?.lastMergedAt ?? "none"}`, detail: backlogWarningDetail(state) })
+      notices.push({ projectId, eventKey: `${key}:warn:${state.figures?.lastMergedAt ?? "none"}:${backlogEpisodeOf(manifest)}`, detail: backlogWarningDetail(state) })
     }
   }
   return notices

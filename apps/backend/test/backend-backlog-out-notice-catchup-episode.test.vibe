@@ -1,0 +1,11 @@
+// spec/backend/backlogRule.md, "The owner hears once before the rule starts, and once each time a project leaves rotation"
+import { assert, describe, it } from "@effect/vitest"
+import { backlogEpisodeOf } from "../src/projects/backlogNotices.vibe"
+
+describe("backlog out-of-rotation notice", () => {
+  it("keys a later episode after a catching-up period apart", () => {
+    assert.strictEqual(backlogEpisodeOf({}), "0:none")
+    assert.strictEqual(backlogEpisodeOf({ slopbot: { catchUpHistory: [{ startedAt: "2026-12-01T00:00:00.000Z" }] } }), "1:2026-12-01T00:00:00.000Z")
+    assert.strictEqual(backlogEpisodeOf({ slopbot: { catchUpHistory: [{ startedAt: "2026-12-01T00:00:00.000Z" }, { startedAt: "2026-12-20T00:00:00.000Z" }] } }), "2:2026-12-20T00:00:00.000Z")
+  })
+})
