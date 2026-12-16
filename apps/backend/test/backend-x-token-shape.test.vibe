@@ -1,0 +1,14 @@
+// spec/backend/xConnection.md, "The verified X ID is reserved forever to the first GitHub identity that links it"
+import { assert, describe, it } from "@effect/vitest"
+import { tokenAnswerOf } from "../src/xConnection/oauth.vibe"
+
+describe("x token answer", () => {
+  it("keeps no token carrying whitespace or a control character", () => {
+    assert.strictEqual(tokenAnswerOf({ access_token: "abc def", token_type: "bearer" }), undefined)
+    assert.strictEqual(tokenAnswerOf({ access_token: "abc\r\nInjected: 1", token_type: "bearer" }), undefined)
+  })
+  it("keeps a shaped bearer token", () => {
+    assert.strictEqual(tokenAnswerOf({ access_token: "abc-DEF_123", token_type: "Bearer" }), "abc-DEF_123")
+    assert.strictEqual(tokenAnswerOf({ access_token: "abc", token_type: "basic" }), undefined)
+  })
+})

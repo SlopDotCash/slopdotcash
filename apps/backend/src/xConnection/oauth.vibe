@@ -43,13 +43,20 @@ function form(path: string, fields: Readonly<Record<string, string>>, authorizat
   return HttpClientRequest.bodyUrlParams(HttpClientRequest.make("POST")(`${xApi}${path}`, { headers: { authorization } }), fields)
 }
 
+export function tokenAnswerOf(value: unknown): string | undefined {
+  if (!isRecord(value)) return undefined
+  const token = value.access_token
+  const type = value.token_type
+  return typeof token === "string" && token !== "" && token.length <= longestToken && !/[\s\u0000-\u001f\u007f]/u.test(token) && typeof type === "string" && type.toLowerCase() === "bearer" ? token : undefined
+}
+
 export effect function exchangeCode(client: XClient, code: string, redirectUri: string, verifier: string) {
   const outcome = try provider(form("/2/oauth2/token", { grant_type: "authorization_code", code, redirect_uri: redirectUri, code_verifier: verifier }, try basic(client)))
   if (outcome.kind === "unreachable") return failed("token_exchange")
   if (!ok(outcome.status)) return failed("token_exchange", outcome.status)
   if (outcome.kind !== "answered" || !isRecord(outcome.value)) return failed("token_response")
-  const { access_token: token, token_type: type } = outcome.value
-  if (typeof token !== "string" || token === "" || token.length > longestToken || typeof type !== "string" || type.toLowerCase() !== "bearer") return failed("token_response")
+  const token = tokenAnswerOf(outcome.value)
+  if (token === undefined) return failed("token_response")
   return { kind: "token", token: Redacted.make(token) } satisfies Token
 }
 
