@@ -273,11 +273,45 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+/** An ffmpeg option that takes the next word as its value, so that word is neither an input nor an output. */
+const FFMPEG_VALUES = new Set(["f", "c", "codec", "vcodec", "acodec", "scodec", "b", "ab", "r", "s", "aspect", "vf", "af", "filter", "filter_complex", "filter_complex_script", "map", "metadata", "t", "ss", "to", "frames", "vframes", "aframes", "q", "qscale", "preset", "crf", "pix_fmt", "ar", "ac", "vol", "threads", "loglevel", "v", "pass", "passlogfile", "vstats_file", "sdp_file", "target", "disposition", "streamid", "program", "qp", "maxrate", "bufsize", "minrate", "g", "keyint_min", "sc_threshold", "profile", "level", "tune", "x264-params", "x265-params", "movflags", "tag", "itsoffset", "timestamp", "readrate", "stream_loop", "loop", "muxrate", "muxdelay", "muxpreload", "fflags", "flags", "avioflags", "vsync", "fps_mode", "async", "timelimit", "copytb", "bsf", "max_muxing_queue_size", "force_key_frames", "init_hw_device", "filter_hw_device", "hwaccel", "hwaccel_device", "hwaccel_output_format", "vaapi_device", "codec_whitelist", "protocol_whitelist", "format_whitelist", "probesize", "analyzeduration", "max_delay", "hls_time", "hls_list_size", "hls_segment_filename", "segment_time", "segment_list", "segment_format", "segment_start_number", "channel_layout", "sample_fmt", "dump_attachment", "attachment", "discard", "filter_threads", "filter_complex_threads", "cpuflags", "cpucount", "max_alloc", "sidedata", "display_rotation", "enc_time_base", "shortest_buf_duration", "cluster_size_limit", "cluster_time_limit", "video_track_timescale", "start_time", "recording_time", "input_ts_offset", "output_ts_offset", "ts_offset", "fpsmax", "drop_threshold"]);
+
+/** An ffmpeg option that prints information and exits before writing any output. */
+const FFMPEG_INFO = new Set(["-h", "-help", "--help", "-version", "--version", "-buildconf", "-formats", "-muxers", "-demuxers", "-devices", "-codecs", "-decoders", "-encoders", "-bsfs", "-protocols", "-filters", "-pix_fmts", "-layouts", "-sample_fmts", "-colors", "-sources", "-sinks", "-L", "-license"]);
+
+/**
+ * The files an `ffmpeg` command writes: every bare operand is an output (inputs come only from `-i`,
+ * whose value and the values of the common value-taking options are skipped), and a `-progress` file.
+ * With no `-i` input ffmpeg opens no output, and the information options exit before writing. An
+ * output of `-`, `pipe:…` or a URL is a stream, not a file. Whether an existing output is overwritten
+ * (`-y`, `-n`, or the prompt) does not change that a new one is written.
+ */
+function ffmpegWrites(rest: string[]): string[] {
+  if (rest.some((word) => FFMPEG_INFO.has(word))) return [];
+  let input = false;
+  const outputs: string[] = [];
+  for (let at = 0; at < rest.length; at++) {
+    const word = rest[at]!;
+    if (word === "--") continue;
+    if (word === "-i") { input = true; at++; continue; }
+    if (word.startsWith("-") && word !== "-") {
+      const name = word.replace(/^-+/, "").split(":")[0]!;
+      if (name === "progress") {
+        const file = rest[++at];
+        if (file && file !== "-" && !file.startsWith("pipe:")) outputs.push(file);
+      } else if (FFMPEG_VALUES.has(name)) at++;
+      continue;
+    }
+    if (word !== "-" && !word.startsWith("pipe:") && !/^[a-z][a-z0-9+.-]*:\/\//i.test(word)) outputs.push(word);
+  }
+  return input ? outputs : [];
+}
+
+/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and the outputs `ffmpeg` names, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
   return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...(verb === "ffmpeg" ? ffmpegWrites(rest) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
