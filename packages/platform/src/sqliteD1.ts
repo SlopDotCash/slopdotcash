@@ -61,6 +61,8 @@ export function openMemoryD1(migrations: ReadonlyArray<SqlMigration>): MemoryD1 
 
   const execute = (query: string, params: ReadonlyArray<SqlValue>): D1Result => {
     const statement = raw.prepare(query);
+    const rest = query.slice(statement.sourceSQL.length).replace(/\/\*[\s\S]*?\*\//gu, "").replace(/--[^\n]*/gu, "");
+    if (!/^[\s;]*$/u.test(rest)) throw new TypeError("unexpected multiple SQL statements in one prepared statement");
     if (statement.columns().length > 0) {
       const before = integerField(totalChanges.get(), "count");
       const rows = statement.all(...params).map((row) => ({ ...row }));
