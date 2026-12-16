@@ -5,8 +5,9 @@ import { buildFlags, loginPath, pageOrigin } from "./environment.ts"
 export type Tier = PublicTier
 
 export effect function tierOf(value: string | undefined) {
-  if (value === undefined || value === "production") return "production" satisfies Tier
-  if (value === "staging") return "staging" satisfies Tier
+  const named = value?.trim()
+  if (named === undefined || named === "" || named === "production") return "production" satisfies Tier
+  if (named === "staging") return "staging" satisfies Tier
   throw new ConfigInvalid({ name: "VITE_SLOP_ENVIRONMENT", issue: "Invalid deployment tier" })
 }
 
