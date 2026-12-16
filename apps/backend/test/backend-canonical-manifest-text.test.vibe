@@ -1,0 +1,15 @@
+// spec/backend/projectComposition.md, "The composed state keeps the two machines' shared facts equal"
+import { assert, describe, it } from "@effect/vitest"
+import { canonicalTextOf } from "../src/projects/store/store.vibe"
+
+describe("canonical manifest text", () => {
+  it("refuses a text that is no object or holds a number with no finite value", () => {
+    assert.strictEqual(canonicalTextOf('{"amount":1e400}'), undefined)
+    assert.strictEqual(canonicalTextOf("null"), undefined)
+    assert.strictEqual(canonicalTextOf("[1]"), undefined)
+    assert.strictEqual(canonicalTextOf("not json"), undefined)
+  })
+  it("keeps a manifest object in canonical text", () => {
+    assert.strictEqual(canonicalTextOf('{ "amount": 1 }'), '{"amount":1}')
+  })
+})

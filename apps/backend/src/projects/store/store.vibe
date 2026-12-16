@@ -253,8 +253,24 @@ effect function created(current: Loaded, after: Registry, action: Action, at: st
   } satisfies Written
 }
 
+export function canonicalTextOf(text: string): string | undefined {
+  let finite = true
+  try {
+    const parsed = JSON.parse(text, (_key, value: unknown) => {
+      if (typeof value === "number" && !Number.isFinite(value)) finite = false
+      return value
+    }) as unknown
+    if (!finite || typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return undefined
+    return JSON.stringify(parsed)
+  } catch {
+    return undefined
+  }
+}
+
 effect function canonicalText(projectId: string, text: string) {
-  return try Effect.try({ try: () => JSON.stringify(JSON.parse(text) as unknown), catch: () => new RevisionMismatch({ projectId, field: "manifest" }) })
+  const canonical = canonicalTextOf(text)
+  if (canonical === undefined) throw new RevisionMismatch({ projectId, field: "manifest" })
+  return canonical
 }
 
 effect function published(current: Loaded, after: Registry, action: Action, at: string) {
