@@ -77,7 +77,7 @@ export const VaultCreationPlan = Schema.Struct({
   automatic: Schema.Boolean,
   payoutPolicy: Schema.Literals(["ordinary", "security-bounty"]),
   feeMode: Schema.optional(Schema.Literals(["deduct-from-gross", "charged-on-top"])),
-  expectedRevision: Schema.Number,
+  expectedRevision: Schema.Number.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(0)),
   owner: Schema.String,
   asset: Schema.String,
   capDisplay: Schema.String,
