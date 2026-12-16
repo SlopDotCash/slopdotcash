@@ -12,6 +12,7 @@ import { pruned, retimed, saved } from "./support/deltaBase.ts"
 
 const modes = 'spec/points/census.md, "A collection reads a base only for a delta, reads everything when the base cannot serve it, and saves a base only after it succeeded"'
 const verify = 'spec/points/census.md, "A verify run compares a delta with a full read at the same cutoff and publishes the full read"'
+const resume = 'spec/points/census.md, "A full read is saved before its last steps, and a later run finishes from it"'
 const audit = 'spec/points/census.md, "A delta reads one in fifty unchanged merged pull requests live and saves no base when one scores differently"'
 const dayMs = 86_400_000
 
@@ -291,6 +292,71 @@ describe(`A delta audits a sample of unchanged merged pull requests (${audit})`,
         oldBaseKept: JSON.stringify(try readJson(first)) === JSON.stringify(before),
         noBase: matching(unfinished.lines, /no base written: the delta audit could not finish/u).length,
       }, { probe: "completed", probeAudited: 1, unfinished: "completed", askedSolo: true, couldNotFinish: 1, label: "delta", saved: false, marked: false, oldBaseKept: true, noBase: 1 })
+    }
+  })
+})
+
+effect function scoredAt(path: string) {
+  const { generatedAt: _generated, source, ...scored } = try readJson(path)
+  const { fetchedAt: _fetched, requestCount: _requests, rateLimit: _limit, ...kept } = source as Record<string, unknown>
+  return { ...scored, source: kept }
+}
+
+describe(`A failed read is finished by a later run (${resume})`, () => {
+  it.live(`a run that fails while reading value histories leaves its listing and evidence, and the next run finishes it to the same leaderboard and base without listing again (${resume})`, () => effect {
+    provide NodeServices.layer, webCrypto {
+      const world = try collectWorld()
+      const directory = `${world.outputDirectory}/saved`
+      const savepoint = `${directory}/savepoint.json`
+      const clean = try collected(world, { ...world.env, SLOP_COLLECTION_MODE: "full", SLOP_COLLECTION_BASE_OUT: `${directory}/clean.json` })
+      const expected = try scoredAt(world.leaderboardPath)
+      try (try FileSystem.FileSystem).remove(world.leaderboardPath)
+      world.feed.failing.set(`joint:${world.solo}`, Number.POSITIVE_INFINITY)
+      const failed = try collected(world, { ...world.env, SLOP_COLLECTION_MODE: "full", SLOP_COLLECTION_BASE_OUT: `${directory}/failed.json`, SLOP_COLLECTION_SAVEPOINT_OUT: savepoint })
+      const stage = (try readJson(savepoint))["stage"]
+      world.feed.failing.clear()
+      const finished = try collected(world, { ...world.env, SLOP_COLLECTION_MODE: "verify", SLOP_COLLECTION_RESUME: savepoint, SLOP_COLLECTION_BASE_OUT: `${directory}/finished.json` }, new Date(Date.parse(world.cutoffAt) - 1000).toISOString())
+      const base = try readJson(`${directory}/finished.json`)
+      try same({
+        clean: clean.outcome,
+        failed: failed.outcome === "completed",
+        failedBase: try exists(`${directory}/failed.json`),
+        stage,
+        finished: finished.outcome,
+        listed: matching(finished.lines, /phase: (?:listing|reading accepted)/u).length,
+        said: matching(finished.lines, /finishing the read started .* the listing and evidence were read/u).length,
+        baseMode: base["mode"],
+        baseCutoff: base["cutoffAt"],
+        scored: try scoredAt(world.leaderboardPath),
+      }, { clean: "completed", failed: false, failedBase: false, stage: "evidence", finished: "completed", listed: 0, said: 1, baseMode: "full", baseCutoff: world.cutoffAt, scored: expected })
+    }
+  })
+
+  it.live(`a run finishes from everything read with no GitHub item read again, and its base serves the next delta (${resume})`, () => effect {
+    provide NodeServices.layer, webCrypto {
+      const world = try collectWorld()
+      const directory = `${world.outputDirectory}/saved`
+      const savepoint = `${directory}/savepoint.json`
+      const first = try collected(world, { ...world.env, SLOP_COLLECTION_MODE: "full", SLOP_COLLECTION_SAVEPOINT_OUT: savepoint })
+      const expected = try readJson(world.leaderboardPath)
+      try (try FileSystem.FileSystem).remove(world.leaderboardPath)
+      const asked = world.feed.asked.length
+      const finished = try collected(world, { ...world.env, SLOP_COLLECTION_MODE: "full", SLOP_COLLECTION_RESUME: savepoint, SLOP_COLLECTION_BASE_OUT: `${directory}/finished.json` })
+      const published = try readJson(world.leaderboardPath)
+      const askedAgain = world.feed.asked.length - asked
+      const delta = try collected(world, { ...world.env, SLOP_COLLECTION_MODE: "delta", SLOP_COLLECTION_BASE: `${directory}/finished.json` })
+      const strict = try collected(world, { ...world.env, SLOP_COLLECTION_RESUME: savepoint })
+      try same({
+        first: first.outcome,
+        savedTwice: matching(first.lines, /savepoint written: /u).length,
+        stage: (try readJson(savepoint))["stage"],
+        finished: finished.outcome,
+        askedAgain,
+        published,
+        delta: matching(delta.lines, /collection summary: mode delta \(asked delta\)/u).length,
+        strictRefused: matching(strict.lines, /saved read not used: not a strict read/u).length,
+        strictLabel: labelOf(try readJson(world.leaderboardPath)),
+      }, { first: "completed", savedTwice: 2, stage: "everything", finished: "completed", askedAgain: 0, published: expected, delta: 1, strictRefused: 1, strictLabel: "strict" })
     }
   })
 })

@@ -24,10 +24,11 @@ export function churnList(mode: CollectionMode | undefined, dirty: DirtyList | u
 export interface Rereads {
   readonly dirty: DirtyList
   readonly failed: Set<string>
+  readonly malformed: Set<string>
 }
 
 export function rereadsOf(dirty: DirtyList | undefined): Rereads | undefined {
-  return dirty === undefined ? undefined : { dirty, failed: new Set() }
+  return dirty === undefined ? undefined : { dirty, failed: new Set(), malformed: new Set() }
 }
 
 export function goneIds(error: unknown): ReadonlySet<string> | undefined {

@@ -1,10 +1,29 @@
-// spec/points/authorship.md, "Commit identity, observations and line evidence remain bound together"; spec/points/census.md, "Pages follow the cursor chain and a changed count stops the pass"
+// spec/points/window.md, "A pull request that stops assembly is held for the run, up to a bound that still catches a systemic fault"; spec/points/authorship.md, "Commit identity, observations and line evidence remain bound together"; spec/points/census.md, "Pages follow the cursor chain and a changed count stops the pass"
 import { itemReadOutcome } from "../../../gen/points__census.effect.vibe"
+import { assemblyHoldLimit } from "../../../gen/points__window.effect.vibe"
 import type { Actor } from "../../score/facts.vibe"
 import { detailBatchSize, reviewDetailBatchSize } from "../../ingestion/graphql.vibe"
 import { type Rereads, goneIds, leaveOutGone } from "../delta/dirty.vibe"
 
 export error MergedRecordInvalid { message: string; churn?: boolean; goneCommits?: ReadonlyArray<string> }
+
+export const maxMalformedItems = assemblyHoldLimit(5000)
+
+export effect function leaveOutMalformed<E>(rereads: Rereads, id: string, reason: string, error: E): void!E {
+  if (rereads.malformed.size >= maxMalformedItems) throw error
+  rereads.malformed.add(id)
+  rereads.failed.add(id)
+  rereads.dirty.add(id, reason)
+  try Console.error(`[slop.cash] left out of this collection, its GitHub record cannot be read whole: ${id}: ${refusalOf(error)}`)
+}
+
+function refusalOf(error: unknown) {
+  return typeof error === "object" && error !== null && "message" in error && typeof error.message === "string" ? error.message : String(error)
+}
+
+export function itemMalformed(error: unknown): boolean {
+  return typeof error === "object" && error !== null && "_tag" in error && (error._tag === "MergedRecordInvalid" || error._tag === "CensusBroken") && !readChanged(error) && !("goneCommits" in error && error.goneCommits !== undefined)
+}
 
 effect function presentItems<T, A, E, R>(items: ReadonlyArray<T>, id: (item: T) => string, read: (part: ReadonlyArray<T>) => ReadonlyArray<A>!E!R, rereads: Rereads) {
   while (true) {
@@ -12,6 +31,12 @@ effect function presentItems<T, A, E, R>(items: ReadonlyArray<T>, id: (item: T) 
     if (part.length === 0) return [] as ReadonlyArray<A>
     const done: ReadonlyArray<A> | "changed" | "gone" = read(part) catch effect (error) => {
       if (readChanged(error)) return "changed" as const
+      const [only] = part
+      if (itemMalformed(error)) {
+        if (part.length > 1 || only === undefined) return "changed" as const
+        try leaveOutMalformed(rereads, id(only), refusalOf(error), error)
+        return "gone" as const
+      }
       const gone = goneIds(error)
       if (gone === undefined) throw error
       const named = part.map(id).filter((item) => gone.has(item))
@@ -29,7 +54,7 @@ export effect function eachItem<T, A, E, R>(items: ReadonlyArray<T>, id: (item: 
   const kept: A[] = []
   for (const group of chunks(items, reviewDetailBatchSize)) {
     const whole: ReadonlyArray<A> | undefined = read(group) catch effect (error) => {
-      if (!readChanged(error) && goneIds(error) === undefined) throw error
+      if (!readChanged(error) && !itemMalformed(error) && goneIds(error) === undefined) throw error
       return undefined
     }
     kept.push(...whole ?? try eachChanged(group, id, read, rereads, reason))

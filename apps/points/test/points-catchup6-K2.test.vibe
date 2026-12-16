@@ -337,7 +337,7 @@ it.live('A collected unmerged closure retains its exact review-only assessment a
   try same({ byMaintainer, byAuthor, byAlias, unpaid, paid }, { byMaintainer: [["substantive-review", true, 1, true, true, true]], byAuthor: [], byAlias: [["substantive-review", true, 1, true, true, true]], unpaid: [], paid: [["substantive-review", true, 1, true, true, true]] })
 })
 
-it.live('A merged pull request\'s value record that names the repository by a registered alias scores its own assessment, and one that names any other repository holds that pull request for the run without value credit (spec/slopbot/repositoryScope.md, "A current path lookup must also match the permanent repository ID"; spec/points/window.md, "A pull request that stops assembly is held for the run, at most twenty of them"; spec/points/scoringPolicy.md, "A scored source records its provenance and keeps the 10-Point minimum")', () => effect {
+it.live('A merged pull request\'s value record that names the repository by a registered alias scores its own assessment, and one that names any other repository holds that pull request for the run without value credit (spec/slopbot/repositoryScope.md, "A current path lookup must also match the permanent repository ID"; spec/points/window.md, "A pull request that stops assembly is held for the run, up to a bound that still catches a systemic fault"; spec/points/scoringPolicy.md, "A scored source records its provenance and keeps the 10-Point minimum")', () => effect {
   const world = try Effect.try(() => seeded())
   provide Layer.mergeAll(NodeServices.layer, Layer.provide(systemGit, NodeServices.layer), webCrypto, scoringInputs(world)) {
     try scoped(effect {
