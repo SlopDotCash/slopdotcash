@@ -63,9 +63,16 @@ export service RewardRpc {
   readonly urls: Readonly<Record<NetworkName, Redacted.Redacted<ReadonlyArray<string>>>>
 }
 
+export function rewardRpcUrlOf(value: string | undefined, network: NetworkName): string {
+  if (value === undefined || value.trim() === "") return defaultUrls[network]
+  const url = value.trim()
+  const parsed = URL.parse(url)
+  const shaped = parsed !== null && parsed.protocol === "https:" && parsed.hostname.includes(".") && parsed.hash === ""
+  return shaped ? url : defaultUrls[network]
+}
+
 function configured(value: string | undefined, network: NetworkName) {
-  const url = value === undefined || value.trim() === "" ? defaultUrls[network] : value.trim()
-  return Redacted.make([url] as ReadonlyArray<string>)
+  return Redacted.make([rewardRpcUrlOf(value, network)] as ReadonlyArray<string>)
 }
 
 export function rewardRpc(vars: RewardRpcVars) {
