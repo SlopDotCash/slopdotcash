@@ -1,0 +1,14 @@
+// spec/backend/projects.md, "Authority is one read bound to the acting account and the stored repository"
+import { assert, describe, it } from "@effect/vitest"
+import { ownedOf } from "../src/projects/github/lookup.vibe"
+
+const entry = (full_name: string) => ({ full_name, private: false, archived: false, description: null })
+
+describe("owned repository owner", () => {
+  it("lists only the asked owner's repositories, once each", () => {
+    assert.deepStrictEqual(ownedOf([entry("Ada/One"), entry("ada/one"), entry("bob/two")], "ada"), [{ repository: "Ada/One", description: "" }])
+  })
+  it("keeps distinct owned repositories", () => {
+    assert.deepStrictEqual(ownedOf([entry("ada/one"), entry("ada/two")], "ADA").map((row) => row.repository), ["ada/one", "ada/two"])
+  })
+})

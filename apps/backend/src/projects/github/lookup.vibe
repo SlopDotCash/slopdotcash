@@ -91,20 +91,26 @@ export effect function lookupActor(login: string, githubId?: string) {
   return { githubId: String(user.id), githubLogin: user.login } satisfies Actor
 }
 
+export function ownedOf(entries: ReadonlyArray<unknown>, login: string): ReadonlyArray<OwnedRepository> {
+  const owned = new Map<string, OwnedRepository>()
+  for (const entry of entries) {
+    const repository = record(entry)
+    const name = repository?.full_name
+    if (repository === undefined || repository.private !== false || repository.archived !== false || typeof name !== "string" || !validRepositoryPath(name)) continue
+    const key = name.toLowerCase()
+    if (key.split("/")[0] !== login.toLowerCase() || owned.has(key)) continue
+    owned.set(key, { repository: name, description: descriptionOf(repository.description) })
+  }
+  return [...owned.values()]
+}
+
 export effect function ownedRepositories(login: string) {
   if (!githubLogin.test(login)) throw refusal(ownedRows.invalidRequest)
   const entries = (try GitHub).pages(`/users/${login}/repos?type=owner&sort=pushed`, Schema.Unknown, { perPage: 100, maxPages: maxOwnedPages, limitBytes: 2 * 1024 * 1024 }) catch effect (failure) => {
     if (failure._tag === "GitHubMalformed") throw refusal(ownedRows.githubUnavailableGitHubReturnedTooMany)
     throw failed(failure)
   }
-  const owned = new Map<string, OwnedRepository>()
-  for (const entry of entries) {
-    const repository = record(entry)
-    const name = repository?.full_name
-    if (repository === undefined || repository.private !== false || repository.archived !== false || typeof name !== "string" || !validRepositoryPath(name) || owned.has(name)) continue
-    owned.set(name, { repository: name, description: descriptionOf(repository.description) })
-  }
-  return [...owned.values()]
+  return ownedOf(entries, login)
 }
 
 const branchesQuery = `
