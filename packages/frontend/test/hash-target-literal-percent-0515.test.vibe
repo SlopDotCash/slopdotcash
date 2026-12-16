@@ -1,0 +1,12 @@
+// spec/frontend/routes.md, "A fragment destination opens its section and stays aligned until it settles or the reader takes over"
+import { assert, it } from "@effect/vitest"
+import { targetIdOf } from "../src/platform/hashScroll.ts"
+
+it("a fragment naming an id with a literal percent still names that id (spec/frontend/routes.md, \"A fragment destination opens its section and stays aligned until it settles or the reader takes over\")", () => {
+  assert.strictEqual(targetIdOf("#100%"), "100%")
+  assert.strictEqual(targetIdOf("#a%zz"), "a%zz")
+  assert.strictEqual(targetIdOf("#wallets"), "wallets")
+  assert.strictEqual(targetIdOf("#caf%C3%A9"), "caf\u00e9")
+  assert.strictEqual(targetIdOf("#"), "")
+  assert.strictEqual(targetIdOf(""), "")
+})
