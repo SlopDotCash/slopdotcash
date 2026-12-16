@@ -273,11 +273,56 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+/** Babel options that take the next word as their value, so that value is never read as an output option. */
+const BABEL_VALUES = new Set(["filename", "config-file", "env-name", "root-mode", "plugins", "presets", "ignore", "only", "auxiliary-comment-before", "auxiliary-comment-after", "parser-opts", "generator-opts", "assumptions", "targets", "source-maps", "source-root", "source-file-name", "source-map-target", "module-root", "module-id", "extensions", "out-file-extension"]);
+
+/**
+ * The file or directory a `babel` run writes from its explicit output options: `--out-file`/`-o` compiles every input
+ * into that one file and `--out-dir`/`-d` compiles a directory into that directory, the last value of each winning.
+ * A bare `babel` counts nothing, since it prints to stdout, and neither do the runs that print and exit (`--help`,
+ * `--version`) or a run naming both outputs, which babel refuses ("--out-file and --out-dir cannot be used together").
+ */
+const babelWrites = (rest: string[]): string[] => {
+  let exits = false;
+  let outFile: string | undefined, outDir: string | undefined;
+  for (let at = 0; at < rest.length; at++) {
+    const word = rest[at]!;
+    if (word === "--") break;
+    const long = /^--([\w-]+)(?:=(.*))?$/.exec(word);
+    if (long) {
+      const name = long[1]!, inline = long[2];
+      const value = () => inline ?? (rest[at + 1] !== undefined && !rest[at + 1]!.startsWith("-") ? rest[++at] : undefined);
+      if (name === "out-file") outFile = value();
+      else if (name === "out-dir") outDir = value();
+      else if (name === "help" || name === "version") exits = true;
+      else if (inline === undefined && BABEL_VALUES.has(name)) value();
+      continue;
+    }
+    if (/^-[a-zA-Z]/.test(word)) {
+      for (let i = 1; i < word.length; i++) {
+        const letter = word[i]!;
+        if (letter === "h" || letter === "V") { exits = true; continue; }
+        if ("odfxs".includes(letter)) {
+          const attached = word.slice(i + 1).replace(/^=/, "");
+          const value = attached !== "" ? attached : rest[at + 1] !== undefined && !rest[at + 1]!.startsWith("-") ? rest[++at] : undefined;
+          if (letter === "o") outFile = value;
+          else if (letter === "d") outDir = value;
+          break;
+        }
+      }
+    }
+  }
+  if (exits || (outFile && outDir)) return [];
+  return [...(outFile ? [outFile] : []), ...(outDir ? [outDir] : [])];
+};
+
+/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and a babel run's explicit output, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = command(words);
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    const babel = verb === "babel" ? babelWrites(rest) : [];
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...babel].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
