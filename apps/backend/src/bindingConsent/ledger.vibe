@@ -91,6 +91,16 @@ function generationOf(evidence: PaymentEvidence): SolanaGeneration {
   return { obligation: modelObligation, generation: 1, claim: evidence.attemptClaim, transaction: 1, status: "SolanaPrepared", expiryHeight: blockhashValidity, privateCase: evidence.privateCase, failedFinalized: false }
 }
 
+const paymentId = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/u
+const solanaAddress = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/u
+
+export function attesterPaymentOf(payment: AttesterPayment): AttesterPayment | undefined {
+  if (!paymentId.test(payment.obligationId) || !paymentId.test(payment.claimId) || !paymentId.test(payment.idempotencyKey)) return undefined
+  if (!/^[1-9][0-9]{0,18}$/u.test(payment.githubUserId) || !/^[0-9a-f]{64}$/u.test(payment.claimDigest)) return undefined
+  if (!/^[a-z0-9][a-z0-9-]{0,63}$/u.test(payment.network) || !solanaAddress.test(payment.vault) || !solanaAddress.test(payment.destination)) return undefined
+  return payment
+}
+
 export function caseOf(ledger: Ledger): string | undefined {
   return ledger.kind === "private" ? ledger.settlement.case_id : undefined
 }
@@ -113,7 +123,7 @@ export function readinessOf(ledger: Ledger, actor: string, obligationId: string,
     privateCase: ledger.kind === "private" ? modelCase : 0,
     outboxReady: ledger.outbox === "ready",
   }
-  const payment = attempt === undefined || wallet === undefined ? undefined : {
+  const payment = attempt === undefined || wallet === undefined ? undefined : attesterPaymentOf({
     obligationId,
     network: evidence.network,
     vault: evidence.vault,
@@ -122,7 +132,7 @@ export function readinessOf(ledger: Ledger, actor: string, obligationId: string,
     claimDigest: wallet.record_sha256,
     destination: wallet.wallet_address,
     idempotencyKey: attempt.id,
-  } satisfies AttesterPayment
+  } satisfies AttesterPayment)
   const live = generationLive && evidence.attemptOpen && claim > 0
   return {
     outside: {

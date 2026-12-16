@@ -1,0 +1,26 @@
+// spec/backend/bindingConsent.md, "A Solana prepare opens the obligation's first attempt for the current claim under a ready outbox"
+import { assert, describe, it } from "@effect/vitest"
+import { attesterPaymentOf } from "../src/bindingConsent/ledger.vibe"
+
+const payment = {
+  obligationId: "obligation-1",
+  network: "solana-mainnet",
+  vault: "11111111111111111111111111111111",
+  githubUserId: "42",
+  claimId: "claim-1",
+  claimDigest: "a".repeat(64),
+  destination: "11111111111111111111111111111111",
+  idempotencyKey: "attempt-1",
+}
+
+describe("attester payment shape", () => {
+  it("prepares a shaped payment", () => {
+    assert.deepStrictEqual(attesterPaymentOf(payment), payment)
+  })
+  it("refuses an unshaped payment", () => {
+    assert.deepStrictEqual(attesterPaymentOf({ ...payment, claimDigest: "xyz" }), undefined)
+    assert.deepStrictEqual(attesterPaymentOf({ ...payment, destination: "not an address" }), undefined)
+    assert.deepStrictEqual(attesterPaymentOf({ ...payment, githubUserId: "042" }), undefined)
+    assert.deepStrictEqual(attesterPaymentOf({ ...payment, network: "" }), undefined)
+  })
+})
