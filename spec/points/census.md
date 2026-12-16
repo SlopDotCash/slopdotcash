@@ -669,8 +669,10 @@ again. Operator decision, 16 December 2026: the code digest is recorded but a
 different one no longer refuses the base, because every fix to the collector
 then cost a full read of many hours and no delta ever ran. The rules digest
 covers a collection read version, raised by hand when the meaning or shape of
-what a collection stores changes, and the pinned attribution and
-accepted-implementation rules; the one-in-fifty audit and the weekly full read
+what a collection stores changes, and the attribution and
+accepted-implementation rule versions, which are raised by hand as they are
+for the collection memo; a re-pinned hash of those rules without a version
+raised refuses nothing. The one-in-fifty audit and the weekly full read
 still catch a saved answer the new code would read differently. The registry
 digest covers each collected repository's id, owner, name, node id,
 integration branch, project and aliases, so an edited description refuses
