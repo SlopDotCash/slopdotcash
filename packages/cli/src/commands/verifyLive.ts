@@ -130,7 +130,7 @@ export const verifyLiveCommand = defineCommand({
       return { ok: false, message: `Invalid site URL "${rawSiteUrl}".`, exitCode: 2 };
     }
 
-    const rawIdentityUrl = flags["identity-url"] ?? (flags.url ? undefined : defaults.identityUrl);
+    const rawIdentityUrl = flags["identity-url"] ?? (siteUrl === defaults.siteUrl ? defaults.identityUrl : undefined);
     const identityUrl = rawIdentityUrl ? normalizeOrigin(rawIdentityUrl) : undefined;
     if (rawIdentityUrl && !identityUrl) {
       return { ok: false, message: `Invalid identity URL "${rawIdentityUrl}".`, exitCode: 2 };
