@@ -216,10 +216,17 @@ function catchUpUntilOf(manifest: unknown): number {
   return Number.isFinite(until) ? Math.floor(until / hourMs) : 0
 }
 
+function instantMs(text: string): number {
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/u.test(text)) return Number.NaN
+  const ms = Date.parse(text)
+  if (!Number.isFinite(ms)) return Number.NaN
+  const canonical = text.includes(".") ? text : text.replace(/Z$/u, ".000Z")
+  return new Date(ms).toISOString() === canonical ? ms : Number.NaN
+}
+
 function storedBacklogRead(count: IntakeCount): ReadonlyArray<BacklogRead> {
-  const observed = Date.parse(count.observedAt)
+  const observed = instantMs(count.observedAt)
   if (!Number.isFinite(observed) || !Number.isSafeInteger(count.waitingOutside)) return []
-  const mergedAt = count.lastMergedAt === null ? 0 : Date.parse(count.lastMergedAt)
-  if (!Number.isFinite(mergedAt)) return []
-  return [{ read: true, waiting: count.waitingOutside, lastMergedAt: Math.floor(mergedAt / hourMs), observedAt: Math.floor(observed / hourMs) }]
+  const mergedAt = count.lastMergedAt === null ? 0 : instantMs(count.lastMergedAt)
+  return [{ read: true, waiting: count.waitingOutside, lastMergedAt: Number.isFinite(mergedAt) ? Math.floor(mergedAt / hourMs) : 0, observedAt: Math.floor(observed / hourMs) }]
 }
