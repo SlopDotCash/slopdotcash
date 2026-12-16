@@ -30,11 +30,11 @@ export function buildDelegatedArgs(spec: DelegatedArgsSpec): string[] {
   return args;
 }
 
-function parseJsonOrUndefined(text: string): unknown {
+function parseJson(text: string): { readonly value: unknown } | undefined {
   const trimmed = text.trim();
   if (!trimmed) return undefined;
   try {
-    return JSON.parse(trimmed) as unknown;
+    return { value: JSON.parse(trimmed) as unknown };
   } catch {
     return undefined;
   }
@@ -60,7 +60,8 @@ export async function runDelegatedTool(
   const outText = outChunks.join("");
   const rawErr = errChunks.join("");
   const errText = rawErr.trim();
-  const parsed = ctx.json ? parseJsonOrUndefined(outText) : undefined;
+  const parsedJson = ctx.json ? parseJson(outText) : undefined;
+  const parsed = parsedJson?.value;
   const trimmedOut = outText.replace(/\n$/, "");
   if (exitCode !== 0) {
     if (!ctx.json && trimmedOut.length > 0) ctx.io.writeOut(`${trimmedOut}\n`);
@@ -69,14 +70,14 @@ export async function runDelegatedTool(
         ? parsed.error
         : undefined;
     const message = parsedError ?? (errText || `${toolName} ${positionals[0] ?? ""} exited with code ${String(exitCode)}`.trim());
-    return { ok: false, message, exitCode, ...(parsed !== undefined ? { data: parsed } : {}) };
+    return { ok: false, message, exitCode, ...(parsedJson !== undefined ? { data: parsed } : {}) };
   }
   if (errText.length > 0) {
     ctx.io.writeErr(rawErr.endsWith("\n") ? rawErr : `${rawErr}\n`);
   }
   return {
     ok: true,
-    data: parsed ?? { exitCode, output: trimmedOut },
+    data: parsedJson !== undefined ? parsed : { exitCode, output: trimmedOut },
     ...(outText.length > 0 ? { lines: trimmedOut.split("\n") } : {}),
   };
 }
