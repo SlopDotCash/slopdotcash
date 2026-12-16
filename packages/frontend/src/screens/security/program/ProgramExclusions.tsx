@@ -5,6 +5,18 @@ export type ProgramExclusionsProps = {
   scope: { readonly excludedFindings?: ReadonlyArray<string> };
 };
 
+export function ownerExclusionLines(lines: ReadonlyArray<string>, defaults: ReadonlyArray<string>): ReadonlyArray<string> {
+  const seen = new Set(defaults.map((line) => line.trim().toLowerCase()));
+  const owner: Array<string> = [];
+  for (const line of lines) {
+    const named = line.trim();
+    if (named === "" || seen.has(named.toLowerCase())) continue;
+    seen.add(named.toLowerCase());
+    owner.push(named);
+  }
+  return owner;
+}
+
 function ExclusionList({ id, title, lines }: { id: string; title: string; lines: ReadonlyArray<string> }) {
   return (
     <div className="flex flex-col gap-2">
@@ -21,8 +33,7 @@ function ExclusionList({ id, title, lines }: { id: string; title: string; lines:
 }
 
 export function ProgramExclusions({ scope }: ProgramExclusionsProps) {
-  const defaults = new Set(SECURITY_DEFAULT_EXCLUSIONS.map((line) => line.toLowerCase()));
-  const owner = programExclusions(scope).filter((line) => !defaults.has(line.toLowerCase()));
+  const owner = ownerExclusionLines(programExclusions(scope), SECURITY_DEFAULT_EXCLUSIONS);
   return (
     <>
       <ExclusionList id="security-exclusions" title="Does not qualify" lines={SECURITY_DEFAULT_EXCLUSIONS} />
