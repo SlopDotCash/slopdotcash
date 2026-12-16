@@ -7,9 +7,14 @@ schema Generations { enforcement: number; registry: number }
 
 export const edgeSeconds = 30
 
+export function generationsOf(found: Generations | undefined): Generations | undefined {
+  const whole = (value: number) => Number.isSafeInteger(value) && value >= 0
+  return found !== undefined && whole(found.enforcement) && whole(found.registry) ? found : undefined
+}
+
 effect function generations() {
   const enforcement = try (try EnforcementRows).generation()
-  const found = try first(Generations, sql`SELECT ${enforcement} AS enforcement, (SELECT COALESCE(MAX(rowid), 0) FROM project_revisions) AS registry`)
+  const found = generationsOf(try first(Generations, sql`SELECT ${enforcement} AS enforcement, (SELECT COALESCE(MAX(rowid), 0) FROM project_revisions) AS registry`))
   if (found === undefined) throw new RowMismatch({ text: "public cache generations", issue: "no generation row" })
   return found
 }

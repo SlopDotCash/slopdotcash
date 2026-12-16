@@ -1,0 +1,14 @@
+// spec/backend/listing.md, "A restricted project is closed on every public route and a paused one stays listed"
+import { assert, describe, it } from "@effect/vitest"
+import { generationsOf } from "../src/projects/public/cache.vibe"
+
+describe("public cache generations", () => {
+  it("reads no generation from an unshaped row", () => {
+    assert.strictEqual(generationsOf(undefined), undefined)
+    assert.strictEqual(generationsOf({ enforcement: -1, registry: 2 }), undefined)
+    assert.strictEqual(generationsOf({ enforcement: 1, registry: 2.5 }), undefined)
+  })
+  it("keeps whole generations", () => {
+    assert.deepStrictEqual(generationsOf({ enforcement: 0, registry: 0 }), { enforcement: 0, registry: 0 })
+  })
+})
