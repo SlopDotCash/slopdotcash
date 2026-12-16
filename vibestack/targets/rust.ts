@@ -102,12 +102,12 @@ export function ensureClippyConfDir(root: string, ownerDir: string): string | un
     }
   }
   for (const key of CLIPPY_TEST_ALLOW_KEYS) {
-    if (new RegExp(`^\\s*${key}\\s*=\\s*false\\b`, "m").test(userContent)) {
+    if (new RegExp(`^\\s*["']?${key}["']?\\s*=\\s*false\\b`, "m").test(userContent)) {
       return undefined;
     }
   }
   const missingLines = CLIPPY_TEST_ALLOW_KEYS
-    .filter((key) => !new RegExp(`^\\s*${key}\\s*=`, "m").test(userContent))
+    .filter((key) => !new RegExp(`^\\s*["']?${key}["']?\\s*=`, "m").test(userContent))
     .map((key) => `${key} = true`);
   const merged = userContent
     ? `${userContent.trimEnd()}\n${missingLines.length ? `${missingLines.join("\n")}\n` : ""}`
