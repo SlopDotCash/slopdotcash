@@ -147,18 +147,20 @@ function venvSitePackagesDir(baseDir: string): string | undefined {
   return undefined;
 }
 
-function readVenvDistVersion(baseDir: string, pkgName: string): string | undefined {
+export function readVenvDistVersion(baseDir: string, pkgName: string): string | undefined {
   const sp = venvSitePackagesDir(baseDir);
   if (!sp) return undefined;
-  const norm = pkgName.toLowerCase().replaceAll("-", "_");
+  const norm = pkgName.toLowerCase().replace(/[-_.]+/g, "_");
   try {
     for (const item of fs.readdirSync(sp)) {
       if (!item.endsWith(".dist-info")) continue;
-      const lower = item.toLowerCase();
-      if (!lower.startsWith(`${norm}-`)) continue;
+      const base = item.slice(0, -".dist-info".length);
+      const dash = base.indexOf("-");
+      const distName = (dash < 0 ? base : base.slice(0, dash)).toLowerCase().replace(/[-_.]+/g, "_");
+      if (distName !== norm) continue;
       const meta = path.join(sp, item, "METADATA");
       if (!fs.existsSync(meta)) continue;
-      const match = /^Version:\s*(.+)$/m.exec(fs.readFileSync(meta, "utf8"));
+      const match = /^Version:\s*(.+)$/im.exec(fs.readFileSync(meta, "utf8"));
       if (match) return `${pkgName} ${match[1]!.trim()}`;
     }
   } catch {
