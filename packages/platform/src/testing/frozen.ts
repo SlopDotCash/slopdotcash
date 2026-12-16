@@ -30,7 +30,12 @@ export function verifyFrozen(root: string = repoRoot, manifest: string = frozenM
   return Object.entries(readManifest(manifest).files)
     .map(([path, expected]) => {
       const file = join(root, path);
-      const actual = existsSync(file) ? createHash("sha256").update(readFileSync(file)).digest("hex") : "missing";
+      let actual: string;
+      try {
+        actual = createHash("sha256").update(readFileSync(file)).digest("hex");
+      } catch {
+        actual = existsSync(file) ? "unreadable" : "missing";
+      }
       return { path, expected, actual };
     })
     .filter(({ expected, actual }) => expected !== actual)
