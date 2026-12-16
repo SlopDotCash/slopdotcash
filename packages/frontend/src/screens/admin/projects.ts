@@ -8,11 +8,13 @@ import { CHAIN_NAMES } from "../../kernels/assetText.ts";
 
 type Presentation = StatusProps["presentation"];
 
+const named = Schema.String.check(Schema.isPattern(/^\S(?:.*\S)?$/u));
+
 export const AdminAsset = Schema.Struct({
-  network: Schema.String,
+  network: named,
   kind: Schema.Literals(["stablecoin", "token", "native"]),
   address: Schema.String,
-  symbol: Schema.String,
+  symbol: named,
   decimals: Schema.Number,
   verifiedAt: Schema.optional(Schema.String),
 });
