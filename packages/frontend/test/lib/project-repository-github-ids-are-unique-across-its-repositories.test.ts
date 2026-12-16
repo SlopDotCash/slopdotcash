@@ -23,4 +23,6 @@ it('reads a project where project repository github ids are unique across its re
 
 it('refuses a project where project repository github ids are unique across its repositories does not hold (spec/frontend/projections.md, "Project visibility, collection and installation have separate predicates")', () => {
   expect(projectOf(projectOfFields({ repositories: [{ id: "demo/demo" }, { id: "demo/other", githubId: "123", nodeId: "R_1", countsFrom: "2026-12-01T00:00:00.000Z" }, { id: "demo/third", githubId: "123", nodeId: "R_2", countsFrom: "2026-12-01T00:00:00.000Z" }] }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ repositories: [{ id: "demo/demo" }, { id: "demo/other", githubId: "123", nodeId: "R_1", countsFrom: "2026-12-01T00:00:00.000Z" }, { id: "demo/third", githubId: "0123", nodeId: "R_2", countsFrom: "2026-12-01T00:00:00.000Z" }] }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ repositories: [{ id: "demo/demo" }, { id: "demo/other", githubId: "123", nodeId: "R_1", countsFrom: "2026-12-01T00:00:00.000Z" }, { id: "demo/third", githubId: "123 ", nodeId: "R_2", countsFrom: "2026-12-01T00:00:00.000Z" }] }))).toBeUndefined();
 });
