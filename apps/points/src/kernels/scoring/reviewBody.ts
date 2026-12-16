@@ -114,7 +114,9 @@ export function reviewContent(review: ReviewFacts): ReviewContent {
 
 /** @throws {never} */
 export function sameReviewActor(left: ReviewActor, right: ReviewActor): boolean {
-  return left.id === right.id || left.login.toLowerCase() === right.login.toLowerCase();
+  const sameId = left.id.trim().length > 0 && left.id === right.id;
+  const sameLogin = left.login.trim().length > 0 && left.login.toLowerCase() === right.login.toLowerCase();
+  return sameId || sameLogin;
 }
 
 /** @throws {never} */
