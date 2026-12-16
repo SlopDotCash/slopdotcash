@@ -144,6 +144,26 @@ describe("redact.ts secret leak and DAG fixes", () => {
     expect(findSecrets({ session_id: value }).length).toBeGreaterThan(0);
     expect(redactPayload({ session_count: 3 })).toEqual({ session_count: 3 });
   });
+
+  it("redacts Teams and Feishu/Lark incoming-webhook credentials carried in URL paths", () => {
+    const guid = "123e4567-e89b-12d3-a456-426614174000";
+    const urls = [
+      `https://outlook.office.com/webhook/${guid}@${guid}/IncomingWebhook/${"a".repeat(32)}/${guid}`,
+      `https://contoso.webhook.office.com/webhookb2/${guid}@${guid}/IncomingWebhook/${"b".repeat(32)}/${guid}`,
+      `https://open.feishu.cn/open-apis/bot/v2/hook/${guid}`,
+      `https://open.larksuite.com/open-apis/bot/v2/hook/${guid}`,
+    ];
+    const docs = "https://open.feishu.cn/document/client-docs/bot-v3/add-custom-bot";
+    for (const url of urls) {
+      expect(redactUrl(url)).toContain("[REDACTED]");
+      expect(redactUrl(url)).not.toContain(guid);
+      expect(redactStringSecrets(`post to ${url} now`)).not.toContain(guid);
+      expect(findSecrets({ callback_url: url }).length).toBeGreaterThan(0);
+      expect(findSecrets(redactPayload({ callback_url: url }))).toEqual([]);
+    }
+    expect(redactUrl(docs)).toBe(docs);
+    expect(findSecrets({ note: docs })).toEqual([]);
+  });
 });
 
 describe("eslint.ts security, bypass, and false-positive fixes", () => {
