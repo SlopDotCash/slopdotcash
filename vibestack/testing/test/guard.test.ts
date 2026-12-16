@@ -51,3 +51,28 @@ describe("shell comments", () => {
     expect(shellWrites("echo ok # note\necho x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
   });
 });
+
+describe("shellWrites graphviz", () => {
+  it("counts Graphviz outfile writes", () => {
+    expect(shellWrites("dot -Tsvg -o gen/out.svg in.dot", "/repo")).toEqual(["/repo/gen/out.svg"]);
+    expect(shellWrites("dot -T svg -o spec/lock.json in.dot", "/repo")).toEqual(["/repo/spec/lock.json"]);
+    expect(shellWrites("neato -Tpng -ogen/out.png in.dot", "/repo")).toEqual(["/repo/gen/out.png"]);
+    expect(shellWrites("circo -Tsvg -o gen/a.svg -Tpng -o gen/a.png in.dot", "/repo")).toEqual(["/repo/gen/a.svg", "/repo/gen/a.png"]);
+    expect(shellWrites("cd gen && dot -Tsvg -o out.svg in.dot", "/repo")).toEqual(["/repo/gen/out.svg"]);
+  });
+  it("counts Graphviz -O derived writes", () => {
+    expect(shellWrites("dot -Tsvg -O a.dot b.dot", "/repo")).toEqual(["/repo/a.dot.svg", "/repo/b.dot.svg"]);
+    expect(shellWrites("dot -O in.dot", "/repo")).toEqual(["/repo/in.dot.dot"]);
+    expect(shellWrites("dot -Tpng:cairo -O in.dot", "/repo")).toEqual(["/repo/in.dot.png"]);
+    expect(shellWrites("dot -Tsvg -O -o ignored.svg in.dot", "/repo")).toEqual(["/repo/in.dot.svg"]);
+  });
+  it("counts nothing for Graphviz stdout and non-output options", () => {
+    expect(shellWrites("dot -Tsvg in.dot", "/repo")).toEqual([]);
+    expect(shellWrites("dot -Glabel=-ogen/x -Tsvg in.dot", "/repo")).toEqual([]);
+    expect(shellWrites("dot -Kneato -lgen/lib -Tsvg in.dot", "/repo")).toEqual([]);
+    expect(shellWrites("fdp -LO in.dot", "/repo")).toEqual([]);
+    expect(shellWrites("dot -V -o gen/out.svg", "/repo")).toEqual([]);
+    expect(shellWrites("dot -- -o", "/repo")).toEqual([]);
+    expect(shellWrites("dot -Tsvg -O -", "/repo")).toEqual([]);
+  });
+});
