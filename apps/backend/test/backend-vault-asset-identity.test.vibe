@@ -1,0 +1,17 @@
+// spec/backend/projects.md, "A finalized owner vault registration appends one revision for the current maintainer"
+import { assert, describe, it } from "@effect/vitest"
+import { sameAsset } from "../src/projects/vault/register.vibe"
+
+const good = { network: "base", kind: "token", address: "0xabc" }
+
+describe("vault asset identity", () => {
+  it("matches no unshaped asset", () => {
+    assert.strictEqual(sameAsset({}, {}), false)
+    assert.strictEqual(sameAsset({ network: "base" }, { network: "base" }), false)
+    assert.strictEqual(sameAsset({ ...good, address: " " }, { ...good, address: " " }), false)
+    assert.strictEqual(sameAsset(good, { ...good, address: "0xdef" }), false)
+  })
+  it("keeps a shaped asset match", () => {
+    assert.strictEqual(sameAsset(good, { ...good }), true)
+  })
+})

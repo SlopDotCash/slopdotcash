@@ -77,10 +77,14 @@ function sameDeployment(entry: unknown, deployment: Json): boolean {
   return recorded !== undefined && recorded.network === deployment.network && recorded.deploymentTransaction === deployment.deploymentTransaction
 }
 
-function sameAsset(left: unknown, right: unknown): boolean {
+export function sameAsset(left: unknown, right: unknown): boolean {
   const a = objectOf(left)
   const b = objectOf(right)
-  return a !== undefined && b !== undefined && a.network === b.network && a.kind === b.kind && a.address === b.address
+  const shaped = (asset: Json | undefined) => asset !== undefined
+    && typeof asset.network === "string" && asset.network.trim() !== ""
+    && typeof asset.kind === "string" && asset.kind.trim() !== ""
+    && typeof asset.address === "string" && /^\S+$/u.test(asset.address)
+  return shaped(a) && shaped(b) && a?.network === b?.network && a?.kind === b?.kind && a?.address === b?.address
 }
 
 function samePolicy(reviewed: Json, current: Json, ordinary: boolean): boolean {
