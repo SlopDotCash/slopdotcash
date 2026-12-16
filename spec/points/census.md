@@ -389,6 +389,11 @@ installation on an Enterprise organization, less the reserve (operator
 decision, 29 November 2026; it was 4,900 for the 5,000-point limit). On a
 smaller reported limit the reserve keeps each window at that limit less 100,
 so a 5,000-point limit still spends at most 4,900.
+GitHub can answer a query with status 200 and only the error "Something went
+wrong while executing your query". That is a failure of GitHub's own and not a
+refusal (operator decision, 16 December 2026): the client sends the query
+again like a gateway error, at most five times in all with a smaller page each
+time, and a batch that still fails is split like one the gateway cannot build.
 Publication is outside the retry. The [ingestion read](./ingestion.md) is a
 separate REST transport with no budget of its own.
 
