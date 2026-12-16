@@ -1,0 +1,17 @@
+// spec/backend/mergeActivity.md, "Wanted issues are read with the activity and their label is created once"
+import { assert, describe, it } from "@effect/vitest"
+import { wantedEntriesOf } from "../src/projects/mergeActivity/routes.vibe"
+
+const issue = { number: 7, title: "Help wanted", url: "https://github.com/ada/one/issues/7", openPullRequests: 0 }
+
+describe("wanted issue entries", () => {
+  it("refuses unshaped or conflicting stored entries", () => {
+    assert.deepStrictEqual(wantedEntriesOf(" ", [issue]), undefined)
+    assert.deepStrictEqual(wantedEntriesOf("wanted", [{ ...issue, number: 0 }]), undefined)
+    assert.deepStrictEqual(wantedEntriesOf("wanted", [{ ...issue, url: "https://evil.example.com/7" }]), undefined)
+    assert.deepStrictEqual(wantedEntriesOf("wanted", [issue, { ...issue, title: "Other" }]), undefined)
+  })
+  it("serves a shaped issue once", () => {
+    assert.deepStrictEqual(wantedEntriesOf("wanted", [issue, issue]), { wantedLabel: "wanted", wantedIssues: [issue] })
+  })
+})

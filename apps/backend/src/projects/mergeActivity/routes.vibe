@@ -37,12 +37,27 @@ function refused(row: Refusal) {
   return json(row.message === undefined ? { error: row.error } : { error: row.error, message: row.message }, row.status, { "cache-control": row.headers["cache-control"], ...row.headers.allow === undefined ? {} : { allow: row.headers.allow } })
 }
 
+export function wantedEntriesOf(label: string, issues: ReadonlyArray<{ readonly number: number; readonly title: string; readonly url: string; readonly openPullRequests: number }>) {
+  if (label.trim() === "") return undefined
+  const byNumber = new Map<number, { readonly number: number; readonly title: string; readonly url: string; readonly openPullRequests: number }>()
+  for (const issue of issues) {
+    if (!Number.isSafeInteger(issue.number) || issue.number < 1 || issue.title.trim() === "" || !/^https:\/\/github\.com\/[^\s]+$/u.test(issue.url)
+      || !Number.isSafeInteger(issue.openPullRequests) || issue.openPullRequests < 0) return undefined
+    const held = byNumber.get(issue.number)
+    if (held !== undefined && (held.title !== issue.title || held.url !== issue.url || held.openPullRequests !== issue.openPullRequests)) return undefined
+    byNumber.set(issue.number, issue)
+  }
+  return { wantedLabel: label, wantedIssues: [...byNumber.values()] }
+}
+
 effect function wantedOf(row: ServedRow) {
   if (row.wanted_label === null || row.wanted_issues === null) return {}
   const wantedIssues = decodeWanted(row.wanted_issues) catch effect (error) => {
     throw new RowMismatch({ text: `merge activity of ${row.project_id} ${row.repository}`, issue: String(error) })
   }
-  return { wantedLabel: row.wanted_label, wantedIssues }
+  const wanted = wantedEntriesOf(row.wanted_label, wantedIssues)
+  if (wanted === undefined) throw new RowMismatch({ text: `merge activity of ${row.project_id} ${row.repository}`, issue: "wanted entries are not shaped" })
+  return wanted
 }
 
 effect function repositoryOf(row: ServedRow) {
