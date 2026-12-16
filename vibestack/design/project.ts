@@ -14,7 +14,7 @@ export function writeTextIfChanged(file: string, text: string): boolean {
 }
 
 export function loadTokens(directory: string) {
-  return parseTokens(JSON.parse(read(join(directory, "tokens.json"))))
+  return parseTokens(JSON.parse(read(join(directory, "tokens.json")).replace(/^\uFEFF/, "")))
 }
 
 /** Brings the generated CSS and design.md up to date with the tokens, and returns the files it rewrote. */
