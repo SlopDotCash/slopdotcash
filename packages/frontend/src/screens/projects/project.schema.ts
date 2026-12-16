@@ -47,6 +47,10 @@ const Participation = Schema.Union([
   Schema.Struct({ state: Schema.Literal("permission-required") }),
 ]);
 
+const ReceiptActivatedAt = Schema.String.check(Schema.makeFilter((value) => /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/u.test(value) && Number.isFinite(Date.parse(value)) && new Date(value).toISOString() === value, { expected: "a project receipt policy state matches its activation and bindings" }));
+
+const ReceiptPolicy = Schema.Struct({ state: Schema.Literals(["pending-authority-activation", "active"]), activatedAt: Schema.NullOr(ReceiptActivatedAt), bindings: Schema.Array(Schema.Unknown) }).check(Schema.makeFilter((policy) => policy.state === "pending-authority-activation" ? policy.activatedAt === null && policy.bindings.length === 0 : policy.activatedAt !== null && policy.bindings.length > 0, { expected: "a project receipt policy state matches its activation and bindings" }));
+
 export const ProjectRecord = Schema.Struct({
   id: Schema.String,
   slug: Schema.String,
@@ -62,6 +66,7 @@ export const ProjectRecord = Schema.Struct({
   reward: Reward,
   rewardAsset: Schema.optional(Asset),
   securityBounty: Schema.optional(Bounty),
+  terms: Schema.optional(Schema.Struct({ receiptPolicy: ReceiptPolicy })),
   escrow: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Struct({ network: Schema.String, vault: Schema.String, kind: Schema.optional(Schema.String) })) })),
 });
 
