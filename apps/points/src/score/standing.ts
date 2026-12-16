@@ -58,14 +58,14 @@ export function consume(available: number, debits: number[]): Consumption {
   //@ ensures forall(k, 0 <= k && k < debits.length ==> 0 <= \result.applied[k] && (debits[k] >= 0 ==> \result.applied[k] <= debits[k]))
   //@ ensures forall(k, 0 <= k && k < debits.length ==> \result.applied[k] <= available)
   const applied: number[] = [];
-  let remaining = available;
+  let remaining = Number.isSafeInteger(available) && available >= 0 ? available : 0;
   let i = 0;
   while (i < debits.length) {
     //@ invariant 0 <= i && i <= debits.length
     //@ invariant applied.length === i
     //@ invariant 0 <= remaining && remaining <= available
     //@ invariant forall(k, 0 <= k && k < i ==> 0 <= applied[k] && (debits[k] >= 0 ==> applied[k] <= debits[k]) && applied[k] <= available)
-    const debit = debits[i] > 0 ? debits[i] : 0;
+    const debit = Number.isSafeInteger(debits[i]) && debits[i] > 0 ? debits[i] : 0;
     const taken = debit < remaining ? debit : remaining;
     applied.push(taken);
     remaining = remaining - taken;
