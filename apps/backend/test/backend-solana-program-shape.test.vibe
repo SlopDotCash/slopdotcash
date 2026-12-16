@@ -1,0 +1,16 @@
+// spec/backend/submissionFeeTerms.md, "The submission fee terms are published constants that change only by a reviewed change"
+import { assert, describe, it } from "@effect/vitest"
+import { submissionFeeOptions } from "../src/client/submissionFee.vibe"
+
+const solana = (programId: string) =>
+  submissionFeeOptions("1000000", [], "2026-12-16T00:00:00.000Z", { solanaProgramId: programId }).filter((option) => option.network === "solana-mainnet")
+
+describe("solana fee option", () => {
+  it("offers no solana option for an unshaped program address", () => {
+    assert.deepStrictEqual(solana("not a program"), [])
+    assert.deepStrictEqual(solana("https://example.test/program"), [])
+  })
+  it("keeps a shaped program address", () => {
+    assert.strictEqual(solana("4St4KPBhaHZw29gEaqstU9TzYHRfXLq7aat932r1uzW7").length, 1)
+  })
+})

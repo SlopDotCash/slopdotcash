@@ -66,6 +66,7 @@ const positiveId = /^[1-9][0-9]{0,19}$/u
 const amountText = /^(0|[1-9][0-9]{0,38})$/u
 const rateText = /^(0|[1-9][0-9]{0,11})(\.[0-9]{1,18})?$/u
 const addressText = /^0x[0-9a-fA-F]{40}$/u
+const solanaProgramShape = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/u
 const settingMinor = /^[1-9][0-9]{0,15}$/u
 
 function uint64(value: string | number | bigint) {
@@ -197,7 +198,7 @@ export function submissionFeeOptions(
   }
   const solanaOn = overrides.solanaOn ?? solanaSubmissionFeeTerms.switchedOn
   const solanaProgramId = overrides.solanaProgramId === undefined ? solanaSubmissionFeeTerms.programId : overrides.solanaProgramId
-  if (solanaOn && typeof solanaProgramId === "string" && solanaProgramId !== "") {
+  if (solanaOn && typeof solanaProgramId === "string" && solanaProgramShape.test(solanaProgramId)) {
     options.push({
       network: solanaSubmissionFeeTerms.network,
       chainId: null,
