@@ -121,3 +121,13 @@ it('refuses an empty host label in the steward website too (spec/backend/project
   expect(definitionProblem(withWebsite("https://.example.org/"), {})).toMatch(/project\.steward\.website is not an allowed HTTPS URL/);
   expect(definitionProblem(withWebsite("https://example..org/"), {})).toMatch(/project\.steward\.website is not an allowed HTTPS URL/);
 });
+
+it('refuses a project link or steward website on a non-public host, as the website form already does (spec/backend/projects.md, "Owner revisions publish at once against the expected revision")', () => {
+  const base = projectWithAlias(undefined);
+  const links = { repository: "https://github.com/owner/escrow-demo", issues: "https://github.com/owner/escrow-demo/issues" };
+  for (const website of ["https://127.0.0.1/admin", "https://localhost/admin", "https://app.localhost/", "https://printer.local/", "https://10.0.0.5/", "https://192.168.1.1/", "https://[::1]/", "https://[::ffff:127.0.0.1]/"]) {
+    expect(definitionProblem({ ...base, links: { ...links, website } }, {})).toMatch(/project\.links\.website is not an allowed HTTPS URL/);
+    expect(definitionProblem({ ...base, steward: { ...base.steward, website } }, {})).toMatch(/project\.steward\.website is not an allowed HTTPS URL/);
+  }
+  expect(definitionProblem({ ...base, links: { ...links, website: "https://example.org/docs", docs: "https://1.1.1.1/guide" } }, {})).toBeUndefined();
+});
