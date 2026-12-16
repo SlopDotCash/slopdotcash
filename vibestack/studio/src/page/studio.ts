@@ -55,7 +55,7 @@ export const makeEditableItem = (quint: boolean, text: string): EditableItem => 
 export function cssEscape(value: string): string {
   return typeof CSS !== "undefined" && typeof CSS.escape === "function"
     ? CSS.escape(value)
-    : value.replace(/["\\]/g, "\\$&");
+    : value.replace(/[\0\n\r\f"\\]/g, (ch) => (ch === "\0" ? "\uFFFD" : ch === "\n" ? "\\a " : ch === "\r" ? "\\d " : ch === "\f" ? "\\c " : `\\${ch}`));
 }
 
 export const S = {
