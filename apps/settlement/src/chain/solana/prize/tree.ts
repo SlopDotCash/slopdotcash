@@ -71,6 +71,8 @@ export function prizeRoot(entries: ReadonlyArray<PrizeEntry>): Bytes32 {
 
 /** @throws {RangeError} */
 export function prizeFrontierRoot(frontier: ReadonlyArray<Bytes32>, count: number): Bytes32 | undefined {
+  if (!Number.isSafeInteger(count) || count < 1 || count > MAX_PRIZE_ENTRIES) return undefined;
+  if (frontier.length <= Math.floor(Math.log2(count))) return undefined;
   let root: Uint8Array | undefined;
   frontier.forEach((pending, level) => {
     if (Math.floor(count / 2 ** level) % 2 === 1) root = root === undefined ? bytes32Bytes(pending) : node(bytes32Bytes(pending), root);
