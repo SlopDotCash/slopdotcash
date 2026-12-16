@@ -70,8 +70,11 @@ export effect function refreshMergeActivity() {
 
 schema IntakeRenewed { result: string }
 
-function renewalCause(error: ServiceUnavailable | Refused) {
-  if (error._tag === "Refused") return `SLOP_NOTIFY refused with HTTP ${error.status} ${error.code}: ${error.message}`.slice(0, 400)
+export function renewalCause(error: ServiceUnavailable | Refused) {
+  if (error._tag === "Refused") {
+    const text = `SLOP_NOTIFY refused with HTTP ${error.status} ${error.code}: ${error.message}`.slice(0, 400)
+    return /[\uD800-\uDBFF]$/u.test(text) ? text.slice(0, -1) : text
+  }
   return error.status === undefined ? `${error.binding} is unreachable` : `${error.binding} answered HTTP ${error.status} without a usable renewal`
 }
 

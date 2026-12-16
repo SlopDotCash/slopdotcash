@@ -1,0 +1,14 @@
+// spec/operations/intakeHealth.md, "Story: Renew the observation only from a usable GitHub answer"
+import { assert, describe, it } from "@effect/vitest"
+import { renewalCause } from "../src/identity/maintenance.vibe"
+
+describe("renewal cause surrogate", () => {
+  it("never ends a capped cause mid-character", () => {
+    const cause = renewalCause({ _tag: "Refused", status: 500, code: "x", message: `${"a".repeat(362)}\u{1F600}` })
+    assert.isFalse(/[\uD800-\uDBFF]$/u.test(cause))
+    assert.isTrue(cause.length <= 400)
+  })
+  it("keeps a short cause whole", () => {
+    assert.strictEqual(renewalCause({ _tag: "Refused", status: 500, code: "x", message: "down" }), "SLOP_NOTIFY refused with HTTP 500 x: down")
+  })
+})
