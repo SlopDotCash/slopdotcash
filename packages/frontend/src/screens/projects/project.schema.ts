@@ -40,7 +40,9 @@ const Bounty = Schema.Struct({
   }),
   funding: Schema.Struct({ state: Schema.String }),
   capacity: Schema.optional(Schema.Struct({ closesAt: Schema.NullOr(Schema.String) })),
-});
+  split: Schema.optional(Schema.Struct({ researcherBasisPoints: Schema.Number, slopBasisPoints: Schema.Number })),
+  settlement: Schema.optional(Schema.Struct({ chain: Schema.optional(Schema.String) })),
+}).check(Schema.makeFilter((bounty) => bounty.settlement === undefined || bounty.split === undefined || !(bounty.split.researcherBasisPoints === 10000 && bounty.split.slopBasisPoints === 0), { expected: "a full award security bounty carries no settlement vault" }));
 
 const Participation = Schema.Union([
   Schema.Struct({ state: Schema.Literal("archived"), successorProjectId: Schema.String }),
