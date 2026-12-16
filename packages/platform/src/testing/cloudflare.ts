@@ -569,16 +569,18 @@ export function tailSockets(frames: ReadonlyArray<string>, ending: TailEnding, s
   return (url, protocols) => {
     const record: TailSeen = { url, protocols, sent: [] };
     seen.push(record);
+    let closed = false;
     const listeners = new Map<string, ReadonlyArray<(event: Socket.WebSocketEvent) => void>>();
     const emit = (type: string, event: Socket.WebSocketEvent) => {
       for (const listener of listeners.get(type) ?? []) listener(event);
     };
     return {
-      readyState: ending === "never" ? 0 : 1,
+      get readyState() { return closed ? 3 : ending === "never" ? 0 : 1; },
       addEventListener: (type, listener) => { listeners.set(type, [...(listeners.get(type) ?? []), listener]); },
       removeEventListener: (type, listener) => { listeners.set(type, (listeners.get(type) ?? []).filter((known) => known !== listener)); },
-      close: () => undefined,
+      close: () => { closed = true; },
       send: (data) => {
+        if (closed) return;
         record.sent.push(typeof data === "string" ? data : new TextDecoder().decode(data));
         for (const frame of frames) emit("message", { type: "message", data: frame });
         if (ending === "error") emit("error", { type: "error" });
