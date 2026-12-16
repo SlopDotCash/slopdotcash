@@ -146,7 +146,7 @@ export function money(minor: string, terms: Pick<CaseTerms, "currency" | "decima
 
 /** @throws {never} */
 export function caseTitle(record: Pick<SecurityCase, "id" | "advisory">): string {
-  return record.advisory?.ghsa ?? `Case ${record.id.slice(-8)}`;
+  return record.advisory?.ghsa.trim() || `Case ${record.id.slice(-8)}`;
 }
 
 /** @throws {never} */
