@@ -62,8 +62,11 @@ export const ProjectRecord = Schema.Struct({
   reward: Reward,
   rewardAsset: Schema.optional(Asset),
   securityBounty: Schema.optional(Bounty),
-  escrow: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Struct({ network: Schema.String, vault: Schema.String, kind: Schema.optional(Schema.String) })) })),
-});
+  escrow: Schema.optional(Schema.Struct({ chain: Schema.optional(Schema.String), deployments: Schema.Array(Schema.Struct({ network: Schema.String, vault: Schema.String, kind: Schema.optional(Schema.String) })) })),
+}).check(Schema.makeFilter((project) => {
+  const chain = project.escrow?.chain;
+  return chain === undefined || (["base", "solana", "robinhood", "ethereum"].includes(chain) && (project.reward.chain == null || project.reward.chain === chain));
+}, { expected: "an escrow chain is a settlement chain naming the reward chain" }));
 
 export type ProjectRecord = typeof ProjectRecord.Type;
 
