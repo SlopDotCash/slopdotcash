@@ -21,9 +21,11 @@ const unique = (lock: string) => `${lock}.${process.pid}.${randomBytes(4).toStri
 export function writeAtomically(file: string, content: string | Buffer, options: { mode?: number; dirMode?: number } = {}): void {
   fs.mkdirSync(path.dirname(file), { recursive: true, ...(options.dirMode !== undefined ? { mode: options.dirMode } : {}) });
   const scratch = `${file}.${process.pid}.${randomBytes(4).toString("hex")}.tmp`;
+  const existing = fs.statSync(file, { throwIfNoEntry: false });
+  const mode = options.mode ?? (existing?.isFile() ? existing.mode & 0o7777 : undefined);
   try {
-    fs.writeFileSync(scratch, content, options.mode !== undefined ? { mode: options.mode } : undefined);
-    if (options.mode !== undefined) fs.chmodSync(scratch, options.mode);
+    fs.writeFileSync(scratch, content, mode !== undefined ? { mode } : undefined);
+    if (mode !== undefined) fs.chmodSync(scratch, mode);
     fs.renameSync(scratch, file);
   } catch (error) {
     fs.rmSync(scratch, { force: true });
