@@ -82,6 +82,16 @@ export effect function activeCount(repoId: string, now: number) {
   return counted?.n ?? 0
 }
 
+export function boardEntryOf(row: BoardEntry): BoardEntry | undefined {
+  const time = Date.parse(row.newest)
+  const instant = Number.isFinite(time) && new Date(time).toISOString() === row.newest
+  const named = /^[1-9][0-9]*$/u.test(row.repo_id) && Number.isSafeInteger(Number(row.repo_id))
+  const counted = Number.isSafeInteger(row.n) && row.n > 0
+  const [owner, repository, ...rest] = row.full_name.split("/")
+  const path = rest.length === 0 && /^[A-Za-z0-9](?:-?[A-Za-z0-9]){0,38}$/u.test(owner ?? "") && /^[A-Za-z0-9._-]{1,100}$/u.test(repository ?? "") && repository !== "." && repository !== ".."
+  return instant && named && counted && path ? row : undefined
+}
+
 export effect function board(now: number) {
-  return try rows(BoardEntry, sql`SELECT repo_id, n, newest, full_name FROM (SELECT r.repo_id, count(*) AS n, max(r.flagged_at) AS newest, (SELECT l.full_name FROM repo_requests l WHERE l.repo_id = r.repo_id ORDER BY l.flagged_at DESC, l.github_id LIMIT 1) AS full_name FROM repo_requests r WHERE r.withdrawn_at IS NULL AND r.expires_at > ${try isoAt(now)} GROUP BY r.repo_id) b WHERE NOT EXISTS (SELECT 1 FROM projects p WHERE CAST(json_extract(p.manifest, '$.authority.repositoryId') AS TEXT) = b.repo_id OR EXISTS (SELECT 1 FROM json_each(p.manifest, '$.repositories') listed WHERE CAST(json_extract(listed.value, '$.githubId') AS TEXT) = b.repo_id)) AND NOT EXISTS (SELECT 1 FROM project_repositories k WHERE k.repository_key = lower(b.full_name)) ORDER BY n DESC, newest DESC, repo_id LIMIT ${boardLimit}`)
+  return (try rows(BoardEntry, sql`SELECT repo_id, n, newest, full_name FROM (SELECT r.repo_id, count(*) AS n, max(r.flagged_at) AS newest, (SELECT l.full_name FROM repo_requests l WHERE l.repo_id = r.repo_id ORDER BY l.flagged_at DESC, l.github_id LIMIT 1) AS full_name FROM repo_requests r WHERE r.withdrawn_at IS NULL AND r.expires_at > ${try isoAt(now)} GROUP BY r.repo_id) b WHERE NOT EXISTS (SELECT 1 FROM projects p WHERE CAST(json_extract(p.manifest, '$.authority.repositoryId') AS TEXT) = b.repo_id OR EXISTS (SELECT 1 FROM json_each(p.manifest, '$.repositories') listed WHERE CAST(json_extract(listed.value, '$.githubId') AS TEXT) = b.repo_id)) AND NOT EXISTS (SELECT 1 FROM project_repositories k WHERE k.repository_key = lower(b.full_name)) ORDER BY n DESC, newest DESC, repo_id LIMIT ${boardLimit}`)).flatMap((row) => { const entry = boardEntryOf(row); return entry === undefined ? [] : [entry] })
 }

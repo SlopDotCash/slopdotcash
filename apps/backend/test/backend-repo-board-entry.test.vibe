@@ -1,0 +1,18 @@
+// spec/backend/repoRequests.md, "The public board counts active flags per repository, never names who flagged, and leaves out a repository on Slop"
+import { assert, describe, it } from "@effect/vitest"
+import { boardEntryOf } from "../src/repoRequests/store.vibe"
+
+const entry = { repo_id: "42", n: 3, newest: "2026-12-01T00:00:00.000Z", full_name: "owner/repo" }
+
+describe("repo board entry", () => {
+  it("refuses an entry without a repository, a whole count or a newest flag", () => {
+    assert.strictEqual(boardEntryOf({ ...entry, repo_id: "042" }), undefined)
+    assert.strictEqual(boardEntryOf({ ...entry, n: 0 }), undefined)
+    assert.strictEqual(boardEntryOf({ ...entry, n: 1.5 }), undefined)
+    assert.strictEqual(boardEntryOf({ ...entry, newest: "2026-12-01" }), undefined)
+    assert.strictEqual(boardEntryOf({ ...entry, full_name: "owner" }), undefined)
+  })
+  it("keeps a board entry in shape", () => {
+    assert.deepStrictEqual(boardEntryOf(entry), entry)
+  })
+})
