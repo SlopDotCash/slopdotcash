@@ -51,6 +51,6 @@ export function mailCapture(options: { readonly allowed?: ReadonlyArray<string> 
       return undefined;
     }),
     messages: () => [...captured],
-    reject: (next) => { refusals = next; },
+    reject: (next) => { refusals = Number.isFinite(next) ? Math.max(0, Math.trunc(next)) : 0; },
   };
 }
