@@ -116,12 +116,35 @@ export effect function storeFlow(storeKey: StoreKey, flow: NewFlow, now: number)
   ])
 }
 
+const didShape = /^did:(?:plc|web):[A-Za-z0-9._:%-]+$/u
+const handleShape = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/u
+const coordinateShape = /^[A-Za-z0-9_-]{43}$/u
+
+function httpsAddress(value: string): boolean {
+  try {
+    const url = new URL(value)
+    return url.protocol === "https:" && url.username === "" && url.password === "" && url.hash === ""
+  } catch {
+    return false
+  }
+}
+
+export function flowOf(row: FlowRow, secrets: FlowSecrets): Flow | undefined {
+  if (!didShape.test(row.did) || !handleShape.test(row.handle)) return undefined
+  if (!httpsAddress(row.data_server) || !httpsAddress(row.issuer) || !httpsAddress(row.token_endpoint)) return undefined
+  if (!/^[A-Za-z0-9_-]{43,128}$/u.test(secrets.verifier)) return undefined
+  if (!coordinateShape.test(secrets.key.x) || !coordinateShape.test(secrets.key.y) || !coordinateShape.test(secrets.key.d)) return undefined
+  if (row.auth_nonce !== null && (row.auth_nonce === "" || row.auth_nonce.length > 256 || /[\u0000-\u001f\u007f]/u.test(row.auth_nonce))) return undefined
+  if (!row.return_to.startsWith("/") || row.return_to.startsWith("//") || row.return_to.includes("\\") || row.return_to.length > 512) return undefined
+  return { did: row.did, dataServer: row.data_server, issuer: row.issuer, handle: row.handle, verifier: secrets.verifier, key: secrets.key, tokenEndpoint: row.token_endpoint, nonce: row.auth_nonce ?? undefined, returnTo: row.return_to } satisfies Flow
+}
+
 export effect function claimedFlow(storeKey: StoreKey, stateHash: string, browserHash: string, now: number) {
   const row = try first(FlowRow, sql`DELETE FROM bluesky_flows WHERE state_hash = ${stateHash} AND browser_hash = ${browserHash} AND expires_at > ${now} RETURNING sealed, did, data_server, issuer, handle, token_endpoint, auth_nonce, return_to`)
   if (row === undefined) return undefined
   const secrets = try openedFlow(storeKey, flowLabel(stateHash), row.sealed)
   if (secrets === undefined) return undefined
-  return { did: row.did, dataServer: row.data_server, issuer: row.issuer, handle: row.handle, verifier: secrets.verifier, key: secrets.key, tokenEndpoint: row.token_endpoint, nonce: row.auth_nonce ?? undefined, returnTo: row.return_to } satisfies Flow
+  return flowOf(row, secrets)
 }
 
 export effect function createSession(storeKey: StoreKey, session: NewSession, now: number) {

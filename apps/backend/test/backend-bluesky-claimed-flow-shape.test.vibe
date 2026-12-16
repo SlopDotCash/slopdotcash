@@ -1,0 +1,20 @@
+// spec/backend/blueskyReply.md, "A sign-in flow lives ten minutes and only the browser that started it finishes it"
+import { assert, describe, it } from "@effect/vitest"
+import { flowOf } from "../src/bluesky/sessions.vibe"
+
+const coordinate = "A".repeat(43)
+const row = { sealed: "sealed", did: "did:plc:abc123", data_server: "https://pds.example.com", issuer: "https://issuer.example.com", handle: "ada.example.com", token_endpoint: "https://issuer.example.com/token", auth_nonce: null, return_to: "/projects/alpha" }
+const secrets = { verifier: coordinate, key: { kty: "EC" as const, crv: "P-256" as const, x: coordinate, y: coordinate, d: coordinate } }
+
+describe("bluesky claimed flow shape", () => {
+  it("refuses an unshaped stored flow", () => {
+    assert.deepStrictEqual(flowOf({ ...row, did: "ada" }, secrets), undefined)
+    assert.deepStrictEqual(flowOf({ ...row, issuer: "http://issuer.example.com" }, secrets), undefined)
+    assert.deepStrictEqual(flowOf({ ...row, return_to: "//evil.example.com" }, secrets), undefined)
+    assert.deepStrictEqual(flowOf(row, { ...secrets, verifier: "short" }), undefined)
+  })
+  it("keeps a shaped stored flow", () => {
+    assert.deepStrictEqual(flowOf(row, secrets)?.did, "did:plc:abc123")
+    assert.deepStrictEqual(flowOf(row, secrets)?.returnTo, "/projects/alpha")
+  })
+})
