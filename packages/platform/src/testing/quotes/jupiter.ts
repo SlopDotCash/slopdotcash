@@ -75,7 +75,7 @@ export function jupiter(solanaRpc: string | undefined) {
       candidate.inputMint === inputMint && candidate.outputMint === outputMint && (candidate.amount === undefined || candidate.amount === amount));
     if (found === undefined) return { response: jupiterRefusal("noRoute"), scripted: false };
     const outAmount = typeof found.outAmount === "function" ? found.outAmount(amount) : found.outAmount;
-    const threshold = (outAmount * BigInt(10_000 - slippageBps) + 9_999n) / 10_000n;
+    const threshold = (outAmount * BigInt(10_000 - slippageBps)) / 10_000n;
     const body = {
       inputMint,
       inAmount: amount.toString(),
