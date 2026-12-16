@@ -115,7 +115,7 @@ export function byteAt(bytes: Uint8Array, at: number): number {
   //@ requires forall(i, 0 <= i && i < bytes.length ==> 0 <= bytes[i] && bytes[i] <= 255)
   //@ ensures -1 <= \result && \result <= 255
   //@ ensures (0 <= at && at < bytes.length) ==> \result >= 0
-  if (at < 0 || at >= bytes.length) return -1;
+  if (!Number.isInteger(at) || at < 0 || at >= bytes.length) return -1;
   return bytes[at];
 }
 
@@ -124,7 +124,7 @@ export function be16(bytes: Uint8Array, at: number): number {
   //@ requires forall(i, 0 <= i && i < bytes.length ==> 0 <= bytes[i] && bytes[i] <= 255)
   //@ ensures -1 <= \result && \result <= 65535
   //@ ensures (0 <= at && at + 2 <= bytes.length) ==> \result >= 0
-  if (at < 0 || at + 2 > bytes.length) return -1;
+  if (!Number.isInteger(at) || at < 0 || at + 2 > bytes.length) return -1;
   return bytes[at] * 256 + bytes[at + 1];
 }
 
@@ -133,7 +133,7 @@ export function le16(bytes: Uint8Array, at: number): number {
   //@ requires forall(i, 0 <= i && i < bytes.length ==> 0 <= bytes[i] && bytes[i] <= 255)
   //@ ensures -1 <= \result && \result <= 65535
   //@ ensures (0 <= at && at + 2 <= bytes.length) ==> \result >= 0
-  if (at < 0 || at + 2 > bytes.length) return -1;
+  if (!Number.isInteger(at) || at < 0 || at + 2 > bytes.length) return -1;
   return bytes[at] + bytes[at + 1] * 256;
 }
 
@@ -142,7 +142,7 @@ export function be32(bytes: Uint8Array, at: number): number {
   //@ requires forall(i, 0 <= i && i < bytes.length ==> 0 <= bytes[i] && bytes[i] <= 255)
   //@ ensures -1 <= \result && \result <= 4294967295
   //@ ensures (0 <= at && at + 4 <= bytes.length) ==> \result >= 0
-  if (at < 0 || at + 4 > bytes.length) return -1;
+  if (!Number.isInteger(at) || at < 0 || at + 4 > bytes.length) return -1;
   return be16(bytes, at) * 65536 + be16(bytes, at + 2);
 }
 
@@ -151,7 +151,7 @@ export function le32(bytes: Uint8Array, at: number): number {
   //@ requires forall(i, 0 <= i && i < bytes.length ==> 0 <= bytes[i] && bytes[i] <= 255)
   //@ ensures -1 <= \result && \result <= 4294967295
   //@ ensures (0 <= at && at + 4 <= bytes.length) ==> \result >= 0
-  if (at < 0 || at + 4 > bytes.length) return -1;
+  if (!Number.isInteger(at) || at < 0 || at + 4 > bytes.length) return -1;
   return le16(bytes, at) + le16(bytes, at + 2) * 65536;
 }
 
