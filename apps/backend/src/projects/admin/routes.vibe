@@ -83,8 +83,11 @@ effect function reviewBudgetFits(previous: Json, next: Json, nowIso: string) {
   if (Date.parse(String(nextBudget.effectiveAt ?? "")) < nextCycleStart(nowIso)) throw refused(manifestRows.invalidManifestAReviewBudgetCannotAffectAnOpen)
 }
 
-function appendedOf(previous: Json, next: Json): ReadonlyArray<Json> {
-  return list(next.repositories).slice(list(previous.repositories).length).map((entry) => objectOf(entry) ?? {})
+export function appendedOf(previous: Json, next: Json): ReadonlyArray<Json> {
+  const before = list(previous.repositories)
+  const after = list(next.repositories)
+  if (after.length < before.length || before.some((entry, index) => !same(entry, after[index]))) return []
+  return after.slice(before.length).map((entry) => objectOf(entry) ?? {})
 }
 
 function startOf(entry: Json): RepositoryStart {

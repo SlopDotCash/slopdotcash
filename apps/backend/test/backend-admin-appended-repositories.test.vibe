@@ -1,0 +1,17 @@
+// spec/backend/projects.md, "Administrators hold, delist, change the steward or place a project"
+import { assert, describe, it } from "@effect/vitest"
+import { appendedOf } from "../src/projects/admin/routes.vibe"
+
+const first = { id: "a/b", githubId: "1" }
+const second = { id: "c/d", githubId: "2" }
+
+describe("admin appended repositories", () => {
+  it("names no append after a changed prefix", () => {
+    assert.deepStrictEqual(appendedOf({ repositories: [first] }, { repositories: [{ ...first, githubId: "9" }, second] }), [])
+    assert.deepStrictEqual(appendedOf({ repositories: [first, second] }, { repositories: [first] }), [])
+  })
+  it("keeps a true append", () => {
+    assert.deepStrictEqual(appendedOf({ repositories: [first] }, { repositories: [first, second] }), [second])
+    assert.deepStrictEqual(appendedOf({ repositories: [first] }, { repositories: [first] }), [])
+  })
+})
