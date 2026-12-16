@@ -37,6 +37,10 @@ export type ProjectCardProps = {
 const avatar = "size-14 shrink-0 rounded-avatar bg-popover";
 
 /** A project in a list, as one link to its page: its picture and name, what it is, and what it pays. */
+export function amountUnitOf(amount: string | undefined, unit: string | undefined): string | undefined {
+  return amount !== undefined && amount.trim() !== "" && unit !== undefined && unit.trim() !== "" ? unit : undefined;
+}
+
 export function ProjectCard({ children, name, image, icon, lazy = false, description, amount, unit, tags, lines, note, className }: ProjectCardProps) {
   const link = isValidElement(children);
   const [failed, setFailed] = useState<string | null>(null);
@@ -66,10 +70,10 @@ export function ProjectCard({ children, name, image, icon, lazy = false, descrip
         {description ? <p className="max-w-165 text-base leading-summary text-muted-foreground max-md:text-copy xl:text-xl">{description}</p> : null}
         {amount || tags ? (
           <p className="mt-auto flex flex-wrap items-baseline gap-x-2 gap-y-1.5">
-            {amount || unit ? <span className="min-w-0 wrap-anywhere">
+            {amount || amountUnitOf(amount, unit) ? <span className="min-w-0 wrap-anywhere">
               {amount ? <strong className="font-sans text-amount font-bold tracking-amount lg:text-amount-lg xl:text-4xl">{amount}</strong> : null}
-              {amount && unit ? " " : null}
-              {unit ? <span className="text-copy leading-page font-bold text-muted-foreground">{unit}</span> : null}
+              {amount && amountUnitOf(amount, unit) ? " " : null}
+              {amountUnitOf(amount, unit) ? <span className="text-copy leading-page font-bold text-muted-foreground">{amountUnitOf(amount, unit)}</span> : null}
             </span> : null}
             {tags}
           </p>
