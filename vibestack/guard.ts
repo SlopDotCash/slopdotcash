@@ -273,11 +273,57 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+/** An ssh-keygen option letter that takes a value, attached to its letter or as the next word. */
+const SSH_KEYGEN_VALUES = new Set("abCfmNOtwZPEDFRrMIsnVzY");
+
+/**
+ * The files an `ssh-keygen` command writes, by mode: generating a key pair writes the `-f` file and its
+ * `.pub` beside it; `-p` rewrites the `-f` private key and `-c` that key and its `.pub` comment; `-H`
+ * and `-R` rewrite the `-f` known-hosts file and keep the original as its `.old`; `-k` writes the `-f`
+ * revocation list; `-A` writes host keys under the `-f` prefix, so the prefix names the directory
+ * written; signing a certificate (`-s` with `-I`) writes each file named with `.pub` taken off and
+ * `-cert.pub` put on; `-Y sign` writes each file named with `.sig` put on, and `-M` writes its output
+ * file operand. The reading modes (`-y`, `-l`, `-L`, `-B`, `-e`, `-i`, `-F`, `-r`, `-Q` and the other
+ * `-Y` actions) write no file. A mode with no `-f` writes under the home directory, outside the
+ * project, so nothing is counted for it.
+ */
+function sshKeygenWrites(rest: string[]): string[] {
+  const modes = new Set<string>();
+  const values = new Map<string, string>();
+  const files: string[] = [];
+  for (let at = 0; at < rest.length; at++) {
+    const word = rest[at]!;
+    if (word === "--") { files.push(...rest.slice(at + 1)); break; }
+    if (word.startsWith("-") && word !== "-") {
+      const cluster = word.slice(1);
+      for (let i = 0; i < cluster.length; i++) {
+        const letter = cluster[i]!;
+        if (SSH_KEYGEN_VALUES.has(letter)) { values.set(letter, (cluster.slice(i + 1) || rest[++at]) ?? ""); break; }
+        modes.add(letter);
+      }
+      continue;
+    }
+    files.push(word);
+  }
+  const file = values.get("f");
+  if (values.has("Y")) return values.get("Y") === "sign" ? files.filter((name) => name !== "-").map((name) => `${name}.sig`) : [];
+  if (modes.has("k")) return file ? [file] : [];
+  if (modes.has("Q")) return [];
+  if (values.has("s")) return files.map((name) => `${name.replace(/\.pub$/, "")}-cert.pub`);
+  if (values.has("M")) return files.slice(0, 1);
+  if (modes.has("A")) return file ? [file] : [];
+  if (modes.has("H") || values.has("R")) return file ? [file, `${file}.old`] : [];
+  if (modes.has("p")) return file ? [file] : [];
+  if (modes.has("c")) return file ? [file, `${file}.pub`] : [];
+  if (["i", "e", "y", "l", "B", "L"].some((mode) => modes.has(mode)) || values.has("D") || values.has("F") || values.has("r")) return [];
+  return file ? [file, `${file}.pub`] : [];
+}
+
+/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and the files `ssh-keygen` writes, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
   return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...(verb === "ssh-keygen" ? sshKeygenWrites(rest) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
