@@ -38,7 +38,7 @@ function cycleValid(cycle: string): boolean {
 function ruleFits(revision: Revision): boolean {
   const rule = revision.sourceRule;
   const category = revision.award.category;
-  if (category === "slopbot-penalty") return rule.length > penaltyRulePrefix.length && rule.slice(0, penaltyRulePrefix.length) === penaltyRulePrefix;
+  if (category === "slopbot-penalty") return rule.slice(0, penaltyRulePrefix.length) === penaltyRulePrefix && /^[1-9][0-9]*$/u.test(rule.slice(penaltyRulePrefix.length));
   if (category === "payout-received") return rule === "verified-payout-v1";
   return rule === "slop-score-v1" || rule === "slop-score-v2" || rule === "github-merged-history-v1";
 }
