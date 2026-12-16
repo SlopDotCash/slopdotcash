@@ -92,8 +92,8 @@ effect function withdrawRepo(by: string, path: string) {
   return { repo: held.fullName, count: try activeCount(held.repoId, next.now), flagged: false, expiresAt: null } satisfies RepoRequestAnswer
 }
 
-function exactFields(value: unknown): { readonly repo: unknown; readonly action: unknown } | undefined {
-  if (typeof value !== "object" || value === null) return undefined
+export function exactFields(value: unknown): { readonly repo: unknown; readonly action: unknown } | undefined {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return undefined
   const keys = Object.keys(value)
   return keys.length === 2 && Object.hasOwn(value, "repo") && Object.hasOwn(value, "action") ? value as { readonly repo: unknown; readonly action: unknown } : undefined
 }
