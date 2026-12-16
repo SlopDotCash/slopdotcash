@@ -122,6 +122,8 @@ function uniqueReviews(reviews: ReadonlyArray<WireReview>) {
   return [...byId.values()]
 }
 
+export const publishedOpportunityLimit = 500
+
 function compareOpportunities(left: ScoreOpportunity, right: ScoreOpportunity) {
   return millisOf(right.occurredAt) - millisOf(left.occurredAt) || left.source.number - right.source.number || left.id.localeCompare(right.id)
 }
@@ -199,7 +201,7 @@ effect function openPullRequestOpportunities(registry: Registry, openPullRequest
       })
     }
   }
-  return opportunities.sort(compareOpportunities)
+  return opportunities.sort(compareOpportunities).slice(0, publishedOpportunityLimit)
 }
 
 function rankOf(ids: ReadonlyArray<string>) {
