@@ -1,0 +1,12 @@
+// spec/backend/accounts.md, "Confirmed closure ends every session, hides the membership, disconnects X and withdraws both email consents"
+import { assert, describe, it } from "@effect/vitest"
+import { xProfileQuery } from "../src/xConnection/routes.vibe"
+
+describe("public X profile", () => {
+  it("excludes a closed member", () => {
+    const text = JSON.stringify(xProfileQuery("actor"))
+    assert.include(text, "m.closed_at IS NULL")
+    assert.include(text, "l.public = 1")
+    assert.include(text, "m.public = 1")
+  })
+})

@@ -88,10 +88,14 @@ function invalidBody() {
   return xBare(postPointsXStart.invalidRequestNoStore)
 }
 
+export function xProfileQuery(actor: string) {
+  return sql`SELECT l.x_id AS id, l.username, l.verified_at AS verifiedAt FROM points_x_links l JOIN points_members m ON m.actor_id = l.actor_id WHERE l.actor_id = ${actor} AND l.public = 1 AND m.public = 1 AND m.closed_at IS NULL`
+}
+
 effect function profile(query: URLSearchParams) {
   const actor = query.get("actor") ?? ""
   if (!actorShape.test(actor)) return xBare(getPointsXProfile.invalidActor)
-  const link = try first(LinkRow, sql`SELECT l.x_id AS id, l.username, l.verified_at AS verifiedAt FROM points_x_links l JOIN points_members m ON m.actor_id = l.actor_id WHERE l.actor_id = ${actor} AND l.public = 1 AND m.public = 1`)
+  const link = try first(LinkRow, xProfileQuery(actor))
   return xJson(link ?? null)
 }
 
