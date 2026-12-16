@@ -273,11 +273,50 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+/** tsc options that take the next word as their value, so that value is never read as an output option. */
+const TSC_VALUES = new Set(["--target", "--module", "--moduleresolution", "--lib", "--types", "--typeroots", "--rootdir", "--rootdirs", "--baseurl", "--jsx", "--project", "-p", "--configfile", "--customconditions", "--modulesuffixes", "--maxnodemodulejsdepth", "--generatetrace", "--generatecpuprofile"]);
+
+/**
+ * The files a `tsc` command writes from its explicit output options: `--outDir`, `--outFile`, a `--declarationDir`
+ * when declarations are switched on, and the `--tsBuildInfoFile` of an incremental build. A bare `tsc` counts
+ * nothing, since the config may move or suppress the output, and `--noEmit` suppresses everything but the build info.
+ */
+function tscWrites(words: string[], dir: string): string[] {
+  if (words[0] !== "tsc") return [];
+  let outDir: string | undefined, outFile: string | undefined, declarationDir: string | undefined, buildInfo: string | undefined;
+  let noEmit = false, declaration = false, incremental = false;
+  const args = words.slice(1);
+  for (let at = 0; at < args.length; at++) {
+    const word = args[at]!;
+    if (word === "--") break;
+    const eq = word.indexOf("=");
+    const name = (eq === -1 ? word : word.slice(0, eq)).toLowerCase();
+    const inline = eq === -1 ? undefined : word.slice(eq + 1);
+    const value = () => inline ?? (args[at + 1] !== undefined && !args[at + 1]!.startsWith("-") ? args[++at] : undefined);
+    if (name === "--help" || name === "-h" || name === "--version" || name === "-v" || name === "--showconfig" || name === "--listfilesonly") return [];
+    else if (name === "--outdir") outDir = value();
+    else if (name === "--outfile") outFile = value();
+    else if (name === "--declarationdir") declarationDir = value();
+    else if (name === "--tsbuildinfofile") buildInfo = value();
+    else if (name === "--noemit") noEmit = inline !== "false";
+    else if (name === "--declaration" || name === "-d" || name === "--emitdeclarationonly") declaration = inline !== "false";
+    else if (name === "--incremental" || name === "--build" || name === "-b") incremental = inline !== "false";
+    else if (inline === undefined && TSC_VALUES.has(name)) value();
+  }
+  const writes = [
+    ...(noEmit ? [] : [outDir, outFile, ...(declaration ? [declarationDir] : [])]),
+    ...(incremental ? [buildInfo] : []),
+  ];
+  return writes.filter((target): target is string => Boolean(target)).map((target) => path.resolve(dir, target));
+}
+
+/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and the explicit output of a `tsc`, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = words;
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target))
+      .concat(tscWrites(command(words), dir));
   });
 }
 
