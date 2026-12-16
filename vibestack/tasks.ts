@@ -61,11 +61,11 @@ function isRuntimeToolchainTask(spec: string): boolean {
 }
 
 function isFormalToolchainRef(value: string): boolean {
-  return value.includes("toolchain.json") && !value.includes("toolchain-runtime.json");
+  return !value.startsWith("!") && value.split("/").pop() === "toolchain.json";
 }
 
 function isRuntimeToolchainRef(value: string): boolean {
-  return value.includes("toolchain-runtime.json");
+  return !value.startsWith("!") && value.split("/").pop() === "toolchain-runtime.json";
 }
 
 export function stripJsonc(text: string): string {
@@ -166,7 +166,7 @@ function matchingTaskKeys(taskMap: Record<string, unknown>, spec: string, contex
   return Object.keys(taskMap).filter((key) => key === spec || key.endsWith(`#${spec}`));
 }
 
-function resolveTaskNeeds(root: string, args: readonly string[], tasks: readonly string[], env: NodeJS.ProcessEnv, readJson = readJsonObject): TaskNeeds {
+export function resolveTaskNeeds(root: string, args: readonly string[], tasks: readonly string[], env: NodeJS.ProcessEnv, readJson = readJsonObject): TaskNeeds {
   const conservative: TaskNeeds = { toolchainFormal: true, toolchainRuntime: true, evaluator: true, reachesGen: true };
   const boundary = args.indexOf("--");
   const options = boundary < 0 ? args : args.slice(0, boundary);
