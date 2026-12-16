@@ -58,7 +58,7 @@ export function findBinaryIn(name: string, extraDirs: readonly string[] = []): s
     const candidate = path.join(dir, name);
     try {
       fs.accessSync(candidate, fs.constants.X_OK);
-      return candidate;
+      if (fs.statSync(candidate).isFile()) return candidate;
     } catch {
       continue;
     }
