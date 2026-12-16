@@ -1,0 +1,17 @@
+// spec/backend/listing.md, "A restricted project is closed on every public route and a paused one stays listed"
+import { assert, describe, it } from "@effect/vitest"
+import { listedProjectOf } from "../src/projects/public/reads.vibe"
+
+const good = { id: "my-project", revision: 3, manifest: JSON.stringify({ id: "my-project" }) }
+
+describe("listed project row", () => {
+  it("lists no unshaped project", () => {
+    assert.strictEqual(listedProjectOf({ ...good, revision: 0 }), undefined)
+    assert.strictEqual(listedProjectOf({ ...good, manifest: "not json" }), undefined)
+    assert.strictEqual(listedProjectOf({ ...good, manifest: JSON.stringify({ id: "other-project" }) }), undefined)
+    assert.strictEqual(listedProjectOf({ ...good, id: "Bad Id" }), undefined)
+  })
+  it("keeps a shaped project", () => {
+    assert.strictEqual(listedProjectOf(good)?.revision, 3)
+  })
+})

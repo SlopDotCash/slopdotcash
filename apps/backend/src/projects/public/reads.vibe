@@ -16,8 +16,27 @@ export effect function manifestJson(text: string, label: string) {
   return try Effect.try({ try: () => JSON.parse(text) as unknown, catch: () => new RowMismatch({ text: label, issue: "manifest is not JSON" }) })
 }
 
+export function listedProjectOf(row: { readonly id: string; readonly revision: number; readonly manifest: string }) {
+  let manifest: unknown
+  try {
+    manifest = JSON.parse(row.manifest) as unknown
+  } catch {
+    return undefined
+  }
+  const shaped = /^[a-z0-9](?:[a-z0-9-]{0,41}[a-z0-9])?$/u.test(row.id)
+    && Number.isSafeInteger(row.revision) && row.revision >= 1
+    && typeof manifest === "object" && manifest !== null && !Array.isArray(manifest)
+    && (manifest as { readonly id?: unknown }).id === row.id
+  return shaped ? row : undefined
+}
+
 export effect function listedProjects() {
-  return try rows(ListedRow, sql`SELECT id, revision, manifest FROM projects ORDER BY id`)
+  const found = try rows(ListedRow, sql`SELECT id, revision, manifest FROM projects ORDER BY id`)
+  return found.map((row) => {
+    const listed = listedProjectOf(row)
+    if (listed === undefined) throw new RowMismatch({ text: `project ${row.id}`, issue: "a listed project row is not shaped" })
+    return listed
+  })
 }
 
 export effect function listedRevisions() {
