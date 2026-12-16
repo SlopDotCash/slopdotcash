@@ -33,7 +33,7 @@ function readScriptNames(manifest: Record<string, unknown>): readonly string[] {
   const scripts = manifest.scripts;
   if (typeof scripts !== "object" || scripts === null || Array.isArray(scripts)) return [];
   return Object.entries(scripts)
-    .filter(([, value]) => typeof value === "string")
+    .filter(([, value]) => typeof value === "string" && value.trim().length > 0)
     .map(([name]) => name)
     .sort();
 }
