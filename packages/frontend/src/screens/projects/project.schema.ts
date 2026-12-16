@@ -49,7 +49,15 @@ const Participation = Schema.Union([
 
 const ReceiptActivatedAt = Schema.String.check(Schema.makeFilter((value) => /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/u.test(value) && Number.isFinite(Date.parse(value)) && new Date(value).toISOString() === value, { expected: "a project receipt policy state matches its activation and bindings" }));
 
-const ReceiptPolicy = Schema.Struct({ state: Schema.Literals(["pending-authority-activation", "active"]), activatedAt: Schema.NullOr(ReceiptActivatedAt), bindings: Schema.Array(Schema.Unknown) }).check(Schema.makeFilter((policy) => policy.state === "pending-authority-activation" ? policy.activatedAt === null && policy.bindings.length === 0 : policy.activatedAt !== null && policy.bindings.length > 0, { expected: "a project receipt policy state matches its activation and bindings" }));
+const ReceiptBinding = Schema.Struct({
+  policyRevision: Schema.String.check(Schema.makeFilter((value) => value.length <= 80 && /^[a-z0-9][a-z0-9._-]*$/u.test(value), { expected: "a project receipt policy state matches its activation and bindings" })),
+  activatedAt: ReceiptActivatedAt,
+  licenseSha256: Schema.String.check(Schema.makeFilter((value) => /^[0-9a-f]{64}$/u.test(value), { expected: "a project receipt policy state matches its activation and bindings" })),
+  inboundTermsSha256: Schema.NullOr(Schema.String.check(Schema.makeFilter((value) => /^[0-9a-f]{64}$/u.test(value), { expected: "a project receipt policy state matches its activation and bindings" }))),
+  prizeRulesSha256: Schema.NullOr(Schema.String.check(Schema.makeFilter((value) => /^[0-9a-f]{64}$/u.test(value), { expected: "a project receipt policy state matches its activation and bindings" }))),
+});
+
+const ReceiptPolicy = Schema.Struct({ state: Schema.Literals(["pending-authority-activation", "active"]), activatedAt: Schema.NullOr(ReceiptActivatedAt), bindings: Schema.Array(ReceiptBinding) }).check(Schema.makeFilter((policy) => { if (policy.state === "pending-authority-activation") return policy.activatedAt === null && policy.bindings.length === 0; if (policy.activatedAt === null || policy.bindings.length === 0 || policy.bindings[0]?.activatedAt !== policy.activatedAt) return false; const revisions = new Set(policy.bindings.map((binding) => binding.policyRevision)); return revisions.size === policy.bindings.length && policy.bindings.every((binding, index) => index === 0 || binding.activatedAt > (policy.bindings[index - 1]?.activatedAt ?? "")); }, { expected: "a project receipt policy state matches its activation and bindings" }));
 
 export const ProjectRecord = Schema.Struct({
   id: Schema.String,
