@@ -1,4 +1,4 @@
-// spec/slopbot/submissionFeeGate.md, "Story: Ask an outside contributor's deposit before the review, and close the pull request a day after an unpaid ask"
+// spec/slopbot/submissionFeeGate.md, "Story: Ask an outside contributor's deposit before the review, and close the pull request an hour after an unpaid ask"
 import { Effect, Layer, ManagedRuntime, Redacted, Schema } from "effect";
 import { FetchHttpClient } from "effect/http";
 import type { D1Database, SqlValue } from "@repo/platform/bindings";
