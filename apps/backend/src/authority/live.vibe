@@ -43,7 +43,7 @@ export function slopbotAccess(fetcher: Fetcher | undefined) {
 
 const unreachable = "Slopbot unreachable."
 const unanswered = "Check failed."
-const rolePattern = /^[A-Za-z0-9 _-]{1,64}$/u
+const rolePattern = /^(?:[A-Za-z0-9]|[A-Za-z0-9][A-Za-z0-9 _-]{0,62}[A-Za-z0-9])$/u
 
 export function scopeNote(repository: string): string {
   return `On GitHub, choose "Only select repositories" and pick ${repository}.`
@@ -53,7 +53,7 @@ function text(value: unknown): SetupText {
   return typeof value === "string" ? { kind: "text", value } : { kind: "other" }
 }
 
-function roleOf(value: unknown): SetupRole {
+export function roleOf(value: unknown): SetupRole {
   if (value === null) return { kind: "none" }
   return typeof value === "string" && rolePattern.test(value) ? { kind: "role", value } : { kind: "invalid" }
 }

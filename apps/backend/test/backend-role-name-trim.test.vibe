@@ -1,0 +1,16 @@
+// spec/backend/projects.md, "Authority is one read bound to the acting account and the stored repository"
+import { assert, describe, it } from "@effect/vitest"
+import { roleOf } from "../src/authority/live.vibe"
+
+describe("role name trim", () => {
+  it("refuses a padded or blank role name", () => {
+    assert.deepStrictEqual(roleOf(" admin "), { kind: "invalid" })
+    assert.deepStrictEqual(roleOf(" "), { kind: "invalid" })
+    assert.deepStrictEqual(roleOf("admin "), { kind: "invalid" })
+  })
+  it("keeps a named role and an absent one", () => {
+    assert.deepStrictEqual(roleOf("admin"), { kind: "role", value: "admin" })
+    assert.deepStrictEqual(roleOf("security reviewer"), { kind: "role", value: "security reviewer" })
+    assert.deepStrictEqual(roleOf(null), { kind: "none" })
+  })
+})
