@@ -70,5 +70,6 @@ export function reviewedSolanaOf(registry: Registry, network: string): ReviewedS
 
 /** @throws {never} */
 export function approvalKeys(registry: Registry): { readonly evm: ReadonlyArray<string>; readonly solana: ReadonlyArray<string> } {
-  return { evm: registry.evm.map((entry) => entry.authority.toLowerCase()), solana: registry.solana.map((entry) => entry.authority) };
+  const keys = (values: ReadonlyArray<string>) => [...new Set(values.filter((value) => value.trim() !== ""))];
+  return { evm: keys(registry.evm.map((entry) => entry.authority.toLowerCase())), solana: keys(registry.solana.map((entry) => entry.authority)) };
 }
