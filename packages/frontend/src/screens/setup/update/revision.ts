@@ -151,7 +151,7 @@ export function restoredEdit(text: string | null): Edit {
     const entry = saved[field];
     if (typeof entry === "string" && entry.length <= (field === "image" || field === "repositories" ? maxLongField : maxField)) fields[field] = entry;
   }
-  return { fields, baseRevision: typeof saved.baseRevision === "number" ? saved.baseRevision : -1 };
+  return { fields, baseRevision: typeof saved.baseRevision === "number" && Number.isInteger(saved.baseRevision) && saved.baseRevision >= -1 ? saved.baseRevision : -1 };
 }
 
 /** @throws {never} */
