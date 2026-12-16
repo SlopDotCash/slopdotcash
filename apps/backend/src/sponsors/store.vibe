@@ -145,20 +145,21 @@ export function receiptOfRow(row: ReceiptRow): SponsorProgrammeReceipt {
   }
 }
 
-export effect function isProjectOwner(projectId: string, githubId: string) {
-  const matched = try first(
-    OwnerMatchRow,
-    sql`SELECT 1 AS found FROM projects p
+export function isProjectOwnerQuery(projectId: string, githubId: string) {
+  return sql`SELECT 1 AS found FROM projects p
       LEFT JOIN project_applications a ON a.id = p.source_application_id
       LEFT JOIN project_revisions r ON r.project_id = p.id AND r.revision = 1
       WHERE p.id = ${projectId}
         AND (
           a.applicant_github_id = ${githubId}
           OR (p.source_application_id IS NULL AND r.actor_github_id = ${githubId})
-          OR json_extract(p.manifest, '$.steward.github.actorId') = ${githubId}
+          OR CAST(json_extract(p.manifest, '$.steward.github.actorId') AS TEXT) = ${githubId}
         )
-      LIMIT 1`,
-  )
+      LIMIT 1`
+}
+
+export effect function isProjectOwner(projectId: string, githubId: string) {
+  const matched = try first(OwnerMatchRow, isProjectOwnerQuery(projectId, githubId))
   return matched !== undefined
 }
 

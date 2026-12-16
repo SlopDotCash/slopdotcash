@@ -1,0 +1,11 @@
+// spec/backend/sponsorProgrammes.md, "The project owner can never withdraw or redirect a sponsor's balance"
+import { assert, describe, it } from "@effect/vitest"
+import { isProjectOwnerQuery } from "../src/sponsors/store.vibe"
+
+describe("sponsor project owner", () => {
+  it("casts a steward actorId before comparing", () => {
+    const text = JSON.stringify(isProjectOwnerQuery("proj", "7"))
+    assert.include(text, "CAST(json_extract(p.manifest, '$.steward.github.actorId') AS TEXT)")
+    assert.include(text, "applicant_github_id")
+  })
+})
