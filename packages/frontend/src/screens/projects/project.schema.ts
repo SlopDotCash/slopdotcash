@@ -39,6 +39,7 @@ const Bounty = Schema.Struct({
     asset: Schema.optional(Schema.Struct({ kind: Schema.Literals(["native", "stablecoin", "token"]), symbol: Schema.String })),
   }),
   funding: Schema.Struct({ state: Schema.String }),
+  sponsor: Schema.optional(Schema.Struct({ githubId: Schema.NullOr(Schema.String.check(Schema.isPattern(/^[1-9]\d{0,19}$/u))), name: Schema.optional(Schema.String) })),
   capacity: Schema.optional(Schema.Struct({ closesAt: Schema.NullOr(Schema.String) })),
 });
 
