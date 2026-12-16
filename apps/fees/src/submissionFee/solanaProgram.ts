@@ -140,6 +140,7 @@ function concatBytes(parts: readonly Uint8Array[]): Uint8Array {
 }
 
 function compactU16(value: number): Uint8Array {
+  if (!Number.isSafeInteger(value) || value < 0 || value > 0xffff) throw new RangeError("compact-u16 value is out of range");
   const out: number[] = [];
   let remaining = value;
   while (remaining >= 0x80) {
@@ -351,6 +352,7 @@ export function resolveInstruction(params: {
 export function buildSolanaMessage(payer: string, recentBlockhash: string, instructions: readonly SolanaInstruction[]): Uint8Array | undefined {
   const blockhashBytes = pubkeyBytes(recentBlockhash);
   if (blockhashBytes === undefined) return undefined;
+  if (instructions.length > 0xffff || instructions.some((ix) => ix.keys.length > 0xffff || ix.data.length > 0xffff)) return undefined;
   const metaMap = new Map<string, { isSigner: boolean; isWritable: boolean }>();
   metaMap.set(payer, { isSigner: true, isWritable: true });
   for (const ix of instructions) {
@@ -376,6 +378,7 @@ export function buildSolanaMessage(payer: string, recentBlockhash: string, instr
     else readonlyNonSigners.push(key);
   }
   const keys = [...writableSigners, ...readonlySigners, ...writableNonSigners, ...readonlyNonSigners];
+  if (keys.length > 0xffff) return undefined;
   const keyBytesList: Uint8Array[] = [];
   const indexByKey = new Map<string, number>();
   for (let i = 0; i < keys.length; i += 1) {
@@ -401,7 +404,7 @@ export function buildSolanaMessage(payer: string, recentBlockhash: string, instr
   return concatBytes([header, compactU16(keyBytesList.length), ...keyBytesList, blockhashBytes, compactU16(compiled.length), ...compiled]);
 }
 
-/** @throws {never} */
+/** @throws {RangeError} */
 export function buildUnsignedTransaction(message: Uint8Array, signatureCount = 1): Uint8Array {
   return concatBytes([compactU16(signatureCount), new Uint8Array(signatureCount * 64), message]);
 }
