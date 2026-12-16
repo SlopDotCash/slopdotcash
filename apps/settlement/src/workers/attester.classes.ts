@@ -31,8 +31,8 @@ function pinned(text: string | undefined): boolean {
   return trimmed !== undefined && trimmed !== "" && trimmed !== "[]";
 }
 
-function familyOf(env: AttesterWorkerEnv): "evm" | "solana" | undefined {
-  const network = env.PAYMENT_NETWORK ?? "";
+export function familyOf(env: AttesterWorkerEnv): "evm" | "solana" | undefined {
+  const network = (env.PAYMENT_NETWORK ?? "").trim().toLowerCase();
   return isNetworkKey(network) ? NETWORKS[network].family : undefined;
 }
 
