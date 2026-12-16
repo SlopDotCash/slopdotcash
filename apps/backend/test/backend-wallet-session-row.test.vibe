@@ -1,0 +1,19 @@
+// spec/backend/walletSignIn.md, "A wallet session ends at its expiry, at sign-out or when the account closes"
+import { assert, describe, it } from "@effect/vitest"
+import { walletSessionMemberOf } from "../src/session.vibe"
+
+const hash = "a".repeat(64)
+const good = { actor_id: "actor-1", github_id: "123", login: "ada", token_hash: hash }
+
+describe("wallet session row", () => {
+  it("serves no unshaped wallet session member", () => {
+    assert.strictEqual(walletSessionMemberOf({ ...good, github_id: "0" }, hash), undefined)
+    assert.strictEqual(walletSessionMemberOf({ ...good, login: "-ada" }, hash), undefined)
+    assert.strictEqual(walletSessionMemberOf(good, "b".repeat(64)), undefined)
+    assert.strictEqual(walletSessionMemberOf({ ...good, actor_id: " " }, hash), undefined)
+  })
+  it("keeps a shaped wallet session member", () => {
+    assert.strictEqual(walletSessionMemberOf(good, hash)?.login, "ada")
+    assert.strictEqual(walletSessionMemberOf(undefined, hash), undefined)
+  })
+})
