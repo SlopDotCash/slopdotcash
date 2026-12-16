@@ -1,0 +1,20 @@
+// spec/backend/repoRequests.md, "A flag counts for 90 days, renews in place and is withdrawn without being deleted"
+import { assert, describe, it } from "@effect/vitest"
+import { flagRowOf } from "../src/repoRequests/store.vibe"
+
+const good = {
+  repo_id: "42", github_id: "7", full_name: "octo/repo", created_at: "2026-12-01T00:00:00Z",
+  flagged_at: "2026-12-01T00:00:00Z", expires_at: "2027-03-01T00:00:00Z", withdrawn_at: null,
+}
+
+describe("repo flag row", () => {
+  it("loads no unshaped flag", () => {
+    assert.strictEqual(flagRowOf({ ...good, repo_id: "0" }), undefined)
+    assert.strictEqual(flagRowOf({ ...good, expires_at: "soon" }), undefined)
+    assert.strictEqual(flagRowOf({ ...good, expires_at: "2026-11-01T00:00:00Z" }), undefined)
+    assert.strictEqual(flagRowOf({ ...good, withdrawn_at: "" }), undefined)
+  })
+  it("keeps a shaped flag", () => {
+    assert.strictEqual(flagRowOf(good)?.repoId, "42")
+  })
+})

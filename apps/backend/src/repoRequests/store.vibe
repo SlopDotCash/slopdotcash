@@ -1,6 +1,6 @@
 // spec/backend/repoRequests.md, "A flag counts for 90 days, renews in place and is withdrawn without being deleted"; spec/backend/repoRequests.md, "The public board counts active flags per repository, never names who flagged, and leaves out a repository on Slop"
 import { isoAt, millisOf } from "@repo/platform/clock"
-import { type RowMismatch, decoded, first, rows, sql } from "@repo/platform/d1"
+import { RowMismatch, decoded, first, rows, sql } from "@repo/platform/d1"
 import { type Aggregate, type Decision, type Rows, load, update } from "@repo/platform/stored"
 import { type Event, type NotAState, type RepoFlag, type RepoRequests, apply, boardLimit, decodeEvent, decodeState, flagOf, live } from "../../gen/backend__repoRequests.effect.vibe"
 import { signedIn } from "../sender.auth.vibe"
@@ -9,21 +9,25 @@ schema FlagRow { repo_id: string; github_id: string; full_name: string; created_
 schema CountRow { n: number }
 schema BoardEntry { repo_id: string; n: number; newest: string; full_name: string }
 
-function flagOfRow(row: FlagRow): RepoFlag {
-  return {
-    repoId: row.repo_id,
-    account: row.github_id,
-    fullName: row.full_name,
-    createdAt: millisOf(row.created_at),
-    flaggedAt: millisOf(row.flagged_at),
-    expiresAt: millisOf(row.expires_at),
-    withdrawn: row.withdrawn_at !== null,
-  }
+export function flagRowOf(row: FlagRow): RepoFlag | undefined {
+  const createdAt = millisOf(row.created_at)
+  const flaggedAt = millisOf(row.flagged_at)
+  const expiresAt = millisOf(row.expires_at)
+  const withdrawnAt = row.withdrawn_at === null ? null : millisOf(row.withdrawn_at)
+  return /^[1-9][0-9]*$/u.test(row.repo_id) && /^[1-9][0-9]*$/u.test(row.github_id)
+    && /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?\/[A-Za-z0-9._-]{1,100}$/u.test(row.full_name)
+    && [createdAt, flaggedAt, expiresAt].every((at) => Number.isFinite(at))
+    && createdAt <= flaggedAt && flaggedAt < expiresAt
+    && (withdrawnAt === null || (Number.isFinite(withdrawnAt) && withdrawnAt >= flaggedAt))
+    ? { repoId: row.repo_id, account: row.github_id, fullName: row.full_name, createdAt, flaggedAt, expiresAt, withdrawn: row.withdrawn_at !== null }
+    : undefined
 }
 
 effect function flagsOf([found]: ReadonlyArray<Rows>) {
   const flagRows = try decoded(FlagRow, found ?? [], "repo requests")
-  return try decodeState({ now: try Clock.currentTimeMillis, flags: flagRows.map(flagOfRow) })
+  const flags = flagRows.map(flagRowOf)
+  if (flags.some((flag) => flag === undefined)) throw new RowMismatch({ text: "repo requests", issue: "a stored repo flag row is not shaped" })
+  return try decodeState({ now: try Clock.currentTimeMillis, flags: flags.filter((flag): flag is RepoFlag => flag !== undefined) })
 }
 
 function accountOf(by: string): Aggregate<RepoRequests, NotAState | RowMismatch, never> {
