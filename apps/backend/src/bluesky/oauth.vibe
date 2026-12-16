@@ -193,14 +193,22 @@ function documentAddress(did: string) {
   return host === undefined ? `${directory}/${did}` : `https://${host}/.well-known/did.json`
 }
 
+export function dataServerOf(services: ReadonlyArray<unknown>): string | undefined {
+  const origins = new Set<string | undefined>()
+  for (const raw of services) {
+    const service = Option.toArray(dataService(raw))[0]
+    if (service?.id === "#atproto_pds" && service.type === "AtprotoPersonalDataServer") origins.add(serverOrigin(service.serviceEndpoint))
+  }
+  return origins.size === 1 ? [...origins][0] : undefined
+}
+
 export effect function identityOf(did: string) {
   if (!didAccepted(did)) return did.startsWith("did:plc:") || did.startsWith("did:web:") ? notFound : unsupported
   const answer = try read(documentAddress(did), "application/json")
   if (answer === undefined || transientFailure(answer.status)) return failed("identity_document", answer)
   const document = answer.status === 200 ? Schema.decodeUnknownOption(DidDocument)(answer.value) : Option.none()
   if (Option.isNone(document) || document.value.id !== did) return notFound
-  const service = (document.value.service ?? []).flatMap((raw) => Option.toArray(dataService(raw))).find((each) => each.id === "#atproto_pds" && each.type === "AtprotoPersonalDataServer")
-  const dataServer = service === undefined ? undefined : serverOrigin(service.serviceEndpoint)
+  const dataServer = dataServerOf(document.value.service ?? [])
   const resourceAnswer = dataServer === undefined ? undefined : try read(`${dataServer}/.well-known/oauth-protected-resource`, "application/json")
   if (dataServer !== undefined && (resourceAnswer === undefined || transientFailure(resourceAnswer.status))) return failed("protected_resource", resourceAnswer)
   const resource = resourceAnswer?.status === 200 ? Schema.decodeUnknownOption(ProtectedResource)(resourceAnswer.value) : Option.none()

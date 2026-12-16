@@ -1,0 +1,17 @@
+// spec/backend/blueskyReply.md, "An account is found from its handle, and only one whose data server names a single authorization server is signed in"
+import { assert, describe, it } from "@effect/vitest"
+import { dataServerOf } from "../src/bluesky/oauth.vibe"
+
+const pds = (serviceEndpoint: string) => ({ id: "#atproto_pds", type: "AtprotoPersonalDataServer", serviceEndpoint })
+
+describe("did data server once", () => {
+  it("refuses two different data servers for one DID", () => {
+    assert.deepStrictEqual(dataServerOf([pds("https://one.example.com"), pds("https://two.example.com")]), undefined)
+    assert.deepStrictEqual(dataServerOf([pds("https://one.example.com"), pds("http://one.example.com")]), undefined)
+  })
+  it("keeps one data server, named once or twice", () => {
+    assert.deepStrictEqual(dataServerOf([pds("https://one.example.com")]), "https://one.example.com")
+    assert.deepStrictEqual(dataServerOf([pds("https://one.example.com"), pds("https://one.example.com")]), "https://one.example.com")
+    assert.deepStrictEqual(dataServerOf([]), undefined)
+  })
+})
