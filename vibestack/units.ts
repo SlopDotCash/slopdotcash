@@ -636,22 +636,31 @@ function projectionOf(output: any, name: string): Typed | undefined {
   return { ir: { modules: [module], types }, signature: signatureOf(output, name) };
 }
 
-function encodeIrBigInts(value: unknown): unknown {
+export function encodeIrBigInts(value: unknown): unknown {
   if (typeof value === "bigint") return { "#vb_bigint": value.toString() };
   if (Array.isArray(value)) return value.map(encodeIrBigInts);
   if (!value || typeof value !== "object") return value;
+  const entries = Object.entries(value);
+  // A literal object shaped like a marker (or like this escape) is escaped, so decoding never invents a bigint.
+  if (entries.length === 1 && (entries[0][0] === "#vb_bigint" || entries[0][0] === "#vb_literal")) {
+    return { "#vb_literal": [entries[0][0], encodeIrBigInts(entries[0][1])] };
+  }
   const out: Record<string, unknown> = {};
-  for (const [k, v] of Object.entries(value)) out[k] = encodeIrBigInts(v);
+  for (const [k, v] of entries) out[k] = encodeIrBigInts(v);
   return out;
 }
 
-function decodeIrBigInts(value: unknown): unknown {
+export function decodeIrBigInts(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(decodeIrBigInts);
   if (!value || typeof value !== "object") return value;
   const rec = value as Record<string, unknown>;
   const keys = Object.keys(rec);
   if (keys.length === 1 && keys[0] === "#vb_bigint" && typeof rec["#vb_bigint"] === "string") {
     return BigInt(rec["#vb_bigint"]);
+  }
+  if (keys.length === 1 && keys[0] === "#vb_literal" && Array.isArray(rec["#vb_literal"]) && rec["#vb_literal"].length === 2) {
+    const [key, inner] = rec["#vb_literal"] as [string, unknown];
+    return { [key]: decodeIrBigInts(inner) };
   }
   const out: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(rec)) out[k] = decodeIrBigInts(v);
