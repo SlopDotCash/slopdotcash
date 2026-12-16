@@ -78,7 +78,7 @@ export const ProjectRecord = Schema.Struct({
   const prize = terms.externalPrize;
   return terms.repositoryLicense?.state === "verified" && digest(terms.repositoryLicense.fileSha256)
     && terms.inbound !== undefined && terms.inbound.mode !== "unknown" && digest(terms.inbound.fileSha256)
-    && (prize === undefined || prize === null || (digest(prize.rulesSha256) && prize.rulesCapturedAt !== null && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/u.test(prize.rulesCapturedAt) && new Date(prize.rulesCapturedAt).toISOString() === prize.rulesCapturedAt && prize.version !== "unknown"));
+    && (prize === undefined || prize === null || (digest(prize.rulesSha256) && prize.rulesCapturedAt !== null && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/u.test(prize.rulesCapturedAt) && new Date(prize.rulesCapturedAt).toISOString() === prize.rulesCapturedAt && prize.version.trim().length >= 1 && prize.version.length <= 240 && prize.version.trim().toLowerCase() !== "unknown"));
 }, { expected: "an active receipt policy rests on verified immutable terms" }));
 
 export type ProjectRecord = typeof ProjectRecord.Type;
