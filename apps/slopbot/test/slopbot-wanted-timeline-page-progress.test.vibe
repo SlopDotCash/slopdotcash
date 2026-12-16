@@ -1,0 +1,94 @@
+// spec/slopbot/submissionFeeGate.md, "A paid fee runs the held review, and Slopbot sets only a due outcome on a paid row"
+import { assert, it } from "@effect/vitest"
+import { GitHub } from "@repo/platform/github"
+import { RegistryManifests } from "@repo/ports/backend"
+import { wantedLink } from "../src/fee/wanted.vibe"
+
+const pull = { installationId: 9601, repositoryId: 8401, owner: "ada", repo: "widgets", number: 7 }
+const openedAt = "2026-11-22T12:00:00Z"
+const triage = { __typename: "LabeledEvent", id: "LE_1", createdAt: "2026-11-22T11:58:00Z", label: { name: "triage" } }
+const wanted = { __typename: "LabeledEvent", id: "LE_2", createdAt: "2026-11-22T11:59:00Z", label: { name: "slop-wanted" } }
+const kept = { __typename: "LabeledEvent", id: "LE_3", createdAt: "2026-11-22T11:57:00Z", label: { name: "slop-keep-fee" } }
+
+interface IssuePage {
+  readonly nodes: ReadonlyArray<typeof triage>
+  readonly hasNextPage: boolean
+  readonly endCursor: string | null
+}
+
+function wantedPage(issuePage: IssuePage, pullNodes: ReadonlyArray<typeof triage>, hasPreviousPage: boolean, startCursor: string | null) {
+  return {
+    repository: {
+      pullRequest: {
+        createdAt: openedAt,
+        body: "",
+        timelineItems: { pageInfo: { hasPreviousPage, startCursor }, nodes: pullNodes },
+        closingIssuesReferences: {
+          nodes: [{ number: 3, repository: { databaseId: 8401 }, timelineItems: { pageInfo: { hasNextPage: issuePage.hasNextPage, endCursor: issuePage.endCursor }, nodes: issuePage.nodes } }],
+        },
+      },
+    },
+  }
+}
+
+effect function checked(issuePage: (reads: number) => IssuePage, olderPage: ((reads: number) => { nodes: ReadonlyArray<typeof triage>; hasPreviousPage: boolean; startCursor: string | null }) | undefined) {
+  const counter = { issueReads: 0, pullReads: 0 }
+  const unsupported = () => die("Unexpected wanted provider method")
+  provide Layer.mergeAll(
+    Layer.succeed(GitHub, {
+      json: unsupported, pages: unsupported, bytes: unsupported, send: unsupported, status: unsupported,
+      graphql: (query, variables, schema) => effect {
+        if (query.includes("issue(number")) {
+          counter.issueReads += 1
+          const current = issuePage(counter.issueReads)
+          return try orDie(Schema.decodeUnknownEffect(schema)({ repository: { issue: { timelineItems: { pageInfo: { hasNextPage: current.hasNextPage, endCursor: current.endCursor }, nodes: current.nodes } } } }))
+        }
+        counter.pullReads += 1
+        if (variables.before === null || variables.before === undefined || olderPage === undefined) {
+          return try orDie(Schema.decodeUnknownEffect(schema)(wantedPage({ nodes: [triage], hasNextPage: true, endCursor: "cursor-0" }, [triage], olderPage !== undefined, olderPage === undefined ? null : "start-0")))
+        }
+        const older = olderPage(counter.pullReads - 1)
+        return try orDie(Schema.decodeUnknownEffect(schema)(wantedPage({ nodes: [wanted], hasNextPage: false, endCursor: null }, older.nodes, older.hasPreviousPage, older.startCursor)))
+      },
+    }),
+    Layer.succeed(RegistryManifests, { current: () => effect { return [] }, project: () => effect { return undefined } }),
+  ) {
+    const result = try wantedLink(pull, "fee-journeys", olderPage !== undefined)
+    return { invited: result.invited, keepMarkedAt: result.keepMarkedAt, issueReads: counter.issueReads, pullReads: counter.pullReads }
+  }
+}
+
+it.effect('The wanted link refuses a closing-issue timeline page that adds no new label events or repeats an earlier cursor instead of paging on, while terminal pages still decide from the events read (spec/slopbot/submissionFeeGate.md, "A paid fee runs the held review, and Slopbot sets only a due outcome on a paid row")', () => effect {
+  const emptyPage = try checked((reads) => ({ nodes: [], hasNextPage: reads < 8, endCursor: `empty-${reads}` }), undefined)
+  const duplicatePage = try checked((reads) => ({ nodes: [triage], hasNextPage: reads < 8, endCursor: `dup-${reads}` }), undefined)
+  const cycle = try checked((reads) => reads % 2 === 1
+    ? { nodes: [wanted], hasNextPage: true, endCursor: "cursor-b" }
+    : { nodes: [{ ...triage, id: "LE_9" }], hasNextPage: true, endCursor: "cursor-0" }, undefined)
+  const honest = try checked(() => ({ nodes: [wanted], hasNextPage: false, endCursor: null }), undefined)
+  const terminalEmpty = try checked(() => ({ nodes: [], hasNextPage: false, endCursor: null }), undefined)
+  const terminalSameCursor = try checked(() => ({ nodes: [wanted], hasNextPage: false, endCursor: "cursor-0" }), undefined)
+  try Effect.try(() => assert.deepStrictEqual(
+    { emptyPage, duplicatePage, cycle, honest, terminalEmpty, terminalSameCursor },
+    {
+      emptyPage: { invited: "LinkUnread", keepMarkedAt: 0, issueReads: 1, pullReads: 1 },
+      duplicatePage: { invited: "LinkUnread", keepMarkedAt: 0, issueReads: 1, pullReads: 1 },
+      cycle: { invited: "LinkUnread", keepMarkedAt: 0, issueReads: 2, pullReads: 1 },
+      honest: { invited: "InvitedWork", keepMarkedAt: 0, issueReads: 1, pullReads: 1 },
+      terminalEmpty: { invited: "NotInvited", keepMarkedAt: 0, issueReads: 1, pullReads: 1 },
+      terminalSameCursor: { invited: "InvitedWork", keepMarkedAt: 0, issueReads: 1, pullReads: 1 },
+    },
+  ))
+})
+
+it.effect('The keep-mark read refuses an older pull timeline page that adds no new label events instead of paging on, and an honest older page still finds the keep mark (spec/slopbot/submissionFeeGate.md, "A paid fee runs the held review, and Slopbot sets only a due outcome on a paid row")', () => effect {
+  const invitedIssue = () => ({ nodes: [wanted], hasNextPage: false, endCursor: null })
+  const duplicateOlder = try checked(invitedIssue, (reads) => ({ nodes: [triage], hasPreviousPage: reads < 8, startCursor: `dup-start-${reads}` }))
+  const honestOlder = try checked(invitedIssue, () => ({ nodes: [kept], hasPreviousPage: false, startCursor: null }))
+  try Effect.try(() => assert.deepStrictEqual(
+    { duplicateOlder, honestOlder },
+    {
+      duplicateOlder: { invited: "LinkUnread", keepMarkedAt: 0, issueReads: 1, pullReads: 2 },
+      honestOlder: { invited: "InvitedWork", keepMarkedAt: 1795348620, issueReads: 1, pullReads: 2 },
+    },
+  ))
+})
