@@ -1,0 +1,14 @@
+// spec/security/program.md, "Funding state comes only from a fresh finalized bounty-vault snapshot"
+import { assert, describe, it } from "@effect/vitest"
+import { bountyFundingState, fundingOf } from "../src/projects/owner/setup.vibe"
+
+describe("setup bounty funding", () => {
+  it("reads only a verified state as verified", () => {
+    assert.strictEqual(bountyFundingState("verified"), "verified")
+    assert.strictEqual(bountyFundingState("pledged"), "pledged")
+    assert.strictEqual(bountyFundingState(undefined), "pledged")
+    assert.strictEqual(bountyFundingState("funded"), "pledged")
+    const shown = fundingOf({ securityBounty: { rewardMode: "bounty-only", amount: { network: "base", currency: "USDC", grossMinor: "100", decimals: 6 } } }) as { readonly state: string }
+    assert.strictEqual(shown.state, "pledged")
+  })
+})

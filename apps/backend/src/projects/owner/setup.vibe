@@ -190,11 +190,15 @@ function admissionNote(state: Registry, manifest: Json): string {
   return `Admission scan of revision ${latestOf(state.security, repository).revision}`
 }
 
-function fundingOf(manifest: Json): unknown {
+export function bountyFundingState(state: unknown): string {
+  return state === "verified" ? "verified" : "pledged"
+}
+
+export function fundingOf(manifest: Json): unknown {
   const bounty = objectOf(manifest.securityBounty)
   if (bounty?.rewardMode === "bounty-only") {
     const amount = objectOf(bounty.amount) ?? {}
-    return { mode: "bounty", network: amount.network, symbol: amount.currency, awardAmountMinor: amount.grossMinor, decimals: amount.decimals, state: objectOf(bounty.funding)?.state === "pledged" ? "pledged" : "verified" }
+    return { mode: "bounty", network: amount.network, symbol: amount.currency, awardAmountMinor: amount.grossMinor, decimals: amount.decimals, state: bountyFundingState(objectOf(bounty.funding)?.state) }
   }
   const reward = objectOf(manifest.reward) ?? {}
   if (reward.kind !== "monthly-pool" || typeof reward.monthlyCapMinor !== "string" || !/^[0-9]*[1-9][0-9]*$/u.test(reward.monthlyCapMinor)) return { mode: "none" }
