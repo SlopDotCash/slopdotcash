@@ -291,10 +291,26 @@ function parseTomlSectionName(file: string, section: string): string | undefined
   try { text = fs.readFileSync(file, "utf8"); } catch { return undefined; }
   let inSection = false;
   for (const rawLine of text.split(/\r?\n/)) {
-    const line = rawLine.replace(/#.*$/, "").trim();
+    // A `#` inside a quoted name is part of the name, not a comment.
+    let quoted: string | undefined;
+    let end = rawLine.length;
+    for (let i = 0; i < rawLine.length; i++) {
+      const ch = rawLine[i]!;
+      if (quoted) {
+        if (ch === "\\" && quoted === '"') i++;
+        else if (ch === quoted) quoted = undefined;
+      } else if (ch === '"' || ch === "'") quoted = ch;
+      else if (ch === "#") { end = i; break; }
+    }
+    const line = rawLine.slice(0, end).trim();
     if (!line) continue;
     if (line.startsWith("[")) {
-      inSection = line === `[${section}]`;
+      // TOML allows spaces around the brackets and dots: `[ tool . pyright ]`.
+      const header = /^\[\s*([^\]]+?)\s*\]/.exec(line);
+      const named = header && !line.startsWith("[[")
+        ? header[1]!.split(".").map((part) => part.trim().replace(/^["']|["']$/g, "")).join(".")
+        : undefined;
+      inSection = named === section;
       continue;
     }
     if (!inSection) continue;
