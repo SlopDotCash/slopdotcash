@@ -36,4 +36,8 @@ it('refuses a project where project links are shaped allowed https urls under sh
   expect(projectOf(projectOfFields({ links: { repository: "https://github.com/demo/demo", x: "https://x.com/demo/extra" } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ links: { issues: "https://github.com/demo/demo/issues" } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ links: { repository: "https://github.com/demo/demo", website: "https://example..com" } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ links: { repository: "https://github.com/demo/demo", website: "https://example.com/a b" } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ links: { repository: "https://github.com/demo/demo", website: "https://example.com\\@evil.com" } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ links: { repository: "https://github.com/demo/demo\n" } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ links: { repository: "https://github.com/demo/demo", website: "https://example.com/a\tb" } }))).toBeUndefined();
 });
