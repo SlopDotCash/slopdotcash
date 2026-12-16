@@ -1,0 +1,19 @@
+// spec/backend/wantedItems.md, "Only a current owner adds an item, to a repository the project lists, with a title and a description"
+import { assert, describe, it } from "@effect/vitest"
+import { listedPaths } from "../src/projects/wantedItems/routes.vibe"
+
+const manifest = { repositories: [
+  { id: "Ada/One", githubUrl: "https://github.com/Ada/One", aliases: ["ada/one", " ", "ada"] },
+  { id: "ada/two", aliases: ["ADA/TWO", "ada/two"] },
+] }
+
+describe("listed repository paths", () => {
+  it("lists each shaped repository path once", () => {
+    assert.deepStrictEqual(listedPaths(manifest as never), ["ada/one", "ada/two"])
+    assert.deepStrictEqual(listedPaths({ repositories: [{ id: "" }] } as never), [])
+  })
+  it("keeps shaped listed paths", () => {
+    assert.deepStrictEqual(listedPaths({ repositories: [{ id: "ada/one" }] } as never), ["ada/one"])
+    assert.deepStrictEqual(listedPaths({} as never), [])
+  })
+})

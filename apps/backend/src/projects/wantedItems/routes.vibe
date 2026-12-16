@@ -58,7 +58,8 @@ function currentOf(entry: unknown): string | undefined {
 
 export function listedPaths(manifest: Json): ReadonlyArray<string> {
   const listed = Array.isArray(manifest.repositories) ? manifest.repositories : []
-  return listed.flatMap((entry) => identitiesOf(entry))
+  const shaped = /^[^\s/]+\/[^\s/]+$/u
+  return [...new Set(listed.flatMap((entry) => identitiesOf(entry)).filter((path) => shaped.test(path)))]
 }
 
 export function canonicalRepositoryPath(manifest: Json, repository: string): string | undefined {
