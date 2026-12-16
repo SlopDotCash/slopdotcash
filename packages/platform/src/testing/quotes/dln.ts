@@ -120,7 +120,8 @@ export function dln(chains: { readonly evm?: Readonly<Record<string, string>>; r
   /** @throws {Error} */
   async function evmOrder(order: DlnEvmOrder, query: Query) {
     const { srcChainTokenIn: giveToken, srcChainOrderAuthorityAddress: patchAuthority, dstChainTokenOut: takeToken, dstChainTokenOutRecipient: receiver, dstChainOrderAuthorityAddress: orderAuthority, srcAllowedCancelBeneficiary: cancelBeneficiary } = query;
-    if (!isAddress(giveToken, { strict: false }) || !isAddress(patchAuthority, { strict: false }) || !isHex(takeToken) || !isHex(receiver) || !isHex(orderAuthority) || !isHex(cancelBeneficiary))
+    const nonEmptyHex = (value: string) => isHex(value) && value.length > 2;
+    if (!isAddress(giveToken, { strict: false }) || !isAddress(patchAuthority, { strict: false }) || !nonEmptyHex(takeToken) || !nonEmptyHex(receiver) || !nonEmptyHex(orderAuthority) || !nonEmptyHex(cancelBeneficiary))
       return failure(400, 2, "INVALID_QUERY_PARAMETERS", "Order addresses must be hex");
     const nativeFee = order.nativeFee ?? await chainFee(chains.evm?.[order.srcChainId.toString()] ?? "", order.source);
     const data = encodeFunctionData({
