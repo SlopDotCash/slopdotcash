@@ -618,4 +618,3 @@ describe("redact/polyglot & web3 secret redaction", () => {
     }
   });
   });
-});
