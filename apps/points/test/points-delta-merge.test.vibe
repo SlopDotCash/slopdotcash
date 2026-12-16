@@ -226,13 +226,13 @@ describe(`Merge a delta into the base (${rule})`, () => {
         const enough = try directDelta(world, base, cutoff, { rounds: 2, items: 3 })
         const rounds = try Effect.flip(directDelta(world, base, cutoff, { rounds: 1, items: 3 }))
         const items = try Effect.flip(directDelta(world, base, cutoff, { rounds: 2, items: 2 }))
-        const dirty = Array.from({ length: 5001 }, (_, index) => `PR_missing${index}`)
+        const dirty = Array.from({ length: 40_001 }, (_, index) => `PR_missing${index}`)
         const defaults = try Effect.flip(collected(world, cutoff, { mode: "delta", base: { ...base, dirty } }))
         try check(() => {
           assert.deepStrictEqual(new Set(enough.reread), new Set([world.ids.stacked, world.ids.paired, world.ids.bulk]))
           assert.deepStrictEqual([tagOf(rounds), messageOf(rounds)], ["DeltaRefused", "A delta still reached new items after 1 rounds; read everything instead"])
           assert.deepStrictEqual([tagOf(items), messageOf(items)], ["DeltaRefused", "A delta would read more than 2 items again; read everything instead"])
-          assert.deepStrictEqual([tagOf(defaults), messageOf(defaults)], ["DeltaRefused", "A delta would read more than 5000 items again; read everything instead"])
+          assert.deepStrictEqual([tagOf(defaults), messageOf(defaults)], ["DeltaRefused", "A delta would read more than 40000 items again; read everything instead"])
         })
       })
     }
