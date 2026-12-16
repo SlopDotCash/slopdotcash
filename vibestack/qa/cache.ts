@@ -476,7 +476,7 @@ export function getDefaultBranch(root: string): string {
     const packedRefs = path.join(commonDir, "packed-refs");
     if (isFile(packedRefs)) {
       try {
-        const text = fs.readFileSync(packedRefs, "utf8");
+        const text = fs.readFileSync(packedRefs, "utf8").replace(/\r\n?/g, "\n");
         for (const candidate of DEFAULT_BRANCH_CANDIDATES) {
           if (text.includes(` refs/heads/${candidate}\n`) || text.endsWith(` refs/heads/${candidate}`)) {
             return candidate;
