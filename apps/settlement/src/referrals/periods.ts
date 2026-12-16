@@ -5,7 +5,7 @@ import { type Period, parsePeriod, periodEndSeconds, periodStartSeconds, shiftPe
 export const FIRST_REFERRAL_PERIOD = "2026-11";
 
 const DAY_MILLIS = 86_400_000;
-const INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/u;
+const INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$/u;
 
 /** @throws {never} */
 export function ordinalOf(period: Period): number {
@@ -49,7 +49,7 @@ export function calendarDate(iso: string): CalendarDate | undefined {
   if (!Number.isFinite(millis)) return undefined;
   const date = new Date(millis);
   const dot = iso.indexOf(".");
-  const canonical = dot < 0 ? `${iso.slice(0, -1)}.000Z` : `${iso.slice(0, dot)}.${iso.slice(dot + 1, -1).padEnd(3, "0")}Z`;
+  const canonical = dot < 0 ? `${iso.slice(0, -1)}.000Z` : `${iso.slice(0, dot)}.${iso.slice(dot + 1, -1).padEnd(3, "0").slice(0, 3)}Z`;
   if (date.toISOString() !== canonical) return undefined;
   return {
     year: date.getUTCFullYear(),
