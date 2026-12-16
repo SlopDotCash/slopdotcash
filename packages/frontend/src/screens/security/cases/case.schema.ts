@@ -115,9 +115,11 @@ export const SecurityCase = Schema.Struct({
   deposit: Schema.optional(Schema.NullOr(Schema.Unknown)),
 });
 
+const named = Schema.String.check(Schema.isPattern(/^\S(?:.*\S)?$/u));
+
 export const CaseList = Schema.Struct({
   viewer: Schema.Struct({ githubId: Schema.String, githubLogin: Schema.String }),
-  programs: Schema.Array(Schema.Struct({ projectId: Schema.String, roles: Schema.Array(Schema.String) })),
+  programs: Schema.Array(Schema.Struct({ projectId: Schema.String, roles: Schema.Array(named) })),
   cases: Schema.Array(SecurityCase),
   authorityUnavailable: Schema.optional(Schema.Boolean),
 });
