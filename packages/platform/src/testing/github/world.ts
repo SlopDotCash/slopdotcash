@@ -355,7 +355,11 @@ export function epochSeconds(iso: string): number {
 
 /** @throws {never} */
 export function sortedByTime<T extends { readonly createdAt: string; readonly id: number }>(values: ReadonlyArray<T>): T[] {
-  return [...values].sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id - b.id);
+  return [...values].sort((a, b) => {
+    const left = Date.parse(a.createdAt), right = Date.parse(b.createdAt);
+    const order = Number.isNaN(left) || Number.isNaN(right) ? a.createdAt.localeCompare(b.createdAt) : left - right;
+    return order || a.id - b.id;
+  });
 }
 
 export interface UserInput { readonly id: number; readonly login: string; readonly nodeId?: string; readonly createdAt?: string; readonly type?: "User" | "Bot"; readonly name?: string }
