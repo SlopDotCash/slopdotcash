@@ -49,6 +49,7 @@ const Participation = Schema.Union([
 
 export const ProjectRecord = Schema.Struct({
   id: Schema.String,
+  schemaVersion: Schema.optional(Schema.String),
   slug: Schema.String,
   name: Schema.String,
   description: Schema.String,
@@ -63,7 +64,7 @@ export const ProjectRecord = Schema.Struct({
   rewardAsset: Schema.optional(Asset),
   securityBounty: Schema.optional(Bounty),
   escrow: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Struct({ network: Schema.String, vault: Schema.String, kind: Schema.optional(Schema.String) })) })),
-});
+}).check(Schema.makeFilter((project) => project.schemaVersion === undefined || project.schemaVersion === "1", { expected: "the project schema version is the supported version" }));
 
 export type ProjectRecord = typeof ProjectRecord.Type;
 
