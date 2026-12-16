@@ -73,7 +73,15 @@ export function impactBps(amountInUsd: unknown, amountOutUsd: unknown): number {
 
 /** @throws {never} */
 export function hopsOf(route: unknown): number | null {
-  return Array.isArray(route) ? (route as unknown[][]).flat().length : null;
+  if (!Array.isArray(route)) return null;
+  let hops = 0;
+  for (const leg of route) {
+    for (const pool of Array.isArray(leg) ? leg : [leg]) {
+      if (pool === null || typeof pool !== "object" || Array.isArray(pool)) return null;
+      hops += 1;
+    }
+  }
+  return hops;
 }
 
 /** @throws {never} */
