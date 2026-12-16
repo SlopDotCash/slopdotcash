@@ -6,11 +6,13 @@ export function createRunnerCancellation() {
   const handlers = new Map();
   let exitCode = 0;
   const record = (status) => {
+    // A process exit code is one byte: 300 would reach the shell as 44 and
+    // -1 as 255, so an out-of-range status records as a plain failure.
     if (Number.isInteger(status) && status !== 0 && exitCode === 0)
-      exitCode = status;
+      exitCode = status >= 1 && status <= 255 ? status : 1;
   };
   const abort = (status = 1) => {
-    record(status);
+    record(status === 0 ? 1 : status);
     controller.abort();
   };
   for (const [signal, status] of [
