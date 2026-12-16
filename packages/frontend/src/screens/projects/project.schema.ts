@@ -47,6 +47,8 @@ const Participation = Schema.Union([
   Schema.Struct({ state: Schema.Literal("permission-required") }),
 ]);
 
+const ContributorSkill = Schema.Struct({ id: Schema.String, sourcePath: Schema.String, publicPath: Schema.String, publishAtRoot: Schema.optional(Schema.Boolean) });
+
 export const ProjectRecord = Schema.Struct({
   id: Schema.String,
   slug: Schema.String,
@@ -63,7 +65,8 @@ export const ProjectRecord = Schema.Struct({
   rewardAsset: Schema.optional(Asset),
   securityBounty: Schema.optional(Bounty),
   escrow: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Struct({ network: Schema.String, vault: Schema.String, kind: Schema.optional(Schema.String) })) })),
-});
+  skill: Schema.optional(ContributorSkill),
+}).check(Schema.makeFilter((project) => { const skill = project.skill; if (skill === undefined) return true; const expectedId = `contribute-to-${project.id}`; return skill.id === expectedId && (skill.sourcePath === `skills/${expectedId}` || skill.sourcePath === "skills/project-contributor-template") && skill.publicPath === `/projects/${project.id}/skill.md`; }, { expected: "a project contributor skill matches its project identity" }));
 
 export type ProjectRecord = typeof ProjectRecord.Type;
 
