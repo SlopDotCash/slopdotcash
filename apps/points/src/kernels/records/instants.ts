@@ -26,7 +26,7 @@ export function instantAt(year: number, month: number, day: number): number {
 
 /** @throws {never} */
 export function isInstant(at: number): boolean {
-  return at >= 0 && periodOf(at) <= lastMonth && at % 100 < daysInMonth(Math.floor(periodOf(at) / 12), periodOf(at) % 12 + 1);
+  return Number.isSafeInteger(at) && at >= 0 && periodOf(at) <= lastMonth && at % 100 < daysInMonth(Math.floor(periodOf(at) / 12), periodOf(at) % 12 + 1);
 }
 
 function digitAt(text: string, at: number): number {
