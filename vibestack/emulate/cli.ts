@@ -202,15 +202,17 @@ function sanitizeFilenameSegment(input: string): string {
   );
 }
 
-function defaultCaptureFile(service: string, method: string, rawUrl: string): string {
+export function defaultCaptureFile(service: string, method: string, rawUrl: string): string {
   let pathSlug: string;
+  let querySlug = "";
   try {
     const parsed = new URL(rawUrl);
     pathSlug = sanitizeFilenameSegment(parsed.pathname);
+    if (parsed.search) querySlug = `-${sanitizeFilenameSegment(parsed.search.slice(1))}`;
   } catch {
     pathSlug = "endpoint";
   }
-  return path.posix.join("emulators", "captures", sanitizeFilenameSegment(service), `${method.toLowerCase()}-${pathSlug}.json`);
+  return path.posix.join("emulators", "captures", sanitizeFilenameSegment(service), `${sanitizeFilenameSegment(method)}-${pathSlug}${querySlug}.json`);
 }
 
 function resolveEmulatorTarget(
