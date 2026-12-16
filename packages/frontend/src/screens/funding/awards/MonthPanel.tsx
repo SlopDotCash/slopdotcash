@@ -34,6 +34,10 @@ export type MonthPanelProps = {
   release?: ReactNode;
 };
 
+export function allocationFeeBase(grossBase: string): bigint | null {
+  return /^\d+$/u.test(grossBase) ? ordinaryFeeBase(BigInt(grossBase)) : null;
+}
+
 type Draft = { readonly value: string; readonly base: string; readonly reason: string };
 
 function Time({ seconds }: { seconds: number }) {
@@ -186,13 +190,13 @@ function Proposal({ view, state, busy = false, savedActor, onSave, onFinalize }:
       ) : (
         <ul aria-label="Allocations" className="flex flex-col divide-y divide-border">
           {proposal.allocations.map((row) => {
-            const fee = ordinaryFeeBase(BigInt(row.grossBase));
+            const fee = allocationFeeBase(row.grossBase);
             return (
               <ListItem
                 key={row.githubUserId}
                 title={row.login}
                 detail={`Proposed ${amount(row.proposedGrossBase)}`}
-                trailing={<AwardAmounts gross={amount(row.grossBase)} net={amount((BigInt(row.grossBase) - fee).toString())} fee={amount(fee.toString())} />}
+                trailing={<AwardAmounts gross={amount(row.grossBase)} net={fee === null ? "—" : amount((BigInt(row.grossBase) - fee).toString())} fee={fee === null ? "—" : amount(fee.toString())} />}
                 actions={
                   state.manages && !state.month.fixed ? (
                     <AllocationEditor row={row} view={view} state={state} draft={draftOf(row)} busy={busy} saved={savedActor === row.githubUserId} onDraft={setDraft(row.githubUserId)} onSave={onSave} />
