@@ -26,11 +26,11 @@ const Analysis = Schema.Struct({
   remediation: Schema.NullOr(Schema.String),
 });
 
-const AppealTriage = Schema.Struct({
+export const AppealTriage = Schema.Struct({
   state: Schema.Literals(["running", "complete", "failed", "unavailable"]),
   proposedOutcome: Schema.NullOr(Schema.String),
   rationale: Schema.NullOr(Schema.String),
-  confidence: Schema.NullOr(Schema.Number),
+  confidence: Schema.NullOr(Schema.Number.check(Schema.isBetween({ minimum: 0, maximum: 1 }))),
   escalationReasons: Schema.Array(Schema.String),
 });
 
