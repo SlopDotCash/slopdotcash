@@ -272,10 +272,12 @@ function realBinary(tool: string): string | null {
 export const REMOTE_OFF_PATH = "/vibestack-remote-off";
 
 /** Whether this process runs its commands here: `VIBESTACK_REMOTE=off`, on the box, or below a command that ran here and a task runner that dropped the variable. */
-export const remoteOff = (env: NodeJS.ProcessEnv = process.env): boolean =>
-  Boolean(env.VIBESTACK_REMOTE_SIDE) || (env.VIBESTACK_REMOTE === undefined
+export const remoteOff = (env: NodeJS.ProcessEnv = process.env): boolean => {
+  const value = env.VIBESTACK_REMOTE?.trim().toLowerCase();
+  return Boolean(env.VIBESTACK_REMOTE_SIDE) || (value === undefined || value === ""
     ? (env.PATH ?? "").split(path.delimiter).includes(REMOTE_OFF_PATH)
-    : /^(?:off|0|false|no)$/.test(env.VIBESTACK_REMOTE));
+    : /^(?:off|0|false|no)$/.test(value));
+};
 
 export function runLocal(argv: readonly string[], cwd: string): Promise<number> {
   const binary = realBinary(argv[0]!) ?? argv[0]!;
