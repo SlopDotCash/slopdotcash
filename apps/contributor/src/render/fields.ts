@@ -38,7 +38,8 @@ export function isProjectId(value: unknown): value is string {
 export function isRepositoryId(value: unknown): value is string {
   if (typeof value !== "string" || !repositoryIdPattern.test(value)) return false;
   const [owner, repo] = value.split("/");
-  return owner !== "." && owner !== ".." && repo !== "." && repo !== "..";
+  const named = (part: string | undefined) => part !== undefined && /[A-Za-z0-9]/u.test(part) && !part.startsWith("-") && !part.endsWith("-") && !part.endsWith(".");
+  return named(owner) && named(repo) && !/\.git$/iu.test(repo ?? "");
 }
 
 /** @throws {never} */
