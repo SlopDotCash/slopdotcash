@@ -311,7 +311,9 @@ function withModels(leaders: ReadonlyArray<LeaderEntry>, attributions: ReadonlyA
 }
 
 effect function attributed(ledger: ReadonlyArray<ScoreEvent>, leaders: ReadonlyArray<LeaderEntry>, sources: AttributionSources, order: ScoringOrder, retained: RetainedAttributions) {
-  const overall = try assessModelAttribution(scoredSources(ledger, sources, order), sources.context, verifiedEverySource)
+  const scored = scoredSources(ledger, sources, order)
+  const assessed = new Set(scored.map((source) => source.id))
+  const overall = try assessModelAttribution(scored, sources.context, verifiedEverySource)
   const attributions: ModelAttribution[] = [...overall.declarations]
   const claims = new Set(attributions.flatMap((attribution) => runClaims(attribution.run)))
   const invalidMarkers: InvalidAttributionMarker[] = [...overall.invalidMarkers]
@@ -319,6 +321,7 @@ effect function attributed(ledger: ReadonlyArray<ScoreEvent>, leaders: ReadonlyA
   const events = [...ledger]
   for (const [index, event] of events.entries()) {
     if (!retained.events.has(event.id)) continue
+    if (assessed.has(event.source.id)) continue
     const candidates = retained.attributions.filter((attribution) => attribution.sourceId === event.source.id)
     const candidate = candidates[0]
     if (candidates.length !== 1 || candidate === undefined) continue
