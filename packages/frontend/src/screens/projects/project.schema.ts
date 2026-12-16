@@ -5,7 +5,7 @@ import { Result, Schema } from "effect";
 import type { PoolCommitment } from "../../kernels/assetText.ts";
 import type { CardProject, RewardAsset, SecurityBounty } from "../../kernels/rewardSummary.ts";
 
-const Repository = Schema.Struct({ id: Schema.String, aliases: Schema.optional(Schema.Array(Schema.String)), githubUrl: Schema.optional(Schema.String) }).check(Schema.makeFilter((repository) => [repository.id, ...(repository.aliases ?? [])].every((identity) => identity.length <= 201 && /^(?!\.{1,2}\/)[A-Za-z0-9_.-]+\/(?!\.{1,2}$)[A-Za-z0-9_.-]+$/u.test(identity)), { expected: "the repository identity is a bounded owner and name path" }));
+const Repository = Schema.Struct({ id: Schema.String, aliases: Schema.optional(Schema.Array(Schema.String)), githubUrl: Schema.optional(Schema.String) }).check(Schema.makeFilter((repository) => [repository.id, ...(repository.aliases ?? [])].every((identity) => /^[A-Za-z0-9-]{1,39}\/(?!\.+$)[A-Za-z0-9._-]{1,100}$/u.test(identity)), { expected: "the repository identity is a bounded owner and name path" }));
 
 const Asset = Schema.Struct({
   kind: Schema.Literals(["native", "stablecoin", "token"]),

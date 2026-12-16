@@ -18,6 +18,7 @@ const projectOfFields = (fields: Record<string, unknown> = {}) => ({
 it('reads a project where the repository identity is a bounded owner and name path (spec/frontend/projections.md, "Project visibility, collection and installation have separate predicates")', () => {
   expect(projectOf(projectOfFields({ repositories: [{ id: "demo-org/demo_repo.js", aliases: ["acme/old-demo"] }] }))).toBeDefined();
   expect(projectOf(projectOfFields({}))).toBeDefined();
+  expect(projectOf(projectOfFields({ repositories: [{ id: `${"a".repeat(39)}/${"x".repeat(100)}` }] }))).toBeDefined();
 });
 
 it('refuses a project where the repository identity is a bounded owner and name path does not hold (spec/frontend/projections.md, "Project visibility, collection and installation have separate predicates")', () => {
@@ -27,4 +28,9 @@ it('refuses a project where the repository identity is a bounded owner and name 
   expect(projectOf(projectOfFields({ repositories: [{ id: "demo/.." }] }))).toBeUndefined();
   expect(projectOf(projectOfFields({ repositories: [{ id: "demo/demo", aliases: ["demo demo"] }] }))).toBeUndefined();
   expect(projectOf(projectOfFields({ repositories: [{ id: `demo/${"x".repeat(200)}` }] }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ repositories: [{ id: `${"a".repeat(40)}/demo` }] }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ repositories: [{ id: `demo/${"x".repeat(101)}` }] }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ repositories: [{ id: "my.org/demo" }] }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ repositories: [{ id: ".../demo" }] }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ repositories: [{ id: "demo/..." }] }))).toBeUndefined();
 });
