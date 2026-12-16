@@ -946,6 +946,9 @@ async function runWithConcurrency<T>(items: readonly T[], limit: number, work: (
 
 function assertR2Key(key: string): void {
   if (key === "") throw new Error("R2 object key must not be empty");
+  if (key.split("/").some((segment) => segment === "." || segment === "..")) {
+    throw new Error("R2 object key must not contain a dot segment");
+  }
 }
 
 function buildR2BucketClient(transport: R2Transport): R2BucketClient {
