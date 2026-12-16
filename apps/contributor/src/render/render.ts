@@ -52,11 +52,20 @@ const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
 
 const fieldOf = (value: unknown, key: string): unknown => (isRecord(value) ? value[key] : undefined);
 
+// The bounds project-schema validation applies to maintainer-authored
+// contribution text (validateContribution in src/lib/project-schema.mjs):
+// approvedScope names at least a short scope, and no field runs past 2000
+// characters into the rendered skill.
 const isContribution = (value: unknown): value is Readonly<Record<ContributionField, string>> =>
   isRecord(value) &&
   contributionFields.every((field) => {
     const text = value[field];
-    return typeof text === "string" && text.isWellFormed();
+    return (
+      typeof text === "string" &&
+      text.isWellFormed() &&
+      text.length >= (field === "approvedScope" ? 6 : 0) &&
+      text.length <= 2000
+    );
   });
 
 /** @throws {never} */
