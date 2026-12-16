@@ -132,6 +132,10 @@ function resolveCookie(flagCookie: string | undefined): CookieResolution {
   return { ok: true, cookie: value };
 }
 
+function amountText(value: unknown): string {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? formatUsdCents(value) : "?";
+}
+
 function formatUsdCents(cents: number): string {
   return `$${(cents / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} USD`;
 }
@@ -255,7 +259,7 @@ function summarizeInvoiceLine(row: Record<string, unknown>): string {
   const num = strOf(row.invoiceNumber);
   const project = strOf(row.projectId);
   const funder = strOf(row.funderName);
-  const amount = typeof row.amountCents === "number" ? formatUsdCents(row.amountCents) : "?";
+  const amount = amountText(row.amountCents);
   const status = strOf(row.status);
   const overdue = row.gapOverdue === true ? " [GAP OVERDUE]" : row.withinGap === true ? " [within gap]" : "";
   return `  #${id} ${num} · ${project} · ${funder} · ${amount} · ${status}${overdue}`;
@@ -282,7 +286,7 @@ async function runAttributions(origin: string, rawProject: string | undefined): 
         if (!isRecord(item)) return "  (invalid attribution entry)";
         const num = strOf(item.invoiceNumber);
         const funder = strOf(item.funderName);
-        const amount = typeof item.amountCents === "number" ? formatUsdCents(item.amountCents) : "?";
+        const amount = amountText(item.amountCents);
         const dep = isRecord(item.deposit)
           ? `${strOf(item.deposit.network, "")}:${strOf(item.deposit.transactionId, "")}:${strOf(item.deposit.eventIndex, "")}`
           : "?";
