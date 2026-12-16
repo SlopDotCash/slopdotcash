@@ -8,7 +8,8 @@ export const wantedItemsPath = "/api/v1/projects/:id/wanted"
 export const wantedLinkLabel = "Slop-Wanted"
 
 export function wantedItemsUrl(projectId: string): `/${string}` {
-  return `/api/v1/projects/${encodeURIComponent(projectId)}/wanted`
+  const segment = projectId !== "" && projectId !== "." && projectId !== ".." && projectId.isWellFormed() ? encodeURIComponent(projectId) : "-"
+  return `/api/v1/projects/${segment}/wanted`
 }
 
 export function wantedAnchor(number: number): string {

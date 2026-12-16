@@ -1,0 +1,16 @@
+// spec/backend/wantedItems.md, "The public list serves a project's open items, newest first, at most 50"
+import { assert, describe, it } from "@effect/vitest"
+import { wantedItemsUrl } from "../src/client/wantedItems.vibe"
+
+describe("wanted items address", () => {
+  it("names no project for an empty, dot or unshaped segment", () => {
+    assert.strictEqual(wantedItemsUrl(""), "/api/v1/projects/-/wanted")
+    assert.strictEqual(wantedItemsUrl("."), "/api/v1/projects/-/wanted")
+    assert.strictEqual(wantedItemsUrl(".."), "/api/v1/projects/-/wanted")
+    assert.strictEqual(wantedItemsUrl("\ud800"), "/api/v1/projects/-/wanted")
+  })
+  it("keeps a shaped project segment encoded", () => {
+    assert.strictEqual(wantedItemsUrl("demo-project"), "/api/v1/projects/demo-project/wanted")
+    assert.strictEqual(wantedItemsUrl("a/b"), "/api/v1/projects/a%2Fb/wanted")
+  })
+})
