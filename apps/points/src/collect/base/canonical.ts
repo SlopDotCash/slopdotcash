@@ -36,10 +36,18 @@ function children(value: object): Iterable<unknown> {
 function repeatedItems(root: unknown): ReadonlySet<object> {
   const seen = new Set<object>();
   const repeated = new Set<object>();
-  const pending: unknown[] = [root];
+  const ancestors = new Set<object>();
+  const pending: Array<{ readonly value: unknown; readonly leaving?: boolean }> = [{ value: root }];
   while (pending.length > 0) {
-    const value = pending.pop();
+    const entry = pending.pop();
+    if (entry === undefined) break;
+    const { value, leaving } = entry;
     if (value === null || typeof value !== "object") continue;
+    if (leaving === true) {
+      ancestors.delete(value);
+      continue;
+    }
+    if (ancestors.has(value)) throw new Error("cyclic value");
     if (isItem(value)) {
       if (seen.has(value)) {
         repeated.add(value);
@@ -47,7 +55,9 @@ function repeatedItems(root: unknown): ReadonlySet<object> {
       }
       seen.add(value);
     }
-    for (const child of children(value)) if (child !== null && typeof child === "object") pending.push(child);
+    ancestors.add(value);
+    pending.push({ value, leaving: true });
+    for (const child of children(value)) if (child !== null && typeof child === "object") pending.push({ value: child });
   }
   return repeated;
 }
