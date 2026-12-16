@@ -109,7 +109,8 @@ export function ownedProject(row: StoredProject, manifest: Json): OwnedProject {
 }
 
 export function applicationStatus(row: StoredApplication): string {
-  return row.applicant_cancelled_at === null ? row.status : "cancelled"
+  const cancelledAt = row.applicant_cancelled_at
+  return cancelledAt !== null && Number.isFinite(Date.parse(cancelledAt)) ? "cancelled" : row.status
 }
 
 export effect function publicApplication(row: StoredApplication) {

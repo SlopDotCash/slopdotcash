@@ -1,0 +1,15 @@
+// spec/backend/projects.md, "An applicant cancels a pending application or update without GitHub access"
+import { assert, describe, it } from "@effect/vitest"
+import { applicationStatus } from "../src/projects/owner/records.vibe"
+
+describe("application cancelled at", () => {
+  it("cancels on no unshaped cancellation time", () => {
+    assert.strictEqual(applicationStatus({ status: "pending", applicant_cancelled_at: "" } as never), "pending")
+    assert.strictEqual(applicationStatus({ status: "pending", applicant_cancelled_at: "never" } as never), "pending")
+    assert.strictEqual(applicationStatus({ status: "pending", applicant_cancelled_at: " " } as never), "pending")
+  })
+  it("keeps a shaped application status", () => {
+    assert.strictEqual(applicationStatus({ status: "pending", applicant_cancelled_at: null } as never), "pending")
+    assert.strictEqual(applicationStatus({ status: "pending", applicant_cancelled_at: "2026-01-01T00:00:00.000Z" } as never), "cancelled")
+  })
+})
