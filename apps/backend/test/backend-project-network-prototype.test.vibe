@@ -1,0 +1,14 @@
+// spec/backend/projects.md, "A project is one row of immutable revisions and separate application records"
+import { assert, describe, it } from "@effect/vitest"
+import { networkOf } from "../src/projects/live.vibe"
+
+describe("project network prototype", () => {
+  it("reads no network from a prototype key", () => {
+    assert.strictEqual(networkOf({ rewardAsset: { network: "toString" }, reward: { chain: "base" } }), undefined)
+    assert.strictEqual(networkOf({ reward: { chain: "constructor" } }), undefined)
+  })
+  it("keeps a named network", () => {
+    assert.strictEqual(networkOf({ reward: { chain: "base" } }), "Base")
+    assert.strictEqual(networkOf({ rewardAsset: { network: "solana" }, reward: { chain: "base" } }), "Solana")
+  })
+})

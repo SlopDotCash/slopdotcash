@@ -18,8 +18,9 @@ schema ManifestRow { id: string; status: "active" | "paused"; revision: number; 
 
 const networks: Readonly<Record<string, Network>> = { base: "Base", ethereum: "Ethereum", robinhood: "Robinhood", solana: "Solana" }
 
-function networkOf(manifest: Manifest): Network | undefined {
-  return networks[manifest.rewardAsset?.network ?? manifest.reward.chain ?? ""]
+export function networkOf(manifest: Manifest): Network | undefined {
+  const named = manifest.rewardAsset?.network ?? manifest.reward.chain ?? ""
+  return Object.hasOwn(networks, named) ? networks[named] : undefined
 }
 
 function assetAddressOf(manifest: Manifest): string | undefined {
