@@ -242,13 +242,15 @@ export function failedWith(evidence: ScannerEvidence, failure: string): ScannerE
 }
 
 function accounted(evidence: ScannerEvidence, profile: ScannerProfile, reply: Pick<Reply, "model" | "usage" | "responseId" | "responseSha256">): ScannerEvidence {
-  const usage: Usage = { uncachedInput: reply.usage.input, cachedInput: reply.usage.cacheRead, cacheCreation: reply.usage.cacheWrite, output: reply.usage.output };
+  const whole = (value: number) => (Number.isFinite(value) && value > 0 ? Math.floor(value) : 0);
+  const usage: Usage = { uncachedInput: whole(reply.usage.input), cachedInput: whole(reply.usage.cacheRead), cacheCreation: whole(reply.usage.cacheWrite), output: whole(reply.usage.output) };
   const rates = profile.rateCard;
+  const rate = (value: string) => (/^[0-9]+$/u.test(value) ? BigInt(value) : 0n);
   const nanoUsd =
-    BigInt(usage.uncachedInput) * BigInt(rates.uncachedInputNanoUsdPerToken) +
-    BigInt(usage.cachedInput) * BigInt(rates.cachedInputNanoUsdPerToken) +
-    BigInt(usage.cacheCreation) * BigInt(rates.cacheCreationNanoUsdPerToken) +
-    BigInt(usage.output) * BigInt(rates.outputNanoUsdPerToken);
+    BigInt(usage.uncachedInput) * rate(rates.uncachedInputNanoUsdPerToken) +
+    BigInt(usage.cachedInput) * rate(rates.cachedInputNanoUsdPerToken) +
+    BigInt(usage.cacheCreation) * rate(rates.cacheCreationNanoUsdPerToken) +
+    BigInt(usage.output) * rate(rates.outputNanoUsdPerToken);
   return {
     ...evidence,
     responseSha256: reply.responseSha256,
