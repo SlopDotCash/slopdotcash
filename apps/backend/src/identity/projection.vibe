@@ -48,8 +48,9 @@ const statusOf: Readonly<Record<WireStatus, FlowStatus>> = {
   callback_failed: "CallbackFailed",
 }
 
-function secondsOf(iso: string) {
-  return Math.floor(millisOf(iso) / 1000)
+export function secondsOf(iso: string) {
+  const millis = millisOf(iso)
+  return Number.isFinite(millis) ? Math.floor(millis / 1000) : 0
 }
 
 export function modeOf(flowId: string): FlowMode {
