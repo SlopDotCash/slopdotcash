@@ -35,8 +35,10 @@ export function stagedProgram(manifest: Json): Json {
 
 export function managesContacts(manifest: Json, actor: Actor, checked: Checked): boolean {
   const steward = objectOf(objectOf(manifest.steward)?.github)
+  const stewardId = steward?.actorId
+  const shaped = (typeof stewardId === "string" && /^[1-9][0-9]*$/u.test(stewardId)) || (typeof stewardId === "number" && Number.isSafeInteger(stewardId) && stewardId >= 1)
   const access = checked.access
-  return actor.githubId === String(steward?.actorId) || (access.state === "read" && access.access.installation === "installed" && access.access.permission === "admin")
+  return (shaped && actor.githubId === String(stewardId)) || (access.state === "read" && access.access.installation === "installed" && access.access.permission === "admin")
 }
 
 export interface ProgramRevision {

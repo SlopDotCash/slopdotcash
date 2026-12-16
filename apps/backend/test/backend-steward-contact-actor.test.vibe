@@ -1,0 +1,19 @@
+// spec/security/program.md, "A program revision needs current owner authority and exact split rules"
+import { assert, describe, it } from "@effect/vitest"
+import { managesContacts } from "../src/projects/owner/securityProgram.vibe"
+
+const checked = { access: { state: "retry", message: "down" } } as never
+const actor = (githubId: string) => ({ githubId }) as never
+
+describe("steward contact actor", () => {
+  it("lets no missing steward actor manage contacts", () => {
+    assert.strictEqual(managesContacts({}, actor("undefined"), checked), false)
+    assert.strictEqual(managesContacts({ steward: { github: { actorId: null } } }, actor("null"), checked), false)
+    assert.strictEqual(managesContacts({ steward: { github: {} } }, actor("undefined"), checked), false)
+  })
+  it("keeps a shaped steward actor", () => {
+    assert.strictEqual(managesContacts({ steward: { github: { actorId: 123 } } }, actor("123"), checked), true)
+    assert.strictEqual(managesContacts({ steward: { github: { actorId: "123" } } }, actor("123"), checked), true)
+    assert.strictEqual(managesContacts({ steward: { github: { actorId: 123 } } }, actor("124"), checked), false)
+  })
+})
