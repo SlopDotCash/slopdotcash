@@ -112,7 +112,7 @@ export function parseLabelledPullNumbers(issues: ReadonlyArray<unknown>): ParseR
     if (item.value.pull_request == null) continue;
     const number = asInteger(item.value.number, "a pull request number");
     if (!number.ok) return number;
-    numbers.push(number.value);
+    if (!numbers.includes(number.value)) numbers.push(number.value);
   }
   return ok(numbers.sort((a, b) => a - b));
 }
