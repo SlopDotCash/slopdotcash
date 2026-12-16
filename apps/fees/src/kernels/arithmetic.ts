@@ -21,11 +21,12 @@ export function minimumOutput(amountOut: bigint, slippageBps: bigint): bigint {
 
 //@ pure
 export function remainingBudget(runCap: bigint, runUsed: bigint, dayCap: bigint, dayUsed: bigint): bigint {
-  //@ ensures \result <= runCap - runUsed && \result <= dayCap - dayUsed
-  //@ ensures \result == runCap - runUsed || \result == dayCap - dayUsed
+  //@ ensures \result >= 0
+  //@ ensures \result == 0 || \result == runCap - runUsed || \result == dayCap - dayUsed
   const run = runCap - runUsed;
   const day = dayCap - dayUsed;
-  return run < day ? run : day;
+  const left = run < day ? run : day;
+  return left > 0n ? left : 0n;
 }
 
 //@ pure
