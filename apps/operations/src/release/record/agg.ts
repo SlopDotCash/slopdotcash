@@ -103,6 +103,7 @@ interface ModelBucket {
   declarations: number;
   readonly contributors: Set<string>;
   readonly merged: Set<string>;
+  readonly countedMerged: Set<string>;
   readonly signedMerged: Set<string>;
   reviews: number;
   readonly byActor: Map<string, number>;
@@ -145,6 +146,7 @@ export function aggregateModels(lbInput: unknown) {
         declarations: 0,
         contributors: new Set(),
         merged: new Set(),
+        countedMerged: new Set(),
         signedMerged: new Set(),
         reviews: 0,
         byActor: new Map(),
@@ -191,7 +193,11 @@ export function aggregateModels(lbInput: unknown) {
     for (const k of keys) {
       const bucket = models.get(k);
       if (bucket === undefined) continue;
+      let counted = true;
       if (isPr) {
+        const mergedKey = JSON.stringify([actorId, sourceId]);
+        counted = !bucket.countedMerged.has(mergedKey);
+        bucket.countedMerged.add(mergedKey);
         bucket.merged.add(sourceId);
         if (own.some((a) => asRecord(a.run) !== null && keyOf.get(a) === k)) {
           bucket.signedMerged.add(sourceId);
@@ -199,7 +205,7 @@ export function aggregateModels(lbInput: unknown) {
       } else {
         bucket.reviews += 1;
       }
-      bucket.byActor.set(actorId, (bucket.byActor.get(actorId) ?? 0) + 1);
+      if (counted) bucket.byActor.set(actorId, (bucket.byActor.get(actorId) ?? 0) + 1);
     }
   }
 
