@@ -19,6 +19,7 @@ it('reads a project where an active verified project names known mandatory terms
   expect(projectOf(projectOfFields({ authority: { state: "verified" }, terms: { inbound: { mode: "license" }, repositoryLicense: { state: "verified" }, externalPrize: null } }))).toBeDefined();
   expect(projectOf(projectOfFields({ status: "paused", authority: { state: "verified" }, terms: { inbound: { mode: "unknown" }, repositoryLicense: { state: "unknown" }, externalPrize: null } }))).toBeDefined();
   expect(projectOf(projectOfFields({}))).toBeDefined();
+  expect(projectOf(projectOfFields({ status: "paused", authority: { state: "verified" }, terms: {} }))).toBeDefined();
 });
 
 it('refuses a project where an active verified project names known mandatory terms does not hold (spec/frontend/projections.md, "Project visibility, collection and installation have separate predicates")', () => {
@@ -27,4 +28,8 @@ it('refuses a project where an active verified project names known mandatory ter
   expect(projectOf(projectOfFields({ authority: { state: "verified" } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ authority: { state: "verified" }, reward: { kind: "external-prize-share", monthlyCapMinor: "0", monthlyCapDisplay: "$0" }, terms: { inbound: { mode: "license" }, repositoryLicense: { state: "verified" }, externalPrize: { version: "unknown" } } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ authority: { state: "verified" }, reward: { kind: "external-prize-share", monthlyCapMinor: "0", monthlyCapDisplay: "$0" }, terms: { inbound: { mode: "license" }, repositoryLicense: { state: "verified" }, externalPrize: null } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ authority: { state: "verified" }, terms: {} }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ authority: { state: "verified" }, reward: { kind: "external-prize-share", monthlyCapMinor: "0", monthlyCapDisplay: "$0" }, terms: { inbound: { mode: "license" }, repositoryLicense: { state: "verified" }, externalPrize: { version: "" } } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ authority: { state: "verified" }, reward: { kind: "external-prize-share", monthlyCapMinor: "0", monthlyCapDisplay: "$0" }, terms: { inbound: { mode: "license" }, repositoryLicense: { state: "verified" }, externalPrize: { version: " unknown" } } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ authority: { state: "verified" }, reward: { kind: "external-prize-share", monthlyCapMinor: "0", monthlyCapDisplay: "$0" }, terms: { inbound: { mode: "license" }, repositoryLicense: { state: "verified" }, externalPrize: { version: "Unknown" } } }))).toBeUndefined();
 });

@@ -49,7 +49,7 @@ const Participation = Schema.Union([
 
 const AuthorityVerifiedOnly = Schema.Struct({ state: Schema.Literals(["verified", "unverified"]) });
 
-const MandatoryTerms = Schema.Struct({ inbound: Schema.Struct({ mode: Schema.Literals(["license", "cla", "assignment", "dco", "mixed", "unknown"]) }), repositoryLicense: Schema.Struct({ state: Schema.Literals(["unknown", "verified"]) }), externalPrize: Schema.NullOr(Schema.Struct({ version: Schema.String })) });
+const MandatoryTerms = Schema.Struct({ inbound: Schema.optional(Schema.Struct({ mode: Schema.Literals(["license", "cla", "assignment", "dco", "mixed", "unknown"]) })), repositoryLicense: Schema.optional(Schema.Struct({ state: Schema.Literals(["unknown", "verified"]) })), externalPrize: Schema.optional(Schema.NullOr(Schema.Struct({ version: Schema.String }))) });
 
 export const ProjectRecord = Schema.Struct({
   id: Schema.String,
@@ -69,7 +69,7 @@ export const ProjectRecord = Schema.Struct({
   escrow: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Struct({ network: Schema.String, vault: Schema.String, kind: Schema.optional(Schema.String) })) })),
   authority: Schema.optional(AuthorityVerifiedOnly),
   terms: Schema.optional(MandatoryTerms),
-}).check(Schema.makeFilter((project) => { if (project.status !== "active" || project.authority === undefined || project.authority.state !== "verified") return true; const terms = project.terms; return terms !== undefined && terms.inbound.mode !== "unknown" && terms.repositoryLicense.state !== "unknown" && (project.reward.kind !== "external-prize-share" || (terms.externalPrize !== null && terms.externalPrize.version !== "unknown")); }, { expected: "an active verified project names known mandatory terms" }));
+}).check(Schema.makeFilter((project) => { if (project.status !== "active" || project.authority === undefined || project.authority.state !== "verified") return true; const terms = project.terms; const version = terms?.externalPrize?.version; return terms !== undefined && terms.inbound !== undefined && terms.inbound.mode !== "unknown" && terms.repositoryLicense !== undefined && terms.repositoryLicense.state !== "unknown" && (project.reward.kind !== "external-prize-share" || (version !== undefined && version.trim().length >= 1 && version.length <= 240 && version.trim().toLowerCase() !== "unknown")); }, { expected: "an active verified project names known mandatory terms" }));
 
 export type ProjectRecord = typeof ProjectRecord.Type;
 
