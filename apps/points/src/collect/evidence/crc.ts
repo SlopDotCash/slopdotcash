@@ -3,5 +3,5 @@ import { crc32 } from "node:zlib";
 
 /** @throws {never} */
 export function chunkCrc(bytes: Uint8Array, start: number, end: number): number {
-  return crc32(bytes.subarray(start, end));
+  return Number.isSafeInteger(start) && Number.isSafeInteger(end) && start >= 0 && start <= end && end <= bytes.length ? crc32(bytes.subarray(start, end)) : 0;
 }
