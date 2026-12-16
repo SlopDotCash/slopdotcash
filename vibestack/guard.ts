@@ -273,11 +273,62 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+/** Jest options that take the next word as their value, so that value is never read as an output option. */
+const JEST_VALUES = new Set(["config", "preset", "displayName", "testNamePattern", "testPathPattern", "testPathPatterns", "testPathIgnorePatterns", "testMatch", "testRegex", "roots", "moduleDirectories", "moduleFileExtensions", "modulePaths", "moduleNameMapper", "collectCoverageFrom", "coveragePathIgnorePatterns", "coverageReporters", "coverageProvider", "reporters", "setupFiles", "setupFilesAfterEnv", "globalSetup", "globalTeardown", "testEnvironment", "testEnvironmentOptions", "testRunner", "runner", "resolver", "snapshotResolver", "testSequencer", "testResultsProcessor", "maxWorkers", "workerIdleMemoryLimit", "maxConcurrency", "testTimeout", "shard", "seed", "changedSince", "selectProjects", "projects", "findRelatedTests", "watchPathIgnorePatterns", "haste", "globals", "transform", "transformIgnorePatterns"]);
+
+/**
+ * The files a `jest` run writes from its explicit output options, camelCase and dashed spellings alike: an
+ * `--outputFile` when `--json` is on, a `--coverageDirectory` when coverage is on (`--coverage`/`--collectCoverage`),
+ * and a `--cacheDirectory` while the cache is on (it is by default). A bare `jest` counts nothing, since the config
+ * may move or suppress the output, and neither do the runs that print and exit (`--help`, `--version`, `--showConfig`,
+ * `--listTests`) or `--clearCache`, which deletes the cache directory instead of writing it.
+ */
+const jestWrites = (rest: string[]): string[] => {
+  let json = false, coverage = false, cache = true, exits = false;
+  let outputFile: string | undefined, coverageDirectory: string | undefined, cacheDirectory: string | undefined;
+  for (let at = 0; at < rest.length; at++) {
+    const word = rest[at]!;
+    if (word === "--") break;
+    const long = /^--([\w-]+)(?:=(.*))?$/.exec(word);
+    if (long) {
+      const name = long[1]!.replace(/-([a-z])/g, (_match: string, letter: string) => letter.toUpperCase());
+      const inline = long[2];
+      const value = () => inline ?? (rest[at + 1] !== undefined && !rest[at + 1]!.startsWith("-") ? rest[++at] : undefined);
+      if (name === "outputFile") outputFile = value();
+      else if (name === "coverageDirectory") coverageDirectory = value();
+      else if (name === "cacheDirectory") cacheDirectory = value();
+      else if (name === "json") json = inline !== "false";
+      else if (name === "noJson") json = inline === "false";
+      else if (name === "coverage" || name === "collectCoverage") coverage = inline !== "false";
+      else if (name === "noCoverage" || name === "noCollectCoverage") coverage = inline === "false";
+      else if (name === "cache") cache = inline !== "false";
+      else if (name === "noCache") cache = inline === "false";
+      else if (/^(?:help|version|showConfig|listTests|clearCache)$/.test(name)) exits = inline !== "false";
+      else if (inline === undefined && JEST_VALUES.has(name)) value();
+      continue;
+    }
+    if (/^-[a-zA-Z]+$/.test(word)) {
+      for (let i = 1; i < word.length; i++) {
+        const letter = word[i]!;
+        if (letter === "h" || letter === "v") exits = true;
+        if ("ctw".includes(letter)) {
+          if (i === word.length - 1 && rest[at + 1] !== undefined && !rest[at + 1]!.startsWith("-")) at++;
+          break;
+        }
+      }
+    }
+  }
+  if (exits) return [];
+  return [...(json && outputFile ? [outputFile] : []), ...(coverage && coverageDirectory ? [coverageDirectory] : []), ...(cache && cacheDirectory ? [cacheDirectory] : [])];
+};
+
+/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and a jest run's explicit output, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = command(words);
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    const jest = verb === "jest" ? jestWrites(rest) : [];
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...jest].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
