@@ -1,0 +1,23 @@
+// spec/backend/bindingConsent.md, "EVM consent names one registered deployment, the authorized claim and an expected version"
+import { assert, describe, it } from "@effect/vitest"
+import { recordOf } from "../src/bindingConsent/deployments.vibe"
+
+const evm = { network: "base-mainnet", vault: `0x${"a".repeat(40)}` }
+const solana = {
+  network: "solana-mainnet", vault: "11111111111111111111111111111111",
+  programId: "22222222222222222222222222222222", projectPda: "33333333333333333333333333333333",
+  networkDomain: "solana-mainnet",
+}
+
+describe("deployment record shape", () => {
+  it("serves no unshaped deployment", () => {
+    assert.strictEqual(recordOf({ ...evm, vault: "not-an-address" }, false), undefined)
+    assert.strictEqual(recordOf({ ...evm, programId: solana.programId }, false), undefined)
+    assert.strictEqual(recordOf({ ...solana, projectPda: null, networkDomain: null }, false), undefined)
+    assert.strictEqual(recordOf({ ...solana, vault: "0OIl" }, false), undefined)
+  })
+  it("keeps shaped deployments", () => {
+    assert.strictEqual(recordOf(evm, false)?.chainId, 8453)
+    assert.strictEqual(recordOf(solana, false)?.family, "solana")
+  })
+})

@@ -112,11 +112,21 @@ effect function entriesOf(policy: typeof Policy.Type | undefined) {
   return found
 }
 
-function recordOf(entry: DeploymentEntry, fromPrizePot: boolean): PaymentDeployment | undefined {
+export function recordOf(entry: DeploymentEntry, fromPrizePot: boolean): PaymentDeployment | undefined {
   const identity = Object.hasOwn(networks, entry.network) ? networks[entry.network] : undefined
   const chain = chainOf(identity?.chain)
   if (identity === undefined || chain === undefined) return undefined
   const solana = identity.family === "solana"
+  const base58 = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/u
+  const context = [entry.programId, entry.projectPda, entry.networkDomain]
+  const shaped = solana
+    ? base58.test(entry.vault)
+      && (context.every((part) => part === undefined || part === null)
+        || (entry.programId != null && base58.test(entry.programId)
+          && entry.projectPda != null && base58.test(entry.projectPda)
+          && entry.networkDomain != null && entry.networkDomain.trim() !== ""))
+    : /^0x[a-fA-F0-9]{40}$/u.test(entry.vault) && context.every((part) => part === undefined || part === null)
+  if (!shaped) return undefined
   return {
     network: entry.network,
     chain,
