@@ -68,6 +68,7 @@ const minorPattern = /^(0|[1-9][0-9]*)$/u;
 /** @throws {never} */
 export function monthlyCapAt(project: FundingProject, period: Period): bigint {
   const month = formatPeriod(period);
-  const text = project.reward.cycleCaps?.find((cap) => cap.cycleId === month)?.monthlyCapMinor ?? project.reward.monthlyCapMinor ?? "0";
+  const cycle = project.reward.cycleCaps?.find((cap) => cap.cycleId === month)?.monthlyCapMinor;
+  const text = cycle !== undefined && minorPattern.test(cycle) ? cycle : project.reward.monthlyCapMinor ?? "0";
   return minorPattern.test(text) ? BigInt(text) : 0n;
 }
