@@ -53,12 +53,12 @@ const builtDependencies = (root: string) => workspacePackages(root).slice(1)
   .filter(({ directory }) => workspacePackages(directory, undefined, ["peerDependencies", "dependencies", "optionalDependencies"]).every((loaded) => built(loaded.directory)))
   .map(({ directory }) => new RegExp(`^${escapeRegex(directory.split(path.sep).join("/"))}/dist/.*\\.[cm]?js$`));
 
-function usesVibe(root: string): boolean {
+export function usesVibe(root: string): boolean {
   const isVibe = (file: string) => /\.vibex?$/.test(file);
   for (const { directory } of workspacePackages(root)) {
     if (packageFiles(directory, isVibe).length > 0) return true;
     const genDir = path.join(directory, "gen");
-    if (fs.existsSync(genDir) && fs.readdirSync(genDir).some(isVibe)) return true;
+    if (fs.statSync(genDir, { throwIfNoEntry: false })?.isDirectory() && fs.readdirSync(genDir).some(isVibe)) return true;
   }
   return false;
 }
