@@ -64,18 +64,25 @@ effect function asked(method: string, query: Readonly<Record<string, string>>) {
   }
 }
 
-effect function repliesTo(uri: string, account: FeedAccount) {
-  const thread = Schema.decodeUnknownOption(PostThread)(try asked("app.bsky.feed.getPostThread", { uri, depth: "1", parentHeight: "0" }))
-  if (Option.isNone(thread)) return []
-  const entries = (thread.value.thread.replies ?? [])
+export function replyEntriesOf(rawReplies: ReadonlyArray<unknown>, account: FeedAccount) {
+  const seen = new Set<string>()
+  return rawReplies
     .slice(0, askedReplies)
     .flatMap((raw) => Option.toArray(threadReply(raw)))
     .flatMap((reply) => {
       const key = postPath(reply.post.uri)
       const entry = entryOf(reply.post, account, "joined")
-      return key === undefined || entry === undefined ? [] : [{ ...entry, key }]
+      if (key === undefined || entry === undefined || seen.has(key) || Number.isNaN(Date.parse(reply.post.indexedAt))) return []
+      seen.add(key)
+      return [{ ...entry, key }]
     })
     .sort((left, right) => Number(right.byProject) - Number(left.byProject) || instantOf(left.view.indexedAt) - instantOf(right.view.indexedAt))
+}
+
+effect function repliesTo(uri: string, account: FeedAccount) {
+  const thread = Schema.decodeUnknownOption(PostThread)(try asked("app.bsky.feed.getPostThread", { uri, depth: "1", parentHeight: "0" }))
+  if (Option.isNone(thread)) return []
+  const entries = replyEntriesOf(thread.value.thread.replies ?? [], account)
   return entries.slice(0, servedCount(entries.length, feedReplyLimit)).map((entry) => ({ key: entry.key, handle: handleOf(entry.view.author.handle), text: entry.text, byProject: entry.byProject }) satisfies FeedReply)
 }
 

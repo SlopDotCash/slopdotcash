@@ -1,0 +1,17 @@
+// spec/backend/projectFeed.md, "A feed holds at most five recent posts with at most ten replies each, kept for five minutes"
+import { assert, describe, it } from "@effect/vitest"
+import { replyEntriesOf } from "../src/projects/feed/bluesky.vibe"
+
+const account = { did: "did:plc:project", maintainerDid: "did:plc:maintainer" }
+const reply = (rkey: string, indexedAt: string) => ({ post: { uri: `at://did:plc:project/app.bsky.feed.post/${rkey}`, author: { did: "did:plc:project" }, record: { text: "hello" }, indexedAt } })
+
+describe("feed reply once", () => {
+  it("serves a repeated reply once and drops an undated one", () => {
+    const entries = replyEntriesOf([reply("a", "2026-12-01T00:00:00Z"), reply("a", "2026-12-01T00:00:00Z"), reply("b", "never")], account as never)
+    assert.deepStrictEqual(entries.map((entry) => entry.key), ["did:plc:project/post/a"])
+  })
+  it("keeps distinct dated replies", () => {
+    const entries = replyEntriesOf([reply("a", "2026-12-01T00:00:00Z"), reply("b", "2026-12-02T00:00:00Z")], account as never)
+    assert.deepStrictEqual(entries.map((entry) => entry.key), ["did:plc:project/post/a", "did:plc:project/post/b"])
+  })
+})
