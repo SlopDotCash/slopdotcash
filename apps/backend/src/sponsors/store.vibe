@@ -1,7 +1,7 @@
 // spec/backend/sponsorProgrammes.md, "A programme binds its sponsor, project, months, fee rate, rules digest, and signed terms"; spec/backend/sponsorProgrammes.md, "The project owner can never withdraw or redirect a sponsor's balance"; spec/backend/sponsorProgrammes.md, "Only an out-of-rotation project unlocks a sponsor reallocation or refund intent"
 import { isoAt } from "@repo/platform/clock"
 import { randomId } from "@repo/platform/crypto"
-import { D1, first, rows, sql } from "@repo/platform/d1"
+import { D1, RowMismatch, first, rows, sql } from "@repo/platform/d1"
 import { sponsorFeeBasisPoints } from "../../gen/backend__sponsorProgrammes.effect.vibe"
 import {
   SponsorAsset,
@@ -85,7 +85,25 @@ export function availableMinorOf(row: Pick<ProgrammeRow, "deposited_minor" | "sp
   return availableMinor(row.deposited_minor, row.spent_minor, row.reallocated_minor, row.refunded_minor)
 }
 
-export function summaryOfRow(row: ProgrammeRow): SponsorProgrammeSummary {
+export function programmeSummaryOf(row: ProgrammeRow): SponsorProgrammeSummary | undefined {
+  const minor = /^(?:0|[1-9][0-9]*)$/u
+  const spent = [row.deposited_minor, row.spent_minor, row.reallocated_minor, row.refunded_minor]
+  const shaped = row.id.trim() !== "" && /^[a-z0-9](?:[a-z0-9-]{0,41}[a-z0-9])?$/u.test(row.project_id)
+    && /^[1-9][0-9]*$/u.test(row.sponsor_github_id)
+    && /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$/u.test(row.sponsor_login)
+    && row.sponsor_name.trim() !== ""
+    && /^\d{4}-(?:0[1-9]|1[0-2])$/u.test(row.start_month)
+    && Number.isSafeInteger(row.months) && row.months >= 1 && row.months <= 36
+    && /^[1-9][0-9]*$/u.test(row.monthly_budget_minor)
+    && (row.network === "robinhood" ? row.asset === "USDG" : ["base", "solana", "ethereum"].includes(row.network) && row.asset === "USDC")
+    && URL.parse(row.rules_url)?.protocol === "https:"
+    && /^[a-f0-9]{64}$/u.test(row.rules_sha256) && /^[a-f0-9]{64}$/u.test(row.terms_sha256)
+    && row.terms_version.trim() !== "" && row.fee_basis_points === sponsorFeeBasisPoints
+    && spent.every((amount) => minor.test(amount))
+    && BigInt(row.spent_minor) + BigInt(row.reallocated_minor) + BigInt(row.refunded_minor) <= BigInt(row.deposited_minor)
+    && (row.out_of_rotation === 0 || row.out_of_rotation === 1)
+    && [row.terms_accepted_at, row.created_at, row.updated_at].every((at) => /^\d{4}-\d{2}-\d{2}T/u.test(at) && Number.isFinite(Date.parse(at)))
+  if (!shaped) return undefined
   const available = availableMinorOf(row)
   return {
     id: row.id,
@@ -115,6 +133,12 @@ export function summaryOfRow(row: ProgrammeRow): SponsorProgrammeSummary {
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   }
+}
+
+export function summaryOfRow(row: ProgrammeRow): SponsorProgrammeSummary {
+  const summary = programmeSummaryOf(row)
+  if (summary === undefined) throw new RowMismatch({ text: `sponsor programme ${row.id}`, issue: "a stored sponsor programme row is not shaped" })
+  return summary
 }
 
 export function intentOfRow(row: IntentRow): SponsorBalanceIntent {
