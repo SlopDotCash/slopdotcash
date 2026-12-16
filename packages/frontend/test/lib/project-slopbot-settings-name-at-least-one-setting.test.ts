@@ -25,4 +25,7 @@ it('reads a project where project slopbot settings name at least one setting (sp
 it('refuses a project where project slopbot settings name at least one setting does not hold (spec/frontend/projections.md, "Project visibility, collection and installation have separate predicates")', () => {
   expect(projectOf(projectOfFields({ slopbot: {} }))).toBeUndefined();
   expect(projectOf(projectOfFields({ slopbot: { unknownSetting: true } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ slopbot: { seasons: "yes" } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ slopbot: { intakeCap: "ten" } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ slopbot: { closureScope: "everything" } }))).toBeUndefined();
 });

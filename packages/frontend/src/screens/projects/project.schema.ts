@@ -63,7 +63,7 @@ export const ProjectRecord = Schema.Struct({
   rewardAsset: Schema.optional(Asset),
   securityBounty: Schema.optional(Bounty),
   escrow: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Struct({ network: Schema.String, vault: Schema.String, kind: Schema.optional(Schema.String) })) })),
-  slopbot: Schema.optional(Schema.Struct({ automaticClosure: Schema.optional(Schema.Unknown), catchUpHistory: Schema.optional(Schema.Unknown), catchUpUntil: Schema.optional(Schema.Unknown), closureScope: Schema.optional(Schema.Unknown), evaluationRuns: Schema.optional(Schema.Unknown), intakeCap: Schema.optional(Schema.Unknown), readyLabel: Schema.optional(Schema.Unknown), seasons: Schema.optional(Schema.Unknown), submissionFee: Schema.optional(Schema.Unknown), wantedIssues: Schema.optional(Schema.Unknown) }).check(Schema.makeFilter((slopbot) => Object.values(slopbot).some((value) => value !== undefined), { expected: "project slopbot settings name at least one setting" }))),
+  slopbot: Schema.optional(Schema.Struct({ automaticClosure: Schema.optional(Schema.Boolean), catchUpHistory: Schema.optional(Schema.Unknown), catchUpUntil: Schema.optional(Schema.String), closureScope: Schema.optional(Schema.Literals(["slop_only", "all_prs"])), evaluationRuns: Schema.optional(Schema.Boolean), intakeCap: Schema.optional(Schema.Number), readyLabel: Schema.optional(Schema.Unknown), seasons: Schema.optional(Schema.Boolean), submissionFee: Schema.optional(Schema.Unknown), wantedIssues: Schema.optional(Schema.Boolean) }).check(Schema.makeFilter((slopbot) => Object.values(slopbot).some((value) => value !== undefined), { expected: "project slopbot settings name at least one setting" }))),
 });
 
 export type ProjectRecord = typeof ProjectRecord.Type;
