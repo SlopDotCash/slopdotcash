@@ -59,6 +59,14 @@ function factsOf(at: number, project: Registered, reads: number): Facts {
   return { at, measured: project.measured, listed: true, running: true, reads, intake: project.intake, label: project.label, labelPending: false }
 }
 
+export function staleRowsOf(stored: ReadonlyArray<Pick<StoredRow, "project_id" | "repository">>, projects: ReadonlyArray<Pick<Registered, "projectId" | "listed">>) {
+  const projectBy = new Map(projects.map((project) => [project.projectId, project] as const))
+  return stored.filter((row) => {
+    const project = projectBy.get(row.project_id)
+    return project === undefined || !project.listed.includes(row.repository)
+  })
+}
+
 function keyText(projectId: string, repository: string) {
   return `${projectId}\n${repository}`
 }
@@ -136,10 +144,12 @@ export effect function refreshMergeActivity() {
   const stored = try storedRows()
   const storedBy = new Map(stored.map((row) => [keyText(row.project_id, row.repository), row] as const))
   const projectBy = new Map(projects.map((project) => [project.projectId, project] as const))
-  for (const row of stored) {
+  for (const row of staleRowsOf(stored, projects)) {
     const project = projectBy.get(row.project_id)
-    if (project === undefined || project.listed.includes(row.repository)) continue
-    try unlisted({ projectId: row.project_id, repository: row.repository }, factsOf(at, project, 0))
+    const facts = project === undefined
+      ? { at, measured: false, listed: true, running: true, reads: 0, intake: false, label: "", labelPending: false } satisfies Facts
+      : factsOf(at, project, 0)
+    try unlisted({ projectId: row.project_id, repository: row.repository }, facts)
   }
   const queue: Queued[] = []
   for (const project of projects) {

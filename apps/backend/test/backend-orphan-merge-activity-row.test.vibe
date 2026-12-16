@@ -1,0 +1,15 @@
+// spec/backend/mergeActivity.md, "A path the project no longer lists is never read again and the next run deletes its row"
+import { assert, describe, it } from "@effect/vitest"
+import { staleRowsOf } from "../src/projects/mergeActivity/job.vibe"
+
+describe("merge activity pruning", () => {
+  it("prunes unlisted and orphan-project rows and keeps listed rows", () => {
+    const stored = [
+      { project_id: "p1", repository: "o/listed" },
+      { project_id: "p1", repository: "o/unlisted" },
+      { project_id: "gone", repository: "o/orphan" },
+    ]
+    const projects = [{ projectId: "p1", listed: ["o/listed"] }]
+    assert.deepStrictEqual(staleRowsOf(stored, projects), [stored[1], stored[2]])
+  })
+})
