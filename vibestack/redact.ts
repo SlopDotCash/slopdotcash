@@ -97,7 +97,7 @@ const SECRET_VALUE_PATTERNS: readonly SecretPattern[] = [
   { name: "aws-access-key", regex: /\b(?:AKIA|ASIA)[0-9A-Z]{16}(?![0-9A-Z])/g },
   { name: "pypi-token", regex: /\bpypi-AgEI[A-Za-z0-9_-]{20,}\b/g },
   { name: "crates-token", regex: /\bcio[A-Za-z0-9]{20,}\b/g },
-{ name: "npm-token", regex: /\bnpm_[A-Za-z0-9]{20,}\b/g },
+  { name: "npm-token", regex: /\bnpm_[A-Za-z0-9]{20,}\b/g },
   { name: "klaviyo-private-key", regex: /\bpk_(?:[A-Za-z0-9]{6}_)?[A-Za-z0-9]{34}(?![A-Za-z0-9_])/g },
   { name: "mandrill-api-key", regex: /\bmd-[A-Za-z0-9_-]{22,}(?![A-Za-z0-9_-])/g },
   { name: "nuget-api-key", regex: /\boy2_?[a-z0-9]{43}(?![a-z0-9])/g },
