@@ -10,10 +10,10 @@ const Repository = Schema.Struct({ id: Schema.String, aliases: Schema.optional(S
 const Asset = Schema.Struct({
   kind: Schema.Literals(["native", "stablecoin", "token"]),
   network: Schema.Literals(["base", "ethereum", "robinhood", "solana"]),
-  address: Schema.String,
+  address: Schema.String.annotate({ toArbitrary: () => (fc) => fc.constant("0x1111111111111111111111111111111111111111") }),
   symbol: Schema.String,
   decimals: Schema.Number,
-});
+}).check(Schema.makeFilter((asset) => { if (asset.kind === "native") return true; if (asset.network !== "solana") return /^0x[0-9a-f]{40}$/u.test(asset.address) && asset.address !== "0x0000000000000000000000000000000000000000"; const alphabet = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"; if (asset.address.length < 32 || asset.address.length > 44 || !/^[1-9A-HJ-NP-Za-km-z]+$/u.test(asset.address)) return false; let number = 0n; for (const character of asset.address) number = number * 58n + BigInt(alphabet.indexOf(character)); let bytes = 0; for (; number > 0n; number >>= 8n) bytes += 1; let zeros = 0; while (asset.address[zeros] === "1") zeros += 1; return zeros + bytes === 32; }, { expected: "a non native reward asset address is canonical for its network" }));
 
 const Budget = Schema.Struct({ committedMinor: Schema.String, fundingState: Schema.Literals(["pledged", "committed"]), monthlyCapDisplay: Schema.String });
 
