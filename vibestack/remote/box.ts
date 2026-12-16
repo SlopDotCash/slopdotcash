@@ -1039,8 +1039,12 @@ const readText = (file: string) => { try { return fs.readFileSync(file, "utf8");
 
 /** Pure. A cgroup's memory.peak, memory.events and memory.swap.peak as numbers (ScopeMemory). */
 export function scopeMemory(peak: string, events: string, swapPeak = ""): ScopeMemory {
-  const swapped = Number(swapPeak.trim()) || 0;
-  return { peak: (Number(peak.trim()) || 0) + swapped, swapped, oomKills: Number(events.match(/^oom_kill (\d+)/m)?.[1] ?? 0), limitHits: Number(events.match(/^oom (\d+)/m)?.[1] ?? 0), maxHits: Number(events.match(/^max (\d+)/m)?.[1] ?? 0) };
+  const nonNegative = (value: string) => {
+    const parsed = Number(value.trim());
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+  };
+  const swapped = nonNegative(swapPeak);
+  return { peak: nonNegative(peak) + swapped, swapped, oomKills: Number(events.match(/^oom_kill (\d+)/m)?.[1] ?? 0), limitHits: Number(events.match(/^oom (\d+)/m)?.[1] ?? 0), maxHits: Number(events.match(/^max (\d+)/m)?.[1] ?? 0) };
 }
 
 const readScopeMemory = (dir: string) => scopeMemory(readText(path.join(dir, "memory.peak")), readText(path.join(dir, "memory.events")), readText(path.join(dir, "memory.swap.peak")));
