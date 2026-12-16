@@ -1,0 +1,11 @@
+// spec/backend/projects.md, "Creation and stored-application publication record a paused revision 1"
+import { assert, it } from "@effect/vitest"
+import { normalizeRepositoryInput } from "../src/flows/projects/proposal.ts"
+
+it("a bare repository path drops its clone suffix like a GitHub URL does (spec/backend/projects.md, \"Creation and stored-application publication record a paused revision 1\")", () => {
+  assert.strictEqual(normalizeRepositoryInput("member-41/tool.git"), "member-41/tool")
+  assert.strictEqual(normalizeRepositoryInput("member-41/tool.git/"), "member-41/tool")
+  assert.strictEqual(normalizeRepositoryInput("member-41/my.git.tool.git"), "member-41/my.git.tool")
+  assert.strictEqual(normalizeRepositoryInput("member-41/tool"), "member-41/tool")
+  assert.strictEqual(normalizeRepositoryInput("https://github.com/member-41/tool.git"), "member-41/tool")
+})
