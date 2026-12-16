@@ -1117,7 +1117,7 @@ const SWIFT_IGNORE_DIRS = [".build", ".swiftpm", "DerivedData"] as const;
 const SWIFT_SKIP_DIRS = new Set([".build", ".swiftpm", "DerivedData", ".git", "node_modules", ".spec-cache", ".turbo"]);
 
 const isSwiftFile = (name: string): boolean =>
-  name.endsWith(".swift") || name === "Package.swift" || name === "Package.resolved";
+  name.endsWith(".swift") || name.endsWith(".glslange") || name === "Package.swift" || name === "Package.resolved";
 
 function collectSwiftFiles(dir: string): string[] {
   return collectOwnerFiles(dir, SWIFT_SKIP_DIRS, isSwiftFile);
