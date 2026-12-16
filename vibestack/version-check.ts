@@ -109,10 +109,10 @@ export function classifyVersionDrift(
   latest: string,
   options: VersionDriftOptions = {},
 ): VersionDriftKind {
+  if (options.movingLatestUrl) return "moving-latest-url";
   const cur = parseSemver(current);
   const lat = parseSemver(latest);
   if (!cur || !lat) return "ok";
-  if (options.movingLatestUrl) return "moving-latest-url";
   if (compareSemver(cur, lat) >= 0) return "ok";
   const isMajorBehind = options.zeroVerMajor
     ? (cur.major === 0 ? lat.major > 0 || lat.minor > cur.minor : lat.major > cur.major)
