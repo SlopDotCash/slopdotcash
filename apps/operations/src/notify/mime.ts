@@ -141,8 +141,11 @@ export function quotedPrintable(text: string): string {
     if (byte === 10) {
       out = out + line + "\r\n";
       line = "";
+    } else if (byte === 13 && i + 1 < bytes.length && bytes[i + 1] === 10) {
+      // A CRLF pair is the one line break the byte-10 branch emits; encoding
+      // the CR as =0D as well would decode back to an extra carriage return.
     } else {
-      const last = i + 1 === bytes.length || bytes[i + 1] === 10;
+      const last = i + 1 === bytes.length || bytes[i + 1] === 10 || (bytes[i + 1] === 13 && i + 2 < bytes.length && bytes[i + 2] === 10);
       const token = quotedToken(byte, last || ((byte === 32 || byte === 9) && line.length >= 72));
       if (line.length + token.length > 75) {
         out = out + line + "=\r\n";
