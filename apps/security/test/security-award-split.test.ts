@@ -38,4 +38,13 @@ describe("awardSplit", () => {
       shares: { grossMinor: "100", researcherMinor: "100", slopMinor: "15" },
     });
   });
+
+  it('refuses a split this build does not name instead of paying it as the standard split (spec/security/terms.md, "Paid terms carry their split, funding policy, eligibility class and asset")', () => {
+    assert.strictEqual(awardSplit("100", "BogusSplit" as never).kind, "indivisible");
+    assert.strictEqual(awardSplit("100", "" as never).kind, "indivisible");
+    assert.deepStrictEqual(awardSplit("100", "FullAward"), {
+      kind: "split",
+      shares: { grossMinor: "100", researcherMinor: "100", slopMinor: "0" },
+    });
+  });
 });
