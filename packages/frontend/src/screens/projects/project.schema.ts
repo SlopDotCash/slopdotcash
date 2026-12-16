@@ -27,7 +27,7 @@ const Reward = Schema.Struct({
   externalOpportunity: Schema.optional(Schema.Struct({ name: Schema.optional(Schema.String), advertisedAmountDisplay: Schema.optional(Schema.String), deadlineAt: Schema.optional(Schema.String), founderPledge: Schema.optional(Schema.Struct({ githubId: Schema.String })) })),
   rewardStartAt: Schema.optional(Schema.String),
   honorSystem: Schema.optional(Schema.Boolean),
-  paymentMode: Schema.optional(Schema.String),
+  paymentMode: Schema.optional(Schema.Literals(["disabled", "enabled"])),
 });
 
 const Bounty = Schema.Struct({
@@ -65,7 +65,7 @@ export const ProjectRecord = Schema.Struct({
   securityBounty: Schema.optional(Bounty),
   escrow: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Struct({ network: Schema.String, vault: Schema.String, kind: Schema.optional(Schema.String) })) })),
 }).check(Schema.makeFilter((project) => {
-  return project.escrow === undefined || project.reward.paymentMode === undefined || project.reward.paymentMode === "disabled";
+  return project.escrow === undefined || project.reward.paymentMode === "disabled";
 }, { expected: "an escrow project keeps the legacy payment path disabled" }));
 
 export type ProjectRecord = typeof ProjectRecord.Type;
