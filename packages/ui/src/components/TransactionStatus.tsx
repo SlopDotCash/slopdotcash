@@ -25,18 +25,22 @@ export type TransactionStatusProps = Omit<ComponentProps<"div">, "children" | "o
 
 /** A wallet transaction as its owner tracks it: its state, its hash in full and its page on the network's explorer. */
 // spec/ui/status.md, "A presentation is a tone, an icon and a word"
+export function transactionFactOf(value: string | undefined): string | undefined {
+  return value !== undefined && value.trim() !== "" ? value : undefined;
+}
+
 export function TransactionStatus({ presentation, hash, hashLabel = "Transaction hash", explorerUrl, explorerLabel = "View on explorer", onCopy, actions, className, ...props }: TransactionStatusProps) {
   return (
     <div className={cn("flex min-w-0 flex-col gap-2", className)} {...props}>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <Status presentation={presentation} aria-live={politeness.Polite} />
-        {explorerUrl === undefined ? null : (
-          <ExternalLink href={explorerUrl} className={cn(target, "text-sm text-primary underline underline-offset-4 hover:decoration-2")}>
+        {transactionFactOf(explorerUrl) === undefined ? null : (
+          <ExternalLink href={transactionFactOf(explorerUrl) as string} className={cn(target, "text-sm text-primary underline underline-offset-4 hover:decoration-2")}>
             {explorerLabel}
           </ExternalLink>
         )}
       </div>
-      {hash === undefined ? null : <Address value={hash} label={hashLabel} copyLabel={`Copy ${hashLabel.toLowerCase()}`} onCopy={onCopy} />}
+      {transactionFactOf(hash) === undefined ? null : <Address value={transactionFactOf(hash) as string} label={hashLabel} copyLabel={`Copy ${hashLabel.toLowerCase()}`} onCopy={onCopy} />}
       {actions === undefined ? null : <div className="flex flex-wrap items-center gap-2">{actions}</div>}
     </div>
   );
