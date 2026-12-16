@@ -39,7 +39,7 @@ const Bounty = Schema.Struct({
     asset: Schema.optional(Schema.Struct({ kind: Schema.Literals(["native", "stablecoin", "token"]), symbol: Schema.String })),
   }),
   funding: Schema.Struct({ state: Schema.String }),
-  scope: Schema.optional(Schema.Struct({ sourceRevisions: Schema.Array(Schema.Struct({ repository: Schema.String, commit: Schema.String.check(Schema.isPattern(/^[0-9a-f]{40}$/u)) })).check(Schema.makeFilter((entries) => entries.length >= 1 && entries.length <= 20, { expected: "a security bounty scope pins one to twenty source revisions" })) })),
+  scope: Schema.optional(Schema.Struct({ sourceRevisions: Schema.Array(Schema.Struct({ repository: Schema.String, commit: Schema.String.check(Schema.isPattern(/^[0-9a-f]{40}$/u)) })).check(Schema.makeFilter((entries) => entries.length >= 1 && entries.length <= 20 && entries.every((entry) => entries.every((other) => other.repository.toLowerCase() !== entry.repository.toLowerCase() || other.commit === entry.commit)), { expected: "a security bounty scope pins one to twenty source revisions" })) })),
   capacity: Schema.optional(Schema.Struct({ closesAt: Schema.NullOr(Schema.String) })),
 });
 
