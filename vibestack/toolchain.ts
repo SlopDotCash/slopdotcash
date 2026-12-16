@@ -105,7 +105,8 @@ export function cacheCredentials(env: NodeJS.ProcessEnv, args: string[], declare
     if (arg === "--api") endpoint = options[index + 1];
     else if (arg.startsWith("--api=")) endpoint = arg.slice("--api=".length);
   }
-  return { ...env, ...token !== undefined && env.TURBO_TOKEN === undefined && !supplied("--token") && endpoint === credentials.apiUrl
+  const sameEndpoint = endpoint !== undefined && endpoint.replace(/\/+$/, "") === credentials.apiUrl.replace(/\/+$/, "");
+  return { ...env, ...token !== undefined && env.TURBO_TOKEN === undefined && !supplied("--token") && sameEndpoint
     ? { TURBO_API: credentials.apiUrl, TURBO_TOKEN: token } : {} };
 }
 
