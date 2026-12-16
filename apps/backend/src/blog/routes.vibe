@@ -271,7 +271,7 @@ function absolute(path: string): string {
 
 export function playerHtml(title: string, video: string, poster: string | undefined, nonce: string): string {
   const posterAttribute = poster === undefined ? "" : ` poster="${escapedHtml(poster)}"`
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${escapedHtml(title)}</title><style nonce="${nonce}">html,body{margin:0;height:100%;background:#0f0e0c}video{display:block;width:100%;height:100%;object-fit:contain;background:#0f0e0c}</style></head><body><video controls playsinline preload="metadata" src="${escapedHtml(video)}"${posterAttribute} aria-label="${escapedHtml(title)}"></video></body></html>`
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${escapedHtml(title)}</title><style nonce="${escapedHtml(nonce)}">html,body{margin:0;height:100%;background:#0f0e0c}video{display:block;width:100%;height:100%;object-fit:contain;background:#0f0e0c}</style></head><body><video controls playsinline preload="metadata" src="${escapedHtml(video)}"${posterAttribute} aria-label="${escapedHtml(title)}"></video></body></html>`
 }
 
 effect function player(slug: string) {
@@ -283,7 +283,7 @@ effect function player(slug: string) {
     contentType: "text/html; charset=utf-8",
     headers: {
       "cache-control": cacheControl(blogPlayer.cache),
-      "content-security-policy": `default-src 'none'; media-src 'self'; img-src 'self'; style-src 'nonce-${nonce}'; frame-ancestors *; base-uri 'none'`,
+      "content-security-policy": `default-src 'none'; media-src 'self'; img-src 'self'; style-src 'nonce-${escapedHtml(nonce)}'; frame-ancestors *; base-uri 'none'`,
       "x-content-type-options": "nosniff",
       "referrer-policy": "strict-origin-when-cross-origin",
     },

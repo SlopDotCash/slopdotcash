@@ -1,0 +1,12 @@
+// spec/backend/blog.md, "A video post shares its video, and any other post shares its title"
+import { assert, describe, it } from "@effect/vitest"
+import { playerHtml } from "../src/blog/routes.vibe"
+
+describe("blog player nonce", () => {
+  it("escapes the nonce in the style element", () => {
+    assert.include(playerHtml("T", "/v.mp4", undefined, 'x"><script>'), 'nonce="x&quot;&gt;&lt;script&gt;"')
+  })
+  it("keeps a plain nonce", () => {
+    assert.include(playerHtml("T", "/v.mp4", undefined, "abc123"), 'nonce="abc123"')
+  })
+})
