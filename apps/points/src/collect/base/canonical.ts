@@ -2,7 +2,10 @@ const mapTag = "$map";
 const setTag = "$set";
 const partTag = "$part";
 const partsTag = "$parts";
-const tags: ReadonlySet<string> = new Set([mapTag, setTag, partTag, partsTag]);
+const bytesTag = "$bytes";
+const bigintTag = "$bigint";
+const undefinedTag = "$undefined";
+const tags: ReadonlySet<string> = new Set([mapTag, setTag, partTag, partsTag, bytesTag, bigintTag, undefinedTag]);
 export const longestPart = 256;
 
 type Fields = Readonly<Record<string, unknown>>;
@@ -75,22 +78,29 @@ export function writtenInParts(root: unknown, emit: (part: string) => void): str
     return { [partsTag]: numbers };
   }
 
-  function member(value: unknown, where: string): unknown {
-    if (value === undefined) throw new Error(`undefined inside ${where}`);
-    return written(value);
+  function member(value: unknown): unknown {
+    return value === undefined ? { [undefinedTag]: true } : written(value);
   }
 
   function fields(value: Fields): unknown {
-    if (!isPlain(value)) throw new Error("non-plain object");
+    if (!isPlain(value)) throw new Error(`non-plain object (${Object.prototype.toString.call(value)})`);
     const keys = Object.keys(value).sort();
     const [only] = keys;
     if (keys.length === 1 && only !== undefined && tags.has(only)) throw new Error(`record whose only key is ${only}`);
     const copy: Record<string, unknown> = {};
     for (const key of keys) {
       const item = value[key];
-      if (item !== undefined) copy[key] = written(item);
+      if (item !== undefined) copy[key] = field(key, item);
     }
     return copy;
+  }
+
+  function field(key: string, item: unknown): unknown {
+    try {
+      return written(item);
+    } catch (error) {
+      throw new Error(`${key}: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
+    }
   }
 
   function written(value: unknown): unknown {
@@ -98,22 +108,24 @@ export function writtenInParts(root: unknown, emit: (part: string) => void): str
       if (!Number.isFinite(value)) throw new Error("non-finite number");
       return value;
     }
-    if (typeof value === "bigint" || typeof value === "function" || typeof value === "symbol") throw new Error(`${typeof value} value`);
+    if (typeof value === "bigint") return { [bigintTag]: value.toString() };
+    if (value instanceof Uint8Array) return { [bytesTag]: [...value] };
+    if (typeof value === "function" || typeof value === "symbol") throw new Error(`${typeof value} value`);
     if (value instanceof Map) {
       const entries = [...value.entries()].map(([key, item]) => {
-        const name = member(key, "a Map");
+        const name = member(key);
         return [JSON.stringify(name), [name, item] as const] as const;
       }).sort(byText);
-      return { [mapTag]: mapped(entries, ([, [name, item]]) => [name, member(item, "a Map")]) };
+      return { [mapTag]: mapped(entries, ([, [name, item]]) => [name, member(item)]) };
     }
     if (value instanceof Set) {
       const items = [...value.values()].map((item) => {
-        const copy = member(item, "a Set");
+        const copy = member(item);
         return [JSON.stringify(copy), copy] as const;
       }).sort(byText);
       return { [setTag]: list(items.map(([, copy]) => copy)) };
     }
-    if (Array.isArray(value)) return mapped(value as ReadonlyArray<unknown>, (item) => member(item, "an array"));
+    if (Array.isArray(value)) return mapped(value as ReadonlyArray<unknown>, (item) => member(item));
     if (!isRecord(value)) return value;
     if (!repeated.has(value)) return fields(value);
     const earlier = known.get(value);
@@ -149,6 +161,9 @@ export function revivedFromParts(root: unknown, parts: Iterable<unknown>): unkno
     if (keys.length === 1 && only !== undefined && tags.has(only)) {
       const held = value[only];
       if (only === partTag) return at(held);
+      if (only === undefinedTag) return undefined;
+      if (only === bigintTag) return BigInt(String(held));
+      if (only === bytesTag) return Uint8Array.from(held as ReadonlyArray<number>);
       if (only === partsTag) {
         if (!Array.isArray(held)) throw new Error("a list of parts is not a list");
         return (held as ReadonlyArray<unknown>).flatMap((number) => at(number) as ReadonlyArray<unknown>);

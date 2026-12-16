@@ -26954,7 +26954,7 @@
     },
     {
       "path": "spec/points/window.md",
-      "sha256": "31a806c01fa516d278eee650bac326977e87c32efe11a42b8ccc439a91489abc",
+      "sha256": "c49674907f7dc7145c254d74cb7e539b619dd8bfa7173f24577e950409d4ba9d",
       "module": "points__window",
       "stories": [
         {
@@ -26963,7 +26963,7 @@
         },
         {
           "heading": "Story: Keep a prize event's standing after the ledger moves on",
-          "line": 287
+          "line": 290
         }
       ],
       "rules": [
@@ -27059,7 +27059,7 @@
         },
         {
           "heading": "Story: Publish one complete window with exact counts / The snapshot lists every pull request held at assembly with the month it counts in, and the import stores the list with its batch",
-          "line": 234,
+          "line": 237,
           "definitions": [
             "assemblyHoldInMonth",
             "lawUnheldNeverReported",
@@ -27072,7 +27072,7 @@
         },
         {
           "heading": "Story: Publish one complete window with exact counts / Simulation samples include duplicates and every exclusion",
-          "line": 270,
+          "line": 273,
           "definitions": [
             "base",
             "eValues",
@@ -27085,7 +27085,7 @@
         },
         {
           "heading": "Story: Keep a prize event's standing after the ledger moves on / An external prize's event standing is stored once, after its deadline and on complete data, and never changes",
-          "line": 293,
+          "line": 296,
           "definitions": [
             "StandingStep",
             "standingRatingWait",
@@ -27119,11 +27119,11 @@
         },
         {
           "target": "../backend/projects.md",
-          "line": 297
+          "line": 300
         },
         {
           "target": "../settlement/prizePots.md",
-          "line": 299
+          "line": 302
         }
       ]
     },
