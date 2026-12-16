@@ -351,7 +351,14 @@ export function parseHalmosOutput(output: string): HalmosResult {
       failed++;
       const testMatch = line.match(/\[FAIL\]\s+([^\s(]+)/);
       const test = testMatch?.[1] ?? "check";
-      const detailLines = [line.trim()];
+      const before: string[] = [];
+      for (let j = i - 1; j >= 0; j--) {
+        const prev = lines[j]!;
+        if (/^Counterexample:/.test(prev.trim())) { before.unshift(prev.trim()); break; }
+        if (/^\s+(?:p_|\u251c|\u2514|\u2502)/.test(prev)) { before.unshift(prev.trim()); continue; }
+        break;
+      }
+      const detailLines = [...before, line.trim()];
       while (i + 1 < lines.length && /^\s+(?:Counterexample|p_|├|└|│)/.test(lines[i + 1])) {
         i++;
         detailLines.push(lines[i].trim());
