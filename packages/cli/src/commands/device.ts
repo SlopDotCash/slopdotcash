@@ -229,12 +229,18 @@ function defaultStartServer(options: {
     return Promise.resolve({ ok: false, port: options.port, error: "vite binary not found in node_modules/.bin. Run pnpm install." });
   }
   const args = ["--host", options.host, "--port", String(options.port), "--strictPort"];
+  const env = { ...process.env };
+  if (options.https) {
+    env.VIBESTACK_DEVICE_HTTPS = "1";
+  } else {
+    delete env.VIBESTACK_DEVICE_HTTPS;
+  }
   return new Promise((resolve) => {
     const child = spawn(viteBin, args, {
       cwd: options.appDir,
       detached: true,
       stdio: ["ignore", "pipe", "pipe"],
-      env: { ...process.env, VIBESTACK_DEVICE_HTTPS: options.https ? "1" : "0" },
+      env,
     });
     const timeoutController = new AbortController();
     let settled = false;
