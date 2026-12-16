@@ -1,0 +1,15 @@
+// spec/backend/wallets.md, "An operator claim is digest-idempotent, keeps the claim line and authorizes nothing"
+import { assert, describe, it } from "@effect/vitest"
+import { walletClaimRepository } from "../src/wallets/records.vibe"
+import { issueFieldsOf } from "../src/wallets/routes.vibe"
+
+describe("operator issue fields", () => {
+  it("refuses issue fields on a registry claim", () => {
+    assert.strictEqual(issueFieldsOf("d1_registry", walletClaimRepository, 7), undefined)
+    assert.strictEqual(issueFieldsOf(undefined, undefined, 7), undefined)
+  })
+  it("keeps issue fields on an issue claim and none on a registry claim", () => {
+    assert.deepStrictEqual(issueFieldsOf("github_issue", walletClaimRepository, 7), { issueRepository: walletClaimRepository, issueNumber: 7 })
+    assert.deepStrictEqual(issueFieldsOf("d1_registry", undefined, undefined), { issueRepository: null, issueNumber: null })
+  })
+})

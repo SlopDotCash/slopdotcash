@@ -403,6 +403,17 @@ interface OperatorInput {
   readonly issueNumber: number | null
 }
 
+export function issueFieldsOf(source: unknown, issueRepository: unknown, issueNumber: unknown): { readonly issueRepository: string | null; readonly issueNumber: number | null } | undefined {
+  if (source === "github_issue") {
+    return issueRepository === walletClaimRepository && Number.isSafeInteger(issueNumber) && Number(issueNumber) > 0
+      ? { issueRepository: walletClaimRepository, issueNumber: Number(issueNumber) }
+      : undefined
+  }
+  return (issueRepository === undefined || issueRepository === null) && (issueNumber === undefined || issueNumber === null)
+    ? { issueRepository: null, issueNumber: null }
+    : undefined
+}
+
 effect function operatorInput(fields: OperatorClaimFields) {
   const rows = postOperatorWalletClaims
   const { githubActorId, githubLogin, address, observedAt, sourceBodySha256, supersedesClaimId, source } = fields
@@ -415,9 +426,9 @@ effect function operatorInput(fields: OperatorClaimFields) {
   if (supersedesClaimId !== undefined && supersedesClaimId !== null && !validIdentifier(supersedesClaimId)) throw refused(rows.invalidRequestInvalidSupersedesClaimId)
   if (source !== undefined && source !== "github_issue" && source !== "d1_registry") throw refused(rows.invalidRequestInvalidWalletClaimSource)
   const fromIssue = source === "github_issue"
-  const issueRepository = fromIssue && fields.issueRepository === walletClaimRepository ? walletClaimRepository : null
-  const issueNumber = fromIssue && Number.isSafeInteger(fields.issueNumber) && Number(fields.issueNumber) > 0 ? Number(fields.issueNumber) : null
-  if (fromIssue && (issueRepository === null || issueNumber === null)) throw refused(rows.invalidRequestInvalidGitHubIssueSource)
+  const issue = issueFieldsOf(source, fields.issueRepository, fields.issueNumber)
+  if (issue === undefined) throw refused(rows.invalidRequestInvalidGitHubIssueSource)
+  const { issueRepository, issueNumber } = issue
   return {
     githubActorId,
     githubLogin,
