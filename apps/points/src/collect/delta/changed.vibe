@@ -362,7 +362,6 @@ export effect function changedSince(base: DecodedBase, bounds: WindowBounds, reg
     for (const searched of edges) for (const id of searched.seen) edgeIds.add(id)
     const complete = pullRequests.complete && issues.complete && all.every((searched) => searched.complete)
     if (!complete) {
-      for (const id of [...baseListed.pullRequests.keys(), ...baseListed.issues.keys(), ...pullRequests.versions.keys(), ...issues.versions.keys()]) dirty.add(id, `open set of ${registered.id} changed while listing`)
       for (const searched of all) if (!searched.complete) dirtySearch(dirty, searched, registered.id)
     }
     open.push({ repository: registered.id, repositoryNodeId: preflight.id, pullRequests: pullRequests.versions, issues: issues.versions, complete })

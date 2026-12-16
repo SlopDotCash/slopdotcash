@@ -234,7 +234,7 @@ describe(`Find what changed since the base (${rule})`, () => {
     }
   })
 
-  it.live("an open count that changes twice during listing does not fail the run: the ids read are kept and the repository's open set goes on the dirty list", () => effect {
+  it.live("an open count that changes twice during listing does not fail the run: the ids read are kept and none of them goes on the dirty list", () => effect {
     const world = try Effect.try(() => seeded())
     provide layers(world) {
       try scoped(effect {
@@ -248,7 +248,7 @@ describe(`Find what changed since the base (${rule})`, () => {
         try check(() => {
           assert.deepStrictEqual([once.changed.open[0]?.complete, once.dirty], [true, []])
           assert.strictEqual(twice.changed.open[0]?.complete, false)
-          assert.deepStrictEqual(twice.dirty, [nodeIdOf(world, open.issue), nodeIdOf(world, open.pull)].sort())
+          assert.deepStrictEqual(twice.dirty, [])
           assert.isTrue(twice.changed.open[0]?.pullRequests.has(nodeIdOf(world, open.pull)))
         })
       })

@@ -142,7 +142,7 @@ effect function deltaBase(world: Seeded) {
 }
 
 describe(`A changed count while reading stops only a strict run (${pages})`, () => {
-  it.live("an open listing whose count never settles stops a strict run; a full run keeps the items it listed and puts them on the dirty list", () => effect {
+  it.live("an open listing whose count never settles stops a strict run; a full run keeps the items it listed and marks none of them", () => effect {
     const world = try Effect.try(() => seeded())
     provide layers(world) {
       try scoped(effect {
@@ -155,23 +155,24 @@ describe(`A changed count while reading stops only a strict run (${pages})`, () 
           assert.strictEqual(tagOf(strict), "OpenSetChanged")
           assert.deepStrictEqual(full.collection.openPullRequests, clean.collection.openPullRequests)
           assert.deepStrictEqual(scored(full.raw), scored(clean.raw))
-          assert.match(dirty.reasons.get(nodeIdOf(world, open.pull)) ?? "", /open pullRequests .* changed while listing/u)
+          assert.isFalse(dirty.reasons.has(nodeIdOf(world, open.pull)))
         })
       })
     }
   })
 
-  it.live("in a delta an open count that never settles is listed as read and its items go on the dirty list", () => effect {
+  it.live("in a delta an open count that never settles is listed as read, its items are not marked, and one that changed since the base is still read", () => effect {
     const world = try Effect.try(() => seeded())
     provide layers(world) {
       try scoped(effect {
         const open = try Effect.try(() => openItems(world))
         const base = try deltaBase(world)
+        try Effect.try(() => touch(world, open.pull, after(20)))
         const dirty = recording()
         const delta = try collected(world, cutoff, { mode: "delta", base, dirty }, openCountDrift)
         try check(() => {
-          assert.isTrue(delta.collection.openPullRequests.some((pull) => pull.id === nodeIdOf(world, open.pull)))
-          assert.isTrue(dirty.reasons.has(nodeIdOf(world, open.pull)))
+          assert.strictEqual(delta.collection.openPullRequests.find((pull) => pull.id === nodeIdOf(world, open.pull))?.updatedAt, after(20))
+          assert.isFalse(dirty.reasons.has(nodeIdOf(world, open.pull)))
         })
       })
     }
