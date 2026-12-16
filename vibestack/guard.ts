@@ -273,11 +273,53 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+/** An strace short option that takes a value, attached to its letter or as the next word, so that word is not the traced program. */
+const STRACE_VALUES = new Set("eEpubIPasXOSU");
+
+/** An strace long option that takes the next word as its value when it carries no `=value`, so that word is not the traced program. */
+const STRACE_LONG_VALUES = new Set(["env", "attach", "user", "argv0", "detach-on", "interruptible", "trace", "signal", "status", "trace-fds", "trace-path", "columns", "abbrev", "verbose", "raw", "read", "write", "kvm", "stack-trace-frame-limit", "string-limit", "const-print-style", "summary-overhead", "summary-sort-by", "summary-columns", "syscall-limit", "inject", "fault"]);
+
+/**
+ * The file an `strace` command writes its trace to: the last `-o`/`--output` value among strace's own
+ * options, attached (`-ofile`, `--output=file`) or the next word, which strace creates or truncates
+ * (appends with `-A`, and `-ff`/`--output-separately` writes a pid-suffixed file beside the name given,
+ * so the name given still names the directory written). Option parsing stops at the traced program or
+ * `--`, so a traced program's own `-o` is not strace's; `-p` attaches instead of naming a program, and
+ * options may follow it. The help, version and tips options exit before any file is opened, wherever
+ * they stand among the options. A value of `-` is a file named `-`, not stdout.
+ */
+function straceWrites(rest: string[]): string[] {
+  let output: string | undefined;
+  for (let at = 0; at < rest.length; at++) {
+    const word = rest[at]!;
+    if (word === "--") break;
+    if (word.startsWith("--")) {
+      const [name, attached] = word.slice(2).split(/=(.*)/s, 2) as [string, string | undefined];
+      if (name === "help" || name === "version" || name === "tips") return [];
+      if (name === "output") output = attached ?? rest[++at];
+      else if (attached === undefined && STRACE_LONG_VALUES.has(name)) at++;
+      continue;
+    }
+    if (word.startsWith("-") && word !== "-") {
+      const cluster = word.slice(1);
+      for (let i = 0; i < cluster.length; i++) {
+        const letter = cluster[i]!;
+        if (letter === "h" || letter === "V") return [];
+        if (letter === "o") { output = cluster.slice(i + 1) || rest[++at]; break; }
+        if (STRACE_VALUES.has(letter)) { if (i === cluster.length - 1) at++; break; }
+      }
+      continue;
+    }
+    break;
+  }
+  return output ? [output] : [];
+}
+
+/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and the trace file `strace -o` names, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
   return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...(verb === "strace" ? straceWrites(rest) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
