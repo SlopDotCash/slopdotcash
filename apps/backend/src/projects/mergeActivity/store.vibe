@@ -59,8 +59,12 @@ export const noEvidence: Evidence = { failure: "read-failed", mergedAt: [], want
 
 const decodeWanted = Schema.decodeUnknownEffect(Schema.fromJsonString(Schema.Array(WantedIssue)))
 
-function hoursOf(iso: string | null) {
-  return iso === null ? 0 : hourOf(millisOf(iso))
+export function hoursOf(iso: string | null) {
+  if (iso === null) return 0
+  const millis = millisOf(iso)
+  if (!Number.isFinite(millis)) return 0
+  const canonical = new Date(millis).toISOString()
+  return iso === canonical || iso === canonical.replace(".000Z", "Z") ? hourOf(millis) : 0
 }
 
 function summaryOf(stored: StoredRow): Summary {

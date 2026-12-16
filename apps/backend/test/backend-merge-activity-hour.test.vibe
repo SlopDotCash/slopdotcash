@@ -1,0 +1,15 @@
+// spec/backend/mergeActivity.md, "A success replaces the values; a failure keeps them with their date"
+import { assert, describe, it } from "@effect/vitest"
+import { hoursOf } from "../src/projects/mergeActivity/store.vibe"
+
+describe("merge activity hour", () => {
+  it("reads no hour from an unshaped stored instant", () => {
+    assert.strictEqual(hoursOf("not-a-date"), 0)
+    assert.strictEqual(hoursOf("2026-13-01T00:00:00.000Z"), 0)
+    assert.strictEqual(hoursOf("2026-12-16T08:00:00+07:00"), 0)
+  })
+  it("keeps a canonical stored instant in either spelling", () => {
+    assert.strictEqual(hoursOf("2026-12-16T01:00:00.000Z"), hoursOf("2026-12-16T01:00:00Z"))
+    assert.strictEqual(hoursOf(null), 0)
+  })
+})
