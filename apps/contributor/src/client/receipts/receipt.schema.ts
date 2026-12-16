@@ -3,6 +3,8 @@ import { Schema } from "effect";
 import { ClientIdentifier, ModelIdentifier, ProviderIdentifier } from "../identity/model.schema.ts";
 import { CanonicalUint, Count, ExactUtc, Sha256, base64url, concreteIdentifier } from "./formats.schema.ts";
 
+const named = Schema.String.check(Schema.isPattern(/^\S(?:.*\S)?$/u));
+
 export const TRACE_AUTHORITY = "https://api.slop.cash";
 
 export const SchemaVersion = Schema.Literals(["1", "2"]);
@@ -84,8 +86,8 @@ export const RunMarker = Schema.Struct({
   run: Schema.Struct({
     schema_version: SchemaVersion,
     run_id: RunId,
-    project: Schema.String,
-    repository: Schema.String,
+    project: named,
+    repository: named,
     started_at: ExactUtc,
     completed_at: ExactUtc,
     skill_sha256: Sha256,
