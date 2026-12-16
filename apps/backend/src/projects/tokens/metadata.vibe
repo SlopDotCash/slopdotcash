@@ -91,29 +91,33 @@ effect function decodedText(bytes: Uint8Array) {
   return decoded !== null && symbolPattern.test(decoded) ? decoded : null
 }
 
-effect function wordAt(hex: string, index: number) {
-  return try orDie(Effect.try(() => BigInt(`0x${hex.slice(2 + index * 64, 2 + index * 64 + 64)}`)))
-}
-
-export effect function decodeSymbol(result: string) {
+export function symbolBytesOf(result: string): Uint8Array | null {
   if (!/^0x(?:[0-9a-fA-F]{2})*$/u.test(result)) return null
   const bytes = Uint8Array.from(result.slice(2).match(/../gu) ?? [], (pair) => Number.parseInt(pair, 16))
   if (bytes.length === 32) {
     let end = bytes.length
     while (end > 0 && bytes[end - 1] === 0) end -= 1
-    return try decodedText(bytes.slice(0, end))
+    return bytes.slice(0, end)
   }
   if (bytes.length < 64) return null
-  const offset = try wordAt(result, 0)
+  const word = (index: number) => BigInt(`0x${result.slice(2 + index * 64, 2 + index * 64 + 64)}`)
+  const offset = word(0)
   if (offset < 32n || offset % 32n !== 0n || offset > 4096n) return null
   const at = Number(offset)
   if (at + 32 > bytes.length) return null
-  const length = try wordAt(result, at / 32)
+  const length = word(at / 32)
   if (length > 64n) return null
   const size = Number(length)
-  if (at + 32 + size > bytes.length) return null
+  const padded = Math.ceil(size / 32) * 32
+  if (at + 32 + padded !== bytes.length) return null
   const start = at + 32
-  return try decodedText(bytes.slice(start, start + size))
+  if (bytes.slice(start + size, start + padded).some((byte) => byte !== 0)) return null
+  return bytes.slice(start, start + size)
+}
+
+export effect function decodeSymbol(result: string) {
+  const bytes = symbolBytesOf(result)
+  return bytes === null ? null : try decodedText(bytes)
 }
 
 function failure(error: RpcFailure): TokenRead {
