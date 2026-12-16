@@ -68,11 +68,14 @@ function ktTypeStr(t: NativeType): string {
   }
 }
 
+/** A Kotlin string literal: JSON's escapes, with "$" escaped too, lest Kotlin read it as a template. */
+export const ktStrLit = (value: string): string => JSON.stringify(value).replaceAll("$", "\\$");
+
 function kotlinExprDialect(): NativeExprDialect {
   return {
     boolLit: (v) => (v ? "true" : "false"),
     intLit: (v) => `${v}L`,
-    strLit: (v) => JSON.stringify(v),
+    strLit: ktStrLit,
     ident: ktIdent,
     enumRef: (enumName, variant) => `${enumName}.${toNativePascal(variant)}`,
     taggedCtor: (unionName, variant, fields) => {
