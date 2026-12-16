@@ -1,0 +1,17 @@
+// spec/backend/sponsorProgrammes.md, "A programme binds its sponsor, project, months, fee rate, rules digest, and signed terms"
+import { assert, describe, it } from "@effect/vitest"
+import { sponsorAssetForNetwork } from "../src/sponsors/terms.ts"
+
+describe("sponsor network asset", () => {
+  it("names no asset for an unknown network", () => {
+    assert.strictEqual(sponsorAssetForNetwork("foo" as never), undefined)
+    assert.strictEqual(sponsorAssetForNetwork("" as never), undefined)
+    assert.strictEqual(sponsorAssetForNetwork("Robinhood" as never), undefined)
+  })
+  it("keeps a shaped sponsor network asset", () => {
+    assert.strictEqual(sponsorAssetForNetwork("robinhood"), "USDG")
+    assert.strictEqual(sponsorAssetForNetwork("base"), "USDC")
+    assert.strictEqual(sponsorAssetForNetwork("solana"), "USDC")
+    assert.strictEqual(sponsorAssetForNetwork("ethereum"), "USDC")
+  })
+})

@@ -27,6 +27,6 @@ export const SPONSOR_PROGRAMME_TERMS = {
 } as const;
 
 /** @throws {never} */
-export function sponsorAssetForNetwork(network: SponsorNetworkName): SponsorAssetSymbol {
-  return network === "robinhood" ? "USDG" : "USDC";
+export function sponsorAssetForNetwork(network: SponsorNetworkName): SponsorAssetSymbol | undefined {
+  return network === "robinhood" ? "USDG" : network === "base" || network === "solana" || network === "ethereum" ? "USDC" : undefined;
 }
