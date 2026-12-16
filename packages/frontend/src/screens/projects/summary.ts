@@ -1,4 +1,4 @@
-// spec/frontend/projections.md, "Pool funding is Funded, Withdrawn or points only"; spec/frontend/projections.md, "An owner's honor-system promise shows this month's amount as promised, never as vault-backed"; spec/frontend/poolListing.md, "A project left out of the lists still opens by direct link and says why"; spec/frontend/projections.md, "Ordinary public payment rows require finalized evidence and a public account"; spec/frontend/projections.md, "Project visibility, collection and installation have separate predicates"; spec/frontend/views.md, "Suggested work lists the wanted issues first, unclaimed before taken, at most ten, and a failed wanted read leaves the suggestions as before"; spec/backend/intakeCap.md, "The lists leave a paused project out, its page says why, and a failed read lists it as before"; spec/backend/backlogRule.md, "The lists leave an out-of-rotation project out and its page says why"; spec/security/program.md, "Receipt terms come only from the open published revision"
+// spec/frontend/projections.md, "Pool funding is Funded, Withdrawn or points only"; spec/frontend/projections.md, "An owner's honor-system promise shows this month's amount as promised, never as vault-backed"; spec/frontend/poolListing.md, "A project left out of the lists still opens by direct link and says why"; spec/frontend/projections.md, "Ordinary public payment rows require finalized evidence and a public account"; spec/frontend/projections.md, "Project visibility, collection and installation have separate predicates"; spec/frontend/views.md, "Suggested work lists the wanted issues first, unclaimed before taken, at most ten, and a failed wanted read leaves the suggestions as before"; spec/backend/intakeCap.md, "The lists leave a paused project out, its page says why, and a failed read lists it as before"; spec/backend/backlogRule.md, "The lists leave an out-of-rotation project out and its page says why"; spec/security/program.md, "Receipt terms come only from the open published revision"; spec/frontend/views.md, "Cycle archive filters keep only selections that a published cycle supports"
 import type { MergeRepository, WantedIssue } from "@repo/backend/client";
 import type { WorkItem, WorkQueue } from "@repo/points/client";
 import type { CycleIndex, CycleIndexEntry, DirectTransfer } from "@repo/settlement/client";
@@ -262,6 +262,8 @@ export function directMonths(transfers: ReadonlyArray<DirectTransfer>): Readonly
     .sort((left, right) => right.month.localeCompare(left.month));
 }
 
+const cycleMonth = /^\d{4}-(0[1-9]|1[0-2])$/u;
+
 /** @throws {never} */
 export function indexValid(index: CycleIndex): boolean {
   const seen = new Set<string>();
@@ -280,7 +282,7 @@ export function indexValid(index: CycleIndex): boolean {
     };
   });
   const generatedMs = Date.parse(index.generatedAt);
-  return Number.isFinite(generatedMs) && rowsValid(rows, generatedMs);
+  return Number.isFinite(generatedMs) && rowsValid(rows, generatedMs) && index.cycles.every((cycle) => cycleMonth.test(cycle.cycleId));
 }
 
 /** @throws {never} */
