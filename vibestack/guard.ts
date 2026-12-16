@@ -273,11 +273,39 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+/** The output directory and bundle file a webpack build or watch run writes, from its explicit `--output-path`/`-o` and `--output-filename`; a filename alone is left to the config's output path. */
+const webpackWrites = (rest: string[]): string[] => {
+  if (rest.some((word) => /^(?:--help(?:=.*)?|-h|--version|-v)$/.test(word))) return [];
+  let at = 0;
+  if (/^(?:build|watch)$/.test(rest[at] ?? "")) at++;
+  else if (/^(?:serve|server|s|info|init|loader|version|help)$/.test(rest[at] ?? "")) return [];
+  let outputPath: string | undefined, filename: string | undefined;
+  for (; at < rest.length; at++) {
+    const word = rest[at]!;
+    if (word === "--") break;
+    const long = /^--(output-path|output-filename)(?:=(.*))?$/.exec(word);
+    if (long) {
+      const value = long[2] ?? rest[++at];
+      if (value) { if (long[1] === "output-path") outputPath = value; else filename = value; }
+      continue;
+    }
+    if (/^-w?o$/.test(word)) { const value = rest[++at]; if (value) outputPath = value; continue; }
+    const attached = /^-o(.+)$/.exec(word);
+    if (attached) { outputPath = attached[1]; continue; }
+    if (/^--[\w-]+$/.test(word) && rest[at + 1] && !rest[at + 1]!.startsWith("-")) at++;
+    else if (/^-[cj]$/.test(word) && rest[at + 1]) at++;
+  }
+  if (!outputPath) return filename && path.isAbsolute(filename) ? [filename] : [];
+  return filename ? [outputPath, path.isAbsolute(filename) ? filename : `${outputPath}/${filename}`] : [outputPath];
+};
+
+/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and a webpack run's explicit output, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = command(words);
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    const bundled = verb === "webpack" ? webpackWrites(rest) : [];
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...bundled].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
