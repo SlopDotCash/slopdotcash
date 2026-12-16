@@ -1,0 +1,14 @@
+// spec/backend/projects.md, "Authority is one read bound to the acting account and the stored repository"
+import { assert, describe, it } from "@effect/vitest"
+import { permissionOf } from "../src/authority/live.vibe"
+
+describe("authority permission installation", () => {
+  it("verifies only an installed read", () => {
+    assert.deepStrictEqual(permissionOf({ authority: { state: "verified" }, access: { state: "read", access: { installation: "installed" } } } as never), "PermissionVerified")
+    assert.deepStrictEqual(permissionOf({ authority: { state: "denied" }, access: { state: "read", access: { installation: "installed" } } } as never), "PermissionDenied")
+  })
+  it("does not verify without the installation", () => {
+    assert.deepStrictEqual(permissionOf({ authority: { state: "verified" }, access: { state: "read", access: { installation: "missing" } } } as never), "PermissionUnavailable")
+    assert.deepStrictEqual(permissionOf({ authority: { state: "verified" }, access: { state: "retry", message: "down" } } as never), "PermissionUnavailable")
+  })
+})

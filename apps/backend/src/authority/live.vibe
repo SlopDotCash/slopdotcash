@@ -107,9 +107,9 @@ export function installationOf(access: AccessCheck): AuthorityRead["installation
 }
 
 export function permissionOf(checked: Checked): AuthorityRead["permission"] {
-  if (checked.authority.state === "verified") return "PermissionVerified"
   if (checked.access.state === "retry" || checked.authority.state === "retry") return "PermissionUnavailable"
-  return checked.access.access.installation === "installed" ? "PermissionDenied" : "PermissionUnavailable"
+  if (checked.access.access.installation !== "installed") return "PermissionUnavailable"
+  return checked.authority.state === "verified" ? "PermissionVerified" : "PermissionDenied"
 }
 
 export function repositoryAdmin(access: AccessCheck): boolean {
