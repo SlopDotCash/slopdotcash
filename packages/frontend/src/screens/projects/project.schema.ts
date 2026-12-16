@@ -66,7 +66,7 @@ export const ProjectRecord = Schema.Struct({
   skill: Schema.optional(Schema.Struct({ sourcePath: Schema.String })),
   reviewSkill: Schema.optional(Schema.Struct({ sourcePath: Schema.String })),
   contribution: Schema.optional(Schema.Struct({})),
-}).check(Schema.makeFilter((project) => { if (project.skill === undefined || project.reviewSkill === undefined) return true; const generated = project.skill.sourcePath === "skills/project-contributor-template"; return generated === (project.reviewSkill.sourcePath === "skills/project-reviewer-template") && (!generated || project.contribution !== undefined); }, { expected: "generated project skills pair both templates with a contribution record" }));
+}).check(Schema.makeFilter((project) => { const generated = project.skill?.sourcePath === "skills/project-contributor-template"; const generatedReview = project.reviewSkill?.sourcePath === "skills/project-reviewer-template"; return generated === generatedReview && (!generated || project.contribution !== undefined); }, { expected: "generated project skills pair both templates with a contribution record" }));
 
 export type ProjectRecord = typeof ProjectRecord.Type;
 
