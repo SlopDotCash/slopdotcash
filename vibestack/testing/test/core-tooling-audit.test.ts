@@ -148,7 +148,7 @@ describe("redact.ts secret leak and DAG fixes", () => {
   it("redacts SignalWire and Builder.io and Fauna and Descope credentials and flags them in findSecrets", () => {
     const tokens = [
       `swapi_${"a1".repeat(18)}`,
-      `swpat_${"b2".repeat(18)}`,
+      `swpat_${"b2".repeat(18)}`, `swpsk_${"a1".repeat(18)}`, `pat_${"a1".repeat(12)}`, `PSK_${"a1".repeat(12)}`,
       `PT${"a1".repeat(24)}`,
       `bpk-${"a1".repeat(16)}`,
       `btk-${"b2".repeat(16)}`,
@@ -160,7 +160,7 @@ describe("redact.ts secret leak and DAG fixes", () => {
       expect(findSecrets({ note: token }).length).toBeGreaterThan(0);
       expect(findSecrets(redactPayload({ note: token }))).toEqual([]);
     }
-    const benign = "swapi_short swpat_short PTshort bpk-short btk-short fnshort K2short";
+    const benign = "swapi_short swpat_short swpsk_short pat_short PSK_short swpsk_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa pat_aaaaaaaaaaaaaaaaaaaaaaaaa PSK_aaaaaaaaaaaaaaaaaaaaaaaaa PTshort bpk-short btk-short fnshort K2short";
     expect(redactStringSecrets(benign)).toBe(benign);
     expect(findSecrets({ note: benign })).toEqual([]);
   });
