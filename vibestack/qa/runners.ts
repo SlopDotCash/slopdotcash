@@ -354,16 +354,16 @@ function findSpanBraceEnd(lines: readonly string[], startIdx: number): number {
   return lines.length;
 }
 
-function scanKotlinTestFns(lines: readonly string[]): { name: string; lineIdx: number }[] {
+export function scanKotlinTestFns(lines: readonly string[]): { name: string; lineIdx: number }[] {
   const found: { name: string; lineIdx: number }[] = [];
   let sawTestAnno = false;
   for (let i = 0; i < lines.length; i += 1) {
     const trimmed = lines[i]!.trim();
     if (/^@Test\b/.test(trimmed)) { sawTestAnno = true; continue; }
     if (!sawTestAnno) continue;
-    const fnMatch = /^(?:(?:public|internal|override|suspend)\s+)*fun\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(/.exec(trimmed);
+    const fnMatch = /^(?:(?:public|internal|override|suspend)\s+)*fun\s+(?:`([^`]+)`|([A-Za-z_][A-Za-z0-9_]*))\s*\(/.exec(trimmed);
     if (fnMatch) {
-      found.push({ name: fnMatch[1]!, lineIdx: i });
+      found.push({ name: (fnMatch[1] ?? fnMatch[2])!, lineIdx: i });
       sawTestAnno = false;
     } else if (trimmed && !trimmed.startsWith("@") && !trimmed.startsWith("//")) {
       sawTestAnno = false;
