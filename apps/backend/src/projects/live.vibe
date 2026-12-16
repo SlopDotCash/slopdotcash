@@ -27,13 +27,13 @@ function assetAddressOf(manifest: Manifest): string | undefined {
   return listedStablecoins[manifest.reward.chain ?? ""]?.address
 }
 
-function aliasesOf(repository: Manifest["repositories"][number]): ReadonlyArray<string> {
+export function aliasesOf(repository: Manifest["repositories"][number]): ReadonlyArray<string> {
   const current = (currentPath(repository.githubUrl) ?? repository.id).toLowerCase()
   const seen = new Set<string>()
   const aliases: string[] = []
   for (const path of [repository.id, ...(repository.aliases ?? [])]) {
     const lowered = path.toLowerCase()
-    if (lowered === current || seen.has(lowered)) continue
+    if (!/^[^\s/]+\/[^\s/]+$/u.test(path) || lowered === current || seen.has(lowered)) continue
     seen.add(lowered)
     aliases.push(path)
   }

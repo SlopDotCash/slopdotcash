@@ -1,0 +1,13 @@
+// spec/backend/projectRegistry.md, "Each permanent repository id and each path key belongs to at most one project"
+import { assert, describe, it } from "@effect/vitest"
+import { aliasesOf } from "../src/projects/live.vibe"
+
+describe("repository alias shape", () => {
+  it("keeps no unshaped repository alias", () => {
+    assert.deepStrictEqual(aliasesOf({ id: "ada/new", githubUrl: "https://github.com/ada/new", aliases: [" ", "ada", "ada/old", "ADA/OLD"] } as never), ["ada/old"])
+  })
+  it("keeps shaped repository aliases", () => {
+    assert.deepStrictEqual(aliasesOf({ id: "ada/old", githubUrl: "https://github.com/ada/new", aliases: [] } as never), ["ada/old"])
+    assert.deepStrictEqual(aliasesOf({ id: "ada/new", githubUrl: "https://github.com/ada/new", aliases: [] } as never), [])
+  })
+})
