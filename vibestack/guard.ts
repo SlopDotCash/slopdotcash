@@ -273,11 +273,69 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+/**
+ * The directory a Pelican run writes when it is told where: the explicit `-o`/`--output`, where
+ * the generated files go, which an `--autoreload` or `--listen` run still generates into and a
+ * `--delete-output-directory` run empties first. A run naming no output directory is not counted:
+ * the `output/` default is the settings file's to move. The content path and an option value that
+ * merely names something to read, serve or cache in (`--settings`, `--theme-path`, `--cache-path`,
+ * `--write-selected`, `--port`, `--bind`) are not writes, and `--help`, `-h`, `--version` and
+ * `--print-settings` print and exit.
+ */
+function pelicanWrites(rest: string[], dir: string): string[] {
+  const valued = new Set(["bind", "cache-path", "fatal", "log-handler", "logs-dedup-min-level", "port", "settings", "theme-path", "write-selected"]);
+  let output: string | undefined, literal = false;
+  const take = (at: number) => rest[at + 1] !== undefined && !rest[at + 1]!.startsWith("-") ? rest[at + 1] : undefined;
+  for (let at = 0; at < rest.length; at++) {
+    const word = rest[at]!;
+    if (literal) continue;
+    if (word === "--") { literal = true; continue; }
+    if (!word.startsWith("-") || word === "-") continue;
+    if (word.startsWith("--")) {
+      const eq = word.indexOf("=");
+      const name = eq === -1 ? word.slice(2) : word.slice(2, eq);
+      let value = eq === -1 ? undefined : word.slice(eq + 1);
+      if (name === "help" || name === "version" || name === "print-settings") return [];
+      if (name === "extra-settings") {
+        if (value === undefined) while (take(at) !== undefined) at++;
+        continue;
+      }
+      if (value === undefined && (name === "output" || valued.has(name))) {
+        value = take(at);
+        if (value !== undefined) at++;
+      }
+      if (name === "output") output = value || output;
+      continue;
+    }
+    const cluster = word.slice(1);
+    for (let i = 0; i < cluster.length; i++) {
+      const letter = cluster[i]!;
+      if (letter === "h") return [];
+      if ("bopstw".includes(letter)) {
+        let value = cluster.slice(i + 1).replace(/^=/, "");
+        if (value === "") {
+          value = take(at) ?? "";
+          if (value !== "") at++;
+        }
+        if (letter === "o") output = value || output;
+        break;
+      }
+      if (letter === "e") {
+        if (cluster.slice(i + 1).replace(/^=/, "") === "") while (take(at) !== undefined) at++;
+        break;
+      }
+    }
+  }
+  return output === undefined ? [] : [path.resolve(dir, output)];
+}
+
+/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and the directory a Pelican run writes, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = command(words);
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    const verbWrites = verb === "pelican" ? pelicanWrites(rest, dir) : [];
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...verbWrites].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
