@@ -172,6 +172,7 @@ export function aggregateModels(lbInput: unknown) {
     const isPr = e.category === "merged-pull-request";
     const sourceId = asString(asRecord(e.source)?.id);
     const actorId = asString(asRecord(e.actor)?.id);
+    if (isPr && sourceId.trim() === "") continue;
     if (isPr) mergedIds.add(sourceId);
     else if (e.category === "substantive-review") acceptedReviews += 1;
     else continue;
@@ -254,7 +255,8 @@ export function aggregateLeaderboard(lbInput: unknown) {
     const category = asString(e.category);
     if (category === "trace-doubling") continue;
     if (category === "merged-pull-request") {
-      merged.add(asString(asRecord(e.source)?.id));
+      const sourceId = asString(asRecord(e.source)?.id);
+      if (sourceId.trim() !== "") merged.add(sourceId);
       continue;
     }
     cats.set(category, (cats.get(category) ?? 0) + 1);
