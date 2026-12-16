@@ -1,0 +1,14 @@
+// spec/security/enforcement.md, "A moderator quarantines a clear project or bans it, and decides a service ban"
+import { assert, describe, it } from "@effect/vitest"
+import { projectNameOf } from "../src/projects/enforcement/routes.vibe"
+
+describe("project name fallback", () => {
+  it("falls back to the id when the manifest names no project", () => {
+    assert.strictEqual(projectNameOf("null", "proj"), "proj")
+    assert.strictEqual(projectNameOf('{"name":"  "}', "proj"), "proj")
+    assert.strictEqual(projectNameOf("not json", "proj"), "proj")
+  })
+  it("keeps a named project", () => {
+    assert.strictEqual(projectNameOf('{"name":" Foo "}', "proj"), "Foo")
+  })
+})

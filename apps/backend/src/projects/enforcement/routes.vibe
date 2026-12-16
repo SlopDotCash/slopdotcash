@@ -195,9 +195,19 @@ function compositionPreview(request: Request, name: string, before: Registry, af
   }
 }
 
+export function projectNameOf(manifest: string, id: string): string {
+  try {
+    const parsed = JSON.parse(manifest) as unknown
+    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return id
+    const name = (parsed as { readonly name?: unknown }).name
+    return typeof name === "string" && name.trim() !== "" ? name.trim() : id
+  } catch {
+    return id
+  }
+}
+
 effect function projectName(row: ProjectRow) {
-  const parsed = try orDie(Effect.try(() => JSON.parse(row.manifest) as { readonly name?: unknown }))
-  return typeof parsed.name === "string" ? parsed.name : row.id
+  return projectNameOf(row.manifest, row.id)
 }
 
 function accountPreview(request: Request, name: string, registry: Registry, access: Loaded, appealAfter: string, released: ReadonlyArray<GithubActor>): Preview {
