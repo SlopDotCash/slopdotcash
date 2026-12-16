@@ -50,9 +50,11 @@ export function FundedMeter({ label, fundedMinor, capMinor, funded, cap }: Funde
 const linkClass = "flex items-center gap-3 text-foreground hover:underline";
 
 /** @throws {never} */
-function weightShare(view: ProjectCycleView, weight: bigint): bigint {
-  const total = view.leaders.reduce((sum, leader) => sum + leader.weight, 0n);
-  return total > 0n ? (weight * 1_000_000n) / total : 0n;
+export function weightShare(view: ProjectCycleView, weight: bigint): bigint {
+  const total = view.leaders.reduce((sum, leader) => sum + (leader.weight > 0n ? leader.weight : 0n), 0n);
+  if (total <= 0n || weight <= 0n) return 0n;
+  const share = (weight * 1_000_000n) / total;
+  return share > 1_000_000n ? 1_000_000n : share;
 }
 
 function RewardValue({ view, leader, project, funded }: { view: ProjectCycleView; leader: PoolContributor | PrizeContributor; project: ShownProject; funded: boolean }) {
