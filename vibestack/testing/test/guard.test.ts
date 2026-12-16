@@ -51,3 +51,33 @@ describe("shell comments", () => {
     expect(shellWrites("echo ok # note\necho x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
   });
 });
+
+describe("shellWrites tsc", () => {
+  it("counts the explicit output a tsc writes", () => {
+    expect(shellWrites("tsc --outDir gen", "/repo")).toEqual(["/repo/gen"]);
+    expect(shellWrites("tsc --outDir=gen src/a.ts", "/repo")).toEqual(["/repo/gen"]);
+    expect(shellWrites("tsc --outFile spec/lock.json --module amd src/a.ts", "/repo")).toEqual(["/repo/spec/lock.json"]);
+    expect(shellWrites("pnpm exec tsc --outDir test/traces", "/repo")).toEqual(["/repo/test/traces"]);
+    expect(shellWrites("npx tsc -p tsconfig.json --outDir gen", "/repo")).toEqual(["/repo/gen"]);
+    expect(shellWrites("cd apps/app && tsc --outDir ../../gen", "/repo")).toEqual(["/repo/gen"]);
+    expect(shellWrites("tsc --declaration --declarationDir gen/types src/a.ts", "/repo")).toEqual(["/repo/gen/types"]);
+    expect(shellWrites("tsc -d --declarationDir=gen/types src/a.ts", "/repo")).toEqual(["/repo/gen/types"]);
+    expect(shellWrites("tsc --incremental --tsBuildInfoFile spec/lock.json src/a.ts", "/repo")).toEqual(["/repo/spec/lock.json"]);
+    expect(shellWrites("tsc --noEmit --incremental --tsBuildInfoFile .spec-cache/build.tsbuildinfo", "/repo")).toEqual(["/repo/.spec-cache/build.tsbuildinfo"]);
+    expect(shellWrites("tsc --outDir build --outDir gen src/a.ts", "/repo")).toEqual(["/repo/gen"]);
+    expect(shellWrites("tsc --noEmit=false --outDir gen src/a.ts", "/repo")).toEqual(["/repo/gen"]);
+  });
+
+  it("does not count a tsc that writes nothing explicit", () => {
+    expect(shellWrites("tsc", "/repo")).toEqual([]);
+    expect(shellWrites("tsc --noEmit -p tsconfig.json", "/repo")).toEqual([]);
+    expect(shellWrites("tsc --noEmit --outDir gen src/a.ts", "/repo")).toEqual([]);
+    expect(shellWrites("tsc --declarationDir gen/types src/a.ts", "/repo")).toEqual([]);
+    expect(shellWrites("tsc --tsBuildInfoFile spec/lock.json src/a.ts", "/repo")).toEqual([]);
+    expect(shellWrites("tsc --target=--outDir src/a.ts", "/repo")).toEqual([]);
+    expect(shellWrites("tsc --help --outDir gen", "/repo")).toEqual([]);
+    expect(shellWrites("tsc --showConfig --outDir gen", "/repo")).toEqual([]);
+    expect(shellWrites("tsc -- --outDir gen", "/repo")).toEqual([]);
+    expect(shellWrites("tsc --outDir", "/repo")).toEqual([]);
+  });
+});
