@@ -61,6 +61,33 @@ describe("verify-live stage identity default", () => {
     expect(fetched.some((url) => url.startsWith("https://identity-staging.slop.cash/"))).toBe(true);
   });
 
+  test("keeps the stage identity probe for equivalent spellings of the stage site origin", async () => {
+    for (const url of [
+      "https://staging.slop.cash/",
+      "https://STAGING.SLOP.CASH",
+      "https://staging.slop.cash:443",
+    ]) {
+      const fetched: string[] = [];
+      stubLiveFetch(fetched);
+      const recorder = createRecorder();
+      const code = await runCli({
+        argv: ["verify-live", "--stage", "staging", "--url", url, "--json"],
+        commands,
+        rootDir: process.cwd(),
+        cwd: process.cwd(),
+        io: recorder.io,
+      });
+      expect(code).toBe(0);
+      const parsed = JSON.parse(recorder.out()) as {
+        readonly ok: boolean;
+        readonly data?: { readonly identityUrl?: string };
+      };
+      expect(parsed.ok).toBe(true);
+      expect(parsed.data?.identityUrl).toBe("https://identity-staging.slop.cash");
+      expect(fetched.some((fetchedUrl) => fetchedUrl.startsWith("https://identity-staging.slop.cash/"))).toBe(true);
+    }
+  });
+
   test("still drops the stage identity probe for a custom --url", async () => {
     const fetched: string[] = [];
     stubLiveFetch(fetched);
