@@ -51,3 +51,37 @@ describe("shell comments", () => {
     expect(shellWrites("echo ok # note\necho x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
   });
 });
+
+describe("shellWrites babel", () => {
+  it("counts the explicit output a babel run writes", () => {
+    expect(shellWrites("babel src/index.js --out-file gen/index.js", "/repo")).toEqual(["/repo/gen/index.js"]);
+    expect(shellWrites("babel src/index.js --out-file=spec/lock.json", "/repo")).toEqual(["/repo/spec/lock.json"]);
+    expect(shellWrites("npx babel src --out-dir=test/traces/out", "/repo")).toEqual(["/repo/test/traces/out"]);
+    expect(shellWrites("pnpm exec babel src --out-dir gen", "/repo")).toEqual(["/repo/gen"]);
+    expect(shellWrites("babel src/index.js -o gen/index.js", "/repo")).toEqual(["/repo/gen/index.js"]);
+    expect(shellWrites("babel src/index.js -ogen/index.js", "/repo")).toEqual(["/repo/gen/index.js"]);
+    expect(shellWrites("babel src -dgen", "/repo")).toEqual(["/repo/gen"]);
+    expect(shellWrites("babel src --watch -d gen", "/repo")).toEqual(["/repo/gen"]);
+    expect(shellWrites("babel src/index.js -wo gen/index.js", "/repo")).toEqual(["/repo/gen/index.js"]);
+    expect(shellWrites("cd sub && babel ../src/index.js --out-file ../gen/index.js", "/repo")).toEqual(["/repo/gen/index.js"]);
+    expect(shellWrites("babel src/index.js --out-file build/a.js --out-file gen/a.js", "/repo")).toEqual(["/repo/gen/a.js"]);
+    expect(shellWrites("babel --config-file babel.config.json src --out-dir gen --out-file-extension .mjs", "/repo")).toEqual(["/repo/gen"]);
+    expect(shellWrites("yarn babel src/index.js --out-file gen/index.js", "/repo")).toEqual(["/repo/gen/index.js"]);
+    expect(shellWrites("babel -f input.js --out-file gen/index.js", "/repo")).toEqual(["/repo/gen/index.js"]);
+      });
+
+      it("does not count a babel run with no explicit output", () => {
+    expect(shellWrites("babel src/index.js", "/repo")).toEqual([]);
+    expect(shellWrites("babel src --extensions .js,.jsx", "/repo")).toEqual([]);
+    expect(shellWrites("babel src --out-file-extension .mjs", "/repo")).toEqual([]);
+    expect(shellWrites("babel src/index.js --out-file gen/a.js --out-dir gen", "/repo")).toEqual([]);
+    expect(shellWrites("babel --help --out-file gen/a.js", "/repo")).toEqual([]);
+    expect(shellWrites("babel --version --out-dir gen", "/repo")).toEqual([]);
+    expect(shellWrites("babel -V --out-file gen/a.js", "/repo")).toEqual([]);
+    expect(shellWrites("babel src/index.js -- --out-file gen/a.js", "/repo")).toEqual([]);
+    expect(shellWrites("babel src/index.js --out-file", "/repo")).toEqual([]);
+    expect(shellWrites("babel src -d", "/repo")).toEqual([]);
+    expect(shellWrites("babel --filename=--out-file src/index.js", "/repo")).toEqual([]);
+    expect(shellWrites("babel --config-file gen/babel.config.json src/index.js", "/repo")).toEqual([]);
+  });
+});
