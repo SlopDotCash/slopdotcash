@@ -23,4 +23,6 @@ it('reads a project where an external prize share carries its external opportuni
 it('refuses a project where an external prize share carries its external opportunity does not hold (spec/settlement/prizePots.md, "A pot is an external prize's contributor pool when it splits that project's work over its event")', () => {
   expect(projectOf(projectOfFields({ reward: { kind: "external-prize-share", monthlyCapMinor: "0", monthlyCapDisplay: "$0 platform pool", chain: null } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ reward: { kind: "external-prize-share", monthlyCapMinor: "0", monthlyCapDisplay: "$0 platform pool", chain: null, externalOpportunity: undefined } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ reward: { kind: "external-prize-share", monthlyCapMinor: "0", monthlyCapDisplay: "$0 platform pool", chain: null, externalOpportunity: {} } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ reward: { kind: "external-prize-share", monthlyCapMinor: "0", monthlyCapDisplay: "$0 platform pool", chain: null, externalOpportunity: { name: "" } } }))).toBeUndefined();
 });
