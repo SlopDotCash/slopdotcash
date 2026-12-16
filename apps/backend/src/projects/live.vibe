@@ -1,5 +1,5 @@
 // spec/backend/projectRegistry.md, "A restriction binds every claim of its project and closes any project sharing them"; spec/operations/notifications.md, "Each notice kind names the role its recipient must still hold when the attempt is prepared"; spec/backend/projects.md, "A project is one row of immutable revisions and separate application records"; spec/backend/listing.md, "A restricted project is closed on every public route and a paused one stays listed"; spec/slopbot/repositoryScope.md, "A current path lookup must also match the permanent repository ID"; spec/operations/payoutAudience.md, "A payout exception reaches a user steward, or the lister of an Organization steward when one is recorded"; spec/backend/projects.md, "A finalized owner vault registration appends one revision for the current maintainer"; spec/slopbot/reportingReadiness.md, "A paused project without the App installed is a recorded state, never a refresh failure"
-import { D1, type Statement, first, list, rows, sql } from "@repo/platform/d1"
+import { D1, RowMismatch, type Statement, first, list, rows, sql } from "@repo/platform/d1"
 import { Roles } from "@repo/platform/roles"
 import { type Json, type Network, ProjectAudience, type ProjectContribution, type ProjectListing, type ProjectView, type RegistryManifest, RegistryManifests, type RegistryPin, Registry, Restrictions, type VaultRegistered, type VaultRegistration, VaultRegistrationRefused } from "@repo/ports/backend"
 import { Notices } from "@repo/ports/operations"
@@ -40,14 +40,30 @@ function aliasesOf(repository: Manifest["repositories"][number]): ReadonlyArray<
   return aliases
 }
 
-function repositoriesOf(manifest: Manifest) {
-  return manifest.repositories.map((repository, index) => ({
+export function projectRepositoriesOf(manifest: Manifest) {
+  const path = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38}[A-Za-z0-9])?\/[A-Za-z0-9._-]{1,100}$/u
+  const repositories = manifest.repositories.map((repository, index) => ({
     id: index === 0 ? String(manifest.authority.repositoryId) : repository.githubId ?? "",
     nodeId: index === 0 ? manifest.authority.repositoryNodeId : repository.nodeId ?? "",
     fullName: currentPath(repository.githubUrl) ?? repository.id,
     integrationBranch: repository.integrationBranch ?? "",
     aliases: aliasesOf(repository),
   }))
+  const names = repositories.map((repository) => repository.fullName.toLowerCase())
+  const shaped = repositories.length >= 1
+    && /^[1-9][0-9]*$/u.test(String(manifest.authority.repositoryId))
+    && manifest.authority.repositoryNodeId.trim() !== ""
+    && repositories.every((repository, index) => path.test(repository.fullName)
+      && repository.aliases.every((alias) => path.test(alias))
+      && (index === 0 || (/^[1-9][0-9]*$/u.test(repository.id) && repository.nodeId.trim() !== "")))
+    && new Set(names).size === names.length
+  return shaped ? repositories : undefined
+}
+
+function repositoriesOf(manifest: Manifest) {
+  const repositories = projectRepositoriesOf(manifest)
+  if (repositories === undefined) throw new RowMismatch({ text: `project ${manifest.id}`, issue: "the project repositories are not shaped" })
+  return repositories
 }
 
 function listingOf(facts: ListingFacts | undefined): ProjectListing {

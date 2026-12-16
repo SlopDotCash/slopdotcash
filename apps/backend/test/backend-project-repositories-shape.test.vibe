@@ -1,0 +1,24 @@
+// spec/backend/projectRegistry.md, "A restriction binds every claim of its project and closes any project sharing them"
+import { assert, describe, it } from "@effect/vitest"
+import { projectRepositoriesOf } from "../src/projects/live.vibe"
+
+const manifest = {
+  id: "my-project",
+  authority: { repositoryId: "111", repositoryNodeId: "R_111" },
+  repositories: [
+    { id: "owner/main", githubUrl: "https://github.com/owner/main" },
+    { id: "owner/extra", githubUrl: "https://github.com/owner/extra", githubId: "222", nodeId: "R_222" },
+  ],
+}
+
+describe("project repositories shape", () => {
+  it("reads no unshaped repositories", () => {
+    assert.strictEqual(projectRepositoriesOf({ ...manifest, repositories: [] } as never), undefined)
+    assert.strictEqual(projectRepositoriesOf({ ...manifest, authority: { repositoryId: "0", repositoryNodeId: "R_111" } } as never), undefined)
+    assert.strictEqual(projectRepositoriesOf({ ...manifest, repositories: [manifest.repositories[0], { id: "owner/extra" }] } as never), undefined)
+    assert.strictEqual(projectRepositoriesOf({ ...manifest, repositories: [manifest.repositories[0], { ...manifest.repositories[1], id: "owner/main", githubUrl: "https://github.com/owner/main" }] } as never), undefined)
+  })
+  it("keeps shaped repositories", () => {
+    assert.strictEqual(projectRepositoriesOf(manifest as never)?.length, 2)
+  })
+})
