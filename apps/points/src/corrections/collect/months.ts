@@ -93,6 +93,7 @@ export function censusParts(start: number, end: number): MonthPart[] {
   //@ ensures forall(k, 0 <= k && k < \result.length ==> start <= \result[k].from && \result[k].to <= end)
   //@ ensures forall(k, 0 <= k && k < \result.length ==> \result[k].to === (nextMonthStart(\result[k].from) < end ? nextMonthStart(\result[k].from) : end))
   //@ ensures forall(k, 0 < k && k < \result.length ==> \result[k].from === \result[k - 1].to)
+  if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 0 || start >= end) return [];
   const parts: MonthPart[] = [];
   let from = start;
   while (from < end) {
