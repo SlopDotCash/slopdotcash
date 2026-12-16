@@ -107,6 +107,14 @@ const SECRET_VALUE_PATTERNS: readonly SecretPattern[] = [
     regex: /\b(?:https?|wss?):\/\/rpc\.ankr\.com\/(?:premium-(?:http|ws)\/)?[a-z0-9_-]+\/(?:ws\/)?[0-9a-fA-F]{64}(?![0-9A-Za-z_-])/gi,
   },
   {
+    name: "teams-webhook-url",
+    regex: /\bhttps?:\/\/(?:[a-z0-9-]+\.)?(?:outlook\.office\.com|webhook\.office\.com)\/webhook(?:b2)?\/[0-9a-fA-F-]{36}@[0-9a-fA-F-]{36}\/IncomingWebhook\/[0-9a-fA-F]{16,}\/[0-9a-fA-F-]{36}(?![0-9A-Za-z@/-])/gi,
+  },
+  {
+    name: "feishu-lark-webhook-url",
+    regex: /\bhttps?:\/\/open\.(?:feishu\.cn|larksuite\.com)\/open-apis\/bot\/v2\/hook\/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?![0-9A-Za-z-])/gi,
+  },
+  {
     name: "private-key-pem",
     regex: /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z0-9 ]*PRIVATE KEY-----|$)/g,
   },
@@ -120,6 +128,11 @@ const SECRET_VALUE_PATTERNS: readonly SecretPattern[] = [
 
 const RPC_PATH_HOST_RE = /(?:\.g\.alchemy\.com|\.infura\.io)$/i;
 const RPC_PATH_KEY_RE = /^(\/(?:ws\/)?v[23]\/)([A-Za-z0-9_-]{12,})(.*)$/;
+const TEAMS_WEBHOOK_HOST_RE = /^(?:[a-z0-9-]+\.)?(?:outlook\.office\.com|webhook\.office\.com)$/i;
+const TEAMS_WEBHOOK_PATH_RE =
+  /^(\/webhook(?:b2)?\/)[0-9a-fA-F-]{36}@[0-9a-fA-F-]{36}\/IncomingWebhook\/[0-9a-fA-F]{16,}\/[0-9a-fA-F-]{36}\/?$/i;
+const FEISHU_LARK_WEBHOOK_HOST_RE = /^open\.(?:feishu\.cn|larksuite\.com)$/i;
+const FEISHU_LARK_WEBHOOK_PATH_RE = /^(\/open-apis\/bot\/v2\/hook\/)[0-9a-fA-F-]{36}\/?$/;
 const ANKR_PATH_KEY_RE = /^(\/(?:premium-(?:http|ws)\/)?[a-z0-9_-]+\/(?:ws\/)?)[0-9a-fA-F]{64}(?![0-9A-Za-z_-])/;
 const EVM_PRIVATE_KEY_CONTEXT_RE = /(?:private|signer|deployer|mnemonic|seed|secret|key)/i;
 const EVM_PRIVATE_KEY_RE = /\b(?:0x)?[0-9a-fA-F]{64}\b/g;
@@ -405,6 +418,12 @@ function redactParsedUrl(rawUrl: string): string | undefined {
     }
     if (isAbsolute && parsed.hostname === "rpc.ankr.com") {
       pathname = pathname.replace(ANKR_PATH_KEY_RE, `$1${REDACTED}`);
+    }
+    if (isAbsolute && TEAMS_WEBHOOK_HOST_RE.test(parsed.hostname)) {
+      pathname = pathname.replace(TEAMS_WEBHOOK_PATH_RE, `$1${REDACTED}`);
+    }
+    if (isAbsolute && FEISHU_LARK_WEBHOOK_HOST_RE.test(parsed.hostname)) {
+      pathname = pathname.replace(FEISHU_LARK_WEBHOOK_PATH_RE, `$1${REDACTED}`);
     }
     parsed.pathname = pathname;
     const full = parsed.toString();
