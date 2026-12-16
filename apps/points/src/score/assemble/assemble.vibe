@@ -8,7 +8,7 @@ import { type Registry, exactIdentifier, findRepository, registryOf, repositoryI
 import { leaderboardMethodology } from "../../client/snapshot/methodology.vibe"
 import type { AttributionCoverage, InvalidAttributionMarker, LeaderboardSnapshot, ModelAttribution, PublishedRepository, PullRequestOutcome, RegisteredRepository, ScoreOpportunity, ValueAssessmentSupersession } from "../../client/snapshot/schema.vibe"
 import { ruleVersion, schemaVersion, scoreWindowDays } from "../../client/snapshot/schema.vibe"
-import { type HistoricalPin, type HistoricalProject, heldJointOverreach, historicalRepository, validateHistoricalSnapshot } from "../../client/snapshot/validate.vibe"
+import { type HistoricalPin, type HistoricalProject, heldJointOverreach, historicalRepository, validateHistoricalSnapshot, validatePublishable } from "../../client/snapshot/validate.vibe"
 import { AssemblyRefused, type Collection, SnapshotAssembly } from "../../collect/run/pipeline.vibe"
 import { type PullRequestEvidence, type PullTextSource, type VerifiedEvidence, maxEvidenceArtifactsPerSnapshot, maxEvidenceSourcesPerSnapshot, pullRequestBodySource, pullRequestEvidenceStatus } from "../../collect/evidence/artifacts.vibe"
 import type { PullRequestRecord } from "../../collect/merged/hydrate.vibe"
@@ -27,6 +27,7 @@ import type { JointRead, ValueDecision } from "./decisions.vibe"
 import { type AttributionSources, assemblyInputs, prizeProjects, verifiedEverySource } from "./inputs.vibe"
 import type { JointEvidence } from "./lines.vibe"
 import { reviewedImplementationUnits, reviewedUnitsBySource } from "./membership.vibe"
+import { settledActors } from "./actors.vibe"
 import { assembleHolding, assemblyHeldIds, assemblyHoldsOf } from "./holds.vibe"
 import { workQueue } from "./queue.vibe"
 
@@ -137,7 +138,7 @@ effect function openPullRequestOpportunities(registry: Registry, openPullRequest
     const files = pullRequest.files
     if (pullRequest.mergedAt !== null || held.has(pullRequest.id)) continue
     const repository = repositoryIdFromUrl(registry, pullRequest.url)
-    if (repository === undefined) throw new AssemblyRefused({ message: `Cannot derive a target repository from URL: ${pullRequest.url}` })
+    if (repository === undefined) throw new AssemblyRefused({ message: `Cannot derive a target repository from URL: ${pullRequest.url}`, pullRequestIds: [pullRequest.id] })
     const title = boundedSourceTitle(pullRequest.title)
     const source = { id: pullRequest.id, kind: "pull-request", number: pullRequest.number, title, url: pullRequest.url }
     const author = pullRequest.author
@@ -523,9 +524,10 @@ effect function pullRequestOutcomeOf(
   state: "open" | "merged" | "closed",
   outcomeAt: string | null,
   context: AttributionContext,
+  held: ReadonlySet<string>,
 ) {
   const author = pull.author !== null && !isBot(pull.author) ? pull.author : null
-  if (author === null) {
+  if (author === null || held.has(pull.id)) {
     return {
       id: pull.id,
       repository,
@@ -533,7 +535,7 @@ effect function pullRequestOutcomeOf(
       state,
       openedAt: pull.createdAt,
       outcomeAt,
-      actorId: null,
+      actorId: author?.id ?? null,
       models: [],
       clients: [],
       signed: false,
@@ -563,26 +565,27 @@ effect function pullRequestOutcomeOf(
 
 effect function pullRequestOutcomesOf(collection: Collection, context: AttributionContext) {
   const seen = new Set<string>()
+  const held = assemblyHeldIds(collection)
   const rows: PullRequestOutcome[] = []
   for (const repository of collection.work.collections) {
     for (const outcome of repository.outcomes) {
       if (seen.has(outcome.id)) continue
       seen.add(outcome.id)
-      rows.push(try pullRequestOutcomeOf(outcome, repository.target.id, "merged", outcome.mergedAt, context))
+      rows.push(try pullRequestOutcomeOf(outcome, repository.target.id, "merged", outcome.mergedAt, context, held))
     }
     for (const pull of repository.closedUnmerged) {
       if (seen.has(pull.id)) continue
-      if (pull.closedAt === null) throw new AssemblyRefused({ message: "Closed unmerged review source is outside its census" })
+      if (pull.closedAt === null) throw new AssemblyRefused({ message: "Closed unmerged review source is outside its census", pullRequestIds: [pull.id] })
       seen.add(pull.id)
-      rows.push(try pullRequestOutcomeOf(pull, repository.target.id, "closed", pull.closedAt, context))
+      rows.push(try pullRequestOutcomeOf(pull, repository.target.id, "closed", pull.closedAt, context, held))
     }
   }
   for (const pull of collection.openPullRequests) {
     if (seen.has(pull.id)) continue
     seen.add(pull.id)
     const repository = repositoryIdFromUrl(context.registry, pull.url)
-    if (repository === undefined) throw new AssemblyRefused({ message: `Cannot derive a target repository from URL: ${pull.url}` })
-    rows.push(try pullRequestOutcomeOf(pull, repository, "open", null, context))
+    if (repository === undefined) throw new AssemblyRefused({ message: `Cannot derive a target repository from URL: ${pull.url}`, pullRequestIds: [pull.id] })
+    rows.push(try pullRequestOutcomeOf(pull, repository, "open", null, context, held))
   }
   return rows.sort((left, right) => compareCodeUnits(left.id, right.id))
 }
@@ -599,8 +602,9 @@ export effect function assembleSnapshot(collection: Collection, scope: AssemblyS
   const retained: RetainedAttributions = { events: new Set((inputs.facts.retainedReviews ?? []).map((event) => event.id)), attributions: collection.acceptedReviewHistory.value.attributions }
   const order = scoringOrder(inputs.facts)
   const current = try attributed(scored.ledger, scored.leaders, inputs.attribution, order, retained)
-  const overreach = heldJointOverreach(collection.source.heldWorkUnits ?? [], current.ledger)
-  if (overreach !== undefined) throw new AssemblyRefused({ message: `Held joint source ${overreach.sourceId} carries ${overreach.category} credit ${overreach.eventId} beyond its independent merge minimum`, pullRequestIds: [overreach.sourceId] })
+  const overreaches = (collection.source.heldWorkUnits ?? []).flatMap((unit) => heldJointOverreach([unit], current.ledger) ?? [])
+  const [overreach] = overreaches
+  if (overreach !== undefined) throw new AssemblyRefused({ message: `Held joint source ${overreach.sourceId} carries ${overreach.category} credit ${overreach.eventId} beyond its independent merge minimum`, pullRequestIds: [...new Set(overreaches.map((found) => found.sourceId))] })
   const supersessions = try valueAssessmentSupersessionsOf(inputs.jointReads, inputs.decisions, current.ledger, scored.jointUnitPublication)
   const basis = scored.paymentReviewBasis
   const payments = basis === undefined ? undefined : try attributed(paymentLedger(scored.ledger, basis), basis.leaders, inputs.attribution, order, retained)
@@ -700,9 +704,17 @@ function messageOf(error: { readonly _tag: string }) {
 
 effect function refusedAs<A, E extends { readonly _tag: string }, R>(run: A!E!R) {
   const value: A = run catch effect (error) => {
-    throw new AssemblyRefused({ message: messageOf(error) })
+    const pullRequestIds = Reflect.get(error, "pullRequestIds")
+    throw new AssemblyRefused({ message: messageOf(error), ...(Array.isArray(pullRequestIds) ? { pullRequestIds: pullRequestIds.filter((id): id is string => typeof id === "string") } : {}) })
   }
   return value
+}
+
+effect function publishableSnapshot(collection: Collection) {
+  const assembled = try assembleSnapshot(collection, { mode: "rolling", repositories: rollingRepositories(collection), ...(collection.implementation === undefined ? {} : { history: collection.implementation.history }) })
+  const snapshot = collection.source.collectionMode === undefined ? assembled : settledActors(assembled, collection)
+  try validatePublishable(snapshot, collection.registry, try Clock.currentTimeMillis)
+  return snapshot
 }
 
 export const snapshotAssembly = Layer.effect(SnapshotAssembly, effect {
@@ -712,7 +724,7 @@ export const snapshotAssembly = Layer.effect(SnapshotAssembly, effect {
   return {
     assemble: (collection: Collection) => effect {
       provide context {
-        return try refusedAs(assembleHolding(collection, (held) => assembleSnapshot(held, { mode: "rolling", repositories: rollingRepositories(held), ...(held.implementation === undefined ? {} : { history: held.implementation.history }) })))
+        return try refusedAs(assembleHolding(collection, publishableSnapshot))
       }
     },
   }

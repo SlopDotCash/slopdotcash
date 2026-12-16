@@ -37,5 +37,6 @@ export { type HistoricalClosedBinding, type HistoricalRequest, HistoricalCollect
 export { type ReplayHistory, type ReplayPhase, type ReplayValueInputs, replayAssessments, replayUsage } from "../../corrections/reviewed/replay/run.vibe"
 export { registrySnapshotManifests } from "../../evaluations/offline.vibe"
 export { reviewed } from "../../programs/reviewed.vibe"
+export { assemblyHoldLimit } from "../../../gen/points__window.effect.vibe"
 export { JointEvidence, type LineCounts, type RepairRequest } from "../../score/assemble/lines.vibe"
 export { finalizedTracesLayer } from "../feeds/finalizedTraces.vibe"
