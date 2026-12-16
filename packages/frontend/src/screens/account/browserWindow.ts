@@ -13,7 +13,7 @@ export function openSignInWindow(local: boolean): SignInWindow {
 /** @throws {never} */
 export function showAuthorization(target: SignInWindow, url: string): void {
   if (target.kind === "popup") target.window.location.replace(url);
-  else if (target.kind === "sameTab") location.assign(url);
+  else if (target.kind === "sameTab" && typeof location !== "undefined") location.assign(url);
 }
 
 /** @throws {never} */
