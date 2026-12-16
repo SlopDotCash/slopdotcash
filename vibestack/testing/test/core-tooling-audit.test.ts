@@ -144,6 +144,27 @@ describe("redact.ts secret leak and DAG fixes", () => {
     expect(findSecrets({ session_id: value }).length).toBeGreaterThan(0);
     expect(redactPayload({ session_count: 3 })).toEqual({ session_count: 3 });
   });
+
+  it("redacts Hookdeck and Circle and Svix and ngrok credentials and flags them in findSecrets", () => {
+    const tokens = [
+      `hd_org_${"a1".repeat(16)}`,
+      `hd_org_${"b2".repeat(16)}`,
+      `TEST_API_KEY:${"c3".repeat(8)}:${"d4".repeat(16)}`,
+      `LIVE_API_KEY:${"e5".repeat(8)}:${"f6".repeat(16)}`,
+      `whsk_${"a7".repeat(43)}==`,
+      `whsk1_${"b8".repeat(43)}==`,
+      `ngrok_pat_${"c9".repeat(21)}d`,
+      `ngrok_pat_${"e0".repeat(21)}f`,
+    ];
+    for (const token of tokens) {
+      expect(redactStringSecrets(`leak ${token} end`)).toBe("leak [REDACTED] end");
+      expect(findSecrets({ note: token }).length).toBeGreaterThan(0);
+      expect(findSecrets(redactPayload({ note: token }))).toEqual([]);
+    }
+    const benign = `hd_org_short TEST_API_KEY:short whsk_short ngrok_pat_short whpk_${"a1".repeat(43)}==`;
+    expect(redactStringSecrets(benign)).toBe(benign);
+    expect(findSecrets({ note: benign })).toEqual([]);
+  });
 });
 
 describe("eslint.ts security, bypass, and false-positive fixes", () => {
