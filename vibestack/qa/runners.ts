@@ -1501,16 +1501,32 @@ function parseFoundryDurationMs(raw: FoundryDurationObj | string | number | unde
 export function parseFoundryTestJson(stdout: string): Map<string, QaFileOutcome> {
   const trimmed = stdout.trim();
   let jsonText: string | undefined;
-  if (trimmed.startsWith("{")) {
-    jsonText = trimmed;
-  } else {
-    const lines = trimmed.split(/\r?\n/);
-    for (let i = lines.length - 1; i >= 0; i--) {
-      if (lines[i]!.trim().startsWith("{")) {
-        jsonText = lines.slice(i).join("\n").trim();
+  const starts: number[] = [];
+  let offset = 0;
+  for (const line of trimmed.split(/\r?\n/)) {
+    const lead = line.length - line.trimStart().length;
+    if (line.trimStart().startsWith("{")) starts.push(offset + lead);
+    offset += line.length + 1;
+  }
+  for (const start of starts) {
+    let depth = 0;
+    let inString = false;
+    let escaped = false;
+    for (let i = start; i < trimmed.length; i++) {
+      const ch = trimmed[i]!;
+      if (inString) {
+        if (escaped) escaped = false;
+        else if (ch === "\\") escaped = true;
+        else if (ch === '"') inString = false;
+      } else if (ch === '"') inString = true;
+      else if (ch === "{") depth++;
+      else if (ch === "}" && --depth === 0) {
+        const candidate = trimmed.slice(start, i + 1);
+        try { JSON.parse(candidate); jsonText = candidate; } catch { /* not the report */ }
         break;
       }
     }
+    if (jsonText) break;
   }
   const out = new Map<string, QaFileOutcome>();
   if (!jsonText) return out;
