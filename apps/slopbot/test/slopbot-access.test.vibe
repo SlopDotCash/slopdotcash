@@ -185,6 +185,7 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
       call(accessUrl(internal, { ...maintainer, repository: "ada" })),
       call(accessUrl(internal, { ...maintainer, githubId: "0202" })),
       call(accessUrl(internal, { ...maintainer, login: "-bo" })),
+      call(accessUrl(internal, { ...maintainer, login: "bo-" })),
       call(accessUrl(site, maintainer)),
     ]
     const silent = requestsSince(slopbot.github, quiet)
