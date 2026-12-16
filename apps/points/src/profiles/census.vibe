@@ -62,9 +62,11 @@ effect function pullRequests(target: CollectedTarget, people: Map<string, Person
     const connection = page.pullRequests
     if (reported !== undefined && connection.totalCount < reported) throw new ProfileCensusFailed({ message: "PR inventory shrank during census; retry without publishing partial counts" })
     reported = connection.totalCount
+    let added = 0
     for (const pull of connection.nodes) {
       if (pull.id === "" || ids.has(pull.id) || !pullRequestStates.includes(pull.state)) throw new ProfileCensusFailed({ message: "Invalid or duplicate PR in census" })
       ids.add(pull.id)
+      added += 1
       const authorId = userAuthorId(pull.author)
       if (authorId === null || pull.author === null) {
         excluded += 1
@@ -80,6 +82,7 @@ effect function pullRequests(target: CollectedTarget, people: Map<string, Person
     }
     const next = connection.pageInfo.hasNextPage ? connection.pageInfo.endCursor : null
     if (connection.pageInfo.hasNextPage && (next === null || next === "" || next === cursor)) throw new ProfileCensusFailed({ message: "Incomplete PR pagination" })
+    if (connection.pageInfo.hasNextPage && added === 0) throw new ProfileCensusFailed({ message: "PR pagination did not advance: page added no new pull requests but claims another page" })
     cursor = next
   } while (cursor !== null)
   return { crawled: ids.size, reported: reported ?? 0, excluded }

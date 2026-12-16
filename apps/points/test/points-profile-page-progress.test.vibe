@@ -1,0 +1,73 @@
+// spec/points/profiles.md, "A missing issue history is recorded as a coverage gap, never as zero"; spec/points/census.md, "Pages follow the cursor chain and a changed count stops the pass"
+import { assert, it } from "@effect/vitest"
+import { Graphql } from "../src/ingestion/graphql.vibe"
+import { collectProfileCensus } from "../src/profiles/census.vibe"
+
+const at = "2026-12-01T00:00:00Z"
+const target = {
+  projectId: "project", id: "owner/repo", owner: "owner", name: "repo", displayName: "repo",
+  githubUrl: "https://github.com/owner/repo", description: "", integrationBranch: "main",
+  aliases: [], expectedNodeId: null, countsFrom: null, role: "primary" as const,
+}
+const previous = { schemaVersion: "2" as const, startedAt: at, generatedAt: at, repositories: [], people: [] }
+const identity = { historical: (_repository: string) => true, canonical: (repository: string) => `registry:${repository.toLowerCase()}` }
+const author = { __typename: "User", id: "U_1", login: "dev", avatarUrl: "https://github.com/dev.png" }
+const pull = (id: string) => ({ id, state: "MERGED", author })
+const emptyIssues = { repository: { id: "R_1", issues: { totalCount: 0, pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] } } }
+
+function graphOf(route: (document: string) => unknown) {
+  const unsupported = () => die("Unexpected GraphQL provider method")
+  return Layer.succeed(Graphql, {
+    compareCommitPage: unsupported, ensureBudget: () => Effect.void, availableBudget: () => succeed(1000),
+    tryReferenceDiscussion: unsupported, requestCount: () => succeed(0), rateLimit: unsupported,
+    execute: (document: string) => effect { return route(document) },
+  })
+}
+
+effect function checkedCensus(pullPage: (reads: number) => unknown, issuePage?: (reads: number) => unknown) {
+  let pullReads = 0
+  let issueReads = 0
+  provide graphOf((document) => {
+    if (document.includes("pullRequests(first:100")) {
+      pullReads += 1
+      return pullPage(pullReads)
+    }
+    issueReads += 1
+    return issuePage === undefined ? emptyIssues : issuePage(issueReads)
+  }) {
+    const result = collectProfileCensus({ previous, targets: [target], identity }) catch (error) => `${error._tag}: ${error.message}`
+    return {
+      outcome: typeof result === "string" ? result : result.repositories.map((row) => `${row.repository}:${row.count}`).join(","),
+      pullReads, issueReads,
+    }
+  }
+}
+
+it.effect('Profile census refuses a pull request page that adds no new pull requests instead of paging on with fresh cursors (spec/points/census.md, "Pages follow the cursor chain and a changed count stops the pass")', () => effect {
+  const emptyPage = try checkedCensus((reads) => ({ repository: { id: "R_1", pullRequests: reads === 1
+    ? { totalCount: 2, pageInfo: { hasNextPage: true, endCursor: "cursor-0" }, nodes: [pull("PR_1")] }
+    : { totalCount: 2, pageInfo: { hasNextPage: reads < 8, endCursor: `empty-${reads}` }, nodes: [] } } }))
+  const honest = try checkedCensus((reads) => ({ repository: { id: "R_1", pullRequests: reads === 1
+    ? { totalCount: 2, pageInfo: { hasNextPage: true, endCursor: "cursor-0" }, nodes: [pull("PR_1")] }
+    : { totalCount: 2, pageInfo: { hasNextPage: false, endCursor: null }, nodes: [pull("PR_2")] } } }))
+  try Effect.try(() => assert.deepStrictEqual(
+    { emptyPage, honest },
+    {
+      emptyPage: { outcome: "ProfileCensusFailed: PR pagination did not advance: page added no new pull requests but claims another page", pullReads: 2, issueReads: 0 },
+      honest: { outcome: "owner/repo:2", pullReads: 2, issueReads: 1 },
+    },
+  ))
+})
+
+it.effect('Profile census refuses an issue page that adds no new issues instead of paging on with fresh cursors (spec/points/census.md, "Pages follow the cursor chain and a changed count stops the pass")', () => effect {
+  const emptyPage = try checkedCensus(
+    () => ({ repository: { id: "R_1", pullRequests: { totalCount: 0, pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] } } }),
+    (reads) => ({ repository: { id: "R_1", issues: reads === 1
+      ? { totalCount: 1, pageInfo: { hasNextPage: true, endCursor: "cursor-0" }, nodes: [{ id: "I_1", number: 9, createdAt: at, state: "OPEN", stateReason: null, author, timelineItems: { totalCount: 0, pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] } }] }
+      : { totalCount: 1, pageInfo: { hasNextPage: reads < 8, endCursor: `empty-${reads}` }, nodes: [] } } }),
+  )
+  try Effect.try(() => assert.deepStrictEqual(
+    emptyPage,
+    { outcome: "ProfileCensusFailed: Issue pagination did not advance: page added no new issues but claims another page", pullReads: 1, issueReads: 2 },
+  ))
+})
