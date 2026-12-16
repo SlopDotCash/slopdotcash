@@ -18,9 +18,16 @@ export function referencedPath(reference: string): string {
   if (/^[a-z][a-z0-9+.-]*:\/\//iu.test(trimmed)) return trimmed;
   const path = trimmed
     .replace(/(?:#(?:part-\d+-of-\d+|signals))+$/u, "")
-    .replace(/#L\d+(?:-L?\d+)?$/u, "")
+    .replace(/#L\d+(?:C\d+)?(?:-L?\d+(?:C\d+)?)?$/u, "")
     .replace(/:\d+(?::\d+)?(?:-\d+)?$/u, "");
-  return path.startsWith("/slop-scan/") ? path : path.replace(/^(?:\.\/|\/)+/u, "");
+  if (path.startsWith("/slop-scan/")) return path;
+  const segments: string[] = [];
+  for (const segment of path.replace(/^(?:\.\/|\/)+/u, "").split("/")) {
+    if (segment === "" || segment === ".") continue;
+    if (segment === ".." && segments.length > 0 && segments[segments.length - 1] !== "..") segments.pop();
+    else segments.push(segment);
+  }
+  return segments.join("/");
 }
 
 function resolve(gap: CoverageGap, scope: CoverageScope): Resolution {
