@@ -20,6 +20,7 @@ it('reads a project where a repository github url names its registered identity 
   expect(projectOf(projectOfFields({ repositories: [{ id: "demo/demo", aliases: ["demo/old"], githubUrl: "https://github.com/Demo/Old/" }] }))).toBeDefined();
   expect(projectOf(projectOfFields({ repositories: [{ id: "demo/demo" }] }))).toBeDefined();
   expect(projectOf(projectOfFields({}))).toBeDefined();
+  expect(projectOf(projectOfFields({ repositories: [{ id: "demo/demo", githubUrl: "https://github.com/demo/demo?tab=repositories" }] }))).toBeDefined();
 });
 
 it('refuses a project where a repository github url names its registered identity does not hold (spec/frontend/projections.md, "Project visibility, collection and installation have separate predicates")', () => {
@@ -28,4 +29,5 @@ it('refuses a project where a repository github url names its registered identit
   expect(projectOf(projectOfFields({ repositories: [{ id: "demo/demo", githubUrl: "http://github.com/demo/demo" }] }))).toBeUndefined();
   expect(projectOf(projectOfFields({ repositories: [{ id: "demo/demo", githubUrl: "https://example.com/demo/demo" }] }))).toBeUndefined();
   expect(projectOf(projectOfFields({ repositories: [{ id: "demo/demo", githubUrl: "https://github.com/demo/demo/issues" }] }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ repositories: [{ id: "demo/demo", githubUrl: "https://github.com/demo/demo#readme" }] }))).toBeUndefined();
 });
