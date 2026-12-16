@@ -142,7 +142,7 @@ export function collectTargetFastStamps(
   const genPrefix = `${path.resolve(ownerDir, "gen")}${path.sep}`;
   switch (lang) {
     case "rust": {
-      const files = walkMatchingFiles(ownerDir, RUST_SKIP, (n) => n.endsWith(".rs") || n === "Cargo.toml" || n === "Cargo.lock");
+      const files = walkMatchingFiles(ownerDir, RUST_SKIP, (n) => n.endsWith(".rs") || n.endsWith(".metalib") || n === "Cargo.toml" || n === "Cargo.lock");
       return stampPaths(root, files, clock, genPrefix);
     }
     case "python": {
