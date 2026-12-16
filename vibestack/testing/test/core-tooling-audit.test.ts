@@ -144,6 +144,27 @@ describe("redact.ts secret leak and DAG fixes", () => {
     expect(findSecrets({ session_id: value }).length).toBeGreaterThan(0);
     expect(redactPayload({ session_count: 3 })).toEqual({ session_count: 3 });
   });
+
+  it("redacts Kong and Zuplo and Mixedbread and AlsoAsked credentials and flags them in findSecrets", () => {
+    const tokens = [
+      `kpat_${"a1".repeat(16)}`,
+      `spat_${"b2".repeat(16)}`,
+      `zpka_${"c3".repeat(16)}_${"d4".repeat(4)}`,
+      `zpka_${"e5".repeat(16)}`,
+      `mxb_${"f6".repeat(16)}`,
+      `mxb_${"a7".repeat(16)}`,
+      `aa-live-${"b8".repeat(16)}`,
+      `aa-sandbox-${"c9".repeat(16)}`,
+    ];
+    for (const token of tokens) {
+      expect(redactStringSecrets(`leak ${token} end`)).toBe("leak [REDACTED] end");
+      expect(findSecrets({ note: token }).length).toBeGreaterThan(0);
+      expect(findSecrets(redactPayload({ note: token }))).toEqual([]);
+    }
+    const benign = "kpat_short spat_short zpka_short mxb_short aa-live-short aa-sandbox-short";
+    expect(redactStringSecrets(benign)).toBe(benign);
+    expect(findSecrets({ note: benign })).toEqual([]);
+  });
 });
 
 describe("eslint.ts security, bypass, and false-positive fixes", () => {
