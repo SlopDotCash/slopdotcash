@@ -1,0 +1,16 @@
+// spec/backend/sponsorProgrammes.md, "Only an out-of-rotation project unlocks a sponsor reallocation or refund intent"
+import { assert, describe, it } from "@effect/vitest"
+import { statusFromMinor } from "../src/sponsors/amounts.ts"
+
+describe("sponsor programme status", () => {
+  it("leaves no overspent programme active", () => {
+    assert.strictEqual(statusFromMinor("10", "0", "0", -1n), "completed")
+    assert.strictEqual(statusFromMinor("0", "10", "0", -1n), "reallocated")
+    assert.strictEqual(statusFromMinor("0", "0", "10", -1n), "refunded")
+  })
+  it("keeps a shaped programme status", () => {
+    assert.strictEqual(statusFromMinor("10", "0", "0", 0n), "completed")
+    assert.strictEqual(statusFromMinor("10", "0", "0", 1n), "active")
+    assert.strictEqual(statusFromMinor("0", "0", "0", -1n), "active")
+  })
+})
