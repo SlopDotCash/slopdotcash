@@ -273,11 +273,50 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
+/** The directories a Parcel run writes: its `--dist-dir` and `--cache-dir` values, resolved
+ * where it runs. `--no-cache` does not cancel an explicit `--cache-dir`; a run naming neither
+ * is not counted (its defaults are Parcel's own), and `--help`/`--version` exit before writing. */
+function parcelWrites(rest: string[], dir: string): string[] {
+  const valued = new Set(["public-url", "config", "reporter", "log-level", "port", "host", "cert", "key", "hmr-port", "hmr-host"]);
+  const optional = new Set(["target", "open", "detailed-report", "watch-dir"]);
+  let distDir: string | undefined, cacheDir: string | undefined, literal = false;
+  const take = (at: number) => rest[at + 1] !== undefined && !rest[at + 1]!.startsWith("-") ? rest[at + 1] : undefined;
+  for (let at = 0; at < rest.length; at++) {
+    const word = rest[at]!;
+    if (literal || !word.startsWith("-") || word === "-") continue;
+    if (word === "--") { literal = true; continue; }
+    if (word.startsWith("--")) {
+      const eq = word.indexOf("=");
+      const name = eq === -1 ? word.slice(2) : word.slice(2, eq);
+      let value = eq === -1 ? undefined : word.slice(eq + 1);
+      if (name === "help" || name === "version") return [];
+      if (value === undefined && (name === "dist-dir" || name === "cache-dir" || valued.has(name) || optional.has(name))) {
+        value = take(at);
+        if (value !== undefined) at++;
+      }
+      if (name === "dist-dir") distDir = value ?? distDir;
+      else if (name === "cache-dir") cacheDir = value ?? cacheDir;
+      continue;
+    }
+    for (let i = 1; i < word.length; i++) {
+      const letter = word[i]!;
+      if (letter === "h" || letter === "V") return [];
+      if (letter === "p") {
+        if (word.slice(i + 1).replace(/^=/, "") === "" && take(at) !== undefined) at++;
+        break;
+      }
+    }
+  }
+  return [...new Set([distDir, cacheDir].filter(Boolean).map((target) => path.resolve(dir, target!)))];
+}
+
 /** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+      const [verb, ...rest] = command(words);
+      const verbWrites = verb !== undefined && /^parcel3?(?:@.+)?$/.test(verb) ? parcelWrites(rest, dir) : [];
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...verbWrites, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
