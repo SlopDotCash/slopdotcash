@@ -554,10 +554,10 @@ function toHexBytes(raw: unknown): string {
   return `0x${Buffer.from(s, "utf8").toString("hex")}`;
 }
 
-function parseExactBigInt(raw: unknown, where: string): bigint {
+export function parseExactBigInt(raw: unknown, where: string): bigint {
   if (typeof raw === "bigint") return raw;
   if (typeof raw === "number") {
-    if (!Number.isInteger(raw)) throw new Error(`${where}: non-integer numeric value ${raw}`);
+    if (!Number.isSafeInteger(raw)) throw new Error(`${where}: numeric value ${raw} is not a safe integer`);
     return BigInt(raw);
   }
   if (typeof raw === "string" && /^-?\d+$/.test(raw.trim())) {
