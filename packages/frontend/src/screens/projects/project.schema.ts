@@ -39,6 +39,7 @@ const Bounty = Schema.Struct({
     asset: Schema.optional(Schema.Struct({ kind: Schema.Literals(["native", "stablecoin", "token"]), symbol: Schema.String })),
   }),
   funding: Schema.Struct({ state: Schema.String }),
+  split: Schema.optional(Schema.Struct({ researcherBasisPoints: Schema.Number.check(Schema.makeFilter((value) => value === 7500 || value === 10000, { expected: "a security bounty split researcher share is three quarters or the whole award" })), slopBasisPoints: Schema.Number })),
   capacity: Schema.optional(Schema.Struct({ closesAt: Schema.NullOr(Schema.String) })),
 });
 
