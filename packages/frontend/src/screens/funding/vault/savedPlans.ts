@@ -42,7 +42,7 @@ export function solanaTerms(deployment: FundingDeployment): SolanaVaultTerms | u
 /** @throws {never} */
 export function transferCandidates(plan: OwnerPlan | undefined): ReadonlyArray<SavedTransfer> {
   const call = plan?.kind === "evmDeposit" ? plan.call : plan?.kind === "evmCall" ? plan : undefined;
-  if (call === undefined) return [];
+  if (call === undefined || !/^0x(?:0|[1-9a-f][0-9a-f]*)$/u.test(call.value)) return [];
   const value = BigInt(call.value);
   const amount = value > 0n ? value : decodeUint(lastWord(call.data), U256_MAX);
   if (amount === undefined) return [];
@@ -64,7 +64,8 @@ export function sameBatch(saved: EvmBatchPlan, expected: EvmBatchPlan): boolean 
 
 /** @throws {never} */
 export function savedSetting(plan: OwnerPlan | undefined): MonthlySetting | undefined {
-  if (plan?.kind === "solanaSetting" || plan?.kind === "evmSetting") return { cap: BigInt(plan.cap), enabled: plan.enabled };
+  if (plan?.kind === "solanaSetting" || plan?.kind === "evmSetting")
+    return /^(?:0|[1-9][0-9]*)$/u.test(plan.cap) ? { cap: BigInt(plan.cap), enabled: plan.enabled } : undefined;
   return plan?.kind === "evmCall" ? settingOf(`0x${plan.data.slice(10, 74)}`, `0x${plan.data.slice(74, 138)}`) : undefined;
 }
 
