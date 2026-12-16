@@ -51,3 +51,44 @@ describe("shell comments", () => {
     expect(shellWrites("echo ok # note\necho x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
   });
 });
+
+describe("shellWrites ld and as", () => {
+  it("counts the files ld writes", () => {
+    expect(shellWrites("ld -o gen/app x.o", "/repo")).toEqual(["/repo/gen/app"]);
+    expect(shellWrites("ld -ogen/app x.o", "/repo")).toEqual(["/repo/gen/app"]);
+    expect(shellWrites("ld --output=gen/app x.o", "/repo")).toEqual(["/repo/gen/app"]);
+    expect(shellWrites("ld --output gen/app x.o", "/repo")).toEqual(["/repo/gen/app"]);
+    expect(shellWrites("x86_64-linux-gnu-ld -o gen/app x.o", "/repo")).toEqual(["/repo/gen/app"]);
+    expect(shellWrites("ld -o first -o gen/app x.o", "/repo")).toEqual(["/repo/gen/app"]);
+    expect(shellWrites("ld -Map=gen/map -o app x.o", "/repo")).toEqual(["/repo/app", "/repo/gen/map"]);
+    expect(shellWrites("ld -Map gen/map --out-implib=gen/lib.a -o app x.o", "/repo")).toEqual(["/repo/app", "/repo/gen/map", "/repo/gen/lib.a"]);
+    expect(shellWrites("ld -o gen/app -lm", "/repo")).toEqual(["/repo/gen/app"]);
+    expect(shellWrites("ld -o gen/app @resp.txt", "/repo")).toEqual(["/repo/gen/app"]);
+    expect(shellWrites("ld -v -o gen/app x.o", "/repo")).toEqual(["/repo/gen/app"]);
+    expect(shellWrites("cd gen && ld -o app ../x.o", "/repo")).toEqual(["/repo/gen/app"]);
+  });
+
+  it("counts the files as writes", () => {
+    expect(shellWrites("as -o gen/x.o x.s", "/repo")).toEqual(["/repo/gen/x.o"]);
+    expect(shellWrites("as -ogen/x.o x.s", "/repo")).toEqual(["/repo/gen/x.o"]);
+    expect(shellWrites("as -o=gen/x.o x.s", "/repo")).toEqual(["/repo/=gen/x.o"]);
+    expect(shellWrites("x86_64-linux-gnu-as -o gen/x.o x.s", "/repo")).toEqual(["/repo/gen/x.o"]);
+    expect(shellWrites("as -o gen/x.o", "/repo")).toEqual(["/repo/gen/x.o"]);
+    expect(shellWrites("as --MD gen/x.d -o x.o x.s", "/repo")).toEqual(["/repo/x.o", "/repo/gen/x.d"]);
+    expect(shellWrites("as -ahls=gen/list -o x.o x.s", "/repo")).toEqual(["/repo/x.o", "/repo/gen/list"]);
+  });
+
+  it("does not count ld or as forms that write no named file", () => {
+    expect(shellWrites("ld -o gen/app", "/repo")).toEqual([]);
+    expect(shellWrites("ld -o gen/app -L /usr/lib", "/repo")).toEqual([]);
+    expect(shellWrites("ld -o gen/app -T s.ld", "/repo")).toEqual([]);
+    expect(shellWrites("ld --help -o gen/app x.o", "/repo")).toEqual([]);
+    expect(shellWrites("ld --version -o gen/app x.o", "/repo")).toEqual([]);
+    expect(shellWrites("ld -o=gen/app x.o", "/repo")).toEqual([]);
+    expect(shellWrites("ld -o gen/app -- x.o", "/repo")).toEqual([]);
+    expect(shellWrites("ld -Map=- -o app x.o", "/repo")).toEqual(["/repo/app"]);
+    expect(shellWrites("as --help -o gen/x.o x.s", "/repo")).toEqual([]);
+    expect(shellWrites("as --output=gen/x.o x.s", "/repo")).toEqual([]);
+    expect(shellWrites("as -o - x.s", "/repo")).toEqual([]);
+  });
+});
