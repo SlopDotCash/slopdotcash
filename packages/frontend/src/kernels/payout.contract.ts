@@ -12,6 +12,7 @@ export const payoutFeesFollowTheirPolicyWithinTheNetworkRange = vectors<readonly
   [[MAX_BASE_UNITS, "ordinary", undefined], (MAX_BASE_UNITS + 49n) / 50n],
   [[MAX_BASE_UNITS + 1n, "ordinary", undefined], undefined],
   [[MAX_SOLANA_BASE_UNITS + 1n, "ordinary", MAX_SOLANA_BASE_UNITS], undefined],
+  [[MAX_BASE_UNITS + 1n, "ordinary", MAX_BASE_UNITS + 100n], undefined],
   [[4n, "security-bounty", undefined], 1n],
   [[1_000_000n, "security-bounty", undefined], 250_000n],
   [[5n, "security-bounty", undefined], undefined],
