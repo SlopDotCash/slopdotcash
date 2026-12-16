@@ -39,6 +39,8 @@ export const ManagedAsset = Schema.Struct({
   decimals: Schema.Number,
 });
 
+const named = Schema.String.check(Schema.isPattern(/^\S(?:.*\S)?$/u));
+
 export const ManagedManifest = Schema.Struct({
   id: Schema.String,
   slug: Schema.String,
@@ -55,7 +57,7 @@ export const ManagedManifest = Schema.Struct({
       readyLabel: Schema.optional(Schema.Unknown),
       intakeCap: Schema.optional(Schema.Number),
       catchUpUntil: Schema.optional(Schema.String),
-      catchUpHistory: Schema.optional(Schema.Array(Schema.Struct({ startedAt: Schema.String }))),
+      catchUpHistory: Schema.optional(Schema.Array(Schema.Struct({ startedAt: named }))),
       submissionFee: Schema.optional(Schema.Unknown),
       wantedIssues: Schema.optional(Schema.Boolean),
       seasons: Schema.optional(Schema.Boolean),
@@ -82,7 +84,7 @@ export const ManagedManifest = Schema.Struct({
   ),
   rewardAsset: Schema.optional(ManagedAsset),
   escrow: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Unknown) })),
-  securityBounty: Schema.optional(Schema.Struct({ rewardMode: Schema.optional(Schema.String) })),
+  securityBounty: Schema.optional(Schema.Struct({ rewardMode: Schema.optional(named) })),
 });
 
 export const AddedRepository = Schema.Struct({
