@@ -19,16 +19,19 @@ export function chainMonth(text: string): number {
 
 /** @throws {never} */
 export function siteMonth(period: number): string {
+  if (!isChainMonth(period)) return "";
   const text = String(period);
   return `${text.slice(0, 4)}-${text.slice(4)}`;
 }
 
 /** @throws {never} */
 export function monthName(period: number): string {
+  if (!isChainMonth(period)) return "";
   return monthFormat.format(new Date(`${siteMonth(period)}-01T00:00:00Z`));
 }
 
 /** @throws {never} */
 export function releaseDay(period: number): string {
+  if (!isChainMonth(period)) return "";
   return dayFormat.format(new Date(closesAt(period) * 1000));
 }
