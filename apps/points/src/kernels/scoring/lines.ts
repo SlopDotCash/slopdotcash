@@ -127,7 +127,7 @@ export function commitActorKind(actor: CommitActor): ActorKind {
 //@ pure
 export function isCreditEligibleCommitAuthor(actor: CommitActor | null): boolean {
   if (actor === null) return false;
-  return actor.kind !== "Bot" && !isAgentAccount(actor.id);
+  return actor.id.trim().length > 0 && actor.kind === "User" && !isAgentAccount(actor.id);
 }
 
 /** @throws {never} */
