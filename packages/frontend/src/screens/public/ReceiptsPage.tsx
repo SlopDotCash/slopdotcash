@@ -11,7 +11,7 @@ const safeUrl = (u: string) => (/^https:\/\/[^\s"'<>]+$/u.test(u) ? u : null);
 const monthName = (ym: string) => new Date(`${ym}-01T00:00:00Z`).toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" });
 const day = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
 const people = (k: number) => (k === 1 ? "1 outside contributor" : `${k} outside contributors`);
-const hours = (h: number) => (h < 1 ? "under an hour" : h < 48 ? `${Math.round(h)} ${Math.round(h) === 1 ? "hour" : "hours"}` : `${Math.round(h / 24)} days`);
+export const hours = (h: number) => (!Number.isFinite(h) || h < 0 ? "an unreadable time" : h < 1 ? "under an hour" : h < 48 ? `${Math.round(h)} ${Math.round(h) === 1 ? "hour" : "hours"}` : `${Math.round(h / 24)} days`);
 const short = (t: string) => (t.length > 20 ? `${t.slice(0, 10)}…${t.slice(-8)}` : t);
 
 function mergeLine(m: Receipt["merges"]): string {
