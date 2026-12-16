@@ -1,5 +1,7 @@
 // spec/security/privacy.md, "Read authorization comes from the current case roles and is audited before delivery"; spec/security/cases.md, "Current technical approvers and triagers request information on the current report version"; spec/security/reportDeposit.md, "A report that waits for its deposit belongs to its reporter alone"
 import { Result, Schema } from "effect";
+const named = Schema.String.check(Schema.isPattern(/^\S(?:.*\S)?$/u));
+
 
 const Login = Schema.Struct({ githubLogin: Schema.String });
 
@@ -117,7 +119,7 @@ export const SecurityCase = Schema.Struct({
 
 export const CaseList = Schema.Struct({
   viewer: Schema.Struct({ githubId: Schema.String, githubLogin: Schema.String }),
-  programs: Schema.Array(Schema.Struct({ projectId: Schema.String, roles: Schema.Array(Schema.String) })),
+  programs: Schema.Array(Schema.Struct({ projectId: named, roles: Schema.Array(Schema.String) })),
   cases: Schema.Array(SecurityCase),
   authorityUnavailable: Schema.optional(Schema.Boolean),
 });
