@@ -44248,7 +44248,7 @@
     },
     {
       "path": "spec/slopbot/routing.md",
-      "sha256": "4e68b27091b6e9ed197227b4d8592856ddde5886f00578ed56be39f3767cfa48",
+      "sha256": "2ffde30704019e0ccbce75f0f1582333f366a4ad9f845af4b07958808cd1c680",
       "module": "slopbot__routing",
       "stories": [
         {
