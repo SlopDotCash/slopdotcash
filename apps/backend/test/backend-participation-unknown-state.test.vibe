@@ -1,0 +1,16 @@
+// spec/backend/projects.md, "A restriction retires the listing and reinstatement restores only a paused Community listing"
+import { assert, describe, it } from "@effect/vitest"
+import { participationOf } from "../src/projects/store/codec.vibe"
+
+describe("participation unknown state", () => {
+  it("opens no unknown participation state", () => {
+    assert.strictEqual(participationOf({ participation: { state: "open" } } as never), "PermissionRequired")
+    assert.strictEqual(participationOf({ participation: { state: "" } } as never), "PermissionRequired")
+    assert.strictEqual(participationOf({ participation: {} } as never), "PermissionRequired")
+  })
+  it("keeps shaped participation states", () => {
+    assert.strictEqual(participationOf({} as never), "OpenParticipation")
+    assert.strictEqual(participationOf({ participation: { state: "archived" } } as never), "Archived")
+    assert.strictEqual(participationOf({ participation: { state: "permission-required" } } as never), "PermissionRequired")
+  })
+})

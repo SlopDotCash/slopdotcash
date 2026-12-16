@@ -57,8 +57,9 @@ export function tierText(tier: Tier): string {
 }
 
 export function participationOf(manifest: Manifest): Participation {
-  const state = manifest.participation?.state
-  return state === "archived" ? "Archived" : state === "permission-required" ? "PermissionRequired" : "OpenParticipation"
+  if (manifest.participation === undefined) return "OpenParticipation"
+  const state = manifest.participation.state
+  return state === "archived" ? "Archived" : state === "permission-required" ? "PermissionRequired" : "PermissionRequired"
 }
 
 export function consentOf(manifest: Manifest): SavedConsent {
