@@ -1,6 +1,6 @@
 // spec/backend/bindingConsent.md, "Authorization stores a consent the attester can still submit and never edits an earlier one"; spec/backend/bindingConsent.md, "A Solana binding is one half-signed transaction per generation that only the wallet slot completes"; spec/backend/bindingConsent.md, "The wallet registries move underneath through their own guarded events"; spec/backend/bindingConsent.md, "A Solana prepare opens the obligation's first attempt for the current claim under a ready outbox"; spec/settlement/paymentDispatch.md, "A Solana binding prepare creates the first attempt for the current claim only while the outbox is ready"
 import { isoAt, millisOf } from "@repo/platform/clock"
-import { type D1, type D1Error, type RowMismatch, type Statement, decoded, sql } from "@repo/platform/d1"
+import { type D1, type D1Error, RowMismatch, type Statement, decoded, sql } from "@repo/platform/d1"
 import { type Aggregate, type Decision, type Rows, load, update } from "@repo/platform/stored"
 import { BindingAttempts } from "@repo/ports/settlement"
 import { type Binding, type CaseAccess, type Consent, type Deployment, type Event, type EvmConsentSignature, type PaymentEvidence, type SolanaGeneration, type NotAState, apply, decodeState, solanaClaim } from "../../gen/backend__bindingConsent.effect.vibe"
@@ -80,6 +80,13 @@ export const nothingOutside: Outside = { payments: [], generations: [], lastGene
 
 const reporterWrites = (actor: string) => sql`FROM security_case_access_log l JOIN security_cases c ON c.id = l.case_id WHERE c.reporter_github_id = ${actor} AND l.actor_role = 'reporter' AND l.action = 'write'`
 
+export function consentRowShaped(row: ConsentRow): boolean {
+  const canonical = /^[1-9][0-9]{0,15}$/u
+  return row.claim_id.trim() !== "" && row.network.trim() !== "" && row.vault.trim() !== ""
+    && canonical.test(row.chain_id) && canonical.test(row.expected_version) && canonical.test(row.expires_at)
+    && Number.isFinite(Date.parse(row.created_at)) && Number(row.expires_at) * 1000 > Date.parse(row.created_at)
+}
+
 function consentOf(evm: Partition, row: ConsentRow): ReadonlyArray<Consent> {
   const claim = positionOf(evm, row.claim_id)
   const wallet = claimAt(evm, claim)
@@ -105,7 +112,9 @@ effect function bindingOf<X, E, R>(scope: Scope<X, E, R>, [consentRows, accessRo
   const evm = try loadPartition({ actor: scope.actor, chain: scope.chain }, scope.contexts.evm)
   const solana = try loadPartition({ actor: scope.actor, chain: "Solana" }, scope.contexts.solana)
   const { outside, found } = try scope.outside(solana)
-  const consents = (try decoded(ConsentRow, consentRows ?? [], "payment binding authorizations")).flatMap((row) => consentOf(evm, row))
+  const decodedConsents = try decoded(ConsentRow, consentRows ?? [], "payment binding authorizations")
+  if (decodedConsents.some((row) => { const claim = positionOf(evm, row.claim_id); return claim !== 0 && claimAt(evm, claim) !== undefined && !consentRowShaped(row) })) throw new RowMismatch({ text: "payment binding authorizations", issue: "a stored binding consent row is not shaped" })
+  const consents = decodedConsents.flatMap((row) => consentOf(evm, row))
   const caseAccessLog = (try decoded(AccessRow, accessRows ?? [], "private case access log")).flatMap((row) => accessOf(outside.cases, row))
   const state = try decodeState({
     wallet: evm.state,

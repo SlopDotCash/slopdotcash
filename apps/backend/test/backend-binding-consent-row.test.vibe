@@ -1,0 +1,18 @@
+// spec/backend/bindingConsent.md, "Authorization stores a consent the attester can still submit and never edits an earlier one"
+import { assert, describe, it } from "@effect/vitest"
+import { consentRowShaped } from "../src/bindingConsent/store.vibe"
+
+const good = { claim_id: "claim-1", network: "base", vault: "0xabc", chain_id: "8453", expected_version: "2", expires_at: "1893456000", created_at: "2026-12-01T00:00:00Z" }
+
+describe("binding consent row", () => {
+  it("refuses an unshaped stored consent", () => {
+    assert.strictEqual(consentRowShaped({ ...good, chain_id: "84.53" }), false)
+    assert.strictEqual(consentRowShaped({ ...good, expected_version: "0" }), false)
+    assert.strictEqual(consentRowShaped({ ...good, expires_at: "soon" }), false)
+    assert.strictEqual(consentRowShaped({ ...good, created_at: "never" }), false)
+    assert.strictEqual(consentRowShaped({ ...good, vault: " " }), false)
+  })
+  it("keeps a shaped stored consent", () => {
+    assert.strictEqual(consentRowShaped(good), true)
+  })
+})
