@@ -21,12 +21,16 @@ function isText(value: unknown, max: number): value is string {
   return typeof value === "string" && value.length > 0 && value.length <= max;
 }
 
-function encodeCanonical(value: unknown): string | undefined {
-  if (Array.isArray(value)) return `[${Array.from(value, (item) => encodeCanonical(item) ?? "null").join(",")}]`;
-  if (isRecord(value)) {
+function encodeCanonical(value: unknown, seen: ReadonlySet<object> = new Set()): string | undefined {
+  if (typeof value === "number" && !Number.isFinite(value)) return String(value);
+  if (typeof value === "bigint") return `${value}n`;
+  if (Array.isArray(value) || isRecord(value)) {
+    if (seen.has(value)) return "circular";
+    const nested = new Set(seen).add(value);
+    if (Array.isArray(value)) return `[${Array.from(value, (item) => encodeCanonical(item, nested) ?? "null").join(",")}]`;
     const entries: string[] = [];
     for (const [key, child] of Object.entries(value).sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0))) {
-      const encoded = encodeCanonical(child);
+      const encoded = encodeCanonical(child, nested);
       if (encoded !== undefined) entries.push(`${JSON.stringify(key)}:${encoded}`);
     }
     return `{${entries.join(",")}}`;
