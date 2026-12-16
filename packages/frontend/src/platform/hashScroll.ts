@@ -28,10 +28,11 @@ const positionPrefix = "slop:hash-scroll:"
 /** @throws {never} */
 export function targetIdOf(hash: string): string {
   if (hash === "") return ""
+  const raw = hash.slice(1)
   try {
-    return decodeURIComponent(hash.slice(1))
+    return decodeURIComponent(raw)
   } catch {
-    return ""
+    return raw
   }
 }
 
