@@ -174,7 +174,12 @@ to five hours in one week (30 November, 3 and 4 December), each time leaving
 the site's data a day or more old; holding the one pull request keeps
 everyone else's data current while the cause is fixed. A refusal that names
 no pull request (a policy, window or feed problem) still stops publication,
-because it is not about one contributor's work.
+because it is not about one contributor's work. A source of a held joint unit
+that the finished ledger credits beyond its independent merge minimum or a
+human ratification is such a refusal: assembly names that pull request and the
+credit, holds it, and its held unit leaves the snapshot's source with it.
+Operator decision, 15 December 2026: that check had ended a thirteen-hour
+collection at its final step without naming the pull request.
 
 Every refusal about one pull request or one joint value record names the pull
 requests involved, in its text or in a list of pull request IDs beside it:
