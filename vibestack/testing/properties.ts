@@ -9,8 +9,18 @@ export const fuzz = profile(mode);
 
 export type Source<A> = Schema.Schema<A> | Arbitrary.Arbitrary<A>;
 
+/** The check options a run uses: the profile, the caller's, and a replay's, which win so a rerun repeats the failing run. */
+export function checkOptions(options?: Arbitrary.CheckOptions): Arbitrary.CheckOptions {
+  let replay: Arbitrary.CheckOptions | undefined;
+  try {
+    const raw = process.env.VIBESTACK_FUZZ_OPTIONS;
+    if (raw) replay = JSON.parse(raw) as Arbitrary.CheckOptions;
+  } catch { /* a malformed replay setting names no options */ }
+  return { ...fuzz, ...options, ...(replay && typeof replay === "object" ? replay : {}) };
+}
+
 export const holds = <A>(source: Source<A>, property: (value: A) => boolean, options?: Arbitrary.CheckOptions) => {
-  const used = { ...fuzz, ...options };
+  const used = checkOptions(options);
   return Arbitrary.checkEffect(
     Arbitrary.isArbitrary(source) ? source : Arbitrary.schema(source),
     (value) => {
@@ -25,7 +35,7 @@ export const holds = <A>(source: Source<A>, property: (value: A) => boolean, opt
     const failure = Arbitrary.formatCheckFailure(result);
     if (failure === undefined) return Effect.void;
     const file = expect.getState().testPath;
-    const replay = `const path = require("node:path"); const cli = path.join(path.dirname(require.resolve("vitest/package.json")), "vitest.mjs"); const run = require("node:child_process").spawnSync(process.execPath, [cli, ...${JSON.stringify(["run", ...file ? [file] : [], "--mode", mode === "nightly" ? "nightly" : "test"])}], { stdio: "inherit" }); if (run.error) throw run.error; process.exit(run.status ?? 1);`;
+    const replay = `const path = require("node:path"); const cli = path.join(path.dirname(require.resolve("vitest/package.json")), "vitest.mjs"); const run = require("node:child_process").spawnSync(process.execPath, [cli, ...${JSON.stringify(["run", ...file ? [file] : [], "--mode", mode === "nightly" ? "nightly" : "test"])}], { stdio: "inherit", env: { ...process.env, VIBESTACK_FUZZ_OPTIONS: ${JSON.stringify(JSON.stringify(used))} } }); if (run.error) throw run.error; process.exit(run.status ?? 1);`;
     const command = `node -e "eval(Buffer.from('${Base64.encode(replay)}','base64').toString())"`;
     return Effect.die(new Error(`${failure}\nSeed: ${used.seed}\nRerun: ${command}`));
   }));
