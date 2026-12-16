@@ -1,0 +1,16 @@
+// spec/backend/wallets.md, "Registration appends an immutable successor or returns the current registry row"
+import { assert, describe, it } from "@effect/vitest"
+import { validActorId } from "../src/wallets/records.vibe"
+
+describe("wallet actor id canonical", () => {
+  it("refuses a zero or zero-padded actor id", () => {
+    assert.strictEqual(validActorId("0"), false)
+    assert.strictEqual(validActorId("00123"), false)
+    assert.strictEqual(validActorId("12345678901234567890"), false)
+    assert.strictEqual(validActorId(""), false)
+  })
+  it("keeps a canonical actor id", () => {
+    assert.strictEqual(validActorId("123"), true)
+    assert.strictEqual(validActorId("1"), true)
+  })
+})
