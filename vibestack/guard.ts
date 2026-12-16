@@ -273,11 +273,43 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+/**
+ * The directory a VitePress build writes when it is told where: the explicit `--outDir` of a
+ * `build` run, which the CLI reads relative to the working directory. A build naming no output
+ * directory is not counted: the `<root>/.vitepress/dist` default is the site config's `outDir` to
+ * move. The root argument and an option value that merely names a base path, an asset prefix, a
+ * transpile target or an inline limit (`--base`, `--assetsBase`, `--target`,
+ * `--assetsInlineLimit`) are not writes, and the `dev`, `preview` and `init` runs name no output
+ * directory.
+ */
+function vitepressWrites(rest: string[], dir: string): string[] {
+  if (rest[0] !== "build") return [];
+  const valued = new Set(["base", "assetsBase", "target", "assetsInlineLimit"]);
+  let output: string | undefined;
+  const take = (at: number) => rest[at + 1] !== undefined && !rest[at + 1]!.startsWith("-") ? rest[at + 1] : undefined;
+  for (let at = 1; at < rest.length; at++) {
+    const word = rest[at]!;
+    if (word === "--") break;
+    if (!word.startsWith("--")) continue;
+    const eq = word.indexOf("=");
+    const name = eq === -1 ? word.slice(2) : word.slice(2, eq);
+    let value = eq === -1 ? undefined : word.slice(eq + 1);
+    if (value === undefined && (name === "outDir" || valued.has(name))) {
+      value = take(at);
+      if (value !== undefined) at++;
+    }
+    if (name === "outDir") output = value || output;
+  }
+  return output === undefined ? [] : [path.resolve(dir, output)];
+}
+
+/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and the directory a VitePress build writes, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = command(words);
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    const verbWrites = verb === "vitepress" ? vitepressWrites(rest, dir) : [];
+    return [...writes, ...verbWrites, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
