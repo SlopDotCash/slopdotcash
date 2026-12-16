@@ -322,7 +322,10 @@ effect function completePull(parsed: { readonly pending: PendingPull; readonly s
     if (pull.files === null) throw new MergedRecordInvalid({ message: `PR #${pull.number} file detail is unavailable` })
     if (node.files.totalCount !== parsed.files?.totalCount) throw new MergedRecordInvalid({ message: `PR #${pull.number} changed during collection; file connection totals no longer match`, churn: true })
     if (node.files.pageInfo.hasNextPage && node.files.nodes.every((file) => seenFiles.has(file.path))) throw new MergedRecordInvalid({ message: `PR #${pull.number} files page added no new files but claims another page` })
-    for (const file of node.files.nodes) seenFiles.add(file.path)
+    for (const file of node.files.nodes) {
+      if (seenFiles.has(file.path)) throw new MergedRecordInvalid({ message: `PR #${pull.number} files page repeats a file already collected` })
+      seenFiles.add(file.path)
+    }
     if (seenFiles.size > node.files.totalCount) throw new MergedRecordInvalid({ message: `PR #${pull.number} files page exceeds the reported file total` })
     pull.files.push(...node.files.nodes)
     filesState = pageState({ ...node.files, nodes: node.files.nodes })
@@ -343,7 +346,7 @@ effect function completePull(parsed: { readonly pending: PendingPull; readonly s
     closingState = pageState({ ...node.closingIssuesReferences, nodes: node.closingIssuesReferences.nodes })
   }
   pull.closingIssueIds = [...new Set(pull.closingIssueIds)]
-  if ((pull.files !== null && pull.files.length !== parsed.files?.totalCount) || pull.closingIssueIds.length !== parsed.closing.totalCount) {
+  if ((pull.files !== null && (pull.files.length !== parsed.files?.totalCount || seenFiles.size !== parsed.files?.totalCount)) || pull.closingIssueIds.length !== parsed.closing.totalCount) {
     throw new MergedRecordInvalid({ message: `PR #${pull.number} changed during collection; nested connection totals no longer match`, churn: true })
   }
   return pull

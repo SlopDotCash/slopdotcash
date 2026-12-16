@@ -63,15 +63,17 @@ it.effect('Pull request hydration refuses a files page that does not advance the
   const repeated = try checkedPull((reads) => ({ totalCount: 2, pageInfo: { hasNextPage: reads < 8, endCursor: "cursor-0" }, nodes: [file("src/b.ts")] }))
   const endless = try checkedPull((reads) => ({ totalCount: 2, pageInfo: { hasNextPage: reads < 8, endCursor: `new-${reads}` }, nodes: [file(reads === 1 ? "src/b.ts" : "src/c.ts")] }))
   const changed = try checkedPull(() => ({ totalCount: 3, pageInfo: { hasNextPage: false, endCursor: null }, nodes: [file("src/b.ts")] }))
+  const finalDuplicate = try checkedPull(() => ({ totalCount: 2, pageInfo: { hasNextPage: false, endCursor: null }, nodes: [file("src/a.ts")] }))
   const honest = try checkedPull(() => ({ totalCount: 2, pageInfo: { hasNextPage: false, endCursor: null }, nodes: [file("src/b.ts")] }))
   try Effect.try(() => assert.deepStrictEqual(
-    { emptyPage, duplicate, repeated, endless, changed, honest },
+    { emptyPage, duplicate, repeated, endless, changed, finalDuplicate, honest },
     {
       emptyPage: { outcome: "MergedRecordInvalid: PR #7 files page added no new files but claims another page", reads: 1 },
       duplicate: { outcome: "MergedRecordInvalid: PR #7 files page added no new files but claims another page", reads: 1 },
       repeated: { outcome: "MergedRecordInvalid: PR #7 files cursor is missing or repeated", reads: 1 },
       endless: { outcome: "MergedRecordInvalid: PR #7 files page exceeds the reported file total", reads: 2 },
       changed: { outcome: "MergedRecordInvalid: PR #7 changed during collection; file connection totals no longer match", reads: 1 },
+      finalDuplicate: { outcome: "MergedRecordInvalid: PR #7 files page repeats a file already collected", reads: 1 },
       honest: { outcome: "src/a.ts,src/b.ts", reads: 1 },
     },
   ))
