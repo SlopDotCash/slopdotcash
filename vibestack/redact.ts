@@ -98,6 +98,10 @@ const SECRET_VALUE_PATTERNS: readonly SecretPattern[] = [
   { name: "pypi-token", regex: /\bpypi-AgEI[A-Za-z0-9_-]{20,}\b/g },
   { name: "crates-token", regex: /\bcio[A-Za-z0-9]{20,}\b/g },
   { name: "npm-token", regex: /\bnpm_[A-Za-z0-9]{20,}\b/g },
+  { name: "youtrack-permanent-token", regex: /\bperm[-:][A-Za-z0-9+/=]{4,}\.[A-Za-z0-9+/=]{4,}\.[A-Za-z0-9_-]{16,}(?![A-Za-z0-9_-])/g },
+  { name: "plane-api-token", regex: /\bplane_api_[A-Za-z0-9]{16,}(?![A-Za-z0-9])/g },
+  { name: "twelvelabs-api-key", regex: /\btlk_[A-Za-z0-9]{16,}(?![A-Za-z0-9])/g },
+  { name: "jfrog-reference-token", regex: /\bcmVmd[A-Za-z0-9]{59}(?![A-Za-z0-9])/g },
   {
     name: "rpc-provider-url-key",
     regex: /\b(?:https?|wss?):\/\/[a-z0-9.-]+\.(?:g\.alchemy\.com\/v2\/|infura\.io\/(?:ws\/)?v3\/|helius-rpc\.com\/\?api-key=)[A-Za-z0-9_-]{12,}/gi,
