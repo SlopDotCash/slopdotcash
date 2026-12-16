@@ -1,0 +1,11 @@
+// spec/backend/projects.md, "Authority is one read bound to the acting account and the stored repository"
+import { assert, describe, it } from "@effect/vitest"
+import { openMemberLogin } from "../src/authority/live.vibe"
+
+describe("authority member read", () => {
+  it("resolves only an open member login", () => {
+    const text = JSON.stringify(openMemberLogin("7"))
+    assert.include(text, "points_members")
+    assert.include(text, "closed_at IS NULL")
+  })
+})

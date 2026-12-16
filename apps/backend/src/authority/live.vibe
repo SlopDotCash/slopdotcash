@@ -149,8 +149,12 @@ function unavailable(read: { readonly actorGithubId: string; readonly repository
   return { ...read, permission: "PermissionUnavailable", installation: "InstallationUnavailable" }
 }
 
+export function openMemberLogin(githubId: string) {
+  return sql`SELECT login FROM points_members WHERE github_id = ${githubId} AND closed_at IS NULL`
+}
+
 effect function portRead(read: { readonly actorGithubId: string; readonly repositoryId: string }) {
-  const member = first(MemberLogin, sql`SELECT login FROM points_members WHERE github_id = ${read.actorGithubId}`) catch () => undefined
+  const member = first(MemberLogin, openMemberLogin(read.actorGithubId)) catch () => undefined
   const path = registeredPath(read.repositoryId) catch () => undefined
   if (member === undefined || path === undefined) return unavailable(read)
   const checked = try checkAuthority({ path, githubId: read.repositoryId }, { githubId: read.actorGithubId, login: member.login })
