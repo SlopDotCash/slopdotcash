@@ -80,7 +80,7 @@ const surplusOrigin = "https://api.surplusintelligence.ai";
 const orbioOrigin = "https://api.orbio.so";
 
 function text(content: typeof Content.Type): string {
-  return typeof content === "string" ? content : content.flatMap((block) => block.text === undefined ? [] : [block.text]).join("\n");
+  return typeof content === "string" ? content : content.flatMap((block) => block.type !== "text" || block.text === undefined ? [] : [block.text]).join("\n");
 }
 
 function routeOf(url: URL, origins: { readonly surplus: string; readonly orbio: string }): ProviderRoute | undefined {
