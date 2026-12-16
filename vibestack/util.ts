@@ -1448,11 +1448,11 @@ export function dependencyFiles(root: string, keep: (file: string) => boolean): 
 
 const TEST_FILE_PATTERNS = [
   /^test\/(?!drivers\/).*\.test\.[^/.]+$/,
-  /^tests\/.*\.rs$/,
+  /(?:^|\/)tests\/.*\.rs$|_test\.rs$/,
   /^tests?\/(?:.*\/)?(?:test_[^/]+\.py|[^/]+_test\.py)$/,
-  /^test\/.*\.t\.sol$/,
-  /^Tests\/.*Tests\.swift$/,
-  /^src\/test\/.*Test\.kt$/,
+  /\.t\.sol$/,
+  /(?:^|\/)Tests\/.*\.swift$|Tests\.swift$/,
+  /(?:^|\/)test\/.*\.kt$|Test\.kt$/,
 ] as const;
 
 /** A test of a package across supported targets, excluding conformance drivers. */
