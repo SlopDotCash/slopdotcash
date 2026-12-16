@@ -21,8 +21,9 @@ export type BountyFundsViewProps = {
 };
 
 /** @throws {never} */
-function available(funds: NonNullable<Funds["funds"]>): string {
+export function available(funds: NonNullable<Funds["funds"]>): string {
   const symbol = assetSymbol({ kind: "token", symbol: funds.currency }) ?? funds.currency;
+  if (!/^\d+$/u.test(funds.availableMinor) || !Number.isSafeInteger(funds.decimals) || funds.decimals < 0) return `— ${symbol}`.trimEnd();
   try {
     return `${formatBaseUnits({ value: BigInt(funds.availableMinor), decimals: funds.decimals })} ${symbol}`;
   } catch {
