@@ -4,6 +4,11 @@ import { Sparkles } from "lucide-react";
 import { badge, caseLabel, lossLabels } from "./labels.ts";
 import { CaseFact, InfoTip, RetryButton, type RetryProps } from "./parts.tsx";
 
+export function duplicateCasesText(ids: ReadonlyArray<string>): string {
+  const named = [...new Set(ids.map((id) => id.trim()).filter((id) => id !== ""))];
+  return named.length === 0 ? "None found" : named.join(", ");
+}
+
 export function AnalysisPanel({ record, busy, error, onRetry }: RetryProps) {
   const analysis = record.analysis ?? null;
   const canRun = record.allowedActions.includes("analyze");
@@ -23,7 +28,7 @@ export function AnalysisPanel({ record, busy, error, onRetry }: RetryProps) {
           <dl className="flex flex-col gap-2">
             <CaseFact term="Proposed severity">{analysis.proposedSeverity ?? "—"}</CaseFact>
             <CaseFact term="Loss of funds">{loss ? <Status presentation={badge(loss[0], loss[1])} /> : (analysis.potentialLoss ?? "—")}</CaseFact>
-            <CaseFact term="Possible duplicates">{analysis.duplicateCaseIds.length === 0 ? "None found" : analysis.duplicateCaseIds.join(", ")}</CaseFact>
+            <CaseFact term="Possible duplicates">{duplicateCasesText(analysis.duplicateCaseIds)}</CaseFact>
             <CaseFact term="Remediation">{analysis.remediation ?? "—"}</CaseFact>
           </dl>
           <p className="flex items-center gap-2">
