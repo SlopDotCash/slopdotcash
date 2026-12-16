@@ -63,7 +63,7 @@ it.effect('A file of another format or shape is refused (spec/points/census.md, 
 })
 
 it.effect('A collection that would not survive the round trip is refused when it is saved (spec/points/census.md, "A base is used only when its digests match and its last full read is under 8 days old")', () => effect {
-  const lossy: ReadonlyArray<unknown> = [new Date(0), new URL("https://slop.cash"), Number.NaN, Number.POSITIVE_INFINITY, [undefined], new Map([["k", undefined]]), new Set([undefined]), { "$part": 0 }, { "$parts": [] }, { "$map": [] }, { "$set": [1] }, 10n, Object.create({ inherited: 1 })]
+  const lossy: ReadonlyArray<unknown> = [new Date(0), new URL("https://slop.cash"), Number.NaN, Number.POSITIVE_INFINITY, { "$undefined": true }, { "$bytes": [1] }, { "$bigint": "1" }, { "$part": 0 }, { "$parts": [] }, { "$map": [] }, { "$set": [1] }, Object.create({ inherited: 1 })]
   const outcomes: string[] = []
   for (const item of lossy) {
     const exit = try Effect.exit(encodeBase({ ...collection, work: item } as unknown as Collection, meta))
@@ -73,6 +73,20 @@ it.effect('A collection that would not survive the round trip is refused when it
   try Effect.try(() => {
     assert.deepStrictEqual(outcomes, lossy.map(() => "refused"))
     assert.isTrue(Exit.isSuccess(plain))
+  })
+})
+
+it.effect('Evaluator awards keep their file bytes, and undefined entries and big numbers survive a save (spec/points/census.md, "A full read is saved before its last steps, and a later run finishes from it")', () => effect {
+  const awards = { path: "evaluations.json", sha256: "a".repeat(64), value: { sourceRevision: "b".repeat(40), awards: [{ path: "evaluations/one.json", sha256: "c".repeat(64), bytes: bytesOf('{"points":2}\n'), manifest: { points: 2 } }] } }
+  const full = { ...collection, evaluatedContributions: awards, work: { list: [1, undefined], map: new Map([["k", undefined]]), set: new Set([undefined]), big: 10n } } as unknown as Collection
+  const base = try decodeBase(try encodeBase(full, meta))
+  const saved = try decodeSavepoint(try encodeSavepoint({ stage: "everything", collection: full }, { producedAt: meta.producedAt, cutoffAt: meta.cutoffAt, mode: "full", codeDigest: "code-1", rulesDigest: "rules-1", registryDigest: "registry-1", eventLogSeq: 42, dirty: [] }))
+  const why = try Effect.exit(encodeBase({ ...collection, work: { outcomes: [{ at: new Date(0) }] } } as unknown as Collection, meta))
+  try Effect.try(() => {
+    expect(base.collection).toEqual(full)
+    expect(saved.read.stage === "everything" ? saved.read.collection : undefined).toEqual(full)
+    assert.isTrue(base.collection.evaluatedContributions?.value.awards[0]?.bytes instanceof Uint8Array)
+    assert.include(Exit.isFailure(why) ? String(why.cause) : "", "work: outcomes: at: non-plain object ([object Date])")
   })
 })
 
