@@ -20,6 +20,7 @@ it('reads a project where the reward asset chain identity matches its network (s
   expect(projectOf(projectOfFields({ rewardAsset: { kind: "stablecoin", network: "solana", address: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v", symbol: "USDC", decimals: 6, chainId: null, cluster: "mainnet-beta" } }))).toBeDefined();
   expect(projectOf(projectOfFields({ rewardAsset: { kind: "stablecoin", network: "base", address: "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913", symbol: "USDC", decimals: 6 } }))).toBeDefined();
   expect(projectOf(projectOfFields({}))).toBeDefined();
+  expect(projectOf(projectOfFields({ rewardAsset: { kind: "stablecoin", network: "base", address: "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913", symbol: "USDC", decimals: 6, chainId: 8453, cluster: null } }))).toBeDefined();
 });
 
 it('refuses a project where the reward asset chain identity matches its network does not hold (spec/frontend/projections.md, "Project visibility, collection and installation have separate predicates")', () => {
@@ -27,4 +28,5 @@ it('refuses a project where the reward asset chain identity matches its network 
   expect(projectOf(projectOfFields({ rewardAsset: { kind: "stablecoin", network: "solana", address: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v", symbol: "USDC", decimals: 6, chainId: "8453", cluster: "mainnet-beta" } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ rewardAsset: { kind: "stablecoin", network: "base", address: "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913", symbol: "USDC", decimals: 6, chainId: "8453", cluster: "mainnet-beta" } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ rewardAsset: { kind: "stablecoin", network: "robinhood", address: "0x5fc5360d0400a0fd4f2af552add042d716f1d168", symbol: "USDG", decimals: 6, chainId: "4663", cluster: "mainnet-beta" } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ rewardAsset: { kind: "stablecoin", network: "base", address: "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913", symbol: "USDC", decimals: 6, chainId: 1, cluster: null } }))).toBeUndefined();
 });
