@@ -71,8 +71,19 @@ function sitemapEntry(address: string, changed: string | undefined, video: strin
 }
 
 /** @throws {never} */
+function sitemapShaped(post: LivePost): boolean {
+  const instant = (at: string) => /^\d{4}-\d{2}-\d{2}T/u.test(at) && Number.isFinite(Date.parse(at));
+  const path = (url: string) => /^\/[^\s"<>]+$/u.test(url);
+  return /^[a-z0-9](?:[a-z0-9-]{1,78})[a-z0-9]$/u.test(post.slug)
+    && instant(post.publishedAt) && instant(post.updatedAt)
+    && (post.cover === null || path(post.cover.url))
+    && (post.video === null || (path(post.video.url) && post.title.trim() !== "" && post.summary.trim() !== ""));
+}
+
+/** @throws {never} */
 export function sitemapXml(posts: ReadonlyArray<ListedPost>): string {
-  const live = posts.filter(isLive);
+  const seen = new Set<string>();
+  const live = posts.filter(isLive).filter((post) => sitemapShaped(post) && !seen.has(post.slug) && (seen.add(post.slug), true));
   const entries = [sitemapEntry(blogAddress, newest(live), ""), ...live.map((post) => sitemapEntry(postAddress(post.slug), lastChanged(post), videoEntry(post)))];
   return `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:video="http://www.google.com/schemas/sitemap-video/1.1">

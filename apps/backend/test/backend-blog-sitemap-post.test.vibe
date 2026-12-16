@@ -1,0 +1,20 @@
+// spec/backend/blog.md, "A scheduled post is public only from its live time, and a post keeps the time it first went live"
+import { assert, describe, it } from "@effect/vitest"
+import { sitemapXml } from "../src/blog/feed.ts"
+
+const good = {
+  slug: "hello-world", title: "Hello", summary: "Hi", authorName: "Slop",
+  publishedAt: "2026-12-01T00:00:00Z", updatedAt: "2026-12-01T00:00:00Z", cover: null, video: null,
+}
+
+describe("blog sitemap post", () => {
+  it("lists no unshaped or repeated post", () => {
+    const xml = sitemapXml([good, good, { ...good, slug: "Bad Slug" }, { ...good, slug: "later-post", publishedAt: "soon" }])
+    assert.strictEqual(xml.split("hello-world").length - 1, 1)
+    assert.notInclude(xml, "Bad Slug")
+    assert.notInclude(xml, "later-post")
+  })
+  it("keeps a shaped post", () => {
+    assert.include(sitemapXml([good]), "https://slop.cash/blog/hello-world")
+  })
+})
