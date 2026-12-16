@@ -26,7 +26,7 @@ export function parseRepoInput(value: string): string | undefined {
 }
 
 export function repoUrl(repo: string): string {
-  return `https://github.com/${repo}`
+  return validRepoPath(repo) ? `https://github.com/${repo}` : "https://github.com/"
 }
 
 export function pitchText(count: number, repo: string, link: string): string {

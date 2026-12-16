@@ -1,0 +1,15 @@
+// spec/backend/repoRequests.md, "The public board counts active flags per repository, never names who flagged, and leaves out a repository on Slop"
+import { assert, describe, it } from "@effect/vitest"
+import { repoUrl } from "../src/client/repoRequests.vibe"
+
+describe("repository address", () => {
+  it("names no repository for an unshaped path", () => {
+    assert.strictEqual(repoUrl("../settings"), "https://github.com/")
+    assert.strictEqual(repoUrl("owner/name?tab=issues"), "https://github.com/")
+    assert.strictEqual(repoUrl("owner/name#readme"), "https://github.com/")
+    assert.strictEqual(repoUrl("owner"), "https://github.com/")
+  })
+  it("keeps a shaped repository path", () => {
+    assert.strictEqual(repoUrl("SlopDotCash/slopdotcash"), "https://github.com/SlopDotCash/slopdotcash")
+  })
+})
