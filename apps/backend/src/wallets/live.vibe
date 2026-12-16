@@ -33,12 +33,21 @@ export effect function payableWallet(owner: Owner) {
   return walletAt(loaded, payableClaim(loaded.state))
 }
 
+export function authorizedOnce<W extends { readonly claimId: string }>(wallets: ReadonlyArray<W>): ReadonlyArray<W> {
+  const seen = new Set<string>()
+  return wallets.filter((wallet) => {
+    if (seen.has(wallet.claimId)) return false
+    seen.add(wallet.claimId)
+    return true
+  })
+}
+
 effect function authorizedWallets(owner: Owner) {
   const loaded = try partitionOf(owner)
-  return loaded.state.authorizations.flatMap((authorization) => {
+  return authorizedOnce(loaded.state.authorizations.flatMap((authorization) => {
     const wallet = walletAt(loaded, authorization.claim)
     return wallet === undefined ? [] : [wallet]
-  })
+  }))
 }
 
 function currentAuthorizedWallet(pin: WalletPin) {

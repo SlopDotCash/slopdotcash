@@ -1,0 +1,14 @@
+// spec/backend/wallets.md, "The effective claim and held deliveries follow the authorized claim"
+import { assert, describe, it } from "@effect/vitest"
+import { authorizedOnce } from "../src/wallets/live.vibe"
+
+describe("authorized wallets", () => {
+  it("lists one authorized claim once", () => {
+    const wallets = [
+      { claimId: "a", address: "one", digest: "d1" },
+      { claimId: "a", address: "one", digest: "d1" },
+      { claimId: "b", address: "two", digest: "d2" },
+    ]
+    assert.deepStrictEqual(authorizedOnce(wallets).map((wallet) => wallet.claimId), ["a", "b"])
+  })
+})
