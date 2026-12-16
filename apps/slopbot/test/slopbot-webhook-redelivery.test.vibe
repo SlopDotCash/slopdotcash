@@ -1,0 +1,166 @@
+// spec/slopbot/webhookDelivery.md, "Story: Redeliver the deliveries Slopbot failed to accept"
+import { assert, layer } from "@effect/vitest"
+import { FetchHttpClient } from "effect/http"
+import type { D1Database } from "@repo/platform/bindings"
+import { d1 } from "@repo/platform/d1"
+import { github } from "@repo/platform/github"
+import { GitHubApp } from "@repo/platform/github/app"
+import { database, migrate, startWorker } from "@repo/platform/testing"
+import { settableClock } from "@repo/platform/testing/clock"
+import { migrationsDir } from "@repo/platform/testing/paths"
+import { asFetch } from "@repo/platform/testing/quotes"
+import { githubAuthority } from "../src/access/facts.vibe"
+import { redeliverFailedWebhooks } from "../src/ingress/redelivery.vibe"
+
+const authority = "https://api.github.test"
+const t0 = Date.parse("2026-12-16T12:00:00.000Z")
+const minute = 60_000
+const hour = 3_600_000
+
+module host {
+  import { Response as WorkerResponse } from "miniflare"
+  import type { Handler } from "@repo/platform/testing"
+  export interface Entry {
+    readonly id: number
+    readonly guid: string
+    readonly redelivery: boolean
+    readonly status_code: number
+    readonly delivered_at: string
+  }
+  export interface Wire {
+    entries: Entry[]
+    pageSize: number
+    readonly posts: number[]
+    readonly reads: string[]
+  }
+  /** @throws {never} */
+  export function handlerOf(wire: Wire): Handler {
+    return (request) => {
+      const url = new URL(request.url)
+      if (url.origin !== "https://api.github.test" || request.headers.get("authorization") !== "Bearer app-jwt") return new WorkerResponse("{\"message\":\"Bad credentials\"}", { status: 401 })
+      const posted = /^\/app\/hook\/deliveries\/(\d+)\/attempts$/u.exec(url.pathname)
+      if (request.method === "POST" && posted !== null) {
+        wire.posts.push(Number(posted[1]))
+        return new WorkerResponse("{}", { status: 202, headers: { "content-type": "application/json" } })
+      }
+      if (request.method !== "GET" || url.pathname !== "/app/hook/deliveries") return new WorkerResponse("{\"message\":\"Not Found\"}", { status: 404 })
+      wire.reads.push(`${url.pathname}${url.search}`)
+      const size = Math.min(wire.pageSize, Number(url.searchParams.get("per_page") ?? "30"))
+      const ordered = [...wire.entries].sort((a, b) => b.id - a.id)
+      const cursor = url.searchParams.get("cursor")
+      const start = cursor === null ? 0 : Number(cursor.replace("v1_", ""))
+      const page = ordered.slice(start, start + size)
+      const headers: Record<string, string> = { "content-type": "application/json" }
+      if (start + size < ordered.length) headers.link = `<https://api.github.test/app/hook/deliveries?per_page=100&cursor=v1_${start + size}>; rel="next"`
+      return new WorkerResponse(JSON.stringify(page.map((entry) => ({ ...entry, event: "pull_request", action: "opened", status: entry.status_code >= 500 ? "Invalid HTTP Response: 503" : "OK" }))), { status: 200, headers })
+    }
+  }
+}
+import { type Entry, type Wire, handlerOf } from host
+
+interface Redeliveries extends Wire {
+  readonly db: D1Database
+  readonly clock: ReturnType<typeof settableClock>
+}
+
+service RedeliveryWorld {
+  readonly world: Redeliveries
+  readonly services: ReturnType<typeof servicesOf>
+}
+
+schema RecordRow { readonly guid: string; readonly attempts: number; readonly last_redelivered: number; readonly accepted: number }
+
+function iso(millis: number) {
+  return new Date(millis).toISOString()
+}
+
+function entry(id: number, guid: string, status: number, deliveredAt: number, redelivery: boolean = false): Entry {
+  return { id, guid, redelivery, status_code: status, delivered_at: iso(deliveredAt) }
+}
+
+function servicesOf(world: Redeliveries) {
+  const http = Layer.provide(FetchHttpClient.layer, Layer.succeed(FetchHttpClient.Fetch, asFetch(handlerOf(world))))
+  const app = Layer.succeed(GitHubApp, {
+    appJwt: () => Effect.succeed("app-jwt"),
+    installationToken: () => Effect.die(new Error("redelivery mints no installation token")),
+    installationFor: () => Effect.die(new Error("redelivery looks up no installation")),
+    asInstallation: () => github({ authority, userAgent: "slopbot-redelivery" }),
+  })
+  return Layer.mergeAll(d1(world.db), world.clock.layer, http, app, githubAuthority(authority))
+}
+
+const World = Layer.effect(RedeliveryWorld, effect {
+  const mf = try Effect.try(() => startWorker({ d1: { REDELIVERY: "webhook-redelivery" } }))
+  const applied = try Effect.promise(() => migrate(mf, "REDELIVERY", migrationsDir))
+  const failed = applied.find((applying) => applying.error !== undefined)
+  if (failed !== undefined) return try Effect.die(new Error(`migration ${failed.file} failed`))
+  const db = try Effect.promise(() => database(mf, "REDELIVERY"))
+  const world: Redeliveries = { db, clock: settableClock(t0), entries: [], pageSize: 3, posts: [], reads: [] }
+  return { world, services: servicesOf(world) }
+})
+
+effect function run(at: number) {
+  const { world, services } = try RedeliveryWorld
+  world.clock.set(at)
+  world.posts.length = 0
+  provide services {
+    const summary = try redeliverFailedWebhooks()
+    return { ...summary, posts: [...world.posts] }
+  }
+}
+
+effect function records() {
+  const { world } = try RedeliveryWorld
+  const found = try Effect.promise(() => world.db.prepare("SELECT guid, attempts, last_redelivered, accepted FROM slopbot_webhook_redeliveries ORDER BY guid").all())
+  return try Schema.decodeUnknownEffect(Schema.Array(RecordRow))(found.results)
+}
+
+effect function same(actual: unknown, expected: unknown) {
+  try Effect.try(() => assert.deepStrictEqual(actual, expected))
+}
+
+layer(World, { timeout: "120 seconds" })((it) => {
+  it.effect('Only failed deliveries without an accepted redelivery are asked for, each at most three times, never twice for one entry, and at most 100 a run (spec/slopbot/webhookDelivery.md, "A failed delivery is redelivered at most three times, never once accepted, and at most 100 a run")', () => effect {
+    const { world } = try RedeliveryWorld
+    world.entries = [
+      entry(11, "g", 503, t0 - minute),
+      entry(10, "a", 200, t0 - 20 * minute, true),
+      entry(9, "c", 503, t0 - 30 * minute),
+      entry(8, "b", 500, t0 - 40 * minute),
+      entry(7, "a", 503, t0 - 50 * minute),
+      entry(6, "d", 200, t0 - 60 * minute),
+      entry(5, "e", 404, t0 - 70 * minute),
+      entry(4, "f", 503, t0 - 71 * hour),
+    ]
+    const first = try run(t0)
+    try same({ posts: first.posts, seen: first.seen, failed: first.failed, redelivered: first.redelivered, skipped: first.skipped }, { posts: [9, 8], seen: 6, failed: 3, redelivered: 2, skipped: 1 })
+    try same(try records(), [
+      { guid: "a", attempts: 0, last_redelivered: 0, accepted: 1 },
+      { guid: "b", attempts: 1, last_redelivered: 8, accepted: 0 },
+      { guid: "c", attempts: 1, last_redelivered: 9, accepted: 0 },
+    ])
+    world.entries = [...world.entries, entry(12, "c", 503, t0 + minute, true)]
+    const second = try run(t0 + 10 * minute)
+    try same(second.posts, [12, 11])
+    world.entries = [...world.entries, entry(13, "b", 200, t0 + 11 * minute, true), entry(14, "c", 503, t0 + 12 * minute, true)]
+    const third = try run(t0 + 20 * minute)
+    try same(third.posts, [14])
+    world.entries = [...world.entries, entry(15, "c", 503, t0 + 21 * minute, true)]
+    const fourth = try run(t0 + 30 * minute)
+    try same({ posts: fourth.posts, skipped: fourth.skipped }, { posts: [], skipped: 1 })
+    const again = try run(t0 + 40 * minute)
+    try same(again.posts, [])
+    try same((try records()).filter((row) => row.guid === "b" || row.guid === "c"), [
+      { guid: "b", attempts: 1, last_redelivered: 8, accepted: 1 },
+      { guid: "c", attempts: 3, last_redelivered: 14, accepted: 0 },
+    ])
+
+    try Effect.promise(() => world.db.batch([world.db.prepare("DELETE FROM slopbot_webhook_redeliveries"), world.db.prepare("DELETE FROM slopbot_webhook_redelivery_scan")]))
+    world.pageSize = 100
+    world.entries = Array.from({ length: 105 }, (_, index) => entry(1000 + index, `burst-${index}`, 503, t0 + 50 * minute - index * 1000))
+    const capped = try run(t0 + 60 * minute)
+    const rest = try run(t0 + 65 * minute)
+    const after = try run(t0 + 70 * minute)
+    try same({ capped: capped.posts.length, cappedNewest: capped.posts[0], rest: rest.posts, after: after.posts }, { capped: 100, cappedNewest: 1104, rest: [1004, 1003, 1002, 1001, 1000], after: [] })
+  })
+})
