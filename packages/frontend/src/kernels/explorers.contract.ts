@@ -31,4 +31,8 @@ export const assetsLinkToTheirExplorerPage = vectors<ExplorerAsset, string>([
   [{ kind: "token", network: "ethereum", address: "0xabc" }, "https://etherscan.io/token/0xabc"],
   [{ kind: "token", network: "ethereum", address: "../../address/0xabc?x=1#y" }, "https://etherscan.io/token/..%2F..%2Faddress%2F0xabc%3Fx%3D1%23y"],
   [{ kind: "token", network: "solana", address: "a/b pump" }, "https://pump.fun/coin/a%2Fb%20pump"],
+  [{ kind: "token", network: "ethereum", address: "" }, "https://etherscan.io/"],
+  [{ kind: "token", network: "solana", address: "   " }, "https://solscan.io/"],
+  [{ kind: "token", network: "ethereum", address: "\u200b" }, "https://etherscan.io/"],
+  [{ kind: "token", network: "ethereum", address: " 0xabc " }, "https://etherscan.io/token/0xabc"],
 ], assetUrl);
