@@ -57,7 +57,7 @@ export const ProjectRecord = Schema.Struct({
   listingTier: Schema.optional(Schema.Literals(["featured", "community", "retired"])),
   participation: Schema.optional(Participation),
   steward: Schema.Struct({ displayName: Schema.String, github: Schema.Struct({ profileUrl: Schema.String }) }),
-  links: Schema.Struct({ repository: Schema.String }),
+  links: Schema.Struct({ repository: Schema.String, issues: Schema.optional(Schema.String) }).check(Schema.makeFilter((links) => { const issues = links.issues; if (issues === undefined) return true; const parsed = URL.parse(issues); return issues.length >= 1 && issues.length <= 500 && /^https:\/\/[^/\\\s]/iu.test(issues) && parsed !== null && parsed.protocol === "https:" && parsed.username === "" && parsed.password === "" && parsed.hash === ""; }, { expected: "the project issues link is an allowed HTTPS URL" })),
   repositories: Schema.Array(Repository),
   reward: Reward,
   rewardAsset: Schema.optional(Asset),
