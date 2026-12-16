@@ -35,7 +35,7 @@ export function hostedVerify() {
   const workspace = hostedCiWorkspace();
   const { GITHUB_RUN_ID, GITHUB_RUN_ATTEMPT, PLAYWRIGHT_BROWSERS_PATH: browserPath } = process.env;
   if (process.platform !== "linux" || !workspace
-    || (browserPath && !path.isAbsolute(browserPath))
+    || (browserPath && browserPath !== "0" && !path.isAbsolute(browserPath))
     || !/^[1-9]\d*$/.test(GITHUB_RUN_ID ?? "") || !/^[1-9]\d*$/.test(GITHUB_RUN_ATTEMPT ?? "")
     || !isWorkspaceChromium(workspace)) return;
   const directory = path.join(workspace, ".cache", `hosted-chromium-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}`);
