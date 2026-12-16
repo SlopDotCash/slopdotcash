@@ -28,7 +28,7 @@ const Reward = Schema.Struct({
   rewardStartAt: Schema.optional(Schema.String),
   honorSystem: Schema.optional(Schema.Boolean),
   payoutExclusions: Schema.optional(Schema.Array(Schema.Struct({ actorId: Schema.String, nodeId: Schema.String, login: Schema.String, relationship: Schema.Literals(["owner", "funded-employee", "related-party"]), fromCycle: Schema.String, untilCycle: Schema.NullOr(Schema.String) }))),
-}).check(Schema.makeFilter((reward) => reward.payoutExclusions === undefined || (reward.payoutExclusions.length > 0 && reward.payoutExclusions.every((entry) => /^[1-9][0-9]{0,19}$/u.test(entry.actorId) && /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$/u.test(entry.login) && /^\d{4}-(?:0[1-9]|1[0-2])$/u.test(entry.fromCycle) && (entry.untilCycle === null || (/^\d{4}-(?:0[1-9]|1[0-2])$/u.test(entry.untilCycle) && entry.untilCycle > entry.fromCycle)))), { expected: "a nonempty payout exclusion list names actors relationships and covered months" }));
+}).check(Schema.makeFilter((reward) => reward.payoutExclusions === undefined || (reward.payoutExclusions.length > 0 && reward.payoutExclusions.every((entry) => /^[1-9][0-9]{0,19}$/u.test(entry.actorId) && entry.nodeId.length >= 1 && entry.nodeId.length <= 100 && /^[A-Za-z0-9_=-]+$/u.test(entry.nodeId) && /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$/u.test(entry.login) && /^\d{4}-(?:0[1-9]|1[0-2])$/u.test(entry.fromCycle) && (entry.untilCycle === null || (/^\d{4}-(?:0[1-9]|1[0-2])$/u.test(entry.untilCycle) && entry.untilCycle > entry.fromCycle)))), { expected: "a nonempty payout exclusion list names actors relationships and covered months" }));
 
 const Bounty = Schema.Struct({
   rewardMode: Schema.Literals(["separate", "bounty-only"]),
