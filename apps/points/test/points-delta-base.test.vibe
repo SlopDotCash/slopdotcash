@@ -63,13 +63,20 @@ it.effect('A file of another format or shape is refused (spec/points/census.md, 
 })
 
 it.effect('A collection that would not survive the round trip is refused when it is saved (spec/points/census.md, "A base is used only when its digests match and its last full read is under 8 days old")', () => effect {
-  const lossy: ReadonlyArray<unknown> = [new Date(0), new URL("https://slop.cash"), Number.NaN, Number.POSITIVE_INFINITY, { "$undefined": true }, { "$bytes": [1] }, { "$bigint": "1" }, { "$part": 0 }, { "$parts": [] }, { "$map": [] }, { "$set": [1] }, Object.create({ inherited: 1 })]
+  const cyclicList: unknown[] = []
+  cyclicList.push(cyclicList)
+  const cyclicRecord: Record<string, unknown> = {}
+  cyclicRecord.self = cyclicRecord
+  const cyclicMap = new Map<string, unknown>()
+  cyclicMap.set("self", cyclicMap)
+  const lossy: ReadonlyArray<unknown> = [new Date(0), new URL("https://slop.cash"), Number.NaN, Number.POSITIVE_INFINITY, { "$undefined": true }, { "$bytes": [1] }, { "$bigint": "1" }, { "$part": 0 }, { "$parts": [] }, { "$map": [] }, { "$set": [1] }, Object.create({ inherited: 1 }), cyclicList, cyclicRecord, cyclicMap]
   const outcomes: string[] = []
   for (const item of lossy) {
     const exit = try Effect.exit(encodeBase({ ...collection, work: item } as unknown as Collection, meta))
     outcomes.push(Exit.isFailure(exit) && String(exit.cause).includes("BaseRefused") ? "refused" : "saved")
   }
-  const plain = try Effect.exit(encodeBase({ ...collection, work: { null: null, zero: 0, nested: [{ a: 1 }] } } as unknown as Collection, meta))
+  const shared = { a: 1 }
+  const plain = try Effect.exit(encodeBase({ ...collection, work: { null: null, zero: 0, nested: [{ a: 1 }], left: shared, right: shared } } as unknown as Collection, meta))
   try Effect.try(() => {
     assert.deepStrictEqual(outcomes, lossy.map(() => "refused"))
     assert.isTrue(Exit.isSuccess(plain))
