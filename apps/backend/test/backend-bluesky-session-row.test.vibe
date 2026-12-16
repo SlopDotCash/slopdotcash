@@ -1,0 +1,25 @@
+// spec/backend/blueskyReply.md, "A session lives at most fourteen days and ends at sign-out or a refused refresh"
+import { assert, describe, it } from "@effect/vitest"
+import { blueskySessionOf } from "../src/bluesky/sessions.vibe"
+
+const row = {
+  did: "did:plc:abcdefghijklmnopqrstuvwx", handle: "ada.example", data_server: "https://pds.example",
+  issuer: "https://pds.example", token_endpoint: "https://pds.example/token", sealed: "sealed",
+  access_ends_at: 2000000000, auth_nonce: null, data_nonce: null, version: 1,
+}
+const secrets = {
+  accessToken: "access-token", refreshToken: "refresh-token",
+  key: { kty: "EC" as const, crv: "P-256" as const, x: "x-value", y: "y-value", d: "d-value" },
+}
+
+describe("bluesky session row", () => {
+  it("serves no unshaped live session", () => {
+    assert.strictEqual(blueskySessionOf({ ...row, did: "ada.example" }, secrets), undefined)
+    assert.strictEqual(blueskySessionOf({ ...row, token_endpoint: "http://pds.example/token" }, secrets), undefined)
+    assert.strictEqual(blueskySessionOf({ ...row, version: 0 }, secrets), undefined)
+    assert.strictEqual(blueskySessionOf(row, { ...secrets, refreshToken: secrets.accessToken }), undefined)
+  })
+  it("keeps a shaped live session", () => {
+    assert.strictEqual(blueskySessionOf(row, secrets)?.handle, "ada.example")
+  })
+})

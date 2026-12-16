@@ -139,6 +139,20 @@ export effect function liveSession(storeKey: StoreKey, tokenHash: string, now: n
   if (row === undefined) return undefined
   const secrets = effect { return try sessionSecrets(try opened(storeKey, row.sealed, sessionLabel(tokenHash))) } catch () => undefined
   if (secrets === undefined) return undefined
+  return blueskySessionOf(row, secrets)
+}
+
+export function blueskySessionOf(row: SessionRow, secrets: SessionSecrets): Session | undefined {
+  const https = (value: string) => URL.parse(value)?.protocol === "https:"
+  const shaped = /^did:(?:plc:[a-z0-9]{24}|web:[A-Za-z0-9.-]+(?::[A-Za-z0-9._~!$&'()*+,;=:@%-]+)*)$/u.test(row.did)
+    && /^\S+$/u.test(row.handle) && https(row.data_server) && https(row.issuer) && https(row.token_endpoint)
+    && Number.isSafeInteger(row.access_ends_at) && row.access_ends_at > 0
+    && Number.isSafeInteger(row.version) && row.version >= 1
+    && (row.auth_nonce === null || row.auth_nonce.trim() !== "")
+    && (row.data_nonce === null || row.data_nonce.trim() !== "")
+    && secrets.accessToken.trim() !== "" && secrets.refreshToken.trim() !== "" && secrets.accessToken !== secrets.refreshToken
+    && secrets.key.x.trim() !== "" && secrets.key.y.trim() !== "" && secrets.key.d.trim() !== ""
+  if (!shaped) return undefined
   return {
     did: row.did,
     handle: row.handle,
