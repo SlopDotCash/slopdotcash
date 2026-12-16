@@ -1,0 +1,20 @@
+// spec/backend/wallets.md, "A single consumption wins and authorization rechecks the current claim"
+import { assert, describe, it } from "@effect/vitest"
+import { walletContextOf } from "../src/wallets/store.vibe"
+
+const good = {
+  clock: 5000, reads: {}, finished: [1],
+  consumptions: [{ challengeId: 1, requestId: 2 }],
+}
+
+describe("wallet context shape", () => {
+  it("builds no context from unshaped consumptions", () => {
+    assert.strictEqual(walletContextOf({ ...good, consumptions: [{ challengeId: 1, requestId: 2 }, { challengeId: 1, requestId: 3 }] } as never), undefined)
+    assert.strictEqual(walletContextOf({ ...good, consumptions: [{ challengeId: 0, requestId: 2 }] } as never), undefined)
+    assert.strictEqual(walletContextOf({ ...good, finished: [1, 1] } as never), undefined)
+    assert.strictEqual(walletContextOf({ ...good, clock: -1 } as never), undefined)
+  })
+  it("keeps a shaped wallet context", () => {
+    assert.deepStrictEqual(walletContextOf(good as never)?.consumers, { 1: 2 })
+  })
+})

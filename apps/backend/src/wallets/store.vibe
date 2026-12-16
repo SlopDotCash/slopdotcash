@@ -1,6 +1,6 @@
 // spec/backend/wallets.md, "Registration appends an immutable successor or returns the current registry row"; spec/backend/wallets.md, "A single consumption wins and authorization rechecks the current claim"; spec/backend/wallets.md, "Claim and proof history remains bound to one partition"; spec/backend/wallets.md, "The effective claim and held deliveries follow the authorized claim"; spec/backend/wallets.md, "A payout claim can only register an address already consistent with its family's confirmed wallets"
 import { isoAt, millisOf } from "@repo/platform/clock"
-import { type RowMismatch, type Statement, decoded, first, sql } from "@repo/platform/d1"
+import { RowMismatch, type Statement, decoded, first, sql } from "@repo/platform/d1"
 import { type Aggregate, type Decision, type Rows, load, update } from "@repo/platform/stored"
 import type { Json } from "@repo/ports/backend"
 import { Notices } from "@repo/ports/operations"
@@ -135,8 +135,22 @@ export function freshContext(clock: number): Context {
   return { clock, reads: {}, finished: [], consumers: {} }
 }
 
-export function contextOf(state: WalletRegistration): Context {
+export function walletContextOf(state: WalletRegistration): Context | undefined {
+  const positive = (value: number) => Number.isSafeInteger(value) && value >= 1
+  const shaped = Number.isSafeInteger(state.clock) && state.clock >= 0
+    && state.finished.every(positive) && new Set(state.finished).size === state.finished.length
+    && Object.keys(state.reads).every((key) => /^[1-9][0-9]*$/u.test(key))
+    && state.consumptions.every((used) => positive(used.challengeId) && positive(used.requestId))
+    && new Set(state.consumptions.map((used) => used.challengeId)).size === state.consumptions.length
+    && new Set(state.consumptions.map((used) => used.requestId)).size === state.consumptions.length
+  if (!shaped) return undefined
   return { clock: state.clock, reads: state.reads, finished: state.finished, consumers: Object.fromEntries(state.consumptions.map((used) => [used.challengeId, used.requestId])) }
+}
+
+export function contextOf(state: WalletRegistration): Context {
+  const context = walletContextOf(state)
+  if (context === undefined) throw new RowMismatch({ text: "wallet registration", issue: "a stored wallet consumption is not shaped" })
+  return context
 }
 
 function lineOf(claims: ReadonlyArray<ClaimRow>): ReadonlyArray<ClaimRow> | undefined {
