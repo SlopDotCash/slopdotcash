@@ -273,11 +273,92 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+/**
+ * The files a PostCSS CLI run writes: the `--output`/`-o` file, each input under the `--dir`/`-d` directory
+ * (mirroring the path relative to `--base` when that is given, with `--ext` overriding the extension), and
+ * the inputs themselves under `--replace`/`-r`, each with the external sourcemap beside it when
+ * `--map`/`-m` asks for one. A run with none of those writes to stdout and counts nothing, and neither do
+ * the print-and-exit runs (`--help`, `--version`), a `--dir` or `--replace` with no input file to write, or
+ * the default inline sourcemap, which `--no-map` turns off without writing a file either. `--use` takes
+ * the plugin names after it, so a word there is a plugin, not an input, and other option values
+ * (`--config`, `--parser`) merely name files that are read.
+ */
+const postcssWrites = (rest: string[]): string[] => {
+  const inputs: string[] = [];
+  let output: string | undefined, dir: string | undefined, base: string | undefined, ext: string | undefined;
+  let replace = false, externalMap = false, exits = false;
+  const value = (at: number, attached: string | undefined): [string | undefined, number] => {
+    if (attached !== undefined) return [attached, at];
+    const next = rest[at + 1];
+    return next !== undefined && (!next.startsWith("-") || next === "-") ? [next, at + 1] : [undefined, at];
+  };
+  for (let at = 0; at < rest.length; at++) {
+    const word = rest[at]!;
+    if (word === "--") { inputs.push(...rest.slice(at + 1)); break; }
+    if (word === "-" || !word.startsWith("-")) { inputs.push(word); continue; }
+    if (word.startsWith("--")) {
+      const eq = word.indexOf("=");
+      const name = eq === -1 ? word.slice(2) : word.slice(2, eq);
+      const attached = eq === -1 ? undefined : word.slice(eq + 1);
+      if (name === "help" || name === "version") exits = true;
+      else if (name === "replace") replace = attached !== "false";
+      else if (name === "no-replace") replace = false;
+      else if (name === "map") externalMap = attached !== "false";
+      else if (name === "no-map") externalMap = false;
+      else if (name === "use") {
+        if (attached === undefined) while (rest[at + 1] !== undefined && !rest[at + 1]!.startsWith("-")) at++;
+      } else if (["output", "dir", "base", "ext", "env", "parser", "stringifier", "syntax", "config"].includes(name)) {
+        const [taken, next] = value(at, attached);
+        at = next;
+        if (name === "output") output = taken;
+        else if (name === "dir") dir = taken;
+        else if (name === "base") base = taken;
+        else if (name === "ext") ext = taken;
+      } else if (name === "poll" && attached === undefined && /^\d+$/.test(rest[at + 1] ?? "")) at++;
+      continue;
+    }
+    const cluster = word.slice(1);
+    for (let at2 = 0; at2 < cluster.length; at2++) {
+      const letter = cluster[at2]!;
+      if (letter === "h") exits = true;
+      else if (letter === "r") replace = true;
+      else if (letter === "m") externalMap = true;
+      else if ("odup".includes(letter)) {
+        const tail = cluster.slice(at2 + 1).replace(/^=/, "");
+        const [taken, next] = value(at, tail === "" ? undefined : tail);
+        at = next;
+        if (letter === "o") output = taken;
+        else if (letter === "d") dir = taken;
+        else if (letter === "u" && tail === "") while (rest[at + 1] !== undefined && !rest[at + 1]!.startsWith("-")) at++;
+        break;
+      }
+    }
+  }
+  if (exits) return [];
+  const outputs: string[] = [];
+  if (output && output !== "-") outputs.push(output);
+  const clean = (file: string) => file.replace(/^\.\//, "").replace(/\/$/, "");
+  for (const input of inputs) {
+    if (input === "-") continue;
+    if (replace) outputs.push(input);
+    if (dir) {
+      const root = base === undefined ? undefined : clean(base);
+      const file = clean(input);
+      let relative = root && (file === root || file.startsWith(`${root}/`)) ? file.slice(root.length + 1) : file.split("/").at(-1)!;
+      if (ext) relative = relative.replace(/\.[^/.]+$/, "") + `.${ext.replace(/^\./, "")}`;
+      outputs.push(`${clean(dir)}/${relative}`);
+    }
+  }
+  if (externalMap) outputs.push(...outputs.map((file) => `${file}.map`));
+  return outputs;
+};
+/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and the files a PostCSS CLI run writes, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = command(words);
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    const postcss = verb !== undefined && /^postcss(?:-cli)?(?:@\S+)?$/.test(verb) ? postcssWrites(rest) : [];
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...postcss].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
