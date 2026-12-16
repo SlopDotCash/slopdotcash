@@ -57,8 +57,8 @@ function PaymentTermsCell({ terms }: { terms: ProvingGroundPaymentTerms }) {
   }
 }
 
-function metricCount(value: number, available: boolean, truncated: boolean): number | string {
-  if (!available) return "Unavailable";
+export function metricCount(value: number, available: boolean, truncated: boolean): number | string {
+  if (!available || !Number.isSafeInteger(value) || value < 0) return "Unavailable";
   return truncated ? `${value}+` : value;
 }
 
