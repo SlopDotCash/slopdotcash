@@ -112,7 +112,13 @@ effect function walkDeliveries(summary: RedeliverySummary) {
     for (const entry of entries) {
       const age = ageSecondsOf(entry.delivered_at, nowMillis)
       if (walk.top === null) {
-        if (age < redeliverySettleSeconds) continue
+        if (age < redeliverySettleSeconds) {
+          if (entry.redelivery && acceptedDeliveryStatus(entry.status_code)) {
+            acceptedLater.add(entry.guid)
+            try markAccepted(entry.guid, at)
+          }
+          continue
+        }
         walk = { ...walk, top: entry.id }
       }
       if (entry.id <= scan.examined || age > redeliveryWindowSeconds) {
