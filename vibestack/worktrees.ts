@@ -737,7 +737,7 @@ const worktreeRow = (w: Worktree, now: number) => [
 
 const worktreeTable = (worktrees: Worktree[], now: number) => table([WORKTREE_HEADER, ...worktrees.map((w) => worktreeRow(w, now))]);
 
-function readFlags(args: string[], known: Record<string, "flag" | "value">): { flags: Record<string, string | true>; rest: string[] } {
+export function readFlags(args: string[], known: Record<string, "flag" | "value">): { flags: Record<string, string | true>; rest: string[] } {
   const flags: Record<string, string | true> = {};
   const rest: string[] = [];
   for (let i = 0; i < args.length; i++) {
@@ -745,7 +745,10 @@ function readFlags(args: string[], known: Record<string, "flag" | "value">): { f
     if (!Object.hasOwn(known, name)) {
       if (name.startsWith("--")) throw new Error(`unknown option ${name}`);
       rest.push(args[i]);
-    } else if (known[name] === "flag") flags[name] = true;
+    } else if (known[name] === "flag") {
+      if (inline === undefined || inline === "true") flags[name] = true;
+      else if (inline !== "false") throw new Error(`${name} is a flag; write it alone, =true or =false`);
+    }
     else {
       const value = inline ?? args[++i];
       if (value === undefined) throw new Error(`${name} needs a value`);
