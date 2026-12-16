@@ -68,3 +68,19 @@ it.live('A whole journal whose rows pass its counted total stops instead of retu
     })
   }
 })
+
+it.live('A whole journal that repeats a row instead of serving the next one stops instead of counting the repeat toward its total (spec/slopbot/publicFeeds.md, "A whole-journal page serves one registered repository\'s records up to a through bound")', () => effect {
+  const net = scripted()
+  const first = historyRow(3, { projectId: "eliza", sources: ["PR_a"] })
+  net.reply(valueJournalUrl(0), { json: journalPage("slop-value-journal:v1", [first], 3, 9, 2) })
+  net.reply(valueJournalUrl(3, 9), { json: journalPage("slop-value-journal:v1", [first], null, 9, 2) })
+  provide outboundVia(net.fetcher), webCrypto {
+    try same({
+      repeated: try outcome(valueJournal(source, null, "R_widgets")),
+      unexpected: net.unexpected,
+    }, {
+      repeated: "FeedRefused: Value journal has invalid bytes or sequence",
+      unexpected: [],
+    })
+  }
+})
