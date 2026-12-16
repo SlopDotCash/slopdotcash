@@ -17,16 +17,28 @@ export function shareHrefOf(post: Pick<BlogPost, "slug" | "title" | "video">): s
   return `https://x.com/intent/post?${params.toString()}`;
 }
 
-export function formatPostDate(iso: string | null): string {
-  if (iso === null) return "";
+function postDate(iso: string | null): Date | undefined {
+  if (iso === null) return undefined;
+  const day = /^(\d{4})-(\d{2})-(\d{2})(?:T|$)/u.exec(iso);
+  if (day !== null) {
+    const year = Number(day[1]);
+    const month = Number(day[2]);
+    const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+    const days = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
+    if (days === undefined || Number(day[3]) < 1 || Number(day[3]) > days) return undefined;
+  }
   const date = new Date(iso);
-  return Number.isNaN(date.getTime()) ? "" : date.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+  return Number.isNaN(date.getTime()) ? undefined : date;
+}
+
+export function formatPostDate(iso: string | null): string {
+  const date = postDate(iso);
+  return date === undefined ? "" : date.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
 }
 
 export function formatPostMoment(iso: string | null): string {
-  if (iso === null) return "";
-  const date = new Date(iso);
-  return Number.isNaN(date.getTime()) ? "" : date.toLocaleString("en-GB", { day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit", timeZoneName: "short" });
+  const date = postDate(iso);
+  return date === undefined ? "" : date.toLocaleString("en-GB", { day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit", timeZoneName: "short" });
 }
 
 export function Inline({ text }: { text: string }) {
