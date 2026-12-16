@@ -37,8 +37,8 @@ function newest(posts: ReadonlyArray<ListedPost>): string | undefined {
 }
 
 /** @throws {never} */
-function imageAddress(post: ListedPost): string {
-  return post.cover === null ? siteImage.url : `${siteOrigin}${post.cover.url}`;
+export function imageAddress(post: ListedPost): string {
+  return post.cover === null || !/^\/(?!\/)[^\s]*$/u.test(post.cover.url) ? siteImage.url : `${siteOrigin}${post.cover.url}`;
 }
 
 /** @throws {never} */

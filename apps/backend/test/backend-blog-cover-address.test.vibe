@@ -1,0 +1,15 @@
+// spec/backend/blog.md, "A video post shares its video, and any other post shares its title"
+import { assert, describe, it } from "@effect/vitest"
+import { imageAddress } from "../src/blog/feed.ts"
+
+describe("blog cover address", () => {
+  it("shares no unshaped cover address", () => {
+    assert.strictEqual(imageAddress({ cover: { url: "https://evil.example/x.png" } } as never), "https://slop.cash/og-slop-cash.png")
+    assert.strictEqual(imageAddress({ cover: { url: "//evil.example/x.png" } } as never), "https://slop.cash/og-slop-cash.png")
+    assert.strictEqual(imageAddress({ cover: { url: "media/x.png" } } as never), "https://slop.cash/og-slop-cash.png")
+  })
+  it("keeps a shaped cover address", () => {
+    assert.strictEqual(imageAddress({ cover: { url: "/media/x.png" } } as never), "https://slop.cash/media/x.png")
+    assert.strictEqual(imageAddress({ cover: null } as never), "https://slop.cash/og-slop-cash.png")
+  })
+})
