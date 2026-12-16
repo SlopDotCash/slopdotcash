@@ -102,8 +102,17 @@ export function slopbotSettings(project: Pick<ShownProject, "status" | "record">
 
 /** @throws {never} */
 function storedCount(row: MergeRepository): StoredCount {
-  const observed = Date.parse(row.observedAt);
+  const observed = instantMs(row.observedAt);
   return row.openOutside === null || !Number.isFinite(observed) ? { read: false, count: 0, observedAt: 0 } : { read: true, count: row.openOutside, observedAt: Math.floor(observed / hourMs) };
+}
+
+/** @throws {never} */
+function instantMs(text: string): number {
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/u.test(text)) return Number.NaN;
+  const ms = Date.parse(text);
+  if (!Number.isFinite(ms)) return Number.NaN;
+  const canonical = text.includes(".") ? text : text.replace(/Z$/u, ".000Z");
+  return new Date(ms).toISOString() === canonical ? ms : Number.NaN;
 }
 
 /** @throws {never} */
