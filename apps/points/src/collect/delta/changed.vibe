@@ -213,8 +213,10 @@ effect function listedOpen(repository: Repository, kind: "IssueItem" | "PullRequ
       if (page.repositoryId !== repositoryId) throw new CensusBroken({ message: "GitHub repository identity changed during collection" })
       total = total ?? page.totalCount
       if (page.totalCount !== total) changed = true
-      for (const listed of page.references) if (!versions.has(listed.nodeId)) versions.set(listed.nodeId, listed.openVersion)
+      let added = 0
+      for (const listed of page.references) if (!versions.has(listed.nodeId)) { versions.set(listed.nodeId, listed.openVersion); added += 1 }
       if (!page.hasNextPage || page.endCursor === null) break
+      if (added === 0) throw new CensusBroken({ message: `Open ${source.label} pagination did not advance: page added no new references but claims another page` })
       if (visited.has(page.endCursor)) throw new CensusBroken({ message: `Open ${source.label} cursor did not advance` })
       visited.add(page.endCursor)
       after = page.endCursor

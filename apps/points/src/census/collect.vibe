@@ -238,8 +238,10 @@ effect function listedOnce<E, R>(input: CensusInput, source: CensusSource<E, R>)
   while (true) {
     const page = try source.read(after)
     if (page.repositoryId !== input.repositoryId) throw new CensusBroken({ message: "GitHub repository identity changed during collection" })
-    for (const reference of page.references) if (!listed.has(reference.nodeId)) listed.set(reference.nodeId, reference)
+    let added = 0
+    for (const reference of page.references) if (!listed.has(reference.nodeId)) { listed.set(reference.nodeId, reference); added += 1 }
     if (page.hasNextPage && page.endCursor === null) throw new CensusBroken({ message: `${source.label} reported another page without a cursor` })
+    if (page.hasNextPage && added === 0) throw new CensusBroken({ message: `Open ${source.label} pagination did not advance: page added no new references but claims another page` })
     if (!page.hasNextPage || page.endCursor === null) return [...listed.values()]
     if (visited.has(page.endCursor)) throw new CensusBroken({ message: `Open ${source.label} cursor did not advance` })
     visited.add(page.endCursor)
@@ -390,8 +392,10 @@ export effect function openEvidenceCurrent(repository: Repository, repositoryId:
     if (identity !== page.repositoryId) throw new CensusBroken({ message: "GitHub repository identity changed during collection" })
     expectedCount = expectedCount ?? page.totalCount
     if (page.totalCount !== expectedCount && dirty === undefined) throw new OpenSetChanged({ message: `Open pullRequests changed from ${expectedCount} to ${page.totalCount} while listing; rerun for a coherent snapshot` })
-    for (const reference of page.references) if (!live.has(reference.nodeId)) live.set(reference.nodeId, reference.openVersion)
+    let added = 0
+    for (const reference of page.references) if (!live.has(reference.nodeId)) { live.set(reference.nodeId, reference.openVersion); added += 1 }
     if (page.hasNextPage && page.endCursor === null) throw new CensusBroken({ message: "pullRequests reported another page without a cursor" })
+    if (page.hasNextPage && added === 0) throw new CensusBroken({ message: "Open pullRequests pagination did not advance: page added no new references but claims another page" })
     if (!page.hasNextPage || page.endCursor === null) break
     if (visited.has(page.endCursor)) throw new CensusBroken({ message: "Open pullRequests cursor did not advance" })
     visited.add(page.endCursor)
