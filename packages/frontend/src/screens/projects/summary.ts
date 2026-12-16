@@ -133,7 +133,7 @@ export function mergeIndexValid(index: MergeIndex): boolean {
         counted(row.waitingOutside) &&
         counted(row.mergedOutsideLast30Days) &&
         (row.openOutside === null || counted(row.openOutside)) &&
-        (row.medianHoursToMerge === null || row.medianHoursToMerge >= 0) &&
+        (row.medianHoursToMerge === null || (Number.isFinite(row.medianHoursToMerge) && row.medianHoursToMerge >= 0)) &&
         (row.wantedLabel === undefined) === (row.wantedIssues === undefined) &&
         (row.wantedIssues ?? []).every((issue) => wantedIssueValid(issue, row.repository)),
     ),
