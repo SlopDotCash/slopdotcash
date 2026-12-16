@@ -1,0 +1,16 @@
+// spec/backend/backlogRule.md, "Fifty or more waiting pull requests take a project out of rotation"
+import { assert, describe, it } from "@effect/vitest"
+import { securityOnly } from "../src/projects/backlogRule.ts"
+
+const project = { securityBounty: { rewardMode: "pool" }, reward: { monthlyCapMinor: "0", cycleCaps: [{ cycleId: "2026-12", monthlyCapMinor: "5" }] } }
+
+describe("security only month", () => {
+  it("reads no cycle cap for an unshaped month", () => {
+    assert.strictEqual(securityOnly(project, Number.NaN), true)
+    assert.strictEqual(securityOnly(project, Number.POSITIVE_INFINITY), true)
+  })
+  it("keeps a shaped month cycle cap", () => {
+    assert.strictEqual(securityOnly(project, Date.UTC(2026, 11, 15)), false)
+    assert.strictEqual(securityOnly({ securityBounty: { rewardMode: "bounty-only" } }, Number.NaN), true)
+  })
+})

@@ -64,6 +64,7 @@ function isInstant(value: unknown): value is string {
 function configuredMonthlyCapMinor(project: BacklogProjectManifest | null | undefined, nowMs: number): string | undefined {
   const reward = project?.reward;
   if (reward === undefined || reward === null) return undefined;
+  if (!Number.isFinite(nowMs)) return reward.monthlyCapMinor;
   const month = new Date(nowMs).toISOString().slice(0, 7);
   return reward.cycleCaps?.find((cap) => cap.cycleId === month)?.monthlyCapMinor ?? reward.monthlyCapMinor;
 }
