@@ -75,9 +75,11 @@ what it read, puts every item that changed on the dirty list for the next
 run, and continues. In those modes an open listing whose count changes
 a second time, or whose last page leaves fewer unique items than its count, is
 listed once more through to its last page whatever the counts say, each item
-it names is hydrated once, the census holds exactly those items, and every
-item listed goes on the dirty list. An item missed by that listing is found by
-the next run, which lists the open set in full again. In `full` and `delta`
+it names is hydrated once, and the census holds exactly those items. They do not
+go on the dirty list: the next run lists the open set in full again and compares
+each item's `updatedAt` and head with the copy this run read, so it finds both a
+changed item and a missed one (operator decision, 16 December 2026: marking them
+made a delta read 18,468 unchanged open pull requests). In `full` and `delta`
 modes a single issue or pull request whose own pages change while it is read
 (its nested totals, its head during review pagination, its references, its
 state, its commits, or a hydration that returns fewer items than were
@@ -735,7 +737,7 @@ requests merged and items closed since that time and up to the run's
 cutoff are listed as new, and base items merged or closed before the
 window's start leave it. A count that changes while the open list or a
 search is read is read once more; if it changes again, the ids read are
-kept and the repository's open set goes on the dirty list for the next run;
+kept, and an open set needs no mark, because the next run compares it in full;
 a search that changes again also puts a marker for its range on the dirty
 list. Every search-range marker on the base's dirty list is listed again in
 full, and every item it finds that the base does not hold is read (operator

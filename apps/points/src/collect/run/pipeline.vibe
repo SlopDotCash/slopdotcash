@@ -180,7 +180,6 @@ function referencedPullRequestMissing(records: OpenRecords): boolean {
 function relistingOf(records: OpenRecords, dirty: DirtyList | undefined): Relisting | undefined {
   if (dirty === undefined) return undefined
   return {
-    dirty,
     reset: (kind) => {
       if (kind === "IssueItem") records.issues.clear()
       else records.pullRequests.clear()
