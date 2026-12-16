@@ -336,11 +336,11 @@ effect function agentSkillsIndexReply(origin: string) {
     try Effect.logError("agent-skills index template index unavailable", { reason: failure.reason })
     return undefined
   }
-  if (index === undefined) return servedJson({ $schema: base.$schema, skills: base.skills })
+  if (index === undefined) return unavailable
   const verified = verifyTemplateFiles(index.contributor, try contributorTemplateBytes(origin, index))
   if (verified.kind !== "verified") {
     try Effect.logError("agent-skills index contributor template unavailable", { reason: verified.kind, path: verified.path })
-    return servedJson({ $schema: base.$schema, skills: base.skills })
+    return unavailable
   }
   const ranked: RankedSkillEntry[] = []
   for concurrent(8) (const { position, project, manifest, facts, pool } of candidates) {
