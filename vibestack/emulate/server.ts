@@ -233,12 +233,8 @@ export function asBoolean(value: unknown): boolean | undefined {
 
 /** Safe narrow to string array. */
 export function asStringArray(value: unknown): string[] | undefined {
-  if (!Array.isArray(value)) return undefined;
-  const out: string[] = [];
-  for (const item of value) {
-    if (typeof item === "string") out.push(item);
-  }
-  return out;
+  if (!Array.isArray(value) || value.some((item) => typeof item !== "string")) return undefined;
+  return [...value];
 }
 
 /** Safe narrow to finite number array (also accepting a single number). */
@@ -249,7 +245,8 @@ export function asNumberArray(value: unknown): number[] | undefined {
   const out: number[] = [];
   for (const item of value) {
     const num = asNumber(item);
-    if (num !== undefined) out.push(num);
+    if (num === undefined) return undefined;
+    out.push(num);
   }
   return out;
 }
