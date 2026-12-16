@@ -35,6 +35,7 @@ export interface CodamaTypeNode {
   readonly name?: string;
   readonly item?: CodamaTypeNode;
   readonly type?: CodamaTypeNode;
+  readonly size?: number;
   readonly fields?: readonly CodamaStructFieldNode[];
   readonly variants?: readonly CodamaEnumVariantNode[];
 }
@@ -210,7 +211,10 @@ function normalizeAnchorType(raw: unknown): CodamaTypeNode {
     return { kind: "optionTypeNode", item: normalizeAnchorType(raw.option ?? raw.coption) };
   }
   if ("array" in raw && Array.isArray(raw.array)) {
-    const [elem] = raw.array;
+    const [elem, size] = raw.array;
+    if (elem === "u8" && typeof size === "number" && Number.isInteger(size) && size >= 0) {
+      return { kind: "fixedSizeTypeNode", type: { kind: "bytesTypeNode" }, size };
+    }
     return elem === "u8" ? { kind: "bytesTypeNode" } : { kind: "arrayTypeNode", item: normalizeAnchorType(elem) };
   }
   if ("defined" in raw) {
@@ -455,6 +459,7 @@ export function describeCodamaType(node: CodamaTypeNode): string {
   if (node.kind === "booleanTypeNode") return "bool";
   if (node.kind === "stringTypeNode") return "string";
   if (node.kind === "bytesTypeNode") return "bytes";
+  if (node.kind === "fixedSizeTypeNode" && node.type?.kind === "bytesTypeNode") return `bytes[${node.size ?? "?"}]`;
   if (node.kind === "arrayTypeNode") return `array<${node.item ? describeCodamaType(node.item) : "unknown"}>`;
   if (node.kind === "definedTypeLinkNode") return node.name ?? "defined";
   return node.kind;
@@ -501,7 +506,7 @@ export function checkScalarCodamaParity(
       if (actual.kind !== "publicKeyTypeNode") mismatch("Pubkey (publicKeyTypeNode)");
       return;
     case "bytes":
-      if (actual.kind !== "bytesTypeNode" && !(actual.kind === "arrayTypeNode" && actual.item?.format === "u8")) {
+      if (actual.kind !== "bytesTypeNode" && !(actual.kind === "fixedSizeTypeNode" && actual.type?.kind === "bytesTypeNode") && !(actual.kind === "arrayTypeNode" && actual.item?.format === "u8")) {
         mismatch("Bytes (bytesTypeNode)");
       }
       return;
