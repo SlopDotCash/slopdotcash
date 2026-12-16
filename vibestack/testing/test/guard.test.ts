@@ -29,6 +29,27 @@ describe("shellWrites", () => {
   });
 });
 
+describe("shellWrites esbuild", () => {
+  it("counts the files an esbuild build writes", () => {
+    expect(shellWrites("esbuild src/app.ts --bundle --outfile=spec/lock.json", "/repo")).toEqual(["/repo/spec/lock.json"]);
+    expect(shellWrites("esbuild src/app.ts src/worker.ts --bundle --outdir=gen", "/repo")).toEqual(["/repo/gen"]);
+    expect(shellWrites("esbuild src/app.ts --bundle --outfile=dist/app.js --metafile=test/traces/meta.json --mangle-cache=gen/cache.json", "/repo")).toEqual(["/repo/dist/app.js", "/repo/test/traces/meta.json", "/repo/gen/cache.json"]);
+    expect(shellWrites("cd apps/app && esbuild src/app.ts --bundle --outfile=gen/app.js", "/repo")).toEqual(["/repo/apps/app/gen/app.js"]);
+    expect(shellWrites("esbuild src/app.ts --outfile=gen/a=b.js", "/repo")).toEqual(["/repo/gen/a=b.js"]);
+  });
+
+  it("does not count esbuild output to stdout, reads, or values that merely name an output option", () => {
+    expect(shellWrites("esbuild src/app.ts --bundle", "/repo")).toEqual([]);
+    expect(shellWrites("esbuild src/app.ts --tsconfig=spec/lock.json --bundle", "/repo")).toEqual([]);
+    expect(shellWrites("esbuild src/app.ts --define:OUT=--outfile=gen/app.js --bundle", "/repo")).toEqual([]);
+    expect(shellWrites("esbuild src/app.ts --outfile gen/app.js", "/repo")).toEqual([]);
+    expect(shellWrites("esbuild src/app.ts --outfile= --bundle", "/repo")).toEqual([]);
+    expect(shellWrites("esbuild --help --outfile=gen/app.js", "/repo")).toEqual([]);
+    expect(shellWrites("esbuild --version --outfile=gen/app.js", "/repo")).toEqual([]);
+    expect(shellWrites("esbuild src/app.ts -- --outfile=gen/app.js", "/repo")).toEqual([]);
+  });
+});
+
 describe("decide remote commands", () => {
   it("asks before destructive remote subcommands in every entry form", () => {
     const kind = (command: string) => decide({ tool: "Bash", command, cwd: "/repo" }).kind;
