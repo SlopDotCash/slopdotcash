@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -187,7 +188,8 @@ async function replayTsOwner(req: ReplayRequest): Promise<StageOutcome> {
     return { ok: false, summary: `no generated TypeScript module found for ${req.spec.name}` };
   }
   try {
-    const domain = await import(pathToFileURL(file).href);
+    const digest = createHash("sha256").update(fs.readFileSync(file)).digest("hex");
+    const domain = await import(`${pathToFileURL(file).href}?v=${digest}`);
     for (const trace of req.traces) replay(domain, [...trace], req.model);
     return {
       ok: true,
