@@ -164,10 +164,10 @@ function expandOutItf(template: string, index: number, autoAppend: boolean): str
   return template;
 }
 
-function bigIntText(value: unknown): string | undefined {
+export function bigIntText(value: unknown): string | undefined {
   if (typeof value === "bigint") return value.toString();
-  if (typeof value === "number") return `${BigInt(value)}`;
-  if (typeof value === "string") return `${BigInt(value)}`;
+  if (typeof value === "number") return Number.isInteger(value) ? `${BigInt(value)}` : undefined;
+  if (typeof value === "string") { const text = value.trim(); return /^-?\d+$/.test(text) ? `${BigInt(text)}` : undefined; }
   if (value !== null && typeof value === "object") {
     const bn = value as { _isBigNumber?: unknown; isBigNumber?: unknown; isInteger?: () => boolean; toFixed?: (dp?: number) => string };
     if ((bn._isBigNumber === true || bn.isBigNumber === true) && typeof bn.toFixed === "function" && (typeof bn.isInteger !== "function" || bn.isInteger())) {
