@@ -1,0 +1,17 @@
+// spec/backend/email.md, "Consent changes are compare-and-set and enabling binds the exact destination version"
+import { assert, describe, it } from "@effect/vitest"
+import { eligibilityOf } from "../src/email/mailService.vibe"
+
+const version = "a".repeat(64)
+
+describe("eligibility email shape", () => {
+  it("refuses an available answer naming no shaped email", () => {
+    assert.strictEqual(eligibilityOf({ available: true, email: " ", destinationVersion: version }), undefined)
+    assert.strictEqual(eligibilityOf({ available: true, email: "not-an-email", destinationVersion: version }), undefined)
+    assert.strictEqual(eligibilityOf({ available: true, email: "ada@example", destinationVersion: version }), undefined)
+  })
+  it("keeps a shaped available answer and an unavailable one", () => {
+    assert.deepStrictEqual(eligibilityOf({ available: true, email: "ada@example.com", destinationVersion: version }), { available: true, email: "ada@example.com", destinationVersion: version })
+    assert.deepStrictEqual(eligibilityOf({ available: false }), { available: false })
+  })
+})
