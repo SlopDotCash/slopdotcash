@@ -48,6 +48,38 @@ describe("shell comments", () => {
     expect(shellWrites("echo ok # > gen/f", "/repo")).toEqual([]);
     expect(shellWrites("echo a#b > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
     expect(shellWrites("echo '# > gen/f'", "/repo")).toEqual([]);
-    expect(shellWrites("echo ok # note\necho x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("echo ok # note
+echo x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
+  });
+});
+
+describe("shellWrites rollup", () => {
+  it("counts the explicit output a rollup run writes", () => {
+    expect(shellWrites("rollup src/main.js --file gen/bundle.js", "/repo")).toEqual(["/repo/gen/bundle.js"]);
+    expect(shellWrites("rollup src/main.js --file=spec/lock.json", "/repo")).toEqual(["/repo/spec/lock.json"]);
+    expect(shellWrites("rollup src/main.js -o test/traces/bundle.js", "/repo")).toEqual(["/repo/test/traces/bundle.js"]);
+    expect(shellWrites("rollup src/main.js -ogen/bundle.js", "/repo")).toEqual(["/repo/gen/bundle.js"]);
+    expect(shellWrites("pnpm exec rollup src/main.js --dir gen/chunks", "/repo")).toEqual(["/repo/gen/chunks"]);
+    expect(shellWrites("npx rollup -d .spec-cache/chunks src/main.js", "/repo")).toEqual(["/repo/.spec-cache/chunks"]);
+    expect(shellWrites("rollup src/main.js --file gen/bundle.js -m", "/repo")).toEqual(["/repo/gen/bundle.js", "/repo/gen/bundle.js.map"]);
+    expect(shellWrites("rollup src/main.js -m hidden --file gen/bundle.js", "/repo")).toEqual(["/repo/gen/bundle.js", "/repo/gen/bundle.js.map"]);
+    expect(shellWrites("rollup src/main.js -wo gen/bundle.js", "/repo")).toEqual(["/repo/gen/bundle.js"]);
+    expect(shellWrites("cd apps/app && rollup src/main.js --file ../../gen/bundle.js", "/repo")).toEqual(["/repo/gen/bundle.js"]);
+    expect(shellWrites("rollup src/main.js --file build/bundle.js --file gen/bundle.js", "/repo")).toEqual(["/repo/gen/bundle.js"]);
+    expect(shellWrites("rollup src/main.js --banner=--file=gen/fake.js --name App --file gen/bundle.js", "/repo")).toEqual(["/repo/gen/bundle.js"]);
+    expect(shellWrites("rollup src/main.js --file -", "/repo")).toEqual(["/repo/-"]);
+  });
+
+  it("does not count a rollup run that writes nothing explicit", () => {
+    expect(shellWrites("rollup src/main.js", "/repo")).toEqual([]);
+    expect(shellWrites("rollup --format cjs src/main.js", "/repo")).toEqual([]);
+    expect(shellWrites("rollup src/main.js --file gen/bundle.js -m inline", "/repo")).toEqual(["/repo/gen/bundle.js"]);
+    expect(shellWrites("rollup src/main.js --sourcemap --file gen/bundle.js --no-sourcemap", "/repo")).toEqual(["/repo/gen/bundle.js"]);
+    expect(shellWrites("rollup -m src/main.js", "/repo")).toEqual([]);
+    expect(shellWrites("rollup --config rollup.config.js src/main.js", "/repo")).toEqual([]);
+    expect(shellWrites("rollup --banner=--file=gen/bundle.js src/main.js", "/repo")).toEqual([]);
+    expect(shellWrites("rollup --help --file gen/bundle.js", "/repo")).toEqual([]);
+    expect(shellWrites("rollup -- src/main.js --file gen/bundle.js", "/repo")).toEqual([]);
+    expect(shellWrites("rollup src/main.js --file", "/repo")).toEqual([]);
   });
 });
