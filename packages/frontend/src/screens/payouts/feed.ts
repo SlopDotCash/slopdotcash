@@ -32,6 +32,7 @@ function feedOf<A, E, R>(runtime: ManagedRuntime.ManagedRuntime<R, unknown>, key
     for (const listener of listeners) listener();
   };
   const start = () => {
+    if (feed.shown.settled || feed.shown.failed) show({ ...feed.shown, settled: false, failed: false });
     const fiber = runtime.runFork(follow((value) => Effect.sync(() => show({ value, settled: true, failed: false })), () => feed.shown.value));
     fiber.addObserver((exit) => {
       if (Exit.isFailure(exit) && !Cause.hasInterruptsOnly(exit.cause)) show({ ...feed.shown, settled: true, failed: true });
