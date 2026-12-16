@@ -7,7 +7,7 @@ export const ledgerEntry = "data/leaderboard.json"
 export const profilesEntry = "data/profiles.json"
 const freshDigestEntry = "data/leaderboard-fresh.sha256"
 const freshDigestBytes = 65
-export const maxCollectedParts = 8
+export const maxCollectedParts = maxSnapshotBytes / maxPartBytes
 export const maxCollectedProfilesBytes = 8 * 1024 * 1024
 
 const partEntry = /^data\/leaderboard\/[a-f0-9]{64}\.part$/u

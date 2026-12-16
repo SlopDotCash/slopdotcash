@@ -1,0 +1,20 @@
+import { assert, it } from "@effect/vitest"
+import type { ZipEntry } from "../src/ingestion/archive.ts"
+import { collectedEntries, maxCollectedParts } from "../src/snapshot/restoreLocal.vibe"
+import { maxPartBytes, maxSnapshotBytes } from "../src/client/snapshot/parts.vibe"
+
+const entry = (name: string, size: number) => ({ name, size, fileType: 0 }) as unknown as ZipEntry
+const part = (index: number, size: number) => entry(`data/leaderboard/${index.toString(16).padStart(64, "0")}.part`, size)
+const bundle = (parts: number) => [
+  entry("data/leaderboard.json", 512),
+  entry("data/profiles.json", 512),
+  ...Array.from({ length: parts }, (_, index) => part(index + 1, index === parts - 1 ? 1024 : maxPartBytes)),
+]
+
+it('A checked bundle carrying a leaderboard over 64 MiB in nine parts is accepted (spec/points/ingestion.md, "A multi-part leaderboard is read as one content-addressed generation")', () => {
+  assert.strictEqual(maxCollectedParts, maxSnapshotBytes / maxPartBytes)
+  const wanted = collectedEntries(bundle(9))
+  assert.isTrue(Array.isArray(wanted))
+  assert.strictEqual(Array.isArray(wanted) ? wanted.length : 0, 11)
+  assert.strictEqual(collectedEntries(bundle(maxCollectedParts + 1)), "Ledger part exceeds its bound")
+})
