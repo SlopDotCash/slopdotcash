@@ -44,7 +44,13 @@ export effect function addItem(item: NewItem, now: number) {
     RETURNING ${columns}`)
 }
 
+export function itemFinishOf(projectId: string, number: number, state: "done" | "withdrawn", by: string, now: number): { readonly projectId: string; readonly number: number; readonly state: "done" | "withdrawn"; readonly by: string; readonly now: number } | undefined {
+  if (!/^[a-z0-9](?:[a-z0-9-]{0,41}[a-z0-9])?$/u.test(projectId) || !Number.isSafeInteger(number) || number < 1 || (state !== "done" && state !== "withdrawn") || !/^[1-9][0-9]{0,18}$/u.test(by) || !Number.isFinite(now) || now < 0) return undefined
+  return { projectId, number, state, by, now }
+}
+
 export effect function finishItem(projectId: string, number: number, state: "done" | "withdrawn", by: string, now: number) {
+  if (itemFinishOf(projectId, number, state, by, now) === undefined) return undefined
   const at = try isoAt(now)
   return try first(ItemRow, sql`UPDATE wanted_items SET state = ${state}, finished_at = ${at}, finished_by = ${by} WHERE project_id = ${projectId} AND number = ${number} AND state = 'open' RETURNING ${columns}`)
 }

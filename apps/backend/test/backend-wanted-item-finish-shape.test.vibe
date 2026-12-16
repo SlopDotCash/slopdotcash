@@ -1,0 +1,15 @@
+// spec/backend/wantedItems.md, "An open item is finished once, as done or withdrawn, and then never changes"
+import { assert, describe, it } from "@effect/vitest"
+import { itemFinishOf } from "../src/projects/wantedItems/store.vibe"
+
+describe("wanted item finish shape", () => {
+  it("finishes a shaped item", () => {
+    assert.deepStrictEqual(itemFinishOf("demo-project", 3, "done", "42", 1000), { projectId: "demo-project", number: 3, state: "done", by: "42", now: 1000 })
+  })
+  it("refuses an unshaped finish", () => {
+    assert.deepStrictEqual(itemFinishOf("demo-project", 0, "done", "42", 1000), undefined)
+    assert.deepStrictEqual(itemFinishOf("demo-project", 1.5, "done", "42", 1000), undefined)
+    assert.deepStrictEqual(itemFinishOf("Demo Project", 3, "done", "42", 1000), undefined)
+    assert.deepStrictEqual(itemFinishOf("demo-project", 3, "done", "042", 1000), undefined)
+  })
+})
