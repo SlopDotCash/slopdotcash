@@ -336,6 +336,17 @@ function afterEnv(args: readonly string[]): readonly string[] {
     if (arg === "-S" || arg === "--split-string") return afterEnv([...(args[i + 1] ?? "").split(/\s+/).filter(Boolean), ...args.slice(i + 2)]);
     if (arg.startsWith("--split-string=")) return afterEnv([...arg.slice(15).split(/\s+/).filter(Boolean), ...args.slice(i + 1)]);
     if (ENV_VALUE_FLAGS.has(arg)) i++;
+    else if (/^-[A-Za-z]+$/.test(arg)) {
+      const letters = arg.slice(1);
+      const splitAt = letters.indexOf("S");
+      if (splitAt >= 0) {
+        const attached = letters.slice(splitAt + 1);
+        const words = (attached || (args[i + 1] ?? "")).split(/\s+/).filter(Boolean);
+        return afterEnv([...words, ...args.slice(i + (attached ? 1 : 2))]);
+      }
+      const valueAt = [...letters].findIndex((letter) => ENV_VALUE_FLAGS.has(`-${letter}`));
+      if (valueAt === letters.length - 1) i++;
+    }
     else if (arg === "--") return args.slice(i + 1);
     else if (!arg.startsWith("-") && !/^[A-Za-z_][A-Za-z0-9_]*=/.test(arg)) return args.slice(i);
   }
