@@ -107,9 +107,18 @@ function storedCount(row: MergeRepository): StoredCount {
 }
 
 /** @throws {never} */
+function instantMs(text: string): number {
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/u.test(text)) return Number.NaN;
+  const ms = Date.parse(text);
+  if (!Number.isFinite(ms)) return Number.NaN;
+  const canonical = text.includes(".") ? text : text.replace(/Z$/u, ".000Z");
+  return new Date(ms).toISOString() === canonical ? ms : Number.NaN;
+}
+
+/** @throws {never} */
 function storedBacklogRead(row: MergeRepository): BacklogRead {
-  const observed = Date.parse(row.observedAt);
-  const lastMergedAt = row.lastMergedAt === null ? 0 : Date.parse(row.lastMergedAt);
+  const observed = instantMs(row.observedAt);
+  const lastMergedAt = row.lastMergedAt === null ? 0 : instantMs(row.lastMergedAt);
   return !Number.isFinite(observed) ? { read: false, waiting: 0, lastMergedAt: 0, observedAt: 0 } : { read: true, waiting: row.waitingOutside, lastMergedAt: Number.isFinite(lastMergedAt) ? Math.floor(lastMergedAt / hourMs) : 0, observedAt: Math.floor(observed / hourMs) };
 }
 
