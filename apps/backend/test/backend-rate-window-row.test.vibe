@@ -1,0 +1,15 @@
+// spec/backend/identity.md, "A flow starts pending, carries its audience and mode, and expires after five minutes"
+import { assert, describe, it } from "@effect/vitest"
+import { countedOf } from "../src/identity/rateWindow.vibe"
+
+describe("rate window row", () => {
+  it("counts no unshaped window", () => {
+    assert.strictEqual(countedOf(undefined), undefined)
+    assert.strictEqual(countedOf({ request_count: 0, expires_at: 100 }), undefined)
+    assert.strictEqual(countedOf({ request_count: 1.5, expires_at: 100 }), undefined)
+    assert.strictEqual(countedOf({ request_count: 2, expires_at: -1 }), undefined)
+  })
+  it("keeps a shaped window", () => {
+    assert.deepStrictEqual(countedOf({ request_count: 2, expires_at: 100 }), { count: 2, expiresAt: 100 })
+  })
+})

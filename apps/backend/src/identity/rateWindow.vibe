@@ -22,9 +22,19 @@ export effect function windowKey(secret: Redacted.Redacted<string>, scope: strin
   return try sha256Hex(`slop-identity-rate:v1:${Redacted.value(secret)}:${scope}:${principal}`)
 }
 
+export function countedOf(row: CounterRow | undefined): Counted | undefined {
+  return row !== undefined && Number.isSafeInteger(row.request_count) && row.request_count >= 1
+    && Number.isSafeInteger(row.expires_at) && row.expires_at >= 1
+    ? { count: row.request_count, expiresAt: row.expires_at }
+    : undefined
+}
+
 export effect function currentWindow(key: string) {
   const row = try first(CounterRow, sql`SELECT request_count, expires_at FROM identity_rate_limits WHERE key_hash = ${key}`)
-  return row === undefined ? undefined : { count: row.request_count, expiresAt: row.expires_at } satisfies Counted
+  if (row === undefined) return undefined
+  const counted = countedOf(row)
+  if (counted === undefined) throw new CounterInvalid()
+  return counted
 }
 
 export effect function countRequest(key: string, nowSeconds: number, seconds = windowSeconds) {
