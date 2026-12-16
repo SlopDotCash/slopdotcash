@@ -50,6 +50,13 @@ export function childEnvironment(source = process.env, overrides = {}) {
         `child environment override ${name} must be a string`,
       );
     }
+    // A name a spawn cannot carry (empty, or holding "=" or NUL) would
+    // otherwise surface as an opaque spawn failure far from this call.
+    if (name === "" || name.includes("=") || name.includes("\0") || value.includes("\0")) {
+      throw new TypeError(
+        `child environment override name ${JSON.stringify(name)} is not a usable environment variable name`,
+      );
+    }
     environment[name] = value;
   }
   // Wrangler's banner starts an npm update request that can keep a completed
