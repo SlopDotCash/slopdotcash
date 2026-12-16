@@ -11,7 +11,7 @@ import { commitLineLoader } from "../merged/commits.vibe"
 import { eventLogOrigin, eventPage, maxEventPages } from "../merged/keptLog.vibe"
 import type { NodeReference, ReferenceKind } from "../merged/wire.vibe"
 import type { Collection } from "../run/pipeline.vibe"
-import { type DirtyList, type SearchRange, isSearchRangeMarker, searchRangeMarker, searchRangeOf } from "./dirty.vibe"
+import { type DirtyList, type Rereads, isSearchRangeMarker, rereadsOf, searchRangeOf } from "./dirty.vibe"
 
 export error DeltaRefused { message: string }
 
@@ -54,8 +54,6 @@ interface Listed {
 interface Searched {
   readonly references: ReadonlyArray<NodeReference>
   readonly seen: ReadonlySet<string>
-  readonly complete: boolean
-  readonly range: SearchRange
 }
 
 interface BaseItem {
@@ -225,17 +223,10 @@ effect function listedOpen(repository: Repository, kind: "IssueItem" | "PullRequ
   }
 }
 
-effect function searchedTwice(target: SearchTarget, repositoryNodeId: string, stats: SearchStats, fromMs: number, toMs: number, qualifier: SearchQualifier, kindQualifier: KindQualifier, expectedKind: ReferenceKind) {
-  for (let attempt = 1; ; attempt += 1) {
-    const seen = new Set<string>()
-    const references: ReadonlyArray<NodeReference> | undefined = collectSearchReferences({ target, fromMs, toMs, qualifier, kindQualifier, expectedKind, stats, commitLines: commitLineLoader(), repositoryNodeId, seen }) catch effect (error) => {
-      if (error._tag !== "SearchCountChanged") throw error
-      return undefined
-    }
-    const range: SearchRange = { repositoryNodeId, qualifier, kindQualifier, fromMs, toMs }
-    if (references !== undefined) return { references, seen, complete: true, range } satisfies Searched
-    if (listingOutcome(attempt, true) === "ListingDirty") return { references: [], seen, complete: false, range } satisfies Searched
-  }
+effect function searched(target: SearchTarget, repositoryNodeId: string, stats: SearchStats, rereads: Rereads | undefined, fromMs: number, toMs: number, qualifier: SearchQualifier, kindQualifier: KindQualifier, expectedKind: ReferenceKind) {
+  const seen = new Set<string>()
+  const references: ReadonlyArray<NodeReference> = try collectSearchReferences({ target, fromMs, toMs, qualifier, kindQualifier, expectedKind, stats, commitLines: commitLineLoader(), repositoryNodeId, seen, ...(rereads === undefined ? {} : { rereads }) })
+  return { references, seen } satisfies Searched
 }
 
 function baseOpen(collection: Collection, repositoryNodeId: string) {
@@ -297,12 +288,6 @@ function leavingWindow(collection: Collection, fromMs: number) {
   return left
 }
 
-function dirtySearch(dirty: DirtyList, searched: Searched, repository: string) {
-  const reason = `search of ${repository} changed while listing`
-  for (const id of searched.seen) dirty.add(id, reason)
-  dirty.add(searchRangeMarker(searched.range), reason)
-}
-
 function heldIds(collection: Collection) {
   const held = new Set<string>()
   for (const repository of collection.work.collections) {
@@ -316,6 +301,7 @@ export effect function changedSince(base: DecodedBase, bounds: WindowBounds, reg
   const sinceMs = changedSinceMs(millisOf(base.producedAt), millisOf(base.cutoffAt))
   const updatedToMs = Math.max(bounds.toMs, (try Clock.currentTimeMillis) + 1_000)
   const stats: SearchStats = { searchSliceCount: 0 }
+  const rereads = rereadsOf(dirty)
   const searchIds = new Set<string>()
   const edgeIds = new Set<string>()
   const openIds = new Set<string>()
@@ -335,9 +321,8 @@ export effect function changedSince(base: DecodedBase, bounds: WindowBounds, reg
     const preflight = try preflightRepository(target, false)
     if (registered.nodeId !== "" && preflight.id !== registered.nodeId) throw new DeltaRefused({ message: `The registry records node ${registered.nodeId} for ${registered.id} and GitHub answers ${preflight.id}; read everything instead` })
     for (const range of markers.filter((marked) => marked.repositoryNodeId === preflight.id)) {
-      const relisted = try searchedTwice(target, preflight.id, stats, range.fromMs, range.toMs, range.qualifier, range.kindQualifier, range.kindQualifier.startsWith("is:issue") ? "Issue" : "PullRequest")
+      const relisted = try searched(target, preflight.id, stats, rereads, range.fromMs, range.toMs, range.qualifier, range.kindQualifier, range.kindQualifier.startsWith("is:issue") ? "Issue" : "PullRequest")
       for (const id of [...relisted.seen, ...relisted.references.map((reference) => reference.id)]) if (!held.has(id)) markedIds.add(id)
-      if (!relisted.complete) dirtySearch(dirty, relisted, registered.id)
     }
     repositories.set(preflight.id, registered.id)
     for (const name of [registered.id, `${registered.owner}/${registered.name}`, ...registered.aliases]) names.set(name.toLowerCase(), preflight.id)
@@ -347,23 +332,19 @@ export effect function changedSince(base: DecodedBase, bounds: WindowBounds, reg
     const issues = try listedOpen(repository, "IssueItem", preflight.id)
     for (const id of [...differing(baseListed.pullRequests, pullRequests.versions), ...differing(baseListed.issues, issues.versions)]) openIds.add(id)
     const searches: Searched[] = [
-      try searchedTwice(target, preflight.id, stats, sinceMs, updatedToMs, "updated", "is:pr", "PullRequest"),
-      try searchedTwice(target, preflight.id, stats, sinceMs, updatedToMs, "updated", "is:issue", "Issue"),
+      try searched(target, preflight.id, stats, rereads, sinceMs, updatedToMs, "updated", "is:pr", "PullRequest"),
+      try searched(target, preflight.id, stats, rereads, sinceMs, updatedToMs, "updated", "is:issue", "Issue"),
     ]
     const edge = sinceMs < bounds.toMs
-    const merged = edge ? try searchedTwice(target, preflight.id, stats, sinceMs, bounds.toMs, "merged", "is:pr is:merged", "PullRequest") : undefined
-    const closedPulls = edge ? try searchedTwice(target, preflight.id, stats, sinceMs, bounds.toMs, "closed", "is:pr is:closed is:unmerged", "PullRequest") : undefined
-    const closedIssues = edge ? try searchedTwice(target, preflight.id, stats, sinceMs, bounds.toMs, "closed", "is:issue is:closed", "Issue") : undefined
+    const merged = edge ? try searched(target, preflight.id, stats, rereads, sinceMs, bounds.toMs, "merged", "is:pr is:merged", "PullRequest") : undefined
+    const closedPulls = edge ? try searched(target, preflight.id, stats, rereads, sinceMs, bounds.toMs, "closed", "is:pr is:closed is:unmerged", "PullRequest") : undefined
+    const closedIssues = edge ? try searched(target, preflight.id, stats, rereads, sinceMs, bounds.toMs, "closed", "is:issue is:closed", "Issue") : undefined
     for (const reference of merged?.references ?? []) newMerged.set(reference.id, reference)
     for (const reference of [...(closedPulls?.references ?? []), ...(closedIssues?.references ?? [])]) newClosed.set(reference.id, reference)
     const edges = [...(merged === undefined ? [] : [merged]), ...(closedPulls === undefined ? [] : [closedPulls]), ...(closedIssues === undefined ? [] : [closedIssues])]
-    const all = [...searches, ...edges]
-    for (const searched of searches) for (const id of searched.seen) searchIds.add(id)
-    for (const searched of edges) for (const id of searched.seen) edgeIds.add(id)
-    const complete = pullRequests.complete && issues.complete && all.every((searched) => searched.complete)
-    if (!complete) {
-      for (const searched of all) if (!searched.complete) dirtySearch(dirty, searched, registered.id)
-    }
+    for (const search of searches) for (const id of search.seen) searchIds.add(id)
+    for (const search of edges) for (const id of search.seen) edgeIds.add(id)
+    const complete = pullRequests.complete && issues.complete
     open.push({ repository: registered.id, repositoryNodeId: preflight.id, pullRequests: pullRequests.versions, issues: issues.versions, complete })
   }
   const logged = try loggedChanges(base, options.eventLogOrigin ?? eventLogOrigin, repositories, names)

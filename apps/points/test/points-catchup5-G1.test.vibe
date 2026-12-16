@@ -168,12 +168,16 @@ interface Reference {
 const from = Date.parse("2026-10-31T12:20:56Z")
 const to = Date.parse("2026-11-18T00:20:56Z")
 
-effect function driftingSplitSearch(reconcileOnRetry: boolean) {
+effect function driftingSplitSearch(reconcileOnRetry: boolean, tolerant = false) {
   const middle = Date.parse("2026-11-09T06:20:56Z")
   const closedAt = [...Array.from({ length: 140 }, () => from), ...Array.from({ length: 447 }, () => middle)]
   const parentRange = try searchRange(from, to)
   const queries: string[] = []
   const stats = { searchSliceCount: 0 }
+  const left: { readonly ids: number; readonly range: string }[] = []
+  const churn = (ids: ReadonlyArray<string>, range: string) => {
+    left.push({ ids: ids.length, range })
+  }
   let parentStarts = 0
 
   function read(range: string, after: string | null): SearchPage<Reference> {
@@ -190,19 +194,21 @@ effect function driftingSplitSearch(reconcileOnRetry: boolean) {
     return { totalCount: ids.length + drift, nodes, hasNextPage: end < ids.length, endCursor: end < ids.length ? String(end) : null }
   }
 
-  const collected = collectSearch({ read: (range, after) => Effect.sync(() => read(range, after)), id: (node: Reference) => node.id, stats }, from, to) catch (error) => `${error._tag}: ${error.message}`
-  return { collected: typeof collected === "string" ? collected : collected.map((node) => node.id), parentStarts, slices: stats.searchSliceCount, queries: queries.length }
+  const collected = collectSearch({ read: (range, after) => Effect.sync(() => read(range, after)), id: (node: Reference) => node.id, stats, ...(tolerant ? { churn } : {}) }, from, to) catch (error) => `${error._tag}: ${error.message}`
+  return { collected: typeof collected === "string" ? collected : collected.map((node) => node.id), parentStarts, slices: stats.searchSliceCount, queries: queries.length, left }
 }
 
 it.effect('A split Search range whose children disagree with the parent is repeated once and a second disagreement refuses the snapshot (spec/points/census.md, "A split Search range whose children disagree with the parent count is repeated once"; spec/points/census.md, "Pages follow the cursor chain and a changed count stops the pass")', () => effect {
   const reconciled = try driftingSplitSearch(true)
   const drifting = try driftingSplitSearch(false)
+  const kept = try driftingSplitSearch(false, true)
   const parentRange = try searchRange(from, to)
   try same(
-    { reconciled, drifting },
+    { reconciled, drifting, kept },
     {
-      reconciled: { collected: Array.from({ length: 587 }, (_, index) => `I_${index}`), parentStarts: 2, slices: 4, queries: 19 },
-      drifting: { collected: `SearchIncomplete: Split GitHub Search returned 587 unique references but parent reported 592 for ${parentRange}`, parentStarts: 2, slices: 6, queries: 26 },
+      reconciled: { collected: Array.from({ length: 587 }, (_, index) => `I_${index}`), parentStarts: 2, slices: 4, queries: 19, left: [] },
+      drifting: { collected: `SearchIncomplete: Split GitHub Search returned 587 unique references but parent reported 592 for ${parentRange}`, parentStarts: 2, slices: 6, queries: 26, left: [] },
+      kept: { collected: Array.from({ length: 587 }, (_, index) => `I_${index}`), parentStarts: 2, slices: 6, queries: 26, left: [{ ids: 0, range: parentRange }] },
     },
   )
 })

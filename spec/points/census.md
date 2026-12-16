@@ -487,7 +487,13 @@ count change, every reference read goes on the dirty list, and so does a
 marker naming the repository, the qualifiers and the range. The next delta
 lists every marked range in full again and reads every item it finds that
 the base does not hold, so a reference that slid past a page boundary is
-missing for at most one run; a full read lists every range anyway.
+missing for at most one run; a full read lists every range anyway. In those two
+modes a second disagreement between a split and its parent count, or a
+one-second range whose unique references differ from its count, does not stop
+the run either (operator decision, 16 December 2026: pull requests move between
+the halves while a busy repository is listed, and one reference of 2,304 ended
+a delta): the references read are kept and the range gets the same marker. The
+searches that find what changed since the base follow the same rule.
 
 ```quint
 pure val searchSafeResultLimit = 950
