@@ -61,6 +61,25 @@ afterEach(() => {
 });
 
 describe("redact.ts secret leak and DAG fixes", () => {
+  it("redacts Onfido and Mintlify and Pinterest and Yandex credentials and flags them in findSecrets", () => {
+    const tokens = [
+      `api_live.${"a1".repeat(16)}`,
+      `api_sandbox_us.${"b2".repeat(16)}`,
+      `mint_${"a1".repeat(16)}`,
+      `mint_dsc_${"b2".repeat(16)}`,
+      `pina_${"a1".repeat(16)}`,
+      `pinr_${"b2".repeat(16)}`,
+      `y0_${"a1".repeat(28)}`,
+    ];
+    for (const token of tokens) {
+      expect(redactStringSecrets(`leak ${token} end`)).toBe("leak [REDACTED] end");
+      expect(findSecrets({ note: token }).length).toBeGreaterThan(0);
+      expect(findSecrets(redactPayload({ note: token }))).toEqual([]);
+    }
+    const benign = "api_live. short api_sandbox_us. short mint_ short mint_dsc_short pina_short pinr_short y0_short";
+    expect(redactStringSecrets(benign)).toBe(benign);
+    expect(findSecrets({ note: benign })).toEqual([]);
+  });
   it("redacts numeric values under secret keys and flags them in findSecrets", () => {
     const payload = { password: 123456, credentials: { pin: 4321 }, password_digits: [1, 2, 3, 4], token_count: 42, auth: true };
     const scrubbed = redactPayload(payload);
