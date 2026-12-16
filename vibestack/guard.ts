@@ -273,11 +273,36 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+/** The esbuild options whose `=` value names a file or directory the build writes: the bundle, the output directory, the metadata JSON and the mangle-props cache. */
+const ESBUILD_WRITES = ["--outfile", "--outdir", "--metafile", "--mangle-cache"] as const;
+
+/**
+ * The files an esbuild command writes, resolved where it runs. Its value flags take the `--flag=value` form only, so a
+ * `--define:` value or a read such as `--tsconfig=` never counts, and `--help`/`--version` print and exit. Without an
+ * output option esbuild writes to stdout.
+ */
+function esbuildWrites(args: string[], dir: string): string[] {
+  const found = new Map<string, string>();
+  for (const arg of args) {
+    if (arg === "--") break;
+    if (arg === "--help" || arg === "--version") return [];
+    const eq = arg.indexOf("=");
+    if (eq === -1) continue;
+    const name = arg.slice(0, eq), value = arg.slice(eq + 1);
+    if (value && (ESBUILD_WRITES as readonly string[]).includes(name)) found.set(name, value);
+  }
+  return ESBUILD_WRITES.flatMap((name) => {
+    const value = found.get(name);
+    return value ? [path.resolve(dir, value)] : [];
+  });
+}
+
+/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and the output options of `esbuild`, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
   return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    const verbWrites = verb === "esbuild" ? esbuildWrites(rest, dir) : edits ? rest.filter((word) => !word.startsWith("-")) : [];
+    return [...writes, ...verbWrites].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
