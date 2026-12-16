@@ -24,7 +24,7 @@ export function openStaging(at: PrizeAddresses, args: { readonly stager: Address
 
 /** @throws {never} */
 export function stageEntries(at: PrizeAddresses, args: { readonly stager: Address; readonly prize: Address; readonly entries: ReadonlyArray<PrizeEntry> }): Built<Instruction> {
-  if (args.entries.length === 0 || !args.entries.every(validEntry)) return refused("invalidEntries");
+  if (args.entries.length === 0 || !args.entries.every(validEntry) || args.entries.some((entry, index) => index > 0 && entry.sourceDigest.toLowerCase() <= (args.entries[index - 1]?.sourceDigest.toLowerCase() ?? ""))) return refused("invalidEntries");
   return call(at, "stage_entries", [meta(args.stager, false, true), meta(at.staging(args.prize, args.stager), true)], vector(args.entries.map(prizeEntryBytes)));
 }
 
