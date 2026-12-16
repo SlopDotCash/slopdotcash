@@ -10,6 +10,7 @@ const timestamp = Schema.String.check(
   Schema.makeFilter((text: string) => instantOf(text) !== null),
 );
 const text = (maximum: number) => Schema.String.check(Schema.isMaxLength(maximum));
+const namedText = (maximum: number) => Schema.String.check(Schema.isMaxLength(maximum), Schema.isPattern(/^\S(?:.*\S)?$/u));
 const amount = Schema.Int;
 
 export const Category = Schema.Literals([
@@ -39,9 +40,9 @@ export const Award = Schema.Struct({
   category: Category,
   amount,
   occurredAt: timestamp,
-  sourceId: text(256),
+  sourceId: namedText(256),
   sourceUrl: Schema.String.check(Schema.isPattern(/^https:\/\//u), Schema.isMaxLength(2048)),
-  workUnitId: text(300),
+  workUnitId: namedText(300),
   provisional: Schema.Boolean,
 });
 
