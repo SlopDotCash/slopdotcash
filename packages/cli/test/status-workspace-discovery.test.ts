@@ -229,4 +229,23 @@ describe("status workspace discovery and --package path normalization", () => {
       }
     }
   });
+
+  test("does not discover workspace packages outside the root", async () => {
+    const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "slop-cli-status-outside-ws-"));
+    try {
+      const root = path.join(scratch, "root");
+      fs.mkdirSync(path.join(root, "apps", "app"), { recursive: true });
+      fs.mkdirSync(path.join(scratch, "outside", "pkg"), { recursive: true });
+      fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({ name: "probe-root" }));
+      fs.writeFileSync(path.join(root, "pnpm-workspace.yaml"), "packages:\n  - apps/*\n  - ../outside/*\n");
+      fs.writeFileSync(path.join(root, "apps", "app", "package.json"), JSON.stringify({ name: "@repo/app" }));
+      fs.writeFileSync(path.join(scratch, "outside", "pkg", "package.json"), JSON.stringify({ name: "@repo/outside" }));
+      const rec = createRecorder();
+      expect(await runCli({ argv: ["status", "--json"], commands, rootDir: root, cwd: root, io: rec.io })).toBe(0);
+      const payload = JSON.parse(rec.out()) as StatusPayload;
+      expect(payload.data?.packages.map((pkg) => pkg.path)).toEqual(["apps/app"]);
+    } finally {
+      fs.rmSync(scratch, { recursive: true, force: true });
+    }
+  });
 });
