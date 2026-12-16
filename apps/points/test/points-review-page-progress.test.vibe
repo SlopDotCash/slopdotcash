@@ -1,0 +1,84 @@
+// spec/points/census.md, "Pages follow the cursor chain and a changed count stops the pass"
+import { assert, it } from "@effect/vitest"
+import { hydrateReviewedPullRequests } from "../src/collect/merged/hydrate.vibe"
+import { Graphql } from "../src/ingestion/graphql.vibe"
+
+const mergedAt = "2026-12-01T00:00:00Z"
+const headOid = "a".repeat(40)
+const review = (id: string) => ({ id, body: "", state: "APPROVED", submittedAt: mergedAt, url: `https://github.com/owner/repo/pull/7#${id}`, commit: { oid: headOid }, author: null })
+const reference = { id: "PR_1", kind: "PullRequest" as const, outcome: null, commitPage: null }
+const firstNode = {
+  __typename: "PullRequest", id: "PR_1", state: "MERGED", number: 7, title: "Merged", url: "https://github.com/owner/repo/pull/7", body: "",
+  createdAt: mergedAt, updatedAt: mergedAt, lastEditedAt: null, editor: null, mergedAt, headRefOid: headOid, author: null,
+  comments: { totalCount: 0, pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] },
+  reviews: { totalCount: 2, pageInfo: { hasNextPage: true, endCursor: "cursor-0" }, nodes: [review("R_1")] },
+}
+
+function graphOf(read: (reads: number) => unknown) {
+  const unsupported = () => die("Unexpected GraphQL provider method")
+  let reads = 0
+  return Layer.succeed(Graphql, {
+    compareCommitPage: unsupported, ensureBudget: () => Effect.void, availableBudget: () => succeed(1000),
+    tryReferenceDiscussion: unsupported, requestCount: () => succeed(reads), rateLimit: unsupported,
+    execute: (document: string, variables: { readonly ids?: ReadonlyArray<string> }) => effect {
+      if (document.includes("LeaderboardMergedPullRequestReviews")) return { nodes: [firstNode] }
+      if (document.includes("LeaderboardReviewInlineComments")) {
+        return { nodes: (variables.ids ?? []).map((id) => ({ __typename: "PullRequestReview", id, comments: { totalCount: 0, pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] } })) }
+      }
+      reads += 1
+      return { node: { id: "PR_1", headRefOid: headOid, reviews: read(reads) } }
+    },
+  })
+}
+
+effect function checked(read: (reads: number) => unknown) {
+  provide graphOf(read) {
+    const result = hydrateReviewedPullRequests([reference]) catch (error) => `${error._tag}: ${error.message}`
+    return typeof result === "string" ? result : (result[0]?.reviews ?? []).map((entry) => entry.id).join(",")
+  }
+}
+
+it.effect('Reviewed pull request hydration refuses a reviews page that does not advance the cursor chain instead of paging on (spec/points/census.md, "Pages follow the cursor chain and a changed count stops the pass")', () => effect {
+  let emptyReads = 0
+  const empty = try checked((reads) => {
+    emptyReads = reads
+    return { totalCount: 2, pageInfo: { hasNextPage: reads < 8, endCursor: `empty-${reads}` }, nodes: [] }
+  })
+  let duplicateReads = 0
+  const duplicate = try checked((reads) => {
+    duplicateReads = reads
+    return { totalCount: 2, pageInfo: { hasNextPage: reads < 8, endCursor: `duplicate-${reads}` }, nodes: [review("R_1")] }
+  })
+  let repeatedReads = 0
+  const repeated = try checked((reads) => {
+    repeatedReads = reads
+    return { totalCount: 2, pageInfo: { hasNextPage: reads < 8, endCursor: "cursor-0" }, nodes: [review("R_2")] }
+  })
+  let endlessReads = 0
+  const endless = try checked((reads) => {
+    endlessReads = reads
+    return { totalCount: 2, pageInfo: { hasNextPage: reads < 8, endCursor: `new-${reads}` }, nodes: [review(reads === 1 ? "R_2" : "R_3")] }
+  })
+  let changedReads = 0
+  const changed = try checked((reads) => {
+    changedReads = reads
+    return { totalCount: 3, pageInfo: { hasNextPage: false, endCursor: null }, nodes: [review("R_2")] }
+  })
+  const honest = try checked(() => ({ totalCount: 2, pageInfo: { hasNextPage: false, endCursor: null }, nodes: [review("R_2")] }))
+  try Effect.try(() => assert.deepStrictEqual(
+    { empty, emptyReads, duplicate, duplicateReads, repeated, repeatedReads, endless, endlessReads, changed, changedReads, honest },
+    {
+      empty: "MergedRecordInvalid: PR #7 reviews page added no new reviews but claims another page",
+      emptyReads: 1,
+      duplicate: "MergedRecordInvalid: PR #7 reviews page added no new reviews but claims another page",
+      duplicateReads: 1,
+      repeated: "MergedRecordInvalid: PR #7 reviews cursor is missing or repeated",
+      repeatedReads: 1,
+      endless: "MergedRecordInvalid: PR #7 reviews page exceeds the reported review total",
+      endlessReads: 2,
+      changed: "MergedRecordInvalid: PR #7 changed during collection; review connection totals no longer match",
+      changedReads: 1,
+      honest: "R_1,R_2",
+    },
+  ))
+})

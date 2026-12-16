@@ -218,22 +218,36 @@ export effect function retryOpenBatch<A, E, R>(state: ExpectedState, hydrate: (a
 
 effect function completeText<T extends PendingText>(pull: T, comments: PageState, reviews: PageState, moreReviews: string) {
   let commentsState = comments
+  const commentCursors = new Set<string>()
+  const seenComments = new Set(pull.comments.map((comment) => comment.id))
   while (commentsState.pageInfo.hasNextPage) {
     const after = commentsState.pageInfo.endCursor
-    if (after === null || after === "") throw new MergedRecordInvalid({ message: `PR #${pull.number} comments cursor is missing` })
+    if (after === null || after === "" || commentCursors.has(after)) throw new MergedRecordInvalid({ message: `PR #${pull.number} comments cursor is missing or repeated` })
+    commentCursors.add(after)
     const data = try decoded(CommentsData, try (try Graphql).execute(morePullRequestCommentsQuery, { id: pull.id, after }), "data")
     const page = try commentsOf(data.node.comments, "data.node.comments", pull.id)
+    if (page.totalCount !== comments.totalCount) throw new MergedRecordInvalid({ message: `PR #${pull.number} changed during collection; comment connection totals no longer match`, churn: true })
+    if (page.pageInfo.hasNextPage && page.nodes.every((comment) => seenComments.has(comment.id))) throw new MergedRecordInvalid({ message: `PR #${pull.number} comments page added no new comments but claims another page` })
+    for (const comment of page.nodes) seenComments.add(comment.id)
+    if (seenComments.size > comments.totalCount) throw new MergedRecordInvalid({ message: `PR #${pull.number} comments page exceeds the reported comment total` })
     pull.comments.push(...page.nodes)
     commentsState = pageState(page)
   }
   let reviewsState = reviews
+  const reviewCursors = new Set<string>()
+  const seenReviews = new Set(pull.reviews.map((review) => review.id))
   while (reviewsState.pageInfo.hasNextPage) {
     const after = reviewsState.pageInfo.endCursor
-    if (after === null || after === "") throw new MergedRecordInvalid({ message: `PR #${pull.number} reviews cursor is missing` })
+    if (after === null || after === "" || reviewCursors.has(after)) throw new MergedRecordInvalid({ message: `PR #${pull.number} reviews cursor is missing or repeated` })
+    reviewCursors.add(after)
     const { node } = try decoded(ReviewsData, try (try Graphql).execute(moreReviews, { id: pull.id, after }), "data")
     if (node.id !== pull.id) throw new MergedRecordInvalid({ message: `PR #${pull.number} changed identity during review pagination` })
     if ((try commitSha(node.headRefOid, "data.node.headRefOid")) !== pull.headRefOid) throw new OpenSetChanged({ message: `PR #${pull.number} changed head during review pagination`, churn: true })
     const page = try reviewsOf(node.reviews, "data.node.reviews")
+    if (page.totalCount !== reviews.totalCount) throw new MergedRecordInvalid({ message: `PR #${pull.number} changed during collection; review connection totals no longer match`, churn: true })
+    if (page.pageInfo.hasNextPage && page.nodes.every((review) => seenReviews.has(review.id))) throw new MergedRecordInvalid({ message: `PR #${pull.number} reviews page added no new reviews but claims another page` })
+    for (const review of page.nodes) seenReviews.add(review.id)
+    if (seenReviews.size > reviews.totalCount) throw new MergedRecordInvalid({ message: `PR #${pull.number} reviews page exceeds the reported review total` })
     pull.reviews.push(...page.nodes)
     reviewsState = pageState(page)
   }
