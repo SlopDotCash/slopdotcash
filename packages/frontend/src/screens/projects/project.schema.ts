@@ -38,7 +38,7 @@ const Bounty = Schema.Struct({
     grossMinor: Schema.String,
     asset: Schema.optional(Schema.Struct({ kind: Schema.Literals(["native", "stablecoin", "token"]), symbol: Schema.String })),
   }),
-  funding: Schema.Struct({ state: Schema.String, evidence: Schema.optional(Schema.String.check(Schema.makeFilter((value) => value.length >= 8 && value.length <= 500 && value.trim() === value, { expected: "a security bounty funding evidence is unpadded text within its bound" }))) }),
+  funding: Schema.Struct({ state: Schema.String, evidence: Schema.optional(Schema.String.check(Schema.makeFilter((value) => { const blank = /[\p{Cc}\p{Cf}\p{Mn}\p{Me}\u2800\u115F\u1160\u17B4\u17B5\u3164\uFFA0]/u; const visible = value.replace(new RegExp(blank.source, "gu"), ""); return value.length >= 8 && value.length <= 500 && value.trim() === value && [...visible].length >= 8 && !blank.test(value.charAt(0)) && !blank.test(value.charAt(value.length - 1)); }, { expected: "a security bounty funding evidence is unpadded text within its bound" }))) }),
   capacity: Schema.optional(Schema.Struct({ closesAt: Schema.NullOr(Schema.String) })),
 });
 
