@@ -695,6 +695,7 @@ export function formatBytes(bytes: number): string {
   let i = 0;
   let n = bytes;
   while (n >= 1024 && i < units.length - 1) { n /= 1024; i++; }
+  if (i > 0 && i < units.length - 1 && Number(n.toFixed(1)) >= 1024) { n /= 1024; i++; }
   return `${i ? n.toFixed(1) : n} ${units[i]}`;
 }
 
