@@ -47,6 +47,12 @@ const Participation = Schema.Union([
   Schema.Struct({ state: Schema.Literal("permission-required") }),
 ]);
 
+const TermsAssignmentRequirement = Schema.Struct({
+  inbound: Schema.Struct({ mode: Schema.Literals(["license", "cla", "assignment", "dco", "mixed", "unknown"]) }),
+  copyright: Schema.Struct({ model: Schema.Literals(["sponsor-owned", "contributor-retained", "mixed", "unknown"]), legalCapacity: Schema.NullOr(Schema.Struct({})), governanceResolution: Schema.NullOr(Schema.Struct({})) }),
+  assignment: Schema.NullOr(Schema.Struct({})),
+});
+
 export const ProjectRecord = Schema.Struct({
   id: Schema.String,
   slug: Schema.String,
@@ -56,14 +62,15 @@ export const ProjectRecord = Schema.Struct({
   status: Schema.Literals(["active", "paused"]),
   listingTier: Schema.optional(Schema.Literals(["featured", "community", "retired"])),
   participation: Schema.optional(Participation),
-  steward: Schema.Struct({ displayName: Schema.String, github: Schema.Struct({ profileUrl: Schema.String }) }),
   links: Schema.Struct({ repository: Schema.String }),
   repositories: Schema.Array(Repository),
   reward: Reward,
   rewardAsset: Schema.optional(Asset),
   securityBounty: Schema.optional(Bounty),
   escrow: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Struct({ network: Schema.String, vault: Schema.String, kind: Schema.optional(Schema.String) })) })),
-});
+  steward: Schema.Struct({ displayName: Schema.String, github: Schema.Struct({ profileUrl: Schema.String }), kind: Schema.optional(Schema.Literals(["individual", "organization", "dao", "collective"])) }),
+  terms: Schema.optional(TermsAssignmentRequirement),
+}).check(Schema.makeFilter((project) => { const terms = project.terms; if (terms === undefined) return true; if (terms.inbound.mode === "assignment" && terms.assignment === null) return false; if (terms.copyright.model === "sponsor-owned" && terms.assignment === null) return false; return !(terms.copyright.model === "sponsor-owned" && project.steward.kind === "dao" && (terms.copyright.legalCapacity === null || terms.copyright.governanceResolution === null)); }, { expected: "project terms that require a signed assignment carry its instrument" }));
 
 export type ProjectRecord = typeof ProjectRecord.Type;
 
