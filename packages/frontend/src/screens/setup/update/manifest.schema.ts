@@ -39,6 +39,8 @@ export const ManagedAsset = Schema.Struct({
   decimals: Schema.Number,
 });
 
+const named = Schema.String.check(Schema.isPattern(/^\S(?:.*\S)?$/u));
+
 export const ManagedManifest = Schema.Struct({
   id: Schema.String,
   slug: Schema.String,
@@ -50,11 +52,11 @@ export const ManagedManifest = Schema.Struct({
   slopbot: Schema.optional(
     Schema.Struct({
       automaticClosure: Schema.optional(Schema.Boolean),
-      closureScope: Schema.optional(Schema.String),
+      closureScope: Schema.optional(named),
       evaluationRuns: Schema.optional(Schema.Boolean),
       readyLabel: Schema.optional(Schema.Unknown),
       intakeCap: Schema.optional(Schema.Number),
-      catchUpUntil: Schema.optional(Schema.String),
+      catchUpUntil: Schema.optional(named),
       catchUpHistory: Schema.optional(Schema.Array(Schema.Struct({ startedAt: Schema.String }))),
       submissionFee: Schema.optional(Schema.Unknown),
       wantedIssues: Schema.optional(Schema.Boolean),
