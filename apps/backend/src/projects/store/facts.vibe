@@ -13,7 +13,7 @@ export effect function activeBans(githubId: string) {
 }
 
 export function unbanned(githubId: string) {
-  return sql`NOT EXISTS (SELECT 1 AS banned, e.id AS enforcementId FROM project_maintainer_bans b JOIN project_enforcements e ON e.id = b.enforcement_id WHERE ${unreleased(githubId)} LIMIT 1)`
+  return sql`NOT EXISTS (SELECT 1 FROM project_maintainer_bans b WHERE ${unreleased(githubId)} LIMIT 1)`
 }
 
 export function unbannedFence(githubId: string) {

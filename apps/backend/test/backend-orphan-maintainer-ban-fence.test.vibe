@@ -1,0 +1,12 @@
+// spec/backend/projectComposition.md, "Account bans and registry conflicts refuse new projects and owner writes"
+import { assert, describe, it } from "@effect/vitest"
+import { unbanned } from "../src/projects/store/facts.vibe"
+
+describe("maintainer ban fence", () => {
+  it("counts an unreleased ban without joining its enforcement row", () => {
+    const text = JSON.stringify(unbanned("7"))
+    assert.include(text, "project_maintainer_bans")
+    assert.include(text, "project_account_reinstatements")
+    assert.strictEqual(text.includes("project_enforcements"), false)
+  })
+})
