@@ -20,18 +20,23 @@ export effect function listedProjects() {
   return try rows(ListedRow, sql`SELECT id, revision, manifest FROM projects ORDER BY id`)
 }
 
+export function listedRevisionOf(row: RevisionListRow, manifest: unknown) {
+  return /^[a-z0-9](?:[a-z0-9-]{0,41}[a-z0-9])?$/u.test(row.project_id)
+    && Number.isSafeInteger(row.revision) && row.revision >= 1
+    && /^[a-f0-9]{64}$/u.test(row.manifest_sha256)
+    && /^\d{4}-\d{2}-\d{2}T/u.test(row.created_at) && Number.isFinite(Date.parse(row.created_at))
+    && typeof manifest === "object" && manifest !== null && !Array.isArray(manifest)
+    ? { projectId: row.project_id, revision: row.revision, manifest, manifestSha256: row.manifest_sha256, reason: row.reason, createdAt: row.created_at }
+    : undefined
+}
+
 export effect function listedRevisions() {
   const found = try rows(RevisionListRow, sql`SELECT project_id, revision, manifest, manifest_sha256, reason, created_at FROM project_revisions ORDER BY project_id, revision`)
   const revisions: Array<{ projectId: string; revision: number; manifest: unknown; manifestSha256: string; reason: string; createdAt: string }> = []
   for (const row of found) {
-    revisions.push({
-      projectId: row.project_id,
-      revision: row.revision,
-      manifest: try manifestJson(row.manifest, `project ${row.project_id} revision ${row.revision}`),
-      manifestSha256: row.manifest_sha256,
-      reason: row.reason,
-      createdAt: row.created_at,
-    })
+    const revision = listedRevisionOf(row, try manifestJson(row.manifest, `project ${row.project_id} revision ${row.revision}`))
+    if (revision === undefined) throw new RowMismatch({ text: `project ${row.project_id} revision ${row.revision}`, issue: "a listed revision row is not shaped" })
+    revisions.push(revision)
   }
   return revisions
 }
