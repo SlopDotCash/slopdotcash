@@ -5,7 +5,7 @@
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterAll, afterEach, beforeAll, expect, it } from "vitest";
-import { Checkbox, CopyButton, initialOf, Pagination, ProjectCard, usePagination } from "../src/index.ts";
+import { Checkbox, CopyButton, initialOf, Pagination, ProjectCard, RadioGroup, usePagination } from "../src/index.ts";
 
 const environment = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
 const previous = environment.IS_REACT_ACT_ENVIRONMENT;
@@ -126,4 +126,25 @@ it("shows a name's first grapheme whole as its initial, never half a character",
   expect(initialOf("")).toBe("");
   const host = show(<ProjectCard name={"\u{1f680} Rocket"} />);
   expect(host.querySelector("span[aria-hidden]")?.textContent).toBe("\u{1f680}");
+});
+
+it("names each radio option by its place, so a value with spaces still labels its control", () => {
+  const host = show(
+    <RadioGroup
+      legend="Choice"
+      value="a b"
+      options={[
+        { value: "a b", label: "A B" },
+        { value: "a b", label: "A B again" },
+      ]}
+    />,
+  );
+  const items = [...host.querySelectorAll('[role="radio"]')];
+  const labels = [...host.querySelectorAll("label")];
+  expect(items).toHaveLength(2);
+  expect(new Set(items.map((item) => item.id)).size).toBe(2);
+  for (const [index, item] of items.entries()) {
+    expect(item.id).not.toMatch(/\s/u);
+    expect(labels[index]?.getAttribute("for")).toBe(item.id);
+  }
 });
