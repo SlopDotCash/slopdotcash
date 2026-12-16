@@ -43,6 +43,43 @@ describe("decide remote commands", () => {
   });
 });
 
+describe("shellWrites lessc", () => {
+  it("counts the lessc destination as a write", () => {
+    expect(shellWrites("lessc src/input.less gen/output.css", "/repo")).toEqual(["/repo/gen/output.css"]);
+    expect(shellWrites("lessc src/input.less spec/lock.json", "/repo")).toEqual(["/repo/spec/lock.json"]);
+    expect(shellWrites("npx lessc src/input.less test/traces/output.css", "/repo")).toEqual(["/repo/test/traces/output.css"]);
+    expect(shellWrites("pnpm exec lessc --compress src/input.less gen/output.css", "/repo")).toEqual(["/repo/gen/output.css"]);
+    expect(shellWrites("yarn lessc -x src/input.less gen/output.css", "/repo")).toEqual(["/repo/gen/output.css"]);
+    expect(shellWrites("cd gen && lessc ../input.less output.css", "/repo")).toEqual(["/repo/gen/output.css"]);
+    expect(shellWrites("lessc - gen/output.css", "/repo")).toEqual(["/repo/gen/output.css"]);
+    expect(shellWrites("lessc --include-path=gen src/input.less gen/output.css", "/repo")).toEqual(["/repo/gen/output.css"]);
+    expect(shellWrites("lessc --global-var=@colour=red src/input.less gen/output.css", "/repo")).toEqual(["/repo/gen/output.css"]);
+  });
+
+  it("counts lessc source-map writes", () => {
+    expect(shellWrites("lessc --source-map src/input.less gen/output.css", "/repo")).toEqual(["/repo/gen/output.css", "/repo/gen/output.css.map"]);
+    expect(shellWrites("lessc --source-map=gen/output.css.map src/input.less gen/output.css", "/repo")).toEqual(["/repo/gen/output.css", "/repo/gen/output.css.map"]);
+    expect(shellWrites("lessc --source-map=spec/lock.json src/input.less", "/repo")).toEqual(["/repo/spec/lock.json"]);
+    expect(shellWrites("lessc --source-map-inline src/input.less gen/output.css", "/repo")).toEqual(["/repo/gen/output.css"]);
+    expect(shellWrites("lessc --source-map-url=gen/output.css.map src/input.less gen/output.css", "/repo")).toEqual(["/repo/gen/output.css"]);
+  });
+
+  it("does not count lessc runs that only print or check", () => {
+    expect(shellWrites("lessc src/input.less", "/repo")).toEqual([]);
+    expect(shellWrites("lessc -", "/repo")).toEqual([]);
+    expect(shellWrites("lessc src/input.less -", "/repo")).toEqual([]);
+    expect(shellWrites("lessc --help src/input.less gen/output.css", "/repo")).toEqual([]);
+    expect(shellWrites("lessc -h src/input.less gen/output.css", "/repo")).toEqual([]);
+    expect(shellWrites("lessc --version src/input.less gen/output.css", "/repo")).toEqual([]);
+    expect(shellWrites("lessc -v src/input.less gen/output.css", "/repo")).toEqual([]);
+    expect(shellWrites("lessc --lint src/input.less gen/output.css", "/repo")).toEqual([]);
+    expect(shellWrites("lessc -l src/input.less gen/output.css", "/repo")).toEqual([]);
+    expect(shellWrites("lessc --depends src/input.less gen/output.css", "/repo")).toEqual([]);
+    expect(shellWrites("lessc -M src/input.less gen/output.css", "/repo")).toEqual([]);
+    expect(shellWrites("lessc --source-map src/input.less", "/repo")).toEqual([]);
+  });
+});
+
 describe("shell comments", () => {
   it("does not count commented-out redirects or deletes as writes", () => {
     expect(shellWrites("echo ok # > gen/f", "/repo")).toEqual([]);
