@@ -184,6 +184,14 @@ export const deployCommand = defineCommand({
     if (flags.url !== undefined && !flags.verify) {
       return { ok: false, message: "--url only takes effect with --verify.", exitCode: 2 };
     }
+    if (flags.adopt && flags.url !== undefined) {
+      return {
+        ok: false,
+        message:
+          "--adopt does not take effect when --url verifies an existing deployment; drop --url to deploy, or drop --adopt to only verify.",
+        exitCode: 2,
+      };
+    }
 
     const verifyUrl = flags.url === undefined ? undefined : normalizeOrigin(flags.url);
     if (flags.url !== undefined && verifyUrl === undefined) {
