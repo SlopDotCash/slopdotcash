@@ -51,3 +51,38 @@ describe("shell comments", () => {
     expect(shellWrites("echo ok # note\necho x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
   });
 });
+
+  describe("shellWrites strace", () => {
+    it("counts the trace file strace writes", () => {
+      expect(shellWrites("strace -o gen/trace.txt true", "/repo")).toEqual(["/repo/gen/trace.txt"]);
+      expect(shellWrites("strace -ogen/trace.txt true", "/repo")).toEqual(["/repo/gen/trace.txt"]);
+      expect(shellWrites("strace --output=gen/trace.txt true", "/repo")).toEqual(["/repo/gen/trace.txt"]);
+      expect(shellWrites("strace --output gen/trace.txt true", "/repo")).toEqual(["/repo/gen/trace.txt"]);
+      expect(shellWrites("strace -fo gen/trace.txt true", "/repo")).toEqual(["/repo/gen/trace.txt"]);
+      expect(shellWrites("strace -ff -o gen/trace.txt true", "/repo")).toEqual(["/repo/gen/trace.txt"]);
+      expect(shellWrites("strace -A -o gen/trace.txt true", "/repo")).toEqual(["/repo/gen/trace.txt"]);
+      expect(shellWrites("strace -c -o gen/trace.txt true", "/repo")).toEqual(["/repo/gen/trace.txt"]);
+      expect(shellWrites("strace -e trace=write -o gen/trace.txt true", "/repo")).toEqual(["/repo/gen/trace.txt"]);
+      expect(shellWrites("strace --trace write -o gen/trace.txt true", "/repo")).toEqual(["/repo/gen/trace.txt"]);
+      expect(shellWrites("strace -p 1234 -o gen/trace.txt", "/repo")).toEqual(["/repo/gen/trace.txt"]);
+      expect(shellWrites("strace -o gen/trace.txt -p 1234", "/repo")).toEqual(["/repo/gen/trace.txt"]);
+      expect(shellWrites("strace -o gen/first.txt -o gen/trace.txt true", "/repo")).toEqual(["/repo/gen/trace.txt"]);
+      expect(shellWrites("strace -o - true", "/repo")).toEqual(["/repo/-"]);
+      expect(shellWrites("cd gen && strace -o trace.txt true", "/repo")).toEqual(["/repo/gen/trace.txt"]);
+      expect(shellWrites("strace -o gen/trace.txt -- true", "/repo")).toEqual(["/repo/gen/trace.txt"]);
+    });
+
+    it("does not count strace forms that write no named file", () => {
+      expect(shellWrites("strace true", "/repo")).toEqual([]);
+      expect(shellWrites("strace echo -o gen/trace.txt", "/repo")).toEqual([]);
+      expect(shellWrites("strace -- true -o gen/trace.txt", "/repo")).toEqual([]);
+      expect(shellWrites("strace -h -o gen/trace.txt", "/repo")).toEqual([]);
+      expect(shellWrites("strace -o gen/trace.txt -h", "/repo")).toEqual([]);
+      expect(shellWrites("strace -V --output=gen/trace.txt", "/repo")).toEqual([]);
+      expect(shellWrites("strace --help -o gen/trace.txt", "/repo")).toEqual([]);
+      expect(shellWrites("strace --tips -o gen/trace.txt", "/repo")).toEqual([]);
+      expect(shellWrites("strace -e trace=write true", "/repo")).toEqual([]);
+      expect(shellWrites("strace --output-append-mode true", "/repo")).toEqual([]);
+      expect(shellWrites("strace --output-separately true", "/repo")).toEqual([]);
+    });
+  });
