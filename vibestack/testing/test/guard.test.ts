@@ -51,3 +51,56 @@ describe("shell comments", () => {
     expect(shellWrites("echo ok # note\necho x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
   });
 });
+
+describe("shellWrites vitepress", () => {
+  it("counts the directory a VitePress build writes", () => {
+    expect(shellWrites("vitepress build --outDir gen", "/repo")).toEqual(["/repo/gen"]);
+    expect(shellWrites("vitepress build --outDir=test/traces", "/repo")).toEqual(["/repo/test/traces"]);
+    expect(shellWrites("vitepress build docs --outDir .spec-cache", "/repo")).toEqual(["/repo/.spec-cache"]);
+    expect(shellWrites("vitepress build --outDir gen docs", "/repo")).toEqual(["/repo/gen"]);
+    expect(shellWrites("vitepress build --mpa --outDir gen", "/repo")).toEqual(["/repo/gen"]);
+    expect(shellWrites("vitepress build --base /gen/ --outDir gen", "/repo")).toEqual(["/repo/gen"]);
+    expect(shellWrites("vitepress build --base=gen --outDir test/traces", "/repo")).toEqual(["/repo/test/traces"]);
+    expect(shellWrites("vitepress build --assetsBase gen --outDir gen", "/repo")).toEqual(["/repo/gen"]);
+    expect(shellWrites("vitepress build --target esnext --outDir gen", "/repo")).toEqual(["/repo/gen"]);
+    expect(shellWrites("vitepress build --assetsInlineLimit 0 --outDir gen", "/repo")).toEqual(["/repo/gen"]);
+    expect(shellWrites("vitepress build --assetsInlineLimit=0 --outDir=gen", "/repo")).toEqual(["/repo/gen"]);
+    expect(shellWrites("vitepress build --outDir dist --outDir gen", "/repo")).toEqual(["/repo/gen"]);
+    expect(shellWrites("vitepress build --outDir /elsewhere/gen", "/repo")).toEqual(["/elsewhere/gen"]);
+    expect(shellWrites("cd sub && vitepress build --outDir gen", "/repo")).toEqual(["/repo/sub/gen"]);
+    expect(shellWrites("cd sub && vitepress build --outDir ../gen", "/repo")).toEqual(["/repo/gen"]);
+    expect(shellWrites("pnpm exec vitepress build --outDir gen", "/repo")).toEqual(["/repo/gen"]);
+    expect(shellWrites("npx vitepress build --outDir gen", "/repo")).toEqual(["/repo/gen"]);
+    expect(shellWrites("vitepress build docs --base gen --assetsBase gen --target gen --outDir test/traces", "/repo")).toEqual(["/repo/test/traces"]);
+    expect(shellWrites("vitepress build --outDir gen --mpa", "/repo")).toEqual(["/repo/gen"]);
+    expect(shellWrites("vitepress build --outDir ./gen", "/repo")).toEqual(["/repo/gen"]);
+    expect(shellWrites("vitepress build --outDir gen/sub", "/repo")).toEqual(["/repo/gen/sub"]);
+    expect(shellWrites("yarn vitepress build --outDir gen", "/repo")).toEqual(["/repo/gen"]);
+  });
+
+  it("does not count a VitePress run that writes nowhere named", () => {
+    expect(shellWrites("vitepress", "/repo")).toEqual([]);
+    expect(shellWrites("vitepress dev", "/repo")).toEqual([]);
+    expect(shellWrites("vitepress dev docs", "/repo")).toEqual([]);
+    expect(shellWrites("vitepress dev --outDir gen", "/repo")).toEqual([]);
+    expect(shellWrites("vitepress preview", "/repo")).toEqual([]);
+    expect(shellWrites("vitepress preview docs --outDir gen", "/repo")).toEqual([]);
+    expect(shellWrites("vitepress init", "/repo")).toEqual([]);
+    expect(shellWrites("vitepress build", "/repo")).toEqual([]);
+    expect(shellWrites("vitepress build gen", "/repo")).toEqual([]);
+    expect(shellWrites("vitepress build docs", "/repo")).toEqual([]);
+    expect(shellWrites("vitepress build --mpa", "/repo")).toEqual([]);
+    expect(shellWrites("vitepress build --base gen", "/repo")).toEqual([]);
+    expect(shellWrites("vitepress build --base=gen", "/repo")).toEqual([]);
+    expect(shellWrites("vitepress build --assetsBase gen", "/repo")).toEqual([]);
+    expect(shellWrites("vitepress build --target gen", "/repo")).toEqual([]);
+    expect(shellWrites("vitepress build --assetsInlineLimit 4096", "/repo")).toEqual([]);
+    expect(shellWrites("vitepress build --outDir", "/repo")).toEqual([]);
+    expect(shellWrites("vitepress build --outDir=", "/repo")).toEqual([]);
+    expect(shellWrites("vitepress build -- --outDir gen", "/repo")).toEqual([]);
+    expect(shellWrites("vitepress --outDir gen", "/repo")).toEqual([]);
+    expect(shellWrites("vitepress build --outDir --mpa", "/repo")).toEqual([]);
+    expect(shellWrites("vitepress gen", "/repo")).toEqual([]);
+    expect(shellWrites("vitepress build docs --base / --target modules", "/repo")).toEqual([]);
+  });
+});
