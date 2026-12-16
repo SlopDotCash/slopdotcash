@@ -1,0 +1,29 @@
+// spec/backend/wallets.md, "Public reuse requires an explicit choice for the effective signed claim"
+import { assert, describe, it } from "@effect/vitest"
+import { reuseProofOf } from "../src/wallets/publicReuse.vibe"
+
+const proof = {
+  id: "claim-1",
+  github_user_id: "42",
+  chain: "solana",
+  wallet_address: "11111111111111111111111111111111",
+  record_sha256: "a".repeat(64),
+  challenge_id: "challenge-1",
+  message: "message",
+  signature: "signature",
+  consumed_at: "2026-12-16T00:00:00.000Z",
+  expires_at: "2026-12-16T01:00:00.000Z",
+  enabled: 1,
+}
+
+describe("public reuse proof once", () => {
+  it("refuses two different proof rows for one claim", () => {
+    assert.deepStrictEqual(reuseProofOf([proof, { ...proof, enabled: 0 }]), undefined)
+    assert.deepStrictEqual(reuseProofOf([proof, { ...proof, challenge_id: "challenge-2" }]), undefined)
+  })
+  it("keeps one proof, named once or twice", () => {
+    assert.deepStrictEqual(reuseProofOf([proof]), proof)
+    assert.deepStrictEqual(reuseProofOf([proof, proof]), proof)
+    assert.deepStrictEqual(reuseProofOf([]), undefined)
+  })
+})

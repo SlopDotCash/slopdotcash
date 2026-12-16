@@ -20,6 +20,16 @@ schema ReuseProof {
   readonly enabled: number
 }
 
+export function reuseProofOf(rows: ReadonlyArray<ReuseProof>): ReuseProof | undefined {
+  const [first, ...rest] = rows
+  if (first === undefined) return undefined
+  const same = (row: ReuseProof) => row.id === first.id && row.github_user_id === first.github_user_id && row.chain === first.chain
+    && row.wallet_address === first.wallet_address && row.record_sha256 === first.record_sha256 && row.challenge_id === first.challenge_id
+    && row.message === first.message && row.signature === first.signature && row.consumed_at === first.consumed_at
+    && row.expires_at === first.expires_at && row.enabled === first.enabled
+  return rest.every(same) ? first : undefined
+}
+
 function reuseRecord(actor: string, claimId: string): Aggregate<ReuseProof | undefined, RowMismatch, never> {
   const source = sql`FROM effective_payment_wallet_claims w
     JOIN payment_wallet_authorizations a ON a.claim_id = w.id AND a.github_user_id = w.github_user_id
@@ -34,7 +44,10 @@ function reuseRecord(actor: string, claimId: string): Aggregate<ReuseProof | und
     reads: [sql`SELECT w.id, w.github_user_id, w.chain, w.wallet_address, w.record_sha256, a.challenge_id,
       c.message, a.signature, c.consumed_at, c.expires_at, COALESCE(r.public_reuse, 0) AS enabled ${source}`],
     decode: effect ([rows]: ReadonlyArray<Rows>) => {
-      return (try decoded(ReuseProof, rows ?? [], "payment wallet public reuse"))[0]
+      const found = try decoded(ReuseProof, rows ?? [], "payment wallet public reuse")
+      const proof = reuseProofOf(found)
+      if (found.length > 0 && proof === undefined) throw new RowMismatch({ text: "payment wallet public reuse", issue: "more than one proof row" })
+      return proof
     },
   }
 }
