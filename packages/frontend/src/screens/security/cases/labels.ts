@@ -244,7 +244,7 @@ export function eventActor(kind: string): Actor {
 
 /** @throws {never} */
 export function ownerResponse(record: SecurityCase): string | null {
-  const event = [...(record.events ?? [])].reverse().find((entry) => responseKinds.has(entry.kind) && entry.reason);
+  const event = [...(record.events ?? [])].reverse().find((entry) => responseKinds.has(entry.kind) && entry.reason?.trim());
   return event?.reason ?? null;
 }
 
