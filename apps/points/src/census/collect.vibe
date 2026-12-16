@@ -210,8 +210,12 @@ export effect function censusPass<E, R>(input: CensusInput, source: CensusSource
       const facts = hydrated[index].facts
       return { reference, facts, item: censusItem({ ...facts, id: input.identities.id(reference.nodeId) }, input.referenceTime) } satisfies CensusEntry
     })
+    const added = pageEntries.some((entry) => !entries.some((kept) => kept.item.id === entry.item.id))
     const recorded = run.send({ type: "recordPage", page: { ...counted, items: pageEntries.map((entry) => entry.item) } }) catch effect () => {
       return try broken(run, `Open ${source.label} cursor did not advance`)
+    }
+    if (!recorded.terminalSeen && !added) {
+      try broken(run, `Open ${source.label} pagination did not advance: page added no new references but claims another page`)
     }
     for (const entry of pageEntries) {
       if (!entries.some((kept) => kept.item.id === entry.item.id)) entries.push(entry)
