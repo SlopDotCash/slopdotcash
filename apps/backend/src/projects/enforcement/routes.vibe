@@ -223,6 +223,10 @@ effect function moderators() {
   return try (try Roles).snapshot("moderator")
 }
 
+export function reinstatementAppealOpen(projectAppealState: string, accountAppealTargets: ReadonlyArray<string>, selected: ReadonlyArray<string>): boolean {
+  return projectAppealState === "requested" || selected.some((githubId) => accountAppealTargets.includes(githubId))
+}
+
 function bannedIn(access: Loaded, projectId: string, githubId: string): boolean {
   return activeBans(access).some((ban) => ban.projectId === projectId && ban.githubId === githubId)
 }
@@ -235,7 +239,7 @@ effect function accountPlan(request: Request, row: ProjectRow, registry: Registr
   const projectRequest = projectRequestOf(registry)
   const context = { actor: { githubId: request.actor.githubId, login: request.actor.login }, reason: request.reason, evidenceReference: request.evidenceReference, moderators: try moderators() }
   if (request.action === "reinstate_accounts") {
-    if (restrictionAppeal(access, request.projectId) !== "requested" || !activeBans(access).some((ban) => ban.projectId === request.projectId)) throw refused(decisionRows.noOpenAppealAccount)
+    if (!reinstatementAppealOpen(restrictionAppeal(access, request.projectId), openAppealsOf(access, project).map((appeal) => String(appeal.target)), request.accounts.map((account) => account.githubId)) || !activeBans(access).some((ban) => ban.projectId === request.projectId)) throw refused(decisionRows.noOpenAppealAccount)
     if (request.accounts.length === 0) throw refused(decisionRows.invalidRequestSelectTheAccountsTo)
     for (const account of request.accounts) if (!bannedIn(access, request.projectId, account.githubId)) throw refused(decisionRows.accountNotBanned)
     const targets = request.accounts.map((account) => Number(account.githubId))

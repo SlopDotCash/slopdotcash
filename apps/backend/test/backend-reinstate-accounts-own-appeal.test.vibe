@@ -1,0 +1,12 @@
+// spec/backend/access.md, "One moderator decision reinstates selected accounts, each on its own appeal or the project's open request"
+import { assert, describe, it } from "@effect/vitest"
+import { reinstatementAppealOpen } from "../src/projects/enforcement/routes.vibe"
+
+describe("account reinstatement appeal gate", () => {
+  it("opens on a selected account's own appeal without a project appeal", () => {
+    assert.strictEqual(reinstatementAppealOpen("none", ["7"], ["7"]), true)
+    assert.strictEqual(reinstatementAppealOpen("requested", [], ["7"]), true)
+    assert.strictEqual(reinstatementAppealOpen("none", ["8"], ["7"]), false)
+    assert.strictEqual(reinstatementAppealOpen("denied", [], []), false)
+  })
+})
