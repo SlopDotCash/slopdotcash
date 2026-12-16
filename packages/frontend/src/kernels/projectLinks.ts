@@ -58,6 +58,12 @@ function nonPublicIpv4(hostname: string): boolean {
   );
 }
 
+const localSuffixes = [".local", ".internal", ".localhost", ".arpa", ".lan", ".home", ".corp", ".intranet", ".invalid", ".onion", ".alt"];
+
+function nonPublicName(hostname: string): boolean {
+  return hostname === "localhost" || localSuffixes.some((suffix) => hostname.endsWith(suffix));
+}
+
 const withScheme = (text: string) => (hostPortPattern.test(text) || !schemePattern.test(text) ? `https://${text}` : text);
 
 /** @throws {never} */
@@ -90,7 +96,7 @@ export function normalizeWebsiteInput(input: string): LinkInput {
   if (parsed === null) return { ok: false, error: "Enter a website address." };
   if (parsed.protocol !== "https:") return { ok: false, error: "Use an https:// address." };
   const hostname = parsed.hostname.replace(/\.$/u, "");
-  const refused = !httpsAddressPattern.test(value) || value.length > maxLinkLength || parsed.username !== "" || parsed.password !== "" || parsed.hash !== "" || !hostname.includes(".") || hostname.split(".").some((label) => label === "") || nonPublicIpv4(hostname) || /\s/u.test(value);
+  const refused = !httpsAddressPattern.test(value) || value.length > maxLinkLength || parsed.username !== "" || parsed.password !== "" || parsed.hash !== "" || !hostname.includes(".") || hostname.split(".").some((label) => label === "") || nonPublicIpv4(hostname) || nonPublicName(hostname) || /\s/u.test(value);
   return refused ? { ok: false, error: `Enter an https:// address of at most ${maxLinkLength} characters, without a #section.` } : { ok: true, value };
 }
 
