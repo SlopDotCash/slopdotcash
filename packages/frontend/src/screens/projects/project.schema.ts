@@ -56,7 +56,7 @@ export const ProjectRecord = Schema.Struct({
   status: Schema.Literals(["active", "paused"]),
   listingTier: Schema.optional(Schema.Literals(["featured", "community", "retired"])),
   participation: Schema.optional(Participation),
-  steward: Schema.Struct({ displayName: Schema.String, github: Schema.Struct({ profileUrl: Schema.String }) }),
+  steward: Schema.Struct({ displayName: Schema.String, github: Schema.Struct({ login: Schema.optional(Schema.String), profileUrl: Schema.String }) }).check(Schema.makeFilter((steward) => { const profile = URL.parse(steward.github.profileUrl); const login = steward.github.login; return steward.github.profileUrl.length <= 500 && /^https:\/\/[^/\\\s]/iu.test(steward.github.profileUrl) && profile !== null && profile.protocol === "https:" && profile.username === "" && profile.password === "" && profile.hash === "" && profile.origin === "https://github.com" && /^\/[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$/u.test(profile.pathname) && (login === undefined || (/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$/u.test(login) && profile.pathname.toLowerCase() === `/${login}`.toLowerCase())); }, { expected: "the steward profile URL points at its GitHub login" })),
   links: Schema.Struct({ repository: Schema.String }),
   repositories: Schema.Array(Repository),
   reward: Reward,
