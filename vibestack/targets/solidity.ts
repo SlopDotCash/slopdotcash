@@ -159,9 +159,9 @@ function canonicalizeAbiParam(param: Record<string, unknown>): string {
       .filter((c): c is Record<string, unknown> => typeof c === "object" && c !== null)
       .map(canonicalizeAbiParam)
       .join(",");
-    return `${base}(${inner})`;
+    return `${base}(${inner})${param.indexed ? " indexed" : ""}`;
   }
-  return base;
+  return `${base}${param.indexed ? " indexed" : ""}`;
 }
 
 function canonicalizeAbiEntries(abi: unknown): { key: string; entry: Record<string, unknown> }[] {
@@ -181,10 +181,12 @@ function canonicalizeAbiEntries(abi: unknown): { key: string; entry: Record<stri
           .filter((out): out is Record<string, unknown> => typeof out === "object" && out !== null)
           .map(canonicalizeAbiParam)
         : [];
-      const key = `${type}:${name}(${inputs.join(",")})${outputs.length ? `->(${outputs.join(",")})` : ""}`;
+      const stateMutability = typeof item.stateMutability === "string" ? item.stateMutability : undefined;
+      const anonymous = item.anonymous === true ? true : undefined;
+      const key = `${type}:${name}(${inputs.join(",")})${outputs.length ? `->(${outputs.join(",")})` : ""}:${stateMutability ?? ""}:${anonymous ? "anonymous" : ""}`;
       return {
         key,
-        entry: { type, name, inputs, ...(outputs.length ? { outputs } : {}) },
+        entry: { type, name, inputs, ...(outputs.length ? { outputs } : {}), ...(stateMutability ? { stateMutability } : {}), ...(anonymous ? { anonymous } : {}) },
       };
     })
     .sort((a, b) => a.key.localeCompare(b.key));
