@@ -698,6 +698,24 @@ describe("emulate/verify", () => {
     expect(kinds).toContain("extra-key");
   });
 
+  it("does not call a number a unix timestamp for a key that merely contains \"at\"", () => {
+    expect(extractShape({ status: 1733200000, format: 1733200000, chat: 1733200000 })).toEqual({
+      kind: "object",
+      fields: {
+        chat: { kind: "number" },
+        format: { kind: "number" },
+        status: { kind: "number" },
+      },
+    });
+    expect(extractShape({ sentAt: 1733200000, sent_at: 1733200000 })).toEqual({
+      kind: "object",
+      fields: {
+        sentAt: { kind: "number", volatile: "unix-timestamp" },
+        sent_at: { kind: "number", volatile: "unix-timestamp" },
+      },
+    });
+  });
+
   it("captures redacted real-API exchange and verifies emulator parity end-to-end", async () => {
     const realServer = await createEmulatorServer<Record<string, never>>({
       createInitial: () => ({}),
