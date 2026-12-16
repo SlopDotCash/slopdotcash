@@ -14,7 +14,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function hasKeys(value: Record<string, unknown>, keys: ReadonlyArray<string>): boolean {
-  return Object.keys(value).sort().join() === [...keys].sort().join();
+  return Object.keys(value).length === keys.length && keys.every((key) => Object.hasOwn(value, key));
 }
 
 function isText(value: unknown, max: number): value is string {
