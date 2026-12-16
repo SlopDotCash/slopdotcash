@@ -1,0 +1,22 @@
+// spec/backend/access.md, "A moderator bans each responsible account the investigation identified"
+import { assert, describe, it } from "@effect/vitest"
+import { activeBansOf } from "../src/access/store.vibe"
+
+const good = {
+  journal: [{ id: "enf-1", project_id: "proj-1", created_at: "2026-12-01T00:00:00Z", actor_github_id: "42" }],
+  bans: [{ enforcement_id: "enf-1", github_id: "7", github_login: "bad-actor" }],
+  releases: [],
+}
+
+describe("access active ban row", () => {
+  it("serves no unshaped active ban", () => {
+    assert.strictEqual(activeBansOf({ ...good, bans: [{ ...good.bans[0]!, github_id: "0" }] } as never), undefined)
+    assert.strictEqual(activeBansOf({ ...good, bans: [good.bans[0]!, good.bans[0]!] } as never), undefined)
+    assert.strictEqual(activeBansOf({ ...good, bans: [{ ...good.bans[0]!, enforcement_id: "enf-9" }] } as never), undefined)
+    assert.strictEqual(activeBansOf({ ...good, releases: [{ enforcement_id: "enf-2", ban_enforcement_id: "enf-9", github_id: "7" }] } as never), undefined)
+  })
+  it("keeps a shaped active ban", () => {
+    assert.strictEqual(activeBansOf(good as never)?.[0]?.githubId, "7")
+    assert.deepStrictEqual(activeBansOf({ ...good, releases: [{ enforcement_id: "enf-2", ban_enforcement_id: "enf-1", github_id: "7" }] } as never), [])
+  })
+})

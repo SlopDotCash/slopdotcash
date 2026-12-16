@@ -312,8 +312,23 @@ export interface AccountBan {
   readonly bannedBy: string
 }
 
-export function activeBans(loaded: Pick<Loaded, "journal" | "bans" | "releases">): ReadonlyArray<AccountBan> {
+export function activeBansOf(loaded: Pick<Loaded, "journal" | "bans" | "releases">): ReadonlyArray<AccountBan> | undefined {
+  const githubId = /^[1-9][0-9]{0,15}$/u
   const records = new Map(loaded.journal.map((row) => [row.id, row]))
+  const banKeys = loaded.bans.map((ban) => `${ban.enforcement_id}:${ban.github_id}`)
+  const releaseKeys = loaded.releases.map((release) => `${release.ban_enforcement_id}:${release.github_id}`)
+  const shaped = records.size === loaded.journal.length && new Set(banKeys).size === banKeys.length
+    && new Set(releaseKeys).size === releaseKeys.length
+    && loaded.bans.every((ban) => ban.enforcement_id.trim() !== "" && githubId.test(ban.github_id) && ban.github_login.trim() !== ""
+      && records.has(ban.enforcement_id))
+    && loaded.releases.every((release) => release.enforcement_id.trim() !== "" && githubId.test(release.github_id)
+      && banKeys.includes(`${release.ban_enforcement_id}:${release.github_id}`))
+    && loaded.bans.every((ban) => {
+      const record = records.get(ban.enforcement_id)
+      return record !== undefined && record.project_id.trim() !== "" && Number.isFinite(Date.parse(record.created_at))
+        && (record.actor_github_id === null || githubId.test(record.actor_github_id))
+    })
+  if (!shaped) return undefined
   const keys = new Map<string, number>()
   const keyOf = (key: string) => {
     const known = keys.get(key)
@@ -329,6 +344,12 @@ export function activeBans(loaded: Pick<Loaded, "journal" | "bans" | "releases">
     if (ban === undefined || record === undefined) return []
     return [{ projectId: record.project_id, recordId: record.id, githubId: ban.github_id, login: ban.github_login, bannedAt: record.created_at, bannedBy: record.actor_github_id ?? "" }]
   })
+}
+
+export function activeBans(loaded: Pick<Loaded, "journal" | "bans" | "releases">): ReadonlyArray<AccountBan> {
+  const bans = activeBansOf(loaded)
+  if (bans === undefined) throw new RowMismatch({ text: "maintainer bans", issue: "a stored maintainer ban row is not shaped" })
+  return bans
 }
 
 export function projectAppeal(loaded: Pick<Loaded, "journal" | "bans" | "releases">, projectId: string): string {
