@@ -97,7 +97,11 @@ const SECRET_VALUE_PATTERNS: readonly SecretPattern[] = [
   { name: "aws-access-key", regex: /\b(?:AKIA|ASIA)[0-9A-Z]{16}(?![0-9A-Z])/g },
   { name: "pypi-token", regex: /\bpypi-AgEI[A-Za-z0-9_-]{20,}\b/g },
   { name: "crates-token", regex: /\bcio[A-Za-z0-9]{20,}\b/g },
-  { name: "npm-token", regex: /\bnpm_[A-Za-z0-9]{20,}\b/g },
+{ name: "npm-token", regex: /\bnpm_[A-Za-z0-9]{20,}\b/g },
+  { name: "netbird-pat", regex: /\bnbp_[A-Za-z0-9_-]{16,}(?![A-Za-z0-9_-])/g },
+  { name: "clay-api-key", regex: /\bclay_scoped_[A-Za-z0-9_-]{16,}(?![A-Za-z0-9_-])/g },
+  { name: "devin-api-key", regex: /\bcog_[A-Za-z0-9_-]{16,}(?![A-Za-z0-9_-])/g },
+  { name: "scrapfly-api-key", regex: /\bscp-live-[A-Za-z0-9_-]{16,}(?![A-Za-z0-9_-])/g },
   {
     name: "rpc-provider-url-key",
     regex: /\b(?:https?|wss?):\/\/[a-z0-9.-]+\.(?:g\.alchemy\.com\/v2\/|infura\.io\/(?:ws\/)?v3\/|helius-rpc\.com\/\?api-key=)[A-Za-z0-9_-]{12,}/gi,
