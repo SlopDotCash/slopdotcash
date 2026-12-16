@@ -1,0 +1,15 @@
+// spec/backend/rewardAsset.md, "The reward asset's decimals come from one chain read when it is submitted or changed, never from the request"
+import { assert, describe, it } from "@effect/vitest"
+import { assetOf } from "../src/projects/store/codec.vibe"
+
+describe("reward asset chain", () => {
+  it("pairs no listed stablecoin with an unknown chain", () => {
+    assert.deepStrictEqual(assetOf({ reward: { chain: "foo" } } as never), { identity: "foo:", decimals: 0 })
+    assert.deepStrictEqual(assetOf({ reward: { chain: "" } } as never), { identity: ":", decimals: 0 })
+  })
+  it("keeps a shaped reward asset chain", () => {
+    assert.strictEqual(assetOf({ reward: {} } as never).identity, "base:0x833589fcd6edb6e08f4c7c32d4f71b54bda02913")
+    assert.strictEqual(assetOf({ reward: { chain: "solana" } } as never).decimals, 6)
+    assert.deepStrictEqual(assetOf({ rewardAsset: { network: "base", address: "0xABC", decimals: 6 } } as never), { identity: "base:0xabc", decimals: 6 })
+  })
+})

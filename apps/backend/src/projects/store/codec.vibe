@@ -106,9 +106,9 @@ export function assetIdentity(network: string, address: string): string {
 
 export function assetOf(manifest: Manifest): RewardAsset {
   if (manifest.rewardAsset !== undefined) return { identity: assetIdentity(manifest.rewardAsset.network, manifest.rewardAsset.address), decimals: manifest.rewardAsset.decimals }
-  const network = manifest.reward.chain ?? "base"
-  const listed = listedStablecoins[network] ?? listedStablecoins.base
-  return { identity: assetIdentity(network, listed.address), decimals: listed.decimals }
+  const network = (manifest.reward.chain ?? "base").toLowerCase()
+  const listed = listedStablecoins[network]
+  return listed === undefined ? { identity: assetIdentity(network, ""), decimals: 0 } : { identity: assetIdentity(network, listed.address), decimals: listed.decimals }
 }
 
 export const networkKeys: Readonly<Record<string, number>> = { base: 1, ethereum: 2, robinhood: 3, solana: 4 }
