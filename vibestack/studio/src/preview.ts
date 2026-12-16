@@ -159,14 +159,14 @@ function configuredTokenPaths(root: string): string[] {
   }
 }
 
-function findProjectTokensFile(root: string): string | undefined {
+export function findProjectTokensFile(root: string): string | undefined {
   const candidates = [
     ...configuredTokenPaths(root),
     path.join(root, "tokens.json"),
     path.join(root, "packages", "design-system", "tokens.json"),
     path.join(root, "template", "packages", "design-system", "tokens.json"),
   ];
-  return candidates.find((file) => fs.existsSync(file));
+  return candidates.find((file) => { try { return fs.statSync(file).isFile(); } catch { return false; } });
 }
 
 interface CachedTokens {
@@ -182,7 +182,7 @@ const tokensCache = new Map<string, CachedTokens>();
 
 function readProjectTokensCached(root: string): CachedTokens | undefined {
   const cached = tokensCache.get(root);
-  const tokenFile = cached && fs.existsSync(cached.file) ? cached.file : findProjectTokensFile(root);
+  const tokenFile = findProjectTokensFile(root);
   if (!tokenFile) {
     tokensCache.delete(root);
     return undefined;
