@@ -3,6 +3,8 @@ import { Schema } from "effect";
 import { ClientIdentifier, ModelIdentifier, ProviderIdentifier } from "../identity/model.schema.ts";
 import { CanonicalUint, Count, ExactUtc, Sha256, base64url, concreteIdentifier } from "./formats.schema.ts";
 
+const named = Schema.String.check(Schema.isPattern(/^\S(?:.*\S)?$/u));
+
 export const TRACE_AUTHORITY = "https://api.slop.cash";
 
 export const SchemaVersion = Schema.Literals(["1", "2"]);
@@ -55,8 +57,8 @@ export const TraceUpload = Schema.Struct({
 export const ProjectRunReceipt = Schema.Struct({
   schemaVersion: SchemaVersion,
   runId: RunId,
-  projectId: Schema.String,
-  repositoryId: Schema.String,
+  projectId: named,
+  repositoryId: named,
   startedAt: ExactUtc,
   completedAt: ExactUtc,
   provider: ProviderIdentifier,
