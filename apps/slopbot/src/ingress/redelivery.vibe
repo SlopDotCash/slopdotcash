@@ -1,0 +1,171 @@
+// spec/slopbot/webhookDelivery.md, "A failed delivery is redelivered at most three times, never once accepted, and at most 100 a run"
+import { isoAt } from "@repo/platform/clock"
+import { D1, allChunked, first, sql } from "@repo/platform/d1"
+import { type Exchange, decoded, defaultReadRetry, defaultTimeoutMs, exchanged, githubApi, githubJson, manualRedirects, parsed } from "@repo/platform/github"
+import { GitHubApp } from "@repo/platform/github/app"
+import { type Redelivery, acceptedDeliveryStatus, failedDeliveryStatus, noRedelivery, redeliveriesPerRun, redeliveryAttemptsPerGuid, redeliveryPagesPerRun, redeliverySettleSeconds, redeliveryWindowSeconds, redelivers } from "../../gen/slopbot__webhookDelivery.effect.vibe"
+import { GitHubAuthority } from "../access/facts.vibe"
+
+schema DeliveryEntry { readonly id: number; readonly guid: string; readonly delivered_at: string; readonly redelivery: boolean; readonly status_code: number }
+
+schema ScanRow { readonly examined: number; readonly walk_top: number | null; readonly walk_cursor: string | null }
+
+schema RecordRow { readonly guid: string; readonly attempts: number; readonly last_redelivered: number; readonly accepted: number }
+
+schema ChangedRow { readonly claimed: number }
+
+const DeliveryPage = Schema.Array(DeliveryEntry)
+const firstPage = "/app/hook/deliveries?per_page=100"
+const pageLimitBytes = 1024 * 1024
+const cursorPath = /^\/app\/hook\/deliveries\?[!-~]{1,1980}$/u
+
+export interface RedeliverySummary {
+  seen: number
+  failed: number
+  redelivered: number
+  skipped: number
+  pages: number
+}
+
+interface Walk {
+  top: number | null
+  url: string
+}
+
+function nextCursor(link: string | undefined, authority: string) {
+  const part = link?.split(",").find((entry) => /;\s*rel="next"(?:\s*;|\s*$)/u.test(entry))
+  const target = part === undefined ? undefined : /^\s*<([^<>]+)>/u.exec(part)?.[1]
+  const next = target === undefined ? null : URL.parse(target)
+  if (next === null || next.origin !== URL.parse(authority)?.origin) return undefined
+  const path = `${next.pathname}${next.search}`
+  return cursorPath.test(path) ? path : undefined
+}
+
+function ageSecondsOf(deliveredAt: string, nowMillis: number) {
+  const at = Date.parse(deliveredAt)
+  return Number.isFinite(at) ? Math.floor((nowMillis - at) / 1000) : redeliveryWindowSeconds + 1
+}
+
+function recordOf(row: RecordRow | undefined): Redelivery {
+  return row === undefined ? noRedelivery : { attempts: row.attempts, lastRedelivered: row.last_redelivered, accepted: row.accepted === 1 }
+}
+
+effect function scanState() {
+  const row = try first(ScanRow, sql`SELECT examined, walk_top, walk_cursor FROM slopbot_webhook_redelivery_scan WHERE id = 'github'`)
+  return row ?? { examined: 0, walk_top: null, walk_cursor: null }
+}
+
+effect function saveScan(examined: number, walk: Walk | undefined, at: string) {
+  const top = walk?.top ?? null
+  const cursor = top === null ? null : (walk?.url ?? null)
+  try (try D1).run(sql`INSERT INTO slopbot_webhook_redelivery_scan (id, examined, walk_top, walk_cursor, updated_at) VALUES ('github', ${examined}, ${top}, ${cursor}, ${at})
+    ON CONFLICT(id) DO UPDATE SET examined = MAX(examined, excluded.examined), walk_top = excluded.walk_top, walk_cursor = excluded.walk_cursor, updated_at = excluded.updated_at`)
+}
+
+effect function recordsOf(guids: ReadonlyArray<string>) {
+  const found = try allChunked(RecordRow, guids, (chunk) => sql`SELECT guid, attempts, last_redelivered, accepted FROM slopbot_webhook_redeliveries WHERE guid IN (SELECT value FROM json_each(${JSON.stringify(chunk)}))`)
+  return new Map(found.map((row) => [row.guid, row] as const))
+}
+
+effect function markAccepted(guid: string, at: string) {
+  try (try D1).run(sql`INSERT INTO slopbot_webhook_redeliveries (guid, attempts, last_redelivered, accepted, updated_at) VALUES (${guid}, 0, 0, 1, ${at})
+    ON CONFLICT(guid) DO UPDATE SET accepted = 1, updated_at = excluded.updated_at`)
+}
+
+effect function claimRedelivery(guid: string, delivery: number, at: string) {
+  const claimed = try first(ChangedRow, sql`INSERT INTO slopbot_webhook_redeliveries (guid, attempts, last_redelivered, accepted, updated_at) VALUES (${guid}, 1, ${delivery}, 0, ${at})
+    ON CONFLICT(guid) DO UPDATE SET attempts = attempts + 1, last_redelivered = excluded.last_redelivered, updated_at = excluded.updated_at
+    WHERE accepted = 0 AND attempts < ${redeliveryAttemptsPerGuid} AND last_redelivered < excluded.last_redelivered
+    RETURNING 1 AS claimed`)
+  return claimed !== undefined
+}
+
+effect function forgetOld(cutoff: string) {
+  try (try D1).run(sql`DELETE FROM slopbot_webhook_redeliveries WHERE updated_at < ${cutoff}`)
+}
+
+effect function walkDeliveries(summary: RedeliverySummary) {
+  const app = try GitHubApp
+  const configured = try Effect.serviceOption(GitHubAuthority)
+  const authority = ((Option.isSome(configured) ? configured.value.authority : undefined) ?? githubApi).replace(/\/+$/u, "")
+  const exchange: Exchange = { client: manualRedirects(try HttpClient.HttpClient), authority, userAgent: "slopbot", timeoutMs: defaultTimeoutMs, retry: defaultReadRetry }
+  const nowMillis = try Clock.currentTimeMillis
+  const at = try isoAt(nowMillis)
+  const scan = try scanState()
+  const resumed = scan.walk_top !== null && scan.walk_cursor !== null && cursorPath.test(scan.walk_cursor)
+  let walk: Walk = resumed ? { top: scan.walk_top, url: scan.walk_cursor ?? firstPage } : { top: null, url: firstPage }
+  const acceptedLater = new Set<string>()
+  while (summary.pages < redeliveryPagesPerRun) {
+    const url = walk.url
+    const bearer = Redacted.make(try app.appJwt())
+    const answer = exchanged(exchange, { method: "GET", url: `${authority}${url}`, accept: githubJson, bearer }, pageLimitBytes) catch effect (error) => {
+      if (url !== firstPage && (error._tag === "GitHubRefused" || error._tag === "NotFound" || error._tag === "GitHubMalformed")) {
+        try saveScan(scan.examined, undefined, at)
+      }
+      throw error
+    }
+    summary.pages += 1
+    const entries = try decoded(DeliveryPage, try parsed(answer.bytes, "/app/hook/deliveries"), "/app/hook/deliveries")
+    const records = try recordsOf([...new Set(entries.filter((entry) => failedDeliveryStatus(entry.status_code) || (entry.redelivery && acceptedDeliveryStatus(entry.status_code))).map((entry) => entry.guid))])
+    let ended = false
+    let full = false
+    for (const entry of entries) {
+      const age = ageSecondsOf(entry.delivered_at, nowMillis)
+      if (walk.top === null) {
+        if (age < redeliverySettleSeconds) continue
+        walk = { ...walk, top: entry.id }
+      }
+      if (entry.id <= scan.examined || age > redeliveryWindowSeconds) {
+        ended = true
+        break
+      }
+      summary.seen += 1
+      if (acceptedDeliveryStatus(entry.status_code)) {
+        acceptedLater.add(entry.guid)
+        if (entry.redelivery) try markAccepted(entry.guid, at)
+        continue
+      }
+      if (!failedDeliveryStatus(entry.status_code)) continue
+      summary.failed += 1
+      if (summary.redelivered >= redeliveriesPerRun) {
+        full = true
+        break
+      }
+      const record = recordOf(records.get(entry.guid))
+      if (!redelivers(entry.status_code, entry.id, age, record, acceptedLater.has(entry.guid), summary.redelivered) || !(try claimRedelivery(entry.guid, entry.id, at))) {
+        summary.skipped += 1
+        continue
+      }
+      const postBearer = Redacted.make(try app.appJwt())
+      exchanged(exchange, { method: "POST", url: `${authority}/app/hook/deliveries/${entry.id}/attempts`, accept: githubJson, bearer: postBearer, json: {} }, pageLimitBytes) catch effect (error) => {
+        try saveScan(scan.examined, walk, at)
+        throw error
+      }
+      summary.redelivered += 1
+    }
+    if (full) {
+      try saveScan(scan.examined, walk, at)
+      return summary
+    }
+    const next = ended ? undefined : nextCursor(answer.headers.link, authority)
+    if (next === undefined) {
+      try saveScan(walk.top ?? scan.examined, undefined, at)
+      return summary
+    }
+    walk = { ...walk, url: next }
+  }
+  try saveScan(scan.examined, walk, at)
+  return summary
+}
+
+export effect function redeliverFailedWebhooks() {
+  const summary: RedeliverySummary = { seen: 0, failed: 0, redelivered: 0, skipped: 0, pages: 0 }
+  const outcome = try Effect.exit(effect {
+    try walkDeliveries(summary)
+    try forgetOld(try isoAt((try Clock.currentTimeMillis) - redeliveryWindowSeconds * 1000))
+  })
+  const failure = Exit.isFailure(outcome) ? Cause.squash(outcome.cause) : undefined
+  const tag = typeof failure === "object" && failure !== null && "_tag" in failure && typeof failure._tag === "string" ? failure._tag : failure === undefined ? null : "Defect"
+  try Effect.logInfo("slopbot webhook redelivery", { ...summary, error: tag })
+  return summary
+}
