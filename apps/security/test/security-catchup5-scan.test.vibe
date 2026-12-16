@@ -235,6 +235,7 @@ describe('Scanner on verified evidence (spec/security/admission.md, "Every revie
     const clean = inspectRepository({ files: [{ path: "README.md", bytes: utf8("# Fixture\n") }, { path: "assets/logo.png", bytes: png }] })
     const source: unknown = try orDie(Effect.try(() => JSON.parse(new TextDecoder().decode(clean.inventory))))
     const altered: unknown = try orDie(Effect.try(() => JSON.parse(new TextDecoder().decode(clean.inventory).replace(sha256Of(png), "0".repeat(64)))))
+    const reordered: unknown = JSON.parse(JSON.stringify(source, (_key, value: unknown) => Array.isArray(value) || value === null || typeof value !== "object" ? value : Object.fromEntries(Object.entries(value).reverse())))
     assert.deepStrictEqual(
       {
         media: inspection.media.map((record) => [record.path, record.format, record.sha256]),
@@ -244,6 +245,7 @@ describe('Scanner on verified evidence (spec/security/admission.md, "Every revie
         reserved: inspection.visibilityGaps.filter((gap) => gap.startsWith("Repository path in the reserved template namespace")),
         retainedEqual: inventoryBinds(source, source, { artifacts: clean.artifacts }, []),
         retainedChanged: inventoryBinds(source, altered, { artifacts: clean.artifacts }, []),
+        retainedReordered: inventoryBinds(source, reordered, { artifacts: clean.artifacts }, []),
       },
       {
         media: [["assets/extended.webp", "webp", sha256Of(validVp8x)], ["assets/logo.png", "png", sha256Of(png)], ["assets/photo.jpg", "jpeg", sha256Of(validJpeg)], ["assets/photo.webp", "webp", sha256Of(validVp8l)], ["assets/text.gif", "gif", sha256Of(textGif)], ["assets/tiny.gif", "gif", sha256Of(imageGif)], ["fonts/Display.OTF", "sfnt", sha256Of(sfnt())], ["fonts/display.ttf", "sfnt", sha256Of(sfnt())], ["fonts/display.woff", "woff", sha256Of(woff(64, 0x774f4646))], ["fonts/display.woff2", "woff2", sha256Of(woff(48, 0x774f4632))]],
@@ -253,6 +255,7 @@ describe('Scanner on verified evidence (spec/security/admission.md, "Every revie
         reserved: ["Repository path in the reserved template namespace: slop-skill-template/SKILL.md"],
         retainedEqual: true,
         retainedChanged: false,
+        retainedReordered: true,
       },
     )
   })
