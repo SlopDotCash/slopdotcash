@@ -4,6 +4,7 @@ import { formatBaseUnits } from "@repo/settlement/kernels/amounts";
 const stableDecimals = 6;
 const decimalPattern = /^(?<whole>\d{1,3}(?:,\d{3})+|\d+)(?:\.(?<fraction>\d{1,6}))?$/u;
 const minorPattern = /^(?:0|[1-9][0-9]*)$/u;
+const maxMinorAmount = (1n << 128n) - 1n;
 
 function parseMinor(minor: string): bigint | undefined {
   return minorPattern.test(minor) ? BigInt(minor) : undefined;
@@ -23,10 +24,11 @@ export function parseStableDisplayToMinor(raw: string): string | undefined {
   const trimmed = raw.trim();
   const matched = decimalPattern.exec(trimmed);
   if (matched?.groups === undefined) return undefined;
-  const whole = (matched.groups.whole ?? "").replaceAll(",", "");
+  const whole = (matched.groups.whole ?? "").replaceAll(",", "").replace(/^0+(?=\d)/u, "");
+  if (whole.length > 33) return undefined;
   const fraction = (matched.groups.fraction ?? "").padEnd(stableDecimals, "0");
   const minor = BigInt(whole) * 1_000_000n + BigInt(fraction);
-  return minor > 0n ? minor.toString() : undefined;
+  return minor > 0n && minor <= maxMinorAmount ? minor.toString() : undefined;
 }
 
 export function defaultStartMonth(nowMs: number): string {
