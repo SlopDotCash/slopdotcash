@@ -26,8 +26,22 @@ export default {
       return globalThis.Response.json({ key }, { status: 201 });
     }
     if (request.method === "POST" && url.pathname === "/sql" && env.SLOP_DB !== undefined) {
-      const body = await request.json();
-      const queries = Array.isArray(body?.statements) ? body.statements : [];
+      let body;
+      try {
+        body = await request.json();
+      } catch {
+        return globalThis.Response.json({ error: "bad_request" }, { status: 400 });
+      }
+      const queries = body?.statements;
+      const wellFormed = (entry) =>
+        typeof entry === "string" ||
+        (entry !== null &&
+          typeof entry === "object" &&
+          typeof entry.sql === "string" &&
+          (entry.params === undefined || Array.isArray(entry.params)));
+      if (!Array.isArray(queries) || !queries.every(wellFormed)) {
+        return globalThis.Response.json({ error: "bad_request" }, { status: 400 });
+      }
       if (queries.length > 0) {
         const prepared = queries.map((entry) => {
           if (typeof entry === "string") return env.SLOP_DB.prepare(entry);
