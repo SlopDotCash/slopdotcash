@@ -1,0 +1,16 @@
+// spec/backend/projectComposition.md, "The setup status names one next state from the same checks"
+import { assert, describe, it } from "@effect/vitest"
+import { restrictionLabel } from "../src/projects/owner/setup.vibe"
+
+describe("restriction label", () => {
+  it("names only the ban kinds as banned", () => {
+    assert.strictEqual(restrictionLabel("ServiceBan"), "Banned")
+    assert.strictEqual(restrictionLabel("ModeratorBan"), "Banned")
+    assert.strictEqual(restrictionLabel("FlagQuarantine"), "Quarantined")
+    assert.strictEqual(restrictionLabel("ModeratorQuarantine"), "Quarantined")
+  })
+  it("names no ban for a clear or unknown restriction", () => {
+    assert.strictEqual(restrictionLabel("Clear"), "Clear")
+    assert.strictEqual(restrictionLabel("SomethingElse" as never), "Restricted")
+  })
+})

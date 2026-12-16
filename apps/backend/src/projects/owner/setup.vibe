@@ -65,8 +65,14 @@ export function setupCheckOf(manifest: Json, reads: Reads, actor: number): Setup
 type Restriction = Registry["security"]["restriction"]
 type Security = Registry["security"]
 
-function restrictionLabel(restriction: Restriction): string {
-  return restriction === "FlagQuarantine" || restriction === "ModeratorQuarantine" ? "Quarantined" : "Banned"
+export function restrictionLabel(restriction: Restriction): string {
+  return restriction === "FlagQuarantine" || restriction === "ModeratorQuarantine"
+    ? "Quarantined"
+    : restriction === "ServiceBan" || restriction === "ModeratorBan"
+      ? "Banned"
+      : restriction === "Clear"
+        ? "Clear"
+        : "Restricted"
 }
 
 interface Check {
