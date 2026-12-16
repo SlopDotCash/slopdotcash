@@ -960,9 +960,14 @@ export async function runQaCommand(
 
   const effectiveFlags = SUBCOMMAND_FLAGS[subcommand];
   if (effectiveFlags !== undefined) {
-    const ineffective = FLAG_ORDER.find(([flag, present]) => !effectiveFlags.includes(flag) && present(flags));
-    if (ineffective !== undefined) {
-      return fail(`--${ineffective[0]} does not take effect for qa ${subcommand}.`);
+    const ineffective = FLAG_ORDER.filter(([flag, present]) => !effectiveFlags.includes(flag) && present(flags)).map(
+      ([flag]) => `--${flag}`,
+    );
+    if (ineffective.length === 1) {
+      return fail(`${ineffective[0]} does not take effect for qa ${subcommand}.`);
+    }
+    if (ineffective.length > 1) {
+      return fail(`${ineffective.join(", ")} do not take effect for qa ${subcommand}.`);
     }
   }
 

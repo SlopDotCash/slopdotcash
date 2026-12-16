@@ -35,6 +35,10 @@ describe("qa flags that do not take effect for the subcommand", () => {
     try {
       for (const [argv, error] of [
         [["qa", "clean", "--status", "fail", "--json"], "--status does not take effect for qa clean."],
+        [
+          ["qa", "clean", "--status", "fail", "--note", "hi", "--json"],
+          "--status, --note do not take effect for qa clean.",
+        ],
         [["qa", "status", "--no-cache", "--json"], "--no-cache does not take effect for qa status."],
         [["qa", "plan", "--note", "hi", "--json"], "--note does not take effect for qa plan."],
         [["qa", "run", "--evidence", "bundle", "--json"], "--evidence does not take effect for qa run."],
