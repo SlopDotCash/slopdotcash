@@ -84,6 +84,7 @@ export function parsedRange(header: string | undefined, size: number): { readonl
   const match = header === undefined ? null : rangePattern.exec(header.trim());
   if (match === null) return undefined;
   const [, first = "", last = ""] = match;
+  if (first === "" && last === "") return "unsatisfiable";
   const range = byteRange(boundOf(first), boundOf(last), size);
   if (range.tag === "Unsatisfiable") return "unsatisfiable";
   return range.tag === "Bytes" ? { offset: range.offset, length: range.length } : undefined;
