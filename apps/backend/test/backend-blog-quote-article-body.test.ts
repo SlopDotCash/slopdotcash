@@ -13,7 +13,7 @@ describe("blog posting article body", () => {
       body: [
         { kind: "paragraph", text: "Before **bold**." },
         { kind: "quote", text: "A **bold** and *italic* `code` [link](https://example.com) quote.", cite: "" },
-        { kind: "code", text: "const marked = \"**kept**\";" },
+        { kind: "code", language: "", text: "const marked = \"**kept**\";" },
       ],
       status: "published",
       everPublished: true,
