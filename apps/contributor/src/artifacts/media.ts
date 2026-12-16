@@ -281,7 +281,10 @@ function webpMetadata(bytes: Uint8Array, complete: boolean): Dimensions | null {
       if (hasStillPayload && (width !== canvasWidth || height !== canvasHeight)) return null;
       width = canvasWidth;
       height = canvasHeight;
-    } else if (type === "VP8L" && available >= 5 && at(0) === 0x2f) {
+    } else if (type === "VP8L" && available >= 5) {
+      // The 3 version bits above the dimensions must be zero; a nonzero
+      // version is a bitstream this decoder cannot claim as an image.
+      if (at(0) !== 0x2f || view.getUint32(dataStart + 1, true) >>> 29 !== 0) return null;
       const bits = view.getUint32(dataStart + 1, true);
       width = (bits & 0x3fff) + 1;
       height = ((bits >>> 14) & 0x3fff) + 1;
