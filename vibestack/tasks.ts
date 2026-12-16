@@ -15,7 +15,7 @@ const ledgerInput = /^!(?:[A-Za-z0-9][A-Za-z0-9._-]*\/\*\/)?spec\/lock\.json$/;
 
 const VALUE_FLAGS = new Set([
   "--api", "--cache", "--cache-dir", "--concurrency", "--cpuprofile", "--cwd",
-  "--env-mode", "--experimental-space-id", "--filter", "-F", "--framework-inference",
+  "--env-mode", "--experimental-space-id", "--filter", "-F", "--framework-inference", "--global-deps",
   "--heap", "--log-order", "--log-prefix", "--output-logs", "--profile",
   "--remote-cache-timeout", "--remote-cache-upload-timeout", "--root-turbo-json",
   "--team", "--token", "--ui", "--verbosity",
@@ -26,7 +26,7 @@ const OPTIONAL_VALUE_FLAGS: Record<string, ReadonlySet<string>> = {
   "--summarize": new Set(["true", "false"]),
 };
 
-function invokedTasks(args: readonly string[]): string[] {
+export function invokedTasks(args: readonly string[]): string[] {
   const tasks: string[] = [];
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
