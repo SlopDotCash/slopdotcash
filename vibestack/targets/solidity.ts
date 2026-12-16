@@ -859,8 +859,22 @@ export function parseSlitherJson(stdout: string): SolidityAuditResult {
   const trimmed = stdout.trim();
   const start = trimmed.indexOf("{");
   if (start < 0) return { ok: true, tool: "slither", findings: [] };
+  let end = start;
+  let depth = 0;
+  let inString = false;
+  let escaped = false;
+  for (; end < trimmed.length; end++) {
+    const ch = trimmed[end]!;
+    if (inString) {
+      if (escaped) escaped = false;
+      else if (ch === "\\") escaped = true;
+      else if (ch === '"') inString = false;
+    } else if (ch === '"') inString = true;
+    else if (ch === "{") depth++;
+    else if (ch === "}" && --depth === 0) { end++; break; }
+  }
   try {
-    const parsed = JSON.parse(trimmed.slice(start)) as {
+    const parsed = JSON.parse(trimmed.slice(start, end)) as {
       results?: { detectors?: { impact?: string; check?: string; description?: string }[] };
     };
     const detectors = Array.isArray(parsed.results?.detectors) ? parsed.results.detectors : [];
