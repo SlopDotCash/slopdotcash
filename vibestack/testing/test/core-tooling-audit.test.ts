@@ -144,6 +144,26 @@ describe("redact.ts secret leak and DAG fixes", () => {
     expect(findSecrets({ session_id: value }).length).toBeGreaterThan(0);
     expect(redactPayload({ session_count: 3 })).toEqual({ session_count: 3 });
   });
+
+  it("redacts Creem and Vectara and Plain and SumUp credentials and flags them in findSecrets", () => {
+    const tokens = [
+      `creem_test_${"a1".repeat(16)}`,
+      `creem_live_${"b2".repeat(16)}`,
+      `zut_${"c3".repeat(16)}`,
+      `zwt_${"d4".repeat(16)}`,
+      `plainApiKey_${"e5".repeat(16)}`,
+      `sup_sk_${"f6".repeat(16)}`,
+    ];
+    for (const token of tokens) {
+      expect(redactStringSecrets(`leak ${token} end`)).toBe("leak [REDACTED] end");
+      expect(findSecrets({ note: token }).length).toBeGreaterThan(0);
+      expect(findSecrets(redactPayload({ note: token }))).toEqual([]);
+    }
+    const benign = `creem_short creem_test_short creem_live_short zut_short zwt_short plainApiKey_short sup_sk_short zqt_${"a7".repeat(16)} sup_pk_${"b8".repeat(16)}`;
+    expect(redactStringSecrets(benign)).toBe(benign);
+    expect(findSecrets({ note: benign })).toEqual([]);
+  });
+  });
 });
 
 describe("eslint.ts security, bypass, and false-positive fixes", () => {
