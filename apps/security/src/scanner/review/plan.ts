@@ -24,12 +24,13 @@ export function fittedAliasCount(base: number, aliasPrefix: number[], limit: num
   //@ ensures 0 <= \result && \result < aliasPrefix.length
   //@ ensures forall(n, 1 <= n && n <= \result ==> base + aliasPrefix[n] + n - 1 <= limit)
   //@ ensures \result + 1 < aliasPrefix.length ==> base + aliasPrefix[\result + 1] + \result > limit
+  if (!Number.isFinite(base) || !Number.isFinite(limit) || limit < 0) return 0;
   let fitted = 0;
   while (fitted + 1 < aliasPrefix.length) {
     //@ invariant 0 <= fitted && fitted < aliasPrefix.length
     //@ invariant forall(n, 1 <= n && n <= fitted ==> base + aliasPrefix[n] + n - 1 <= limit)
     //@ decreases aliasPrefix.length - fitted
-    if (base + aliasPrefix[fitted + 1] + fitted > limit) {
+    if (!Number.isFinite(aliasPrefix[fitted + 1]) || aliasPrefix[fitted + 1] < 0 || base + aliasPrefix[fitted + 1] + fitted > limit) {
       return fitted;
     }
     fitted = fitted + 1;
