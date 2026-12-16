@@ -22402,7 +22402,7 @@
     },
     {
       "path": "spec/points/census.md",
-      "sha256": "f40e802e90ff802cd8855bb2f23f7631908b7c8d15bda1a823c84b04c4dba4fa",
+      "sha256": "f145c95c7cd9e10ae078d438661f12c0137bf2923c54da9b0b4ffd9f0baea0ac",
       "module": "points__census",
       "stories": [
         {
@@ -22411,11 +22411,11 @@
         },
         {
           "heading": "Story: Reapply the current bands to eligible unpaid September and October work only",
-          "line": 610
+          "line": 620
         },
         {
           "heading": "Story: Delta collection",
-          "line": 646
+          "line": 656
         }
       ],
       "rules": [
@@ -22476,7 +22476,7 @@
         },
         {
           "heading": "Story: Collect a complete inventory and a decision for every item / Every retained item has a deterministic, fail-closed selection decision with all its reasons",
-          "line": 173,
+          "line": 183,
           "definitions": [
             "Reason",
             "Status",
@@ -22501,7 +22501,7 @@
         },
         {
           "heading": "Story: Collect a complete inventory and a decision for every item / Only a complete census is ready for publication",
-          "line": 240,
+          "line": 250,
           "definitions": [
             "alwaysItemsDistinct",
             "alwaysCursorsDistinct",
@@ -22514,7 +22514,7 @@
         },
         {
           "heading": "Story: Collect a complete inventory and a decision for every item / A maintainer claim counts only from a trusted association or a claim label, and a claim comment lapses after seven days",
-          "line": 260,
+          "line": 270,
           "definitions": [
             "claimMaxAgeMs",
             "ClaimSource",
@@ -22537,7 +22537,7 @@
         },
         {
           "heading": "Story: Collect a complete inventory and a decision for every item / A live collection spends at most 9,900 GraphQL cost points per rate-limit window, keeps a 100-point reserve and recollects a changed review census once within the same budget",
-          "line": 322,
+          "line": 332,
           "definitions": [
             "maxGenerationCost",
             "rateLimitReserve",
@@ -22574,7 +22574,7 @@
         },
         {
           "heading": "Story: Collect a complete inventory and a decision for every item / A split Search range whose children disagree with the parent count is repeated once",
-          "line": 441,
+          "line": 451,
           "definitions": [
             "searchSafeResultLimit",
             "minimumSearchSliceMs",
@@ -22607,7 +22607,7 @@
         },
         {
           "heading": "Story: Collect a complete inventory and a decision for every item / An optional discussion probe starts only with two available points and never waits for quota to probe",
-          "line": 523,
+          "line": 533,
           "definitions": [
             "probeCost",
             "ProbeAnswer",
@@ -22626,7 +22626,7 @@
         },
         {
           "heading": "Story: Collect a complete inventory and a decision for every item / Simulation samples include repeated cursors, count changes and blocked items",
-          "line": 563,
+          "line": 573,
           "definitions": [
             "human",
             "emptyPage",
@@ -22644,7 +22644,7 @@
         },
         {
           "heading": "Story: Reapply the current bands to eligible unpaid September and October work only / The band reapplication touches only eligible unpaid work from 1 September through 31 October 2026",
-          "line": 616,
+          "line": 626,
           "definitions": [
             "AwardStage",
             "BandedWork",
@@ -22661,7 +22661,7 @@
         },
         {
           "heading": "Story: Delta collection / A base is used only when its digests match and its last full read is under 8 days old",
-          "line": 648,
+          "line": 658,
           "definitions": [
             "baseMaxAgeMs",
             "BaseVerdict",
@@ -22674,7 +22674,7 @@
         },
         {
           "heading": "Story: Delta collection / A delta reads every item that search, the event log, the open list or the dirty list names as changed since the base, and every item a base record relates to one",
-          "line": 692,
+          "line": 704,
           "definitions": [
             "deltaLookbackMs",
             "changedSinceMs",
@@ -22690,7 +22690,7 @@
         },
         {
           "heading": "Story: Delta collection / A delta replaces every item it read again by node id, carries the rest of the base and drops what left the window",
-          "line": 750,
+          "line": 762,
           "definitions": [
             "inDeltaWindow",
             "baseKept",
@@ -22711,7 +22711,7 @@
         },
         {
           "heading": "Story: Delta collection / A delta reuses an unchanged item's saved answers and reads its journals, registry and feeds fresh",
-          "line": 805,
+          "line": 817,
           "definitions": [
             "reusesSaved",
             "lawStrictAndFullNeverReuse",
@@ -22723,7 +22723,7 @@
         },
         {
           "heading": "Story: Delta collection / A collection reads a base only for a delta, reads everything when the base cannot serve it, and saves a base only after it succeeded",
-          "line": 861,
+          "line": 873,
           "definitions": [
             "RequestedMode",
             "BaseStatus",
@@ -22737,7 +22737,7 @@
         },
         {
           "heading": "Story: Delta collection / A full read is saved before its last steps, and a later run finishes from it",
-          "line": 926,
+          "line": 938,
           "definitions": [
             "savedReadMaxAgeMs",
             "ResumeVerdict",
@@ -22749,7 +22749,7 @@
         },
         {
           "heading": "Story: Delta collection / A verify run compares a delta with a full read at the same cutoff and publishes the full read",
-          "line": 969,
+          "line": 981,
           "definitions": [
             "DifferenceVerdict",
             "differenceVerdict",
@@ -22762,7 +22762,7 @@
         },
         {
           "heading": "Story: Delta collection / A delta reads one in fifty unchanged merged pull requests live and saves no base when one scores differently",
-          "line": 1008,
+          "line": 1020,
           "definitions": [
             "deltaAuditOneIn",
             "auditSampled",
@@ -22802,15 +22802,15 @@
         },
         {
           "target": "./ingestion.md",
-          "line": 380
+          "line": 390
         },
         {
           "target": "./collectionMemo.md",
-          "line": 866
+          "line": 878
         },
         {
           "target": "./keptNodeAnswers.md",
-          "line": 867
+          "line": 879
         }
       ]
     },
@@ -26954,7 +26954,7 @@
     },
     {
       "path": "spec/points/window.md",
-      "sha256": "3f45f16f332f09cfb9d05388f514f973239d620af8c9b72f22765b6cf05459bd",
+      "sha256": "31a806c01fa516d278eee650bac326977e87c32efe11a42b8ccc439a91489abc",
       "module": "points__window",
       "stories": [
         {
@@ -26963,7 +26963,7 @@
         },
         {
           "heading": "Story: Keep a prize event's standing after the ledger moves on",
-          "line": 263
+          "line": 287
         }
       ],
       "rules": [
@@ -27042,21 +27042,24 @@
           ]
         },
         {
-          "heading": "Story: Publish one complete window with exact counts / A pull request that stops assembly is held for the run, at most twenty of them",
+          "heading": "Story: Publish one complete window with exact counts / A pull request that stops assembly is held for the run, up to a bound that still catches a systemic fault",
           "line": 158,
           "definitions": [
-            "maxAssemblyHolds",
+            "largerOf",
+            "assemblyHoldLimit",
             "assemblyRetried",
             "lawUnnamedRefusalStopsTheRun",
             "lawAssemblyHoldsBounded",
             "lawNamedRefusalIsHeld",
+            "lawNeverMostlyHeld",
             "namedValues",
-            "heldCountValues"
+            "heldCountValues",
+            "acceptedValues"
           ]
         },
         {
           "heading": "Story: Publish one complete window with exact counts / The snapshot lists every pull request held at assembly with the month it counts in, and the import stores the list with its batch",
-          "line": 210,
+          "line": 234,
           "definitions": [
             "assemblyHoldInMonth",
             "lawUnheldNeverReported",
@@ -27069,7 +27072,7 @@
         },
         {
           "heading": "Story: Publish one complete window with exact counts / Simulation samples include duplicates and every exclusion",
-          "line": 246,
+          "line": 270,
           "definitions": [
             "base",
             "eValues",
@@ -27082,7 +27085,7 @@
         },
         {
           "heading": "Story: Keep a prize event's standing after the ledger moves on / An external prize's event standing is stored once, after its deadline and on complete data, and never changes",
-          "line": 269,
+          "line": 293,
           "definitions": [
             "StandingStep",
             "standingRatingWait",
@@ -27116,11 +27119,11 @@
         },
         {
           "target": "../backend/projects.md",
-          "line": 273
+          "line": 297
         },
         {
           "target": "../settlement/prizePots.md",
-          "line": 275
+          "line": 299
         }
       ]
     },

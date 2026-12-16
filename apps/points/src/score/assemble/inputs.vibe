@@ -25,7 +25,7 @@ import { assertReviewRecordReceiptJoin, parseReviewRecordBlock } from "../attrib
 import type { Activity, Actor, AutomatedReview, ClosedPull, Commit, DirectCommitSource, ImplementationHistory, JointDecision, MergedPull, Penalty, Review, ScoreEvent, ScoringFacts, ScoringMode, TraceBinding } from "../facts.vibe"
 import { isBot, jointSpansMonths, traceDoublingFromMs } from "../facts.vibe"
 import { parseDirectCommitWorkUnitRecord, verifiedCoAuthors } from "../merges.vibe"
-import { type EvidenceActor, type JointCommit, type JointRead, type ValueDecision, assessmentOf, decisionMismatch, decisionsOf, jointOf } from "./decisions.vibe"
+import { type Assessed, type EvidenceActor, type JointCommit, type JointRead, type ValueDecision, assessmentOf, decisionMismatch, decisionsOf, gathered, jointOf } from "./decisions.vibe"
 import { assemblyHeldIds } from "./holds.vibe"
 import { creditedCommitAuthor, rewrittenBy } from "../../../gen/points__authorship.effect.vibe"
 
@@ -302,13 +302,19 @@ function rewrittenContextCommits(record: ReviewRecord, commits: ReadonlyArray<Jo
 
 effect function jointReads(joint: ReadonlyMap<string, ValueDecision>, rows: Collection["value"]["jointValueDecisions"]) {
   const reads = new Map<string, JointRead>()
+  const refusals: AssemblyRefused[] = []
   for (const row of rows) {
     const digest = joint.get(row.sourceId)?.latestDigest
     if (joint.get(row.sourceId)?.status !== "assessed" || digest === null || digest === undefined) continue
-    const read = reads.get(digest) ?? (try jointOf(row, assessmentSourceAt))
-    if (!read.indexed.includes(row.sourceId)) throw new AssemblyRefused({ message: "Joint decision index does not match its source members", pullRequestIds: [...new Set([row.sourceId, ...read.indexed])] })
+    const read: JointRead | undefined = reads.get(digest) ?? (jointOf(row, assessmentSourceAt) catch effect (error) => {
+      refusals.push(error)
+      return undefined
+    })
+    if (read === undefined) continue
+    if (!read.indexed.includes(row.sourceId)) refusals.push(new AssemblyRefused({ message: "Joint decision index does not match its source members", pullRequestIds: [...new Set([row.sourceId, ...read.indexed])] }))
     reads.set(digest, read)
   }
+  if (refusals.length > 0) throw gathered(refusals)
   return [...reads.values()]
 }
 
@@ -364,7 +370,7 @@ effect function evaluatedSources(collection: Collection, reviewed: ReadonlyArray
   const texts = new Map<string, PullTextSource>()
   for (const source of [...reviewed.flatMap(pullRequestTextSources), ...openPullRequests.flatMap(pullRequestTextSources), ...resolved.flatMap(issueTextSources), ...openIssues.flatMap(issueTextSources)]) {
     const existing = texts.get(source.id)
-    if (existing !== undefined && (existing.url !== source.url || existing.body !== source.body || existing.author?.id !== source.author?.id)) throw new AssemblyRefused({ message: `Evaluated source ${source.id} has conflicting GitHub records` })
+    if (existing !== undefined && (existing.url !== source.url || existing.body !== source.body || existing.author?.id !== source.author?.id) && collection.source.collectionMode === undefined) throw new AssemblyRefused({ message: `Evaluated source ${source.id} has conflicting GitHub records` })
     texts.set(source.id, source)
   }
   return { texts, artifacts }
@@ -540,12 +546,11 @@ export effect function assemblyInputs(collection: Collection, mode: ScoringMode,
   const decisions = try decisionsOf(value.valueDecisions, false)
   const joint = try decisionsOf(value.jointValueDecisions, true)
   const unavailableHeld = new Set(value.heldWorkUnits.flatMap((unit) => unit.sourceNodeIds))
-  for (const unit of value.heldWorkUnits) {
-    for (const id of unit.sourceNodeIds) {
-      const held = joint.get(id)
-      if (held === undefined || held.status !== "unresolved" || !held.sourceUnavailable || held.latestDigest !== unit.recordDigest) throw new AssemblyRefused({ message: heldBinding, pullRequestIds: unit.sourceNodeIds })
-    }
-  }
+  const unbound = value.heldWorkUnits.filter((unit) => unit.sourceNodeIds.some((id) => {
+    const held = joint.get(id)
+    return held === undefined || held.status !== "unresolved" || !held.sourceUnavailable || held.latestDigest !== unit.recordDigest
+  }))
+  if (unbound.length > 0) throw new AssemblyRefused({ message: heldBinding, pullRequestIds: [...new Set(unbound.flatMap((unit) => unit.sourceNodeIds))] })
   const attributionHeld = new Set(value.attributionHolds.map((hold) => hold.sourceId))
   const retained = new Map(value.retainedCommitCredits.map((credit) => [retainedKey(credit.pullRequestId, credit.commitSha), credit] as const))
   const valueActors = new Map<string, Actor>(value.valueActors.map((actor) => [actor.id, actor] as const))
@@ -584,6 +589,11 @@ export effect function assemblyInputs(collection: Collection, mode: ScoringMode,
   const detailed = new Set(work.plan.detailEligibleIds)
   const bodies = new Map<string, PullTextSource>()
   const pullSources = new Map<string, ReadonlyMap<string, PullTextSource>>()
+  const refusals: AssemblyRefused[] = []
+  const unassessable = (error: AssemblyRefused) => {
+    refusals.push(error)
+    return { assessment: null, reviewValues: [] } satisfies Assessed
+  }
   for (const repository of work.collections) {
     const records = new Map<string, ReviewRecord>([...repository.detailed, ...repository.reviewed].map((record) => [record.id, record] as const))
     const externalPrize = prizes.has(repository.target.projectId)
@@ -592,8 +602,8 @@ export effect function assemblyInputs(collection: Collection, mode: ScoringMode,
       if (repositoryOf.has(outcome.id)) continue
       repositoryOf.set(outcome.id, repository.target.id)
       const found = underValuePolicy(outcome.mergedAt) ? decisions.get(outcome.id) : undefined
-      const { assessment, reviewValues } = try assessmentOf(found, { id: outcome.id, repositories: names, acceptedAt: outcome.mergedAt }, assessmentSourceAt(outcome.mergedAt))
-      if (assessment?.tier === null) throw new AssemblyRefused({ message: decisionMismatch, pullRequestIds: [outcome.id] })
+      const { assessment, reviewValues } = assessmentOf(found, { id: outcome.id, repositories: names, acceptedAt: outcome.mergedAt }, assessmentSourceAt(outcome.mergedAt)) catch effect (error) => { return unassessable(error) }
+      if (assessment?.tier === null) refusals.push(new AssemblyRefused({ message: decisionMismatch, pullRequestIds: [outcome.id] }))
       const evidence = jointCommits.get(outcome.id)
       const record = records.get(outcome.id)
       const textSources = record === undefined ? [] : pullRequestTextSources(record)
@@ -622,7 +632,7 @@ export effect function assemblyInputs(collection: Collection, mode: ScoringMode,
         headRefOid: outcome.headRefOid,
         commits,
         reviews: reviewsOf(record?.reviews ?? [], try tracedReviews(record?.reviews ?? [], bySource, context)),
-        assessment,
+        assessment: assessment?.tier === null ? null : assessment,
         ratification: underValuePolicy(outcome.mergedAt) || detailed.has(outcome.id) ? (ratifications.get(outcome.id) ?? null) : null,
         reviewValues,
         externalPrize,
@@ -638,11 +648,11 @@ export effect function assemblyInputs(collection: Collection, mode: ScoringMode,
     for (const pull of repository.closedUnmerged) {
       if (repositoryOf.has(pull.id)) continue
       const closedAt = pull.closedAt
-      if (closedAt === null) throw new AssemblyRefused({ message: "Closed unmerged review source is outside its census" })
+      if (closedAt === null) throw new AssemblyRefused({ message: "Closed unmerged review source is outside its census", pullRequestIds: [pull.id] })
       repositoryOf.set(pull.id, repository.target.id)
       closedRecords.push(pull)
       const found = underValuePolicy(closedAt) ? decisions.get(pull.id) : undefined
-      const { assessment: decision, reviewValues } = try assessmentOf(found, { id: pull.id, repositories: names, acceptedAt: closedAt }, assessmentSourceAt(closedAt))
+      const { assessment: decision, reviewValues } = assessmentOf(found, { id: pull.id, repositories: names, acceptedAt: closedAt }, assessmentSourceAt(closedAt)) catch effect (error) => { return unassessable(error) }
       const assessment = mode === "historical" && decision?.tier === null ? null : decision
       closed.push({ id: pull.id, number: pull.number, repository: repository.target.id, project: repository.target.projectId, url: pull.url, title: pull.title, closedAt, author: pull.author, closedBy: pull.closedBy ?? null, ...(feeUnpaidOf(pull.labels) ? { feeUnpaid: true } : {}), headRefOid: pull.headRefOid, commits: evidenceCommits(jointCommits.get(pull.id), valueActors), reviews: reviewsOf(pull.reviews, untraced), assessment, reviewValues, externalPrize, ...(evaluationOf({ id: pull.id, author: pull.author, project: repository.target.projectId, createdAt: pull.createdAt, endedAt: closedAt }, evaluationRuns) ? { evaluationRun: true } : {}) })
     }
@@ -672,7 +682,8 @@ export effect function assemblyInputs(collection: Collection, mode: ScoringMode,
     else throw new AssemblyRefused({ message: memberRefused, pullRequestIds: [record.id] })
   }
   const hydrated = new Map<string, ReviewRecord>([...firstById(reviewed), ...closedRecords, ...collection.valueContextPullRequests].map((record) => [record.id, record] as const))
-  for (const read of reads) if (!spansPolicyStart(read.decision) && !jointSpansMonths(read.decision)) try currentMembers(read, joint, hydrated)
+  for (const read of reads) if (!spansPolicyStart(read.decision) && !jointSpansMonths(read.decision)) currentMembers(read, joint, hydrated) catch effect (error) => { refusals.push(error) }
+  if (refusals.length > 0) throw gathered(refusals)
   const penalties = try publishedPenalties(collection, closedRecords, repositoryOf)
   const ordered = [...merged].sort((left, right) => millisOf(right.mergedAt) - millisOf(left.mergedAt) || right.number - left.number || left.id.localeCompare(right.id))
   const sources: CoverageSource[] = [

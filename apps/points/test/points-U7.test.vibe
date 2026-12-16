@@ -373,6 +373,8 @@ it.effect('Merge deduplication: two PRs grouped into one work unit, and the same
     "Joint scoring requires current human decision and review sources for every member",
     "Detailed pull request PR_604 falls outside the verification window",
   ]))
+  const together = try Effect.flip(scoreSnapshot(facts([owner, overlapping, stale])))
+  try Effect.try(() => assert.deepStrictEqual(together instanceof FactsRefused ? [...together.pullRequestIds ?? []].sort() : [], ["PR_602", "PR_603"]))
 })
 
 const leo = actor("leo")

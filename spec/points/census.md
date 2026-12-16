@@ -90,7 +90,17 @@ In `full` and `delta` modes an item GitHub stops resolving while it is read
 or a review census) is left out in the same way without another read, logged
 by node id and put on the dirty list, and the rest is read with no
 recollection (operator decision, 15 December 2026: one vanished pull request
-had restarted a four-hour listing). A run that left any item out confirms,
+had restarted a four-hour listing). In `full` and `delta` modes a search
+result, pull request, issue, review-census entry or commit list that GitHub
+answers but that cannot be read whole (a missing merge time, a wrong type, a
+repeated cursor, totals that do not match) is isolated to that one item, left
+out in the same way, logged with its reason and put on the dirty list. A run
+leaves out at most one hundred such items and then stops, because more than
+that is a change in GitHub's answers and not a bad record (operator decision,
+16 December 2026: one malformed item must not end a thirteen-hour run). A
+merged pull request whose accepted implementation cannot be read stays
+unresolved for the run, and an evidence artifact that stays unavailable leaves
+only its own category unverified and its pull request on the dirty list. A run that left any item out confirms,
 before its evidence is read, that every repository still resolves to the same
 node; a repository that does not stops the run. Strict mode is unchanged.
 
@@ -659,8 +669,10 @@ again. Operator decision, 16 December 2026: the code digest is recorded but a
 different one no longer refuses the base, because every fix to the collector
 then cost a full read of many hours and no delta ever ran. The rules digest
 covers a collection read version, raised by hand when the meaning or shape of
-what a collection stores changes, and the pinned attribution and
-accepted-implementation rules; the one-in-fifty audit and the weekly full read
+what a collection stores changes, and the attribution and
+accepted-implementation rule versions, which are raised by hand as they are
+for the collection memo; a re-pinned hash of those rules without a version
+raised refuses nothing. The one-in-fifty audit and the weekly full read
 still catch a saved answer the new code would read differently. The registry
 digest covers each collected repository's id, owner, name, node id,
 integration branch, project and aliases, so an edited description refuses

@@ -4,8 +4,7 @@ import { randomId, sha256Hex } from "@repo/platform/crypto"
 import { documentLines, readDocument, revivedFromParts } from "./canonical.ts"
 import { millisOf } from "@repo/platform/clock"
 import type { Collection } from "../run/pipeline.vibe"
-import { implementationMemoRulesDigest } from "../implementation/memo.vibe"
-import { attributionRulesDigest } from "../memo/memo.vibe"
+import { attributionRulesVersion, implementationMemoRulesVersion } from "../memo/memo.vibe"
 import type { RepositoryRegistry } from "../../client/snapshot/schema.vibe"
 
 export const collectionBaseFormat = "slop-collection-base-v2"
@@ -158,7 +157,7 @@ export function baseUsable(base: CollectionBaseFile, run: BaseRun): BaseUse {
 }
 
 export effect function collectionRulesDigest() {
-  return try sha256Hex(JSON.stringify([collectionReadRulesVersion, attributionRulesDigest, implementationMemoRulesDigest]))
+  return try sha256Hex(JSON.stringify([collectionReadRulesVersion, attributionRulesVersion, implementationMemoRulesVersion]))
 }
 
 export effect function collectionRegistryDigest(registry: RepositoryRegistry) {

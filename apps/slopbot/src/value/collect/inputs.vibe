@@ -1,13 +1,13 @@
-// spec/points/census.md, "A delta reuses an unchanged item's saved answers and reads its journals, registry and feeds fresh"; spec/points/window.md, "Publication needs a verified complete census; a failure keeps the previous window"; spec/points/census.md, "Only a complete census is ready for publication"; spec/points/referenceDiscussion.md, "A counted discussion read binds the census source and never replaces the retained-copy proof"; spec/slopbot/valueEvidence.md, "Evidence is complete only when every listed page was read; a page cap never implies coverage"; spec/points/collectionMemo.md, "A collection reuses an earlier answer only while every input it was derived from is unchanged"; spec/points/collectionMemo.md, "The next memo records exactly the live version of every fenced answer and is written only after the snapshot"; spec/slopbot/historyReadAhead.md, "The in-order reader takes each empty warmed page once and reads every other page itself"; spec/slopbot/historyReadAhead.md, "A collection answers every history page from one copy of each repository's journals when the feed serves them"; spec/slopbot/valueHistory.md, "A successor consumes every affected predecessor and its complete source set"; spec/points/census.md, "A live collection spends at most 9,900 GraphQL cost points per rate-limit window, keeps a 100-point reserve and recollects a changed review census once within the same budget"; spec/slopbot/valueHistory.md, "The publisher and the collector read a record's source digest the same way"; spec/points/census.md, "A delta reads one in fifty unchanged merged pull requests live and saves no base when one scores differently"
+// spec/points/window.md, "A pull request that stops assembly is held for the run, up to a bound that still catches a systemic fault"; spec/points/census.md, "A delta reuses an unchanged item's saved answers and reads its journals, registry and feeds fresh"; spec/points/window.md, "Publication needs a verified complete census; a failure keeps the previous window"; spec/points/census.md, "Only a complete census is ready for publication"; spec/points/referenceDiscussion.md, "A counted discussion read binds the census source and never replaces the retained-copy proof"; spec/slopbot/valueEvidence.md, "Evidence is complete only when every listed page was read; a page cap never implies coverage"; spec/points/collectionMemo.md, "A collection reuses an earlier answer only while every input it was derived from is unchanged"; spec/points/collectionMemo.md, "The next memo records exactly the live version of every fenced answer and is written only after the snapshot"; spec/slopbot/historyReadAhead.md, "The in-order reader takes each empty warmed page once and reads every other page itself"; spec/slopbot/historyReadAhead.md, "A collection answers every history page from one copy of each repository's journals when the feed serves them"; spec/slopbot/valueHistory.md, "A successor consumes every affected predecessor and its complete source set"; spec/points/census.md, "A live collection spends at most 9,900 GraphQL cost points per rate-limit window, keeps a 100-point reserve and recollects a changed review census once within the same budget"; spec/slopbot/valueHistory.md, "The publisher and the collector read a record's source digest the same way"; spec/points/census.md, "A delta reads one in fifty unchanged merged pull requests live and saves no base when one scores differently"
 import { ChildProcessSpawner } from "effect/process"
 import { sha256Hex } from "@repo/platform/crypto"
 import { Git } from "@repo/platform/git"
 import type { MergeRecipe } from "@repo/platform/git/evidence"
 import { GitHub, GitHubUnavailable } from "@repo/platform/github"
 import { failureText, refusalDuring } from "@repo/platform/refusal"
-import { type AttributionMemoEntry, type AttributionMemoFence, type AttributionMemoResult, type AuthorRow, Graphql, type HistoryPage, type HistorySource, type LiveAnswer, type MemoSession, type ReplayHistory, ValueFeedUnavailable as FeedOutage, auditSample, auditedAt, canonicalJson, collectionMemoStatsLines, decisionReused, memoAccepts, sameFence } from "@repo/points/collect"
+import { type AttributionMemoEntry, type AttributionMemoFence, type AttributionMemoResult, type AuthorRow, Graphql, type HistoryPage, type HistorySource, type LiveAnswer, type MemoSession, type ReplayHistory, ValueFeedUnavailable as FeedOutage, auditSample, auditedAt, canonicalJson, collectionMemoStatsLines, decisionReused, memoAccepts, sameFence, assemblyHoldLimit } from "@repo/points/collect"
 import { isCreditEligibleCommitAuthor } from "@repo/points/client"
-import { type AttributionHold, type CensusOutcome, type HeldWorkUnit, type HistoricalClosedContext, type DecisionSources, type JointLegacy, type RetainedCommitCredit, type SourceDecision, type ValueActor, type ValueCensus, type ValuePrior, ValueEvidenceRefused, ValueFeedUnavailable, ValueInputs, type ValueInputsRead } from "@repo/ports/points"
+import { type AttributionHold, type CensusOutcome, type HeldWorkUnit, type HistoricalClosedContext, type DecisionSources, type JointLegacy, type RetainedCommitCredit, type SourceDecision, type ValueActor, type ValueCensus, type ValuePrior, assemblyHoldLimitation, ValueEvidenceRefused, ValueFeedUnavailable, ValueInputs, type ValueInputsRead } from "@repo/ports/points"
 import { WorkUnitHistoryRow } from "@repo/ports/slopbot"
 import { absentOn404 } from "../../context/load.vibe"
 import { type CommitPages, publicationCommitPages } from "../../import/commitPages.vibe"
@@ -120,6 +120,8 @@ interface Run {
   readonly reused: { attributionsTrusted: number; decisionsReused: number; jointDecisionsReused: number }
   recorder: AttributionRecorder | undefined
   readonly dirty: ValueCensus["dirty"]
+  readonly aside: Map<string, string>
+  readonly asideLimit: number
   readonly live: ReadonlySet<string>
 }
 
@@ -150,6 +152,26 @@ export type RetainedCredit =
 
 function refused(reason: string) {
   return new EvidenceRefused({ reason })
+}
+
+const oneSourceFailures: ReadonlySet<string> = new Set(["EvidenceRefused", "ValueRefused", "WorkUnitRefused", "MergeRefused", "RecoveryRefused", "HistoryUnreadable", "JointHistoryInvalid", "CarrierLineProofUnavailable", "ContextUnavailable", "SourceNodeUnavailable", "NotFound", "GitHubMalformed"])
+const oneSourceStatuses: ReadonlySet<number> = new Set([404, 409, 410, 422, 451])
+
+function aboutOneSource(error: { readonly _tag: string }) {
+  const status: unknown = Reflect.get(error, "status")
+  if (error._tag === "FeedRefused") return typeof status !== "number"
+  if (oneSourceFailures.has(error._tag) || refusalDuring(error, "") !== undefined) return true
+  if (typeof status !== "number") return false
+  return (error._tag === "GitHubRefused" && oneSourceStatuses.has(status)) || (error._tag === "GitHubUnavailable" && (status >= 500 || oneSourceStatuses.has(status)))
+}
+
+effect function setAside<E extends { readonly _tag: string }>(run: Run, outcome: CensusOutcome, stage: ValueReadStage, error: E): void!E {
+  const { dirty, aside } = run
+  if (dirty === undefined || !aboutOneSource(error) || (!aside.has(outcome.id) && aside.size >= run.asideLimit)) throw error
+  const reason = refusalDuring(error, stage) ?? failureText(error)
+  aside.set(outcome.id, reason)
+  dirty.add(outcome.id, `${stage} failed: ${reason}`)
+  try writeDiagnostic(run.options.attributionLog, `[slop.cash] ${outcome.id} (${outcome.url}) held for this run: ${stage} failed: ${reason}\n`)
 }
 
 function repositoryOf(url: string) {
@@ -307,8 +329,9 @@ effect function readActors(run: Run, batch: ReadonlyArray<string>) {
   const listed: ReadonlyArray<unknown> = nodes
   for (const [index, node] of listed.entries()) {
     const actor = resolvedUser(node, batch[index])
-    if (actor === undefined) throw refused("Value coauthor is not a resolved GitHub User identity")
-    run.actors.set(actor.id, actor)
+    if (actor !== undefined) run.actors.set(actor.id, actor)
+    else if (run.dirty === undefined) throw refused("Value coauthor is not a resolved GitHub User identity")
+    else run.unavailableActors.add(batch[index] ?? "")
   }
 }
 
@@ -393,7 +416,7 @@ function attributionFence(outcome: CensusOutcome, headRefOid: string, mergedAt: 
 }
 
 function memoResult(answer: AttributionAnswer): AttributionMemoResult | null {
-  if (answer.kind === "hold") return answer.limitations.includes(retainedDeferred) || answer.limitations.includes(actorUnavailable) || answer.limitations.includes(attributionSourceChanged) ? null : { kind: "hold", limitations: answer.limitations }
+  if (answer.kind === "hold") return answer.limitations.includes(retainedDeferred) || answer.limitations.includes(actorUnavailable) || answer.limitations.includes(attributionSourceChanged) || answer.limitations.includes(assemblyHoldLimitation) ? null : { kind: "hold", limitations: answer.limitations }
   return answer.kind === "none" ? { kind: "none" } : { kind: "authors", authors: answer.rows }
 }
 
@@ -447,6 +470,14 @@ effect function resolveRetainedAuthors(run: Run, outcome: CensusOutcome, mergedA
   return credits.length > 0 ? { kind: "authors", credits, rows } satisfies AttributionAnswer : noAttribution
 }
 
+effect function retainedAuthorsOrHold(run: Run, outcome: CensusOutcome, mergedAt: string, eligible: ReadonlySet<string>) {
+  const answer: AttributionAnswer = resolveRetainedAuthors(run, outcome, mergedAt, eligible) catch effect (error) => {
+    try setAside(run, outcome, "retained attribution", error)
+    return held([assemblyHoldLimitation])
+  }
+  return answer
+}
+
 effect function liveAttribution(run: Run, outcome: CensusOutcome, eligible: ReadonlySet<string>) {
   const mergedAt = outcome.mergedAt
   if (eligible.size === 0 || !present(mergedAt)) return { answer: noAttribution, recorded: undefined } satisfies LiveAttribution
@@ -454,7 +485,7 @@ effect function liveAttribution(run: Run, outcome: CensusOutcome, eligible: Read
   const { repository, identity } = try registered(run, repositoryId)
   const active = attributionRecorder([repositoryId, repository.id, ...repository.aliases], identity.id, outcome.number)
   run.recorder = active
-  const answer = try Effect.ensuring(resolveRetainedAuthors(run, outcome, mergedAt, eligible), Effect.sync(() => {
+  const answer = try Effect.ensuring(retainedAuthorsOrHold(run, outcome, mergedAt, eligible), Effect.sync(() => {
     run.recorder = undefined
   }))
   const memo = run.options.memo
@@ -933,6 +964,8 @@ effect function loaded(options: ValueInputsOptions, input: ValueCensus) {
     reused: { attributionsTrusted: 0, decisionsReused: 0, jointDecisionsReused: 0 },
     recorder: undefined,
     dirty: input.dirty,
+    aside: new Map(),
+    asideLimit: assemblyHoldLimit(input.attribution.length),
     live: input.live ?? new Set(),
   }
   const github = try GitHub
@@ -949,7 +982,11 @@ effect function loaded(options: ValueInputsOptions, input: ValueCensus) {
       try Effect.ensuring(effect {
         for (const [index, outcome] of input.value.entries()) {
           try reading.advance(index)
-          const decision = try outcomeDecision(run, outcome, index + 1, reading)
+          try registered(run, repositoryOf(outcome.url))
+          const decision = outcomeDecision(run, outcome, index + 1, reading) catch effect (error) => {
+            try setAside(run, outcome, "assessment decisions", error)
+            return undefined
+          }
           if (decision !== undefined) valueDecisions.push({ sourceId: outcome.id, decision })
         }
       }, reading.stop())
@@ -960,7 +997,7 @@ effect function loaded(options: ValueInputsOptions, input: ValueCensus) {
       jointValueDecisions: [...run.jointDecisions].map(([sourceId, decision]) => ({ sourceId, decision })),
       valueActors: [...run.actors.values()],
       retainedCommitCredits: found.credits,
-      attributionHolds: found.holds,
+      attributionHolds: [...found.holds.filter((hold) => !run.aside.has(hold.sourceId)), ...[...run.aside.keys()].map((sourceId) => ({ sourceId, limitations: [assemblyHoldLimitation] }))],
       heldWorkUnits: run.held,
       ...(run.jointLegacy.length === 0 ? {} : { jointLegacy: run.jointLegacy }),
       ...(run.decisionSources.length === 0 ? {} : { decisionSources: run.decisionSources }),

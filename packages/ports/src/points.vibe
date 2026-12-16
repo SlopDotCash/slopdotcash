@@ -134,6 +134,8 @@ export schema RetainedCommitCredit {
   readonly originalCommitSha: string
 }
 
+export const assemblyHoldLimitation = "assembly-refused"
+
 export schema AttributionHold {
   readonly sourceId: string
   readonly limitations: ReadonlyArray<string>
