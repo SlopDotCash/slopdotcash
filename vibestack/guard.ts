@@ -273,11 +273,46 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+/** The files an `ar` command writes: the archive itself for `d`, `m`, `q`, `r` and `s`, and the named members an `x` extracts under `--output` (or that directory when it names none); `p` and `t` only read. */
+function arWrites(rest: string[], dir: string): string[] {
+  let at = 0, output = dir, operation = "", modifiers = "";
+  const option = (): boolean => {
+    const word = rest[at] ?? "";
+    if (/^--(?:plugin|target|record-libdeps)$/.test(word) || word === "-l") { at += 2; return true; }
+    if (/^--(?:plugin|target|record-libdeps)=/.test(word) || word === "--thin" || word.startsWith("@") || /^-l./.test(word)) { at++; return true; }
+    if (word === "--output" && rest[at + 1]) { output = path.resolve(dir, rest[at + 1]!); at += 2; return true; }
+    if (word.startsWith("--output=")) { output = path.resolve(dir, word.slice("--output=".length)); at++; return true; }
+    return false;
+  };
+  const skipOptions = () => {
+    for (;;) {
+      if (at >= rest.length || !option()) return;
+    }
+  };
+  skipOptions();
+  const match = /^-?([dmpqrstx])([abcDfilMNoOPsSTuvV]*)$/.exec(rest[at] ?? "");
+  if (!match) return [];
+  operation = match[1]!; modifiers = match[2]!; at++;
+  skipOptions();
+  if (modifiers.includes("l")) at++;
+  if (/[abi]/.test(modifiers) || modifiers.includes("N")) at++;
+  const archive = rest[at++];
+  if (!archive || operation === "p" || operation === "t") return [];
+  if (operation !== "x") return [path.resolve(dir, archive)];
+  const members: string[] = [];
+  for (; at < rest.length; at++) {
+    if (option()) { at--; continue; }
+    if (!rest[at]!.startsWith("-")) members.push(path.join(output, path.basename(rest[at]!)));
+  }
+  return members.length ? members : [output];
+}
+
+/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and what `ar` writes, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
   return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    const archive = verb === "ar" ? arWrites(rest, dir) : [];
+    return [...writes, ...archive, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
