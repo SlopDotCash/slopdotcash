@@ -78,11 +78,11 @@ function findSolidityDeployScripts(cwd: string): string[] {
     .map((name) => `script/${name}`);
 }
 
-function cargoIsWorkspace(cwd: string): boolean {
+export function cargoIsWorkspace(cwd: string): boolean {
   const manifest = path.join(cwd, "Cargo.toml");
   if (!isFile(manifest)) return false;
   try {
-    return /^\s*\[workspace\]/m.test(fs.readFileSync(manifest, "utf8"));
+    return /^\s*\[\s*(?:workspace|"workspace"|'workspace')\s*(?:\]|\.)/m.test(fs.readFileSync(manifest, "utf8"));
   } catch {
     return false;
   }
