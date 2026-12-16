@@ -1,6 +1,6 @@
 // spec/frontend/views.md, "Model outcome statistics aggregate self-reported identities against accepted outcomes and never change a score"
 import { vectors } from "../kernels/vectors.ts";
-import { exactModelKey, modelIdentityKey } from "./modelIdentity.ts";
+import { clientKey, exactModelKey, modelIdentityKey } from "./modelIdentity.ts";
 
 export const identitiesFoldOnlyKnownProviderAliases = vectors<readonly [string, string], ReturnType<typeof modelIdentityKey>>(
   [
@@ -31,4 +31,19 @@ export const exactModelKeysRefuseBlankOrUnavailableModels = vectors<string, stri
     ["gpt-5", null],
   ],
   (identifier) => exactModelKey(identifier),
+);
+
+// spec/frontend/views.md, "Merge rate tables count opened, merged and closed pull requests per model and per client for a chosen month and hide rows below the sample minimum"
+export const clientNamesFoldTheirSpacing = vectors<string | null | undefined, string | null>(
+  [
+    ["Claude Code", "claude code"],
+    [" claude  code ", "claude code"],
+    ["claude\tcode", "claude code"],
+    ["claude\ncode", "claude code"],
+    ["", null],
+    ["   ", null],
+    [null, null],
+    [undefined, null],
+  ],
+  clientKey,
 );
