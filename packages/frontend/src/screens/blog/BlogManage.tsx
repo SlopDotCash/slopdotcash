@@ -125,9 +125,9 @@ function instantOf(local: string): string | null {
   return Number.isNaN(date.getTime()) ? null : date.toISOString();
 }
 
-function localInputOf(iso: string): string {
+export function localInputOf(iso: string): string {
   const date = new Date(iso);
-  return new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
+  return Number.isNaN(date.getTime()) ? "" : new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
 }
 
 export function BlogManageView({ view, onRetry }: { view: BlogScreen; onRetry: () => void }) {
