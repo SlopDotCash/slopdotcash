@@ -39,6 +39,7 @@ const Bounty = Schema.Struct({
     asset: Schema.optional(Schema.Struct({ kind: Schema.Literals(["native", "stablecoin", "token"]), symbol: Schema.String })),
   }),
   funding: Schema.Struct({ state: Schema.String }),
+  responseTargets: Schema.optional(Schema.Struct({ acknowledgeHours: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 336 })), triageBusinessDays: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 60 })), updateIntervalDays: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 60 })) })),
   capacity: Schema.optional(Schema.Struct({ closesAt: Schema.NullOr(Schema.String) })),
 });
 
