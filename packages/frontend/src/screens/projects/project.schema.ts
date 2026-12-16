@@ -15,7 +15,7 @@ const Asset = Schema.Struct({
   decimals: Schema.Number,
 });
 
-const Budget = Schema.Struct({ committedMinor: Schema.String, fundingState: Schema.Literals(["pledged", "committed"]), monthlyCapDisplay: Schema.String });
+const Budget = Schema.Struct({ committedMinor: Schema.String, fundingState: Schema.Literals(["pledged", "committed"]), monthlyCapDisplay: Schema.String, monthlyCapMinor: Schema.optional(Schema.String) }).check(Schema.makeFilter((budget) => budget.monthlyCapMinor === undefined || /^[1-9]\d*$/u.test(budget.monthlyCapMinor), { expected: "a review budget monthly cap stays positive when present" }));
 
 const Reward = Schema.Struct({
   kind: Schema.Literals(["monthly-pool", "external-prize-share"]),
