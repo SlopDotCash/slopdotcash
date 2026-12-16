@@ -658,33 +658,46 @@ pure val currentBandPointsValues = Set(10, 20)
 ### A base is used only when its digests match and its last full read is under 8 days old
 
 Operator decision, 12 December 2026. A successful collection may save what it
-read as a base file (`slop-collection-base-v1`) so that the next collection
+read as a base file (`slop-collection-base-v2`) so that the next collection
 re-reads only what changed since it. The base records the time of its last
 full read, the collection mode that produced it (`strict`, `full` or `delta`),
-and the digests of the collector code, the attribution rules and the project
-registry it was read under. A later run uses the base only when all three
-digests equal the run's own and the base's last full read is not more than
-eight days before the run and not after it; otherwise it reads everything again. A base the
+and the digests of the collector code, the collection rules and the project
+registry it was read under. A later run uses the base only when the rules and
+registry digests equal the run's own and the base's last full read is not more
+than eight days before the run and not after it; otherwise it reads everything
+again. Operator decision, 16 December 2026: the code digest is recorded but a
+different one no longer refuses the base, because every fix to the collector
+then cost a full read of many hours and no delta ever ran. The rules digest
+covers a collection read version, raised by hand when the meaning or shape of
+what a collection stores changes, and the attribution and
+accepted-implementation rule versions, which are raised by hand as they are
+for the collection memo; a re-pinned hash of those rules without a version
+raised refuses nothing. The one-in-fifty audit and the weekly full read
+still catch a saved answer the new code would read differently. The registry
+digest covers each collected repository's id, owner, name, node id,
+integration branch, project and aliases, so an edited description refuses
+nothing. The file is written and read in parts, with an item held in several
+lists written once, so its size is not bounded by the longest text the runtime
+can hold. A base the
 run cannot decode is not used either, and assembly, scoring, attribution and
 value rules are unchanged by it.
 
 ```quint
 pure val baseMaxAgeMs = 691200000
-type BaseVerdict = BaseFromFuture | BaseUsable | BaseTooOld | BaseCodeChanged | BaseRulesChanged | BaseRegistryChanged
-pure def baseVerdict(ageMs: int, codeSame: bool, rulesSame: bool, registrySame: bool): BaseVerdict =
+type BaseVerdict = BaseFromFuture | BaseUsable | BaseTooOld | BaseRulesChanged | BaseRegistryChanged
+pure def baseVerdict(ageMs: int, rulesSame: bool, registrySame: bool): BaseVerdict =
   if (ageMs < 0) BaseFromFuture
   else if (ageMs > baseMaxAgeMs) BaseTooOld
-  else if (not(codeSame)) BaseCodeChanged
   else if (not(rulesSame)) BaseRulesChanged
   else if (not(registrySame)) BaseRegistryChanged
   else BaseUsable
-pure def lawBaseUsableOnlyWhenEverythingMatches(ageMs: int, codeSame: bool, rulesSame: bool, registrySame: bool): bool =
-  baseVerdict(ageMs, codeSame, rulesSame, registrySame) == BaseUsable implies
-    (ageMs >= 0 and ageMs <= baseMaxAgeMs and codeSame and rulesSame and registrySame)
+pure def lawBaseUsableOnlyWhenEverythingMatches(ageMs: int, rulesSame: bool, registrySame: bool): bool =
+  baseVerdict(ageMs, rulesSame, registrySame) == BaseUsable implies
+    (ageMs >= 0 and ageMs <= baseMaxAgeMs and rulesSame and registrySame)
 pure def lawMatchingFreshBaseIsUsable(ageMs: int): bool =
-  (ageMs >= 0 and ageMs <= baseMaxAgeMs) implies baseVerdict(ageMs, true, true, true) == BaseUsable
-pure def lawOldBaseIsNeverUsable(ageMs: int, codeSame: bool, rulesSame: bool, registrySame: bool): bool =
-  ageMs > baseMaxAgeMs implies baseVerdict(ageMs, codeSame, rulesSame, registrySame) == BaseTooOld
+  (ageMs >= 0 and ageMs <= baseMaxAgeMs) implies baseVerdict(ageMs, true, true) == BaseUsable
+pure def lawOldBaseIsNeverUsable(ageMs: int, rulesSame: bool, registrySame: bool): bool =
+  ageMs > baseMaxAgeMs implies baseVerdict(ageMs, rulesSame, registrySame) == BaseTooOld
 pure val ageMsValues = Set(-1000, 0, 691199000, 691200000, 691201000)
 ```
 
@@ -876,7 +889,7 @@ like the base with `.discard` appended, which a run writes after an audit
 mismatch; the run says "discarded after an audit mismatch" and never removes
 the marker itself, the runner does when it makes a new base current), when
 the base is not usable (older than 8 days, a
-last full read in the future, or another code, rules or registry digest),
+last full read in the future, or another rules or registry digest),
 when the base lacks a section the delta needs (its saved acceptance answers,
 or a saved decision in an older shape, which is then simply not reused), and
 when the delta stops itself (more than six rounds or 5,000 items read again,
@@ -885,8 +898,8 @@ which a full read does not compare unless the repository was renamed).
 A delta or verify run that read everything records `full` everywhere it
 records a mode. The
 code digest of a base is the collection memo's code digest, and its rules
-digest covers the pinned attribution and accepted-implementation rule
-digests. The run writes a base only after its snapshot was written, and only
+digest covers the collection read version and the pinned attribution and
+accepted-implementation rule digests. The run writes a base only after its snapshot was written, and only
 to `SLOP_COLLECTION_BASE_OUT`, which may not name the base it read: the runner
 makes it the current base after the batch is imported and published, so a
 base saved by a run that never published is never used. The new base records
@@ -920,6 +933,49 @@ pure def lawOnlyDeltaOrVerifyUsesABase(requested: RequestedMode, base: BaseStatu
 pure def lawUnusableBaseReadsEverything(requested: RequestedMode, base: BaseStatus): bool =
   (base != BaseServes and requested != AskStrict) implies collectionPlan(requested, base) == PlanFull
 pure def lawFailedRunSavesNoBase(auditMismatch: bool): bool = not(baseSaved(false, auditMismatch))
+```
+
+### A full read is saved before its last steps, and a later run finishes from it
+
+Operator decision, 16 December 2026. From 11 to 16 December every full read
+ended on one refused record after 5 to 13 hours, and each failure threw away
+everything it had read. A `full` or `strict` run given
+`SLOP_COLLECTION_SAVEPOINT_OUT` now writes what it has read to that file
+(`slop-collection-savepoint-v1`, the base file's encoding): a `full` run once
+after the listing, accepted-implementation evidence and run evidence, and
+both modes once more when everything is read and only assembly and
+publication checks remain, replacing the first. A savepoint that cannot be
+written is said in one line and never stops the run. A run given
+`SLOP_COLLECTION_RESUME` finishes that read instead of starting one, with the
+code it now has: from the second savepoint it runs assembly and the
+publication checks and reads nothing from GitHub again; from the first it
+reads the value histories and what follows. It keeps the saved read's cutoff,
+mode, event-log sequence, start time and dirty list, so its snapshot and its
+base are the ones the first run would have written, and the next delta looks
+back to the first run's start. The saved read is used only when it is at most
+three days old and not from the future, was read under the run's own rules and
+registry digests, and, when the run is asked to be `strict`, was itself
+`strict`; otherwise the run says why in one line and reads as asked. A
+`strict` run saves no first savepoint, because its value histories must be
+read against the census of the same run. A delta saves none: it reads little.
+
+```quint
+pure val savedReadMaxAgeMs = 259200000
+type ResumeVerdict = ResumeUsable | ResumeFromFuture | ResumeTooOld | ResumeRulesChanged | ResumeRegistryChanged | ResumeNotStrict
+pure def resumeVerdict(ageMs: int, rulesSame: bool, registrySame: bool, strictAsked: bool, strictSaved: bool): ResumeVerdict =
+  if (ageMs < 0) ResumeFromFuture
+  else if (ageMs > savedReadMaxAgeMs) ResumeTooOld
+  else if (not(rulesSame)) ResumeRulesChanged
+  else if (not(registrySame)) ResumeRegistryChanged
+  else if (strictAsked and not(strictSaved)) ResumeNotStrict
+  else ResumeUsable
+pure def lawStrictFinishesOnlyAStrictRead(ageMs: int, rulesSame: bool, registrySame: bool): bool =
+  resumeVerdict(ageMs, rulesSame, registrySame, true, false) != ResumeUsable
+pure def lawSavedReadIsFreshAndUnderTheSameRules(ageMs: int, rulesSame: bool, registrySame: bool, strictAsked: bool, strictSaved: bool): bool =
+  resumeVerdict(ageMs, rulesSame, registrySame, strictAsked, strictSaved) == ResumeUsable implies
+    (ageMs >= 0 and ageMs <= savedReadMaxAgeMs and rulesSame and registrySame)
+pure def lawFreshSavedReadIsFinished(ageMs: int, strictSaved: bool): bool =
+  (ageMs >= 0 and ageMs <= savedReadMaxAgeMs) implies resumeVerdict(ageMs, true, true, strictSaved, strictSaved) == ResumeUsable
 ```
 
 ### A verify run compares a delta with a full read at the same cutoff and publishes the full read

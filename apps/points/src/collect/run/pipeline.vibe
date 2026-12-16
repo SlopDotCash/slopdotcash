@@ -1,4 +1,4 @@
-// spec/points/window.md, "Publication needs a verified complete census; a failure keeps the previous window"; spec/points/collectionMemo.md, "Commit statistics are reused only for the same repository node, commit node and object id"; spec/points/census.md, "Only a complete census is ready for publication"; spec/points/census.md, "A live collection spends at most 9,900 GraphQL cost points per rate-limit window, keeps a 100-point reserve and recollects a changed review census once within the same budget"; spec/points/authorship.md, "A fresh unassessed implementation is held when its acceptance repeats rewarded work or has no commit census"; spec/points/workUnits.md, "An evaluation pull request earns no accepted-work credit"; spec/points/census.md, "A delta replaces every item it read again by node id, carries the rest of the base and drops what left the window"; spec/points/census.md, "A delta reuses an unchanged item's saved answers and reads its journals, registry and feeds fresh"; spec/points/census.md, "Pages follow the cursor chain and a changed count stops the pass"; spec/points/census.md, "A collection reads a base only for a delta, reads everything when the base cannot serve it, and saves a base only after it succeeded"; spec/points/census.md, "A delta reads one in fifty unchanged merged pull requests live and saves no base when one scores differently"
+// spec/points/window.md, "Publication needs a verified complete census; a failure keeps the previous window"; spec/points/collectionMemo.md, "Commit statistics are reused only for the same repository node, commit node and object id"; spec/points/census.md, "Only a complete census is ready for publication"; spec/points/census.md, "A live collection spends at most 9,900 GraphQL cost points per rate-limit window, keeps a 100-point reserve and recollects a changed review census once within the same budget"; spec/points/authorship.md, "A fresh unassessed implementation is held when its acceptance repeats rewarded work or has no commit census"; spec/points/workUnits.md, "An evaluation pull request earns no accepted-work credit"; spec/points/census.md, "A delta replaces every item it read again by node id, carries the rest of the base and drops what left the window"; spec/points/census.md, "A delta reuses an unchanged item's saved answers and reads its journals, registry and feeds fresh"; spec/points/census.md, "Pages follow the cursor chain and a changed count stops the pass"; spec/points/census.md, "A collection reads a base only for a delta, reads everything when the base cannot serve it, and saves a base only after it succeeded"; spec/points/census.md, "A full read is saved before its last steps, and a later run finishes from it"; spec/points/census.md, "A delta reads one in fifty unchanged merged pull requests live and saves no base when one scores differently"
 import { isoAt, millisOf } from "@repo/platform/clock"
 import { utf8 } from "@repo/platform/crypto"
 import { failureText, refusalDuring } from "@repo/platform/refusal"
@@ -33,6 +33,7 @@ import { type ImplementationCollected, type ImplementationRequest, type JournalR
 import type { MemoSession } from "../memo/memo.vibe"
 import { type IssueRecord, type PullRequestRecord, type ReviewRecord, maxTransientAttempts } from "../merged/hydrate.vibe"
 import { type CollectionMode, type DecodedBase, deltaBaseProblem } from "../base/base.vibe"
+import type { EvidenceRead, SavedRead } from "../base/savepoint.vibe"
 import { type ChangedSet, type ChangedSources, changedSince } from "../delta/changed.vibe"
 import { type DeltaAudit, auditSampleOf, auditVerdicts, implementationVerdicts, readingOnly } from "../delta/audit.vibe"
 import { type DirtyList, type Rereads, churnList, dirtyList, rereadsOf } from "../delta/dirty.vibe"
@@ -70,6 +71,8 @@ export interface CollectRequest extends CollectOptions {
   readonly dirty?: DirtyList
   readonly auditValues?: ValueLoad
   readonly skipAudit?: boolean
+  readonly onSaved?: (read: SavedRead) => void!!
+  readonly resume?: SavedRead
 }
 
 export type ValueLoad = (census: ValueCensus) => ValueInputsRead!(ValueFeedUnavailable | ValueEvidenceRefused)
@@ -490,6 +493,30 @@ effect function generation(request: CollectRequest, bounds: WindowBounds, regist
   return generated
 }
 
+const allowanceQuery = `
+  query LeaderboardAllowance {
+    rateLimit { cost limit remaining resetAt }
+  }
+`
+
+effect function resumedGeneration(request: CollectRequest, bounds: WindowBounds, registry: RepositoryRegistry, recollection: Recollection, saved: SavedRead) {
+  if (saved.stage === "everything") {
+    if (request.onPhase !== undefined) try request.onPhase("assembling the snapshot")
+    const collection: Collection = { ...saved.collection, registry }
+    const raw = try (try SnapshotAssembly).assemble(collection)
+    const finished: Generated = { censuses: censusesOf(collection.work), collection, raw, reread: new Set<string>() }
+    return finished
+  }
+  const setup = try generationSetup(request, bounds)
+  try (try Graphql).execute(allowanceQuery, {})
+  const generated: Generated = try completedGeneration(request, bounds, registry, recollection, setup, identities(), saved.work, (try modeOf(request)) === "strict" ? "strict" : "full", undefined, undefined, saved)
+  return generated
+}
+
+function censusesOf(work: MergedWork<OpenCollection>) {
+  return work.collections.flatMap((repository) => [repository.open.census.issues.census, repository.open.census.pullRequests.census])
+}
+
 interface Generated {
   readonly censuses: ReadonlyArray<Census>
   readonly collection: Collection
@@ -534,15 +561,22 @@ function cachedJournal(implementation: ImplementationRequest | undefined) {
   return { ...implementation, journal } satisfies ImplementationRequest
 }
 
-effect function completedGeneration(request: CollectRequest, bounds: WindowBounds, registry: RepositoryRegistry, recollection: Recollection, setup: GenerationSetup, ids: Identities, collected: MergedWork<OpenCollection>, mode: CollectionMode, reuse?: DeltaReuse, auditSinceMs?: number) {
-  const { origin, historyProjects, targets, views, verificationFromMs } = setup
-  const implementationRequest = reuse === undefined ? request.implementation : cachedJournal(request.implementation)
+effect function evidenceRead(request: CollectRequest, implementationRequest: ImplementationRequest | undefined, bounds: WindowBounds, registry: RepositoryRegistry, views: ReadonlyMap<string, ProjectView>, ids: Identities, collected: MergedWork<OpenCollection>, mode: CollectionMode, reuse: DeltaReuse | undefined) {
   if (request.onPhase !== undefined) try request.onPhase("reading accepted implementation evidence")
   const acceptance = reuse?.base.implementation?.acceptanceNodes
   const saved = reuse === undefined || acceptance === undefined ? {} : { saved: { nodes: acceptance, unchanged: reuse.unchanged } }
   const implementation = implementationRequest === undefined ? undefined : try implementationFacts({ repositories: collected.collections, windowFrom: bounds.from, recordedThrough: bounds.to, request: implementationRequest, ...saved, ...(mode === "strict" ? {} : { reuseLineProofs: true as const }) })
   if (request.onPhase !== undefined) try request.onPhase("verifying run evidence")
   const { work, evidence } = try verifiedEvidence(collected, { bounds, ids, views, ...(request.dirty === undefined ? {} : { rereads: rereadsOf(request.dirty) }) }, registry.targets.map((target) => target.id), request.evidenceToken)
+  const read: EvidenceRead = { stage: "evidence", work, evidence, ...(implementation === undefined ? {} : { implementation }) }
+  return read
+}
+
+effect function completedGeneration(request: CollectRequest, bounds: WindowBounds, registry: RepositoryRegistry, recollection: Recollection, setup: GenerationSetup, ids: Identities, collected: MergedWork<OpenCollection>, mode: CollectionMode, reuse?: DeltaReuse, auditSinceMs?: number, resumed?: EvidenceRead) {
+  const { origin, historyProjects, targets, views, verificationFromMs } = setup
+  const implementationRequest = reuse === undefined ? request.implementation : cachedJournal(request.implementation)
+  const { work, evidence, implementation } = resumed ?? (try evidenceRead(request, implementationRequest, bounds, registry, views, ids, collected, mode, reuse))
+  if (request.onSaved !== undefined && resumed === undefined && mode === "full") try request.onSaved({ stage: "evidence", work, evidence, ...(implementation === undefined ? {} : { implementation }) })
   if (request.onPhase !== undefined) try request.onPhase("commit attributions and value histories")
   const { value, held } = try valueInputs(work, recollection, undefined, reuse, request.dirty)
   const contexts = try valueContextPullRequests(value.jointValueDecisions, censusSourceIds(work), request.dirty)
@@ -589,9 +623,10 @@ effect function completedGeneration(request: CollectRequest, bounds: WindowBound
     ...(directCommits.records.length === 0 ? {} : { directCommitRecords: directCommits.records }),
     ...(directCommits.actors.length === 0 ? {} : { directCommitActors: directCommits.actors }),
   }
+  if (request.onSaved !== undefined && reuse === undefined) try request.onSaved({ stage: "everything", collection })
   if (request.onPhase !== undefined) try request.onPhase("assembling the snapshot")
   const raw = try (try SnapshotAssembly).assemble(collection)
-  const censuses = work.collections.flatMap((repository) => [repository.open.census.issues.census, repository.open.census.pullRequests.census])
+  const censuses = censusesOf(work)
   const audit = reuse === undefined || auditSinceMs === undefined || request.skipAudit === true ? undefined : try finishedAudit(request, implementationRequest, bounds, recollection, collected, work, collection, raw, reuse, auditSinceMs)
   return { censuses, collection, raw, reread: new Set<string>() as ReadonlySet<string>, ...(audit === undefined ? {} : { audit }) }
 }
@@ -661,7 +696,10 @@ export effect function collectRun(given: CollectRequest) {
   const window = try windowRun()
   try startWindow(window, bounds)
   const output = request.output ?? defaultSnapshotPath
+  const resume = request.resume
+  if (resume !== undefined && mode === "delta") throw new CollectUsage({ message: "A delta collection cannot finish a saved read" })
   const refresh = effect {
+    if (resume !== undefined) return try recollectedOnce((recollection) => resumedGeneration(request, bounds, registry, recollection, resume))
     if (base === undefined) return try recollectedOnce((recollection) => generation(request, bounds, registry, recollection))
     const changed = try changedSince(base, bounds, registry, request.dirty ?? dirtyList())
     return try recollectedOnce((recollection) => deltaGeneration(request, bounds, registry, recollection, base, changed))
