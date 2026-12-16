@@ -26,6 +26,10 @@ it('refuses a project where a project steward GitHub actor and node ids are shap
   expect(projectOf(projectOfFields({ steward: { displayName: "Demo Labs", github: { profileUrl: "https://github.com/demo", actorId: "0123" } } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ steward: { displayName: "Demo Labs", github: { profileUrl: "https://github.com/demo", actorId: 12345 } } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ steward: { displayName: "Demo Labs", github: { profileUrl: "https://github.com/demo", nodeId: "U kg" } } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ steward: { displayName: "Demo Labs", github: { profileUrl: "https://github.com/demo", nodeId: "R" } } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ steward: { displayName: "Demo Labs", github: { profileUrl: "https://github.com/demo", nodeId: "====" } } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ steward: { displayName: "Demo Labs", github: { profileUrl: "https://github.com/demo", nodeId: "-" } } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ steward: { displayName: "Demo Labs", github: { profileUrl: "https://github.com/demo", nodeId: "AB=C" } } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ steward: { displayName: "Demo Labs", github: { profileUrl: "https://github.com/demo", nodeId: "" } } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ steward: { displayName: "Demo Labs", github: { profileUrl: "https://github.com/demo", nodeId: "R".repeat(101) } } }))).toBeUndefined();
 });
