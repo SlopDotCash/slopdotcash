@@ -21,6 +21,8 @@ it('reads a project where a reward fee names the rate of its rail (spec/frontend
   expect(projectOf(projectOfFields({ reward: { kind: "external-prize-share", monthlyCapMinor: "0", monthlyCapDisplay: "$0 platform pool", chain: null, feeBasisPoints: 1000 } }))).toBeDefined();
   expect(projectOf(projectOfFields({ reward: { kind: "external-prize-share", monthlyCapMinor: "0", monthlyCapDisplay: "$0 platform pool", chain: null, feeBasisPoints: 100 } }))).toBeDefined();
   expect(projectOf(projectOfFields({}))).toBeDefined();
+  expect(projectOf(projectOfFields({ reward: { kind: "monthly-pool", monthlyCapMinor: "500000000", monthlyCapDisplay: "$500", chain: "base", feeBasisPoints: 200 }, escrow: { deployments: [] } }))).toBeDefined();
+  expect(projectOf(projectOfFields({ reward: { kind: "external-prize-share", monthlyCapMinor: "0", monthlyCapDisplay: "$0 platform pool", chain: null, feeBasisPoints: 1000 }, escrow: { deployments: [{ network: "base-mainnet", vault: "0x1111111111111111111111111111111111111111" }] } }))).toBeDefined();
 });
 
 it('refuses a project where a reward fee names the rate of its rail does not hold (spec/frontend/projections.md, "Project visibility, collection and installation have separate predicates")', () => {
@@ -29,4 +31,5 @@ it('refuses a project where a reward fee names the rate of its rail does not hol
   expect(projectOf(projectOfFields({ reward: { kind: "monthly-pool", monthlyCapMinor: "500000000", monthlyCapDisplay: "$500", chain: "base", feeBasisPoints: 0 } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ reward: { kind: "external-prize-share", monthlyCapMinor: "0", monthlyCapDisplay: "$0 platform pool", chain: null, feeBasisPoints: 200 } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ reward: { kind: "external-prize-share", monthlyCapMinor: "0", monthlyCapDisplay: "$0 platform pool", chain: null, feeBasisPoints: 100.5 } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ reward: { kind: "monthly-pool", monthlyCapMinor: "500000000", monthlyCapDisplay: "$500", chain: "base", feeBasisPoints: 100 }, escrow: { deployments: [] } }))).toBeUndefined();
 });
