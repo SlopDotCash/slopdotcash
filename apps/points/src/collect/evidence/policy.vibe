@@ -93,7 +93,7 @@ function trustedArtifact(reference: Reference, paths: RepositoryPaths): TrustedA
   if (extension === undefined || extension === ".zip") return undefined
   const base = { url: url.href, presentation: reference.presentation, identity: `${url.origin}${url.pathname}`, extension }
   if (hostname === "github.com") {
-    if (userAttachmentPath.test(url.pathname) || paths.legacyAsset?.test(url.pathname) === true) return { ...base, kind: "opaque-upload" }
+    if (userAttachmentPath.test(url.pathname) || paths.legacyAsset?.test(url.pathname) === true) return { ...base, identity: `${url.origin}${url.pathname.toLowerCase()}`, kind: "opaque-upload" }
     if (paths.releaseAsset?.test(url.pathname) === true) return { ...base, kind: "release-upload" }
     return undefined
   }

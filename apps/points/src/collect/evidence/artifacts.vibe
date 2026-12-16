@@ -547,7 +547,10 @@ function unavailableMessage(unavailable: ReadonlyArray<UnavailableEvidenceArtifa
 
 function artifactIdentity(url: string) {
   const parsed = URL.parse(url)
-  return parsed === null ? undefined : `${parsed.protocol}//${parsed.hostname.toLowerCase()}${parsed.pathname}`
+  if (parsed === null) return undefined
+  const opaque = /^\/user-attachments\/assets\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(parsed.pathname)
+    || /^\/[^/]+\/[^/]+\/assets\/[0-9]+\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(parsed.pathname)
+  return `${parsed.protocol}//${parsed.hostname.toLowerCase()}${opaque ? parsed.pathname.toLowerCase() : parsed.pathname}`
 }
 
 function pullRequestRanks(pullRequests: ReadonlyArray<PullRequestRecord>) {
