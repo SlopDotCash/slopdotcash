@@ -28,14 +28,20 @@ const segments = [
 
 type Counts = { readonly merged: number; readonly open: number; readonly closed: number };
 
+export function mergedPercent(counts: Counts): number | null {
+  if (![counts.merged, counts.closed].every((count) => Number.isSafeInteger(count) && count >= 0)) return null;
+  const decided = counts.merged + counts.closed;
+  return decided === 0 ? null : Math.round((counts.merged * 100) / decided);
+}
+
 function PullRequestBar({ counts, login }: { counts: Counts; login: string }) {
   const total = counts.merged + counts.open + counts.closed;
-  const decided = counts.merged + counts.closed;
+  const percent = mergedPercent(counts);
   return (
     <section aria-label="Pull requests" className={profileCard}>
       <div className={profileCardHeading}>
         <h2 className={profileCardTitle}>Pull requests</h2>
-        {decided > 0 ? <span className="text-sm text-muted-foreground">{Math.round((counts.merged * 100) / decided)}% merged</span> : null}
+        {percent === null ? null : <span className="text-sm text-muted-foreground">{percent}% merged</span>}
       </div>
       {total > 0 ? (
         <div aria-hidden className="mt-4 flex h-3 w-full gap-0.5 overflow-hidden rounded-full">
