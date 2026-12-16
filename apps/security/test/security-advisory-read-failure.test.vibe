@@ -17,6 +17,7 @@ layer(webCrypto, { excludeTestServices: true })((it) => {
     try Effect.try(() => assert.strictEqual(privateReportProblem({ ...advisory, author: { ...advisory.author, type: "Bot" } }), "author.type is Bot"))
     try Effect.try(() => assert.strictEqual(privateReportOf({ ...advisory, author: null }), undefined))
     try Effect.try(() => assert.strictEqual(recordedReportOf({ ...advisory, submission: null, created_at: null, author: null }, advisory.ghsa_id)?.description, "d"))
+    try Effect.try(() => assert.deepStrictEqual(recordedReportOf({ ...advisory, vulnerabilities: [{ package: { ecosystem: "npm", name: "" } }, { package: { ecosystem: "", name: "pkg" } }, { package: { ecosystem: "npm", name: "left-pad" } }] }, advisory.ghsa_id)?.packages, ["npm:left-pad"]))
     try Effect.try(() => assert.strictEqual(recordedReportOf(advisory, "GHSA-2222-3333-4444"), undefined))
     try Effect.try(() => assert.strictEqual(recordedReportOf({ ...advisory, summary: "", description: "" }, advisory.ghsa_id), undefined))
   })

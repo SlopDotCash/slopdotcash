@@ -30,7 +30,14 @@ function text(value: unknown, max: number) {
 
 function packagesOf(value: unknown) {
   const entries = Array.isArray(value) ? value : []
-  return entries.map((entry) => record(record(entry)?.package)).map((found) => found === undefined ? "" : `${text(found.ecosystem, 40)}:${text(found.name, 200)}`).filter((name) => name.length > 1).slice(0, 20)
+  return entries
+    .flatMap((entry) => {
+      const found = record(record(entry)?.package)
+      const ecosystem = text(found?.ecosystem, 40)
+      const name = text(found?.name, 200)
+      return ecosystem.length > 0 && name.length > 0 ? [ecosystem + ":" + name] : []
+    })
+    .slice(0, 20)
 }
 
 export function privateReportOf(value: unknown): PrivateReport | undefined {
