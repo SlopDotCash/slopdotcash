@@ -273,11 +273,51 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+/**
+ * The directory a VuePress build writes when it is told where: the explicit `-d`/`--dest` of a
+ * `build` run, which the CLI reads relative to the working directory. A build naming no output
+ * directory is not counted: the `.vuepress/dist` default is the site config's `dest` to move.
+ * The source directory argument and an option value that merely names a config file, a
+ * temporary directory or a cache directory (`-c`/`--config`, `-t`/`--temp`, `--cache`) are not
+ * the build output, and the `dev` and `info` runs name no output directory.
+ */
+function vuepressWrites(rest: string[], dir: string): string[] {
+  if (rest[0] !== "build") return [];
+  const valued = new Set(["config", "temp", "cache"]);
+  let output: string | undefined;
+  const take = (at: number) => rest[at + 1] !== undefined && !rest[at + 1]!.startsWith("-") ? rest[at + 1] : undefined;
+  for (let at = 1; at < rest.length; at++) {
+    const word = rest[at]!;
+    if (word === "--") break;
+    if (word === "-h" || word === "--help" || word === "-v" || word === "--version") return [];
+    if (word.startsWith("--")) {
+      const eq = word.indexOf("=");
+      const name = eq === -1 ? word.slice(2) : word.slice(2, eq);
+      let value = eq === -1 ? undefined : word.slice(eq + 1);
+      if (value === undefined && (name === "dest" || valued.has(name))) { value = take(at); if (value !== undefined) at++; }
+      if (name === "dest") output = value || output;
+    } else if (/^-[A-Za-z]/.test(word)) {
+      for (let i = 1; i < word.length; i++) {
+        const letter = word[i]!;
+        if (letter === "h" || letter === "v") return [];
+        if (!"cdt".includes(letter)) continue;
+        let value: string | undefined = word.slice(i + 1).replace(/^=/, "") || undefined;
+        if (value === undefined) { value = take(at); if (value !== undefined) at++; }
+        if (letter === "d") output = value || output;
+        break;
+      }
+    }
+  }
+  return output === undefined ? [] : [path.resolve(dir, output)];
+}
+
+/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and the output directory of a `vuepress build`, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = command(words);
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    const verbWrites = verb === "vuepress" ? vuepressWrites(rest, dir) : [];
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...verbWrites].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
