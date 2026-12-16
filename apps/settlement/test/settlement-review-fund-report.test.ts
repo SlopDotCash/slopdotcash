@@ -126,6 +126,43 @@ describe("review fund giving report verification", () => {
     assert.deepStrictEqual(twice.violations, ["Duplicate receipt for acme/demo#1"]);
   });
 
+  it('refuses receipts from an inactive fund whose fee is zero (spec/settlement/reviewFund.md, "Story: Pay a flat fee for each qualifying review decision")', () => {
+    const entry = { ...receipt(1, "101"), amountBase: "0" };
+    const zeroReceipt = { ...entry, receiptSha256: computeReceiptSha256(fund, period, entry) };
+    const base: ReviewFundGivingReportPayload = {
+      ...report([zeroReceipt], [["101", 1, "0"]]),
+      feePerDecisionBase: "0",
+      maintainerCapBase: "0",
+      monthlyBudgetBase: "0",
+      totalPaidBase: "0",
+      counts: { counted: 1, paid: 1, stoppedAtMaintainerCap: 0, stoppedAtFundBudget: 0, excluded: 0 },
+      reportSha256: "0".repeat(64),
+      payouts: [],
+    };
+    const reportSha256 = computeReportSha256(base);
+    const inactive: ReviewFundGivingReportPayload = {
+      ...base,
+      reportSha256,
+      payouts: [{
+        githubUserId: "101",
+        githubLogin: "alice",
+        decisions: 1,
+        paidDecisions: 1,
+        grossBase: "0",
+        feeBase: "0",
+        netBase: "0",
+        sourceDigest: computePayoutSourceDigest(fund.fundId, period, "101", "0", reportSha256),
+        state: "paid",
+        paidTransaction: "0xpaidtx01",
+      }],
+    };
+    const verified = verifyGivingReport(inactive);
+    assert.strictEqual(verified.ok, false);
+    assert.deepStrictEqual(verified.violations, [
+      "Report terms are inactive with receipts or do not cover one decision fee",
+    ]);
+  });
+
   it('refuses a receipt decided outside the report month (spec/settlement/reviewFund.md, "Story: Pay a flat fee for each qualifying review decision")', () => {
     const outOfMonth = verifyGivingReport(
       report(
