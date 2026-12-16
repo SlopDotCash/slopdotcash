@@ -1,0 +1,16 @@
+// spec/backend/projects.md, "The maintainer share is an owner setting whose history only the server writes"
+import { assert, describe, it } from "@effect/vitest"
+import { cycleText } from "../src/projects/owner/manifest.vibe"
+
+describe("share cycle text", () => {
+  it("writes no unshaped share cycle", () => {
+    assert.strictEqual(cycleText(-1), "")
+    assert.strictEqual(cycleText(202613), "")
+    assert.strictEqual(cycleText(202600), "")
+    assert.strictEqual(cycleText(202601.5), "")
+  })
+  it("keeps a shaped share cycle", () => {
+    assert.strictEqual(cycleText(202601), "2026-01")
+    assert.strictEqual(cycleText(202612), "2026-12")
+  })
+})

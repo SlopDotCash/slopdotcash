@@ -182,8 +182,10 @@ function fixedReward(reward: Json): Json {
   return Object.fromEntries(Object.entries(reward).filter(([key]) => !["monthlyCapMinor", "monthlyCapDisplay", "cycleCaps", "chain", "currency", "feeBasisPoints", "honorSystem", "maintainerShare", "maintainerShareHistory", "payoutExclusions"].includes(key)))
 }
 
-function cycleText(month: number): string {
-  return `${String(Math.floor(month / 100)).padStart(4, "0")}-${String(month % 100).padStart(2, "0")}`
+export function cycleText(month: number): string {
+  const year = Math.floor(month / 100)
+  const within = month % 100
+  return Number.isSafeInteger(month) && year >= 1 && year <= 9999 && within >= 1 && within <= 12 ? `${String(year).padStart(4, "0")}-${String(within).padStart(2, "0")}` : ""
 }
 
 function withProspectiveShare(project: Project, before: Json, after: Json, nowIso: string): Json {
