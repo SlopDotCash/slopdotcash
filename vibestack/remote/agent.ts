@@ -10,11 +10,11 @@ const HERE = import.meta.dirname;
 export const AGENT_ENTRY = fs.existsSync(path.join(HERE, "box.ts")) ? "box.ts" : "box.js";
 
 /** Absolute paths of the agent's files: this directory's modules and bootstrap.sh, without tests or declarations. */
-export function agentFiles(): string[] {
-  return fs.readdirSync(HERE)
-    .filter((name) => /\.(?:ts|js|sh)$/.test(name) && !name.endsWith(".d.ts") && name !== "shim.sh")
+export function agentFiles(dir: string = HERE): string[] {
+  return fs.readdirSync(dir)
+    .filter((name) => /\.(?:ts|js|sh)$/.test(name) && !name.endsWith(".d.ts") && !/\.(?:test|spec)\.[tj]s$/.test(name) && name !== "shim.sh")
     .sort()
-    .map((name) => path.join(HERE, name));
+    .map((name) => path.join(dir, name));
 }
 
 export function agentDigest(files: readonly string[]): string {
