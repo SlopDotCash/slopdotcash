@@ -25,4 +25,6 @@ it('refuses a project where added repositories do not repeat the authority repos
   expect(projectOf(projectOfFields({ authority: { repositoryId: "123", repositoryNodeId: "R_kgDOdemo" }, repositories: [{ id: "demo/demo" }, { id: "demo/other", githubId: "123", nodeId: "R_kgDOother" }] }))).toBeUndefined();
   expect(projectOf(projectOfFields({ authority: { repositoryId: "123", repositoryNodeId: "R_kgDOdemo" }, repositories: [{ id: "demo/demo" }, { id: "demo/other", githubId: "456", nodeId: "R_kgDOdemo" }] }))).toBeUndefined();
   expect(projectOf(projectOfFields({ authority: { repositoryId: 123, repositoryNodeId: "R_kgDOdemo" }, repositories: [{ id: "demo/demo" }] }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ authority: { repositoryId: "", repositoryNodeId: "" }, repositories: [{ id: "demo/demo" }] }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ authority: { repositoryId: "0", repositoryNodeId: "R_kgDOdemo" }, repositories: [{ id: "demo/demo" }] }))).toBeUndefined();
 });

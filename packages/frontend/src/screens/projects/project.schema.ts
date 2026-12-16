@@ -47,7 +47,10 @@ const Participation = Schema.Union([
   Schema.Struct({ state: Schema.Literal("permission-required") }),
 ]);
 
-const AuthorityIdentity = Schema.Struct({ repositoryId: Schema.String, repositoryNodeId: Schema.String });
+const AuthorityIdentity = Schema.Struct({
+  repositoryId: Schema.String.check(Schema.makeFilter((value) => /^[1-9]\d{0,39}$/u.test(value), { expected: "added repositories do not repeat the authority repository identity" })),
+  repositoryNodeId: Schema.String.check(Schema.makeFilter((value) => value.length >= 1 && value.length <= 100 && /^[A-Za-z0-9_=-]+$/u.test(value), { expected: "added repositories do not repeat the authority repository identity" })),
+});
 
 export const ProjectRecord = Schema.Struct({
   id: Schema.String,
