@@ -25,9 +25,11 @@ export function concatenated(parts: ReadonlyArray<Uint8Array>): Uint8Array {
 
 /** @throws {never} */
 export function inflated(bytes: Uint8Array, compression: Compression, limit: number): Uint8Array | null {
+  if ((compression !== "br" && compression !== "gzip") || !Number.isSafeInteger(limit) || limit < 0) return null;
   try {
     const options = { maxOutputLength: Math.max(1, limit) };
-    return new Uint8Array(compression === "br" ? brotliDecompressSync(bytes, options) : gunzipSync(bytes, options));
+    const inflatedBytes = new Uint8Array(compression === "br" ? brotliDecompressSync(bytes, options) : gunzipSync(bytes, options));
+    return inflatedBytes.length <= limit ? inflatedBytes : null;
   } catch {
     return null;
   }
