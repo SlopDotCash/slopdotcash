@@ -1,0 +1,15 @@
+// spec/backend/repoRequests.md, "A flag counts for 90 days, renews in place and is withdrawn without being deleted"
+import { assert, describe, it } from "@effect/vitest"
+import { activeByName } from "../src/repoRequests/store.vibe"
+
+const flag = (repoId: string) => ({ repoId, account: "1", fullName: "Owner/Repo", createdAt: 0, flaggedAt: 500, expiresAt: 2000, withdrawn: false })
+
+describe("active flag by name", () => {
+  it("names no flag when two live flags share the name", () => {
+    assert.strictEqual(activeByName({ now: 1000, flags: [flag("1"), flag("2")] }, "owner/repo"), undefined)
+  })
+  it("keeps the one live flag of that name", () => {
+    assert.strictEqual(activeByName({ now: 1000, flags: [flag("1")] }, "owner/repo")?.repoId, "1")
+    assert.strictEqual(activeByName({ now: 1000, flags: [flag("1")] }, "owner/other"), undefined)
+  })
+})
