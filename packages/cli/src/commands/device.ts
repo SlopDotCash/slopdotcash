@@ -117,7 +117,7 @@ function isWildcardHost(host: string): boolean {
 }
 
 function isLoopbackHost(host: string): boolean {
-  const bare = unbracketHost(host).toLowerCase();
+  const bare = unbracketHost(host).toLowerCase().replace(/\.$/u, "");
   if (bare === "localhost" || bare === "localhost.") return true;
   if (net.isIPv4(bare)) return bare.startsWith("127.");
   const ipv6 = canonicalIpv6Bracketed(bare);
@@ -334,10 +334,11 @@ function parsePort(raw: string | undefined): number | undefined {
 }
 
 function validateHost(raw: string): string | undefined {
-  const bare = unbracketHost(raw);
+  const named = raw.endsWith(".") && !raw.endsWith("..") && !raw.includes(":") ? raw.slice(0, -1) : raw;
+  const bare = unbracketHost(named);
   const bracketMismatch = raw.startsWith("[") !== raw.endsWith("]");
   const invalidIpv6 = (raw.startsWith("[") || raw.endsWith("]") || raw.includes(":")) && (bracketMismatch || !net.isIPv6(bare));
-  if (raw.length === 0 || raw.startsWith("-") || raw.length > 253 || !VALID_HOST.test(raw) || invalidIpv6) {
+  if (raw.length === 0 || raw.startsWith("-") || raw.length > 253 || !VALID_HOST.test(named) || invalidIpv6) {
     return `Invalid host "${raw}". Provide a valid hostname or IP address without a leading "-".`;
   }
   return undefined;
