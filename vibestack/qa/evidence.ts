@@ -226,7 +226,7 @@ function matchesAny(value: string, patterns: readonly (string | RegExp)[] | unde
  * to any Playwright-compatible page and expose `collect(...)` and `detach()`.
  */
 export function attachQaProbes(page: QaPageLike, options: QaProbeOptions = {}): QaProbeHandle {
-  const minStatus = options.minErrorStatus ?? 400;
+  const minStatus = options.minErrorStatus !== undefined && Number.isFinite(options.minErrorStatus) ? options.minErrorStatus : 400;
   const fetchImpl = options.fetchImpl ?? globalThis.fetch;
   const consoleErrors: QaConsoleError[] = [];
   const pageErrors: string[] = [];
