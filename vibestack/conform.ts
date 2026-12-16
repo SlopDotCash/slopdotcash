@@ -248,10 +248,11 @@ function createBoundedLineReader(stream: NodeJS.ReadableStream, maxLineBytes: nu
   };
 }
 
-function resolveDriverCwd(root: string, cfg: ResolvedDriverConfig): string {
+export function resolveDriverCwd(root: string, cfg: ResolvedDriverConfig): string {
   const resolvedRoot = path.resolve(root);
   const driverCwd = cfg.cwd && cfg.cwd !== "." ? path.resolve(resolvedRoot, cfg.cwd) : resolvedRoot;
-  if (driverCwd !== resolvedRoot && !driverCwd.startsWith(`${resolvedRoot}${path.sep}`)) {
+  const rootPrefix = resolvedRoot.endsWith(path.sep) ? resolvedRoot : `${resolvedRoot}${path.sep}`;
+  if (driverCwd !== resolvedRoot && !driverCwd.startsWith(rootPrefix)) {
     throw new Error(`driver cwd "${cfg.cwd}" escapes project root`);
   }
   return driverCwd;
