@@ -90,6 +90,16 @@ it.effect('Evaluator awards keep their file bytes, and undefined entries and big
   })
 })
 
+it.effect('A record field set to undefined keeps its key, and a tag-named field beside it stays a record (spec/points/census.md, "A full read is saved before its last steps, and a later run finishes from it")', () => effect {
+  const work = { fields: { gone: undefined, kept: 1 }, bytes: { "$bytes": [1, 2], extra: undefined }, big: { "$bigint": "7", extra: undefined }, part: { "$part": 0, extra: undefined } }
+  const read = (try decodeBase(try encodeBase({ ...collection, work } as unknown as Collection, meta))).collection as unknown as { work: typeof work }
+  try Effect.try(() => {
+    assert.deepStrictEqual(read.work, work)
+    assert.isTrue(Object.hasOwn(read.work.fields, "gone"))
+    assert.isFalse(read.work.bytes instanceof Uint8Array)
+  })
+})
+
 it('A base whose last full read is in the future is not used (spec/points/census.md, "A base is used only when its digests match and its last full read is under 8 days old")', () => {
   assert.deepStrictEqual(baseUsable(base, run(lastFullMs - 1000)), { usable: false, reason: "last full read is in the future" })
   assert.deepStrictEqual(baseUsable(base, run(lastFullMs)), { usable: true })
