@@ -1,0 +1,15 @@
+// spec/backend/blog.md, "The administrators are emailed once, when a post is first live, and never again"
+import { assert, describe, it } from "@effect/vitest"
+import { noticeSettlementOf } from "../src/blog/store.vibe"
+
+describe("notice settlement count", () => {
+  it("settles a whole sent count", () => {
+    assert.deepStrictEqual(noticeSettlementOf(true, 3), { state: "sent", sent: 3 })
+    assert.deepStrictEqual(noticeSettlementOf(false, 0), { state: "failed", sent: 0 })
+  })
+  it("refuses an unshaped sent count", () => {
+    assert.deepStrictEqual(noticeSettlementOf(true, 0), undefined)
+    assert.deepStrictEqual(noticeSettlementOf(false, -1), undefined)
+    assert.deepStrictEqual(noticeSettlementOf(true, 1.5), undefined)
+  })
+})

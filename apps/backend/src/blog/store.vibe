@@ -284,6 +284,13 @@ export effect function claimNotice(id: string) {
   return (try (try D1).run(sql`UPDATE blog_posts SET notice_state = 'claimed', notice_at = ${at} WHERE id = ${id} AND ${live(at)} AND notice_state = 'none'`)) === 1
 }
 
+export function noticeSettlementOf(everySent: boolean, sent: number): { readonly state: "sent" | "failed"; readonly sent: number } | undefined {
+  if (!Number.isSafeInteger(sent) || sent < 0 || (everySent && sent === 0)) return undefined
+  return { state: everySent ? "sent" : "failed", sent }
+}
+
 export effect function settleNotice(id: string, everySent: boolean, sent: number) {
-  return (try (try D1).run(sql`UPDATE blog_posts SET notice_state = ${everySent ? "sent" : "failed"}, notice_sent = ${sent} WHERE id = ${id} AND notice_state = 'claimed'`)) === 1
+  const settlement = noticeSettlementOf(everySent, sent)
+  if (settlement === undefined) return false
+  return (try (try D1).run(sql`UPDATE blog_posts SET notice_state = ${settlement.state}, notice_sent = ${settlement.sent} WHERE id = ${id} AND notice_state = 'claimed'`)) === 1
 }
