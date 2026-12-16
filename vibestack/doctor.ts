@@ -257,7 +257,7 @@ const REPLACED = [
 const MAJORS: Record<string, number> = { tailwindcss: 4, alchemy: 2 };
 
 /** The versions pnpm-workspace.yaml's catalogs give each dependency: "" for the default (`catalog:` or `catalogs.default`), a name for each other of `catalogs:`. */
-function catalogs(workspace: string): Map<string, Map<string, string>> {
+export function catalogs(workspace: string): Map<string, Map<string, string>> {
   const found = new Map<string, Map<string, string>>();
   let block: "catalog" | "catalogs" | undefined, current: Map<string, string> | undefined, depth = 0;
   for (const raw of workspace.split(/\r?\n/)) {
@@ -267,7 +267,8 @@ function catalogs(workspace: string): Map<string, Map<string, string>> {
     const entry = /^\s*["']?([^"'\s:]+(?:\/[^"'\s:]+)?)["']?\s*:\s*(?:"([^"]*)"|'([^']*)'|([^"'\s]*))\s*$/.exec(line);
     const value = entry && (entry[2] ?? entry[3] ?? entry[4]);
     if (indent === 0) {
-      block = line.startsWith("catalog:") ? "catalog" : line.startsWith("catalogs:") ? "catalogs" : undefined;
+      const blockKey = /^["']?(catalogs?)["']?\s*:/.exec(line)?.[1];
+      block = blockKey === "catalog" || blockKey === "catalogs" ? blockKey : undefined;
       current = block === "catalog" ? found.set("", found.get("") ?? new Map()).get("") : undefined;
       continue;
     }
