@@ -64,7 +64,7 @@ export function sshOptions(target: SshTarget): string[] {
   ensureDir(controlDir());
   const options = [
     "-o", "ControlMaster=auto",
-    "-o", `ControlPath=${path.join(controlDir(), "%C")}`,
+    "-o", `ControlPath="${path.join(controlDir(), "%C").replaceAll('"', '\\"')}"`,
     "-o", "ControlPersist=600",
     "-o", "ServerAliveInterval=15",
     "-o", "ServerAliveCountMax=8",
