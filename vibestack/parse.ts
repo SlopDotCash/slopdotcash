@@ -367,9 +367,10 @@ function importsOf(text: string, scanned = scan(text)): SpecImport[] {
 }
 
 const LIST_HELPER_NAMES = Object.keys(LIST_HELPERS).join("|");
-const HAS_LIST_HELPER = new RegExp(`\\.(?:${LIST_HELPER_NAMES})\\s*\\(`);
-const LIST_HELPER_RE = new RegExp(`\\.(${LIST_HELPER_NAMES})(\\s*)\\(`, "g");
-const HAS_BUILTIN = new RegExp(`\\.(?:${Object.keys(BUILTINS).join("|")})\\s*\\(`);
+const GAP = String.raw`(?:\s|//[^\n]*|/\*[\s\S]*?\*/)*`;
+const HAS_LIST_HELPER = new RegExp(`\\.(?:${LIST_HELPER_NAMES})${GAP}\\(`);
+const LIST_HELPER_RE = new RegExp(`\\.(${LIST_HELPER_NAMES})(${GAP})\\(`, "g");
+const HAS_BUILTIN = new RegExp(`\\.(?:${Object.keys(BUILTINS).join("|")})${GAP}\\(`);
 
 /**
  * Rewrite `xs.every(x => e)`, `.some`, `.listMap` and `.includes(v)` into Quint's
@@ -453,7 +454,7 @@ export function expandBuiltins(text: string, module: string): { text: string; na
   if (!HAS_BUILTIN.test(text)) return { text, names: [] };
   const { mask } = scan(text);
   const used = new Set<string>();
-  const renamed = text.replace(/\.(\w+)\s*\(/g, (call, name: string, at: number) => ((mask[at] & SCAN_CODE) && Object.hasOwn(BUILTINS, name) ? (used.add(name), `.std_${name}_${module}(`) : call));
+  const renamed = text.replace(/\.(\w+)((?:\s|\/\/[^\n]*|\/\*[\s\S]*?\*\/)*)\(/g, (call, name: string, gap: string, at: number) => ((mask[at] & SCAN_CODE) && Object.hasOwn(BUILTINS, name) ? (used.add(name), `.std_${name}_${module}${gap.replace(/[^\n]/g, "")}(`) : call));
   return { text: renamed + [...used].map((n) => `\npure def std_${n}_${module}${BUILTINS[n]}`).join(""), names: [...used].map((n) => `std_${n}_${module}`) };
 }
 
