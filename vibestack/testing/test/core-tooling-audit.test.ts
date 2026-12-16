@@ -144,6 +144,24 @@ describe("redact.ts secret leak and DAG fixes", () => {
     expect(findSecrets({ session_id: value }).length).toBeGreaterThan(0);
     expect(redactPayload({ session_count: 3 })).toEqual({ session_count: 3 });
   });
+
+  it("redacts Porkbun and Modal secret keys and GitBook and LlamaCloud API keys and flags them in findSecrets", () => {
+    const tokens = [
+      `sk1_${"A1".repeat(16)}`,
+      `sk1_sb_${"A1".repeat(16)}`,
+      `as-${"A1".repeat(16)}`,
+      `gb_api_${"A1".repeat(20)}`,
+      `llx-${"A1".repeat(20)}`,
+    ];
+    for (const token of tokens) {
+      expect(redactStringSecrets(`leak ${token} end`)).toBe("leak [REDACTED] end");
+      expect(findSecrets({ note: token }).length).toBeGreaterThan(0);
+      expect(findSecrets(redactPayload({ note: token }))).toEqual([]);
+    }
+    const benign = "porkbun sk1_ prefix, modal as- prefix, gitbook gb_api_ prefix, llamacloud llx- prefix";
+    expect(redactStringSecrets(benign)).toBe(benign);
+    expect(findSecrets({ note: benign })).toEqual([]);
+  });
 });
 
 describe("eslint.ts security, bypass, and false-positive fixes", () => {
