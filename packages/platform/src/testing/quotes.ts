@@ -66,6 +66,7 @@ export function parsedJson(text: string): unknown {
 
 /** @throws {never} */
 export function held(signal: AbortSignal, holdMs: number): Promise<void> {
+  if (!Number.isFinite(holdMs) || holdMs <= 0) return Promise.resolve();
   const until = AbortSignal.any([signal, AbortSignal.timeout(holdMs)]);
   return new Promise((resolve) => {
     if (until.aborted) resolve();
