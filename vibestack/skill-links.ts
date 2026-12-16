@@ -311,12 +311,17 @@ function editAgentHooks(project: string, warn: (message: string) => void, remove
  */
 export const linkAgentHooks = (project: string, warn: (message: string) => void) => optedOut(project) ? [] : editAgentHooks(project, warn, false);
 
+/** Whether `dir` is `parent` or under it; a child named `..foo` is under it, not above it. */
+export function insideDir(parent: string, dir: string): boolean {
+  const relative = path.relative(parent, dir);
+  return relative === "" || (relative !== ".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative));
+}
+
 /** Where this clone keeps the worktree hook: its git common directory, the hooks directory git runs, and whether that is inside the git directory. */
 function hookPlace(project: string) {
   const [gitDir, common, hooks] = git(project, ["rev-parse", "--path-format=absolute", "--absolute-git-dir", "--git-common-dir", "--git-path", "hooks"])?.split("\n") ?? [];
   if (!hooks) return undefined;
-  const relative = path.relative(common, hooks);
-  return { inMain: gitDir === common, common, hooks, inside: !relative.startsWith("..") && !path.isAbsolute(relative), launcher: path.join(common, LAUNCHER) };
+  return { inMain: gitDir === common, common, hooks, inside: insideDir(common, hooks), launcher: path.join(common, LAUNCHER) };
 }
 type HookPlace = NonNullable<ReturnType<typeof hookPlace>>;
 
