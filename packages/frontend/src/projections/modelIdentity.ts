@@ -1,5 +1,5 @@
 // spec/frontend/views.md, "Model outcome statistics aggregate self-reported identities against accepted outcomes and never change a score"; spec/frontend/views.md, "Merge rate tables count opened, merged and closed pull requests per model and per client for a chosen month and hide rows below the sample minimum"; spec/points/seasons.md, "The model and client table counts the season's pull requests of counted projects with the merge-rate rules and credits merged Points to the declared models and clients"
-import { isUnavailableModelIdentifier } from "@repo/contributor/identity/model";
+import { isExactModelIdentifier, isExactProviderIdentifier, isUnavailableModelIdentifier } from "@repo/contributor/identity/model";
 
 const providerAliases: Readonly<Record<string, string>> = {
   "openai-codex": "openai",
@@ -34,7 +34,8 @@ export function exactModelKey(identifier: string): string | null {
   if (separator <= 0) return null;
   const provider = identifier.slice(0, separator).trim();
   const model = identifier.slice(separator + 1).trim();
-  if (provider === "" || model === "" || isUnavailableModelIdentifier(model)) return null;
+  if (provider === "" || model === "" || isUnavailableModelIdentifier(provider) || isUnavailableModelIdentifier(model)) return null;
+  if (!isExactProviderIdentifier(provider) || !isExactModelIdentifier(model)) return null;
   const identity = modelIdentityKey(provider, model);
   return identity.model === "" || isUnavailableModelIdentifier(identity.model) ? null : identity.key;
 }
