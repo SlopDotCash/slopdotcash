@@ -1,0 +1,16 @@
+// spec/backend/projects.md, "A current repository administrator moves the integration branch with a committed declaration"
+import { assert, describe, it } from "@effect/vitest"
+import { primaryBranch } from "../src/projects/owner/integrationBranch.vibe"
+
+describe("primary branch text", () => {
+  it("names no unshaped primary branch", () => {
+    assert.strictEqual(primaryBranch({ repositories: [{ integrationBranch: { name: "main" } }] }), "")
+    assert.strictEqual(primaryBranch({ repositories: [{ integrationBranch: 42 }] }), "")
+    assert.strictEqual(primaryBranch({ repositories: [{ integrationBranch: null }] }), "")
+    assert.strictEqual(primaryBranch({}), "")
+  })
+  it("keeps a shaped primary branch", () => {
+    assert.strictEqual(primaryBranch({ repositories: [{ integrationBranch: "main" }] }), "main")
+    assert.strictEqual(primaryBranch({ repositories: [{ integrationBranch: "release/1" }, { integrationBranch: "dev" }] }), "release/1")
+  })
+})

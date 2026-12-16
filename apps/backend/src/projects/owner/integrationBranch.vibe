@@ -50,7 +50,8 @@ function repositoriesOf(manifest: Json): ReadonlyArray<Json> {
 }
 
 export function primaryBranch(manifest: Json): string {
-  return String(repositoriesOf(manifest)[0]?.integrationBranch ?? "")
+  const branch = repositoriesOf(manifest)[0]?.integrationBranch
+  return typeof branch === "string" ? branch.trim() : ""
 }
 
 export function withBranch(manifest: Json, branch: string, contribution: unknown): Json {
