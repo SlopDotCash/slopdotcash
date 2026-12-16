@@ -84,7 +84,9 @@ pure def lawSubstitutionKeepsLength(t: SkillTemplate, m: Manifest): bool = subst
 The template must contain `SKILL.md` and must not contain `project.json`:
 that file is always generated. The manifest's skill source for the role must
 be the role's template path. The project id matches
-`^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$`, the skill name is
+`^[a-z0-9](?:[a-z0-9-]{0,41}[a-z0-9])?$` (at most 43 characters, so the
+reviewer skill name `review-<id>-contributions` stays within the
+64-character skill-name limit), the skill name is
 `contribute-to-<id>` for a contributor and `review-<id>-contributions` for a
 reviewer, the first repository id matches
 `^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$`, its integration branch is a valid Git
