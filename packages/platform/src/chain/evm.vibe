@@ -11,6 +11,7 @@ import {
   encodeCall as encodeCallUnchecked,
   hash32,
   hexData,
+  keccak,
   quantity,
   toQuantity,
   typedDataDigest as typedDataDigestUnchecked,
@@ -407,7 +408,11 @@ function reader(rpc: JsonRpc): EvmRpc.Shape {
     return try quantityAt("eth_estimateGas", [{ to: request.to, data: request.data, ...request.from === undefined ? {} : { from: request.from }, ...value === undefined ? {} : { value } }])
   }
   effect function sendRaw(bytes: Hex) {
-    return try hashOf("eth_sendRawTransaction", "result", try rpc.call("eth_sendRawTransaction", [bytes], Schema.String))
+    const signed = hexData(bytes)
+    if (signed === undefined || signed === "0x") throw new RpcMalformed({ method: "eth_sendRawTransaction", issue: "bytes are not non-empty hex data" })
+    const answered = try hashOf("eth_sendRawTransaction", "result", try rpc.call("eth_sendRawTransaction", [signed], Schema.String))
+    if (answered !== keccak(signed)) throw new RpcMalformed({ method: "eth_sendRawTransaction", issue: "answered hash differs from the hash of the signed bytes" })
+    return answered
   }
   return {
     chainId: () => quantityAt("eth_chainId", []),
