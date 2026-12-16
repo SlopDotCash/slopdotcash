@@ -91,6 +91,27 @@ describe("status workspace discovery and --package path normalization", () => {
     }
   });
 
+  test("a negated workspace pattern excludes packages nested under it", async () => {
+    const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "slop-cli-status-negated-ws-"));
+    try {
+      fs.writeFileSync(path.join(scratch, "package.json"), JSON.stringify({ name: "probe-root" }));
+      fs.writeFileSync(
+        path.join(scratch, "pnpm-workspace.yaml"),
+        ["packages:", "  - 'packages/**'", "  - '!packages/excluded'", ""].join("\n"),
+      );
+      for (const dir of ["packages/keep", "packages/excluded", "packages/excluded/inner"]) {
+        fs.mkdirSync(path.join(scratch, dir), { recursive: true });
+        fs.writeFileSync(path.join(scratch, dir, "package.json"), JSON.stringify({ name: `@repo/${dir.split("/").at(-1)}` }));
+      }
+      const rec = createRecorder();
+      expect(await runCli({ argv: ["status", "--json"], commands, rootDir: scratch, cwd: scratch, io: rec.io })).toBe(0);
+      const payload = JSON.parse(rec.out()) as StatusPayload;
+      expect(payload.data?.packages.map((pkg) => pkg.path)).toEqual(["packages/keep"]);
+    } finally {
+      fs.rmSync(scratch, { recursive: true, force: true });
+    }
+  });
+
   test("keeps reading pnpm-workspace.yaml packages past comment lines", async () => {
     const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "slop-cli-status-comment-ws-"));
     try {
