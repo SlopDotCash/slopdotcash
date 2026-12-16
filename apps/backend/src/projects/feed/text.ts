@@ -7,7 +7,7 @@ export type Lines = "kept" | "joined";
 export const unknownHandle = "someone";
 
 const lineBreaks = /\r\n?|[\n\v\f\u0085\u2028\u2029]/gu;
-const hidden = /[\p{Cf}\p{Co}\p{Cs}]|(?!\n)\p{Cc}/gu;
+const hidden = /[\p{Cf}\p{Cn}\p{Co}\p{Cs}]|(?!\n)\p{Cc}/gu;
 const joiners = /[\u200c\u200d]/u;
 const blanks = /[^\S\n]+/gu;
 const anyBlank = /\s+/gu;
