@@ -273,11 +273,55 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+/**
+ * The directory an Astro build writes when it is told where: `--outDir`, the directory `astro build`
+ * writes the final build to, resolved against the project root `--root` names (the directory it runs
+ * in by default), since a relative `outDir` is relative to that root. The common flags may precede
+ * the command (`astro --outDir gen build`). A build naming no `--outDir` is not counted: its `dist`
+ * default is the config file's to move. Only `build` writes there: `dev` and `preview` serve, and
+ * `check` and `sync` generate types elsewhere. `--help` and `--version` print and exit, and an option
+ * value that merely names something to read or serve (`--config`, `--site`, `--base`) is not a write.
+ */
+function astroWrites(rest: string[], dir: string): string[] {
+  const valued = new Set(["config", "root", "site", "base", "mode", "port", "allowed-hosts", "tsconfig", "minimumFailingSeverity", "minimumSeverity"]);
+  const optional = new Set(["host", "open", "force"]);
+  const commands = new Set(["add", "build", "check", "create-key", "dev", "docs", "info", "preview", "sync", "preferences", "telemetry"]);
+  let subcommand: string | undefined, root: string | undefined, outDir: string | undefined, literal = false;
+  const take = (at: number) => rest[at + 1] !== undefined && !rest[at + 1]!.startsWith("-") ? rest[at + 1] : undefined;
+  for (let at = 0; at < rest.length; at++) {
+    const word = rest[at]!;
+    if (literal) continue;
+    if (word === "--") { literal = true; continue; }
+    if (!word.startsWith("-") || word === "-") { subcommand ??= word; continue; }
+    if (word.startsWith("--")) {
+      const eq = word.indexOf("=");
+      const name = eq === -1 ? word.slice(2) : word.slice(2, eq);
+      let value = eq === -1 ? undefined : word.slice(eq + 1);
+      if (name === "help" || name === "version") return [];
+      if (value === undefined && (name === "outDir" || valued.has(name))) {
+        value = take(at);
+        if (value !== undefined) at++;
+      } else if (value === undefined && optional.has(name)) {
+        value = take(at);
+        if (value !== undefined && !(subcommand === undefined && commands.has(value))) at++;
+      }
+      if (name === "outDir") outDir = value ?? outDir;
+      else if (name === "root") root = value ?? root;
+      continue;
+    }
+    if (word.slice(1).includes("h")) return [];
+  }
+  if (subcommand !== "build" || outDir === undefined) return [];
+  return [path.resolve(dir, root ?? ".", outDir)];
+}
+
+/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and the directory an Astro build writes, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = command(words);
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    const verbWrites = verb !== undefined && /^astro(?:@.+)?$/.test(verb) ? astroWrites(rest, dir) : [];
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...verbWrites].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
