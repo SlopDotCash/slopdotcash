@@ -1,0 +1,15 @@
+// spec/backend/projects.md, "Owner revisions publish at once against the expected revision"
+import { assert, describe, it } from "@effect/vitest"
+import { same } from "../src/projects/owner/revisionChanges.ts"
+
+describe("revision field absent null", () => {
+  it("tells an absent field from a null field", () => {
+    assert.strictEqual(same(undefined, null), false)
+    assert.strictEqual(same(null, undefined), false)
+  })
+  it("keeps equal fields equal", () => {
+    assert.strictEqual(same(undefined, undefined), true)
+    assert.strictEqual(same(null, null), true)
+    assert.strictEqual(same({ a: [1, "x"] }, { a: [1, "x"] }), true)
+  })
+})
