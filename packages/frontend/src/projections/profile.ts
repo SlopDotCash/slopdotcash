@@ -33,7 +33,7 @@ function asActor(source: ProfileActorSource): ProfileActor {
   return {
     id: source.id,
     login: source.login,
-    avatarUrl: source.avatarUrl ?? `https://avatars.githubusercontent.com/${encodeURIComponent(source.login)}?size=160`,
+    avatarUrl: source.avatarUrl?.trim() ? source.avatarUrl : `https://avatars.githubusercontent.com/${encodeURIComponent(source.login)}?size=160`,
     url: `https://github.com/${encodeURIComponent(source.login)}`,
     kind: "User",
   };
