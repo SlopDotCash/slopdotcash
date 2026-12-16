@@ -37,7 +37,10 @@ export function editStore(initial: string | null, saver: DraftSaver): EditStore 
   const save = (payload: string | null) => {
     saved = payload;
     publish({ ...view, saving: true, saveFailed: false });
-    void Effect.runPromise(saver.save(payload)).then((shown: SaveView) => publish({ ...view, saving: shown.saving, saveFailed: shown.failed }));
+    void Effect.runPromise(saver.save(payload)).then(
+      (shown: SaveView) => publish({ ...view, saving: shown.saving, saveFailed: shown.failed }),
+      () => publish({ ...view, saving: false, saveFailed: true }),
+    );
   };
   return {
     get: () => view,
