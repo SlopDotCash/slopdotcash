@@ -112,11 +112,13 @@ export function specDirs(worktree: string): string[] {
 const isFormat = (value: unknown): value is EntryFormat => ENTRY_FORMATS.some((format) => format === value);
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
-function parseLedger(value: unknown): Ledger {
+export function parseLedger(value: unknown): Ledger {
   if (!isObject(value)) return emptyLedger;
   const { box, imported, published, fresh, reads } = value;
-  const isPublished = (ref: unknown) => isObject(ref) && typeof ref.sha256 === "string" && typeof ref.bytes === "number"
-    && typeof ref.entries === "number" && typeof ref.at === "string" && isFormat(ref.format);
+  const isPublished = (ref: unknown) => isObject(ref) && typeof ref.sha256 === "string" && /^[0-9a-f]{64}$/.test(ref.sha256)
+    && Number.isSafeInteger(ref.bytes) && (ref.bytes as number) > 0
+    && Number.isSafeInteger(ref.entries) && (ref.entries as number) >= 0
+    && typeof ref.at === "string" && Number.isFinite(Date.parse(ref.at)) && isFormat(ref.format);
   if (typeof box !== "string" || !isObject(imported) || !Object.values(imported).every((at) => typeof at === "string")) return emptyLedger;
   if (!Array.isArray(published) || !published.every(isPublished) || !Array.isArray(fresh) || !fresh.every((item) => typeof item === "string")) return emptyLedger;
   if (!isObject(reads) || !Object.values(reads).every(isFormat)) return emptyLedger;
