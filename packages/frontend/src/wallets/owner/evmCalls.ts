@@ -80,7 +80,7 @@ export function approveCall(terms: VaultCallTerms, value: bigint): Call {
 export function coversApproval(terms: VaultCallTerms, gross: bigint, input: string): boolean {
   const spender = approveCall(terms, 0n).data.toLowerCase().slice(0, 74);
   const amount = input.length === 138 && input.toLowerCase().startsWith(spender) ? wordValue(`0x${input.slice(74)}`) : undefined;
-  return amount !== undefined && amount >= gross;
+  return gross > 0n && amount !== undefined && amount >= gross;
 }
 
 /** @throws {RangeError} */
