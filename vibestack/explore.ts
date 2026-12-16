@@ -641,7 +641,7 @@ export function isFreshDist(root: string): boolean {
   const distStat = fs.statSync(distIndex, { throwIfNoEntry: false });
   if (!distStat?.isFile()) return false;
   const distMtime = distStat.mtimeMs;
-  for (const name of ["index.html", "package.json", "tsconfig.json", "vite.config.ts", "vite.config.js", "vite.config.mts", "vite.config.mjs", ".env", ".env.local", ".env.development", ".env.production"]) {
+  for (const name of ["index.html", "package.json", "tsconfig.json", "vite.config.ts", "vite.config.js", "vite.config.mts", "vite.config.mjs", ".env", ".env.local", ".env.development", ".env.development.local", ".env.production", ".env.production.local"]) {
     const stat = fs.statSync(path.join(root, name), { throwIfNoEntry: false });
     if (stat && stat.mtimeMs > distMtime) return false;
   }
