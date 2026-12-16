@@ -1,0 +1,17 @@
+// spec/backend/projects.md, "Administrators hold, delist, change the steward or place a project"
+import { assert, describe, it } from "@effect/vitest"
+import { restrictionText } from "../src/projects/admin/routes.vibe"
+
+describe("restriction word", () => {
+  it("calls no unknown restriction a ban", () => {
+    assert.strictEqual(restrictionText("Clear"), "restricted")
+    assert.strictEqual(restrictionText(""), "restricted")
+    assert.strictEqual(restrictionText("SomethingElse"), "restricted")
+  })
+  it("keeps a shaped restriction word", () => {
+    assert.strictEqual(restrictionText("ServiceBan"), "banned")
+    assert.strictEqual(restrictionText("ModeratorBan"), "banned")
+    assert.strictEqual(restrictionText("FlagQuarantine"), "quarantined")
+    assert.strictEqual(restrictionText("ModeratorQuarantine"), "quarantined")
+  })
+})

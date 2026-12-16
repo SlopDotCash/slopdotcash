@@ -125,8 +125,9 @@ function placementOf(previous: Json, next: Json, state: Registry): Event | undef
   return next.listingTier === "featured" ? { type: "place", tier: "Featured" } : next.listingTier === "community" ? { type: "place", tier: "Community" } : undefined
 }
 
-function restrictionText(restriction: string): string {
-  return restriction === "FlagQuarantine" || restriction === "ModeratorQuarantine" ? "quarantined" : "banned"
+export function restrictionText(restriction: string): string {
+  if (restriction === "FlagQuarantine" || restriction === "ModeratorQuarantine") return "quarantined"
+  return restriction === "ServiceBan" || restriction === "ModeratorBan" ? "banned" : "restricted"
 }
 
 function exceptionRefusal(rejected: Rejected) {
