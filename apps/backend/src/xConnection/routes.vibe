@@ -62,11 +62,15 @@ effect function sent(intent: Intent, sender: Sender) {
   return settled !== undefined
 }
 
+export function liveXSession(hash: string, nowIso: string) {
+  return sql`SELECT s.actor_id FROM points_sessions s JOIN points_members m ON m.actor_id = s.actor_id WHERE s.token_hash = ${hash} AND s.expires_at > ${nowIso} AND m.closed_at IS NULL`
+}
+
 effect function xSession() {
   const token = presentedToken((try HttpServerRequest.HttpServerRequest).cookies)
   if (token === undefined) return undefined
   const hash = try sha256Hex(token)
-  const row = try first(SessionRow, sql`SELECT actor_id FROM points_sessions WHERE token_hash = ${hash} AND expires_at > ${try isoNow()}`)
+  const row = try first(SessionRow, liveXSession(hash, try isoNow()))
   return row === undefined ? undefined : { actor: row.actor_id, sender: { kind: "session", hash } satisfies Sender }
 }
 

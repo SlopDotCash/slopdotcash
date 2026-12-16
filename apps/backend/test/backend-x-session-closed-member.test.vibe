@@ -1,0 +1,12 @@
+// spec/backend/accounts.md, "Confirmed closure ends every session, hides the membership, disconnects X and withdraws both email consents"
+import { assert, describe, it } from "@effect/vitest"
+import { liveXSession } from "../src/xConnection/routes.vibe"
+
+describe("X session", () => {
+  it("does not resolve a session whose member is closed", () => {
+    const text = JSON.stringify(liveXSession("hash", "2026-12-17T00:00:00.000Z"))
+    assert.include(text, "points_members")
+    assert.include(text, "closed_at IS NULL")
+    assert.include(text, "expires_at >")
+  })
+})
