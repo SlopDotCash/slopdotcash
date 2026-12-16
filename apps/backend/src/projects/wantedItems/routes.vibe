@@ -40,8 +40,13 @@ effect function originOf() {
   return new URL((try HttpServerRequest.HttpServerRequest).originalUrl).origin
 }
 
-function itemOf(row: ItemRow, origin: string): WantedItem {
-  return { number: row.number, repository: row.repository, title: row.title, description: row.description, link: wantedItemLink(origin, row.project_id, row.number), state: row.state, createdAt: row.created_at }
+export function itemOf(row: ItemRow, origin: string): WantedItem | undefined {
+  return Number.isSafeInteger(row.number) && row.number >= 1 && projectIdPattern.test(row.project_id)
+    && /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?\/[A-Za-z0-9._-]{1,100}$/u.test(row.repository)
+    && row.title.trim() !== "" && row.description.trim() !== "" && row.state === "open"
+    && /^\d{4}-\d{2}-\d{2}T/u.test(row.created_at) && Number.isFinite(Date.parse(row.created_at))
+    ? { number: row.number, repository: row.repository, title: row.title, description: row.description, link: wantedItemLink(origin, row.project_id, row.number), state: row.state, createdAt: row.created_at }
+    : undefined
 }
 
 function identitiesOf(entry: unknown): ReadonlyArray<string> {
@@ -146,7 +151,7 @@ effect function listed(projectId: string) {
   const read = publicReadOf(project, try sourceOf(project, try standing()))
   if (read === "NotFound" || read === "Gone") return notFound
   const origin = try originOf()
-  const items = (try openItems(projectId)).map((row) => itemOf(row, origin))
+  const items = (try openItems(projectId)).flatMap((row) => { const item = itemOf(row, origin); return item === undefined ? [] : [item] })
   return json({ projectId, items }, 200, { "cache-control": cacheControl(listWantedItems.cache) })
 }
 

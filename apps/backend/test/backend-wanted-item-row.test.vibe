@@ -1,0 +1,16 @@
+// spec/backend/wantedItems.md, "The public list serves a project's open items, newest first, at most 50"
+import { assert, describe, it } from "@effect/vitest"
+import { itemOf } from "../src/projects/wantedItems/routes.vibe"
+
+const good = { project_id: "proj", number: 1, repository: "octo/repo", title: "T", description: "D", state: "open" as const, created_at: "2026-12-01T00:00:00Z", finished_at: null }
+
+describe("wanted item row", () => {
+  it("lists no unshaped item", () => {
+    assert.strictEqual(itemOf({ ...good, number: 0 }, "https://slop.cash"), undefined)
+    assert.strictEqual(itemOf({ ...good, state: "done" }, "https://slop.cash"), undefined)
+    assert.strictEqual(itemOf({ ...good, title: "  " }, "https://slop.cash"), undefined)
+  })
+  it("keeps a shaped open item", () => {
+    assert.strictEqual(itemOf(good, "https://slop.cash")?.number, 1)
+  })
+})
