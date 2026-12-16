@@ -1942,16 +1942,17 @@ export interface Changed { part: string; before?: string; after?: string }
 /** An entry written for a subject that already had one: the result was produced again because these parts of its key changed. */
 export interface Miss { stage: Stage; subject: string; at: string; was: string; now: string; changed: Changed[] }
 
-function leaves(parts: Record<string, string>): Map<string, string> {
+export function leaves(parts: Record<string, string>): Map<string, string> {
   const found = new Map<string, string>();
+  const segment = (name: string) => name.replaceAll("\\", "\\\\").replaceAll(".", "\\.");
   const walk = (at: string, value: unknown) => {
-    if (value !== null && typeof value === "object") for (const [name, inner] of Object.entries(value)) walk(`${at}.${name}`, inner);
+    if (value !== null && typeof value === "object" && Object.keys(value).length) for (const [name, inner] of Object.entries(value)) walk(`${at}.${segment(name)}`, inner);
     else found.set(at, typeof value === "string" ? value : JSON.stringify(value));
   };
   for (const [name, part] of Object.entries(parts)) {
     let value: unknown = part;
     if (/^[[{]/.test(part)) try { value = JSON.parse(part); } catch { /* a part that only looks like JSON is shown whole */ }
-    walk(name, value);
+    walk(segment(name), value);
   }
   return found;
 }
