@@ -14,6 +14,7 @@ export function brotliBytes(bytes: Uint8Array): Uint8Array {
 
 /** @throws {never} */
 export function onlyZipEntry(archive: Uint8Array, name: string, limit: number): Uint8Array | null {
+  if (!Number.isSafeInteger(limit) || limit < 1) return null;
   try {
     const view = new DataView(archive.buffer, archive.byteOffset, archive.byteLength);
     const end = archive.length - 22;
