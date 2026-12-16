@@ -78,6 +78,14 @@ effect function destinationOf(githubId: string) {
   return try eligibility(githubId)
 }
 
+export function pendingViewOf(pending: PendingRow | undefined, now: number) {
+  return pending !== undefined && emailAddress.test(pending.email)
+    && (pending.state === "queued" || pending.state === "sending" || pending.state === "sent" || pending.state === "unknown")
+    && Number.isFinite(millisOf(pending.expires_at))
+    ? { email: pending.email, expiresAt: pending.expires_at, state: millisOf(pending.expires_at) <= now ? "expired" : pending.state }
+    : null
+}
+
 effect function view(githubId: string, status = 200) {
   const enrollment = try enrollmentAvailable()
   const saved = try preferenceOf(githubId)
@@ -90,7 +98,7 @@ effect function view(githubId: string, status = 200) {
     enabled: saved?.enabled === 1 && bound,
     securityEnabled: saved?.security_enabled === 1 && bound,
     enrollmentAvailable: enrollment,
-    pending: pending === undefined ? null : { email: pending.email, expiresAt: pending.expires_at, state: millisOf(pending.expires_at) <= now ? "expired" : pending.state },
+    pending: pendingViewOf(pending, now),
     availability: destination === undefined ? "unavailable" : destination.available ? "verified" : "unverified",
     ...destination?.available === true ? { email: destination.email, destinationVersion: destination.destinationVersion } : {},
   }, status)

@@ -1,0 +1,17 @@
+// spec/backend/email.md, "Delivery of the verification mail has its own state"
+import { assert, describe, it } from "@effect/vitest"
+import { pendingViewOf } from "../src/email/routes.vibe"
+
+const good = { email: "a@example.com", expires_at: "2026-12-02T00:00:00Z", state: "sent" }
+
+describe("email pending view", () => {
+  it("shows no pending row unshaped", () => {
+    assert.strictEqual(pendingViewOf(undefined, 0), null)
+    assert.strictEqual(pendingViewOf({ ...good, state: "bogus" }, 0), null)
+    assert.strictEqual(pendingViewOf({ ...good, expires_at: "never" }, 0), null)
+  })
+  it("keeps a shaped pending row", () => {
+    assert.strictEqual(pendingViewOf(good, 0)?.state, "sent")
+    assert.strictEqual(pendingViewOf(good, Date.parse("2026-12-03T00:00:00Z"))?.state, "expired")
+  })
+})
