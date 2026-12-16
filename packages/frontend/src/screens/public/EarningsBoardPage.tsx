@@ -10,7 +10,8 @@ import type { RegistryBoot } from "../../reads/registry.vibe";
 
 const link = "text-primary underline underline-offset-4";
 
-function centsText(cents: number): string {
+export function centsText(cents: number): string {
+  if (!Number.isSafeInteger(cents) || cents < 0) return "—";
   const whole = String(Math.floor(cents / 100)).replace(/\B(?=(\d{3})+(?!\d))/gu, ",");
   const fraction = String(cents % 100).padStart(2, "0");
   return fraction === "00" ? whole : `${whole}.${fraction}`;
