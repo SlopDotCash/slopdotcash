@@ -273,11 +273,53 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+/**
+ * The files a `lessc` command writes: its destination (the second positional; `-` is stdout) and,
+ * unless inlined, its source map (`--source-map=<file>`, or `<destination>.map` for a bare
+ * `--source-map`). Help, version, lint and depends runs write nothing, and a lone input writes to
+ * stdout, so those return no files.
+ */
+const lessWrites = (rest: string[]): string[] => {
+  const positionals: string[] = [];
+  let exits = false;
+  let checks = false;
+  let inline = false;
+  let map: string | undefined;
+  let bareMap = false;
+  for (const word of rest) {
+    if (word === "-") {
+      positionals.push(word);
+      continue;
+    }
+    const option = /^-{1,2}([a-zA-Z][\w-]*)(?:=(.*))?$/.exec(word);
+    if (!option) {
+      positionals.push(word);
+      continue;
+    }
+    const [, name, value] = option;
+    if (name === "help" || name === "h" || name === "version" || name === "v") exits = true;
+    else if (name === "lint" || name === "l" || name === "depends" || name === "M") checks = true;
+    else if (name === "source-map") {
+      map = value;
+      bareMap = value === undefined;
+    } else if (name === "source-map-inline" || name === "source-map-map-inline") inline = true;
+  }
+  if (exits || checks || positionals.length === 0) return [];
+  const destination = positionals[1];
+  const outputs: string[] = [];
+  if (destination && destination !== "-") outputs.push(destination);
+  if (!inline && map && map !== "-") outputs.push(map);
+  else if (!inline && bareMap && destination && destination !== "-") outputs.push(`${destination}.map`);
+  return outputs;
+};
+
+/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and a Less (`lessc`) destination and source map, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = command(words);
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    const less = verb !== undefined && /^lessc(?:@\S+)?$/.test(verb) ? lessWrites(rest) : [];
+    return [...writes, ...less, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
