@@ -11,6 +11,13 @@ export type ExternalLinkProps = Omit<ComponentProps<"a">, "target" | "rel" | "hr
 };
 
 /** A link to another site, opened in a new tab without handing that site this page. */
-export function ExternalLink({ href, label, className, ...props }: ExternalLinkProps) {
-  return <a href={href} aria-label={label} target="_blank" rel="noreferrer" className={cn(focusRing, "rounded-sm", className)} {...props} />;
+export function externalHref(href: string): string | undefined {
+  const url = URL.parse(href.trim());
+  return url !== null && (url.protocol === "http:" || url.protocol === "https:") ? href.trim() : undefined;
+}
+
+export function ExternalLink({ href, label, className, children, ...props }: ExternalLinkProps) {
+  const target = externalHref(href);
+  if (target === undefined) return <a aria-label={label} className={cn("rounded-sm", className)} {...props}>{children}</a>;
+  return <a href={target} aria-label={label} target="_blank" rel="noreferrer" className={cn(focusRing, "rounded-sm", className)} {...props}>{children}</a>;
 }
