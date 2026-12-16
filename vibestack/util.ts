@@ -1581,7 +1581,7 @@ export function readCargoPackageName(cargoTomlPath: string): string | undefined 
 export function scanPythonTestDefs(lines: readonly string[]): { name: string; startLine: number; endLine: number }[] {
   const spans: { name: string; startLine: number; endLine: number }[] = [];
   for (let i = 0; i < lines.length; i += 1) {
-    const match = /^(\s*)(?:async\s+)?def\s+(test_[A-Za-z0-9_]*)\s*\(/.exec(lines[i]!);
+    const match = /^(\s*)(?:async\s+)?def\s+(test_[\p{L}\p{M}\p{N}_]*)\s*\(/u.exec(lines[i]!);
     if (!match) continue;
     const baseIndent = match[1]!.length;
     let endLine = lines.length;
