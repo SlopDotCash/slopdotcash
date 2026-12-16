@@ -135,7 +135,7 @@ function vaultedDisplay(project: ListedProject, amount: bigint): string {
   if (kind === "token") return cap.replace(/^[\d,]+(?=\s)/u, (digits) => compactNumber.format(BigInt(digits.replaceAll(",", ""))).toLowerCase());
   if (kind !== undefined && kind !== "stablecoin") return cap;
   if (amount % 1_000_000n !== 0n) return cap;
-  return prizeCompact.format(amount / 1_000_000n).replace(/K$/u, "k");
+  return prizeCompact.format(amount / 1_000_000n).toLowerCase();
 }
 
 /** @throws {RangeError} */
