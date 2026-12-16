@@ -1,0 +1,19 @@
+// spec/backend/projects.md, "A project is one row of immutable revisions and separate application records"
+import { assert, describe, it } from "@effect/vitest"
+import { jsonOf } from "../src/projects/live.vibe"
+
+describe("json cycle", () => {
+  it("reads no cyclic value as JSON", () => {
+    const cyclic: Record<string, unknown> = { name: "loop" }
+    cyclic.self = cyclic
+    assert.strictEqual(jsonOf(cyclic), undefined)
+    const list: Array<unknown> = [1]
+    list.push(list)
+    assert.strictEqual(jsonOf(list), undefined)
+  })
+  it("keeps a shaped JSON value", () => {
+    const shared = { tier: "community" }
+    assert.deepStrictEqual(jsonOf({ a: shared, b: shared }), { a: { tier: "community" }, b: { tier: "community" } })
+    assert.deepStrictEqual(jsonOf([1, "two", null, true]), [1, "two", null, true])
+  })
+})

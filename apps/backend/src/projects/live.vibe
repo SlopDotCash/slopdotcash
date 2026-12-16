@@ -166,25 +166,31 @@ effect function vaultServices(built: Context.Context<never>) {
   return services as Context.Context<VaultServices>
 }
 
-function jsonOf(value: unknown): Json | undefined {
+export function jsonOf(value: unknown, seen: Set<object> = new Set()): Json | undefined {
   if (value === null || typeof value === "string" || typeof value === "boolean") return value
   if (typeof value === "number") return Number.isFinite(value) ? value : undefined
   if (Array.isArray(value)) {
+    if (seen.has(value)) return undefined
+    seen.add(value)
     const items: Json[] = []
     for (const item of value) {
-      const json = jsonOf(item)
+      const json = jsonOf(item, seen)
       if (json === undefined) return undefined
       items.push(json)
     }
+    seen.delete(value)
     return items
   }
   if (typeof value !== "object") return undefined
+  if (seen.has(value)) return undefined
+  seen.add(value)
   const entries: Array<readonly [string, Json]> = []
   for (const [key, item] of Object.entries(value)) {
-    const json = jsonOf(item)
+    const json = jsonOf(item, seen)
     if (json === undefined) return undefined
     entries.push([key, json])
   }
+  seen.delete(value)
   return Object.fromEntries(entries)
 }
 
