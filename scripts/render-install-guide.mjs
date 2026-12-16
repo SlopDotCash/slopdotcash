@@ -30,7 +30,8 @@ const CLIENT_CONFIG = {
     clientName: "any agent",
   },
 };
-const ORIGIN_PATTERN = /^https:\/\/slop\.cash\/projects\/[a-z0-9-]+$/u;
+const ORIGIN_PATTERN =
+  /^https:\/\/slop\.cash\/projects\/[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$/u;
 const SKILL_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}$/u;
 
 function fail(message) {
