@@ -41,6 +41,8 @@ export function errorText(text: string): string {
   }
   let out = "";
   let pending = false;
+  let afterBearer = false;
+  let inSecret = false;
   let i = 0;
   while (i < end && out.length < 400) {
     //@ invariant 0 <= i && i <= end && end <= text.length
@@ -48,6 +50,7 @@ export function errorText(text: string): string {
     const c = text.slice(i, i + 1);
     if (isSpace(c)) {
       pending = true;
+      inSecret = false;
       i += 1;
     } else {
       let token = c;
@@ -72,6 +75,15 @@ export function errorText(text: string): string {
           token = text.slice(i, j);
           next = j;
         }
+      }
+      if (inSecret) {
+        token = "";
+      } else if (afterBearer && pending) {
+        token = "<redacted>";
+        inSecret = true;
+        afterBearer = false;
+      } else if (token === "Bearer" || token === "bearer" || token === "BEARER") {
+        afterBearer = true;
       }
       out = pending && out.length > 0 ? out + " " + token : out + token;
       pending = false;
