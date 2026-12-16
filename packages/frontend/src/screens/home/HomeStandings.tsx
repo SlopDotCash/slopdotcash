@@ -11,12 +11,12 @@ export type HomeStandingsProps = {
 };
 
 /** @throws {never} */
-function updatedText(updated: UpdatedAgo): string {
+export function updatedText(updated: UpdatedAgo): string {
   switch (updated.tag) {
     case "MinutesAgo":
-      return `Updated ${updated.minutes} min ago`;
+      return Number.isSafeInteger(updated.minutes) && updated.minutes >= 0 ? `Updated ${updated.minutes} min ago` : "Updated recently";
     case "HoursAgo":
-      return `Updated ${updated.hours} h ago`;
+      return Number.isSafeInteger(updated.hours) && updated.hours >= 0 ? `Updated ${updated.hours} h ago` : "Updated recently";
     default: {
       const _exhaustive: never = updated;
       return _exhaustive;
