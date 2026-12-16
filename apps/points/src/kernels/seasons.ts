@@ -284,6 +284,8 @@ export function seasonOutcomes(raw: unknown, keys: ToolKeys): SeasonOutcomes {
   for (const pull of snapshot.pullRequestOutcomes ?? []) {
     if (seenPulls.has(pull.id)) throw new RangeError(`the leaderboard snapshot names pull request ${pull.id} twice`);
     seenPulls.add(pull.id);
+    if (pull.state === "open" && pull.outcomeAt !== null) throw new RangeError(`the leaderboard snapshot pull request ${pull.id} outcomeAt must be null for an open pull request`);
+    if (pull.state !== "open" && pull.outcomeAt === null) throw new RangeError(`the leaderboard snapshot pull request ${pull.id} outcomeAt is required for a ${pull.state} pull request`);
   }
   const toolsOf = (values: ReadonlyArray<string>, key: (value: string) => string | null) => [...new Set(values.flatMap((value) => key(value) ?? []))];
   const pulls = snapshot.pullRequestOutcomes?.flatMap((pull) => {

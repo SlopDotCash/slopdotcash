@@ -98,6 +98,16 @@ describe(`seasonOutcomes (spec/points/seasons.md, "A season is a span of whole U
     expect(seasonOutcomes(snapshot("2026-12-15T12:00:00.000Z"), keys).pulls?.[0]?.month).toBe(202612);
   });
 
+  test("refuses a pull request whose outcome instant does not match its state (spec/points/seasons.md, \"The model and client table counts the season's pull requests of counted projects with the merge-rate rules and credits merged Points to the declared models and clients\")", () => {
+    const honest = snapshot("2026-12-15T12:00:00.000Z");
+    const row = honest.pullRequestOutcomes[0];
+    const withRow = (patch: Partial<typeof row>) => ({ ...honest, pullRequestOutcomes: [{ ...row, ...patch }] });
+    expect(() => seasonOutcomes(withRow({ outcomeAt: null }), keys)).toThrow(/outcomeAt is required for a merged pull request/);
+    expect(() => seasonOutcomes(withRow({ state: "closed", outcomeAt: null }), keys)).toThrow(/outcomeAt is required for a closed pull request/);
+    expect(() => seasonOutcomes(withRow({ state: "open" }), keys)).toThrow(/outcomeAt must be null for an open pull request/);
+    expect(seasonOutcomes(withRow({ state: "open", outcomeAt: null }), keys).pulls?.[0]?.month).toBe(202612);
+  });
+
   test("refuses an outcome instant that is not an instant", () => {
     expect(() => seasonOutcomes(snapshot("2026-12garbage"), keys)).toThrow(RangeError);
   });
