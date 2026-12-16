@@ -55,13 +55,27 @@ export const depotPaths = (depot: Depot, repoKey: string) => ({
 
 export type DepotPaths = ReturnType<typeof depotPaths>;
 
-/** A spec cache directory's name in the pool: its worktree-relative path with "/" as "~". */
-export const slugOf = (dir: string) => dir.split("/").join("~");
+/** A spec cache directory's name in the pool: its worktree-relative path with "/" as "~", and a "~" or "+" in a part escaped as "+t" or "++", so a part holding "~" does not read as two parts. */
+export const slugOf = (dir: string) => dir.split("/").map((part) => part.replaceAll("+", "++").replaceAll("~", "+t")).join("~");
+
+const slugPartOf = (part: string): string | null => {
+  let out = "";
+  for (let i = 0; i < part.length; i++) {
+    if (part[i] !== "+") { out += part[i]; continue; }
+    if (part[i + 1] === "+") { out += "+"; i++; }
+    else if (part[i + 1] === "t") { out += "~"; i++; }
+    else return null;
+  }
+  return out;
+};
 
 /** The worktree-relative directory a pool slug names; null for one that could leave the worktree, lies under node_modules or a hidden directory, or is not a spec cache. */
 export function dirOfSlug(slug: string): string | null {
-  const parts = slug.split("~");
-  const safe = slug.length <= 200 && parts.length <= 8 && parts.every((part) => slugPart.test(part) && specPathPart(part));
+  const encoded = slug.split("~");
+  const parts = encoded.map(slugPartOf);
+  const safe = slug.length <= 200 && encoded.length <= 8
+    && encoded.every((part) => slugPart.test(part))
+    && parts.every((part) => part !== null && specPathPart(part));
   return safe && parts.includes(".spec-cache") ? parts.join("/") : null;
 }
 
