@@ -7,7 +7,10 @@ export function nextRevalidation(signal: AbortSignal): Promise<void> {
       resolve();
       return;
     }
-    if (typeof window === "undefined" || typeof document === "undefined") return;
+    if (typeof window === "undefined" || typeof document === "undefined") {
+      signal.addEventListener("abort", () => resolve(), { once: true });
+      return;
+    }
     const visible = () => {
       if (document.visibilityState === "visible") settle();
     };
