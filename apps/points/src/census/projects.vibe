@@ -18,6 +18,8 @@ export const registryTimeoutMs = 30_000
 const contractHeader = "x-slop-project-api-contract"
 const answerKeys: ReadonlyArray<string> = ["schemaVersion", "projects", "restrictions"]
 const restrictionStates: ReadonlyArray<string> = ["quarantined", "banned"]
+const statusStates: ReadonlyArray<string> = ["active", "paused"]
+const tierStates: ReadonlyArray<string> = ["featured", "community", "retired"]
 const minorUnits = /^(0|[1-9][0-9]*)$/u
 
 export schema RegistryRepository {
@@ -111,6 +113,12 @@ export effect function registryAnswer(value: unknown) {
   for (const project of answer.projects) {
     if (!minorUnits.test(project.reward.committedMinor) || !minorUnits.test(project.reward.monthlyCapMinor)) {
       throw new RegistryMalformed({ message: `Project ${project.id} reward amounts are not minor units` })
+    }
+    if (!statusStates.includes(project.status)) {
+      throw new RegistryMalformed({ message: `Project ${project.id} status has an unexpected shape` })
+    }
+    if (!tierStates.includes(project.listingTier)) {
+      throw new RegistryMalformed({ message: `Project ${project.id} listing tier has an unexpected shape` })
     }
   }
   return answer

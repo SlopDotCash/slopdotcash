@@ -126,7 +126,7 @@ function registryAnswer(world: ProfileWorld) {
     projects: world.registry.map((entry) => ({
       id: entry.projectId,
       status: entry.status,
-      listingTier: "listed",
+      listingTier: "community",
       authority: {},
       reward: { committedMinor: "0", monthlyCapMinor: "0" },
       skill: {},
