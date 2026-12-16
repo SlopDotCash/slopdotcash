@@ -27,8 +27,13 @@ export const DialogClose = DialogPrimitive.Close;
 /** The actions of a `DialogContent`, in a row at its end: the same row as a card's. */
 export const DialogFooter = CardFooter;
 
+export function closeLabelOf(label: string): string {
+  return label.trim() !== "" ? label : "Close";
+}
+
 /** The panel over a dimmed page. Needs a `DialogTitle`; Escape and the close button dismiss it. */
-export function DialogContent({ closeLabel = "Close", className, children, ...props }: DialogContentProps) {
+export function DialogContent({ closeLabel: given = "Close", className, children, ...props }: DialogContentProps) {
+  const closeLabel = closeLabelOf(given);
   return (
     <DialogPrimitive.Portal>
       <div aria-hidden="true" data-modal-overlay="" data-state="open" className={cn(overlay, "pointer-events-auto")} />
