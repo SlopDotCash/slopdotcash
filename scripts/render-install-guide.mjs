@@ -31,7 +31,7 @@ const CLIENT_CONFIG = {
   },
 };
 const ORIGIN_PATTERN =
-  /^https:\/\/slop\.cash\/projects\/[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$/u;
+  /^https:\/\/slop\.cash\/projects\/[a-z0-9](?:[a-z0-9-]{0,41}[a-z0-9])?$/u;
 const SKILL_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}$/u;
 
 function fail(message) {
