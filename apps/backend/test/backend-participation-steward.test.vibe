@@ -1,0 +1,12 @@
+// spec/security/reportDeposit.md, "A deposit is asked only with a new case, at a rate in force, from a reporter who is not exempt"
+import { assert, describe, it } from "@effect/vitest"
+import { participation } from "../src/projects/participation.vibe"
+
+describe("project participation", () => {
+  it("counts the current steward as a participant", () => {
+    const text = JSON.stringify(participation("proj", "7"))
+    assert.include(text, "steward.github.actorId")
+    assert.include(text, "project_revisions")
+    assert.include(text, "project_applications")
+  })
+})

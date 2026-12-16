@@ -5,7 +5,7 @@ import { ProjectParticipation } from "@repo/ports/backend"
 schema Found { found: number }
 
 export function participation(projectId: string, githubId: string) {
-  return sql`SELECT 1 AS found WHERE EXISTS (SELECT 1 FROM project_revisions WHERE project_id = ${projectId} AND actor_github_id = ${githubId}) OR EXISTS (SELECT 1 FROM projects p JOIN project_applications a ON a.id = p.source_application_id WHERE p.id = ${projectId} AND a.applicant_github_id = ${githubId})`
+  return sql`SELECT 1 AS found WHERE EXISTS (SELECT 1 FROM project_revisions WHERE project_id = ${projectId} AND actor_github_id = ${githubId}) OR EXISTS (SELECT 1 FROM projects p JOIN project_applications a ON a.id = p.source_application_id WHERE p.id = ${projectId} AND a.applicant_github_id = ${githubId}) OR EXISTS (SELECT 1 FROM projects p WHERE p.id = ${projectId} AND CAST(json_extract(p.manifest, '$.steward.github.actorId') AS TEXT) = ${githubId})`
 }
 
 export const ProjectParticipationLive = Layer.effect(ProjectParticipation, effect {
