@@ -478,7 +478,7 @@ function updatePostinstall(scripts: Record<string, string>): { changed: boolean;
   return { changed: true, value: current ? `${current} && vibestack link` : "vibestack link" };
 }
 
-function addMissingScripts(json: Record<string, any>, mode: VibestackMode, isWorkspace: boolean): string[] {
+export function addMissingScripts(json: Record<string, any>, mode: VibestackMode, isWorkspace: boolean): string[] {
   const scripts: Record<string, string> = { ...(json.scripts ?? {}) };
   const added: string[] = [];
   const coreScripts: [string, string][] = [
@@ -493,7 +493,7 @@ function addMissingScripts(json: Record<string, any>, mode: VibestackMode, isWor
     if (!existing) {
       scripts[name] = cmd;
       added.push(name);
-    } else if (!existing.includes("spec") && !scripts[`spec:${name}`]) {
+    } else if (!/(?:^|[\s;&|])spec(?:\s|:|$)/.test(existing) && !scripts[`spec:${name}`]) {
       scripts[`spec:${name}`] = cmd;
       added.push(`spec:${name}`);
     }
