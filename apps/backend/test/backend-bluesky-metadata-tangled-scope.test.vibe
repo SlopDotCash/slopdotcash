@@ -1,0 +1,13 @@
+// spec/backend/tangledLink.md, "The client metadata is served while either sign-in is on and names both callbacks"; spec/backend/tangledLink.md, "A link asks for identity only and never a wider scope"
+import { assert, describe, it } from "@effect/vitest"
+import { blueskyScope } from "../gen/backend__blueskyReply.effect.vibe"
+import { linkScope } from "../gen/backend__tangledLink.effect.vibe"
+import { metadataScope } from "../src/bluesky/routes.vibe"
+
+describe("client metadata scope", () => {
+  it("names the link scope when only Tangled linking is on", () => {
+    assert.strictEqual(metadataScope(false, true), linkScope)
+    assert.strictEqual(metadataScope(true, false), blueskyScope)
+    assert.strictEqual(metadataScope(true, true), blueskyScope)
+  })
+})

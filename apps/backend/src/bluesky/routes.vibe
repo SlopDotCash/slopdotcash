@@ -5,7 +5,7 @@ import { type Refused, body, handleRaw, json, refuse, sameOriginWrite } from "@r
 import { cacheControl } from "@repo/platform/route"
 import { type ReplyAnswer, blueskyScope, refreshLeadSeconds, replyBurstSeconds, replyDaySeconds, sessionSeconds, signInStartAllowed, signInStartSeconds, tokenRefusal, withinReplyLimits } from "../../gen/backend__blueskyReply.effect.vibe"
 import { type FeedAccount, feedAccountsOf, hasFeed } from "../../gen/backend__projectFeed.effect.vibe"
-import { metadataServed } from "../../gen/backend__tangledLink.effect.vibe"
+import { linkScope, metadataServed } from "../../gen/backend__tangledLink.effect.vibe"
 import { type SignInAsk, begunSignIn, clientOf, cookie, finishedSignIn, limited, noStore, originForbidden, presentedFlow, secretShape, siteOrigin, warned } from "../atproto/signIn.vibe"
 import { type BlueskyAccount, type BlueskyOutcome, BlueskyStart, type BlueskySignedOut, ProjectFeedReply, type ProjectFeedReplied, blueskyCallback, blueskyClientMetadata, blueskyOutcomeParameter, blueskyReturnFragment, blueskySession, blueskySignOut, blueskyStart, projectFeedReply } from "../client/bluesky.vibe"
 import { tangledLinkCallback } from "../client/tangled.vibe"
@@ -59,6 +59,10 @@ effect function replyClient() {
   return reply
 }
 
+export function metadataScope(replyOn: boolean, tangledOn: boolean): string {
+  return replyOn || !tangledOn ? blueskyScope : linkScope
+}
+
 effect function metadata() {
   const { reply, tangledLink } = try BlueskySettings
   const client = reply ?? tangledLink
@@ -71,7 +75,7 @@ effect function metadata() {
     redirect_uris: [`${origin}${blueskyCallback.path}`, `${origin}${tangledLinkCallback.path}`],
     grant_types: ["authorization_code", "refresh_token"],
     response_types: ["code"],
-    scope: blueskyScope,
+    scope: metadataScope(reply !== undefined, tangledLink !== undefined),
     application_type: "web",
     token_endpoint_auth_method: "private_key_jwt",
     token_endpoint_auth_signing_alg: "ES256",
