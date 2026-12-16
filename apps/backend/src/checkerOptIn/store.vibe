@@ -1,6 +1,6 @@
 // spec/backend/checkerOptIn.md, "The opt-in starts off and only its member changes it from a signed-in browser session"; spec/backend/checkerOptIn.md, "A member takes their chosen kinds only while opted in, and reads only their own opt-in"
 import { isoAt } from "@repo/platform/clock"
-import { D1, first, sql } from "@repo/platform/d1"
+import { D1, RowMismatch, first, sql } from "@repo/platform/d1"
 import { type CheckKind, type CheckerOptIn, allCheckKinds } from "../../gen/backend__checkerOptIn.effect.vibe"
 import type { CheckerOptInState } from "../client/checkerOptIn.vibe"
 
@@ -39,7 +39,13 @@ export function stateOf(optIn: CheckerOptIn, updatedAt: string | null): CheckerO
   return { optedIn: optIn.optedIn, kinds: allCheckKinds.filter((kind) => optIn.kinds.includes(kind)), updatedAt }
 }
 
+export function checkerSaveOf(githubId: string, next: CheckerOptIn): CheckerOptIn | undefined {
+  if (!/^[1-9][0-9]{0,18}$/u.test(githubId) || next.member !== Number(githubId)) return undefined
+  return next
+}
+
 export effect function saveCheckerOptIn(githubId: string, next: CheckerOptIn, nowMs: number) {
+  if (checkerSaveOf(githubId, next) === undefined) throw new RowMismatch({ text: "checker_opt_in", issue: "save names another member" })
   const at = try isoAt(nowMs)
   const kindsJson = JSON.stringify(allCheckKinds.filter((kind) => next.kinds.includes(kind)))
   const optedIn = next.optedIn ? 1 : 0

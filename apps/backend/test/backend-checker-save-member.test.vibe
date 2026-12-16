@@ -1,0 +1,15 @@
+// spec/backend/checkerOptIn.md, "The opt-in starts off and only its member changes it from a signed-in browser session"
+import { assert, describe, it } from "@effect/vitest"
+import { checkerSaveOf } from "../src/checkerOptIn/store.vibe"
+
+describe("checker save member", () => {
+  it("saves only the named member", () => {
+    const next = { member: 42, optedIn: true, kinds: [], changes: 1 }
+    assert.deepStrictEqual(checkerSaveOf("42", next), next)
+  })
+  it("refuses another or unshaped member", () => {
+    const next = { member: 42, optedIn: true, kinds: [], changes: 1 }
+    assert.deepStrictEqual(checkerSaveOf("43", next), undefined)
+    assert.deepStrictEqual(checkerSaveOf("042", next), undefined)
+  })
+})
