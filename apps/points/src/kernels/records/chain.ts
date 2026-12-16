@@ -45,12 +45,17 @@ function ruleFits(revision: Revision): boolean {
 
 function amountFits(award: Award): boolean {
   if (award.category === "evaluated-contribution") return award.amount >= 0 && award.amount <= 240 && award.amount % 30 === 0;
+  if (award.category === "merged-pull-request") return award.amount === 0 || award.amount >= 10;
   return award.category === "slopbot-penalty" ? award.amount <= 0 : award.amount >= 0;
+}
+
+function provisionalFits(award: Award): boolean {
+  return !award.provisional || award.category === "merged-pull-request" || award.category === "substantive-review";
 }
 
 function awardFits(revision: Revision, generatedAt: string): boolean {
   const award = revision.award;
-  return amountFits(award) && !before(revision.recordedAt, award.occurredAt) && !before(generatedAt, revision.recordedAt) && ruleFits(revision);
+  return amountFits(award) && provisionalFits(award) && !before(revision.recordedAt, award.occurredAt) && !before(generatedAt, revision.recordedAt) && ruleFits(revision);
 }
 
 function reversalFits(revision: Revision, penalty: Penalty): boolean {
