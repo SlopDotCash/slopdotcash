@@ -56,8 +56,12 @@ export effect function closureOf(projectId: string) {
   return (shared === undefined ? { restricted: false } : { restricted: true, sourceProjectId: shared.projectId }) satisfies Closure
 }
 
+export function listedByIdQuery(repositoryId: string) {
+  return sql`SELECT id AS project_id FROM projects WHERE CAST(json_extract(manifest, '$.authority.repositoryId') AS TEXT) = ${repositoryId} OR EXISTS (SELECT 1 FROM json_each(projects.manifest, '$.repositories') listed WHERE CAST(json_extract(listed.value, '$.githubId') AS TEXT) = ${repositoryId}) ORDER BY id`
+}
+
 export effect function listedById(repositoryId: string) {
-  const found = try rows(ListedRow, sql`SELECT id AS project_id FROM projects WHERE CAST(json_extract(manifest, '$.authority.repositoryId') AS TEXT) = ${repositoryId} OR EXISTS (SELECT 1 FROM json_each(projects.manifest, '$.repositories') listed WHERE json_extract(listed.value, '$.githubId') = ${repositoryId}) ORDER BY id`)
+  const found = try rows(ListedRow, listedByIdQuery(repositoryId))
   return found.map((row) => row.project_id)
 }
 

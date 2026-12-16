@@ -1,0 +1,11 @@
+// spec/backend/projectRegistry.md, "Each permanent repository id and each path key belongs to at most one project"
+import { assert, describe, it } from "@effect/vitest"
+import { listedByIdQuery } from "../src/projectRegistry/claims.vibe"
+
+describe("listed repository lookup", () => {
+  it("casts a listed repository githubId before comparing", () => {
+    const text = JSON.stringify(listedByIdQuery("123"))
+    assert.include(text, "CAST(json_extract(listed.value, '$.githubId') AS TEXT)")
+    assert.include(text, "CAST(json_extract(manifest, '$.authority.repositoryId') AS TEXT)")
+  })
+})
