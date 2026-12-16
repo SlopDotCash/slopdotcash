@@ -170,13 +170,21 @@ effect function saveConsent() {
   return privateJson({ enabled: activity, ...securityPresent ? { securityEnabled: security } : {} })
 }
 
+export function retryAfterSecondsOf(recent: ReadonlyArray<{ readonly github_id: string; readonly created_at: string }>, githubId: string, now: number): number {
+  const timed = recent
+    .map((row) => ({ githubId: row.github_id, at: millisOf(row.created_at) }))
+    .filter((entry) => Number.isFinite(entry.at) && entry.at <= now && entry.at > now - hourMillis)
+    .sort((left, right) => right.at - left.at)
+  const actorLast = timed.find((entry) => entry.githubId === githubId)
+  const third = timed[2]
+  const retryAt = Math.max(now + 1000, actorLast === undefined ? 0 : actorLast.at + minuteMillis, third === undefined ? 0 : third.at + hourMillis)
+  return Math.ceil((retryAt - now) / 1000)
+}
+
 effect function retryAfterOf(githubId: string, addressKey: string) {
   const now = try Clock.currentTimeMillis
   const recent = try rows(RecentRow, sql`SELECT github_id, created_at FROM notification_email_verifications WHERE (github_id = ${githubId} OR address_key = ${addressKey}) AND created_at > ${try isoAt(now - hourMillis)} ORDER BY created_at DESC`)
-  const actorLast = recent.find((row) => row.github_id === githubId)
-  const third = recent[2]
-  const retryAt = Math.max(now + 1000, actorLast === undefined ? 0 : millisOf(actorLast.created_at) + minuteMillis, recent.length >= 3 && third !== undefined ? millisOf(third.created_at) + hourMillis : 0)
-  return Math.ceil((retryAt - now) / 1000)
+  return retryAfterSecondsOf(recent, githubId, now)
 }
 
 effect function replayedOrLimited(githubId: string, requestKey: string, email: string, activity: boolean, security: boolean, addressKey: string) {

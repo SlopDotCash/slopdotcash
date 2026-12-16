@@ -1,0 +1,26 @@
+// spec/backend/email.md, "A verification request records the requested consent and is idempotent per request key"
+import { assert, describe, it } from "@effect/vitest"
+import { retryAfterSecondsOf } from "../src/email/routes.vibe"
+
+const now = Date.parse("2026-12-16T12:00:00.000Z")
+const at = (secondsAgo: number) => new Date(now - secondsAgo * 1000).toISOString()
+
+describe("email retry after instant", () => {
+  it("ignores an unreadable stored instant instead of answering NaN", () => {
+    const recent = [
+      { github_id: "42", created_at: "zzz" },
+      { github_id: "7", created_at: at(600) },
+      { github_id: "8", created_at: at(900) },
+    ]
+    assert.deepStrictEqual(retryAfterSecondsOf(recent, "42", now), 1)
+  })
+  it("keeps the minute and hour waits from shaped instants", () => {
+    assert.deepStrictEqual(retryAfterSecondsOf([{ github_id: "42", created_at: at(10) }], "42", now), 50)
+    const recent = [
+      { github_id: "7", created_at: at(60) },
+      { github_id: "8", created_at: at(120) },
+      { github_id: "9", created_at: at(1800) },
+    ]
+    assert.deepStrictEqual(retryAfterSecondsOf(recent, "42", now), 1800)
+  })
+})
