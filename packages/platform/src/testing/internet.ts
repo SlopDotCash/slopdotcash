@@ -29,6 +29,17 @@ export const providerHosts = ["api.surplusintelligence.ai", "api.orbio.so"] as c
 export const quoteHosts = ["aggregator-api.kyberswap.com", "api.jup.ag", "lite-api.jup.ag", "dln.debridge.finance"] as const;
 
 /** @throws {never} */
+function rpcMatches(prefix: string, url: URL): boolean {
+  let root: URL;
+  try {
+    root = new URL(prefix);
+  } catch {
+    return false;
+  }
+  const path = root.pathname.replace(/\/$/u, "");
+  return url.origin === root.origin && (path === "" || url.pathname === path || url.pathname.startsWith(`${path}/`));
+}
+
 export function internet(options: InternetOptions = {}): Internet {
   const requests: Outbound[] = [];
   const unexpected: Outbound[] = [];
@@ -47,7 +58,7 @@ export function internet(options: InternetOptions = {}): Internet {
       const url = new URL(request.url);
       const seen = { method: request.method, url: request.url, host: url.host };
       requests.push(seen);
-      const handle = rpc.find(([prefix]) => request.url.startsWith(prefix))?.[1] ?? named.get(url.host);
+      const handle = rpc.find(([prefix]) => rpcMatches(prefix, url))?.[1] ?? named.get(url.host);
       if (handle !== undefined) return handle(request);
       unexpected.push(seen);
       return new Response(`no fake answers ${url.host}`, { status: 599 });
