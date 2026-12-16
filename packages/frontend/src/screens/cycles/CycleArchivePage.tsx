@@ -26,7 +26,8 @@ const linkClass = "text-primary underline underline-offset-4 hover:decoration-2"
 
 /** @throws {never} */
 export function indexStale(index: Pick<CycleIndex, "generatedAt">, nowMs: number): boolean {
-  return snapshotStale(nowMs, Date.parse(index.generatedAt));
+  const generatedAt = Date.parse(index.generatedAt);
+  return !Number.isFinite(generatedAt) || !Number.isFinite(nowMs) || snapshotStale(nowMs, generatedAt);
 }
 
 export function StaleSince({ generatedAt, shown = formatDate(generatedAt), onRetry }: { generatedAt: string; shown?: string; onRetry?: () => void }) {
