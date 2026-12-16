@@ -1,0 +1,14 @@
+// spec/backend/email.md, "Consent changes are compare-and-set and enabling binds the exact destination version"
+import { assert, describe, it } from "@effect/vitest"
+import { requestKeyOf } from "../src/accounts/store/codec.vibe"
+
+describe("request key boundary", () => {
+  it("keeps the account and request boundary unambiguous", () => {
+    assert.notStrictEqual(requestKeyOf("1\n2", "3"), requestKeyOf("1", "2\n3"))
+    assert.notStrictEqual(requestKeyOf("12", "3"), requestKeyOf("1", "23"))
+  })
+  it("keeps a shaped request key stable", () => {
+    assert.strictEqual(requestKeyOf("42", "req-1"), requestKeyOf("42", "req-1"))
+    assert.notStrictEqual(requestKeyOf("42", "req-1"), requestKeyOf("42", "req-2"))
+  })
+})
