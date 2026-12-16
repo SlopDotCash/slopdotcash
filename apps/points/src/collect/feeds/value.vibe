@@ -84,6 +84,12 @@ export effect function valueHistoryRecords(source: HistorySource, pull: number, 
     const page = try valueHistoryPage(source, pull, after, repositoryNodeId, timeoutMs)
     records.push(...page.records)
     if (page.nextAfter === null) return records
+    // Progress is records read, not the cursor number: pageOf already
+    // refuses a nextAfter that does not exceed `after`, so an empty
+    // page naming a continuation advances the cursor while reading
+    // nothing, and paging on would loop without progress. The joint
+    // and journal drivers refuse the same shape; an empty page is
+    // terminal (nextAfter null) or refused, never skipped over.
     if (page.records.length === 0) try refuse("Value history cursor did not advance")
     after = page.nextAfter
   }
