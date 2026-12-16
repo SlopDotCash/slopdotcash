@@ -102,8 +102,9 @@ export function imageOf(machine: MachineConfig, provider: string, repoKey: strin
   const text = (value: unknown) => (typeof value === "string" ? value : "");
   if (typeof saved === "string" && saved) return { name: saved, savedAt: "", setup: "", provision: "", node: "", specResults: 0, depot: "" };
   if (!isRecord(saved) || typeof saved.name !== "string" || !saved.name) return null;
+  const savedAt = text(saved.savedAt);
   return {
-    name: saved.name, savedAt: text(saved.savedAt), setup: text(saved.setup), provision: text(saved.provision), node: text(saved.node),
+    name: saved.name, savedAt: Number.isFinite(Date.parse(savedAt)) ? savedAt : "", setup: text(saved.setup), provision: text(saved.provision), node: text(saved.node),
     specResults: typeof saved.specResults === "number" ? saved.specResults : 0, depot: text(saved.depot),
   };
 }
