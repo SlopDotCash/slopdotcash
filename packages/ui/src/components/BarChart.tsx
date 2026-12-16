@@ -20,15 +20,16 @@ export type BarChartProps = Omit<ComponentProps<"figure">, "children"> & {
  * @design design.md#design-system
  */
 export function BarChart({ label, bars, className, ...props }: BarChartProps) {
-  const highest = Math.max(1, ...bars.map((bar) => bar.value));
+  const heightOf = (value: number) => (Number.isFinite(value) && value > 0 ? value : 0);
+  const highest = Math.max(1, ...bars.map((bar) => heightOf(bar.value)));
   return (
     <figure role="img" aria-label={label} className={cn("flex h-24 w-full items-end gap-px", className)} {...props}>
       {bars.map((bar) => (
         <div
           key={bar.label}
           title={bar.label}
-          className={cn("min-h-px flex-1 rounded-sm transition-colors duration-fast motion-reduce:transition-none", bar.value > 0 ? "bg-muted-foreground hover:bg-foreground" : "bg-border")}
-          style={{ height: `${(bar.value / highest) * 100}%` }}
+          className={cn("min-h-px flex-1 rounded-sm transition-colors duration-fast motion-reduce:transition-none", heightOf(bar.value) > 0 ? "bg-muted-foreground hover:bg-foreground" : "bg-border")}
+          style={{ height: `${(heightOf(bar.value) / highest) * 100}%` }}
         />
       ))}
     </figure>
