@@ -1459,25 +1459,30 @@ function tokenizeSolidity(source: string): { codeLines: string[]; commentLines: 
     list.push(text);
     commentLines.set(lineNo, list);
   };
-  let inBlock = false;
+  let blockDepth = 0;
   for (let idx = 0; idx < rawLines.length; idx += 1) {
     const lineNo = idx + 1;
     const raw = rawLines[idx]!;
     let out = "";
     let quote: '"' | "'" | undefined;
     let escaped = false;
-    let blockStart = inBlock ? 0 : -1;
+    let blockStart = blockDepth > 0 ? 0 : -1;
 
     for (let i = 0; i < raw.length; i += 1) {
       const ch = raw[i]!;
       const next = raw[i + 1];
-      if (inBlock) {
-        if (ch === "*" && next === "/") {
-          addComment(lineNo, raw.slice(blockStart, i + 2));
-          inBlock = false;
-          blockStart = -1;
+      if (blockDepth > 0) {
+        if (ch === "/" && next === "*") {
+          blockDepth += 1;
           i += 1;
-          out += " ";
+        } else if (ch === "*" && next === "/") {
+          blockDepth -= 1;
+          if (blockDepth === 0) {
+            addComment(lineNo, raw.slice(blockStart, i + 2));
+            blockStart = -1;
+            out += " ";
+          }
+          i += 1;
         }
         continue;
       }
@@ -1492,7 +1497,7 @@ function tokenizeSolidity(source: string): { codeLines: string[]; commentLines: 
         break;
       }
       if (ch === "/" && next === "*") {
-        inBlock = true;
+        blockDepth = 1;
         blockStart = i;
         i += 1;
         out += " ";
@@ -1505,7 +1510,7 @@ function tokenizeSolidity(source: string): { codeLines: string[]; commentLines: 
       }
       out += ch;
     }
-    if (inBlock && blockStart >= 0) {
+    if (blockDepth > 0 && blockStart >= 0) {
       addComment(lineNo, raw.slice(blockStart));
     }
     codeLines.push(out);
