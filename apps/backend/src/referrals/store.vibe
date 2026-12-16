@@ -1,6 +1,6 @@
 // spec/backend/referralCodes.md, "The reservation and change of active name commit together"; spec/backend/referralCodes.md, "A current reservation resolves through current open membership"
 import { isoNow } from "@repo/platform/clock"
-import { D1, type RowMismatch, type Statement, decoded, sql } from "@repo/platform/d1"
+import { D1, RowMismatch, type Statement, decoded, sql } from "@repo/platform/d1"
 import { type Aggregate, type Decision, type Rows, load, update } from "@repo/platform/stored"
 import { type CodeRecord, type Event, type LinkRegistry, type Lookup, type NotAState, apply, decodeEvent, decodeState, recordFor } from "../../gen/backend__referralCodes.effect.vibe"
 import { signedIn } from "../sender.auth.vibe"
@@ -13,8 +13,21 @@ export interface Followed {
   readonly membership: Lookup
 }
 
+export function referralCodesOf(codes: ReadonlyArray<CodeRow>): ReadonlyArray<CodeRow> | undefined {
+  const keys = codes.map((row) => row.code_key)
+  const active = codes.filter((row) => row.retired_at === null)
+  const shaped = new Set(keys).size === keys.length
+    && new Set(active.map((row) => row.github_id)).size === active.length
+    && codes.every((row) => /^[A-Za-z0-9][A-Za-z0-9_-]{1,30}[A-Za-z0-9]$/u.test(row.code)
+      && row.code_key === row.code.toLowerCase() && /^[1-9][0-9]{0,15}$/u.test(row.github_id)
+      && (row.retired_at === null || Number.isFinite(Date.parse(row.retired_at))))
+  return shaped ? codes : undefined
+}
+
 effect function registry([rows]: ReadonlyArray<Rows>) {
-  const codes = try decoded(CodeRow, rows ?? [], "referral codes")
+  const decodedCodes = try decoded(CodeRow, rows ?? [], "referral codes")
+  const codes = referralCodesOf(decodedCodes)
+  if (codes === undefined) throw new RowMismatch({ text: "referral codes", issue: "a stored referral code row is not shaped" })
   const actors = [...new Set(codes.map((row) => row.github_id))]
   return try decodeState({
     reservations: Object.fromEntries(codes.map((row) => [row.code_key, { actor: row.github_id, text: row.code } satisfies CodeRecord])),

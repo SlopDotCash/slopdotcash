@@ -1,0 +1,18 @@
+// spec/backend/referralCodes.md, "The reservation and change of active name commit together"
+import { assert, describe, it } from "@effect/vitest"
+import { referralCodesOf } from "../src/referrals/store.vibe"
+
+const good = [{ code_key: "ada-dev", code: "Ada-Dev", github_id: "42", retired_at: null }]
+
+describe("referral code registry shape", () => {
+  it("decodes no unshaped referral code registry", () => {
+    assert.strictEqual(referralCodesOf([{ ...good[0]!, code_key: "other" }]), undefined)
+    assert.strictEqual(referralCodesOf([good[0]!, { ...good[0]!, code_key: "ada-two", code: "ada-two" }]), undefined)
+    assert.strictEqual(referralCodesOf([good[0]!, good[0]!]), undefined)
+    assert.strictEqual(referralCodesOf([{ ...good[0]!, github_id: "0" }]), undefined)
+  })
+  it("keeps a shaped referral code registry", () => {
+    assert.strictEqual(referralCodesOf(good)?.length, 1)
+    assert.strictEqual(referralCodesOf([...good, { code_key: "old-code", code: "old-code", github_id: "42", retired_at: "2026-12-01T00:00:00Z" }])?.length, 2)
+  })
+})
