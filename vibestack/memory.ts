@@ -428,7 +428,17 @@ const placeHere = (dir: string) => places.get(dir) ?? places.set(dir, placeOf(di
 /** Pure. The name a turbo task's memory is learned under: its place and its script, as `pnpm run <script>` there runs it. */
 export function taskKey(place: { repo: string; within: string }, argv: readonly string[]): string {
   const run = argv.indexOf("run");
-  const script = argv.slice(run < 0 ? 2 : run + 1).find((arg) => !arg.startsWith("-")) ?? "";
+  const rest = argv.slice(run < 0 ? 2 : run + 1);
+  // Without `run`, pnpm's own flags may precede the script; the value of one that takes a value is not the script.
+  const valued = new Set(["--dir", "-C", "--filter", "-F", "--reporter", "--loglevel", "--store-dir", "--virtual-store-dir", "--global-dir", "--state-dir", "--cache-dir"]);
+  let script = "";
+  for (let i = 0; i < rest.length; i++) {
+    const arg = rest[i]!;
+    if (run < 0 && valued.has(arg)) { i++; continue; }
+    if (arg.startsWith("-")) continue;
+    script = arg;
+    break;
+  }
   return `${place.repo}:${place.within}#${keyWord(script)}`;
 }
 
