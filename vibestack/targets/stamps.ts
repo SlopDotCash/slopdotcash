@@ -158,7 +158,7 @@ export function collectTargetFastStamps(
         path.join(home, ".local", "bin"),
         "/opt/miniconda3/bin",
       ];
-      const files = walkMatchingFiles(ownerDir, SOLIDITY_SKIP, (n) => n.endsWith(".sol") || n === "foundry.toml" || n === "remappings.txt" || n === ".gitmodules");
+      const files = walkMatchingFiles(ownerDir, SOLIDITY_SKIP, (n) => n.endsWith(".sol") || n.endsWith(".fsh") || n === "foundry.toml" || n === "remappings.txt" || n === ".gitmodules");
       return stampPaths(root, files, clock, undefined, SOLIDITY_BINS.map((name) => ({ name, path: locateExecutable(name, extraDirs) })));
     }
     case "solana": {
