@@ -1,0 +1,14 @@
+// spec/backend/mergeActivity.md, "A success replaces the values; a failure keeps them with their date"
+import { assert, describe, it } from "@effect/vitest"
+import { mergedNodesOf } from "../src/projects/mergeActivity/github.vibe"
+
+describe("merged pull overlap", () => {
+  it("does not append a latest merge already inside the searched range", () => {
+    const overlap = { createdAt: "2026-12-14T00:00:00.000Z", mergedAt: "2026-12-15T12:00:00.000Z" }
+    const older = { createdAt: "2026-12-13T00:00:00.000Z", mergedAt: "2026-12-14T12:00:00.000Z" }
+    const recent = { createdAt: "2026-12-15T00:00:00.000Z", mergedAt: "2026-12-16T12:00:00.000Z" }
+    const windowStart = Math.floor(Date.UTC(2026, 11, 16) / 3_600_000)
+    const searchedFrom = Date.UTC(2026, 11, 15)
+    assert.deepStrictEqual(mergedNodesOf([overlap], [overlap, older, recent], windowStart, searchedFrom), [overlap, older])
+  })
+})

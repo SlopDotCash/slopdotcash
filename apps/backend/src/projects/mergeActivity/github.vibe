@@ -268,9 +268,15 @@ effect function wantedIssues(repository: string, owner: string, name: string, la
   return issues.slice(0, wantedIssuesStored)
 }
 
+export function mergedNodesOf(searched: ReadonlyArray<MergedNode>, latest: ReadonlyArray<MergedNode>, windowStart: number, searchedFromMillis: number) {
+  const olderLatest = latest.filter((node) => typeof node.mergedAt === "string" && hourOf(millisOf(node.mergedAt)) < windowStart && millisOf(node.mergedAt) < searchedFromMillis)
+  return [...searched, ...olderLatest]
+}
+
 effect function searchedMerges(repository: string, nowMillis: number) {
-  const since = (try isoAt(nowMillis - medianWindowHours * hourMillis)).slice(0, 10)
-  const q = `repo:${repository} is:pr is:merged merged:>=${since} sort:updated-desc`
+  const sinceDate = (try isoAt(nowMillis - medianWindowHours * hourMillis)).slice(0, 10)
+  const since = millisOf(`${sinceDate}T00:00:00.000Z`)
+  const q = `repo:${repository} is:pr is:merged merged:>=${sinceDate} sort:updated-desc`
   const found: MergedNode[] = []
   let after: string | null = null
   const cursors = new Set<string>()
@@ -283,7 +289,7 @@ effect function searchedMerges(repository: string, nowMillis: number) {
     cursors.add(next)
     after = next
   }
-  return found
+  return { nodes: found, since }
 }
 
 effect function pullsOf(repository: string, owner: string, name: string, nowMillis: number, label: string) {
@@ -291,10 +297,9 @@ effect function pullsOf(repository: string, owner: string, name: string, nowMill
   const { countedBeyond, countCapped } = try countedPulls(owner, name, countAfter)
   const searched = try searchedMerges(repository, nowMillis)
   const windowStart = hourOf(nowMillis) - medianWindowHours
-  const olderLatest = latest.filter((node) => typeof node.mergedAt === "string" && hourOf(millisOf(node.mergedAt)) < windowStart)
   const merged: MergedPull[] = []
   const mergedAt: string[] = []
-  for (const node of [...searched, ...olderLatest]) {
+  for (const node of mergedNodesOf(searched.nodes, latest, windowStart, searched.since)) {
     if (typeof node.createdAt !== "string" || typeof node.mergedAt !== "string") continue
     merged.push(mergedOf(node, node.createdAt, node.mergedAt))
     mergedAt.push(node.mergedAt)
