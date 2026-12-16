@@ -62,7 +62,7 @@ export const ProjectRecord = Schema.Struct({
   reward: Reward,
   rewardAsset: Schema.optional(Asset),
   securityBounty: Schema.optional(Bounty),
-  escrow: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Struct({ network: Schema.String, vault: Schema.String, kind: Schema.optional(Schema.String) })) })),
+  escrow: Schema.optional(Schema.Struct({ effectiveCycle: Schema.optional(Schema.String.check(Schema.makeFilter((value) => /^\d{4}-(?:0[1-9]|1[0-2])$/u.test(value), { expected: "an escrow effective cycle is a utc month" }))), deployments: Schema.Array(Schema.Struct({ network: Schema.String, vault: Schema.String, kind: Schema.optional(Schema.String) })) })),
 });
 
 export type ProjectRecord = typeof ProjectRecord.Type;
