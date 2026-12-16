@@ -1,6 +1,6 @@
 // spec/backend/blog.md, "Only an administrator creates, edits, renames, publishes, withdraws or attaches media to a post"; spec/backend/blog.md, "A post is published only with a title, a summary and a body, and stays complete while it is live"; spec/backend/blog.md, "A post's address never changes once it has been published"; spec/backend/blog.md, "An upload is reserved for its size, sent in numbered parts by the holder of its upload address, and completes only with every part"; spec/backend/blog.md, "A scheduled post is public only from its live time, and a post keeps the time it first went live"; spec/backend/blog.md, "The administrators are emailed once, when a post is first live, and never again"
 import { isoAt, isoNow, millisOf } from "@repo/platform/clock"
-import { D1, type Statement, allChunked, decodedJson, first, list, rows, sql } from "@repo/platform/d1"
+import { D1, RowMismatch, type Statement, allChunked, decodedJson, first, list, rows, sql } from "@repo/platform/d1"
 import type { BlogNoticePost } from "@repo/ports/backend"
 import type { NoticeState, Post } from "../../gen/backend__blog.effect.vibe"
 import { canClaimNotice, initial, maxNoticesPerRun, scheduled } from "../../gen/backend__blog.effect.vibe"
@@ -149,8 +149,16 @@ export effect function uploadByCapability(capabilitySha256: string) {
   return try first(MediaRow, sql`SELECT ${mediaColumns} FROM blog_media WHERE capability_sha256 = ${capabilitySha256} AND status = 'uploading'`)
 }
 
+export function storedPartsOf(found: ReadonlyArray<PartRow>): ReadonlyArray<PartRow> | undefined {
+  const shaped = found.every((row, index) => Number.isSafeInteger(row.part_number) && row.part_number >= 1 && row.etag.trim() !== ""
+    && (index === 0 || row.part_number > (found[index - 1]?.part_number ?? 0)))
+  return shaped ? found : undefined
+}
+
 export effect function storedParts(mediaId: string) {
-  return try rows(PartRow, sql`SELECT part_number, etag FROM blog_media_parts WHERE media_id = ${mediaId} ORDER BY part_number ASC`)
+  const parts = storedPartsOf(try rows(PartRow, sql`SELECT part_number, etag FROM blog_media_parts WHERE media_id = ${mediaId} ORDER BY part_number ASC`))
+  if (parts === undefined) throw new RowMismatch({ text: "blog media parts", issue: "a stored blog upload part row is not shaped" })
+  return parts
 }
 
 export effect function storedPartCount(mediaId: string) {

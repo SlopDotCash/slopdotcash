@@ -1,0 +1,16 @@
+// spec/backend/blog.md, "An upload is reserved for its size, sent in numbered parts by the holder of its upload address, and completes only with every part"
+import { assert, describe, it } from "@effect/vitest"
+import { storedPartsOf } from "../src/blog/store.vibe"
+
+describe("blog stored parts", () => {
+  it("serves no unshaped stored parts", () => {
+    assert.strictEqual(storedPartsOf([{ part_number: 1, etag: "a" }, { part_number: 1, etag: "b" }]), undefined)
+    assert.strictEqual(storedPartsOf([{ part_number: 0, etag: "a" }]), undefined)
+    assert.strictEqual(storedPartsOf([{ part_number: 1.5, etag: "a" }]), undefined)
+    assert.strictEqual(storedPartsOf([{ part_number: 2, etag: " " }]), undefined)
+  })
+  it("keeps shaped stored parts", () => {
+    assert.strictEqual(storedPartsOf([{ part_number: 1, etag: "a" }, { part_number: 3, etag: "c" }])?.length, 2)
+    assert.strictEqual(storedPartsOf([])?.length, 0)
+  })
+})
