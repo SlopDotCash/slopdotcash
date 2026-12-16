@@ -229,13 +229,16 @@ export interface PerKey<R> {
 }
 
 export function perKey<R>(start: () => Promise<R>): PerKey<R> {
-  const made = new Map<string, R>();
+  const made = new Map<string, Promise<R>>();
   return {
-    get: async (key) => {
+    get: (key) => {
       const found = made.get(key);
       if (found !== undefined) return found;
-      const started = await start();
+      const started = start();
       made.set(key, started);
+      started.catch(() => {
+        if (made.get(key) === started) made.delete(key);
+      });
       return started;
     },
     clear: () => made.clear(),
