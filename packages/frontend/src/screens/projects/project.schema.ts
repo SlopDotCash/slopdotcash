@@ -74,7 +74,7 @@ export const ProjectRecord = Schema.Struct({
   securityBounty: Schema.optional(Bounty),
   authority: Schema.optional(AuthorityState),
   escrow: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Struct({ network: Schema.String, vault: Schema.String, kind: Schema.optional(Schema.String) })) })),
-}).check(Schema.makeFilter((project) => { const proof = project.authority?.proof; if (proof === undefined || proof === null) return true; const primary = project.repositories[0]; if (primary === undefined || proof.url.includes("#")) return false; return [primary.id, ...(primary.aliases ?? [])].some((repositoryId) => { const bound = `https://github.com/${repositoryId}/blob/${proof.commitSha}/.github/slop-project.json`; return proof.url === bound || proof.url.startsWith(`${bound}?`); }); }, { expected: "a project authority state matches its proof and reason" }));
+}).check(Schema.makeFilter((project) => { const proof = project.authority?.proof; if (proof === undefined || proof === null) return true; const primary = project.repositories[0]; const parsed = URL.parse(proof.url); if (primary === undefined || parsed === null || parsed.origin !== "https://github.com" || parsed.username !== "" || parsed.password !== "" || parsed.hash !== "") return false; return [primary.id, ...(primary.aliases ?? [])].some((repositoryId) => parsed.pathname === `/${repositoryId}/blob/${proof.commitSha}/.github/slop-project.json`); }, { expected: "a project authority state matches its proof and reason" }));
 
 export type ProjectRecord = typeof ProjectRecord.Type;
 
