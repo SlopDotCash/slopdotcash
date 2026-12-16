@@ -1,0 +1,83 @@
+// spec/points/census.md, "Pages follow the cursor chain and a changed count stops the pass"
+import { assert, it } from "@effect/vitest"
+import { type SearchPage, collectSearch, midpoint, searchRange } from "../src/ingestion/search.vibe"
+
+interface Reference {
+  readonly id: string
+}
+
+const from = Date.parse("2026-12-01T00:00:00Z")
+const to = Date.parse("2026-12-02T00:00:00Z")
+const page = (totalCount: number, ids: ReadonlyArray<string>, hasNextPage: boolean, endCursor: string | null): SearchPage<Reference> => ({
+  totalCount,
+  nodes: ids.map((id) => ({ id })),
+  hasNextPage,
+  endCursor,
+})
+
+effect function checkedSearch(script: (range: string, after: string | null, reads: number) => SearchPage<Reference>, churn = false) {
+  const stats = { searchSliceCount: 0 }
+  let reads = 0
+  const collected = collectSearch({
+    read: (range, after) => Effect.sync(() => {
+      reads += 1
+      return script(range, after, reads)
+    }),
+    id: (node: Reference) => node.id,
+    stats,
+    ...(churn ? { churn: () => {} } : {}),
+  }, from, to) catch (error) => `${error._tag}: ${error.message}`
+  return { collected: typeof collected === "string" ? collected : collected.map((node) => node.id), reads }
+}
+
+it.effect('Search collection splits as soon as distinct references pass the counted total instead of paging on (spec/points/census.md, "Pages follow the cursor chain and a changed count stops the pass")', () => effect {
+  const range = try searchRange(from, to)
+  const middle = midpoint(from, to)
+  const left = try searchRange(from, middle)
+  const right = try searchRange(middle, to)
+  const children = (leftPage: SearchPage<Reference>, rightPage: SearchPage<Reference>) => (asked: string) => asked === left ? leftPage : rightPage
+  const reconcilable = try checkedSearch((asked, after) => {
+    if (asked !== range) return children(page(2, ["I_1", "I_2"], false, null), page(1, ["I_3"], false, null))(asked)
+    if (after === null) return page(3, ["I_1", "I_2"], true, "cursor-0")
+    if (after === "cursor-0") return page(3, ["I_3", "I_4"], true, "cursor-1")
+    if (after === "cursor-1") return page(3, ["I_5", "I_6"], true, "cursor-2")
+    return page(3, ["I_7"], false, null)
+  })
+  const unreconcilable = try checkedSearch((asked, after) => {
+    if (asked !== range) return children(page(2, ["I_1", "I_2"], false, null), page(2, ["I_3", "I_4"], false, null))(asked)
+    if (after === null) return page(3, ["I_1", "I_2"], true, "cursor-0")
+    if (after === "cursor-0") return page(3, ["I_3", "I_4"], true, "cursor-1")
+    if (after === "cursor-1") return page(3, ["I_5", "I_6"], true, "cursor-2")
+    return page(3, ["I_7"], false, null)
+  })
+  const endless = try checkedSearch((asked, after) => {
+    if (asked !== range) return page(0, [], false, null)
+    const next = after === null ? 1 : Number(after.slice("cursor-".length)) + 1
+    return page(3, [`I_${next}`], next < 9, `cursor-${next}`)
+  })
+  const firstPage = try checkedSearch((asked, after) => {
+    if (asked !== range) return children(page(1, ["I_1"], false, null), page(1, ["I_2"], false, null))(asked)
+    return after === null ? page(2, ["I_1", "I_2", "I_3"], true, "cursor-0") : page(2, ["I_4"], false, null)
+  })
+  const honest = try checkedSearch((_asked, after) => after === null
+    ? page(3, ["I_1"], true, "cursor-0")
+    : page(3, ["I_2", "I_3"], false, null))
+  const churned = try checkedSearch((_asked, _after, reads) => reads === 1
+    ? page(3, ["I_1", "I_2"], true, "cursor-0")
+    : reads === 2
+      ? page(4, ["I_3", "I_4"], true, "cursor-1")
+      : reads === 3
+        ? page(4, ["I_1", "I_2", "I_3"], true, "cursor-0")
+        : page(4, ["I_4"], false, null), true)
+  try Effect.try(() => assert.deepStrictEqual(
+    { reconcilable, unreconcilable, endless, firstPage, honest, churned },
+    {
+      reconcilable: { collected: ["I_1", "I_2", "I_3"], reads: 4 },
+      unreconcilable: { collected: `SearchIncomplete: Split GitHub Search returned 4 unique references but parent reported 3 for ${range}`, reads: 8 },
+      endless: { collected: `SearchIncomplete: Split GitHub Search returned 0 unique references but parent reported 3 for ${range}`, reads: 12 },
+      firstPage: { collected: ["I_1", "I_2"], reads: 3 },
+      honest: { collected: ["I_1", "I_2", "I_3"], reads: 2 },
+      churned: { collected: ["I_1", "I_2", "I_3", "I_4"], reads: 4 },
+    },
+  ))
+})
