@@ -47,6 +47,8 @@ const Participation = Schema.Union([
   Schema.Struct({ state: Schema.Literal("permission-required") }),
 ]);
 
+const ProjectLinks = Schema.Record(Schema.String, Schema.String).check(Schema.makeFilter((links) => { const entries = Object.entries(links); return links.repository !== undefined && entries.every(([name, link]) => { if (name.length > 40 || !/^[a-z][a-z0-9-]*$/u.test(name)) return false; const parsed = URL.parse(link); if (link.length > 500 || !/^https:\/\/[^/\\\s]/iu.test(link) || parsed === null || parsed.protocol !== "https:" || parsed.username !== "" || parsed.password !== "" || parsed.hash !== "" || !(parsed.hostname.includes(":") || parsed.hostname.replace(/\.$/u, "").split(".").every((label) => label.length <= 63 && /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/iu.test(label)))) return false; return name !== "x" || (parsed.origin === "https://x.com" && parsed.search === "" && /^\/[A-Za-z0-9_]{1,15}$/u.test(parsed.pathname)); }); }, { expected: "project links are shaped allowed https urls under shaped names" }));
+
 export const ProjectRecord = Schema.Struct({
   id: Schema.String,
   slug: Schema.String,
@@ -57,7 +59,7 @@ export const ProjectRecord = Schema.Struct({
   listingTier: Schema.optional(Schema.Literals(["featured", "community", "retired"])),
   participation: Schema.optional(Participation),
   steward: Schema.Struct({ displayName: Schema.String, github: Schema.Struct({ profileUrl: Schema.String }) }),
-  links: Schema.Struct({ repository: Schema.String }),
+  links: ProjectLinks,
   repositories: Schema.Array(Repository),
   reward: Reward,
   rewardAsset: Schema.optional(Asset),
