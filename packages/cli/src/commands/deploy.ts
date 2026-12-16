@@ -1,5 +1,6 @@
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
+import { constants } from "node:os";
 import path from "node:path";
 import { stripVTControlCharacters } from "node:util";
 import type { DeploymentReceipt, StageTarget } from "vibestack/alchemy";
@@ -258,7 +259,8 @@ export const deployCommand = defineCommand({
       return { ok: false, message: result.error.message, exitCode: 1 };
     }
 
-    const exitCode = result.status ?? 1;
+    const signal = result.signal;
+    const exitCode = result.status ?? (signal ? 128 + (constants.signals[signal] ?? 0) : 1);
     const combinedOutput = `${result.stdout ?? ""}\n${result.stderr ?? ""}`;
     const detectedUrl =
       action === "destroy" ? undefined : (verifyUrl ?? extractDeployedUrl(combinedOutput) ?? defaultUrlForStage(target));
@@ -275,7 +277,9 @@ export const deployCommand = defineCommand({
       };
       return {
         ok: false,
-        message: `alchemy ${action} for stage "${target.stage}" exited with code ${String(exitCode)}.`,
+        message: signal
+          ? `alchemy ${action} for stage "${target.stage}" was terminated by ${signal}.`
+          : `alchemy ${action} for stage "${target.stage}" exited with code ${String(exitCode)}.`,
         exitCode,
         data,
       };
