@@ -41,14 +41,18 @@ function XBadge({ x }: { x: Shown<XProfile | null> | undefined }) {
   return null;
 }
 
+export function wantedLogin(login: string): string {
+  return login.trim().toLowerCase();
+}
+
 export function ProfilePoints({ login, actorId, census, history, own, joined, joinStatus, x, showIdentity = false, notFoundWhenUnrecorded = false, children, payments }: ProfilePointsProps) {
-  const wanted = login.toLowerCase();
+  const wanted = wantedLogin(login);
   const ready = history.value !== undefined;
   const members = history.value?.members ?? [];
-  const named = members.filter((member) => member.actor.login.toLowerCase() === wanted);
+  const named = wanted === "" ? [] : members.filter((member) => wantedLogin(member.actor.login) === wanted);
   const matches = census.value === undefined ? [] : censusMatches(census.value.people, login, actorId);
   const recorded = matches.length === 1 ? matches[0] : undefined;
-  const membership = own ?? (joined?.actor.login.toLowerCase() === wanted ? joined : undefined);
+  const membership = own ?? (wanted !== "" && joined !== undefined && wantedLogin(joined.actor.login) === wanted ? joined : undefined);
   const identity = !actorId || membership?.actor.id === actorId ? membership : undefined;
   const resolved = actorId ?? identity?.actor.id ?? recorded?.id;
   const member = resolved ? members.find((entry) => entry.actor.id === resolved) : named.length === 1 ? named[0] : undefined;
