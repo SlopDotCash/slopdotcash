@@ -1,0 +1,18 @@
+// spec/backend/blog.md, "A video post shares its video, and any other post shares its title"
+import { assert, describe, it } from "@effect/vitest"
+import { coverImageOf } from "../src/blog/head.vibe"
+
+describe("blog cover image", () => {
+  it("reads no cover from an unshaped image", () => {
+    assert.strictEqual(coverImageOf({ url: "//evil.example/cover.png", width: 1200, height: 630 }), undefined)
+    assert.strictEqual(coverImageOf({ url: "https://evil.example/cover.png", width: 1200, height: 630 }), undefined)
+    assert.strictEqual(coverImageOf({ url: "/cover.png", width: 0, height: 630 }), undefined)
+    assert.strictEqual(coverImageOf({ url: "/cover.png", width: 1200, height: 630.5 }), undefined)
+  })
+  it("keeps a local cover with whole dimensions", () => {
+    const image = coverImageOf({ url: "/cover.png", width: 1200, height: 630 })
+    assert.strictEqual(image?.width, 1200)
+    assert.strictEqual(image?.height, 630)
+    assert.isTrue(image?.url.endsWith("/cover.png"))
+  })
+})

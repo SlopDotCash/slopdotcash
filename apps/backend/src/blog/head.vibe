@@ -23,13 +23,19 @@ export interface BlogPostHead {
   readonly posting: string
 }
 
+export function coverImageOf(cover: { readonly url: string; readonly width: number; readonly height: number } | null): BlogImage | undefined {
+  if (cover === null || !/^\/(?!\/)[^\s\\]+$/u.test(cover.url)) return undefined
+  if (!Number.isSafeInteger(cover.width) || cover.width <= 0 || !Number.isSafeInteger(cover.height) || cover.height <= 0) return undefined
+  return { url: `${siteOrigin}${cover.url}`, width: cover.width, height: cover.height }
+}
+
 export effect function blogPostHead(slug: string) {
   if (!validSlug(slug)) return undefined
   const post = try publishedPost(slug)
   if (post === undefined || post.publishedAt === null) return undefined
   const { publishedAt } = post
   const address = postAddress(slug)
-  const image = post.cover === null ? siteImage : { url: `${siteOrigin}${post.cover.url}`, width: post.cover.width, height: post.cover.height }
+  const image = coverImageOf(post.cover) ?? siteImage
   const video = post.video === null
     ? undefined
     : { url: `${siteOrigin}${post.video.url}`, width: playerWidth, height: (playerWidth * 9) / 16, contentType: post.video.contentType, player: playerAddress(slug) }
