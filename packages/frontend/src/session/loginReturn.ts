@@ -8,7 +8,8 @@ export function isLoginPathname(pathname: string): boolean {
   const [first, second] = pathname.split("/").filter(Boolean);
   if (first === undefined || second !== undefined) return false;
   try {
-    return decodeURIComponent(first) === loginSegment;
+    const parts = decodeURIComponent(first).split(/[/\\]/u).filter(Boolean);
+    return parts.length === 1 && parts[0] === loginSegment;
   } catch {
     return false;
   }
