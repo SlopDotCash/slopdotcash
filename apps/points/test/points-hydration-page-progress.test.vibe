@@ -1,0 +1,174 @@
+// spec/points/census.md, "Pages follow the cursor chain and a changed count stops the pass"
+import { assert, it } from "@effect/vitest"
+import { hydrateIssues, hydratePullRequests, hydrateReviewedPullRequests } from "../src/collect/merged/hydrate.vibe"
+import { Graphql } from "../src/ingestion/graphql.vibe"
+
+const at = "2026-12-01T00:00:00Z"
+const headOid = "a".repeat(40)
+const empty = { totalCount: 0, pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] }
+const file = (path: string) => ({ path, additions: 1, deletions: 0 })
+const comment = (id: string) => ({ id, body: "", createdAt: at, updatedAt: at, authorAssociation: "MEMBER", url: `https://github.com/owner/repo/issues/9#${id}`, author: null })
+const review = (id: string) => ({ id, body: "", state: "APPROVED", submittedAt: at, url: `https://github.com/owner/repo/pull/7#${id}`, commit: { oid: headOid }, author: null })
+const pullReference = { id: "PR_1", kind: "PullRequest" as const, outcome: null, commitPage: null }
+const issueReference = { id: "I_1", kind: "Issue" as const, outcome: null, commitPage: null }
+const target = { owner: "owner", name: "repo", expectedNodeId: null }
+
+const pullNode = {
+  __typename: "PullRequest", id: "PR_1", state: "MERGED", number: 7, title: "Merged", url: "https://github.com/owner/repo/pull/7", body: "",
+  createdAt: at, updatedAt: at, lastEditedAt: null, editor: null, mergedAt: at, closedAt: at, isDraft: false, headRefOid: headOid,
+  reviewDecision: null, reviewRequests: { totalCount: 0 }, author: null, additions: 2, deletions: 0, changedFiles: 2, commits: { totalCount: 1 },
+  labels: { totalCount: 0, nodes: [] }, assignees: { totalCount: 0, nodes: [] }, comments: empty, reviews: empty,
+  files: { totalCount: 2, pageInfo: { hasNextPage: true, endCursor: "cursor-0" }, nodes: [file("src/a.ts")] },
+  closingIssuesReferences: empty,
+}
+const reviewedNode = {
+  __typename: "PullRequest", id: "PR_1", state: "MERGED", number: 7, title: "Merged", url: "https://github.com/owner/repo/pull/7", body: "",
+  createdAt: at, updatedAt: at, lastEditedAt: null, editor: null, mergedAt: at, headRefOid: headOid, author: null,
+  comments: empty,
+  reviews: { totalCount: 1, pageInfo: { hasNextPage: false, endCursor: null }, nodes: [review("R_1")] },
+}
+const closingPull = (id: string) => ({ id, number: 9, url: "https://github.com/owner/repo/pull/9", mergedAt: at, body: "", createdAt: at, updatedAt: at, author: null })
+const issueNode = {
+  __typename: "Issue", id: "I_1", state: "CLOSED", number: 9, title: "Closed", url: "https://github.com/owner/repo/issues/9", body: "",
+  createdAt: at, updatedAt: at, closedAt: at, stateReason: "COMPLETED", author: null,
+  labels: { totalCount: 0, nodes: [] }, assignees: { totalCount: 0, nodes: [] },
+  comments: { totalCount: 2, pageInfo: { hasNextPage: true, endCursor: "cursor-0" }, nodes: [comment("C_1")] },
+  closedByPullRequestsReferences: { totalCount: 2, pageInfo: { hasNextPage: true, endCursor: "cursor-0" }, nodes: [closingPull("PR_9")] },
+}
+
+function graphOf(route: (document: string, variables: { readonly ids?: ReadonlyArray<string> }) => unknown) {
+  const unsupported = () => die("Unexpected GraphQL provider method")
+  return Layer.succeed(Graphql, {
+    compareCommitPage: unsupported, ensureBudget: () => Effect.void, availableBudget: () => succeed(1000),
+    tryReferenceDiscussion: unsupported, requestCount: () => succeed(0), rateLimit: unsupported,
+    execute: (document: string, variables: { readonly ids?: ReadonlyArray<string> }) => effect { return route(document, variables) },
+  })
+}
+
+effect function checkedPull(read: (reads: number) => unknown) {
+  let reads = 0
+  provide graphOf((document) => {
+    if (document.includes("LeaderboardPullRequestDetails")) return { nodes: [pullNode] }
+    reads += 1
+    return { node: { state: "MERGED", isDraft: false, headRefOid: headOid, files: read(reads) } }
+  }) {
+    const result = hydratePullRequests([pullReference], "merged", target, "R_1") catch (error) => `${error._tag}: ${error.message}`
+    return { outcome: typeof result === "string" ? result : (result[0]?.files ?? []).map((entry) => entry.path).join(","), reads }
+  }
+}
+
+it.effect('Pull request hydration refuses a files page that does not advance the cursor chain instead of paging on (spec/points/census.md, "Pages follow the cursor chain and a changed count stops the pass")', () => effect {
+  const emptyPage = try checkedPull((reads) => ({ totalCount: 2, pageInfo: { hasNextPage: reads < 8, endCursor: `empty-${reads}` }, nodes: [] }))
+  const duplicate = try checkedPull((reads) => ({ totalCount: 2, pageInfo: { hasNextPage: reads < 8, endCursor: `duplicate-${reads}` }, nodes: [file("src/a.ts")] }))
+  const repeated = try checkedPull((reads) => ({ totalCount: 2, pageInfo: { hasNextPage: reads < 8, endCursor: "cursor-0" }, nodes: [file("src/b.ts")] }))
+  const endless = try checkedPull((reads) => ({ totalCount: 2, pageInfo: { hasNextPage: reads < 8, endCursor: `new-${reads}` }, nodes: [file(reads === 1 ? "src/b.ts" : "src/c.ts")] }))
+  const changed = try checkedPull(() => ({ totalCount: 3, pageInfo: { hasNextPage: false, endCursor: null }, nodes: [file("src/b.ts")] }))
+  const honest = try checkedPull(() => ({ totalCount: 2, pageInfo: { hasNextPage: false, endCursor: null }, nodes: [file("src/b.ts")] }))
+  try Effect.try(() => assert.deepStrictEqual(
+    { emptyPage, duplicate, repeated, endless, changed, honest },
+    {
+      emptyPage: { outcome: "MergedRecordInvalid: PR #7 files page added no new files but claims another page", reads: 1 },
+      duplicate: { outcome: "MergedRecordInvalid: PR #7 files page added no new files but claims another page", reads: 1 },
+      repeated: { outcome: "MergedRecordInvalid: PR #7 files cursor is missing or repeated", reads: 1 },
+      endless: { outcome: "MergedRecordInvalid: PR #7 files page exceeds the reported file total", reads: 2 },
+      changed: { outcome: "MergedRecordInvalid: PR #7 changed during collection; file connection totals no longer match", reads: 1 },
+      honest: { outcome: "src/a.ts,src/b.ts", reads: 1 },
+    },
+  ))
+})
+
+effect function checkedClosing(read: (reads: number) => unknown) {
+  let reads = 0
+  const node = {
+    ...pullNode,
+    files: { totalCount: 1, pageInfo: { hasNextPage: false, endCursor: null }, nodes: [file("src/a.ts")] },
+    closingIssuesReferences: { totalCount: 2, pageInfo: { hasNextPage: true, endCursor: "cursor-0" }, nodes: [{ id: "I_1" }] },
+  }
+  provide graphOf((document) => {
+    if (document.includes("LeaderboardPullRequestDetails")) return { nodes: [node] }
+    reads += 1
+    return { node: { closingIssuesReferences: read(reads) } }
+  }) {
+    const result = hydratePullRequests([pullReference], "merged", target, "R_1") catch (error) => `${error._tag}: ${error.message}`
+    return { outcome: typeof result === "string" ? result : (result[0]?.closingIssueIds ?? []).join(","), reads }
+  }
+}
+
+it.effect('Pull request hydration refuses a closing-issues page that does not advance the cursor chain instead of paging on (spec/points/census.md, "Pages follow the cursor chain and a changed count stops the pass")', () => effect {
+  const duplicate = try checkedClosing((reads) => ({ totalCount: 2, pageInfo: { hasNextPage: reads < 8, endCursor: `duplicate-${reads}` }, nodes: [{ id: "I_1" }] }))
+  const changed = try checkedClosing(() => ({ totalCount: 3, pageInfo: { hasNextPage: false, endCursor: null }, nodes: [{ id: "I_2" }] }))
+  const honest = try checkedClosing(() => ({ totalCount: 2, pageInfo: { hasNextPage: false, endCursor: null }, nodes: [{ id: "I_2" }] }))
+  try Effect.try(() => assert.deepStrictEqual(
+    { duplicate, changed, honest },
+    {
+      duplicate: { outcome: "MergedRecordInvalid: PR #7 closing-issues page added no new issues but claims another page", reads: 1 },
+      changed: { outcome: "MergedRecordInvalid: PR #7 changed during collection; closing-issues connection totals no longer match", reads: 1 },
+      honest: { outcome: "I_1,I_2", reads: 1 },
+    },
+  ))
+})
+
+effect function checkedInline(read: (reads: number) => unknown) {
+  let reads = 0
+  provide graphOf((document, variables) => {
+    if (document.includes("LeaderboardMergedPullRequestReviews")) return { nodes: [reviewedNode] }
+    if (document.includes("LeaderboardReviewInlineComments")) {
+      return { nodes: (variables.ids ?? []).map((id) => ({ __typename: "PullRequestReview", id, comments: { totalCount: 2, pageInfo: { hasNextPage: true, endCursor: "cursor-0" }, nodes: [comment("C_1")] } })) }
+    }
+    reads += 1
+    return { node: { id: "R_1", comments: read(reads) } }
+  }) {
+    const result = hydrateReviewedPullRequests([pullReference]) catch (error) => `${error._tag}: ${error.message}`
+    return { outcome: typeof result === "string" ? result : `inline=${result[0]?.reviews[0]?.inlineCommentCount ?? -1}`, reads }
+  }
+}
+
+it.effect('Review hydration refuses an inline comments page that does not advance the cursor chain instead of paging on (spec/points/census.md, "Pages follow the cursor chain and a changed count stops the pass")', () => effect {
+  const emptyPage = try checkedInline((reads) => ({ totalCount: 2, pageInfo: { hasNextPage: reads < 8, endCursor: `empty-${reads}` }, nodes: [] }))
+  const changed = try checkedInline(() => ({ totalCount: 3, pageInfo: { hasNextPage: false, endCursor: null }, nodes: [comment("C_2")] }))
+  const honest = try checkedInline(() => ({ totalCount: 2, pageInfo: { hasNextPage: false, endCursor: null }, nodes: [comment("C_2")] }))
+  try Effect.try(() => assert.deepStrictEqual(
+    { emptyPage, changed, honest },
+    {
+      emptyPage: { outcome: "MergedRecordInvalid: Review R_1 comments page added no new comments but claims another page", reads: 1 },
+      changed: { outcome: "MergedRecordInvalid: Review R_1 changed during collection; inline comment connection totals no longer match", reads: 1 },
+      honest: { outcome: "inline=2", reads: 1 },
+    },
+  ))
+})
+
+effect function checkedIssue(comments: (reads: number) => unknown, closing: (reads: number) => unknown) {
+  let commentReads = 0
+  let closingReads = 0
+  provide graphOf((document) => {
+    if (document.includes("LeaderboardIssueDetails")) return { nodes: [issueNode] }
+    if (document.includes("LeaderboardMoreIssueComments")) {
+      commentReads += 1
+      return { node: { comments: comments(commentReads) } }
+    }
+    closingReads += 1
+    return { node: { closedByPullRequestsReferences: closing(closingReads) } }
+  }) {
+    const result = hydrateIssues([issueReference], "closed") catch (error) => `${error._tag}: ${error.message}`
+    return {
+      outcome: typeof result === "string" ? result : `comments=${(result[0]?.comments ?? []).map((entry) => entry.id).join(",")} closing=${(result[0]?.closedByPullRequests ?? []).map((entry) => entry.id).join(",")}`,
+      commentReads, closingReads,
+    }
+  }
+}
+
+it.effect('Issue hydration refuses a comments or closing-pull-requests page that does not advance the cursor chain instead of paging on (spec/points/census.md, "Pages follow the cursor chain and a changed count stops the pass")', () => effect {
+  const honestComments = () => ({ totalCount: 2, pageInfo: { hasNextPage: false, endCursor: null }, nodes: [comment("C_2")] })
+  const honestClosing = () => ({ totalCount: 2, pageInfo: { hasNextPage: false, endCursor: null }, nodes: [closingPull("PR_10")] })
+  const repeated = try checkedIssue((reads) => ({ totalCount: 2, pageInfo: { hasNextPage: reads < 8, endCursor: "cursor-0" }, nodes: [comment("C_2")] }), honestClosing)
+  const changed = try checkedIssue(honestComments, () => ({ totalCount: 3, pageInfo: { hasNextPage: false, endCursor: null }, nodes: [closingPull("PR_10")] }))
+  const honest = try checkedIssue(honestComments, honestClosing)
+  try Effect.try(() => assert.deepStrictEqual(
+    { repeated, changed, honest },
+    {
+      repeated: { outcome: "MergedRecordInvalid: Issue #9 comments cursor is missing or repeated", commentReads: 1, closingReads: 0 },
+      changed: { outcome: "MergedRecordInvalid: Issue #9 changed during collection; closing-pull-requests connection totals no longer match", commentReads: 1, closingReads: 1 },
+      honest: { outcome: "comments=C_1,C_2 closing=PR_9,PR_10", commentReads: 1, closingReads: 1 },
+    },
+  ))
+})

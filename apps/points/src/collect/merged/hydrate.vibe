@@ -307,9 +307,12 @@ effect function completePull(parsed: { readonly pending: PendingPull; readonly s
     pull.files = null
     filesState = null
   }
+  const fileCursors = new Set<string>()
+  const seenFiles = new Set((pull.files ?? []).map((file) => file.path))
   while (filesState !== null && filesState.pageInfo.hasNextPage) {
     const after = filesState.pageInfo.endCursor
-    if (after === null || after === "") throw new MergedRecordInvalid({ message: `PR #${pull.number} files cursor is missing` })
+    if (after === null || after === "" || fileCursors.has(after)) throw new MergedRecordInvalid({ message: `PR #${pull.number} files cursor is missing or repeated` })
+    fileCursors.add(after)
     const { node } = try decoded(FilesData, try (try Graphql).execute(moreFilesQuery, { id: pull.id, after }), "data")
     if (node.files === null && parsed.state === "OPEN" && node.state === "OPEN" && node.headRefOid === pull.headRefOid) {
       pull.files = null
@@ -317,14 +320,25 @@ effect function completePull(parsed: { readonly pending: PendingPull; readonly s
     }
     if (node.files === null) throw new MergedRecordInvalid({ message: "data.node.files must be an object" })
     if (pull.files === null) throw new MergedRecordInvalid({ message: `PR #${pull.number} file detail is unavailable` })
+    if (node.files.totalCount !== parsed.files?.totalCount) throw new MergedRecordInvalid({ message: `PR #${pull.number} changed during collection; file connection totals no longer match`, churn: true })
+    if (node.files.pageInfo.hasNextPage && node.files.nodes.every((file) => seenFiles.has(file.path))) throw new MergedRecordInvalid({ message: `PR #${pull.number} files page added no new files but claims another page` })
+    for (const file of node.files.nodes) seenFiles.add(file.path)
+    if (seenFiles.size > node.files.totalCount) throw new MergedRecordInvalid({ message: `PR #${pull.number} files page exceeds the reported file total` })
     pull.files.push(...node.files.nodes)
     filesState = pageState({ ...node.files, nodes: node.files.nodes })
   }
   let closingState = parsed.closing
+  const closingCursors = new Set<string>()
+  const seenClosing = new Set(pull.closingIssueIds)
   while (closingState.pageInfo.hasNextPage) {
     const after = closingState.pageInfo.endCursor
-    if (after === null || after === "") throw new MergedRecordInvalid({ message: `PR #${pull.number} closing-issues cursor is missing` })
+    if (after === null || after === "" || closingCursors.has(after)) throw new MergedRecordInvalid({ message: `PR #${pull.number} closing-issues cursor is missing or repeated` })
+    closingCursors.add(after)
     const { node } = try decoded(ClosingIssuesData, try (try Graphql).execute(moreClosingIssuesQuery, { id: pull.id, after }), "data")
+    if (node.closingIssuesReferences.totalCount !== parsed.closing.totalCount) throw new MergedRecordInvalid({ message: `PR #${pull.number} changed during collection; closing-issues connection totals no longer match`, churn: true })
+    if (node.closingIssuesReferences.pageInfo.hasNextPage && node.closingIssuesReferences.nodes.every((issue) => seenClosing.has(issue.id))) throw new MergedRecordInvalid({ message: `PR #${pull.number} closing-issues page added no new issues but claims another page` })
+    for (const issue of node.closingIssuesReferences.nodes) seenClosing.add(issue.id)
+    if (seenClosing.size > parsed.closing.totalCount) throw new MergedRecordInvalid({ message: `PR #${pull.number} closing-issues page exceeds the reported closing-issues total` })
     pull.closingIssueIds.push(...node.closingIssuesReferences.nodes.map((issue) => issue.id))
     closingState = pageState({ ...node.closingIssuesReferences, nodes: node.closingIssuesReferences.nodes })
   }
@@ -338,12 +352,19 @@ effect function completePull(parsed: { readonly pending: PendingPull; readonly s
 effect function inlineComments(reviewId: string, artifactId: string, first: Page<TextSource>) {
   const comments = [...first.nodes]
   let pageInfo = first.pageInfo
+  const cursors = new Set<string>()
+  const seen = new Set(first.nodes.map((comment) => comment.id))
   while (pageInfo.hasNextPage) {
     const after = pageInfo.endCursor
-    if (after === null || after === "") throw new MergedRecordInvalid({ message: `Review ${reviewId} comments cursor is missing` })
+    if (after === null || after === "" || cursors.has(after)) throw new MergedRecordInvalid({ message: `Review ${reviewId} comments cursor is missing or repeated` })
+    cursors.add(after)
     const { node } = try decoded(MoreInlineData, try (try Graphql).execute(moreReviewInlineCommentsQuery, { id: reviewId, after }), "data")
     if (node.id !== reviewId) throw new MergedRecordInvalid({ message: `Review ${reviewId} changed identity during pagination` })
     const page = try commentsOf(node.comments, "data.node.comments", artifactId)
+    if (page.totalCount !== first.totalCount) throw new MergedRecordInvalid({ message: `Review ${reviewId} changed during collection; inline comment connection totals no longer match`, churn: true })
+    if (page.pageInfo.hasNextPage && page.nodes.every((comment) => seen.has(comment.id))) throw new MergedRecordInvalid({ message: `Review ${reviewId} comments page added no new comments but claims another page` })
+    for (const comment of page.nodes) seen.add(comment.id)
+    if (seen.size > first.totalCount) throw new MergedRecordInvalid({ message: `Review ${reviewId} comments page exceeds the reported inline comment total` })
     comments.push(...page.nodes)
     pageInfo = page.pageInfo
   }
@@ -497,18 +518,32 @@ effect function completeIssue(node: IssueNode, path: string) {
     referencedPullRequestIds = [...new Set(unique.flatMap((reference) => reference.source.__typename === "PullRequest" && reference.source.state === "OPEN" && reference.isCrossRepository === false && reference.source.id !== undefined ? [reference.source.id] : []))]
   }
   let commentsState = pageState(comments)
+  const commentCursors = new Set<string>()
+  const seenComments = new Set(allComments.map((comment) => comment.id))
   while (commentsState.pageInfo.hasNextPage) {
     const after = commentsState.pageInfo.endCursor
-    if (after === null || after === "") throw new MergedRecordInvalid({ message: `Issue #${node.number} comments cursor is missing` })
+    if (after === null || after === "" || commentCursors.has(after)) throw new MergedRecordInvalid({ message: `Issue #${node.number} comments cursor is missing or repeated` })
+    commentCursors.add(after)
     const page = try commentsOf((try decoded(CommentsData, try (try Graphql).execute(moreIssueCommentsQuery, { id: node.id, after }), "data")).node.comments, "data.node.comments", node.id)
+    if (page.totalCount !== comments.totalCount) throw new MergedRecordInvalid({ message: `Issue #${node.number} changed during collection; comment connection totals no longer match`, churn: true })
+    if (page.pageInfo.hasNextPage && page.nodes.every((comment) => seenComments.has(comment.id))) throw new MergedRecordInvalid({ message: `Issue #${node.number} comments page added no new comments but claims another page` })
+    for (const comment of page.nodes) seenComments.add(comment.id)
+    if (seenComments.size > comments.totalCount) throw new MergedRecordInvalid({ message: `Issue #${node.number} comments page exceeds the reported comment total` })
     allComments.push(...page.nodes)
     commentsState = pageState(page)
   }
   let closingState: PageState = { totalCount: node.closedByPullRequestsReferences.totalCount, pageInfo: node.closedByPullRequestsReferences.pageInfo }
+  const closingCursors = new Set<string>()
+  const seenClosing = new Set(closing.map((pull) => pull.id))
   while (closingState.pageInfo.hasNextPage) {
     const after = closingState.pageInfo.endCursor
-    if (after === null || after === "") throw new MergedRecordInvalid({ message: `Issue #${node.number} closing-pull-requests cursor is missing` })
+    if (after === null || after === "" || closingCursors.has(after)) throw new MergedRecordInvalid({ message: `Issue #${node.number} closing-pull-requests cursor is missing or repeated` })
+    closingCursors.add(after)
     const page = (try decoded(ClosingPullRequestsData, try (try Graphql).execute(moreClosingPullRequestsQuery, { id: node.id, after }), "data")).node.closedByPullRequestsReferences
+    if (page.totalCount !== node.closedByPullRequestsReferences.totalCount) throw new MergedRecordInvalid({ message: `Issue #${node.number} changed during collection; closing-pull-requests connection totals no longer match`, churn: true })
+    if (page.pageInfo.hasNextPage && page.nodes.every((pull) => seenClosing.has(pull.id))) throw new MergedRecordInvalid({ message: `Issue #${node.number} closing-pull-requests page added no new pull requests but claims another page` })
+    for (const pull of page.nodes) seenClosing.add(pull.id)
+    if (seenClosing.size > node.closedByPullRequestsReferences.totalCount) throw new MergedRecordInvalid({ message: `Issue #${node.number} closing-pull-requests page exceeds the reported closing-pull-requests total` })
     try closingOf(page, "data.node.closedByPullRequestsReferences")
     closingState = { totalCount: page.totalCount, pageInfo: page.pageInfo }
   }
