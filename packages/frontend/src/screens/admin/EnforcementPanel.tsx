@@ -20,13 +20,18 @@ export type EnforcementPanelProps = {
   onDone: (note: string) => void;
 };
 
+export function enforcementActionOf(actions: ReadonlyArray<EnforcementAction>, chosen: EnforcementAction | null): EnforcementAction | null {
+  return chosen !== null && actions.includes(chosen) ? chosen : (actions[0] ?? null);
+}
+
 type Review = { readonly reviewed: Reviewed; readonly key: string };
 
 export function EnforcementPanel({ runtime, project, actorId, onAccessLost, onDone }: EnforcementPanelProps) {
   const enforcement = project.enforcement;
   const actions = availableActions(enforcement);
   const headingId = useId();
-  const [action, setAction] = useState<EnforcementAction>(actions[0] ?? "quarantine");
+  const [chosen, setChosen] = useState<EnforcementAction | null>(null);
+  const action = enforcementActionOf(actions, chosen);
   const [reason, setReason] = useState("");
   const [evidence, setEvidence] = useState("");
   const [responsible, setResponsible] = useState("");
@@ -34,7 +39,7 @@ export function EnforcementPanel({ runtime, project, actorId, onAccessLost, onDo
   const [busy, setBusy] = useState<"preview" | "apply" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const inFlightRef = useRef(false);
-  const request = enforcementRequest({ action, reason, evidence, revision: project.revision, nextSequence: enforcement.nextSequence, decisionRequired: enforcement.decisionRequired, responsible });
+  const request = action === null ? null : enforcementRequest({ action, reason, evidence, revision: project.revision, nextSequence: enforcement.nextSequence, decisionRequired: enforcement.decisionRequired, responsible });
   const requestKey = JSON.stringify({ actorId, projectId: project.id, request });
   const latestKeyRef = useRef(requestKey);
   const syncLatestKey = (node: HTMLElement | null) => {
@@ -44,7 +49,7 @@ export function EnforcementPanel({ runtime, project, actorId, onAccessLost, onDo
 
   const showPreview = async (event: FormEvent) => {
     event.preventDefault();
-    if (inFlightRef.current) return;
+    if (inFlightRef.current || request === null) return;
     const key = requestKey;
     inFlightRef.current = true;
     setBusy("preview");
@@ -101,10 +106,14 @@ export function EnforcementPanel({ runtime, project, actorId, onAccessLost, onDo
         <p>
           <Chip icon={<Lock aria-hidden />}>Moderators only</Chip>
         </p>
+      ) : action === null ? (
+        <p>
+          <Chip>Unavailable</Chip>
+        </p>
       ) : (
         <form className="flex flex-col gap-4" onSubmit={(event) => void showPreview(event)}>
           <Field label="Action">
-            <Select disabled={locked} value={action} onChange={(event) => isEnforcementAction(event.target.value) && setAction(event.target.value)}>
+            <Select disabled={locked} value={action} onChange={(event) => isEnforcementAction(event.target.value) && setChosen(event.target.value)}>
               {actions.map((value) => (
                 <option key={value} value={value}>
                   {actionLabel(value, enforcement.decisionRequired)}
