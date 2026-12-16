@@ -6,7 +6,8 @@ import { collectContext } from "../src/value/evidence/context.vibe"
 import type { IndirectSource } from "../src/value/evidence/acceptance.vibe"
 import { EvidenceRefused, type RelatedPullRequest } from "../src/value/evidence/types.vibe"
 import { collectIndirectAcceptance } from "../src/value/workUnits/acceptance.vibe"
-import { failNext, rewriteNext } from "./support/proofsWorker.vibe"
+import { relatedPullRequests } from "../src/value/evidence/references.vibe"
+import { failNext, requestCount, rewriteNext } from "./support/proofsWorker.vibe"
 import {
   type Seeded,
   acceptanceRecorder,
@@ -243,5 +244,40 @@ it.live('A pull request opened after the push that integrated the work has no in
     const later = try openedAt("2026-11-13T00:00:00Z")
     const earlier = try openedAt("2026-11-11T00:00:00Z")
     try same({ later, earlier }, { later: "none", earlier: "examined" })
+  }
+})
+
+it.live('A related-PR timeline page that does not advance, overshoots, or changes its reported total stops the read (spec/slopbot/valueEvidence.md, "Evidence is complete only when every listed page was read; a page cap never implies coverage")', () => effect {
+  const world = try seeded()
+  const pullId = (try Effect.try(() => world.fake.world.pull(repository, 1))).nodeId
+  const prNode = (number: number) => ({ source: { __typename: "PullRequest", id: `PR_${number}`, number, url: `https://github.com/${repository}/pull/${number}`, repository: { nameWithOwner: repository, isPrivate: false } } })
+  const issueNode = { source: { __typename: "Issue" } }
+  const page = (totalCount: number, nodes: ReadonlyArray<unknown>, hasNextPage: boolean, endCursor: string | null) => () => ({ data: { repository: { pullRequest: { id: pullId, timelineItems: { totalCount, nodes, pageInfo: { hasNextPage, endCursor } } } } } })
+  effect function timeline(pages: ReadonlyArray<() => unknown>) {
+    for (const scripted of pages) try rewriteNext(world.fake, "POST /graphql", scripted)
+    const before = requestCount(world.fake, /graphql/u)
+    const outcome = relatedPullRequests(repository, 1, pullId, []) catch (error) => reasonOf(error)
+    const reads = requestCount(world.fake, /graphql/u) - before
+    return typeof outcome === "string" ? { refused: outcome, reads } : { references: outcome.references.map((entry) => entry.number), limitations: outcome.limitations, reads }
+  }
+  provide githubOver(world) {
+    const empty = try timeline([page(5, [], true, "c1")])
+    const overshoot = try timeline([page(3, [prNode(2), prNode(3)], true, "c1"), page(3, [prNode(2), prNode(3)], true, "c2")])
+    const changed = try timeline([page(5, [prNode(2)], true, "c1"), page(6, [prNode(3)], false, null)])
+    const atTotal = try timeline([page(2, [prNode(2), prNode(3)], true, "c1")])
+    const oversized = try timeline([page(200, Array.from({ length: 101 }, () => issueNode), false, null)])
+    const honest = try timeline([page(10, [prNode(2)], true, "c1"), page(10, [prNode(3)], false, null)])
+    const emptyTerminal = try timeline([page(4, [], false, null)])
+    const issueProgress = try timeline([page(9, [issueNode, issueNode], true, "c1"), page(9, [prNode(2)], false, null)])
+    try same({ empty, overshoot, changed, atTotal, oversized, honest, emptyTerminal, issueProgress }, {
+      empty: { refused: "Related PR pagination did not advance", reads: 1 },
+      overshoot: { refused: "Related PR pagination reported an inconsistent total", reads: 2 },
+      changed: { refused: "Related PR pagination reported an inconsistent total", reads: 2 },
+      atTotal: { refused: "Related PR pagination did not advance", reads: 1 },
+      oversized: { refused: "Related PR pagination reported an inconsistent total", reads: 1 },
+      honest: { references: [2, 3], limitations: [], reads: 2 },
+      emptyTerminal: { references: [], limitations: [], reads: 1 },
+      issueProgress: { references: [2], limitations: [], reads: 2 },
+    })
   }
 })

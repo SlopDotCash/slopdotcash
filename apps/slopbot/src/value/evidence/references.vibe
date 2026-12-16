@@ -21,7 +21,7 @@ export schema TimelineSource {
 }
 export schema TimelineNode { readonly source: TimelineSource }
 schema PageInfo { readonly hasNextPage: boolean; readonly endCursor: string | null }
-schema TimelineItems { readonly nodes: ReadonlyArray<TimelineNode>; readonly pageInfo: PageInfo }
+schema TimelineItems { readonly totalCount: number; readonly nodes: ReadonlyArray<TimelineNode>; readonly pageInfo: PageInfo }
 schema TimelinePull { readonly id: string; readonly timelineItems: TimelineItems }
 schema TimelineRepository { readonly pullRequest: TimelinePull | null }
 schema TimelineAnswer { readonly repository: TimelineRepository | null }
@@ -49,7 +49,7 @@ export interface RelatedReferences {
 export function referenceTimelineRequest(repository: string, number: number, cursor: string | null) {
   const [owner, name] = repository.split("/")
   return {
-    query: "query($owner:String!,$name:String!,$number:Int!,$cursor:String){repository(owner:$owner,name:$name){pullRequest(number:$number){id timelineItems(first:100,after:$cursor,itemTypes:[CROSS_REFERENCED_EVENT]){nodes{... on CrossReferencedEvent{source{__typename ... on PullRequest{id number url repository{nameWithOwner isPrivate}}}}}pageInfo{hasNextPage endCursor}}}} rateLimit{cost limit remaining resetAt}}",
+    query: "query($owner:String!,$name:String!,$number:Int!,$cursor:String){repository(owner:$owner,name:$name){pullRequest(number:$number){id timelineItems(first:100,after:$cursor,itemTypes:[CROSS_REFERENCED_EVENT]){totalCount nodes{... on CrossReferencedEvent{source{__typename ... on PullRequest{id number url repository{nameWithOwner isPrivate}}}}}pageInfo{hasNextPage endCursor}}}} rateLimit{cost limit remaining resetAt}}",
     variables: { owner, name, number, cursor },
   }
 }
@@ -113,6 +113,8 @@ export effect function relatedPullRequests(repository: string, number: number, p
   else {
     const cursors = new Set<string>()
     let cursor: string | null = null
+    let total: number | undefined
+    let consumed = 0
     for (;;) {
       const request = referenceTimelineRequest(repository, number, cursor)
       const answer = try github.graphql(request.query, request.variables, TimelineAnswer)
@@ -121,8 +123,18 @@ export effect function relatedPullRequests(repository: string, number: number, p
         limitations.push("Related PR evidence is unavailable")
         break
       }
-      try addIncoming(pull.timelineItems.nodes)
-      const page = pull.timelineItems.pageInfo
+      const items = pull.timelineItems
+      const page = items.pageInfo
+      if (!Number.isSafeInteger(items.totalCount) || items.totalCount < 0 || (total !== undefined && total !== items.totalCount) ||
+        items.nodes.length > 100 || consumed + items.nodes.length > items.totalCount) {
+        throw new EvidenceRefused({ reason: "Related PR pagination reported an inconsistent total" })
+      }
+      if (page.hasNextPage && (items.nodes.length === 0 || consumed + items.nodes.length >= items.totalCount)) {
+        throw new EvidenceRefused({ reason: "Related PR pagination did not advance" })
+      }
+      total = items.totalCount
+      consumed += items.nodes.length
+      try addIncoming(items.nodes)
       if (!page.hasNextPage) break
       if (page.endCursor === null || page.endCursor === "" || cursors.has(page.endCursor)) throw new EvidenceRefused({ reason: "Related PR pagination did not advance" })
       cursors.add(page.endCursor)
