@@ -1,0 +1,20 @@
+// spec/backend/recruitingOptIn.md, "Introductions reach only opted-in open contributors through Slop Inbox with zero emails"
+import { assert, describe, it } from "@effect/vitest"
+import { directoryEntryOf } from "../src/recruiting/store.vibe"
+
+const good = {
+  github_id: "42", login: "ada-dev", languages_json: "[]", projects_json: "[]", note: "open",
+  opted_in_at: "2026-12-01T00:00:00Z", updated_at: "2026-12-02T00:00:00Z",
+}
+
+describe("recruiting directory row", () => {
+  it("lists no unshaped directory entry", () => {
+    assert.strictEqual(directoryEntryOf({ ...good, github_id: "042" }, ["TypeScript"], []), undefined)
+    assert.strictEqual(directoryEntryOf({ ...good, login: "-ada" }, ["TypeScript"], []), undefined)
+    assert.strictEqual(directoryEntryOf(good, ["TypeScript", "typescript"], []), undefined)
+    assert.strictEqual(directoryEntryOf({ ...good, opted_in_at: "2026-12-03T00:00:00Z" }, [], []), undefined)
+  })
+  it("keeps a shaped directory entry", () => {
+    assert.strictEqual(directoryEntryOf(good, ["TypeScript"], ["slop"])?.login, "ada-dev")
+  })
+})

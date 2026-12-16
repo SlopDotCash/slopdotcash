@@ -1,7 +1,7 @@
 // spec/backend/recruitingOptIn.md, "Recruiting opt-in starts off by default and never exposes a member's email"; spec/backend/recruitingOptIn.md, "Introductions reach only opted-in open contributors through Slop Inbox with zero emails"; spec/backend/accounts.md, "Public reads show only public open members and never publish anything"
 import { isoAt } from "@repo/platform/clock"
 import { randomId } from "@repo/platform/crypto"
-import { D1, first, rows, sql } from "@repo/platform/d1"
+import { D1, RowMismatch, first, rows, sql } from "@repo/platform/d1"
 import { recruitingDisclosure } from "../../gen/backend__recruitingOptIn.effect.vibe"
 import type {
   RecruitingDirectoryAnswer,
@@ -129,6 +129,25 @@ export effect function saveOptInState(input: SaveOptIn, nowMs: number) {
   } satisfies RecruitingOptInState
 }
 
+export function directoryEntryOf(row: DirectoryRow, languages: ReadonlyArray<string>, projects: ReadonlyArray<string>): RecruitingDirectoryEntry | undefined {
+  const tokens = (values: ReadonlyArray<string>) => values.every((value) => value.trim() !== "" && value === value.trim())
+    && new Set(values.map((value) => value.toLowerCase())).size === values.length
+  const shaped = /^[1-9][0-9]{0,15}$/u.test(row.github_id)
+    && /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$/u.test(row.login)
+    && Number.isFinite(Date.parse(row.updated_at))
+    && (row.opted_in_at === null || (Number.isFinite(Date.parse(row.opted_in_at)) && Date.parse(row.opted_in_at) <= Date.parse(row.updated_at)))
+    && tokens(languages) && tokens(projects)
+  if (!shaped) return undefined
+  return {
+    githubId: row.github_id,
+    login: row.login,
+    languages,
+    projects,
+    note: row.note,
+    optedInAt: row.opted_in_at ?? row.updated_at,
+  }
+}
+
 export effect function queryDirectory(languageFilter: string | undefined, projectFilter: string | undefined) {
   const languageClause = languageFilter === undefined
     ? sql`1 = 1`
@@ -167,14 +186,9 @@ export effect function queryDirectory(languageFilter: string | undefined, projec
   for (const row of found) {
     const languages = try parseStringArray(row.languages_json)
     const projects = try parseStringArray(row.projects_json)
-    members.push({
-      githubId: row.github_id,
-      login: row.login,
-      languages,
-      projects,
-      note: row.note,
-      optedInAt: row.opted_in_at ?? row.updated_at,
-    })
+    const entry = directoryEntryOf(row, languages, projects)
+    if (entry === undefined) throw new RowMismatch({ text: `recruiting opt-in ${row.github_id}`, issue: "a stored recruiting opt-in row is not shaped" })
+    members.push(entry)
   }
   return {
     members,
