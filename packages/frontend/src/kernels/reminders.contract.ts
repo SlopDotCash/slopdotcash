@@ -27,5 +27,7 @@ export const fundingRemindersOpenInTheLastWeekOfAnUnsettledPool = vectors<Remind
   [{ before: 0, settled: true }, undefined],
   [{ before: 0, capMinor: 0n }, undefined],
   [{ before: 0, kind: "external-prize-share" }, undefined],
+  [{ before: 0, state: "unknown" as CycleState }, undefined],
+  [{ before: 0, state: "toString" as CycleState }, undefined],
 ], ({ kind = "monthly-pool", state = "live", settled = false, capMinor = 250_000_000n, before }) =>
   cycleSettlementReminder({ closesAtMs, capMinor, kind, nowMs: closesAtMs - before, settled, state }));
