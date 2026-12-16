@@ -1,0 +1,14 @@
+// spec/backend/revisionReceipts.md, "A revision receipt serves manifest text whose SHA-256 equals the approved revision digest"
+import { assert, describe, it } from "@effect/vitest"
+import { receiptDigestOf } from "../src/projects/public/routes.vibe"
+
+describe("revision receipt digest", () => {
+  it("reads an uppercase stored digest as the same digest", () => {
+    assert.strictEqual(receiptDigestOf("AB".repeat(32)), "ab".repeat(32))
+  })
+  it("names no digest for an unshaped stored value", () => {
+    assert.strictEqual(receiptDigestOf("ab".repeat(31)), undefined)
+    assert.strictEqual(receiptDigestOf("zz".repeat(32)), undefined)
+    assert.strictEqual(receiptDigestOf(""), undefined)
+  })
+})

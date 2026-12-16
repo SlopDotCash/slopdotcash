@@ -69,6 +69,11 @@ effect function readProject(id: string) {
   }, publicProject.cache)
 }
 
+export function receiptDigestOf(stored: string): string | undefined {
+  const digest = stored.toLowerCase()
+  return /^[0-9a-f]{64}$/u.test(digest) ? digest : undefined
+}
+
 effect function readReceipt(id: string, revisionText: string) {
   const missing = getProjectRevisionsByIdByRevision.notFoundRevisionNotFound
   const notFound = refused(missing, missing.message)
@@ -76,8 +81,9 @@ effect function readReceipt(id: string, revisionText: string) {
   if (!projectId.test(id) || !revisionNumber.test(revisionText) || !Number.isSafeInteger(revision)) return notFound
   const stored = try storedRevision(id, revision)
   if (stored === undefined) return notFound
-  if ((try sha256Hex(stored.manifest)) !== stored.manifest_sha256) throw new ReceiptDigestMismatch({ projectId: id, revision })
-  return published({ schemaVersion: "1", projectId: id, revision, manifestSha256: stored.manifest_sha256, manifestText: stored.manifest }, revisionReceipt.cache)
+  const digest = receiptDigestOf(stored.manifest_sha256)
+  if (digest === undefined || (try sha256Hex(stored.manifest)) !== digest) throw new ReceiptDigestMismatch({ projectId: id, revision })
+  return published({ schemaVersion: "1", projectId: id, revision, manifestSha256: digest, manifestText: stored.manifest }, revisionReceipt.cache)
 }
 
 export const RegistryReadRoutes = Layer.mergeAll(
