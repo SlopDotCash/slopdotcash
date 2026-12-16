@@ -12,7 +12,7 @@ export function wantedItemsUrl(projectId: string): `/${string}` {
 }
 
 export function wantedAnchor(number: number): string {
-  return `wanted-${number}`
+  return `wanted-${Number.isSafeInteger(number) && number >= 1 && number <= 9999999 ? number : 0}`
 }
 
 export function wantedItemLink(origin: string, projectId: string, number: number): string {

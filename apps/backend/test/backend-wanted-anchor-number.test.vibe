@@ -1,0 +1,17 @@
+// spec/backend/wantedItems.md, "The public list serves a project's open items, newest first, at most 50"
+import { assert, describe, it } from "@effect/vitest"
+import { wantedAnchor } from "../src/client/wantedItems.vibe"
+
+describe("wanted anchor number", () => {
+  it("anchors no unshaped item number", () => {
+    assert.strictEqual(wantedAnchor(0), "wanted-0")
+    assert.strictEqual(wantedAnchor(-3), "wanted-0")
+    assert.strictEqual(wantedAnchor(1.5), "wanted-0")
+    assert.strictEqual(wantedAnchor(Number.NaN), "wanted-0")
+    assert.strictEqual(wantedAnchor(10000000), "wanted-0")
+  })
+  it("keeps a shaped item anchor", () => {
+    assert.strictEqual(wantedAnchor(1), "wanted-1")
+    assert.strictEqual(wantedAnchor(9999999), "wanted-9999999")
+  })
+})
