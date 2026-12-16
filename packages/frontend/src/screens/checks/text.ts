@@ -82,6 +82,7 @@ export function usdc(minor: string): string {
 
 /** @throws {never} */
 export function sharePercent(shareBps: number): string {
+  if (!Number.isFinite(shareBps) || shareBps < 0 || shareBps > 10_000) return "—";
   return `${(shareBps / 100).toLocaleString("en-US", { maximumFractionDigits: 2 })}%`;
 }
 
