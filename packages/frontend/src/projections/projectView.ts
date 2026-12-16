@@ -561,16 +561,19 @@ export function projectCycleView(request: ProjectCycleRequest): ProjectCycleView
   const bounds = windowOf(snapshot, project, request.cycleId);
   const { cycleId, standingCycle, from, to, prize } = bounds;
   if (to < from) throw new RangeError(`Cycle ${cycleId} does not overlap the available snapshot for ${project.id}`);
-  const repositoryIds = new Set(countedRepositories(snapshot, project, request.cycleId).map((repository) => repository.id));
+  const registryIndex = registryOf(registry);
+  const canonicalRepository = (name: string): string => (registryIndex.byId.get(name.toLowerCase())?.id ?? name).toLowerCase();
+  const repositoryIds = new Set(countedRepositories(snapshot, project, request.cycleId).map((repository) => canonicalRepository(repository.id)));
   const projectStartsAt = Date.parse(project.rewardStartAt);
   const repositoryStarts = new Map(project.repositories.map((repository) => [
-    repository.id,
+    canonicalRepository(repository.id),
     repository.countsFrom === undefined ? projectStartsAt : Date.parse(repository.countsFrom),
   ]));
   const standing = (record: { readonly repository: string; readonly occurredAt: string }) => {
     const at = Date.parse(record.occurredAt);
-    const startsAt = repositoryStarts.get(record.repository);
-    return startsAt !== undefined && repositoryIds.has(record.repository) && at >= from && at < to
+    const repository = canonicalRepository(record.repository);
+    const startsAt = repositoryStarts.get(repository);
+    return startsAt !== undefined && repositoryIds.has(repository) && at >= from && at < to
       && (prize === undefined || countsForPrize(prize, at, startsAt));
   };
   const ledger = snapshot.ledger.filter(standing).sort((left, right) => Date.parse(right.occurredAt) - Date.parse(left.occurredAt) || left.id.localeCompare(right.id));
@@ -578,8 +581,9 @@ export function projectCycleView(request: ProjectCycleRequest): ProjectCycleView
   const eventsByActor = grouped(ledger, (event) => event.actor.id);
   const monthEventsByActor = grouped(
     snapshot.ledger.filter((record) => {
-      const startsAt = repositoryStarts.get(record.repository);
-      return startsAt !== undefined && (prize !== undefined || repositoryIds.has(record.repository))
+      const repository = canonicalRepository(record.repository);
+      const startsAt = repositoryStarts.get(repository);
+      return startsAt !== undefined && (prize !== undefined || repositoryIds.has(repository))
         && Date.parse(record.occurredAt) >= Math.max(projectStartsAt, startsAt);
     }),
     (event) => event.actor.id,
@@ -588,7 +592,7 @@ export function projectCycleView(request: ProjectCycleRequest): ProjectCycleView
   const paymentView = snapshot.paymentReviewBasis !== undefined && cycleId >= paymentBasisFromCycle && project.reward.kind === "monthly-pool" ? paymentViewOf(request) : undefined;
   const actors = new Map<string, GitHubActor>(ledger.map((event) => [event.actor.id, event.actor]));
   for (const leader of paymentView?.leaders ?? []) actors.set(leader.actor.id, leader.actor);
-  const deductions = penaltyDeductions(registryOf(registry), ledger, (snapshot.penalties ?? []).filter(standing)).byActor;
+  const deductions = penaltyDeductions(registryIndex, ledger, (snapshot.penalties ?? []).filter(standing)).byActor;
   const unranked = [...actors.values()]
     .map((actor) =>
       contributor({
@@ -609,7 +613,7 @@ export function projectCycleView(request: ProjectCycleRequest): ProjectCycleView
   const ranked = unranked.map((leader) => ({ ...leader, rank: rankAt(totals, leader.points), weight: paymentWeights === undefined ? leader.weight : (paymentWeights.get(leader.actor.id) ?? 0n) }));
   const rewarded = rewardOf(project, cycleId, request.funding, ranked);
   const opportunities = snapshot.opportunities
-    .filter((opportunity) => repositoryIds.has(opportunity.repository))
+    .filter((opportunity) => repositoryIds.has(canonicalRepository(opportunity.repository)))
     .flatMap((opportunity) => {
       const potentialPoints = pointsWithinCap(opportunity, capUsageOf(cycleId, monthEventsByActor.get(opportunity.actor.id) ?? []));
       return potentialPoints === null || potentialPoints > 0 ? [{ ...opportunity, potentialPoints }] : [];
@@ -623,8 +627,8 @@ export function projectCycleView(request: ProjectCycleRequest): ProjectCycleView
     ledger,
     opportunities,
     workQueue: {
-      issues: snapshot.workQueue.issues.filter((item) => repositoryIds.has(item.repository)),
-      pullRequests: snapshot.workQueue.pullRequests.filter((item) => repositoryIds.has(item.repository)),
+      issues: snapshot.workQueue.issues.filter((item) => repositoryIds.has(canonicalRepository(item.repository))),
+      pullRequests: snapshot.workQueue.pullRequests.filter((item) => repositoryIds.has(canonicalRepository(item.repository))),
     },
     usage: totalUsage(rewarded.leaders),
     receiptConflicts: conflicts,
