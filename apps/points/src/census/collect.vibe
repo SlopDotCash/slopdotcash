@@ -392,6 +392,7 @@ export effect function openEvidenceCurrent(repository: Repository, repositoryId:
     if (page.totalCount !== expectedCount && dirty === undefined) throw new OpenSetChanged({ message: `Open pullRequests changed from ${expectedCount} to ${page.totalCount} while listing; rerun for a coherent snapshot` })
     for (const reference of page.references) if (!live.has(reference.nodeId)) live.set(reference.nodeId, reference.openVersion)
     if (page.hasNextPage && page.endCursor === null) throw new CensusBroken({ message: "pullRequests reported another page without a cursor" })
+    if (dirty === undefined && expectedCount !== undefined && live.size > expectedCount) throw new OpenSetChanged({ message: `Open pullRequests changed during listing: expected ${expectedCount}, received ${live.size} unique references` })
     if (!page.hasNextPage || page.endCursor === null) break
     if (visited.has(page.endCursor)) throw new CensusBroken({ message: "Open pullRequests cursor did not advance" })
     visited.add(page.endCursor)

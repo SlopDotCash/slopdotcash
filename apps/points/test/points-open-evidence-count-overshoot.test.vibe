@@ -1,0 +1,62 @@
+// spec/points/census.md, "Pages follow the cursor chain and a changed count stops the pass"
+import { assert, it } from "@effect/vitest"
+import { openEvidenceCurrent } from "../src/census/collect.vibe"
+import { Graphql } from "../src/ingestion/graphql.vibe"
+
+const repository = { owner: "ExampleOrg", name: "example" }
+const repositoryId = "R_example"
+const updatedAt = "2026-12-01T00:00:00Z"
+const pull = (id: string, digit: string) => ({ id, updatedAt, headRefOid: digit.repeat(40) })
+const first = pull("PR_1", "a")
+const second = pull("PR_2", "b")
+const third = pull("PR_3", "c")
+
+interface Page {
+  readonly nodes: ReadonlyArray<typeof first>
+  readonly totalCount: number
+  readonly hasNextPage: boolean
+  readonly endCursor: string | null
+}
+
+effect function checked(page: (reads: number) => Page) {
+  const counter = { reads: 0 }
+  const unsupported = () => die("Unexpected open evidence provider method")
+  provide Layer.succeed(Graphql, {
+    compareCommitPage: unsupported, ensureBudget: () => Effect.void, availableBudget: () => succeed(1000),
+    tryReferenceDiscussion: unsupported, requestCount: () => succeed(counter.reads), rateLimit: unsupported,
+    execute: (_query, _variables) => effect {
+      counter.reads += 1
+      const current = page(counter.reads)
+      return { repository: { id: repositoryId, pullRequests: { totalCount: current.totalCount, pageInfo: { hasNextPage: current.hasNextPage, endCursor: current.endCursor }, nodes: current.nodes } } }
+    },
+  }) {
+    const result = openEvidenceCurrent(repository, repositoryId, [first]) catch (error) => `${error._tag}: ${error.message}`
+    return { result: typeof result === "string" ? result : "current", reads: counter.reads }
+  }
+}
+
+it.effect('Open evidence verification stops when the listed references pass the counted total instead of paging on for a count check that can no longer pass (spec/points/census.md, "Pages follow the cursor chain and a changed count stops the pass")', () => effect {
+  const overshoot = try checked((reads) => ({ nodes: [pull(`PR_${reads}`, "a")], totalCount: 2, hasNextPage: reads < 8, endCursor: `over-${reads}` }))
+  const overshootFirstPage = try checked((reads) => reads === 1
+    ? { nodes: [first, second], totalCount: 1, hasNextPage: true, endCursor: "cursor-0" }
+    : { nodes: [pull(`PR_${reads + 1}`, "a")], totalCount: 1, hasNextPage: reads < 8, endCursor: `over-${reads}` })
+  const terminalOvershoot = try checked((reads) => reads === 1
+    ? { nodes: [first], totalCount: 2, hasNextPage: true, endCursor: "cursor-0" }
+    : { nodes: [second, third], totalCount: 2, hasNextPage: false, endCursor: null })
+  const equalityThenTerminalDuplicate = try checked((reads) => reads === 1
+    ? { nodes: [first, second], totalCount: 2, hasNextPage: true, endCursor: "cursor-0" }
+    : { nodes: [first], totalCount: 2, hasNextPage: false, endCursor: null })
+  const honest = try checked((reads) => reads === 1
+    ? { nodes: [first], totalCount: 2, hasNextPage: true, endCursor: "cursor-0" }
+    : { nodes: [second], totalCount: 2, hasNextPage: false, endCursor: null })
+  try Effect.try(() => assert.deepStrictEqual(
+    { overshoot, overshootFirstPage, terminalOvershoot, equalityThenTerminalDuplicate, honest },
+    {
+      overshoot: { result: "OpenSetChanged: Open pullRequests changed during listing: expected 2, received 3 unique references", reads: 3 },
+      overshootFirstPage: { result: "OpenSetChanged: Open pullRequests changed during listing: expected 1, received 2 unique references", reads: 1 },
+      terminalOvershoot: { result: "OpenSetChanged: Open pullRequests changed during listing: expected 2, received 3 unique references", reads: 2 },
+      equalityThenTerminalDuplicate: { result: "current", reads: 2 },
+      honest: { result: "current", reads: 2 },
+    },
+  ))
+})
