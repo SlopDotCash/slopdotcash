@@ -1,7 +1,7 @@
 // spec/frontend/blog.md, "Story: Read the blog"; spec/backend/blog.md, "A video post shares its video, and any other post shares its title"; spec/frontend/presentation.md, "The wordmark and footer domain follow the serving host"
 
 function listed(value: string | null, token: string): boolean {
-  return value !== null && value.toLowerCase().split(/\s*,\s*/u).includes(token);
+  return value !== null && value.replace(/"(?:\\.|[^"\\])*"/gu, '""').toLowerCase().split(/\s*,\s*/u).includes(token);
 }
 
 /** @throws {never} */
