@@ -79,11 +79,13 @@ function updateApplication(rows: ProjectRows): ApplicationRow | undefined {
 
 export function mirrorOf(rows: ProjectRows): RegistryMirror {
   const manifest = rows.current
+  const revision = rows.project?.revision
+  const sha = rows.project?.manifest_sha256
   return {
-    revision: rows.project?.revision ?? 0,
-    manifestSha256: rows.project?.manifest_sha256 ?? "",
-    repositoryGithubIds: manifest === undefined ? [] : repositoryIdsOf(manifest).map(String),
-    repositoryKeys: manifest === undefined ? [] : repositoryKeysOf(manifest),
+    revision: revision !== undefined && Number.isSafeInteger(revision) && revision >= 1 ? revision : 0,
+    manifestSha256: sha !== undefined && /^[0-9a-f]{64}$/u.test(sha) ? sha : "",
+    repositoryGithubIds: manifest === undefined ? [] : [...new Set(repositoryIdsOf(manifest).filter((id) => id >= 1).map(String))],
+    repositoryKeys: manifest === undefined ? [] : repositoryKeysOf(manifest).filter((key) => /^[^\s/]+\/[^\s/]+$/u.test(key)),
   }
 }
 

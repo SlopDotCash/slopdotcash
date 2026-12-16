@@ -1,0 +1,24 @@
+// spec/backend/projectRegistry.md, "Each permanent repository id and each path key belongs to at most one project"
+import { assert, describe, it } from "@effect/vitest"
+import { mirrorOf } from "../src/projects/store/store.vibe"
+
+const manifest = {
+  authority: { repositoryId: "42" },
+  repositories: [{ id: "Ada/One", aliases: ["ada/one", " "] }, { id: "ada/two", githubId: "42" }, { id: "ada/three" }],
+}
+const rows = { project: { revision: 3, manifest_sha256: "a".repeat(64) }, current: manifest }
+
+describe("registry mirror shape", () => {
+  it("mirrors no unshaped registry identity", () => {
+    const mirror = mirrorOf({ project: { revision: 0, manifest_sha256: "short" }, current: manifest } as never)
+    assert.strictEqual(mirror.revision, 0)
+    assert.strictEqual(mirror.manifestSha256, "")
+    assert.deepStrictEqual(mirror.repositoryGithubIds, ["42"])
+    assert.deepStrictEqual(mirror.repositoryKeys, ["ada/one", "ada/two", "ada/three"])
+  })
+  it("keeps a shaped registry mirror", () => {
+    const mirror = mirrorOf(rows as never)
+    assert.strictEqual(mirror.revision, 3)
+    assert.strictEqual(mirror.manifestSha256, "a".repeat(64))
+  })
+})
