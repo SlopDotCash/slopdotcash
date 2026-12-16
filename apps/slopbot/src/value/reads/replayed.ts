@@ -3,6 +3,7 @@ import { HttpClientResponse } from "effect/http";
 import type { HttpClientRequest } from "effect/http";
 
 const encodingHeaders = new Set(["content-encoding", "content-length", "transfer-encoding"]);
+const bodiless = new Set([204, 205, 304]);
 
 export type Peeked = { readonly kind: "whole"; readonly bytes: Uint8Array } | { readonly kind: "large"; readonly response: HttpClientResponse.HttpClientResponse };
 
@@ -12,7 +13,7 @@ function decodedHeaders(headers: Readonly<Record<string, string>>): Array<[strin
 
 /** @throws {RangeError} */
 export function replayedAnswer(request: HttpClientRequest.HttpClientRequest, status: number, headers: Readonly<Record<string, string>>, bytes: Uint8Array): HttpClientResponse.HttpClientResponse {
-  return HttpClientResponse.fromWeb(request, new Response(bytes.slice(), { status, headers: decodedHeaders(headers) }));
+  return HttpClientResponse.fromWeb(request, new Response(bodiless.has(status) ? null : bytes.slice(), { status, headers: decodedHeaders(headers) }));
 }
 
 function joined(chunks: ReadonlyArray<Uint8Array>, total: number): Uint8Array {
