@@ -125,7 +125,7 @@ export function decodeGitQuotedPath(value: string): string | null {
           byte = byte * 8 + (digit - 48);
           digits += 1;
         }
-        if (digits === 0 || byte > 255) return null;
+        if (digits === 0 || byte === 0 || byte > 255) return null;
         bytes.push(byte);
         i += 1 + digits;
         continue;
