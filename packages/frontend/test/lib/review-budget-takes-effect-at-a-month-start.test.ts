@@ -23,4 +23,6 @@ it('reads a project where a review budget takes effect at a month start (spec/fr
 
 it('refuses a project where a review budget takes effect at a month start does not hold (spec/frontend/projections.md, "Project visibility, collection and installation have separate predicates")', () => {
   expect(projectOf(projectOfFields({ reward: { ...{ kind: "monthly-pool", monthlyCapMinor: "500000000", monthlyCapDisplay: "$500", chain: "base" }, reviewBudget: { committedMinor: "500000", fundingState: "committed", monthlyCapDisplay: "$0.50", effectiveAt: "2026-12-02T00:00:00.000Z" } } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ reward: { ...{ kind: "monthly-pool", monthlyCapMinor: "500000000", monthlyCapDisplay: "$500", chain: "base" }, reviewBudget: { committedMinor: "500000", fundingState: "committed", monthlyCapDisplay: "$0.50", effectiveAt: "2026-13-01T00:00:00.000Z" } } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ reward: { ...{ kind: "monthly-pool", monthlyCapMinor: "500000000", monthlyCapDisplay: "$500", chain: "base" }, reviewBudget: { committedMinor: "500000", fundingState: "committed", monthlyCapDisplay: "$0.50", effectiveAt: "2026-00-01T00:00:00.000Z" } } }))).toBeUndefined();
 });
