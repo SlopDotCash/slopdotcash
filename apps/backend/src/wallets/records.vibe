@@ -165,12 +165,15 @@ interface StoredAttestation {
 }
 
 export function possessionView(address: string, attestation: StoredAttestation | undefined): PossessionView {
+  const shaped = attestation !== undefined && validIdentifier(attestation.challenge_id) && validSha256(attestation.message_sha256)
+    && /^[1-9A-HJ-NP-Za-km-z]{87,88}$/u.test(attestation.signature) && isoPattern.test(attestation.attested_at)
+    && Number.isFinite(Date.parse(attestation.attested_at)) ? attestation : undefined
   return {
     schemaVersion: 1,
-    state: attestation !== undefined ? "proven" : signableSolanaAddress(address) ? "unproven" : "not-provable-by-signature",
-    attestedAt: attestation?.attested_at ?? null,
-    challengeId: attestation?.challenge_id ?? null,
-    messageDigest: attestation?.message_sha256 ?? null,
-    signature: attestation?.signature ?? null,
+    state: shaped !== undefined ? "proven" : signableSolanaAddress(address) ? "unproven" : "not-provable-by-signature",
+    attestedAt: shaped?.attested_at ?? null,
+    challengeId: shaped?.challenge_id ?? null,
+    messageDigest: shaped?.message_sha256 ?? null,
+    signature: shaped?.signature ?? null,
   }
 }

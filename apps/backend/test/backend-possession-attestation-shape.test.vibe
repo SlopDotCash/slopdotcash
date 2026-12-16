@@ -1,0 +1,18 @@
+// spec/backend/wallets.md, "Registration appends an immutable successor or returns the current registry row"
+import { assert, describe, it } from "@effect/vitest"
+import { possessionView } from "../src/wallets/records.vibe"
+
+const address = "11111111111111111111111111111111"
+const shaped = { challenge_id: "challenge-1", signature: "1".repeat(88), message_sha256: "a".repeat(64), attested_at: "2026-12-01T00:00:00.000Z" }
+
+describe("possession attestation shape", () => {
+  it("proves nothing from an unshaped attestation", () => {
+    assert.strictEqual(possessionView(address, { ...shaped, signature: "" }).state, "unproven")
+    assert.strictEqual(possessionView(address, { ...shaped, message_sha256: "xyz" }).signature, null)
+    assert.strictEqual(possessionView(address, { ...shaped, attested_at: "not-a-date" }).state, "unproven")
+  })
+  it("keeps a shaped attestation proven", () => {
+    assert.strictEqual(possessionView(address, shaped).state, "proven")
+    assert.strictEqual(possessionView(address, undefined).state, "unproven")
+  })
+})
