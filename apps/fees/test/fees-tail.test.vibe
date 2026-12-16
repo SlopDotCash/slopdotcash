@@ -1,0 +1,11 @@
+import { assert, it } from "@effect/vitest"
+import { feeErrorCategory } from "../src/programs/feeTail.ts"
+
+it.effect("fee error categories match whole status codes only", () => effect {
+  assert.deepStrictEqual([
+    feeErrorCategory("slot 14290 not found"),
+    feeErrorCategory("block 14010 missing"),
+    feeErrorCategory("RPC 429 too many requests"),
+    feeErrorCategory("RPC 403 forbidden"),
+  ], ["other", "other", "rpc-rate-limit", "authentication"])
+})

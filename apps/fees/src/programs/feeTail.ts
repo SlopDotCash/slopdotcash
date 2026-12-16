@@ -166,10 +166,10 @@ export function feeErrorCategory(value: unknown): FeeErrorCategory {
   if (/^invalid rpc (?:object|string|list)|^cannot read properties of (?:undefined|null)|^undefined is not an object/.test(message)) return "rpc-shape";
   if (/not a supported token program account|truncated (?:mint|token)|classic (?:mint|token).*mismatch|unsupported token-2022|duplicate token-2022|^token account (?:data is unavailable|is malformed)|^duplicate fee token account|^fee token holding differs/.test(message)) return "unsupported-token-account";
   if (/\bblocked\b|access denied|not allowed|not permitted/.test(message)) return "rpc-blocked";
-  if (/401|403|unauthorized|forbidden|authentication/.test(message)) return "authentication";
+  if (/\b(?:401|403)\b|unauthorized|forbidden|authentication/.test(message)) return "authentication";
   if (/below the minimum/.test(message)) return "below-minimum";
   if (/gas-cost multiple/.test(message)) return "below-gas-multiple";
-  if (/429|rate.?limit/.test(message)) return "rpc-rate-limit";
+  if (/\b429\b|rate.?limit/.test(message)) return "rpc-rate-limit";
   if (/timeout|timed out|abort/.test(message)) return "timeout";
   if (/^jupiter /.test(message)) return "quote-provider";
   if (/^bridge (?:row lacks|quote differs)|^signed bridge order differs|^dln (?:order|proposal|response)|^robinhood chain order status is unavailable/.test(message)) return "bridge-verification";
