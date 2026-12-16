@@ -228,11 +228,13 @@ effect function completeText<T extends PendingText>(pull: T, comments: PageState
     const page = try commentsOf(data.node.comments, "data.node.comments", pull.id)
     if (page.totalCount !== comments.totalCount) throw new MergedRecordInvalid({ message: `PR #${pull.number} changed during collection; comment connection totals no longer match`, churn: true })
     if (page.pageInfo.hasNextPage && page.nodes.every((comment) => seenComments.has(comment.id))) throw new MergedRecordInvalid({ message: `PR #${pull.number} comments page added no new comments but claims another page` })
+    if (page.nodes.some((comment) => seenComments.has(comment.id)) || new Set(page.nodes.map((comment) => comment.id)).size !== page.nodes.length) throw new MergedRecordInvalid({ message: `PR #${pull.number} comments page repeats a comment already collected` })
     for (const comment of page.nodes) seenComments.add(comment.id)
     if (seenComments.size > comments.totalCount) throw new MergedRecordInvalid({ message: `PR #${pull.number} comments page exceeds the reported comment total` })
     pull.comments.push(...page.nodes)
     commentsState = pageState(page)
   }
+  if (seenComments.size !== comments.totalCount) throw new MergedRecordInvalid({ message: `PR #${pull.number} comments pagination ended with ${seenComments.size} of ${comments.totalCount} comments collected`, churn: true })
   let reviewsState = reviews
   const reviewCursors = new Set<string>()
   const seenReviews = new Set(pull.reviews.map((review) => review.id))
@@ -246,11 +248,13 @@ effect function completeText<T extends PendingText>(pull: T, comments: PageState
     const page = try reviewsOf(node.reviews, "data.node.reviews")
     if (page.totalCount !== reviews.totalCount) throw new MergedRecordInvalid({ message: `PR #${pull.number} changed during collection; review connection totals no longer match`, churn: true })
     if (page.pageInfo.hasNextPage && page.nodes.every((review) => seenReviews.has(review.id))) throw new MergedRecordInvalid({ message: `PR #${pull.number} reviews page added no new reviews but claims another page` })
+    if (page.nodes.some((review) => seenReviews.has(review.id)) || new Set(page.nodes.map((review) => review.id)).size !== page.nodes.length) throw new MergedRecordInvalid({ message: `PR #${pull.number} reviews page repeats a review already collected` })
     for (const review of page.nodes) seenReviews.add(review.id)
     if (seenReviews.size > reviews.totalCount) throw new MergedRecordInvalid({ message: `PR #${pull.number} reviews page exceeds the reported review total` })
     pull.reviews.push(...page.nodes)
     reviewsState = pageState(page)
   }
+  if (seenReviews.size !== reviews.totalCount) throw new MergedRecordInvalid({ message: `PR #${pull.number} reviews pagination ended with ${seenReviews.size} of ${reviews.totalCount} reviews collected`, churn: true })
   pull.comments = try uniqueById(pull.comments)
   pull.reviews = try uniqueById(pull.reviews)
   if (pull.comments.length !== comments.totalCount || pull.reviews.length !== reviews.totalCount) {

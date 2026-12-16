@@ -38,6 +38,37 @@ effect function checked(read: (reads: number) => unknown) {
   }
 }
 
+const comment = (id: string) => ({ id, body: "", createdAt: mergedAt, updatedAt: mergedAt, authorAssociation: "NONE", url: `https://github.com/owner/repo/pull/7#${id}`, author: null })
+const commentsFirstNode = {
+  ...firstNode,
+  comments: { totalCount: 2, pageInfo: { hasNextPage: true, endCursor: "comment-cursor-0" }, nodes: [comment("C_1")] },
+  reviews: { totalCount: 0, pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] },
+}
+
+function graphOfComments(read: (reads: number) => unknown) {
+  const unsupported = () => die("Unexpected GraphQL provider method")
+  let reads = 0
+  return Layer.succeed(Graphql, {
+    compareCommitPage: unsupported, ensureBudget: () => Effect.void, availableBudget: () => succeed(1000),
+    tryReferenceDiscussion: unsupported, requestCount: () => succeed(reads), rateLimit: unsupported,
+    execute: (document: string, variables: { readonly ids?: ReadonlyArray<string> }) => effect {
+      if (document.includes("LeaderboardMergedPullRequestReviews")) return { nodes: [commentsFirstNode] }
+      if (document.includes("LeaderboardReviewInlineComments")) {
+        return { nodes: (variables.ids ?? []).map((id) => ({ __typename: "PullRequestReview", id, comments: { totalCount: 0, pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] } })) }
+      }
+      reads += 1
+      return { node: { comments: read(reads) } }
+    },
+  })
+}
+
+effect function checkedComments(read: (reads: number) => unknown) {
+  provide graphOfComments(read) {
+    const result = hydrateReviewedPullRequests([reference]) catch (error) => `${error._tag}: ${error.message}`
+    return typeof result === "string" ? result : (result[0]?.comments ?? []).map((entry) => entry.id).join(",")
+  }
+}
+
 it.effect('Reviewed pull request hydration refuses a reviews page that does not advance the cursor chain instead of paging on (spec/points/census.md, "Pages follow the cursor chain and a changed count stops the pass")', () => effect {
   let emptyReads = 0
   const empty = try checked((reads) => {
@@ -65,8 +96,23 @@ it.effect('Reviewed pull request hydration refuses a reviews page that does not 
     return { totalCount: 3, pageInfo: { hasNextPage: false, endCursor: null }, nodes: [review("R_2")] }
   })
   const honest = try checked(() => ({ totalCount: 2, pageInfo: { hasNextPage: false, endCursor: null }, nodes: [review("R_2")] }))
+  let finalEmptyReads = 0
+  const finalEmpty = try checked((reads) => {
+    finalEmptyReads = reads
+    return { totalCount: 2, pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] }
+  })
+  let finalDuplicateReads = 0
+  const finalDuplicate = try checked((reads) => {
+    finalDuplicateReads = reads
+    return { totalCount: 2, pageInfo: { hasNextPage: false, endCursor: null }, nodes: [review("R_1")] }
+  })
+  const repeatedWithinPage = try checked(() => ({ totalCount: 2, pageInfo: { hasNextPage: false, endCursor: null }, nodes: [review("R_2"), review("R_2")] }))
+  const commentsFinalEmpty = try checkedComments(() => ({ totalCount: 2, pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] }))
+  const commentsFinalDuplicate = try checkedComments(() => ({ totalCount: 2, pageInfo: { hasNextPage: false, endCursor: null }, nodes: [comment("C_1")] }))
+  const commentsRepeatedWithinPage = try checkedComments(() => ({ totalCount: 2, pageInfo: { hasNextPage: false, endCursor: null }, nodes: [comment("C_2"), comment("C_2")] }))
+  const commentsHonest = try checkedComments(() => ({ totalCount: 2, pageInfo: { hasNextPage: false, endCursor: null }, nodes: [comment("C_2")] }))
   try Effect.try(() => assert.deepStrictEqual(
-    { empty, emptyReads, duplicate, duplicateReads, repeated, repeatedReads, endless, endlessReads, changed, changedReads, honest },
+    { empty, emptyReads, duplicate, duplicateReads, repeated, repeatedReads, endless, endlessReads, changed, changedReads, honest, finalEmpty, finalEmptyReads, finalDuplicate, finalDuplicateReads, repeatedWithinPage, commentsFinalEmpty, commentsFinalDuplicate, commentsRepeatedWithinPage, commentsHonest },
     {
       empty: "MergedRecordInvalid: PR #7 reviews page added no new reviews but claims another page",
       emptyReads: 1,
@@ -79,6 +125,15 @@ it.effect('Reviewed pull request hydration refuses a reviews page that does not 
       changed: "MergedRecordInvalid: PR #7 changed during collection; review connection totals no longer match",
       changedReads: 1,
       honest: "R_1,R_2",
+      finalEmpty: "MergedRecordInvalid: PR #7 reviews pagination ended with 1 of 2 reviews collected",
+      finalEmptyReads: 1,
+      finalDuplicate: "MergedRecordInvalid: PR #7 reviews page repeats a review already collected",
+      finalDuplicateReads: 1,
+      repeatedWithinPage: "MergedRecordInvalid: PR #7 reviews page repeats a review already collected",
+      commentsFinalEmpty: "MergedRecordInvalid: PR #7 comments pagination ended with 1 of 2 comments collected",
+      commentsFinalDuplicate: "MergedRecordInvalid: PR #7 comments page repeats a comment already collected",
+      commentsRepeatedWithinPage: "MergedRecordInvalid: PR #7 comments page repeats a comment already collected",
+      commentsHonest: "C_1,C_2",
     },
   ))
 })
