@@ -5,7 +5,7 @@ import { Schema } from "effect";
 import { formatBaseUnits, parseBaseUnits } from "./amounts.ts";
 import { parsePeriod, periodEndSeconds, periodStartSeconds } from "./calendar.ts";
 import { ordinaryFeeBase } from "./fees.ts";
-import { isChain, isNetworkKey, maxBaseUnitsForChain } from "./networks.ts";
+import { NETWORKS, isChain, isNetworkKey, maxBaseUnitsForChain } from "./networks.ts";
 
 const encoder = new TextEncoder();
 const maxReceiptPages = 1000;
@@ -322,6 +322,9 @@ export function verifyDecisionReceipt(
   if (expected?.sequence !== undefined && payload.receipt.sequence !== expected.sequence) {
     violations.push(`Receipt sequence ${String(payload.receipt.sequence)} does not match requested ${String(expected.sequence)}`);
   }
+  if (!isNetworkKey(payload.fund.network) || !isChain(payload.fund.chain) || NETWORKS[payload.fund.network].chain !== payload.fund.chain) {
+    violations.push(`Receipt fund network/chain ${payload.fund.network}/${payload.fund.chain} does not name one network`);
+  }
   const expectedSha256 = computeReceiptSha256(payload.fund, payload.period, payload.receipt);
   if (payload.receipt.receiptSha256 !== expectedSha256) {
     violations.push(`Receipt #${String(payload.receipt.sequence)} hash mismatch: expected ${expectedSha256}, got ${payload.receipt.receiptSha256}`);
@@ -403,7 +406,7 @@ export function verifyGivingReport(
     violations.push(`Invalid report period "${report.period}"`);
     sequenceAndUniqueness = false;
   }
-  if (!isNetworkKey(report.fund.network) || !isChain(report.fund.chain)) {
+  if (!isNetworkKey(report.fund.network) || !isChain(report.fund.chain) || NETWORKS[report.fund.network].chain !== report.fund.chain) {
     violations.push(`Unsupported network/chain ${report.fund.network}/${report.fund.chain}`);
     conservation = false;
   }
