@@ -198,9 +198,13 @@ function canonicalAddress(network: NetworkName, value: string): string | undefin
   return /^0x[0-9a-fA-F]{40}$/u.test(trimmed) ? trimmed.toLowerCase() : undefined
 }
 
+export function textFieldOf(value: unknown): string {
+  return typeof value === "string" ? value : ""
+}
+
 function choiceOf(fields: Readonly<Record<string, unknown>> | undefined) {
-  const network = String(fields?.network ?? "")
-  const kind = String(fields?.kind ?? "")
+  const network = textFieldOf(fields?.network)
+  const kind = textFieldOf(fields?.kind)
   if (!isNetwork(network)) return invalid("Choose a supported reward network")
   const definition = rewardNetworks[network]
   if (kind === "stablecoin" || kind === "native") {
@@ -208,11 +212,11 @@ function choiceOf(fields: Readonly<Record<string, unknown>> | undefined) {
     return { network, kind, address: coin.address, symbol: coin.symbol } as const
   }
   if (kind !== "token") return invalid("Choose native coin, stablecoin or token")
-  const canonical = canonicalAddress(network, String(fields?.address ?? ""))
+  const canonical = canonicalAddress(network, textFieldOf(fields?.address))
   if (canonical === undefined) return invalid(definition.family === "evm" ? "Enter a 0x address with 40 hex characters" : "Enter a base58 SPL mint address")
   if (canonical === definition.native.address) return invalid(`Choose ${definition.native.symbol} as the native coin`)
   if (canonical === definition.stablecoin.address) return invalid(`That address is the network stablecoin; choose ${definition.stablecoin.symbol}`)
-  const symbol = String(fields?.symbol ?? "").trim()
+  const symbol = textFieldOf(fields?.symbol).trim()
   if (!symbolPattern.test(symbol)) return invalid("Enter a symbol of 1-16 letters or digits")
   return { network, kind, address: canonical, symbol } as const
 }
