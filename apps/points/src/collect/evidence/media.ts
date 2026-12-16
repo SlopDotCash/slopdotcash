@@ -880,8 +880,16 @@ export function webmMedia(bytes: Uint8Array, complete: boolean): Media {
     i = i + 1;
   }
   if (tracks.truncated) return none();
-  const cluster = firstElement(children, clusterId);
-  if (!tracks.ok || !cluster.ok || !clusterHasPayload(bytes, cluster, complete)) return none();
+  let hasPayload = false;
+  i = 0;
+  while (i < children.elements.length) {
+    //@ invariant 0 <= i && i <= children.elements.length
+    //@ decreases children.elements.length - i
+    const element = children.elements[i];
+    if (element.id === clusterId && clusterHasPayload(bytes, element, complete)) hasPayload = true;
+    i = i + 1;
+  }
+  if (!tracks.ok || !hasPayload) return none();
   return webmTrack(bytes, tracks);
 }
 
