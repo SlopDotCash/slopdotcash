@@ -70,6 +70,8 @@ describe("version-check semver, cache, and project detection", () => {
     expect(classifyVersionDrift("0.4.0", "0.3.8")).toBe("ok");
     expect(classifyVersionDrift("0.3.0", "0.3.8", { movingLatestUrl: true })).toBe("moving-latest-url");
     expect(classifyVersionDrift("0.3.8", "0.3.8", { movingLatestUrl: true })).toBe("moving-latest-url");
+    expect(classifyVersionDrift("latest", "0.3.8", { movingLatestUrl: true })).toBe("moving-latest-url");
+    expect(classifyVersionDrift("0.3.8", "latest", { movingLatestUrl: true })).toBe("moving-latest-url");
   });
 
   it("detects installed, moving-URL, local-link, vendored, and authoring repos accurately", () => {
