@@ -1,6 +1,6 @@
 // spec/backend/checkerOptIn.md, "The opt-in starts off and only its member changes it from a signed-in browser session"; spec/backend/checkerOptIn.md, "A member takes their chosen kinds only while opted in, and reads only their own opt-in"
 import { isoAt } from "@repo/platform/clock"
-import { D1, first, sql } from "@repo/platform/d1"
+import { D1, RowMismatch, first, sql } from "@repo/platform/d1"
 import { type CheckKind, type CheckerOptIn, allCheckKinds } from "../../gen/backend__checkerOptIn.effect.vibe"
 import type { CheckerOptInState } from "../client/checkerOptIn.vibe"
 
@@ -35,8 +35,21 @@ export effect function readCheckerOptIn(githubId: string) {
   }
 }
 
+export function checkerStateOf(optIn: CheckerOptIn, updatedAt: string | null): CheckerOptInState | undefined {
+  const kinds = allCheckKinds.filter((kind) => optIn.kinds.includes(kind))
+  const shaped = Number.isSafeInteger(optIn.member) && optIn.member >= 1
+    && Number.isSafeInteger(optIn.changes) && optIn.changes >= 0
+    && kinds.length === new Set(optIn.kinds).size
+    && (!optIn.optedIn || kinds.length > 0)
+    && (updatedAt === null ? optIn.changes === 0 : Number.isFinite(Date.parse(updatedAt)))
+  if (!shaped) return undefined
+  return { optedIn: optIn.optedIn, kinds: optIn.optedIn ? kinds : [], updatedAt }
+}
+
 export function stateOf(optIn: CheckerOptIn, updatedAt: string | null): CheckerOptInState {
-  return { optedIn: optIn.optedIn, kinds: allCheckKinds.filter((kind) => optIn.kinds.includes(kind)), updatedAt }
+  const state = checkerStateOf(optIn, updatedAt)
+  if (state === undefined) throw new RowMismatch({ text: `checker opt-in ${optIn.member}`, issue: "a stored checker opt-in is not shaped" })
+  return state
 }
 
 export effect function saveCheckerOptIn(githubId: string, next: CheckerOptIn, nowMs: number) {

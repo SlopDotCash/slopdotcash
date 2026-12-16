@@ -1,0 +1,18 @@
+// spec/backend/checkerOptIn.md, "A member takes their chosen kinds only while opted in, and reads only their own opt-in"
+import { assert, describe, it } from "@effect/vitest"
+import { checkerStateOf } from "../src/checkerOptIn/store.vibe"
+
+const good = { member: 42, optedIn: true, kinds: ["ManualQa" as const], changes: 1 }
+
+describe("checker state shape", () => {
+  it("serves no unshaped checker state", () => {
+    assert.strictEqual(checkerStateOf({ ...good, kinds: [] }, "2026-12-01T00:00:00Z"), undefined)
+    assert.strictEqual(checkerStateOf({ ...good, member: 0 }, "2026-12-01T00:00:00Z"), undefined)
+    assert.strictEqual(checkerStateOf(good, "soon"), undefined)
+    assert.strictEqual(checkerStateOf(good, null), undefined)
+  })
+  it("keeps a shaped checker state and clears kinds while opted out", () => {
+    assert.deepStrictEqual(checkerStateOf(good, "2026-12-01T00:00:00Z")?.kinds, ["ManualQa"])
+    assert.deepStrictEqual(checkerStateOf({ ...good, optedIn: false }, "2026-12-01T00:00:00Z")?.kinds, [])
+  })
+})
