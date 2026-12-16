@@ -196,9 +196,10 @@ function solanaRefusal(state: Binding, by: string, step: SolanaStep, deployments
   return refused(rows.bindingPendingOrRejected)
 }
 
-function contextOf(served: ReadonlyArray<PaymentDeployment>, network: string, vault: string) {
-  const deployment = served.find((candidate) => candidate.family === "solana" && candidate.network === network && candidate.vault === vault)
-  return deployment === undefined || deployment.programId === null || deployment.projectPda === null || deployment.networkDomain === null
+export function contextOf(served: ReadonlyArray<PaymentDeployment>, network: string, vault: string) {
+  const matched = served.filter((candidate) => candidate.family === "solana" && candidate.network === network && candidate.vault === vault)
+  const deployment = matched.length === 1 ? matched[0] : undefined
+  return deployment === undefined || !deployment.programId || !deployment.projectPda || !deployment.networkDomain
     ? undefined
     : { programId: deployment.programId, projectPda: deployment.projectPda, networkDomain: deployment.networkDomain, kind: deployment.kind }
 }

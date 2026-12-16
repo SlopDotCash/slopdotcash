@@ -1,0 +1,15 @@
+// spec/backend/bindingConsent.md, "A Solana binding is one half-signed transaction per generation that only the wallet slot completes"
+import { assert, describe, it } from "@effect/vitest"
+import { contextOf } from "../src/bindingConsent/routes.vibe"
+
+const deployment = (programId: string) => ({ family: "solana", network: "solana-mainnet", vault: "vault", programId, projectPda: "pda", networkDomain: "domain", kind: "escrow" })
+
+describe("solana deployment once", () => {
+  it("names no context when two deployments answer one network and vault", () => {
+    assert.strictEqual(contextOf([deployment("one"), deployment("two")] as never, "solana-mainnet", "vault"), undefined)
+    assert.strictEqual(contextOf([deployment("")] as never, "solana-mainnet", "vault"), undefined)
+  })
+  it("keeps the one named deployment", () => {
+    assert.deepStrictEqual(contextOf([deployment("one")] as never, "solana-mainnet", "vault"), { programId: "one", projectPda: "pda", networkDomain: "domain", kind: "escrow" })
+  })
+})
