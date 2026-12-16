@@ -273,11 +273,50 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+
+/**
+ * The files a `vite build` writes, resolved where it runs: an explicit `--outDir` (relative to the root positional, as
+ * Vite resolves it), an explicit `--assetsDir` inside it, and the manifest files `--manifest`/`--ssrManifest` emit
+ * there. A bare `vite build` counts nothing, since the config may move the output; reads such as `--config` and
+ * values that merely name an output option count nothing, and `--help` prints and exits.
+ */
+function viteWrites(args: string[], dir: string): string[] {
+  if (args[0] !== "build") return [];
+  let root: string | undefined, outDir: string | undefined, assetsDir: string | undefined;
+  let manifest: string | undefined, ssrManifest: string | undefined;
+  const valued = new Set(["--config", "--base", "--mode", "--target", "--logLevel", "--assetsInlineLimit", "--port", "--minify", "--sourcemap", "--ssr", "--host", "--open", "--debug", "--filter"]);
+  for (let at = 1; at < args.length; at++) {
+    const arg = args[at]!;
+    if (arg === "--") { root ??= args[at + 1]; break; }
+    if (arg === "--help" || arg === "-h") return [];
+    const eq = arg.indexOf("=");
+    const name = eq === -1 ? arg : arg.slice(0, eq);
+    const inline = eq === -1 ? undefined : arg.slice(eq + 1);
+    const value = () => inline ?? (args[at + 1]?.startsWith("-") ? undefined : args[++at]);
+    if (name === "--outDir") outDir = value() || outDir;
+    else if (name === "--assetsDir") assetsDir = value() || assetsDir;
+    else if (name === "--manifest") manifest = value() ?? ".vite/manifest.json";
+    else if (name === "--ssrManifest") ssrManifest = value() ?? ".vite/ssr-manifest.json";
+    else if (name === "--no-manifest") manifest = undefined;
+    else if (name === "--no-ssrManifest") ssrManifest = undefined;
+    else if (valued.has(name)) value();
+    else if (/^-[cml]$/.test(name)) value();
+    else if (!arg.startsWith("-")) root ??= arg;
+  }
+  const base = root ? path.resolve(dir, root) : dir;
+  const out = outDir ? path.resolve(base, outDir) : undefined;
+  const inside = out ?? path.join(base, "dist");
+  return [out, assetsDir && path.resolve(inside, assetsDir), manifest && path.resolve(inside, manifest), ssrManifest && path.resolve(inside, ssrManifest)].filter((file): file is string => Boolean(file));
+}
+
+/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and the output of `vite build`, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = words;
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    const [tool, ...toolArgs] = command(words);
+    const verbWrites = tool === "vite" ? viteWrites(toolArgs, dir) : edits ? rest.filter((word) => !word.startsWith("-")) : [];
+    return [...writes, ...verbWrites].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
