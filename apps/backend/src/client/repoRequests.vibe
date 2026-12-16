@@ -30,7 +30,8 @@ export function repoUrl(repo: string): string {
 }
 
 export function pitchText(count: number, repo: string, link: string): string {
-  const who = count === 1 ? "1 Slop contributor with merged work wants" : `${count} Slop contributors with merged work want`
+  const whole = Number.isSafeInteger(count) && count > 0 ? count : 0
+  const who = whole === 1 ? "1 Slop contributor with merged work wants" : `${whole} Slop contributors with merged work want`
   return `${who} to work on ${repo}. List it free at ${link}`
 }
 

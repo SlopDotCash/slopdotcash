@@ -1,0 +1,15 @@
+// spec/backend/repoRequests.md, "The public board counts active flags per repository, never names who flagged, and leaves out a repository on Slop"
+import { assert, describe, it } from "@effect/vitest"
+import { pitchText } from "../src/client/repoRequests.vibe"
+
+describe("pitch contributor count", () => {
+  it("pitches no unshaped contributor count", () => {
+    assert.strictEqual(pitchText(-1, "ada/one", "https://slop.cash/requested").startsWith("0 Slop contributors"), true)
+    assert.strictEqual(pitchText(1.5, "ada/one", "https://slop.cash/requested").startsWith("0 Slop contributors"), true)
+    assert.strictEqual(pitchText(Number.NaN, "ada/one", "https://slop.cash/requested").startsWith("0 Slop contributors"), true)
+  })
+  it("keeps a shaped contributor count", () => {
+    assert.strictEqual(pitchText(1, "ada/one", "https://slop.cash/requested"), "1 Slop contributor with merged work wants to work on ada/one. List it free at https://slop.cash/requested")
+    assert.strictEqual(pitchText(3, "ada/one", "https://slop.cash/requested").startsWith("3 Slop contributors"), true)
+  })
+})
