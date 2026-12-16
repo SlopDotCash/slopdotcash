@@ -1470,7 +1470,7 @@ export function createInstallCommand({ artifactOrigin: origin, skillsRoot, skill
     kind: "text",
     text: `(
   set -eu
-  SKILLS_ROOT="${skillsRoot}"
+  SKILLS_ROOT=${shellQuote(skillsRoot)}
   OPERATION="\${SLOP_SKILL_OPERATION:-install}"
   ROLLBACK_REVISION="\${SLOP_SKILL_REVISION:-}"
   PYTHON_BIN=""
