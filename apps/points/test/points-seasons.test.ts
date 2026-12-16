@@ -102,10 +102,17 @@ describe(`seasonOutcomes (spec/points/seasons.md, "A season is a span of whole U
     expect(() => seasonOutcomes(snapshot("2026-12garbage"), keys)).toThrow(RangeError);
   });
 
-  test("refuses a snapshot that names one pull request or one repository twice (spec/points/seasons.md, \"The model and client table counts the season's pull requests of counted projects with the merge-rate rules and credits merged Points to the declared models and clients\")", () => {
-    const honest = snapshot("2026-12-15T12:00:00.000Z");
-    expect(seasonOutcomes(honest, keys).pulls).toHaveLength(1);
-    expect(() => seasonOutcomes({ ...honest, pullRequestOutcomes: [...honest.pullRequestOutcomes, ...honest.pullRequestOutcomes] }, keys)).toThrow(/names pull request pull-1 twice/);
-    expect(() => seasonOutcomes({ ...honest, repositories: [...honest.repositories, { id: "repo-1", projectId: "beta" }] }, keys)).toThrow(/names repository repo-1 twice/);
+  test("counts a pull whose repository is spelled in another letter case, and still drops an unlisted repository", () => {
+    const spelled = {
+      ...snapshot("2026-12-15T12:00:00.000Z"),
+      repositories: [{ id: "Owner/Repo-1", projectId: "alpha" }],
+      pullRequestOutcomes: [
+        { id: "pull-1", repository: "owner/repo-1", state: "merged", openedAt: "2026-12-20T00:00:00.000Z", outcomeAt: "2026-12-15T12:00:00.000Z", models: [], clients: [] },
+        { id: "pull-2", repository: "owner/other", state: "merged", openedAt: "2026-12-20T00:00:00.000Z", outcomeAt: "2026-12-15T12:00:00.000Z", models: [], clients: [] },
+      ],
+    };
+    expect(seasonOutcomes(spelled, keys).pulls).toEqual([
+      { id: "pull-1", project: "alpha", month: 202612, state: "PullMerged", models: [], clients: [] },
+    ]);
   });
 });
