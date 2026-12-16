@@ -16,8 +16,8 @@ import { Chip, page } from "./parts.tsx";
 import { isRecord } from "./projects.ts";
 
 /** @throws {never} */
-function policyVersionOf(run: EvidenceRunView, fallback: string): string {
-  return isRecord(run.policy) && typeof run.policy.version === "string" ? run.policy.version : fallback;
+export function policyVersionOf(run: EvidenceRunView, fallback: string): string {
+  return isRecord(run.policy) && typeof run.policy.version === "string" && run.policy.version.trim() !== "" ? run.policy.version : fallback;
 }
 
 function Frame({ children }: { children: ReactNode }) {
