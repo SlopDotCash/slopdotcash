@@ -29,7 +29,6 @@ describe("shellWrites", () => {
   });
 });
 
-
 describe("shellWrites parcel", () => {
   it("counts the directories a Parcel run writes", () => {
     expect(shellWrites("parcel build src/index.html --dist-dir gen", "/repo")).toEqual(["/repo/gen"]);
