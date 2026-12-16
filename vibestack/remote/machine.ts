@@ -223,7 +223,7 @@ export function packRemote(machine: Pick<MachineConfig, "sharedCache">, homeDir 
   try { cache = JSON.parse(fs.readFileSync(path.join(homeDir, TURBO_CACHE), "utf8")); } catch { return null; }
   const { apiUrl, boxToken } = typeof cache === "object" && cache !== null ? cache as Record<string, unknown> : {};
   const mode = machine.sharedCache?.spec ?? "rw";
-  return typeof apiUrl === "string" && typeof boxToken === "string" && mode !== "off" ? { apiUrl, token: boxToken, mode } : null;
+  return typeof apiUrl === "string" && apiUrl.trim() !== "" && typeof boxToken === "string" && boxToken.trim() !== "" && mode !== "off" ? { apiUrl, token: boxToken, mode } : null;
 }
 
 export function saveMachine(config: MachineConfig) {
