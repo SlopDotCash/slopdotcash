@@ -592,7 +592,7 @@ export function stripQuote(body: string): string {
 export function quoteBody(text: string): string {
   const trimmed = text.trim();
   if (!trimmed) return "\n";
-  const quoted = trimmed.split("\n").map((l) => (l.trim() ? (l.trimStart().startsWith(">") ? l.trimStart() : `> ${l}`) : ">")).join("\n");
+  const quoted = trimmed.split("\n").map((l) => (l.trim() ? `> ${l}` : ">")).join("\n");
   return `\n${quoted}\n\n`;
 }
 
