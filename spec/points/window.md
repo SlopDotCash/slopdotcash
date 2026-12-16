@@ -155,56 +155,80 @@ pure val delaysValues = Set(List(), List(2000, 10000, 30000, 60000), List(0), Li
 pure val feedAttemptValues = Set(0, 1, 4, 5, 11)
 ```
 
-### A pull request that stops assembly is held for the run, at most twenty of them
+### A pull request that stops assembly is held for the run, up to a bound that still catches a systemic fault
 
-Assembly turns a finished collection into the window's snapshot. When it
-refuses and the refusal names one or more collected pull requests (a `PR_`
-node ID or a pull request URL in any text field of the error) that were not
-already held, those pull requests are held for this run and assembly runs
-again from the same collection. A held pull request is an attribution hold
-with the limitation `assembly-refused`: its value decision is set aside, every
-joint value record that names it and every pull request in that record is
-held with it, and none of them earns Points this run. The next collection
-reads them afresh. Assembly stops the run, as before, when a refusal names no
-collected pull request, names only ones already held, or would bring the
-held total past 20. Each hold is logged with the refusal's text, and the
-finished assembly logs every pull request it held. Operator decision,
-4 December 2026: one malformed record had ended three collections of four
-to five hours in one week (30 November, 3 and 4 December), each time leaving
-the site's data a day or more old; holding the one pull request keeps
-everyone else's data current while the cause is fixed. A refusal that names
-no pull request (a policy, window or feed problem) still stops publication,
-because it is not about one contributor's work. A source of a held joint unit
-that the finished ledger credits beyond its independent merge minimum or a
-human ratification is such a refusal: assembly names that pull request and the
-credit, holds it, and its held unit leaves the snapshot's source with it.
-Operator decision, 15 December 2026: that check had ended a thirteen-hour
-collection at its final step without naming the pull request.
+Assembly turns a finished collection into the window's snapshot and checks
+that snapshot exactly as publication does. When either refuses and the refusal
+names one or more collected pull requests that were not already held, those
+pull requests are held for this run and assembly runs again from the same
+collection. A refusal names a pull request by its node ID, its URL, the node
+ID of one of its reviews or comments, or the digest or work unit of a value
+record that covers it, in any text field of the error or in a list beside it.
+A held pull request is an attribution hold with the limitation
+`assembly-refused`: its value decision is set aside, every joint value record
+that names it and every pull request in that record is held with it, and none
+of them earns Points this run. The next collection reads them afresh. One pass
+names every refused item it can reach before it stops, so many bad records
+cost a few reruns. Each hold is logged with the refusal's text, and the
+finished assembly logs everything it held.
+
+Assembly stops the run when a refusal names nothing it can hold, names only
+items already held, or would bring the held total, joint members included,
+past the limit: the larger of one hundred and two percent of the accepted pull
+requests, and never more than half of them once there are forty. Operator
+decision, 16 December 2026: the fixed limit of twenty had come within five of
+ending a finished thirteen-hour collection; a bound that grows with the census
+still stops a fault in the rules, the feeds or GitHub's answers, which refuses
+far more than two in a hundred, and a snapshot that is mostly held is never
+published. Operator decision, 4 December 2026: one malformed record had ended
+three collections of four to five hours in one week (30 November, 3 and
+4 December); holding the one pull request keeps everyone else's data current
+while the cause is fixed.
+
+A `full` or `delta` collection that cannot read one pull request's commit
+attribution or value decision from otherwise working sources holds that pull
+request in the same way, and the snapshot lists it like any other; a `strict`
+collection stops. A failure of GitHub, the registry, a feed or the collection's
+budget is never about one pull request and stops every mode. A held open pull
+request earns nothing in any case: it is left out of this run's work queue,
+opportunity hints and open counts, and in `full` and `delta` modes so is an
+open issue a refusal names. In those modes an evaluated award whose GitHub source changed or
+disappeared, or that a check refuses, is left out of the run and logged, and
+an account that changed its login or picture while the collection read it is
+shown everywhere with its newest identity; `strict` stops for all three. Operator
+decision, 16 December 2026.
 
 Every refusal about one pull request or one joint value record names the pull
-requests involved, in its text or in a list of pull request IDs beside it:
-a value or joint decision that does not match the collected accepted outcome,
-a joint record whose index, members, units, human or review sources, held
-binding or successor disagree, a joint unit that is not value-assessed, a
-review decision that no longer matches its pull request's head, and a review
-on an open pull request that lost its submission time. A held open pull
-request offers no opportunity hints this run, and a held value-context pull
-request is left out of the joint context, so the rerun does not meet the
-same record again. Refusals about the run itself stop it:
-the policy period, the window bounds and generation time, the registry and
-reward policies, the evaluated-award, penalty, retained-review and trace
-qualification feeds, and the census. Operator decision, 4 December 2026.
+requests involved: a value or joint decision that does not match the collected
+accepted outcome, a joint record whose index, members, units, human or review
+sources, held binding or successor disagree, a joint unit that is not
+value-assessed, a review decision that no longer matches its pull request's
+head, a review on an open pull request that lost its submission time, a held
+joint unit's source that the finished ledger credits beyond its independent
+merge minimum or a human ratification, and every check of the finished
+snapshot about one ledger event, coverage row, exclusion, attribution, outcome
+or queue item. A held value-context pull request is left out of the joint
+context. Refusals about the run itself stop it: the policy period, the window
+bounds and generation time, the registry and reward policies, the penalty,
+retained-review and trace qualification feeds, the totals and the census. A
+penalty is never set aside, because leaving one out would add to a standing.
 
 ```quint
-pure val maxAssemblyHolds = 20
-pure def assemblyRetried(named: int, heldCount: int): bool = named >= 1 and heldCount + named <= maxAssemblyHolds
-pure def lawUnnamedRefusalStopsTheRun(heldCount: int): bool = not(assemblyRetried(0, heldCount))
-pure def lawAssemblyHoldsBounded(named: int, heldCount: int): bool =
-  assemblyRetried(named, heldCount) implies heldCount + named <= maxAssemblyHolds
-pure def lawNamedRefusalIsHeld(named: int, heldCount: int): bool =
-  (named >= 1 and heldCount + named <= maxAssemblyHolds) implies assemblyRetried(named, heldCount)
-pure val namedValues = Set(0, 1, 2, 20, 21)
-pure val heldCountValues = Set(0, 1, 19, 20)
+pure def largerOf(a: int, b: int): int = if (a > b) a else b
+pure def assemblyHoldLimit(accepted: int): int =
+  if (largerOf(100, accepted / 50) < largerOf(20, accepted / 2)) largerOf(100, accepted / 50) else largerOf(20, accepted / 2)
+pure def assemblyRetried(named: int, heldCount: int, accepted: int): bool =
+  named >= 1 and heldCount + named <= assemblyHoldLimit(accepted)
+pure def lawUnnamedRefusalStopsTheRun(heldCount: int, accepted: int): bool = not(assemblyRetried(0, heldCount, accepted))
+pure def lawAssemblyHoldsBounded(named: int, heldCount: int, accepted: int): bool =
+  assemblyRetried(named, heldCount, accepted) implies heldCount + named <= assemblyHoldLimit(accepted)
+pure def lawNamedRefusalIsHeld(named: int, heldCount: int, accepted: int): bool =
+  (named >= 1 and heldCount + named <= assemblyHoldLimit(accepted)) implies assemblyRetried(named, heldCount, accepted)
+pure def lawNeverMostlyHeld(named: int, heldCount: int, accepted: int): bool =
+  (accepted >= 40 and assemblyRetried(named, heldCount, accepted)) implies 2 * (heldCount + named) <= accepted
+pure val namedValues = Set(0, 1, 2, 20, 21, 100)
+pure val heldCountValues = Set(0, 1, 19, 20, 99, 319)
+pure val acceptedValues = Set(0, 30, 40, 250, 5000, 16000)
 ```
 
 ### The snapshot lists every pull request held at assembly with the month it counts in, and the import stores the list with its batch
