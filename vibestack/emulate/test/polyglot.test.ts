@@ -583,4 +583,34 @@ describe("redact/polyglot & web3 secret redaction", () => {
     expect(psAfter.code).toBe(0);
     expect((JSON.parse(psAfter.stdout) as { total: number }).total).toBe(0);
   });
+  it("redacts and detects HubSpot, Alibaba, EasyPost, and Shippo tokens", () => {
+    const secrets: ReadonlyArray<readonly [string, string]> = [
+      ["pat-na1-01234567-89ab-cdef-0123-456789abcdef", "hubspot-token"],
+      ["pat-eu1-fedcba98-7654-3210-fedc-ba9876543210", "hubspot-token"],
+      ["LTAI5tAbCdEfGhIjKlMn", "alibaba-access-key"],
+      ["EZAKAbCdEfGhIjKlMnOpQrStUvWxYz012345", "easypost-token"],
+      ["EZTKAbCdEfGhIjKlMnOpQrStUvWxYz012345", "easypost-token"],
+      ["shippo_live_0123456789abcdef0123456789abcdef01234567", "shippo-token"],
+      ["shippo_test_fedcba9876543210fedcba9876543210fedcba98", "shippo-token"],
+    ];
+    for (const [secret, reason] of secrets) {
+      expect(redactStringSecrets(`config ${secret} end`)).toBe(`config ${REDACTED} end`);
+      expect(findSecrets(`config ${secret} end`).map((m) => m.reason)).toEqual([reason]);
+      expect(redactPayload({ note: `config ${secret} end` })).toEqual({ note: `config ${REDACTED} end` });
+    }
+    const lookalikes = [
+      "pat-na1-short",
+      "pat-xxx-01234567-89ab-cdef-0123-456789abcdef",
+      "LTAIshort123",
+      "LTAI5tAbCdEfGhIjKlMnOpQrS",
+      "EZAKshort",
+      "EZXXAbCdEfGhIjKlMnOpQrStUvWxYz012345",
+      "shippo_live_0123456789abcdef0123456789abcdef0123456",
+      "shippo_live_gggggggggggggggggggggggggggggggggggggggg",
+    ];
+    for (const lookalike of lookalikes) {
+      expect(redactStringSecrets(`config ${lookalike} end`)).toBe(`config ${lookalike} end`);
+      expect(findSecrets(`config ${lookalike} end`)).toEqual([]);
+    }
+  });
 });
