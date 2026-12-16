@@ -1,6 +1,9 @@
 // spec/slopbot/submissionFeeGate.md, "A paid fee runs the held review, and Slopbot sets only a due outcome on a paid row"
 import { assert, it } from "@effect/vitest"
+import { d1 } from "@repo/platform/d1"
 import { GitHub } from "@repo/platform/github"
+import { database, migrate, startWorker } from "@repo/platform/testing"
+import { migrationsDir } from "@repo/platform/testing/paths"
 import { RegistryManifests } from "@repo/ports/backend"
 import { wantedLink } from "../src/fee/wanted.vibe"
 
@@ -34,7 +37,13 @@ function wantedPage(issuePage: IssuePage, pullNodes: ReadonlyArray<typeof triage
 effect function checked(issuePage: (reads: number) => IssuePage, olderPage: ((reads: number) => { nodes: ReadonlyArray<typeof triage>; hasPreviousPage: boolean; startCursor: string | null }) | undefined) {
   const counter = { issueReads: 0, pullReads: 0 }
   const unsupported = () => die("Unexpected wanted provider method")
+  const mf = try Effect.try(() => startWorker({ d1: { FEE: "wanted-page-progress" } }))
+  const applied = try Effect.promise(() => migrate(mf, "FEE", migrationsDir))
+  const failed = applied.find((entry) => entry.error !== undefined)
+  if (failed !== undefined) return try Effect.die(new Error(`migration ${failed.file} failed`))
+  const db = try Effect.promise(() => database(mf, "FEE"))
   provide Layer.mergeAll(
+    d1(db),
     Layer.succeed(GitHub, {
       json: unsupported, pages: unsupported, bytes: unsupported, send: unsupported, status: unsupported,
       graphql: (query, variables, schema) => effect {
@@ -84,11 +93,17 @@ it.effect('The keep-mark read refuses an older pull timeline page that adds no n
   const invitedIssue = () => ({ nodes: [wanted], hasNextPage: false, endCursor: null })
   const duplicateOlder = try checked(invitedIssue, (reads) => ({ nodes: [triage], hasPreviousPage: reads < 8, startCursor: `dup-start-${reads}` }))
   const honestOlder = try checked(invitedIssue, () => ({ nodes: [kept], hasPreviousPage: false, startCursor: null }))
+  const keptOnRepeatedCursor = try checked(invitedIssue, () => ({ nodes: [kept], hasPreviousPage: true, startCursor: "start-0" }))
+  const emptyOlder = try checked(invitedIssue, (reads) => ({ nodes: [], hasPreviousPage: reads < 8, startCursor: `empty-start-${reads}` }))
+  const emptyTerminalOlder = try checked(invitedIssue, () => ({ nodes: [], hasPreviousPage: false, startCursor: null }))
   try Effect.try(() => assert.deepStrictEqual(
-    { duplicateOlder, honestOlder },
+    { duplicateOlder, honestOlder, keptOnRepeatedCursor, emptyOlder, emptyTerminalOlder },
     {
       duplicateOlder: { invited: "LinkUnread", keepMarkedAt: 0, issueReads: 1, pullReads: 2 },
       honestOlder: { invited: "InvitedWork", keepMarkedAt: 1795348620, issueReads: 1, pullReads: 2 },
+      keptOnRepeatedCursor: { invited: "InvitedWork", keepMarkedAt: 1795348620, issueReads: 1, pullReads: 2 },
+      emptyOlder: { invited: "LinkUnread", keepMarkedAt: 0, issueReads: 1, pullReads: 2 },
+      emptyTerminalOlder: { invited: "InvitedWork", keepMarkedAt: 0, issueReads: 1, pullReads: 2 },
     },
   ))
 })

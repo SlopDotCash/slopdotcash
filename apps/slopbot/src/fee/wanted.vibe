@@ -177,13 +177,13 @@ export effect function wantedLink(pull: PullRef, projectId: string, keepMarked =
     if (older === undefined) return { invited: invitedOf(false, [], [], 0), keepMarkedAt: 0 } satisfies WantedFacts
     const olderPull = older.repository?.pullRequest
     const olderNodes = olderPull?.timelineItems?.nodes ?? []
-    if (olderNodes.length === 0) break
+    const freshOlder = freshEventsOf(olderNodes, seenPullEvents)
     pageInfo = olderPull?.timelineItems?.pageInfo
-    if (pageInfo?.hasPreviousPage === true && pageInfo.startCursor !== null && (followedStartCursors.has(pageInfo.startCursor) || freshEventsOf(olderNodes, seenPullEvents).length === 0)) {
-      return { invited: invitedOf(false, [], [], 0), keepMarkedAt: 0 } satisfies WantedFacts
-    }
     nodes = [...olderNodes, ...nodes]
     for (const event of olderNodes) seenPullEvents.add(eventKeyOf(event))
+    if (labelEventsOf(nodes, keepFeeLabel).length === 0 && pageInfo?.hasPreviousPage === true && (pageInfo.startCursor === null || pageInfo.startCursor === undefined || followedStartCursors.has(pageInfo.startCursor) || freshOlder.length === 0)) {
+      return { invited: invitedOf(false, [], [], 0), keepMarkedAt: 0 } satisfies WantedFacts
+    }
   }
   return { invited, keepMarkedAt: keepMarkAt(labelEventsOf(nodes, keepFeeLabel)) } satisfies WantedFacts
 }
