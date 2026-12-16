@@ -143,6 +143,17 @@ describe("redact.ts secret leak and DAG fixes", () => {
     expect(inline).toContain("page=2");
     expect(findSecrets({ session_id: value }).length).toBeGreaterThan(0);
     expect(redactPayload({ session_count: 3 })).toEqual({ session_count: 3 });
+    });
+    it("redacts Checkly and Ory and Tally and Socket credentials and flags them in findSecrets", () => {
+    const tokens = [`cu_${"a1".repeat(16)}`,`sv_${"b2".repeat(16)}`,`ory_pat_${"c3".repeat(16)}`,`ory_apikey_${"d4".repeat(16)}`,`ory_wak_${"e5".repeat(16)}`,`tly-${"f6".repeat(16)}`,`sktsec_${"a7".repeat(16)}`];
+    for (const token of tokens) {
+      expect(redactStringSecrets(`leak ${token} end`)).toBe("leak [REDACTED] end");
+      expect(findSecrets({ note: token }).length).toBeGreaterThan(0);
+      expect(findSecrets(redactPayload({ note: token }))).toEqual([]);
+    }
+    const benign = "cu_short sv_short ory_pat_short ory_apikey_short ory_wak_short tly-short sktsec_short";
+    expect(redactStringSecrets(benign)).toBe(benign);
+    expect(findSecrets({ note: benign })).toEqual([]);
   });
 });
 
