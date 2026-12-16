@@ -273,11 +273,69 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+/**
+ * The directory a Docusaurus run writes when it is told where: for `build`, and for `deploy`
+ * unless `--skip-build` says to deploy what is already there, the explicit `--out-dir`, the
+ * output directory relative to the current workspace; for `serve --build`, which builds before
+ * serving, the explicit `--dir` it then serves. A run naming no output directory is not counted:
+ * the `build` default is the workspace's to move. Only those runs write there: `start` serves a
+ * preview, `serve` without `--build` reads the directory it serves, and `--help`, and the global
+ * `--version`/`-V` and `-h`, print and exit (`-h` after a subcommand is its host). An option value
+ * that merely names something to read, serve or deploy to (`--config`, `--locale`, `--target-dir`,
+ * `--host`, `--port`) is not a write.
+ */
+function docusaurusWrites(rest: string[], dir: string): string[] {
+  const valued = new Set(["config", "host", "locale", "messagePrefix", "port", "syntax", "target-dir"]);
+  let subcommand: string | undefined, outDir: string | undefined, serveDir: string | undefined;
+  let skipBuild = false, buildFirst = false, literal = false;
+  const take = (at: number) => rest[at + 1] !== undefined && !rest[at + 1]!.startsWith("-") ? rest[at + 1] : undefined;
+  for (let at = 0; at < rest.length; at++) {
+    const word = rest[at]!;
+    if (literal) continue;
+    if (word === "--") { literal = true; continue; }
+    if (!word.startsWith("-") || word === "-") { subcommand ??= word; continue; }
+    if (word.startsWith("--")) {
+      const eq = word.indexOf("=");
+      const name = eq === -1 ? word.slice(2) : word.slice(2, eq);
+      let value = eq === -1 ? undefined : word.slice(eq + 1);
+      if (name === "help" && value !== "false") return [];
+      if (subcommand === undefined && name === "version" && value !== "false") return [];
+      if (value === undefined && (name === "out-dir" || name === "dir" || valued.has(name))) {
+        value = take(at);
+        if (value !== undefined) at++;
+      }
+      if (name === "out-dir") outDir = value || outDir;
+      else if (name === "dir") serveDir = value || serveDir;
+      else if (name === "skip-build" && value !== "false") skipBuild = true;
+      else if (name === "build" && value !== "false") buildFirst = true;
+      continue;
+    }
+    const cluster = word.slice(1);
+    for (let i = 0; i < cluster.length; i++) {
+      const letter = cluster[i]!;
+      if (subcommand === undefined && (letter === "V" || letter === "h")) return [];
+      if ("lph".includes(letter)) {
+        if (cluster.slice(i + 1).replace(/^=/, "") === "" && take(at) !== undefined) at++;
+        break;
+      }
+    }
+  }
+  if (subcommand === "build" || (subcommand === "deploy" && !skipBuild)) {
+    return outDir === undefined ? [] : [path.resolve(dir, outDir)];
+  }
+  if (subcommand === "serve" && buildFirst) {
+    return serveDir === undefined ? [] : [path.resolve(dir, serveDir)];
+  }
+  return [];
+}
+
+/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, and the directory a Docusaurus run writes, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = command(words);
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    const verbWrites = verb === "docusaurus" ? docusaurusWrites(rest, dir) : [];
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...verbWrites].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
