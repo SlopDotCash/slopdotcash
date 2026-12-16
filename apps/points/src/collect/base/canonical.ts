@@ -161,8 +161,14 @@ export function revivedFromParts(root: unknown, parts: Iterable<unknown>): unkno
     if (keys.length === 1 && only !== undefined && tags.has(only)) {
       const held = value[only];
       if (only === partTag) return at(held);
-      if (only === undefinedTag) return undefined;
-      if (only === bigintTag) return BigInt(String(held));
+      if (only === undefinedTag) {
+        if (held !== true) throw new Error("an undefined value is not marked true");
+        return undefined;
+      }
+      if (only === bigintTag) {
+        if (typeof held !== "string" || !/^(?:0|-?[1-9][0-9]*)$/u.test(held)) throw new Error("a bigint value is not a canonical decimal");
+        return BigInt(held);
+      }
       if (only === bytesTag) return Uint8Array.from(held as ReadonlyArray<number>);
       if (only === partsTag) {
         if (!Array.isArray(held)) throw new Error("a list of parts is not a list");
