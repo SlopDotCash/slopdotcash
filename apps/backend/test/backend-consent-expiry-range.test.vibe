@@ -1,0 +1,14 @@
+// spec/backend/bindingConsent.md, "EVM consent names one registered deployment, the authorized claim and an expected version"
+import { assert, describe, it } from "@effect/vitest"
+import { consentRequest } from "../src/bindingConsent/routes.vibe"
+
+const fields = (expiresAt: string) => ({ claimId: "claim-1", network: "base", vault: "0x1111111111111111111111111111111111111111", expectedVersion: "1", expiresAt, signature: `0x${"a".repeat(130)}` })
+
+describe("consent expiry range", () => {
+  it("refuses an expiry beyond the safe integer range instead of capping it", () => {
+    assert.strictEqual(consentRequest(fields("9999999999999999999"), true), undefined)
+  })
+  it("keeps an expiry inside the range", () => {
+    assert.strictEqual(consentRequest(fields("1797378246000"), true)?.expiresAt, 1797378246000)
+  })
+})

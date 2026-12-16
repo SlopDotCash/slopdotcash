@@ -76,7 +76,7 @@ function safeNumber(text: string): number | undefined {
   return Number.isSafeInteger(value) ? value : undefined
 }
 
-function consentRequest(fields: ConsentFields, authorizing: boolean): ConsentRequest | undefined {
+export function consentRequest(fields: ConsentFields, authorizing: boolean): ConsentRequest | undefined {
   const { claimId, network, vault, expectedVersion, expiresAt, signature } = fields
   if (typeof claimId !== "string" || typeof network !== "string" || typeof vault !== "string" || !vaultPattern.test(vault)) return undefined
   if (expectedVersion !== undefined && (typeof expectedVersion !== "string" || !isUint64Decimal(expectedVersion))) return undefined
@@ -84,7 +84,9 @@ function consentRequest(fields: ConsentFields, authorizing: boolean): ConsentReq
   if (typeof expectedVersion === "string" && version === undefined) return undefined
   if (!authorizing) return { claimId, network, vault: vault.toLowerCase(), versionText: version === undefined ? undefined : String(version), version, expiresText: "", expiresAt: 0, signature: "" }
   if (version === undefined || typeof expiresAt !== "string" || !isUint64Decimal(expiresAt) || typeof signature !== "string" || !wellFormedSignature(signature)) return undefined
-  return { claimId, network, vault: vault.toLowerCase(), versionText: String(version), version, expiresText: expiresAt, expiresAt: safeNumber(expiresAt) ?? Number.MAX_SAFE_INTEGER, signature }
+  const expiry = safeNumber(expiresAt)
+  if (expiry === undefined) return undefined
+  return { claimId, network, vault: vault.toLowerCase(), versionText: String(version), version, expiresText: expiresAt, expiresAt: expiry, signature }
 }
 
 function evmDeploymentOf(deployments: ReadonlyArray<PaymentDeployment>, network: string, vault: string) {
