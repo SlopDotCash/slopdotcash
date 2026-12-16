@@ -273,11 +273,55 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+/** A GNU ld option that takes the next word as its value, so that word is neither an input nor an output. */
+const LD_VALUES = new Set(["--architecture", "--format", "--mri-script", "--entry", "--auxiliary", "--filter", "--gpsize", "--dynamic-linker", "--library-path", "--just-symbols", "--script", "--undefined", "--trace-symbol", "--oformat", "--sysroot", "--plugin", "--plugin-opt", "--version-script", "--exclude-libs", "--wrap", "--require-defined", "--section-start", "--image-base", "--heap", "--stack", "--subsystem", "--rpath", "--soname", "--init", "--fini"]);
+
+/**
+ * The files a GNU `ld` or `as` command writes, cross-prefixed (`x86_64-linux-gnu-ld`) included: the last
+ * `-o`/`--output` (ld) or `-o` (as, where `-o=FILE` writes `=FILE`), ld's last `-Map` and `--out-implib`,
+ * and as's last `--MD` and `-a…=FILE` listing. ld with no input (an operand, `-l` or `@file`; a script or
+ * `-L` alone is none) writes nothing, while as with no operand assembles standard input. `--help`,
+ * `--version` and `--target-help` (and as's `--dump-config`) exit before writing, as do the forms each
+ * tool rejects (`ld -o=FILE`, `as --output`); ld's `-v` still links. A `-Map=-` map goes to standard
+ * output and an as `-o -` is refused, while the other `-` values name a file called `-`.
+ */
+function binutilsWrites(verb: string, rest: string[]): string[] {
+  const ld = /(?:^|-)ld$/.test(verb);
+  if (!ld && !/(?:^|-)as$/.test(verb)) return [];
+  let output: string | undefined, map: string | undefined, implib: string | undefined;
+  let deps: string | undefined, listing: string | undefined, input = false;
+  for (let at = 0; at < rest.length; at++) {
+    const word = rest[at]!;
+    const next = () => rest[++at];
+    if (word === "--") break;
+    if (word === "--help" || word === "--version" || word === "--target-help" || (!ld && word === "--dump-config")) return [];
+    if (ld ? word.startsWith("-o=") : word === "--output" || word.startsWith("--output=")) return [];
+    if (word === "-o") output = next();
+    else if (word.startsWith("-o")) output = word.slice(2);
+    else if (ld && word === "--output") output = next();
+    else if (ld && word.startsWith("--output=")) output = word.slice(9);
+    else if (ld && word === "-Map") map = next();
+    else if (ld && word.startsWith("-Map=")) map = word.slice(5);
+    else if (ld && word === "--out-implib") implib = next();
+    else if (ld && word.startsWith("--out-implib=")) implib = word.slice(13);
+    else if (!ld && word === "--MD") deps = next();
+    else if (!ld && word.startsWith("--MD=")) deps = word.slice(5);
+    else if (!ld && word.startsWith("-a") && word.includes("=")) listing = word.slice(word.indexOf("=") + 1);
+    else if (ld && (word === "-l" || word === "--library")) { input = true; next(); }
+    else if (ld && (/^-l./.test(word) || word.startsWith("--library="))) input = true;
+    else if (ld && (LD_VALUES.has(word) || /^-(?:init|fini|rpath|soname|plugin|plugin-opt|Tbss|Tdata|Ttext|Ttext-segment|assert)$/.test(word) || /^-[aAbceEfFGhILmRTuYy]$/.test(word))) next();
+    else if (!ld && (word === "-I" || word === "--defsym" || word === "--debug-prefix-map")) next();
+    else if (!word.startsWith("-") || word === "-") input = true;
+  }
+  if (ld && !input) return [];
+  return (ld ? [output, map === "-" ? undefined : map, implib] : [output === "-" ? undefined : output, deps, listing]).filter((file): file is string => Boolean(file));
+}
+
+/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and the files `ld` and `as` name, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
   return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...(verb ? binutilsWrites(verb, rest) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
