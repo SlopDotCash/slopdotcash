@@ -1,0 +1,15 @@
+// spec/backend/accounts.md, "Members are keyed by an immutable actor and numeric GitHub ID, and sessions by server-issued IDs"
+import { assert, describe, it } from "@effect/vitest"
+import { sessionHashOf } from "../src/session.vibe"
+
+describe("session hash shape", () => {
+  it("reads no session from an unshaped hash", () => {
+    assert.strictEqual(sessionHashOf(""), undefined)
+    assert.strictEqual(sessionHashOf("not-a-hash"), undefined)
+    assert.strictEqual(sessionHashOf("A".repeat(64)), undefined)
+    assert.strictEqual(sessionHashOf("a".repeat(63)), undefined)
+  })
+  it("keeps a shaped session hash", () => {
+    assert.strictEqual(sessionHashOf("a".repeat(64)), "a".repeat(64))
+  })
+})
