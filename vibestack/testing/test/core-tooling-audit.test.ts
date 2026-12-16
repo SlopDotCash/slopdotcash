@@ -144,6 +144,23 @@ describe("redact.ts secret leak and DAG fixes", () => {
     expect(findSecrets({ session_id: value }).length).toBeGreaterThan(0);
     expect(redactPayload({ session_count: 3 })).toEqual({ session_count: 3 });
   });
+
+  it("redacts Neon and Brave Search API keys and Facebook and Braintree access tokens and flags them in findSecrets", () => {
+    const tokens = [
+      `napi_${"A1".repeat(32)}`,
+      `BSA${"A".repeat(27)}`,
+      `EAACEdEose0cBA${"A1".repeat(20)}`,
+      `access_token$production$${"a1".repeat(8)}$${"ab".repeat(16)}`,
+    ];
+    for (const token of tokens) {
+      expect(redactStringSecrets(`leak ${token} end`)).toBe("leak [REDACTED] end");
+      expect(findSecrets({ note: token }).length).toBeGreaterThan(0);
+      expect(findSecrets(redactPayload({ note: token }))).toEqual([]);
+    }
+    const benign = "neon napi_ prefix, brave BSA prefix, facebook EAACEdEose0cBA prefix, braintree access_token format";
+    expect(redactStringSecrets(benign)).toBe(benign);
+    expect(findSecrets({ note: benign })).toEqual([]);
+  });
 });
 
 describe("eslint.ts security, bypass, and false-positive fixes", () => {
