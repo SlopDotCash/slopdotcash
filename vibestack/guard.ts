@@ -273,11 +273,78 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+/**
+ * The files an SWC run writes. Without `--out-file` or `--out-dir` it emits to stdout, whether it reads a
+ * file or stdin. `--out-file` compiles every input (or stdin) into that one file; `--out-dir` writes each
+ * input file under that directory with the `--out-file-extension` extension (`js` by default), and a
+ * directory input compiles the modules in it into that directory, so the directory is what is counted.
+ * `--source-maps` also writes `<output>.map` unless its value is `inline` or `false`. Commander rejects an
+ * unknown option, and `--help`/`--version` print and exit, so those runs write nothing; an option value
+ * that merely names a file to read (`--config-file`, `--filename`, `--ignore`) is not a write.
+ */
+function swcWrites(rest: string[], dir: string): string[] {
+  const inputs: string[] = [];
+  const valued = new Set(["filename", "config-file", "cli-config-file", "env-name", "ignore", "only", "source-map-target", "source-file-name", "source-root", "extensions", "workers"]);
+  const flags = new Set(["watch", "quiet", "copy-files", "no-swcrc", "sync", "log-watch-compilation", "strip-leading-paths", "include-dotfiles", "delete-dir-on-start"]);
+  let outFile: string | undefined, outDir: string | undefined, ext = "js", map = false, literal = false;
+  const take = (at: number) => rest[at + 1] !== undefined && !rest[at + 1]!.startsWith("-") ? rest[at + 1] : undefined;
+  for (let at = 0; at < rest.length; at++) {
+    const word = rest[at]!;
+    if (literal || !word.startsWith("-") || word === "-") { inputs.push(word); continue; }
+    if (word === "--") { literal = true; continue; }
+    if (word.startsWith("--")) {
+      const eq = word.indexOf("=");
+      const name = eq === -1 ? word.slice(2) : word.slice(2, eq);
+      let value = eq === -1 ? undefined : word.slice(eq + 1);
+      if (name === "help" || name === "version") return [];
+      if (name === "source-maps") {
+        if (value === undefined && /^(?:true|false|inline|both)$/.test(rest[at + 1] ?? "")) value = rest[++at];
+        map = value === undefined || value === "true" || value === "both";
+        continue;
+      }
+      if (flags.has(name)) continue;
+      if (name === "config") { if (value === undefined) { if (rest[++at] === undefined) return []; } continue; }
+      if (name !== "out-file" && name !== "out-dir" && name !== "out-file-extension" && !valued.has(name)) return [];
+      if (value === undefined) { value = take(at); if (value !== undefined) at++; }
+      if (name === "out-file") outFile = value ?? outFile;
+      else if (name === "out-dir") outDir = value ?? outDir;
+      else if (name === "out-file-extension" && value !== undefined) ext = value.replace(/^\./, "");
+      continue;
+    }
+    for (let i = 1; i < word.length; i++) {
+      const letter = word[i]!;
+      if (letter === "h" || letter === "V") return [];
+      if ("wqD".includes(letter)) continue;
+      if (!"sodfC".includes(letter)) return [];
+      let value: string | undefined = word.slice(i + 1).replace(/^=/, "") || undefined;
+      if (letter === "s") {
+        if (value === undefined && /^(?:true|false|inline|both)$/.test(rest[at + 1] ?? "")) value = rest[++at];
+        map = value === undefined || value === "true" || value === "both";
+      } else {
+        if (value === undefined) { value = letter === "C" ? rest[at + 1] : take(at); if (value !== undefined) at++; else if (letter === "C") return []; }
+        if (letter === "o") outFile = value ?? outFile;
+        else if (letter === "d") outDir = value ?? outDir;
+      }
+      break;
+    }
+  }
+  const resolve = (target: string) => path.resolve(dir, target);
+  if (outFile !== undefined) return [resolve(outFile), ...(map ? [resolve(outFile + ".map")] : [])];
+  if (outDir === undefined || !inputs.length) return [];
+  return [...new Set(inputs.flatMap((input) => {
+    if (!path.basename(input).includes(".")) return [resolve(outDir)];
+    const out = path.join(outDir, path.basename(input, path.extname(input)) + "." + ext);
+    return [resolve(out), ...(map ? [resolve(out + ".map")] : [])];
+  }))];
+}
+
+/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and the files an SWC run writes, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = command(words);
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    const verbWrites = verb !== undefined && /^swc(?:@.+)?$/.test(verb) ? swcWrites(rest, dir) : [];
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...verbWrites].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
