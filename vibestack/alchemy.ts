@@ -518,7 +518,7 @@ function stripRequestBodyHeaders(headers: Readonly<Record<string, string>>): Rec
   return out;
 }
 
-function validateProbeResponse(
+export function validateProbeResponse(
   check: EndpointCheck,
   method: "GET" | "HEAD" | "POST",
   status: number,
@@ -544,7 +544,8 @@ function validateProbeResponse(
   const fallbackSha = defaultCommitSha && defaultCommitSha.trim().length > 0 ? defaultCommitSha : undefined;
   const expectedSha = check.expectedCommitSha ?? (check.expectJson ? fallbackSha : undefined);
   let parsedJson: unknown;
-  const isJsonContentType = headers.get("content-type")?.toLowerCase().includes("application/json") === true;
+  const mediaType = headers.get("content-type")?.split(";", 1)[0]?.trim().toLowerCase();
+  const isJsonContentType = mediaType === "application/json" || /^application\/[^/]+\+json$/.test(mediaType ?? "");
   const needsJson =
     check.expectJson !== undefined
     || (method !== "HEAD" && expectedSha !== undefined && isJsonContentType);
