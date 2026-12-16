@@ -1,0 +1,18 @@
+// spec/backend/sponsorProgrammes.md, "Only an out-of-rotation project unlocks a sponsor reallocation or refund intent"
+import { assert, describe, it } from "@effect/vitest"
+import { pendingIntentRowOf } from "../src/sponsors/store.vibe"
+
+const good = { id: "int-1", programme_id: "prog-1", kind: "refund" as const, amount_minor: "500", target_project_id: null, status: "pending" as const, note: "", created_by: "123", created_at: "2026-12-01T00:00:00Z", resolved_at: null }
+
+describe("sponsor pending intent", () => {
+  it("serves no unshaped or repeated pending intent", () => {
+    assert.strictEqual(pendingIntentRowOf([good, { ...good, id: "int-2" }], "prog-1"), null)
+    assert.strictEqual(pendingIntentRowOf([{ ...good, amount_minor: "0" }], "prog-1"), null)
+    assert.strictEqual(pendingIntentRowOf([{ ...good, kind: "reallocate" as const }], "prog-1"), null)
+    assert.strictEqual(pendingIntentRowOf([{ ...good, resolved_at: "2026-12-02T00:00:00Z" }], "prog-1"), null)
+  })
+  it("keeps the one shaped pending intent", () => {
+    assert.strictEqual(pendingIntentRowOf([good], "prog-1")?.id, "int-1")
+    assert.strictEqual(pendingIntentRowOf([], "prog-1"), undefined)
+  })
+})

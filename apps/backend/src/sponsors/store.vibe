@@ -1,7 +1,7 @@
 // spec/backend/sponsorProgrammes.md, "A programme binds its sponsor, project, months, fee rate, rules digest, and signed terms"; spec/backend/sponsorProgrammes.md, "The project owner can never withdraw or redirect a sponsor's balance"; spec/backend/sponsorProgrammes.md, "Only an out-of-rotation project unlocks a sponsor reallocation or refund intent"
 import { isoAt } from "@repo/platform/clock"
 import { randomId } from "@repo/platform/crypto"
-import { D1, first, rows, sql } from "@repo/platform/d1"
+import { D1, RowMismatch, first, rows, sql } from "@repo/platform/d1"
 import { sponsorFeeBasisPoints } from "../../gen/backend__sponsorProgrammes.effect.vibe"
 import {
   SponsorAsset,
@@ -242,8 +242,21 @@ function duplicateTxGuard(programmeId: string, kind: SponsorReceiptKind, network
     : sql`NOT EXISTS (SELECT 1 FROM sponsor_programme_receipts WHERE programme_id = ${programmeId} AND kind = ${kind} AND ${txMatches(network, txHash)})`
 }
 
+export function pendingIntentRowOf(found: ReadonlyArray<IntentRow>, programmeId: string): IntentRow | undefined | null {
+  if (found.length > 1) return null
+  const row = found[0]
+  if (row === undefined) return undefined
+  const shaped = row.id.trim() !== "" && row.programme_id === programmeId && row.status === "pending"
+    && /^[1-9][0-9]*$/u.test(row.amount_minor) && /^[1-9][0-9]{0,15}$/u.test(row.created_by)
+    && Number.isFinite(Date.parse(row.created_at)) && row.resolved_at === null
+    && (row.kind === "reallocate" ? row.target_project_id !== null && row.target_project_id.trim() !== "" : row.target_project_id === null)
+  return shaped ? row : null
+}
+
 export effect function pendingIntentOf(programmeId: string) {
-  return try first(IntentRow, sql`SELECT ${intentColumns} FROM sponsor_balance_intents WHERE programme_id = ${programmeId} AND status = 'pending' LIMIT 1`)
+  const pending = pendingIntentRowOf(try rows(IntentRow, sql`SELECT ${intentColumns} FROM sponsor_balance_intents WHERE programme_id = ${programmeId} AND status = 'pending' LIMIT 2`), programmeId)
+  if (pending === null) throw new RowMismatch({ text: "sponsor balance intents", issue: "a stored pending sponsor intent row is not shaped" })
+  return pending
 }
 
 export interface NewProgramme {
