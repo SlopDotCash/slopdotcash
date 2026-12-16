@@ -547,6 +547,7 @@ const KOTLIN_SKIP_DIRS = new Set([".gradle", "build", ".git", "node_modules", ".
 
 const isKotlinFile = (name: string): boolean =>
   name.endsWith(".kt")
+  || name.endsWith(".wgsl")
   || name.endsWith(".kts")
   || name === "build.gradle"
   || name === "settings.gradle"
