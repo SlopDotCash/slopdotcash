@@ -121,7 +121,8 @@ interface PaymentMessage {
 }
 
 export function paymentWalletMessage(input: PaymentMessage): string {
-  return `Authorize Slop automatic contributor payouts\nAudience: slop.cash\nGitHub actor: ${input.actorId}\nChain: ${input.chain}\nWallet: ${input.address}\nClaim: ${input.claimId}\nDigest: ${input.claimDigest}\nNonce: ${input.nonce}\nExpires: ${input.expiresAt}`
+  const line = (value: string) => value.replace(/[\r\n]+/gu, " ")
+  return `Authorize Slop automatic contributor payouts\nAudience: slop.cash\nGitHub actor: ${line(input.actorId)}\nChain: ${line(input.chain)}\nWallet: ${line(input.address)}\nClaim: ${line(input.claimId)}\nDigest: ${line(input.claimDigest)}\nNonce: ${line(input.nonce)}\nExpires: ${line(input.expiresAt)}`
 }
 
 export interface StoredClaim {

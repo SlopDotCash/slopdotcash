@@ -1,0 +1,18 @@
+// spec/backend/wallets.md, "Registration appends an immutable successor or returns the current registry row"
+import { assert, describe, it } from "@effect/vitest"
+import { paymentWalletMessage } from "../src/wallets/records.vibe"
+
+const good = { actorId: "42", chain: "base", address: "0xabc", claimId: "claim-1", claimDigest: "a".repeat(64), nonce: "nonce-1", expiresAt: "2026-01-01T00:00:00.000Z" }
+
+describe("payment message lines", () => {
+  it("lets no field open a message line", () => {
+    const message = paymentWalletMessage({ ...good, address: "0xabc\nNonce: forged" })
+    assert.strictEqual(message.split("\n").length, 8)
+    assert.strictEqual(message.includes("\nNonce: forged"), false)
+    assert.strictEqual(paymentWalletMessage({ ...good, nonce: "a\r\nExpires: never" }).split("\n").length, 8)
+  })
+  it("keeps a shaped payment message", () => {
+    assert.strictEqual(paymentWalletMessage(good).split("\n").length, 8)
+    assert.strictEqual(paymentWalletMessage(good).includes("Nonce: nonce-1"), true)
+  })
+})
