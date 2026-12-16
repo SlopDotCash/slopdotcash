@@ -75,7 +75,12 @@ function tokenize(source: string): Token[] {
     const [, punct, number, text, name] = found;
     if (punct !== undefined) tokens.push({ kind: "punct", text: punct, value: punct, at });
     else if (number !== undefined) tokens.push({ kind: "number", text: number, value: Number(number), at });
-    else if (text !== undefined) tokens.push({ kind: "string", text, value: text.startsWith('"""') ? text.slice(3, -3).trim() : JSON.parse(text), at });
+    else if (text !== undefined) {
+      let value: unknown;
+      try { value = text.startsWith('"""') ? text.slice(3, -3).trim() : JSON.parse(text); }
+      catch { throw new Syntax(`Parse error on ${text} at [${at.line}, ${at.column}]`); }
+      tokens.push({ kind: "string", text, value, at });
+    }
     else if (name !== undefined) tokens.push({ kind: "name", text: name, value: name, at });
   }
   return tokens;
