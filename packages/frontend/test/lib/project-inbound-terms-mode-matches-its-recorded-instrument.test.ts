@@ -1,0 +1,31 @@
+import { expect, it } from "vitest";
+import { projectOf } from "../../src/screens/projects/project.schema.ts";
+
+const projectOfFields = (fields: Record<string, unknown> = {}) => ({
+  id: "demo",
+  slug: "demo",
+  name: "Demo",
+  description: "Demo project",
+  status: "active",
+  listingTier: "community",
+  steward: { displayName: "Demo Labs", github: { profileUrl: "https://github.com/demo" } },
+  links: { repository: "https://github.com/demo/demo" },
+  repositories: [{ id: "demo/demo" }],
+  reward: { kind: "monthly-pool", monthlyCapMinor: "500000000", monthlyCapDisplay: "$500", chain: "base" },
+  ...fields,
+});
+
+it('reads a project where project inbound terms mode matches its recorded instrument (spec/frontend/projections.md, "Project visibility, collection and installation have separate predicates")', () => {
+  expect(projectOf(projectOfFields({ terms: { inbound: { mode: "license", acceptance: "By contributing you agree", commitSha: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", fileSha256: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", termsUrl: "https://github.com/demo/demo/blob/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/TERMS.md", version: "1" } } }))).toBeDefined();
+  expect(projectOf(projectOfFields({ terms: { inbound: { mode: "unknown", acceptance: null, commitSha: null, fileSha256: null, termsUrl: null, version: null } } }))).toBeDefined();
+  expect(projectOf(projectOfFields({}))).toBeDefined();
+});
+
+it('refuses a project where project inbound terms mode matches its recorded instrument does not hold (spec/frontend/projections.md, "Project visibility, collection and installation have separate predicates")', () => {
+  expect(projectOf(projectOfFields({ terms: { inbound: { mode: "unknown", acceptance: null, commitSha: null, fileSha256: null, termsUrl: null, version: "1" } } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ terms: { inbound: { mode: "license", acceptance: null, commitSha: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", fileSha256: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", termsUrl: "https://github.com/demo/demo/blob/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/TERMS.md", version: "1" } } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ terms: { inbound: { mode: "proprietary", acceptance: "By contributing you agree", commitSha: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", fileSha256: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", termsUrl: "https://github.com/demo/demo/blob/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/TERMS.md", version: "1" } } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ terms: { inbound: { mode: "license", acceptance: "By contributing you agree", commitSha: "abc", fileSha256: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", termsUrl: "https://github.com/demo/demo/blob/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/TERMS.md", version: "1" } } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ terms: { inbound: { mode: "license", acceptance: "By contributing you agree", commitSha: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", fileSha256: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", termsUrl: "https://github.com/other/other/blob/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/TERMS.md", version: "1" } } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ terms: { inbound: { mode: "license", acceptance: "By contributing you agree", commitSha: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", fileSha256: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", termsUrl: "https://github.com/demo/demo/blob/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/", version: "1" } } }))).toBeUndefined();
+});
