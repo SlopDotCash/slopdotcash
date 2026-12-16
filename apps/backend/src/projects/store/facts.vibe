@@ -25,11 +25,17 @@ export effect function banRead(githubId: string) {
   return (bans === "unavailable" ? "BanUnavailable" : bans.length === 0 ? "NotBanned" : "AccountBanned") satisfies BanRead
 }
 
+export function actorText(id: number): string | undefined {
+  return Number.isSafeInteger(id) && id > 0 ? String(id) : undefined
+}
+
 export effect function accountStanding(accounts: { readonly actor: number; readonly steward: number }) {
+  const actor = actorText(accounts.actor)
+  const steward = actorText(accounts.steward)
   return {
     actor: accounts.actor,
     steward: accounts.steward,
-    actorBan: try banRead(String(accounts.actor)),
-    stewardBan: try banRead(String(accounts.steward)),
+    actorBan: actor === undefined ? "BanUnavailable" : try banRead(actor),
+    stewardBan: steward === undefined ? "BanUnavailable" : try banRead(steward),
   } satisfies AccountStanding
 }

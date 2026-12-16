@@ -1,0 +1,15 @@
+// spec/backend/projectComposition.md, "Account bans and registry conflicts refuse new projects and owner writes"
+import { assert, describe, it } from "@effect/vitest"
+import { actorText } from "../src/projects/store/facts.vibe"
+
+describe("standing actor id", () => {
+  it("names no actor for a zero, fractional or unsafe id", () => {
+    assert.strictEqual(actorText(0), undefined)
+    assert.strictEqual(actorText(-3), undefined)
+    assert.strictEqual(actorText(12.5), undefined)
+    assert.strictEqual(actorText(Number.MAX_SAFE_INTEGER + 1), undefined)
+  })
+  it("keeps a whole positive actor id", () => {
+    assert.strictEqual(actorText(123), "123")
+  })
+})
