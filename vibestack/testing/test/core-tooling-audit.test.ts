@@ -144,6 +144,25 @@ describe("redact.ts secret leak and DAG fixes", () => {
     expect(findSecrets({ session_id: value }).length).toBeGreaterThan(0);
     expect(redactPayload({ session_count: 3 })).toEqual({ session_count: 3 });
   });
+
+  it("redacts dbt and Snipcart and Infisical and Fivetran credentials and flags them in findSecrets", () => {
+    const tokens = [
+      `dbtc_${"a1".repeat(16)}`,
+      `ST_${"b2".repeat(16)}`,
+      `SL_${"c3".repeat(16)}`,
+      `st.${"d4".repeat(16)}.${"e5".repeat(16)}.${"f6".repeat(16)}`,
+      `st.${"a7".repeat(16)}.${"b8".repeat(16)}`,
+      `dct_${"c9".repeat(16)}`,
+    ];
+    for (const token of tokens) {
+      expect(redactStringSecrets(`leak ${token} end`)).toBe("leak [REDACTED] end");
+      expect(findSecrets({ note: token }).length).toBeGreaterThan(0);
+      expect(findSecrets(redactPayload({ note: token }))).toEqual([]);
+    }
+    const benign = "dbtc_short ST_short SL_short st.short.short dct_short";
+    expect(redactStringSecrets(benign)).toBe(benign);
+    expect(findSecrets({ note: benign })).toEqual([]);
+  });
 });
 
 describe("eslint.ts security, bypass, and false-positive fixes", () => {
