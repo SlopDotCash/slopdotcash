@@ -87,7 +87,7 @@ export function writtenInParts(root: unknown, emit: (part: string) => void): str
     const keys = Object.keys(value).sort();
     const [only] = keys;
     if (keys.length === 1 && only !== undefined && tags.has(only)) throw new Error(`record whose only key is ${only}`);
-    const copy: Record<string, unknown> = {};
+    const copy: Record<string, unknown> = Object.create(null) as Record<string, unknown>;
     for (const key of keys) {
       const item = value[key];
       if (item !== undefined) copy[key] = field(key, item);
@@ -174,7 +174,7 @@ export function revivedFromParts(root: unknown, parts: Iterable<unknown>): unkno
         return [pair[0], pair[1]] as const;
       }));
     }
-    const copy: Record<string, unknown> = {};
+    const copy: Record<string, unknown> = Object.create(null) as Record<string, unknown>;
     for (const key of keys) copy[key] = revived(value[key]);
     return copy;
   }
