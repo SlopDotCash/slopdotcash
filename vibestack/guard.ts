@@ -273,11 +273,74 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+/** ImageMagick options that take the next word as their value, and the ones that take two. */
+const MAGICK_VALUES = new Set("alpha background black-threshold blur border bordercolor brightness-contrast caption channel charcoal chop clone color-matrix colorize colorspace comment compress convolve crop define delay delete density depth deskew dispose draw edge emboss endian extent extract family fill font format frame fx gamma geometry gravity implode insert interlace kerning label layers level loop mattecolor modulate opaque ordered-dither page paint path pointsize posterize precision profile quality raise region resize rotate sampling-factor scale sepia-tone shade sharpen sigmoidal-contrast size solarize splice spread stretch strokewidth style swap threshold thumbnail tint title transparent type undercolor unsharp units vignette virtual-pixel wave weight white-threshold".split(" "));
+const MAGICK_TWO_VALUES = new Set("annotate distort evaluate floodfill function limit morphology option set".split(" "));
+
+/** The file an ImageMagick output name writes: a format prefix (`png:gen/out`, `json:spec/lock.json`) taken off, and nothing for stdout (`-`, `png:-`) or a coder that shows instead of writing (`info:`, `null:`, `show:`). */
+function imageTarget(word: string): string | undefined {
+  if (word === "-") return undefined;
+  const prefixed = /^([A-Za-z][A-Za-z0-9]*):([\s\S]*)$/.exec(word);
+  if (!prefixed) return word;
+  const format = prefixed[1]!, rest = prefixed[2]!;
+  if (rest === "" || rest === "-" || /^[A-Za-z]+:-?$/.test(rest) || /^(?:https?|ftp|fd|info|null|show|win|x)$/i.test(format)) return undefined;
+  return rest;
+}
+
+/**
+ * The files an ImageMagick command writes: the last operand of `magick`/`convert` and every `-write` target, and for
+ * `mogrify` each operand it overwrites in place, moved under `-path` and renamed to `-format`'s extension when given.
+ * `magick` may name the tool (`magick convert …`, `magick mogrify …`); its other tools and `-help`/`-version`/`-list` write nothing here.
+ */
+function magickWrites(verb: string, rest: string[]): string[] {
+  let args = rest;
+  if (verb === "magick" && /^(?:animate|compare|composite|conjure|convert|display|identify|import|mogrify|montage|stream)$/.test(args[0] ?? "")) {
+    if (args[0] !== "convert" && args[0] !== "mogrify") return [];
+    verb = args[0]!;
+    args = args.slice(1);
+  }
+  if (/^--?(?:help|version|list)$/.test(args[0] ?? "")) return [];
+  const writes: string[] = [], operands: string[] = [];
+  let outDir: string | undefined, format: string | undefined;
+  for (let at = 0; at < args.length; at++) {
+    const word = args[at]!;
+    if (word === "-write") {
+      const target = args[at + 1] === undefined ? undefined : imageTarget(args[at + 1]!);
+      if (target) writes.push(target);
+      at++;
+      continue;
+    }
+    if (/^[-+][A-Za-z]/.test(word)) {
+      const name = word.slice(1);
+      if (verb === "mogrify" && name === "path") outDir = args[at + 1];
+      if (verb === "mogrify" && name === "format") format = args[at + 1];
+      if (MAGICK_TWO_VALUES.has(name)) at += 2;
+      else if (MAGICK_VALUES.has(name)) at++;
+      continue;
+    }
+    operands.push(word);
+  }
+  if (verb === "mogrify") {
+    for (const operand of operands) {
+      const file = imageTarget(operand);
+      if (!file) continue;
+      const slash = file.lastIndexOf("/");
+      const name = slash === -1 ? file : file.slice(slash + 1);
+      const renamed = !format ? name : /\.[^.]+$/.test(name.slice(1)) ? name.replace(/\.[^.]+$/, `.${format}`) : `${name}.${format}`;
+      writes.push(outDir !== undefined ? `${outDir.replace(/\/$/, "")}/${renamed}` : format ? (slash === -1 ? renamed : file.slice(0, slash + 1) + renamed) : file);
+    }
+    return writes;
+  }
+  const output = operands.length >= 2 ? imageTarget(operands.at(-1)!) : undefined;
+  return output ? [...writes, output] : writes;
+}
+
+/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and the files an ImageMagick command writes, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
   return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    const images = /^(?:magick|convert|mogrify)$/.test(verb ?? "") ? magickWrites(verb!, rest) : [];
+    return [...writes, ...images, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
