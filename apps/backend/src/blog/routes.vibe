@@ -1,5 +1,5 @@
 // spec/backend/blog.md, "Only an administrator creates, edits, renames, publishes, withdraws or attaches media to a post"; spec/backend/blog.md, "A post is published only with a title, a summary and a body, and stays complete while it is live"; spec/backend/blog.md, "A post's address never changes once it has been published"; spec/backend/blog.md, "An upload is reserved for its size, sent in numbered parts by the holder of its upload address, and completes only with every part"; spec/backend/blog.md, "A post shows a video only once its upload is stored, and a new video replaces it only after the old one is detached"; spec/backend/blog.md, "oEmbed answers a published post's address with a player no larger than the consumer asked for"; spec/backend/blog.md, "A video post shares its video, and any other post shares its title"; spec/backend/blog.md, "A scheduled post is public only from its live time, and a post keeps the time it first went live"
-import { isoAt, millisOf } from "@repo/platform/clock"
+import { isoAt, isoNow, millisOf } from "@repo/platform/clock"
 import { randomToken, sha256Hex } from "@repo/platform/crypto"
 import { ConstraintViolation, DatabaseFailure, databaseTemporarilyUnavailable } from "@repo/platform/d1"
 import { type Actor, Refused, bytesBody, handle, handleRaw, json } from "@repo/platform/http"
@@ -336,9 +336,14 @@ effect function oembed(query: URLSearchParams) {
   return json({ ...base, type: "video", html, width, height }, 200, { "cache-control": cacheControl(blogOembed.cache) })
 }
 
+export function mediaServed(post: { readonly status: string; readonly published_at: string | null } | undefined, nowIso: string): boolean {
+  return post?.status === "published" && post.published_at !== null && post.published_at <= nowIso
+}
+
 effect function served(id: string, rangeHeader: string | undefined) {
   const media = mediaIdPattern.test(id) ? try storedMedia(id) : undefined
   if (media === undefined || media.status !== "stored") throw refused(404, "not_found", "Media not found.", { "cache-control": "no-store" })
+  if (!mediaServed(try postRow(media.post_id), try isoNow())) throw refused(404, "not_found", "Media not found.", { "cache-control": "no-store" })
   const range = parsedRange(rangeHeader, media.size_bytes)
   const headers = {
     "accept-ranges": "bytes",

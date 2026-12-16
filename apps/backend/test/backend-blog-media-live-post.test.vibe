@@ -1,0 +1,14 @@
+// spec/backend/blog.md, "A scheduled post is public only from its live time, and a post keeps the time it first went live"
+import { assert, describe, it } from "@effect/vitest"
+import { mediaServed } from "../src/blog/routes.vibe"
+
+describe("blog media serving", () => {
+  it("serves media only while its owning post is live", () => {
+    const now = "2026-12-17T00:00:00.000Z"
+    assert.strictEqual(mediaServed({ status: "published", published_at: "2026-12-16T00:00:00.000Z" }, now), true)
+    assert.strictEqual(mediaServed({ status: "published", published_at: "2026-12-18T00:00:00.000Z" }, now), false)
+    assert.strictEqual(mediaServed({ status: "draft", published_at: null }, now), false)
+    assert.strictEqual(mediaServed({ status: "withdrawn", published_at: "2026-12-16T00:00:00.000Z" }, now), false)
+    assert.strictEqual(mediaServed(undefined, now), false)
+  })
+})
