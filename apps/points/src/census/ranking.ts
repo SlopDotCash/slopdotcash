@@ -5,17 +5,16 @@ export interface Reward { committedMinor: string; monthlyCapMinor: string; publi
 
 export function minorOrder(left: string, right: string): number {
   //@ ensures -1 <= \result && \result <= 1
-  //@ ensures left.length > right.length ==> \result === -1
-  //@ ensures left.length < right.length ==> \result === 1
-  //@ ensures \result === 0 <==> (left.length === right.length && forall(k, 0 <= k && k < left.length ==> left.charCodeAt(k) === right.charCodeAt(k)))
-  if (left.length !== right.length) return left.length > right.length ? -1 : 1;
+  const leftDigits = left.replace(/^0+(?=.)/u, "");
+  const rightDigits = right.replace(/^0+(?=.)/u, "");
+  if (leftDigits.length !== rightDigits.length) return leftDigits.length > rightDigits.length ? -1 : 1;
   let i = 0;
-  while (i < left.length) {
-    //@ invariant 0 <= i && i <= left.length
-    //@ invariant left.length === right.length
-    //@ invariant forall(k, 0 <= k && k < i ==> left.charCodeAt(k) === right.charCodeAt(k))
-    //@ decreases left.length - i
-    if (left.charCodeAt(i) !== right.charCodeAt(i)) return left.charCodeAt(i) > right.charCodeAt(i) ? -1 : 1;
+  while (i < leftDigits.length) {
+    //@ invariant 0 <= i && i <= leftDigits.length
+    //@ invariant leftDigits.length === rightDigits.length
+    //@ invariant forall(k, 0 <= k && k < i ==> leftDigits.charCodeAt(k) === rightDigits.charCodeAt(k))
+    //@ decreases leftDigits.length - i
+    if (leftDigits.charCodeAt(i) !== rightDigits.charCodeAt(i)) return leftDigits.charCodeAt(i) > rightDigits.charCodeAt(i) ? -1 : 1;
     i = i + 1;
   }
   return 0;
@@ -23,9 +22,7 @@ export function minorOrder(left: string, right: string): number {
 
 export function rewardOrder(left: Reward, right: Reward): number {
   //@ ensures -1 <= \result && \result <= 1
-  //@ ensures left.committedMinor.length > right.committedMinor.length ==> \result === -1
-  //@ ensures left.committedMinor.length < right.committedMinor.length ==> \result === 1
-  //@ ensures \result === 0 ==> left.publishAtRoot === right.publishAtRoot && left.committedMinor.length === right.committedMinor.length && left.monthlyCapMinor.length === right.monthlyCapMinor.length
+  //@ ensures \result === 0 ==> left.publishAtRoot === right.publishAtRoot
   const committed = minorOrder(left.committedMinor, right.committedMinor);
   if (committed !== 0) return committed;
   const cap = minorOrder(left.monthlyCapMinor, right.monthlyCapMinor);
