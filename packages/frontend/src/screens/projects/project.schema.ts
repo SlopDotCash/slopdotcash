@@ -37,6 +37,7 @@ const Bounty = Schema.Struct({
     decimals: Schema.Number,
     grossMinor: Schema.String,
     asset: Schema.optional(Schema.Struct({ kind: Schema.Literals(["native", "stablecoin", "token"]), symbol: Schema.String })),
+    network: Schema.optional(Schema.NullOr(Schema.Literals(["base", "ethereum", "robinhood", "solana"]))),
   }),
   funding: Schema.Struct({ state: Schema.String }),
   capacity: Schema.optional(Schema.Struct({ closesAt: Schema.NullOr(Schema.String) })),
