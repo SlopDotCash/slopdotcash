@@ -176,12 +176,13 @@ export function manifestOf(root: string, baseline: Record<string, string>, curre
 
 /** The sync request for an agent, at most `limit` characters; the whole manifest is in `.studio/manifest.json`. @throws {never} */
 export function promptFor(m: Manifest | undefined, { check }: { check: string }, limit = Infinity): string {
+  limit = Math.max(0, limit);
   const head = [
     "Sync the specs, as AGENTS.md says: story to rules, rule to Quint, changed Quint to prose, counterexample to rule.",
     m ? "I published these changes from Vibestack Studio; the full manifest, with what each asks of you, is in .studio/manifest.json." : "",
     `Run \`${check}\` until the only failures left are obligations you could not prove and the review items that wait on them or on a sign-off, then stop and report which rules you added, changed or could not prove. Do not run accept, and do not edit .studio/.`,
   ].filter(Boolean).join("\n");
-  if (!m) return head;
+  if (!m) return head.slice(0, limit);
   const lines = [
     ...m.changes.map((c) => `${SIGN[c.action]} ${c.kind} ${c.kind === "spec" ? c.key : `${c.spec}: ${c.key}`}${c.what.length ? ` (${c.what.join("; ")})` : ""}`),
     ...(m.regenerate.length ? [`Regenerate: ${m.regenerate.map((r) => r.gen).join(", ")}`] : []),
