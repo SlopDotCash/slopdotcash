@@ -35,14 +35,14 @@ export function latestRevisions<R extends Revision>(revisions: ReadonlyArray<R>)
 export function reviewSuppression(latest: ReadonlyArray<Revision>, reviewIdentity: (url: string) => string | undefined): (award: Award) => boolean {
   const evaluated = new Set<string>();
   for (const { award } of latest) {
-    if (award.amount <= 0 || award.category !== "evaluated-contribution") continue;
+    if (!Number.isFinite(award.amount) || award.amount <= 0 || award.category !== "evaluated-contribution" || award.actor.id.trim() === "") continue;
     const identity = reviewIdentity(award.sourceUrl);
-    if (identity !== undefined) evaluated.add(`${award.actor.id}:${identity}`);
+    if (identity !== undefined && identity.trim() !== "") evaluated.add(`${award.actor.id}:${identity}`);
   }
   return (award) => {
-    if (award.category !== "substantive-review") return false;
+    if (award.category !== "substantive-review" || award.actor.id.trim() === "") return false;
     const identity = reviewIdentity(award.sourceUrl);
-    return identity !== undefined && evaluated.has(`${award.actor.id}:${identity}`);
+    return identity !== undefined && identity.trim() !== "" && evaluated.has(`${award.actor.id}:${identity}`);
   };
 }
 
