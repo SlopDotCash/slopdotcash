@@ -47,9 +47,9 @@ const Participation = Schema.Union([
   Schema.Struct({ state: Schema.Literal("permission-required") }),
 ]);
 
-const AuthorityProofTime = Schema.Struct({ state: Schema.Literals(["verified", "unverified"]), proof: Schema.NullOr(Schema.Struct({ verifiedAt: Schema.String.check(Schema.makeFilter((value) => /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/u.test(value) && Number.isFinite(Date.parse(value)) && new Date(value).toISOString() === value, { expected: "an active verified project cuts receipts over at its authority verification" })) })) });
+const AuthorityProofTime = Schema.Struct({ state: Schema.Literals(["verified", "unverified"]), proof: Schema.optional(Schema.NullOr(Schema.Struct({ verifiedAt: Schema.String.check(Schema.makeFilter((value) => /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/u.test(value) && Number.isFinite(Date.parse(value)) && new Date(value).toISOString() === value, { expected: "an active verified project cuts receipts over at its authority verification" })) }))) });
 
-const ReceiptCutover = Schema.Struct({ receiptPolicy: Schema.Struct({ state: Schema.Literals(["pending-authority-activation", "active"]), activatedAt: Schema.NullOr(Schema.String.check(Schema.makeFilter((value) => /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/u.test(value) && Number.isFinite(Date.parse(value)) && new Date(value).toISOString() === value, { expected: "an active verified project cuts receipts over at its authority verification" }))) }) });
+const ReceiptCutover = Schema.Struct({ receiptPolicy: Schema.optional(Schema.Struct({ state: Schema.Literals(["pending-authority-activation", "active"]), activatedAt: Schema.NullOr(Schema.String.check(Schema.makeFilter((value) => /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/u.test(value) && Number.isFinite(Date.parse(value)) && new Date(value).toISOString() === value, { expected: "an active verified project cuts receipts over at its authority verification" }))) })) });
 
 export const ProjectRecord = Schema.Struct({
   id: Schema.String,
@@ -69,7 +69,7 @@ export const ProjectRecord = Schema.Struct({
   escrow: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Struct({ network: Schema.String, vault: Schema.String, kind: Schema.optional(Schema.String) })) })),
   authority: Schema.optional(AuthorityProofTime),
   terms: Schema.optional(ReceiptCutover),
-}).check(Schema.makeFilter((project) => project.status !== "active" || project.authority === undefined || project.authority.state !== "verified" || (project.authority.proof !== null && project.terms?.receiptPolicy.state === "active" && project.terms.receiptPolicy.activatedAt === project.authority.proof.verifiedAt), { expected: "an active verified project cuts receipts over at its authority verification" }));
+}).check(Schema.makeFilter((project) => project.status !== "active" || project.authority === undefined || project.authority.state !== "verified" || (project.authority.proof !== null && project.authority.proof !== undefined && project.terms?.receiptPolicy?.state === "active" && project.terms.receiptPolicy.activatedAt === project.authority.proof.verifiedAt), { expected: "an active verified project cuts receipts over at its authority verification" }));
 
 export type ProjectRecord = typeof ProjectRecord.Type;
 
