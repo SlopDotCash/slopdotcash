@@ -142,9 +142,29 @@ describe("redact.ts secret leak and DAG fixes", () => {
     expect(inline).not.toContain(value);
     expect(inline).toContain("page=2");
     expect(findSecrets({ session_id: value }).length).toBeGreaterThan(0);
-    expect(redactPayload({ session_count: 3 })).toEqual({ session_count: 3 });
+      expect(redactPayload({ session_count: 3 })).toEqual({ session_count: 3 });
+      });
+      it("redacts Authress and Schematic and GrowthBook and Unleash credentials and flags them in findSecrets", () => {
+        const tokens = [
+          `sc_${"a1".repeat(4)}.${"b2".repeat(2)}.acc-${"c3".repeat(6)}.${"d4".repeat(16)}`,
+          `ext_${"e5".repeat(4)}.${"f6".repeat(2)}.acc_${"a7".repeat(6)}.${"b8".repeat(16)}`,
+          `sch_prod_${"c9".repeat(16)}`,
+          `sch_dev${"d0".repeat(16)}`,
+          `gb_pat_${"e1".repeat(16)}`,
+          `default:production.v2_${"f2".repeat(11)}_${"a3".repeat(22)}`,
+          `*:development.v2_${"b4".repeat(11)}_${"c5".repeat(22)}`,
+          `user:v2_${"d6".repeat(11)}_${"e7".repeat(22)}`,
+          ];  
+        for (const token of tokens) {
+          expect(redactStringSecrets(`leak ${token} end`)).toBe("leak [REDACTED] end");
+          expect(findSecrets({ note: token }).length).toBeGreaterThan(0);
+          expect(findSecrets(redactPayload({ note: token }))).toEqual([]);
+        }
+        const benign = `sc_short sch_prod_short sch_short gb_pat_short default:production.v2_short user:v2_short api_${"f8".repeat(16)}`;
+        expect(redactStringSecrets(benign)).toBe(benign);
+      expect(findSecrets({ note: benign })).toEqual([]);
+    });
   });
-});
 
 describe("eslint.ts security, bypass, and false-positive fixes", () => {
   it("catches machine/casts intersection, index-type, and branded-alias bypasses and blocks src/gen exemption", async () => {
