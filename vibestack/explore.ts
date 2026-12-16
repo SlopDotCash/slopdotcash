@@ -692,6 +692,8 @@ export function resolveViteServeCommand(root: string, script: string): string | 
   const quotedBin = quoteCommandBin(viteBin);
   if (!quotedBin) return undefined;
   const rest = match[1]?.trim() ?? "";
+  // `vite build`/`preview`/`optimize` never serve the dev page this command is for; the shell form runs them instead.
+  if (/^(?:build|preview|optimize|--help|-h|--version|-v)(?:\s|$)/.test(rest)) return undefined;
   const isPlainDev = !rest || (/^--(?:host|port|strictPort|open|clearScreen)\b/.test(rest) && !/(?:^|\s)(?:--config|-c|--mode|-m)(?:=|\s|$)/.test(rest));
   if (isPlainDev && isFreshDist(root)) {
     return `${quotedBin} preview --host 127.0.0.1 --port 0 --strictPort=false`;
