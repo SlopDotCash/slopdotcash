@@ -25,10 +25,31 @@ export function errorText(caught: unknown): ReadonlyArray<string> {
   return text;
 }
 
+const identifierChar = /[A-Za-z0-9_$]/u;
+
+function namesError(part: string, name: string): boolean {
+  let at = part.indexOf(name);
+  while (at >= 0) {
+    if (!identifierChar.test(part[at - 1] ?? "") && !identifierChar.test(part[at + name.length] ?? "")) return true;
+    at = part.indexOf(name, at + 1);
+  }
+  return false;
+}
+
+function carriesSelector(part: string, selector: string): boolean {
+  const lowered = part.toLowerCase();
+  let at = lowered.indexOf(selector);
+  while (at >= 0) {
+    if (!identifierChar.test(part[at - 1] ?? "")) return true;
+    at = lowered.indexOf(selector, at + 1);
+  }
+  return false;
+}
+
 /** @throws {never} */
 export function contractError(caught: unknown, error: ContractError): boolean {
   const selector = error.selector.toLowerCase();
-  return errorText(caught).some((part) => part.toLowerCase().includes(selector) || part.includes(error.name));
+  return errorText(caught).some((part) => carriesSelector(part, selector) || namesError(part, error.name));
 }
 
 const pledgedFunds: ContractError = { name: PLEDGED_FUNDS_ERROR, selector: PLEDGED_FUNDS_SELECTOR };
