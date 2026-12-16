@@ -200,7 +200,8 @@ function parseScalar(raw: string): string | undefined {
     if (match?.[1] === undefined) return undefined;
     return match[1].replaceAll("''", "'");
   }
-  return trimmed.replace(/\s+#.*$/u, "").trim();
+  const plain = trimmed.replace(/\s+#.*$/u, "").trim();
+  return /:(?:\s|$)/u.test(plain) ? undefined : plain;
 }
 
 interface ParsedFrontmatter {
