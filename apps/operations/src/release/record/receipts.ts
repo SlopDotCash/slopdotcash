@@ -87,14 +87,21 @@ export function groupKey(projectId: string, month: string, network: string, asse
 }
 
 export function amount(minorUnits: bigint | number | string, decimals: number): string {
+  if (!Number.isSafeInteger(decimals) || decimals < 0 || decimals > 36) return "0";
+  const units = typeof minorUnits === "bigint" ? minorUnits
+    : typeof minorUnits === "number" && Number.isSafeInteger(minorUnits) ? BigInt(minorUnits)
+    : typeof minorUnits === "string" && /^[+-]?[0-9]+$/u.test(minorUnits) ? BigInt(minorUnits)
+    : undefined;
+  if (units === undefined) return "0";
   const scale = 10n ** BigInt(decimals);
-  const scaled = BigInt(minorUnits) * 100n;
+  const scaled = (units < 0n ? -units : units) * 100n;
   let cents = scaled / scale;
   const rest = (scaled % scale) * 2n;
   if (rest > scale || (rest === scale && cents % 2n === 1n)) cents += 1n;
   const whole = (cents / 100n).toString().replace(/\B(?=(\d{3})+(?!\d))/gu, ",");
   const frac = (cents % 100n).toString().padStart(2, "0");
-  return frac === "00" ? whole : `${whole}.${frac}`;
+  const text = frac === "00" ? whole : `${whole}.${frac}`;
+  return units < 0n && cents !== 0n ? `-${text}` : text;
 }
 
 export function feeOn(net: bigint | number | string): bigint {
