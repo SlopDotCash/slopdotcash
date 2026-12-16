@@ -15,4 +15,6 @@ export const payoutFeesFollowTheirPolicyWithinTheNetworkRange = vectors<readonly
   [[4n, "security-bounty", undefined], 1n],
   [[1_000_000n, "security-bounty", undefined], 250_000n],
   [[5n, "security-bounty", undefined], undefined],
+  [[1_000_000n, "unknown" as unknown as PayoutPolicy, undefined], undefined],
+  [[4n, "" as unknown as PayoutPolicy, undefined], undefined],
 ], ([gross, policy, maximum]) => payoutFee({ gross, policy, ...(maximum === undefined ? {} : { maximum }) }));
