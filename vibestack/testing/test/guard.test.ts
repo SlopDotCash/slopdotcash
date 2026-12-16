@@ -43,6 +43,36 @@ describe("decide remote commands", () => {
   });
 });
 
+describe("shellWrites vitest", () => {
+  it("counts the files a vitest run writes", () => {
+    expect(shellWrites("vitest run --reporter=json --outputFile=gen/results.json", "/repo")).toEqual(["/repo/gen/results.json"]);
+    expect(shellWrites("vitest run --reporter json --outputFile spec/lock.json", "/repo")).toEqual(["/repo/spec/lock.json"]);
+    expect(shellWrites("pnpm exec vitest run --reporter=junit --outputFile=test/traces/results.xml", "/repo")).toEqual(["/repo/test/traces/results.xml"]);
+    expect(shellWrites("npx vitest run --reporter=tap --outputFile.tap=gen/tap.txt", "/repo")).toEqual(["/repo/gen/tap.txt"]);
+    expect(shellWrites("vitest run --reporter=json --reporter=junit --outputFile.json=gen/results.json --outputFile.junit=test/traces/results.xml", "/repo")).toEqual(["/repo/gen/results.json", "/repo/test/traces/results.xml"]);
+    expect(shellWrites("cd apps/app && vitest run --reporter=json --outputFile=../../gen/results.json", "/repo")).toEqual(["/repo/gen/results.json"]);
+    expect(shellWrites("vitest run --coverage --coverage.reportsDirectory=gen/coverage", "/repo")).toEqual(["/repo/gen/coverage"]);
+    expect(shellWrites("vitest run --coverage.enabled=true --coverage.reportsDirectory=.spec-cache/coverage", "/repo")).toEqual(["/repo/.spec-cache/coverage"]);
+    expect(shellWrites("vitest run --outputFile=gen/results.json --reporter=json", "/repo")).toEqual(["/repo/gen/results.json"]);
+    expect(shellWrites("vitest run --reporter=json --outputFile=gen/first.json --outputFile=gen/results.json", "/repo")).toEqual(["/repo/gen/results.json"]);
+    expect(shellWrites("vitest run -t login --reporter=json --outputFile=gen/results.json", "/repo")).toEqual(["/repo/gen/results.json"]);
+  });
+
+  it("does not count output no enabled file reporter writes", () => {
+    expect(shellWrites("vitest run", "/repo")).toEqual([]);
+    expect(shellWrites("vitest run --outputFile=gen/results.json", "/repo")).toEqual([]);
+    expect(shellWrites("vitest run --reporter=default --outputFile=gen/results.json", "/repo")).toEqual([]);
+    expect(shellWrites("vitest run --reporter=json --outputFile.junit=test/traces/results.xml", "/repo")).toEqual([]);
+    expect(shellWrites("vitest run --coverage.reportsDirectory=gen/coverage", "/repo")).toEqual([]);
+    expect(shellWrites("vitest run --coverage=false --coverage.reportsDirectory=gen/coverage", "/repo")).toEqual([]);
+    expect(shellWrites("vitest run --coverage.enabled=false --coverage.reportsDirectory=gen/coverage", "/repo")).toEqual([]);
+    expect(shellWrites("vitest run --testNamePattern=--outputFile=gen/results.json --reporter=json", "/repo")).toEqual([]);
+    expect(shellWrites("vitest --help --reporter=json --outputFile=gen/results.json", "/repo")).toEqual([]);
+    expect(shellWrites("vitest run -- --reporter=json --outputFile=gen/results.json", "/repo")).toEqual([]);
+    expect(shellWrites("vitest run --reporter=json --outputFile", "/repo")).toEqual([]);
+  });
+});
+
 describe("shell comments", () => {
   it("does not count commented-out redirects or deletes as writes", () => {
     expect(shellWrites("echo ok # > gen/f", "/repo")).toEqual([]);
