@@ -63,7 +63,7 @@ export const ProjectRecord = Schema.Struct({
   rewardAsset: Schema.optional(Asset),
   securityBounty: Schema.optional(Bounty),
   escrow: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Struct({ network: Schema.String, vault: Schema.String, kind: Schema.optional(Schema.String) })) })),
-});
+}).check(Schema.makeFilter((project) => project.id.length <= 43 && /^[a-z0-9](?:[a-z0-9-]{0,41}[a-z0-9])?$/u.test(project.id), { expected: "the project identifier is a bounded slug id" }));
 
 export type ProjectRecord = typeof ProjectRecord.Type;
 
