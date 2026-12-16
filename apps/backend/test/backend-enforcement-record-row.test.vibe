@@ -1,0 +1,26 @@
+// spec/security/enforcement.md, "Restriction state, appeals and findings stay consistent"
+import { assert, describe, it } from "@effect/vitest"
+import { recordRowShaped } from "../src/projects/enforcement/views.vibe"
+
+const digest = "b".repeat(64)
+const good = {
+  row: 1, id: "rec-1", project_id: "proj", sequence: 1, action: "quarantine", state_after: "quarantined",
+  appeal_after: "none", reason: "review", evidence_reference: "case-1", repository_github_id: "42",
+  repository_keys: '["octo/repo"]', actor_github_id: "7", actor_github_login: "octo", system_issuer: null,
+  actor_role: "moderator", decision_source: "manual", before_revision: 1, before_manifest_sha256: digest,
+  after_revision: 2, after_manifest_sha256: digest, result: "applied", created_at: "2026-12-01T00:00:00Z",
+  review_assessment_id: null, review_malicious_assessment_ids: null,
+}
+
+describe("enforcement record row", () => {
+  it("shows no unshaped record", () => {
+    assert.strictEqual(recordRowShaped({ ...good, sequence: 0 }), false)
+    assert.strictEqual(recordRowShaped({ ...good, repository_keys: "not json" }), false)
+    assert.strictEqual(recordRowShaped({ ...good, actor_github_login: null }), false)
+    assert.strictEqual(recordRowShaped({ ...good, review_assessment_id: "a1" }), false)
+    assert.strictEqual(recordRowShaped({ ...good, after_manifest_sha256: null }), false)
+  })
+  it("keeps a shaped record", () => {
+    assert.strictEqual(recordRowShaped(good), true)
+  })
+})

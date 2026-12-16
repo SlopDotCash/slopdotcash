@@ -1,4 +1,5 @@
 // spec/security/enforcement.md, "Restriction state, appeals and findings stay consistent"; spec/backend/access.md, "A banned account keeps its appeal and an independent moderator decides it"
+import { RowMismatch } from "@repo/platform/d1"
 import type { JournalRow } from "@repo/ports/security"
 import { type Loaded, activeBans, historyOf, projectAppeal, restrictionAppeal } from "../../access/store.vibe"
 import { awaitsMaliceDecision, foldRestriction } from "./reducers.vibe"
@@ -9,7 +10,35 @@ effect function parsedJson(text: string) {
   return try orDie(Effect.try(() => JSON.parse(text) as unknown))
 }
 
+function jsonOf(text: string): unknown {
+  try { return JSON.parse(text) as unknown } catch { return undefined }
+}
+
+export function recordRowShaped(row: JournalRow): boolean {
+  const keys = jsonOf(row.repository_keys)
+  const malicious = row.review_malicious_assessment_ids === null ? null : jsonOf(row.review_malicious_assessment_ids)
+  const issuer = row.system_issuer === null ? null : jsonOf(row.system_issuer)
+  return Number.isSafeInteger(row.row) && row.row >= 1
+    && Number.isSafeInteger(row.sequence) && row.sequence >= 1
+    && row.id.trim() !== "" && /^[a-z0-9](?:[a-z0-9-]{0,41}[a-z0-9])?$/u.test(row.project_id)
+    && row.action.trim() !== "" && row.state_after.trim() !== "" && row.appeal_after.trim() !== ""
+    && row.actor_role.trim() !== "" && row.decision_source.trim() !== "" && row.result.trim() !== ""
+    && /^[1-9][0-9]*$/u.test(row.repository_github_id)
+    && Array.isArray(keys) && keys.every((key) => typeof key === "string" && key.trim() !== "")
+    && (row.actor_github_id === null) === (row.actor_github_login === null)
+    && (row.actor_github_id === null || (/^[1-9][0-9]*$/u.test(row.actor_github_id) && /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$/u.test(row.actor_github_login ?? "")))
+    && (issuer === null || (typeof issuer === "object" && issuer !== null && !Array.isArray(issuer)))
+    && Number.isSafeInteger(row.before_revision) && row.before_revision >= 0
+    && (row.before_revision === 0 || /^[a-f0-9]{64}$/u.test(row.before_manifest_sha256))
+    && (row.after_revision === null) === (row.after_manifest_sha256 === null)
+    && (row.after_revision === null || (Number.isSafeInteger(row.after_revision) && row.after_revision >= 1 && /^[a-f0-9]{64}$/u.test(row.after_manifest_sha256 ?? "")))
+    && (row.review_assessment_id === null) === (row.review_malicious_assessment_ids === null)
+    && (row.review_assessment_id === null || (row.review_assessment_id.trim() !== "" && Array.isArray(malicious) && malicious.every((id) => typeof id === "string" && id.trim() !== "")))
+    && /^\d{4}-\d{2}-\d{2}T/u.test(row.created_at) && Number.isFinite(Date.parse(row.created_at))
+}
+
 export effect function recordView(loaded: Records, row: JournalRow, shape: "listed" | "decided") {
+  if (!recordRowShaped(row)) throw new RowMismatch({ text: `enforcement record ${row.id}`, issue: "a listed enforcement record row is not shaped" })
   const banned = loaded.bans.filter((ban) => ban.enforcement_id === row.id).map((ban) => ({ githubId: ban.github_id, githubLogin: ban.github_login }))
   const reinstated = loaded.releases.filter((release) => release.enforcement_id === row.id).map((release) => ({
     githubId: release.github_id,
