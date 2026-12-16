@@ -57,6 +57,12 @@ function webm(clusterChild: Uint8Array): Uint8Array {
   return concatBytes([header, element("18538067", concatBytes([tracks, cluster]))]);
 }
 
+function webmTwoClusters(firstChild: Uint8Array, secondChild: Uint8Array): Uint8Array {
+  const first = element("1f43b675", concatBytes([element("e7", Uint8Array.of(0)), firstChild]));
+  const second = element("1f43b675", concatBytes([element("e7", Uint8Array.of(1)), secondChild]));
+  return concatBytes([header, element("18538067", concatBytes([tracks, first, second]))]);
+}
+
 describe('WebM block track media kind (spec/points/scoringPolicy.md, "A scored source records its provenance and keeps the 10-Point minimum")', () => {
   it("requires a real track number on SimpleBlock and BlockGroup Block payload alike", () => {
     expect(mediaOf(webm(element("a3", blockPayload(0x81))), true).kind).toBe(videoKind);
@@ -65,5 +71,11 @@ describe('WebM block track media kind (spec/points/scoringPolicy.md, "A scored s
       expect(mediaOf(webm(element("a3", blockPayload(firstByte))), true).kind).toBe(noKind);
       expect(mediaOf(webm(element("a0", element("a1", blockPayload(firstByte)))), true).kind).toBe(noKind);
     }
+  });
+
+  it("counts a payload that arrives in a later cluster", () => {
+    const small = element("a3", Uint8Array.of(0x81, 0, 0, 0x80));
+    expect(mediaOf(webmTwoClusters(small, element("a3", blockPayload(0x81))), true).kind).toBe(videoKind);
+    expect(mediaOf(webmTwoClusters(small, small), true).kind).toBe(noKind);
   });
 });
