@@ -284,13 +284,13 @@ function emptyLemmas(gen: string): Map<string, { bodyAt: number; lines: string; 
 }
 
 /** The names of a parameter list: each is the word before a `:` at the top level; the `>` of an arrow `->` closes nothing. */
-function parameterNames(params: string): string[] {
+export function parameterNames(params: string): string[] {
   const toks = tokenize(params);
   let depth = 0;
   return toks.filter((t, i) => {
     const arrow = t.t === ">" && toks[i - 1]?.t === "-" && toks[i - 1].end === t.at;
     if (!arrow) depth += "<([".includes(t.t) ? 1 : ">)]".includes(t.t) ? -1 : 0;
-    return !depth && t.kind === "word" && toks[i + 1]?.t === ":" && (!i || toks[i - 1].t === ",");
+    return !depth && t.kind === "word" && toks[i + 1]?.t === ":" && (!i || toks[i - 1].t === "," || (toks[i - 1].t === "ghost" && (i === 1 || toks[i - 2]?.t === ",")));
   }).map((t) => t.t);
 }
 
