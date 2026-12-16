@@ -1,0 +1,16 @@
+// spec/backend/blueskyReply.md, "An expired access token is refreshed by the one request that wins a conditional write"
+import { assert, describe, it } from "@effect/vitest"
+import { nonceWanted } from "../src/bluesky/oauth.vibe"
+
+const answer = (challenge: string) => ({ status: 401, text: "", value: undefined, nonce: undefined, challenge })
+
+describe("dpop nonce challenge", () => {
+  it("does not ask for a nonce on a longer error word", () => {
+    assert.strictEqual(nonceWanted(answer('DPoP error="use_dpop_nonce2"')), false)
+    assert.strictEqual(nonceWanted(answer('DPoP error_description="use_dpop_nonce"')), false)
+  })
+  it("asks for a nonce on the named error", () => {
+    assert.strictEqual(nonceWanted(answer('DPoP error="use_dpop_nonce", error_description="retry"')), true)
+    assert.strictEqual(nonceWanted({ ...answer(""), value: { error: "use_dpop_nonce" } }), true)
+  })
+})

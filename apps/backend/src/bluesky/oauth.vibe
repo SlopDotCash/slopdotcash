@@ -138,8 +138,8 @@ function nonceOf(header: string | undefined) {
   return header !== undefined && nonceShape.test(header) ? header : undefined
 }
 
-function nonceWanted(answer: Answered) {
-  return (isRecord(answer.value) && answer.value.error === "use_dpop_nonce") || answer.challenge.includes("use_dpop_nonce")
+export function nonceWanted(answer: Answered) {
+  return (isRecord(answer.value) && answer.value.error === "use_dpop_nonce") || /(?:^|[\s,])error="use_dpop_nonce"(?=$|[\s,])/u.test(answer.challenge)
 }
 
 export function didAccepted(did: string): boolean {
