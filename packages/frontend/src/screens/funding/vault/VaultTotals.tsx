@@ -12,8 +12,10 @@ export type VaultTotalsProps = {
 const share = 10_000n;
 
 /** @throws {never} */
-function reservedOf({ reserved, reservedPrincipal, reservedFees }: ShownVaultSnapshot): string | null {
-  return reserved ?? (reservedPrincipal !== null && reservedFees !== null ? (BigInt(reservedPrincipal) + BigInt(reservedFees)).toString() : null);
+export function reservedOf({ reserved, reservedPrincipal, reservedFees }: Pick<ShownVaultSnapshot, "reserved" | "reservedPrincipal" | "reservedFees">): string | null {
+  const readable = (value: string | null): value is string => value !== null && /^\d+$/u.test(value);
+  if (reserved !== null) return readable(reserved) ? reserved : null;
+  return readable(reservedPrincipal) && readable(reservedFees) ? (BigInt(reservedPrincipal) + BigInt(reservedFees)).toString() : null;
 }
 
 export function VaultTotals({ snapshot, asset }: VaultTotalsProps) {
