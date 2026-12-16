@@ -1,6 +1,6 @@
 // spec/backend/mergeActivity.md, "A bounded daily run reads due repositories of active projects"; spec/backend/backlogRule.md, "The owner hears once before the rule starts, and once each time a project leaves rotation"
 import { isoAt } from "@repo/platform/clock"
-import { D1, rows, sql } from "@repo/platform/d1"
+import { D1, RowMismatch, rows, sql } from "@repo/platform/d1"
 import { type BacklogCountRow, type BacklogProjectManifest, backlogOutDetail, backlogPreviewDetail, backlogState, backlogWarningDetail, dormancyNear } from "./backlogRule.ts"
 
 schema BacklogActivityRow {
@@ -39,14 +39,26 @@ export function backlogNotices(projects: ReadonlyArray<{ readonly projectId: str
   return notices
 }
 
-effect function readBacklogCounts() {
-  const found = try rows(BacklogActivityRow, sql`SELECT project_id, observed_at, waiting_outside, last_merged_at FROM repository_merge_activity WHERE observed_at IS NOT NULL`)
+export function backlogCountsOf(found: ReadonlyArray<BacklogActivityRow>): ReadonlyMap<string, ReadonlyArray<BacklogCountRow>> | undefined {
+  const keys = found.map((row) => `${row.project_id}:${row.observed_at}`)
+  const shaped = new Set(keys).size === keys.length && found.every((row) =>
+    /^[a-z0-9](?:[a-z0-9-]{0,41}[a-z0-9])?$/u.test(row.project_id)
+    && Number.isFinite(Date.parse(row.observed_at))
+    && (row.waiting_outside === null || (Number.isSafeInteger(row.waiting_outside) && row.waiting_outside >= 0))
+    && (row.last_merged_at === null || Number.isFinite(Date.parse(row.last_merged_at))))
+  if (!shaped) return undefined
   const index = new Map<string, BacklogCountRow[]>()
   for (const row of found) {
     const entry: BacklogCountRow = { observedAt: row.observed_at, waitingOutside: row.waiting_outside, lastMergedAt: row.last_merged_at }
     index.set(row.project_id, [...(index.get(row.project_id) ?? []), entry])
   }
   return index
+}
+
+effect function readBacklogCounts() {
+  const counts = backlogCountsOf(try rows(BacklogActivityRow, sql`SELECT project_id, observed_at, waiting_outside, last_merged_at FROM repository_merge_activity WHERE observed_at IS NOT NULL`))
+  if (counts === undefined) throw new RowMismatch({ text: "repository merge activity", issue: "a stored backlog activity row is not shaped" })
+  return counts
 }
 
 export effect function sendBacklogNotices(projects: ReadonlyArray<{ readonly projectId: string; readonly manifest: BacklogProjectManifest }>, nowMs: number) {

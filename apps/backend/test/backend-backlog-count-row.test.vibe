@@ -1,0 +1,18 @@
+// spec/backend/backlogRule.md, "The owner hears once before the rule starts, and once each time a project leaves rotation"
+import { assert, describe, it } from "@effect/vitest"
+import { backlogCountsOf } from "../src/projects/backlogNotices.vibe"
+
+const good = { project_id: "proj-1", observed_at: "2026-12-01T00:00:00Z", waiting_outside: 3, last_merged_at: null }
+
+describe("backlog count row", () => {
+  it("indexes no unshaped backlog activity", () => {
+    assert.strictEqual(backlogCountsOf([{ ...good, waiting_outside: -1 }]), undefined)
+    assert.strictEqual(backlogCountsOf([{ ...good, observed_at: "never" }]), undefined)
+    assert.strictEqual(backlogCountsOf([good, { ...good }]), undefined)
+    assert.strictEqual(backlogCountsOf([{ ...good, project_id: "Proj 1" }]), undefined)
+  })
+  it("keeps shaped backlog activity", () => {
+    assert.strictEqual(backlogCountsOf([good])?.get("proj-1")?.[0]?.waitingOutside, 3)
+    assert.strictEqual(backlogCountsOf([])?.size, 0)
+  })
+})
