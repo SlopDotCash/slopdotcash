@@ -1,0 +1,15 @@
+// spec/backend/recruitingOptIn.md, "Introductions reach only opted-in open contributors through Slop Inbox with zero emails"
+import { assert, describe, it } from "@effect/vitest"
+import { loginPattern } from "../src/recruiting/routes.vibe"
+
+describe("recruiting login hyphens", () => {
+  it("refuses a login with consecutive or trailing hyphens", () => {
+    assert.strictEqual(loginPattern.test("a--b"), false)
+    assert.strictEqual(loginPattern.test("abc-"), false)
+    assert.strictEqual(loginPattern.test("-abc"), false)
+  })
+  it("keeps a plain or single-hyphen login", () => {
+    assert.strictEqual(loginPattern.test("some-one1"), true)
+    assert.strictEqual(loginPattern.test("a"), true)
+  })
+})
