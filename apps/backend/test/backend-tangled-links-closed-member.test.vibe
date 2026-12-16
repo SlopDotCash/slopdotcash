@@ -1,0 +1,11 @@
+// spec/backend/tangledLink.md, "The list of links is public and holds no token"; spec/backend/accounts.md, "Public reads show only public open members and never publish anything"
+import { assert, describe, it } from "@effect/vitest"
+import { listedLinksQuery } from "../src/tangled/links.vibe"
+
+describe("public Tangled links", () => {
+  it("lists only links whose member is still open", () => {
+    const text = JSON.stringify(listedLinksQuery())
+    assert.include(text, "points_members")
+    assert.include(text, "closed_at IS NULL")
+  })
+})

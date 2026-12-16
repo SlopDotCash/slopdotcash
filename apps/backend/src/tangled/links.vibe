@@ -54,8 +54,12 @@ export effect function linkOf(githubId: string) {
   return row === undefined ? undefined : linkOfRow(row)
 }
 
+export function listedLinksQuery() {
+  return sql`SELECT ${columns} FROM tangled_links WHERE EXISTS (SELECT 1 FROM points_members m WHERE m.github_id = tangled_links.github_id AND m.closed_at IS NULL) ORDER BY linked_at, github_id`
+}
+
 export effect function allLinks() {
-  return (try rows(LinkRow, sql`SELECT ${columns} FROM tangled_links ORDER BY linked_at, github_id`)).map(linkOfRow)
+  return (try rows(LinkRow, listedLinksQuery())).map(linkOfRow)
 }
 
 export effect function holderOf(did: string) {
