@@ -273,11 +273,68 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+/**
+ * The directory a Zola run writes when it is told where: for `build` and `serve` the explicit
+ * `-o`/`--output-dir`, the directory the whole site is built in (deleted first when it already
+ * exists), resolved where the command runs; for `init` the directory whose structure the scaffold
+ * creates. A build or serve naming no output directory is not counted: the `public` default is
+ * the project root's to move. Only those subcommands write there: `check` builds without writing
+ * any results to disk, and `help`, `--help`/`-h` and `--version`/`-V` print and exit (`-d` is
+ * drafts, or serve's debounce). An option value that merely names something to read or serve
+ * (`--config`, `--root`, `--base-url`, `--interface`, `--port`, `--debounce`) is not a write.
+ */
+function zolaWrites(rest: string[], dir: string): string[] {
+  const valued = new Set(["base-url", "config", "debounce", "interface", "port", "root"]);
+  let subcommand: string | undefined, outputDir: string | undefined, scaffold: string | undefined;
+  let literal = false;
+  const take = (at: number) => rest[at + 1] !== undefined && !rest[at + 1]!.startsWith("-") ? rest[at + 1] : undefined;
+  for (let at = 0; at < rest.length; at++) {
+    const word = rest[at]!;
+    if (literal) continue;
+    if (word === "--") { literal = true; continue; }
+    if (!word.startsWith("-") || word === "-") {
+      if (subcommand === undefined) subcommand = word;
+      else scaffold ??= word;
+      continue;
+    }
+    if (word.startsWith("--")) {
+      const eq = word.indexOf("=");
+      const name = eq === -1 ? word.slice(2) : word.slice(2, eq);
+      let value = eq === -1 ? undefined : word.slice(eq + 1);
+      if ((name === "help" || name === "version") && value !== "false") return [];
+      if (value === undefined && (name === "output-dir" || valued.has(name))) {
+        value = take(at);
+        if (value !== undefined) at++;
+      }
+      if (name === "output-dir") outputDir = value || outputDir;
+      continue;
+    }
+    const cluster = word.slice(1);
+    for (let i = 0; i < cluster.length; i++) {
+      const letter = cluster[i]!;
+      if (letter === "h" || letter === "V") return [];
+      if ("oucrip".includes(letter)) {
+        let value: string | undefined = cluster.slice(i + 1).replace(/^=/, "") || undefined;
+        if (value === undefined) { value = take(at); if (value !== undefined) at++; }
+        if (letter === "o") outputDir = value || outputDir;
+        break;
+      }
+    }
+  }
+  if (subcommand === "build" || subcommand === "serve") {
+    return outputDir === undefined ? [] : [path.resolve(dir, outputDir)];
+  }
+  if (subcommand === "init" && scaffold !== undefined) return [path.resolve(dir, scaffold)];
+  return [];
+}
+
+/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and the directory a Zola run writes, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = command(words);
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    const verbWrites = verb === "zola" ? zolaWrites(rest, dir) : [];
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...verbWrites].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
