@@ -8,6 +8,7 @@ import {
   type ReviewFundGivingReportPayload,
   type ReviewFundMetadataPayload,
   type ReviewFundReceiptPayload,
+  verifyDecisionReceipt,
   verifyGivingReport,
 } from "../src/kernels/reviewFundReport.ts";
 
@@ -143,6 +144,30 @@ describe("review fund giving report verification", () => {
     assert.strictEqual(outOfMonth.ok, false);
     assert.deepStrictEqual(outOfMonth.violations, [
       'Receipt #3 decidedAt "2026-12-20T10:00:00.000Z" is outside report period "2027-01"',
+    ]);
+  });
+
+  it('refuses a fund naming another chain for its network (spec/settlement/reviewFund.md, "Story: Pay a flat fee for each qualifying review decision")', () => {
+    const canonical = report([receipt(1, "101"), receipt(2, "101"), receipt(3, "102")], [
+      ["101", 2, "50000000"],
+      ["102", 1, "25000000"],
+    ]);
+    const mismatched: ReviewFundGivingReportPayload = { ...canonical, fund: { ...fund, chain: "solana" } };
+    const verified = verifyGivingReport(mismatched);
+    assert.strictEqual(verified.ok, false);
+    assert.deepStrictEqual(verified.violations, ["Unsupported network/chain base-sepolia/solana"]);
+    const first = canonical.receipts[0];
+    assert.isDefined(first);
+    const single = verifyDecisionReceipt({
+      schemaVersion: "1",
+      fund: { ...fund, chain: "solana" },
+      period,
+      reportSha256: canonical.reportSha256,
+      receipt: first,
+    });
+    assert.strictEqual(single.ok, false);
+    assert.deepStrictEqual(single.violations, [
+      "Receipt fund network/chain base-sepolia/solana does not name one network",
     ]);
   });
 });
