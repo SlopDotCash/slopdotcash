@@ -27,6 +27,7 @@ const Reward = Schema.Struct({
   externalOpportunity: Schema.optional(Schema.Struct({ name: Schema.optional(Schema.String), advertisedAmountDisplay: Schema.optional(Schema.String), deadlineAt: Schema.optional(Schema.String), founderPledge: Schema.optional(Schema.Struct({ githubId: Schema.String })) })),
   rewardStartAt: Schema.optional(Schema.String),
   honorSystem: Schema.optional(Schema.Boolean),
+  paymentMode: Schema.optional(Schema.String),
 });
 
 const Bounty = Schema.Struct({
@@ -47,6 +48,10 @@ const Participation = Schema.Union([
   Schema.Struct({ state: Schema.Literal("permission-required") }),
 ]);
 
+const AuthorityStateOnly = Schema.Struct({ state: Schema.Literals(["verified", "unverified"]) });
+
+const ReceiptStateOnly = Schema.Struct({ receiptPolicy: Schema.Struct({ state: Schema.Literals(["pending-authority-activation", "active"]) }) });
+
 export const ProjectRecord = Schema.Struct({
   id: Schema.String,
   slug: Schema.String,
@@ -63,7 +68,9 @@ export const ProjectRecord = Schema.Struct({
   rewardAsset: Schema.optional(Asset),
   securityBounty: Schema.optional(Bounty),
   escrow: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Struct({ network: Schema.String, vault: Schema.String, kind: Schema.optional(Schema.String) })) })),
-});
+  authority: Schema.optional(AuthorityStateOnly),
+  terms: Schema.optional(ReceiptStateOnly),
+}).check(Schema.makeFilter((project) => project.status !== "active" || project.authority === undefined || project.authority.state === "verified" || (project.terms?.receiptPolicy.state === "pending-authority-activation" && project.reward.paymentMode === "disabled"), { expected: "an active project without verified authority keeps pending receipts and disabled payments" }));
 
 export type ProjectRecord = typeof ProjectRecord.Type;
 
