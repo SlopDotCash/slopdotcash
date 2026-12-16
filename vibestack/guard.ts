@@ -273,11 +273,89 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+/** Vitest options that take the next word as their value, so that word is never an option itself. */
+const VITEST_VALUES = new Set([
+  "--config",
+  "-c",
+  "--root",
+  "-r",
+  "--dir",
+  "--testnamepattern",
+  "-t",
+  "--mode",
+  "--project",
+  "--pool",
+  "--environment",
+  "--exclude",
+  "--include",
+  "--coverage.provider",
+  "--coverage.reporter",
+  "--browser.name",
+  "--sequence.seed",
+]);
+
+/** The vitest reporters that write their output to a file. */
+const VITEST_FILE_REPORTERS = new Set(["json", "junit", "tap"]);
+
+/**
+ * The files a vitest run writes because the command line says so: an explicit
+ * `--outputFile` for a file reporter that is actually enabled, and the
+ * coverage reports directory when coverage is on. A bare `vitest run` writes
+ * nothing this can name, and neither does an output file no enabled file
+ * reporter would write to.
+ */
+const vitestWrites = (words: string[], dir: string): string[] => {
+  if (words[0] !== "vitest") return [];
+  const outputs = new Map<string, string>();
+  const reporters = new Set<string>();
+  let reportsDirectory: string | undefined;
+  let coverage = false;
+  for (let i = 1; i < words.length; i++) {
+    const word = words[i]!;
+    if (word === "--") break;
+    if (!word.startsWith("-")) continue;
+    const eq = word.indexOf("=");
+    const name = (eq === -1 ? word : word.slice(0, eq)).toLowerCase();
+    const inline = eq === -1 ? undefined : word.slice(eq + 1);
+    if (name === "--help" || name === "-h" || name === "--version" || name === "-v") return [];
+    const takesValue =
+      name === "--outputfile" ||
+      name.startsWith("--outputfile.") ||
+      name === "--reporter" ||
+      name === "--coverage.reportsdirectory" ||
+      VITEST_VALUES.has(name);
+    let value = inline;
+    if (value === undefined && takesValue && words[i + 1] !== undefined && !words[i + 1]!.startsWith("-")) {
+      value = words[++i];
+    }
+    if (name === "--outputfile" || name.startsWith("--outputfile.")) {
+      const reporter = name === "--outputfile" ? "" : name.slice("--outputfile.".length);
+      if (value) outputs.set(reporter, value);
+      else outputs.delete(reporter);
+    } else if (name === "--reporter") {
+      for (const reporter of (value ?? "").split(",")) if (reporter) reporters.add(reporter.toLowerCase());
+    } else if (name === "--coverage.reportsdirectory") {
+      reportsDirectory = value;
+    } else if (name === "--coverage" || name === "--coverage.enabled") {
+      coverage = inline !== "false";
+    }
+  }
+  const targets: string[] = [];
+  for (const [reporter, target] of outputs) {
+    if (reporter ? reporters.has(reporter) : [...reporters].some((name) => VITEST_FILE_REPORTERS.has(name))) {
+      targets.push(target);
+    }
+  }
+  if (coverage && reportsDirectory) targets.push(reportsDirectory);
+  return targets.map((target) => path.resolve(dir, target));
+};
+
+/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and the explicit output of a vitest run, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = words;
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target)).concat(vitestWrites(command(words), dir));
   });
 }
 
