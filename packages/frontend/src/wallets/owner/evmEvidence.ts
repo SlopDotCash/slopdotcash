@@ -95,7 +95,7 @@ export function transactionOf(value: unknown, expectedHash?: string): WalletTran
   if (transaction === undefined) return undefined;
   const { hash, from, to, input, value: sent } = transaction;
   const amount = quantity(sent);
-  if (expectedHash !== undefined && (typeof hash !== "string" || hash.toLowerCase() !== expectedHash)) return undefined;
+  if (expectedHash !== undefined && (typeof hash !== "string" || hash.toLowerCase() !== expectedHash.toLowerCase())) return undefined;
   if (typeof from !== "string" || (to !== null && typeof to !== "string") || typeof input !== "string" || amount === undefined) return undefined;
   return { from, to, input, value: amount };
 }
@@ -131,7 +131,7 @@ export function receiptStatus(status: string): ReceiptStatus {
 
 /** @throws {never} */
 export function canonicalReceipt(receipt: WalletReceipt, hash: string, canonicalHash: string | undefined): boolean {
-  return canonicalHash === receipt.blockHash && receipt.transactionHash.toLowerCase() === hash.toLowerCase();
+  return canonicalHash?.toLowerCase() === receipt.blockHash.toLowerCase() && receipt.transactionHash.toLowerCase() === hash.toLowerCase();
 }
 
 /** @throws {never} */
@@ -142,7 +142,7 @@ export function canonicalReceiptAtIndex(receipt: WalletReceipt, hash: string, bl
   if (canonicalHash === undefined || !hashPattern.test(canonicalHash)
     || index === undefined || index > BigInt(Number.MAX_SAFE_INTEGER) || !Array.isArray(transactions) || blockNumberOf(block) !== receipt.blockNumber) return false;
   const at: unknown = transactions[Number(index)];
-  return typeof at === "string" && at.toLowerCase() === hash && canonicalReceipt(receipt, hash, canonicalHash);
+  return typeof at === "string" && at.toLowerCase() === hash.toLowerCase() && canonicalReceipt(receipt, hash, canonicalHash);
 }
 
 /** @throws {never} */
@@ -158,7 +158,7 @@ export function receiptDeposits(vault: string, receipt: WalletReceipt): Readonly
   const address = vault.toLowerCase();
   const hash = receipt.transactionHash.toLowerCase();
   const logs = receipt.logs.filter((log) => log.address.toLowerCase() === address && log.topics[0]?.toLowerCase() === EVENT_TOPICS.Deposited);
-  if (logs.some((log) => log.removed || log.blockNumber !== receipt.blockNumber || log.blockHash !== receipt.blockHash || log.transactionHash.toLowerCase() !== hash)) return undefined;
+  if (logs.some((log) => log.removed || log.blockNumber !== receipt.blockNumber || log.blockHash.toLowerCase() !== receipt.blockHash.toLowerCase() || log.transactionHash.toLowerCase() !== hash)) return undefined;
   const deposits = vaultEvents(vault, { ...receipt, logs }, "Deposited");
   return deposits.length === logs.length ? deposits : undefined;
 }
