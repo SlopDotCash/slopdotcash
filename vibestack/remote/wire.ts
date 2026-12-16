@@ -219,13 +219,39 @@ const isStayOn = (value: unknown): value is StayOn => isRecord(value) && Array.i
 const isPackRemote = (value: unknown): value is PackRemote =>
   isRecord(value) && typeof value.apiUrl === "string" && typeof value.token === "string" && (value.mode === "rw" || value.mode === "r");
 
+const isStringArray = (value: unknown): value is string[] =>
+  Array.isArray(value) && value.every((entry) => typeof entry === "string");
+const isStringRecord = (value: unknown): value is Record<string, string> =>
+  isRecord(value) && Object.values(value).every((entry) => typeof entry === "string");
+const isPositiveNumber = (value: unknown): value is number =>
+  typeof value === "number" && Number.isFinite(value) && value > 0;
+
+function isRequirements(value: unknown): value is Requirements {
+  return isRecord(value)
+    && isPositiveNumber(value.memoryBytes) && isPositiveNumber(value.reserveBytes)
+    && isPositiveNumber(value.setupMemoryBytes) && isPositiveNumber(value.cpus)
+    && typeof value.watch === "boolean" && typeof value.local === "boolean"
+    && isLifetime(value.lifetime)
+    && isStringArray(value.include) && isStringArray(value.outputs) && isStringArray(value.lazyOutputs)
+    && isStringArray(value.envNames) && isStringRecord(value.envValues)
+    && isStringArray(value.setup) && isStringArray(value.setupInputs)
+    && isStringArray(value.provision) && isStringArray(value.provisionInputs)
+    && isStringArray(value.start) && typeof value.node === "string" && value.node.length > 0;
+}
+
 function isRunRequest(run: unknown): run is RunRequest {
-  return isRecord(run) && isName(run.repoKey) && isName(run.key) && isSha(run.state) && isSha(run.tree)
-    && (run.upstream === null || isSha(run.upstream)) && typeof run.home === "string"
+  return isRecord(run) && typeof run.agent === "string" && run.agent.length > 0
+    && isName(run.repoKey) && isName(run.key)
+    && typeof run.worktree === "string" && run.worktree.length > 0
+    && typeof run.home === "string" && run.home.length > 0
     && typeof run.cwd === "string" && (run.cwd === "" || safePath(run.cwd))
+    && (run.origin === null || typeof run.origin === "string")
+    && (run.upstream === null || isSha(run.upstream)) && isSha(run.state) && isSha(run.tree)
+    && (run.head === null || isSha(run.head)) && (run.delivered === null || isSha(run.delivered))
     && Array.isArray(run.argv) && run.argv.length > 0 && run.argv.every((arg) => typeof arg === "string")
-    && isJobKey(run.job) && (run.stayOn === null || isStayOn(run.stayOn)) && (run.packs === null || isPackRemote(run.packs))
-    && isRecord(run.needs) && isLifetime(run.needs.lifetime);
+    && (run.script === null || typeof run.script === "string") && isStringRecord(run.env)
+    && isRequirements(run.needs)
+    && isJobKey(run.job) && (run.stayOn === null || isStayOn(run.stayOn)) && (run.packs === null || isPackRemote(run.packs));
 }
 
 function toBox(frame: Record<string, unknown>): ToBox {
