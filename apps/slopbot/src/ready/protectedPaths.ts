@@ -56,7 +56,7 @@ const filePatterns: ReadonlyArray<readonly [RegExp, string]> = [
   [/\.(?:gemspec|csproj|fsproj|vbproj|nuspec)$/u, dependencies],
   [/\.(?:sol|vy|move|cairo)$/u, payments],
   [/^hardhat\.config\.[a-z]+$/u, payments],
-  [/^(?:license|licence|copying)(?:\.[^/]*)?$/u, policy],
+  [/^(?:license|licence|copying)(?:[-.][^/]*)?$/u, policy],
   [/\.proof\.dfy$/u, vibestack],
 ];
 
