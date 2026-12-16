@@ -51,3 +51,22 @@ describe("shell comments", () => {
     expect(shellWrites("echo ok # note\necho x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
   });
 });
+
+describe("shellWrites imagemagick", () => {
+  it("counts the files ImageMagick commands write", () => {
+    expect(shellWrites("magick in.png gen/out.png", "/repo")).toEqual(["/repo/gen/out.png"]);
+    expect(shellWrites("magick convert in.png spec/lock.json", "/repo")).toEqual(["/repo/spec/lock.json"]);
+    expect(shellWrites("convert -resize 50% in.png test/traces/out.png", "/repo")).toEqual(["/repo/test/traces/out.png"]);
+    expect(shellWrites("mogrify gen/photo.jpg", "/repo")).toEqual(["/repo/gen/photo.jpg"]);
+    expect(shellWrites("mogrify -format png -path gen photo.jpg", "/repo")).toEqual(["/repo/gen/photo.png"]);
+    expect(shellWrites("magick in.png png:gen/out", "/repo")).toEqual(["/repo/gen/out"]);
+  });
+
+  it("does not count stdout, display coders, version, identify or a lone input as a write", () => {
+    expect(shellWrites("magick in.png info:", "/repo")).toEqual([]);
+    expect(shellWrites("magick in.png png:-", "/repo")).toEqual([]);
+    expect(shellWrites("magick -version", "/repo")).toEqual([]);
+    expect(shellWrites("magick identify in.png", "/repo")).toEqual([]);
+    expect(shellWrites("magick in.png", "/repo")).toEqual([]);
+  });
+});
