@@ -92,7 +92,7 @@ export function parseAssemblyManifest(value: unknown): AssemblyManifest {
     m.providerCallsAuthorized !== false || m.publicationAuthorized !== false ||
     !Array.isArray(m.files) || m.files.length === 0 || m.files.length > 4096 ||
     !Array.isArray(m.visibilityGaps) || m.visibilityGaps.length > 100 ||
-    m.visibilityGaps.some((gap) => typeof gap !== "string" || !gap || gap.length > 512)
+    m.visibilityGaps.some((gap) => typeof gap !== "string" || !/\S/u.test(gap) || gap.length > 512)
   ) throw new Error("Unsupported canonical assembly state or authority");
   const roles = new Set<string>();
   const files = m.files.map((entry): AssemblyFile => {
@@ -131,7 +131,7 @@ function provenanceSize(value: unknown): number {
 
 /** @throws {Error} */
 function gaps(value: unknown): string[] {
-  if (!Array.isArray(value) || value.length > 1024 || value.some((item) => typeof item !== "string" || item.length > 256))
+  if (!Array.isArray(value) || value.length > 1024 || value.some((item) => typeof item !== "string" || !/\S/u.test(item) || item.length > 256))
     throw new Error("Invalid provenance coverage");
   return value as string[];
 }
