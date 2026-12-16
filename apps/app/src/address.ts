@@ -15,16 +15,18 @@ export function openingOf(path: string, search: string, hash: string): Event {
   const segments = segmentsOf(path);
   return segments === undefined
     ? { type: "openUndecodable" }
-    : { type: "open", segments, withX: new URLSearchParams(search).has("x"), securitySettings: hash === "#security-settings" };
+    : { type: "open", segments, withX: new URLSearchParams(search).has("x"), securitySettings: securitySettingsHash(hash) };
 }
 
 const sections: Readonly<Record<string, string>> = { awards: "#monthly-awards", funding: "#funding" };
 
+const securitySettingsHash = (hash: string) => hash.toLowerCase() === "#security-settings";
+
 export function canonicalAddress(path: string, search: string, hash: string): string | undefined {
   const segments = segmentsOf(path);
   if (segments === undefined) return undefined;
-  const target = canonical(segments, hash === "#security-settings");
+  const target = canonical(segments, securitySettingsHash(hash));
   if (equal_app(target, segments)) return undefined;
-  const section = segments[0] === "wallet" ? "#wallets" : hash || (sections[segments[2] ?? ""] ?? "");
+  const section = segments[0] === "wallet" ? "#wallets" : securitySettingsHash(hash) ? "#security-settings" : hash || (sections[segments[2] ?? ""] ?? "");
   return `${pathTo(target)}${search}${section}`;
 }
