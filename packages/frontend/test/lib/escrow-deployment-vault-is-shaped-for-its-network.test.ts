@@ -20,6 +20,7 @@ it('reads a project where an escrow deployment vault is shaped for its network (
   expect(projectOf(projectOfFields({ escrow: { deployments: [{ network: "solana-mainnet-beta", vault: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v" }] } }))).toBeDefined();
   expect(projectOf(projectOfFields({ escrow: { deployments: [] } }))).toBeDefined();
   expect(projectOf(projectOfFields({}))).toBeDefined();
+  expect(projectOf(projectOfFields({ escrow: { deployments: [{ network: "Base-mainnet", vault: "0x5e1f0000000000000000000000000000000000aa" }] } }))).toBeDefined();
 });
 
 it('refuses a project where an escrow deployment vault is shaped for its network does not hold (spec/frontend/projections.md, "Project visibility, collection and installation have separate predicates")', () => {
@@ -28,4 +29,7 @@ it('refuses a project where an escrow deployment vault is shaped for its network
   expect(projectOf(projectOfFields({ escrow: { deployments: [{ network: "robinhood-mainnet", vault: "0x123" }] } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ escrow: { deployments: [{ network: "solana-mainnet-beta", vault: "0x1111111111111111111111111111111111111111" }] } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ escrow: { deployments: [{ network: "solana-mainnet-beta", vault: "1111111111111111111111111111111" }] } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ escrow: { deployments: [{ network: "Base-mainnet", vault: "not-a-vault" }] } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ escrow: { deployments: [{ network: "SOLANA-mainnet-beta", vault: "11111111111111111111111111111111" }] } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ escrow: { deployments: [{ network: "solana-mainnet-beta", vault: "11111111111111111111111111111111" }] } }))).toBeUndefined();
 });
