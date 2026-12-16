@@ -26,9 +26,9 @@ function journalOf(env: AttesterWorkerEnv): JournalStub | undefined {
 
 const notFound = (): Response => new Response("Not found", { status: 404 });
 
-function pinned(text: string | undefined): boolean {
+export function pinned(text: string | undefined): boolean {
   const trimmed = text?.trim();
-  return trimmed !== undefined && trimmed !== "" && trimmed !== "[]";
+  return trimmed !== undefined && trimmed !== "" && trimmed.replace(/\s+/gu, "") !== "[]";
 }
 
 function familyOf(env: AttesterWorkerEnv): "evm" | "solana" | undefined {
