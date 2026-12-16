@@ -1,0 +1,13 @@
+// spec/security/enforcement.md, "Restriction state, appeals and findings stay consistent"
+import { assert, describe, it } from "@effect/vitest"
+import { uniqueRestrictors } from "../src/projects/enforcement/views.vibe"
+
+describe("enforcement restricted-by list", () => {
+  it("names each restricting moderator once", () => {
+    assert.deepStrictEqual(uniqueRestrictors([
+      { githubId: "7", githubLogin: "mod" },
+      { githubId: "7", githubLogin: "mod" },
+      { githubId: "8", githubLogin: "other" },
+    ]), [{ githubId: "7", githubLogin: "mod" }, { githubId: "8", githubLogin: "other" }])
+  })
+})

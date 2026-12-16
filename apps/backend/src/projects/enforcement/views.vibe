@@ -46,6 +46,15 @@ export effect function recordView(loaded: Records, row: JournalRow, shape: "list
   return shape === "listed" ? { ...base, createdAt: row.created_at, ...decisions } : { ...base, ...decisions, createdAt: row.created_at }
 }
 
+export function uniqueRestrictors(entries: ReadonlyArray<{ readonly githubId: string; readonly githubLogin: string }>): ReadonlyArray<{ readonly githubId: string; readonly githubLogin: string }> {
+  const seen = new Set<string>()
+  return entries.filter((entry) => {
+    if (seen.has(entry.githubId)) return false
+    seen.add(entry.githubId)
+    return true
+  })
+}
+
 export interface ListedManifest {
   readonly status: string
   readonly listingTier: string
@@ -64,10 +73,10 @@ export effect function enforcementState(loaded: Records, projectId: string, mani
     appeal: restrictionAppeal(loaded, projectId),
     projectAppeal: projectAppeal(loaded, projectId),
     since: opening?.created_at ?? null,
-    restrictedBy: episode.restrictors.flatMap((index) => {
+    restrictedBy: uniqueRestrictors(episode.restrictors.flatMap((index) => {
       const row = rows[index]
       return row === undefined || row.actor_github_id === null || row.actor_github_login === null ? [] : [{ githubId: row.actor_github_id, githubLogin: row.actor_github_login }]
-    }),
+    })),
     nextSequence: rows.length + 1,
     revisionPending: episode.state !== "clear" && !(manifest.status === "paused" && manifest.listingTier === "retired"),
     moderation,
