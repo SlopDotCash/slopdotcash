@@ -28,6 +28,8 @@ const rollback = new Error("rollback");
 
 /** @throws {never} */
 export function durableEngine(storage: TransactionalStorage): SqlEngine {
+  let depth = 0;
+  let rollbackOnly = false;
   return {
     all: (text, params) => storage.sql.exec(text, ...params).toArray(),
     run: (text, params) => {
@@ -36,16 +38,35 @@ export function durableEngine(storage: TransactionalStorage): SqlEngine {
       return cursor.rowsWritten;
     },
     atomically: <A, E>(work: () => Exit.Exit<A, E>): Settled<A, E> => {
+      if (depth > 0) {
+        depth += 1;
+        try {
+          const exit = work();
+          if (Exit.isFailure(exit)) rollbackOnly = true;
+          return { kind: "settled", exit };
+        } catch (error) {
+          rollbackOnly = true;
+          return { kind: "unavailable", message: messageOf(error) };
+        } finally {
+          depth -= 1;
+        }
+      }
+      depth = 1;
+      rollbackOnly = false;
       let exit: Exit.Exit<A, E> | undefined;
       try {
         storage.transactionSync(() => {
           exit = work();
-          if (Exit.isFailure(exit)) throw rollback;
+          if (Exit.isFailure(exit) || rollbackOnly) throw rollback;
         });
       } catch (error) {
         if (error !== rollback) return { kind: "unavailable", message: messageOf(error) };
+      } finally {
+        depth = 0;
       }
-      return exit === undefined ? { kind: "unavailable", message: "transaction did not run" } : { kind: "settled", exit };
+      if (exit === undefined) return { kind: "unavailable", message: "transaction did not run" };
+      if (rollbackOnly && Exit.isSuccess(exit)) return { kind: "unavailable", message: "a nested transaction failed" };
+      return { kind: "settled", exit };
     },
     close: () => undefined,
   };
@@ -79,6 +100,8 @@ export function fileEngine(path: string): SqlEngine {
     throw error;
   }
   let closed = false;
+  let depth = 0;
+  let rollbackOnly = false;
   const close = () => {
     if (closed) return;
     closed = true;
@@ -112,19 +135,39 @@ export function fileEngine(path: string): SqlEngine {
     all: (text, params) => database.prepare(text).all(...params),
     run: (text, params) => Number(database.prepare(text).run(...params).changes),
     atomically: <A, E>(work: () => Exit.Exit<A, E>): Settled<A, E> => {
+      if (depth > 0) {
+        depth += 1;
+        try {
+          const exit = work();
+          if (Exit.isFailure(exit)) rollbackOnly = true;
+          return { kind: "settled", exit };
+        } catch (error) {
+          rollbackOnly = true;
+          return { kind: "unavailable", message: messageOf(error) };
+        } finally {
+          depth -= 1;
+        }
+      }
       const begun = attempt("BEGIN IMMEDIATE");
       if (begun !== undefined) return { kind: "unavailable", message: begun };
+      depth = 1;
+      rollbackOnly = false;
       let exit: Exit.Exit<A, E>;
       try {
         exit = work();
       } catch (error) {
+        depth = 0;
         if (inTransaction()) attempt("ROLLBACK");
         return { kind: "unavailable", message: messageOf(error) };
       }
-      const ended = attempt(Exit.isSuccess(exit) ? "COMMIT" : "ROLLBACK");
-      if (ended === undefined) return { kind: "settled", exit };
-      if (inTransaction()) attempt("ROLLBACK");
-      return { kind: "unavailable", message: ended };
+      depth = 0;
+      const ended = attempt(Exit.isSuccess(exit) && !rollbackOnly ? "COMMIT" : "ROLLBACK");
+      if (ended !== undefined) {
+        if (inTransaction()) attempt("ROLLBACK");
+        return { kind: "unavailable", message: ended };
+      }
+      if (rollbackOnly && Exit.isSuccess(exit)) return { kind: "unavailable", message: "a nested transaction failed" };
+      return { kind: "settled", exit };
     },
     close,
   };
