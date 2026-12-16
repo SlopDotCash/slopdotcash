@@ -16,6 +16,7 @@ import {
 } from "./machine.ts";
 import { BOX_SHARE, boxRequirements, parseRemoteProject, requirementsFor, route, SHIMMED, type Tool } from "./project.ts";
 import type { RunRecord } from "./wire.ts";
+import { stripJsonc } from "../tasks.ts";
 
 const dim = (text: string) => (process.stderr.isTTY ? `\u001b[2m${text}\u001b[0m` : text);
 const note = (text: string): void => { process.stderr.write(dim(`[remote] ${text}`) + "\n"); };
@@ -533,10 +534,20 @@ async function stats(args: string[], cwd: string): Promise<number> {
   return 0;
 }
 
-/** Whether the worktree's turbo.json lets CHROME, the browser the box runs page explores in, reach the tasks it starts; true with none or a loose one. */
+/** Whether the worktree's turbo config lets CHROME, the browser the box runs page explores in, reach the tasks it starts; true with none or a loose one. */
 export function turboPassesChrome(worktree: string): boolean {
-  let config: { envMode?: unknown; globalPassThroughEnv?: unknown };
-  try { config = JSON.parse(fs.readFileSync(path.join(worktree, "turbo.json"), "utf8")) as typeof config; } catch { return true; }
+  let config: { envMode?: unknown; globalPassThroughEnv?: unknown } | undefined;
+  for (const name of ["turbo.json", "turbo.jsonc"]) {
+    const file = path.join(worktree, name);
+    try {
+      const text = fs.readFileSync(file, "utf8");
+      config = JSON.parse(name.endsWith(".jsonc") ? stripJsonc(text) : text) as typeof config;
+      break;
+    } catch {
+      if (fs.existsSync(file)) return true;
+    }
+  }
+  if (!config) return true;
   return config.envMode === "loose" || (Array.isArray(config.globalPassThroughEnv) && config.globalPassThroughEnv.includes("CHROME"));
 }
 
@@ -576,7 +587,7 @@ async function doctor(cwd: string): Promise<number> {
   const largestNeed = boxRequirements(layers);
   check(true, "project requirements", `${gb(needs.memoryBytes)} per run, ${gb(largestNeed.memoryBytes)} for the largest command, include ${needs.include.join(" ")}${needs.envNames.length ? `, env ${needs.envNames.join(" ")}` : ""}${Object.keys(needs.envValues).length ? `, sets ${Object.keys(needs.envValues).join(" ")}` : ""}`);
   if (!turboPassesChrome(worktree.path)) {
-    console.log("- note: turbo.json runs tasks in strict env mode without CHROME in globalPassThroughEnv: a page explore that turbo starts on the box uses Playwright's Chromium, not the box's Chrome; add \"CHROME\" there");
+    console.log("- note: turbo config runs tasks in strict env mode without CHROME in globalPassThroughEnv: a page explore that turbo starts on the box uses Playwright's Chromium, not the box's Chrome; add \"CHROME\" there");
   }
   const config = await providerConfig(machine, marker);
   if (config.kind === "boat") {
