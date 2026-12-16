@@ -4,6 +4,7 @@ const labels: ReadonlyMap<string, string> = new Map([
   ["draft", "Open, draft"],
   ["published", "Published"],
   ["closed", "Closed"],
+  ["withdrawn", "Withdrawn"],
 ]);
 
 const closingReceipts: ReadonlySet<string> = new Set(["duplicate", "out-of-scope", "rejected"]);
