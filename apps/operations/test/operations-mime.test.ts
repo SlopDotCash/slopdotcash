@@ -92,4 +92,9 @@ describe("inboxMime", () => {
       expect(code === 10 || code === 13 || (code >= 32 && code <= 126)).toBe(true);
     }
   });
+  it("encodes a CRLF line break once, not as =0D plus a break", () => {
+    expect(quotedPrintable("a\r\nb")).toBe("a\r\nb");
+    expect(quotedPrintable("a\rb")).toBe("a=0Db");
+    expect(quotedPrintable("a \r\nb")).toBe("a=20\r\nb");
+  });
 });
