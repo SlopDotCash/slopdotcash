@@ -1,0 +1,15 @@
+// spec/backend/projects.md, "The maintainer share is an owner setting whose history only the server writes"
+import { assert, describe, it } from "@effect/vitest"
+import { sameValue } from "../src/projects/owner/manifest.vibe"
+
+describe("manifest value comparison", () => {
+  it("reads the same fields in another key order as the same value", () => {
+    assert.strictEqual(sameValue({ kind: "monthly-pool", cap: "10", nested: { a: 1, b: 2 } }, { nested: { b: 2, a: 1 }, cap: "10", kind: "monthly-pool" }), true)
+    assert.strictEqual(sameValue([{ a: 1, b: 2 }], [{ b: 2, a: 1 }]), true)
+  })
+  it("still reads a changed field or order of entries as a change", () => {
+    assert.strictEqual(sameValue({ cap: "10" }, { cap: "11" }), false)
+    assert.strictEqual(sameValue([1, 2], [2, 1]), false)
+    assert.strictEqual(sameValue(undefined, null), true)
+  })
+})

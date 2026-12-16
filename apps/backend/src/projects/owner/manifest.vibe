@@ -29,8 +29,19 @@ const contributorTemplate = "skills/project-contributor-template"
 const reviewerTemplate = "skills/project-reviewer-template"
 const maxMonthlyCapMinor = 1_000_000_000_000_000n
 
-function sameValue(left: unknown, right: unknown): boolean {
-  return JSON.stringify(left ?? null) === JSON.stringify(right ?? null)
+export function sameValue(left: unknown, right: unknown): boolean {
+  return canonicalValue(left ?? null) === canonicalValue(right ?? null)
+}
+
+function canonicalValue(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map((entry) => canonicalValue(entry ?? null)).join(",")}]`
+  if (typeof value === "object" && value !== null) {
+    const entries = Object.entries(value)
+      .filter(([, entry]) => entry !== undefined && typeof entry !== "function" && typeof entry !== "symbol")
+      .sort(([left], [right]) => left < right ? -1 : left > right ? 1 : 0)
+    return `{${entries.map(([key, entry]) => `${JSON.stringify(key)}:${canonicalValue(entry)}`).join(",")}}`
+  }
+  return JSON.stringify(value) ?? "null"
 }
 
 function list(value: unknown): ReadonlyArray<unknown> {
