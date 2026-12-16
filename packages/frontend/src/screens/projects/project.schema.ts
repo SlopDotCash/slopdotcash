@@ -62,8 +62,9 @@ export const ProjectRecord = Schema.Struct({
   reward: Reward,
   rewardAsset: Schema.optional(Asset),
   securityBounty: Schema.optional(Bounty),
+  funding: Schema.optional(Schema.Struct({ mode: Schema.String, recordsPath: Schema.String, disclosure: Schema.String })),
   escrow: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Struct({ network: Schema.String, vault: Schema.String, kind: Schema.optional(Schema.String) })) })),
-});
+}).check(Schema.makeFilter((project) => project.funding === undefined || (project.funding.mode === "direct-noncustodial" && project.funding.recordsPath === `funding/${project.id}` && project.funding.disclosure === "Funds go directly to the project wallet. Slop does not hold or recover funds."), { expected: "a project funding policy is direct noncustodial with its own records path and disclosure" }));
 
 export type ProjectRecord = typeof ProjectRecord.Type;
 
