@@ -36,9 +36,14 @@ effect function enrollment(githubId: string) {
   } satisfies EnrollmentRead
 }
 
+export function registeredDestinationOf(found: Destination | undefined) {
+  const shaped = found !== undefined && /^[^\s@]+@[^\s@]+\.[^\s@]+$/u.test(found.email)
+    && found.destination_version.trim() !== "" && Number.isFinite(Date.parse(found.verified_at))
+  return shaped ? { address: found.email, version: found.destination_version, verifiedAt: found.verified_at } : undefined
+}
+
 effect function registered(githubId: string) {
-  const found = try first(Destination, sql`SELECT email, destination_version, verified_at FROM notification_email_destinations WHERE github_id = ${githubId}`)
-  return found === undefined ? undefined : { address: found.email, version: found.destination_version, verifiedAt: found.verified_at }
+  return registeredDestinationOf(try first(Destination, sql`SELECT email, destination_version, verified_at FROM notification_email_destinations WHERE github_id = ${githubId}`))
 }
 
 effect function pending(githubId: string, verificationId: string, tokenHash: string) {

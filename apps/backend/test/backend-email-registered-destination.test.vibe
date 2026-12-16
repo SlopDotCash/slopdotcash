@@ -1,0 +1,17 @@
+// spec/backend/email.md, "Consent changes are compare-and-set and enabling binds the exact destination version"
+import { assert, describe, it } from "@effect/vitest"
+import { registeredDestinationOf } from "../src/email/live.vibe"
+
+const good = { email: "ada@example.com", destination_version: "v1", verified_at: "2026-12-01T00:00:00Z" }
+
+describe("email registered destination", () => {
+  it("serves no unshaped registered destination", () => {
+    assert.strictEqual(registeredDestinationOf({ ...good, email: "ada" }), undefined)
+    assert.strictEqual(registeredDestinationOf({ ...good, destination_version: " " }), undefined)
+    assert.strictEqual(registeredDestinationOf({ ...good, verified_at: "never" }), undefined)
+  })
+  it("keeps a shaped registered destination", () => {
+    assert.strictEqual(registeredDestinationOf(good)?.address, "ada@example.com")
+    assert.strictEqual(registeredDestinationOf(undefined), undefined)
+  })
+})
