@@ -1,0 +1,70 @@
+// spec/slopbot/publicFeeds.md, "A whole-journal page serves one registered repository's records up to a through bound"
+import { assert, it } from "@effect/vitest"
+import { webCrypto } from "@repo/platform/crypto"
+import { outboundVia } from "@repo/platform/http"
+import { valueJournal, workUnitJournal } from "../src/collect/feeds/value.vibe"
+import { historyRow, scripted } from "./support/u6/feeds.ts"
+
+const source = { repository: "ada/widgets", pinnedNodeId: "R_widgets" }
+const valueJournalUrl = (after: number, through?: number) => `https://slopbot.slop.cash/v1/value-assessments?repositoryNodeId=R_widgets&journal=1&after=${after}${through === undefined ? "" : `&through=${through}`}`
+const workUnitJournalUrl = (after: number, through?: number) => `https://slopbot.slop.cash/v1/work-unit-assessments?repositoryNodeId=R_widgets&journal=1&after=${after}${through === undefined ? "" : `&through=${through}`}`
+
+function journalPage(schemaVersion: string, records: ReadonlyArray<unknown>, nextAfter: number | null, throughSequence: number, totalRecords: number) {
+  return { schemaVersion, repository: "ada/widgets", repositoryNodeId: "R_widgets", records, nextAfter, throughSequence, totalRecords }
+}
+
+effect function same(actual: unknown, expected: unknown) {
+  try Effect.try(() => assert.deepStrictEqual(actual, expected))
+}
+
+function described(error: unknown) {
+  const tagged = error as { readonly _tag?: string; readonly reason?: string }
+  return `${tagged._tag ?? "defect"}: ${tagged.reason ?? ""}`
+}
+
+effect function outcome<A, E, R>(read: A!E!R) {
+  const settled: string = Effect.as(read, "ok") catch (error) => described(error)
+  return settled
+}
+
+it.live('A whole journal whose rows do not reach its counted total stops instead of returning a partial journal (spec/slopbot/publicFeeds.md, "A whole-journal page serves one registered repository\'s records up to a through bound")', () => effect {
+  const net = scripted()
+  const first = historyRow(3, { projectId: "eliza", sources: ["PR_a"] })
+  const second = historyRow(7, { projectId: "eliza", sources: ["PR_a", "PR_b"] })
+  net.reply(valueJournalUrl(0), { json: journalPage("slop-value-journal:v1", [first], 3, 9, 2) })
+  net.reply(valueJournalUrl(3, 9), { json: journalPage("slop-value-journal:v1", [second], null, 9, 2) })
+  net.reply(workUnitJournalUrl(0), { json: journalPage("slop-work-unit-journal:v1", [first, second], null, 9, 3) })
+  provide outboundVia(net.fetcher), webCrypto {
+    const journal = try valueJournal(source, null, "R_widgets")
+    try same({
+      journal: [journal.rows.map((row) => row.sequence), journal.throughSequence, journal.totalRecords, journal.requests],
+      short: try outcome(workUnitJournal(source, null, "R_widgets")),
+      unexpected: net.unexpected,
+    }, {
+      journal: [[3, 7], 9, 2, 2],
+      short: "FeedRefused: Value journal coverage is incomplete",
+      unexpected: [],
+    })
+  }
+})
+
+it.live('A whole journal whose rows pass its counted total stops instead of returning more rows than the journal holds (spec/slopbot/publicFeeds.md, "A whole-journal page serves one registered repository\'s records up to a through bound")', () => effect {
+  const net = scripted()
+  const first = historyRow(3, { projectId: "eliza", sources: ["PR_a"] })
+  const second = historyRow(7, { projectId: "eliza", sources: ["PR_a", "PR_b"] })
+  net.reply(valueJournalUrl(0), { json: journalPage("slop-value-journal:v1", [first], 3, 9, 1) })
+  net.reply(valueJournalUrl(3, 9), { json: journalPage("slop-value-journal:v1", [second], null, 9, 1) })
+  net.reply(workUnitJournalUrl(0), { json: journalPage("slop-work-unit-journal:v1", [], null, 0, 0) })
+  provide outboundVia(net.fetcher), webCrypto {
+    const empty = try workUnitJournal(source, null, "R_widgets")
+    try same({
+      empty: [empty.rows.map((row) => row.sequence), empty.throughSequence, empty.totalRecords, empty.requests],
+      over: try outcome(valueJournal(source, null, "R_widgets")),
+      unexpected: net.unexpected,
+    }, {
+      empty: [[], 0, 0, 1],
+      over: "FeedRefused: Value journal coverage is incomplete",
+      unexpected: [],
+    })
+  }
+})
