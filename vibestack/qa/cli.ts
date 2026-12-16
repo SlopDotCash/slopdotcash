@@ -82,6 +82,27 @@ const VALUE_FLAG_KEYS: Record<string, "base" | "story" | "status" | "evidence" |
   "--branch": "branch",
 };
 
+const SUBCOMMAND_FLAGS: Readonly<Record<string, readonly string[]>> = {
+  plan: ["changed", "base", "story", "all", "no-cache", "summary", "branch"],
+  run: ["changed", "base", "story", "all", "no-cache", "summary", "branch"],
+  record: ["story", "status", "evidence", "note", "branch"],
+  status: ["summary", "branch"],
+  clean: [],
+};
+
+const FLAG_ORDER: readonly (readonly [string, (flags: ParsedFlags) => boolean])[] = [
+  ["changed", (flags) => flags.changed === true],
+  ["base", (flags) => flags.base !== undefined],
+  ["story", (flags) => flags.story !== undefined],
+  ["all", (flags) => flags.all],
+  ["no-cache", (flags) => flags.noCache],
+  ["summary", (flags) => flags.summary],
+  ["status", (flags) => flags.status !== undefined],
+  ["evidence", (flags) => flags.evidence !== undefined],
+  ["note", (flags) => flags.note !== undefined],
+  ["branch", (flags) => flags.branch !== undefined],
+];
+
 function parseFlags(args: readonly string[]): ParsedFlags {
   const out: ParsedFlags = { json: false, summary: false, all: false, noCache: false, positionals: [] };
 
@@ -935,6 +956,14 @@ export async function runQaCommand(
   }
   if (flags.positionals.length === 1 && flags.positionals[0].trim() === "") {
     return fail("target directory must not be empty");
+  }
+
+  const effectiveFlags = SUBCOMMAND_FLAGS[subcommand];
+  if (effectiveFlags !== undefined) {
+    const ineffective = FLAG_ORDER.find(([flag, present]) => !effectiveFlags.includes(flag) && present(flags));
+    if (ineffective !== undefined) {
+      return fail(`--${ineffective[0]} does not take effect for qa ${subcommand}.`);
+    }
   }
 
   const targetRoot = flags.positionals.length === 1
