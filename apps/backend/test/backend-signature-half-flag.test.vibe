@@ -1,0 +1,17 @@
+// spec/backend/bindingConsent.md, "EVM consent names one registered deployment, the authorized claim and an expected version"
+import { assert, describe, it } from "@effect/vitest"
+import { upperHalfSOf } from "../src/bindingConsent/signatures.vibe"
+
+const upper = "0x" + "11".repeat(32) + "ff".repeat(32) + "1b"
+const lower = "0x" + "11".repeat(32) + "11".repeat(32) + "1b"
+
+describe("consent signature half flag", () => {
+  it("flags no upper half on a malformed signature", () => {
+    assert.strictEqual(upperHalfSOf(upper.slice(2)), false)
+    assert.strictEqual(upperHalfSOf("zz" + upper.slice(2)), false)
+  })
+  it("flags the upper half of a shaped signature only", () => {
+    assert.strictEqual(upperHalfSOf(upper), true)
+    assert.strictEqual(upperHalfSOf(lower), false)
+  })
+})

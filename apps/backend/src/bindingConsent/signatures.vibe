@@ -84,9 +84,14 @@ export function wellFormedSignature(signature: string): boolean {
   return signaturePattern.test(signature)
 }
 
-export effect function consentSignature(terms: BindingTerms, signature: string, claimWallet: string) {
+export function upperHalfSOf(signature: string): boolean {
+  if (!wellFormedSignature(signature)) return false
   const body = signature.slice(2).toLowerCase()
-  const upperHalfS = recoveryBytes.includes(body.slice(128)) && body.slice(64, 128) > halfOrder
+  return recoveryBytes.includes(body.slice(128)) && body.slice(64, 128) > halfOrder
+}
+
+export effect function consentSignature(terms: BindingTerms, signature: string, claimWallet: string) {
+  const upperHalfS = upperHalfSOf(signature)
   const stored = canonicalSignature(signature)
   if (stored === undefined) return { stored: "", recoveredSigner: "", upperHalfS } satisfies ConsentSignature
   const recovered = recoverTypedData(try signedDefinition(bindingTypedData(terms)), stored)
