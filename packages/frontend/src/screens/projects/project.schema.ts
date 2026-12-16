@@ -38,7 +38,7 @@ const Bounty = Schema.Struct({
     grossMinor: Schema.String,
     asset: Schema.optional(Schema.Struct({ kind: Schema.Literals(["native", "stablecoin", "token"]), symbol: Schema.String })),
   }),
-  funding: Schema.Struct({ state: Schema.String }),
+  funding: Schema.Struct({ state: Schema.String, evidence: Schema.optional(Schema.String.check(Schema.makeFilter((value) => value.length >= 8 && value.length <= 500 && value.trim() === value, { expected: "a security bounty funding evidence is unpadded text within its bound" }))) }),
   capacity: Schema.optional(Schema.Struct({ closesAt: Schema.NullOr(Schema.String) })),
 });
 
