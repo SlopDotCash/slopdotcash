@@ -61,9 +61,19 @@ export function withoutHtmlComments(body: string): string {
     if (open < 0) {
       out = out + body.slice(i);
       i = body.length;
+    } else if (body.startsWith(">", open + 4)) {
+      out = out + body.slice(i, open);
+      i = open + 5;
+    } else if (body.startsWith("->", open + 4)) {
+      out = out + body.slice(i, open);
+      i = open + 6;
     } else {
       const close = findFrom(body, open + 4, "-->");
-      if (close < 0) {
+      const bangClose = findFrom(body, open + 4, "--!>");
+      if (bangClose >= 0 && (close < 0 || bangClose < close)) {
+        out = out + body.slice(i, open);
+        i = bangClose + 4;
+      } else if (close < 0) {
         out = out + body.slice(i, open);
         i = body.length;
       } else {
