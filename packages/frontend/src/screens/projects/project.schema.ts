@@ -63,7 +63,7 @@ export const ProjectRecord = Schema.Struct({
   rewardAsset: Schema.optional(Asset),
   securityBounty: Schema.optional(Bounty),
   escrow: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Struct({ network: Schema.String, vault: Schema.String, kind: Schema.optional(Schema.String) })) })),
-}).check(Schema.makeFilter((project) => { const identities = project.repositories.flatMap((repository) => repository.nodeId === undefined ? [] : [repository.nodeId]); return new Set(identities).size === identities.length; }, { expected: "project repository node ids are unique across its repositories" }));
+}).check(Schema.makeFilter((project) => { const ids = project.repositories.map((repository) => repository.id.toLowerCase()); const nodeIds = project.repositories.flatMap((repository) => repository.nodeId === undefined ? [] : [repository.nodeId]); return new Set(ids).size === ids.length && new Set(nodeIds).size === nodeIds.length; }, { expected: "project repository node ids are unique across its repositories" }));
 
 export type ProjectRecord = typeof ProjectRecord.Type;
 
