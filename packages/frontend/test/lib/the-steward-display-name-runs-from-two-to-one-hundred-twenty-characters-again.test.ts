@@ -19,10 +19,13 @@ it('reads a project where the steward display name runs from two to one hundred 
   expect(projectOf(projectOfFields({ steward: { displayName: "De", github: { profileUrl: "https://github.com/demo" } } }))).toBeDefined();
   expect(projectOf(projectOfFields({ steward: { displayName: "D".repeat(120), github: { profileUrl: "https://github.com/demo" } } }))).toBeDefined();
   expect(projectOf(projectOfFields({}))).toBeDefined();
+  expect(projectOf(projectOfFields({ steward: { displayName: "\u{1F600}".repeat(61), github: { profileUrl: "https://github.com/demo" } } }))).toBeDefined();
 });
 
 it('refuses a project where the steward display name runs from two to one hundred twenty characters does not hold (spec/frontend/projections.md, "Project visibility, collection and installation have separate predicates")', () => {
   expect(projectOf(projectOfFields({ steward: { displayName: "D", github: { profileUrl: "https://github.com/demo" } } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ steward: { displayName: "D".repeat(121), github: { profileUrl: "https://github.com/demo" } } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ steward: { displayName: "", github: { profileUrl: "https://github.com/demo" } } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ steward: { displayName: "\u{1F600}", github: { profileUrl: "https://github.com/demo" } } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ steward: { displayName: "\u{1F600}".repeat(121), github: { profileUrl: "https://github.com/demo" } } }))).toBeUndefined();
 });
