@@ -90,12 +90,50 @@ function text(value: unknown, field: string, { min = 1, max = 500, pattern }: Bo
 
 const httpsAddress = /^https:\/\/[^/\\\s]/iu;
 
-function url(value: unknown, field: string, expectedOrigin?: string, allowEmptyLabelHost = false): string {
+const ipv4Host = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/u;
+
+function nonPublicHost(hostname: string): boolean {
+  const host = hostname.replace(/^\[|\]$/gu, "").toLowerCase();
+  if (host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local")) return true;
+  const ipv4 = ipv4Host.exec(host);
+  if (ipv4 !== null) {
+    const [first = 0, second = 0, third = 0] = ipv4.slice(1).map(Number);
+    return (
+      first === 0 ||
+      first === 10 ||
+      first === 127 ||
+      (first === 100 && second >= 64 && second <= 127) ||
+      (first === 169 && second === 254) ||
+      (first === 172 && second >= 16 && second <= 31) ||
+      (first === 192 && second === 0 && (third === 0 || third === 2)) ||
+      (first === 192 && second === 88 && third === 99) ||
+      (first === 192 && second === 168) ||
+      (first === 198 && second >= 18 && second <= 19) ||
+      (first === 198 && second === 51 && third === 100) ||
+      (first === 203 && second === 0 && third === 113) ||
+      first >= 224
+    );
+  }
+  if (host.includes(":")) {
+    if (host === "::" || host === "::1" || host.startsWith("2001:db8:")) return true;
+    const mapped = /^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/u.exec(host);
+    if (mapped !== null) {
+      const high = Number.parseInt(mapped[1] ?? "0", 16);
+      const low = Number.parseInt(mapped[2] ?? "0", 16);
+      return nonPublicHost(`${high >> 8}.${high & 255}.${low >> 8}.${low & 255}`);
+    }
+    const head = Number.parseInt(host.split(":")[0] || "0", 16);
+    return (head & 0xfe00) === 0xfc00 || (head & 0xffc0) === 0xfe80 || (head & 0xff00) === 0xff00;
+  }
+  return false;
+}
+
+function url(value: unknown, field: string, expectedOrigin?: string, historical = false): string {
   const result = text(value, field, { max: 500 });
   const parsed = URL.parse(result);
   if (parsed === null) fail(`${field} is not a URL`);
   const hostname = parsed.hostname.replace(/\.$/u, "");
-  if (!httpsAddress.test(result) || parsed.protocol !== "https:" || parsed.username !== "" || parsed.password !== "" || parsed.hash !== "" || (expectedOrigin !== undefined && parsed.origin !== expectedOrigin) || (!allowEmptyLabelHost && hostname.split(".").some((label) => label === ""))) fail(`${field} is not an allowed HTTPS URL`);
+  if (!httpsAddress.test(result) || parsed.protocol !== "https:" || parsed.username !== "" || parsed.password !== "" || parsed.hash !== "" || (expectedOrigin !== undefined && parsed.origin !== expectedOrigin) || (!historical && (hostname.split(".").some((label) => label === "") || nonPublicHost(hostname)))) fail(`${field} is not an allowed HTTPS URL`);
   return result;
 }
 
