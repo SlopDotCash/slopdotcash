@@ -177,14 +177,14 @@ function safeModuleName(file: string, specDir: string): string {
   }
 }
 
-function stripComments(text: string): string {
+export function stripComments(text: string): string {
   let out = "";
   let mode: "" | '"' | "//" | "/*" = "";
   for (let i = 0; i < text.length; i++) {
     const ch = text[i];
     if (mode === "" && ch === '"') { mode = '"'; out += ch; }
     else if (mode === "" && ch === "/" && text[i + 1] === "/") { mode = "//"; i++; }
-    else if (mode === "" && ch === "/" && text[i + 1] === "*") { mode = "/*"; i++; }
+    else if (mode === "" && ch === "/" && text[i + 1] === "*") { mode = "/*"; out += " "; i++; }
     else if (mode === "") out += ch;
     else if (mode === '"') {
       out += ch;
