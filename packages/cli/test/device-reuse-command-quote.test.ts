@@ -52,6 +52,20 @@ describe("device reuse commands", () => {
     expect(await commandsFor("my app")).toEqual(["pnpm cli device --android --app 'my app' --port 5173"]);
   });
 
+  test("escapes an embedded single quote so the printed command stays one --app value", async () => {
+    expect(await commandsFor("o'clock")).toEqual(["pnpm cli device --android --app 'o'\\''clock' --port 5173"]);
+  });
+
+  test("single-quotes a command substitution so pasting the printed command cannot run it", async () => {
+    expect(await commandsFor("$(touch pwned)")).toEqual([
+      "pnpm cli device --android --app '$(touch pwned)' --port 5173",
+    ]);
+  });
+
+  test("single-quotes a backtick sequence so pasting the printed command cannot run it", async () => {
+    expect(await commandsFor("`id`")).toEqual(["pnpm cli device --android --app '`id`' --port 5173"]);
+  });
+
   test("leaves a plain app path unquoted", async () => {
     expect(await commandsFor("apps/custom")).toEqual(["pnpm cli device --android --app apps/custom --port 5173"]);
   });
