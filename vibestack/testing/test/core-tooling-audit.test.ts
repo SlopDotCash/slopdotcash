@@ -144,6 +144,27 @@ describe("redact.ts secret leak and DAG fixes", () => {
     expect(findSecrets({ session_id: value }).length).toBeGreaterThan(0);
     expect(redactPayload({ session_count: 3 })).toEqual({ session_count: 3 });
   });
+
+  it("redacts NetBird and Clay and Devin and Scrapfly credentials and flags them in findSecrets", () => {
+    const tokens = [
+      `nbp_${"a1".repeat(16)}`,
+      `nbp_${"b2".repeat(16)}`,
+      `clay_scoped_${"c3".repeat(16)}`,
+      `clay_scoped_${"d4".repeat(16)}`,
+      `cog_${"e5".repeat(16)}`,
+      `cog_${"f6".repeat(16)}`,
+      `scp-live-${"a7".repeat(16)}`,
+      `scp-live-${"b8".repeat(16)}`,
+    ];
+    for (const token of tokens) {
+      expect(redactStringSecrets(`leak ${token} end`)).toBe("leak [REDACTED] end");
+      expect(findSecrets({ note: token }).length).toBeGreaterThan(0);
+      expect(findSecrets(redactPayload({ note: token }))).toEqual([]);
+    }
+    const benign = "nbp_short clay_scoped_short cog_short scp-live-short";
+    expect(redactStringSecrets(benign)).toBe(benign);
+    expect(findSecrets({ note: benign })).toEqual([]);
+  });
 });
 
 describe("eslint.ts security, bypass, and false-positive fixes", () => {
