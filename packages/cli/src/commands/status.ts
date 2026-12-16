@@ -44,11 +44,22 @@ function listSpecs(rootDir: string): readonly string[] {
     .sort();
 }
 
+const WORKSPACE_READ_ERROR_CODES = new Set(["EACCES", "EISDIR", "ELOOP", "ENOENT", "ENOTDIR", "EPERM"]);
+
+function isWorkspaceReadError(error: unknown): boolean {
+  const code = (error as NodeJS.ErrnoException | null)?.code;
+  return typeof code === "string" && WORKSPACE_READ_ERROR_CODES.has(code);
+}
+
 function listWorkspacePackages(rootDir: string): readonly PackageSummary[] {
   let globs: readonly string[];
   try {
     globs = workspaceGlobs(rootDir);
-  } catch {
+  } catch (error) {
+    // Only an unreadable workspace file falls back to the default globs.
+    // Anything else (e.g. a future parse failure) must surface, not be
+    // silently reported as the apps/*/packages/* layout.
+    if (!isWorkspaceReadError(error)) throw error;
     globs = [];
   }
   const results: PackageSummary[] = [];
