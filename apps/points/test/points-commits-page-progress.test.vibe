@@ -1,0 +1,70 @@
+// spec/points/census.md, "Pages follow the cursor chain and a changed count stops the pass"
+import { assert, it } from "@effect/vitest"
+import { completeOutcomeCommits } from "../src/collect/merged/commits.vibe"
+import type { NodeReference } from "../src/collect/merged/wire.vibe"
+import { Graphql } from "../src/ingestion/graphql.vibe"
+
+const mergedAt = "2026-12-01T00:00:00Z"
+const baseRefOid = "d".repeat(40)
+const headRefOid = "c".repeat(40)
+
+function commit(id: string, digit: string) {
+  return { id, oid: digit.repeat(40), parentCount: 1, author: null }
+}
+
+function edge(id: string, digit: string) {
+  return { commit: { id, oid: digit.repeat(40), parents: { totalCount: 1 }, author: null } }
+}
+
+const reference = {
+  id: "PR_1",
+  kind: "PullRequest",
+  outcome: {
+    id: "PR_1", number: 7, title: "Example", url: "https://github.com/ExampleOrg/example/pull/7", body: "",
+    createdAt: mergedAt, updatedAt: mergedAt, mergedAt, headRefOid, author: null, additions: 0, deletions: 0,
+    baseRefName: "develop", commits: null,
+  },
+  commitPage: {
+    totalCount: 3, pageInfo: { hasNextPage: true, endCursor: "cursor-0" }, baseRefOid, headRefOid,
+    commits: [commit("C_1", "1")],
+  },
+} satisfies NodeReference
+
+interface Page {
+  readonly nodes: ReadonlyArray<ReturnType<typeof edge>>
+  readonly hasNextPage: boolean
+  readonly endCursor: string | null
+}
+
+effect function checked(page: (reads: number) => Page) {
+  const counter = { reads: 0 }
+  const unsupported = () => die("Unexpected commit provider method")
+  provide Layer.succeed(Graphql, {
+    compareCommitPage: unsupported, ensureBudget: () => Effect.void, availableBudget: () => succeed(1000),
+    tryReferenceDiscussion: unsupported, requestCount: () => succeed(counter.reads), rateLimit: unsupported,
+    execute: (_query, _variables) => effect {
+      counter.reads += 1
+      const current = page(counter.reads)
+      return { node: { id: "PR_1", state: "MERGED", mergedAt, baseRefName: "develop", baseRefOid, headRefOid, commits: { totalCount: 3, pageInfo: { hasNextPage: current.hasNextPage, endCursor: current.endCursor }, nodes: current.nodes } } }
+    },
+  }) {
+    const result = completeOutcomeCommits(reference, { owner: "ExampleOrg", name: "example" }) catch (error) => `${error._tag}: ${error.message}`
+    return { result: typeof result === "string" ? result : (result ?? []).map((entry) => entry.oid), reads: counter.reads }
+  }
+}
+
+it.effect('Commit collection refuses a page that adds no new commits instead of paging on with fresh cursors (spec/points/census.md, "Pages follow the cursor chain and a changed count stops the pass")', () => effect {
+  const emptyPage = try checked((reads) => ({ nodes: [], hasNextPage: reads < 8, endCursor: `empty-${reads}` }))
+  const duplicate = try checked((reads) => ({ nodes: [edge("C_1", "1")], hasNextPage: reads < 8, endCursor: `duplicate-${reads}` }))
+  const honest = try checked((reads) => reads === 1
+    ? { nodes: [edge("C_2", "2")], hasNextPage: true, endCursor: "cursor-1" }
+    : { nodes: [edge("C_3", "3")], hasNextPage: false, endCursor: null })
+  try Effect.try(() => assert.deepStrictEqual(
+    { emptyPage, duplicate, honest },
+    {
+      emptyPage: { result: "MergedRecordInvalid: PR #7 commits pagination did not advance: page added no new commits but claims another page", reads: 1 },
+      duplicate: { result: "MergedRecordInvalid: PR #7 commits pagination did not advance: page added no new commits but claims another page", reads: 1 },
+      honest: { result: ["1".repeat(40), "2".repeat(40), "3".repeat(40)], reads: 2 },
+    },
+  ))
+})

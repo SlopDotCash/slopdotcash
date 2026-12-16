@@ -190,6 +190,7 @@ export effect function completeOutcomeCommits(reference: NodeReference, reposito
   }
   let pageInfo = firstPage.totalCount > pullRequestCommitListLimit ? { hasNextPage: false, endCursor: null } : firstPage.pageInfo
   const cursors = new Set<string>()
+  const seenOids = new Set(commits.map((commit) => commit.oid))
   while (pageInfo.hasNextPage) {
     const cursor = pageInfo.endCursor
     if (cursor === null || cursor === "" || cursors.has(cursor)) throw new MergedRecordInvalid({ message: `PR #${outcome.number} commits cursor is missing or repeated` })
@@ -200,8 +201,12 @@ export effect function completeOutcomeCommits(reference: NodeReference, reposito
     if (node.baseRefName !== outcome.baseRefName || node.baseRefOid !== firstPage.baseRefOid || node.headRefOid !== firstPage.headRefOid || node.commits.totalCount !== firstPage.totalCount) {
       throw new MergedRecordInvalid({ message: `PR #${outcome.number} changed during commit collection`, churn: true })
     }
-    commits.push(...try outcomeCommitsOf(node.commits.nodes, "data.node.commits"))
+    const pageCommits = try outcomeCommitsOf(node.commits.nodes, "data.node.commits")
+    let added = 0
+    for (const commit of pageCommits) if (!seenOids.has(commit.oid)) { seenOids.add(commit.oid); added += 1 }
+    commits.push(...pageCommits)
     pageInfo = node.commits.pageInfo
+    if (pageInfo.hasNextPage && added === 0) throw new MergedRecordInvalid({ message: `PR #${outcome.number} commits pagination did not advance: page added no new commits but claims another page` })
   }
   if (commits.length !== firstPage.totalCount || new Set(commits.map((commit) => commit.oid)).size !== firstPage.totalCount || new Set(commits.map((commit) => commit.id)).size !== firstPage.totalCount) {
     throw new MergedRecordInvalid({ message: `PR #${outcome.number} commit totals do not match complete unique evidence` })
