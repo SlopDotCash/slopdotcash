@@ -2,10 +2,11 @@
 import type { Amount } from "../../gen/settlement__money.ts";
 
 const DECIMAL = /^(?:0|[1-9][0-9]{0,38})$/u;
+const MAX_U128 = (1n << 128n) - 1n;
 
 /** @throws {never} */
 export function decimalAmount(text: string): Amount | undefined {
-  if (!DECIMAL.test(text)) return undefined;
+  if (!DECIMAL.test(text) || BigInt(text) > MAX_U128) return undefined;
   const limbs: number[] = [];
   for (let end = text.length; end > 0; end -= 3) limbs.push(Number(text.slice(Math.max(0, end - 3), end)));
   return limbs;
