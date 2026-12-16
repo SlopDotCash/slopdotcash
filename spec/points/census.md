@@ -779,8 +779,10 @@ closes. The relation closure is applied again to the merged records, and
 every item it newly reaches is read too, until nothing new is reached. Each
 later round reads only the items newly reached, and those read earlier whose
 kind of record changed, and adds them to what was already read. A delta reads
-at most six rounds and at most 5,000 items again; past either limit it stops
-and the run reads everything instead. Which pull requests get full detail is
+at most six rounds and at most 40,000 items again; past either limit it stops
+and the run reads everything instead (operator decision, 16 December 2026: the
+limit was 5,000, and one six-hour delta now meets about 18,000 identifiers,
+4,490 of them new pull requests). Which pull requests get full detail is
 decided from the review counts known at that point, as a full read decides it
 before hydration; the two can differ only when a review count changes while
 the delta reads it, and the pull request whose kind then changes is read
@@ -801,16 +803,16 @@ pure def lawUntouchedInWindowIsCarried(baseHas: bool): bool = presentAfterMerge(
 pure def lawLeftTheWindowIsDropped(baseHas: bool, reread: bool, freshHas: bool): bool =
   not(presentAfterMerge(baseHas, reread, freshHas, false))
 pure val deltaMaxRounds = 6
-pure val deltaMaxItems = 5000
+pure val deltaMaxItems = 40000
 type DeltaRound = DeltaReadOn | DeltaTooManyRounds | DeltaTooManyItems
 pure def deltaRound(deltaRoundNumber: int, rereadCount: int, maxRounds: int, maxItems: int): DeltaRound =
   if (rereadCount > maxItems) DeltaTooManyItems else if (deltaRoundNumber > maxRounds) DeltaTooManyRounds else DeltaReadOn
 pure def lawDeltaReadsAtMostSixRounds(deltaRoundNumber: int, rereadCount: int): bool =
   deltaRound(deltaRoundNumber, rereadCount, deltaMaxRounds, deltaMaxItems) == DeltaReadOn implies deltaRoundNumber <= deltaMaxRounds
-pure def lawDeltaReadsAtMostFiveThousandItems(deltaRoundNumber: int, rereadCount: int): bool =
+pure def lawDeltaReadsAtMostFortyThousandItems(deltaRoundNumber: int, rereadCount: int): bool =
   deltaRound(deltaRoundNumber, rereadCount, deltaMaxRounds, deltaMaxItems) == DeltaReadOn implies rereadCount <= deltaMaxItems
 pure val deltaRoundNumberValues = Set(1, 6, 7)
-pure val rereadCountValues = Set(0, 5000, 5001)
+pure val rereadCountValues = Set(0, 40000, 40001)
 pure def lawMergeIsIdempotent(baseHas: bool, reread: bool, freshHas: bool, inWindow: bool): bool =
   presentAfterMerge(presentAfterMerge(baseHas, reread, freshHas, inWindow), reread, freshHas, inWindow) ==
     presentAfterMerge(baseHas, reread, freshHas, inWindow)
@@ -894,7 +896,7 @@ the base is not usable (older than 8 days, a
 last full read in the future, or another rules or registry digest),
 when the base lacks a section the delta needs (its saved acceptance answers,
 or a saved decision in an older shape, which is then simply not reused), and
-when the delta stops itself (more than six rounds or 5,000 items read again,
+when the delta stops itself (more than six rounds or 40,000 items read again,
 or a repository whose node id on GitHub is not the one the registry records,
 which a full read does not compare unless the repository was renamed).
 A delta or verify run that read everything records `full` everywhere it
