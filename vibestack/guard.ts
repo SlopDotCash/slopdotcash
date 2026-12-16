@@ -273,11 +273,45 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+/** A LibreOffice option whose value is the next word, apart from the conversion options below. */
+const SOFFICE_VALUES = new Set(["--display", "--pt", "--printer-name"]);
+
+/**
+ * The files a `soffice --convert-to` command writes: for each file named after the option, its name with the last
+ * extension taken off and the converted format's put on, in the `--outdir` directory or the working directory,
+ * overwriting a file of that name already there. The format is the part before any `:` filter name, the last
+ * `--convert-to` and `--outdir` are the ones that take effect, and `--outdir` counts only directly after the
+ * conversion options, as LibreOffice itself requires. Files named before `--convert-to`, or after a switch that
+ * treats following files another way (`--cat`, `--view`, `-p` and the like), are not converted, and neither is a
+ * command asking for help or the version, or one using the `--convert-to=…` form LibreOffice rejects.
+ */
+function sofficeWrites(rest: string[]): string[] {
+  let format: string | undefined, outdir: string | undefined, converting = false, afterConvert = false;
+  const inputs: string[] = [];
+  for (let at = 0; at < rest.length; at++) {
+    const word = rest[at]!;
+    if (/^(?:--help|-h|-\?|--version)$/.test(word)) return [];
+    if (word === "--convert-to") { format = rest[++at]; converting = true; afterConvert = true; continue; }
+    if (word === "--outdir") { if (!afterConvert) return []; outdir = rest[++at]; continue; }
+    if (word === "--convert-images-to") { if (!afterConvert) return []; at++; continue; }
+    if (SOFFICE_VALUES.has(word)) { at++; afterConvert = false; continue; }
+    if (word === "--protector") { at += 2; afterConvert = false; continue; }
+    if (/^--(?:cat|script-cat|print-to-file|view|show)$/.test(word) || word === "-p" || word === "-o" || word === "-n") { converting = false; afterConvert = false; continue; }
+    if (word.startsWith("-")) { if (/^--(?:convert-to|outdir|convert-images-to)=/.test(word)) return []; afterConvert = false; continue; }
+    afterConvert = false;
+    if (converting && word !== "-" && !word.startsWith("macro:")) inputs.push(word);
+  }
+  const extension = format?.split(":")[0];
+  if (!extension || extension.includes("/")) return [];
+  return inputs.map((input) => path.join(outdir ?? ".", `${path.basename(input).replace(/(?<=.)\.[^/.]+$/, "")}.${extension}`));
+}
+
+/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and the files `soffice --convert-to` converts to, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
   return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    const converted = verb === "soffice" || verb === "libreoffice" ? sofficeWrites(rest) : [];
+    return [...writes, ...converted, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
