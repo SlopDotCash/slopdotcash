@@ -49,7 +49,7 @@ const Participation = Schema.Union([
 
 const CopyrightTerms = Schema.Struct({
   model: Schema.Literals(["sponsor-owned", "contributor-retained", "mixed", "unknown"]),
-  claimedLegalHolder: Schema.NullOr(Schema.String.check(Schema.makeFilter((value) => value.length >= 1 && value.length <= 240, { expected: "project copyright model matches its claimed legal holder" }))),
+  claimedLegalHolder: Schema.NullOr(Schema.String.check(Schema.makeFilter((value) => value.trim().length >= 1 && value.length <= 240, { expected: "project copyright model matches its claimed legal holder" }))),
 }).check(Schema.makeFilter((copyright) => copyright.model === "sponsor-owned" ? copyright.claimedLegalHolder !== null : copyright.claimedLegalHolder === null, { expected: "project copyright model matches its claimed legal holder" }));
 
 export const ProjectRecord = Schema.Struct({
