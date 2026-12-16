@@ -890,7 +890,11 @@ export function parseAderynJson(jsonText: string): SolidityAuditResult {
     }));
     return { ok: findings.length === 0, tool: "aderyn", findings };
   } catch {
-    return { ok: true, tool: "aderyn", findings: [] };
+    return {
+      ok: false,
+      tool: "aderyn",
+      findings: [{ severity: "High", check: "aderyn", description: "Aderyn report was not valid JSON" }],
+    };
   }
 }
 
