@@ -1,0 +1,14 @@
+// spec/backend/recruitingOptIn.md, "Recruiting opt-in starts off by default and never exposes a member's email"
+import { assert, describe, it } from "@effect/vitest"
+import { stringArrayOf } from "../src/recruiting/store.vibe"
+
+describe("recruiting stored tokens", () => {
+  it("serves no empty or repeated stored token", () => {
+    assert.deepStrictEqual(stringArrayOf('["TypeScript", " typescript ", "", "  ", 7, "Go"]'), ["TypeScript", "Go"])
+    assert.deepStrictEqual(stringArrayOf("not json"), [])
+    assert.deepStrictEqual(stringArrayOf(null), [])
+  })
+  it("keeps named tokens in order", () => {
+    assert.deepStrictEqual(stringArrayOf('["Go", "Rust"]'), ["Go", "Rust"])
+  })
+})

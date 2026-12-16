@@ -47,11 +47,26 @@ schema TokenRow { readonly token: string }
 const dayMs = 24 * 60 * 60 * 1000
 const duplicateWindowMs = 30 * dayMs
 
+export function stringArrayOf(raw: string | null): ReadonlyArray<string> {
+  if (raw === null) return []
+  let parsed: unknown
+  try { parsed = JSON.parse(raw) } catch { return [] }
+  if (!Array.isArray(parsed)) return []
+  const seen = new Set<string>()
+  const out: string[] = []
+  for (const entry of parsed) {
+    if (typeof entry !== "string") continue
+    const trimmed = entry.trim()
+    const key = trimmed.toLowerCase()
+    if (trimmed === "" || seen.has(key)) continue
+    seen.add(key)
+    out.push(trimmed)
+  }
+  return out
+}
+
 effect function parseStringArray(raw: string | null) {
-  if (raw === null) return [] as ReadonlyArray<string>
-  const parsed = Effect.try(() => JSON.parse(raw) as unknown) catch () => []
-  if (!Array.isArray(parsed)) return [] as ReadonlyArray<string>
-  return parsed.filter((entry): entry is string => typeof entry === "string")
+  return stringArrayOf(raw)
 }
 
 export effect function isMemberPublic(githubId: string) {
