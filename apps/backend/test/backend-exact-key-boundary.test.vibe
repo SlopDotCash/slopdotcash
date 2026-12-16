@@ -1,0 +1,16 @@
+// spec/backend/accounts.md, "Active memberships are public and a hide request is refused"
+import { assert, describe, it } from "@effect/vitest"
+import { keysOf } from "../src/accounts/routes/membership.vibe"
+
+describe("exact key boundary", () => {
+  it("names each key boundary", () => {
+    assert.notStrictEqual(keysOf({ "challengeId,signature": 1 }), "challengeId,signature")
+    assert.notStrictEqual(keysOf({ "a,b": 1, c: 2 }), keysOf({ a: 1, "b,c": 2 }))
+    assert.notStrictEqual(keysOf({ "a\\,b": 1 }), keysOf({ "a\\": 1, b: 2 }))
+  })
+  it("keeps shaped key lists", () => {
+    assert.strictEqual(keysOf({ challengeId: 1, signature: 2 }), "challengeId,signature")
+    assert.strictEqual(keysOf({ public: true }), "public")
+    assert.strictEqual(keysOf({}), "")
+  })
+})
