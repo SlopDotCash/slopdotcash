@@ -46,6 +46,16 @@ function pathOf(repository: ListedRepository) {
   return URL.parse(repository.githubUrl)?.pathname.replace(/^\/|\/$/gu, "") ?? ""
 }
 
+export function listedPathsOf(repositories: ReadonlyArray<ListedRepository>): ReadonlyArray<string> {
+  const seen = new Set<string>()
+  return repositories.map(pathOf).filter(validRepositoryPath).filter((path) => {
+    const key = path.toLowerCase()
+    if (seen.has(key)) return false
+    seen.add(key)
+    return true
+  })
+}
+
 function intakeOf(settings: SlopbotSettings | undefined) {
   const cap = settings?.intakeCap
   return cap !== undefined && Number.isSafeInteger(cap) && cap >= minCap && cap <= maxCap
@@ -76,7 +86,7 @@ effect function registered() {
     const listing = try listingOf(row)
     projects.push({
       projectId: row.id,
-      listed: listing.repositories.map(pathOf).filter(validRepositoryPath),
+      listed: listedPathsOf(listing.repositories),
       measured: listing.status === "active" && listing.listingTier !== "retired",
       intake: intakeOf(listing.slopbot),
       label: labelOf(listing.slopbot),

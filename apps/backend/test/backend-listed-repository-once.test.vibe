@@ -1,0 +1,12 @@
+// spec/backend/mergeActivity.md, "A path the project no longer lists is never read again and the next run deletes its row"
+import { assert, describe, it } from "@effect/vitest"
+import { listedPathsOf } from "../src/projects/mergeActivity/job.vibe"
+
+describe("listed repository once", () => {
+  it("reads a listed repository once however it is spelled", () => {
+    assert.deepStrictEqual(listedPathsOf([{ id: "Ada/One" }, { id: "ada/one" }, { id: "x", githubUrl: "https://github.com/ADA/ONE" }]), ["Ada/One"])
+  })
+  it("keeps distinct listed repositories", () => {
+    assert.deepStrictEqual(listedPathsOf([{ id: "ada/one" }, { id: "ada/two" }]), ["ada/one", "ada/two"])
+  })
+})
