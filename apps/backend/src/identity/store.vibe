@@ -1,6 +1,6 @@
 // spec/backend/identity.md, "A flow starts pending, carries its audience and mode, and expires after five minutes"; spec/backend/identity.md, "A website flow belongs to the browser that started it"; spec/backend/identity.md, "The callback claims a pending flow once and clears its verifier before contacting GitHub"; spec/backend/identity.md, "At most one poll receives the flow's identity"; spec/backend/identity.md, "The assertion is consumed atomically by its own audience before it expires"; spec/backend/identity.md, "Time advances and the hourly job removes only expired rows"
 import { isoAt, nowSeconds } from "@repo/platform/clock"
-import { D1, type Statement, decoded, first, sql } from "@repo/platform/d1"
+import { D1, RowMismatch, type Statement, decoded, first, sql } from "@repo/platform/d1"
 import { type Decision, type Rows, load, update } from "@repo/platform/stored"
 import { type Audience, type Event, type FlowMode, type Identity, type PollOutcome, type RateScope, Rejected, admitted, apply, assertionLifetime, flowById, flowLifetime, hasAssertion, limitOf, live, pollOutcome } from "../../gen/backend__identity.effect.vibe"
 import { IdentitySettings } from "./config.vibe"
@@ -297,8 +297,16 @@ export effect function consume(token: string, audience: Audience) {
   })
 }
 
+export function expiredWindowViewsOf(found: ReadonlyArray<WindowRow>): ReadonlyArray<WindowView> | undefined {
+  const keys = found.map((row) => `${row.request_count}:${row.expires_at}`)
+  const shaped = new Set(keys).size === keys.length
+    && found.every((row) => Number.isSafeInteger(row.request_count) && row.request_count >= 1 && Number.isSafeInteger(row.expires_at) && row.expires_at > 0)
+  return shaped ? found.map((row) => ({ scope: "StartScope", counted: { count: row.request_count, expiresAt: row.expires_at } }) satisfies WindowView) : undefined
+}
+
 effect function expiredFrom([flows = [], assertions = [], windows = []]: ReadonlyArray<Rows>, now: number) {
-  const views = (try decoded(WindowRow, windows, "identity rate window")).map((row) => ({ scope: "StartScope", counted: { count: row.request_count, expiresAt: row.expires_at } }) satisfies WindowView)
+  const views = expiredWindowViewsOf(try decoded(WindowRow, windows, "identity rate window"))
+  if (views === undefined) throw new RowMismatch({ text: "identity rate window", issue: "a stored identity rate window row is not shaped" })
   return try expiredState(now, try decoded(FlowRow, flows, "identity flow"), try decoded(AssertionRow, assertions, "identity assertion"), views)
 }
 

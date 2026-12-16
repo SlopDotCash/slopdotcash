@@ -1,0 +1,16 @@
+// spec/backend/identity.md, "Time advances and the hourly job removes only expired rows"
+import { assert, describe, it } from "@effect/vitest"
+import { expiredWindowViewsOf } from "../src/identity/store.vibe"
+
+describe("identity window row", () => {
+  it("decodes no unshaped expired window", () => {
+    assert.strictEqual(expiredWindowViewsOf([{ request_count: 0, expires_at: 100 }]), undefined)
+    assert.strictEqual(expiredWindowViewsOf([{ request_count: 1.5, expires_at: 100 }]), undefined)
+    assert.strictEqual(expiredWindowViewsOf([{ request_count: 1, expires_at: -1 }]), undefined)
+    assert.strictEqual(expiredWindowViewsOf([{ request_count: 1, expires_at: 100 }, { request_count: 1, expires_at: 100 }]), undefined)
+  })
+  it("keeps a shaped expired window", () => {
+    assert.strictEqual(expiredWindowViewsOf([{ request_count: 2, expires_at: 100 }])?.[0]?.counted.count, 2)
+    assert.strictEqual(expiredWindowViewsOf([])?.length, 0)
+  })
+})
