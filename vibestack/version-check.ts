@@ -6,7 +6,7 @@ import path from "node:path";
 
 export const GITHUB_RELEASES_BASE = "https://github.com/lalalune/vibestack/releases";
 const LATEST_RELEASE_URL = `${GITHUB_RELEASES_BASE}/latest`;
-const RELEASE_TAG_PATH_RE = /\/releases\/tag\/([^/?#]+)$/;
+const RELEASE_TAG_PATH_RE = /\/releases\/tag\/([^/?#]+)(?:[/?#].*)?$/;
 const SEMVER_RE = /^v?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-((?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*)(?:\.(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*))*))?(?:\+[0-9a-zA-Z-]+(?:\.[0-9a-zA-Z-]+)*)?$/;
 const MOVING_LATEST_URL_RE = /\/lalalune\/vibestack\/releases\/latest\/download\/vibestack\.tgz(?:$|[?#])/i;
 
@@ -271,7 +271,7 @@ export function writeVersionCache(cacheFile: string, entry: VersionCacheEntry): 
   }
 }
 
-function parseTagFromUrl(url: string): string | undefined {
+export function parseTagFromUrl(url: string): string | undefined {
   const tag = RELEASE_TAG_PATH_RE.exec(url)?.[1];
   return tag ? parseSemver(tag)?.raw : undefined;
 }
