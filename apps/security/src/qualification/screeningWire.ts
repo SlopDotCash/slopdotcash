@@ -101,6 +101,7 @@ export function boundedFetch(gate: WireGate, dryRun: boolean, spentMicroUsd: num
     if (priceBoundMicroUsd(bytes) > maximumMicroUsd) stop("price-bound");
     if (spentMicroUsd + maximumMicroUsd > totalMaximumMicroUsd) stop("total-over-budget");
     if (dryRun) stop("dry-run");
+    if (gate.sent) stop("request-bound");
     gate.sent = true;
     return send(request.url, { method: "POST", headers: request.headers, body, redirect: "manual", signal: request.signal });
   };
