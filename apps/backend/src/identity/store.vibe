@@ -82,8 +82,9 @@ function viewOf(scope: RateScope, counted: Counted | undefined): WindowView | un
   return counted === undefined ? undefined : { scope, counted }
 }
 
-function priorOf(scope: RateScope, counted: Counted): WindowView | undefined {
-  return counted.count === 1 ? undefined : { scope, counted: { count: counted.count - 1, expiresAt: counted.expiresAt } }
+export function priorOf(scope: RateScope, counted: Counted): WindowView | undefined {
+  const whole = Number.isSafeInteger(counted.count) && counted.count > 1 && Number.isSafeInteger(counted.expiresAt) && counted.expiresAt >= 0
+  return whole ? { scope, counted: { count: counted.count - 1, expiresAt: counted.expiresAt } } : undefined
 }
 
 effect function limiter<A, E, R>(work: A!E!R) {

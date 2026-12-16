@@ -1,0 +1,15 @@
+// spec/backend/identity.md, "A flow starts pending, carries its audience and mode, and expires after five minutes"
+import { assert, describe, it } from "@effect/vitest"
+import { priorOf } from "../src/identity/store.vibe"
+
+describe("prior window count", () => {
+  it("reads no prior window from an unwhole count", () => {
+    assert.strictEqual(priorOf("StartScope", { count: 0, expiresAt: 100 }), undefined)
+    assert.strictEqual(priorOf("StartScope", { count: 2.5, expiresAt: 100 }), undefined)
+    assert.strictEqual(priorOf("StartScope", { count: 3, expiresAt: -1 }), undefined)
+  })
+  it("keeps the window before the counted request", () => {
+    assert.deepStrictEqual(priorOf("StartScope", { count: 3, expiresAt: 100 }), { scope: "StartScope", counted: { count: 2, expiresAt: 100 } })
+    assert.strictEqual(priorOf("StartScope", { count: 1, expiresAt: 100 }), undefined)
+  })
+})
