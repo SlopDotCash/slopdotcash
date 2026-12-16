@@ -35,11 +35,12 @@ const limbMaximum = { evm: maxU128, solana: maxU64 } as const satisfies Record<F
 
 /** @throws {never} */
 export function maxBaseUnitsFor(family: Family): bigint {
-  return family === "solana" ? MAX_SOLANA_BASE_UNITS : MAX_BASE_UNITS;
+  return family === "solana" ? MAX_SOLANA_BASE_UNITS : family === "evm" ? MAX_BASE_UNITS : 0n;
 }
 
 /** @throws {never} */
 export function withinNetworkRange(value: bigint, family: Family): boolean {
+  if (family !== "evm" && family !== "solana") return false;
   return value >= 0n && withinMaximum(toAmount(value), limbMaximum[family]);
 }
 
