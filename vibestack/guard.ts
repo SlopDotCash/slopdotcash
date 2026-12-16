@@ -112,11 +112,12 @@ function endOfSubstitution(s: string, i: number): number {
  * Words that run the command after them: each wrapper's options that take the next word as their value, and whether it
  * takes options at all. Keywords such as `then` take none; `--` ends any wrapper's options.
  */
-const WRAPPERS: Record<string, { options: boolean; values: Set<string>; letters: string }> = {
+const WRAPPERS: Record<string, { options: boolean; values: Set<string>; letters: string; operands?: number }> = {
   env: { options: true, values: new Set(["--unset", "--chdir", "--split-string"]), letters: "uCS" },
   sudo: { options: true, values: new Set(["--user", "--group", "--prompt", "--host", "--chdir", "--other-user", "--role", "--type"]), letters: "ugphCUrtD" },
   nice: { options: true, values: new Set(["--adjustment"]), letters: "n" },
   exec: { options: true, values: new Set(), letters: "a" },
+  timeout: { options: true, values: new Set(["--kill-after", "--signal"]), letters: "ks", operands: 1 },
   ...Object.fromEntries(["command", "time", "nohup"].map((name) => [name, { options: true, values: new Set<string>(), letters: "" }])),
   ...Object.fromEntries(["!", "then", "do", "else", "elif", "if", "while", "until", "{"].map((name) => [name, { options: false, values: new Set<string>(), letters: "" }])),
 };
@@ -139,11 +140,15 @@ export function simple(words: string[]): string[] {
     if (/^[A-Za-z_]\w*=/.test(words[at] ?? "")) { at++; continue; }
     const wrapper = Object.hasOwn(WRAPPERS, path.basename(words[at] ?? "")) ? WRAPPERS[path.basename(words[at]!)]! : undefined;
     if (!wrapper) break;
+    let operands = wrapper.operands ?? 0;
     for (at++; at < words.length; at++) {
       const word = words[at]!;
-      if (/^[A-Za-z_]\w*=/.test(word)) continue;
-      if (!wrapper.options || !word.startsWith("-")) break;
-      if (word === "--") { at++; break; }
+      if (operands === 0 && /^[A-Za-z_]\w*=/.test(word)) continue;
+      if (!wrapper.options || !word.startsWith("-")) {
+        if (operands > 0) { operands--; continue; }
+        break;
+      }
+      if (word === "--") { at++; if (operands > 0) at++; break; }
       if (takesValue(word, wrapper)) at++;
     }
   }
