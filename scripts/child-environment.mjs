@@ -38,12 +38,6 @@ export function childEnvironment(source = process.env, overrides = {}) {
     const value = source[name];
     if (typeof value === "string") environment[name] = value;
   }
-  if (environment.NO_COLOR !== undefined) {
-    // Playwright sets FORCE_COLOR for its web-server child. Translate the
-    // user's no-color preference so Node does not receive conflicting flags.
-    delete environment.NO_COLOR;
-    environment.FORCE_COLOR = "0";
-  }
   for (const [name, value] of Object.entries(overrides)) {
     if (typeof value !== "string") {
       throw new TypeError(
@@ -51,6 +45,17 @@ export function childEnvironment(source = process.env, overrides = {}) {
       );
     }
     environment[name] = value;
+  }
+  if (environment.NO_COLOR !== undefined) {
+    // Playwright sets FORCE_COLOR for its web-server child. Translate the
+    // user's no-color preference so Node does not receive conflicting flags.
+    // This runs after overrides so a NO_COLOR override cannot land beside an
+    // inherited FORCE_COLOR, and an explicit FORCE_COLOR override (with no
+    // NO_COLOR override) still wins over an inherited NO_COLOR.
+    delete environment.NO_COLOR;
+    if (!("FORCE_COLOR" in overrides) || "NO_COLOR" in overrides) {
+      environment.FORCE_COLOR = "0";
+    }
   }
   // Wrangler's banner starts an npm update request that can keep a completed
   // local migration alive after its timeout. Local checks use pinned tools;
