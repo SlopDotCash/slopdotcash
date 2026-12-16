@@ -500,11 +500,11 @@ function extractCommitSha(headers: Headers, parsedJson: unknown): string | undef
   return undefined;
 }
 
-function matchesCommitSha(actualSha: string | undefined, expectedSha: string): boolean {
+export function matchesCommitSha(actualSha: string | undefined, expectedSha: string): boolean {
   if (!actualSha) return false;
   const actual = actualSha.trim().toLowerCase();
   const expected = expectedSha.trim().toLowerCase();
-  if (actual.length < 7 || expected.length < 7) return false;
+  if (!/^[0-9a-f]{7,64}$/.test(actual) || !/^[0-9a-f]{7,64}$/.test(expected)) return false;
   return actual.startsWith(expected) || expected.startsWith(actual);
 }
 
