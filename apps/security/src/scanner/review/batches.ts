@@ -14,6 +14,18 @@ const ITEM_OVERHEAD_BYTES = 160;
 const BATCH_OVERHEAD_BYTES = 2_048;
 const MAX_BUNDLE_GAPS = 100;
 const partSuffix = /(?:#(?:part-\d+-of-\d+|signals))+$/u;
+const onePartSuffix = /(?:#(?:part-\d+-of-\d+|signals))$/u;
+
+/** @throws {never} */
+function isRiskyPath(id: string, risky: ReadonlySet<string>): boolean {
+  let candidate = id;
+  for (;;) {
+    if (risky.has(candidate)) return true;
+    const stripped = candidate.replace(onePartSuffix, "");
+    if (stripped === candidate) return false;
+    candidate = stripped;
+  }
+}
 
 export interface PlannedCall {
   readonly evidence: string;
@@ -93,7 +105,7 @@ function tier(id: string, risky: ReadonlySet<string>): number {
   if (path === DETERMINISTIC_COVERAGE_ID || id.startsWith("/slop-scan/symlink/") || id.startsWith("execution:") || id.startsWith("slop-skill-template/")) return 0;
   const lower = path.toLowerCase();
   const surfaces = surfacesOf(path);
-  if (risky.has(path) || surfaces.includes("installScripts") || surfaces.includes("agentInstructions") || surfaces.includes("manifests") || lower.startsWith(".github/") || /(?:^|\/)(?:dockerfile|containerfile|docker-compose[^/]*\.ya?ml)$/u.test(lower)) return 0;
+  if (isRiskyPath(id, risky) || surfaces.includes("installScripts") || surfaces.includes("agentInstructions") || surfaces.includes("manifests") || lower.startsWith(".github/") || /(?:^|\/)(?:dockerfile|containerfile|docker-compose[^/]*\.ya?ml)$/u.test(lower)) return 0;
   if (/(?:^|\/)(?:tests?|__tests__|spec|fixtures?|examples?|docs?)\//u.test(lower) || /\.(?:test|spec)\.[^/]+$/u.test(lower) || surfaces.includes("dependencies")) return 2;
   return 1;
 }
@@ -165,7 +177,7 @@ export function synthesisCall(inspection: RepositoryInspection, batches: Readonl
   const risky = new Set(inspection.riskSignals);
   const summarizedAliases = (entries: SameBytesOutsideBatches) => {
     const flaggedAliases = entries.flatMap((entry) => {
-      const paths = entry.paths.filter((path) => risky.has(path.replace(partSuffix, "")));
+      const paths = entry.paths.filter((path) => isRiskyPath(path, risky));
       return paths.length === 0 ? [] : [{ ...entry, paths }];
     });
     return { sources: entries.length, paths: entries.reduce((sum, entry) => sum + entry.paths.length, 0), ...(flaggedAliases.length > 0 ? { flaggedAliases } : {}) };
