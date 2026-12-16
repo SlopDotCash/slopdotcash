@@ -144,6 +144,25 @@ describe("redact.ts secret leak and DAG fixes", () => {
     expect(findSecrets({ session_id: value }).length).toBeGreaterThan(0);
     expect(redactPayload({ session_count: 3 })).toEqual({ session_count: 3 });
   });
+
+  it("redacts WakaTime and ReadMe and Samsara and Voyage API keys and flags them in findSecrets", () => {
+    const tokens = [
+      "waka_12345678-1234-4234-8234-123456789abc",
+      `waka_tok_${"A1".repeat(16)}`,
+      `rdme_${"a1".repeat(20)}`,
+      `samsara_api_${"A1".repeat(20)}`,
+      `pa-${"A1".repeat(20)}`,
+      `al-${"A1".repeat(20)}`,
+    ];
+    for (const token of tokens) {
+      expect(redactStringSecrets(`leak ${token} end`)).toBe("leak [REDACTED] end");
+      expect(findSecrets({ note: token }).length).toBeGreaterThan(0);
+      expect(findSecrets(redactPayload({ note: token }))).toEqual([]);
+    }
+    const benign = "wakatime waka_ prefix, readme rdme_ prefix, samsara samsara_api_ prefix, voyage pa- prefix";
+    expect(redactStringSecrets(benign)).toBe(benign);
+    expect(findSecrets({ note: benign })).toEqual([]);
+  });
 });
 
 describe("eslint.ts security, bypass, and false-positive fixes", () => {
