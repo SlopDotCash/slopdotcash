@@ -72,6 +72,8 @@ const CaseEvent = Schema.Struct({
 
 const Triager = Schema.Struct({ githubId: Schema.String, githubLogin: Schema.String, revokedAt: Schema.NullOr(Schema.String) });
 
+const named = Schema.String.check(Schema.isPattern(/^\S(?:.*\S)?$/u));
+
 export const SecurityCase = Schema.Struct({
   id: Schema.String,
   projectId: Schema.String,
@@ -79,9 +81,9 @@ export const SecurityCase = Schema.Struct({
   view: Schema.Literals(["restricted", "reporter", "financial"]),
   viewerRoles: Schema.Array(Schema.String),
   allowedActions: Schema.Array(Schema.String),
-  nextStep: Schema.String,
+  nextStep: named,
   nextStepDueAt: Schema.NullOr(Schema.String),
-  submissionState: Schema.String,
+  submissionState: named,
   receivedAt: Schema.NullOr(Schema.String),
   receivedAtSource: Schema.NullOr(Schema.String),
   policyRevision: Schema.NullOr(Schema.Number),
