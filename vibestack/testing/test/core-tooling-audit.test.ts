@@ -144,6 +144,27 @@ describe("redact.ts secret leak and DAG fixes", () => {
     expect(findSecrets({ session_id: value }).length).toBeGreaterThan(0);
     expect(redactPayload({ session_count: 3 })).toEqual({ session_count: 3 });
   });
+
+  it("redacts RWX and Cloudsmith and Close and BitGo credentials and flags them in findSecrets", () => {
+    const tokens = [
+      `rwx_pat_${"a1".repeat(16)}`,
+      `rwx_org_${"b2".repeat(16)}`,
+      `csa_${"c3".repeat(16)}`,
+      `csa_${"d4".repeat(16)}`,
+      `api_${"e5".repeat(11)}.${"f6".repeat(11)}`,
+      `api_${"a7".repeat(11)}.${"b8".repeat(11)}`,
+      `v2x${"c9".repeat(32)}`,
+      `v2x${"d0".repeat(32)}`,
+    ];
+    for (const token of tokens) {
+      expect(redactStringSecrets(`leak ${token} end`)).toBe("leak [REDACTED] end");
+      expect(findSecrets({ note: token }).length).toBeGreaterThan(0);
+      expect(findSecrets(redactPayload({ note: token }))).toEqual([]);
+    }
+    const benign = `rwx_pat_short rwx_org_short csa_short api_short v2x_short api_${"e5".repeat(11)}`;
+    expect(redactStringSecrets(benign)).toBe(benign);
+    expect(findSecrets({ note: benign })).toEqual([]);
+  });
 });
 
 describe("eslint.ts security, bypass, and false-positive fixes", () => {
