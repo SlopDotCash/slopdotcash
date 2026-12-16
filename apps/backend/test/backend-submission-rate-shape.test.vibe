@@ -1,0 +1,14 @@
+// spec/backend/submissionFeeTerms.md, "A SLOP rate is in force from its own hour, and the previous one still counts for 48 hours"
+import { assert, describe, it } from "@effect/vitest"
+import { rateOf } from "../src/submissionFee/rates.vibe"
+
+describe("submission rate shape", () => {
+  it("serves a shaped stored rate", () => {
+    assert.deepStrictEqual(rateOf({ effective_at: "2026-12-16T00:00:00.000Z", slop_per_usd: "12.5" }), { effectiveAt: "2026-12-16T00:00:00.000Z", slopPerUsd: "12.5" })
+  })
+  it("refuses an unshaped stored rate", () => {
+    assert.deepStrictEqual(rateOf({ effective_at: "2026-12-16", slop_per_usd: "12.5" }), undefined)
+    assert.deepStrictEqual(rateOf({ effective_at: "2026-12-16T00:00:00.000Z", slop_per_usd: "0" }), undefined)
+    assert.deepStrictEqual(rateOf({ effective_at: "2026-12-16T00:00:00.000Z", slop_per_usd: "1e3" }), undefined)
+  })
+})
