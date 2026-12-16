@@ -266,7 +266,14 @@ export function isSecretKeyName(key: string): boolean {
     return true;
   }
   const last = words.at(-1);
+  if (last === "code" && words.some((word) => word === "otp" || word === "totp")) return true;
   if (
+    last === "passcode" ||
+    last === "passcodes" ||
+    last === "otp" ||
+    last === "otps" ||
+    last === "totp" ||
+    last === "totps" ||
     last === "key" ||
     last === "keys" ||
     last === "token" ||
