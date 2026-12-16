@@ -36,6 +36,10 @@ export function isMarkedNetwork(label: string): label is NetworkMarkProps["netwo
   return Object.hasOwn(families, label);
 }
 
+export function networkFamilyOf(network: string): (typeof families)[NetworkMarkProps["network"]] | undefined {
+  return Object.hasOwn(families, network) ? families[network as NetworkMarkProps["network"]] : undefined;
+}
+
 const brand = {
   // eslint-disable-next-line design-system/no-literal-colors -- Base "The Square" blue
   base: "#0000ff",
@@ -86,9 +90,10 @@ function Mark({ network, className }: { network: (typeof families)[NetworkMarkPr
 
 /** A network's mark, named by its network. Show a network's state with a `Status` beside it. */
 export function NetworkMark({ network, showName = true, decorative = false, size, className, ...props }: NetworkMarkProps) {
+  const family = networkFamilyOf(network);
   return (
     <span aria-hidden={decorative || undefined} className={cn("inline-flex items-center gap-2", className)} {...props}>
-      <Mark network={families[network]} className={markVariants({ size })} />
+      {family === undefined ? null : <Mark network={family} className={markVariants({ size })} />}
       {decorative && !showName ? null : <span className={showName ? undefined : "sr-only"}>{network}</span>}
     </span>
   );
