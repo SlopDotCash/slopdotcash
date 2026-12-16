@@ -1,0 +1,26 @@
+// spec/backend/projects.md, "A project is one row of immutable revisions and separate application records"
+import { assert, describe, it } from "@effect/vitest"
+import { applicationRowShaped } from "../src/projects/owner/records.vibe"
+
+const digest = "d".repeat(64)
+const good = {
+  id: "app-1", project_id: "proj", manifest: "{}", manifest_sha256: digest, acceptance_criteria: "tests",
+  applicant_github_id: "42", applicant_github_login: "octo", submitted_at: "2026-12-01T00:00:00Z",
+  status: "pending", admin_notification: "queued", admin_notification_at: null, decided_at: null,
+  decided_by_github_id: null, decided_by_github_login: null, decision_reason: null, github_check: null,
+  expected_revision: null, change_reason: null, referrer_github_id: null, referrer_github_login: null,
+  applicant_cancelled_at: null,
+}
+
+describe("public application row", () => {
+  it("shows no unshaped application", () => {
+    assert.strictEqual(applicationRowShaped({ ...good, applicant_github_id: "0" }), false)
+    assert.strictEqual(applicationRowShaped({ ...good, applicant_cancelled_at: "" }), false)
+    assert.strictEqual(applicationRowShaped({ ...good, expected_revision: 0 }), false)
+    assert.strictEqual(applicationRowShaped({ ...good, referrer_github_id: "7" }), false)
+    assert.strictEqual(applicationRowShaped({ ...good, decided_at: "2026-12-02T00:00:00Z" }), false)
+  })
+  it("keeps a shaped application", () => {
+    assert.strictEqual(applicationRowShaped(good), true)
+  })
+})

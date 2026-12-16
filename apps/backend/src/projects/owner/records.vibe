@@ -1,5 +1,5 @@
 // spec/backend/projects.md, "A project is one row of immutable revisions and separate application records"; spec/backend/projects.md, "An applicant cancels a pending application or update without GitHub access"
-import { first, rows, sql } from "@repo/platform/d1"
+import { RowMismatch, first, rows, sql } from "@repo/platform/d1"
 import type { OwnedProject, ProjectRecord, PublicApplication } from "../../client/projectSetup.vibe"
 import { type Json, objectOf } from "./revisionChanges.ts"
 
@@ -112,7 +112,26 @@ export function applicationStatus(row: StoredApplication): string {
   return row.applicant_cancelled_at === null ? row.status : "cancelled"
 }
 
+export function applicationRowShaped(row: StoredApplication): boolean {
+  const instant = (at: string | null) => at !== null && /^\d{4}-\d{2}-\d{2}T/u.test(at) && Number.isFinite(Date.parse(at))
+  const actor = (id: string | null, login: string | null) => (id === null) === (login === null)
+    && (id === null || (/^[1-9][0-9]*$/u.test(id) && /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$/u.test(login ?? "")))
+  return row.id.trim() !== "" && /^[a-z0-9](?:[a-z0-9-]{0,41}[a-z0-9])?$/u.test(row.project_id)
+    && /^[a-f0-9]{64}$/u.test(row.manifest_sha256)
+    && /^[1-9][0-9]*$/u.test(row.applicant_github_id)
+    && /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$/u.test(row.applicant_github_login)
+    && instant(row.submitted_at) && row.status.trim() !== ""
+    && (row.admin_notification_at === null || instant(row.admin_notification_at))
+    && (row.decided_at === null) === (row.decided_by_github_id === null)
+    && (row.decided_at === null || instant(row.decided_at))
+    && actor(row.decided_by_github_id, row.decided_by_github_login)
+    && (row.expected_revision === null || (Number.isSafeInteger(row.expected_revision) && row.expected_revision >= 1))
+    && actor(row.referrer_github_id, row.referrer_github_login)
+    && (row.applicant_cancelled_at === null || instant(row.applicant_cancelled_at))
+}
+
 export effect function publicApplication(row: StoredApplication) {
+  if (!applicationRowShaped(row)) throw new RowMismatch({ text: `application ${row.id}`, issue: "a stored application row is not shaped" })
   const manifest = Effect.try(() => JSON.parse(row.manifest) as unknown) catch () => null
   const repositories = objectOf(manifest)?.repositories
   const first = Array.isArray(repositories) ? objectOf(repositories[0])?.id : undefined
