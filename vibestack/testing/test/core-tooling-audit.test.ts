@@ -144,6 +144,27 @@ describe("redact.ts secret leak and DAG fixes", () => {
     expect(findSecrets({ session_id: value }).length).toBeGreaterThan(0);
     expect(redactPayload({ session_count: 3 })).toEqual({ session_count: 3 });
   });
+  it("redacts Radar and CoinGecko and Revolut and GoldRush API keys and flags them in findSecrets", () => {
+    const tokens = [
+      `prj_live_sk_${"A1".repeat(20)}`,
+      `prj_test_sk_${"A1".repeat(20)}`,
+      `CG-${"A1".repeat(20)}`,
+      `oa_prod_${"A1".repeat(20)}`,
+      `oa_sand_${"A1".repeat(20)}`,
+      `cqt_${"A1".repeat(20)}`,
+      `ckey_${"A1".repeat(20)}`,
+    ];
+    for (const token of tokens) {
+      expect(redactStringSecrets(`leak ${token} end`)).toBe("leak [REDACTED] end");
+      expect(findSecrets({ note: token }).length).toBeGreaterThan(0);
+      expect(findSecrets(redactPayload({ note: token }))).toEqual([]);
+    }
+    const benign = "radar prj_live_sk_ prefix, coingecko CG- prefix, revolut oa_prod_ prefix, goldrush cqt_ prefix";
+    expect(redactStringSecrets(benign)).toBe(benign);
+    expect(findSecrets({ note: benign })).toEqual([]);
+    const publishable = `prj_live_pk_${"A1".repeat(20)}`;
+    expect(redactStringSecrets(publishable)).toBe(publishable);
+  });
 });
 
 describe("eslint.ts security, bypass, and false-positive fixes", () => {
