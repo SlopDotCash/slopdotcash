@@ -33,6 +33,8 @@ export const amountsBecomeExactBaseUnits = vectors<readonly [string, number], Ba
   [["1", 0], { kind: "units", minor: "1" }],
   [["9999999999999.000000000000000000000000000000000001", 36], { kind: "units", minor: "9999999999999000000000000000000000000000000000001" }],
   [["1.25", 1], { kind: "invalid", message: "amount has more decimal places than the asset's 1" }],
+  [["1.100", 2], { kind: "units", minor: "110" }],
+  [["2.000", 0], { kind: "units", minor: "2" }],
   [["01", 6], { kind: "invalid", message: "amount must be a plain decimal number" }],
   [["1e6", 6], { kind: "invalid", message: "amount must be a plain decimal number" }],
   [["", 6], { kind: "invalid", message: "amount must be a plain decimal number" }],
