@@ -803,13 +803,15 @@ function runShell(session: Session, command: string, cwd: string, env: NodeJS.Pr
 function readNumber(file: string): number | null {
   try {
     const value = fs.readFileSync(file, "utf8").trim();
-    return value === "max" ? null : Number(value);
+    if (value === "max") return null;
+    const parsed = Number(value);
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
   } catch { return null; }
 }
 
 /** Total memory this box may use: RAM, or the box's own cgroup limit when lower. */
-export function capacity(): number {
-  return Math.min(os.totalmem(), readNumber("/sys/fs/cgroup/memory.max") ?? Infinity);
+export function capacity(limitFile = "/sys/fs/cgroup/memory.max"): number {
+  return Math.min(os.totalmem(), readNumber(limitFile) ?? Infinity);
 }
 
 /** A run admitted on the box: what it reserved (`bytes`) and, from newer boxes, the limit it asked for (`asked`). */
