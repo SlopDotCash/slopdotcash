@@ -198,6 +198,9 @@ an account that changed its login or picture while the collection read it is
 shown everywhere with its newest identity; `strict` stops for all three. Operator
 decision, 16 December 2026.
 
+The snapshot lists only the 500 newest opportunity hints, and may be at most 256 MiB
+before it is split into parts. Operator decision, 16 December 2026.
+
 Every refusal about one pull request or one joint value record names the pull
 requests involved: a value or joint decision that does not match the collected
 accepted outcome, a joint record whose index, members, units, human or review
