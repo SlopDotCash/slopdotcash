@@ -1,0 +1,13 @@
+// spec/backend/recruitingOptIn.md, "Introductions reach only opted-in open contributors through Slop Inbox with zero emails"
+import { assert, describe, it } from "@effect/vitest"
+import { optedInTarget } from "../src/recruiting/store.vibe"
+
+describe("recruiting introduction delivery", () => {
+  it("rechecks the target opt-in at insert time", () => {
+    const text = JSON.stringify(optedInTarget("7"))
+    assert.include(text, "recruiting_opt_in")
+    assert.include(text, "opted_in = 1")
+    assert.include(text, "closed_at IS NULL")
+    assert.include(text, "public = 1")
+  })
+})
