@@ -192,7 +192,8 @@ export function longestBacktickRun(value: string): number {
 export function fenceWidth(longest: number): number {
   //@ requires longest >= 0
   //@ ensures \result >= 3 && \result > longest
-  return longest + 1 > 3 ? longest + 1 : 3;
+  const whole = Number.isFinite(longest) && longest > 0 ? Math.floor(longest) : 0;
+  return whole + 1 > 3 ? whole + 1 : 3;
 }
 
 /** @throws {never} */
