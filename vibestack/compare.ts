@@ -354,13 +354,17 @@ function buildProductDafny(
   return `${chunks.join("\n\n")}\n\n${lemmas.join("\n\n")}\n`;
 }
 
-function resolveEquivPredicate(equiv: string | undefined, cwd: string): string | undefined {
-  if (!equiv) return undefined;
-  const candidate = path.resolve(cwd, equiv);
+export function resolveEquivPredicate(equiv: string | undefined, cwd: string): string | undefined {
+  if (equiv === undefined) return undefined;
+  const trimmed = equiv.trim();
+  if (!trimmed) throw new Error("--equiv needs a predicate or a file holding one, not an empty value");
+  const candidate = path.resolve(cwd, trimmed);
   if (fs.existsSync(candidate) && fs.statSync(candidate).isFile()) {
-    return fs.readFileSync(candidate, "utf8").trim();
+    const fromFile = fs.readFileSync(candidate, "utf8").trim();
+    if (!fromFile) throw new Error(`--equiv file ${trimmed} holds no predicate`);
+    return fromFile;
   }
-  return equiv.trim();
+  return trimmed;
 }
 
 export async function compareSpecs(specAPath: string, specBPath: string, opts: CompareOptions = {}): Promise<CompareResult> {
