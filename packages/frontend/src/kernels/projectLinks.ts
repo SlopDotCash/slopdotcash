@@ -58,7 +58,7 @@ function nonPublicIpv4(hostname: string): boolean {
   );
 }
 
-const localSuffixes = [".local", ".internal", ".localhost", ".arpa", ".lan", ".home", ".corp", ".intranet", ".invalid", ".onion", ".alt"];
+const localSuffixes = [".local", ".internal", ".localhost", ".arpa", ".lan", ".home", ".corp", ".intranet", ".invalid", ".onion", ".alt", ".test", ".example"];
 
 function nonPublicName(hostname: string): boolean {
   return hostname === "localhost" || localSuffixes.some((suffix) => hostname.endsWith(suffix));

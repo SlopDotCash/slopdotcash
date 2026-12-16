@@ -81,6 +81,8 @@ export const otherSchemesCredentialsSectionsAndLongAddressesAreRefused = vectors
   ["https://printer.local", false],
   ["https://metadata.google.internal", false],
   ["https://example.invalid", false],
+  ["https://foo.test", false],
+  ["https://site.example", false],
   [".example.org", false],
   ["example..org", false],
   ["https://.example.org/docs", false],
