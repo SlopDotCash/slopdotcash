@@ -660,8 +660,10 @@ export const publishSkillCommand = defineCommand({
       };
     }
 
+    // A blank --out is the same as no --out: refuse it before either the
+    // package or registry branch can resolve "" to the cwd itself.
     if (flags.out !== undefined && flags.out.trim() === "") {
-      return { ok: false, message: "--out must not be empty.", exitCode: 2 };
+      return { ok: false, message: "Pass --out <dir> (or --dry-run) to package skills.", exitCode: 2 };
     }
 
     if (rawAction === "package") {
