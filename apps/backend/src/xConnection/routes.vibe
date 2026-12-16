@@ -35,8 +35,11 @@ const longestCode = 2048
 const flowSeconds = 600
 const callbackSender: Sender = { kind: "service", id: xCallback }
 
-function flowHeader(name: string, value: string, seconds: number) {
-  return `${name}=${value}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=${seconds}`
+export function flowHeader(name: string, value: string, seconds: number) {
+  const cookieName = /^[A-Za-z0-9_-]+$/u.test(name) ? name : flowCookie
+  const cookieValue = /^[A-Za-z0-9_-]*$/u.test(value) ? value : ""
+  const maxAge = Number.isSafeInteger(seconds) && seconds >= 0 ? seconds : 0
+  return `${cookieName}=${cookieValue}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=${maxAge}`
 }
 
 function finish(status: Finish, name: string | undefined) {

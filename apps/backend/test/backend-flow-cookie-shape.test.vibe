@@ -1,0 +1,16 @@
+// spec/backend/xConnection.md, "A start replaces the member's earlier flows and binds the originating session"
+import { assert, describe, it } from "@effect/vitest"
+import { flowHeader } from "../src/xConnection/routes.vibe"
+
+describe("flow cookie header", () => {
+  it("opens no cookie attribute from an unshaped name, value or age", () => {
+    assert.strictEqual(flowHeader("__Host-slop_x_flow", "abc; Domain=evil.test", 600), "__Host-slop_x_flow=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=600")
+    assert.strictEqual(flowHeader("x; Domain=evil.test", "abc", 600), "__Host-slop_x_flow=abc; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=600")
+    assert.strictEqual(flowHeader("__Host-slop_x_flow", "abc", -1), "__Host-slop_x_flow=abc; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0")
+    assert.strictEqual(flowHeader("__Host-slop_x_flow", "abc", 1.5), "__Host-slop_x_flow=abc; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0")
+  })
+  it("keeps a shaped flow cookie", () => {
+    assert.strictEqual(flowHeader("__Host-slop_x_flow_state", "abc-DEF_123", 600), "__Host-slop_x_flow_state=abc-DEF_123; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=600")
+    assert.strictEqual(flowHeader("__Host-slop_x_flow", "", 0), "__Host-slop_x_flow=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0")
+  })
+})
