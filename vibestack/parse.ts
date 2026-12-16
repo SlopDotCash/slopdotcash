@@ -70,8 +70,13 @@ export const isStd = (file: string) => file.startsWith("std/");
 export const located = (root: string, file: string) => path.join(isStd(file) ? PACKAGE : root, file);
 
 /** Why a name cannot name a spec, or undefined if it can. */
+const QUINT_KEYWORDS = new Set([
+  "action", "const", "def", "import", "module", "nondet", "pure", "type", "val", "var",
+]);
+
 export function badSpecName(name: string): string | undefined {
   if (!/^[a-z][A-Za-z0-9]*$/.test(name)) return `a spec's file name becomes a module name, so it must look like \`order.md\` or \`orderBook.md\``;
+  if (QUINT_KEYWORDS.has(name)) return `a spec's file name becomes a module name, so it cannot be the Quint keyword \`${name}\`; name the spec otherwise`;
 }
 
 /** The relative path gives a unique module name; a nested index names its directory. */
