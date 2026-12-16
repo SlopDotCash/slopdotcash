@@ -5,7 +5,7 @@ import { Result, Schema } from "effect";
 import type { PoolCommitment } from "../../kernels/assetText.ts";
 import type { CardProject, RewardAsset, SecurityBounty } from "../../kernels/rewardSummary.ts";
 
-const Repository = Schema.Struct({ id: Schema.String, aliases: Schema.optional(Schema.Array(Schema.String)), githubUrl: Schema.optional(Schema.String) });
+const Repository = Schema.Struct({ id: Schema.String, aliases: Schema.optional(Schema.Array(Schema.String)), githubUrl: Schema.optional(Schema.String), githubId: Schema.optional(Schema.String), nodeId: Schema.optional(Schema.String) });
 
 const Asset = Schema.Struct({
   kind: Schema.Literals(["native", "stablecoin", "token"]),
@@ -47,6 +47,8 @@ const Participation = Schema.Union([
   Schema.Struct({ state: Schema.Literal("permission-required") }),
 ]);
 
+const AuthorityIdentity = Schema.Struct({ repositoryId: Schema.String, repositoryNodeId: Schema.String });
+
 export const ProjectRecord = Schema.Struct({
   id: Schema.String,
   slug: Schema.String,
@@ -63,7 +65,8 @@ export const ProjectRecord = Schema.Struct({
   rewardAsset: Schema.optional(Asset),
   securityBounty: Schema.optional(Bounty),
   escrow: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Struct({ network: Schema.String, vault: Schema.String, kind: Schema.optional(Schema.String) })) })),
-});
+  authority: Schema.optional(AuthorityIdentity),
+}).check(Schema.makeFilter((project) => project.authority === undefined || project.repositories.slice(1).every((repository) => repository.githubId !== project.authority?.repositoryId && repository.nodeId !== project.authority?.repositoryNodeId), { expected: "added repositories do not repeat the authority repository identity" }));
 
 export type ProjectRecord = typeof ProjectRecord.Type;
 
