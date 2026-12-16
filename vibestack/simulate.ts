@@ -69,7 +69,7 @@ function lookupFor(model: Model): ModelLookup {
   return found;
 }
 
-const stringify = (value: unknown) => JSON.stringify(value, (_k, v) => (typeof v === "bigint" ? v.toString() : v));
+const stringify = (value: unknown) => JSON.stringify(value, (_k, v) => (typeof v === "bigint" ? v.toString() : v instanceof Map ? Object.fromEntries(v) : v instanceof Set ? [...v] : v));
 
 /** A simulated trace; with opaque functions, from the step that settled their tables (gen/harness.ts), and empty if none did. */
 function readTraceObject(parsed: { states: any[] }, model: Model, witness: boolean, refusal: boolean): Step[] {
@@ -415,10 +415,10 @@ function lasso(domain: any, model: Model, trace: Step[]): { broken?: { rule: str
  * What differs between two values, as `path = value` for each part that changed. Records and maps are compared
  * entry by entry; a variant whose tag changed, a list or a scalar is shown whole.
  */
-const changes = (a: any, b: any, at = ""): string[] =>
+export const changes = (a: any, b: any, at = ""): string[] =>
   isDeepStrictEqual(a, b) ? []
   : b === undefined ? [`${at} removed`]
-  : [a, b].every((x) => x && typeof x === "object" && !Array.isArray(x)) && a.tag === b.tag
+  : [a, b].every((x) => x && typeof x === "object" && !Array.isArray(x) && !(x instanceof Map) && !(x instanceof Set) && !(x instanceof Date)) && a.tag === b.tag
     ? [...new Set([...Object.keys(a), ...Object.keys(b)])].flatMap((k) => changes(a[k], b[k], at ? `${at}.${k}` : k))
     : [`${at || "state"} = ${stringify(b)}`];
 
