@@ -22,6 +22,7 @@ export interface SearchSlicing<R, E, Q> {
   readonly id: (node: R) => string
   readonly stats: SearchStats
   readonly churn?: (ids: ReadonlyArray<string>, range: string, fromMs: number, toMs: number) => void
+  readonly keepMismatch?: boolean
 }
 
 function secondAtOrAfter(millis: number) {
@@ -62,6 +63,10 @@ effect function collectRange<R, E, Q, CE, CQ>(slicing: SearchSlicing<R, E, Q>, f
     const right = try collectRange(slicing, middle, to, complete)
     const combined = try dedupedByNodeId([...left, ...right], slicing.id)
     if (combined.length === first.totalCount) return combined
+    if (slicing.keepMismatch === true) {
+      slicing.churn?.([], range, from, to)
+      return combined
+    }
     throw new SearchSplitMismatch({ message: `Split GitHub Search returned ${combined.length} unique references but parent reported ${first.totalCount} for ${range}`, childrenUnique: combined.length, parentCount: first.totalCount })
   }
 
@@ -85,12 +90,15 @@ effect function collectRange<R, E, Q, CE, CQ>(slicing: SearchSlicing<R, E, Q>, f
   }
   const deduped = try dedupedByNodeId(references, slicing.id)
   if (changed) slicing.churn?.(deduped.map(slicing.id), range, from, to)
-  return !changed && splitNeeded(first.totalCount, deduped.length) ? try split() : try complete(deduped)
+  if (changed || !splitNeeded(first.totalCount, deduped.length)) return try complete(deduped)
+  if (slicing.keepMismatch !== true || splitAllowed(to - from)) return try split()
+  slicing.churn?.([], range, from, to)
+  return try complete(deduped)
 }
 
 export effect function collectSearch<R, E, Q, CE = never, CQ = never>(slicing: SearchSlicing<R, E, Q>, from: number, to: number, complete: LeafCompletion<R, CE, CQ> = (leaf) => Effect.succeed(leaf)): ReadonlyArray<R>!(E | CE | SearchIncomplete | SearchCountChanged)!(Q | CQ) {
   effect function attempted(attempt: number): ReadonlyArray<R>!(E | CE | SearchIncomplete | SearchCountChanged)!(Q | CQ) {
-    return collectRange(slicing, secondAtOrAfter(from), secondAtOrAfter(to), complete) catch effect (error) => {
+    return collectRange(attempt === 1 || slicing.churn === undefined ? slicing : { ...slicing, keepMismatch: true }, secondAtOrAfter(from), secondAtOrAfter(to), complete) catch effect (error) => {
       if (!(error instanceof SearchSplitMismatch)) throw error
       if (splitOutcome(attempt, error.childrenUnique, error.parentCount) !== "SplitRepeated") throw new SearchIncomplete({ message: error.message })
       return try attempted(attempt + 1)
