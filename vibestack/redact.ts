@@ -98,6 +98,10 @@ const SECRET_VALUE_PATTERNS: readonly SecretPattern[] = [
   { name: "pypi-token", regex: /\bpypi-AgEI[A-Za-z0-9_-]{20,}\b/g },
   { name: "crates-token", regex: /\bcio[A-Za-z0-9]{20,}\b/g },
   { name: "npm-token", regex: /\bnpm_[A-Za-z0-9]{20,}\b/g },
+  { name: "outline-api-key", regex: /\bol_api_[A-Za-z0-9]{38}(?![A-Za-z0-9])/g },
+  { name: "ionic-pat", regex: /\bion_[A-Za-z0-9]{16,}(?![A-Za-z0-9])/g },
+  { name: "twitch-irc-token", regex: /\boauth:[a-z0-9]{20,}(?![a-z0-9])/g },
+  { name: "salesforce-session", regex: /\b00D[A-Za-z0-9]{12}![A-Za-z0-9._-]{20,}(?![A-Za-z0-9._-])/g },
   {
     name: "rpc-provider-url-key",
     regex: /\b(?:https?|wss?):\/\/[a-z0-9.-]+\.(?:g\.alchemy\.com\/v2\/|infura\.io\/(?:ws\/)?v3\/|helius-rpc\.com\/\?api-key=)[A-Za-z0-9_-]{12,}/gi,
