@@ -1,0 +1,14 @@
+// spec/backend/referralCodes.md, "A current reservation resolves through current open membership"
+import { assert, describe, it } from "@effect/vitest"
+import { membershipOf } from "../src/referrals/store.vibe"
+
+describe("referral link member", () => {
+  it("resolves no member from an unshaped row", () => {
+    assert.deepStrictEqual(membershipOf(undefined), { tag: "MemberAbsent" })
+    assert.deepStrictEqual(membershipOf({ github_id: "0", login: "octo" }), { tag: "MemberAbsent" })
+    assert.deepStrictEqual(membershipOf({ github_id: "42", login: "-octo" }), { tag: "MemberAbsent" })
+  })
+  it("keeps a shaped member", () => {
+    assert.deepStrictEqual(membershipOf({ github_id: "42", login: "octo" }), { tag: "MemberFound", actor: "42", login: "octo" })
+  })
+})

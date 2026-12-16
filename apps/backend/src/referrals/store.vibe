@@ -75,11 +75,18 @@ export effect function receive(input: unknown, by: string) {
   return try send(try decodeEvent(input), by)
 }
 
+export function membershipOf(found: LinkedMember | undefined): Lookup {
+  return found !== undefined && /^[1-9][0-9]{0,18}$/u.test(found.github_id)
+    && /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$/u.test(found.login)
+    ? { tag: "MemberFound", actor: found.github_id, login: found.login }
+    : { tag: "MemberAbsent" }
+}
+
 export effect function linkOf(key: string) {
   const owner = ownerOf(key)
   const [codes, member] = try (try D1).batch([codesIn(owner), sql`SELECT github_id, login FROM points_members WHERE ${owner} AND closed_at IS NULL`])
   const state = try registry([codes?.rows ?? []])
   const [found] = try decoded(LinkedMember, member?.rows ?? [], "referral link member")
-  const membership: Lookup = found === undefined ? { tag: "MemberAbsent" } : { tag: "MemberFound", actor: found.github_id, login: found.login }
+  const membership: Lookup = membershipOf(found)
   return { state, membership } satisfies Followed
 }
