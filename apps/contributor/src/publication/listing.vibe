@@ -183,7 +183,7 @@ function capOf(manifest: unknown): number {
 }
 
 function storedCount(count: IntakeCount): ReadonlyArray<StoredCount> {
-  const observed = Date.parse(count.observedAt)
+  const observed = instantMs(count.observedAt)
   if (!Number.isFinite(observed) || !Number.isSafeInteger(count.openOutside)) return []
   return [{ read: true, count: count.openOutside, observedAt: Math.floor(observed / hourMs) }]
 }
@@ -214,6 +214,14 @@ function catchUpUntilOf(manifest: unknown): number {
   if (!catchUpOf(manifest)) return 0
   const until = Date.parse(manifest.slopbot.catchUpUntil)
   return Number.isFinite(until) ? Math.floor(until / hourMs) : 0
+}
+
+function instantMs(text: string): number {
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/u.test(text)) return Number.NaN
+  const ms = Date.parse(text)
+  if (!Number.isFinite(ms)) return Number.NaN
+  const canonical = text.includes(".") ? text : text.replace(/Z$/u, ".000Z")
+  return new Date(ms).toISOString() === canonical ? ms : Number.NaN
 }
 
 function storedBacklogRead(count: IntakeCount): ReadonlyArray<BacklogRead> {
