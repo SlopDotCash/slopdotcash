@@ -18,8 +18,9 @@ export type IncompleteAssessmentsProps = {
   onRetry: () => void;
 };
 
-function untilRetry(retryAt: string, now: number): string {
+export function untilRetry(retryAt: string, now: number): string {
   const minutes = Math.round((Date.parse(retryAt) - now) / 60_000);
+  if (!Number.isFinite(minutes)) return "queued";
   if (minutes <= 0) return "due";
   if (minutes < 60) return `in ${minutes}m`;
   if (minutes < 1440) return `in ${Math.round(minutes / 60)}h`;
