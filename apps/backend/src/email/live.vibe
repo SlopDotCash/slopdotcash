@@ -22,9 +22,19 @@ effect function consented(githubId: string, category: "SecurityMail" | "Activity
   return found === undefined ? undefined : { address: found.email, version: found.destination_version }
 }
 
-effect function enrollment(githubId: string) {
-  const found = try first(Enrolled, sql`SELECT p.enabled, p.security_enabled, p.destination_version AS preference_version, p.revision, d.destination_version, d.verified_at FROM (SELECT ${githubId} AS github_id) i LEFT JOIN notification_email_preferences p ON p.github_id = i.github_id LEFT JOIN notification_email_destinations d ON d.github_id = i.github_id`)
-  if (found === undefined) return { stored: false, activity: false, security: false } satisfies EnrollmentRead
+const versionShape = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u
+const instantShape = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/u
+
+export function enrollmentOf(found: Enrolled): EnrollmentRead | undefined {
+  const flag = (value: number | null) => value === null || value === 0 || value === 1
+  if (!flag(found.enabled) || !flag(found.security_enabled)) return undefined
+  if ((found.enabled === null) !== (found.security_enabled === null)) return undefined
+  if (found.enabled === null && (found.preference_version !== null || found.revision !== null)) return undefined
+  if (found.preference_version !== null && !versionShape.test(found.preference_version)) return undefined
+  if (found.revision !== null && (!Number.isSafeInteger(found.revision) || found.revision < 0)) return undefined
+  if ((found.destination_version === null) !== (found.verified_at === null)) return undefined
+  if (found.destination_version !== null && !versionShape.test(found.destination_version)) return undefined
+  if (found.verified_at !== null && (!instantShape.test(found.verified_at) || !Number.isFinite(Date.parse(found.verified_at)))) return undefined
   return {
     stored: found.enabled !== null,
     activity: found.enabled === 1,
@@ -34,6 +44,14 @@ effect function enrollment(githubId: string) {
     ...(found.destination_version === null ? {} : { destinationVersion: found.destination_version }),
     ...(found.verified_at === null ? {} : { verifiedAt: found.verified_at }),
   } satisfies EnrollmentRead
+}
+
+effect function enrollment(githubId: string) {
+  const found = try first(Enrolled, sql`SELECT p.enabled, p.security_enabled, p.destination_version AS preference_version, p.revision, d.destination_version, d.verified_at FROM (SELECT ${githubId} AS github_id) i LEFT JOIN notification_email_preferences p ON p.github_id = i.github_id LEFT JOIN notification_email_destinations d ON d.github_id = i.github_id`)
+  if (found === undefined) return { stored: false, activity: false, security: false } satisfies EnrollmentRead
+  const read = enrollmentOf(found)
+  if (read === undefined) throw new RowMismatch({ text: `email enrollment of ${githubId}`, issue: "the stored enrollment row is not shaped" })
+  return read
 }
 
 effect function registered(githubId: string) {

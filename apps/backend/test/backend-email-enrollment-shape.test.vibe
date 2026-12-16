@@ -1,0 +1,18 @@
+// spec/backend/email.md, "Consent changes are compare-and-set and enabling binds the exact destination version"
+import { assert, describe, it } from "@effect/vitest"
+import { enrollmentOf } from "../src/email/live.vibe"
+
+const row = { enabled: 1, security_enabled: 0, preference_version: "v2", revision: 3, destination_version: "v2", verified_at: "2026-12-16T00:00:00Z" }
+
+describe("email enrollment shape", () => {
+  it("refuses unshaped stored flags, revisions and instants", () => {
+    assert.deepStrictEqual(enrollmentOf({ ...row, enabled: 2 }), undefined)
+    assert.deepStrictEqual(enrollmentOf({ ...row, security_enabled: null }), undefined)
+    assert.deepStrictEqual(enrollmentOf({ ...row, revision: 1.5 }), undefined)
+    assert.deepStrictEqual(enrollmentOf({ ...row, verified_at: "zzz" }), undefined)
+    assert.deepStrictEqual(enrollmentOf({ ...row, destination_version: null }), undefined)
+  })
+  it("keeps a shaped enrollment", () => {
+    assert.deepStrictEqual(enrollmentOf(row), { stored: true, activity: true, security: false, preferenceVersion: "v2", revision: 3, destinationVersion: "v2", verifiedAt: "2026-12-16T00:00:00Z" })
+  })
+})
