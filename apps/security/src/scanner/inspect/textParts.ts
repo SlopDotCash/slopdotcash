@@ -6,6 +6,7 @@
 export function selectTextPartEnd(bytes: Uint8Array, start: number, width: number): number {
   //@ requires 0 <= start && start < bytes.length && width > 0
   //@ ensures start < \result && \result <= bytes.length && \result - start <= width
+  if (!Number.isInteger(start) || !Number.isInteger(width) || start < 0 || start >= bytes.length || width <= 0) return bytes.length;
   let end = Math.min(start + width, bytes.length);
   if (end < bytes.length) {
     let newline = end - 1;
@@ -34,6 +35,7 @@ export function textPartEnds(bytes: Uint8Array, width: number): number[] {
   //@ ensures \result.length > 0 ==> 0 < \result[0] && \result[0] <= width
   //@ ensures forall(i, 0 <= i && i < \result.length ==> 0 < \result[i] && \result[i] <= bytes.length)
   //@ ensures forall(i, 0 < i && i < \result.length ==> \result[i - 1] < \result[i] && \result[i] - \result[i - 1] <= width)
+  if (!Number.isInteger(width) || width <= 0) return [];
   const ends: number[] = [];
   let start = 0;
   while (start < bytes.length) {
