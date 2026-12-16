@@ -144,6 +144,27 @@ describe("redact.ts secret leak and DAG fixes", () => {
     expect(findSecrets({ session_id: value }).length).toBeGreaterThan(0);
     expect(redactPayload({ session_count: 3 })).toEqual({ session_count: 3 });
   });
+
+  it("redacts Browser Use and Steel and Bland and OctaSpace credentials and flags them in findSecrets", () => {
+    const tokens = [
+      `bu_us_${"a1".repeat(16)}`,
+      `bu_eu_${"b2".repeat(16)}`,
+      `ste-${"c3".repeat(16)}`,
+      `ste-${"d4".repeat(16)}`,
+      `org_s_${"e5".repeat(16)}`,
+      `org_s_${"f6".repeat(16)}`,
+      `octa_ak_${"a7".repeat(16)}`,
+      `octa_ak_${"b8".repeat(16)}`,
+    ];
+    for (const token of tokens) {
+      expect(redactStringSecrets(`leak ${token} end`)).toBe("leak [REDACTED] end");
+      expect(findSecrets({ note: token }).length).toBeGreaterThan(0);
+      expect(findSecrets(redactPayload({ note: token }))).toEqual([]);
+    }
+    const benign = "bu_us_short bu_eu_short ste-short org_s_short octa_ak_short";
+    expect(redactStringSecrets(benign)).toBe(benign);
+    expect(findSecrets({ note: benign })).toEqual([]);
+  });
 });
 
 describe("eslint.ts security, bypass, and false-positive fixes", () => {
