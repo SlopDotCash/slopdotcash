@@ -29,6 +29,32 @@ describe("shellWrites", () => {
   });
 });
 
+describe("shellWrites vite build", () => {
+  it("counts the output directory and manifests a vite build writes", () => {
+    expect(shellWrites("vite build --outDir gen", "/repo")).toEqual(["/repo/gen"]);
+    expect(shellWrites("vite build apps/app --outDir gen", "/repo")).toEqual(["/repo/apps/app/gen"]);
+    expect(shellWrites("cd apps/app && vite build --outDir gen", "/repo")).toEqual(["/repo/apps/app/gen"]);
+    expect(shellWrites("pnpm exec vite build --outDir test/traces", "/repo")).toEqual(["/repo/test/traces"]);
+    expect(shellWrites("npx vite build --outDir=gen --assetsDir static --manifest --ssrManifest=meta.json", "/repo")).toEqual(["/repo/gen", "/repo/gen/static", "/repo/gen/.vite/manifest.json", "/repo/gen/meta.json"]);
+    expect(shellWrites("vite build --manifest=../spec/lock.json", "/repo")).toEqual(["/repo/spec/lock.json"]);
+    expect(shellWrites("vite build --outDir dist --outDir gen", "/repo")).toEqual(["/repo/gen"]);
+    expect(shellWrites("vite build --ssr src/entry.ts --outDir gen", "/repo")).toEqual(["/repo/gen"]);
+  });
+
+  it("does not count a bare build, other vite commands, reads, or values that merely name an output option", () => {
+    expect(shellWrites("vite build", "/repo")).toEqual([]);
+    expect(shellWrites("vite --outDir gen", "/repo")).toEqual([]);
+    expect(shellWrites("vite preview --outDir gen", "/repo")).toEqual([]);
+    expect(shellWrites("vite build --config spec/lock.json", "/repo")).toEqual([]);
+    expect(shellWrites("vite build -c spec/lock.json", "/repo")).toEqual([]);
+    expect(shellWrites("vite build --base=--outDir=gen", "/repo")).toEqual([]);
+    expect(shellWrites("vite build --outDir gen --help", "/repo")).toEqual([]);
+    expect(shellWrites("vite build -- --outDir gen", "/repo")).toEqual([]);
+    expect(shellWrites("vite build --manifest --no-manifest", "/repo")).toEqual([]);
+    expect(shellWrites("vite build --outDir", "/repo")).toEqual([]);
+  });
+});
+
 describe("decide remote commands", () => {
   it("asks before destructive remote subcommands in every entry form", () => {
     const kind = (command: string) => decide({ tool: "Bash", command, cwd: "/repo" }).kind;
