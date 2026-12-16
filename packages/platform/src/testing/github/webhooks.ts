@@ -18,7 +18,7 @@ export function signedDelivery(app: App, event: string, payload: object, deliver
   const hasInstallation = "installation" in payload && (payload as { readonly installation?: unknown }).installation !== undefined;
   const body = delivery.installationId === undefined || hasInstallation
     ? payload
-    : { ...payload, installation: { id: delivery.installationId, node_id: `MDIzOkludGVncmF0aW9uSW5zdGFsbGF0aW9u${delivery.installationId}` } };
+    : { ...payload, installation: { id: delivery.installationId, node_id: Buffer.from(`012:IntegrationInstallation${delivery.installationId}`).toString("base64") } };
   const bytes = new TextEncoder().encode(JSON.stringify(body));
   return new Request(delivery.url ?? "https://slopbot.test/github/webhook", {
     method: "POST",
