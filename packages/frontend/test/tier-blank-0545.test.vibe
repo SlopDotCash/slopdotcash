@@ -1,0 +1,20 @@
+// spec/frontend/composition.md, "Sign-in keeps only a safe same-origin return destination"
+import { assert, it } from "@effect/vitest"
+import { tierOf } from "../src/platform/config.vibe"
+
+it.effect("a blank deployment tier names no tier and reads as the production default (spec/frontend/composition.md, \"Sign-in keeps only a safe same-origin return destination\")", effect () => {
+  const blank = try tierOf("")
+  const paddedBlank = try tierOf("   ")
+  const unset = try tierOf(undefined)
+  const production = try tierOf(" production ")
+  const staging = try tierOf(" staging ")
+  const invalid = tierOf("preview") catch () => "invalid"
+  try Effect.try(() => {
+    assert.strictEqual(blank, "production")
+    assert.strictEqual(paddedBlank, "production")
+    assert.strictEqual(unset, "production")
+    assert.strictEqual(production, "production")
+    assert.strictEqual(staging, "staging")
+    assert.strictEqual(invalid, "invalid")
+  })
+})
