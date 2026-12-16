@@ -1561,7 +1561,7 @@ export function readRawCargoPackageName(cargoTomlPath: string): string | undefin
       const line = rawLine.replace(/#.*$/, "").trim();
       if (!line) continue;
       if (line.startsWith("[")) {
-        inPkg = /^\[package\]$/i.test(line);
+        inPkg = /^\[\s*package\s*\]$/i.test(line);
         continue;
       }
       if (!inPkg) continue;
