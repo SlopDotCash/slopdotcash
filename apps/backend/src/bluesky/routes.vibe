@@ -35,6 +35,10 @@ const signInAsk = {
   unsupported: "Replying here does not work with that account's server. Use Reply on Bluesky instead.",
 } satisfies SignInAsk
 const projectPage = /^\/projects\/([a-z0-9](?:[a-z0-9-]{0,41}[a-z0-9])?)$/u
+export function returnPathOf(returnTo: string): string {
+  return projectPage.test(returnTo) ? returnTo : "/"
+}
+
 const profiles = "https://bsky.app/profile"
 const signedOut = refuse(401, "not_signed_in", "Sign in with Bluesky to reply here.")
 
@@ -94,7 +98,7 @@ effect function start() {
 }
 
 function finished(returnTo: string, outcome: BlueskyOutcome, setCookie: string | undefined) {
-  const headers: Record<string, string> = { location: `${returnTo}?${blueskyOutcomeParameter}=${outcome}#${blueskyReturnFragment}`, "cache-control": "no-store", "referrer-policy": "no-referrer" }
+  const headers: Record<string, string> = { location: `${returnPathOf(returnTo)}?${blueskyOutcomeParameter}=${outcome}#${blueskyReturnFragment}`, "cache-control": "no-store", "referrer-policy": "no-referrer" }
   if (setCookie !== undefined) headers["set-cookie"] = setCookie
   return HttpServerResponse.empty({ status: 303, headers })
 }

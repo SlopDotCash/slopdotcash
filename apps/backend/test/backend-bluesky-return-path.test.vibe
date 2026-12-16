@@ -1,0 +1,15 @@
+// spec/backend/blueskyReply.md, "Story: Reply to a project's post from its page"
+import { assert, describe, it } from "@effect/vitest"
+import { returnPathOf } from "../src/bluesky/routes.vibe"
+
+describe("bluesky return path", () => {
+  it("sends an unshaped stored return address home", () => {
+    assert.deepStrictEqual(returnPathOf("https://evil.example.com/projects/ada"), "/")
+    assert.deepStrictEqual(returnPathOf("//evil.example.com"), "/")
+    assert.deepStrictEqual(returnPathOf("/projects/ada?next=https://evil.example.com"), "/")
+  })
+  it("keeps a project page and the home page", () => {
+    assert.deepStrictEqual(returnPathOf("/projects/ada"), "/projects/ada")
+    assert.deepStrictEqual(returnPathOf("/"), "/")
+  })
+})
