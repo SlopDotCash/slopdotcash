@@ -3,7 +3,7 @@ import { Schema } from "effect";
 
 export const UNAVAILABLE_MODEL_IDENTIFIER = "unavailable";
 
-const COMMON_PLACEHOLDERS: ReadonlyArray<string> = ["na", "none", "null", "other", "placeholder", "tbd", "todo", "unknown", "unspecified"];
+const COMMON_PLACEHOLDERS: ReadonlyArray<string> = ["na", "none", "null", "other", "notapplicable", "placeholder", "tbd", "todo", "unknown", "unspecified"];
 
 const normalized = (value: string) => value.toLowerCase().replaceAll(/[^a-z0-9]/g, "");
 
@@ -19,7 +19,7 @@ const exactIdentity = (maximumLength: number, placeholders: ReadonlyArray<string
 
 export const ProviderIdentifier = exactIdentity(64, ["ai", "model", "provider"]);
 
-export const ModelIdentifier = exactIdentity(128, ["ai", "claude", "gemini", "gpt", "grok", "llama", "llm", "model", UNAVAILABLE_MODEL_IDENTIFIER]);
+export const ModelIdentifier = exactIdentity(128, ["ai", "claude", "gemini", "gpt", "grok", "llama", "llm", "model", "nomodel", "unknownmodel", UNAVAILABLE_MODEL_IDENTIFIER]);
 
 export const ClientIdentifier = exactIdentity(64, ["agent", "app", "cli", "client"]);
 
