@@ -256,8 +256,57 @@ const REPLACED = [
 /** The lowest major version of the stack's parts that a project may depend on. */
 const MAJORS: Record<string, number> = { tailwindcss: 4, alchemy: 2 };
 
+type FlowValue = string | Map<string, FlowValue>;
+
+/** A one-line YAML flow mapping (`{ react: ^18.0.0, "@scope/pkg": "1.0.0" }`), nested as `catalogs:` writes it; undefined for anything else. */
+function flowMap(text: string): Map<string, FlowValue> | undefined {
+  let at = 0;
+  const skip = () => { while (text[at] === " " || text[at] === "\t") at++; };
+  const scalar = (stop: string): string | undefined => {
+    skip();
+    const quote = text[at];
+    if (quote === '"' || quote === "'") {
+      let end = at + 1;
+      while (end < text.length && text[end] !== quote) { if (quote === '"' && text[end] === "\\") end++; end++; }
+      if (end >= text.length) return undefined;
+      const raw = text.slice(at, end + 1);
+      at = end + 1;
+      if (quote === "'") return raw.slice(1, -1).replaceAll("''", "'");
+      try { return JSON.parse(raw) as string; } catch { return undefined; }
+    }
+    const start = at;
+    while (at < text.length && !stop.includes(text[at]!)) at++;
+    return text.slice(start, at).trim();
+  };
+  const map = (): Map<string, FlowValue> | undefined => {
+    skip();
+    if (text[at] !== "{") return undefined;
+    at++;
+    const out = new Map<string, FlowValue>();
+    skip();
+    if (text[at] === "}") { at++; return out; }
+    for (;;) {
+      const key = scalar(":");
+      skip();
+      if (!key || text[at] !== ":") return undefined;
+      at++;
+      skip();
+      const value = text[at] === "{" ? map() : scalar(",}");
+      if (value === undefined) return undefined;
+      out.set(key, value);
+      skip();
+      if (text[at] === ",") { at++; continue; }
+      if (text[at] === "}") { at++; return out; }
+      return undefined;
+    }
+  };
+  const parsed = map();
+  skip();
+  return parsed && at === text.length ? parsed : undefined;
+}
+
 /** The versions pnpm-workspace.yaml's catalogs give each dependency: "" for the default (`catalog:` or `catalogs.default`), a name for each other of `catalogs:`. */
-function catalogs(workspace: string): Map<string, Map<string, string>> {
+export function catalogs(workspace: string): Map<string, Map<string, string>> {
   const found = new Map<string, Map<string, string>>();
   let block: "catalog" | "catalogs" | undefined, current: Map<string, string> | undefined, depth = 0;
   for (const raw of workspace.split(/\r?\n/)) {
@@ -267,6 +316,20 @@ function catalogs(workspace: string): Map<string, Map<string, string>> {
     const entry = /^\s*["']?([^"'\s:]+(?:\/[^"'\s:]+)?)["']?\s*:\s*(?:"([^"]*)"|'([^']*)'|([^"'\s]*))\s*$/.exec(line);
     const value = entry && (entry[2] ?? entry[3] ?? entry[4]);
     if (indent === 0) {
+      const flow = /^(catalogs?)\s*:\s*(\{.*\})\s*$/.exec(line);
+      const parsed = flow && flowMap(flow[2]!);
+      if (flow && parsed) {
+        const put = (name: string, entries: Map<string, FlowValue>) => {
+          const into = found.get(name) ?? new Map<string, string>();
+          for (const [dep, version] of entries) if (typeof version === "string") into.set(dep, version);
+          found.set(name, into);
+        };
+        if (flow[1] === "catalog") put("", parsed);
+        else for (const [name, entries] of parsed) if (entries instanceof Map) put(name === "default" ? "" : name, entries);
+        block = undefined;
+        current = undefined;
+        continue;
+      }
       block = line.startsWith("catalog:") ? "catalog" : line.startsWith("catalogs:") ? "catalogs" : undefined;
       current = block === "catalog" ? found.set("", found.get("") ?? new Map()).get("") : undefined;
       continue;
