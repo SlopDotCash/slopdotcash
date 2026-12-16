@@ -180,7 +180,7 @@ export function parseGeneratedTs(text: string): ParsedModule {
       const module = (JSON.parse(imp[2]) as string).replace(/^\.\//, "").replace(/\.ts$/, "");
       for (const item of items) {
         const [name, alias] = item.split(" as ");
-        foreignTypes.set(alias, { module, name });
+        foreignTypes.set(alias ?? name, { module, name });
       }
       pendingDoc = "";
       continue;
