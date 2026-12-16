@@ -1,0 +1,16 @@
+// spec/settlement/evmScan.md, "A run first authenticates the RPC chain, including for an empty page"
+import { assert, describe, it } from "@effect/vitest";
+import { boundedMessage } from "../src/chain/rpc.vibe";
+
+describe("boundedMessage", () => {
+  it("keeps a capped failure message well-formed when the cap falls inside a character", () => {
+    const capped = boundedMessage(new Error(`${"x".repeat(399)}\u{1F600}tail`));
+    assert.strictEqual(capped, "x".repeat(399));
+    assert.strictEqual(capped, capped.toWellFormed());
+  });
+
+  it("still caps at 400 and falls back on an empty message", () => {
+    assert.strictEqual(boundedMessage(new Error("y".repeat(500))), "y".repeat(400));
+    assert.strictEqual(boundedMessage(new Error("   ")), "unknown error");
+  });
+});
