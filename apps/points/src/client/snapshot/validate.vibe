@@ -1160,6 +1160,24 @@ function valueCoverageProblem(snapshot: LeaderboardSnapshot, raw: unknown, actor
   return undefined
 }
 
+export interface HeldJointOverreach {
+  readonly sourceId: string
+  readonly eventId: string
+  readonly category: string
+}
+
+export function heldJointOverreach(units: ReadonlyArray<{ readonly sourceNodeIds: ReadonlyArray<string> }>, ledger: ReadonlyArray<ScoreEvent>): HeldJointOverreach | undefined {
+  const retained = (event: ScoreEvent) => event.category === "merged-pull-request" && !event.id.includes(":joint:") && !(event.scoreDecisionSourceId ?? "").startsWith("value:") && (event.scoreDecisionSourceId !== undefined || event.scoreThirds === minValueMergeThirds)
+  const kept = (event: ScoreEvent) => retained(event) || (event.category === "trace-doubling" && ledger.some((paired) => `${paired.id}:trace` === event.id && retained(paired)))
+  for (const unit of units) {
+    for (const id of unit.sourceNodeIds) {
+      const event = ledger.find((event) => event.id.startsWith(`${id}:`) && event.category !== "evaluated-contribution" && !kept(event))
+      if (event !== undefined) return { sourceId: id, eventId: event.id, category: event.category }
+    }
+  }
+  return undefined
+}
+
 function coverageCountsProblem(snapshot: LeaderboardSnapshot): Problem {
   const { source, window, workQueue, ledger } = snapshot
   if (source.fetchedAt !== snapshot.generatedAt || source.cutoffAt !== window.to) return "snapshot source timestamps must match generatedAt and the scoring cutoff"
@@ -1167,11 +1185,10 @@ function coverageCountsProblem(snapshot: LeaderboardSnapshot): Problem {
     for (const id of unit.sourceNodeIds) {
       const coverage = snapshot.valueAssessmentCoverage?.find((row) => row.pullRequestId === id)
       if (coverage !== undefined && coverage.status !== "reverted" && coverage.status !== "revert" && (coverage.status !== "unresolved" || coverage.recordDigest !== unit.recordDigest)) return "Held source must retain unresolved joint assessment coverage"
-      const retained = (event: ScoreEvent) => event.category === "merged-pull-request" && !event.id.includes(":joint:") && !(event.scoreDecisionSourceId ?? "").startsWith("value:") && (event.scoreDecisionSourceId !== undefined || event.scoreThirds === minValueMergeThirds)
-      const kept = (event: ScoreEvent) => retained(event) || (event.category === "trace-doubling" && ledger.some((paired) => `${paired.id}:trace` === event.id && retained(paired)))
-      if (ledger.some((event) => event.id.startsWith(`${id}:`) && event.category !== "evaluated-contribution" && !kept(event))) return "Held joint source can retain only its independent merge minimum or human ratification"
     }
   }
+  const overreach = heldJointOverreach(source.heldWorkUnits ?? [], ledger)
+  if (overreach !== undefined) return "Held joint source can retain only its independent merge minimum or human ratification"
   const verification = source.verificationWindow
   if (verification.to !== window.to || millis(verification.to) - millis(verification.from) !== verificationWindowDays * dayMillis || millis(verification.from) < millis(window.from)) {
     return "snapshot.source.verificationWindow must equal the full 35-day rolling window"

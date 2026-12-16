@@ -8,7 +8,7 @@ import { type Registry, exactIdentifier, findRepository, registryOf, repositoryI
 import { leaderboardMethodology } from "../../client/snapshot/methodology.vibe"
 import type { AttributionCoverage, InvalidAttributionMarker, LeaderboardSnapshot, ModelAttribution, PublishedRepository, PullRequestOutcome, RegisteredRepository, ScoreOpportunity, ValueAssessmentSupersession } from "../../client/snapshot/schema.vibe"
 import { ruleVersion, schemaVersion, scoreWindowDays } from "../../client/snapshot/schema.vibe"
-import { type HistoricalPin, type HistoricalProject, historicalRepository, validateHistoricalSnapshot } from "../../client/snapshot/validate.vibe"
+import { type HistoricalPin, type HistoricalProject, heldJointOverreach, historicalRepository, validateHistoricalSnapshot } from "../../client/snapshot/validate.vibe"
 import { AssemblyRefused, type Collection, SnapshotAssembly } from "../../collect/run/pipeline.vibe"
 import { type PullRequestEvidence, type PullTextSource, type VerifiedEvidence, maxEvidenceArtifactsPerSnapshot, maxEvidenceSourcesPerSnapshot, pullRequestBodySource, pullRequestEvidenceStatus } from "../../collect/evidence/artifacts.vibe"
 import type { PullRequestRecord } from "../../collect/merged/hydrate.vibe"
@@ -599,6 +599,8 @@ export effect function assembleSnapshot(collection: Collection, scope: AssemblyS
   const retained: RetainedAttributions = { events: new Set((inputs.facts.retainedReviews ?? []).map((event) => event.id)), attributions: collection.acceptedReviewHistory.value.attributions }
   const order = scoringOrder(inputs.facts)
   const current = try attributed(scored.ledger, scored.leaders, inputs.attribution, order, retained)
+  const overreach = heldJointOverreach(collection.source.heldWorkUnits ?? [], current.ledger)
+  if (overreach !== undefined) throw new AssemblyRefused({ message: `Held joint source ${overreach.sourceId} carries ${overreach.category} credit ${overreach.eventId} beyond its independent merge minimum`, pullRequestIds: [overreach.sourceId] })
   const supersessions = try valueAssessmentSupersessionsOf(inputs.jointReads, inputs.decisions, current.ledger, scored.jointUnitPublication)
   const basis = scored.paymentReviewBasis
   const payments = basis === undefined ? undefined : try attributed(paymentLedger(scored.ledger, basis), basis.leaders, inputs.attribution, order, retained)

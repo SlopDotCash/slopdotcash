@@ -106,8 +106,12 @@ export function withAssemblyHolds(collection: Collection, refused: ReadonlySet<s
   const kept: AttributionHold[] = value.attributionHolds.filter((hold) => !held.has(hold.sourceId))
   const added: AttributionHold[] = [...held].sort().map((sourceId) => ({ sourceId, limitations: [assemblyHoldLimitation] }))
   const units: HeldWorkUnit[] = value.heldWorkUnits.filter((unit) => !unit.sourceNodeIds.some((id) => held.has(id)))
+  const sourceUnits = collection.source?.heldWorkUnits?.filter((unit) => !unit.sourceNodeIds.some((id) => held.has(id)))
   return {
     ...collection,
+    ...(sourceUnits === undefined || sourceUnits.length === collection.source?.heldWorkUnits?.length ? {} : {
+      source: { ...collection.source, heldWorkUnits: sourceUnits, counts: { ...collection.source.counts, heldWorkUnits: sourceUnits.length } },
+    }),
     value: {
       ...value,
       valueDecisions: value.valueDecisions.filter((row) => !held.has(row.sourceId)),
