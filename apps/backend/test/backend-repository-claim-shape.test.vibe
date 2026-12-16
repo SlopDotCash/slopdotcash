@@ -1,0 +1,15 @@
+// spec/backend/projectRegistry.md, "Each permanent repository id and each path key belongs to at most one project"
+import { assert, describe, it } from "@effect/vitest"
+import { claimOf } from "../src/projectRegistry/claims.vibe"
+
+describe("repository claim shape", () => {
+  it("claims nothing from an unshaped claim", () => {
+    assert.strictEqual(claimOf({ projectId: "proj", repositoryId: "", keys: [""] }), undefined)
+    assert.strictEqual(claimOf({ projectId: "proj", repositoryId: "0", keys: ["octo/repo"] }), undefined)
+    assert.strictEqual(claimOf({ projectId: "proj", repositoryId: "42", keys: [] }), undefined)
+    assert.strictEqual(claimOf({ projectId: "Bad Id", repositoryId: "42", keys: ["octo/repo"] }), undefined)
+  })
+  it("keeps a shaped claim", () => {
+    assert.deepStrictEqual(claimOf({ projectId: "proj", repositoryId: "42", keys: ["Octo/Repo", "octo/repo"] }), { projectId: "proj", repositoryId: "42", keys: ["octo/repo"] })
+  })
+})

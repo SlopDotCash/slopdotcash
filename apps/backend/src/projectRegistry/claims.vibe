@@ -1,5 +1,5 @@
 // spec/backend/projectRegistry.md, "Each permanent repository id and each path key belongs to at most one project"; spec/backend/projectRegistry.md, "A restriction binds every claim of its project and closes any project sharing them"; spec/backend/projectComposition.md, "Account bans and registry conflicts refuse new projects and owner writes"
-import { allChunked, first, list, rows, sql } from "@repo/platform/d1"
+import { RowMismatch, allChunked, first, list, rows, sql } from "@repo/platform/d1"
 import type { RegistryRead } from "../../gen/backend__projectComposition.effect.vibe"
 import { type RepositoryClaims, idOf, repositoryIdsOf, repositoryKeysOf } from "../projects/store/codec.vibe"
 import { type ActiveRestriction, EnforcementRows } from "@repo/ports/security"
@@ -66,8 +66,19 @@ export effect function listedByKeys(keys: ReadonlyArray<string>) {
   return [...new Set(found.map((row) => row.project_id))]
 }
 
-export effect function repositoryClaim(claim: { readonly projectId: string; readonly repositoryId: string; readonly keys: ReadonlyArray<string> }) {
+export function claimOf(claim: { readonly projectId: string; readonly repositoryId: string; readonly keys: ReadonlyArray<string> }) {
   const keys = [...new Set(claim.keys.map((key) => key.toLowerCase()))]
+  return /^[a-z0-9](?:[a-z0-9-]{0,41}[a-z0-9])?$/u.test(claim.projectId)
+    && /^[1-9][0-9]*$/u.test(claim.repositoryId)
+    && keys.length >= 1 && keys.every((key) => /^[a-z0-9](?:[a-z0-9-]{0,37}[a-z0-9])?\/[a-z0-9._-]{1,100}$/u.test(key))
+    ? { projectId: claim.projectId, repositoryId: claim.repositoryId, keys }
+    : undefined
+}
+
+export effect function repositoryClaim(input: { readonly projectId: string; readonly repositoryId: string; readonly keys: ReadonlyArray<string> }) {
+  const claim = claimOf(input)
+  if (claim === undefined) throw new RowMismatch({ text: `repository claim of ${input.projectId}`, issue: "a repository claim is not shaped" })
+  const keys = claim.keys
   const listed = [...try listedById(claim.repositoryId), ...try listedByKeys(keys)].filter((projectId) => projectId !== claim.projectId)
   const legacy = keys.flatMap((key) => {
     const holder = legacyHolder(key)
