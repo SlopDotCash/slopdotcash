@@ -13,6 +13,8 @@ const projectOfFields = (fields: Record<string, unknown> = {}) => ({
   repositories: [{ id: "demo/demo" }],
   reward: { kind: "monthly-pool", monthlyCapMinor: "500000000", monthlyCapDisplay: "$500", chain: "base" },
   ...fields,
+  expect(projectOf(projectOfFields({ securityBounty: { rewardMode: "separate", status: "open", eligibility: "in-scope-security", amount: { decimals: 6, grossMinor: "1000000" }, funding: { state: "pledged" }, sponsor: { name: "Demo Labs" } } }))).toBeDefined();
+
 });
 
 it('reads a project where a security bounty sponsor github id is a numeric id or absent (spec/frontend/projections.md, "Project visibility, collection and installation have separate predicates")', () => {
