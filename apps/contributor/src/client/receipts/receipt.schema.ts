@@ -72,7 +72,7 @@ export const ProjectRunReceipt = Schema.Struct({
   devicePublicKey: DevicePublicKey,
   deviceKeyId: Sha256,
   deviceSignature: DeviceSignature,
-});
+}).check(Schema.makeFilter((receipt) => Date.parse(receipt.completedAt) >= Date.parse(receipt.startedAt), { expected: "a run receipt completes no earlier than it starts" }));
 
 export type ProjectRunReceipt = typeof ProjectRunReceipt.Type;
 
