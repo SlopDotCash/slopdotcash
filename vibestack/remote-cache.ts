@@ -155,12 +155,25 @@ const EDGE_CACHE_ORIGIN = "https://vibestack-cache.internal/";
 const edgeCacheOf = (): EdgeCache | undefined => (typeof caches !== "undefined" ? caches?.default : undefined);
 const edgeCacheKey = (key: string) => `${EDGE_CACHE_ORIGIN}${key}`;
 
-function etagMatches(ifNoneMatch: string | null, etag: string | null): boolean {
+export function etagMatches(ifNoneMatch: string | null, etag: string | null): boolean {
   if (!ifNoneMatch || !etag) return false;
   const trimmed = ifNoneMatch.trim();
   if (trimmed === "*") return true;
   const normalizedTarget = etag.replace(/^W\//, "").trim();
-  return trimmed.split(",").some((candidate) => candidate.trim().replace(/^W\//, "") === normalizedTarget);
+  const candidates: string[] = [];
+  let current = "";
+  let quoted = false;
+  for (const ch of trimmed) {
+    if (ch === '"') quoted = !quoted;
+    if (ch === "," && !quoted) {
+      candidates.push(current);
+      current = "";
+    } else {
+      current += ch;
+    }
+  }
+  candidates.push(current);
+  return candidates.some((candidate) => candidate.trim().replace(/^W\//, "") === normalizedTarget);
 }
 
 function clientHeadersFrom(source: Headers): Headers {
