@@ -130,6 +130,11 @@ function wellFormedGif(bytes: Uint8Array): boolean {
     if (block === 0x3b) return hasGraphic && offset === bytes.length - 1;
     if (block === 0x21) {
       if (offset + 2 >= bytes.length) return false;
+      // The graphic-control and application extensions open with a block
+      // whose size their label fixes (4 and 11 bytes); any other size is
+      // not the extension it claims to be, however the sub-blocks parse.
+      if (at(bytes, offset + 1) === 0xf9 && at(bytes, offset + 2) !== 0x04) return false;
+      if (at(bytes, offset + 1) === 0xff && at(bytes, offset + 2) !== 0x0b) return false;
       if (at(bytes, offset + 1) === 0x01) {
         if (at(bytes, offset + 2) !== 0x0c || offset + 15 > bytes.length) return false;
         hasGraphic = true;
