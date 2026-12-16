@@ -53,7 +53,7 @@ export function errorText(text: string): string {
       let token = c;
       let next = i + 1;
       const before = i === 0 ? "" : text.slice(i - 1, i);
-      if (c === "/" && text.slice(i + 1, i + 2) === "/" && i + 2 < end && !isSpace(text.slice(i + 2, i + 3)) && (i === 0 || isSpace(before) || "\"'([{<=".includes(before))) {
+      if (c === "/" && text.slice(i + 1, i + 2) === "/" && i + 2 < end && !isSpace(text.slice(i + 2, i + 3)) && (i === 0 || (!isSchemeChar(before) && before !== "/"))) {
         let k = i + 2;
         while (k < end && !isSpace(text.slice(k, k + 1))) {
           //@ invariant i + 2 <= k && k <= end
