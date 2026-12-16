@@ -144,6 +144,23 @@ describe("redact.ts secret leak and DAG fixes", () => {
     expect(findSecrets({ session_id: value }).length).toBeGreaterThan(0);
     expect(redactPayload({ session_count: 3 })).toEqual({ session_count: 3 });
   });
+  it("redacts Adafruit and Frame.io and Octopus and Bitbucket keys and flags them in findSecrets", () => {
+    const tokens = [
+      `aio_${"A1".repeat(16)}`,
+      `fio-u-${"a1".repeat(32)}`,
+      "API-A1B2C3D4E5F6G7H8I9J0K1L2M3",
+      `ATBB${"A1".repeat(20)}`,
+      `ATCTT3xFfGN0${"A1".repeat(20)}`,
+    ];
+    for (const token of tokens) {
+      expect(redactStringSecrets(`leak ${token} end`)).toBe("leak [REDACTED] end");
+      expect(findSecrets({ note: token }).length).toBeGreaterThan(0);
+      expect(findSecrets(redactPayload({ note: token }))).toEqual([]);
+    }
+    const benign = "adafruit aio_ prefix, frameio fio-u- prefix, octopus API- prefix, bitbucket ATBB ATCTT prefixes";
+    expect(redactStringSecrets(benign)).toBe(benign);
+    expect(findSecrets({ note: benign })).toEqual([]);
+  });
 });
 
 describe("eslint.ts security, bypass, and false-positive fixes", () => {
