@@ -51,3 +51,42 @@ describe("shell comments", () => {
     expect(shellWrites("echo ok # note\necho x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
   });
 });
+
+describe("shellWrites sphinx-build", () => {
+  it("counts the directories and file a Sphinx run writes", () => {
+    expect(shellWrites("sphinx-build docs gen", "/repo")).toEqual(["/repo/gen"]);
+    expect(shellWrites("sphinx-build docs test/traces", "/repo")).toEqual(["/repo/test/traces"]);
+    expect(shellWrites("sphinx-build -b html docs gen", "/repo")).toEqual(["/repo/gen"]);
+    expect(shellWrites("sphinx-build --builder=html docs gen", "/repo")).toEqual(["/repo/gen"]);
+    expect(shellWrites("sphinx-build -M html docs gen", "/repo")).toEqual(["/repo/gen"]);
+    expect(shellWrites("sphinx-build docs gen index.rst", "/repo")).toEqual(["/repo/gen"]);
+    expect(shellWrites("sphinx-build docs gen -d .spec-cache", "/repo")).toEqual(["/repo/gen", "/repo/.spec-cache"]);
+    expect(shellWrites("sphinx-build -d.spec-cache docs public", "/repo")).toEqual(["/repo/public", "/repo/.spec-cache"]);
+    expect(shellWrites("sphinx-build --doctree-dir=.spec-cache docs public", "/repo")).toEqual(["/repo/public", "/repo/.spec-cache"]);
+    expect(shellWrites("sphinx-build -ad .spec-cache docs public", "/repo")).toEqual(["/repo/public", "/repo/.spec-cache"]);
+    expect(shellWrites("sphinx-build docs public -w gen/warnings.txt", "/repo")).toEqual(["/repo/public", "/repo/gen/warnings.txt"]);
+    expect(shellWrites("sphinx-build --warning-file gen/warnings.txt docs public", "/repo")).toEqual(["/repo/public", "/repo/gen/warnings.txt"]);
+    expect(shellWrites("sphinx-build -c gen docs public", "/repo")).toEqual(["/repo/public"]);
+    expect(shellWrites("sphinx-build --conf-dir gen -D html_theme=gen -t gen docs public", "/repo")).toEqual(["/repo/public"]);
+    expect(shellWrites("sphinx-build -j auto -A name=gen docs gen", "/repo")).toEqual(["/repo/gen"]);
+    expect(shellWrites("sphinx-build docs /elsewhere/gen", "/repo")).toEqual(["/elsewhere/gen"]);
+    expect(shellWrites("cd sub && sphinx-build docs gen", "/repo")).toEqual(["/repo/sub/gen"]);
+    expect(shellWrites("cd sub && sphinx-build docs ../gen", "/repo")).toEqual(["/repo/gen"]);
+    expect(shellWrites("sphinx-build -v -W --keep-going docs gen", "/repo")).toEqual(["/repo/gen"]);
+    expect(shellWrites("sphinx-build -- docs gen", "/repo")).toEqual(["/repo/gen"]);
+    expect(shellWrites("sphinx-build docs public -d cache -d .spec-cache", "/repo")).toEqual(["/repo/public", "/repo/.spec-cache"]);
+  });
+
+  it("does not count a Sphinx run that writes nowhere named", () => {
+    expect(shellWrites("sphinx-build", "/repo")).toEqual([]);
+    expect(shellWrites("sphinx-build docs", "/repo")).toEqual([]);
+    expect(shellWrites("sphinx-build -d .spec-cache docs", "/repo")).toEqual([]);
+    expect(shellWrites("sphinx-build --conf-dir gen docs", "/repo")).toEqual([]);
+    expect(shellWrites("sphinx-build --help docs gen", "/repo")).toEqual([]);
+    expect(shellWrites("sphinx-build docs gen --help", "/repo")).toEqual([]);
+    expect(shellWrites("sphinx-build --version", "/repo")).toEqual([]);
+    expect(shellWrites("sphinx-build -h docs gen", "/repo")).toEqual([]);
+    expect(shellWrites("sphinx-build -M help docs gen", "/repo")).toEqual([]);
+    expect(shellWrites("sphinx-build -- docs", "/repo")).toEqual([]);
+  });
+});
