@@ -41,15 +41,19 @@ export function octoberAcceptedWork(
   const groups = countedAwards(latest, reviewIdentity).filter((row) => row.award.projectId === projectId);
 
   const totals = new Map<string, bigint>();
+  const inWindow = (occurredAt: string): boolean => {
+    const at = Date.parse(occurredAt);
+    return !Number.isNaN(at) && at >= Date.parse(from) && at < Date.parse(octoberThrough);
+  };
   function count(award: Award): void {
-    if (award.category === "payout-received" || award.occurredAt < from || award.occurredAt >= octoberThrough) return;
+    if (award.category === "payout-received" || !inWindow(award.occurredAt)) return;
     totals.set(award.actor.id, (totals.get(award.actor.id) ?? 0n) + BigInt(award.amount));
   }
   const winningMergedPulls: Revision[] = [];
   for (const row of groups) {
     const { award } = row;
     count(award);
-    if (award.category === "merged-pull-request" && award.amount > 0 && award.occurredAt >= from && award.occurredAt < octoberThrough) {
+    if (award.category === "merged-pull-request" && award.amount > 0 && inWindow(award.occurredAt)) {
       winningMergedPulls.push(row);
     }
   }
