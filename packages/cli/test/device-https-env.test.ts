@@ -28,7 +28,7 @@ function makeFakeVite(): { readonly rootDir: string; readonly appDir: string; re
 }
 
 describe("device VIBESTACK_DEVICE_HTTPS inheritance", () => {
-  test("an http run does not inherit VIBESTACK_DEVICE_HTTPS=1 from the parent environment", async () => {
+  test("an http run leaves VIBESTACK_DEVICE_HTTPS unset instead of inheriting =1 from the parent environment", async () => {
     const fake = makeFakeVite();
     const previous = process.env.VIBESTACK_DEVICE_HTTPS;
     process.env.VIBESTACK_DEVICE_HTTPS = "1";
@@ -42,7 +42,7 @@ describe("device VIBESTACK_DEVICE_HTTPS inheritance", () => {
       });
       try {
         expect(started.ok).toBe(true);
-        expect(fs.readFileSync(fake.envLog, "utf8")).toBe("0");
+        expect(fs.readFileSync(fake.envLog, "utf8")).toBe("undefined");
       } finally {
         started.stop?.();
       }
