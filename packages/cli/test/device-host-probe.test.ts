@@ -179,6 +179,30 @@ describe("device host binding, loopback classification, and IPv6 probeAppDir", (
         reused: true,
       });
 
+      // ::ffff:7f0:1 is 7.240.0.1, not a 127.x loopback host: it must be
+      // reported as a network URL with the exposure warning, not hidden.
+      const mapped = await runDeviceWith(
+        {
+          flags: {
+            app: undefined,
+            host: "::ffff:7f0:1",
+            port: "5173",
+            https: false,
+            ios: false,
+            android: false,
+            target: undefined,
+            "dry-run": true,
+          },
+        },
+        ctx,
+        makeOps(),
+      );
+      expect(mapped.ok).toBe(true);
+      expect(mapped.data).toMatchObject({
+        networkUrls: ["http://[::ffff:7f0:1]:5173/"],
+      });
+      expect(mapped.data).toHaveProperty("exposureWarning");
+
       for (const badHost of [":::", "[:::]", "[::1", "::1]", "::ffff:999.0.0.1", "[127.0.0.1]", ".1", "1..2"]) {
         const bad = await runDeviceWith(
           {
