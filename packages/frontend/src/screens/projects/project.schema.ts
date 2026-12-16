@@ -56,7 +56,7 @@ export const ProjectRecord = Schema.Struct({
   status: Schema.Literals(["active", "paused"]),
   listingTier: Schema.optional(Schema.Literals(["featured", "community", "retired"])),
   participation: Schema.optional(Participation),
-  steward: Schema.Struct({ displayName: Schema.String, github: Schema.Struct({ profileUrl: Schema.String }) }),
+  steward: Schema.Struct({ displayName: Schema.String, github: Schema.Struct({ profileUrl: Schema.String }) }).check(Schema.makeFilter((steward) => steward.displayName.length >= 2 && steward.displayName.length <= 120, { expected: "the steward display name runs from two to one hundred twenty characters" })),
   links: Schema.Struct({ repository: Schema.String }),
   repositories: Schema.Array(Repository),
   reward: Reward,
