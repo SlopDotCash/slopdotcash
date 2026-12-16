@@ -98,6 +98,10 @@ const SECRET_VALUE_PATTERNS: readonly SecretPattern[] = [
   { name: "pypi-token", regex: /\bpypi-AgEI[A-Za-z0-9_-]{20,}\b/g },
   { name: "crates-token", regex: /\bcio[A-Za-z0-9]{20,}\b/g },
   { name: "npm-token", regex: /\bnpm_[A-Za-z0-9]{20,}\b/g },
+  { name: "adobe-client-secret", regex: /\bp8e-[A-Za-z0-9]{32}(?![A-Za-z0-9])/g },
+  { name: "infracost-api-token", regex: /\bico-[A-Za-z0-9]{32}(?![A-Za-z0-9])/g },
+  { name: "defined-networking-api-key", regex: /\bdnkey-[a-z0-9=_*-]{26}-[a-z0-9=_*-]{52}(?![A-Za-z0-9=_*-])/g },
+  { name: "persona-api-key", regex: /\bpersona_(?:sandbox|production)_[A-Za-z0-9]{20,}(?![A-Za-z0-9])/g },
   {
     name: "rpc-provider-url-key",
     regex: /\b(?:https?|wss?):\/\/[a-z0-9.-]+\.(?:g\.alchemy\.com\/v2\/|infura\.io\/(?:ws\/)?v3\/|helius-rpc\.com\/\?api-key=)[A-Za-z0-9_-]{12,}/gi,
