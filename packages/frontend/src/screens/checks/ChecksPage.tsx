@@ -57,8 +57,10 @@ function sentNotice(hash: string): string {
   return `Sent ${hash}. This check updates once the transaction is final.`;
 }
 
-function past(iso: string | null): boolean {
-  return iso !== null && Date.parse(iso) <= Date.now();
+export function past(iso: string | null): boolean {
+  if (iso === null) return false;
+  const at = Date.parse(iso);
+  return !Number.isFinite(at) || at <= Date.now();
 }
 
 function Facts({ check }: { check: CheckView }) {
