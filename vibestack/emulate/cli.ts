@@ -49,7 +49,7 @@ Commands:
   capture --service <name> --url <url> [--method GET] [--header K:V]... [--body JSON] [--out <file>] [--json]
       Perform an opt-in live HTTP request, strictly redact all secrets, and write a contract capture.
 
-  verify --service <name> --capture <file|dir> --emulator-url <url> [--path <path>] [--method <m>] [--header K:V]... [--body JSON] [--allow-extra-keys] [--manifest <path>] [--json]
+  verify --service <name> --capture <file|dir> --emulator-url <url> [--path <path>] [--method <m>] [--header K:V]... [--body JSON] [--allow-extra-keys] [--ignore-key <key>]... [--manifest <path>] [--json]
       Compare a local emulator response against one or a directory of redacted real-API captures; stamps verified + contractHash on pass.
 
   start [service] [--service <name>] [--manifest <path>] [--timeout <ms>] [--json]
@@ -63,6 +63,34 @@ Commands:
 
 const NO_POSITIONAL_SUBCOMMANDS: ReadonlySet<string> = new Set(["audit", "status", "capture", "verify"]);
 const SERVICE_POSITIONAL_SUBCOMMANDS: ReadonlySet<string> = new Set(["start", "stop", "ps"]);
+
+/** Flags each subcommand actually reads, per the usage lines above; any other flag is refused instead of silently ignored. */
+const SUBCOMMAND_FLAGS: Readonly<Record<string, readonly string[]>> = {
+  audit: ["manifest"],
+  status: ["manifest", "strict-verified"],
+  capture: ["service", "url", "method", "header", "body", "out"],
+  verify: ["service", "capture", "emulator-url", "path", "method", "header", "body", "allow-extra-keys", "ignore-key", "manifest"],
+  start: ["service", "manifest", "timeout"],
+  stop: ["service", "timeout"],
+  ps: ["service"],
+};
+
+const FLAG_ORDER: readonly string[] = [
+  "manifest",
+  "strict-verified",
+  "service",
+  "url",
+  "method",
+  "header",
+  "body",
+  "out",
+  "capture",
+  "emulator-url",
+  "path",
+  "allow-extra-keys",
+  "ignore-key",
+  "timeout",
+];
 
 /** First positional the dispatcher would silently discard, if any. Shared with the project CLI wrapper so both entry points refuse the same extra argument. `positionals` excludes the subcommand itself. */
 export function findUnexpectedEmulatePositional(
@@ -498,6 +526,16 @@ export async function runEmulateCommand(
   );
   if (unexpectedPositional !== undefined) {
     return fail(new CliUsageError(`Unexpected positional argument "${unexpectedPositional}".`), wantsJson, 2);
+  }
+
+  const effectiveFlags = SUBCOMMAND_FLAGS[subcommand];
+  if (effectiveFlags !== undefined) {
+    const ineffective = FLAG_ORDER.find(
+      (flag) => !effectiveFlags.includes(flag) && (parsed.values.has(flag) || parsed.booleans.has(flag)),
+    );
+    if (ineffective !== undefined) {
+      return fail(new CliUsageError(`--${ineffective} does not take effect for emulate ${subcommand}.`), wantsJson, 2);
+    }
   }
 
   const json = parsed.booleans.has("json");
