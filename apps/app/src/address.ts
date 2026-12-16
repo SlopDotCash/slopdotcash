@@ -9,7 +9,10 @@ export function segmentsOf(path: string): string[] | undefined {
   }
 }
 
-export const pathTo = (segments: readonly string[]) => `/${segments.map(encodeURIComponent).join("/")}`;
+const encodeSegment = (segment: string): string =>
+  segment === "." ? "%2E" : segment === ".." ? "%2E%2E" : encodeURIComponent(segment);
+
+export const pathTo = (segments: readonly string[]) => `/${segments.map(encodeSegment).join("/")}`;
 
 export function openingOf(path: string, search: string, hash: string): Event {
   const segments = segmentsOf(path);
