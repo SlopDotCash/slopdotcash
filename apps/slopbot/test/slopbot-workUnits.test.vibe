@@ -22,7 +22,7 @@ import { type AssessedUnit, prepareWorkUnitRecord } from "../src/value/workUnits
 import { type Predecessors, appendSingleRecord, appendWorkUnitRecord, currentWorkUnitRecord, expectedPredecessors } from "../src/value/workUnits/store.vibe"
 import { WorkUnitRefused, type WorkUnitEvidence, type WorkUnitSource } from "../src/value/workUnits/types.vibe"
 import type { MergeVerifierBinding } from "../src/value/workUnits/verifierBinding.ts"
-import { rewriteNext, rewriteNextCensus, scriptCensus } from "./support/proofsWorker.vibe"
+import { requestCount, rewriteNext, rewriteNextCensus, scriptCensus } from "./support/proofsWorker.vibe"
 import {
   type PullShape,
   type VerifierCalls,
@@ -74,6 +74,13 @@ const Started = Layer.unwrap(effect {
 
 effect function same(actual: unknown, expected: unknown) {
   try Effect.try(() => assert.deepStrictEqual(actual, expected))
+}
+
+effect function censusReads(world: World, evidence: Evidence, pages: ReadonlyArray<(body: Readonly<Record<string, unknown>>) => unknown>) {
+  for (const page of pages) try rewriteNext(world.fake, "POST /graphql", page)
+  const before = requestCount(world.fake, /graphql/u)
+  const census = try collectAcceptedCommitCensus(evidence, startAt)
+  return { complete: census !== undefined, reads: requestCount(world.fake, /graphql/u) - before }
 }
 
 function shapes(world: World) {
@@ -403,6 +410,62 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
       ids: [pullNodeId(2)],
       carriers: [world.first, world.second, "2".repeat(40)].sort(),
       overflow: undefined,
+    })
+  })
+
+  it.effect('An accepted-commit census whose pages pass the counted total or add nothing stops instead of paging on for a completion that can no longer happen (spec/slopbot/valueEvidence.md, "Accepted-commit census pages past the GraphQL limit through compare and refuses an overflow")', () => effect {
+    const { world } = try Journey
+    const { second } = shapes(world)
+    const evidence: Evidence = sourceOf(world, second).evidence
+    const rateLimit = { cost: 1, limit: 5000, remaining: 4999, resetAt: "2026-11-12T01:00:00Z" }
+    const pullNode = (id: string, number: number, listed: ReadonlyArray<string>, total: number, commitsCursor: string | null = null) => ({
+      id,
+      number,
+      url: `https://github.com/${repository}/pull/${number}`,
+      mergedAt: "2026-11-06T00:00:00Z",
+      baseRefOid: world.base,
+      headRefOid: world.second,
+      repository: { id: world.repositoryNodeId, databaseId: world.repositoryDatabaseId, nameWithOwner: repository, isPrivate: false },
+      mergeCommit: { oid: "2".repeat(40) },
+      commits: { totalCount: total, nodes: listed.map((oid) => ({ commit: { oid } })), pageInfo: { hasNextPage: commitsCursor !== null, endCursor: commitsCursor } },
+    })
+    const searchPage = (nodes: ReadonlyArray<unknown>, issueCount: number, endCursor: string | null) => () => ({
+      data: { search: { issueCount, nodes, pageInfo: { hasNextPage: endCursor !== null, endCursor } }, rateLimit },
+    })
+    const commitsPage = (listed: ReadonlyArray<string>, total: number, endCursor: string | null) => () => ({
+      data: { repository: { id: world.repositoryNodeId, pullRequest: { id: pullNodeId(2), commits: { totalCount: total, nodes: listed.map((oid) => ({ commit: { oid } })), pageInfo: { hasNextPage: endCursor !== null, endCursor } } } }, rateLimit },
+    })
+    const two = pullNode(pullNodeId(2), 2, [world.first, world.second], 2)
+    const three = pullNode(pullNodeId(3), 3, [world.third], 1)
+    const searchOvershoot = try censusReads(world, evidence, [
+      searchPage([two], 1, "search-0"),
+      searchPage([three], 1, "search-1"),
+    ])
+    const searchZeroProgress = try censusReads(world, evidence, [
+      searchPage([], 2, "search-0"),
+    ])
+    const commitsOvershoot = try censusReads(world, evidence, [
+      searchPage([pullNode(pullNodeId(2), 2, [world.first], 1, "commits-0")], 1, null),
+      commitsPage([world.second], 1, "commits-1"),
+    ])
+    const commitsZeroProgress = try censusReads(world, evidence, [
+      searchPage([pullNode(pullNodeId(2), 2, [], 2, "commits-0")], 1, null),
+    ])
+    const honest = try censusReads(world, evidence, [
+      searchPage([two], 2, "search-0"),
+      searchPage([three], 2, null),
+    ])
+    const terminalOvershoot = try censusReads(world, evidence, [
+      searchPage([two], 1, "search-0"),
+      searchPage([three], 1, null),
+    ])
+    try same({ searchOvershoot, searchZeroProgress, commitsOvershoot, commitsZeroProgress, honest, terminalOvershoot }, {
+      searchOvershoot: { complete: false, reads: 2 },
+      searchZeroProgress: { complete: false, reads: 1 },
+      commitsOvershoot: { complete: false, reads: 2 },
+      commitsZeroProgress: { complete: false, reads: 1 },
+      honest: { complete: true, reads: 2 },
+      terminalOvershoot: { complete: false, reads: 2 },
     })
   })
 

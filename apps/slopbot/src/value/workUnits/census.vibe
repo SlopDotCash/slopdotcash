@@ -96,10 +96,12 @@ effect function pulledCommits(evidence: Evidence, current: string, pull: CensusP
   if (!Number.isSafeInteger(total) || total < 0) return undefined
   for (;;) {
     if (commits.totalCount !== total) return undefined
+    const listedBefore = shas.size
     for (const { commit } of commits.nodes) {
       if (!isOid(commit.oid) || shas.has(commit.oid)) return undefined
       shas.add(commit.oid)
     }
+    if (commits.pageInfo.hasNextPage && (shas.size > total || shas.size === listedBefore)) return undefined
     if (!commits.pageInfo.hasNextPage) break
     const after = commits.pageInfo.endCursor
     if (after === null || after === "" || cursors.has(after)) return undefined
@@ -173,6 +175,7 @@ effect function collectRange(evidence: Evidence, startAt: number, current: strin
     if (!Number.isSafeInteger(issueCount) || issueCount < 0 || (count !== undefined && count !== issueCount)) return undefined
     count = issueCount
     if (issueCount > searchResultLimit) return try splitRange(evidence, startAt, current, issueCount, range)
+    const countedBefore = ids.size
     for (const pull of search.nodes) {
       if (!identityMatches(pull, evidence, current, ids, range)) return undefined
       ids.add(pull.id)
@@ -182,6 +185,7 @@ effect function collectRange(evidence: Evidence, startAt: number, current: strin
       const carrier = { repository: evidence.repository, number: pull.number, nodeId: pull.id }
       for (const sha of commits.accepted) carriers.set(sha, [...carriers.get(sha) ?? [], carrier])
     }
+    if (search.pageInfo.hasNextPage && (ids.size > count || ids.size === countedBefore)) return undefined
     if (!search.pageInfo.hasNextPage) break
     const after: string | null = search.pageInfo.endCursor
     if (after === null || after === "" || cursors.has(after)) return undefined
