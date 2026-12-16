@@ -273,11 +273,71 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+/** Sass options that take the next word as their value, so that value is never read as an input or output file. */
+const SASS_VALUES = new Set(["load-path", "pkg-importer", "style", "source-map-urls", "fatal-deprecation", "future-deprecation", "silence-deprecation", "deprecations"]);
+
+/**
+ * The files a Dart Sass run writes: the output of `sass <input.scss> [output.css]`, of each `<input>:<output>` pair
+ * in many-to-many mode (a directory pair's output directory, a bare `<dir/>` itself), and of `sass --stdin
+ * [output.css]`, each with the `.css.map` source map Sass generates by default beside a `.css` file unless
+ * `--no-source-map` or `--embed-source-map` is given. A run with no output counts nothing, since it prints to
+ * stdout, and neither do the print-and-exit runs (`--help`, `--version`), `--interactive`, or an output of `-`.
+ */
+const sassWrites = (rest: string[]): string[] => {
+  const positionals: string[] = [];
+  let exits = false, stdin = false, maps = true, operands = false;
+  for (let at = 0; at < rest.length; at++) {
+    const word = rest[at]!;
+    if (!operands && word === "--") { operands = true; continue; }
+    if (!operands && word.startsWith("--")) {
+      const long = /^--([\w-]+)(?:=(.*))?$/.exec(word)!;
+      const name = long[1]!, inline = long[2];
+      if (name === "help" || name === "version" || name === "interactive") exits = true;
+      else if (name === "stdin") stdin = true;
+      else if (name === "no-stdin") stdin = false;
+      else if (name === "no-source-map" || name === "embed-source-map") maps = false;
+      else if (name === "source-map" || name === "no-embed-source-map") maps = true;
+      else if (inline === undefined && SASS_VALUES.has(name) && rest[at + 1] !== undefined && !rest[at + 1]!.startsWith("-")) at++;
+      continue;
+    }
+    if (!operands && /^-[a-zA-Z]/.test(word)) {
+      for (let i = 1; i < word.length; i++) {
+        const letter = word[i]!;
+        if (letter === "h" || letter === "i") { exits = true; continue; }
+        if ("Ips".includes(letter)) {
+          if (i === word.length - 1 && rest[at + 1] !== undefined && !rest[at + 1]!.startsWith("-")) at++;
+          break;
+        }
+      }
+      continue;
+    }
+    positionals.push(word);
+  }
+  if (exits) return [];
+  const outputs: string[] = [];
+  if (stdin) {
+    if (positionals[0] && positionals[0] !== "-") outputs.push(positionals[0]);
+  } else if (positionals.some((word) => word.includes(":"))) {
+    for (const word of positionals) {
+      const colon = word.indexOf(":");
+      const output = colon === -1 ? word : word.slice(colon + 1);
+      if (output && output !== "-") outputs.push(output);
+    }
+  } else if (positionals.length >= 2) {
+    if (positionals[1] !== "-") outputs.push(positionals[1]!);
+  } else if (positionals[0]?.endsWith("/")) {
+    outputs.push(positionals[0]);
+  }
+  return outputs.flatMap((output) => maps && output.endsWith(".css") ? [output, `${output}.map`] : [output]);
+};
+
+/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and the files a Dart Sass run writes, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = command(words);
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    const sass = verb !== undefined && /^(?:sass|dart-sass)(?:@\S+)?$/.test(verb) ? sassWrites(rest) : [];
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...sass].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
