@@ -144,6 +144,23 @@ describe("redact.ts secret leak and DAG fixes", () => {
     expect(findSecrets({ session_id: value }).length).toBeGreaterThan(0);
     expect(redactPayload({ session_count: 3 })).toEqual({ session_count: 3 });
   });
+
+  it("redacts Discord and Telegram bot tokens and BIP32 and WIF private keys and flags them in findSecrets", () => {
+    const tokens = [
+      `M${"A".repeat(23)}.${"B".repeat(6)}.${"C".repeat(27)}`,
+      `123456789:${"A".repeat(35)}`,
+      `xprv${"9".repeat(107)}`,
+      `5${"H".repeat(50)}`,
+    ];
+    for (const token of tokens) {
+      expect(redactStringSecrets(`leak ${token} end`)).toBe("leak [REDACTED] end");
+      expect(findSecrets({ note: token }).length).toBeGreaterThan(0);
+      expect(findSecrets(redactPayload({ note: token }))).toEqual([]);
+    }
+    const benign = "discord bot token format, telegram bot id 123456789, xprv prefix, WIF format";
+    expect(redactStringSecrets(benign)).toBe(benign);
+    expect(findSecrets({ note: benign })).toEqual([]);
+  });
 });
 
 describe("eslint.ts security, bypass, and false-positive fixes", () => {
