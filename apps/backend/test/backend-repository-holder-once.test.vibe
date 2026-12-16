@@ -1,0 +1,14 @@
+// spec/backend/projectRegistry.md, "A restriction binds every claim of its project and closes any project sharing them"
+import { assert, describe, it } from "@effect/vitest"
+import { holderOf } from "../src/projects/live.vibe"
+
+describe("repository holder once", () => {
+  it("names no holder when two projects claim one repository", () => {
+    assert.strictEqual(holderOf(["p1", "p2"]), undefined)
+    assert.strictEqual(holderOf([]), undefined)
+  })
+  it("keeps the one holder, named once or twice", () => {
+    assert.strictEqual(holderOf(["p1"]), "p1")
+    assert.strictEqual(holderOf(["p1", "p1"]), "p1")
+  })
+})

@@ -109,8 +109,13 @@ effect function projectView(projectId: string) {
   } satisfies ProjectView
 }
 
+export function holderOf(projectIds: ReadonlyArray<string>): string | undefined {
+  const distinct = [...new Set(projectIds)]
+  return distinct.length === 1 ? distinct[0] : undefined
+}
+
 effect function byRepository(repositoryId: string) {
-  const [projectId] = try listedById(repositoryId)
+  const projectId = holderOf(try listedById(repositoryId))
   return projectId === undefined ? undefined : try projectView(projectId)
 }
 
