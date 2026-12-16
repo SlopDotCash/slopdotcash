@@ -20,7 +20,7 @@ describe("status package scripts", () => {
       fs.mkdirSync(path.join(scratch, "packages", "app"), { recursive: true });
       fs.writeFileSync(
         path.join(scratch, "packages", "app", "package.json"),
-        JSON.stringify({ name: "@repo/app", scripts: { build: "tsc", broken: 42, empty: null, test: "vitest run" } }),
+        JSON.stringify({ name: "@repo/app", scripts: { build: "tsc", broken: 42, empty: "", blank: "   ", missing: null, test: "vitest run" } }),
       );
 
       const stdout: string[] = [];
