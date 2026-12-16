@@ -7,14 +7,25 @@ export interface Puller {
 
 /** @throws {never} */
 export function pulled(source: Puller): ReadableStream<Uint8Array> {
+  let cancelled = false;
   return new ReadableStream<Uint8Array>(
     {
       pull: async (controller) => {
-        const part = await source.next();
+        let part: Uint8Array | undefined;
+        try {
+          part = await source.next();
+        } catch (error) {
+          if (cancelled) return;
+          throw error;
+        }
+        if (cancelled) return;
         if (part === undefined) controller.close();
         else controller.enqueue(part);
       },
-      cancel: () => source.cancel(),
+      cancel: async () => {
+        cancelled = true;
+        await source.cancel();
+      },
     },
     { highWaterMark: 0 },
   );
