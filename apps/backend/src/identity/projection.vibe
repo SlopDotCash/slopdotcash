@@ -1,5 +1,6 @@
 // spec/backend/identity.md, "A flow starts pending, carries its audience and mode, and expires after five minutes"; spec/backend/identity.md, "A website flow belongs to the browser that started it"; spec/backend/identity.md, "At most one poll receives the flow's identity"; spec/backend/identity.md, "Time advances and the hourly job removes only expired rows"
 import { millisOf } from "@repo/platform/clock"
+import { RowMismatch } from "@repo/platform/d1"
 import { type Assertion, type Audience, type Flow, type FlowMode, type FlowStatus, type GitHubIdentity, type RateScope, type RateWindow, decodeState, websiteFlow } from "../../gen/backend__identity.effect.vibe"
 import type { IdentityAudience } from "../client/identity.vibe"
 import { localFlowOrigin } from "../local/origin.vibe"
@@ -60,7 +61,18 @@ export function githubOf(actorId: string | null, login: string | null, nodeId: s
   return { actor: actorId === null ? 0 : Number(actorId), login: login ?? "", nodeId: nodeId === null || nodeId === undefined ? 0 : 1 }
 }
 
+export function flowRowShaped(row: FlowRow): boolean {
+  const instant = (text: string) => /^\d{4}-\d{2}-\d{2}T/u.test(text) && Number.isFinite(Date.parse(text))
+  const pkce = row.encrypted_pkce_verifier === null && row.pkce_iv === null
+    || row.encrypted_pkce_verifier !== null && row.encrypted_pkce_verifier.trim() !== ""
+      && row.pkce_iv !== null && row.pkce_iv.trim() !== ""
+  return row.id.trim() !== "" && row.state_hash.trim() !== "" && row.poll_capability_hash.trim() !== ""
+    && pkce && instant(row.created_at) && instant(row.expires_at)
+    && Date.parse(row.expires_at) > Date.parse(row.created_at)
+}
+
 function flowOf(row: FlowRow, id: number): Flow {
+  if (!flowRowShaped(row)) throw new RowMismatch({ text: "identity_oauth_flows", issue: `flow ${row.id} is not shaped` })
   return {
     id,
     oauthState: id,

@@ -1,0 +1,23 @@
+// spec/backend/identity.md, "A flow starts pending, carries its audience and mode, and expires after five minutes"
+import { assert, describe, it } from "@effect/vitest"
+import { flowRowShaped } from "../src/identity/projection.vibe"
+
+const good = {
+  id: "flow-1", state_hash: "sh", poll_capability_hash: "ph",
+  encrypted_pkce_verifier: "enc", pkce_iv: "iv", audience: "slop-points-web" as const,
+  status: "pending" as const, github_actor_id: null, github_login: null, github_node_id: null,
+  created_at: "2026-12-01T00:00:00Z", expires_at: "2026-12-01T00:05:00Z",
+}
+
+describe("identity flow row", () => {
+  it("reads no unshaped flow", () => {
+    assert.strictEqual(flowRowShaped({ ...good, pkce_iv: null }), false)
+    assert.strictEqual(flowRowShaped({ ...good, encrypted_pkce_verifier: "" }), false)
+    assert.strictEqual(flowRowShaped({ ...good, state_hash: " " }), false)
+    assert.strictEqual(flowRowShaped({ ...good, expires_at: good.created_at }), false)
+  })
+  it("keeps a shaped flow", () => {
+    assert.strictEqual(flowRowShaped(good), true)
+    assert.strictEqual(flowRowShaped({ ...good, encrypted_pkce_verifier: null, pkce_iv: null }), true)
+  })
+})
