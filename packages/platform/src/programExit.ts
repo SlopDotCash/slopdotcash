@@ -10,9 +10,27 @@ const printableFields: Readonly<Record<string, ReadonlyArray<string>>> = {
   ValueFeedUnavailable: ["feed", "reason"],
 };
 
+function fieldOf(error: unknown, key: string): unknown {
+  if (typeof error !== "object" || error === null) return undefined;
+  try {
+    return Reflect.get(error, key);
+  } catch {
+    return undefined;
+  }
+}
+
 function tagOf(error: unknown): string {
-  if (typeof error === "object" && error !== null && "_tag" in error && typeof error._tag === "string") return error._tag;
-  return error instanceof Error ? error.name : "Defect";
+  const tag: unknown = fieldOf(error, "_tag");
+  if (typeof tag === "string") return tag;
+  try {
+    if (error instanceof Error) {
+      const name: unknown = fieldOf(error, "name");
+      return typeof name === "string" ? name : "Defect";
+    }
+  } catch {
+    return "Defect";
+  }
+  return "Defect";
 }
 
 function messageOf(tag: string, error: unknown): string {
@@ -21,12 +39,13 @@ function messageOf(tag: string, error: unknown): string {
   if (fields !== undefined) {
     return fields
       .flatMap((field) => {
-        const value: unknown = Reflect.get(error, field);
+        const value: unknown = fieldOf(error, field);
         return typeof value === "string" ? [`${field}=${value}`] : [];
       })
       .join(", ");
   }
-  return "message" in error && typeof error.message === "string" ? error.message : "";
+  const message: unknown = fieldOf(error, "message");
+  return typeof message === "string" ? message : "";
 }
 
 /** @throws {never} */
