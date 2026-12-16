@@ -217,7 +217,7 @@ export function renderTerminalQr(text: string): string {
   const matrix = encodeQrMatrix(text);
   if (!matrix) return text;
   const n = matrix.length;
-  const quiet = 1;
+  const quiet = 4;
   const total = n + quiet * 2;
   const at = (r: number, c: number): boolean => {
     const rr = r - quiet;
