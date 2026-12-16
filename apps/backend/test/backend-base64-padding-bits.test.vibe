@@ -1,0 +1,16 @@
+// spec/backend/projects.md, "Authority is one read bound to the acting account and the stored repository"
+import { assert, describe, it } from "@effect/vitest"
+import { base64Bytes } from "../src/projects/github/lookup.vibe"
+
+describe("license bytes", () => {
+  it("reads no bytes from a non-canonical padding spelling", () => {
+    assert.strictEqual(base64Bytes("AB=="), undefined)
+    assert.strictEqual(base64Bytes("AAB="), undefined)
+  })
+  it("keeps canonical base64 bytes", () => {
+    assert.strictEqual(base64Bytes("AA==")?.length, 1)
+    assert.strictEqual(base64Bytes("AAA=")?.length, 2)
+    assert.strictEqual(base64Bytes("aGVsbG8=")?.length, 5)
+    assert.strictEqual(base64Bytes("aGVs\nbG8=")?.length, 5)
+  })
+})

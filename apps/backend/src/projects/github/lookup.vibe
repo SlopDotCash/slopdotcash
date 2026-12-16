@@ -216,9 +216,12 @@ effect function gitBlobOid(bytes: Uint8Array) {
   return Hex.encode(try orDie((try Experimental.Crypto.Crypto).digest("SHA-1", object)))
 }
 
-function base64Bytes(text: string): Uint8Array | undefined {
+export function base64Bytes(text: string): Uint8Array | undefined {
   const clean = text.replace(/\s/gu, "")
   if (!/^[A-Za-z0-9+/]*={0,2}$/u.test(clean) || clean.length % 4 !== 0) return undefined
+  const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+  if (clean.endsWith("==") && alphabet.indexOf(clean.at(-3) ?? "") % 16 !== 0) return undefined
+  if (!clean.endsWith("==") && clean.endsWith("=") && alphabet.indexOf(clean.at(-2) ?? "") % 4 !== 0) return undefined
   return Uint8Array.from(atob(clean), (character) => character.charCodeAt(0))
 }
 
