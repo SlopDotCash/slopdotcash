@@ -144,6 +144,24 @@ describe("redact.ts secret leak and DAG fixes", () => {
     expect(findSecrets({ session_id: value }).length).toBeGreaterThan(0);
     expect(redactPayload({ session_count: 3 })).toEqual({ session_count: 3 });
   });
+
+  it("redacts Deno Deploy and Val Town and Tencent Cloud and Kit credentials and flags them in findSecrets", () => {
+    const tokens = [
+      `ddp_${"a1".repeat(18)}`,
+      `ddo_${"b2".repeat(18)}`,
+      `vtwn_${"a1-_".repeat(7)}a1b2`,
+      `AKID${"A1".repeat(16)}`,
+      `kit_${"a1".repeat(16)}`,
+    ];
+    for (const token of tokens) {
+      expect(redactStringSecrets(`leak ${token} end`)).toBe("leak [REDACTED] end");
+      expect(findSecrets({ note: token }).length).toBeGreaterThan(0);
+      expect(findSecrets(redactPayload({ note: token }))).toEqual([]);
+    }
+    const benign = "ddp_ prefix ddo_ prefix vtwn_ prefix AKID short kit_ prefix";
+    expect(redactStringSecrets(benign)).toBe(benign);
+    expect(findSecrets({ note: benign })).toEqual([]);
+  });
 });
 
 describe("eslint.ts security, bypass, and false-positive fixes", () => {
