@@ -78,6 +78,10 @@ function pngMetadata(bytes: Uint8Array, complete: boolean): Dimensions | null {
   let offset = 8;
   let width = 0;
   let idatBytes = 0;
+  let bitDepth = 0;
+  let colorType = -1;
+  let seenPlte = false;
+  let seenIdat = false;
   while (offset + 8 <= bytes.length) {
     const length = view.getUint32(offset);
     const type = ascii(bytes, offset + 4, offset + 8);
@@ -96,6 +100,8 @@ function pngMetadata(bytes: Uint8Array, complete: boolean): Dimensions | null {
       ) {
         return null;
       }
+      if (type === "IDAT" && colorType === 3 && !seenPlte) return null;
+      if (type === "PLTE" && (seenPlte || seenIdat || colorType === 0 || colorType === 4 || length % 3 !== 0 || length === 0 || length / 3 > 256 || (colorType === 3 && length / 3 > 2 ** bitDepth))) return null;
       const availableIdat = type === "IDAT" ? Math.min(length, bytes.length - dataStart) : 0;
       return idatBytes + availableIdat >= 256 ? image : null;
     }
@@ -105,6 +111,8 @@ function pngMetadata(bytes: Uint8Array, complete: boolean): Dimensions | null {
       if (type !== "IHDR" || length !== 13) return null;
       width = view.getUint32(dataStart);
       const height = view.getUint32(dataStart + 4);
+      bitDepth = bytes[dataStart + 8] ?? 0;
+      colorType = bytes[dataStart + 9] ?? -1;
       if (
         !usefulImageDimensions(width, height) ||
         pngDepths.get(bytes[dataStart + 9] ?? -1)?.has(bytes[dataStart + 8] ?? -1) !== true ||
@@ -116,7 +124,14 @@ function pngMetadata(bytes: Uint8Array, complete: boolean): Dimensions | null {
       }
     } else if (type === "IHDR") {
       return null;
+    } else if (type === "PLTE") {
+      // Indexed colour (type 3) needs exactly one palette before IDAT, sized
+      // to the bit depth; greyscale types forbid PLTE entirely.
+      if (seenPlte || seenIdat || colorType === 0 || colorType === 4 || length % 3 !== 0 || length === 0 || length / 3 > 256 || (colorType === 3 && length / 3 > 2 ** bitDepth)) return null;
+      seenPlte = true;
     } else if (type === "IDAT") {
+      if (colorType === 3 && !seenPlte) return null;
+      seenIdat = true;
       if (length > 0) idatBytes += length;
     } else if (type === "IEND") {
       return length === 0 && idatBytes > 0 && chunkEnd === bytes.length ? image : null;
