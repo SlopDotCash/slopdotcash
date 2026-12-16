@@ -162,6 +162,8 @@ it.live('Value history pages agree with the first through sequence and total cou
   net.reply(jointUrl(5, 3, 9), { json: jointPage("R_widgets", 5, [second], null, 10, 2) })
   net.reply(jointUrl(6, 0), { json: jointPage("R_widgets", 6, [first, second], null, 9, 3) })
   net.reply(jointUrl(8, 0), { json: jointPage("R_widgets", 8, [{ ...first, record_json: "{}" }], null, 9, 1) })
+  net.reply(valueUrl(7, 0), { json: valuePage("R_widgets", 7, [], 5) })
+  net.reply(valueUrl(9, 0), { json: valuePage("R_widgets", 9, [], null) })
   provide outboundVia(net.fetcher), webCrypto {
     const records = try valueHistoryRecords(source, 4, "R_widgets")
     const history = try workUnitHistory(source, 4, "R_widgets")
@@ -172,6 +174,8 @@ it.live('Value history pages agree with the first through sequence and total cou
       moved: try outcome(workUnitHistory(source, 5, "R_widgets")),
       short: try outcome(workUnitHistory(source, 6, "R_widgets")),
       forged: try outcome(workUnitHistory(source, 8, "R_widgets")),
+      emptyContinuation: try outcome(valueHistoryRecords(source, 7, "R_widgets")),
+      emptyTerminal: try valueHistoryRecords(source, 9, "R_widgets"),
       unexpected: net.unexpected,
     }, {
       records: [{ sequence: 1 }, { sequence: 6 }],
@@ -180,6 +184,8 @@ it.live('Value history pages agree with the first through sequence and total cou
       moved: "FeedRefused: Joint value history has an invalid snapshot boundary",
       short: "FeedRefused: Joint history coverage is incomplete",
       forged: "FeedRefused: Joint history has invalid bytes or sequence",
+      emptyContinuation: "FeedRefused: Value history cursor did not advance",
+      emptyTerminal: [],
       unexpected: [],
     })
   }

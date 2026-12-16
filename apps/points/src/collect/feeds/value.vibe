@@ -84,6 +84,7 @@ export effect function valueHistoryRecords(source: HistorySource, pull: number, 
     const page = try valueHistoryPage(source, pull, after, repositoryNodeId, timeoutMs)
     records.push(...page.records)
     if (page.nextAfter === null) return records
+    if (page.records.length === 0) try refuse("Value history cursor did not advance")
     after = page.nextAfter
   }
 }
