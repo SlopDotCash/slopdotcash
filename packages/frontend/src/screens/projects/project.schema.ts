@@ -43,7 +43,7 @@ const Bounty = Schema.Struct({
 });
 
 const Participation = Schema.Union([
-  Schema.Struct({ state: Schema.Literal("archived"), successorProjectId: Schema.String }),
+  Schema.Struct({ state: Schema.Literal("archived"), successorProjectId: Schema.String }).check(Schema.makeFilter((participation) => participation.successorProjectId.length <= 43 && /^[a-z0-9](?:[a-z0-9-]{0,41}[a-z0-9])?$/u.test(participation.successorProjectId), { expected: "the archived project successor id is a bounded project id" })),
   Schema.Struct({ state: Schema.Literal("permission-required") }),
 ]);
 
