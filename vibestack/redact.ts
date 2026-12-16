@@ -97,7 +97,11 @@ const SECRET_VALUE_PATTERNS: readonly SecretPattern[] = [
   { name: "aws-access-key", regex: /\b(?:AKIA|ASIA)[0-9A-Z]{16}(?![0-9A-Z])/g },
   { name: "pypi-token", regex: /\bpypi-AgEI[A-Za-z0-9_-]{20,}\b/g },
   { name: "crates-token", regex: /\bcio[A-Za-z0-9]{20,}\b/g },
-  { name: "npm-token", regex: /\bnpm_[A-Za-z0-9]{20,}\b/g },
+{ name: "npm-token", regex: /\bnpm_[A-Za-z0-9]{20,}\b/g },
+  { name: "trigger-dev-key", regex: /\btr_(?:(?:dev|stg|prod|preview)_(?:sk_)?|pat_|oat_)[A-Za-z0-9]{20,}(?![A-Za-z0-9])/g },
+  { name: "inngest-signing-key", regex: /\bsignkey-[a-z0-9]+-[A-Za-z0-9]{20,}(?![A-Za-z0-9])/g },
+  { name: "prefect-api-token", regex: /\bpnu_[A-Za-z0-9]{36}(?![A-Za-z0-9])/g },
+  { name: "wandb-api-key", regex: /\bwandb_v1_[A-Za-z0-9_-]{20,}(?![A-Za-z0-9_-])/g },
   {
     name: "rpc-provider-url-key",
     regex: /\b(?:https?|wss?):\/\/[a-z0-9.-]+\.(?:g\.alchemy\.com\/v2\/|infura\.io\/(?:ws\/)?v3\/|helius-rpc\.com\/\?api-key=)[A-Za-z0-9_-]{12,}/gi,
