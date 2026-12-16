@@ -92,6 +92,7 @@ const taken: [group: string, utilities: string, names: RegExp][] = [
 /** Groups whose utilities share a prefix, so one name in both would be ambiguous: `text-<size>` and `text-<color>`. */
 const shared: [group: string, other: string, utility: string, sets: string][] = [
   ["text", "color.light", "text", "a color"], ["shadow", "color.light", "shadow", "a color"], ["weight", "font", "font", "a font"],
+  ["dropShadow", "color.light", "drop-shadow", "a color"],
 ]
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value)
 export const leaves = (value: unknown, path = ""): [string, unknown][] =>
