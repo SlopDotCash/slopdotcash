@@ -53,7 +53,9 @@ effect function feedRetryDelays(fallback: ReadonlyArray<number>) {
   }
   const raw = configured.trim()
   if (raw === "") return [...fallback]
-  const delays = raw.split(",").map((part) => Number(part.trim()))
+  const parts = raw.split(",").map((part) => part.trim())
+  if (!parts.every((part) => /^[0-9]+$/u.test(part))) throw invalid
+  const delays = parts.map((part) => Number(part))
   if (!delays.every((delay) => Number.isSafeInteger(delay)) || !feedDelaysValid(delays)) throw invalid
   return delays
 }

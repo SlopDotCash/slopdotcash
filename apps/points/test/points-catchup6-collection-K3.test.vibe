@@ -236,14 +236,14 @@ describe('Publish one complete window with exact counts (spec/points/window.md, 
     provide live {
       const calls: number[] = []
       const outcomes: string[] = []
-      for (const delays of ["0,0", "0", undefined, "0,-1", "0,0"]) {
+      for (const delays of ["0,0", "0", undefined, "0,-1", "0,0", "0,,0", "0x10", "1e3", "+1"]) {
         const before = net.seen.length
         outcomes.push(try banRead(delays))
         calls.push(net.seen.length - before)
       }
       try same({ outcomes, calls, unexpected: net.unexpected }, {
-        outcomes: ["bans:0", "ValueFeedUnavailable", "ValueFeedUnavailable", "FeedRefused", "FeedRefused"],
-        calls: [3, 2, 1, 0, 1],
+        outcomes: ["bans:0", "ValueFeedUnavailable", "ValueFeedUnavailable", "FeedRefused", "FeedRefused", "FeedRefused", "FeedRefused", "FeedRefused", "FeedRefused"],
+        calls: [3, 2, 1, 0, 1, 0, 0, 0, 0],
         unexpected: [],
       })
     }
