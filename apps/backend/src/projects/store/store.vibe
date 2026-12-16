@@ -110,9 +110,11 @@ effect function registryRead(projectId: string, repository: number, keys: Readon
   return registryReadOf(repositoryId, try repositoryClaim({ projectId, repositoryId, keys }))
 }
 
-function appendedKeys(manifest: Manifest, held: ReadonlySet<string>, repository: number): ReadonlyArray<string> {
+export function appendedKeys(manifest: Manifest, held: ReadonlySet<string>, repository: number): ReadonlyArray<string> {
   const entry = manifest.repositories.slice(1).find((listed) => idOf(listed.githubId) === repository)
-  return entry === undefined ? [] : [entry.id, ...(entry.aliases ?? [])].map((path) => path.toLowerCase()).filter((key) => !held.has(key))
+  if (entry === undefined) return []
+  const keys = [entry.id, ...(entry.aliases ?? [])].map((path) => path.trim().toLowerCase()).filter((key) => key !== "" && !held.has(key))
+  return [...new Set(keys)]
 }
 
 export function exceptionFacts(manifest: Manifest, rows: ProjectRows) {

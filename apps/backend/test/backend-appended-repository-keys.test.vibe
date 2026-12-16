@@ -1,0 +1,19 @@
+// spec/backend/projects.md, "Appending a repository pauses the project and its work counts from next month"
+import { assert, describe, it } from "@effect/vitest"
+import { appendedKeys } from "../src/projects/store/store.vibe"
+
+const manifest = {
+  repositories: [
+    { githubId: "1", id: "owner/first" },
+    { githubId: "2", id: "Owner/Repo", aliases: ["owner/repo", " OWNER/REPO ", "", "owner/held"] },
+  ],
+} as unknown as Parameters<typeof appendedKeys>[0]
+
+describe("appended repository keys", () => {
+  it("names each appended key once and never an empty or held key", () => {
+    assert.deepStrictEqual(appendedKeys(manifest, new Set(["owner/held"]), 2), ["owner/repo"])
+  })
+  it("names no key for a repository the manifest does not append", () => {
+    assert.deepStrictEqual(appendedKeys(manifest, new Set(), 3), [])
+  })
+})
