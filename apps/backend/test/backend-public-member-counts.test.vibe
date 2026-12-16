@@ -1,0 +1,21 @@
+// spec/backend/accounts.md, "Public reads show only public open members and never publish anything"
+import { assert, describe, it } from "@effect/vitest"
+import { publicMember } from "../src/accounts/routes/membership.vibe"
+
+const good = { actor_id: "node-1", github_id: "42", login: "ada", joined_at: "2026-01-01T00:00:00Z", public: 1, welcome: 5, social_points: 7, referral_code: "ada-code" }
+
+describe("public member counts", () => {
+  it("serves no unshaped public counts", () => {
+    const member = publicMember({ ...good, welcome: -5, social_points: 1.5, referral_code: " " } as never)
+    assert.strictEqual(member.welcome, 0)
+    assert.strictEqual(member.socialPoints, 0)
+    assert.strictEqual(member.referralCode, null)
+    assert.strictEqual(publicMember({ ...good, joined_at: "never" } as never).welcome, 0)
+  })
+  it("keeps shaped public counts", () => {
+    const member = publicMember(good as never)
+    assert.strictEqual(member.welcome, 5)
+    assert.strictEqual(member.socialPoints, 7)
+    assert.strictEqual(member.referralCode, "ada-code")
+  })
+})

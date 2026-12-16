@@ -64,13 +64,15 @@ const memberColumns = sql`m.actor_id, m.github_id, m.login, m.joined_at, m.publi
 export const clearedSession = sessionCookieHeader("", 0)
 
 export function publicMember(member: MemberView) {
+  const count = (value: number) => Number.isSafeInteger(value) && value >= 0 ? value : 0
+  const joined = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/u.test(member.joined_at) && Number.isFinite(Date.parse(member.joined_at))
   return {
     actor: { id: member.actor_id, login: member.login },
     joinedAt: member.joined_at,
     public: member.public === 1,
-    welcome: member.joined_at < participationPointsEnd ? member.welcome : 0,
-    socialPoints: member.social_points,
-    referralCode: member.referral_code,
+    welcome: joined && member.joined_at < participationPointsEnd ? count(member.welcome) : 0,
+    socialPoints: count(member.social_points),
+    referralCode: member.referral_code !== null && /^\S+$/u.test(member.referral_code) ? member.referral_code : null,
   }
 }
 
