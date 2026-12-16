@@ -61,7 +61,7 @@ afterEach(() => {
 });
 
 describe("redact.ts secret leak and DAG fixes", () => {
-  it("redacts numeric values under secret keys and flags them in findSecrets", () => {
+  it("redacts Riot and SMTP2GO and Appwrite and Together credentials and flags them in findSecrets", () => { const tokens = ["RGAPI-123e4567-e89b-12d3-a456-426614174000", `api-${"a1b2c3d4".repeat(4)}`, `standard_${"a1".repeat(32)}`, `tgp_v1_${"a1".repeat(16)}`, `tgo_v1_${"b2".repeat(16)}`]; for (const token of tokens) { expect(redactStringSecrets(`leak ${token} end`)).toBe("leak [REDACTED] end"); expect(findSecrets({ note: token }).length).toBeGreaterThan(0); expect(findSecrets(redactPayload({ note: token }))).toEqual([]); } const benign = "RGAPI-short api-short standard_short tgp_v1_short tgo_v1_short"; expect(redactStringSecrets(benign)).toBe(benign); expect(findSecrets({ note: benign })).toEqual([]); }); it("redacts numeric values under secret keys and flags them in findSecrets", () => {
     const payload = { password: 123456, credentials: { pin: 4321 }, password_digits: [1, 2, 3, 4], token_count: 42, auth: true };
     const scrubbed = redactPayload(payload);
     expect(scrubbed.password).toBe("[REDACTED]");
