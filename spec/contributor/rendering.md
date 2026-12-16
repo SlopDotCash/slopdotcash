@@ -91,7 +91,9 @@ reviewer, the first repository id matches
 branch name (`validIntegrationBranch`: 1 to 255 well-formed characters, not
 `@` or `HEAD`, no leading `-`, trailing `.`, `..`, `@{`, `~^:?*[\`, control
 character, empty or dot-led component or `.lock` component suffix), and all
-eight contribution fields are present well-formed strings. The registry
+eight contribution fields are present well-formed strings within the
+project-schema bounds (`approvedScope` at least 6 characters, every field
+at most 2000 characters). The registry
 revision is a whole number of at least 1 and its digest 64 lowercase
 hexadecimal characters.
 
