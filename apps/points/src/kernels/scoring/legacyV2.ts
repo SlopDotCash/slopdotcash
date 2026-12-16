@@ -183,6 +183,8 @@ export function v2EventPoints(event: V2Event): V2Points {
         ? firstReviewPoints
         : 10 * Math.max(1, event.eventThirds);
   const assessedZero = points === 0 && event.category === "merged-pull-request" && isValueDecisionSourceId(event.scoreDecisionSourceId);
+  const knownCategory = event.category === "merged-pull-request" || event.category === "substantive-review" || event.category === "evaluated-contribution";
+  if (!knownCategory || !Number.isSafeInteger(points)) return { kind: "invalid" };
   if (event.category !== "merged-pull-request" && points % 10 !== 0) return { kind: "invalid" };
   if (points < 0 || (points === 0 && !assessedZero)) return { kind: "invalid" };
   return { kind: "scored", points: points };
