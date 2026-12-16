@@ -100,10 +100,14 @@ function redirect(target: URL) {
   return HttpServerResponse.empty({ status: 302, headers: { ...linkHeaders, location: target.toString() } })
 }
 
-function form(origin: string, login: string | undefined) {
+export function formTargetOf(origin: string, login: string | undefined): string {
   const target = new URL(projectForm, origin)
-  if (login !== undefined) target.searchParams.set("ref", login)
-  return redirect(target)
+  if (login !== undefined && /^[A-Za-z0-9](?:-?[A-Za-z0-9]){0,38}$/u.test(login)) target.searchParams.set("ref", login)
+  return target.toString()
+}
+
+function form(origin: string, login: string | undefined) {
+  return redirect(new URL(formTargetOf(origin, login)))
 }
 
 function linkAnswer(route: ReferralRoute, origin: string) {

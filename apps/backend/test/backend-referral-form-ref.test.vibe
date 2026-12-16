@@ -1,0 +1,14 @@
+// spec/backend/referralCodes.md, "Story: Follow a referral link to the project form"
+import { assert, describe, it } from "@effect/vitest"
+import { formTargetOf } from "../src/referrals/routes.vibe"
+
+describe("referral form ref", () => {
+  it("names no referrer for a login no account can hold", () => {
+    assert.strictEqual(formTargetOf("https://example.com", ""), "https://example.com/projects/new")
+    assert.strictEqual(formTargetOf("https://example.com", "a--b"), "https://example.com/projects/new")
+    assert.strictEqual(formTargetOf("https://example.com", undefined), "https://example.com/projects/new")
+  })
+  it("keeps a named referrer", () => {
+    assert.strictEqual(formTargetOf("https://example.com", "some-one"), "https://example.com/projects/new?ref=some-one")
+  })
+})
