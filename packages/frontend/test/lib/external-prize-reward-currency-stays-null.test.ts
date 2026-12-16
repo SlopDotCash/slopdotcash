@@ -15,13 +15,13 @@ const projectOfFields = (fields: Record<string, unknown> = {}) => ({
   ...fields,
 });
 
-it('reads a project where an external prize reward currency stays null (spec/settlement/prizePots.md, "A pot is an external prize's contributor pool when it splits that project's work over its event")', () => {
+it(`reads a project where an external prize reward currency stays null (spec/settlement/prizePots.md, "A pot is an external prize's contributor pool when it splits that project's work over its event")`, () => {
   expect(projectOf(projectOfFields({ reward: { ...{ kind: "external-prize-share", monthlyCapMinor: "0", monthlyCapDisplay: "$0 platform pool", chain: null, externalOpportunity: { name: "Demo prize" } }, currency: null } }))).toBeDefined();
   expect(projectOf(projectOfFields({ reward: { ...{ kind: "monthly-pool", monthlyCapMinor: "500000000", monthlyCapDisplay: "$500", chain: "base" }, currency: "USDC" } }))).toBeDefined();
   expect(projectOf(projectOfFields({}))).toBeDefined();
 });
 
-it('refuses a project where an external prize reward currency stays null does not hold (spec/settlement/prizePots.md, "A pot is an external prize's contributor pool when it splits that project's work over its event")', () => {
+it(`refuses a project where an external prize reward currency stays null does not hold (spec/settlement/prizePots.md, "A pot is an external prize's contributor pool when it splits that project's work over its event")`, () => {
   expect(projectOf(projectOfFields({ reward: { ...{ kind: "external-prize-share", monthlyCapMinor: "0", monthlyCapDisplay: "$0 platform pool", chain: null, externalOpportunity: { name: "Demo prize" } }, currency: "USDC" } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ reward: { ...{ kind: "monthly-pool", monthlyCapMinor: "500000000", monthlyCapDisplay: "$500", chain: "base" }, currency: null } }))).toBeUndefined();
 });
