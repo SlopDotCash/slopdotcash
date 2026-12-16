@@ -1,0 +1,13 @@
+// spec/backend/projects.md, "A finalized owner vault registration appends one revision for the current maintainer"
+import { assert, describe, it } from "@effect/vitest"
+import { settlementWith } from "../src/projects/vault/register.vibe"
+
+describe("vault settlement fixed fields", () => {
+  it("does not let a stored settlement override the registered terms", () => {
+    const settled = settlementWith(
+      { schemaVersion: "0", effectiveCycle: 202501, chain: "base", withdrawalFeeBasisPoints: 0, note: "kept" },
+      { schemaVersion: "1", effectiveCycle: 202612, chain: "ethereum", withdrawalFeeBasisPoints: 100 },
+    )
+    assert.deepStrictEqual(settled, { schemaVersion: "1", effectiveCycle: 202612, chain: "ethereum", withdrawalFeeBasisPoints: 100, note: "kept" })
+  })
+})

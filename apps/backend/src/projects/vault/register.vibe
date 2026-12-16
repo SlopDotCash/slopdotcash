@@ -29,6 +29,10 @@ function recordedDeployments(manifest: Json, ordinary: boolean): ReadonlyArray<u
   return listOf(objectOf(objectOf(manifest.securityBounty)?.settlement)?.deployments)
 }
 
+export function settlementWith(existing: Json, fixed: Json): Json {
+  return { ...existing, ...fixed }
+}
+
 effect function attached(manifest: Json, deployment: Json, ordinary: boolean) {
   if (ordinary) {
     const escrow = objectOf(manifest.escrow)
@@ -47,16 +51,15 @@ effect function attached(manifest: Json, deployment: Json, ordinary: boolean) {
     ...manifest,
     securityBounty: {
       ...program,
-      settlement: {
+      settlement: settlementWith(settlement, {
         schemaVersion: "1",
         effectiveCycle,
         chain: amount.network,
         withdrawalFeeBasisPoints,
-        ...settlement,
         feeBasisPoints: onTop ? securityFeeOnTopBasisPoints : 2500,
         feeMode: onTop ? "charged-on-top" : "deduct-from-gross",
         deployments: [deployment],
-      },
+      }),
     },
   }
   return next
