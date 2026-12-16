@@ -94,10 +94,38 @@ function isQaPath(file: string): boolean {
   return QA_FILE_PATTERN.test(file);
 }
 
+/** Whether a `cfg(...)` argument enables the item under `cargo test`: a bare `test`, or one inside `any`/`all`. */
+function cfgEnablesTest(args: string): boolean {
+  const trimmed = args.trim();
+  if (trimmed === "test") return true;
+  const match = /^(?:any|all)\s*\((.*)\)$/s.exec(trimmed);
+  if (!match) return false;
+  const parts: string[] = [];
+  let depth = 0;
+  let start = 0;
+  let quoted = false;
+  for (let i = 0; i < match[1]!.length; i++) {
+    const ch = match[1]![i]!;
+    if (quoted) {
+      if (ch === "\\") i++;
+      else if (ch === '"') quoted = false;
+    } else if (ch === '"') quoted = true;
+    else if (ch === "(") depth++;
+    else if (ch === ")") depth--;
+    else if (ch === "," && depth === 0) {
+      parts.push(match[1]!.slice(start, i));
+      start = i + 1;
+    }
+  }
+  parts.push(match[1]!.slice(start));
+  return parts.some((part) => cfgEnablesTest(part));
+}
+
 function rustFileHasInlineTests(absPath: string): boolean {
   try {
     const text = fs.readFileSync(absPath, "utf8");
-    return /#\[\s*cfg\s*\(\s*test\s*\)\s*\]/.test(text) && /#\[(?:\s*[a-zA-Z0-9_]+::)*test\b/.test(text);
+    const cfgs = [...text.matchAll(/#\[\s*cfg\s*\(((?:[^()]|\([^()]*\))*)\)\s*\]/g)];
+    return cfgs.some((cfg) => cfgEnablesTest(cfg[1]!)) && /#\[(?:\s*[a-zA-Z0-9_]+::)*test\b/.test(text);
   } catch {
     return false;
   }
