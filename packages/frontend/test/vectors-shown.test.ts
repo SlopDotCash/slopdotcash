@@ -31,6 +31,9 @@ describe("shown", () => {
     expect(shown(Object(1n))).not.toBe(shown(Object(2n)));
     expect(shown(() => 1)).not.toBe(shown(Symbol("a")));
     expect(shown(Symbol("a"))).not.toBe(shown(Symbol("b")));
+    const holey: Array<number | null> = [1, null];
+    holey.length = 3;
+    expect(shown(holey)).not.toBe(shown([1, null, null]));
     expect(shown("plain")).toBe(shown("plain"));
     expect(shown({ a: 1 })).toBe(shown({ a: 1 }));
   });
