@@ -281,16 +281,26 @@ export function decimal(value: number): string {
 }
 
 /** @throws {never} */
+function headerToken(value: string): string {
+  return stripControls(value).replace(/[^A-Za-z0-9._~-]/gu, "");
+}
+
+/** @throws {never} */
+function headerUrl(value: string): string {
+  return stripControls(value).replace(/[^!-~]/gu, "").replace(/[<>"]/gu, "");
+}
+
+/** @throws {never} */
 export function inboxMime(mail: InboxMime): string {
   //@ requires mail.attempt >= 0
   const from = stripControls(mail.from);
   const to = stripControls(mail.to);
   const subject = encodeHeaderValue(mail.subject);
   const date = stripControls(mail.date);
-  const deliveryId = stripControls(mail.deliveryId);
+  const deliveryId = headerToken(mail.deliveryId);
   const attempt = decimal(mail.attempt);
   const body = quotedPrintable(mail.text);
-  const unsubscribeUrl = stripControls(mail.unsubscribeUrl);
+  const unsubscribeUrl = headerUrl(mail.unsubscribeUrl);
   const unsubscribe = unsubscribeUrl === "" ? "" : `List-Unsubscribe: <${unsubscribeUrl}>\r\nList-Unsubscribe-Post: List-Unsubscribe=One-Click\r\n`;
   return `From: ${from}\r\nTo: ${to}\r\nSubject: ${subject}\r\nDate: ${date}\r\nMessage-ID: <slop-notice-${deliveryId}-${attempt}@slop.cash>\r\n${unsubscribe}MIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n${body}`;
 }
@@ -301,7 +311,7 @@ export function adminMime(mail: AdminMime): string {
   const to = stripControls(mail.to);
   const subject = encodeHeaderValue(mail.subject);
   const date = stripControls(mail.date);
-  const messageId = stripControls(`<${mail.messageId}@slop.cash>`);
+  const messageId = `<${headerToken(mail.messageId)}@slop.cash>`;
   const body = quotedPrintable(mail.text);
   return `From: ${from}\r\nTo: ${to}\r\nSubject: ${subject}\r\nDate: ${date}\r\nMessage-ID: ${messageId}\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n${body}`;
 }
