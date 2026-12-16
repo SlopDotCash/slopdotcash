@@ -40,7 +40,15 @@ function labelled(view: PostView) {
   return (view.labels ?? []).length > 0 || (view.author.labels ?? []).length > 0
 }
 
+export function feedEntryShaped(view: PostView): boolean {
+  return postUri.test(view.uri)
+    && /^did:[a-z]+:[A-Za-z0-9._:%-]{1,200}$/u.test(view.author.did)
+    && (view.cid === undefined || view.cid.trim() !== "")
+    && Number.isFinite(Date.parse(view.indexedAt))
+}
+
 function entryOf(view: PostView, account: FeedAccount, lines: "kept" | "joined"): Entry | undefined {
+  if (!feedEntryShaped(view)) return undefined
   const byProject = view.author.did === account.did || view.author.did === account.maintainerDid
   const text = cleanText(view.record.text, byProject ? lines : "joined")
   return entryServed(byProject, labelled(view), text === "") ? { view, byProject, text } : undefined

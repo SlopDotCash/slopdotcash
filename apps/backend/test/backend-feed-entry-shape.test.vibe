@@ -1,0 +1,21 @@
+// spec/backend/projectFeed.md, "A stranger's post or reply is served only without a moderation label and with text left after cleaning"
+import { assert, describe, it } from "@effect/vitest"
+import { feedEntryShaped } from "../src/projects/feed/bluesky.vibe"
+
+const good = {
+  uri: "at://did:plc:abc123/app.bsky.feed.post/xyz789", cid: "bafyreiabc",
+  author: { did: "did:plc:abc123", handle: "project.example" },
+  record: { text: "hello" }, indexedAt: "2026-12-01T00:00:00Z",
+}
+
+describe("feed entry shape", () => {
+  it("serves no unshaped entry", () => {
+    assert.strictEqual(feedEntryShaped({ ...good, indexedAt: "soon" }), false)
+    assert.strictEqual(feedEntryShaped({ ...good, uri: "https://example.com/post/1" }), false)
+    assert.strictEqual(feedEntryShaped({ ...good, author: { did: "not-a-did" } }), false)
+    assert.strictEqual(feedEntryShaped({ ...good, cid: " " }), false)
+  })
+  it("keeps a shaped entry", () => {
+    assert.strictEqual(feedEntryShaped(good), true)
+  })
+})
