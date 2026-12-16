@@ -273,11 +273,38 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+const GRAPHVIZ = new Set(["dot", "neato", "twopi", "circo", "fdp", "sfdp", "patchwork", "osage"]);
+
+function graphvizWrites(args: string[]): string[] {
+  const formats: string[] = [], outputs: string[] = [], inputs: string[] = [];
+  let auto = false;
+  for (let at = 0; at < args.length; at++) {
+    const arg = args[at]!;
+    if (arg === "--") { inputs.push(...args.slice(at + 1)); break; }
+    if (!arg.startsWith("-") || arg === "-") { inputs.push(arg); continue; }
+    for (let i = 1; i < arg.length; i++) {
+      const letter = arg[i]!;
+      if (letter === "V" || letter === "?") return [];
+      if (letter === "O") { auto = true; continue; }
+      if ("vPxy".includes(letter)) continue;
+      const value = arg.slice(i + 1) || ("oTKlGNEA".includes(letter) ? args[++at] : undefined);
+      if (letter === "o") { if (value) outputs.push(value); }
+      else if (letter === "T") {
+        const format = value?.split(":")[0];
+        if (format && /^[A-Za-z0-9_-]+$/.test(format)) formats.push(format);
+      }
+      break;
+    }
+  }
+  if (!auto) return outputs;
+  return inputs.filter((input) => input !== "-").flatMap((input) => (formats.length ? formats : ["dot"]).map((format) => `${input}.${format}`));
+}
+
+/** The files a shell command line writes: redirect targets, Graphviz `-o` and `-O` outputs, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
   return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...(verb && GRAPHVIZ.has(verb) ? graphvizWrites(rest) : edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
