@@ -136,9 +136,15 @@ export function revisionRead(projectId: string): Statement {
   return sql`SELECT r.revision, r.manifest, r.manifest_sha256, r.reason, r.actor_github_id, r.actor_github_login, r.created_at, k.kind FROM project_revisions r LEFT JOIN project_revision_kinds k ON k.project_id = r.project_id AND k.revision = r.revision WHERE r.project_id = ${projectId} ORDER BY r.revision`
 }
 
+export function revisionSequenceOf(rows: ReadonlyArray<{ readonly revision: number }>): boolean {
+  return rows.every((row, index) => row.revision === index + 1)
+}
+
 export effect function revisionsOf(projectId: string, rows: Rows) {
   const revisioned: Revisioned[] = []
-  for (const row of try decoded(RevisionRow, rows, "project revisions")) {
+  const decodedRows = try decoded(RevisionRow, rows, "project revisions")
+  if (!revisionSequenceOf(decodedRows)) throw new RowMismatch({ text: "project revisions", issue: `revisions of ${projectId} are not one sequence from the first` })
+  for (const row of decodedRows) {
     const kind = recordedKind(row)
     if (kind === undefined) throw new RowMismatch({ text: "project revisions", issue: `revision ${row.revision} of ${projectId} has no recorded kind` })
     revisioned.push({ row, manifest: try manifestOf(row.manifest, `project ${projectId} revision ${row.revision}`), kind })

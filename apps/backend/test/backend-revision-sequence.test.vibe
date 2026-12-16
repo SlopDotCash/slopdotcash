@@ -1,0 +1,16 @@
+// spec/backend/projects.md, "A project is one row of immutable revisions and separate application records"
+import { assert, describe, it } from "@effect/vitest"
+import { revisionSequenceOf } from "../src/projects/store/rows.vibe"
+
+describe("revision sequence", () => {
+  it("refuses a gapped, repeated or zero-starting sequence", () => {
+    assert.strictEqual(revisionSequenceOf([{ revision: 1 }, { revision: 3 }]), false)
+    assert.strictEqual(revisionSequenceOf([{ revision: 1 }, { revision: 1 }]), false)
+    assert.strictEqual(revisionSequenceOf([{ revision: 0 }, { revision: 1 }]), false)
+    assert.strictEqual(revisionSequenceOf([{ revision: 2 }]), false)
+  })
+  it("keeps one sequence from the first revision", () => {
+    assert.strictEqual(revisionSequenceOf([{ revision: 1 }, { revision: 2 }, { revision: 3 }]), true)
+    assert.strictEqual(revisionSequenceOf([]), true)
+  })
+})
