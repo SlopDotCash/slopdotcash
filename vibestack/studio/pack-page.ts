@@ -28,6 +28,7 @@ export function verifyPageFiles(page: string): string[] {
   for (const file of files) {
     const source = fs.realpathSync(path.join(page, file));
     if (!source.startsWith(root)) throw new Error("Studio page file escapes its build directory: " + file);
+    if (!fs.statSync(source).isFile()) throw new Error("Studio page file is not a regular file: " + file);
   }
   return files;
 }
