@@ -2,7 +2,7 @@
 import { D1, sql } from "@repo/platform/d1"
 import { type Network, type WalletPin, Wallets } from "@repo/ports/backend"
 import { NotAState, effectiveClaim, payableClaim } from "../../gen/backend__wallets.effect.vibe"
-import { chainName } from "./records.vibe"
+import { chainName, validIdentifier, validSha256 } from "./records.vibe"
 import { type Loaded, claimAt, freshContext, loadPartition } from "./store.vibe"
 
 interface Owner {
@@ -18,9 +18,16 @@ effect function partitionOf(owner: Owner) {
   }
 }
 
+export function walletOf(claim: { readonly id: string; readonly wallet_address: string; readonly record_sha256: string } | undefined) {
+  return claim !== undefined && validIdentifier(claim.id)
+    && claim.wallet_address.trim() !== "" && !/\s/u.test(claim.wallet_address)
+    && validSha256(claim.record_sha256)
+    ? { address: claim.wallet_address, claimId: claim.id, digest: claim.record_sha256 }
+    : undefined
+}
+
 function walletAt(loaded: Loaded, position: number) {
-  const claim = claimAt(loaded, position)
-  return claim === undefined ? undefined : { address: claim.wallet_address, claimId: claim.id, digest: claim.record_sha256 }
+  return walletOf(claimAt(loaded, position))
 }
 
 effect function effectiveWallet(owner: Owner) {

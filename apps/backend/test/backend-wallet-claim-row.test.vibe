@@ -1,0 +1,19 @@
+// spec/backend/wallets.md, "The effective claim and held deliveries follow the authorized claim"
+import { assert, describe, it } from "@effect/vitest"
+import { walletOf } from "../src/wallets/live.vibe"
+
+const digest = "e".repeat(64)
+const good = { id: "claim-1", wallet_address: "0xabc", record_sha256: digest }
+
+describe("wallet claim row", () => {
+  it("serves no unshaped wallet", () => {
+    assert.strictEqual(walletOf(undefined), undefined)
+    assert.strictEqual(walletOf({ ...good, wallet_address: " " }), undefined)
+    assert.strictEqual(walletOf({ ...good, wallet_address: "0x abc" }), undefined)
+    assert.strictEqual(walletOf({ ...good, record_sha256: "zz" }), undefined)
+    assert.strictEqual(walletOf({ ...good, id: "" }), undefined)
+  })
+  it("keeps a shaped wallet", () => {
+    assert.deepStrictEqual(walletOf(good), { address: "0xabc", claimId: "claim-1", digest })
+  })
+})
