@@ -24,7 +24,10 @@ export const usageAdapters = { codex: "codex", "claude-code": "claude", "grok-bu
 
 export const publicSiteOrigin = "https://slop.cash";
 
-const projectIdPattern = /^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$/u;
+// At most 43 characters: the reviewer skill is `review-<id>-contributions`
+// and a skill name has at most 64 characters (MAX_PROJECT_ID_LENGTH in
+// src/lib/project-schema.mjs).
+const projectIdPattern = /^[a-z0-9](?:[a-z0-9-]{0,41}[a-z0-9])?$/u;
 const repositoryIdPattern = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/u;
 const digestPattern = /^[0-9a-f]{64}$/u;
 const forbiddenBranchCharacters = /[~^:?*[\\]/u;
