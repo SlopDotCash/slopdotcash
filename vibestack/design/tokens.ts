@@ -52,7 +52,7 @@ export interface TextSize { size: string; leading?: string; tracking?: string }
 interface TokenChange { path: string; value: string; reason: string }
 
 const text: [RegExp, string] = [/\S/, "a value"]
-const length: [RegExp, string] = [/^\d*\.?\d+(?:rem|px)$/, "a length in rem or px"]
+const length: [RegExp, string] = [/^(?:0(?:\.0+)?|\d*\.?\d+(?:rem|px))$/, "a length in rem or px"]
 const leading: [RegExp, string] = [/^\d*\.?\d+(?:rem|px)?$/, "a line height: a number, or a length in rem or px"]
 const tracking: [RegExp, string] = [/^(?:0|-?\d*\.?\d+em)$/, "a letter spacing in em"]
 /** What each token path holds; `*` is a name the project chooses, `#` one that may also start with a digit (`2xl`, `10`). */
@@ -125,6 +125,12 @@ export function parseTokens(input: unknown): Tokens {
     .concat(names("color.light").includes("focus") && group("focus").width !== undefined ? ["color.light.focus: also the focus ring width, so outline-focus would be ambiguous; rename one"] : [])
   if (problems.length) throw new Error(problems.join("\n"))
   const given = structuredClone(input) as Partial<Tokens>
+  // A unitless zero is a length in CSS, but not inside the calc() the derived radii use: it is kept as 0px.
+  for (const [path, value] of leaves(given)) {
+    if (typeof value !== "string" || !/^0(?:\.0+)?$/.test(value) || kindOf(path) !== length) continue
+    const keys = path.split("."), leaf = keys.pop()!
+    keys.reduce<any>((at, key) => at[key], given)[leaf] = "0px"
+  }
   return { ...given, shadow: given.shadow ?? {}, dropShadow: given.dropShadow ?? {}, motion: { duration: {}, ease: {}, ...given.motion }, breakpoint: given.breakpoint ?? {}, rounded: given.rounded ?? {}, gradient: given.gradient ?? {}, text: given.text ?? {}, weight: given.weight ?? {}, leading: given.leading ?? {}, tracking: given.tracking ?? {}, z: given.z ?? {}, blur: given.blur ?? {}, keyframes: given.keyframes ?? {}, animate: given.animate ?? {} } as Tokens
 }
 
