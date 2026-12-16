@@ -33,10 +33,10 @@ export function RadioGroup({ legend, options, error, hint, disabled = false, cla
         {legend}
       </legend>
       <RadioGroupPrimitive.Root aria-labelledby={`${id}-legend`} {...control} className="group flex flex-col gap-1" {...props} {...controlState(disabled)}>
-        {options.map((option) => (
-          <div key={option.value} className="flex min-h-11 items-center gap-2.5">
+        {options.map((option, index) => (
+          <div key={`${index}-${option.value}`} className="flex min-h-11 items-center gap-2.5">
             <RadioGroupPrimitive.Item
-              id={`${id}-${option.value}`}
+              id={`${id}-${index}`}
               value={option.value}
               disabled={option.disabled}
               className={cn(
@@ -48,7 +48,7 @@ export function RadioGroup({ legend, options, error, hint, disabled = false, cla
             >
               <RadioGroupPrimitive.Indicator className="size-2.5 rounded-full bg-primary" />
             </RadioGroupPrimitive.Item>
-            <Label htmlFor={`${id}-${option.value}`}>{option.label}</Label>
+            <Label htmlFor={`${id}-${index}`}>{option.label}</Label>
           </div>
         ))}
       </RadioGroupPrimitive.Root>
