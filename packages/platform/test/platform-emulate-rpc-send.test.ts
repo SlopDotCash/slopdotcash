@@ -40,9 +40,10 @@ describe("RPC emulator eth_sendRawTransaction", () => {
 });
 
 describe("EVM client eth_sendRawTransaction", () => {
-  it('refuses an answered hash that is not the keccak-256 hash of the signed bytes, and never sends bytes that are not non-empty hex data (spec/fees/submissionFeeSends.md, "A signed send is recorded before broadcast and one send per network is in flight")', async () => {
+  it('returns an answered hash that is the keccak-256 hash of the signed bytes, refuses a different answered hash, and never sends bytes that are not non-empty hex data (spec/fees/submissionFeeSends.md, "A signed send is recorded before broadcast and one send per network is in flight")', async () => {
     const raw = await signer.signTransaction({ chainId: 8453, type: "eip1559", to: "0x00000000000000000000000000000000000000aa", value: 1n, nonce: 0, gas: 21_000n, maxFeePerGas: 2_000_000_000n, maxPriorityFeePerGas: 1_000_000_000n });
     const sends: Array<unknown> = [];
+    let answered: string = `0x${"11".repeat(32)}`;
     const server = createServer((req, res) => {
       const chunks: Buffer[] = [];
       req.on("data", (chunk: Buffer) => chunks.push(chunk));
@@ -51,7 +52,7 @@ describe("EVM client eth_sendRawTransaction", () => {
         res.writeHead(200, { "content-type": "application/json" });
         if (body.method === "eth_sendRawTransaction") {
           sends.push(body.params?.[0]);
-          res.end(JSON.stringify({ jsonrpc: "2.0", id: body.id, result: `0x${"11".repeat(32)}` }));
+          res.end(JSON.stringify({ jsonrpc: "2.0", id: body.id, result: answered }));
           return;
         }
         res.end(JSON.stringify({ jsonrpc: "2.0", id: body.id, result: "0x2105" }));
@@ -70,13 +71,16 @@ describe("EVM client eth_sendRawTransaction", () => {
         failure: { _tag: "RpcMalformed", method: "eth_sendRawTransaction", issue: "answered hash differs from the hash of the signed bytes" },
       });
       expect(sends).toEqual([raw]);
+      answered = keccak256(raw);
+      expect(await attempt(raw)).toMatchObject({ _tag: "Success", success: keccak256(raw) });
+      expect(sends).toEqual([raw, raw]);
       for (const bytes of ["0x", "0x0"] as const) {
         expect(await attempt(bytes)).toMatchObject({
           _tag: "Failure",
           failure: { _tag: "RpcMalformed", method: "eth_sendRawTransaction", issue: "bytes are not non-empty hex data" },
         });
       }
-      expect(sends).toEqual([raw]);
+      expect(sends).toEqual([raw, raw]);
     } finally {
       await new Promise<void>((resolve, reject) => server.close((error) => (error === undefined || error === null ? resolve() : reject(error))));
     }
