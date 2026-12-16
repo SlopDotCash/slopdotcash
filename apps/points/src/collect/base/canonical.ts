@@ -151,10 +151,15 @@ export function revivedFromParts(root: unknown, parts: Iterable<unknown>): unkno
       if (only === partTag) return at(held);
       if (only === partsTag) {
         if (!Array.isArray(held)) throw new Error("a list of parts is not a list");
-        return (held as ReadonlyArray<unknown>).flatMap((number) => at(number) as ReadonlyArray<unknown>);
+        return (held as ReadonlyArray<unknown>).flatMap((number) => {
+          const part = at(number);
+          if (!Array.isArray(part)) throw new Error("a list of parts names a part that is not a list");
+          return part as ReadonlyArray<unknown>;
+        });
       }
       if (only === setTag) return new Set(items(held));
       return new Map(items(held).map((entry) => {
+        if (!Array.isArray(entry) || entry.length !== 2) throw new Error("a map entry is not a pair");
         const pair = entry as ReadonlyArray<unknown>;
         return [pair[0], pair[1]] as const;
       }));
