@@ -97,12 +97,20 @@ module node {
     rmSync(directory, { recursive: true, force: true })
   }
   /** @throws {Error} */
+  export function writeSiteFile(directory: string, path: string, bytes: Uint8Array): void {
+    writeFileSync(join(directory, path), bytes)
+  }
+  /** @throws {Error} */
+  export function removeSiteFile(directory: string, path: string): void {
+    rmSync(join(directory, path))
+  }
+  /** @throws {Error} */
   export async function skillAuthorityPython(root: string): Promise<string> {
     const loaded = (await import(pathToFileURL(join(root, "skills/project-contributor-template/scripts/skill-authority.mjs")).href)) as { readonly SKILL_AUTHORITY_PYTHON: string }
     return loaded.SKILL_AUTHORITY_PYTHON
   }
 }
-import { type Run, base64, python, removeDirectory, repositoryBytes, runNode, siteDirectory, skillAuthorityPython, treeFiles, urlPath } from node
+import { type Run, base64, python, removeDirectory, removeSiteFile, repositoryBytes, runNode, siteDirectory, skillAuthorityPython, treeFiles, urlPath, writeSiteFile } from node
 
 const frozenTemplateSha256 = "e12a980757ee2d316feb54066e8cb7688acb4ea9c600201b9beceb82f87d0008"
 const pinnedCommit = "8660a61214a6427a4e66c540c7dc73d50cc7790b"
@@ -1947,6 +1955,43 @@ layer(Layer.merge(Running, webCrypto), { excludeTestServices: true, timeout: "30
       unchanged: { minor: "1000000000", display: "$1,000", fundedAmount: "Funded monthly pool ($1,000 USDC)." },
       changed: { minor: "500000000", display: "$500", fundedAmount: "Funded monthly pool ($500 USDC)." },
     })
+
+    try planFunding({ answer: "Facts", funded: ["lowered-pool"], unfunded: [] })
+    try planIntake(intakeCounts("Counts"))
+    const { directory } = try Published
+    const { site } = try World
+    const templateIndexPath = "skill-templates/index.json"
+    const templateIndexBytes = try orDie(Effect.try(() => repositoryBytes(directory, templateIndexPath)))
+    try orDie(Effect.try(() => removeSiteFile(directory, templateIndexPath)))
+    try promise(() => site.redeploy({}))
+    const missingTemplateIndex = try.all [
+      call("/.well-known/agent-skills/index.json"),
+      call("/.well-known/agent-skills/index.json", { method: "HEAD" }),
+    ]
+    try orDie(Effect.try(() => writeSiteFile(directory, templateIndexPath, templateIndexBytes)))
+    try promise(() => site.redeploy({}))
+    const contributorTemplatePath = "skill-templates/skills/project-contributor-template/SKILL.md"
+    const contributorTemplateBytes = try orDie(Effect.try(() => repositoryBytes(directory, contributorTemplatePath)))
+    const corruptedTemplateBytes = new Uint8Array(contributorTemplateBytes)
+    corruptedTemplateBytes[0] = (corruptedTemplateBytes[0] ?? 0) ^ 1
+    try orDie(Effect.try(() => writeSiteFile(directory, contributorTemplatePath, corruptedTemplateBytes)))
+    try promise(() => site.redeploy({}))
+    const corruptedTemplate = try.all [
+      call("/.well-known/agent-skills/index.json"),
+      call("/.well-known/agent-skills/index.json", { method: "HEAD" }),
+    ]
+    try orDie(Effect.try(() => writeSiteFile(directory, contributorTemplatePath, contributorTemplateBytes)))
+    try promise(() => site.redeploy({}))
+    const unavailableIndex = [
+      { ...artifactHeaders(503, plain), body: "Project artifacts are unavailable. Try again.\n" },
+      { ...artifactHeaders(503, plain), body: "" },
+    ]
+    try same({
+      missingTemplateIndex: missingTemplateIndex.map((answer) => ({ ...headersOf(answer), body: answer.body })),
+      corruptedTemplate: corruptedTemplate.map((answer) => ({ ...headersOf(answer), body: answer.body })),
+    }, { missingTemplateIndex: unavailableIndex, corruptedTemplate: unavailableIndex })
+    try planFunding({ answer: "Facts", funded: [], unfunded: [] })
+    try planIntake(intakeCounts("Counts"))
 
     const direct = ["pool-project", "zero-pool", "capped-project"].flatMap((id) => ["skill.md", "skill-manifest.json", `downloads/contribute-to-${id}.skill`, "terms.json"].map((path) => `/projects/${id}/${path}`))
     const directly = (plan: IntakePlan) => underIntake(plan, Effect.forEach(direct, (path) => call(path)))
