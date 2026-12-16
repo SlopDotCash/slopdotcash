@@ -273,11 +273,94 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
+/** MkDocs options that take the next word as their value. */
+const MKDOCS_VALUES = new Set([
+  "--config-file",
+  "--dev-addr",
+  "--message",
+  "--projects-file",
+  "--remote-branch",
+  "--remote-name",
+  "--theme",
+  "--watch",
+]);
+const MKDOCS_SHORT_VALUES = new Set(["f", "a", "m", "b", "r", "t", "w"]);
+
+/**
+ * The directory an MkDocs run writes: the `--site-dir` of `build` and `gh-deploy` (the last one
+ * wins), or the project directory `new` scaffolds. Serving, listing dependencies, help and
+ * version write nothing the guard counts, and neither does anything after `--`.
+ */
+const mkdocsWrites = (rest: string[], dir: string): string[] => {
+  let at = 0;
+  for (; at < rest.length; at++) {
+    const word = rest[at]!;
+    if (word === "--") return [];
+    if (!word.startsWith("-")) break;
+    if (word.startsWith("--")) {
+      const name = word.split("=")[0]!;
+      if (name === "--help" || name === "--version") return [];
+      if (MKDOCS_VALUES.has(name) && !word.includes("=")) at++;
+      continue;
+    }
+    const letters = word.slice(1);
+    for (let j = 0; j < letters.length; j++) {
+      const letter = letters[j]!;
+      if (letter === "h" || letter === "V") return [];
+      if (letter === "d" || MKDOCS_SHORT_VALUES.has(letter)) {
+        if (j === letters.length - 1) at++;
+        break;
+      }
+    }
+  }
+  const subcommand = rest[at];
+  if (subcommand !== "build" && subcommand !== "gh-deploy" && subcommand !== "new") return [];
+  let target: string | undefined;
+  for (let i = at + 1; i < rest.length; i++) {
+    const word = rest[i]!;
+    if (word === "--") break;
+    if (word.startsWith("--")) {
+      const eq = word.indexOf("=");
+      const name = eq === -1 ? word : word.slice(0, eq);
+      if (name === "--help" || name === "--version") return [];
+      if (name === "--site-dir" && subcommand !== "new") {
+        target = eq === -1 ? rest[++i] : word.slice(eq + 1);
+      } else if (MKDOCS_VALUES.has(name) && eq === -1) {
+        i++;
+      }
+      continue;
+    }
+    if (word.startsWith("-") && word !== "-") {
+      const letters = word.slice(1);
+      for (let j = 0; j < letters.length; j++) {
+        const letter = letters[j]!;
+        if (letter === "h" || letter === "V") return [];
+        if (letter === "d" && subcommand !== "new") {
+          const attached = letters.slice(j + 1);
+          target = attached ? attached.replace(/^=/, "") : rest[++i];
+          break;
+        }
+        if (letter === "d" || MKDOCS_SHORT_VALUES.has(letter)) {
+          if (j === letters.length - 1) i++;
+          break;
+        }
+      }
+      continue;
+    }
+    if (subcommand === "new") return [path.resolve(dir, word)];
+  }
+  return target ? [path.resolve(dir, target)] : [];
+};
+
 /** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = command(words);
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    const verbWrites = verb === "mkdocs" ? mkdocsWrites(rest, dir) : [];
+    return [...writes, ...verbWrites, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])]
+      .filter(Boolean)
+      .map((target) => path.resolve(dir, target));
   });
 }
 
