@@ -1,0 +1,25 @@
+// spec/backend/wallets.md, "Registration appends an immutable successor or returns the current registry row"
+import { assert, describe, it } from "@effect/vitest"
+import { lineOf } from "../src/wallets/store.vibe"
+
+const claims = (rows: ReadonlyArray<{ readonly id: string; readonly supersedes_claim_id: string | null }>) =>
+  rows as unknown as Parameters<typeof lineOf>[0]
+
+describe("claim line duplicate id", () => {
+  it("refuses a line that names a claim twice", () => {
+    assert.strictEqual(lineOf(claims([
+      { id: "a", supersedes_claim_id: null },
+      { id: "b", supersedes_claim_id: "a" },
+      { id: "b", supersedes_claim_id: "b" },
+    ])), undefined)
+    assert.strictEqual(lineOf(claims([
+      { id: "a", supersedes_claim_id: null },
+      { id: "b", supersedes_claim_id: "a" },
+      { id: "c", supersedes_claim_id: "a" },
+    ])), undefined)
+  })
+  it("keeps a line of distinct claims", () => {
+    const line = claims([{ id: "a", supersedes_claim_id: null }, { id: "b", supersedes_claim_id: "a" }])
+    assert.deepStrictEqual(lineOf(line)?.map((claim) => claim.id), ["a", "b"])
+  })
+})

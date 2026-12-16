@@ -139,8 +139,14 @@ export function contextOf(state: WalletRegistration): Context {
   return { clock: state.clock, reads: state.reads, finished: state.finished, consumers: Object.fromEntries(state.consumptions.map((used) => [used.challengeId, used.requestId])) }
 }
 
-function lineOf(claims: ReadonlyArray<ClaimRow>): ReadonlyArray<ClaimRow> | undefined {
+export function lineOf(claims: ReadonlyArray<ClaimRow>): ReadonlyArray<ClaimRow> | undefined {
+  const ids = new Set<string>()
+  for (const claim of claims) {
+    if (claim.id === "" || claim.supersedes_claim_id === "" || ids.has(claim.id)) return undefined
+    ids.add(claim.id)
+  }
   const successors = new Map(claims.flatMap((claim) => claim.supersedes_claim_id === null ? [] : [[claim.supersedes_claim_id, claim] as const]))
+  if (successors.size !== claims.filter((claim) => claim.supersedes_claim_id !== null).length) return undefined
   const ordered: ClaimRow[] = []
   let at = claims.find((claim) => claim.supersedes_claim_id === null)
   while (at !== undefined && ordered.length < claims.length) {
