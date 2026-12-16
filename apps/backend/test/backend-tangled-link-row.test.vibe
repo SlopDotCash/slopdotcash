@@ -1,0 +1,17 @@
+// spec/backend/tangledLink.md, "The list of links is public and holds no token"
+import { assert, describe, it } from "@effect/vitest"
+import { linkOfRow } from "../src/tangled/links.vibe"
+
+const row = (patch: object) => ({ github_id: "123", github_node_id: "U_1", github_login: "owner", did: "did:plc:abc", handle: "owner.example", linked_at: "2026-12-01T00:00:00.000Z", ...patch })
+
+describe("tangled link row", () => {
+  it("names no link from an empty or undated stored row", () => {
+    assert.strictEqual(linkOfRow(row({ did: "" })), undefined)
+    assert.strictEqual(linkOfRow(row({ handle: " owner.example " })), undefined)
+    assert.strictEqual(linkOfRow(row({ github_id: "0123" })), undefined)
+    assert.strictEqual(linkOfRow(row({ linked_at: "2026-12-01" })), undefined)
+  })
+  it("keeps a named link row", () => {
+    assert.strictEqual(linkOfRow(row({}))?.githubLogin, "owner")
+  })
+})

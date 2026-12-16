@@ -45,7 +45,11 @@ function flowLabel(stateHash: string) {
   return `slop-tangled-flow:v1:${stateHash}`
 }
 
-function linkOfRow(row: LinkRow): Link {
+export function linkOfRow(row: LinkRow): Link | undefined {
+  const named = (value: string) => value !== "" && value.trim() === value
+  const time = Date.parse(row.linked_at)
+  if (!/^[1-9][0-9]{0,18}$/u.test(row.github_id) || !named(row.github_node_id) || !named(row.github_login)
+    || !named(row.did) || !named(row.handle) || !Number.isFinite(time) || new Date(time).toISOString() !== row.linked_at) return undefined
   return { githubId: row.github_id, githubNodeId: row.github_node_id, githubLogin: row.github_login, did: row.did, handle: row.handle, linkedAt: row.linked_at }
 }
 
@@ -55,7 +59,7 @@ export effect function linkOf(githubId: string) {
 }
 
 export effect function allLinks() {
-  return (try rows(LinkRow, sql`SELECT ${columns} FROM tangled_links ORDER BY linked_at, github_id`)).map(linkOfRow)
+  return (try rows(LinkRow, sql`SELECT ${columns} FROM tangled_links ORDER BY linked_at, github_id`)).flatMap((row) => { const link = linkOfRow(row); return link === undefined ? [] : [link] })
 }
 
 export effect function holderOf(did: string) {
