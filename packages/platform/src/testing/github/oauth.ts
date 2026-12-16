@@ -98,8 +98,9 @@ export class Credentials {
   /** @throws {never} */
   authenticate(authorization: string | null): Authenticated {
     if (authorization === null || authorization === "") return { credential: { kind: "anonymous" } };
-    const [scheme = "", value = ""] = authorization.split(" ");
-    if (!/^(bearer|token)$/iu.test(scheme) || value === "") return { refused: "Bad credentials" };
+    const match = /^(bearer|token)[ \t]+(\S.*)$/iu.exec(authorization.trim());
+    const value = match?.[2]?.trim() ?? "";
+    if (match === null || value === "") return { refused: "Bad credentials" };
     if (value.split(".").length === 3) {
       const app = appFromJwt(this.world, value);
       return typeof app === "string" ? { refused: app } : { credential: { kind: "app", app } };
