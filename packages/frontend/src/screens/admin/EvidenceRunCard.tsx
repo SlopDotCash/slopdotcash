@@ -9,6 +9,10 @@ import { evidenceStateLabel } from "./vetting.ts";
 
 export type EvidenceRunView = typeof RunView.Type;
 
+export function objectSizeText(sizeBytes: number): string {
+  return Number.isSafeInteger(sizeBytes) && sizeBytes >= 0 ? `${sizeBytes.toLocaleString()} bytes` : "— bytes";
+}
+
 function Retention({ run }: { run: EvidenceRunView }) {
   if (run.permanentAdmissionEvidence)
     return (
@@ -83,7 +87,7 @@ export function EvidenceRunCard({ run, retentionBoundary, policyVersion, selecte
                 <span className="flex min-w-0 flex-col">
                   <strong className="text-sm">{object.label}</strong>
                   <span className="text-xs text-muted-foreground">
-                    {object.kind} · {object.sizeBytes.toLocaleString()} bytes
+                    {object.kind} · {objectSizeText(object.sizeBytes)}
                   </span>
                 </span>
                 {object.state !== "stored-unverified" ? <Status presentation={{ tone: "Caution", icon: "Alert", label: evidenceStateLabel(object.state) }} /> : null}
