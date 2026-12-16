@@ -33,6 +33,11 @@ function Region({ id, title, children }: { id: string; title: string; children: 
   );
 }
 
+export function listedAsName(listedAs: string | null): string | null {
+  const name = listedAs?.trim();
+  return name ? name : null;
+}
+
 function RepoLink({ repo }: { repo: string }) {
   return (
     <ExternalLink href={repoUrl(repo)} className={link}>
@@ -165,11 +170,13 @@ function YourFlags({ view, busy, onAct }: { view: RequestedView; busy: boolean; 
         <p>You have not flagged a repo.</p>
       ) : (
         <ul className="flex flex-col gap-2">
-          {mine.map((row) => (
+          {mine.map((row) => {
+            const listedAs = listedAsName(row.listedAs);
+            return (
             <li key={row.repo} className="flex flex-wrap items-center gap-2">
               <RepoLink repo={row.repo} />{" "}
-              <span>{row.listedAs !== null ? `· Now on Slop as ${row.listedAs}` : `· Counts until ${formatDate(row.expiresAt)}`}</span>
-              {row.listedAs === null ? (
+              <span>{listedAs !== null ? `· Now on Slop as ${listedAs}` : `· Counts until ${formatDate(row.expiresAt)}`}</span>
+              {listedAs === null ? (
                 <Button variant="secondary" size="sm" aria-label={`Renew ${row.repo}`} disabled={busy} onClick={() => onAct(row.repo, "flag")}>
                   Renew
                 </Button>
@@ -178,7 +185,8 @@ function YourFlags({ view, busy, onAct }: { view: RequestedView; busy: boolean; 
                 Withdraw
               </Button>
             </li>
-          ))}
+            );
+          })}
         </ul>
       )}
     </Region>
