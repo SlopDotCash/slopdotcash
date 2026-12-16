@@ -200,9 +200,21 @@ function findViteBin(rootDir: string): string | undefined {
   return fs.existsSync(candidate) ? candidate : undefined;
 }
 
-function stripAnsi(input: string): string {
+export function stripAnsi(input: string): string {
   let result = "";
   for (let i = 0; i < input.length; i += 1) {
+    if (input.charCodeAt(i) === 27 && input[i + 1] === "]") {
+      i += 2;
+      while (i < input.length) {
+        if (input.charCodeAt(i) === 7) break;
+        if (input.charCodeAt(i) === 27 && input[i + 1] === "\\") {
+          i += 1;
+          break;
+        }
+        i += 1;
+      }
+      continue;
+    }
     if (input.charCodeAt(i) === 27 && input[i + 1] === "[") {
       i += 2;
       while (i < input.length) {
