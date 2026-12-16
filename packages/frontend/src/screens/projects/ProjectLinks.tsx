@@ -26,9 +26,11 @@ function deploymentsOf(entries: ReadonlyArray<{ readonly network: string; readon
   return entries.filter(({ kind }) => kind !== "prize").map(({ network, asset }) => (typeof asset === "string" ? { network, asset } : { network }));
 }
 
-function safeWebsite(url: string | null | undefined): string {
+export function safeWebsite(url: string | null | undefined): string {
   if (!url) return "";
-  return URL.parse(url)?.protocol === "https:" ? url : "";
+  const trimmed = url.trim();
+  const parsed = URL.parse(trimmed);
+  return parsed?.protocol === "https:" && parsed.username === "" && parsed.password === "" && parsed.hostname !== "" ? trimmed : "";
 }
 
 export interface ProjectLinksProps {
