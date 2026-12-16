@@ -68,6 +68,7 @@ export function registerTarget(backend: TargetBackend): void {
 
 export function unregisterTarget(id: TargetLang): void {
   registry.delete(id);
+  pendingLoads.delete(id);
 }
 
 export function getTarget(id: TargetLang): TargetBackend | undefined {
@@ -91,11 +92,11 @@ export async function loadTarget(id: TargetLang): Promise<TargetBackend | undefi
   if (!inflight) {
     inflight = TARGET_LOADERS[id]()
       .then((backend) => {
-        if (!registry.has(id)) registry.set(id, backend);
+        if (pendingLoads.get(id) === inflight && !registry.has(id)) registry.set(id, backend);
         return registry.get(id);
       })
       .finally(() => {
-        pendingLoads.delete(id);
+        if (pendingLoads.get(id) === inflight) pendingLoads.delete(id);
       });
     pendingLoads.set(id, inflight);
   }
