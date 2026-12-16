@@ -403,7 +403,9 @@ function clientOf(attribution: ModelAttribution): string | null {
 function monthOfIso(iso: string | null | undefined): string | null {
   if (!iso) return null;
   const month = iso.slice(0, 7);
-  return monthPattern.test(month) ? month : null;
+  if (!monthPattern.test(month)) return null;
+  const monthNumber = Number(month.slice(5, 7));
+  return monthNumber >= 1 && monthNumber <= 12 ? month : null;
 }
 
 /** @throws {never} */
