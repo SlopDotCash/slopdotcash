@@ -1,0 +1,18 @@
+// spec/backend/local.md, "A handoff binds one actor, exact loopback origin and environment"
+import { assert, describe, it } from "@effect/vitest"
+import { deliveredIdentityOf } from "../src/identity/flows.vibe"
+
+describe("delivered identity shape", () => {
+  it("refuses an identity that names no whole GitHub account", () => {
+    assert.deepStrictEqual(deliveredIdentityOf({ github_actor_id: "0042", github_login: "ada", github_node_id: "U_42" }), undefined)
+    assert.deepStrictEqual(deliveredIdentityOf({ github_actor_id: "42", github_login: "ada-", github_node_id: "U_42" }), undefined)
+    assert.deepStrictEqual(deliveredIdentityOf({ github_actor_id: "42", github_login: "ada", github_node_id: "" }), undefined)
+    assert.deepStrictEqual(deliveredIdentityOf({ github_actor_id: null, github_login: "ada", github_node_id: "U_42" }), undefined)
+  })
+  it("keeps a whole identity", () => {
+    assert.deepStrictEqual(
+      deliveredIdentityOf({ github_actor_id: "42", github_login: "ada-lovelace", github_node_id: "U_42" }),
+      { githubActorId: "42", githubLogin: "ada-lovelace", githubNodeId: "U_42" },
+    )
+  })
+})

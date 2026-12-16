@@ -185,11 +185,23 @@ effect function issued(facts: PollFacts, token: string) {
   return json({ status: "complete", assertion: token, assertionType: "SlopIdentity", expiresAt: assertion.expires_at }, 200, cleared)
 }
 
+const deliveredActorShape = /^[1-9][0-9]{0,19}$/u
+const deliveredLoginShape = /^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$/u
+const deliveredNodeShape = /^[A-Za-z0-9_=-]{4,256}$/u
+
+export function deliveredIdentityOf(flow: { readonly github_actor_id: string | null; readonly github_login: string | null; readonly github_node_id: string | null }) {
+  const { github_actor_id: githubActorId, github_login: githubLogin, github_node_id: githubNodeId } = flow
+  if (githubActorId === null || githubLogin === null || githubNodeId === null) return undefined
+  if (!deliveredActorShape.test(githubActorId) || !deliveredLoginShape.test(githubLogin) || !deliveredNodeShape.test(githubNodeId)) return undefined
+  return { githubActorId, githubLogin, githubNodeId }
+}
+
 effect function delivered(polled: Extract<Polled, { readonly kind: "pollLocal" }>) {
   const { flow } = polled
   const returnOrigin = localFlowOrigin(flow.id)
-  if (returnOrigin === undefined || flow.github_actor_id === null || flow.github_login === null || flow.github_node_id === null) throw refusedBy(pollRows.identityIncomplete)
-  return json({ status: "complete", returnOrigin, githubActorId: flow.github_actor_id, githubLogin: flow.github_login, githubNodeId: flow.github_node_id })
+  const identity = deliveredIdentityOf(flow)
+  if (returnOrigin === undefined || identity === undefined) throw refusedBy(pollRows.identityIncomplete)
+  return json({ status: "complete", returnOrigin, ...identity })
 }
 
 effect function answered(polled: Extract<Polled, { readonly kind: "pollAnswered" }>) {
