@@ -1,0 +1,23 @@
+// spec/backend/access.md, "Account entries share the project journal without changing its restriction"
+import { assert, describe, it } from "@effect/vitest"
+import { historyOf } from "../src/access/store.vibe"
+
+const row = { id: "enf-1", project_id: "proj-1", action: "ban", state_after: "banned", appeal_after: "none", actor_github_id: "42", actor_role: "moderator", sequence: 1 }
+const loaded = {
+  journal: [row, { ...row, id: "enf-2" }, { ...row, id: "enf-3", sequence: 0 }],
+  bans: [{ enforcement_id: "enf-1", github_id: "7" }, { enforcement_id: "enf-1", github_id: "7" }, { enforcement_id: "enf-1", github_id: "0" }],
+  releases: [{ enforcement_id: "enf-1", github_id: "8" }, { enforcement_id: "enf-1", github_id: " " }],
+}
+
+describe("access history rows", () => {
+  it("serves each shaped history sequence once", () => {
+    const history = historyOf(loaded as never, "proj-1")
+    assert.strictEqual(history.length, 1)
+    assert.deepStrictEqual(history[0]?.bannedAccounts, ["7"])
+    assert.deepStrictEqual(history[0]?.reinstatedAccounts, ["8"])
+  })
+  it("keeps shaped history rows", () => {
+    assert.strictEqual(historyOf({ journal: [row], bans: [], releases: [] } as never, "proj-1").length, 1)
+    assert.deepStrictEqual(historyOf(loaded as never, "proj-2"), [])
+  })
+})

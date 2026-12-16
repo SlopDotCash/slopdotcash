@@ -71,9 +71,17 @@ function grouped<R extends { readonly enforcement_id: string }>(rows: ReadonlyAr
 export function historyOf(loaded: Pick<Loaded, "journal" | "bans" | "releases">, projectId: string, through = Number.POSITIVE_INFINITY): HistoryRow[] {
   const bans = grouped(loaded.bans)
   const releases = grouped(loaded.releases)
+  const shapedIds = (rows: ReadonlyArray<{ readonly github_id: string }>) =>
+    [...new Set(rows.map((row) => row.github_id).filter((id) => /^[1-9][0-9]{0,19}$/u.test(id)))]
+  const seen = new Set<number>()
   return loaded.journal
-    .filter((row) => row.project_id === projectId && row.sequence <= through)
+    .filter((row) => row.project_id === projectId && Number.isSafeInteger(row.sequence) && row.sequence >= 1 && row.sequence <= through)
     .toSorted((left, right) => left.sequence - right.sequence)
+    .filter((row) => {
+      if (seen.has(row.sequence)) return false
+      seen.add(row.sequence)
+      return true
+    })
     .map((row) => ({
       action: row.action,
       stateAfter: row.state_after,
@@ -81,8 +89,8 @@ export function historyOf(loaded: Pick<Loaded, "journal" | "bans" | "releases">,
       actorId: row.actor_github_id ?? "",
       actorRole: row.actor_role,
       sequence: row.sequence,
-      bannedAccounts: (bans.get(row.id) ?? []).map((ban) => ban.github_id),
-      reinstatedAccounts: (releases.get(row.id) ?? []).map((release) => release.github_id),
+      bannedAccounts: shapedIds(bans.get(row.id) ?? []),
+      reinstatedAccounts: shapedIds(releases.get(row.id) ?? []),
     }))
 }
 
