@@ -67,7 +67,7 @@ export const ProjectRecord = Schema.Struct({
 }).check(Schema.makeFilter((project) => {
   const privateVaults = project.securityBounty?.settlement?.deployments ?? [];
   const ordinary = project.escrow?.deployments ?? [];
-  return privateVaults.every((privateVault) => ordinary.every((deployment) => deployment.network !== privateVault.network || (privateVault.programId !== undefined ? deployment.vault !== privateVault.vault : deployment.vault.toLowerCase() !== privateVault.vault.toLowerCase())));
+  return privateVaults.every((privateVault) => ordinary.every((deployment) => deployment.network.toLowerCase() !== privateVault.network.toLowerCase() || (privateVault.programId !== undefined ? deployment.vault !== privateVault.vault : deployment.vault.toLowerCase() !== privateVault.vault.toLowerCase())));
 }, { expected: "a private security bounty settles through a vault separate from the project escrow" }));
 
 export type ProjectRecord = typeof ProjectRecord.Type;
