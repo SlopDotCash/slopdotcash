@@ -2,6 +2,7 @@
 import type { ShareEntry } from "../../../gen/backend__projects.ts"
 import type { Exclusion, Relationship } from "../../../gen/settlement__payoutExclusions.ts"
 import type { ApplicationRow, Manifest, PayoutExclusion, ProjectRows, Revisioned } from "./rows.vibe"
+import { canonical } from "../owner/definition.ts"
 
 export type Kind = "Created" | "Activated" | "OwnerUpdate" | "RepositoryAppended" | "Removed" | "AdminHold" | "AdminDelist" | "AdminException" | "RestrictionRetirement" | "CommunityRestored" | "Placement" | "ConsentChanged" | "VaultRegistered"
 export type Status = "Active" | "Paused"
@@ -187,7 +188,7 @@ export function fundedOf(manifest: Manifest): boolean {
 }
 
 function sameJson(left: unknown, right: unknown) {
-  return JSON.stringify(left ?? null) === JSON.stringify(right ?? null)
+  return canonical(left ?? null) === canonical(right ?? null)
 }
 
 export function retirementAfter(retirement: Retirement, kind: Kind, tier: Tier): Retirement {
