@@ -13,6 +13,8 @@ const projectOfFields = (fields: Record<string, unknown> = {}) => ({
   repositories: [{ id: "demo/demo" }],
   reward: { kind: "monthly-pool", monthlyCapMinor: "500000000", monthlyCapDisplay: "$500", chain: "base" },
   ...fields,
+  expect(projectOf(projectOfFields({ reward: { kind: "monthly-pool", monthlyCapMinor: "500000000", monthlyCapDisplay: "$500", chain: "base", cycleCaps: [] } }))).toBeDefined();
+
 });
 
 it('reads a project where project reward cycle caps list unique chronological utc months (spec/frontend/projections.md, "Project visibility, collection and installation have separate predicates")', () => {
