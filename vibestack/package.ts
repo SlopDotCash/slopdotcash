@@ -430,7 +430,10 @@ function dockerfileBeginsWithFrom(text: string): boolean {
     let index = 0;
     while (index < args.length && /^--platform=\S+$/iu.test(args[index]!)) index += 1;
     const image = args[index];
-    return image !== undefined && !image.startsWith("#") && !image.startsWith("--") && image.toUpperCase() !== "AS";
+    const tail = args.slice(index + 1);
+    const validTail = tail.length === 0
+      || (tail.length === 2 && tail[0]!.toUpperCase() === "AS" && /^[A-Za-z][A-Za-z0-9_.-]*$/.test(tail[1]!));
+    return image !== undefined && !image.startsWith("#") && !image.startsWith("--") && image.toUpperCase() !== "AS" && validTail;
   }
   return false;
 }
