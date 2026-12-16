@@ -162,6 +162,13 @@ function readCachedResult(out: string, manifestFile: string, inputHash: string |
   return { written: [], unchanged: expected, removed: [], skipped: saved.skipped };
 }
 
+/** The generated test file for each planned source: a name two sources would share keeps the source's whole name, so neither overwrites the other. */
+export function generatedTestFiles(planned: readonly (readonly [string, string])[]): Map<string, string> {
+  const counts = new Map<string, number>();
+  for (const [, file] of planned) counts.set(file, (counts.get(file) ?? 0) + 1);
+  return new Map(planned.map(([source, file]) => [source, counts.get(file)! > 1 ? `${source}.test.ts` : file]));
+}
+
 function pruneEmptySubdirs(rootDir: string, current: string) {
   for (let dir = current; dir !== rootDir && dir.startsWith(rootDir + path.sep); dir = path.dirname(dir)) {
     try {
@@ -227,6 +234,11 @@ export async function generateTests(packageDir: string, preGlobbedSources?: read
 
   const result: Generated = { written: [], unchanged: [], removed: [], skipped: [] };
   const files = new Map<string, ManifestFileEntry>();
+  const testFiles = generatedTestFiles([
+    ...sources.map((source) => [source, `${source.replace(/\.\w+$/, "")}.test.ts`] as const),
+    ...adapters.map((adapter) => [adapter.file, `${adapter.file.replace(/\.(?:ts|vibe)$/, "")}.test.ts`] as const),
+    ...storeFiles.map((file) => [file, `${file.replace(/\.ts$/, "")}.test.ts`] as const),
+  ]);
 
   const emit = (file: string, source: string, hash: string, tests: number, lines: (from: From) => string[]) => {
     const target = path.join(out, file);
@@ -289,7 +301,7 @@ export async function generateTests(packageDir: string, preGlobbedSources?: read
         skip("*", `the module does not load: ${error instanceof Error ? error.message : String(error)}`);
         continue;
       }
-      const names = Object.keys(module).sort(), testFile = `${source.replace(/\.\w+$/, "")}.test.ts`;
+      const names = Object.keys(module).sort(), testFile = testFiles.get(source)!;
       const subject = (from: From) => importing(from, "* as subject", path.join(root, source));
       if (/\.schema\.\w+$/.test(source)) {
         const schemas = names.filter((name) => EffectSchema.isSchema(module[name]) && arbitraryOf(module[name] as Schema.Schema<unknown>, (reason) => skip(name, reason)));
@@ -316,12 +328,12 @@ export async function generateTests(packageDir: string, preGlobbedSources?: read
     }
   }
 
-  for (const { file, schemas } of adapters) emit(`${file.replace(/\.(?:ts|vibe)$/, "")}.test.ts`, file, fileDigest(path.join(root, file)).slice(0, 16), schemas.length * 2, (from) => [
+  for (const { file, schemas } of adapters) emit(testFiles.get(file)!, file, fileDigest(path.join(root, file)).slice(0, 16), schemas.length * 2, (from) => [
     `import { describe } from "vitest";`, importingTesting(from, "{ schemaTests }"), importing(from, "{ Schemas }", path.join(root, file)), "",
     `describe(${JSON.stringify(file)}, () => {`, ...schemas.map((name) => `  schemaTests(${JSON.stringify(name)}, Schemas[${JSON.stringify(name)}]);`), "});",
   ]);
 
-  for (const file of storeFiles) emit(`${file.replace(/\.ts$/, "")}.test.ts`, file, fileDigest(path.join(root, file)).slice(0, 16), 4, (from) => [
+  for (const file of storeFiles) emit(testFiles.get(file)!, file, fileDigest(path.join(root, file)).slice(0, 16), 4, (from) => [
     importing(from, "{ describeStoreProperties }", plainPropertiesEntry),
     importing(from, "* as store", path.join(root, file)),
     "",
