@@ -248,7 +248,7 @@ function parseXmlAttributes(rawAttrs: string): Record<string, string> {
 /** Zero-dependency JUnit / xUnit XML parser shared by pytest, Swift, and Gradle QA runners. */
 export function parseJunitXml(xml: string): ParsedJunitTestCase[] {
   const cases: ParsedJunitTestCase[] = [];
-  const testcaseRe = /<testcase\b([^>]*?)(?:\/>|>([\s\S]*?)<\/testcase>)/g;
+  const testcaseRe = /<testcase\b((?:[^>"']|"[^"]*"|'[^']*')*?)(?:\/>|>([\s\S]*?)<\/testcase>)/g;
 
   for (const match of xml.matchAll(testcaseRe)) {
     const attrs = parseXmlAttributes(match[1] ?? "");
@@ -262,7 +262,7 @@ export function parseJunitXml(xml: string): ParsedJunitTestCase[] {
     const failureMessages: string[] = [];
     let status: "passed" | "failed" | "skipped" = "passed";
 
-    const failRe = /<(failure|error)\b([^>]*?)(?:\/>|>([\s\S]*?)<\/\1>)/g;
+    const failRe = /<(failure|error)\b((?:[^>"']|"[^"]*"|'[^']*')*?)(?:\/>|>([\s\S]*?)<\/\1>)/g;
     for (const fMatch of body.matchAll(failRe)) {
       status = "failed";
       const fAttrs = parseXmlAttributes(fMatch[2] ?? "");
