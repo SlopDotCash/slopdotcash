@@ -12,7 +12,7 @@ import { Graphql, executeNodeBatch, graphqlClient } from "../src/ingestion/graph
 import { Ingestion, ingestionGitHub } from "../src/ingestion/read.vibe"
 import { checkpointDirectoryName, restoreCheckpoint } from "../src/ingestion/restore.vibe"
 import { type ArchivedFile, type Checkpoint, checkedOutCommit, checkpointOf, resumedRun, servedCheckpoint } from "./support/u3/archive.ts"
-import { failNext, fetcherOf, gatewayText, notModified, pullNodeIds, repository, revalidating, seeded, start, statuses, withEtag, withRateLimit } from "./support/u3/github.ts"
+import { executionFailure, failNext, fetcherOf, gatewayText, notModified, pullNodeIds, repository, revalidating, seeded, start, statuses, withEtag, withRateLimit } from "./support/u3/github.ts"
 
 schema Repo { id: number; full_name: string }
 schema Commit { sha: string }
@@ -255,6 +255,14 @@ it.live('A GitHub GraphQL collection splits a batch the gateway cannot build, wa
     const batch = try executeNodeBatch(nodesQuery, ids)
     const nodes = Array.isArray(batch.nodes) ? batch.nodes.map((node: unknown) => (node as { readonly id?: unknown }).id) : []
     const split = { nodes, statuses: statuses(fake, before), waits: waits.splice(0) }
+    executionFailure(fake, 5)
+    const failedFrom = fake.requests.length
+    const failedBatch = try executeNodeBatch(nodesQuery, ids)
+    const failed = { sameNodes: JSON.stringify(failedBatch.nodes) === JSON.stringify(batch.nodes), requests: fake.requests.length - failedFrom, waits: waits.splice(0) }
+    executionFailure(fake, 1)
+    const hiccupFrom = fake.requests.length
+    try executeNodeBatch(nodesQuery, ids)
+    const hiccup = { requests: fake.requests.length - hiccupFrom, waits: waits.splice(0) }
 
     effect function probed(batch: ReadonlyArray<string>) {
       const from = recorder.batches.length
@@ -295,9 +303,11 @@ it.live('A GitHub GraphQL collection splits a batch the gateway cannot build, wa
     const refused = (batch: ReadonlyArray<string>) => Array.from({ length: 5 }, () => batch)
     const waitMs = resetAt - drainedAt + 1_000
     try same(
-      { split, bothGone, tailGone, headRejected, waited, spendable, stopped, afterRollover, rolloverWaits, rolloverLogged: budgetWaits, requests: try graphql.requestCount() },
+      { split, failed, hiccup, bothGone, tailGone, headRejected, waited, spendable, stopped, afterRollover, rolloverWaits, rolloverLogged: budgetWaits, requests: try graphql.requestCount() },
       {
         split: { nodes: ids, statuses: [502, 502, 502, 502, 502, 200, 200], waits: backoff },
+        failed: { sameNodes: true, requests: 7, waits: backoff },
+        hiccup: { requests: 2, waits: [250] },
         bothGone: { outcome: `SourceNodeUnavailable ${goneHead} ${goneTail}`, requested: [...refused(goneIds), [goneHead], [goneTail]], waits: backoff },
         tailGone: { outcome: `SourceNodeUnavailable ${goneTail}`, requested: [...refused([kept, goneTail]), [kept], [goneTail]], waits: backoff },
         headRejected: { outcome: "GraphqlFailed GitHub GraphQL rejected the leaderboard query: The GitHub fake resolves node(id) for repositories, issues, pull requests, commits and accounts, not Label.", requested: [...refused([label.nodeId, kept]), [label.nodeId]], waits: backoff },
@@ -311,7 +321,7 @@ it.live('A GitHub GraphQL collection splits a batch the gateway cannot build, wa
         afterRollover: undefined,
         rolloverWaits: [],
         rolloverLogged: [],
-        requests: 31,
+        requests: 40,
       },
     )
   }
