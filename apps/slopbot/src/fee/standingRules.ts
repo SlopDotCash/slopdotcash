@@ -20,6 +20,14 @@ function isValidDateMs(ms: number): boolean {
   return Number.isFinite(ms) && Math.abs(ms) <= maxDateMs;
 }
 
+function instantMs(text: string): number {
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/u.test(text)) return Number.NaN;
+  const ms = Date.parse(text);
+  if (!Number.isFinite(ms)) return Number.NaN;
+  const canonical = text.includes(".") ? text : text.replace(/Z$/u, ".000Z");
+  return new Date(ms).toISOString() === canonical ? ms : Number.NaN;
+}
+
 export type StandingCoverState = "watch" | "pending" | "clear" | "strike";
 export type StandingDepositOutcome = "kept_due" | "refund_due";
 
@@ -78,10 +86,10 @@ export function standingDepositsAccepted(manifest: unknown): boolean {
 
 /** @throws {never} */
 export function standingCoverEndsAt(deposit: Pick<StandingDepositFacts, "paidAt" | "withdrawRequestedAt"> | null): number | null {
-  const paid = Date.parse(deposit?.paidAt ?? "");
+  const paid = instantMs(deposit?.paidAt ?? "");
   if (!Number.isFinite(paid)) return null;
   const limit = paid + standingDepositCoverDays * dayMs;
-  const asked = Date.parse(deposit?.withdrawRequestedAt ?? "");
+  const asked = instantMs(deposit?.withdrawRequestedAt ?? "");
   return Number.isFinite(asked) ? Math.min(asked, limit) : limit;
 }
 
@@ -91,7 +99,7 @@ export function standingDepositCovers(facts: StandingCoverFacts): boolean {
   if (!accepted || !mergedOnProject) return false;
   if (deposit === null || deposit.outcome !== null || Boolean(deposit.cancelledAt)) return false;
   const ends = standingCoverEndsAt(deposit);
-  const opened = Date.parse(openedAt);
+  const opened = instantMs(openedAt);
   if (ends === null || !Number.isFinite(opened)) return false;
   if (opened >= ends) return false;
   return Number.isSafeInteger(openCovered) && openCovered < standingDepositOpenCap;
@@ -99,14 +107,14 @@ export function standingDepositCovers(facts: StandingCoverFacts): boolean {
 
 /** @throws {never} */
 export function standingCoverState(facts: StandingCoverStatusFacts, nowMillis: number): StandingCoverState {
-  const start = Date.parse(facts.windowStart);
+  const start = instantMs(facts.windowStart);
   if (facts.merged) return "clear";
   if (!Number.isFinite(start)) return "watch";
   const windowEnds = start + standingDepositStrikeWindowDays * dayMs;
-  const closedAt = Date.parse(facts.closedAt ?? "");
+  const closedAt = instantMs(facts.closedAt ?? "");
   const closedInWindow = facts.closed && Number.isFinite(closedAt) && closedAt <= windowEnds;
   if (closedInWindow && facts.keepMarked) {
-    const seen = Date.parse(facts.strikeSeenAt ?? "");
+    const seen = instantMs(facts.strikeSeenAt ?? "");
     if (Number.isFinite(seen) && nowMillis >= seen + standingDepositStrikeGraceHours * hourMs) return "strike";
     return "pending";
   }
@@ -134,8 +142,8 @@ export function coverMarkTimeNeeded(
   pull: StandingPullSnapshot,
   nowMillis: number,
 ): boolean {
-  const windowEnds = Date.parse(cover.window_start) + standingDepositStrikeWindowDays * dayMs;
-  const closedAt = Date.parse(pull.closed_at ?? "");
+  const windowEnds = instantMs(cover.window_start) + standingDepositStrikeWindowDays * dayMs;
+  const closedAt = instantMs(pull.closed_at ?? "");
   const closedInWindow = pull.merged !== true && pull.state !== "open" && isValidDateMs(windowEnds) && closedAt <= windowEnds;
   const labelled = (pull.labels ?? []).some((label) => label.name === keepFeeLabel);
   return closedInWindow && labelled && (cover.state === "pending" || (cover.state === "watch" && nowMillis > windowEnds));
@@ -152,10 +160,10 @@ export function coverReading(
     if (keepMarkedAt <= 0) {
       return { state: cover.state, prOpen: 0, strikeSeenAt: cover.state === "pending" ? cover.strike_seen_at : null, nextCheckAt: new Date(nowMillis + dayMs).toISOString(), unreadableTime: null };
     }
-    if (keepMarkedAt * 1000 > Date.parse(cover.window_start) + standingDepositStrikeWindowDays * dayMs) {
+    if (keepMarkedAt * 1000 > instantMs(cover.window_start) + standingDepositStrikeWindowDays * dayMs) {
       return coverReading(cover, { ...pull, labels: [] }, nowMillis);
     }
-    const storedStrikeMs = cover.strike_seen_at === null ? Number.NaN : Date.parse(cover.strike_seen_at);
+    const storedStrikeMs = cover.strike_seen_at === null ? Number.NaN : instantMs(cover.strike_seen_at);
     if (cover.state === "pending" && isValidDateMs(storedStrikeMs) && keepMarkedAt * 1000 > storedStrikeMs) {
       const strikeSeenAt = new Date(nowMillis).toISOString();
       return { state: "pending", prOpen: 0, strikeSeenAt, nextCheckAt: new Date(nowMillis + standingDepositStrikeGraceHours * hourMs).toISOString(), unreadableTime: null };
@@ -165,13 +173,13 @@ export function coverReading(
   const open = pull.state === "open" && !merged;
   const closed = !open && !merged;
   const keepMarked = (pull.labels ?? []).some((label) => label.name === keepFeeLabel);
-  const windowStart = Date.parse(cover.window_start);
+  const windowStart = instantMs(cover.window_start);
   const windowEnds = windowStart + standingDepositStrikeWindowDays * dayMs;
   const validWindow = isValidDateMs(windowStart) && isValidDateMs(windowEnds);
-  const closedAt = Date.parse(pull.closed_at ?? "");
+  const closedAt = instantMs(pull.closed_at ?? "");
   const marked = closed && keepMarked && Number.isFinite(closedAt) && validWindow && closedAt <= windowEnds;
   const graceMs = standingDepositStrikeGraceHours * hourMs;
-  const storedStrikeMs = cover.strike_seen_at === null ? Number.NaN : Date.parse(cover.strike_seen_at);
+  const storedStrikeMs = cover.strike_seen_at === null ? Number.NaN : instantMs(cover.strike_seen_at);
   const validStoredStrike = isValidDateMs(storedStrikeMs) && isValidDateMs(storedStrikeMs + graceMs);
   const strikeSeenAt = marked ? (validStoredStrike ? cover.strike_seen_at : new Date(nowMillis).toISOString()) : null;
   const strikeSeenMs = marked ? (validStoredStrike ? storedStrikeMs : nowMillis) : Number.NaN;
@@ -220,7 +228,7 @@ export function coverReading(
 
 /** @throws {never} */
 export function standingRefundReason(paidAt: string, withdrawRequestedAt: string | null): "withdrawn" | "expired" {
-  const asked = Date.parse(withdrawRequestedAt ?? "");
-  const limit = Date.parse(paidAt) + standingDepositCoverDays * dayMs;
+  const asked = instantMs(withdrawRequestedAt ?? "");
+  const limit = instantMs(paidAt) + standingDepositCoverDays * dayMs;
   return Number.isFinite(asked) && asked <= limit ? "withdrawn" : "expired";
 }
