@@ -823,10 +823,10 @@ function isIgnoredDir(relPath: string, ignoreDirs: readonly string[]): boolean {
   return false;
 }
 
-function inferServiceFromHost(hostname: string, pathname: string, ignoreHosts: readonly string[]): string | undefined {
+export function inferServiceFromHost(hostname: string, pathname: string, ignoreHosts: readonly string[]): string | undefined {
   const lower = hostname.toLowerCase();
   if (IGNORED_URL_HOSTS.has(lower) || isReservedRfc2606Host(lower) || isIgnoredHost(lower, ignoreHosts)) return undefined;
-  if (lower === "maps.googleapis.com" || (lower.endsWith("googleapis.com") && pathname.includes("/maps"))) {
+  if (lower === "maps.googleapis.com" || ((lower === "googleapis.com" || lower.endsWith(".googleapis.com")) && pathname.includes("/maps"))) {
     return "google-maps";
   }
   for (const [regex, service] of KNOWN_HOST_TO_SERVICE) {
