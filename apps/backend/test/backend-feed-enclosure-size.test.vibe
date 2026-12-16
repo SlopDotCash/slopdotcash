@@ -1,0 +1,17 @@
+// spec/backend/blog.md, "A video post shares its video, and any other post shares its title"
+import { assert, describe, it } from "@effect/vitest"
+import { feedItem } from "../src/blog/feed.ts"
+
+const post = (sizeBytes: number) => ({ slug: "hello", title: "Hello", summary: "Hi", authorName: "Slop", publishedAt: "2026-12-01T00:00:00.000Z", video: { url: "/media/v.mp4", sizeBytes, contentType: "video/mp4" } }) as never
+
+describe("feed enclosure size", () => {
+  it("writes no unshaped enclosure length", () => {
+    assert.include(feedItem(post(-1)), 'length="0"')
+    assert.include(feedItem(post(1.5)), 'length="0"')
+    assert.include(feedItem(post(Number.NaN)), 'length="0"')
+  })
+  it("keeps a shaped enclosure length", () => {
+    assert.include(feedItem(post(12345)), 'length="12345"')
+    assert.include(feedItem(post(0)), 'length="0"')
+  })
+})

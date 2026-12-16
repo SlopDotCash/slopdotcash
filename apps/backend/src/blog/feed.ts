@@ -82,9 +82,10 @@ ${entries.join("\n")}
 }
 
 /** @throws {never} */
-function feedItem(post: LivePost): string {
+export function feedItem(post: LivePost): string {
   const address = postAddress(post.slug);
-  const enclosure = post.video === null ? "" : `<enclosure url="${escapedXml(`${siteOrigin}${post.video.url}`)}" length="${post.video.sizeBytes}" type="${escapedXml(post.video.contentType)}" />`;
+  const size = post.video !== null && Number.isSafeInteger(post.video.sizeBytes) && post.video.sizeBytes >= 0 ? post.video.sizeBytes : 0;
+  const enclosure = post.video === null ? "" : `<enclosure url="${escapedXml(`${siteOrigin}${post.video.url}`)}" length="${size}" type="${escapedXml(post.video.contentType)}" />`;
   const parts = [
     element("title", post.title),
     element("link", address),
