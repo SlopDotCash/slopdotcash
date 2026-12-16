@@ -73,10 +73,10 @@ export class OperatorKeeper extends DurableObject<KeeperEnv> {
   }
 }
 
-async function tickObject(env: KeeperEnv, name: string): Promise<TickAnswer> {
+export async function tickObject(env: KeeperEnv, name: string): Promise<TickAnswer> {
   const response = await env.KEEPER.get(env.KEEPER.idFromName(name)).fetch(new Request("https://keeper.internal/tick", { method: "POST" }));
   const body: unknown = await response.json().catch(() => undefined);
-  return { ok: response.ok, body };
+  return { ok: response.ok && body !== undefined, body };
 }
 
 export const keeperEntry = {
