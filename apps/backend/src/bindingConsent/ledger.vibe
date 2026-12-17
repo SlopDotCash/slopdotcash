@@ -13,9 +13,10 @@ schema ObligationRow {
   readonly state: string
 }
 
-schema AttemptRow {
+const AttemptRowNonemptyText = Schema.String.check(Schema.makeFilter((value: string) => value.length > 0))
+export schema AttemptRow {
   readonly id: string
-  readonly claim_id: string
+  readonly claim_id: AttemptRowNonemptyText
 }
 
 schema OutboxRow {

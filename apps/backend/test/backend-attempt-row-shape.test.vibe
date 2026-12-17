@@ -1,0 +1,11 @@
+// spec/backend/bindingConsent.md, "A Solana binding is one half-signed transaction per generation that only the wallet slot completes"
+import { assert, describe, it } from "@effect/vitest"
+import { AttemptRow } from "../src/bindingConsent/ledger.vibe"
+
+describe("attempt row shape", () => {
+  it("names its shaped fields", () => {
+    const good = { id: "a1", claim_id: "c1" }
+    assert.strictEqual(Schema.is(AttemptRow)(good), true)
+    assert.strictEqual(Schema.is(AttemptRow)({ id: "a1", claim_id: "" }), false)
+  })
+})
