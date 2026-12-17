@@ -31,5 +31,7 @@ export async function refuseMainnet(chain: { readonly url: string; readonly fami
   const client = await rpc(chain.url, "web3_clientVersion");
   if (typeof id !== "string" || !/^0x[0-9a-f]+$/iu.test(id)) throw new Error("eth_chainId answered no quantity");
   if (typeof client !== "string" || !client.startsWith("anvil/")) throw new Error(`Refusing chain id ${BigInt(id)}: the endpoint is not a local anvil`);
-  return { family: "evm", chainId: BigInt(id), client };
+  const chainId = BigInt(id);
+  if (chainId === 1n || chainId === 8453n || chainId === 4663n) throw new Error(`Refusing chain id ${chainId}: the endpoint reports a mainnet chain id`);
+  return { family: "evm", chainId, client };
 }
