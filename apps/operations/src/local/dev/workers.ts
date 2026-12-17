@@ -139,7 +139,7 @@ export async function startLocal(start: LocalStart): Promise<LocalWorkers> {
 export async function forward(mf: Miniflare, request: Request): Promise<Response> {
   const body = request.method === "GET" || request.method === "HEAD" ? undefined : new Uint8Array(await request.arrayBuffer());
   const answer = await mf.dispatchFetch(request.url, { method: request.method, headers: [...request.headers], body, redirect: "manual" });
-  return new Response(answer.status === 204 || answer.status === 304 ? null : await answer.arrayBuffer(), { status: answer.status, statusText: answer.statusText, headers: [...answer.headers] });
+  return new Response(answer.status === 204 || answer.status === 205 || answer.status === 304 ? null : await answer.arrayBuffer(), { status: answer.status, statusText: answer.statusText, headers: [...answer.headers] });
 }
 
 /** @throws {never} */
