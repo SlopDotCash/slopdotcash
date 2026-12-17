@@ -122,7 +122,7 @@ export function allTargets(): readonly TargetBackend[] {
 export function allCodeExtensions(): ReadonlySet<string> {
   const exts = new Set<string>(BASE_CODE_EXTENSIONS);
   for (const backend of registry.values()) {
-    for (const ext of backend.extensions) exts.add(ext);
+    for (const ext of backend.extensions) { const clean = ext.trim().toLowerCase(); if (clean) exts.add(clean.startsWith(".") ? clean : `.${clean}`); }
   }
   return exts;
 }
@@ -130,7 +130,7 @@ export function allCodeExtensions(): ReadonlySet<string> {
 export function allIgnoreDirs(): ReadonlySet<string> {
   const dirs = new Set<string>(BASE_IGNORE_DIRS);
   for (const backend of registry.values()) {
-    for (const dir of backend.ignoreDirs) dirs.add(dir);
+    for (const dir of backend.ignoreDirs) { const clean = dir.trim().replace(/^\/+|\/+$/g, ""); if (clean) dirs.add(clean); }
   }
   return dirs;
 }
