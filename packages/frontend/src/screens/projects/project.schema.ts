@@ -64,7 +64,7 @@ export const ProjectRecord = Schema.Struct({
   securityBounty: Schema.optional(Bounty),
   terms: Schema.optional(Schema.Struct({ inbound: Schema.optional(Schema.Struct({ acceptance: Schema.optional(Schema.NullOr(Schema.String)), version: Schema.optional(Schema.NullOr(Schema.String)) })) })),
   escrow: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Struct({ network: Schema.String, vault: Schema.String, kind: Schema.optional(Schema.String) })) })),
-}).check(Schema.makeFilter((project) => project.terms?.inbound === undefined || ((project.terms.inbound.acceptance === undefined || project.terms.inbound.acceptance === null || (project.terms.inbound.acceptance.length >= 1 && project.terms.inbound.acceptance.length <= 240)) && (project.terms.inbound.version === undefined || project.terms.inbound.version === null || (project.terms.inbound.version.length >= 1 && project.terms.inbound.version.length <= 80))), { expected: "the inbound terms name a bounded acceptance and version" }));
+}).check(Schema.makeFilter((project) => project.terms?.inbound === undefined || ((project.terms.inbound.acceptance === undefined || project.terms.inbound.acceptance === null || (project.terms.inbound.acceptance.trim().length >= 1 && project.terms.inbound.acceptance.length <= 240)) && (project.terms.inbound.version === undefined || project.terms.inbound.version === null || (project.terms.inbound.version.trim().length >= 1 && project.terms.inbound.version.length <= 80))), { expected: "the inbound terms name a bounded acceptance and version" }));
 
 export type ProjectRecord = typeof ProjectRecord.Type;
 

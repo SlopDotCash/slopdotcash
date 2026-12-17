@@ -27,4 +27,6 @@ it(`refuses a project where the inbound terms name a bounded acceptance and vers
   expect(projectOf(projectOfFields({ terms: { inbound: { acceptance: "D".repeat(241), version: "1" } } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ terms: { inbound: { acceptance: "Signed CLA", version: "" } } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ terms: { inbound: { acceptance: "Signed CLA", version: "D".repeat(81) } } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ terms: { inbound: { acceptance: "   ", version: "1" } } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ terms: { inbound: { acceptance: "Signed CLA", version: "   " } } }))).toBeUndefined();
 });
