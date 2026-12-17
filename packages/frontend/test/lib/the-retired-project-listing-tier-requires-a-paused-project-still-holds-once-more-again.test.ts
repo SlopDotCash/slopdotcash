@@ -19,6 +19,8 @@ it(`reads a project where the retired project listing tier requires a paused pro
   expect(projectOf(projectOfFields({ listingTier: "retired", status: "paused" }))).toBeDefined();
   expect(projectOf(projectOfFields({ listingTier: "community", status: "active" }))).toBeDefined();
   expect(projectOf(projectOfFields({}))).toBeDefined();
+  expect(projectOf(projectOfFields({ listingTier: "featured", status: "active" }))).toBeDefined();
+  expect(projectOf(projectOfFields({ listingTier: "featured", status: "paused" }))).toBeDefined();
 });
 
 it(`refuses a project where the retired project listing tier requires a paused project still holds once more does not hold (spec/frontend/projections.md, "Project visibility, collection and installation have separate predicates")`, () => {
