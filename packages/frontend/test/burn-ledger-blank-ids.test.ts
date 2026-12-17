@@ -47,6 +47,29 @@ describe("burn ledger transaction and order ids", () => {
     expect(entry?.order).toBe("0xorder");
   });
 
+  it("shows no balance for a non-canonical block or block time", () => {
+    const balance = (change: Record<string, unknown>) =>
+      ledgerView({
+        schemaVersion: "1",
+        bought: "0",
+        burned: "0",
+        legs: [],
+        lines: [],
+        next: null,
+        balance: {
+          amount: "1000",
+          block: "123",
+          blockHash: `0x${"a".repeat(64)}`,
+          blockTime: "2026-12-10T00:00:00.000Z",
+          ...change,
+        },
+      })?.balance;
+    expect(balance({})).toBeDefined();
+    expect(balance({ block: "000123" })).toBeUndefined();
+    expect(balance({ blockTime: "2026-02-30T00:00:00.000Z" })).toBeUndefined();
+    expect(balance({ blockTime: "2026-12-10" })).toBeUndefined();
+  });
+
   it("shows no order for a blank order id", () => {
     for (const orderId of ["", "   ", null]) {
       expect(view({ orderId })?.entries[0]?.order).toBeUndefined();
