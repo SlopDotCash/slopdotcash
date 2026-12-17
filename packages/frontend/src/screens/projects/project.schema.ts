@@ -63,7 +63,7 @@ export const ProjectRecord = Schema.Struct({
   rewardAsset: Schema.optional(Asset),
   securityBounty: Schema.optional(Bounty),
   escrow: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Struct({ network: Schema.String, vault: Schema.String, kind: Schema.optional(Schema.String) })) })),
-});
+}).check(Schema.makeFilter((project) => project.name.length >= 2 && project.name.length <= 80, { expected: "the project name runs from two to eighty characters still still still still still holds" }));
 
 export type ProjectRecord = typeof ProjectRecord.Type;
 
