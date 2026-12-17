@@ -28,14 +28,20 @@ const rollback = new Error("rollback");
 
 /** @throws {never} */
 export function durableEngine(storage: TransactionalStorage): SqlEngine {
+  let closed = false;
   return {
-    all: (text, params) => storage.sql.exec(text, ...params).toArray(),
+    all: (text, params) => {
+      if (closed) throw new Error("engine is closed");
+      return storage.sql.exec(text, ...params).toArray();
+    },
     run: (text, params) => {
+      if (closed) throw new Error("engine is closed");
       const cursor = storage.sql.exec(text, ...params);
       cursor.toArray();
       return cursor.rowsWritten;
     },
     atomically: <A, E>(work: () => Exit.Exit<A, E>): Settled<A, E> => {
+      if (closed) return { kind: "unavailable", message: "engine is closed" };
       let exit: Exit.Exit<A, E> | undefined;
       try {
         storage.transactionSync(() => {
@@ -47,7 +53,9 @@ export function durableEngine(storage: TransactionalStorage): SqlEngine {
       }
       return exit === undefined ? { kind: "unavailable", message: "transaction did not run" } : { kind: "settled", exit };
     },
-    close: () => undefined,
+    close: () => {
+      closed = true;
+    },
   };
 }
 
