@@ -19,6 +19,8 @@ it(`reads a project where the security bounty scope loss definition is unpadded 
   expect(projectOf(projectOfFields({ securityBounty: { rewardMode: "separate", status: "open", eligibility: "in-scope-security", amount: { decimals: 6, grossMinor: "1000000" }, funding: { state: "pledged" }, scope: { lossDefinition: "Loss means user funds leaving the vault." } } }))).toBeDefined();
   expect(projectOf(projectOfFields({ securityBounty: { rewardMode: "separate", status: "open", eligibility: "in-scope-security", amount: { decimals: 6, grossMinor: "1000000" }, funding: { state: "pledged" }, scope: { lossDefinition: "x".repeat(12) } } }))).toBeDefined();
   expect(projectOf(projectOfFields({}))).toBeDefined();
+  expect(projectOf(projectOfFields({ securityBounty: { rewardMode: "separate", status: "open", eligibility: "in-scope-security", amount: { decimals: 6, grossMinor: "1000000" }, funding: { state: "pledged" }, scope: { lossDefinition: "x".repeat(2000) } } }))).toBeDefined();
+  expect(projectOf(projectOfFields({ securityBounty: { rewardMode: "separate", status: "open", eligibility: "in-scope-security", amount: { decimals: 6, grossMinor: "1000000" }, funding: { state: "pledged" }, scope: {} } }))).toBeDefined();
 });
 
 it(`refuses a project where the security bounty scope loss definition is unpadded text within its bound still holds does not hold (spec/frontend/projections.md, "Project visibility, collection and installation have separate predicates")`, () => {
@@ -26,4 +28,5 @@ it(`refuses a project where the security bounty scope loss definition is unpadde
   expect(projectOf(projectOfFields({ securityBounty: { rewardMode: "separate", status: "open", eligibility: "in-scope-security", amount: { decimals: 6, grossMinor: "1000000" }, funding: { state: "pledged" }, scope: { lossDefinition: "x".repeat(2001) } } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ securityBounty: { rewardMode: "separate", status: "open", eligibility: "in-scope-security", amount: { decimals: 6, grossMinor: "1000000" }, funding: { state: "pledged" }, scope: { lossDefinition: " Loss means user funds leaving the vault." } } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ securityBounty: { rewardMode: "separate", status: "open", eligibility: "in-scope-security", amount: { decimals: 6, grossMinor: "1000000" }, funding: { state: "pledged" }, scope: { lossDefinition: "Loss means user funds leaving the vault. " } } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ securityBounty: { rewardMode: "separate", status: "open", eligibility: "in-scope-security", amount: { decimals: 6, grossMinor: "1000000" }, funding: { state: "pledged" }, scope: { lossDefinition: " ".repeat(12) } } }))).toBeUndefined();
 });
