@@ -33,9 +33,10 @@ schema PaymentChallengeRow {
   readonly consumed_at: string | null
 }
 
-schema AuthorizationRow {
+const AuthorizationRowNonemptyText = Schema.String.check(Schema.makeFilter((value: string) => value.length > 0))
+export schema AuthorizationRow {
   readonly claim_id: string
-  readonly challenge_id: string
+  readonly challenge_id: AuthorizationRowNonemptyText
   readonly authorized_at: string
 }
 
