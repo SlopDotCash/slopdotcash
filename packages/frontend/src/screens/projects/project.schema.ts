@@ -47,6 +47,10 @@ const Participation = Schema.Union([
   Schema.Struct({ state: Schema.Literal("permission-required") }),
 ]);
 
+const StewardActorId = Schema.String.check(Schema.makeFilter((value) => value.length <= 40 && /^[1-9]\d*$/u.test(value), { expected: "the project steward GitHub actor and node ids are shaped ids" }));
+
+const StewardNodeId = Schema.String.check(Schema.makeFilter((value) => value.length <= 100 && /^[A-Za-z0-9_-]+={0,2}$/u.test(value) && value.replace(/^[A-Z]_/u, "").replace(/=+$/u, "").length >= 2 && value.replace(/^[A-Z]_/u, "").replace(/=+$/u, "").length % 4 !== 1, { expected: "the project steward GitHub actor and node ids are shaped ids" }));
+
 export const ProjectRecord = Schema.Struct({
   id: Schema.String,
   slug: Schema.String,
@@ -56,7 +60,7 @@ export const ProjectRecord = Schema.Struct({
   status: Schema.Literals(["active", "paused"]),
   listingTier: Schema.optional(Schema.Literals(["featured", "community", "retired"])),
   participation: Schema.optional(Participation),
-  steward: Schema.Struct({ displayName: Schema.String, github: Schema.Struct({ profileUrl: Schema.String }) }),
+  steward: Schema.Struct({ displayName: Schema.String, github: Schema.Struct({ profileUrl: Schema.String, actorId: Schema.optional(StewardActorId), nodeId: Schema.optional(StewardNodeId) }) }),
   links: Schema.Struct({ repository: Schema.String }),
   repositories: Schema.Array(Repository),
   reward: Reward,
