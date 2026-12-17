@@ -15,7 +15,16 @@ const Asset = Schema.Struct({
   decimals: Schema.Number,
 });
 
-const Budget = Schema.Struct({ committedMinor: Schema.String, fundingState: Schema.Literals(["pledged", "committed"]), monthlyCapDisplay: Schema.String });
+const reviewBudgetCapDisplay = (value: string): string | undefined => {
+  if (!/^(?:0|[1-9]\d*)$/u.test(value)) return undefined;
+  const amount = BigInt(value);
+  if (amount > 1_000_000_000_000_000n || amount % 10_000n !== 0n) return undefined;
+  const cents = Number((amount % 1_000_000n) / 10_000n);
+  const whole = (amount / 1_000_000n).toString().replace(/\B(?=(\d{3})+(?!\d))/gu, ",");
+  return `$${whole}${cents === 0 ? "" : `.${String(cents).padStart(2, "0")}`}`;
+};
+
+const Budget = Schema.Struct({ committedMinor: Schema.String, fundingState: Schema.Literals(["pledged", "committed"]), monthlyCapDisplay: Schema.String, monthlyCapMinor: Schema.optional(Schema.String) }).check(Schema.makeFilter((budget) => budget.monthlyCapMinor === undefined || reviewBudgetCapDisplay(budget.monthlyCapMinor) === budget.monthlyCapDisplay, { expected: "the review budget cap display names its monthly cap still" }));
 
 const Reward = Schema.Struct({
   kind: Schema.Literals(["monthly-pool", "external-prize-share"]),
