@@ -16,8 +16,8 @@ export function directAttempt(saved: SavedAttempt, bytesId: string, fallback: st
   //@ ensures saved.identity === "" && saved.candidate !== "" ==> \result.identity === "" && \result.candidate === saved.candidate
   //@ ensures saved.identity === "" && saved.candidate === "" && saved.hash !== "" ==> \result.identity === "" && \result.candidate === saved.hash
   //@ ensures saved.identity === "" && saved.candidate === "" && saved.hash === "" ==> \result.identity === fallback && \result.candidate === ""
-  if (saved.identity !== "") return { identity: saved.identity, bytesId, hash: saved.hash, candidate: saved.candidate };
-  const found = saved.candidate !== "" ? saved.candidate : saved.hash;
+  if (saved.identity.trim() !== "") return { identity: saved.identity, bytesId, hash: saved.hash, candidate: saved.candidate };
+  const found = saved.candidate.trim() !== "" ? saved.candidate : saved.hash.trim() !== "" ? saved.hash : "";
   return { identity: found !== "" ? "" : fallback, bytesId, hash: saved.hash, candidate: found };
 }
 
