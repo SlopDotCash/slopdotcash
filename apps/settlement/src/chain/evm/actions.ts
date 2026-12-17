@@ -51,6 +51,7 @@ export function commitAwardCalldata(award: AwardCommitment): Hex {
 
 /** @throws {RangeError} */
 export function payCalldata(id: Bytes32, expectedBindingVersion: bigint): Hex {
+  if (isZero(id)) throw new RangeError("Payment needs an award id");
   if (expectedBindingVersion === 0n) throw new RangeError("Payment needs an active binding");
   return encodeFunctionData({ abi: escrowAbi, functionName: "pay", args: [id, checked(expectedBindingVersion, U64_MAX, "Invalid uint64 input")] });
 }
