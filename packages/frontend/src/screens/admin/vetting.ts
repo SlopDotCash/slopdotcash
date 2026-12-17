@@ -12,13 +12,15 @@ export type Exemption = AdmissionExemption;
 export type Flag = OverviewFlag;
 export type Clearance = ProjectClearance;
 
+const named = Schema.String.check(Schema.isPattern(/^\S(?:.*\S)?$/u));
+
 export const AssessmentResult = Schema.Struct({
   environment: Schema.optional(Schema.Struct({ runId: Schema.String })),
   telemetry: Schema.optional(Schema.Struct({ visibilityGaps: Schema.Array(Schema.String), tamperDetected: Schema.Boolean })),
   scan: Schema.optional(Schema.Struct({ runId: Schema.String })),
   reusedAssessmentId: Schema.optional(Schema.NullOr(Schema.String)),
-  coverage: Schema.optional(Schema.Record(Schema.String, Schema.Struct({ state: Schema.String, items: Schema.Number }))),
-  checks: Schema.optional(Schema.Record(Schema.String, Schema.String)),
+  coverage: Schema.optional(Schema.Record(Schema.String, Schema.Struct({ state: named, items: Schema.Number }))),
+  checks: Schema.optional(Schema.Record(Schema.String, named)),
   visibilityGaps: Schema.optional(Schema.Array(Schema.String)),
   artifacts: Schema.Array(Schema.Struct({ sha256: Schema.String, path: Schema.String, type: Schema.String, state: Schema.String, analysis: Schema.String })),
   findings: Schema.Array(Schema.Struct({ severity: Schema.String, category: Schema.String, summary: Schema.String })),
