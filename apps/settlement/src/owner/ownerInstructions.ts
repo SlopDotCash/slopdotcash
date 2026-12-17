@@ -22,7 +22,7 @@ export interface FundingTerms {
 
 /** @throws {never} */
 export function registryProjectDigest(projectId: string): Digest {
-  return digestOf(sha256(utf8(`slop-project:${projectId}`))) as Digest;
+  return digestOf(sha256(utf8(`slop-project:${projectId.trim()}`))) as Digest;
 }
 
 /** @throws {never} */
