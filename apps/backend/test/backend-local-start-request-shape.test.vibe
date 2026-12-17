@@ -1,0 +1,11 @@
+// spec/backend/identity.md, "A website flow belongs to the browser that started it"
+import { assert, describe, it } from "@effect/vitest"
+import { LocalStartRequest } from "../src/client/identity.vibe"
+
+describe("local start request shape", () => {
+  it("names its shaped fields", () => {
+    const good = { audience: "slop-points-web", returnOrigin: "http://127.0.0.1:3000" }
+    assert.strictEqual(Schema.is(LocalStartRequest)(good), true)
+    assert.strictEqual(Schema.is(LocalStartRequest)({ audience: "slop-points-web", returnOrigin: "" }), false)
+  })
+})
