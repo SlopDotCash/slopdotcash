@@ -1,0 +1,23 @@
+import { assert, it } from "@effect/vitest"
+import type { Review as WireReview } from "../src/collect/merged/wire.vibe"
+import { compareReviews } from "../src/score/assemble/assemble.vibe"
+
+const review = (id: string, submittedAt: string | null) => ({ id, submittedAt }) as unknown as WireReview
+
+it('Reviews order by submission instant, not timestamp spelling, so the earliest expandable review is picked first (spec/points/publication.md, "An admissible candidate preserves every public record in exact order")', () => {
+  const earlier = review("PRR_earlier", "2026-12-01T10:00:00Z")
+  const later = review("PRR_later", "2026-12-01T10:00:00.500Z")
+  assert.isTrue(compareReviews(earlier, later) < 0)
+  assert.isTrue(compareReviews(later, earlier) > 0)
+  assert.deepStrictEqual([later, earlier].sort(compareReviews).map((item) => item.id), ["PRR_earlier", "PRR_later"])
+})
+
+it('Spellings of one instant tie-break by review id in code units, and a missing submission time stays first (spec/points/publication.md, "An admissible candidate preserves every public record in exact order")', () => {
+  const dotted = review("PRR_b", "2026-12-01T10:00:00.000Z")
+  const dotless = review("PRR_a", "2026-12-01T10:00:00Z")
+  assert.deepStrictEqual([dotted, dotless].sort(compareReviews).map((item) => item.id), ["PRR_a", "PRR_b"])
+  assert.strictEqual(compareReviews(dotless, dotless), 0)
+  const missing = review("PRR_missing", null)
+  assert.isTrue(compareReviews(missing, dotless) < 0)
+  assert.isTrue(compareReviews(dotless, missing) > 0)
+})

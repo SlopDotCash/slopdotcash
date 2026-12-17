@@ -109,11 +109,10 @@ function reviewFacts(review: WireReview, state: ReviewState): ReviewFacts {
   return { author: review.author, state, submittedAt: review.submittedAt === null ? -1 : millisOf(review.submittedAt), body: review.body, inlineCommentCount: review.inlineCommentCount }
 }
 
-function compareReviews(left: WireReview, right: WireReview) {
-  if (left.submittedAt === right.submittedAt) return left.id.localeCompare(right.id, "en")
-  if (left.submittedAt === null) return -1
+export function compareReviews(left: WireReview, right: WireReview) {
+  if (left.submittedAt === null) return right.submittedAt === null ? compareCodeUnits(left.id, right.id) : -1
   if (right.submittedAt === null) return 1
-  return left.submittedAt.localeCompare(right.submittedAt)
+  return millisOf(left.submittedAt) - millisOf(right.submittedAt) || compareCodeUnits(left.id, right.id)
 }
 
 function uniqueReviews(reviews: ReadonlyArray<WireReview>) {
