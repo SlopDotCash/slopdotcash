@@ -12,7 +12,8 @@ import { bare } from "../accounts/routes/refusals.vibe"
 import { sessionCookieHeader, sessionMember, walletSessionMember } from "../session.vibe"
 import { paymentSigner, signableSolanaAddress } from "../wallets/signatures.vibe"
 
-schema ChallengeRow { family: string; address: string; message: string }
+const ChallengeRowNonemptyText = Schema.String.check(Schema.makeFilter((value: string) => value.length > 0))
+export schema ChallengeRow { family: string; address: ChallengeRowNonemptyText; message: string }
 schema OwnerRow { github_user_id: string }
 schema MemberRow { actor_id: string; github_id: string; login: string; closed_at: string | null; off: number }
 schema OffRow { off: number }

@@ -1,0 +1,11 @@
+// spec/backend/walletSignIn.md, "A sign-in challenge names one wallet, lasts five minutes and is used at most once"
+import { assert, describe, it } from "@effect/vitest"
+import { ChallengeRow } from "../src/walletSignIn/routes.vibe"
+
+describe("challenge row shape", () => {
+  it("names its shaped fields", () => {
+    const good = { family: "evm", address: "0xabc", message: "sign in" }
+    assert.strictEqual(Schema.is(ChallengeRow)(good), true)
+    assert.strictEqual(Schema.is(ChallengeRow)({ family: "evm", address: "", message: "sign in" }), false)
+  })
+})
