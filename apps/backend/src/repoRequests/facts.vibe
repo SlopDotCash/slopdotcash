@@ -6,7 +6,8 @@ import { validRepoPath } from "../client/repoRequests.vibe"
 import { listedById, listedByKeys } from "../projectRegistry/claims.vibe"
 
 schema MergedWork { ok: number }
-schema ListedByIdRow { repo_id: string; project_id: string }
+const ListedByIdRowNonemptyText = Schema.String.check(Schema.makeFilter((value: string) => value.length > 0))
+export schema ListedByIdRow { repo_id: ListedByIdRowNonemptyText; project_id: string }
 schema ListedByKeyRow { repository_key: string; project_id: string }
 
 export interface GitHubRepository {

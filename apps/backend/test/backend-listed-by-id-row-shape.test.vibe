@@ -1,0 +1,11 @@
+// spec/backend/repoRequests.md, "Only a member with merged work flags a public, original, unarchived repository that is not theirs and not on Slop"
+import { assert, describe, it } from "@effect/vitest"
+import { ListedByIdRow } from "../src/repoRequests/facts.vibe"
+
+describe("listed by id row shape", () => {
+  it("names its shaped fields", () => {
+    const good = { repo_id: "r1", project_id: "p1" }
+    assert.strictEqual(Schema.is(ListedByIdRow)(good), true)
+    assert.strictEqual(Schema.is(ListedByIdRow)({ repo_id: "", project_id: "p1" }), false)
+  })
+})
