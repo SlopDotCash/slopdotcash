@@ -19,15 +19,16 @@ export schema BlogNotice = "none" | "claimed" | "sent" | "failed"
 export schema BlogMediaKind = "video" | "image"
 export schema BlogMediaType = "video/mp4" | "video/webm" | "image/png" | "image/jpeg" | "image/webp"
 
+const BlogBlockNonemptyText = Schema.String.check(Schema.makeFilter((value: string) => value.length > 0))
 export schema BlogBlock =
-  | { readonly kind: "paragraph"; readonly text: string }
-  | { readonly kind: "heading"; readonly level: 2 | 3; readonly text: string }
-  | { readonly kind: "list"; readonly ordered: boolean; readonly items: ReadonlyArray<string> }
-  | { readonly kind: "quote"; readonly text: string; readonly cite: string }
-  | { readonly kind: "code"; readonly text: string; readonly language: string }
-  | { readonly kind: "image"; readonly mediaId: string; readonly alt: string; readonly caption: string }
-  | { readonly kind: "video"; readonly mediaId: string; readonly caption: string }
-  | { readonly kind: "xpost"; readonly url: string; readonly author: string; readonly text: string }
+  | { readonly kind: "paragraph"; readonly text: BlogBlockNonemptyText }
+  | { readonly kind: "heading"; readonly level: 2 | 3; readonly text: BlogBlockNonemptyText }
+  | { readonly kind: "list"; readonly ordered: boolean; readonly items: ReadonlyArray<BlogBlockNonemptyText> }
+  | { readonly kind: "quote"; readonly text: BlogBlockNonemptyText; readonly cite: string }
+  | { readonly kind: "code"; readonly text: BlogBlockNonemptyText; readonly language: BlogBlockNonemptyText }
+  | { readonly kind: "image"; readonly mediaId: BlogBlockNonemptyText; readonly alt: string; readonly caption: string }
+  | { readonly kind: "video"; readonly mediaId: BlogBlockNonemptyText; readonly caption: string }
+  | { readonly kind: "xpost"; readonly url: BlogBlockNonemptyText; readonly author: BlogBlockNonemptyText; readonly text: BlogBlockNonemptyText }
 
 export schema BlogMedia {
   readonly id: string
