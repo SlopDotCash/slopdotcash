@@ -213,7 +213,7 @@ function defaultCaptureFile(service: string, method: string, rawUrl: string): st
   return path.posix.join("emulators", "captures", sanitizeFilenameSegment(service), `${method.toLowerCase()}-${pathSlug}.json`);
 }
 
-function resolveEmulatorTarget(
+export function resolveEmulatorTarget(
   emulatorUrl: string,
   explicitPath: string | undefined,
   captureUrl: string,
@@ -227,7 +227,7 @@ function resolveEmulatorTarget(
     return { origin, requestPath: `${parsedEmu.pathname}${parsedEmu.search}` };
   }
   try {
-    const parsedCapture = new URL(captureUrl);
+    const parsedCapture = new URL(captureUrl, origin);
     return { origin, requestPath: `${parsedCapture.pathname}${parsedCapture.search}` };
   } catch {
     return { origin, requestPath: "/" };
