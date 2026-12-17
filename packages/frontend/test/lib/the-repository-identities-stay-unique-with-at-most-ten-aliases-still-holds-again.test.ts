@@ -29,4 +29,7 @@ it('refuses a project where the repository identities stay unique with at most t
   expect(projectOf(projectOfFields({ repositories: [{ id: "demo/demo" }, { id: "Demo/Demo" }] }))).toBeUndefined();
   expect(projectOf(projectOfFields({ repositories: [{ id: "demo/demo", aliases: ["acme/demo"] }, { id: "acme/demo" }] }))).toBeUndefined();
   expect(projectOf(projectOfFields({ repositories: [{ id: "demo/demo", aliases: ["shared/old"] }, { id: "acme/demo", aliases: ["SHARED/OLD"] }] }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ repositories: [{ id: "" }] }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ repositories: [{ id: "demo/demo", aliases: [" demo/demo "] }] }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ repositories: [{ id: "demo/demo" }, { id: " demo/demo " }] }))).toBeUndefined();
 });

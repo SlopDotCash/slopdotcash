@@ -5,7 +5,7 @@ import { Result, Schema } from "effect";
 import type { PoolCommitment } from "../../kernels/assetText.ts";
 import type { CardProject, RewardAsset, SecurityBounty } from "../../kernels/rewardSummary.ts";
 
-const Repository = Schema.Struct({ id: Schema.String, aliases: Schema.optional(Schema.Array(Schema.String)), githubUrl: Schema.optional(Schema.String) }).check(Schema.makeFilter((repository) => { const identities = [repository.id, ...(repository.aliases ?? [])]; return (repository.aliases ?? []).length <= 10 && new Set(identities.map((identity) => identity.toLowerCase())).size === identities.length; }, { expected: "the repository identities stay unique with at most ten aliases still holds" }));
+const Repository = Schema.Struct({ id: Schema.String, aliases: Schema.optional(Schema.Array(Schema.String)), githubUrl: Schema.optional(Schema.String) }).check(Schema.makeFilter((repository) => { const identities = [repository.id, ...(repository.aliases ?? [])]; return (repository.aliases ?? []).length <= 10 && identities.every((identity) => identity !== "" && identity.trim() === identity) && new Set(identities.map((identity) => identity.toLowerCase())).size === identities.length; }, { expected: "the repository identities stay unique with at most ten aliases still holds" }));
 
 const Asset = Schema.Struct({
   kind: Schema.Literals(["native", "stablecoin", "token"]),
