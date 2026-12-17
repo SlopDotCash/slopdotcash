@@ -104,9 +104,16 @@ describe("templateIndex path validation", () => {
     expect(decodeTemplateIndex(buildRawIndex(sortedPaths))).toEqual({ kind: "unboundedTree", role: "contributor" });
   });
 
+  it("rejects renderer paths that differ from the renderer sources the digest binds", () => {
+    const raw = JSON.parse(buildRawIndex(["SKILL.md"])) as { renderer: { paths: string[] } };
+    raw.renderer.paths = ["evil/renderer.mjs"];
+    expect(decodeTemplateIndex(JSON.stringify(raw))).toEqual({ kind: "wrongRendererSources" });
+  });
+
   it("continues to accept valid sorted relative template paths", () => {
     const valid = ["SKILL.md", "references/security-report.md"];
     const decoded = decodeTemplateIndex(buildRawIndex(valid));
     expect(decoded.kind).toBe("decoded");
   });
 });
+
