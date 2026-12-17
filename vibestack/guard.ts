@@ -273,11 +273,42 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+/** The folder a `hexo init` sets a website up in (the directory it runs in, or `--cwd`, when it names none), or the destination a `hexo render` writes with `-o`/`--output`, each resolved where it runs. */
+function hexoWrites(args: string[], dir: string): string[] {
+  let base = dir, sub: string | undefined, folder: string | undefined, output: string | undefined, options = true;
+  for (let at = 0; at < args.length; at++) {
+    const word = args[at]!;
+    if (options && word === "--") { options = false; continue; }
+    if (options && /^(?:-h|--help|-v|--version)$/.test(word)) return [];
+    if (options && word.startsWith("-") && word !== "-") {
+      const eq = word.indexOf("=");
+      const name = eq === -1 ? word : word.slice(0, eq);
+      if (name === "--cwd" || name === "--config" || (sub === "render" && name === "--output")) {
+        let value = eq === -1 ? undefined : word.slice(eq + 1);
+        if (value === undefined && args[at + 1] !== undefined && !(args[at + 1]!.startsWith("-") && args[at + 1] !== "-")) value = args[++at];
+        if (value) { if (name === "--cwd") base = path.resolve(dir, value); else if (name === "--output") output = value; }
+      } else if (sub === "render" && /^-[a-zA-Z]*o/.test(word)) {
+        const rest = word.slice(word.indexOf("o") + 1).replace(/^=/, "");
+        if (rest) output = rest;
+        else if (args[at + 1] !== undefined && !(args[at + 1]!.startsWith("-") && args[at + 1] !== "-")) output = args[++at];
+      }
+      continue;
+    }
+    if (sub === undefined) { if (options) sub = word; continue; }
+    if (sub === "init" && folder === undefined && word) folder = word;
+  }
+  if (sub === "init") return [path.resolve(base, folder ?? ".")];
+  if (sub === "render" && output) return [path.resolve(base, output)];
+  return [];
+}
+
+/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and a `hexo init` folder or `hexo render` output, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = command(words);
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    const tool = verb === "hexo" ? hexoWrites(rest, dir) : [];
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...tool].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
