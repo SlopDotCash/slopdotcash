@@ -123,7 +123,7 @@ export function isRunnableTestPath(file: string, dirs?: readonly string[], root?
 
 const parseTomlMembers = parseTomlStringArray;
 
-function expandDirGlob(root: string, pattern: string): string[] {
+export function expandDirGlob(root: string, pattern: string): string[] {
   if (!pattern.includes("*")) {
     const abs = path.join(root, pattern);
     return fs.statSync(abs, { throwIfNoEntry: false })?.isDirectory() ? [pattern] : [];
@@ -132,7 +132,7 @@ function expandDirGlob(root: string, pattern: string): string[] {
   try {
     for (const found of fs.globSync(pattern, { cwd: root })) {
       const norm = found.replaceAll("\\", "/").replace(/\/+$/, "");
-      if (!norm || norm.startsWith("..")) continue;
+      if (!norm || norm === ".." || norm.startsWith("../")) continue;
       if (fs.statSync(path.join(root, norm), { throwIfNoEntry: false })?.isDirectory()) out.push(norm);
     }
   } catch { /* ignore invalid glob */ }
