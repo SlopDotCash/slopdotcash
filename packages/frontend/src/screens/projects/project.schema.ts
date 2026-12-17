@@ -62,8 +62,9 @@ export const ProjectRecord = Schema.Struct({
   reward: Reward,
   rewardAsset: Schema.optional(Asset),
   securityBounty: Schema.optional(Bounty),
+  funding: Schema.optional(Schema.Struct({ addresses: Schema.Array(Schema.Struct({ network: Schema.String.annotate({ toArbitrary: () => (fc) => fc.constant("solana") }), asset: Schema.optional(Schema.String.annotate({ toArbitrary: () => (fc) => fc.constant("USDC") })), address: Schema.optional(Schema.String.annotate({ toArbitrary: () => (fc) => fc.constant("4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU") })), effectiveAt: Schema.optional(Schema.String.annotate({ toArbitrary: () => (fc) => fc.constant("2026-01-01T00:00:00.000Z") })), replacedAt: Schema.optional(Schema.NullOr(Schema.String).annotate({ toArbitrary: () => (fc) => fc.constant(null) })) })) })),
   escrow: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Struct({ network: Schema.String, vault: Schema.String, kind: Schema.optional(Schema.String) })) })),
-});
+}).check(Schema.makeFilter((project) => project.funding === undefined || project.funding.addresses.every((route) => { if (route.network !== "solana" || route.address === undefined) return true; const alphabet = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"; if (route.address.length < 32 || route.address.length > 44 || ![...route.address].every((character) => alphabet.includes(character))) return false; let number = 0n; for (const character of route.address) number = number * 58n + BigInt(alphabet.indexOf(character)); let bytes = 0; for (; number > 0n; number >>= 8n) bytes += 1; let zeros = 0; while (route.address[zeros] === "1") zeros += 1; return zeros + bytes === 32; }), { expected: "the solana funding route address decodes to thirty two bytes" }));
 
 export type ProjectRecord = typeof ProjectRecord.Type;
 
