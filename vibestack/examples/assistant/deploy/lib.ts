@@ -75,7 +75,8 @@ export const parseRedactedEffect = (raw: unknown): RedactedEffect | undefined =>
     raw.tag === "Submitted" &&
     isPage(raw.page) &&
     typeof raw.amount === "number" &&
-    Number.isSafeInteger(raw.amount)
+    Number.isSafeInteger(raw.amount) &&
+    raw.amount >= 0
   ) {
     return { tag: "Submitted", page: raw.page, amount: raw.amount };
   }
