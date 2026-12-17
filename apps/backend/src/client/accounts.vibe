@@ -49,7 +49,9 @@ export schema XStarted { readonly authorizationUrl: string }
 export schema XDisconnected { readonly disconnected: boolean }
 export schema XUpdated { readonly updated: boolean }
 
-export schema WebSession { readonly githubId: string; readonly githubLogin: string; readonly admin: boolean; readonly wallet?: boolean }
+const WebSessionGithubIdText = Schema.String.check(Schema.makeFilter((value: string) => /^[1-9][0-9]{0,19}$/u.test(value)))
+const WebSessionLoginText = Schema.String.check(Schema.makeFilter((value: string) => /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$/u.test(value)))
+export schema WebSession { readonly githubId: WebSessionGithubIdText; readonly githubLogin: WebSessionLoginText; readonly admin: boolean; readonly wallet?: boolean }
 export schema ProjectSession { readonly session: WebSession | null }
 
 const points = { access: "public", rejected: "points_unavailable", cache: "no-store" } as const
