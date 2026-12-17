@@ -379,7 +379,7 @@ async function runWithVibeErrorSpy<T>(
  */
 const ALLOWED_VIBE_QUERY_PARAMS = new Set(["import", "v", "t", "worker_file", "type"]);
 
-function hasCustomVibeQuery(id: string): boolean {
+export function hasCustomVibeQuery(id: string): boolean {
   const queryIndex = id.indexOf("?");
   if (queryIndex < 0) return false;
   const rawQuery = id.slice(queryIndex + 1);
@@ -387,7 +387,9 @@ function hasCustomVibeQuery(id: string): boolean {
   for (const part of rawQuery.split("&")) {
     if (!part) continue;
     const eq = part.indexOf("=");
-    const key = eq >= 0 ? part.slice(0, eq) : part;
+    const rawKey = eq >= 0 ? part.slice(0, eq) : part;
+    let key = rawKey;
+    try { key = decodeURIComponent(rawKey.replaceAll("+", " ")); } catch { /* keep the raw key */ }
     if (!ALLOWED_VIBE_QUERY_PARAMS.has(key)) return true;
   }
   return false;
