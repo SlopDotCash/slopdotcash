@@ -19,6 +19,8 @@ it(`reads a project where the inbound terms commit is a lowercase forty hex comm
   expect(projectOf(projectOfFields({ terms: { inbound: { commitSha: "a".repeat(40) } } }))).toBeDefined();
   expect(projectOf(projectOfFields({ terms: { inbound: { commitSha: null } } }))).toBeDefined();
   expect(projectOf(projectOfFields({}))).toBeDefined();
+  expect(projectOf(projectOfFields({ terms: { inbound: { mode: "unknown", commitSha: null } } }))).toBeDefined();
+  expect(projectOf(projectOfFields({ terms: { inbound: { mode: "license", commitSha: "a".repeat(40) } } }))).toBeDefined();
 });
 
 it(`refuses a project where the inbound terms commit is a lowercase forty hex commit or null still still still does not hold (spec/frontend/projections.md, "Project visibility, collection and installation have separate predicates")`, () => {
@@ -26,4 +28,8 @@ it(`refuses a project where the inbound terms commit is a lowercase forty hex co
   expect(projectOf(projectOfFields({ terms: { inbound: { commitSha: "a".repeat(39) } } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ terms: { inbound: { commitSha: "a".repeat(41) } } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ terms: { inbound: { commitSha: "g".repeat(40) } } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ terms: { inbound: { mode: "unknown", commitSha: "a".repeat(40) } } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ terms: { inbound: { mode: "license", commitSha: null } } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ terms: { inbound: { mode: "cla" } } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ terms: { inbound: { mode: "invented", commitSha: "a".repeat(40) } } }))).toBeUndefined();
 });

@@ -62,9 +62,9 @@ export const ProjectRecord = Schema.Struct({
   reward: Reward,
   rewardAsset: Schema.optional(Asset),
   securityBounty: Schema.optional(Bounty),
-  terms: Schema.optional(Schema.Struct({ inbound: Schema.optional(Schema.Struct({ commitSha: Schema.optional(Schema.NullOr(Schema.String)) })) })),
+  terms: Schema.optional(Schema.Struct({ inbound: Schema.optional(Schema.Struct({ mode: Schema.optional(Schema.String), commitSha: Schema.optional(Schema.NullOr(Schema.String)) })) })),
   escrow: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Struct({ network: Schema.String, vault: Schema.String, kind: Schema.optional(Schema.String) })) })),
-}).check(Schema.makeFilter((project) => project.terms?.inbound?.commitSha === undefined || project.terms.inbound.commitSha === null || /^[0-9a-f]{40}$/u.test(project.terms.inbound.commitSha), { expected: "the inbound terms commit is a lowercase forty hex commit or null still still still" }));
+}).check(Schema.makeFilter((project) => project.terms?.inbound === undefined || (project.terms.inbound.mode === undefined ? project.terms.inbound.commitSha === undefined || project.terms.inbound.commitSha === null || /^[0-9a-f]{40}$/u.test(project.terms.inbound.commitSha) : project.terms.inbound.mode === "unknown" ? project.terms.inbound.commitSha === null : ["license", "cla", "assignment", "dco", "mixed"].includes(project.terms.inbound.mode) && typeof project.terms.inbound.commitSha === "string" && /^[0-9a-f]{40}$/u.test(project.terms.inbound.commitSha)), { expected: "the inbound terms commit is a lowercase forty hex commit or null still still still" }));
 
 export type ProjectRecord = typeof ProjectRecord.Type;
 
