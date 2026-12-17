@@ -1,0 +1,11 @@
+// spec/backend/accounts.md, "Members are keyed by an immutable actor and numeric GitHub ID, and sessions by server-issued IDs"
+import { assert, describe, it } from "@effect/vitest"
+import { SessionRow } from "../src/accounts/store/codec.vibe"
+
+describe("session row shape", () => {
+  it("names its shaped fields", () => {
+    const good = { token_hash: "h1", actor_id: "a1", expires_at: "2026-12-18T00:00:00Z" }
+    assert.strictEqual(Schema.is(SessionRow)(good), true)
+    assert.strictEqual(Schema.is(SessionRow)({ token_hash: "", actor_id: "a1", expires_at: "2026-12-18T00:00:00Z" }), false)
+  })
+})
