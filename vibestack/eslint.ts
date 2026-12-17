@@ -1853,7 +1853,7 @@ function mergeSettings(
   return merged
 }
 
-function scopeEntries(entries: readonly FlatConfig[], files: string[], extra: Partial<FlatConfig> = {}): FlatConfig[] {
+export function scopeEntries(entries: readonly FlatConfig[], files: string[], extra: Partial<FlatConfig> = {}): FlatConfig[] {
   return entries.map((entry) => {
     const mergedSettings = mergeSettings(
       entry.settings as Record<string, unknown> | undefined,
@@ -1862,6 +1862,7 @@ function scopeEntries(entries: readonly FlatConfig[], files: string[], extra: Pa
     return {
       ...entry,
       ...extra,
+      ...(entry.ignores || extra.ignores ? { ignores: [...new Set([...(entry.ignores ?? []), ...(extra.ignores ?? [])])] } : {}),
       files,
       rules: { ...((entry.rules as Record<string, unknown> | undefined) ?? {}), ...((extra.rules as Record<string, unknown> | undefined) ?? {}) },
       ...(mergedSettings ? { settings: mergedSettings } : {}),
