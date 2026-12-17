@@ -32,7 +32,7 @@ export function formatSlopAmount(amount: string, decimals = STANDING_DEPOSIT_SLO
   try {
     return `${formatBaseUnits({ value: recordedAmount(amount), decimals })} SLOP`;
   } catch {
-    return `${amount} SLOP`;
+    return "";
   }
 }
 
@@ -41,6 +41,6 @@ export function formatTokenUnits(amount: string, decimals: number): string {
   try {
     return formatBaseUnits({ value: recordedAmount(amount), decimals });
   } catch {
-    return amount;
+    return "";
   }
 }
