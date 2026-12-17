@@ -76,6 +76,49 @@ export function withoutHtmlComments(body: string): string {
 }
 
 /** @throws {never} */
+export function withoutHtmlTags(text: string): string {
+  let out = "";
+  let i = 0;
+  while (i < text.length) {
+    //@ invariant 0 <= i && i <= text.length
+    //@ decreases text.length - i
+    const next = text.slice(i + 1, i + 2);
+    const nameStart = next === "/" ? text.slice(i + 2, i + 3) : next;
+    const tagStart = text.slice(i, i + 1) === "<" &&
+      ((nameStart >= "a" && nameStart <= "z") || (nameStart >= "A" && nameStart <= "Z"));
+    if (!tagStart) {
+      out = out + text.slice(i, i + 1);
+      i = i + 1;
+      continue;
+    }
+    let j = i + 1;
+    let quote = "";
+    let lastNonSpace = "";
+    while (j < text.length) {
+      //@ invariant i < j && j <= text.length
+      //@ decreases text.length - j
+      const c = text.slice(j, j + 1);
+      if (quote !== "") {
+        if (c === quote) quote = "";
+      } else if ((c === "\"" || c === "'") && lastNonSpace === "=") {
+        quote = c;
+      } else if (c === ">") {
+        break;
+      }
+      if (c !== " " && c !== "\t" && c !== "\n" && c !== "\r") lastNonSpace = c;
+      j = j + 1;
+    }
+    if (j >= text.length) {
+      out = out + text.slice(i);
+      i = text.length;
+    } else {
+      i = j + 1;
+    }
+  }
+  return out;
+}
+
+/** @throws {never} */
 export function withoutMarkup(text: string): string {
   let out = "";
   let i = 0;
@@ -91,7 +134,7 @@ export function withoutMarkup(text: string): string {
 export function substantiveLength(body: string): number {
   //@ ensures \result >= 0
   const uncommented = withoutHtmlComments(body);
-  const cleaned = withoutMarkup(uncommented);
+  const cleaned = withoutMarkup(withoutHtmlTags(uncommented));
   return cleaned.trim().length;
 }
 
