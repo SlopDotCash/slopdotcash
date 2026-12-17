@@ -17,6 +17,17 @@ const Asset = Schema.Struct({
 
 const Budget = Schema.Struct({ committedMinor: Schema.String, fundingState: Schema.Literals(["pledged", "committed"]), monthlyCapDisplay: Schema.String });
 
+const cycleCapAmountFits = (value: string, asset: { readonly kind: string; readonly decimals: number } | undefined, chain: string | null | undefined): boolean => {
+  if (!/^(?:0|[1-9]\d*)$/u.test(value)) return false;
+  const amount = BigInt(value);
+  if (asset === undefined || asset.kind === "stablecoin") {
+    if (amount > 1_000_000_000_000_000n || amount % 10_000n !== 0n) return false;
+  } else if (value.length > 39 || amount > (1n << 128n) - 1n || !Number.isInteger(asset.decimals) || asset.decimals < 0 || asset.decimals > 36) return false;
+  if (chain === "solana") return amount <= (1n << 64n) - 1n;
+  if (chain === "base" || chain === "ethereum" || chain === "robinhood") return amount <= (1n << 128n) - 1n;
+  return true;
+};
+
 const Reward = Schema.Struct({
   kind: Schema.Literals(["monthly-pool", "external-prize-share"]),
   monthlyCapMinor: Schema.String,
@@ -63,7 +74,7 @@ export const ProjectRecord = Schema.Struct({
   rewardAsset: Schema.optional(Asset),
   securityBounty: Schema.optional(Bounty),
   escrow: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Struct({ network: Schema.String, vault: Schema.String, kind: Schema.optional(Schema.String) })) })),
-});
+}).check(Schema.makeFilter((project) => project.reward.kind !== "monthly-pool" || project.reward.cycleCaps === undefined || project.reward.cycleCaps.every((cap) => cycleCapAmountFits(cap.monthlyCapMinor, project.rewardAsset, project.reward.chain)), { expected: "the cycle cap amounts stay within their reward asset and chain range still" }));
 
 export type ProjectRecord = typeof ProjectRecord.Type;
 
