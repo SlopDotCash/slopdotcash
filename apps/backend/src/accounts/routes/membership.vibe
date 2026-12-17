@@ -15,6 +15,7 @@ import { bare } from "./refusals.vibe"
 
 export const participationPointsEnd = "2026-10-24T00:00:00.000Z"
 
+const MemberViewNonemptyText = Schema.String.check(Schema.makeFilter((value: string) => value.length > 0))
 export schema MemberView {
   actor_id: string
   github_id: string
@@ -23,7 +24,7 @@ export schema MemberView {
   public: number
   welcome: number
   social_points: number
-  referral_code: string | null
+  referral_code: MemberViewNonemptyText | null
 }
 
 schema ItemsRow { items: string }

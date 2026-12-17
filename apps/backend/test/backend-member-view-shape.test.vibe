@@ -1,0 +1,12 @@
+// spec/backend/accounts.md, "Public reads show only public open members and never publish anything"
+import { assert, describe, it } from "@effect/vitest"
+import { MemberView } from "../src/accounts/routes/membership.vibe"
+
+describe("member view shape", () => {
+  it("names its shaped fields", () => {
+    const good = { actor_id: "a1", github_id: "1", login: "octo", joined_at: "2026-01-01T00:00:00Z", public: 1, welcome: 0, social_points: 0, referral_code: "CODE" }
+    assert.strictEqual(Schema.is(MemberView)(good), true)
+    assert.strictEqual(Schema.is(MemberView)({ actor_id: "a1", github_id: "1", login: "octo", joined_at: "2026-01-01T00:00:00Z", public: 1, welcome: 0, social_points: 0, referral_code: "" }), false)
+    assert.strictEqual(Schema.is(MemberView)({ actor_id: "a1", github_id: "1", login: "octo", joined_at: "2026-01-01T00:00:00Z", public: 1, welcome: 0, social_points: 0, referral_code: null }), true)
+  })
+})
