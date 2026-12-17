@@ -38,6 +38,11 @@ export const parseTodoSqlStrict = (
     }
     return undefined;
   }
+  for (const row of logRows) {
+    if (row.ok !== 0 && row.ok !== 1) {
+      throw new CorruptStateError("persisted todo_log ok value is not 0 or 1");
+    }
+  }
   let raw: unknown;
   try {
     raw = {
