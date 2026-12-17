@@ -496,6 +496,8 @@ effect function heldBeforeAdmission(session: Session, bound: Review, fee: FeeTar
 
 effect function askCappedFee(target: ReviewTarget, ref: RepositoryRef, context: ReviewContext, routed: Routed, settings: ReviewSettings) {
   if (target.securityOnly || target.itemKind !== "pull_request" || routed.exemption !== "NotExempt") return false
+  const { paused, reviewedBefore } = try intakeFacts({ projectId: target.projectId, repositoryId: target.repositoryId, authorId: context.issue.user.id, number: target.number })
+  if (paused && !reviewedBefore) return false
   const appUser = Number(settings.appUserId)
   const fee: FeeTarget = {
     pull: { installationId: target.installationId, repositoryId: target.repositoryId, owner: ref.owner, repo: ref.repo, number: target.number },
