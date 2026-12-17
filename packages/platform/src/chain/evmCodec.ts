@@ -18,7 +18,7 @@ import {
 
 export type { Abi, Address, Hex, TypedDataDefinition };
 
-const QUANTITY = /^0x(?:0|[1-9a-fA-F][0-9a-fA-F]*)$/u;
+const QUANTITY = /^0[xX](?:0|[1-9a-fA-F][0-9a-fA-F]*)$/u;
 const HASH = /^0x[0-9a-fA-F]{64}$/u;
 const DATA = /^0x(?:[0-9a-fA-F]{2})*$/u;
 const ADDRESS = /^0x[0-9a-fA-F]{40}$/u;
