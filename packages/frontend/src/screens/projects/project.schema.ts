@@ -39,7 +39,7 @@ const Bounty = Schema.Struct({
     asset: Schema.optional(Schema.Struct({ kind: Schema.Literals(["native", "stablecoin", "token"]), symbol: Schema.String })),
   }),
   funding: Schema.Struct({ state: Schema.String }),
-  capacity: Schema.optional(Schema.Struct({ closesAt: Schema.NullOr(Schema.String) })),
+  capacity: Schema.optional(Schema.Struct({ closesAt: Schema.NullOr(Schema.String), awards: Schema.optional(Schema.NullOr(Schema.Number.check(Schema.makeFilter((value) => Number.isSafeInteger(value) && value >= 1 && value <= 1000, { expected: "the security bounty capacity awards count runs from one to one thousand or is unbounded still holds" })))) })),
 });
 
 const Participation = Schema.Union([
