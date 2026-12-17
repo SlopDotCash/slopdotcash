@@ -12,7 +12,8 @@ export schema MemberRow { actor_id: string; github_id: string; login: string; jo
 schema SessionRow { token_hash: string; actor_id: string; expires_at: string }
 schema XLinkRow { actor_id: string; x_id: string; username: string; verified_at: string; public: number }
 export schema XFlowRow { state_hash: string; browser_hash: string; session_hash: string; actor_id: string; expires_at: string; status: string }
-schema XClaimRow { x_id: string; actor_id: string; claimed_at: string }
+const XClaimRowNonemptyText = Schema.String.check(Schema.makeFilter((value: string) => value.length > 0))
+export schema XClaimRow { x_id: XClaimRowNonemptyText; actor_id: string; claimed_at: string }
 schema XAwardRow { actor_id: string; awarded_at: string; points: number }
 schema TelegramClaimRow { telegram_id: string; actor_id: string }
 schema TelegramLinkRow { actor_id: string }
