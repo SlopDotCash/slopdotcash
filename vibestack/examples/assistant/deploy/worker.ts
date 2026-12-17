@@ -236,6 +236,7 @@ export class AssistantDO extends DurableObject {
   async purgeSmoke(): Promise<void> {
     this.cache = undefined;
     this.tablesReady = false;
+    await this.ctx.storage.deleteAlarm();
     await this.ctx.storage.deleteAll();
   }
 
