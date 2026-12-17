@@ -144,6 +144,27 @@ describe("redact.ts secret leak and DAG fixes", () => {
     expect(findSecrets({ session_id: value }).length).toBeGreaterThan(0);
     expect(redactPayload({ session_count: 3 })).toEqual({ session_count: 3 });
   });
+
+  it("redacts Bitwarden, OpenShift, Rancher and Zitadel credentials", () => {
+    const tokens = [
+      "0.123e4567-e89b-12d3-a456-426614174000.Ab1Cd2Ef3Gh4Ij5Kl6Mn7Op8Qr9St0:B3h5D+YgLvFiQhWkIq6Bow==",
+      "0.123e4567-e89b-42d3-a456-426614174001.Zy9Xw8Vu7Ts6Rq5Po4Nm3Lk2Jh1Gf0:Qw9Er8Ty7Ui6Op5As4Df3G==",
+      "sha256~Ab1Cd2Ef3Gh4Ij5Kl6Mn7Op8Qr9St0Uv1Wx2Yz3Ab4C",
+      "sha256~Zy9Xw8Vu7Ts6Rq5Po4Nm3Lk2Jh1Gf0Ds9Aa8-Bb7_Cc",
+      "token-a1b2c:a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6q7r8s9t0",
+      "token-z9y8x:z9y8x7w6v5u4t3s2r1q0p9o8n7m6l5k4j3h2g1f0",
+      "zpat_Ab1Cd2Ef3Gh4Ij5Kl6Mn7Op8Qr9S",
+      "zpat_Zy9Xw8Vu7Ts6Rq5Po4Nm3Lk2Jh1G",
+    ];
+    for (const token of tokens) {
+      expect(redactStringSecrets("leak " + token + " end")).toBe("leak [REDACTED] end");
+      expect(findSecrets({ note: token }).length).toBeGreaterThan(0);
+      expect(findSecrets(redactPayload({ note: token }))).toEqual([]);
+    }
+    const benign = "zpat_short zpat_abcdefghijklmnopqrst sha256~short token-abc12 token-abc12:short 0.123e4567-e89b-12d3-a456-426614174000";
+    expect(redactStringSecrets(benign)).toBe(benign);
+    expect(findSecrets({ note: benign })).toEqual([]);
+  });
 });
 
 describe("eslint.ts security, bypass, and false-positive fixes", () => {
