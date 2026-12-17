@@ -19,10 +19,12 @@ it(`reads a project where the assignment inbound terms carry a signed assignment
   expect(projectOf(projectOfFields({ terms: { inbound: { mode: "assignment" }, assignment: { assignee: "Demo Labs" } } }))).toBeDefined();
   expect(projectOf(projectOfFields({ terms: { inbound: { mode: "license" }, assignment: null } }))).toBeDefined();
   expect(projectOf(projectOfFields({}))).toBeDefined();
+  expect(projectOf(projectOfFields({ terms: null }))).toBeDefined();
 });
 
 it(`refuses a project where the assignment inbound terms carry a signed assignment does not hold (spec/frontend/projections.md, "Project visibility, collection and installation have separate predicates")`, () => {
   expect(projectOf(projectOfFields({ terms: { inbound: { mode: "assignment" }, assignment: null } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ terms: { inbound: { mode: "assignment" } } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ terms: "assignment" }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ terms: { inbound: { mode: "assignment" }, assignment: {} } }))).toBeUndefined();
 });
