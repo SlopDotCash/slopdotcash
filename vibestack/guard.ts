@@ -274,10 +274,95 @@ const command = (words: string[]) => {
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
 /** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+/** The paths an `svgo` invocation writes: its outputs, or its inputs and folders in place. */
+const svgoWrites = (args: string[], dir: string): string[] => {
+  if (args.some((arg) => arg === "--help" || arg === "--version" || arg === "--show-plugins" || /^-[rqmhv]*[hv][rqmhv]*$/.test(arg))) return [];
+  const outputs: string[] = [];
+  const inputs: string[] = [];
+  const folders: string[] = [];
+  let source = false;
+  let mode: "input" | "output" | "folder" | null = null;
+  const add = (kind: "input" | "output" | "folder", value: string) => {
+    if (!value) return;
+    if (kind !== "output") source = true;
+    (kind === "output" ? outputs : kind === "folder" ? folders : inputs).push(value);
+  };
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i]!;
+    if (arg === "--") {
+      for (const rest of args.slice(i + 1)) rest === "-" ? (source = true) : add("input", rest);
+      break;
+    }
+    if (arg === "-") {
+      if (mode === "output") add("output", arg);
+      else source = true;
+      mode = null;
+      continue;
+    }
+    const long = arg.match(/^--(input|output|folder|string|exclude|config|datauri|indent|eol|precision)(?:=(.*))?$/);
+    if (long) {
+      const [, name, value] = long;
+      if (name === "string") {
+        if (value !== undefined ? value : args[i + 1]) source = true;
+        if (value === undefined) i++;
+        mode = null;
+        continue;
+      }
+      if (name === "exclude" || name === "config" || name === "datauri" || name === "indent" || name === "eol" || name === "precision") {
+        if (value === undefined) i++;
+        mode = null;
+        continue;
+      }
+      mode = name as "input" | "output" | "folder";
+      if (value !== undefined) {
+        add(mode, value);
+        mode = null;
+      }
+      continue;
+    }
+    if (arg.startsWith("--")) {
+      mode = null;
+      continue;
+    }
+    if (arg.startsWith("-") && arg.length > 1) {
+      mode = null;
+      for (let j = 1; j < arg.length; j++) {
+        const flag = arg[j]!;
+        const attached = arg.slice(j + 1);
+        if (flag === "o" || flag === "i" || flag === "f") {
+          mode = flag === "o" ? "output" : flag === "i" ? "input" : "folder";
+          if (attached) {
+            add(mode, attached);
+            mode = null;
+          }
+          break;
+        }
+        if (flag === "s") {
+          if (attached || args[i + 1]) source = true;
+          if (!attached) i++;
+          break;
+        }
+        if (flag === "p") {
+          if (!attached) i++;
+          break;
+        }
+      }
+      continue;
+    }
+    add(mode ?? "input", arg);
+  }
+  if (!source) return [];
+  if (outputs.length) return outputs.filter((output) => output !== "-").map((output) => path.resolve(dir, output));
+  return [...inputs, ...folders].map((target) => path.resolve(dir, target));
+};
+
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [rawVerb, ...rest] = command(words);
+    const verb = rawVerb?.split("/").pop() ?? "";
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    const targets = [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return verb === "svgo" ? [...targets, ...svgoWrites(rest, dir)] : targets;
   });
 }
 
