@@ -5,7 +5,7 @@ import { Result, Schema } from "effect";
 import type { PoolCommitment } from "../../kernels/assetText.ts";
 import type { CardProject, RewardAsset, SecurityBounty } from "../../kernels/rewardSummary.ts";
 
-const Repository = Schema.Struct({ id: Schema.String, aliases: Schema.optional(Schema.Array(Schema.String)), githubUrl: Schema.optional(Schema.String) });
+const Repository = Schema.Struct({ id: Schema.String, aliases: Schema.optional(Schema.Array(Schema.String)), githubUrl: Schema.optional(Schema.String), countsFrom: Schema.optional(Schema.String) }).check(Schema.makeFilter((repository) => repository.countsFrom === undefined || (/^[0-9]{4}-[0-9]{2}-01T00:00:00\.000Z$/u.test(repository.countsFrom) && !Number.isNaN(new Date(repository.countsFrom).getTime()) && new Date(repository.countsFrom).toISOString() === repository.countsFrom), { expected: "the project repository counts-from time is an exact utc month start still still still still still still" }));
 
 const Asset = Schema.Struct({
   kind: Schema.Literals(["native", "stablecoin", "token"]),
