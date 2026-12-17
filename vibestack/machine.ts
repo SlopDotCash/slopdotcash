@@ -97,6 +97,7 @@ function cloneProven(state: object): object {
   if (state instanceof Set) return new Set(state);
   if (state instanceof Date) return new Date(state.getTime());
   if (ArrayBuffer.isView(state)) return structuredClone(state);
+  if (state instanceof ArrayBuffer) return state.slice(0);
   const proto: unknown = Object.getPrototypeOf(state);
   if (proto === Object.prototype || proto === null) return { ...state };
   return Object.assign(Object.create(proto as object), state) as object;
