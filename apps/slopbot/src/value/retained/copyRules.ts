@@ -61,5 +61,6 @@ export function fileBinding(file: FileMatches): FileBinding {
   if (file.matches !== 1) return { kind: "ambiguous" };
   if (file.prior.kind === "kept") return { kind: "skip" };
   if (file.prior.kind === "contested") return { kind: "competing" };
+  if (file.prior.kind !== "free" && file.prior.kind !== "replaced") return { kind: "ambiguous" };
   return { kind: "bind" };
 }
