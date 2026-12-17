@@ -451,7 +451,15 @@ export async function runDeviceWith(
   const localHost = isWildcard ? (bindHost.includes(":") ? "[::1]" : "127.0.0.1") : urlHost(bindHost);
   const probeUrl = `${protocol}://${localHost}:${String(port)}/`;
   const existingDir = await ops.probeAppDir(probeUrl);
-  const reused = existingDir !== undefined && path.resolve(existingDir) === app.abs;
+  let existingRealDir: string | undefined;
+  if (existingDir !== undefined) {
+    try {
+      existingRealDir = fs.realpathSync(path.resolve(existingDir));
+    } catch {
+      existingRealDir = path.resolve(existingDir);
+    }
+  }
+  const reused = existingRealDir !== undefined && existingRealDir === app.abs;
 
   let activePort = port;
   let startedStop: (() => void) | undefined;
