@@ -21,6 +21,7 @@ const cycleCapAmountFits = (value: string, asset: { readonly kind: string; reado
   if (!/^(?:0|[1-9]\d*)$/u.test(value)) return false;
   const amount = BigInt(value);
   if (asset === undefined || asset.kind === "stablecoin") {
+    if (asset !== undefined && (!Number.isInteger(asset.decimals) || asset.decimals < 0 || asset.decimals > 36)) return false;
     if (amount > 1_000_000_000_000_000n || amount % 10_000n !== 0n) return false;
   } else if (value.length > 39 || amount > (1n << 128n) - 1n || !Number.isInteger(asset.decimals) || asset.decimals < 0 || asset.decimals > 36) return false;
   if (chain === "solana") return amount <= (1n << 64n) - 1n;
