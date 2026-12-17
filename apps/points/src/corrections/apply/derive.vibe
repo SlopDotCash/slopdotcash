@@ -1,4 +1,6 @@
 // spec/points/corrections.md, "A historical source retains its original carrier and every successor"; spec/points/corrections.md, "October replacement PRs credit the verified original contributors by their accepted lines"; spec/points/authorship.md, "Only accepted unique commits contribute line weight, a merge only through its one merge resolution"; spec/points/authorship.md, "Recipient line weights sum additions plus deletions over claimed commit paths"; spec/points/authorship.md, "A late author link repairs a credited fallback by an appended correction"
+import { millisOf } from "@repo/platform/clock"
+import { compareCodeUnits } from "../../client/snapshot/checks.vibe"
 import { implementationCreditActors, isCreditEligibleCommitAuthor } from "../../kernels/scoring/lines.ts"
 import { mergeResolutionLineCounts } from "@repo/platform/git/evidence"
 import { type CensusCommit, unprovedZeroLinePromotion } from "../../../gen/points__corrections.effect.vibe"
@@ -500,6 +502,11 @@ function claimLines(sources: ReadonlyArray<CorrectionSource>, claim: CorrectionC
   return file === undefined || !count(file.additions) || !count(file.deletions) ? undefined : file.additions + file.deletions
 }
 
+export function comparePartCompletions(left: CorrectionSource, right: CorrectionSource) {
+  const delta = millisOf(right.occurredAt ?? "") - millisOf(left.occurredAt ?? "")
+  return Number.isFinite(delta) && delta !== 0 ? delta : compareCodeUnits(left.sourceId, right.sourceId)
+}
+
 effect function partsProof(candidate: ManifestCandidate, proof: CompleteProof, parts: ReadonlyArray<OriginalContributorBinding>, projectOf: ProjectOfRepository) {
   try check(candidate.kind === "work-unit" && isOctober(candidate.occurredAt) && proof.originalContributor === undefined && parts.length >= 2 &&
     distinct(parts.map(partKey)), "invalid multi-original native unit")
@@ -526,7 +533,7 @@ effect function partsProof(candidate: ManifestCandidate, proof: CompleteProof, p
     const partSourceIds = new Set([accepted.sourceId, part.originalSourceId, ...(part.followups ?? []).map((followup) => followup.sourceId)])
     const partCompletion = proof.sources
       .filter((source) => partSourceIds.has(source.sourceId) && source.occurredAt !== null && source.occurredAt <= candidate.occurredAt)
-      .sort((left, right) => (right.occurredAt ?? "").localeCompare(left.occurredAt ?? "") || left.sourceId.localeCompare(right.sourceId))[0]
+      .sort(comparePartCompletions)[0]
     const partOccurredAt = partCompletion?.occurredAt
     if (partCompletion === undefined || partOccurredAt === undefined || partOccurredAt === null || partOccurredAt === "") throw correctionFailure("native subproof lacks a verified completion source")
     const derived = try deriveProof({
