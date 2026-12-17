@@ -233,12 +233,27 @@ function classifyTestCallee(
     }
     return base;
   }
+  if (ts.isElementAccessExpression(expr)) {
+    const base = classifyTestCallee(ts, expr.expression);
+    if (!base) return undefined;
+    const arg = expr.argumentExpression;
+    const prop = ts.isStringLiteral(arg) || ts.isNoSubstitutionTemplateLiteral(arg) ? arg.text : undefined;
+    if (base.dynamic || prop === undefined || !STATIC_TEST_MODIFIERS.has(prop)) {
+      return { kind: base.kind, dynamic: true };
+    }
+    return base;
+  }
   if (ts.isCallExpression(expr)) {
-    if (ts.isPropertyAccessExpression(expr.expression)) {
-      const prop = expr.expression.name.text;
-      const base = classifyTestCallee(ts, expr.expression.expression);
+    if (ts.isPropertyAccessExpression(expr.expression) || ts.isElementAccessExpression(expr.expression)) {
+      const access = expr.expression;
+      const prop = ts.isPropertyAccessExpression(access)
+        ? access.name.text
+        : ts.isStringLiteral(access.argumentExpression) || ts.isNoSubstitutionTemplateLiteral(access.argumentExpression)
+          ? access.argumentExpression.text
+          : undefined;
+      const base = classifyTestCallee(ts, access.expression);
       if (!base) return undefined;
-      if (!base.dynamic && CALL_TEST_MODIFIERS.has(prop)) {
+      if (!base.dynamic && prop !== undefined && CALL_TEST_MODIFIERS.has(prop)) {
         return base;
       }
       return { kind: base.kind, dynamic: true };
@@ -259,7 +274,7 @@ function isCommentOrBlankLine(trimmed: string): boolean {
   return !trimmed || trimmed.startsWith("//") || trimmed.startsWith("/*") || trimmed.startsWith("*") || trimmed.startsWith("*/");
 }
 
-function parseTestBlocks(filePath: string, text: string): { blocks: ParsedTestBlock[]; hasDynamicBlock: boolean } {
+export function parseTestBlocks(filePath: string, text: string): { blocks: ParsedTestBlock[]; hasDynamicBlock: boolean } {
   const ts = tsApi();
   const scriptKind = filePath.endsWith(".vibex")
     ? ts.ScriptKind.TSX
