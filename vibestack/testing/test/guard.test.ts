@@ -51,3 +51,23 @@ describe("shell comments", () => {
     expect(shellWrites("echo ok # note\necho x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
   });
 });
+
+describe("shellWrites flatc", () => {
+  it("counts the output a flatc run writes", () => {
+    expect(shellWrites("flatc --ts -o gen schema.fbs", "/repo")).toEqual(["/repo/gen"]);
+    expect(shellWrites("flatc --python -o test/traces schema.fbs", "/repo")).toEqual(["/repo/test/traces"]);
+    expect(shellWrites("flatc -b --schema -o gen schema.fbs", "/repo")).toEqual(["/repo/gen"]);
+    expect(shellWrites("flatc --proto -o gen schema.proto", "/repo")).toEqual(["/repo/gen"]);
+    expect(shellWrites("flatc --ts schema.fbs", "/repo")).toEqual(["/repo"]);
+    expect(shellWrites("cd gen && flatc --ts ../schema.fbs", "/repo")).toEqual(["/repo/gen"]);
+    expect(shellWrites("npx flatc --ts -o gen schema.fbs", "/repo")).toEqual(["/repo/gen"]);
+    expect(shellWrites("flatc -I proto --ts -o gen schema.fbs", "/repo")).toEqual(["/repo/gen"]);
+  });
+  it("does not count a flatc run that writes nothing there", () => {
+    expect(shellWrites("flatc schema.fbs", "/repo")).toEqual([]);
+    expect(shellWrites("flatc --grpc -o gen schema.fbs", "/repo")).toEqual([]);
+    expect(shellWrites("flatc --help --ts -o gen schema.fbs", "/repo")).toEqual([]);
+    expect(shellWrites("flatc --ts -o /dev/null schema.fbs", "/repo")).toEqual([]);
+    expect(shellWrites("echo --ts -o gen schema.fbs", "/repo")).toEqual([]);
+  });
+});
