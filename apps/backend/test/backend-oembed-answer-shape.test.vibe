@@ -1,0 +1,11 @@
+// spec/backend/blog.md, "oEmbed answers a published post's address with a player no larger than the consumer asked for"
+import { assert, describe, it } from "@effect/vitest"
+import { OembedAnswer } from "../src/client/blog.vibe"
+
+describe("oembed answer shape", () => {
+  it("names https addresses and positive dimensions", () => {
+    const good = { version: "1.0", type: "link", title: "Post", author_name: "Slop", author_url: "https://slop.cash/blog", provider_name: "Slop", provider_url: "https://slop.cash", cache_age: 300, thumbnail_url: "https://slop.cash/og.png", thumbnail_width: 1200, thumbnail_height: 630 }
+    assert.strictEqual(Schema.is(OembedAnswer)(good), true)
+    assert.strictEqual(Schema.is(OembedAnswer)({ ...good, author_url: "blog", cache_age: -1, thumbnail_width: 0 }), false)
+  })
+})

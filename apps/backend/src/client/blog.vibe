@@ -132,21 +132,27 @@ export schema BlogMediaAnswer {
   readonly media: BlogMedia
 }
 
+const OembedHttpsText = Schema.String.check(Schema.makeFilter((value: string) => URL.parse(value)?.protocol === "https:"))
+const OembedNonemptyText = Schema.String.check(Schema.makeFilter((value: string) => value.length > 0))
+const OembedCacheAge = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))
+const OembedDimension = Schema.Int.check(Schema.isGreaterThan(0)).check(Schema.isLessThanOrEqualTo(10000))
+const OembedPlayerDimension = Schema.Int.check(Schema.isGreaterThan(0))
+
 export schema OembedAnswer {
   readonly version: "1.0"
   readonly type: "video" | "link"
-  readonly title: string
-  readonly author_name: string
-  readonly author_url: string
+  readonly title: OembedNonemptyText
+  readonly author_name: OembedNonemptyText
+  readonly author_url: OembedHttpsText
   readonly provider_name: "Slop"
-  readonly provider_url: string
-  readonly cache_age: number
-  readonly thumbnail_url: string
-  readonly thumbnail_width: number
-  readonly thumbnail_height: number
-  readonly html?: string
-  readonly width?: number
-  readonly height?: number
+  readonly provider_url: OembedHttpsText
+  readonly cache_age: OembedCacheAge
+  readonly thumbnail_url: OembedHttpsText
+  readonly thumbnail_width: OembedDimension
+  readonly thumbnail_height: OembedDimension
+  readonly html?: OembedNonemptyText
+  readonly width?: OembedPlayerDimension
+  readonly height?: OembedPlayerDimension
 }
 
 export const listBlogPosts = route({
