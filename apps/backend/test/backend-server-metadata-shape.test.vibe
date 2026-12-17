@@ -1,0 +1,11 @@
+// spec/backend/blueskyReply.md, "An account is found from its handle, and only one whose data server names a single authorization server is signed in"
+import { assert, describe, it } from "@effect/vitest"
+import { ServerMetadata } from "../src/bluesky/oauth.vibe"
+
+describe("server metadata shape", () => {
+  it("names its shaped fields", () => {
+    const good = { issuer: "https://issuer.example", pushed_authorization_request_endpoint: "https://issuer.example/par", authorization_endpoint: "https://issuer.example/auth", token_endpoint: "https://issuer.example/token" }
+    assert.strictEqual(Schema.is(ServerMetadata)(good), true)
+    assert.strictEqual(Schema.is(ServerMetadata)({ issuer: "", pushed_authorization_request_endpoint: "https://issuer.example/par", authorization_endpoint: "https://issuer.example/auth", token_endpoint: "https://issuer.example/token" }), false)
+  })
+})
