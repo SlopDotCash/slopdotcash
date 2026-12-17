@@ -22407,7 +22407,7 @@
     },
     {
       "path": "spec/points/census.md",
-      "sha256": "2e77142fb97ecf8022d647edbd257a7f214842ab10f8a01023254057417cea07",
+      "sha256": "d1eb1de2333940b7f3c2943b91df38fda38a3ad291e13ba4be335a3e4c136049",
       "module": "points__census",
       "stories": [
         {
@@ -22728,7 +22728,7 @@
         },
         {
           "heading": "Story: Delta collection / A collection reads a base only for a delta, reads everything when the base cannot serve it, and saves a base only after it succeeded",
-          "line": 890,
+          "line": 893,
           "definitions": [
             "RequestedMode",
             "BaseStatus",
@@ -22742,7 +22742,7 @@
         },
         {
           "heading": "Story: Delta collection / A full read is saved before its last steps, and a later run finishes from it",
-          "line": 956,
+          "line": 959,
           "definitions": [
             "savedReadMaxAgeMs",
             "ResumeVerdict",
@@ -22754,7 +22754,7 @@
         },
         {
           "heading": "Story: Delta collection / A verify run compares a delta with a full read at the same cutoff and publishes the full read",
-          "line": 1005,
+          "line": 1008,
           "definitions": [
             "DifferenceVerdict",
             "differenceVerdict",
@@ -22767,7 +22767,7 @@
         },
         {
           "heading": "Story: Delta collection / A delta reads one in fifty unchanged merged pull requests live, and the next delta reads again what scored differently",
-          "line": 1044,
+          "line": 1047,
           "definitions": [
             "deltaAuditOneIn",
             "auditSampled",
@@ -22811,11 +22811,11 @@
         },
         {
           "target": "./collectionMemo.md",
-          "line": 895
+          "line": 898
         },
         {
           "target": "./keptNodeAnswers.md",
-          "line": 896
+          "line": 899
         }
       ]
     },
