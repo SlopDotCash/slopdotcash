@@ -19,6 +19,7 @@ it(`reads a project where the monthly pool carries no external opportunity (spec
   expect(projectOf(projectOfFields({ reward: { kind: "monthly-pool", monthlyCapMinor: "500000000", monthlyCapDisplay: "$500", chain: "base" } }))).toBeDefined();
   expect(projectOf(projectOfFields({ reward: { kind: "external-prize-share", monthlyCapMinor: "0", monthlyCapDisplay: "$0 platform pool", chain: null, externalOpportunity: { name: "Prize" } } }))).toBeDefined();
   expect(projectOf(projectOfFields({}))).toBeDefined();
+  expect(projectOf(projectOfFields({ reward: { kind: "monthly-pool", monthlyCapMinor: "500000000", monthlyCapDisplay: "$500", chain: "base", externalOpportunity: {} } }))).toBeDefined();
 });
 
 it(`refuses a project where the monthly pool carries no external opportunity does not hold (spec/frontend/projections.md, "Project visibility, collection and installation have separate predicates")`, () => {
