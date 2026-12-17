@@ -996,7 +996,7 @@ function findEnclosingManifestDir(root: string, absFile: string, manifestFile: s
   }
 }
 
-function getCargoPackageName(cargoDir: string, memo: QaFingerprintMemo): string | null {
+export function getCargoPackageName(cargoDir: string, memo: QaFingerprintMemo): string | null {
   memo.cargoPackageNames ??= new Map();
   const cached = memo.cargoPackageNames.get(cargoDir);
   if (cached !== undefined) return cached;
@@ -1008,7 +1008,7 @@ function getCargoPackageName(cargoDir: string, memo: QaFingerprintMemo): string 
       const line = rawLine.replace(/#.*$/, "").trim();
       if (!line) continue;
       if (line.startsWith("[")) {
-        inPackage = /^\[package\]$/i.test(line);
+        inPackage = /^\[\s*package\s*\]$/i.test(line);
         continue;
       }
       if (!inPackage) continue;
