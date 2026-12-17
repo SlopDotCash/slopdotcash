@@ -158,7 +158,31 @@ export async function whileUnreachable<T>(work: () => Promise<T>, limitMs = UNRE
 export function jsonValues(stdout: string): unknown[] {
   const trimmed = stdout.trim();
   if (!trimmed) return [];
-  try { return [JSON.parse(trimmed)]; } catch { /* JSON lines */ }
+  try { return [JSON.parse(trimmed)]; } catch { /* scan below */ }
+  const values: unknown[] = [];
+  for (let i = 0; i < trimmed.length; i++) {
+    if (trimmed[i] !== "{" && trimmed[i] !== "[") continue;
+    let depth = 0, inString = false, escaped = false;
+    for (let j = i; j < trimmed.length; j++) {
+      const ch = trimmed[j];
+      if (inString) {
+        if (escaped) escaped = false;
+        else if (ch === "\\") escaped = true;
+        else if (ch === '"') inString = false;
+        continue;
+      }
+      if (ch === '"') inString = true;
+      else if (ch === "{" || ch === "[") depth++;
+      else if (ch === "}" || ch === "]") {
+        depth--;
+        if (depth === 0) {
+          try { values.push(JSON.parse(trimmed.slice(i, j + 1))); i = j; } catch { /* not JSON */ }
+          break;
+        }
+      }
+    }
+  }
+  if (values.length) return values;
   return trimmed.split("\n").flatMap((line) => { try { return [JSON.parse(line)]; } catch { return []; } });
 }
 
