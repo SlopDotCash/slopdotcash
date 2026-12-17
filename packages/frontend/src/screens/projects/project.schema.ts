@@ -47,6 +47,13 @@ const Participation = Schema.Union([
   Schema.Struct({ state: Schema.Literal("permission-required") }),
 ]);
 
+const ActiveReceiptTerms = Schema.Struct({
+  receiptPolicy: Schema.optional(Schema.Struct({ state: Schema.Literals(["pending-authority-activation", "active"]) })),
+  repositoryLicense: Schema.optional(Schema.Struct({ state: Schema.Literals(["unknown", "verified"]), fileSha256: Schema.NullOr(Schema.String) })),
+  inbound: Schema.optional(Schema.Struct({ mode: Schema.Literals(["license", "cla", "assignment", "dco", "mixed", "unknown"]), fileSha256: Schema.NullOr(Schema.String) })),
+  externalPrize: Schema.optional(Schema.NullOr(Schema.Struct({ version: Schema.String, rulesSha256: Schema.NullOr(Schema.String), rulesCapturedAt: Schema.NullOr(Schema.String) }))),
+});
+
 export const ProjectRecord = Schema.Struct({
   id: Schema.String,
   slug: Schema.String,
@@ -63,7 +70,16 @@ export const ProjectRecord = Schema.Struct({
   rewardAsset: Schema.optional(Asset),
   securityBounty: Schema.optional(Bounty),
   escrow: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Struct({ network: Schema.String, vault: Schema.String, kind: Schema.optional(Schema.String) })) })),
-});
+  terms: Schema.optional(ActiveReceiptTerms),
+}).check(Schema.makeFilter((project) => {
+  const terms = project.terms;
+  if (terms?.receiptPolicy?.state !== "active") return true;
+  const digest = (value: string | null | undefined) => value !== null && value !== undefined && /^[0-9a-f]{64}$/u.test(value);
+  const prize = terms.externalPrize;
+  return terms.repositoryLicense?.state === "verified" && digest(terms.repositoryLicense.fileSha256)
+    && terms.inbound !== undefined && terms.inbound.mode !== "unknown" && digest(terms.inbound.fileSha256)
+    && (prize === undefined || prize === null || (digest(prize.rulesSha256) && prize.rulesCapturedAt !== null && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/u.test(prize.rulesCapturedAt) && new Date(prize.rulesCapturedAt).toISOString() === prize.rulesCapturedAt && prize.version.trim().length >= 1 && prize.version.length <= 240 && prize.version.trim().toLowerCase() !== "unknown"));
+}, { expected: "the active receipt policy rests on verified immutable terms still" }));
 
 export type ProjectRecord = typeof ProjectRecord.Type;
 
