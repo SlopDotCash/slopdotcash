@@ -49,9 +49,9 @@ function entryOf(state: unknown): Entry | undefined {
 }
 
 function positionOf(key: string): Position | undefined {
-  const raw = webStorage("session")?.getItem(positionPrefix + key)
-  if (!raw) return undefined
   try {
+    const raw = webStorage("session")?.getItem(positionPrefix + key)
+    if (!raw) return undefined
     const stored: unknown = JSON.parse(raw)
     return typeof stored === "object" && stored !== null && "left" in stored && "top" in stored && typeof stored.left === "number" && typeof stored.top === "number" ? { left: stored.left, top: stored.top } : undefined
   } catch {
