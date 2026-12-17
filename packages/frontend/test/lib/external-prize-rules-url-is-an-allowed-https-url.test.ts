@@ -28,4 +28,7 @@ it(`refuses a project where the external prize rules url is an allowed https url
   expect(projectOf(projectOfFields({ terms: { externalPrize: { rulesUrl: "https://.example.com/rules.pdf" } } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ terms: { externalPrize: { rulesUrl: "" } } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ terms: { externalPrize: {} } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ terms: { externalPrize: { rulesUrl: "https://example.com/my rules.pdf" } } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ terms: { externalPrize: { rulesUrl: "https://exam ple.com/rules.pdf" } } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ terms: { externalPrize: { rulesUrl: "https://example.com\\rules.pdf" } } }))).toBeUndefined();
 });
