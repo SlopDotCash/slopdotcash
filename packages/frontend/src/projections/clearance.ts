@@ -88,8 +88,9 @@ function coverageOf(facts: ScanClearanceFacts, heldArtifacts: number): ReadonlyA
 export function scanClearanceView(assessment: ScannedAssessment): ClearanceView | null {
   const facts = assessment.scan;
   if (facts === undefined || assessment.state !== "incomplete") return null;
-  const { checks, slopSide } = checksOf(facts, assessment);
+  const held = Number.isFinite(assessment.heldArtifacts) ? Math.max(0, Math.floor(assessment.heldArtifacts)) : 0;
+  const { checks, slopSide } = checksOf(facts, { ...assessment, heldArtifacts: held });
   const specialist = facts.review.specialist !== null ? [reviewBadge("Specialist", facts.review.specialist)] : facts.review.escalated ? [badge("danger", "skip", "Specialist not run")] : [];
   const review = [reviewBadge("Primary", facts.review.primary), ...specialist, ...(slopSide ? [badge("info", "note", "Slop-side block")] : [])];
-  return { checks: unique(checks), coverage: unique(coverageOf(facts, assessment.heldArtifacts)), review: unique(review) };
+  return { checks: unique(checks), coverage: unique(coverageOf(facts, held)), review: unique(review) };
 }
