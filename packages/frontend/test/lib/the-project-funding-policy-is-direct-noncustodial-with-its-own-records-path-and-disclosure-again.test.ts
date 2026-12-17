@@ -1,0 +1,44 @@
+import { expect, it } from "vitest";
+import { projectOf } from "../../src/screens/projects/project.schema.ts";
+
+const projectOfFields = (fields: Record<string, unknown> = {}) => ({
+  id: "demo",
+  slug: "demo",
+  name: "Demo",
+  description: "Demo project",
+  status: "active",
+  listingTier: "community",
+  steward: { displayName: "Demo Labs", github: { profileUrl: "https://github.com/demo" } },
+  links: { repository: "https://github.com/demo/demo" },
+  repositories: [{ id: "demo/demo" }],
+  reward: { kind: "monthly-pool", monthlyCapMinor: "500000000", monthlyCapDisplay: "$500", chain: "base" },
+  ...fields,
+});
+
+it('reads a project where the project funding policy is direct noncustodial with its own records path and disclosure (spec/frontend/projections.md, "Project visibility, collection and installation have separate predicates")', () => {
+  expect(projectOf(projectOfFields({ funding: { mode: "direct-noncustodial", recordsPath: "funding/demo", disclosure: "Funds go directly to the project wallet. Slop does not hold or recover funds.", addresses: [] } }))).toBeDefined();
+  expect(projectOf(projectOfFields({ funding: { mode: "direct-noncustodial", recordsPath: "funding/demo", disclosure: "Funds go directly to the project wallet. Slop does not hold or recover funds.", addresses: [{ network: "base", asset: "USDC", address: "0x1111111111111111111111111111111111111111", effectiveAt: "2026-01-01T00:00:00.000Z", replacedAt: null }] } }))).toBeDefined();
+  expect(projectOf(projectOfFields({ funding: { mode: "direct-noncustodial", recordsPath: "funding/demo", disclosure: "Funds go directly to the project wallet. Slop does not hold or recover funds.", addresses: [{ network: "solana", asset: "USDC", address: "11111111111111111111111111111111", effectiveAt: "2026-01-01T00:00:00.000Z", replacedAt: null }] } }))).toBeDefined();
+  expect(projectOf(projectOfFields({ funding: { mode: "direct-noncustodial", recordsPath: "funding/demo", disclosure: "Funds go directly to the project wallet. Slop does not hold or recover funds.", addresses: [{ network: "bitcoin", asset: "BTC", address: "bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4", effectiveAt: "2026-01-01T00:00:00.000Z", replacedAt: null }] } }))).toBeDefined();
+  expect(projectOf(projectOfFields({ funding: { mode: "direct-noncustodial", recordsPath: "funding/demo", disclosure: "Funds go directly to the project wallet. Slop does not hold or recover funds.", addresses: [{ network: "base", asset: "USDC", address: "0x1111111111111111111111111111111111111111", effectiveAt: "2026-01-01T00:00:00.000Z", replacedAt: "2026-02-01T00:00:00.000Z" }, { network: "base", asset: "USDC", address: "0x2222222222222222222222222222222222222222", effectiveAt: "2026-02-01T00:00:00.000Z", replacedAt: null }] } }))).toBeDefined();
+  expect(projectOf(projectOfFields({}))).toBeDefined();
+});
+
+it('refuses a project where the project funding policy is direct noncustodial with its own records path and disclosure does not hold (spec/frontend/projections.md, "Project visibility, collection and installation have separate predicates")', () => {
+  expect(projectOf(projectOfFields({ funding: { mode: "custodial", recordsPath: "funding/demo", disclosure: "Funds go directly to the project wallet. Slop does not hold or recover funds.", addresses: [] } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ funding: { mode: "direct-noncustodial", recordsPath: "funding/demo", disclosure: "Funds go directly to the project wallet. Slop does not hold or recover funds." } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ funding: { mode: "direct-noncustodial", recordsPath: "funding/demo", disclosure: "Funds go directly to the project wallet. Slop does not hold or recover funds.", addresses: "routes" } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ funding: { mode: "direct-noncustodial", recordsPath: "funding/demo", disclosure: "Funds go directly to the project wallet. Slop does not hold or recover funds.", addresses: [{ network: "robinhood", asset: "USDG", address: "0x0000000000000000000000000000000000000001", effectiveAt: "2026-01-01T00:00:00.000Z", replacedAt: null }] } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ funding: { mode: "direct-noncustodial", recordsPath: "funding/demo", disclosure: "Funds go directly to the project wallet. Slop does not hold or recover funds.", addresses: [{ network: "base", asset: "BTC", address: "0x1111111111111111111111111111111111111111", effectiveAt: "2026-01-01T00:00:00.000Z", replacedAt: null }] } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ funding: { mode: "direct-noncustodial", recordsPath: "funding/demo", disclosure: "Funds go directly to the project wallet. Slop does not hold or recover funds.", addresses: [{ network: "base", asset: "USDC", address: "0xAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", effectiveAt: "2026-01-01T00:00:00.000Z", replacedAt: null }] } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ funding: { mode: "direct-noncustodial", recordsPath: "funding/demo", disclosure: "Funds go directly to the project wallet. Slop does not hold or recover funds.", addresses: [{ network: "base", asset: "USDC", address: "0x0000000000000000000000000000000000000000", effectiveAt: "2026-01-01T00:00:00.000Z", replacedAt: null }] } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ funding: { mode: "direct-noncustodial", recordsPath: "funding/demo", disclosure: "Funds go directly to the project wallet. Slop does not hold or recover funds.", addresses: [{ network: "solana", asset: "USDC", address: "abc", effectiveAt: "2026-01-01T00:00:00.000Z", replacedAt: null }] } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ funding: { mode: "direct-noncustodial", recordsPath: "funding/demo", disclosure: "Funds go directly to the project wallet. Slop does not hold or recover funds.", addresses: [{ network: "bitcoin", asset: "BTC", address: "bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t5", effectiveAt: "2026-01-01T00:00:00.000Z", replacedAt: null }] } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ funding: { mode: "direct-noncustodial", recordsPath: "funding/demo", disclosure: "Funds go directly to the project wallet. Slop does not hold or recover funds.", addresses: [{ network: "base", asset: "USDC", address: "0x1111111111111111111111111111111111111111", effectiveAt: "2026-01-01T00:00:00.000Z", replacedAt: null }, { network: "base", asset: "USDC", address: "0x1111111111111111111111111111111111111111", effectiveAt: "2027-01-01T00:00:00.000Z", replacedAt: null }] } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ funding: { mode: "direct-noncustodial", recordsPath: "funding/demo", disclosure: "Funds go directly to the project wallet. Slop does not hold or recover funds.", addresses: [{ network: "base", asset: "USDC", address: "0x1111111111111111111111111111111111111111", effectiveAt: "2026-01-01T00:00:00.000Z", replacedAt: null }, { network: "base", asset: "USDC", address: "0x2222222222222222222222222222222222222222", effectiveAt: "2026-06-01T00:00:00.000Z", replacedAt: null }] } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ funding: { mode: "direct-noncustodial", recordsPath: "funding/demo", disclosure: "Funds go directly to the project wallet. Slop does not hold or recover funds.", addresses: [{ network: "base", asset: "USDC", address: "0x1111111111111111111111111111111111111111", effectiveAt: "2026-01-01T00:00:00.000Z", replacedAt: "2026-01-01T00:00:00.000Z" }] } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ funding: { mode: "direct-noncustodial", recordsPath: "funding/demo", disclosure: "Funds go directly to the project wallet. Slop does not hold or recover funds.", addresses: [{ network: "base", asset: "USDC", address: "0x1111111111111111111111111111111111111111", effectiveAt: "2026-01-01", replacedAt: null }] } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ funding: { mode: "direct-noncustodial", recordsPath: "funding/demo", disclosure: "Funds go directly to the project wallet. Slop does not hold or recover funds.", addresses: Array.from({ length: 33 }, (_, index) => ({ network: "base", asset: "USDC", address: `0x${String(index + 1).padStart(40, "0")}`, effectiveAt: `${2026 + index}-01-01T00:00:00.000Z`, replacedAt: `${2027 + index}-01-01T00:00:00.000Z` })) } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ funding: { mode: "direct-noncustodial", recordsPath: "funding/other", disclosure: "Funds go directly to the project wallet. Slop does not hold or recover funds.", addresses: [] } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ funding: { mode: "direct-noncustodial", recordsPath: "funding/demo", disclosure: "Funds are held by Slop.", addresses: [] } }))).toBeUndefined();
+});
