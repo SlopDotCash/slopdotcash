@@ -37,6 +37,7 @@ export function prizeCreationsIn(fetched: FetchedTransaction, at: PrizeAddresses
     const [owner, , , mint, prize] = resolved.accounts;
     const rule = data[64];
     if (owner === undefined || mint === undefined || prize === undefined || (rule !== 0 && rule !== 1)) continue;
+    if (prize !== at.prize(owner, bytes32Of(data.slice(8, 40)))) continue;
     found.push({
       owner,
       signed: signers.includes(owner),
