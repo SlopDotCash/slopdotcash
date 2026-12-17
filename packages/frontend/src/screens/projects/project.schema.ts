@@ -62,6 +62,7 @@ export const ProjectRecord = Schema.Struct({
   reward: Reward,
   rewardAsset: Schema.optional(Asset),
   securityBounty: Schema.optional(Bounty),
+  slopbot: Schema.optional(Schema.Struct({ readyLabel: Schema.optional(Schema.Struct({ maxChangedFiles: Schema.Unknown }).check(Schema.makeFilter((readyLabel) => Number.isSafeInteger(readyLabel.maxChangedFiles) && readyLabel.maxChangedFiles >= 1 && readyLabel.maxChangedFiles <= 300, { expected: "the project slopbot ready label max changed files count runs from one to three hundred still holds once more still" }))) })),
   escrow: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Struct({ network: Schema.String, vault: Schema.String, kind: Schema.optional(Schema.String) })) })),
 });
 
