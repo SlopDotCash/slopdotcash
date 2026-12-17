@@ -15,6 +15,11 @@ const SplitView = lazy(() => import("./SplitView.tsx").then((m) => ({ default: m
 const Prototypes = lazy(() => import("./Prototypes.tsx").then((m) => ({ default: m.Prototypes })));
 const BuildOverlays = lazy(() => import("./Build.tsx").then((m) => ({ default: m.BuildOverlays })));
 
+/** Whether keyboard focus is in a text-editing surface, where studio shortcuts must not fire. */
+export function isTypingTarget(target: { tagName?: string; isContentEditable?: boolean } | null | undefined): boolean {
+  return /^(INPUT|TEXTAREA|SELECT)$/.test(target?.tagName ?? "") || target?.isContentEditable === true;
+}
+
 class ChunkErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
   override state = { failed: false };
   static getDerivedStateFromError() { return { failed: true }; }
@@ -61,7 +66,7 @@ export function App() {
   useEffect(() => {
     const disconnect = connect();
     const keys = (e: KeyboardEvent) => {
-      const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName ?? "");
+      const typing = isTypingTarget(document.activeElement as { tagName?: string; isContentEditable?: boolean } | null);
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") { e.preventDefault(); openPublish(); }
       else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") { e.preventDefault(); setCmdOpen(!S.cmdOpen); }
       else if ((e.metaKey || e.ctrlKey) && e.key === "\\") { e.preventDefault(); toggleRail(); }
