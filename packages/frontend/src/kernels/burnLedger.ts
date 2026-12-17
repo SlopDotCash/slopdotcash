@@ -130,7 +130,7 @@ export function ledgerView(ledger: BurnLedger): LedgerView | undefined {
     burned: slopText(burned),
     bridgeLegs: legs.filter((leg) => leg.unarrived !== ""),
     entries,
-    next: ledger.next,
+    next: ledger.next === null || ledger.next.trim() === "" ? null : ledger.next,
     balance: viewedBalance(ledger.balance),
   };
 }
