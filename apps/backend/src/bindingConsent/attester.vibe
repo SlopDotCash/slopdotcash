@@ -20,7 +20,8 @@ export error AttesterRefused { status: number }
 
 export error AttesterUnavailable { reason: string }
 
-schema AttesterAnswer { transactionId: string; transaction?: string; attesterSignature?: string }
+const AttesterAnswerNonemptyText = Schema.String.check(Schema.makeFilter((value: string) => value.length > 0))
+export schema AttesterAnswer { transactionId: AttesterAnswerNonemptyText; transaction?: string; attesterSignature?: string }
 
 const attesterOrigin = "https://identity-attester.internal"
 const answerLimitBytes = 64 * 1024
