@@ -62,6 +62,7 @@ export const ProjectRecord = Schema.Struct({
   reward: Reward,
   rewardAsset: Schema.optional(Asset),
   securityBounty: Schema.optional(Bounty),
+  slopbot: Schema.optional(Schema.Unknown.check(Schema.makeFilter((slopbot) => typeof slopbot === "object" && slopbot !== null && !Array.isArray(slopbot) && (slopbot.submissionFee === undefined || (typeof slopbot.submissionFee === "object" && slopbot.submissionFee !== null && !Array.isArray(slopbot.submissionFee) && typeof slopbot.submissionFee.enabled === "boolean")), { expected: "the project slopbot submission fee enabled setting is a boolean still" }))),
   escrow: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Struct({ network: Schema.String, vault: Schema.String, kind: Schema.optional(Schema.String) })) })),
 });
 
