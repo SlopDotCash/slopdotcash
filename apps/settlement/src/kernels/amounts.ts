@@ -52,8 +52,9 @@ export function parseBaseUnits(text: string, maximum: bigint = MAX_BASE_UNITS): 
 
 /** @throws {never} */
 export function parseNativeCostLimit(text: string): bigint | undefined {
-  if (!NATIVE_COST.test(text)) return undefined;
-  const value = BigInt(text);
+  const trimmed = text.trim();
+  if (!NATIVE_COST.test(trimmed)) return undefined;
+  const value = BigInt(trimmed);
   return value <= MAX_UINT256 ? value : undefined;
 }
 
