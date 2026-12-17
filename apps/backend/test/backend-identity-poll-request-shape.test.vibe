@@ -1,0 +1,11 @@
+// spec/backend/identity.md, "At most one poll receives the flow's identity"
+import { assert, describe, it } from "@effect/vitest"
+import { PollRequest } from "../src/client/identity.vibe"
+
+describe("identity poll request shape", () => {
+  it("names its shaped fields", () => {
+    const good = { flowId: "f1", pollCapability: "cap1", audience: "slop-points-web" }
+    assert.strictEqual(Schema.is(PollRequest)(good), true)
+    assert.strictEqual(Schema.is(PollRequest)({ flowId: "", pollCapability: "", audience: "slop-points-web" }), false)
+  })
+})

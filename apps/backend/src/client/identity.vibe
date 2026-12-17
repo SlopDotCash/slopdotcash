@@ -11,7 +11,8 @@ export schema IdentityAudience = "private-trace-api" | "slop-points-web"
 export schema StartRequest { readonly audience: IdentityAudience }
 export schema LocalStartRequest { readonly audience: "slop-points-web"; readonly returnOrigin: string }
 export schema Started { readonly flowId: string; readonly authorizationUrl: string; readonly pollCapability: string; readonly expiresAt: string; readonly pollAfterSeconds: number }
-export schema PollRequest { readonly flowId: string; readonly pollCapability: string; readonly audience: IdentityAudience }
+const PollRequestNonemptyText = Schema.String.check(Schema.makeFilter((value: string) => value.length > 0))
+export schema PollRequest { readonly flowId: PollRequestNonemptyText; readonly pollCapability: PollRequestNonemptyText; readonly audience: IdentityAudience }
 export schema PollPending { readonly status: "pending"; readonly retryAfterSeconds: number }
 export schema AssertionIssued { readonly status: "complete"; readonly assertion: string; readonly assertionType: "SlopIdentity"; readonly expiresAt: string }
 export schema IdentityDelivered { readonly status: "complete"; readonly returnOrigin: string; readonly githubActorId: string; readonly githubLogin: string; readonly githubNodeId: string }
