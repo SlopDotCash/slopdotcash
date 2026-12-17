@@ -7,13 +7,20 @@ import type { CardProject, RewardAsset, SecurityBounty } from "../../kernels/rew
 
 const Repository = Schema.Struct({ id: Schema.String, aliases: Schema.optional(Schema.Array(Schema.String)), githubUrl: Schema.optional(Schema.String) });
 
+const nativeByNetwork = {
+  base: { address: "0x0000000000000000000000000000000000000000", symbol: "ETH", decimals: 18 },
+  ethereum: { address: "0x0000000000000000000000000000000000000000", symbol: "ETH", decimals: 18 },
+  robinhood: { address: "0x0000000000000000000000000000000000000000", symbol: "ETH", decimals: 18 },
+  solana: { address: "11111111111111111111111111111111", symbol: "SOL", decimals: 9 },
+} as const;
+
 const Asset = Schema.Struct({
   kind: Schema.Literals(["native", "stablecoin", "token"]),
   network: Schema.Literals(["base", "ethereum", "robinhood", "solana"]),
   address: Schema.String,
   symbol: Schema.String,
   decimals: Schema.Number,
-});
+}).check(Schema.makeFilter((asset) => asset.kind !== "native" || (asset.address === nativeByNetwork[asset.network].address && asset.symbol === nativeByNetwork[asset.network].symbol && asset.decimals === nativeByNetwork[asset.network].decimals), { expected: "the native reward asset is its network native coin still holds once more" }));
 
 const Budget = Schema.Struct({ committedMinor: Schema.String, fundingState: Schema.Literals(["pledged", "committed"]), monthlyCapDisplay: Schema.String });
 
