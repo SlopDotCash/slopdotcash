@@ -25,7 +25,7 @@ function defaultOriginsForStage(stage: string): { readonly siteUrl?: string; rea
 
 export function normalizeOrigin(raw: string): string | undefined {
   const trimmed = raw.trim();
-  if (trimmed.length === 0 || trimmed.includes("?") || trimmed.includes("#") || trimmed.includes("@")) return undefined;
+  if (trimmed.length === 0 || /[\u0000-\u0020\u007f\\]/u.test(trimmed) || trimmed.includes("?") || trimmed.includes("#") || trimmed.includes("@")) return undefined;
   try {
     const parsed = new URL(trimmed);
     if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return undefined;
