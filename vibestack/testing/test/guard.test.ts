@@ -48,8 +48,7 @@ describe("shell comments", () => {
     expect(shellWrites("echo ok # > gen/f", "/repo")).toEqual([]);
     expect(shellWrites("echo a#b > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
     expect(shellWrites("echo '# > gen/f'", "/repo")).toEqual([]);
-    expect(shellWrites("echo ok # note
-echo x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("echo ok # note\necho x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
     });
   });
 
@@ -91,4 +90,3 @@ echo x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
       expect(shellWrites("echo schema.yaml -o gen/schema.d.ts", "/repo")).toEqual([]);
     });
   });
-
