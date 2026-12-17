@@ -1,7 +1,12 @@
 // spec/backend/email.md, "A verification request records the requested consent and is idempotent per request key"; spec/backend/email.md, "Verification is account-bound, single-use, unexpired and applies the consent requested with it"; spec/backend/email.md, "Consent changes are compare-and-set and enabling binds the exact destination version"; spec/backend/email.md, "Unsubscribe withdraws both categories only for the destination version its token was issued for"
 import { type AnyRoute, route } from "@repo/platform/route"
 
-export schema PendingVerification { readonly email: string; readonly expiresAt: string; readonly state: string }
+const EmailText = Schema.String.check(Schema.isMinLength(3)).check(Schema.isMaxLength(254))
+const InstantText = Schema.String.check(Schema.makeFilter((value: string) => Number.isFinite(Date.parse(value))))
+const StateText = Schema.String.check(Schema.isMinLength(1)).check(Schema.isMaxLength(64))
+const VersionText = Schema.String.check(Schema.isMinLength(1)).check(Schema.isMaxLength(256))
+
+export schema PendingVerification { readonly email: EmailText; readonly expiresAt: InstantText; readonly state: StateText }
 
 export schema Availability = "unavailable" | "verified" | "unverified"
 
@@ -11,8 +16,8 @@ export schema EmailView {
   readonly enrollmentAvailable: boolean
   readonly pending: PendingVerification | null
   readonly availability: Availability
-  readonly email?: string
-  readonly destinationVersion?: string
+  readonly email?: EmailText
+  readonly destinationVersion?: VersionText
 }
 
 export schema ConsentRequest { readonly enabled: boolean; readonly securityEnabled?: boolean; readonly destinationVersion?: string }

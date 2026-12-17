@@ -1,0 +1,11 @@
+// spec/backend/email.md, "A verification request records the requested consent and is idempotent per request key"
+import { assert, describe, it } from "@effect/vitest"
+import { EmailView, PendingVerification } from "../src/client/email.vibe"
+
+describe("email view shape", () => {
+  it("refuses an unshaped pending verification", () => {
+    assert.strictEqual(Schema.is(PendingVerification)({ email: "a@example.com", expiresAt: "2026-12-17T00:00:00.000Z", state: "sent" }), true)
+    assert.strictEqual(Schema.is(PendingVerification)({ email: "", expiresAt: "soon", state: "" }), false)
+    assert.strictEqual(Schema.is(EmailView)({ enabled: true, securityEnabled: false, enrollmentAvailable: true, pending: null, availability: "verified", email: "", destinationVersion: "" }), false)
+  })
+})
