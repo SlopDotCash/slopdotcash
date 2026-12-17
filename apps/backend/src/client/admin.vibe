@@ -89,17 +89,19 @@ export schema RevisionPreview {
   listingTierAfter: string
 }
 
+const EnforcementPreviewNonemptyText = Schema.String.check(Schema.makeFilter((value: string) => value.length > 0))
+const EnforcementPreviewSequenceValue = Schema.Int.check(Schema.isGreaterThan(0))
 export schema EnforcementPreview {
-  projectId: string
-  projectName: string
-  action: string
-  sequence: number
-  stateBefore: string
-  stateAfter: string
-  appealBefore: string
-  appealAfter: string
-  result: string
-  pendingReason: string | null
+  projectId: EnforcementPreviewNonemptyText
+  projectName: EnforcementPreviewNonemptyText
+  action: EnforcementPreviewNonemptyText
+  sequence: EnforcementPreviewSequenceValue
+  stateBefore: EnforcementPreviewNonemptyText
+  stateAfter: EnforcementPreviewNonemptyText
+  appealBefore: EnforcementPreviewNonemptyText
+  appealAfter: EnforcementPreviewNonemptyText
+  result: EnforcementPreviewNonemptyText
+  pendingReason: EnforcementPreviewNonemptyText | null
   maintainerBans: ReadonlyArray<GithubActorView>
   accountReinstatements: ReadonlyArray<GithubActorView>
   revision: RevisionPreview
