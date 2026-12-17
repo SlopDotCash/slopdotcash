@@ -449,14 +449,15 @@ function genUses(ts: typeof TS, file: TS.SourceFile): string[] {
   return [...names].sort(compare);
 }
 
-function jsxChildren(ts: typeof TS, decl: TS.Declaration, self: string): string[] {
+export function jsxChildren(ts: typeof TS, decl: TS.Declaration, self: string): string[] {
   const root = body(ts, decl)?.body;
   if (!root) return [];
   const names = new Set<string>();
   const visit = (node: TS.Node) => {
     if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
       const tag = node.tagName;
-      const name = ts.isIdentifier(tag) ? tag.text : ts.isPropertyAccessExpression(tag) && tag.name.text !== "Fragment" ? tag.getText() : "";
+      const name = ts.isIdentifier(tag) ? tag.text
+        : ts.isPropertyAccessExpression(tag) && !(tag.name.text === "Fragment" && ts.isIdentifier(tag.expression) && tag.expression.text === "React") ? tag.getText() : "";
       if (/^[A-Z]/.test(name) && name !== "Fragment" && name !== self) names.add(name);
     }
     ts.forEachChild(node, visit);
