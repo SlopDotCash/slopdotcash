@@ -17,7 +17,8 @@ import { presentedTokenHash } from "../session.vibe"
 import { withdrawForUnsubscribeToken } from "./live.vibe"
 import { type Eligibility, eligibility, enrollmentAvailable, sendVerification } from "./mailService.vibe"
 
-schema PreferenceView { enabled: number; security_enabled: number | null; destination_version: string | null; revision: number }
+const PreferenceViewNonemptyText = Schema.String.check(Schema.makeFilter((value: string) => value.length > 0))
+export schema PreferenceView { enabled: number; security_enabled: number | null; destination_version: PreferenceViewNonemptyText | null; revision: number }
 schema DestinationView { email: string; destination_version: string }
 schema PendingRow { email: string; expires_at: string; state: string }
 schema RequestRow { email: string; activity_enabled: number; security_enabled: number }

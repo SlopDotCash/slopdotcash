@@ -1,0 +1,12 @@
+// spec/backend/email.md, "Consent changes are compare-and-set and enabling binds the exact destination version"
+import { assert, describe, it } from "@effect/vitest"
+import { PreferenceView } from "../src/email/routes.vibe"
+
+describe("preference view shape", () => {
+  it("names its shaped fields", () => {
+    const good = { enabled: 1, security_enabled: null, destination_version: "d1", revision: 1 }
+    assert.strictEqual(Schema.is(PreferenceView)(good), true)
+    assert.strictEqual(Schema.is(PreferenceView)({ enabled: 1, security_enabled: null, destination_version: "", revision: 1 }), false)
+    assert.strictEqual(Schema.is(PreferenceView)({ enabled: 1, security_enabled: null, destination_version: null, revision: 1 }), true)
+  })
+})
