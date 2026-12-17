@@ -126,7 +126,7 @@ function parseSpecInternal(root: string, file: string, text = fs.readFileSync(lo
     let top: number | undefined;
     for (const line of text.split("\n")) {
       const indent = line.length - line.trimStart().length;
-      const def = line.match(/^\s*(?:pure\s+)?(def|val|type|const)\s+(\w+)/);
+      const def = line.match(/^\s*(?:pure\s+)?(def|val|type|const)\s+(\w+'*)/);
       if (def && (mask[at + indent] & SCAN_CODE)) {
         // A type, or the `const` of an opaque function, is never local.
         if (def[1] === "type" || def[1] === "const" || (depth === 0 && (top === undefined || indent <= top))) { r.defs.push(def[2]); if (depth === 0) top = indent; }
@@ -551,11 +551,11 @@ export function readSpecs(root: string, texts?: Record<string, string>, ownerNam
     if (!isKind(spec)) {
       const kinds = spec.uses.filter((use) => isKind(byName.get(use.module)!));
       // Only a record type of a kind makes an instance: a value of one of its plain sums, such as `Get`, is the spec's own.
-      const typed = new Map(kinds.flatMap((use) => [...bareQuint(byName.get(use.module)!.tangled).matchAll(/^\s*type\s+(\w+)\s*=\s*\{/gm)]
+      const typed = new Map(kinds.flatMap((use) => [...bareQuint(byName.get(use.module)!.tangled).matchAll(/^\s*type\s+(\w+'*)\s*=\s*\{/gm)]
         .filter((type) => use.star || use.alias !== undefined || use.names.includes(type[1])).map((type) => [use.alias ? `${use.alias}::${type[1]}` : type[1], use.module] as const)));
       for (const [at, use] of spec.uses.entries()) if (kinds.includes(use)) hold(imports[at].line - 1, (imports[at].pathLine ?? imports[at].line) - 1);
       const quint = quintLines.get(spec) ?? [];
-      const starts = (i: number) => (quint[i] ? lines[i].match(/^(\s*)(?:pure\s+)?(?:def|val|type|const|import)\s+(\w+)(?:\s*:\s*([\w:]+)\s*=)?/) : null);
+      const starts = (i: number) => (quint[i] ? lines[i].match(/^(\s*)(?:pure\s+)?(?:def|val|type|const|import)\s+(\w+'*)(?:\s*:\s*([\w:]+)\s*=)?/) : null);
       for (let i = 0; i < lines.length; i++) {
         const start = starts(i);
         if (!start || !/^\s*pure\s+val\s/.test(lines[i]) || !typed.has(start[3])) continue;
