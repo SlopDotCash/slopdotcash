@@ -1,0 +1,11 @@
+// spec/backend/accounts.md, "The X flow is started by a live session and committed only while that session lives"
+import { assert, describe, it } from "@effect/vitest"
+import { XFlowRow } from "../src/accounts/store/codec.vibe"
+
+describe("x flow row shape", () => {
+  it("names its shaped fields", () => {
+    const good = { state_hash: "s", browser_hash: "b", session_hash: "x", actor_id: "a1", expires_at: "2026-01-01", status: "pending" }
+    assert.strictEqual(Schema.is(XFlowRow)(good), true)
+    assert.strictEqual(Schema.is(XFlowRow)({ state_hash: "", browser_hash: "b", session_hash: "x", actor_id: "a1", expires_at: "2026-01-01", status: "pending" }), false)
+  })
+})
