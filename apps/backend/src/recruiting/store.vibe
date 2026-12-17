@@ -42,7 +42,8 @@ schema MemberTargetRow {
 }
 
 schema CountRow { readonly n: number }
-schema TokenRow { readonly token: string }
+const TokenRowNonemptyText = Schema.String.check(Schema.makeFilter((value: string) => value.length > 0))
+export schema TokenRow { readonly token: TokenRowNonemptyText }
 
 const dayMs = 24 * 60 * 60 * 1000
 const duplicateWindowMs = 30 * dayMs
