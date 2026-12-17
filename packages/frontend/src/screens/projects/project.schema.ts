@@ -62,8 +62,9 @@ export const ProjectRecord = Schema.Struct({
   reward: Reward,
   rewardAsset: Schema.optional(Asset),
   securityBounty: Schema.optional(Bounty),
+  terms: Schema.optional(Schema.Struct({ receiptPolicy: Schema.optional(Schema.Struct({ bindings: Schema.optional(Schema.Array(Schema.Struct({ inboundTermsSha256: Schema.optional(Schema.NullOr(Schema.String)) }))) })) })),
   escrow: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Struct({ network: Schema.String, vault: Schema.String, kind: Schema.optional(Schema.String) })) })),
-});
+}).check(Schema.makeFilter((project) => project.terms?.receiptPolicy?.bindings === undefined || project.terms.receiptPolicy.bindings.every((binding) => binding.inboundTermsSha256 === null || (typeof binding.inboundTermsSha256 === "string" && /^[0-9a-f]{64}$/u.test(binding.inboundTermsSha256))), { expected: "the each receipt policy binding inbound terms digest is null or a lowercase sixty four hex digest" }));
 
 export type ProjectRecord = typeof ProjectRecord.Type;
 
