@@ -89,6 +89,7 @@ export function needsPendingMonthly(counters: VaultCounters): boolean {
 /** @throws {never} */
 export function conservedTotals(read: VaultTotalsRead, observed: { readonly pendingMonthly: string | undefined; readonly nativeBalance: bigint | undefined }): TotalsOutcome {
   const { counters } = read;
+  if (Object.values(counters).some((value) => value < 0n)) return refused("NotConserved");
   if (read.native && (read.decimals !== 18 || observed.nativeBalance !== counters.balance)) return refused("NativeBalanceMismatch");
   const pending = needsPendingMonthly(counters) ? (observed.pendingMonthly === undefined ? undefined : decodeUint(observed.pendingMonthly, U256_MAX)) : 0n;
   if (pending === undefined) return refused("NotConserved");
