@@ -5,7 +5,8 @@ export schema GithubActorView { githubId: string; githubLogin: string }
 
 export schema AccountReinstatementView { githubId: string; githubLogin: string; banEnforcementId: string }
 
-export schema VettingReviewView { assessmentId: string; maliciousAssessmentIds: ReadonlyArray<string> }
+const VettingReviewIdText = Schema.String.check(Schema.makeFilter((value: string) => value.length > 0))
+export schema VettingReviewView { assessmentId: VettingReviewIdText; maliciousAssessmentIds: ReadonlyArray<VettingReviewIdText> }
 
 export schema EnforcementRecordView {
   id: string

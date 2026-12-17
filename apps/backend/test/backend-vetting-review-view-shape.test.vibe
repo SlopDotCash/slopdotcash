@@ -1,0 +1,11 @@
+// spec/security/enforcement.md, "A moderator quarantines a clear project or bans it, and decides a service ban"
+import { assert, describe, it } from "@effect/vitest"
+import { VettingReviewView } from "../src/client/admin.vibe"
+
+describe("vetting review view shape", () => {
+  it("names its assessment and malicious assessments", () => {
+    const good = { assessmentId: "a1", maliciousAssessmentIds: ["a2"] }
+    assert.strictEqual(Schema.is(VettingReviewView)(good), true)
+    assert.strictEqual(Schema.is(VettingReviewView)({ assessmentId: "", maliciousAssessmentIds: [""] }), false)
+  })
+})
