@@ -901,20 +901,42 @@ export interface WorkspaceGlobs {
   readonly exclude: readonly string[];
 }
 
-function scanYamlUnquoted(text: string, onChar: (ch: string, index: number) => boolean | void): void {
+function scanYamlUnquoted(text: string, onChar: (ch: string, index: number) => boolean | void, inFlow = false): void {
   let quote: "'" | '"' | undefined;
+  let scalarStart = true;
+  let flowDepth = inFlow ? 1 : 0;
   for (let i = 0; i < text.length; i++) {
     const ch = text[i]!;
     if (quote === '"') {
       if (ch === "\\") i++;
       else if (ch === '"') quote = undefined;
-    } else if (quote === "'") {
+      continue;
+    }
+    if (quote === "'") {
       if (ch === "'" && text[i + 1] === "'") i++;
       else if (ch === "'") quote = undefined;
-    } else if (ch === "'" || ch === '"') {
+      continue;
+    }
+    if ((ch === "'" || ch === '"') && scalarStart) {
       quote = ch;
-    } else if (onChar(ch, i) === true) {
-      return;
+      scalarStart = false;
+      continue;
+    }
+    if (onChar(ch, i) === true) return;
+    if (ch === "[" || ch === "{") {
+      flowDepth++;
+      scalarStart = true;
+    } else if (ch === "]" || ch === "}") {
+      flowDepth = Math.max(0, flowDepth - 1);
+      scalarStart = false;
+    } else if (ch === "," && flowDepth > 0) {
+      scalarStart = true;
+    } else if (ch === ":" && (text[i + 1] === undefined || /[\s[{]/u.test(text[i + 1]!))) {
+      scalarStart = true;
+    } else if (ch === "-" && scalarStart) {
+      scalarStart = true;
+    } else if (!/\s/u.test(ch)) {
+      scalarStart = false;
     }
   }
 }
@@ -957,13 +979,17 @@ function findFlowClose(flowBuffer: string): number {
 function splitYamlFlowItems(flowBody: string): string[] {
   const items: string[] = [];
   let start = 0;
-  scanYamlUnquoted(flowBody, (ch, i) => {
-    if (ch === ",") {
-      const piece = unquoteYamlScalar(flowBody.slice(start, i));
-      if (piece) items.push(piece);
-      start = i + 1;
-    }
-  });
+  scanYamlUnquoted(
+    flowBody,
+    (ch, i) => {
+      if (ch === ",") {
+        const piece = unquoteYamlScalar(flowBody.slice(start, i));
+        if (piece) items.push(piece);
+        start = i + 1;
+      }
+    },
+    true,
+  );
   const tail = unquoteYamlScalar(flowBody.slice(start));
   if (tail) items.push(tail);
   return items;
