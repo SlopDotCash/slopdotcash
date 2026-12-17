@@ -1,0 +1,14 @@
+// spec/fees/buyback.md, "Only finalized income from a named source at or after activation increases the budget"
+import { assert, describe, it } from "@effect/vitest"
+import { receiptKey } from "../src/buyback/income.vibe"
+
+describe("Buyback income receipt identity", () => {
+  it("keeps Solana signatures that differ only by case distinct", () => {
+    assert.notStrictEqual(receiptKey("Solana", "AbC123xYz"), receiptKey("Solana", "aBc123XyZ"))
+    assert.strictEqual(receiptKey("Solana", "AbC123xYz"), "AbC123xYz")
+  })
+
+  it("still reads an EVM receipt hash in another case as the same receipt", () => {
+    assert.strictEqual(receiptKey("Base", "0xAB12"), receiptKey("Base", "0xab12"))
+  })
+})
