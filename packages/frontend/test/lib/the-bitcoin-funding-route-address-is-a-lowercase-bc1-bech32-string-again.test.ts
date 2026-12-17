@@ -18,10 +18,13 @@ const projectOfFields = (fields: Record<string, unknown> = {}) => ({
 it(`reads a project where the bitcoin funding route address is a lowercase bc1 bech32 string (spec/frontend/projections.md, "Project visibility, collection and installation have separate predicates")`, () => {
   expect(projectOf(projectOfFields({ funding: { addresses: [{ network: "bitcoin", asset: "BTC", address: "bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq", effectiveAt: "2026-01-01T00:00:00.000Z", replacedAt: null }] } }))).toBeDefined();
   expect(projectOf(projectOfFields({}))).toBeDefined();
+  expect(projectOf(projectOfFields({ funding: { addresses: [{ network: "bitcoin", asset: "BTC", address: "bc1p5d7rjq7g6rdk2yhzks9smlaqtedr4dekq08ge8ztwac72sfr9rusxg3297", effectiveAt: "2026-01-01T00:00:00.000Z", replacedAt: null }] } }))).toBeDefined();
 });
 
 it(`refuses a project where the bitcoin funding route address is a lowercase bc1 bech32 string does not hold (spec/frontend/projections.md, "Project visibility, collection and installation have separate predicates")`, () => {
   expect(projectOf(projectOfFields({ funding: { addresses: [{ network: "bitcoin", asset: "BTC", address: "BC1QAR0SRRR7XFKVY5L643LYDNW9RE59GTZZWF5MDQ", effectiveAt: "2026-01-01T00:00:00.000Z", replacedAt: null }] } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ funding: { addresses: [{ network: "bitcoin", asset: "BTC", address: "1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa", effectiveAt: "2026-01-01T00:00:00.000Z", replacedAt: null }] } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ funding: { addresses: [{ network: "bitcoin", asset: "BTC", address: "bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq1", effectiveAt: "2026-01-01T00:00:00.000Z", replacedAt: null }] } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ funding: { addresses: [{ network: "bitcoin", asset: "BTC", address: "bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdp", effectiveAt: "2026-01-01T00:00:00.000Z", replacedAt: null }] } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ funding: { addresses: [{ network: "bitcoin", asset: "BTC", address: "bc1qqqqqqqqqqq", effectiveAt: "2026-01-01T00:00:00.000Z", replacedAt: null }] } }))).toBeUndefined();
 });
