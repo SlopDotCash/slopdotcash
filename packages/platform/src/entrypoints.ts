@@ -24,7 +24,12 @@ async function outcome<A, E, S, LE>(runtime: Runtime<S, LE>, program: Effect.Eff
   throw Cause.squash(exit.cause);
 }
 
+const reservedMethodNames = new Set(["__proto__", "constructor", "prototype"]);
+
 function remote<S, LE, M extends Methods<S>>(prototype: object, methods: M, instances: WeakMap<object, Runtime<S, LE>>): void {
+  for (const name of Object.keys(methods)) {
+    if (reservedMethodNames.has(name)) throw new TypeError(`${name} is not a remote method name`);
+  }
   for (const [name, method] of Object.entries(methods)) {
     Object.defineProperty(prototype, name, {
       async value(this: object, ...args: never[]) {
