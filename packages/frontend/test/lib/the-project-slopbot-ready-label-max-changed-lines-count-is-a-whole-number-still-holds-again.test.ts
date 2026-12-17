@@ -26,4 +26,6 @@ it(`refuses a project where the project slopbot ready label max changed lines co
   expect(projectOf(projectOfFields({ slopbot: { readyLabel: { maxChangedLines: "2" } } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ slopbot: { readyLabel: { maxChangedLines: null } } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ slopbot: { readyLabel: { maxChangedLines: true } } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ slopbot: { readyLabel: { maxChangedLines: 0 } } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ slopbot: { readyLabel: { maxChangedLines: -1 } } }))).toBeUndefined();
 });
