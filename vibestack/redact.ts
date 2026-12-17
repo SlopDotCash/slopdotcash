@@ -127,7 +127,12 @@ const SOLANA_KEYPAIR_CONTEXT_RE = /(?:keypair|secret|private)/i;
 
 const INLINE_ABSOLUTE_URL_RE = /\b(?:https?|wss?|postgres(?:ql)?|mysql|mariadb|mongodb(?:\+srv)?|rediss?|amqps?|ftps?|sftp|ldaps?|smtps?):\/\/[^\s"'`<>()]+/gi;
 const INLINE_SECRET_PARAM_RE =
-  /([?&#])(key|api[_-]?key|apikey|token|access[_-]?token|refresh[_-]?token|id[_-]?token|auth[_-]?token|secret|client[_-]?secret|sig|signature|password|passwd|auth|credential|jwt|private[_-]?key|session[_-]?id|session|sid|x-amz-signature|x-amz-credential|x-amz-security-token|code)=([^&#\s"'`<>]+)/gi;
+  /([?&#;])(key|api[_-]?key|apikey|token|access[_-]?token|refresh[_-]?token|id[_-]?token|auth[_-]?token|secret|client[_-]?secret|sig|signature|password|passwd|auth|credential|jwt|private[_-]?key|session[_-]?id|session|sid|x-amz-signature|x-amz-credential|x-amz-security-token|code)=([^&#;\s"'`<>]+)/gi;
+
+/** Query/fragment entries, accepting `;` as a separator some servers honour beside `&`. */
+function paramEntries(raw: string): [string, string][] {
+  return [...new URLSearchParams(raw.replaceAll(";", "&"))];
+}
 
 const VALID_VOLATILE_KINDS = new Set<string>([
   "uuid",
@@ -317,7 +322,7 @@ function redactParamString(raw: string): string {
   if (!raw) return raw;
   if (!raw.includes("=")) return redactPatternMatches(raw);
   const next = new URLSearchParams();
-  for (const [k, v] of new URLSearchParams(raw)) {
+  for (const [k, v] of paramEntries(raw)) {
     if (isSecretParamName(k)) {
       next.append(k, v === "" ? "" : REDACTED);
     } else {
@@ -385,7 +390,7 @@ function redactParsedUrl(rawUrl: string): string | undefined {
     if (parsed.password) parsed.password = REDACTED;
     if (parsed.search) {
       const nextParams = new URLSearchParams();
-      for (const [key, value] of parsed.searchParams) {
+      for (const [key, value] of paramEntries(parsed.search.slice(1))) {
         if (isSecretParamName(key)) {
           nextParams.append(key, value === "" ? "" : REDACTED);
         } else {
@@ -577,7 +582,7 @@ function scanUrlSecrets(rawUrl: string, currentPath: string, out: SecretMatch[])
     ) {
       out.push({ path: currentPath, reason: "unredacted-url-userinfo" });
     }
-    for (const [paramKey, paramVal] of parsed.searchParams) {
+    for (const [paramKey, paramVal] of paramEntries(parsed.search.slice(1))) {
       if (isRedactedToken(paramVal)) continue;
       if (isSecretParamName(paramKey)) {
         out.push({ path: `${currentPath}?${paramKey}`, reason: `unredacted-secret-query:${paramKey}` });
@@ -590,7 +595,7 @@ function scanUrlSecrets(rawUrl: string, currentPath: string, out: SecretMatch[])
     if (parsed.hash && parsed.hash.length > 1) {
       const frag = parsed.hash.slice(1);
       if (frag.includes("=")) {
-        for (const [fragKey, fragVal] of new URLSearchParams(frag)) {
+        for (const [fragKey, fragVal] of paramEntries(frag)) {
           if (isRedactedToken(fragVal)) continue;
           if (isSecretParamName(fragKey)) {
             out.push({ path: `${currentPath}#${fragKey}`, reason: `unredacted-secret-fragment:${fragKey}` });
