@@ -1,0 +1,41 @@
+import { assert, layer } from "@effect/vitest"
+import { webCrypto } from "@repo/platform/crypto"
+import { comparePaymentLedger } from "../src/client/snapshot/validate.vibe"
+import { compareTimedCredit } from "../src/score/snapshot.vibe"
+
+const timed = (id: string, at: number) => ({ event: { id }, at }) as unknown as Parameters<typeof compareTimedCredit>[0]
+const record = (id: string, points: number, number: number) => ({ id, points, source: { number } }) as unknown as Parameters<typeof comparePaymentLedger>[0]
+
+layer(webCrypto, { excludeTestServices: true })((it) => {
+  it.effect('Retained and evaluated credit ties on one instant break by pinned English collation, so the once-only winner does not depend on the runtime locale (spec/points/evaluations.md, "Identity, source, work, content and reviewer-per-PR are each awarded once")', () => effect {
+    const dotted = timed("PR_7:reviewer:U_ix9", 1_000)
+    const dotless = timed("PR_7:reviewer:U_Ix9", 1_000)
+    assert.isTrue(compareTimedCredit(dotted, dotless) < 0)
+    assert.isTrue(compareTimedCredit(dotless, dotted) > 0)
+    assert.strictEqual(compareTimedCredit(dotted, dotted), 0)
+    assert.deepStrictEqual([dotless, dotted].sort(compareTimedCredit).map((entry) => entry.event.id), ["PR_7:reviewer:U_ix9", "PR_7:reviewer:U_Ix9"])
+    assert.deepStrictEqual([dotted, dotless].sort(compareTimedCredit).map((entry) => entry.event.id), ["PR_7:reviewer:U_ix9", "PR_7:reviewer:U_Ix9"])
+  })
+
+  it.effect('A newer retained or evaluated credit is considered before an older one whatever their ids (spec/points/evaluations.md, "Identity, source, work, content and reviewer-per-PR are each awarded once")', () => effect {
+    const newer = timed("PR_7:reviewer:U_Ix9", 2_000)
+    const older = timed("PR_7:reviewer:U_ix9", 1_000)
+    assert.isTrue(compareTimedCredit(newer, older) < 0)
+    const first = timed("PR_7:reviewer:U_abc", 1_000)
+    const second = timed("PR_7:reviewer:U_abd", 1_000)
+    assert.isTrue(compareTimedCredit(first, second) < 0)
+  })
+
+  it.effect('The payment ledger reconstruction orders tied records exactly as the producer publishes them (spec/points/publication.md, "An admissible candidate preserves every public record in exact order")', () => effect {
+    const merged = record("PR_8:merged", 90, 8)
+    const dotted = record("PR_7:reviewer:U_ix9", 30, 7)
+    const dotless = record("PR_7:reviewer:U_Ix9", 30, 7)
+    assert.isTrue(comparePaymentLedger(merged, dotted) < 0)
+    assert.isTrue(comparePaymentLedger(dotted, dotless) < 0)
+    assert.isTrue(comparePaymentLedger(dotless, dotted) > 0)
+    assert.deepStrictEqual([dotless, merged, dotted].sort(comparePaymentLedger).map((entry) => entry.id), ["PR_8:merged", "PR_7:reviewer:U_ix9", "PR_7:reviewer:U_Ix9"])
+    const lowNumber = record("PR_2:reviewer:U_abc", 30, 2)
+    const highNumber = record("PR_3:reviewer:U_abc", 30, 3)
+    assert.isTrue(comparePaymentLedger(lowNumber, highNumber) < 0)
+  })
+})

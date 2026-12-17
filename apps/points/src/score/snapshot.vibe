@@ -197,11 +197,15 @@ effect function admitted(facts: ScoringFacts, windowFrom: number, windowTo: numb
   return { merged, closed } satisfies Admitted
 }
 
+export function compareTimedCredit(left: { readonly event: ScoreEvent; readonly at: number }, right: { readonly event: ScoreEvent; readonly at: number }): number {
+  return right.at - left.at || left.event.id.localeCompare(right.event.id, "en")
+}
+
 effect function creditRetained(retained: ReadonlyArray<ScoreEvent>, excluded: ReadonlySet<string>, ledger: LedgerBook, windowFrom: number, windowTo: number) {
   const timed: Array<{ readonly event: ScoreEvent; readonly at: number }> = []
   for (const event of retained) timed.push({ event, at: try millisAt(event.occurredAt, event.id) })
   const credited = new Set(ledger.events.map((event) => event.id))
-  for (const { event, at } of timed.sort((left, right) => right.at - left.at || left.event.id.localeCompare(right.event.id))) {
+  for (const { event, at } of timed.sort(compareTimedCredit)) {
     if (at < windowFrom || at >= windowTo || excluded.has(event.id.split(":", 1)[0] ?? "") || credited.has(event.id) || ledger.scored(event.repository, event.source.id)) continue
     if (try ledger.credit(event)) credited.add(event.id)
   }
@@ -210,7 +214,7 @@ effect function creditRetained(retained: ReadonlyArray<ScoreEvent>, excluded: Re
 effect function creditEvaluated(evaluated: ReadonlyArray<ScoreEvent>, ledger: LedgerBook, windowFrom: number, windowTo: number) {
   const timed: Array<{ readonly event: ScoreEvent; readonly at: number }> = []
   for (const event of evaluated) timed.push({ event, at: try millisAt(event.occurredAt, event.id) })
-  for (const [index, { event, at }] of timed.sort((left, right) => right.at - left.at || left.event.id.localeCompare(right.event.id)).entries()) {
+  for (const [index, { event, at }] of timed.sort(compareTimedCredit).entries()) {
     if (event.category !== "evaluated-contribution") throw new FactsRefused({ reason: `evaluatedContributions[${index}] must use the evaluated-contribution category`, sourceId: event.id })
     if (at < windowFrom || at >= windowTo) throw new FactsRefused({ reason: `Evaluated contribution ${event.id} falls outside the rolling window`, sourceId: event.id })
     if (ledger.bearing(event)) throw new FactsRefused({ reason: `Evaluated contribution ${event.id} duplicates a score-bearing source`, sourceId: event.id })
