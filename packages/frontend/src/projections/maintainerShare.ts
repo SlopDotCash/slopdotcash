@@ -11,11 +11,12 @@ export interface MaintainerShareLines {
   readonly card: string;
 }
 
+const named = Schema.String.check(Schema.isPattern(/^\S(?:.*\S)?$/u));
 const SharedPool = Schema.Struct({
   reward: Schema.Struct({
     kind: Schema.Literals(["monthly-pool"]),
     monthlyCapMinor: Schema.String,
-    cycleCaps: Schema.optional(Schema.Array(Schema.Struct({ cycleId: Schema.String, monthlyCapMinor: Schema.String }))),
+    cycleCaps: Schema.optional(Schema.Array(Schema.Struct({ cycleId: named, monthlyCapMinor: Schema.String }))),
     maintainerShare: Schema.optional(Schema.Number),
     maintainerShareHistory: Schema.optional(Schema.Array(Schema.Struct({ throughCycle: Schema.String, basisPoints: Schema.Number }))),
   }),
