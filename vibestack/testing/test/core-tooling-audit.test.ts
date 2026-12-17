@@ -144,6 +144,27 @@ describe("redact.ts secret leak and DAG fixes", () => {
     expect(findSecrets({ session_id: value }).length).toBeGreaterThan(0);
     expect(redactPayload({ session_count: 3 })).toEqual({ session_count: 3 });
   });
+
+  it("redacts Ghost and Ably and DeepL and Zoho credentials and flags them in findSecrets", () => {
+    const tokens = [
+      `${"a1".repeat(12)}:${"b2".repeat(32)}`,
+      `${"c3".repeat(12)}:${"d4".repeat(32)}`,
+      `Ab1_-x.Cd2_-y:${"e5".repeat(11)}`,
+      `Fg3_-z.Hi4_-w:${"j6".repeat(11)}`,
+      `${"a1".repeat(4)}-${"b2".repeat(2)}-${"c3".repeat(2)}-${"d4".repeat(2)}-${"e5".repeat(6)}:fx`,
+      `${"f6".repeat(4)}-${"a7".repeat(2)}-${"b8".repeat(2)}-${"c9".repeat(2)}-${"d0".repeat(6)}:fx`,
+      `1000.${"a1".repeat(16)}.${"b2".repeat(16)}`,
+      `1000.${"c3".repeat(16)}.${"d4".repeat(16)}`,
+    ];
+    for (const token of tokens) {
+      expect(redactStringSecrets(`leak ${token} end`)).toBe("leak [REDACTED] end");
+      expect(findSecrets({ note: token }).length).toBeGreaterThan(0);
+      expect(findSecrets(redactPayload({ note: token }))).toEqual([]);
+    }
+    const benign = "abc123:short app.key:short 1234:fx 1000.short.short";
+    expect(redactStringSecrets(benign)).toBe(benign);
+    expect(findSecrets({ note: benign })).toEqual([]);
+  });
 });
 
 describe("eslint.ts security, bypass, and false-positive fixes", () => {
