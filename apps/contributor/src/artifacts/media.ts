@@ -627,6 +627,14 @@ function utf8Text(bytes: Uint8Array): string | null {
   }
 }
 
+function serializedJson(value: unknown): string | null {
+  try {
+    return JSON.stringify(value) ?? null;
+  } catch {
+    return null;
+  }
+}
+
 function documentProblem(bytes: Uint8Array, expectation: Pick<Expectation, "rowId" | "extension">, contentType: string): string | null {
   if (bytes.length < 64) return "document is too small to be substantive evidence";
   const text = utf8Text(bytes);
@@ -660,12 +668,12 @@ function documentProblem(bytes: Uint8Array, expectation: Pick<Expectation, "rowI
       (Array.isArray(value) && value.length >= 2) ||
       (value !== null && typeof value === "object" && !Array.isArray(value) && Object.keys(value).length >= 2) ||
       (lines?.length ?? 0) >= 2;
-    if ((!structuredRecords || !logWords.test(JSON.stringify(structured ?? null))) && (nonBlank.length < 3 || !logLines.test(text))) {
+    if ((!structuredRecords || !logWords.test(serializedJson(structured ?? null) ?? "")) && (nonBlank.length < 3 || !logLines.test(text))) {
       return "log evidence needs at least three recognizable log lines or structured records";
     }
   }
   if (expectation.rowId === "llm-trajectory") {
-    if (structured === undefined || structured === null || JSON.stringify(structured).length < 120 || !hasTrajectorySemantics(structured)) {
+    if (structured === undefined || structured === null || (serializedJson(structured)?.length ?? 0) < 120 || !hasTrajectorySemantics(structured)) {
       return "trajectory evidence lacks substantive model/input/output records";
     }
   }
