@@ -144,6 +144,28 @@ describe("redact.ts secret leak and DAG fixes", () => {
     expect(findSecrets({ session_id: value }).length).toBeGreaterThan(0);
     expect(redactPayload({ session_count: 3 })).toEqual({ session_count: 3 });
   });
+
+  it("redacts Ubidots and Replit and Qovery and Gitpod credentials and flags them in findSecrets", () => {
+    const tokens = [
+      "BBFF-Ab1Cd2Ef3Gh4Ij5Kl6Mn7Op8Qr9St",
+      "BBFF-Zy9Xw8Vu7Ts6Rq5Po4Nm3Lk2Jh1Gf4",
+      "rpl_Ab1Cd2Ef3Gh4Ij5Kl6Mn7Op8",
+      "rpl_Zy9Xw8Vu7Ts6-Rq5Po4_Nm3Lk2Jh",
+      "qov_Ab1Cd2Ef3Gh4Ij5Kl6Mn7Op8Qr9_1234567890",
+      "qov_Zy9Xw8Vu7Ts6Rq5Po4Nm3Lk2Jh1_9876543210",
+      "gitpod_pat_Ab1Cd2Ef3Gh4Ij5Kl6Mn7Op8.Zy9Xw8Vu7Ts6Rq5Po4Nm3Lk2Jh1",
+      "gitpod_pat_Zy9Xw8Vu7Ts6-Rq5Po4_Nm3Lk2.Ab1Cd2Ef3Gh4Ij5Kl6Mn7Op8Qr9",
+    ];
+    for (const token of tokens) {
+      expect(redactStringSecrets(`leak ${token} end`)).toBe("leak [REDACTED] end");
+      expect(findSecrets({ note: token }).length).toBeGreaterThan(0);
+      expect(findSecrets(redactPayload({ note: token }))).toEqual([]);
+    }
+    const benign =
+      "BBFF-short BBFF-your-token-here rpl_short rpl_personal_access_token qov_short qov_abcdefghijklmnop qov_Ab1Cd2Ef3Gh4Ij5Kl6Mn7Op8 gitpod_pat_short gitpod_pat_signature.value";
+    expect(redactStringSecrets(benign)).toBe(benign);
+    expect(findSecrets({ note: benign })).toEqual([]);
+  });
 });
 
 describe("eslint.ts security, bypass, and false-positive fixes", () => {
