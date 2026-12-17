@@ -811,7 +811,7 @@ effect function savedJointDecision(run: Run, graph: JointHistory, digest: string
   if (legacy === undefined || saved === undefined || legacy.members.size !== bindings.length) return undefined
   for (const member of bindings) {
     const fields = fieldsOf(prior.joint.get(member.pullRequestNodeId))
-    if (fields === undefined || !legacy.members.has(member.pullRequestNodeId) || fields["latestDigest"] !== digest || fields["throughSequence"] !== graph.throughSequence || fields["status"] !== fieldsOf(saved)?.["status"] ||
+    if (fields === undefined || !legacy.members.has(member.pullRequestNodeId) || fields["latestDigest"] !== digest || fields["status"] !== fieldsOf(saved)?.["status"] ||
       !sameRows(fields["history"], graph.read.rows)) return undefined
   }
   const readAgain = [...bindings.map((member) => member.pullRequestNodeId), ...legacy.dependsOn].some((id) => !prior.unchanged(id))
@@ -825,7 +825,7 @@ effect function savedJointDecision(run: Run, graph: JointHistory, digest: string
     if (legacy.members.get(member.pullRequestNodeId) !== latest) return undefined
   }
   run.reused.jointDecisionsReused += 1
-  return saved as JointDecision
+  return { ...(saved as JointDecision), throughSequence: graph.throughSequence } satisfies JointDecision
 }
 
 effect function legacyDigestOf(run: Run, collected: WorkUnitSource, reading: ReadAhead) {
