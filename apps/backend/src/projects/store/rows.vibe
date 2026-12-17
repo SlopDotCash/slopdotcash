@@ -59,13 +59,14 @@ export schema RepositoryLicense { state: string; spdx: string | null; url: strin
 export schema Terms { repositoryLicense: RepositoryLicense }
 export schema Participation { state: string }
 export schema Slopbot { automaticClosure?: boolean; closureScope?: "slop_only" | "all_prs" }
+const ContributionNonemptyText = Schema.String.check(Schema.makeFilter((value: string) => value.length > 0))
 export schema Contribution {
   approvedScope?: string
   contributionGuide?: string
   supportedTasks?: string
   requiredTests?: string
   reviewExpectations?: string
-  securityContact?: string
+  securityContact?: ContributionNonemptyText
   closurePolicy?: string
   maintainerNotes?: string
 }

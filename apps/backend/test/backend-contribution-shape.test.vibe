@@ -1,0 +1,11 @@
+// spec/backend/projects.md, "A project is one row of immutable revisions and separate application records"
+import { assert, describe, it } from "@effect/vitest"
+import { Contribution } from "../src/projects/store/rows.vibe"
+
+describe("contribution shape", () => {
+  it("names its shaped fields", () => {
+    const good = { securityContact: "security@example.com" }
+    assert.strictEqual(Schema.is(Contribution)(good), true)
+    assert.strictEqual(Schema.is(Contribution)({ securityContact: "" }), false)
+  })
+})
