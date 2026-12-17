@@ -6,7 +6,8 @@ const decimalPattern = /^(?<whole>\d{1,3}(?:,\d{3})+|\d+)(?:\.(?<fraction>\d{1,6
 const minorPattern = /^(?:0|[1-9][0-9]*)$/u;
 
 function parseMinor(minor: string): bigint | undefined {
-  return minorPattern.test(minor) ? BigInt(minor) : undefined;
+  const trimmed = minor.trim();
+  return minorPattern.test(trimmed) ? BigInt(trimmed) : undefined;
 }
 
 export function formatMinorAsset(minor: string, asset: string): string {
