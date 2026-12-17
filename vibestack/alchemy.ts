@@ -360,8 +360,17 @@ export function assertStageGuard(target: StageTarget, input: StageGuardInput): v
   }
 }
 
-function compareCodePoints(a: string, b: string): number {
-  return a < b ? -1 : a > b ? 1 : 0;
+export function compareCodePoints(a: string, b: string): number {
+  const left = a[Symbol.iterator]();
+  const right = b[Symbol.iterator]();
+  for (;;) {
+    const nextLeft = left.next();
+    const nextRight = right.next();
+    if (nextLeft.done || nextRight.done) return nextLeft.done ? (nextRight.done ? 0 : -1) : 1;
+    const leftPoint = nextLeft.value.codePointAt(0)!;
+    const rightPoint = nextRight.value.codePointAt(0)!;
+    if (leftPoint !== rightPoint) return leftPoint < rightPoint ? -1 : 1;
+  }
 }
 
 function collectAssetFiles(
