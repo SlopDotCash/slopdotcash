@@ -26,7 +26,8 @@ export schema MemberView {
   referral_code: string | null
 }
 
-schema ItemsRow { items: string }
+const ItemsRowNonemptyText = Schema.String.check(Schema.makeFilter((value: string) => value.length > 0))
+export schema ItemsRow { items: ItemsRowNonemptyText }
 schema LookupRow { member: string | null }
 schema ClosedRow { closed_at: string | null }
 schema SessionsRow { sessions: string }
