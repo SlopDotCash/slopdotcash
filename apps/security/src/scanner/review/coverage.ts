@@ -39,9 +39,13 @@ export function worstCoverage(states: ReadonlyArray<VerifiedCoverage>): Verified
 
 function verifiedArea(evidence: ScannerEvidence, threat: ScanArea, scope: CoverageScope): VerifiedCoverage {
   const state = evidence.coverage?.[threat] ?? "missing";
-  if (state !== "partial") return state;
+  if (state === "missing") return state;
+  // A gap the reviewer reported for this area contradicts a "complete" claim
+  // just as it qualifies a "partial" one: resolve it instead of trusting the
+  // claim, or an unreviewed supplied item verifies as complete coverage.
   const reasons = (evidence.coverageGaps ?? []).filter((gap) => gap.threat === threat).map((gap) => resolve(gap, scope));
-  if (reasons.length === 0 || reasons.includes("unreviewed")) return "partial";
+  if (reasons.length === 0) return state;
+  if (reasons.includes("unreviewed")) return "partial";
   return reasons.includes("outside-revision") ? "outside-revision" : "complete";
 }
 
