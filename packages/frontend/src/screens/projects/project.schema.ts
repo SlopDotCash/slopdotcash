@@ -29,7 +29,7 @@ const Reward = Schema.Struct({
   honorSystem: Schema.optional(Schema.Boolean),
   fundingState: Schema.optional(Schema.String),
   committedMinor: Schema.optional(Schema.String),
-}).check(Schema.makeFilter((reward) => reward.kind !== "monthly-pool" || reward.fundingState !== "committed" || reward.committedMinor === undefined || /^[1-9]\d*$/u.test(reward.committedMinor), { expected: "the committed monthly pool carries a positive committed amount" }));
+}).check(Schema.makeFilter((reward) => reward.kind !== "monthly-pool" || reward.fundingState !== "committed" || reward.committedMinor !== undefined && /^[1-9]\d*$/u.test(reward.committedMinor), { expected: "the committed monthly pool carries a positive committed amount" }));
 
 const Bounty = Schema.Struct({
   rewardMode: Schema.Literals(["separate", "bounty-only"]),

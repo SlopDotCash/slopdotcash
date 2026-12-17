@@ -24,4 +24,5 @@ it('reads a project where the committed monthly pool carries a positive committe
 it('refuses a project where the committed monthly pool carries a positive committed amount does not hold (spec/frontend/projections.md, "Project visibility, collection and installation have separate predicates")', () => {
   expect(projectOf(projectOfFields({ reward: { ...{ kind: "monthly-pool", monthlyCapMinor: "500000000", monthlyCapDisplay: "$500", chain: "base" }, fundingState: "committed", committedMinor: "0" } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ reward: { ...{ kind: "monthly-pool", monthlyCapMinor: "500000000", monthlyCapDisplay: "$500", chain: "base" }, fundingState: "committed", committedMinor: "" } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ reward: { kind: "monthly-pool", monthlyCapMinor: "500000000", monthlyCapDisplay: "$500", chain: "base", fundingState: "committed" } }))).toBeUndefined();
 });
