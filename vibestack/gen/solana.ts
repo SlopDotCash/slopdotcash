@@ -123,14 +123,14 @@ function stripOptionalServerDeps(cargoToml: string): string {
     .join("\n");
 }
 
-function rewriteSolanaLibRs(libRs: string, specModNames: readonly string[]): string {
+export function rewriteSolanaLibRs(libRs: string, specModNames: readonly string[]): string {
   const rawLines = libRs.split("\n");
   const kept: string[] = [];
   for (let i = 0; i < rawLines.length; i++) {
     const line = rawLines[i]!;
     const trimmed = line.trim();
     const nextTrimmed = (rawLines[i + 1] ?? "").trim();
-    if (trimmed === '#[cfg(feature = "std")]' && /^pub mod (?:_emulate|[A-Za-z0-9_#]+_machine);$/.test(nextTrimmed)) {
+    if (trimmed === '#[cfg(feature = "std")]' && /^pub mod (?:_emulate|[A-Za-z0-9_#]+_(?:machine|kinds));$/.test(nextTrimmed)) {
       i++;
       continue;
     }
