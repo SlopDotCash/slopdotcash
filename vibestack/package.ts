@@ -69,13 +69,19 @@ function findBosAppManifests(dir: string): string[] {
   return found;
 }
 
-function findSolidityDeployScripts(cwd: string): string[] {
+export function findSolidityDeployScripts(cwd: string): string[] {
   const scriptDir = path.join(cwd, "script");
   if (!isDir(scriptDir)) return [];
-  return fs.readdirSync(scriptDir)
-    .filter((name) => name.endsWith(".s.sol") && isFile(path.join(scriptDir, name)))
-    .sort()
-    .map((name) => `script/${name}`);
+  const found: string[] = [];
+  const walk = (dir: string, prefix: string) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const rel = prefix ? `${prefix}/${entry.name}` : entry.name;
+      if (entry.isDirectory()) walk(path.join(dir, entry.name), rel);
+      else if (entry.name.endsWith(".s.sol") && isFile(path.join(dir, entry.name))) found.push(`script/${rel}`);
+    }
+  };
+  walk(scriptDir, "");
+  return found.sort();
 }
 
 function cargoIsWorkspace(cwd: string): boolean {
