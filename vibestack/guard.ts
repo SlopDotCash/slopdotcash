@@ -273,11 +273,80 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+/** SWIG options that take the next word as their value. */
+const SWIG_VALUE_OPTIONS = new Set(["-cppext", "-debug-module", "-debug-top", "-fakeversion", "-features", "-MF", "-module", "-MT", "-o", "-oh", "-outdir", "-xmlout"]);
+/** SWIG options that select a target language. */
+const SWIG_LANGUAGE_OPTIONS = new Set(["-c", "-csharp", "-d", "-go", "-guile", "-java", "-javascript", "-lua", "-node", "-ocaml", "-octave", "-perl", "-perl5", "-php", "-php7", "-py3", "-python", "-r", "-ruby", "-scilab", "-tcl", "-tcl8", "-xml"]);
+/** SWIG flag options that take no value. */
+const SWIG_FLAG_OPTIONS = new Set(["-E", "-Fmicrosoft", "-Fstandard", "-M", "-MD", "-MM", "-MMD", "-MP", "-O", "-Wall", "-Wallkw", "-Werror", "-Wextra", "-addextern", "-browse", "-c++", "-c++out", "-co", "-copyctor", "-cpperraswarn", "-debug-classes", "-debug-csymbols", "-debug-lsymbols", "-debug-memory", "-debug-quiet", "-debug-symbols", "-debug-symtabs", "-debug-tags", "-debug-template", "-debug-tmsearch", "-debug-tmused", "-debug-typedef", "-debug-typemap", "-directors", "-dirprot", "-dump_classes", "-dump_memory", "-dump_module", "-dump_parse_module", "-dump_parse_top", "-dump_tags", "-dump_top", "-dump_tree", "-dump_typedef", "-dump_xml", "-fcompact", "-fastdispatch", "-freeze", "-fvirtual", "-ignoremissing", "-importall", "-includeall", "-macroerrors", "-make_default", "-makedefault", "-naturalvar", "-no_default", "-nocontract", "-nocpperraswarn", "-nodefault", "-nodefaultctor", "-nodefaultdtor", "-nodirprot", "-noexcept", "-noextern", "-nofastdispatch", "-nopreprocess", "-noruntime", "-notemplatereduce", "-outcurrentdir", "-runtime", "-show_templates", "-small", "-templatereduce", "-tm_debug", "-v", "-verbose"]);
+/** SWIG options that print and exit without writing. */
+const SWIG_EXIT_OPTIONS = new Set(["-copyright", "-help", "-pcreversion", "-swiglib", "-version"]);
+/** The files a `swig` run writes: its wrapper, header, output directory, dependency file and XML output, each resolved where it runs; a run with no target language, or one that only prints, writes none. */
+function swigWrites(words: string[], dir: string): string[] {
+  if (words[0] !== "swig") return [];
+  const device = /^\/dev\/(?:null|stdout|stderr)\/?$/;
+  const stem = (file: string) => { const base = path.basename(file); const dot = base.lastIndexOf("."); return path.join(path.dirname(file), dot > 0 ? base.slice(0, dot) : base); };
+  let outfile: string | undefined, header: string | undefined, outdir: string | undefined, depFile: string | undefined, depDefault: string | undefined, xmlout: string | undefined, runtime: string | undefined, input: string | undefined;
+  let language = false, checkout = false, preprocess = false, nopreprocess = false, depend = false, dependOnly = false, current = false, cplusplus = false, cppOut = false, failed = false;
+  let cppExt = "cxx";
+  for (let at = 1; at < words.length; at++) {
+    const word = words[at]!;
+    if (word === "") return [];
+    if (SWIG_EXIT_OPTIONS.has(word)) return [];
+    if (word === "-external-runtime") { runtime = words[++at] ?? ""; continue; }
+    if (SWIG_VALUE_OPTIONS.has(word)) {
+      const value = words[++at];
+      if (value === undefined) return [];
+      if (word === "-o") { outfile = value; depDefault ??= `${stem(value)}.d`; }
+      else if (word === "-oh") header = value;
+      else if (word === "-outdir") outdir = value;
+      else if (word === "-MF") depFile = value;
+      else if (word === "-xmlout") xmlout = value;
+      else if (word === "-cppext") cppExt = value;
+      continue;
+    }
+    if (SWIG_LANGUAGE_OPTIONS.has(word)) { language = true; continue; }
+    if (SWIG_FLAG_OPTIONS.has(word)) {
+      if (word === "-co") checkout = true;
+      else if (word === "-E") preprocess = true;
+      else if (word === "-nopreprocess") nopreprocess = true;
+      else if (word === "-M" || word === "-MM" || word === "-MD" || word === "-MMD") { depend = true; if (word === "-M" || word === "-MM") dependOnly = true; }
+      else if (word === "-outcurrentdir") current = true;
+      else if (word === "-c++") cplusplus = true;
+      else if (word === "-c++out") cppOut = true;
+      continue;
+    }
+    if (/^-[IDlw]/.test(word)) continue;
+    if (word.startsWith("--")) { failed = true; continue; }
+    if (word.startsWith("-") && word !== "-") {
+      language = true;
+      const next = words[at + 1];
+      if (next !== undefined && !next.startsWith("-") && at + 1 < words.length - 1) at++;
+      continue;
+    }
+    if (at === words.length - 1) input = word; else failed = true;
+  }
+  if (runtime !== undefined) return runtime === "" ? [dir] : device.test(runtime) ? [] : [path.resolve(dir, runtime)];
+  if (failed || input === undefined || input.startsWith("-") || input.startsWith("@")) return [];
+  if (checkout) { const target = outfile ?? input; return device.test(target) ? [] : [path.resolve(dir, target)]; }
+  if (!language || preprocess || (depend && nopreprocess) || (cplusplus && cppOut)) return [];
+  if (dependOnly) return depFile !== undefined && !device.test(depFile) ? [path.resolve(dir, depFile)] : [];
+  const base = stem(current ? path.basename(input) : input);
+  const writes: string[] = [];
+  const add = (target: string | undefined) => { if (target !== undefined && !device.test(target)) { const resolved = path.resolve(dir, target); if (!writes.includes(resolved)) writes.push(resolved); } };
+  add(outfile ?? `${base}_wrap.${cplusplus ? cppExt : "c"}`);
+  add(header);
+  add(outdir);
+  if (depend) add(depFile ?? depDefault ?? `${base}_wrap.d`);
+  add(xmlout);
+  return writes;
+}
+/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and the files and output directory a `swig` run writes, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = words;
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...(edits ? rest.filter((w) => !w.startsWith("-")) : [])].filter(Boolean).map((t) => path.resolve(dir, t)).concat(swigWrites(command(words), dir));
   });
 }
 
