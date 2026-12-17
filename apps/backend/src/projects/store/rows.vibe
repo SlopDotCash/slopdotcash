@@ -27,13 +27,14 @@ export schema RevisionRow {
   kind: string | null
 }
 
+const ApplicationRowNonemptyText = Schema.String.check(Schema.makeFilter((value: string) => value.length > 0))
 export schema ApplicationRow {
   id: string
   repository_key: string
   manifest: string
   manifest_sha256: string
   applicant_github_id: string
-  applicant_github_login: string
+  applicant_github_login: ApplicationRowNonemptyText
   status: string
   decided_by_github_id: string | null
   applicant_cancelled_at: string | null

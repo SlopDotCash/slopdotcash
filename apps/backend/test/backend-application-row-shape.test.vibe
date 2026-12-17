@@ -1,0 +1,11 @@
+// spec/backend/projects.md, "A project is one row of immutable revisions and separate application records"
+import { assert, describe, it } from "@effect/vitest"
+import { ApplicationRow } from "../src/projects/store/rows.vibe"
+
+describe("application row shape", () => {
+  it("names its shaped fields", () => {
+    const good = { id: "app1", repository_key: "o/r", manifest: "{}", manifest_sha256: "abc", applicant_github_id: "123", applicant_github_login: "octo", status: "pending", decided_by_github_id: null, applicant_cancelled_at: null, expected_revision: null, referrer_github_id: null, referrer_github_login: null }
+    assert.strictEqual(Schema.is(ApplicationRow)(good), true)
+    assert.strictEqual(Schema.is(ApplicationRow)({ id: "app1", repository_key: "o/r", manifest: "{}", manifest_sha256: "abc", applicant_github_id: "123", applicant_github_login: "", status: "pending", decided_by_github_id: null, applicant_cancelled_at: null, expected_revision: null, referrer_github_id: null, referrer_github_login: null }), false)
+  })
+})
