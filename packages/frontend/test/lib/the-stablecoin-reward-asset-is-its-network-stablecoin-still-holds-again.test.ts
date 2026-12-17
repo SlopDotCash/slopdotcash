@@ -20,6 +20,9 @@ it('reads a project where the stablecoin reward asset is its network stablecoin 
   expect(projectOf(projectOfFields({ rewardAsset: { kind: "stablecoin", network: "robinhood", address: "0x5fc5360d0400a0fd4f2af552add042d716f1d168", symbol: "USDG", decimals: 6 } }))).toBeDefined();
   expect(projectOf(projectOfFields({ rewardAsset: { kind: "stablecoin", network: "solana", address: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v", symbol: "USDC", decimals: 6 } }))).toBeDefined();
   expect(projectOf(projectOfFields({}))).toBeDefined();
+  expect(projectOf(projectOfFields({ rewardAsset: { kind: "stablecoin", network: "ethereum", address: "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48", symbol: "USDC", decimals: 6 } }))).toBeDefined();
+  expect(projectOf(projectOfFields({ rewardAsset: { kind: "native", network: "base", address: "0x0000000000000000000000000000000000000000", symbol: "ETH", decimals: 18 } }))).toBeDefined();
+  expect(projectOf(projectOfFields({ rewardAsset: { kind: "token", network: "base", address: "0x1111111111111111111111111111111111111111", symbol: "DEMO", decimals: 18 } }))).toBeDefined();
 });
 
 it('refuses a project where the stablecoin reward asset is its network stablecoin still holds does not hold (spec/frontend/projections.md, "Project visibility, collection and installation have separate predicates")', () => {
