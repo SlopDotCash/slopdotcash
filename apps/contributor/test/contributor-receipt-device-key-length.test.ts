@@ -10,6 +10,10 @@ describe("receipt device key and signature formats", () => {
   it("accepts exactly one Ed25519 key and signature", () => {
     expect(key("A".repeat(43))).toBe(true);
     expect(key(`${"A".repeat(42)}Q`)).toBe(true);
+    expect(key(`${"A".repeat(42)}E`)).toBe(true);
+    expect(key(`${"A".repeat(42)}I`)).toBe(true);
+    expect(key(`${"A".repeat(42)}M`)).toBe(true);
+    expect(key(`${"A".repeat(42)}8`)).toBe(true);
     expect(signature("A".repeat(86))).toBe(true);
     expect(signature(`${"A".repeat(85)}w`)).toBe(true);
   });
@@ -24,5 +28,6 @@ describe("receipt device key and signature formats", () => {
   it("refuses a non-canonical final character", () => {
     expect(key(`${"A".repeat(42)}B`)).toBe(false);
     expect(signature(`${"A".repeat(85)}B`)).toBe(false);
+    expect(signature(`${"A".repeat(85)}E`)).toBe(false);
   });
 });
