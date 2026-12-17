@@ -3,11 +3,12 @@ import { isoAt } from "@repo/platform/clock"
 import { first, rows, sql } from "@repo/platform/d1"
 import { openLimit, servedLimit } from "../../../gen/backend__wantedItems.effect.vibe"
 
+const ItemRowNonemptyText = Schema.String.check(Schema.makeFilter((value: string) => value.length > 0))
 export schema ItemRow {
   project_id: string
   number: number
   repository: string
-  title: string
+  title: ItemRowNonemptyText
   description: string
   state: "open" | "done" | "withdrawn"
   created_at: string
