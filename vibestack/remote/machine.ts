@@ -208,7 +208,12 @@ export function boxHomeFiles(machine: Pick<MachineConfig, "homeFiles">, homeDir 
     const full = path.resolve(resolvedHome, normalized);
     if (full !== resolvedHome && !full.startsWith(resolvedHome + path.sep)) return [];
     let bytes: Buffer;
-    try { bytes = fs.readFileSync(full); } catch { return []; }
+    try {
+      const real = fs.realpathSync(full);
+      const realHome = fs.realpathSync(resolvedHome);
+      if (real !== realHome && !real.startsWith(realHome + path.sep)) return [];
+      bytes = fs.readFileSync(real);
+    } catch { return []; }
     if (path.posix.normalize(normalized) !== TURBO_CACHE) return [[normalized, bytes]];
     let cache: unknown;
     try { cache = JSON.parse(bytes.toString("utf8")); } catch { return []; }
