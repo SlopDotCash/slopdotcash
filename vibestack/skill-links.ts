@@ -85,9 +85,9 @@ function availableDirectory(directory: string, warn: (message: string) => void):
   return false;
 }
 
-function pointsTo(destination: string, source: string): boolean {
+export function pointsTo(destination: string, source: string): boolean {
   return fs.lstatSync(destination, { throwIfNoEntry: false })?.isSymbolicLink() === true
-    && path.resolve(path.dirname(destination), fs.readlinkSync(destination)) === source;
+    && path.resolve(path.dirname(destination), fs.readlinkSync(destination)) === path.resolve(source);
 }
 
 /**
