@@ -1,0 +1,37 @@
+// spec/points/journal.md, "One current accepted unit is credited once with its whole value"; spec/points/evaluations.md, "Identity, source, work, content and reviewer-per-PR are each awarded once"; spec/points/reviews.md, "Review records preserve first qualification and highest band"; spec/points/reviews.md, "Pool shares use ten-Point largest remainder and the original review order"
+import { assert, it } from "@effect/vitest"
+import type { Review, ScoreEvent } from "../src/score/facts.vibe"
+import { orderedReviews } from "../src/score/reviews.vibe"
+import { compareCreditOrder } from "../src/score/snapshot.vibe"
+
+const timedEvent = (id: string, at: number) => ({ event: { id } as unknown as ScoreEvent, at })
+const review = (id: string, submittedAt: string | null) => ({ id, submittedAt }) as unknown as Review
+
+it('Retained and evaluated credits sequence newest first by instant, and same-instant ties break by event ID code units, so the first-credited winner does not depend on the runtime collation (spec/points/journal.md, "One current accepted unit is credited once with its whole value")', () => {
+  const lower = timedEvent("PR_kwDOa1:retained", 1_000)
+  const upper = timedEvent("PR_kwDOB2:retained", 1_000)
+  assert.isTrue(compareCreditOrder(upper, lower) < 0)
+  assert.isTrue(compareCreditOrder(lower, upper) > 0)
+  assert.strictEqual(compareCreditOrder(lower, timedEvent("PR_kwDOa1:retained", 1_000)), 0)
+  const earlier = timedEvent("PR_kwDOa1:retained", 500)
+  assert.isTrue(compareCreditOrder(upper, earlier) < 0)
+  assert.isTrue(compareCreditOrder(earlier, upper) > 0)
+  const ordered = [lower, earlier, upper].sort(compareCreditOrder)
+  assert.deepStrictEqual(ordered.map(({ event }) => event.id), ["PR_kwDOB2:retained", "PR_kwDOa1:retained", "PR_kwDOa1:retained"])
+})
+
+it('The review order follows submission instants, not their spellings: a fractional-second review keeps its place behind the earlier plain-second review (spec/points/reviews.md, "Pool shares use ten-Point largest remainder and the original review order")', () => {
+  const plain = review("R_1", "2026-12-01T10:00:00Z")
+  const fractional = review("R_2", "2026-12-01T10:00:00.500Z")
+  assert.deepStrictEqual(orderedReviews([fractional, plain]).map(({ id }) => id), ["R_1", "R_2"])
+  const later = review("R_3", "2026-12-02T10:00:00.000Z")
+  assert.deepStrictEqual(orderedReviews([later, plain]).map(({ id }) => id), ["R_1", "R_3"])
+})
+
+it('Reviews submitted at the same instant order by review ID code units whatever spelling each timestamp carries, and a missing submission time still sorts first (spec/points/reviews.md, "Review records preserve first qualification and highest band")', () => {
+  const plainSpelling = review("R_a", "2026-12-01T10:00:00Z")
+  const fractionalSpelling = review("R_b", "2026-12-01T10:00:00.000Z")
+  assert.deepStrictEqual(orderedReviews([fractionalSpelling, plainSpelling]).map(({ id }) => id), ["R_a", "R_b"])
+  const missing = review("R_0", null)
+  assert.deepStrictEqual(orderedReviews([plainSpelling, missing]).map(({ id }) => id), ["R_0", "R_a"])
+})
