@@ -178,8 +178,8 @@ export function opaqueArtifact(path: string, bytes: Uint8Array): boolean {
 
 /** @throws {never} */
 export function surfacesOf(path: string): ScanSurface[] {
-  const lower = path.toLowerCase();
-  const name = basename(path);
+  const lower = path.replaceAll("\\", "/").toLowerCase();
+  const name = basename(lower);
   const surfaces = new Set<ScanSurface>();
   const rubyManifest = !name.endsWith(".lock") && /^(?:gemfile(?:\..+)?|.+\.gemfile|gems\.rb)$/u.test(name);
   if (LOCKFILES.has(name) || /^requirements[^/]*\.txt$/u.test(name) || /(?:^|\/)requirements\/[^/]*\.txt$/u.test(lower))
