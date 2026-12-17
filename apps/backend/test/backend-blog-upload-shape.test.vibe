@@ -1,0 +1,12 @@
+// spec/backend/blog.md, "An upload is reserved for its size, sent in numbered parts by the holder of its upload address, and completes only with every part"
+import { assert, describe, it } from "@effect/vitest"
+import { BlogUpload, blogPartBytes, maxVideoParts } from "../src/client/blog.vibe"
+
+describe("blog upload shape", () => {
+  it("names its capability path, part size and bounded part count", () => {
+    const media = { id: "a".repeat(32), kind: "video", contentType: "video/mp4", sizeBytes: 10, width: 640, height: 360, url: `/api/v1/blog/media/${"a".repeat(32)}` }
+    const good = { media, uploadPath: `/api/v1/blog-uploads/${"b".repeat(64)}`, partBytes: blogPartBytes, parts: 1 }
+    assert.strictEqual(Schema.is(BlogUpload)(good), true)
+    assert.strictEqual(Schema.is(BlogUpload)({ ...good, uploadPath: "/upload", partBytes: 1, parts: maxVideoParts + 1 }), false)
+  })
+})

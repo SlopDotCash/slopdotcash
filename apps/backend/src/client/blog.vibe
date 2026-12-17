@@ -116,11 +116,15 @@ export schema ReserveBlogMediaBody {
   readonly height: number
 }
 
+const BlogUploadPathText = Schema.String.check(Schema.makeFilter((value: string) => /^\/api\/v1\/blog-uploads\/[0-9a-f]{64}$/u.test(value)))
+const BlogUploadPartBytes = Schema.Int.check(Schema.makeFilter((value: number) => value === blogPartBytes))
+const BlogUploadParts = Schema.Int.check(Schema.isGreaterThan(0)).check(Schema.isLessThanOrEqualTo(maxVideoParts))
+
 export schema BlogUpload {
   readonly media: BlogMedia
-  readonly uploadPath: string
-  readonly partBytes: number
-  readonly parts: number
+  readonly uploadPath: BlogUploadPathText
+  readonly partBytes: BlogUploadPartBytes
+  readonly parts: BlogUploadParts
 }
 
 export schema BlogPartStored {
