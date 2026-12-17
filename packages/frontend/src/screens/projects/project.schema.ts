@@ -52,7 +52,7 @@ export const ProjectRecord = Schema.Struct({
   slug: Schema.String,
   name: Schema.String,
   description: Schema.String,
-  image: Schema.optional(Schema.String),
+  image: Schema.optional(Schema.Unknown.check(Schema.makeFilter((image) => { if (typeof image !== "string") return false; const match = /^data:image\/(webp|jpeg);base64,([A-Za-z0-9+/]+={0,2})$/.exec(image); if (match === null) return false; try { const bytes = atob(match[2] ?? ""); return match[1] === "webp" ? bytes.slice(0, 4) === "RIFF" && bytes.slice(8, 12) === "WEBP" : bytes.startsWith("\xff\xd8\xff") && bytes.endsWith("\xff\xd9"); } catch { return false; } }, { expected: "the project image bytes match its webp or jpeg type still" }))),
   status: Schema.Literals(["active", "paused"]),
   listingTier: Schema.optional(Schema.Literals(["featured", "community", "retired"])),
   participation: Schema.optional(Participation),
