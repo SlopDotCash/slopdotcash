@@ -1,4 +1,5 @@
 // spec/frontend/projections.md, "Award, funding and settlement status are independent facts"; spec/frontend/projections.md, "Payment states keep award, funding and settlement apart"; spec/frontend/walletConsent.md, "A member chooses public reuse once for the confirmed wallet on each signed network"
+import { showsNothing } from "@repo/backend/client";
 import type { AccountMonthlyAward, AccountPayment, PaymentsAccount, UnreservedAwardState } from "@repo/settlement/client";
 import { isNetworkKey } from "@repo/settlement/kernels/networks";
 import type { StatusProps } from "@repo/ui";
@@ -21,9 +22,12 @@ const unreservedTitles: Readonly<Record<UnreservedAwardState, string>> = {
   conflict: "Approved, conflict: cannot be reserved",
 };
 
+const hiddenOrSpaced = /[\s\p{Cc}\p{Cf}\p{Co}\p{Cs}]/u;
+
 /** @throws {never} */
 export function paymentFacts(payment: Pick<AccountPayment, "deliveryState" | "state" | "transactionId">): AwardFacts {
-  const finalized = payment.deliveryState === "paid" && payment.state === "paid" && payment.transactionId !== null && payment.transactionId.replace(/[\s\p{Cf}]/gu, "") !== "";
+  const transactionId = payment.transactionId?.trim() ?? "";
+  const finalized = payment.deliveryState === "paid" && payment.state === "paid" && transactionId !== "" && !hiddenOrSpaced.test(transactionId) && !showsNothing(transactionId);
   return {
     ...approved,
     wallet: payment.deliveryState !== "needs_wallet",
