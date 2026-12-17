@@ -15,10 +15,11 @@ function form(owner: string, repo: string, from: string): string {
 
 /** @throws {never} */
 export function countedLinkTarget(pathname: string, search: string): string | undefined {
+  const named = (value: string | undefined): value is string => value !== undefined && value !== "." && value !== "..";
   const [, listOwner, listRepo] = listed.exec(pathname) ?? [];
-  if (listOwner !== undefined && listRepo !== undefined) return form(listOwner, listRepo, "list");
+  if (named(listOwner) && named(listRepo)) return form(listOwner, listRepo, "list");
   const [, from, owner, repo] = bet.exec(pathname) ?? [];
-  if (from !== undefined && owner !== undefined && repo !== undefined) return form(owner, repo, from);
+  if (from !== undefined && named(owner) && named(repo)) return form(owner, repo, from);
   const [, channel, path] = go.exec(pathname) ?? [];
   if (channel === undefined) return undefined;
   const target = new URL(home);
