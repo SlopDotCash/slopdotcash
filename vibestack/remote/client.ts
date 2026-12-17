@@ -945,7 +945,8 @@ function remoteNeedsChromium(root: string): boolean {
       const ownerStages = owner.stages as Record<string, unknown> | undefined;
       if (ownerStages?.explore === "skip") return false;
       if (ownerExplore?.command || ownerExplore?.url) return true;
-      return owner.lang === "ts" || owner.lang === "vibelang";
+      const targets = Array.isArray(owner.targets) ? owner.targets : [];
+      return owner.lang === "ts" || owner.lang === "vibelang" || targets.includes("ts") || targets.includes("vibelang");
     });
   }
   return true;
