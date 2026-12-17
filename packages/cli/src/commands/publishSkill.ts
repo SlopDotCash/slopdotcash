@@ -635,6 +635,22 @@ export const publishSkillCommand = defineCommand({
       };
     }
 
+    if (rawAction !== "publish" && flags.registry !== undefined) {
+      return { ok: false, message: "--registry only takes effect with publish.", exitCode: 2 };
+    }
+    if (rawAction !== "publish" && flags["token-env"] !== undefined) {
+      return { ok: false, message: "--token-env only takes effect with publish.", exitCode: 2 };
+    }
+    if (rawAction === "validate" && flags.out !== undefined) {
+      return { ok: false, message: "--out only takes effect with package or publish.", exitCode: 2 };
+    }
+    if (rawAction === "validate" && flags["dry-run"]) {
+      return { ok: false, message: "--dry-run only takes effect with package or publish.", exitCode: 2 };
+    }
+    if (rawAction !== "publish" && flags["allow-working-tree"]) {
+      return { ok: false, message: "--allow-working-tree only takes effect with publish.", exitCode: 2 };
+    }
+
     const commit = readGitCommit(ctx.rootDir);
     if (commit === undefined) {
       return { ok: false, message: `Could not read a 40-character git HEAD commit in ${ctx.rootDir}.`, exitCode: 1 };
