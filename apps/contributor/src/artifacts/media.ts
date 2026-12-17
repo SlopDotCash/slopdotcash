@@ -136,7 +136,7 @@ function jpegMetadata(bytes: Uint8Array, complete: boolean): Dimensions | null {
     while (offset < bytes.length && bytes[offset] === 0xff) offset += 1;
     const marker = bytes[offset] ?? 0;
     offset += 1;
-    if (marker === 0xd8 || (marker >= 0xd0 && marker <= 0xd7)) continue;
+    if (marker === 0x01 || marker === 0xd8 || (marker >= 0xd0 && marker <= 0xd7)) continue;
     if (marker === 0xd9 || offset + 2 > bytes.length) return null;
     const segmentLength = ((bytes[offset] ?? 0) << 8) | (bytes[offset + 1] ?? 0);
     if (segmentLength < 2 || offset + segmentLength > bytes.length) return null;
