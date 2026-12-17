@@ -214,7 +214,8 @@ function accountRefusal(extensions: readonly AccountExtension[]): ReadRefusal {
 }
 
 /** @throws {never} */
-export function readMint({ program, bytes, mint }: { program: string; bytes: Uint8Array; mint: Uint8Array }): Mint | Refused {
+export function readMint({ program: spelled, bytes, mint }: { program: string; bytes: Uint8Array; mint: Uint8Array }): Mint | Refused {
+  const program = spelled.trim();
   if (program !== TOKEN_PROGRAM && program !== TOKEN_2022_PROGRAM) return fixed("UnsupportedProgram");
   if (program === TOKEN_2022_PROGRAM && bytes.length > MAX_TOKEN_2022_MINT_SIZE) return fixed("MintTooLarge");
   if (bytes.length < MINT_SIZE) return fixed("TruncatedMint");
