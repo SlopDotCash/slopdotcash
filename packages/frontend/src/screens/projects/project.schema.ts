@@ -39,6 +39,7 @@ const Bounty = Schema.Struct({
     asset: Schema.optional(Schema.Struct({ kind: Schema.Literals(["native", "stablecoin", "token"]), symbol: Schema.String })),
   }),
   funding: Schema.Struct({ state: Schema.String }),
+  scope: Schema.optional(Schema.Struct({ excludedDependencies: Schema.Array(Schema.String.check(Schema.makeFilter((value) => value.length >= 2 && value.length <= 200 && value.trim() === value, { expected: "the security bounty scope lists at most fifty excluded dependencies still" }))).check(Schema.makeFilter((entries) => entries.length <= 50, { expected: "the security bounty scope lists at most fifty excluded dependencies still" })) })),
   capacity: Schema.optional(Schema.Struct({ closesAt: Schema.NullOr(Schema.String) })),
 });
 
