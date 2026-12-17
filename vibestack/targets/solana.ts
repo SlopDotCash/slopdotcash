@@ -116,7 +116,7 @@ interface MetaParityTarget {
   readonly mismatchCode: "arg-type-mismatch" | "account-field-type-mismatch";
 }
 
-function checkMetaKindParity(
+export function checkMetaKindParity(
   kind: string,
   codamaNode: CodamaTypeNode,
   definedTypes: ReadonlyMap<string, CodamaTypeNode>,
@@ -138,6 +138,29 @@ function checkMetaKindParity(
   if (listMatch) {
     const item = checkCodamaArrayNode(actual, subject, mismatchCode, issues);
     if (item) checkMetaKindParity(listMatch[1], item, definedTypes, { ...target, subject: `${subject}[]` }, issues);
+    return;
+  }
+  if (kind.startsWith("Map[") && kind.endsWith("]")) {
+    const inner = kind.slice(4, -1);
+    let depth = 0;
+    let split = -1;
+    for (let i = 0; i < inner.length; i++) {
+      if (inner[i] === "[") depth++;
+      else if (inner[i] === "]") depth--;
+      else if (inner[i] === "," && depth === 0) { split = i; break; }
+    }
+    const mapNode = actual as CodamaTypeNode & { readonly key?: CodamaTypeNode; readonly value?: CodamaTypeNode };
+    if (split < 0 || actual.kind !== "mapTypeNode" || !mapNode.key || !mapNode.value) {
+      issues.push({
+        code: mismatchCode,
+        severity: "error",
+        subject,
+        message: `${subject}: Quint expects ${kind} (mapTypeNode), but Codama IDL declares ${actual.kind}`,
+      });
+      return;
+    }
+    checkMetaKindParity(inner.slice(0, split).trim(), mapNode.key, definedTypes, { ...target, subject: `${subject}.key` }, issues);
+    checkMetaKindParity(inner.slice(split + 1).trim(), mapNode.value, definedTypes, { ...target, subject: `${subject}.value` }, issues);
   }
 }
 
