@@ -1,0 +1,11 @@
+// spec/backend/listing.md, "A restricted project is closed on every public route and a paused one stays listed"
+import { assert, describe, it } from "@effect/vitest"
+import { identityFieldsOf } from "../src/listing/view.vibe"
+
+describe("listing identity fields", () => {
+  it("reads a numeric listed githubId as its text id", () => {
+    const fields = identityFieldsOf({ authority: { repositoryId: 7 }, repositories: [{ id: "a/b" }, { id: "c/d", githubId: 123 }] })
+    assert.strictEqual(fields.repositories[1].githubId, "123")
+    assert.strictEqual(fields.repositories[0].githubId, undefined)
+  })
+})

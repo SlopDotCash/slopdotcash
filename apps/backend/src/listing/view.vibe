@@ -9,7 +9,7 @@ import { tierOf } from "../projects/store/codec.vibe"
 import { PublicSecurity, type Restriction, type RestrictionFacts, type VettingClearance } from "@repo/ports/security"
 
 schema ClaimedAuthority { repositoryId: string | number }
-schema ClaimedRepository { id: string; aliases?: ReadonlyArray<string>; githubId?: string }
+schema ClaimedRepository { id: string; aliases?: ReadonlyArray<string>; githubId?: string | number }
 schema IdentityFields { authority: ClaimedAuthority; repositories: ReadonlyArray<ClaimedRepository> }
 
 export interface Standing {
@@ -32,6 +32,10 @@ export interface ProjectFacts extends StoredProject {
 const contributorTemplate = "skills/project-contributor-template"
 const decodeIdentity = Schema.decodeUnknownEffect(Schema.fromJsonString(IdentityFields))
 
+export function identityFieldsOf(fields: { readonly authority: { readonly repositoryId: string | number }; readonly repositories: ReadonlyArray<{ readonly id: string; readonly aliases?: ReadonlyArray<string>; readonly githubId?: string | number }> }) {
+  return { authority: fields.authority, repositories: fields.repositories.map((repository) => ({ ...repository, ...(repository.githubId === undefined ? {} : { githubId: String(repository.githubId) }) })) }
+}
+
 function byId(left: RestrictionFacts, right: RestrictionFacts): number {
   return left.projectId < right.projectId ? -1 : left.projectId > right.projectId ? 1 : 0
 }
@@ -49,7 +53,7 @@ export effect function sourceOf(project: StoredProject, current: Standing) {
   const own = current.byProject.get(project.id)
   if (own !== undefined || current.restricted.length === 0) return own
   const fields = decodeIdentity(project.manifest) catch effect (error) => { throw new RowMismatch({ text: `project ${project.id}`, issue: String(error) }) }
-  const shared = restrictionFor(identityOf(fields), current.restricted)
+  const shared = restrictionFor(identityOf(identityFieldsOf(fields)), current.restricted)
   return shared === undefined ? undefined : current.byProject.get(shared.projectId)
 }
 
