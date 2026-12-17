@@ -158,7 +158,7 @@ export function toNativeCamel(name: string): string {
 
 export function selectEmittableNativeModels(ctx: EmitContext) {
   const specsByName = new Map(ctx.specs.map((s) => [s.name, s]));
-  return ctx.needed
+  return [...new Set(ctx.needed)]
     .map((name) => ({ name, spec: specsByName.get(name), model: ctx.models.get(name) }))
     .filter((item): item is { name: string; spec: NonNullable<typeof item.spec>; model: NonNullable<typeof item.model> } =>
       Boolean(item.spec && item.model && !item.model.kind && item.name !== "num"));
