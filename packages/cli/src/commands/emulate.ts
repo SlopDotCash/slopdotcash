@@ -61,6 +61,50 @@ export async function runEmulate(
       return { ok: false, message: `${name} must not be empty.`, exitCode: 2 };
     }
   }
+  const applicable: Readonly<Record<string, readonly string[]>> = {
+    audit: ["--manifest"],
+    status: ["--manifest", "--strict-verified"],
+    capture: ["--service", "--url", "--method", "--header", "--body", "--out"],
+    verify: [
+      "--manifest",
+      "--service",
+      "--method",
+      "--header",
+      "--body",
+      "--capture",
+      "--emulator-url",
+      "--path",
+      "--allow-extra-keys",
+      "--ignore-key",
+    ],
+    start: ["--manifest", "--service", "--timeout"],
+    stop: ["--service", "--timeout"],
+    ps: ["--service"],
+  };
+  const allowed = subcommand === undefined ? undefined : applicable[subcommand];
+  if (allowed !== undefined) {
+    const present: readonly (readonly [string, boolean])[] = [
+      ["--manifest", flags.manifest !== undefined],
+      ["--strict-verified", flags["strict-verified"]],
+      ["--service", flags.service !== undefined],
+      ["--url", flags.url !== undefined],
+      ["--method", flags.method !== undefined],
+      ["--header", flags.header.length > 0],
+      ["--body", flags.body !== undefined],
+      ["--out", flags.out !== undefined],
+      ["--capture", flags.capture !== undefined],
+      ["--emulator-url", flags["emulator-url"] !== undefined],
+      ["--path", flags.path !== undefined],
+      ["--allow-extra-keys", flags["allow-extra-keys"]],
+      ["--ignore-key", flags["ignore-key"].length > 0],
+      ["--timeout", flags.timeout !== undefined],
+    ];
+    for (const [name, isPresent] of present) {
+      if (isPresent && !allowed.includes(name)) {
+        return { ok: false, message: `${name} does not apply to emulate ${subcommand ?? ""}.`, exitCode: 2 };
+      }
+    }
+  }
   let normalizedTimeout: string | undefined;
   if (flags.timeout !== undefined) {
     normalizedTimeout = parsePositiveTimeout(flags.timeout);
