@@ -273,11 +273,37 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
+function sequelizeWrites(words: string[], dir: string): string[] {
+  if (words[0] !== "sequelize" && words[0] !== "sequelize-cli") return [];
+  const outputs: Record<string, string | undefined> = {};
+  let subcommand: string | undefined;
+  const args = words.slice(1);
+  for (let at = 0; at < args.length; at++) {
+    const word = args[at]!;
+    if (word === "--") break;
+    const eq = word.indexOf("=");
+    const name = eq === -1 ? word : word.slice(0, eq);
+    const inline = eq === -1 ? undefined : word.slice(eq + 1);
+    const value = () => inline !== undefined ? inline || undefined : (args[at + 1] !== undefined && !args[at + 1]!.startsWith("-") ? args[++at] : undefined);
+    if ((name === "--help" || name === "-h" || name === "--version") && inline !== "false") return [];
+    else if (name === "--migrations-path") outputs.migrations = value();
+    else if (name === "--seeders-path") outputs.seeders = value();
+    else if (name === "--models-path") outputs.models = value();
+    else if (/^--(?:name|attributes|env|config|options-path|url|to|seed)$/.test(name) && inline === undefined) value();
+    else if (!word.startsWith("-") && subcommand === undefined) subcommand = word;
+  }
+  const wanted = subcommand === "migration:generate" || subcommand === "migration:create" ? ["migrations"]
+    : subcommand === "seed:generate" || subcommand === "seed:create" ? ["seeders"]
+    : subcommand === "model:generate" || subcommand === "model:create" ? ["models", "migrations"] : [];
+  return wanted.flatMap((key) => outputs[key] ? [path.resolve(dir, outputs[key]!)] : []);
+}
+
 /** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = words;
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target)).concat(sequelizeWrites(command(words), dir));
   });
 }
 
