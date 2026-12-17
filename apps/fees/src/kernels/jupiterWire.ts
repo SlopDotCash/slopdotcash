@@ -126,6 +126,7 @@ export function prefixEquals(data: readonly number[], expected: readonly number[
 
 //@ pure
 export function shapeWellFormed(shape: WireShape, shapeCount: number, memberCount: number): boolean {
+  if (![shape.kind, shape.width, shape.child, shape.first, shape.count, shapeCount, memberCount].every((value) => Number.isSafeInteger(value))) return false;
   if (shape.kind === unsignedShape) return 1 <= shape.width && shape.width <= 16;
   if (shape.kind === boolShape || shape.kind === bytesShape) return true;
   if (shape.kind === optionShape || shape.kind === vecShape) return 0 <= shape.child && shape.child < shapeCount;
