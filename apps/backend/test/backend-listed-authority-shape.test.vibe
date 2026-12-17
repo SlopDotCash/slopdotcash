@@ -1,0 +1,12 @@
+// spec/backend/projects.md, "Authority is one read bound to the acting account and the stored repository"
+import { assert, describe, it } from "@effect/vitest"
+import { ListedAuthority } from "../src/authority/live.vibe"
+
+describe("listed authority shape", () => {
+  it("names its shaped fields", () => {
+    const good = { repositoryId: "123" }
+    assert.strictEqual(Schema.is(ListedAuthority)(good), true)
+    assert.strictEqual(Schema.is(ListedAuthority)({ repositoryId: "" }), false)
+    assert.strictEqual(Schema.is(ListedAuthority)({ repositoryId: 123 }), true)
+  })
+})
