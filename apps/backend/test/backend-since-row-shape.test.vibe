@@ -1,0 +1,12 @@
+// spec/backend/submissionFeeSettings.md, "Submission fee settings are exact, bounded and off unless enabled with a valid amount"
+import { assert, describe, it } from "@effect/vitest"
+import { SinceRow } from "../src/projects/feeGateReads.vibe"
+
+describe("since row shape", () => {
+  it("names its shaped fields", () => {
+    const good = { since: "2026-12-17T00:00:00Z" }
+    assert.strictEqual(Schema.is(SinceRow)(good), true)
+    assert.strictEqual(Schema.is(SinceRow)({ since: "" }), false)
+    assert.strictEqual(Schema.is(SinceRow)({ since: null }), true)
+  })
+})
