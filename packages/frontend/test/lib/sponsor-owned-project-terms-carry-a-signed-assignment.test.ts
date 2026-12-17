@@ -19,10 +19,12 @@ it(`reads a project where the sponsor owned project terms carry a signed assignm
   expect(projectOf(projectOfFields({ terms: { copyright: { model: "sponsor-owned" }, assignment: { assignee: "Demo Labs" } } }))).toBeDefined();
   expect(projectOf(projectOfFields({ terms: { copyright: { model: "contributor-retained" }, assignment: null } }))).toBeDefined();
   expect(projectOf(projectOfFields({}))).toBeDefined();
+  expect(projectOf(projectOfFields({ terms: null }))).toBeDefined();
 });
 
 it(`refuses a project where the sponsor owned project terms carry a signed assignment does not hold (spec/frontend/projections.md, "Project visibility, collection and installation have separate predicates")`, () => {
   expect(projectOf(projectOfFields({ terms: { copyright: { model: "sponsor-owned" }, assignment: null } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ terms: { copyright: { model: "sponsor-owned" } } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ terms: "sponsor-owned" }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ terms: { copyright: { model: "sponsor-owned" }, assignment: {} } }))).toBeUndefined();
 });
