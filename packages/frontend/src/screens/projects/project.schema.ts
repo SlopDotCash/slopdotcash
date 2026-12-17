@@ -36,8 +36,9 @@ const Bounty = Schema.Struct({
   amount: Schema.Struct({
     decimals: Schema.Number,
     grossMinor: Schema.String,
-    asset: Schema.optional(Schema.Struct({ kind: Schema.Literals(["native", "stablecoin", "token"]), symbol: Schema.String })),
-  }),
+    asset: Schema.optional(Schema.Struct({ kind: Schema.Literals(["native", "stablecoin", "token"]), symbol: Schema.String, network: Schema.optional(Schema.String) })),
+    network: Schema.optional(Schema.NullOr(Schema.String)),
+  }).check(Schema.makeFilter((amount) => amount.asset?.network === undefined || amount.network === amount.asset.network, { expected: "the security bounty amount network matches its asset network still" })),
   funding: Schema.Struct({ state: Schema.String }),
   capacity: Schema.optional(Schema.Struct({ closesAt: Schema.NullOr(Schema.String) })),
 });
