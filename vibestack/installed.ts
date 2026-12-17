@@ -67,6 +67,13 @@ const acquireLastingLock = (): (() => void) | undefined => {
   }
   return undefined;
 };
+export function retainSaidEntries(entries: [string, Known][], touchedKeys: ReadonlySet<string>, cap = MAX_TOOLCHAIN_ENTRIES): [string, Known][] {
+  const limit = Math.max(0, cap);
+  const byRecency = (a: [string, Known], b: [string, Known]) => (b[1].at ?? 0) - (a[1].at ?? 0);
+  const pinned = entries.filter(([key]) => touchedKeys.has(key)).sort(byRecency);
+  const others = entries.filter(([key]) => !touchedKeys.has(key)).sort(byRecency);
+  return [...pinned.slice(0, limit), ...others.slice(0, Math.max(0, limit - Math.min(pinned.length, limit)))];
+}
 const keepSaid = () => {
   if (!Object.keys(learned).length && !needsCompact) return true;
   let release: (() => void) | undefined;
@@ -81,9 +88,7 @@ const keepSaid = () => {
     if (merged.length > PRUNE_EXISTENCE_THRESHOLD) {
       merged = merged.filter(([key, k]) => touched.has(key) || !k.files.length || fs.existsSync(k.files[0]));
     }
-    const pinned = merged.filter(([key]) => touched.has(key));
-    const others = merged.filter(([key]) => !touched.has(key)).sort(([, a], [, b]) => (b.at ?? 0) - (a.at ?? 0));
-    const retained = [...pinned, ...others.slice(0, Math.max(0, MAX_TOOLCHAIN_ENTRIES - pinned.length))];
+    const retained = retainSaidEntries(merged, touched);
     writeWhole(LASTING, JSON.stringify(Object.fromEntries(retained)));
     pruneStaleLastingTemps(now);
     needsCompact = false;
