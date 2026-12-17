@@ -60,10 +60,17 @@ effect function marked(githubId: string, verificationId: string, nextState: "Sen
   return settled !== false
 }
 
+export function unsubscribeFailureOf(tag: string): "refused" | "mismatch" | "unavailable" | "throw" {
+  if (tag === "Rejected" || tag === "Conflict") return "refused"
+  if (tag === "NotAState") return "mismatch"
+  if (tag === "EmailUnavailable") return "unavailable"
+  return "throw"
+}
+
 export effect function withdrawForUnsubscribeToken(tokenHash: string) {
   const settled = send({ kind: "unsubscribe", tokenHash }, { kind: "session", hash: "" }) catch effect (error) => match (error) {
     when Rejected: false;
-    when Conflict: throw new RowMismatch({ text: "email unsubscribe", issue: "the stored account changed during unsubscribe" });
+    when Conflict: false;
     when DatabaseFailure: throw error;
     when ConstraintViolation: throw error;
     when RowMismatch: throw error;

@@ -1,0 +1,12 @@
+// spec/backend/email.md, "Unsubscribe withdraws both categories only for the destination version its token was issued for"
+import { assert, describe, it } from "@effect/vitest"
+import { unsubscribeFailureOf } from "../src/email/live.vibe"
+
+describe("email unsubscribe conflict", () => {
+  it("reads a raced unsubscribe as refused, not internal", () => {
+    assert.strictEqual(unsubscribeFailureOf("Conflict"), "refused")
+    assert.strictEqual(unsubscribeFailureOf("Rejected"), "refused")
+    assert.strictEqual(unsubscribeFailureOf("NotAState"), "mismatch")
+    assert.strictEqual(unsubscribeFailureOf("DatabaseFailure"), "throw")
+  })
+})
