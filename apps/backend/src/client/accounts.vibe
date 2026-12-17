@@ -77,7 +77,8 @@ export schema WalletSignature { readonly challengeId: string; readonly signature
 export schema WalletSignedIn { readonly signedIn: boolean; readonly githubLogin: string }
 export schema WalletSignInState { readonly enabled: boolean; readonly signedInWith: "github" | "wallet" }
 export schema WalletSignInChange { readonly enabled: boolean }
-export schema WalletSignInOffFor { readonly githubId: string }
+const WalletSignInOffForNonemptyText = Schema.String.check(Schema.makeFilter((value: string) => value.length > 0))
+export schema WalletSignInOffFor { readonly githubId: WalletSignInOffForNonemptyText }
 export schema WalletSignInTurnedOff { readonly enabled: boolean; readonly githubId: string; readonly login: string }
 
 export const walletSignInChallenge = route({ ...points, method: "POST", path: "/api/v1/points/wallet-sign-in/challenge", limitKib: 1, request: WalletAddress, answer: WalletChallengeIssued })

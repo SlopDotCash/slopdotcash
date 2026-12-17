@@ -1,0 +1,11 @@
+// spec/backend/accounts.md, "Confirmed closure ends every session, hides the membership, disconnects X and withdraws both email consents"
+import { assert, describe, it } from "@effect/vitest"
+import { WalletSignInOffFor } from "../src/client/accounts.vibe"
+
+describe("wallet sign in off for shape", () => {
+  it("names its shaped fields", () => {
+    const good = { githubId: "123" }
+    assert.strictEqual(Schema.is(WalletSignInOffFor)(good), true)
+    assert.strictEqual(Schema.is(WalletSignInOffFor)({ githubId: "" }), false)
+  })
+})
