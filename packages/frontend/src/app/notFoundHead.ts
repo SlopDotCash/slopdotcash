@@ -18,7 +18,10 @@ const subscribe = (listener: () => void) => {
 const register = () => {
   mountedViews += 1;
   notify();
+  let registered = true;
   return () => {
+    if (!registered) return;
+    registered = false;
     mountedViews -= 1;
     notify();
   };
