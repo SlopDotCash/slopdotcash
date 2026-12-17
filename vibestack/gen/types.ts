@@ -40,7 +40,7 @@ const BOUNDS_TABLE: Record<NumericKind, NumericBounds> = {
 };
 
 export function numericBounds(kind: NumericKind): NumericBounds {
-  return BOUNDS_TABLE[kind];
+  return { ...BOUNDS_TABLE[kind] };
 }
 
 /** Parse Quint IR JSON without losing precision on integer literals beyond 2^53 - 1. */
