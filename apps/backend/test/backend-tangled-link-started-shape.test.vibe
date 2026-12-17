@@ -1,0 +1,10 @@
+// spec/backend/tangledLink.md, "Story: Link a Tangled account to a member"
+import { assert, describe, it } from "@effect/vitest"
+import { TangledLinkStarted } from "../src/client/tangled.vibe"
+
+describe("tangled link started shape", () => {
+  it("names its shaped fields", () => {
+    assert.strictEqual(Schema.is(TangledLinkStarted)({ authorizationUrl: "https://example.test/authorize" }), true)
+    assert.strictEqual(Schema.is(TangledLinkStarted)({ authorizationUrl: "" }), false)
+  })
+})
