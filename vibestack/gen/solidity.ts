@@ -38,6 +38,11 @@ const SPECIAL_STR_TYPES: Readonly<Record<string, string>> = {
   Bytes: "bytes",
 };
 
+const boundedIntType = (name: string): string | undefined =>
+  Object.hasOwn(BOUNDED_INT_TYPES, name) ? BOUNDED_INT_TYPES[name] : undefined;
+const specialStrType = (name: string): string | undefined =>
+  Object.hasOwn(SPECIAL_STR_TYPES, name) ? SPECIAL_STR_TYPES[name] : undefined;
+
 export interface SolidityEmitResult {
   readonly interfaceName: string;
   readonly interfacePath: string;
@@ -77,23 +82,23 @@ function aliasBaseName(ir: ModuleIR, t: Json): string | undefined {
   return raw.includes("::") ? raw.split("::").pop() : raw;
 }
 
-function resolveBoundedInt(ir: ModuleIR, t: Json): string | undefined {
+export function resolveBoundedInt(ir: ModuleIR, t: Json): string | undefined {
   if (!t || typeof t !== "object") return undefined;
   if (t.kind === "const") {
     const base = aliasBaseName(ir, t);
-    if (base && BOUNDED_INT_TYPES[base]) return BOUNDED_INT_TYPES[base];
+    if (base && boundedIntType(base)) return boundedIntType(base);
     const def = ir.typedefs.find((d) => d.name === t.name || d.base === t.name);
     if (def) return resolveBoundedInt(ir, def.type);
   }
   const nk = ir.types.numericKind(t);
-  if (nk && BOUNDED_INT_TYPES[nk]) return BOUNDED_INT_TYPES[nk];
+  if (nk && boundedIntType(nk)) return boundedIntType(nk);
   return undefined;
 }
 
-function resolveSpecialStr(ir: ModuleIR, t: Json): string | undefined {
+export function resolveSpecialStr(ir: ModuleIR, t: Json): string | undefined {
   if (!t || typeof t !== "object" || t.kind !== "const") return undefined;
   const base = aliasBaseName(ir, t);
-  if (base && SPECIAL_STR_TYPES[base]) return SPECIAL_STR_TYPES[base];
+  if (base && specialStrType(base)) return specialStrType(base);
   const def = ir.typedefs.find((d) => d.name === t.name || d.base === t.name);
   if (def) return resolveSpecialStr(ir, def.type);
   return undefined;
@@ -228,7 +233,7 @@ function emitTypedefs(ctx: TypeEmitContext): string[] {
 
   for (const def of ir.localTypedefs) {
     const base = def.base ?? def.name;
-    if (BOUNDED_INT_TYPES[base] || SPECIAL_STR_TYPES[base]) continue;
+    if (boundedIntType(base) || specialStrType(base)) continue;
     if (isStateTypedef(ir, def) || isStepOutputRecord(ir, def)) continue;
     const resolved = ir.types.resolve(def.type);
     if (resolved.kind === "sum" && !ir.types.tagged(resolved)) {
@@ -239,7 +244,7 @@ function emitTypedefs(ctx: TypeEmitContext): string[] {
 
   for (const def of ir.localTypedefs) {
     const base = def.base ?? def.name;
-    if (BOUNDED_INT_TYPES[base] || SPECIAL_STR_TYPES[base]) continue;
+    if (boundedIntType(base) || specialStrType(base)) continue;
     if (isStateTypedef(ir, def) || isStepOutputRecord(ir, def)) continue;
     if (isOutputSumType(ir, def) || isErrorTypedef(base)) continue;
 
@@ -493,7 +498,7 @@ function buildVariantToEnumMap(ctx: TypeEmitContext): Map<string, string> {
   const map = new Map<string, string>();
   for (const def of ctx.ir.localTypedefs) {
     const base = def.base ?? def.name;
-    if (BOUNDED_INT_TYPES[base] || SPECIAL_STR_TYPES[base]) continue;
+    if (boundedIntType(base) || specialStrType(base)) continue;
     if (isStateTypedef(ctx.ir, def) || isStepOutputRecord(ctx.ir, def)) continue;
     if (isOutputSumType(ctx.ir, def) || isErrorTypedef(base)) continue;
     const resolved = ctx.ir.types.resolve(def.type);
