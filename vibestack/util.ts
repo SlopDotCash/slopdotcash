@@ -622,7 +622,7 @@ function tomlStrings(slice: string): string[] {
 
 /** Which of `codeDirs` a path from the root is in. */
 export function codeDirOf(file: string, rootOrDirs?: string | readonly string[]): string {
-  const normalized = file.replaceAll("\\", "/").replace(/^\.\//, "");
+  const normalized = file.replaceAll("\\", "/").replace(/^(?:\.\/)+/, "");
   if (rootOrDirs !== undefined) {
     const dirs = typeof rootOrDirs === "string" ? codeDirs(rootOrDirs) : rootOrDirs;
     let best = "";
