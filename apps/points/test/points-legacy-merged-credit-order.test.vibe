@@ -1,0 +1,42 @@
+import { assert, layer } from "@effect/vitest"
+import { webCrypto } from "@repo/platform/crypto"
+import type { ScoreEvent } from "../src/client/snapshot/schema.vibe"
+import { compareLegacyMergedCredit } from "../src/client/snapshot/validate.vibe"
+import { outcomeOrder } from "../src/score/merges.vibe"
+
+const event = (id: string, occurredAt: string, number: number) => ({
+  id,
+  occurredAt,
+  source: { id: id.split(":")[0], kind: "pull-request", number, title: "t", url: `https://github.com/SlopDotCash/slop/pull/${number}` },
+}) as unknown as ScoreEvent
+
+const timed = (item: ScoreEvent) => ({ at: Date.parse(item.occurredAt), pull: { id: item.id, number: item.source.number } }) as unknown as Parameters<typeof outcomeOrder>[0]
+
+layer(webCrypto, { excludeTestServices: true })((it) => {
+  it.effect('Legacy merged credit ordinals order newest first by instant, so a fractional-second merge outranks the dotless same second (spec/points/scoringPolicy.md, "A scored source records its provenance and keeps the 10-Point minimum"; spec/points/scoringPolicy.md, "The acceptance instant selects the policy")', () => effect {
+    const plain = event("PR_a:merged", "2026-08-01T00:00:00Z", 9)
+    const fractional = event("PR_b:merged", "2026-08-01T00:00:00.500Z", 9)
+    assert.isTrue(compareLegacyMergedCredit(fractional, plain) < 0)
+    assert.isTrue(compareLegacyMergedCredit(plain, fractional) > 0)
+    assert.deepStrictEqual([plain, fractional].sort(compareLegacyMergedCredit).map((item) => item.id), ["PR_b:merged", "PR_a:merged"])
+    assert.strictEqual(Math.sign(compareLegacyMergedCredit(fractional, plain)), Math.sign(outcomeOrder(timed(fractional), timed(plain))))
+  })
+
+  it.effect('Same-instant legacy merged ties break by source number then event id in the canonical merged order, never by the runtime collation (spec/points/scoringPolicy.md, "A scored source records its provenance and keeps the 10-Point minimum")', () => effect {
+    const dotted = event("PR_kwDOi7:merged", "2026-08-01T00:00:00.000Z", 7)
+    const dotless = event("PR_kwDOI7:merged", "2026-08-01T00:00:00.000Z", 7)
+    assert.isTrue(compareLegacyMergedCredit(dotted, dotless) < 0)
+    assert.isTrue(compareLegacyMergedCredit(dotless, dotted) > 0)
+    assert.strictEqual(compareLegacyMergedCredit(dotted, dotted), 0)
+    assert.deepStrictEqual([dotless, dotted].sort(compareLegacyMergedCredit).map((item) => item.id), ["PR_kwDOi7:merged", "PR_kwDOI7:merged"])
+    assert.strictEqual(Math.sign(compareLegacyMergedCredit(dotted, dotless)), Math.sign(outcomeOrder(timed(dotted), timed(dotless))))
+    const highNumber = event("PR_m:merged", "2026-08-01T00:00:00.000Z", 12)
+    const lowNumber = event("PR_n:merged", "2026-08-01T00:00:00.000Z", 4)
+    assert.isTrue(compareLegacyMergedCredit(highNumber, lowNumber) < 0)
+    assert.strictEqual(Math.sign(compareLegacyMergedCredit(highNumber, lowNumber)), Math.sign(outcomeOrder(timed(highNumber), timed(lowNumber))))
+    const newer = event("PR_x:merged", "2026-08-02T00:00:00.000Z", 3)
+    const older = event("PR_y:merged", "2026-08-01T00:00:00.000Z", 9)
+    assert.isTrue(compareLegacyMergedCredit(newer, older) < 0)
+    assert.strictEqual(Math.sign(compareLegacyMergedCredit(newer, older)), Math.sign(outcomeOrder(timed(newer), timed(older))))
+  })
+})

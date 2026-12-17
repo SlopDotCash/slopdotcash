@@ -695,6 +695,10 @@ function compareOpportunities(left: ScoreOpportunity, right: ScoreOpportunity): 
   return millis(right.occurredAt) - millis(left.occurredAt) || left.source.number - right.source.number || left.id.localeCompare(right.id)
 }
 
+export function compareLegacyMergedCredit(left: ScoreEvent, right: ScoreEvent): number {
+  return millis(right.occurredAt) - millis(left.occurredAt) || right.source.number - left.source.number || left.id.localeCompare(right.id, "en")
+}
+
 const actionabilityRank: Readonly<Record<string, number>> = { actionable: 0, blocked: 1, draft: 2 }
 const priorityRank: Readonly<Record<string, number>> = { urgent: 0, high: 1, normal: 2, low: 3 }
 
@@ -865,7 +869,7 @@ function creditProblem(registry: Registry, ledger: ReadonlyArray<ScoreEvent>): F
   }
   for (const events of merged.values()) {
     const legacy = events.filter((event) => millis(event.occurredAt) < legacyFrom)
-      .sort((left, right) => right.occurredAt.localeCompare(left.occurredAt) || right.source.number - left.source.number || left.id.localeCompare(right.id))
+      .sort(compareLegacyMergedCredit)
     const wrong = legacy.findIndex((event, index) => event.points !== mergedPullRequestCredit(index + 1))
     if (wrong >= 0) return `snapshot.ledger merged event ${legacy[wrong]?.id ?? ""} must award ${mergedPullRequestCredit(wrong + 1)} points at ordinal ${wrong + 1}`
   }
