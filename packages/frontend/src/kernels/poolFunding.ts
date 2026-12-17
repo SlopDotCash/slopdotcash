@@ -108,7 +108,7 @@ export function cyclePoolFunding({
   readonly vaults?: ReadonlyArray<FundingVault>;
   readonly networkPays?: (network: string) => boolean;
 }): { readonly funded: boolean; readonly fundedMinor: bigint } {
-  const committed = committedMinor ?? 0n;
+  const committed = committedMinor !== undefined && committedMinor > 0n ? committedMinor : 0n;
   if (funding === undefined || cycleId !== formatPeriod(funding.period)) {
     return { funded: !monthlyPoolUnfunded({ fundingState, committedMinor: committed }), fundedMinor: committed };
   }
