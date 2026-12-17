@@ -21797,18 +21797,18 @@
     },
     {
       "path": "spec/operations/stagingOrder.md",
-      "sha256": "cf16e16c2f9328c6290569125c2dd3b9a228fe7d6ef0521c8aff8f8dbf80219b",
+      "sha256": "0cda39819e7dfca09888d454e7031c71f0399610b825ffdeacd98f0af2a6b1f0",
       "module": "operations__stagingOrder",
       "stories": [
         {
           "heading": "Story: Allow staging publication only from one complete, fresh history read",
-          "line": 33
+          "line": 34
         }
       ],
       "rules": [
         {
           "heading": "Story: Allow staging publication only from one complete, fresh history read / A quota refusal is retried once, from scratch, only when the wait ends inside the shared deadline",
-          "line": 35,
+          "line": 36,
           "definitions": [
             "OrderPhase",
             "StagingOrder",
@@ -21847,7 +21847,7 @@
         },
         {
           "heading": "Story: Allow staging publication only from one complete, fresh history read / Simulation samples cover quota and other refusals, short and long delays, and both deadlines",
-          "line": 107,
+          "line": 108,
           "definitions": [
             "candidateValues",
             "jobDeadlineValues",
