@@ -12,7 +12,8 @@ import { type Evidence, type Facts, type Key, type Step, type StoredRow, noEvide
 import { ensureWantedLabel } from "./wantedLabel.vibe"
 
 schema ProjectManifest { id: string; manifest: string }
-schema ListedRepository { id: string; githubUrl?: string }
+const ListedRepositoryNonemptyText = Schema.String.check(Schema.makeFilter((value: string) => value.length > 0))
+export schema ListedRepository { id: string; githubUrl?: ListedRepositoryNonemptyText }
 schema CatchUpStart { startedAt: string }
 schema SlopbotSettings { intakeCap?: number; wantedIssues?: boolean; catchUpUntil?: string | null; catchUpHistory?: ReadonlyArray<CatchUpStart> }
 schema RewardCycleCap { cycleId?: string; monthlyCapMinor?: string }

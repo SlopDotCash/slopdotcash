@@ -1,0 +1,12 @@
+// spec/backend/mergeActivity.md, "A bounded daily run reads due repositories of active projects"
+import { assert, describe, it } from "@effect/vitest"
+import { ListedRepository } from "../src/projects/mergeActivity/job.vibe"
+
+describe("listed repository shape", () => {
+  it("names its shaped fields", () => {
+    const good = { id: "r1", githubUrl: "https://github.com/o/r" }
+    assert.strictEqual(Schema.is(ListedRepository)(good), true)
+    assert.strictEqual(Schema.is(ListedRepository)({ id: "r1", githubUrl: "" }), false)
+    assert.strictEqual(Schema.is(ListedRepository)({ id: "r1" }), true)
+  })
+})
