@@ -82,16 +82,20 @@ export function settingTarget(automatic: boolean, projectCap: bigint, current: M
   return automatic ? { cap: projectCap, enabled: true } : { cap: current.cap, enabled: false };
 }
 
+const hexText = /^0x[0-9a-fA-F]*$/u;
+const sameHex = (left: string, right: string): boolean =>
+  hexText.test(left) && hexText.test(right) ? left.toLowerCase() === right.toLowerCase() : left === right;
+
 /** @throws {never} */
 //@ pure
 export function deploymentCheck(read: DeploymentAnswers, expected: DeploymentExpected): DeploymentCheck {
   //@ ensures \result === "ok" <==> (read.code === expected.code && read.slotValid && (expected.upgraded ? (read.slot === expected.implementationSlot && read.implementationCode === expected.implementationCode) : read.slotZero) && read.token === expected.token && read.owner === expected.owner && read.feeRecipient === expected.feeRecipient && read.factory === expected.factory && read.bindingDelay === expected.bindingDelay && read.purpose === expected.purpose && read.mapped === expected.vault)
-  if (read.code !== expected.code) return "code";
+  if (!sameHex(read.code, expected.code)) return "code";
   if (!read.slotValid) return "slotInvalid";
   if (!expected.upgraded && !read.slotZero) return "noImplementation";
-  if (expected.upgraded && (read.slot !== expected.implementationSlot || read.implementationCode !== expected.implementationCode)) return "implementation";
-  if (read.token !== expected.token || read.owner !== expected.owner || read.feeRecipient !== expected.feeRecipient || read.factory !== expected.factory) return "identity";
+  if (expected.upgraded && (!sameHex(read.slot, expected.implementationSlot) || !sameHex(read.implementationCode, expected.implementationCode))) return "implementation";
+  if (!sameHex(read.token, expected.token) || !sameHex(read.owner, expected.owner) || !sameHex(read.feeRecipient, expected.feeRecipient) || !sameHex(read.factory, expected.factory)) return "identity";
   if (read.bindingDelay !== expected.bindingDelay) return "delays";
   if (read.purpose !== expected.purpose) return "purpose";
-  return read.mapped === expected.vault ? "ok" : "factory";
+  return sameHex(read.mapped, expected.vault) ? "ok" : "factory";
 }
