@@ -19,9 +19,11 @@ it(`reads a project where the project contribution fields run at most two thousa
   expect(projectOf(projectOfFields({ contribution: { approvedScope: "scope text" } }))).toBeDefined();
   expect(projectOf(projectOfFields({ contribution: null }))).toBeDefined();
   expect(projectOf(projectOfFields({}))).toBeDefined();
+  expect(projectOf(projectOfFields({ contribution: { approvedScope: "\u{1F600}".repeat(2000) } }))).toBeDefined();
 });
 
 it(`refuses a project where the project contribution fields run at most two thousand code points still does not hold (spec/frontend/projections.md, "Project visibility, collection and installation have separate predicates")`, () => {
   expect(projectOf(projectOfFields({ contribution: { approvedScope: "x".repeat(2001) } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ contribution: { approvedScope: 42 } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ contribution: { approvedScope: "\uD800scope text" } }))).toBeUndefined();
 });
