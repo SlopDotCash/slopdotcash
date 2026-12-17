@@ -974,7 +974,13 @@ three days old and not from the future, was read under the run's own rules and
 registry digests, and, when the run is asked to be `strict`, was itself
 `strict`; otherwise the run says why in one line and reads as asked. A
 `strict` run saves no first savepoint, because its value histories must be
-read against the census of the same run. A delta saves none: it reads little.
+read against the census of the same run. Operator decision, 17 December 2026:
+a delta saves the second savepoint too, before it assembles and before its
+audit, because a delta of 30,000 items reads for hours. A run that finishes a
+delta publishes it as a `delta`, runs no audit, since the first pass's reuse is
+not in the file, and therefore saves no base and writes no marker: the old base
+stays and the next delta looks back to it. A delta saves no first savepoint,
+and the delta half of a `verify` run saves none.
 
 ```quint
 pure val savedReadMaxAgeMs = 259200000

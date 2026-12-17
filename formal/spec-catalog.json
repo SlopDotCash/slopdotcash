@@ -22407,7 +22407,7 @@
     },
     {
       "path": "spec/points/census.md",
-      "sha256": "6266ea93e5a268085a3eb6767c36a97ad07d7a5ec1b949d748867374b42cb082",
+      "sha256": "f5fece680a5f7c5f06ba12c5553ccc9d3916da2e436008d4e7c921dfab0edd00",
       "module": "points__census",
       "stories": [
         {
@@ -22754,7 +22754,7 @@
         },
         {
           "heading": "Story: Delta collection / A verify run compares a delta with a full read at the same cutoff and publishes the full read",
-          "line": 998,
+          "line": 1004,
           "definitions": [
             "DifferenceVerdict",
             "differenceVerdict",
@@ -22767,7 +22767,7 @@
         },
         {
           "heading": "Story: Delta collection / A delta reads one in fifty unchanged merged pull requests live and saves no base when one scores differently",
-          "line": 1037,
+          "line": 1043,
           "definitions": [
             "deltaAuditOneIn",
             "auditSampled",

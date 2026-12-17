@@ -359,4 +359,42 @@ describe(`A failed read is finished by a later run (${resume})`, () => {
       }, { first: "completed", savedTwice: 2, stage: "everything", finished: "completed", askedAgain: 0, published: expected, delta: 1, strictRefused: 1, strictLabel: "strict" })
     }
   })
+
+  it.live(`a delta saves everything it read, and the next run finishes it as a delta with no audit, no new base and the old base kept (${resume})`, () => effect {
+    provide NodeServices.layer, webCrypto {
+      const world = try collectWorld()
+      const directory = `${world.outputDirectory}/saved`
+      const savepoint = `${directory}/savepoint.json`
+      const base = `${directory}/base.json`
+      try collected(world, { ...world.env, SLOP_COLLECTION_MODE: "full", SLOP_COLLECTION_BASE_OUT: base })
+      const before = try readJson(base)
+      const first = try collected(world, { ...world.env, SLOP_COLLECTION_MODE: "delta", SLOP_COLLECTION_BASE: base, SLOP_COLLECTION_SAVEPOINT_OUT: savepoint })
+      const expected = try readJson(world.leaderboardPath)
+      const saved = try readJson(savepoint)
+      try (try FileSystem.FileSystem).remove(world.leaderboardPath)
+      const asked = world.feed.asked.length
+      const finished = try collected(world, { ...world.env, SLOP_COLLECTION_MODE: "delta", SLOP_COLLECTION_BASE: base, SLOP_COLLECTION_RESUME: savepoint, SLOP_COLLECTION_BASE_OUT: `${directory}/finished.json` })
+      const askedAgain = world.feed.asked.length - asked
+      const published = try readJson(world.leaderboardPath)
+      try (try FileSystem.FileSystem).remove(savepoint)
+      const compared = try collected(world, { ...world.env, SLOP_COLLECTION_MODE: "verify", SLOP_COLLECTION_BASE: base, SLOP_COLLECTION_SAVEPOINT_OUT: savepoint })
+      try same({
+        first: first.outcome,
+        savedOnce: matching(first.lines, /savepoint written: everything read/u).length,
+        stage: saved["stage"],
+        mode: saved["mode"],
+        finished: finished.outcome,
+        askedAgain,
+        published,
+        label: labelOf(published),
+        audited: matching(finished.lines, /delta audit/u).length,
+        noBase: matching(finished.lines, /no base written: a finished delta has no audit/u).length,
+        newBase: try exists(`${directory}/finished.json`),
+        marked: try exists(`${base}.discard`),
+        oldBaseKept: JSON.stringify(try readJson(base)) === JSON.stringify(before),
+        compared: compared.outcome,
+        comparedSaved: (try readJson(savepoint))["mode"],
+      }, { first: "completed", savedOnce: 1, stage: "everything", mode: "delta", finished: "completed", askedAgain: 0, published: expected, label: "delta", audited: 0, noBase: 1, newBase: false, marked: false, oldBaseKept: true, compared: "completed", comparedSaved: "full" })
+    }
+  })
 })
