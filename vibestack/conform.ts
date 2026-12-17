@@ -579,6 +579,10 @@ function stripScriptComments(source: string): string {
   return source.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, "");
 }
 
+const blankScriptStrings = (source: string): string =>
+  source.replace(/'(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*"|`(?:\\.|[^`\\])*`/g,
+    (literal) => literal.replace(/[^\n]/g, " "));
+
 const readCargoCrateName = readCargoPackageName;
 
 function normalizeShellModuleName(raw: string): string | undefined {
@@ -634,8 +638,9 @@ export function shelled(root: string): Set<string> {
       for (const [, imported, name] of text.matchAll(/\bimport\s*\{([^}]*)\}\s*from\s*["'][^"']*\bgen\/(\w+)\.(?:effect\.(?:vibe|ts)|store\.ts)["']/g)) {
         if (imported.split(",").some((part) => /^apply\b/.test(part.trim()))) out.push(name);
       }
+      const code = blankScriptStrings(text);
       for (const [, alias, name] of text.matchAll(/\bimport\s*\*\s*as\s+(\w+)\s+from\s*["'][^"']*\bgen\/(\w+)\.(?:effect\.(?:vibe|ts)|store\.ts)["']/g)) {
-        if (new RegExp(`\\b${alias}\\.apply\\b`).test(text)) out.push(name);
+        if (new RegExp(`\\b${alias}\\.apply\\b`).test(code)) out.push(name);
       }
       return out;
     });
