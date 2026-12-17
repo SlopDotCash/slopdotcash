@@ -32,7 +32,7 @@ export function projectCoverage({ pool, deployments, vaults, networkPays }: {
   const recorded = new Set(deployments.filter((deployment) => networkPays(deployment.network)).map((deployment) => vaultKey(deployment.network, deployment.vault)));
   return monthsCovered(pool.monthlyPool, pool.amount, [...recorded].map((key) => {
     const balance = free.get(key) ?? null;
-    return { recorded: true, read: balance !== null, free: toAmount(balance ?? 0n) };
+    return { recorded: true, read: balance !== null, free: toAmount(balance !== null && balance > 0n ? balance : 0n) };
   }));
 }
 
