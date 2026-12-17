@@ -38,7 +38,7 @@ export function isProjectId(value: unknown): value is string {
 export function isRepositoryId(value: unknown): value is string {
   if (typeof value !== "string" || !repositoryIdPattern.test(value)) return false;
   const [owner, repo] = value.split("/");
-  return owner !== "." && owner !== ".." && repo !== "." && repo !== "..";
+  return owner.length <= 39 && /^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?$/u.test(owner) && repo !== "." && repo !== "..";
 }
 
 /** @throws {never} */
