@@ -39,7 +39,9 @@ export const NoFields = Schema.Struct({})
 
 export schema SignedOut { readonly signedOut: boolean }
 export schema Revoked { readonly revoked: boolean }
-export schema ListedSession { readonly id: string; readonly expiresAt: string; readonly current: boolean }
+const ListedSessionIdText = Schema.String.check(Schema.makeFilter((value: string) => /^[a-f0-9]{24}$/u.test(value)))
+const ListedSessionExpiryText = Schema.String.check(Schema.makeFilter((value: string) => Number.isFinite(Date.parse(value))))
+export schema ListedSession { readonly id: ListedSessionIdText; readonly expiresAt: ListedSessionExpiryText; readonly current: boolean }
 export schema SessionList { readonly sessions: ReadonlyArray<ListedSession> }
 export schema Closed { readonly closed: boolean; readonly closedAt: string }
 

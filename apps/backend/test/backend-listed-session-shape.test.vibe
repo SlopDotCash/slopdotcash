@@ -1,0 +1,10 @@
+// spec/backend/accounts.md, "Sign-out ends only the caller's session and revocation never reaches another account"
+import { assert, describe, it } from "@effect/vitest"
+import { ListedSession } from "../src/client/accounts.vibe"
+
+describe("listed session shape", () => {
+  it("names a revocation prefix and expiry instant", () => {
+    assert.strictEqual(Schema.is(ListedSession)({ id: "a".repeat(24), expiresAt: "2026-12-24T00:00:00.000Z", current: true }), true)
+    assert.strictEqual(Schema.is(ListedSession)({ id: "session", expiresAt: "soon", current: true }), false)
+  })
+})
