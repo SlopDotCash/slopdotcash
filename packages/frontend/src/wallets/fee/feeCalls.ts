@@ -231,7 +231,7 @@ export function savedDepositOf(plan: string, terms: FeeTerms): SavedDeposit | un
   }
   const saved = recordOf(parsed);
   const way = recordOf(saved?.way);
-  if (saved === undefined || way === undefined || typeof saved.wallet !== "string" || !addressPattern.test(saved.wallet) || !steps.includes(saved.step as SavedStep) || typeof saved.transaction !== "string") return undefined;
+  if (saved === undefined || way === undefined || typeof saved.wallet !== "string" || !addressPattern.test(saved.wallet) || !steps.includes(saved.step as SavedStep) || typeof saved.transaction !== "string" || !/^0x[0-9a-fA-F]{64}$/u.test(saved.transaction)) return undefined;
   const { network, chainId, contract, token, symbol, decimals, amount, minimumAccepted, keptTo } = way;
   if (typeof network !== "string" || typeof chainId !== "number" || typeof contract !== "string" || typeof token !== "string" || typeof symbol !== "string" || typeof decimals !== "number"
     || typeof amount !== "string" || typeof minimumAccepted !== "string" || typeof keptTo !== "string") return undefined;
