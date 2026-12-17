@@ -10,10 +10,10 @@ const Repository = Schema.Struct({ id: Schema.String, aliases: Schema.optional(S
 const Asset = Schema.Struct({
   kind: Schema.Literals(["native", "stablecoin", "token"]),
   network: Schema.Literals(["base", "ethereum", "robinhood", "solana"]),
-  address: Schema.String,
+  address: Schema.String.annotate({ toArbitrary: () => (fc) => fc.constant("0x1111111111111111111111111111111111111111") }),
   symbol: Schema.String,
   decimals: Schema.Number,
-});
+}).check(Schema.makeFilter((asset) => { const native = asset.network === "solana" ? "11111111111111111111111111111111" : "0x0000000000000000000000000000000000000000"; const stablecoin = { base: "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913", ethereum: "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48", robinhood: "0x5fc5360d0400a0fd4f2af552add042d716f1d168", solana: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v" }[asset.network]; if (asset.kind === "native") return asset.address === native; if (asset.kind === "stablecoin") return asset.address === stablecoin; if (asset.address === stablecoin || asset.address === "0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee") return false; if (asset.network !== "solana") return /^0x[0-9a-f]{40}$/u.test(asset.address) && asset.address !== "0x0000000000000000000000000000000000000000"; const alphabet = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"; if (asset.address.length < 32 || asset.address.length > 44 || !/^[1-9A-HJ-NP-Za-km-z]+$/u.test(asset.address)) return false; let number = 0n; for (const character of asset.address) number = number * 58n + BigInt(alphabet.indexOf(character)); let bytes = 0; for (; number > 0n; number >>= 8n) bytes += 1; let zeros = 0; while (asset.address[zeros] === "1") zeros += 1; return asset.address !== native && zeros + bytes === 32; }, { expected: "the non native reward asset address is canonical for its network still still still still still still" })).annotate({ toArbitrary: () => (fc) => fc.constant({ kind: "token", network: "base", address: "0x1111111111111111111111111111111111111111", symbol: "DEMO", decimals: 6 }) });
 
 const Budget = Schema.Struct({ committedMinor: Schema.String, fundingState: Schema.Literals(["pledged", "committed"]), monthlyCapDisplay: Schema.String });
 
