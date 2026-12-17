@@ -1,0 +1,11 @@
+// spec/backend/projects.md, "Administrators hold, delist, change the steward or place a project"
+import { assert, describe, it } from "@effect/vitest"
+import { EnforcementPreview } from "../src/client/admin.vibe"
+
+describe("enforcement preview shape", () => {
+  it("names its shaped fields", () => {
+    const good = { projectId: "p1", projectName: "P", action: "hold", sequence: 1, stateBefore: "a", stateAfter: "b", appealBefore: "none", appealAfter: "none", result: "held", pendingReason: null, maintainerBans: [], accountReinstatements: [], revision: { before: 1, after: 2, statusBefore: "a", statusAfter: "b", listingTierBefore: "a", listingTierAfter: "b" } }
+    assert.strictEqual(Schema.is(EnforcementPreview)(good), true)
+    assert.strictEqual(Schema.is(EnforcementPreview)({ projectId: "", projectName: "", action: "", sequence: 0, stateBefore: "", stateAfter: "", appealBefore: "", appealAfter: "", result: "", pendingReason: "", maintainerBans: [], accountReinstatements: [], revision: { before: 1, after: 2, statusBefore: "a", statusAfter: "b", listingTierBefore: "a", listingTierAfter: "b" } }), false)
+  })
+})
