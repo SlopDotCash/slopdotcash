@@ -2892,7 +2892,7 @@ function pySnake(name: string): string {
   return pyIdent(s || "service");
 }
 
-function pythonEmulateModule(entries: readonly PyEmulateEntry[]): string {
+export function pythonEmulateModule(entries: readonly PyEmulateEntry[]): string {
   const exports = ["NAMESPACE_HEADER", "EmulatedService", "SERVICES", "resolve_service_url", "EmulateClient"];
   const lines: string[] = [
     "# GENERATED from emulators/manifest.json by vibestack. Do not edit.",
@@ -2944,8 +2944,15 @@ function pythonEmulateModule(entries: readonly PyEmulateEntry[]): string {
     "    return fallback_base_url",
     "",
   );
+  const usedNames = new Set(exports);
+  const claimName = (base: string): string => {
+    let name = base;
+    for (let n = 2; usedNames.has(name); n++) name = `${base}_${n}`;
+    usedNames.add(name);
+    return name;
+  };
   for (const entry of entries) {
-    const fnName = `${pySnake(entry.service)}_url`;
+    const fnName = claimName(`${pySnake(entry.service)}_url`);
     exports.push(fnName);
     lines.push(
       "",
