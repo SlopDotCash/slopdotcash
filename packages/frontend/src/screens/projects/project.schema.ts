@@ -28,7 +28,7 @@ const Reward = Schema.Struct({
   rewardStartAt: Schema.optional(Schema.String),
   honorSystem: Schema.optional(Schema.Boolean),
   committedMinor: Schema.optional(Schema.String.annotate({ toArbitrary: () => (fc) => fc.constant("0") })),
-}).check(Schema.makeFilter((reward) => reward.kind !== "external-prize-share" || reward.committedMinor === undefined || reward.committedMinor === "0", { expected: "the external prize committed amount stays zero still" }));
+}).check(Schema.makeFilter((reward) => reward.committedMinor === undefined || (/^(?:0|[1-9]\d*)$/u.test(reward.committedMinor) && (reward.kind !== "external-prize-share" || reward.committedMinor === "0")), { expected: "the external prize committed amount stays zero still" }));
 
 const Bounty = Schema.Struct({
   rewardMode: Schema.Literals(["separate", "bounty-only"]),
