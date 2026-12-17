@@ -20,9 +20,15 @@ it(`reads a project where the security bounty gross stays within its network ass
   expect(projectOf(projectOfFields({ securityBounty: { rewardMode: "separate", status: "paused", eligibility: "in-scope-security", amount: { decimals: 6, grossMinor: "340282366920938463463374607431768211455", asset: { kind: "stablecoin", symbol: "USDC", network: "base" } }, funding: { state: "pledged" } } }))).toBeDefined();
   expect(projectOf(projectOfFields({ securityBounty: { rewardMode: "separate", status: "paused", eligibility: "in-scope-security", amount: { decimals: 6, grossMinor: "1000000", asset: { kind: "stablecoin", symbol: "USDC", network: "solana" } }, funding: { state: "pledged" } } }))).toBeDefined();
   expect(projectOf(projectOfFields({}))).toBeDefined();
+  expect(projectOf(projectOfFields({ securityBounty: { rewardMode: "separate", status: "paused", eligibility: "in-scope-security", amount: { decimals: 6, grossMinor: "340282366920938463463374607431768211455", asset: { kind: "stablecoin", symbol: "USDC" } }, funding: { state: "pledged" } } }))).toBeDefined();
+
 });
 
 it(`refuses a project where the security bounty gross stays within its network asset limit still still does not hold (spec/frontend/projections.md, "Project visibility, collection and installation have separate predicates")`, () => {
   expect(projectOf(projectOfFields({ securityBounty: { rewardMode: "separate", status: "paused", eligibility: "in-scope-security", amount: { decimals: 6, grossMinor: "18446744073709551616", asset: { kind: "stablecoin", symbol: "USDC", network: "solana" } }, funding: { state: "pledged" } } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ securityBounty: { rewardMode: "separate", status: "paused", eligibility: "in-scope-security", amount: { decimals: 6, grossMinor: "340282366920938463463374607431768211456", asset: { kind: "stablecoin", symbol: "USDC", network: "base" } }, funding: { state: "pledged" } } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ securityBounty: { rewardMode: "separate", status: "paused", eligibility: "in-scope-security", amount: { decimals: 6, grossMinor: "-5", asset: { kind: "stablecoin", symbol: "USDC", network: "solana" } }, funding: { state: "pledged" } } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ securityBounty: { rewardMode: "separate", status: "paused", eligibility: "in-scope-security", amount: { decimals: 6, grossMinor: "1e30", asset: { kind: "stablecoin", symbol: "USDC", network: "base" } }, funding: { state: "pledged" } } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ securityBounty: { rewardMode: "separate", status: "paused", eligibility: "in-scope-security", amount: { decimals: 6, grossMinor: "340282366920938463463374607431768211456", asset: { kind: "stablecoin", symbol: "USDC" } }, funding: { state: "pledged" } } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ securityBounty: { rewardMode: "separate", status: "paused", eligibility: "in-scope-security", amount: { decimals: 6, grossMinor: "01", asset: { kind: "stablecoin", symbol: "USDC", network: "base" } }, funding: { state: "pledged" } } }))).toBeUndefined();
 });
