@@ -26,6 +26,7 @@ const Reward = Schema.Struct({
   reviewBudget: Schema.optional(Budget),
   externalOpportunity: Schema.optional(Schema.Struct({ name: Schema.optional(Schema.String), advertisedAmountDisplay: Schema.optional(Schema.String), deadlineAt: Schema.optional(Schema.String), founderPledge: Schema.optional(Schema.Struct({ githubId: Schema.String })) })),
   rewardStartAt: Schema.optional(Schema.String),
+  payoutExclusions: Schema.optional(Schema.Unknown.check(Schema.makeFilter((exclusions) => Array.isArray(exclusions) && exclusions.length > 0, { expected: "the project payout exclusions list is nonempty" }))),
   honorSystem: Schema.optional(Schema.Boolean),
 });
 
