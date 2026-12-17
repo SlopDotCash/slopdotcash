@@ -273,11 +273,43 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+/** The file Mermaid CLI writes: the `-o`/`--output` value but `-` for stdout, or by default the input file's name with the output format appended; nothing without an `-i`/`--input` file, for a run that only prints (`--help`, `--version`), or for stdin with no output. */
+function mmdcWrites(args: string[], dir: string): string[] {
+  let input: string | undefined, output: string | undefined, format: string | undefined;
+  const next = (at: number) => args[at + 1] && (!args[at + 1]!.startsWith("-") || args[at + 1] === "-") ? args[at + 1] : undefined;
+  for (let at = 0; at < args.length; at++) {
+    const word = args[at]!;
+    if (word === "--") break;
+    if (/^--(?:help|version)$/.test(word) || /^-[qf]*[hV]/.test(word)) return [];
+    const named = /^--output=(.+)$/.exec(word) ?? /^-[qf]*o=(.+)$/.exec(word) ?? /^-[qf]*o(.+)$/.exec(word);
+    if (named) { output = named[1]; continue; }
+    if (/^(?:-o|--output|-[qf]*o)$/.test(word)) { output = next(at); if (output) at++; continue; }
+    const source = /^--input=(.+)$/.exec(word) ?? /^-[qf]*i=(.+)$/.exec(word) ?? /^-[qf]*i(.+)$/.exec(word);
+    if (source) { input = source[1]; continue; }
+    if (/^(?:-i|--input|-[qf]*i)$/.test(word)) { input = next(at); if (input) at++; continue; }
+    const kind = /^--outputFormat=(.+)$/.exec(word) ?? /^-[qf]*e=(.+)$/.exec(word) ?? /^-[qf]*e(.+)$/.exec(word);
+    if (kind) { format = kind[1]; continue; }
+    if (/^(?:-e|--outputFormat|-[qf]*e)$/.test(word)) { format = next(at); if (format) at++; continue; }
+    if (/^--(?:iconPacks|iconPacksAndUrls)=/.test(word)) continue;
+    if (/^--(?:iconPacks|iconPacksAndUrls)$/.test(word)) { while (next(at)) at++; continue; }
+    if (/^--(?:theme|width|height|backgroundColor|configFile|cssFile|svgId|scale|size|puppeteerConfigFile)=/.test(word)) continue;
+    if (/^--(?:theme|width|height|backgroundColor|configFile|cssFile|svgId|scale|size|puppeteerConfigFile)$/.test(word)) { if (next(at)) at++; continue; }
+    if (/^-[qf]*[twHbcCIsp].+/.test(word)) continue;
+    if (/^-[qf]*[twHbcCIsp]$/.test(word) && next(at)) at++;
+  }
+  if (!input) return [];
+  if (output) return output === "-" ? [] : [path.resolve(dir, output)];
+  if (input === "-" || (format !== undefined && !/^(?:svg|png|pdf)$/.test(format))) return [];
+  return [path.resolve(dir, `${input}.${format ?? "svg"}`)];
+}
+
+/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and the file Mermaid CLI writes, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = command(words);
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    const targets = [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return verb === "mmdc" ? [...targets, ...mmdcWrites(rest, dir)] : targets;
   });
 }
 
