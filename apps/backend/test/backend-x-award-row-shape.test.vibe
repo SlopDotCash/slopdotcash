@@ -1,0 +1,11 @@
+// spec/backend/accounts.md, "Members are keyed by an immutable actor and numeric GitHub ID, and sessions by server-issued IDs"
+import { assert, describe, it } from "@effect/vitest"
+import { XAwardRow } from "../src/accounts/store/codec.vibe"
+
+describe("x award row shape", () => {
+  it("names its shaped fields", () => {
+    const good = { actor_id: "a1", awarded_at: "2026-12-17T00:00:00Z", points: 10 }
+    assert.strictEqual(Schema.is(XAwardRow)(good), true)
+    assert.strictEqual(Schema.is(XAwardRow)({ actor_id: "a1", awarded_at: "", points: 10 }), false)
+  })
+})
