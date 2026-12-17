@@ -29,16 +29,18 @@ export schema PossessionView {
   readonly signature: string | null
 }
 
+const PossessionChallengeNonemptyText = Schema.String.check(Schema.makeFilter((value: string) => value.length > 0))
+const PossessionChallengeInstantText = Schema.String.check(Schema.makeFilter((value: string) => Number.isFinite(Date.parse(value))))
 export schema PossessionChallengeView {
   readonly kind: "slop-wallet-possession"
   readonly schemaVersion: "1"
   readonly audience: "slop.cash"
-  readonly challengeId: string
-  readonly claimId: string
+  readonly challengeId: PossessionChallengeNonemptyText
+  readonly claimId: PossessionChallengeNonemptyText
   readonly githubActorId: string
-  readonly address: string
-  readonly issuedAt: string
-  readonly expiresAt: string
+  readonly address: PossessionChallengeNonemptyText
+  readonly issuedAt: PossessionChallengeInstantText
+  readonly expiresAt: PossessionChallengeInstantText
 }
 
 export schema PossessionChallengeIssued {
