@@ -62,8 +62,9 @@ export const ProjectRecord = Schema.Struct({
   reward: Reward,
   rewardAsset: Schema.optional(Asset),
   securityBounty: Schema.optional(Bounty),
+  terms: Schema.optional(Schema.Struct({ repositoryLicense: Schema.optional(Schema.Struct({ spdx: Schema.optional(Schema.NullOr(Schema.String)) })) })),
   escrow: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Struct({ network: Schema.String, vault: Schema.String, kind: Schema.optional(Schema.String) })) })),
-});
+}).check(Schema.makeFilter((project) => project.terms?.repositoryLicense?.spdx === undefined || project.terms.repositoryLicense.spdx === null || (project.terms.repositoryLicense.spdx.length >= 1 && project.terms.repositoryLicense.spdx.length <= 80 && /^[A-Za-z0-9-.+]+(?: (?:AND|OR|WITH) [A-Za-z0-9-.+]+)*$/u.test(project.terms.repositoryLicense.spdx)), { expected: "the repository license spdx expression is bounded or null still still still still" }));
 
 export type ProjectRecord = typeof ProjectRecord.Type;
 
