@@ -116,7 +116,12 @@ effect function walkDeliveries(summary: RedeliverySummary) {
       throw error
     }
     summary.pages += 1
-    const entries = try decoded(DeliveryPage, try parsed(withExactIds(answer.bytes), "/app/hook/deliveries"), "/app/hook/deliveries")
+    const entries = try decoded(DeliveryPage, try parsed(withExactIds(answer.bytes), "/app/hook/deliveries"), "/app/hook/deliveries") catch effect (error) => {
+      if (url !== firstPage) {
+        try saveScan(scan.examined, undefined, at)
+      }
+      throw error
+    }
     const records = try recordsOf([...new Set(entries.filter((entry) => failedDeliveryStatus(entry.status_code) || (entry.redelivery && acceptedDeliveryStatus(entry.status_code))).map((entry) => entry.guid))])
     let ended = false
     let full = false
@@ -185,3 +190,4 @@ export effect function redeliverFailedWebhooks() {
   try Effect.logInfo("slopbot webhook redelivery", { ...summary, error: tag })
   return summary
 }
+
