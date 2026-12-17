@@ -69,6 +69,9 @@ export const authenticateDashboardSender = async (
       }
       entries.push({ digest: await sha256(token), sender: by });
     }
+    if (entries.length === 0) {
+      return { ok: false, status: 500, error: "SENDER_TOKENS is not a JSON object from token to sender" };
+    }
     table = { raw: rawTokens, entries };
     cachedTokens = table;
   }
