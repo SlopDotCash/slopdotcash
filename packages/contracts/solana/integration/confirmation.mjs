@@ -65,11 +65,12 @@ export class ReceiptConnection extends Connection {
       while (true) {
         const observed = await receipt();
         if (observed) return observed;
-        if (
-          heightBound &&
-          (await read("getBlockHeight", [{ commitment: level }])) >
-            strategy.lastValidBlockHeight
-        ) {
+        const blockHeight = heightBound
+          ? await read("getBlockHeight", [{ commitment: level }])
+          : undefined;
+        if (heightBound && (!Number.isSafeInteger(blockHeight) || blockHeight < 0))
+          throw new Error("Receipt confirmation RPC failed");
+        if (heightBound && blockHeight > strategy.lastValidBlockHeight) {
           // A receipt can appear between the first read and the height read.
           const finalRead = await receipt();
           if (finalRead) return finalRead;
