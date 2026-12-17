@@ -125,7 +125,13 @@ function linkInstalls(head: string, tree: string): void {
   for (const dir of [".", ...workspaceDirs(head, workspaceGlobs(head))]) {
     const installed = path.join(head, dir, "node_modules");
     const link = path.join(tree, dir, "node_modules");
-    if (fs.existsSync(installed) && fs.existsSync(path.dirname(link)) && !fs.existsSync(link)) fs.symlinkSync(installed, link);
+    let occupied = true;
+    try {
+      fs.lstatSync(link);
+    } catch {
+      occupied = false;
+    }
+    if (fs.existsSync(installed) && fs.existsSync(path.dirname(link)) && !occupied) fs.symlinkSync(installed, link);
   }
 }
 
