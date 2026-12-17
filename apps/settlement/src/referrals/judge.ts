@@ -14,24 +14,26 @@ export function storedOutcome(outcome: AccrualOutcome): StoredOutcome {
   //@ ensures (outcome === "Held") === (\result === "held")
   //@ ensures (outcome === "ReferrerExcluded") === (\result === "referrer_excluded")
   //@ ensures (outcome === "AssetNotEligible") === (\result === "asset_not_eligible")
-  return outcome === "Accrued" ? "accrued"
-    : outcome === "ProjectCap" ? "project_cap"
-    : outcome === "PoolCap" ? "pool_cap"
-    : outcome === "WindowClosed" ? "window_closed"
-    : outcome === "Held" ? "held"
-    : outcome === "ReferrerExcluded" ? "referrer_excluded"
+  const key = outcome.trim().toLowerCase();
+  return key === "accrued" ? "accrued"
+    : key === "projectcap" ? "project_cap"
+    : key === "poolcap" ? "pool_cap"
+    : key === "windowclosed" ? "window_closed"
+    : key === "held" ? "held"
+    : key === "referrerexcluded" ? "referrer_excluded"
     : "asset_not_eligible";
 }
 
 /** @throws {never} */
 export function modelOutcome(stored: StoredOutcome): AccrualOutcome {
   //@ ensures storedOutcome(\result) === stored
-  return stored === "accrued" ? "Accrued"
-    : stored === "project_cap" ? "ProjectCap"
-    : stored === "pool_cap" ? "PoolCap"
-    : stored === "window_closed" ? "WindowClosed"
-    : stored === "held" ? "Held"
-    : stored === "referrer_excluded" ? "ReferrerExcluded"
+  const key = stored.trim().toLowerCase();
+  return key === "accrued" ? "Accrued"
+    : key === "project_cap" ? "ProjectCap"
+    : key === "pool_cap" ? "PoolCap"
+    : key === "window_closed" ? "WindowClosed"
+    : key === "held" ? "Held"
+    : key === "referrer_excluded" ? "ReferrerExcluded"
     : "AssetNotEligible";
 }
 
@@ -39,11 +41,12 @@ export function modelOutcome(stored: StoredOutcome): AccrualOutcome {
 //@ pure
 export function countsTowardTotals(stored: StoredOutcome): boolean {
   //@ ensures \result <==> (stored === "accrued" || stored === "project_cap" || stored === "pool_cap")
-  return stored === "accrued" || stored === "project_cap" || stored === "pool_cap";
+  const key = stored.trim().toLowerCase();
+  return key === "accrued" || key === "project_cap" || key === "pool_cap";
 }
 
 /** @throws {never} */
 export function rowConsistent(stored: StoredOutcome, computed: bigint, accrued: bigint): boolean {
   //@ ensures \result <==> (0 <= accrued && accrued <= computed && (countsTowardTotals(stored) || computed === 0) && (stored !== "accrued" || accrued === computed))
-  return 0n <= accrued && accrued <= computed && (countsTowardTotals(stored) || computed === 0n) && (stored !== "accrued" || accrued === computed);
+  return 0n <= accrued && accrued <= computed && (countsTowardTotals(stored) || computed === 0n) && (stored.trim().toLowerCase() !== "accrued" || accrued === computed);
 }
