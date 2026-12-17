@@ -541,7 +541,7 @@ function madeBy(where: string, terminal: boolean): Entry["createdBy"] {
   return agentOfEnvironment() ?? { agent: byPath !== "unknown" ? byPath : terminal ? "human" : "unknown" };
 }
 
-function parseRegistry(file: string): Registry {
+export function parseRegistry(file: string): Registry {
   if (!fs.existsSync(file)) return { version: 1, worktrees: {} };
   let raw: unknown;
   try { raw = JSON.parse(fs.readFileSync(file, "utf8")); } catch (e) { throw new Error(`${file}: ${(e as Error).message}; fix or delete it, and \`${vibestackCommand("worktrees")}\` adopts every worktree again`, { cause: e }); }
@@ -549,6 +549,7 @@ function parseRegistry(file: string): Registry {
   const worktrees: Record<string, Entry> = {};
   for (const [where, value] of Object.entries(raw.worktrees)) {
     if (!isRecord(value) || typeof value.createdAt !== "string" || !isRecord(value.createdBy)) throw new Error(`${file}: the entry for ${where} needs createdAt and createdBy`);
+    if (Number.isNaN(Date.parse(value.createdAt))) throw new Error(`${file}: the entry for ${where} has a createdAt that is not a date`);
     const text = (v: unknown) => (typeof v === "string" && v ? v : undefined);
     const agent = value.createdBy.agent;
     worktrees[where] = {
