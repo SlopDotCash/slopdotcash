@@ -21,4 +21,11 @@ describe("canonicalJson", () => {
       },
     );
   });
+
+  it('keeps non-finite numbers distinct from null and each other (spec/settlement/monthlyCommitment.md, "The first authorization, signed attempts and freeze time are immutable")', () => {
+    assert.deepStrictEqual(
+      [canonicalJson({ a: Number.NaN }), canonicalJson([Number.POSITIVE_INFINITY]), canonicalJson([Number.NEGATIVE_INFINITY]), canonicalJson({ a: null })],
+      ['{"a":NaN}', "[Infinity]", "[-Infinity]", '{"a":null}'],
+    );
+  });
 });
