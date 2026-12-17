@@ -203,6 +203,11 @@ export function surfacesOf(path: string): ScanSurface[] {
     PACKAGE_MANAGER_CONFIGS.has(name) ||
     CARGO_CONFIG.test(lower) ||
     BUILD_RECIPE.test(lower) ||
+    /(?:^|\/)\.github\/workflows\/[^/]+\.ya?ml$/u.test(lower) ||
+    /(?:^|\/)\.circleci\/config\.ya?ml$/u.test(lower) ||
+    name === ".gitlab-ci.yml" ||
+    name === "azure-pipelines.yml" ||
+    name === "bitbucket-pipelines.yml" ||
     inDirectory(lower, ".husky") ||
     inDirectory(lower, ".devcontainer") ||
     inDirectory(lower, ".vscode") ||
