@@ -128,10 +128,12 @@ export schema RecordSponsorPayoutAnswer {
   readonly receipt: SponsorProgrammeReceipt
 }
 
+const SponsorIntentAmountText = Schema.String.check(Schema.makeFilter((value: string) => /^(0|[1-9][0-9]*)$/u.test(value)))
+const SponsorIntentNonemptyText = Schema.String.check(Schema.makeFilter((value: string) => value.length > 0))
 export schema CreateSponsorIntentBody {
   readonly kind: SponsorIntentKind
-  readonly amountMinor: string
-  readonly targetProjectId?: string | null
+  readonly amountMinor: SponsorIntentAmountText
+  readonly targetProjectId?: SponsorIntentNonemptyText | null
   readonly note?: string
 }
 

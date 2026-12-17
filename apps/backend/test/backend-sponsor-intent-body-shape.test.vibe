@@ -1,0 +1,11 @@
+// spec/backend/sponsorProgrammes.md, "Only an out-of-rotation project unlocks a sponsor reallocation or refund intent"
+import { assert, describe, it } from "@effect/vitest"
+import { CreateSponsorIntentBody } from "../src/client/sponsors.vibe"
+
+describe("sponsor intent body shape", () => {
+  it("names its shaped fields", () => {
+    const good = { kind: "refund", amountMinor: "100", targetProjectId: null }
+    assert.strictEqual(Schema.is(CreateSponsorIntentBody)(good), true)
+    assert.strictEqual(Schema.is(CreateSponsorIntentBody)({ kind: "refund", amountMinor: "-1.5", targetProjectId: "" }), false)
+  })
+})
