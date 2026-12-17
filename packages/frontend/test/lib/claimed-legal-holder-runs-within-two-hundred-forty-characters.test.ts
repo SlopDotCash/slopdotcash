@@ -25,4 +25,5 @@ it(`reads a project where the claimed legal holder runs within two hundred forty
 it(`refuses a project where the claimed legal holder runs within two hundred forty characters does not hold (spec/frontend/projections.md, "Project visibility, collection and installation have separate predicates")`, () => {
   expect(projectOf(projectOfFields({ terms: { copyright: { claimedLegalHolder: "" } } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ terms: { copyright: { claimedLegalHolder: "D".repeat(241) } } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ terms: { copyright: { claimedLegalHolder: "   " } } }))).toBeUndefined();
 });
