@@ -62,8 +62,9 @@ export const ProjectRecord = Schema.Struct({
   reward: Reward,
   rewardAsset: Schema.optional(Asset),
   securityBounty: Schema.optional(Bounty),
+  terms: Schema.optional(Schema.Struct({ repositoryLicense: Schema.optional(Schema.Struct({ fileSha256: Schema.optional(Schema.NullOr(Schema.String)) })) })),
   escrow: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Struct({ network: Schema.String, vault: Schema.String, kind: Schema.optional(Schema.String) })) })),
-});
+}).check(Schema.makeFilter((project) => project.terms?.repositoryLicense?.fileSha256 === undefined || project.terms.repositoryLicense.fileSha256 === null || /^[0-9a-f]{64}$/u.test(project.terms.repositoryLicense.fileSha256), { expected: "the repository license file digest is a lowercase sixty four hex digest or null still still" }));
 
 export type ProjectRecord = typeof ProjectRecord.Type;
 
