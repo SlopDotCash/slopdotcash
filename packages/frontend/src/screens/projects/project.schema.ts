@@ -28,7 +28,7 @@ const Reward = Schema.Struct({
   rewardStartAt: Schema.optional(Schema.String),
   honorSystem: Schema.optional(Schema.Boolean),
   fundingState: Schema.optional(Schema.String),
-}).check(Schema.makeFilter((reward) => reward.fundingState === undefined || reward.fundingState === "pledged" || reward.fundingState === "committed" || reward.fundingState === "external-opportunity", { expected: "the reward funding state is pledged committed or external opportunity still holds once more still" }));
+}).check(Schema.makeFilter((reward) => reward.fundingState === undefined || (reward.kind === "monthly-pool" ? reward.fundingState === "pledged" || reward.fundingState === "committed" : reward.fundingState === "external-opportunity"), { expected: "the reward funding state is pledged committed or external opportunity still holds once more still" }));
 
 const Bounty = Schema.Struct({
   rewardMode: Schema.Literals(["separate", "bounty-only"]),
