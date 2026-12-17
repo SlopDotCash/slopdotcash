@@ -56,6 +56,10 @@ function entryOf<A, E, R>(runtime: ManagedRuntime.ManagedRuntime<R, unknown>, ke
             const message = failureMessage(exit.cause, fallback);
             fail?.(message);
             publish({ status: "failed", message });
+          } else {
+            entry.fiber = undefined;
+            fail?.(fallback);
+            publish({ status: "failed", message: fallback });
           }
         });
       }
