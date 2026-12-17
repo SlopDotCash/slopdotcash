@@ -1,0 +1,29 @@
+// spec/points/census.md, "A delta reads one in fifty unchanged merged pull requests live, and the next delta reads again what scored differently"
+import { assert, describe, it } from "@effect/vitest"
+import { Graphql } from "../src/ingestion/graphql.vibe"
+import { implementationVerdicts } from "../src/collect/delta/audit.vibe"
+import type { Collection } from "../src/collect/run/pipeline.vibe"
+
+const rule = 'spec/points/census.md, "A delta reads one in fifty unchanged merged pull requests live, and the next delta reads again what scored differently"'
+
+function implementation(answer: unknown) {
+  return {
+    acceptanceNodes: new Map([["PR_one", answer]]),
+    history: { acceptedTextAttribution: new Map(), acceptedImplementationDigests: new Map() },
+  } as unknown as Collection["implementation"]
+}
+
+describe(`A sampled answer that changed value kind is a mismatch (${rule})`, () => {
+  it.effect("a non-finite or negative-zero score is not the null or zero it serializes as", () => effect {
+    const refuses = { execute: () => Effect.fail(new Error("no update times")) } as unknown as Graphql.Shape
+    const verdict = (first: unknown, live: unknown) => provideService(
+      implementationVerdicts({ implementation: implementation(first) } as unknown as Collection, implementation(live), new Set(["PR_one"]), 0),
+      Graphql,
+      Graphql.of(refuses),
+    )
+    assert.deepStrictEqual(try verdict({ score: Number.NaN }, { score: null }), { sampled: 1, mismatches: [{ nodeId: "PR_one", paths: ["acceptance answer"] }], excused: 0 })
+    assert.deepStrictEqual(try verdict({ score: Number.POSITIVE_INFINITY }, { score: null }), { sampled: 1, mismatches: [{ nodeId: "PR_one", paths: ["acceptance answer"] }], excused: 0 })
+    assert.deepStrictEqual(try verdict({ score: -0 }, { score: 0 }), { sampled: 1, mismatches: [{ nodeId: "PR_one", paths: ["acceptance answer"] }], excused: 0 })
+    assert.deepStrictEqual(try verdict({ score: 10n }, { score: 10 }), { sampled: 1, mismatches: [{ nodeId: "PR_one", paths: ["acceptance answer"] }], excused: 0 })
+  })
+})
