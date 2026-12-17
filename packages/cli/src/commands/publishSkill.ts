@@ -216,16 +216,16 @@ type FrontmatterResult =
 
 function parseFrontmatter(rawContent: string): FrontmatterResult {
   const content = rawContent.startsWith("\uFEFF") ? rawContent.slice(1) : rawContent;
-  let openLength = 0;
-  if (content.startsWith("---\r\n")) openLength = 5;
-  else if (content.startsWith("---\n")) openLength = 4;
-  if (openLength === 0) return { ok: false, message: "No YAML frontmatter found." };
-  const closeIndex = content.indexOf("\n---", openLength);
-  if (closeIndex < 0) return { ok: false, message: "Invalid frontmatter format." };
-  const afterClose = content.slice(closeIndex + 4);
-  if (afterClose.length > 0 && !afterClose.startsWith("\n") && !afterClose.startsWith("\r\n")) {
-    return { ok: false, message: "Invalid frontmatter closing delimiter." };
+  const openMatch = /^---[ \t]*(?:\r\n|\n)/u.exec(content);
+  if (openMatch === null) return { ok: false, message: "No YAML frontmatter found." };
+  const openLength = openMatch[0].length;
+  const closeMatch = /\n---[ \t]*(?=\r\n|\n|$)/u.exec(content.slice(openLength));
+  if (closeMatch === null) {
+    return content.indexOf("\n---", openLength) < 0
+      ? { ok: false, message: "Invalid frontmatter format." }
+      : { ok: false, message: "Invalid frontmatter closing delimiter." };
   }
+  const closeIndex = openLength + closeMatch.index;
   const blockEnd = closeIndex > openLength && content.charCodeAt(closeIndex - 1) === 13 ? closeIndex - 1 : closeIndex;
   const block = content.slice(openLength, blockEnd);
   const top = new Map<string, string>();
