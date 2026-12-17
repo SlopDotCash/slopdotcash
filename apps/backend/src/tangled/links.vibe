@@ -6,7 +6,8 @@ import { openedFlow, sealedFlow } from "../bluesky/sessions.vibe"
 
 schema LinkRow { readonly github_id: string; readonly github_node_id: string; readonly github_login: string; readonly did: string; readonly handle: string; readonly linked_at: string }
 schema HolderRow { readonly github_id: string }
-schema LinkFlowRow { readonly sealed: string; readonly did: string; readonly data_server: string; readonly issuer: string; readonly handle: string; readonly token_endpoint: string; readonly auth_nonce: string | null; readonly github_id: string; readonly session_hash: string }
+const LinkFlowRowNonemptyText = Schema.String.check(Schema.makeFilter((value: string) => value.length > 0))
+export schema LinkFlowRow { readonly sealed: string; readonly did: string; readonly data_server: string; readonly issuer: string; readonly handle: LinkFlowRowNonemptyText; readonly token_endpoint: string; readonly auth_nonce: string | null; readonly github_id: string; readonly session_hash: string }
 
 export interface Link {
   readonly githubId: string

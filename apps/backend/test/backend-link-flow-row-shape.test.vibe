@@ -1,0 +1,11 @@
+// spec/backend/tangledLink.md, "An account identifier links to at most one member and a member to at most one account"
+import { assert, describe, it } from "@effect/vitest"
+import { LinkFlowRow } from "../src/tangled/links.vibe"
+
+describe("link flow row shape", () => {
+  it("names its shaped fields", () => {
+    const good = { sealed: "s1", did: "did:plc:x", data_server: "https://example.com", issuer: "https://example.com", handle: "octo.example", token_endpoint: "https://example.com/token", auth_nonce: null, github_id: "9", session_hash: "h1" }
+    assert.strictEqual(Schema.is(LinkFlowRow)(good), true)
+    assert.strictEqual(Schema.is(LinkFlowRow)({ sealed: "s1", did: "did:plc:x", data_server: "https://example.com", issuer: "https://example.com", handle: "", token_endpoint: "https://example.com/token", auth_nonce: null, github_id: "9", session_hash: "h1" }), false)
+  })
+})
