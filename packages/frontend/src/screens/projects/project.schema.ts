@@ -47,6 +47,11 @@ const Participation = Schema.Union([
   Schema.Struct({ state: Schema.Literal("permission-required") }),
 ]);
 
+const AuthorityRepositoryIds = Schema.Struct({
+  repositoryId: Schema.String.check(Schema.makeFilter((value) => value.length <= 40 && /^[1-9]\d*$/u.test(value), { expected: "the project authority names shaped repository ids" })),
+  repositoryNodeId: Schema.String.check(Schema.makeFilter((value) => value.length <= 100 && /^[A-Za-z0-9_-]+={0,2}$/u.test(value) && value.replace(/^[A-Z]_/u, "").replace(/=+$/u, "").length >= 2 && value.replace(/^[A-Z]_/u, "").replace(/=+$/u, "").length % 4 !== 1, { expected: "the project authority names shaped repository ids" })),
+});
+
 export const ProjectRecord = Schema.Struct({
   id: Schema.String,
   slug: Schema.String,
@@ -62,6 +67,7 @@ export const ProjectRecord = Schema.Struct({
   reward: Reward,
   rewardAsset: Schema.optional(Asset),
   securityBounty: Schema.optional(Bounty),
+  authority: Schema.optional(AuthorityRepositoryIds),
   escrow: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Struct({ network: Schema.String, vault: Schema.String, kind: Schema.optional(Schema.String) })) })),
 });
 
