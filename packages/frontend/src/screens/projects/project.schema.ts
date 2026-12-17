@@ -62,6 +62,7 @@ export const ProjectRecord = Schema.Struct({
   reward: Reward,
   rewardAsset: Schema.optional(Asset),
   securityBounty: Schema.optional(Bounty),
+  skill: Schema.optional(Schema.Unknown.check(Schema.makeFilter((skill) => { if (typeof skill !== "object" || skill === null || Array.isArray(skill) || typeof skill.id !== "string" || !skill.id.startsWith("contribute-to-")) return false; const projectId = skill.id.slice("contribute-to-".length); return projectId.length > 0 && (skill.sourcePath === `skills/${skill.id}` || skill.sourcePath === "skills/project-contributor-template") && skill.publicPath === `/projects/${projectId}/skill.md` && (skill.publishAtRoot === undefined || typeof skill.publishAtRoot === "boolean"); }, { expected: "the project contributor skill matches its project identity" }))),
   escrow: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Struct({ network: Schema.String, vault: Schema.String, kind: Schema.optional(Schema.String) })) })),
 });
 
