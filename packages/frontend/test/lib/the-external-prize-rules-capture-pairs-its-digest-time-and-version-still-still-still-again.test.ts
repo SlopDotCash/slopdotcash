@@ -30,4 +30,5 @@ it(`refuses a project where the external prize rules capture pairs its digest ti
   expect(projectOf(projectOfFields({ terms: { externalPrize: { rulesSha256: "a".repeat(64), rulesCapturedAt: "2026-02-30T00:00:00.000Z", version: "1" } } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ terms: { externalPrize: { rulesSha256: "x", rulesCapturedAt: "2026-01-01T00:00:00.000Z", version: "1" } } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ terms: { externalPrize: { rulesSha256: "A".repeat(64), rulesCapturedAt: "2026-01-01T00:00:00.000Z", version: "1" } } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ terms: { externalPrize: { rulesSha256: "a".repeat(64), rulesCapturedAt: "2026-01-01T00:00:00.000Z", version: "unknown" } } }))).toBeUndefined();
 });
