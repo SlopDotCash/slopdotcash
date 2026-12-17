@@ -99,7 +99,7 @@ export interface MonthlyPoolValue {
 
 /** @throws {never} */
 export function validRepositoryPath(value: string): boolean {
-  return value.length <= 201 && repositoryPath.test(value);
+  return value.length <= 201 && repositoryPath.test(value) && !value.split("/").some((part) => /^\.+$/.test(part));
 }
 
 /** @throws {never} */
