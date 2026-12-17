@@ -18,7 +18,10 @@ export schema IdentityDelivered { readonly status: "complete"; readonly returnOr
 export schema Polled = PollPending | AssertionIssued
 export schema LocalPolled = PollPending | IdentityDelivered
 export schema ConsumeRequest { readonly audience: IdentityAudience }
-export schema ConsumedIdentity { readonly githubActorId: string; readonly githubLogin: string; readonly audience: IdentityAudience; readonly githubNodeId?: string }
+const ConsumedIdentityActorIdText = Schema.String.check(Schema.makeFilter((value: string) => /^[1-9][0-9]{0,19}$/u.test(value)))
+const ConsumedIdentityLoginText = Schema.String.check(Schema.makeFilter((value: string) => /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$/u.test(value)))
+const ConsumedIdentityNodeIdText = Schema.String.check(Schema.makeFilter((value: string) => /^[A-Za-z0-9_=-]{1,100}$/u.test(value)))
+export schema ConsumedIdentity { readonly githubActorId: ConsumedIdentityActorIdText; readonly githubLogin: ConsumedIdentityLoginText; readonly audience: IdentityAudience; readonly githubNodeId?: ConsumedIdentityNodeIdText }
 
 export const oauthStart = route({ method: "POST", path: "/v1/oauth/start", access: "public", limitKib: 4, request: StartRequest, answer: Started, rejected: "invalid_request", cache: "no-store", status: 201, cors: browserOrigins, corsCredentials: true })
 export const oauthAuthorize = route({ method: "GET", path: "/v1/oauth/authorize", access: "public", limitKib: 1, request: undefined, answer: Schema.String, rejected: "invalid_request", cache: "no-store" })

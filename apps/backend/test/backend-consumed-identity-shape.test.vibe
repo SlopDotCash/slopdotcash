@@ -1,0 +1,11 @@
+// spec/backend/identity.md, "The assertion is consumed atomically by its own audience before it expires"
+import { assert, describe, it } from "@effect/vitest"
+import { ConsumedIdentity } from "../src/client/identity.vibe"
+
+describe("consumed identity shape", () => {
+  it("names a shaped actor id, login and node id", () => {
+    const good = { githubActorId: "123", githubLogin: "gondal-1", audience: "slop-points-web", githubNodeId: "U_kgDO123" }
+    assert.strictEqual(Schema.is(ConsumedIdentity)(good), true)
+    assert.strictEqual(Schema.is(ConsumedIdentity)({ ...good, githubActorId: "0", githubLogin: "-bad-", githubNodeId: "bad node!" }), false)
+  })
+})
