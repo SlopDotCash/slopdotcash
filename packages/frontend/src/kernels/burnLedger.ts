@@ -114,7 +114,14 @@ function complete<T>(items: ReadonlyArray<T | undefined>): ReadonlyArray<T> | un
 function viewedBalance(balance: FinalizedFeeWalletBalance | null): LedgerView["balance"] {
   if (balance === null) return undefined;
   const amount = parseBaseUnits(balance.amount);
-  if (amount === undefined || !/^\d+$/u.test(balance.block) || !/^0x[\da-f]{64}$/iu.test(balance.blockHash) || !Number.isFinite(Date.parse(balance.blockTime))) return undefined;
+  const blockTimeMs = Date.parse(balance.blockTime);
+  if (
+    amount === undefined
+    || !/^(?:0|[1-9]\d*)$/u.test(balance.block)
+    || !/^0x[\da-f]{64}$/iu.test(balance.blockHash)
+    || !Number.isFinite(blockTimeMs)
+    || new Date(blockTimeMs).toISOString() !== balance.blockTime
+  ) return undefined;
   return { amount: slopText(amount), block: balance.block, time: balance.blockTime };
 }
 
