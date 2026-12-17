@@ -25,4 +25,6 @@ it(`refuses a project where the project issues link is a clean https url does no
   expect(projectOf(projectOfFields({ links: { repository: "https://github.com/demo/demo", issues: "https://user:pass@github.com/demo/demo/issues" } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ links: { repository: "https://github.com/demo/demo", issues: "https://github.com/demo/demo/issues#top" } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ links: { repository: "https://github.com/demo/demo", issues: 42 } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ links: { repository: "https://github.com/demo/demo", issues: "https://github.com/demo/demo/issues " } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ links: { repository: "https://github.com/demo/demo", issues: "https://github.com/demo/demo\t/issues" } }))).toBeUndefined();
 });
