@@ -1,0 +1,11 @@
+// spec/backend/blog.md, "Only an administrator creates, edits, renames, publishes, withdraws or attaches media to a post"
+import { assert, describe, it } from "@effect/vitest"
+import { BlogPostActionBody } from "../src/client/blog.vibe"
+
+describe("blog post action body shape", () => {
+  it("names its shaped fields", () => {
+    const good = { action: "publish", revision: 0, publishAt: null }
+    assert.strictEqual(Schema.is(BlogPostActionBody)(good), true)
+    assert.strictEqual(Schema.is(BlogPostActionBody)({ action: "publish", revision: -1.5, publishAt: "soon" }), false)
+  })
+})

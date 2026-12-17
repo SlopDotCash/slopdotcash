@@ -96,10 +96,12 @@ export schema SaveBlogPostBody {
 
 export schema BlogPostAction = "publish" | "withdraw" | "detachVideo"
 
+const BlogPostActionRevisionValue = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))
+const BlogPostActionInstantText = Schema.String.check(Schema.makeFilter((value: string) => Number.isFinite(Date.parse(value))))
 export schema BlogPostActionBody {
   readonly action: BlogPostAction
-  readonly revision: number
-  readonly publishAt: string | null
+  readonly revision: BlogPostActionRevisionValue
+  readonly publishAt: BlogPostActionInstantText | null
 }
 
 export schema AttachBlogVideoBody {
