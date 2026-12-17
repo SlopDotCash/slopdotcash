@@ -39,6 +39,7 @@ const Bounty = Schema.Struct({
     asset: Schema.optional(Schema.Struct({ kind: Schema.Literals(["native", "stablecoin", "token"]), symbol: Schema.String })),
   }),
   funding: Schema.Struct({ state: Schema.String }),
+  scope: Schema.optional(Schema.Struct({ includedAssets: Schema.Array(Schema.String.check(Schema.makeFilter((asset) => asset.length >= 2 && asset.length <= 200 && asset.trim() === asset, { expected: "the security bounty scope lists one to fifty included assets still holds once more" }))).check(Schema.makeFilter((assets) => assets.length >= 1 && assets.length <= 50, { expected: "the security bounty scope lists one to fifty included assets still holds once more" })) })),
   capacity: Schema.optional(Schema.Struct({ closesAt: Schema.NullOr(Schema.String) })),
 });
 
