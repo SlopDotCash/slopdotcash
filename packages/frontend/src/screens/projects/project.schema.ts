@@ -62,6 +62,7 @@ export const ProjectRecord = Schema.Struct({
   reward: Reward,
   rewardAsset: Schema.optional(Asset),
   securityBounty: Schema.optional(Bounty),
+  slopbot: Schema.optional(Schema.Struct({ readyLabel: Schema.optional(Schema.Struct({ approvals: Schema.Unknown }).check(Schema.makeFilter((readyLabel) => Number.isSafeInteger(readyLabel.approvals) && readyLabel.approvals >= 1 && readyLabel.approvals <= 10, { expected: "the project slopbot ready label approvals count runs from one to ten still holds once more still" }))) })),
   escrow: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Struct({ network: Schema.String, vault: Schema.String, kind: Schema.optional(Schema.String) })) })),
 });
 
