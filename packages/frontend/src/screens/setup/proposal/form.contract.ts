@@ -142,6 +142,16 @@ export const branchesWaitForTheLookupOfTheSameRepository = vectors<readonly [str
   ([branch, loaded]) => setupErrors({ ...filled, integrationBranch: branch }, loaded ? { state: "done", facts } : { state: "loading" }).integrationBranch,
 );
 
+export const branchesOfTheSameRepositoryInAnotherCaseAreTheLookedUpBranches = vectors<string, string | undefined>(
+  [
+    ["octo-org/engine", undefined],
+    ["OCTO-ORG/ENGINE", undefined],
+    ["https://github.com/Octo-Org/Engine", undefined],
+    ["octocat/hello-world", "Wait for the repository branches to load."],
+  ],
+  (repository) => setupErrors({ ...filled, repository }, { state: "done", facts }).integrationBranch,
+);
+
 export const aBranchNamedLikeAnObjectMemberHasNoCommitUntilLookedUp = vectors<string, string>(
   [
     ["main", facts.branchCommits.main ?? ""],
