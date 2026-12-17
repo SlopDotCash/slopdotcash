@@ -198,7 +198,7 @@ function hasExtension(target: string, extensions: readonly string[]): boolean {
   return extensions.some((ext) => base.length > ext.length && base.endsWith(ext))
 }
 
-function parseJsonDocument(text: string): { readonly root: JsonNode; readonly end: SourcePos } {
+export function parseJsonDocument(text: string): { readonly root: JsonNode; readonly end: SourcePos } {
   const len = text.length
   let i = len > 0 && text.charCodeAt(0) === 0xfeff ? 1 : 0
   let line = 1
@@ -463,7 +463,7 @@ function classifyExportsField(node: JsonNode | undefined): ExportsField {
   const dotCount = node.properties.filter((p) => p.key.startsWith(".")).length
   if (dotCount === 0) return { kind: "barrel", loc: node.loc }
   if (dotCount !== node.properties.length) return { kind: "invalid", loc: node.loc }
-  return { kind: "subpath-map", loc: node.loc, entries: node.properties }
+  return { kind: "subpath-map", loc: node.loc, entries: [...new Map(node.properties.map((p) => [p.key, p])).values()] }
 }
 
 interface TargetLeaves {
@@ -658,7 +658,7 @@ function isModuleCall(node: AstNode): boolean {
   return false
 }
 
-function checkManifestExports(rootNode: JsonNode, allowed: ReadonlySet<Subpath> | undefined): { readonly loc: SourceLoc; readonly message: string }[] {
+export function checkManifestExports(rootNode: JsonNode, allowed: ReadonlySet<Subpath> | undefined): { readonly loc: SourceLoc; readonly message: string }[] {
   const issues: { readonly loc: SourceLoc; readonly message: string }[] = []
   if (rootNode.kind !== "object") return issues
 
