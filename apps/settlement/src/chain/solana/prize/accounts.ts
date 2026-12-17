@@ -262,7 +262,7 @@ export function decodePicksBatch(data: Uint8Array): PicksBatchAccount | undefine
 
 /** @throws {never} */
 export function decodeAward(data: Uint8Array): AwardAccount | undefined {
-  return decoded(data, "Award", 107, (r) => ({
+  const award = decoded(data, "Award", 107, (r) => ({
     prize: r.key(),
     sourceDigest: r.hash(),
     actorId: r.u64(),
@@ -272,6 +272,7 @@ export function decodeAward(data: Uint8Array): AwardAccount | undefined {
     paid: r.flag(),
     reclaimed: r.flag(),
   }));
+  return award === undefined || award.fee > award.gross ? undefined : award;
 }
 
 /** @throws {never} */
