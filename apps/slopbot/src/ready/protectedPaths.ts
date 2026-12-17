@@ -123,9 +123,11 @@ export function ownerPatternMatches(pattern: string, path: string): boolean {
   const dirOnly = pattern.endsWith("/");
   const trimmed = dirOnly ? pattern.slice(0, -1) : pattern;
   if (trimmed === "") return false;
-  const glob = segmentStars(trimmed);
+  const anchored = trimmed.startsWith("/");
+  const glob = segmentStars(anchored ? trimmed.slice(1) : trimmed);
+  if (glob === "") return false;
   const steps = globSteps(glob);
-  const floating = !glob.includes("/");
+  const floating = !anchored && !glob.includes("/");
   let states = steps.map(() => false).concat(false);
   for (let at = 0; ; at += 1) {
     states[0] ||= at === 0 || (floating && path[at - 1] === "/");
