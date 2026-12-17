@@ -28,9 +28,10 @@ export function gasWithMargin(estimate: bigint): bigint {
 /** @throws {never} */
 export function sendFees(baseFee: bigint): SendFees {
   //@ requires baseFee >= 0
-  //@ ensures \result.ok <==> baseFee * 2 + 1000000 <= 10000000000
+  //@ ensures \result.ok <==> baseFee >= 0 && baseFee * 2 + 1000000 <= 10000000000
   //@ ensures \result.ok ==> \result.maxPriorityFeePerGas === 1000000 && \result.maxFeePerGas === baseFee * 2 + 1000000
   //@ ensures !\result.ok ==> \result.maxFeePerGas === 0 && \result.maxPriorityFeePerGas === 0
+  if (baseFee < 0n) return { ok: false, maxFeePerGas: 0n, maxPriorityFeePerGas: 0n };
   const maxFee = baseFee * 2n + MIN_PRIORITY_FEE;
   if (maxFee > MAX_FEE_PER_GAS) return { ok: false, maxFeePerGas: 0n, maxPriorityFeePerGas: 0n };
   return { ok: true, maxFeePerGas: maxFee, maxPriorityFeePerGas: MIN_PRIORITY_FEE };
