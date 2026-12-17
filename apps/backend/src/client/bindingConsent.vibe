@@ -2,6 +2,11 @@
 import { type AnyRoute, route } from "@repo/platform/route"
 
 const AnyField = Schema.Unknown
+const NumericId = Schema.String.check(Schema.isPattern(/^[1-9][0-9]{0,18}$/u))
+const DecimalText = Schema.String.check(Schema.isPattern(/^(0|[1-9][0-9]{0,19})$/u))
+const EvmAddress = Schema.String.check(Schema.isPattern(/^0x[0-9a-fA-F]{40}$/u))
+const ClaimDigest = Schema.String.check(Schema.isPattern(/^0x[0-9a-fA-F]{64}$/u))
+const NonEmptyText = Schema.String.check(Schema.isMinLength(1)).check(Schema.isMaxLength(256))
 
 export schema ConsentFields {
   readonly claimId?: AnyField
@@ -27,18 +32,18 @@ export schema BindingTypesView {
 }
 
 export schema BindingDomainView {
-  readonly name: string
-  readonly version: string
-  readonly chainId: string
-  readonly verifyingContract: string
+  readonly name: NonEmptyText
+  readonly version: NonEmptyText
+  readonly chainId: DecimalText
+  readonly verifyingContract: EvmAddress
 }
 
 export schema BindingMessageView {
-  readonly actorId: string
-  readonly destination: string
-  readonly expectedVersion: string
-  readonly claimDigest: string
-  readonly expiresAt: string
+  readonly actorId: NumericId
+  readonly destination: EvmAddress
+  readonly expectedVersion: DecimalText
+  readonly claimDigest: ClaimDigest
+  readonly expiresAt: DecimalText
 }
 
 export schema BindingTypedDataView {
@@ -55,7 +60,7 @@ export schema BindingChallenge {
 
 export schema BindingAuthorized {
   readonly authorized: boolean
-  readonly expiresAt: string
+  readonly expiresAt: DecimalText
 }
 
 export schema BindingContext {
@@ -64,7 +69,7 @@ export schema BindingContext {
   readonly projectPda: string
   readonly networkDomain: string
   readonly kind: "escrow" | "prize"
-  readonly githubUserId: string
+  readonly githubUserId: NumericId
   readonly destination: string
   readonly claimDigest: string
 }

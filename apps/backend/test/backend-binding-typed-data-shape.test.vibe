@@ -1,0 +1,14 @@
+// spec/backend/bindingConsent.md, "Story: Consent to bind the authorized payout wallet to a project vault"
+import { assert, describe, it } from "@effect/vitest"
+import { BindingAuthorized, BindingContext, BindingMessageView } from "../src/client/bindingConsent.vibe"
+
+describe("binding typed data shape", () => {
+  it("refuses unshaped actor, destination, digest and expiry fields", () => {
+    const message = { actorId: "7", destination: `0x${"a".repeat(40)}`, expectedVersion: "1", claimDigest: `0x${"b".repeat(64)}`, expiresAt: "1893456000" }
+    assert.strictEqual(Schema.is(BindingMessageView)(message), true)
+    assert.strictEqual(Schema.is(BindingMessageView)({ ...message, actorId: "x" }), false)
+    assert.strictEqual(Schema.is(BindingMessageView)({ ...message, destination: "wallet" }), false)
+    assert.strictEqual(Schema.is(BindingAuthorized)({ authorized: true, expiresAt: "soon" }), false)
+    assert.strictEqual(Schema.is(BindingContext)({ vault: "v", programId: "p", projectPda: "pda", networkDomain: "d", kind: "escrow", githubUserId: "x", destination: "d", claimDigest: "c" }), false)
+  })
+})
