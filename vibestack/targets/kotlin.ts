@@ -107,7 +107,7 @@ function kotlinExprDialect(): NativeExprDialect {
   };
 }
 
-function ktEncodeExpr(t: NativeType, expr: string): string {
+export function ktEncodeExpr(t: NativeType, expr: string): string {
   switch (t.kind) {
     case "bool": return `(${expr}).toString()`;
     case "int64": return `(${expr}).toString()`;
@@ -123,7 +123,7 @@ function ktEncodeExpr(t: NativeType, expr: string): string {
   }
 }
 
-function ktDecodeExpr(t: NativeType, expr: string): string {
+export function ktDecodeExpr(t: NativeType, expr: string): string {
   switch (t.kind) {
     case "bool": return `(${expr} as? Boolean ?: return null)`;
     case "int64": return `(_asLong(${expr}) ?: return null)`;
@@ -133,7 +133,7 @@ function ktDecodeExpr(t: NativeType, expr: string): string {
     case "set":
       return `((${expr} as? List<*>)?.map { _it -> ${ktDecodeExpr(t.elem, "_it")} }?.toSet() ?: return null)`;
     case "map":
-      return `((${expr} as? Map<*, *>)?.entries?.associate { (_k, _v) -> (${ktDecodeExpr(t.key, "_k")}) to (${ktDecodeExpr(t.value, "_v")}) } ?: return null)`;
+      return `((${expr} as? Map<*, *>)?.entries?.associate { (_k, _v) -> (${t.key.kind === "bool" ? "(_k.toString().toBooleanStrictOrNull() ?: return null)" : ktDecodeExpr(t.key, "_k")}) to (${ktDecodeExpr(t.value, "_v")}) } ?: return null)`;
     case "named":
       if (t.target === "enum") return `((${expr} as? String)?.let { _s -> ${t.name}.entries.firstOrNull { it.name == _s } } ?: return null)`;
       return `(_decode_${t.name}(${expr}) ?: return null)`;
