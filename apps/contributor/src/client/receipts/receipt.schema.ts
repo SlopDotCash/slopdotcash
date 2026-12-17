@@ -1,7 +1,7 @@
 // spec/contributor/evidence.md, "A signed receipt binds the exact disclosure and either no trace or the stored trace"; spec/contributor/evidence.md, "A receipt verifies only under its exact published schema version, signing payload and Ed25519 device key"
 import { Schema } from "effect";
 import { ClientIdentifier, ModelIdentifier, ProviderIdentifier } from "../identity/model.schema.ts";
-import { CanonicalUint, Count, ExactUtc, Sha256, base64url, concreteIdentifier } from "./formats.schema.ts";
+import { CanonicalUint, Count, ExactUtc, Sha256, concreteIdentifier } from "./formats.schema.ts";
 
 export const TRACE_AUTHORITY = "https://api.slop.cash";
 
@@ -21,9 +21,11 @@ export const ServerRunId = concreteIdentifier(160);
 
 export const TraceObjectId = Schema.String.check(Schema.isPattern(/^sha256:[0-9a-f]{64}$/));
 
-export const DevicePublicKey = base64url(40);
-
-export const DeviceSignature = base64url(64);
+// An Ed25519 public key is 32 bytes and a signature 64 bytes, so their unpadded
+// base64url forms are exactly 43 and 86 characters, and the final character
+// carries only the top two bits of its group, so it is one of A, Q, g, w.
+export const DevicePublicKey = Schema.String.check(Schema.isPattern(/^[A-Za-z0-9_-]{42}[AQgw]$/));
+export const DeviceSignature = Schema.String.check(Schema.isPattern(/^[A-Za-z0-9_-]{85}[AQgw]$/));
 
 export const RunUsage = Schema.Struct({
   source: UsageSource,
