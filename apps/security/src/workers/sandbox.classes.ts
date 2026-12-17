@@ -12,7 +12,9 @@ export class OfflineSandbox extends Sandbox {
 
 export type Runner = Parameters<typeof getSandbox<OfflineSandbox>>[0];
 
-/** @throws {never} */
+/** @throws {RangeError} */
 export function openSandbox(runner: Runner, id: string, transport: Transport): Box {
-  return transport === "rpc" ? getSandbox(runner, id, { transport: "rpc" }) : getSandbox(runner, id);
+  const trimmed = id.trim();
+  if (trimmed === "") throw new RangeError("A sandbox id must not be blank.");
+  return transport === "rpc" ? getSandbox(runner, trimmed, { transport: "rpc" }) : getSandbox(runner, trimmed);
 }
