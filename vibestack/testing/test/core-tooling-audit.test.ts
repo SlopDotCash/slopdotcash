@@ -144,6 +144,12 @@ describe("redact.ts secret leak and DAG fixes", () => {
     expect(findSecrets({ session_id: value }).length).toBeGreaterThan(0);
     expect(redactPayload({ session_count: 3 })).toEqual({ session_count: 3 });
   });
+  it("redacts Anova and Telldus and prefix.dev and Bluesky credentials and flags them in findSecrets", () => {
+    const tokens = ["anova-Ab1Cd2Ef3Gh4Ij5Kl6Mn7Op8Qr9","anova-Zy9Xw8Vu7Ts6Rq5Po4Nm3Lk2Jh1","tdpat_Ab1Cd2Ef3Gh4Ij5Kl6Mn7Op8Qr9St0Uv","tdpat_Zy9Xw8Vu7Ts6Rq5Po4Nm3Lk2Jh1Gf0Ds","pfx_Ab1Cd2Ef3Gh4Ij5Kl6Mn7Op8Qr9St0Uv1Wx","pfx_Zy9Xw8Vu7Ts6Rq5Po4Nm3Lk2Jh1Gf0","ab2d-ef3h-ij4l-mn5p","zy7x-wv6u-ts5r-qp4o"];
+    for (const token of tokens) { expect(redactStringSecrets(`leak ${token} end`)).toBe("leak [REDACTED] end"); expect(findSecrets({ note: token }).length).toBeGreaterThan(0); expect(findSecrets(redactPayload({ note: token }))).toEqual([]); }
+    const benign = "anova-short anova-abcdefghijklmnopqrst tdpat_short tdpat_abcdefghijklmnopqrst pfx_short pfx_abcdefghijklmnopqrstuvwxyzABCD abcd-efgh-ijkl-mnop abcd-1234-wxyz-7890";
+    expect(redactStringSecrets(benign)).toBe(benign); expect(findSecrets({ note: benign })).toEqual([]);
+  });
 });
 
 describe("eslint.ts security, bypass, and false-positive fixes", () => {
