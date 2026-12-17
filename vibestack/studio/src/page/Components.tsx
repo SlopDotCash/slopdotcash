@@ -36,6 +36,12 @@ function previewUrl(storybook: string, story: string, args: Record<string, Arg> 
 
 const typeOf = (p: Prop) => (p.options ? p.options.map((o) => JSON.stringify(o)).join(" | ") : p.kind);
 const isArg = (v: unknown): v is Arg => typeof v === "string" || typeof v === "number" || typeof v === "boolean";
+/** A number prop field's value, or undefined while it is empty or incomplete (`-`, `1e999`). */
+export function parseNumberArg(value: string): number | undefined {
+  if (!value.trim()) return undefined;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : undefined;
+}
 
 function stateEntries(state: unknown): { key: string; value: unknown; text: string }[] {
   if (!state || typeof state !== "object" || Array.isArray(state)) return [];
@@ -472,7 +478,11 @@ function PropControl({
         type={prop.kind === "number" ? "number" : "text"}
         aria-label={prop.name}
         defaultValue={isArg(current) ? String(current) : ""}
-        onChange={(e) => onChange(prop.kind === "number" ? Number(e.target.value) : e.target.value)}
+        onChange={(e) => {
+          if (prop.kind !== "number") { onChange(e.target.value); return; }
+          const value = parseNumberArg(e.target.value);
+          if (value !== undefined) onChange(value);
+        }}
       />
     );
   }
