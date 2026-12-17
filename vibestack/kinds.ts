@@ -56,7 +56,7 @@ async function evaluated(memory: Memory, file: string, main: string, text: strin
   return { values: JSON.parse(ran.files[VALUES]).states[0], carrying: carryingIn(ir) };
 }
 
-const strings = (v: Json): string[] => (typeof v === "string" ? [v] : v !== null && typeof v === "object" ? Object.values(v).flatMap(strings) : []);
+export const strings = (v: Json): string[] => (typeof v === "string" ? [v] : v !== null && typeof v === "object" ? Object.entries(v).flatMap(([key, value]) => [key, ...strings(value)]) : []);
 const broken = (e: Pick<Evaluated, "spec" | "instance" | "kind">, rule: KindRule, found: string, among = "") =>
   `${e.spec.file}:${e.instance.line}: ${e.instance.name} breaks ${rule.name}${among}, "${rule.heading}" (${e.kind.spec.file}:${rule.line}): ${found}`;
 
