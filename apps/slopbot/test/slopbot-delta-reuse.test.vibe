@@ -207,7 +207,7 @@ effect function unsampledCutoff(outcomeId: string) {
 }
 
 describe(`Reuse an unchanged item's value inputs (${rule})`, () => {
-  it.live("an unchanged pull request's value decision is taken from the base with no GitHub read, and a journal row that changed is decided again as a full read decides it", () => effect {
+  it.live("an unchanged pull request's value decision is taken from the base with no GitHub read, also when a pull request it relates to is not in the base, and a journal row or a related pull request read again is decided again as a full read decides it", () => effect {
     provide webCrypto {
       const world = try seeded()
       const outcome = try outcomeOf(world, 1)
@@ -219,31 +219,35 @@ describe(`Reuse an unchanged item's value inputs (${rule})`, () => {
       const saved = try decoded(full)
       const related = (try Effect.try(() => world.fake.world.pull(repository, 2))).nodeId
       const reusedAsked: string[] = []
-      const reused = try inputsOf(try collected(world, feed, { ...census, prior: { read: saved, unchanged: () => true } }, reusedAsked))
+      const reused = try inputsOf(try collected(world, feed, { ...census, prior: { read: saved, unchanged: () => true, relatedUnchanged: () => true } }, reusedAsked))
       const readAgainAsked: string[] = []
-      const readAgain = try inputsOf(try collected(world, feed, { ...census, prior: { read: saved, unchanged: () => false } }, readAgainAsked))
+      const readAgain = try inputsOf(try collected(world, feed, { ...census, prior: { read: saved, unchanged: () => false, relatedUnchanged: () => false } }, readAgainAsked))
       const relatedAsked: string[] = []
-      const relatedReadAgain = try inputsOf(try collected(world, feed, { ...census, prior: { read: saved, unchanged: (id) => id !== related } }, relatedAsked))
+      const relatedReadAgain = try inputsOf(try collected(world, feed, { ...census, prior: { read: saved, unchanged: (id) => id !== related, relatedUnchanged: (id) => id !== related } }, relatedAsked))
+      const relatedNotInBaseAsked: string[] = []
+      const relatedNotInBase = try inputsOf(try collected(world, feed, { ...census, prior: { read: saved, unchanged: (id) => id !== related, relatedUnchanged: () => true } }, relatedNotInBaseAsked))
       feed.single.set(1, [first, try valueRow(world, outcome, 2, first.record_digest, "2026-11-12T00:00:00.000Z")])
       const revisedFull = try inputsOf(try collected(world, feed, census, []))
       const revisedAsked: string[] = []
-      const revised = try inputsOf(try collected(world, feed, { ...census, prior: { read: saved, unchanged: () => true } }, revisedAsked))
+      const revised = try inputsOf(try collected(world, feed, { ...census, prior: { read: saved, unchanged: () => true, relatedUnchanged: () => true } }, revisedAsked))
       try same({
         dependsOnRelated: full.decisionSources?.find((row) => row.sourceId === outcome.id)?.dependsOn.includes(related),
-        reads: [itemReads(fullAsked, [1]) > 0, itemReads(reusedAsked, [1]), itemReads(readAgainAsked, [1]) > 0, itemReads(relatedAsked, [1]) > 0, itemReads(revisedAsked, [1]) > 0],
-        reusedCounts: [reused.reused?.decisionsReused, readAgain.reused?.decisionsReused, relatedReadAgain.reused?.decisionsReused, revised.reused?.decisionsReused],
+        reads: [itemReads(fullAsked, [1]) > 0, itemReads(reusedAsked, [1]), itemReads(readAgainAsked, [1]) > 0, itemReads(relatedAsked, [1]) > 0, itemReads(relatedNotInBaseAsked, [1]), itemReads(revisedAsked, [1]) > 0],
+        reusedCounts: [reused.reused?.decisionsReused, readAgain.reused?.decisionsReused, relatedReadAgain.reused?.decisionsReused, relatedNotInBase.reused?.decisionsReused, revised.reused?.decisionsReused],
         reusedSame: comparable(reused),
         readAgainSame: comparable(readAgain),
         relatedSame: comparable(relatedReadAgain),
+        relatedNotInBaseSame: comparable(relatedNotInBase),
         revisedSame: comparable(revised),
         revisedHistory: (revised.valueDecisions[0]?.decision as { readonly history: ReadonlyArray<unknown> }).history.length,
       }, {
         dependsOnRelated: true,
-        reads: [true, 0, true, true, true],
-        reusedCounts: [1, 0, 0, 0],
+        reads: [true, 0, true, true, 0, true],
+        reusedCounts: [1, 0, 0, 1, 0],
         reusedSame: comparable(full),
         readAgainSame: comparable(full),
         relatedSame: comparable(full),
+        relatedNotInBaseSame: comparable(full),
         revisedSame: comparable(revisedFull),
         revisedHistory: 2,
       })
@@ -263,18 +267,18 @@ describe(`Reuse an unchanged item's value inputs (${rule})`, () => {
       const full = try inputsOf(try collected(world, feed, census, []))
       const saved = try decoded(full)
       const reusedAsked: string[] = []
-      const reused = try inputsOf(try collected(world, feed, { ...census, prior: { read: saved, unchanged: () => true } }, reusedAsked))
+      const reused = try inputsOf(try collected(world, feed, { ...census, prior: { read: saved, unchanged: () => true, relatedUnchanged: () => true } }, reusedAsked))
       const memberAsked: string[] = []
-      const memberReadAgain = try inputsOf(try collected(world, feed, { ...census, prior: { read: saved, unchanged: (id) => id !== six.id } }, memberAsked))
+      const memberReadAgain = try inputsOf(try collected(world, feed, { ...census, prior: { read: saved, unchanged: (id) => id !== six.id, relatedUnchanged: (id) => id !== six.id } }, memberAsked))
       feed.through = 99
       const advancedFull = try inputsOf(try collected(world, feed, census, []))
       const advancedAsked: string[] = []
-      const advanced = try inputsOf(try collected(world, feed, { ...census, prior: { read: saved, unchanged: () => true } }, advancedAsked))
+      const advanced = try inputsOf(try collected(world, feed, { ...census, prior: { read: saved, unchanged: () => true, relatedUnchanged: () => true } }, advancedAsked))
       feed.through = undefined
       feed.single.set(6, [try valueRow(world, six, 2, null, "2026-11-12T00:00:00.000Z")])
       const legacyFull = try inputsOf(try collected(world, feed, census, []))
       const legacyAsked: string[] = []
-      const legacy = try inputsOf(try collected(world, feed, { ...census, prior: { read: saved, unchanged: () => true } }, legacyAsked))
+      const legacy = try inputsOf(try collected(world, feed, { ...census, prior: { read: saved, unchanged: () => true, relatedUnchanged: () => true } }, legacyAsked))
       try same({
         members: full.jointValueDecisions.map((row) => row.sourceId).sort(),
         legacyRecorded: (full.jointLegacy ?? []).map((entry) => entry.members.length),
@@ -314,10 +318,10 @@ describe(`Reuse an unchanged item's value inputs (${rule})`, () => {
       const fences = (asked: ReadonlyArray<string>) => asked.filter((line) => line.includes("SlopAttribution")).length
       const trustedAsked: string[] = []
       const trustedMemo = try memoFrom(`${directory}/first.json`, `${directory}/trusted.json`)
-      const trusted = try inputsOf(try collected(world, feed, { ...census, prior: { read: saved, unchanged: () => true } }, trustedAsked, { session: trustedMemo.session, cutoffAt }))
+      const trusted = try inputsOf(try collected(world, feed, { ...census, prior: { read: saved, unchanged: () => true, relatedUnchanged: () => true } }, trustedAsked, { session: trustedMemo.session, cutoffAt }))
       const checkedAsked: string[] = []
       const checkedMemo = try memoFrom(`${directory}/first.json`, `${directory}/checked.json`)
-      const checked = try inputsOf(try collected(world, feed, { ...census, prior: { read: saved, unchanged: () => false } }, checkedAsked, { session: checkedMemo.session, cutoffAt }))
+      const checked = try inputsOf(try collected(world, feed, { ...census, prior: { read: saved, unchanged: () => false, relatedUnchanged: () => false } }, checkedAsked, { session: checkedMemo.session, cutoffAt }))
       try same({
         fences: [fences(trustedAsked), fences(checkedAsked) > 0],
         trusted: trusted.reused?.attributionsTrusted,
@@ -346,9 +350,9 @@ describe(`Reuse an unchanged item's value inputs (${rule})`, () => {
       const hold = { sourceId: outcome.id, limitations: ["first pass"] }
       const saved = { ...first, retainedCommitCredits: [], attributionHolds: [hold] }
       const otherAsked: string[] = []
-      const other = try inputsOf(try collected(world, feed, { ...census, prior: { read: saved, unchanged: (id) => id !== "PR_sampled" }, live: new Set(["PR_sampled"]) }, otherAsked))
+      const other = try inputsOf(try collected(world, feed, { ...census, prior: { read: saved, unchanged: (id) => id !== "PR_sampled", relatedUnchanged: (id) => id !== "PR_sampled" }, live: new Set(["PR_sampled"]) }, otherAsked))
       const sampledAsked: string[] = []
-      const sampled = try inputsOf(try collected(world, feed, { ...census, prior: { read: saved, unchanged: (id) => id !== outcome.id }, live: new Set([outcome.id]) }, sampledAsked))
+      const sampled = try inputsOf(try collected(world, feed, { ...census, prior: { read: saved, unchanged: (id) => id !== outcome.id, relatedUnchanged: (id) => id !== outcome.id }, live: new Set([outcome.id]) }, sampledAsked))
       try same({
         carried: other.attributionHolds,
         carriedReads: otherAsked.length < firstAsked.length,
@@ -377,7 +381,7 @@ describe(`Reuse an unchanged item's value inputs (${rule})`, () => {
       const full = try inputsOf(try collected(world, feed, census, [], undefined, handler, open))
       const saved = try decoded(full)
       const asked: string[] = []
-      const reused = try inputsOf(try collected(world, feed, { ...census, prior: { read: saved, unchanged: () => true } }, asked, undefined, handler, open))
+      const reused = try inputsOf(try collected(world, feed, { ...census, prior: { read: saved, unchanged: () => true, relatedUnchanged: () => true } }, asked, undefined, handler, open))
       const statusOf = (inputs: ValueInputsRead) => (inputs.jointValueDecisions[0]?.decision as { readonly status?: string } | undefined)?.status
       try same({
         status: [statusOf(full), statusOf(reused)],

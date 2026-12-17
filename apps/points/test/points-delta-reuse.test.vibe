@@ -276,7 +276,7 @@ describe(`Reuse an unchanged item's saved answers (${rule})`, () => {
     }
   })
 
-  it.live("an item counts as unchanged only when the base holds it and the delta neither read it again nor samples it live", () => effect {
+  it.live("an item counts as unchanged only when the base holds it and the delta neither read it again nor samples it live, and a related pull request counts as unchanged whether or not the base holds it", () => effect {
     const world = try Effect.try(() => seeded())
     provide layers(world) {
       try scoped(effect {
@@ -287,6 +287,10 @@ describe(`Reuse an unchanged item's saved answers (${rule})`, () => {
           assert.isFalse(reuse.unchanged(world.ids.stacked))
           assert.isFalse(reuse.unchanged(world.ids.paired))
           assert.isFalse(reuse.unchanged("PR_unknown"))
+          assert.isTrue(reuse.relatedUnchanged("PR_unknown"))
+          assert.isTrue(reuse.relatedUnchanged(world.ids.bulk))
+          assert.isFalse(reuse.relatedUnchanged(world.ids.stacked))
+          assert.isFalse(reuse.relatedUnchanged(world.ids.paired))
         })
       })
     }
