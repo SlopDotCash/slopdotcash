@@ -66,6 +66,7 @@ export function transactionId(raw: Hex): Bytes32 {
 function requestOf(parsed: TransactionSerializableEIP1559): Type2Request | undefined {
   const { chainId, nonce, gas, maxFeePerGas, maxPriorityFeePerGas, to, value = 0n, data = "0x", accessList = [] } = parsed;
   const target = to === undefined || to === null ? undefined : evmAddress(to);
+  if (maxPriorityFeePerGas !== undefined && maxFeePerGas !== undefined && maxPriorityFeePerGas > maxFeePerGas) return undefined;
   if (chainId === undefined || nonce === undefined || !Number.isSafeInteger(nonce) || gas === undefined || maxFeePerGas === undefined || maxPriorityFeePerGas === undefined || target === undefined || accessList.length !== 0) return undefined;
   return { chainId, nonce, gas, maxFeePerGas, maxPriorityFeePerGas, to: target, value, data: data.toLowerCase() as Hex };
 }
