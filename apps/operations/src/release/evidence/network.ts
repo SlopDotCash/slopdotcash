@@ -22,7 +22,8 @@ export interface TlsObservation {
 
 /** @throws {never} */
 export function ipFamily(address: string): number {
-  return isIP(address);
+  const trimmed = address.trim();
+  return isIP(trimmed.startsWith("[") && trimmed.endsWith("]") ? trimmed.slice(1, -1) : trimmed);
 }
 
 export function resolvedAddresses(hostname: string): Promise<ReadonlyArray<ResolvedAddress>> {
