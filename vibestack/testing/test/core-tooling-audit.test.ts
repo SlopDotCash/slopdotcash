@@ -144,6 +144,27 @@ describe("redact.ts secret leak and DAG fixes", () => {
     expect(findSecrets({ session_id: value }).length).toBeGreaterThan(0);
     expect(redactPayload({ session_count: 3 })).toEqual({ session_count: 3 });
   });
+
+  it("redacts Keap and Tito and IVPN and Wufoo credentials and flags them in findSecrets", () => {
+    const tokens = [
+      `KeapAK-${"Ab1Cd2Ef3Gh4Ij5Kl6Mn7Op8Qr9St0".slice(0, 32)}`,
+      `KeapAK-${"Zy9Xw8Vu7Ts6Rq5Po4Nm3Lk2Ji1Hg0".slice(0, 32)}`,
+      `titogo_sk_${"Ab1_-x".repeat(4)}`,
+      `titogo_sk_${"Cd2_-y".repeat(4)}`,
+      "i-Ab1C-dE2F-gH3I",
+      "ivpnAb1Cd2Ef",
+      "AB12-CD34-EF56-GH78",
+      "XY98-ZW76-UV54-TS32",
+    ];
+    for (const token of tokens) {
+      expect(redactStringSecrets(`leak ${token} end`)).toBe("leak [REDACTED] end");
+      expect(findSecrets({ note: token }).length).toBeGreaterThan(0);
+      expect(findSecrets(redactPayload({ note: token }))).toEqual([]);
+    }
+    const benign = "KeapAK-short titogo_sk_short i-XXXX-XXXX ivpnshort ABCD-EFGH-IJKL-MNOP 1234-5678-9012-3456";
+    expect(redactStringSecrets(benign)).toBe(benign);
+    expect(findSecrets({ note: benign })).toEqual([]);
+  });
 });
 
 describe("eslint.ts security, bypass, and false-positive fixes", () => {
