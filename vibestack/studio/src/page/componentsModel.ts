@@ -262,6 +262,10 @@ export function useModelSim(moduleName: string | undefined, active = true) {
   return { sim, loading, busy, stepCount, step, reset };
 }
 
+function formatActionArg(value: unknown): string {
+  try { return JSON.stringify(value) ?? String(value); } catch { return "[unserializable]"; }
+}
+
 export function dispatchPreviewAction(
   prop: string,
   actionArgs: unknown[],
@@ -269,7 +273,7 @@ export function dispatchPreviewAction(
   step: (event: unknown, by?: unknown) => Promise<void>,
   busy = false,
 ): string {
-  const summary = `${prop}(${actionArgs.map((a) => JSON.stringify(a)).join(", ")})`;
+  const summary = `${prop}(${actionArgs.map(formatActionArg).join(", ")})`;
   if (busy || !sim?.available || !sim.enabledEvents?.length) return summary;
   const match = /^on([A-Z]\w*)$/.exec(prop);
   if (!match) return summary;
