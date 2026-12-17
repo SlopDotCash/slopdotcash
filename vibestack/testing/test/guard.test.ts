@@ -51,3 +51,32 @@ describe("shell comments", () => {
     expect(shellWrites("echo ok # note\necho x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
   });
 });
+
+describe("shellWrites stylelint", () => {
+  it("counts the report file a stylelint run writes", () => {
+    expect(shellWrites("stylelint \"**/*.css\" --output-file gen/report.txt", "/repo")).toEqual(["/repo/gen/report.txt"]);
+    expect(shellWrites("stylelint \"**/*.css\" --output-file=spec/lock.json", "/repo")).toEqual(["/repo/spec/lock.json"]);
+    expect(shellWrites("stylelint \"**/*.css\" -o test/traces/report.txt", "/repo")).toEqual(["/repo/test/traces/report.txt"]);
+    expect(shellWrites("pnpm exec stylelint \"**/*.css\" -o gen/report.txt", "/repo")).toEqual(["/repo/gen/report.txt"]);
+    expect(shellWrites("npx stylelint src/app.css --formatter json --output-file=test/traces/report.json", "/repo")).toEqual(["/repo/test/traces/report.json"]);
+    expect(shellWrites("cd apps/app && stylelint \"**/*.css\" --output-file ../../gen/report.txt", "/repo")).toEqual(["/repo/gen/report.txt"]);
+    expect(shellWrites("stylelint \"**/*.css\" --output-file build/report.txt -o gen/report.txt", "/repo")).toEqual(["/repo/gen/report.txt"]);
+    expect(shellWrites("stylelint \"**/*.css\" -ogen/report.txt", "/repo")).toEqual(["/repo/gen/report.txt"]);
+    expect(shellWrites("stylelint --config stylelint.config.js \"**/*.css\" --output-file gen/report.txt", "/repo")).toEqual(["/repo/gen/report.txt"]);
+    expect(shellWrites("stylelint \"**/*.css\" --output-file /repo/gen/report.txt", "/elsewhere")).toEqual(["/repo/gen/report.txt"]);
+  });
+  it("does not count a stylelint run that writes no report file", () => {
+    expect(shellWrites("stylelint \"**/*.css\"", "/repo")).toEqual([]);
+    expect(shellWrites("stylelint --help --output-file gen/report.txt", "/repo")).toEqual([]);
+    expect(shellWrites("stylelint -h -o gen/report.txt", "/repo")).toEqual([]);
+    expect(shellWrites("stylelint --version -o gen/report.txt", "/repo")).toEqual([]);
+    expect(shellWrites("stylelint \"**/*.css\" -- --output-file gen/report.txt", "/repo")).toEqual([]);
+    expect(shellWrites("stylelint \"**/*.css\" --output-file", "/repo")).toEqual([]);
+    expect(shellWrites("stylelint \"**/*.css\" --output-file --formatter json", "/repo")).toEqual([]);
+    expect(shellWrites("stylelint --ignore-pattern=--output-file \"**/*.css\"", "/repo")).toEqual([]);
+    expect(shellWrites("stylelint \"**/*.css\" --fix", "/repo")).toEqual([]);
+    expect(shellWrites("stylelint \"**/*.css\" --output-file=", "/repo")).toEqual([]);
+  });
+});
+  });
+});
