@@ -36,7 +36,7 @@ const Bounty = Schema.Struct({
   amount: Schema.Struct({
     decimals: Schema.Number,
     grossMinor: Schema.String,
-    asset: Schema.optional(Schema.Struct({ kind: Schema.Literals(["native", "stablecoin", "token"]), symbol: Schema.String })),
+    asset: Schema.optional(Schema.Struct({ kind: Schema.Literals(["native", "stablecoin", "token"]), symbol: Schema.String, network: Schema.optional(Schema.Literals(["base", "ethereum", "robinhood", "solana"]).annotate({ toArbitrary: () => (fc) => fc.constant("base") })), chainId: Schema.optional(Schema.NullOr(Schema.String).annotate({ toArbitrary: () => (fc) => fc.constant("8453") })), cluster: Schema.optional(Schema.NullOr(Schema.String).annotate({ toArbitrary: () => (fc) => fc.constant(null) })) }).check(Schema.makeFilter((asset) => (asset.network === undefined && asset.chainId === undefined && asset.cluster === undefined) || (asset.network !== undefined && (asset.chainId !== undefined && asset.cluster !== undefined && ({ base: ["8453", null], ethereum: ["1", null], robinhood: ["4663", null], solana: [null, "mainnet-beta"] }[asset.network][0] === asset.chainId && { base: ["8453", null], ethereum: ["1", null], robinhood: ["4663", null], solana: [null, "mainnet-beta"] }[asset.network][1] === asset.cluster))), { expected: "the security bounty asset chain identity matches its network still still still still still still" }))),
   }),
   funding: Schema.Struct({ state: Schema.String }),
   capacity: Schema.optional(Schema.Struct({ closesAt: Schema.NullOr(Schema.String) })),
