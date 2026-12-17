@@ -14,7 +14,11 @@ export schema Started { readonly flowId: string; readonly authorizationUrl: stri
 export schema PollRequest { readonly flowId: string; readonly pollCapability: string; readonly audience: IdentityAudience }
 export schema PollPending { readonly status: "pending"; readonly retryAfterSeconds: number }
 export schema AssertionIssued { readonly status: "complete"; readonly assertion: string; readonly assertionType: "SlopIdentity"; readonly expiresAt: string }
-export schema IdentityDelivered { readonly status: "complete"; readonly returnOrigin: string; readonly githubActorId: string; readonly githubLogin: string; readonly githubNodeId: string }
+const IdentityDeliveredIdText = Schema.String.check(Schema.makeFilter((value: string) => /^[1-9][0-9]{0,19}$/u.test(value)))
+const IdentityDeliveredLoginText = Schema.String.check(Schema.makeFilter((value: string) => /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$/u.test(value)))
+const IdentityDeliveredOriginText = Schema.String.check(Schema.makeFilter((value: string) => /^https?:\/\/[A-Za-z0-9.-]+(?::[0-9]+)?$/u.test(value)))
+const IdentityDeliveredNodeIdText = Schema.String.check(Schema.makeFilter((value: string) => /^[A-Za-z0-9_=-]{1,100}$/u.test(value)))
+export schema IdentityDelivered { readonly status: "complete"; readonly returnOrigin: IdentityDeliveredOriginText; readonly githubActorId: IdentityDeliveredIdText; readonly githubLogin: IdentityDeliveredLoginText; readonly githubNodeId: IdentityDeliveredNodeIdText }
 export schema Polled = PollPending | AssertionIssued
 export schema LocalPolled = PollPending | IdentityDelivered
 export schema ConsumeRequest { readonly audience: IdentityAudience }

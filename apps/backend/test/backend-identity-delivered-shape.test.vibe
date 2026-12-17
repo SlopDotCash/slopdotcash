@@ -1,0 +1,11 @@
+// spec/backend/identity.md, "At most one poll receives the flow's identity"
+import { assert, describe, it } from "@effect/vitest"
+import { IdentityDelivered } from "../src/client/identity.vibe"
+
+describe("identity delivered shape", () => {
+  it("names its origin, actor, login and node id", () => {
+    const good = { status: "complete", returnOrigin: "https://slop.cash", githubActorId: "123", githubLogin: "gondal-1", githubNodeId: "U_1" }
+    assert.strictEqual(Schema.is(IdentityDelivered)(good), true)
+    assert.strictEqual(Schema.is(IdentityDelivered)({ ...good, returnOrigin: "slop.cash/path", githubActorId: "0", githubLogin: "-bad-", githubNodeId: "" }), false)
+  })
+})
