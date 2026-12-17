@@ -7,13 +7,17 @@ import type { CardProject, RewardAsset, SecurityBounty } from "../../kernels/rew
 
 const Repository = Schema.Struct({ id: Schema.String, aliases: Schema.optional(Schema.Array(Schema.String)), githubUrl: Schema.optional(Schema.String) });
 
+const chainIdentityByNetwork = { base: { chainId: "8453", cluster: null }, ethereum: { chainId: "1", cluster: null }, robinhood: { chainId: "4663", cluster: null }, solana: { chainId: null, cluster: "mainnet-beta" } };
+
 const Asset = Schema.Struct({
   kind: Schema.Literals(["native", "stablecoin", "token"]),
   network: Schema.Literals(["base", "ethereum", "robinhood", "solana"]),
   address: Schema.String,
   symbol: Schema.String,
   decimals: Schema.Number,
-});
+  chainId: Schema.optional(Schema.NullOr(Schema.Union([Schema.String, Schema.Number]))),
+  cluster: Schema.optional(Schema.NullOr(Schema.String)),
+}).check(Schema.makeFilter((asset) => (asset.chainId === undefined || (asset.chainId === null ? chainIdentityByNetwork[asset.network].chainId === null : String(asset.chainId) === chainIdentityByNetwork[asset.network].chainId)) && (asset.cluster === undefined || asset.cluster === chainIdentityByNetwork[asset.network].cluster), { expected: "the reward asset chain identity matches its network still" }));
 
 const Budget = Schema.Struct({ committedMinor: Schema.String, fundingState: Schema.Literals(["pledged", "committed"]), monthlyCapDisplay: Schema.String });
 
