@@ -15,7 +15,7 @@ const Asset = Schema.Struct({
   decimals: Schema.Number,
 });
 
-const Budget = Schema.Struct({ committedMinor: Schema.String, fundingState: Schema.Literals(["pledged", "committed"]), monthlyCapDisplay: Schema.String });
+const Budget = Schema.Struct({ committedMinor: Schema.String, fundingState: Schema.Literals(["pledged", "committed"]), monthlyCapDisplay: Schema.String, paymentMode: Schema.optional(Schema.String) });
 
 const Reward = Schema.Struct({
   kind: Schema.Literals(["monthly-pool", "external-prize-share"]),
@@ -27,7 +27,8 @@ const Reward = Schema.Struct({
   externalOpportunity: Schema.optional(Schema.Struct({ name: Schema.optional(Schema.String), advertisedAmountDisplay: Schema.optional(Schema.String), deadlineAt: Schema.optional(Schema.String), founderPledge: Schema.optional(Schema.Struct({ githubId: Schema.String })) })),
   rewardStartAt: Schema.optional(Schema.String),
   honorSystem: Schema.optional(Schema.Boolean),
-});
+  paymentMode: Schema.optional(Schema.String),
+}).check(Schema.makeFilter((reward) => (reward.paymentMode === undefined || reward.paymentMode === "disabled" || reward.paymentMode === "enabled") && (reward.reviewBudget?.paymentMode === undefined || reward.reviewBudget.paymentMode === "disabled" || (reward.reviewBudget.paymentMode === "enabled" && reward.paymentMode === "enabled" && reward.reviewBudget.fundingState === "committed" && /^[1-9]\d*$/u.test(reward.reviewBudget.committedMinor))), { expected: "the review budget payment mode is enabled only on an enabled pool still" }));
 
 const Bounty = Schema.Struct({
   rewardMode: Schema.Literals(["separate", "bounty-only"]),
