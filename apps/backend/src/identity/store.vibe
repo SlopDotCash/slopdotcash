@@ -56,7 +56,8 @@ const assertionColumns = sql`token_hash, github_actor_id, github_login, github_n
 
 schema WindowRow { readonly request_count: number; readonly expires_at: number }
 
-schema BindingRow { readonly browser_binding_hash: string | null }
+const BindingRowNonemptyText = Schema.String.check(Schema.makeFilter((value: string) => value.length > 0))
+export schema BindingRow { readonly browser_binding_hash: BindingRowNonemptyText | null }
 
 effect function loadedFrom([flows = [], assertions = []]: ReadonlyArray<Rows>, now: number, window: WindowView | undefined) {
   const flowRows = try decoded(FlowRow, flows, "identity flow")

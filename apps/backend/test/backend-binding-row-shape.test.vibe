@@ -1,0 +1,12 @@
+// spec/backend/identity.md, "A flow starts pending, carries its audience and mode, and expires after five minutes"
+import { assert, describe, it } from "@effect/vitest"
+import { BindingRow } from "../src/identity/store.vibe"
+
+describe("binding row shape", () => {
+  it("names its shaped fields", () => {
+    const good = { browser_binding_hash: "h1" }
+    assert.strictEqual(Schema.is(BindingRow)(good), true)
+    assert.strictEqual(Schema.is(BindingRow)({ browser_binding_hash: "" }), false)
+    assert.strictEqual(Schema.is(BindingRow)({ browser_binding_hash: null }), true)
+  })
+})
