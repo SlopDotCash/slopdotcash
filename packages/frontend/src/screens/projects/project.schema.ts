@@ -39,6 +39,7 @@ const Bounty = Schema.Struct({
     asset: Schema.optional(Schema.Struct({ kind: Schema.Literals(["native", "stablecoin", "token"]), symbol: Schema.String })),
   }),
   funding: Schema.Struct({ state: Schema.String }),
+  scope: Schema.optional(Schema.Struct({ deployments: Schema.optional(Schema.Array(Schema.Struct({ network: Schema.optional(Schema.String), address: Schema.optional(Schema.String), codeIdentity: Schema.optional(Schema.NullOr(Schema.String.check(Schema.makeFilter((value) => value.length >= 8 && value.length <= 200 && value.trim() === value, { expected: "the security bounty scope deployment code identity is unpadded text within its bound or absent" })))) }))) })),
   capacity: Schema.optional(Schema.Struct({ closesAt: Schema.NullOr(Schema.String) })),
 });
 
