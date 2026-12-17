@@ -17,7 +17,7 @@ import { valueRubricVersion } from "../src/value/inference/assessment.vibe"
 import { collectEvidence } from "../src/value/evidence/collect.vibe"
 import type { RegisteredRepository } from "../src/value/evidence/types.vibe"
 import { loadValuePolicy } from "../src/value/inference/publish.vibe"
-import { prepareWorkUnitEvidence, workUnitDigest } from "../src/value/workUnits/prepare.vibe"
+import { prepareWorkUnitEvidence, sourceDigestOf, workUnitDigest } from "../src/value/workUnits/prepare.vibe"
 import { type WorkUnitRecord, workUnitIdentity, workUnitSourceBindings } from "../src/value/workUnits/record.vibe"
 import { noRetainedCopies, policyText } from "./support/workUnitsWorker.vibe"
 import { historyIdentity } from "./support/collectWorld.vibe"
@@ -205,6 +205,39 @@ effect function unsampledCutoff(outcomeId: string) {
   return try Effect.die(new Error("no cutoff that spares the outcome"))
 }
 
+function withoutAccounts(inner: Handler, gone: (id: string) => boolean, asked: string[][]): Handler {
+  return async (request) => {
+    if (new URL(request.url).pathname !== "/graphql") return inner(request)
+    const body = await request.clone().json() as { readonly query: string; readonly variables: { readonly ids?: ReadonlyArray<string> } }
+    const ids = body.variables.ids ?? []
+    if (!body.query.includes("... on User{id login avatarUrl url}") || !ids.some(gone)) return inner(request)
+    asked.push([...ids])
+    const errors = ids.flatMap((id, index) => gone(id) ? [{ type: "NOT_FOUND", path: ["nodes", index], message: `Could not resolve to a node with the global id of '${id}'.` }] : [])
+    return WebResponse.json({ data: { nodes: ids.map((id) => gone(id) ? null : { __typename: "User", id, login: "ada", avatarUrl: "https://avatars.githubusercontent.com/ada", url: "https://github.com/ada" }), rateLimit: { cost: 1, limit: 5000, remaining: 4999, resetAt: "2099-01-01T00:00:00Z" } }, errors })
+  }
+}
+
+effect function assessedValueRow(world: Seeded, outcome: CensusOutcome, handler: Handler, base: string, head: string, merge: string) {
+  const outbound = outboundVia({ fetch: async (request) => asFetch(handler)(request) })
+  provide Layer.provide(github({ token: Redacted.make(world.token), userAgent: "slopbot-evidence" }), outbound), acceptanceRecorder().layer, noRetainedCopies, webCrypto {
+    const evidence = try collectEvidence({ repository, number: outcome.number, policy: policyOf(world) })
+    const policy = try loadValuePolicy(evidence.repositoryDatabaseId, evidence.pull.base.sha)
+    const reviewer = evidence.reviews.find((review) => review.user?.login === "grace")
+    if (reviewer?.user === null || reviewer?.user === undefined) return try Effect.die(new Error("the seeded review is missing"))
+    const reviews = evidence.reviews.map((review) => review.user?.login === "grace"
+      ? { sourceId: review.node_id, duplicateOf: null, tier: "standard" as const, finding: "Validated the widget set", outcome: "The merge retained it", evidenceUrls: [review.html_url, evidence.pull.html_url] }
+      : { sourceId: review.node_id, duplicateOf: null, tier: "none" as const, finding: "No distinct outcome", outcome: "Nothing retained", evidenceUrls: [] })
+    const record = {
+      schemaVersion: "slop-value-record:v1", projectId: policyOf(world).projectId, repository, repositoryNodeId: world.repositoryNodeId, repositoryDatabaseId: 7397,
+      pullRequestNodeId: outcome.id, pullRequestNumber: outcome.number, headSha: head, mergeSha: merge, occurredAt: mergedAt, policySha: base,
+      sourceDigest: try sourceDigestOf(evidence, policy), rubricVersion: valueRubricVersion, assessedAt: "2026-11-11T00:00:00.000Z", ...producer, model: { provider: "surplus", requested: "gpt-6.1-sol", reported: "gpt-6.1-sol" }, supersedes: null, revisionReason: null,
+      assessment: { status: "assessed", tier: "micro", rationale: "A narrow widget set", dimensions: { alignment: "stated", impact: "narrow", complexity: "one line", verification: "read", maintenance: "none", overlap: "none" }, evidenceUrls: [evidence.pull.html_url], relatedPullRequests: [], limitations: [], reviews },
+    }
+    const json = JSON.stringify(record)
+    return { row: { sequence: 1, record_digest: try sha256Hex(json), record_json: json, recorded_at: record.assessedAt } satisfies FeedRow, reviewerId: reviewer.user.node_id }
+  }
+}
+
 describe(`Reuse an unchanged item's value inputs (${rule})`, () => {
   it.live("an unchanged pull request's value decision is taken from the base with no GitHub read, and a journal row that changed is decided again as a full read decides it", () => effect {
     provide webCrypto {
@@ -245,6 +278,45 @@ describe(`Reuse an unchanged item's value inputs (${rule})`, () => {
         relatedSame: comparable(full),
         revisedSame: comparable(revisedFull),
         revisedHistory: 2,
+      })
+    }
+  }, 90_000)
+
+  it.live('a reused single assessment reads as stale when a credited reviewer account is gone (spec/slopbot/valueHistory.md, "Incomplete, stale and unresolved decisions remain distinct")', () => effect {
+    provide webCrypto {
+      const world = try seeded()
+      const git = world.fake.world
+      const base = try Effect.try(() => git.addCommit(repository, { author: "ada", files: { "CONTRIBUTING.md": policyText, "src/widget.ts": "old\n" } }))
+      const head = try Effect.try(() => git.addCommit(repository, { branch: "widget-change", parents: [base], author: "ada", files: { "src/widget.ts": "new\n" } }))
+      const merge = try Effect.try(() => git.addCommit(repository, { branch: "widget-change-accepted", parents: [base, head], author: "ada", files: { "src/widget.ts": "new\n" } }))
+      try Effect.try(() => git.setBranch(repository, "main", base))
+      try Effect.try(() => git.addPull({ repo: repository, number: 5, author: "ada", title: "Change widget", createdAt: "2026-11-09T10:00:00Z", headSha: head, commits: [head], mergedAt, mergeCommit: merge, files: [{ path: "src/widget.ts", status: "modified", additions: 1, deletions: 1, patch: "@@ -1 +1 @@\n-old\n+new" }] }))
+      try Effect.try(() => git.addReview(repository, 5, { author: "grace", state: "APPROVED", body: "Validated the change.", submittedAt: "2026-11-10T10:00:00Z" }))
+      const handler = world.fake.handler
+      const outcome = try outcomeOf(world, 5)
+      const { row, reviewerId } = try assessedValueRow(world, outcome, handler, base, head, merge)
+      const feed: Feed = { joint: new Map(), single: new Map([[5, [row]]]) }
+      const census = { value: [outcome], attribution: [] } satisfies ValueCensus
+      const open = { ...policyOf(world), expectedNodeId: null }
+      const full = try inputsOf(try collected(world, feed, census, [], undefined, handler, open))
+      const saved = try decoded(full)
+      const statusOf = (inputs: ValueInputsRead) => (inputs.valueDecisions[0]?.decision as { readonly status: string }).status
+      const askedAccounts: string[][] = []
+      const gone = try inputsOf(try collected(world, feed, { ...census, prior: { read: saved, unchanged: () => true } }, [], undefined, withoutAccounts(handler, (id) => id === reviewerId, askedAccounts), open))
+      const legacy = try decoded(full)
+      const legacyDecision = legacy.valueDecisions[0]?.decision as Record<string, unknown>
+      delete legacyDecision["reviewActorNodeIds"]
+      const legacyGone = try inputsOf(try collected(world, feed, { ...census, prior: { read: legacy, unchanged: () => true } }, [], undefined, withoutAccounts(handler, (id) => id === reviewerId, []), open))
+      try same({
+        full: statusOf(full),
+        gone: [statusOf(gone), gone.reused?.decisionsReused],
+        legacyGone: [statusOf(legacyGone), legacyGone.reused?.decisionsReused],
+        askedReviewer: askedAccounts.flat().includes(reviewerId),
+      }, {
+        full: "assessed",
+        gone: ["stale", 0],
+        legacyGone: ["stale", 0],
+        askedReviewer: true,
       })
     }
   }, 90_000)
