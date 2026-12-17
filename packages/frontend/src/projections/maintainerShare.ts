@@ -42,6 +42,8 @@ export function publishedShare(project: RegistryProject, now: Date): ShareShown 
   const period = parsePeriod(month);
   if (period === undefined) return { tag: "NoShare" };
   const reward = Result.isSuccess(decoded) ? decoded.success.reward : undefined;
+  const shareOk = (basisPoints: number) => Number.isFinite(basisPoints) && basisPoints >= 0 && basisPoints <= 10000;
+  if (reward !== undefined && (!shareOk(reward.maintainerShare ?? 0) || (reward.maintainerShareHistory ?? []).some((entry) => !shareOk(entry.basisPoints)))) return { tag: "NoShare" };
   const setting = reward?.maintainerShare ?? 0;
   const history = (reward?.maintainerShareHistory ?? []).flatMap((entry) => {
     const throughMonth = parsePeriod(entry.throughCycle);
