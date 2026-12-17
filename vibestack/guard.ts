@@ -273,11 +273,63 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
+
+function capnpWrites(words: string[], dir: string): string[] {
+  if (words[0] !== "capnp") return [];
+  const outputs: string[] = [];
+  let sources = 0, at = 1, compile = false, positional = false;
+  const addOutput = (value: string) => {
+    const colon = value.indexOf(":");
+    const lang = colon === -1 ? value : value.slice(0, colon);
+    const target = colon === -1 ? dir : value.slice(colon + 1) || dir;
+    if (lang && lang !== "-" && !/^\/dev\/(?:null|stdout|stderr)$/.test(target)) outputs.push(path.resolve(dir, target));
+  };
+  while (at < words.length) {
+    const word = words[at++]!;
+    if (!positional && word === "--") { positional = true; continue; }
+    if (!positional && word.startsWith("--")) {
+      const eq = word.indexOf("=");
+      const name = eq === -1 ? word : word.slice(0, eq);
+      const inline = eq === -1 ? undefined : word.slice(eq + 1);
+      if (name === "--help" || name === "--version") return [];
+      if (name === "--verbose" || name === "--no-standard-import") { if (inline !== undefined) return []; continue; }
+      if (name !== "--import-path" && !(compile && (name === "--output" || name === "--src-prefix"))) return [];
+      const value = inline ?? words[at++];
+      if (value === undefined) return [];
+      if (name === "--output") addOutput(value);
+      continue;
+    }
+    if (!positional && word.startsWith("-") && word !== "-") {
+      let ok = true;
+      for (let i = 1; i < word.length; i++) {
+        const letter = word[i]!;
+        if (letter === "v") continue;
+        if (letter !== "I" && !(compile && letter === "o")) { ok = false; break; }
+        const value = word.slice(i + 1) || words[at++];
+        if (value === undefined) return [];
+        if (letter === "o") addOutput(value);
+        break;
+      }
+      if (!ok) return [];
+      continue;
+    }
+    if (!compile) {
+      if (positional || word !== "compile") return [];
+      compile = true;
+      continue;
+    }
+    sources++;
+  }
+  return compile && sources ? outputs : [];
+}
+
 /** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = words;
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target))
+      .concat(capnpWrites(command(words), dir));
   });
 }
 
