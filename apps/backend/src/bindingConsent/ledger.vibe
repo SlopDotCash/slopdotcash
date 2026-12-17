@@ -22,9 +22,10 @@ schema OutboxRow {
   readonly state: string
 }
 
-schema SettlementRow {
+const SettlementRowNonemptyText = Schema.String.check(Schema.makeFilter((value: string) => value.length > 0))
+export schema SettlementRow {
   readonly case_id: string
-  readonly network: string
+  readonly network: SettlementRowNonemptyText
   readonly vault: string
 }
 
