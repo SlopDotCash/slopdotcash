@@ -113,7 +113,8 @@ export const testFingerprintCommand = defineCommand({
     const manifestRel = packageDir === "." ? "package.json" : `${packageDir}/package.json`;
     let parsedManifest: unknown;
     try {
-      parsedManifest = JSON.parse(fs.readFileSync(realManifestPath, "utf8"));
+      const manifestText = fs.readFileSync(realManifestPath, "utf8");
+      parsedManifest = JSON.parse(manifestText.startsWith("\uFEFF") ? manifestText.slice(1) : manifestText);
     } catch (error: unknown) {
       return {
         ok: false,
