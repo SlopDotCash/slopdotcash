@@ -11,7 +11,7 @@ function parseMinor(minor: string): bigint | undefined {
 
 export function formatMinorAsset(minor: string, asset: string): string {
   const parsed = parseMinor(minor);
-  return parsed === undefined ? `${minor} ${asset}` : `${formatBaseUnits({ value: parsed, decimals: stableDecimals })} ${asset}`;
+  return parsed === undefined ? "" : `${formatBaseUnits({ value: parsed, decimals: stableDecimals })} ${asset}`;
 }
 
 export function formatMinorInput(minor: string): string {
