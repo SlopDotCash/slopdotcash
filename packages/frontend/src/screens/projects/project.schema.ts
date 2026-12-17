@@ -62,8 +62,9 @@ export const ProjectRecord = Schema.Struct({
   reward: Reward,
   rewardAsset: Schema.optional(Asset),
   securityBounty: Schema.optional(Bounty),
+  terms: Schema.optional(Schema.Struct({ assignment: Schema.optional(Schema.NullOr(Schema.Struct({ fileSha256: Schema.optional(Schema.String) }))) })),
   escrow: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Struct({ network: Schema.String, vault: Schema.String, kind: Schema.optional(Schema.String) })) })),
-});
+}).check(Schema.makeFilter((project) => project.terms?.assignment === undefined || project.terms.assignment === null || (typeof project.terms.assignment.fileSha256 === "string" && /^[0-9a-f]{64}$/u.test(project.terms.assignment.fileSha256)), { expected: "the assignment instrument digest is a lowercase sixty four hex digest still still still holds" }));
 
 export type ProjectRecord = typeof ProjectRecord.Type;
 
