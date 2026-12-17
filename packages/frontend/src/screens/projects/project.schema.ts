@@ -39,6 +39,7 @@ const Bounty = Schema.Struct({
     asset: Schema.optional(Schema.Struct({ kind: Schema.Literals(["native", "stablecoin", "token"]), symbol: Schema.String })),
   }),
   funding: Schema.Struct({ state: Schema.String }),
+  scope: Schema.optional(Schema.Struct({ testingPermission: Schema.optional(Schema.String.check(Schema.makeFilter((value) => value.length >= 12 && value.length <= 2000 && value.trim() === value && !/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufeff]/u.test(value), { expected: "the security bounty scope testing permission is unpadded text within its bound still holds once more" }))) })),
   capacity: Schema.optional(Schema.Struct({ closesAt: Schema.NullOr(Schema.String) })),
 });
 
