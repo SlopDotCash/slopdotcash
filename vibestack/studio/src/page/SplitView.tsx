@@ -28,6 +28,10 @@ function pickLayoutRoot(spec: Working | undefined, index: ComponentIndex, hierar
     ?? index.components[0];
 }
 
+export function presetIndexFor(at: number, count: number): number {
+  return count <= 0 ? 0 : Math.min(Math.max(at, 0), count - 1);
+}
+
 export function SplitView({
   spec,
   graph,
@@ -74,7 +78,7 @@ export function SplitView({
   const activeModule = activeGraph?.module ?? layoutRoot?.model?.module;
   const { sim, busy, step, reset } = useModelSim(activeModule);
 
-  const presetIndex = layoutRoot && presetByRoot?.rootId === layoutRoot.id ? presetByRoot.at : 0;
+  const presetIndex = layoutRoot && presetByRoot?.rootId === layoutRoot.id ? presetIndexFor(presetByRoot.at, layoutRoot.stories.length) : 0;
   const activeStory = layoutRoot?.stories[presetIndex] ?? layoutRoot?.stories[0];
   const stageArgs = useMemo(
     () => (layoutRoot ? buildStageArgs(layoutRoot, activeStory, sim?.state) : {}),
