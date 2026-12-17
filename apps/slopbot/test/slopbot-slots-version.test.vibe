@@ -1,0 +1,15 @@
+// spec/slopbot/routing.md, "Live claims, recent completions and unresolved closes occupy the author's three slots"
+import { assert, describe, it } from "@effect/vitest"
+import { slotsVersion } from "../src/routing/capacity.vibe"
+
+const rule = 'spec/slopbot/routing.md, "Live claims, recent completions and unresolved closes occupy the author\'s three slots"'
+
+describe(`The author slots version moves with every slot row (${rule})`, () => {
+  it(`a non-newest completion, lease or close is part of the version, not only the newest (${rule})`, () => {
+    const text = slotsVersion({ repositoryId: 7001, authorId: 1, reviewKey: "plan-review", since: "2026-11-01T00:00:00.000Z" }).text
+    assert.include(text, "group_concat(review_key")
+    assert.include(text, "coalesce(lease_expires_at, '-')")
+    assert.include(text, "coalesce(completed_at, '-')")
+    assert.include(text, "coalesce(closed_at, '-')")
+  })
+})
