@@ -62,8 +62,9 @@ export const ProjectRecord = Schema.Struct({
   reward: Reward,
   rewardAsset: Schema.optional(Asset),
   securityBounty: Schema.optional(Bounty),
+  terms: Schema.optional(Schema.Struct({ assignment: Schema.optional(Schema.NullOr(Schema.Struct({ version: Schema.optional(Schema.String) }))) })),
   escrow: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Struct({ network: Schema.String, vault: Schema.String, kind: Schema.optional(Schema.String) })) })),
-});
+}).check(Schema.makeFilter((project) => project.terms?.assignment === undefined || project.terms.assignment === null || (typeof project.terms.assignment.version === "string" && project.terms.assignment.version.trim().length >= 1 && project.terms.assignment.version.length <= 80), { expected: "the assignment version runs within eighty characters still still" }));
 
 export type ProjectRecord = typeof ProjectRecord.Type;
 
