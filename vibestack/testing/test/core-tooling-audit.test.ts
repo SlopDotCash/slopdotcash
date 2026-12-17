@@ -144,6 +144,27 @@ describe("redact.ts secret leak and DAG fixes", () => {
     expect(findSecrets({ session_id: value }).length).toBeGreaterThan(0);
     expect(redactPayload({ session_count: 3 })).toEqual({ session_count: 3 });
   });
+
+  it("redacts ImageKit and Statsig and Composio and LocationIQ credentials and flags them in findSecrets", () => {
+    const tokens = [
+      `private_${"Ab1Cd2Ef3Gh4Ij5Kl6Mn7Op8Qr9St0".slice(0, 32)}`,
+      `private_${"Zy9Xw8Vu7Ts6Rq5Po4Nm3Lk2Ji1Hg0".slice(0, 32)}=`,
+      `secret-${"Ab1Cd2Ef3Gh4Ij5Kl6Mn7Op8Qr9St0Uv".slice(0, 32)}`,
+      `secret-${"Zy9Xw8Vu7Ts6Rq5Po4Nm3Lk2Ji1Hg0Fe".slice(0, 32)}`,
+      `ak_${"Ab1Cd2Ef3Gh4Ij5Kl6Mn7Op8".slice(0, 24)}`,
+      `ak_${"Zy9Xw8Vu7Ts6Rq5Po4Nm3Lk2".slice(0, 24)}`,
+      `sk.${"a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6".slice(0, 32)}`,
+      `sk.${"f6e5d4c3b2a10987654321fedcba0987".slice(0, 32)}`,
+    ];
+    for (const token of tokens) {
+      expect(redactStringSecrets(`leak ${token} end`)).toBe("leak [REDACTED] end");
+      expect(findSecrets({ note: token }).length).toBeGreaterThan(0);
+      expect(findSecrets(redactPayload({ note: token }))).toEqual([]);
+    }
+    const benign = "private_short secret-short ak_short sk.short private_api_key_name";
+    expect(redactStringSecrets(benign)).toBe(benign);
+    expect(findSecrets({ note: benign })).toEqual([]);
+  });
 });
 
 describe("eslint.ts security, bypass, and false-positive fixes", () => {
