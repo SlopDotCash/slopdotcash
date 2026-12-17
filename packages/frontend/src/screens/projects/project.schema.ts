@@ -64,7 +64,7 @@ export const ProjectRecord = Schema.Struct({
   securityBounty: Schema.optional(Bounty),
   terms: Schema.optional(Schema.Struct({ receiptPolicy: Schema.optional(Schema.Struct({ activatedAt: Schema.optional(Schema.NullOr(Schema.String)), bindings: Schema.optional(Schema.Array(Schema.Struct({ activatedAt: Schema.optional(Schema.String) }))) })) })),
   escrow: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Struct({ network: Schema.String, vault: Schema.String, kind: Schema.optional(Schema.String) })) })),
-}).check(Schema.makeFilter((project) => project.terms?.receiptPolicy?.activatedAt === undefined || project.terms.receiptPolicy.bindings === undefined || (project.terms.receiptPolicy.activatedAt === null ? project.terms.receiptPolicy.bindings.length === 0 : project.terms.receiptPolicy.bindings.length >= 1 && project.terms.receiptPolicy.bindings[0].activatedAt === project.terms.receiptPolicy.activatedAt), { expected: "the receipt policy cutover equals its first binding activation" }));
+}).check(Schema.makeFilter((project) => project.terms?.receiptPolicy === undefined || (project.terms.receiptPolicy.activatedAt !== undefined && project.terms.receiptPolicy.bindings !== undefined && (project.terms.receiptPolicy.activatedAt === null ? project.terms.receiptPolicy.bindings.length === 0 : project.terms.receiptPolicy.bindings.length >= 1 && project.terms.receiptPolicy.bindings[0].activatedAt === project.terms.receiptPolicy.activatedAt)), { expected: "the receipt policy cutover equals its first binding activation" }));
 
 export type ProjectRecord = typeof ProjectRecord.Type;
 

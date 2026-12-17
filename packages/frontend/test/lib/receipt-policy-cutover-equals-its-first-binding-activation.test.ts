@@ -25,4 +25,7 @@ it(`refuses a project where the receipt policy cutover equals its first binding 
   expect(projectOf(projectOfFields({ terms: { receiptPolicy: { activatedAt: "2026-01-01T00:00:00.000Z", bindings: [{ activatedAt: "2026-02-01T00:00:00.000Z" }] } } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ terms: { receiptPolicy: { activatedAt: "2026-01-01T00:00:00.000Z", bindings: [] } } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ terms: { receiptPolicy: { activatedAt: null, bindings: [{ activatedAt: "2026-01-01T00:00:00.000Z" }] } } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ terms: { receiptPolicy: { bindings: [{ activatedAt: "2026-01-01T00:00:00.000Z" }] } } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ terms: { receiptPolicy: { activatedAt: "2026-01-01T00:00:00.000Z" } } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ terms: { receiptPolicy: {} } }))).toBeUndefined();
 });
