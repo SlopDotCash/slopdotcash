@@ -61,6 +61,15 @@ describe("providerFailure network normalization and HTTP status bounds", () => {
     });
   });
 
+  it("keeps the Solana block-range read in provider-failure diagnostics", () => {
+    expect(providerFailureOf({ _tag: "RpcUnavailable", method: "getBlocks", message: "RPC HTTP failure: 429" }, "solana-rpc")).toEqual({
+      provider: "solana-rpc",
+      stage: "rpc-response",
+      method: "getBlocks",
+      httpStatus: 429,
+    });
+  });
+
   it("keeps the Solana claim accrual slot read in provider-failure diagnostics", () => {
     expect(providerFailureOf({ _tag: "RpcUnavailable", method: "getSlot", message: "RPC HTTP failure: 429" }, "solana-rpc")).toEqual({
       provider: "solana-rpc",
