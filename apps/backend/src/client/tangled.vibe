@@ -5,7 +5,10 @@ export schema TangledLinkStart { readonly handle: string }
 export schema TangledLinkStarted { readonly authorizationUrl: string }
 export schema TangledLinkEntry { readonly did: string; readonly githubId: string; readonly githubNodeId: string; readonly githubLogin: string; readonly linkedAt: string }
 export schema TangledLinks { readonly links: ReadonlyArray<TangledLinkEntry> }
-export schema TangledOwnLink { readonly did: string; readonly handle: string; readonly linkedAt: string }
+const TangledOwnLinkDidText = Schema.String.check(Schema.makeFilter((value: string) => /^did:[a-z0-9]+:[^\s]+$/u.test(value)))
+const TangledOwnLinkHandleText = Schema.String.check(Schema.makeFilter((value: string) => /^[^\s]+$/u.test(value)))
+const TangledOwnLinkInstantText = Schema.String.check(Schema.makeFilter((value: string) => Number.isFinite(Date.parse(value))))
+export schema TangledOwnLink { readonly did: TangledOwnLinkDidText; readonly handle: TangledOwnLinkHandleText; readonly linkedAt: TangledOwnLinkInstantText }
 export schema TangledLinkMine { readonly link: TangledOwnLink | null }
 export schema TangledUnlinked { readonly unlinked: boolean }
 
