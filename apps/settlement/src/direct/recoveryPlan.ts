@@ -50,7 +50,7 @@ export function planEvmRecovery(nonces: readonly bigint[], paid: readonly boolea
   //@ ensures \result.consumed ==> 0 <= \result.legIndex && \result.legIndex < nonces.length && 0 <= nonces[\result.legIndex] && nonces[\result.legIndex] < finalized && !paid[\result.legIndex]
   //@ ensures \result.blockedByLower ==> 0 <= \result.legIndex && \result.legIndex < nonces.length && 0 <= nonces[\result.legIndex]
   const spent = spentLeg(nonces, paid, finalized);
-  const legIndex = spent < 0 && !researcherPaid && targetChanged ? 0 : spent;
+  const legIndex = spent < 0 && !researcherPaid && targetChanged && nonces.length > 0 ? 0 : spent;
   if (legIndex < 0 || legIndex >= nonces.length || nonces[legIndex] < 0n) return { legIndex, consumed: false, blockedByLower: false };
   const blockedByLower = lowerPending(nonces, paid, finalized, legIndex);
   return {
