@@ -486,7 +486,7 @@ export function installHookCommands(path: string, text: string): string[] {
         : null;
   if (hooks === null) return [];
   try {
-    const scripts = (JSON.parse(text) as { scripts?: Record<string, unknown> })
+    const scripts = (JSON.parse(text.replace(/^\uFEFF/u, "")) as { scripts?: Record<string, unknown> })
       .scripts;
     return hooks.flatMap((hook) => {
       const value = scripts?.[hook];
