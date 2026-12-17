@@ -44,9 +44,10 @@ schema ProgrammeRow {
   readonly updated_at: string
 }
 
-schema IntentRow {
+const IntentRowNonemptyText = Schema.String.check(Schema.makeFilter((value: string) => value.length > 0))
+export schema IntentRow {
   readonly id: string
-  readonly programme_id: string
+  readonly programme_id: IntentRowNonemptyText
   readonly kind: SponsorIntentKind
   readonly amount_minor: string
   readonly target_project_id: string | null
