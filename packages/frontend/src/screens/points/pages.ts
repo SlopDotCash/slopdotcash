@@ -9,13 +9,14 @@ export function usePages(requested: number, count: number | undefined, size: num
   if (wanted !== undefined && pages.pages !== wanted) send({ type: "resize", count: wanted });
   const move = (event: PageEvent) => {
     send(event);
-    if (event.type === "forward") onPage?.(pages.page + 1);
-    if (event.type === "back") onPage?.(pages.page - 1);
+    if (event.type === "forward" && pages.page < pages.pages) onPage?.(pages.page + 1);
+    if (event.type === "back" && pages.page > 1) onPage?.(pages.page - 1);
   };
   return [pages, move];
 }
 
 /** @throws {never} */
 export function pageRows<T>(rows: ReadonlyArray<T>, pages: Pages, size: number): ReadonlyArray<T> {
-  return rows.slice((pages.page - 1) * size, pages.page * size);
+  const page = Math.min(Math.max(1, pages.page), Math.max(1, pages.pages));
+  return rows.slice((page - 1) * size, page * size);
 }
