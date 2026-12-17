@@ -59,8 +59,9 @@ export schema WalletChallenge {
 
 export schema WalletAuthorized { readonly authorized: boolean }
 
+const PublicWalletReuseNonemptyText = Schema.String.check(Schema.makeFilter((value: string) => value.length > 0))
 export schema PublicWalletReuseFields {
-  readonly claimId: string
+  readonly claimId: PublicWalletReuseNonemptyText
   readonly publicReuse: boolean
 }
 export schema PublicWalletReuse { readonly publicReuse: boolean }

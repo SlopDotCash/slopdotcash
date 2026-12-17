@@ -1,0 +1,11 @@
+// spec/backend/wallets.md, "Public reuse requires an explicit choice for the effective signed claim"
+import { assert, describe, it } from "@effect/vitest"
+import { PublicWalletReuseFields } from "../src/client/wallets.vibe"
+
+describe("public wallet reuse fields shape", () => {
+  it("names its shaped fields", () => {
+    const good = { claimId: "claim-1", publicReuse: true }
+    assert.strictEqual(Schema.is(PublicWalletReuseFields)(good), true)
+    assert.strictEqual(Schema.is(PublicWalletReuseFields)({ claimId: "", publicReuse: true }), false)
+  })
+})
