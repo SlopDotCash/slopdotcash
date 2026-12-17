@@ -155,12 +155,19 @@ function normalizeAnchorStructFields(rawFields: unknown): CodamaStructFieldNode[
     : [];
 }
 
-function normalizeAnchorEnumVariants(rawVariants: unknown): CodamaEnumVariantNode[] {
+export function normalizeAnchorEnumVariants(rawVariants: unknown): CodamaEnumVariantNode[] {
   return Array.isArray(rawVariants)
     ? rawVariants.filter(isObject).map((v) => ({
       name: String(v.name ?? ""),
       ...(Array.isArray(v.fields)
-        ? { struct: { kind: "structTypeNode", fields: normalizeAnchorStructFields(v.fields) } }
+        ? {
+          struct: {
+            kind: "structTypeNode",
+            fields: v.fields.map((f, i) => (isObject(f) && "name" in f && "type" in f
+              ? { kind: "structFieldTypeNode" as const, name: String(f.name ?? ""), type: normalizeAnchorType(f.type) }
+              : { kind: "structFieldTypeNode" as const, name: String(i), type: normalizeAnchorType(f) })),
+          },
+        }
         : {}),
     }))
     : [];
