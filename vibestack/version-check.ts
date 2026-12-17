@@ -261,12 +261,16 @@ export function readVersionCache(cacheFile = defaultVersionCachePath()): Version
 }
 
 export function writeVersionCache(cacheFile: string, entry: VersionCacheEntry): void {
+  let temp: string | undefined;
   try {
     fs.mkdirSync(path.dirname(cacheFile), { recursive: true });
-    const temp = `${cacheFile}.${process.pid}.${Date.now()}.tmp`;
+    temp = `${cacheFile}.${process.pid}.${Date.now()}.tmp`;
     fs.writeFileSync(temp, `${JSON.stringify(entry, null, 2)}\n`, "utf8");
     fs.renameSync(temp, cacheFile);
   } catch {
+    if (temp) {
+      try { fs.rmSync(temp, { force: true }); } catch { /* best-effort temp cleanup */ }
+    }
     /* fail open when cache directory is read-only or unavailable */
   }
 }
