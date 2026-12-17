@@ -1,5 +1,5 @@
 // spec/backend/wantedItems.md, "Story: Post the work a project wants on Slop"; spec/backend/wantedItems.md, "Only a current owner adds an item, to a repository the project lists, with a title and a description"; spec/backend/wantedItems.md, "An open item is finished once, as done or withdrawn, and then never changes"; spec/backend/wantedItems.md, "A write is a same-origin JSON request from a current owner naming an action"; spec/backend/wantedItems.md, "Story: Find the wanted work of a project"; spec/backend/wantedItems.md, "The public list serves a project's open items, newest first, at most 50"
-import { DatabaseFailure, databaseTemporarilyUnavailable } from "@repo/platform/d1"
+import { ConstraintViolation, DatabaseFailure, databaseTemporarilyUnavailable } from "@repo/platform/d1"
 import { type Actor, Refused, admission, handleRaw, json, jsonBody } from "@repo/platform/http"
 import { cacheControl } from "@repo/platform/route"
 import { unbanned } from "../../../gen/backend__projectComposition.effect.vibe"
@@ -102,6 +102,10 @@ function writeOf(value: unknown): Write | undefined {
   return undefined
 }
 
+export function addFailureOf(tag: string): "invalid" | "throw" {
+  return tag === "ConstraintViolation" ? "invalid" : "throw"
+}
+
 function trimmed(value: unknown): string {
   return typeof value === "string" ? value.trim() : ""
 }
@@ -114,7 +118,10 @@ effect function added(projectId: string, actor: Actor, owned: { readonly paths: 
   const titleCharacters = try Effect.try(() => characterCount(title))
   const descriptionCharacters = try Effect.try(() => characterCount(description))
   if (!titleFits(titleCharacters) || !descriptionFits(descriptionCharacters) || !mayAdd(true, owned.paths.includes(repository), titleCharacters, descriptionCharacters, open)) throw refused(writeRows.invalidItem)
-  const row = try addItem({ projectId, repository: canonicalRepositoryPath(owned.manifest, repository) ?? repository, title, description, by: actor.githubId }, try Clock.currentTimeMillis)
+  const row = addItem({ projectId, repository: canonicalRepositoryPath(owned.manifest, repository) ?? repository, title, description, by: actor.githubId }, try Clock.currentTimeMillis) catch effect (error) => match (error) {
+    when ConstraintViolation: throw refused(writeRows.invalidItem);
+    default: throw error;
+  }
   if (row === undefined) throw refused(writeRows.invalidItem)
   return json(itemOf(row, try originOf()), 201, privateAnswer)
 }

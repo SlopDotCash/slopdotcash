@@ -1,0 +1,10 @@
+// spec/backend/wantedItems.md, "Only a current owner adds an item, to a repository the project lists, with a title and a description"
+import { assert, describe, it } from "@effect/vitest"
+import { addFailureOf } from "../src/projects/wantedItems/routes.vibe"
+
+describe("wanted add race", () => {
+  it("reads a raced item number as an invalid item", () => {
+    assert.strictEqual(addFailureOf("ConstraintViolation"), "invalid")
+    assert.strictEqual(addFailureOf("DatabaseFailure"), "throw")
+  })
+})
