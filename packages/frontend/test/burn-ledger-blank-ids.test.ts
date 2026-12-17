@@ -53,3 +53,13 @@ describe("burn ledger transaction and order ids", () => {
     }
   });
 });
+
+describe("burn ledger next cursor", () => {
+  it("offers no older page for a blank next cursor", () => {
+    for (const next of ["", "   "]) {
+      expect(ledgerView({ schemaVersion: "1", bought: "0", burned: "0", legs: [], lines: [], next, balance: null })?.next).toBeNull();
+    }
+    expect(ledgerView({ schemaVersion: "1", bought: "0", burned: "0", legs: [], lines: [], next: "cursor-1", balance: null })?.next).toBe("cursor-1");
+    expect(ledgerView({ schemaVersion: "1", bought: "0", burned: "0", legs: [], lines: [], next: null, balance: null })?.next).toBeNull();
+  });
+});
