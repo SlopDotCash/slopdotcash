@@ -258,6 +258,29 @@ describe(`Find what changed since the base (${rule})`, () => {
     }
   })
 
+  it.live("an open listing whose pages name more distinct pull requests than its count stops that attempt at once and is read once more, and an overshoot on the second attempt keeps the ids read and dirties the open set", () => effect {
+    const world = try Effect.try(() => seeded())
+    provide layers(world) {
+      try scoped(effect {
+        const open = try Effect.try(() => openItems(world))
+        const base = try collectedBase(world)
+        const transient = deltaWorld(world)
+        transient.openOvershootPages = 2
+        const recovered = try delta(world, transient, base)
+        const persistent = deltaWorld(world)
+        persistent.openOvershootPages = 8
+        const dirtied = try delta(world, persistent, base)
+        try check(() => {
+          assert.deepStrictEqual([recovered.changed.open[0]?.complete, transient.openPullReads, recovered.dirty], [true, 3, []])
+          assert.isTrue(recovered.changed.open[0]?.pullRequests.has(nodeIdOf(world, open.pull)))
+          assert.deepStrictEqual([dirtied.changed.open[0]?.complete, persistent.openPullReads], [false, 4])
+          assert.deepStrictEqual(dirtied.dirty, [nodeIdOf(world, open.issue), nodeIdOf(world, open.pull), "PR_over_3", "PR_over_4"].sort())
+          assert.isTrue(dirtied.changed.nodeIds.has(nodeIdOf(world, open.pull)))
+        })
+      })
+    }
+  })
+
   it.live("a registry whose recorded node id no longer matches the repository stops the delta with a refusal, so the run reads everything, as a full read does not check that id", () => effect {
     const world = try Effect.try(() => seeded())
     provide layers(world) {

@@ -19,6 +19,8 @@ export interface DeltaWorld {
   logDown: boolean;
   logFailures: number;
   openCountBumps: number;
+  openOvershootPages: number;
+  openPullReads: number;
   readonly fetcher: Fetcher;
 }
 
@@ -32,6 +34,8 @@ export function deltaWorld(world: Seeded): DeltaWorld {
     logDown: false,
     logFailures: 0,
     openCountBumps: 0,
+    openOvershootPages: 0,
+    openPullReads: 0,
     fetcher: {
       fetch: async (request) => {
         const url = new URL(request.url);
@@ -44,6 +48,28 @@ export function deltaWorld(world: Seeded): DeltaWorld {
           const after = Number(url.searchParams.get("after") ?? "0");
           const newest = state.events.reduce((most, event) => Math.max(most, event.seq), 0);
           return new Response(JSON.stringify({ events: state.events.filter((event) => event.seq > after), newest }), { status: 200, headers: { "content-type": "application/json" } });
+        }
+        if (request.method === "POST" && url.pathname.endsWith("/graphql")) {
+          const body = (await request.clone().json()) as GraphqlBody;
+          if (body.query.includes("LeaderboardOpenPullRequestReferences")) {
+            state.openPullReads += 1;
+            if (state.openPullReads <= state.openOvershootPages) {
+              const payload = {
+                data: {
+                  repository: {
+                    id: world.repositoryNodeId,
+                    pullRequests: {
+                      totalCount: 1,
+                      pageInfo: { hasNextPage: true, endCursor: `over-${state.openPullReads}` },
+                      nodes: [{ id: `PR_over_${state.openPullReads}`, updatedAt: "2026-12-01T00:00:00Z", headRefOid: "a".repeat(40) }],
+                    },
+                  },
+                  rateLimit: { cost: 1, limit: 5000, remaining: 4999, resetAt: "2026-12-01T01:00:00Z" },
+                },
+              };
+              return new Response(JSON.stringify(payload), { status: 200, headers: { "content-type": "application/json" } });
+            }
+          }
         }
         if (state.openCountBumps > 0 && request.method === "POST" && url.pathname.endsWith("/graphql")) {
           const body = (await request.clone().json()) as GraphqlBody;
