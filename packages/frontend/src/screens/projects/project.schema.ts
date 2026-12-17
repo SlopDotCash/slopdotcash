@@ -62,6 +62,7 @@ export const ProjectRecord = Schema.Struct({
   reward: Reward,
   rewardAsset: Schema.optional(Asset),
   securityBounty: Schema.optional(Bounty),
+  slopbot: Schema.optional(Schema.Struct({ readyLabel: Schema.optional(Schema.Struct({ protectedPaths: Schema.Array(Schema.String) }).check(Schema.makeFilter((readyLabel) => readyLabel.protectedPaths.every((pattern) => pattern.length >= 1 && /^[A-Za-z0-9._\-/*@+]+$/u.test(pattern) && !pattern.startsWith("/") && !pattern.includes("//") && !pattern.split("/").some((segment) => segment === ".." || segment === ".") && !/\*{3,}/u.test(pattern)), { expected: "the project slopbot ready label protected paths are shaped relative patterns still holds once more still holds" }))) })),
   escrow: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Struct({ network: Schema.String, vault: Schema.String, kind: Schema.optional(Schema.String) })) })),
 });
 
