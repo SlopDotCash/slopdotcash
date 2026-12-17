@@ -28,4 +28,5 @@ it('refuses a project where the project slopbot settings name at least one setti
   expect(projectOf(projectOfFields({ slopbot: { seasons: "yes" } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ slopbot: { intakeCap: "ten" } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ slopbot: { closureScope: "everything" } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ slopbot: { catchUpHistory: null } }))).toBeUndefined();
 });
