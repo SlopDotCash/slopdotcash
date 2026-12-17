@@ -38,10 +38,17 @@ function u32(bytes: Uint8Array, at: number): number {
 //@ pure
 function zeroTail(bytes: Uint8Array, at: number): boolean {
   //@ type bytes number[]
-  //@ requires 0 <= at
-  //@ decreases bytes.length - at
+//@ requires 0 <= at
   //@ ensures \result <==> forall(i, at <= i && i < bytes.length ==> bytes[i] === 0)
-  return at >= bytes.length || (bytes[at] === 0 && zeroTail(bytes, at + 1));
+  let i = at;
+  while (i < bytes.length) {
+    //@ invariant at <= i && i <= bytes.length
+    //@ invariant forall(k, at <= k && k < i ==> bytes[k] === 0)
+    //@ decreases bytes.length - i
+    if (bytes[i] !== 0) return false;
+    i = i + 1;
+  }
+  return true;
 }
 
 /** @throws {never} */
