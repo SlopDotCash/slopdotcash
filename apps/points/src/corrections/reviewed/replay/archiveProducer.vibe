@@ -2,7 +2,7 @@
 import { GitHub } from "@repo/platform/github"
 import { type PublicMergeRepository } from "@repo/platform/git"
 import { type RepositoryRegistry } from "../../../client/snapshot/schema.vibe"
-import { registryOf } from "../../../client/snapshot/checks.vibe"
+import { compareCodeUnits, registryOf } from "../../../client/snapshot/checks.vibe"
 import { latestOf } from "./latest.vibe"
 import type { Revision } from "../../../kernels/records/canonical.ts"
 import { reviewIdentity } from "../../../journal/ledger.vibe"
@@ -118,6 +118,10 @@ function bySource(revisions: ReadonlyArray<Revision>) {
   return grouped
 }
 
+export function compareArchiveCandidates(left: ArchiveNativeReference, right: ArchiveNativeReference) {
+  return compareCodeUnits(left.id, right.id)
+}
+
 effect function bindPositive(baseline: ReadonlyArray<Revision>, official: ReadonlyArray<RepositoryMerge>) {
   const merged = new Map(official.map((row) => [row.id, row] as const))
   const numbers = new Set(official.map(({ number }) => number))
@@ -138,7 +142,7 @@ effect function bindPositive(baseline: ReadonlyArray<Revision>, official: Readon
     }
     candidates.push({ id, acceptedSha: source.acceptedSha, mergedAt: source.mergedAt })
   }
-  return { archived, candidates: candidates.sort((left, right) => left.id.localeCompare(right.id)) }
+  return { archived, candidates: candidates.sort(compareArchiveCandidates) }
 }
 
 export effect function verifyOrdinaryArchive(audited: AuditedScope, registry: RepositoryRegistry) {

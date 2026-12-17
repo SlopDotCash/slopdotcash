@@ -1,0 +1,33 @@
+// spec/points/assessmentAudit.md, "A closed review and a removed accepted merge bind only from exact public evidence"; spec/points/reviewedHistory.md, "A reviewed packet applies only to the baseline it was reviewed on and only as reviewed"
+import { assert, it } from "@effect/vitest"
+import type { ArchiveNativeReference } from "../src/corrections/reviewed/replay/archiveNative.vibe"
+import { compareArchiveCandidates } from "../src/corrections/reviewed/replay/archiveProducer.vibe"
+import { comparePointProjection, compareReplayEvents, compareReplayHeld, compareReplayUnavailable, compareReplayUnits } from "../src/corrections/reviewed/replay/value.vibe"
+
+const candidate = (id: string) => ({ id, acceptedSha: "a".repeat(40), mergedAt: "2026-10-25T22:06:38.000Z" }) satisfies ArchiveNativeReference
+const ids = ["PR_ix9AAA", "PR_Ix9AAA", "PR_kwDOa1", "PR_kwDOB2"]
+const codeUnitOrder = ["PR_Ix9AAA", "PR_ix9AAA", "PR_kwDOB2", "PR_kwDOa1"]
+
+it('Archived candidates order by ID code units, so the native proof digest over the earlier acceptances does not depend on the runtime collation (spec/points/assessmentAudit.md, "A closed review and a removed accepted merge bind only from exact public evidence")', () => {
+  const ordered = ids.map(candidate).sort(compareArchiveCandidates)
+  assert.deepStrictEqual(ordered.map(({ id }) => id), codeUnitOrder)
+  assert.isTrue(ordered.every((row, index, all) => index === 0 || (all[index - 1]?.id ?? "") < row.id))
+  assert.strictEqual(compareArchiveCandidates(candidate("PR_Ix9AAA"), candidate("PR_Ix9AAA")), 0)
+  assert.isTrue(compareArchiveCandidates(candidate("PR_Ix9AAA"), candidate("PR_ix9AAA")) < 0)
+})
+
+it('Historical replay events, units, held work and unavailable sources order by code units, so the qualification digest is the same under every runtime collation (spec/points/reviewedHistory.md, "A reviewed packet applies only to the baseline it was reviewed on and only as reviewed")', () => {
+  const events = ids.map((id) => ({ id: `${id}:retained` })).sort(compareReplayEvents)
+  assert.deepStrictEqual(events.map(({ id }) => id), codeUnitOrder.map((id) => `${id}:retained`))
+  const units = ids.map((pullRequestId) => ({ pullRequestId })).sort(compareReplayUnits)
+  assert.deepStrictEqual(units.map(({ pullRequestId }) => pullRequestId), codeUnitOrder)
+  const unavailable = ids.map((nodeId) => ({ nodeId })).sort(compareReplayUnavailable)
+  assert.deepStrictEqual(unavailable.map(({ nodeId }) => nodeId), codeUnitOrder)
+  const keyAA = "007aa186" + "0".repeat(56)
+  const keyB = "007b75a1" + "0".repeat(56)
+  const key0 = "0".repeat(64)
+  const held = [{ recordDigest: keyB }, { recordDigest: keyAA }, { recordDigest: key0 }].sort(compareReplayHeld)
+  assert.deepStrictEqual(held.map(({ recordDigest }) => recordDigest), [key0, keyAA, keyB])
+  const points = [{ award: { key: keyB } }, { award: { key: keyAA } }, { award: { key: key0 } }].sort(comparePointProjection)
+  assert.deepStrictEqual(points.map(({ award }) => award.key), [key0, keyAA, keyB])
+})
