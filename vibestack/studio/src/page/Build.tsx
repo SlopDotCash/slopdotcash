@@ -302,6 +302,20 @@ export function BuildDrawer() {
 
 interface PaletteItem { id: string; kind: string; title: string; detail: string; run: () => void }
 
+export function transitionPaletteItems(
+  file: string,
+  edges: readonly { readonly id: string; readonly name: string; readonly from: string; readonly to: string }[],
+  openEdge: (edge: string) => void,
+): PaletteItem[] {
+  return edges.map((edge) => ({
+    id: `edge:${file}:${edge.id}`,
+    kind: "Transition",
+    title: edge.name,
+    detail: `${edge.from} \u2192 ${edge.to}`,
+    run: () => openEdge(edge.name),
+  }));
+}
+
 function paletteItems(_ver: number): PaletteItem[] {
   const out: PaletteItem[] = [];
   for (const spec of S.specs) {
@@ -324,12 +338,7 @@ function paletteItems(_ver: number): PaletteItem[] {
       for (const n of graph.nodes) {
         out.push({ id: `state:${spec.file}:${n.id}`, kind: "State", title: n.label, detail: label, run: () => openStateFocus(spec.file, { node: n.id }) });
       }
-      const seenEdges = new Set<string>();
-      for (const e of graph.edges) {
-        if (seenEdges.has(e.name)) continue;
-        seenEdges.add(e.name);
-        out.push({ id: `edge:${spec.file}:${e.id}`, kind: "Transition", title: e.name, detail: `${e.from} → ${e.to}`, run: () => openStateFocus(spec.file, { edge: e.name }) });
-      }
+      out.push(...transitionPaletteItems(spec.file, graph.edges, (edge) => openStateFocus(spec.file, { edge })));
     }
   }
   for (const c of S.components?.components ?? []) {
