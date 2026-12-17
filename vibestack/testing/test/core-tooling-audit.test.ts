@@ -144,6 +144,26 @@ describe("redact.ts secret leak and DAG fixes", () => {
     expect(findSecrets({ session_id: value }).length).toBeGreaterThan(0);
     expect(redactPayload({ session_count: 3 })).toEqual({ session_count: 3 });
   });
+  it("redacts Middesk and NocoDB and Corbado and Evernote credentials and flags them in findSecrets", () => {
+    const tokens = [
+      `mk_live_${"Ab1Cd2Ef3Gh4Ij5Kl6Mn7Op8".slice(0, 24)}`,
+      `mk_test_${"Zy9Xw8Vu7Ts6Rq5Po4Nm3Lk2".slice(0, 24)}`,
+      `nc_pat_${"Ab1Cd2Ef3Gh4Ij5Kl6Mn7Op8Qr9St0Uv1Wx2Yz3".slice(0, 40)}`,
+      `nc_pat_${"Zy9Xw8Vu7Ts6-Rq5Po4_Nm3Lk2Ji1Hg0Fe9Dc8Ba".slice(0, 40)}`,
+      `corbado1_${"Ab1Cd2Ef3Gh4Ij5Kl6Mn7Op8".slice(0, 24)}`,
+      `corbado1_v2_${"Zy9Xw8Vu7Ts6Rq5Po4Nm3Lk2".slice(0, 24)}`,
+      `S=s12:U=a1b2c:E=1234abcd5678:C=9abc1234def0:P=1cd:A=en-devtoken:V=2:H=${"0123456789abcdef0123456789abcdef".slice(0, 32)}`,
+      `S=s3:U=f00d1:E=abcdef123456:C=123456abcdef:P=37:A=en_oauth:H=${"fedcba9876543210fedcba9876543210".slice(0, 32)}`,
+    ];
+    for (const token of tokens) {
+      expect(redactStringSecrets(`leak ${token} end`)).toBe("leak [REDACTED] end");
+      expect(findSecrets({ note: token }).length).toBeGreaterThan(0);
+      expect(findSecrets(redactPayload({ note: token }))).toEqual([]);
+    }
+    const benign = "mk_live_short mk_test_short nc_pat_short corbado1_short corbado1_v2_short S=s1:U=short:E=short:C=short:P=1:A=short:H=short mk_live_api_key_name";
+    expect(redactStringSecrets(benign)).toBe(benign);
+    expect(findSecrets({ note: benign })).toEqual([]);
+  });
 });
 
 describe("eslint.ts security, bypass, and false-positive fixes", () => {
