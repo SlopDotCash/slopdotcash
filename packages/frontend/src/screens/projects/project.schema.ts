@@ -47,6 +47,8 @@ const Participation = Schema.Union([
   Schema.Struct({ state: Schema.Literal("permission-required") }),
 ]);
 
+const Slopbot = Schema.Struct({ catchUpHistory: Schema.optional(Schema.Array(Schema.Struct({ startedAt: Schema.String }))) }).check(Schema.makeFilter((slopbot) => { const history = slopbot.catchUpHistory; return history === undefined || (history.length > 0 && history.every((entry, index) => /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/u.test(entry.startedAt) && Number.isFinite(Date.parse(entry.startedAt)) && new Date(entry.startedAt).toISOString() === entry.startedAt && (index === 0 || entry.startedAt > (history[index - 1]?.startedAt ?? "")))); }, { expected: "the project slopbot catch-up history lists exact utc start times in chronological order" }));
+
 export const ProjectRecord = Schema.Struct({
   id: Schema.String,
   slug: Schema.String,
@@ -62,6 +64,7 @@ export const ProjectRecord = Schema.Struct({
   reward: Reward,
   rewardAsset: Schema.optional(Asset),
   securityBounty: Schema.optional(Bounty),
+  slopbot: Schema.optional(Slopbot),
   escrow: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Struct({ network: Schema.String, vault: Schema.String, kind: Schema.optional(Schema.String) })) })),
 });
 
