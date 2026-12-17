@@ -189,7 +189,9 @@ export function buildStageArgs(
   };
   if (mProp && simState !== undefined) base[mProp] = simState;
   else if (mProp && base[mProp] === undefined && fallbackModel !== undefined) base[mProp] = fallbackModel;
-  return { ...base, ...edits };
+  const result = { ...base, ...edits };
+  if (mProp && simState !== undefined) result[mProp] = simState;
+  return result;
 }
 
 export function usePreviewHost(): PreviewInfo {
