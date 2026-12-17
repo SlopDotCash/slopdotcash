@@ -1,7 +1,7 @@
 // spec/points/journal.md, "A penalty revision records the debit applied against the month's credit"; spec/points/reviewedHistory.md, "A reviewed packet applies only to the baseline it was reviewed on and only as reviewed"; spec/points/assessmentAudit.md, "A closed review and a removed accepted merge bind only from exact public evidence"
 import { assert, it } from "@effect/vitest"
 import type { ArchiveNativeReference } from "../src/corrections/reviewed/replay/archiveNative.vibe"
-import { compareEarlierAwards, compareEarlierSources } from "../src/corrections/reviewed/earlierPositive.vibe"
+import { compareEarlierAwards, compareEarlierSources, throughMillisOf } from "../src/corrections/reviewed/earlierPositive.vibe"
 import { compareArchiveCandidates, compareArchiveWinners } from "../src/corrections/reviewed/replay/archiveProducer.vibe"
 import { compareEvaluationKeys } from "../src/evaluations/journal.vibe"
 import { comparePenaltyCandidates } from "../src/journal/penalties.vibe"
@@ -42,6 +42,15 @@ it('Earlier positive awards and sources order canonically, so the native carrier
   assert.deepStrictEqual(awards.map(({ key }) => key), [key0, keyAA, keyB])
   const sources = [earlierSource("2026-10-25T22:06:38.500Z", 11), earlierSource("2026-10-25T22:06:38Z", 12), earlierSource("2026-10-25T22:06:38.000Z", 10)].sort(compareEarlierSources)
   assert.deepStrictEqual(sources.map(({ number }) => number), [10, 12, 11])
+})
+
+it('The earlier-positive through cutoff is the latest terminal instant, so a bound source spelled with a fractional second is not read as within a plain-second cutoff it actually follows (spec/points/reviewedHistory.md, "A reviewed packet applies only to the baseline it was reviewed on and only as reviewed")', () => {
+  const through = throughMillisOf([earlierSource("2026-10-25T22:06:38Z", 12), earlierSource("2026-10-25T22:06:38.500Z", 11)])
+  assert.strictEqual(through, Date.parse("2026-10-25T22:06:38.500Z"))
+  const bound = [earlierSource("2026-10-25T22:06:38.250Z", 13), earlierSource("2026-10-25T22:06:38.750Z", 14), earlierSource("2026-10-25T22:06:39Z", 15)]
+  assert.deepStrictEqual(bound.filter(({ mergedAt }) => Date.parse(mergedAt) <= through).map(({ number }) => number), [13])
+  assert.deepStrictEqual(bound.filter(({ mergedAt }) => Date.parse(mergedAt) > through).map(({ number }) => number), [14, 15])
+  assert.strictEqual(throughMillisOf([]), Number.NEGATIVE_INFINITY)
 })
 
 it('Archived candidates and winners order by code units, so the archived summary validator accepts the producer output under every runtime collation (spec/points/assessmentAudit.md, "A closed review and a removed accepted merge bind only from exact public evidence")', () => {

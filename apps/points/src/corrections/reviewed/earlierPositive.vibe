@@ -100,9 +100,16 @@ export function compareEarlierSources(left: NativeCarrierEarlierSource, right: N
   return millisOf(left.mergedAt) - millisOf(right.mergedAt) || left.number - right.number
 }
 
+export function throughMillisOf(sources: ReadonlyArray<Pick<AuditedSource, "mergedAt">>) {
+  return sources.reduce((latest, source) => {
+    const millis = millisOf(source.mergedAt)
+    return Number.isFinite(millis) && millis > latest ? millis : latest
+  }, Number.NEGATIVE_INFINITY)
+}
+
 export effect function earlierPositiveOf(projectId: string, repository: string, baseline: NativeCarrierBaseline,
   merged: ReadonlyArray<RepositoryMerge>, acceptedSha: string, terminalSources: ReadonlyArray<AuditedSource>) {
-  const through = terminalSources.reduce((latest, source) => source.mergedAt > latest ? source.mergedAt : latest, "")
+  const throughMillis = throughMillisOf(terminalSources)
   const memberIds = new Set(terminalSources.map(({ id }) => id))
   const official = new Map(merged.map((source) => [source.id, source] as const))
   const officialNumbers = new Set(merged.map(({ number }) => number))
@@ -118,7 +125,7 @@ export effect function earlierPositiveOf(projectId: string, repository: string, 
   for (const [id, shares] of bySource) {
     if (!shares.some(({ award }) => award.amount > 0)) continue
     let source: Pick<RepositoryMerge, "id" | "number" | "mergedAt" | "acceptedSha"> | undefined = official.get(id)
-    if (source === undefined && shares.every(({ award }) => isIso(award.occurredAt) && award.occurredAt > through)) {
+    if (source === undefined && shares.every(({ award }) => isIso(award.occurredAt) && millisOf(award.occurredAt) > throughMillis)) {
       source = try archivedApproval(repository, id, shares[0]?.award.sourceUrl ?? "", officialNumbers)
     }
     if (source?.acceptedSha === acceptedSha) throw refusal("A positive Points source is missing from same-terminal membership")
@@ -133,7 +140,7 @@ export effect function earlierPositiveOf(projectId: string, repository: string, 
   }
   bound.sort(compareEarlierSources)
   return { baselineDigest: baseline.baselineDigest, baselineRevisionCount: baseline.revisions.length,
-    sources: bound.filter(({ mergedAt }) => mergedAt <= through),
-    laterCandidates: bound.filter(({ mergedAt }) => mergedAt > through),
+    sources: bound.filter(({ mergedAt }) => millisOf(mergedAt) <= throughMillis),
+    laterCandidates: bound.filter(({ mergedAt }) => millisOf(mergedAt) > throughMillis),
   } satisfies NativeCarrierEarlierPositive
 }
