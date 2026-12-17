@@ -292,13 +292,15 @@ function parseFrontmatter(rawContent: string): FrontmatterResult {
     return { ok: false, message: `Description is too long (${String(description.length)} characters; max ${String(MAX_DESCRIPTION_LENGTH)}).` };
   }
 
+  const author = metadata.get("author")?.trim();
+  const version = metadata.get("version")?.trim();
   return {
     ok: true,
     frontmatter: {
       name,
       description,
-      author: metadata.get("author") ?? null,
-      version: metadata.get("version") ?? null,
+      author: author === undefined || author === "" ? null : author,
+      version: version === undefined || version === "" ? null : version,
     },
   };
 }
