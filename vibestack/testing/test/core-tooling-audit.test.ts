@@ -143,6 +143,17 @@ describe("redact.ts secret leak and DAG fixes", () => {
     expect(inline).toContain("page=2");
     expect(findSecrets({ session_id: value }).length).toBeGreaterThan(0);
     expect(redactPayload({ session_count: 3 })).toEqual({ session_count: 3 });
+    });
+    it("redacts Vercel, NewsData, PayDunya and DataStax credentials", () => {
+        const tokens = ["vcp_A1b2C3d4E5f6G7h8I9j0K1L2", "vcp_Z9y8-X7w6_V5u4T3s2R1q0P9", "pub_A1b2C3d4E5f6G7h8I9j0", "pub_Z9y8X7w6V5u4T3s2R1q0P9O8", "live_private_A1b2C3d4E5f6G7h8I9j0K1L2", "test_private_Z9y8X7w6V5u4T3s2R1q0P9O8N7", "AstraCS:A1b2C3d4E5:f6G7h8I9j0K1L2M3n4", "AstraCS:Z9y8X7w6V5u4T3s2R1q0P9O8N7"];
+        for (const token of tokens) {
+      expect(redactStringSecrets(`leak ${token} end`)).toBe("leak [REDACTED] end");
+      expect(findSecrets({ note: token }).length).toBeGreaterThan(0);
+      expect(findSecrets(redactPayload({ note: token }))).toEqual([]);
+    }
+    const benign = "vcp_short pub_short live_private_short test_private_short AstraCS:short vcp_abcdefghijklmnopqrst pub_abcdefghijklmnopqrst live_private_abcdefghijklmnopqrst AstraCS:abcdefghijklmnopqrst vcp_12345678901234567890 pub_12345678901234567890 test_private_12345678901234567890 AstraCS:12345678901234567890 pub_prod_A1b2C3d4E5f6G7h8I9j0K1L2 pub_test_Z9y8X7w6V5u4T3s2R1q0P9O8N7 live_public_A1b2C3d4E5f6G7h8I9j0K1L2 test_public_Z9y8X7w6V5u4T3s2R1q0P9O8N7";
+    expect(redactStringSecrets(benign)).toBe(benign);
+    expect(findSecrets({ note: benign })).toEqual([]);
   });
 });
 
