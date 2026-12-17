@@ -38,10 +38,12 @@ const CONDITIONS = new Set(["node", "import", "require", "module-sync", "module"
 const entries = (route: unknown): string[] => typeof route === "string" ? [route]
   : Object.entries(route ?? {}).flatMap(([key, target]) => Array.isArray(route) || key.startsWith(".") || CONDITIONS.has(key) ? entries(target) : []);
 /** Whether every entry of a workspace package, but its static assets, is JavaScript built into its `dist/`. */
-const built = (directory: string) => {
+export const built = (directory: string) => {
   const pkg = manifest(directory);
   const files = entries(pkg.exports ?? [pkg.main ?? "index.js", pkg.module]);
-  return files.length > 0 && files.every((file) => /^(?:\.\/)?dist\/.*\.[cm]?js$|\.(?!(?:[cm]?[jt]sx?|vibex?)$)\w+$/.test(file));
+  const settled = (file: string) => file.split("/").reduce<string[]>((parts, part) => part === "." || part === "" ? parts : part === ".." ? (parts.pop(), parts) : [...parts, part], []).join("/");
+  return files.length > 0 && files.every((file) => /^dist\/(?:[^/]+\/)*[^/]+\.[cm]?js$/.test(settled(file))
+    || /\.(?!(?:[cm]?[jt]sx?|vibex?)$)\w+$/.test(file) && !/\.[cm]?js$/.test(file));
 };
 
 /**
