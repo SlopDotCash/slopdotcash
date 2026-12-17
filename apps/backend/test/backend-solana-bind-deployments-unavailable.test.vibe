@@ -1,0 +1,10 @@
+// spec/backend/bindingConsent.md, "Story: Consent to bind the authorized payout wallet to a project vault"
+import { assert, describe, it } from "@effect/vitest"
+import { solanaDeploymentsReady } from "../src/bindingConsent/routes.vibe"
+
+describe("solana bind deployments", () => {
+  it("is not ready while the deployment read is unavailable", () => {
+    assert.strictEqual(solanaDeploymentsReady(undefined), false)
+    assert.strictEqual(solanaDeploymentsReady([]), true)
+  })
+})

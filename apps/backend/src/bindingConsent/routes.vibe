@@ -207,6 +207,10 @@ function prizeTarget(listed: ReadonlyArray<PaymentDeployment>, network: string, 
   return listed.some((deployment) => deployment.family === "solana" && deployment.kind === "prize" && deployment.network === network && deployment.vault === vault)
 }
 
+export function solanaDeploymentsReady(listed: ReadonlyArray<PaymentDeployment> | undefined): boolean {
+  return listed !== undefined
+}
+
 effect function optionalDeployments() {
   return (try PaymentDeployments).served() catch () => undefined
 }
@@ -264,6 +268,7 @@ effect function solanaBind(actor: Actor, step: SolanaStep) {
   const attesters = try SolanaAttesters
   if (attesters.ordinary === undefined && attesters.privateScope === undefined && attesters.prize === undefined) throw refused(rows.identityAttesterUnavailable)
   const listed = try optionalDeployments()
+  if (!solanaDeploymentsReady(listed)) throw refused(rows.paymentsUnavailable)
   const served = step === "prepare" ? listed : []
   const now = try Clock.currentTimeMillis
   const by = actor.githubId
