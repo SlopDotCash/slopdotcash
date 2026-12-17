@@ -33,7 +33,7 @@ function sourcePathOf(manifest: unknown): string {
 
 function rendered(role: SkillRole, manifest: unknown, registry: RegistryBinding): ReadonlyArray<SkillText> | undefined {
   const result = renderProjectSkill({ role, templateFiles: [{ path: "SKILL.md", bytes: encoder.encode(templates[role]) }], manifest, registry });
-  return result.kind === "rendered" ? result.files.map((file) => ({ path: file.path, text: decoder.decode(file.bytes) })) : undefined;
+  return result.kind === "rendered" && result.files.length > 0 ? result.files.map((file) => ({ path: file.path, text: decoder.decode(file.bytes) })) : undefined;
 }
 
 /** @throws {never} */
