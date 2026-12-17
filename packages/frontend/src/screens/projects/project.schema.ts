@@ -62,8 +62,9 @@ export const ProjectRecord = Schema.Struct({
   reward: Reward,
   rewardAsset: Schema.optional(Asset),
   securityBounty: Schema.optional(Bounty),
+  terms: Schema.optional(Schema.Struct({ externalPrize: Schema.optional(Schema.NullOr(Schema.Struct({ defaultContributorAllocation: Schema.optional(Schema.String) }))) })),
   escrow: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Struct({ network: Schema.String, vault: Schema.String, kind: Schema.optional(Schema.String) })) })),
-});
+}).check(Schema.makeFilter((project) => project.terms?.externalPrize === undefined || project.terms.externalPrize === null || (typeof project.terms.externalPrize.defaultContributorAllocation === "string" && project.terms.externalPrize.defaultContributorAllocation.length >= 1 && project.terms.externalPrize.defaultContributorAllocation.length <= 240), { expected: "the external prize default contributor allocation runs within two hundred forty characters still still holds" }));
 
 export type ProjectRecord = typeof ProjectRecord.Type;
 
