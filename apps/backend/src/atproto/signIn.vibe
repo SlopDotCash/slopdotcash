@@ -89,8 +89,12 @@ export effect function presentedFlow(query: URLSearchParams, flowCookie: string)
   return { hashes, cleared }
 }
 
+export function signInErrorKind(error: string): "cancelled" | "failed" {
+  return error === "access_denied" ? "cancelled" : "failed"
+}
+
 export effect function finishedSignIn(signer: ReplyClient, flow: FinishingFlow, query: URLSearchParams, ask: Pick<SignInAsk, "scope" | "callbackPath">) {
-  if (query.has("error")) return { kind: "cancelled" } satisfies SignInEnd
+  if (query.has("error")) return { kind: signInErrorKind(query.get("error") ?? "") } satisfies SignInEnd
   const code = query.get("code") ?? ""
   if (query.get("iss") !== flow.issuer || code === "" || code.length > longestCode) return { kind: "failed" } satisfies SignInEnd
   const tokens = try redeemedCode(try clientOf(signer), flow.issuer, flow.tokenEndpoint, flow.key, flow.nonce, { code, redirectUri: `${try siteOrigin()}${ask.callbackPath}`, verifier: flow.verifier, scope: ask.scope })

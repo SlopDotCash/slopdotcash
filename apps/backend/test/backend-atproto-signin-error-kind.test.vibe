@@ -1,0 +1,11 @@
+// spec/backend/blueskyReply.md, "A token is kept only for the account the sign-in started for and from the issuer that account's data server still names"
+import { assert, describe, it } from "@effect/vitest"
+import { signInErrorKind } from "../src/atproto/signIn.vibe"
+
+describe("atproto sign-in error kind", () => {
+  it("reads only access_denied as a cancellation", () => {
+    assert.strictEqual(signInErrorKind("access_denied"), "cancelled")
+    assert.strictEqual(signInErrorKind("server_error"), "failed")
+    assert.strictEqual(signInErrorKind(""), "failed")
+  })
+})
