@@ -1,0 +1,63 @@
+// spec/points/journal.md, "A penalty revision records the debit applied against the month's credit"; spec/points/reviewedHistory.md, "A reviewed packet applies only to the baseline it was reviewed on and only as reviewed"; spec/points/assessmentAudit.md, "A closed review and a removed accepted merge bind only from exact public evidence"
+import { assert, it } from "@effect/vitest"
+import type { ArchiveNativeReference } from "../src/corrections/reviewed/replay/archiveNative.vibe"
+import { compareEarlierAwards, compareEarlierSources, throughMillisOf } from "../src/corrections/reviewed/earlierPositive.vibe"
+import { compareArchiveCandidates, compareArchiveWinners } from "../src/corrections/reviewed/replay/archiveProducer.vibe"
+import { compareEvaluationKeys } from "../src/evaluations/journal.vibe"
+import { comparePenaltyCandidates } from "../src/journal/penalties.vibe"
+import { compareRetainedKeys } from "../src/journal/retained.vibe"
+
+const keyAA = "007aa186" + "0".repeat(56)
+const keyB = "007b75a1" + "0".repeat(56)
+const key0 = "0".repeat(64)
+
+const candidate = (occurredAt: string, workUnitId: string) => ({ award: { occurredAt, workUnitId } }) as unknown as Parameters<typeof comparePenaltyCandidates>[0]
+const earlierAward = (key: string) => ({ key, revisionId: "1".repeat(64), amount: 30, occurredAt: "2026-10-25T22:06:38.000Z" })
+const earlierSource = (mergedAt: string, number: number) => ({ id: `PR_${number}`, number, mergedAt, acceptedSha: "a".repeat(40), awards: [] })
+const archiveCandidate = (id: string) => ({ id, acceptedSha: "a".repeat(40), mergedAt: "2026-10-25T22:06:38.000Z" }) satisfies ArchiveNativeReference
+
+it('Penalty candidates apply oldest first by instant, and same-instant ties break by work unit code units (spec/points/journal.md, "A penalty revision records the debit applied against the month\'s credit")', () => {
+  const plain = candidate("2026-12-01T00:00:00Z", "penalty:PR_9:U_abc")
+  const fractional = candidate("2026-12-01T00:00:00.500Z", "penalty:PR_8:U_abc")
+  assert.isTrue(comparePenaltyCandidates(plain, fractional) < 0)
+  assert.isTrue(comparePenaltyCandidates(fractional, plain) > 0)
+  const lower = candidate("2026-12-01T00:00:00.000Z", "penalty:PR_7:U_ix9")
+  const upper = candidate("2026-12-01T00:00:00.000Z", "penalty:PR_7:U_Ix9")
+  assert.isTrue(comparePenaltyCandidates(upper, lower) < 0)
+  assert.isTrue(comparePenaltyCandidates(lower, upper) > 0)
+  const later = candidate("2026-12-02T00:00:00.000Z", "penalty:PR_1:U_abc")
+  assert.isTrue(comparePenaltyCandidates(plain, later) < 0)
+})
+
+it('Retained and evaluated awards process in award key code-unit order, so the journal bytes do not depend on the runtime collation (spec/points/journal.md, "One verified accepted source creates one first revision per key")', () => {
+  const retained = [{ key: keyB }, { key: keyAA }, { key: key0 }].sort(compareRetainedKeys)
+  assert.deepStrictEqual(retained.map(({ key }) => key), [key0, keyAA, keyB])
+  const evaluated = [{ award: { key: keyB } }, { award: { key: keyAA } }, { award: { key: key0 } }].sort(compareEvaluationKeys)
+  assert.deepStrictEqual(evaluated.map(({ award }) => award.key), [key0, keyAA, keyB])
+  assert.strictEqual(compareRetainedKeys({ key: keyAA }, { key: keyAA }), 0)
+})
+
+it('Earlier positive awards and sources order canonically, so the native carrier proof digest does not depend on the runtime collation (spec/points/reviewedHistory.md, "A reviewed packet applies only to the baseline it was reviewed on and only as reviewed")', () => {
+  const awards = [earlierAward(keyB), earlierAward(keyAA), earlierAward(key0)].sort(compareEarlierAwards)
+  assert.deepStrictEqual(awards.map(({ key }) => key), [key0, keyAA, keyB])
+  const sources = [earlierSource("2026-10-25T22:06:38.500Z", 11), earlierSource("2026-10-25T22:06:38Z", 12), earlierSource("2026-10-25T22:06:38.000Z", 10)].sort(compareEarlierSources)
+  assert.deepStrictEqual(sources.map(({ number }) => number), [10, 12, 11])
+})
+
+it('The earlier-positive through cutoff is the latest terminal instant, so a bound source spelled with a fractional second is not read as within a plain-second cutoff it actually follows (spec/points/reviewedHistory.md, "A reviewed packet applies only to the baseline it was reviewed on and only as reviewed")', () => {
+  const through = throughMillisOf([earlierSource("2026-10-25T22:06:38Z", 12), earlierSource("2026-10-25T22:06:38.500Z", 11)])
+  assert.strictEqual(through, Date.parse("2026-10-25T22:06:38.500Z"))
+  const bound = [earlierSource("2026-10-25T22:06:38.250Z", 13), earlierSource("2026-10-25T22:06:38.750Z", 14), earlierSource("2026-10-25T22:06:39Z", 15)]
+  assert.deepStrictEqual(bound.filter(({ mergedAt }) => Date.parse(mergedAt) <= through).map(({ number }) => number), [13])
+  assert.deepStrictEqual(bound.filter(({ mergedAt }) => Date.parse(mergedAt) > through).map(({ number }) => number), [14, 15])
+  assert.strictEqual(throughMillisOf([]), Number.NEGATIVE_INFINITY)
+})
+
+it('Archived candidates and winners order by code units, so the archived summary validator accepts the producer output under every runtime collation (spec/points/assessmentAudit.md, "A closed review and a removed accepted merge bind only from exact public evidence")', () => {
+  const winners = [{ key: keyB }, { key: keyAA }, { key: key0 }].sort(compareArchiveWinners)
+  assert.deepStrictEqual(winners.map(({ key }) => key), [key0, keyAA, keyB])
+  assert.isTrue(winners.every((winner, index, all) => index === 0 || (all[index - 1]?.key ?? "") < winner.key))
+  const candidates = ["PR_ix9AAA", "PR_Ix9AAA", "PR_kwDOa1", "PR_kwDOB2"].map(archiveCandidate).sort(compareArchiveCandidates)
+  assert.deepStrictEqual(candidates.map(({ id }) => id), ["PR_Ix9AAA", "PR_ix9AAA", "PR_kwDOB2", "PR_kwDOa1"])
+  assert.strictEqual(compareArchiveCandidates(archiveCandidate("PR_Ix9AAA"), archiveCandidate("PR_Ix9AAA")), 0)
+})
