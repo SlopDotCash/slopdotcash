@@ -29,6 +29,57 @@ describe("shellWrites", () => {
   });
 });
 
+describe("shellWrites lighthouse", () => {
+  const url = "https://example.com";
+  it("counts the report file --output-path names, in space and = forms", () => {
+    expect(shellWrites(`lighthouse ${url} --output-path gen/report.html`, "/repo")).toEqual(["/repo/gen/report.html"]);
+    expect(shellWrites(`lighthouse ${url} --output-path=gen/report.html`, "/repo")).toEqual(["/repo/gen/report.html"]);
+    expect(shellWrites(`lighthouse ${url} --output-path test/traces/report.html`, "/repo")).toEqual(["/repo/test/traces/report.html"]);
+    expect(shellWrites(`lighthouse ${url} --output json --output-path=gen/report.json`, "/repo")).toEqual(["/repo/gen/report.json"]);
+    expect(shellWrites(`lighthouse ${url} --url-file=urls.txt --output-path=gen/reports`, "/repo")).toEqual(["/repo/gen/reports"]);
+    expect(shellWrites(`cd gen && lighthouse ${url} --output-path report.html`, "/repo")).toEqual(["/repo/gen/report.html"]);
+    expect(shellWrites(`pnpm exec lighthouse ${url} --output-path gen/report.html`, "/repo")).toEqual(["/repo/gen/report.html"]);
+    expect(shellWrites(`./node_modules/.bin/lighthouse ${url} --output-path gen/report.html`, "/repo")).toEqual(["/repo/gen/report.html"]);
+  });
+
+  it("counts the directory a default HTML or CSV report is saved in", () => {
+    expect(shellWrites(`lighthouse ${url}`, "/repo")).toEqual(["/repo"]);
+    expect(shellWrites(`cd gen && lighthouse ${url}`, "/repo")).toEqual(["/repo/gen"]);
+    expect(shellWrites(`cd test/traces && lighthouse ${url}`, "/repo")).toEqual(["/repo/test/traces"]);
+    expect(shellWrites(`lighthouse ${url} --output csv`, "/repo")).toEqual(["/repo"]);
+    expect(shellWrites(`lighthouse ${url} --output json --output html`, "/repo")).toEqual(["/repo"]);
+  });
+
+  it("does not count JSON or stdout output, or options that print and exit", () => {
+    expect(shellWrites(`lighthouse ${url} --output json`, "/repo")).toEqual([]);
+    expect(shellWrites(`lighthouse ${url} --output-path stdout`, "/repo")).toEqual([]);
+    expect(shellWrites(`lighthouse ${url} --output-path=`, "/repo")).toEqual([]);
+    expect(shellWrites("lighthouse --help", "/repo")).toEqual([]);
+    expect(shellWrites("lighthouse --version", "/repo")).toEqual([]);
+    expect(shellWrites(`lighthouse ${url} --list-all-audits`, "/repo")).toEqual([]);
+    expect(shellWrites(`lighthouse ${url} --list-trace-categories --output-path gen/x.html`, "/repo")).toEqual([]);
+  });
+
+  it("counts the lantern data file and the gather-mode artifacts folder", () => {
+    expect(shellWrites(`lighthouse ${url} --output json --lantern-data-output-path gen/lantern.json`, "/repo")).toEqual(["/repo/gen/lantern.json"]);
+    expect(shellWrites(`lighthouse ${url} -G`, "/repo")).toEqual(["/repo/latest-run"]);
+    expect(shellWrites(`cd gen && lighthouse ${url} -G`, "/repo")).toEqual(["/repo/gen/latest-run"]);
+    expect(shellWrites(`lighthouse ${url} -GA=gen/artifacts`, "/repo")).toEqual(["/repo/gen/artifacts", "/repo"]);
+    expect(shellWrites(`lighthouse ${url} --gather-mode=gen/artifacts`, "/repo")).toEqual(["/repo/gen/artifacts"]);
+    expect(shellWrites(`lighthouse ${url} -A=gen/artifacts --output json`, "/repo")).toEqual([]);
+  });
+
+  it("reads value options as inputs, not output paths", () => {
+    expect(shellWrites(`lighthouse ${url} --config-path gen/config.js --output json`, "/repo")).toEqual([]);
+    expect(shellWrites(`lighthouse ${url} --only-categories performance seo --output json`, "/repo")).toEqual([]);
+    expect(shellWrites(`lighthouse ${url} --only-audits gen --output-path gen/report.html`, "/repo")).toEqual(["/repo/gen/report.html"]);
+    expect(shellWrites(`lighthouse ${url} --extra-headers gen/headers.json --output json`, "/repo")).toEqual([]);
+    expect(shellWrites(`lighthouse ${url} --precomputed-lantern-data-path gen/in.json --output json`, "/repo")).toEqual([]);
+    expect(shellWrites(`lighthouse ${url} --output-path gen/a.html --output-path report.html`, "/repo")).toEqual(["/repo/report.html"]);
+    expect(shellWrites(`lighthouse-ci ${url} --output-path gen/report.html`, "/repo")).toEqual([]);
+  });
+});
+
 describe("decide remote commands", () => {
   it("asks before destructive remote subcommands in every entry form", () => {
     const kind = (command: string) => decide({ tool: "Bash", command, cwd: "/repo" }).kind;
