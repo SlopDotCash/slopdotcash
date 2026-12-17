@@ -62,6 +62,7 @@ export const ProjectRecord = Schema.Struct({
   reward: Reward,
   rewardAsset: Schema.optional(Asset),
   securityBounty: Schema.optional(Bounty),
+  contribution: Schema.optional(Schema.Unknown.check(Schema.makeFilter((contribution) => typeof contribution === "object" && contribution !== null && !Array.isArray(contribution) && typeof contribution.approvedScope === "string" && contribution.approvedScope.isWellFormed() && [...contribution.approvedScope].length >= 6 && [...contribution.approvedScope].length <= 2000, { expected: "the project contribution approved scope runs at least six code points" }))),
   escrow: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Struct({ network: Schema.String, vault: Schema.String, kind: Schema.optional(Schema.String) })) })),
 });
 
