@@ -302,20 +302,21 @@ layer(Started, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
     const checked = try (try D1).all(sql`SELECT repository_id, owner, repo, checked_at FROM slopbot_value_parked_checks WHERE repository_id = 7001`)
     try batch(try revised("Alpha", "active", "Activated"))
     clock.set(t0 + 14_470_000)
-    const resumed = try resumeParked()
+    const tooSoon = try resumeParked()
+    const resumed = try resumeParked(20, 60)
     const due = pickDue(try dueRequests(1), { startedAt: 0, claims: 0 }, new Set())?.deliveryId
     try batch(requested("vr-c1", 7, at(14_480)))
     clock.set(t0 + 14_490_000)
     const freshSlot = pickDue(try dueRequests(1), { startedAt: 0, claims: 0 }, new Set())?.deliveryId
     const otherSlot = pickDue(try dueRequests(1), { startedAt: 0, claims: 1 }, new Set())?.deliveryId
 
-    try same({ first, busy, expired, outcomes: [incomplete, budget, transient, published, parked], leases: [leased, overlapping, disjoint], resumes: [stillPaused, resumed], due, slots: [freshSlot, otherSlot], checked }, {
+    try same({ first, busy, expired, outcomes: [incomplete, budget, transient, published, parked], leases: [leased, overlapping, disjoint], resumes: [stillPaused, tooSoon, resumed], due, slots: [freshSlot, otherSlot], checked }, {
       first: "vr-a1",
       busy: undefined,
       expired: "refused",
       outcomes: ["SourceIncomplete", "BudgetWait", "Retry", "Published", "Parked"],
       leases: [true, false, true],
-      resumes: [0, 1],
+      resumes: [0, 0, 1],
       due: "vr-b1",
       slots: ["vr-c1", "vr-b1"],
       checked: [{ repository_id: 7001, owner: "ada", repo: "alpha", checked_at: at(14_410) }],

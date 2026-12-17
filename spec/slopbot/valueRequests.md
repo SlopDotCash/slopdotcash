@@ -564,6 +564,9 @@ under that name a retry time of now. An inactive one keeps them parked and
 moves to the back of the rotation. A failed read resumes nothing and also
 moves the repository to the back, so a repository whose read keeps failing
 never holds back the others.
+A repository checked in the last hour is skipped until the hour has
+passed, so the rotation reads the database a few times an hour rather than
+every run (operator decision, 17 December 2026).
 
 ```quint
 pure def targetOf(d: Delivery): ParkedTarget = { repository: d.key.repository, owner: d.key.owner, repo: d.key.repo }
