@@ -114,7 +114,7 @@ function rpcFailure(error: object, rpc: RpcProvider): ProviderFailure | undefine
     if (httpStatus === undefined || (rpc === "evm-rpc" && httpStatus !== 401 && httpStatus !== 403)) return undefined;
     return sanitizeProviderFailure({ provider: rpc, stage: "rpc-response", method, httpStatus });
   }
-  if (tag === "RpcMalformed" && rpc === "solana-rpc" && fieldOf(error, "issue") === "answer is not JSON")
+  if (tag === "RpcMalformed" && fieldOf(error, "issue") === "answer is not JSON")
     return sanitizeProviderFailure({ provider: rpc, stage: "response-json", method });
   return undefined;
 }
