@@ -8,7 +8,8 @@ import { NotAState, Rejected, mailService } from "../../gen/backend__accounts.ef
 
 schema Destination { email: string; destination_version: string; verified_at: string }
 schema Pending { email: string; state: string }
-schema Enrolled { enabled: number | null; security_enabled: number | null; preference_version: string | null; revision: number | null; destination_version: string | null; verified_at: string | null }
+const EnrolledNonemptyText = Schema.String.check(Schema.makeFilter((value: string) => value.length > 0))
+export schema Enrolled { enabled: number | null; security_enabled: number | null; preference_version: EnrolledNonemptyText | null; revision: number | null; destination_version: string | null; verified_at: string | null }
 
 const deliveries = { queued: "Queued", sending: "Sending", sent: "Sent", unknown: "DeliveryUnknown" } as const
 
