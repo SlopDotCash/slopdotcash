@@ -273,11 +273,60 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+/** Compodoc's options that take a value: the tsconfig, config, theme, assets, templates and coverage inputs it reads, and `-d`/`--output`, the folder it stores the generated documentation in. */
+const COMPODOC_VALUES = new Set(["config", "tsconfig", "output", "extTheme", "name", "assetsFolder", "open", "host", "port", "exportFormat", "files", "language", "theme", "toggleMenuItems", "navTabConfig", "templates", "includes", "includesName", "coverageTest", "coverageMinimumPerFile", "coverageTestThresholdFail", "unitTestCoverage", "customFavicon", "customLogo", "gaID", "gaSite", "maxSearchResults"]);
+
+/**
+ * Where Compodoc stores the documentation it generates: the `-d`/`--output` folder, or `documentation` by default.
+ * Generating needs a tsconfig, from `-p`/`--tsconfig` or a `-c`/`--config` file, so a bare run or a source folder
+ * alone writes nothing; naming an output folder counts, since a config file it finds may supply the tsconfig.
+ * Serving (`-s`/`--serve`) without a tsconfig only serves a folder already generated, and a coverage run
+ * (`--coverageTest`, `--coverageMinimumPerFile`, `--files`) tests instead of generating. `-o`/`--open` only
+ * opens the result, and `--help`/`--version` only print.
+ */
+function compodocWrites(rest: string[]): string[] {
+  let output: string | undefined, named = false, tsconfig = false, config = false, serve = false, coverage = false;
+  for (let at = 0; at < rest.length; at++) {
+    const word = rest[at]!;
+    if (word === "--") break;
+    if (word.startsWith("--") && word.length > 2) {
+      const [name, ...tail] = word.slice(2).split("=");
+      if (name === "help" || name === "version") return [];
+      if (name === "serve") { serve = true; continue; }
+      if (!COMPODOC_VALUES.has(name!)) continue;
+      let value = tail.join("=");
+      if (!tail.length && rest[at + 1] !== undefined && !(rest[at + 1]!.startsWith("-") && rest[at + 1] !== "-")) value = rest[++at]!;
+      if (name === "output") { named = true; if (value) output = value; }
+      else if (name === "tsconfig" && value) tsconfig = true;
+      else if (name === "config" && value) config = true;
+      else if (name === "coverageTest" || name === "coverageMinimumPerFile" || name === "files") coverage = true;
+      continue;
+    }
+    if (!word.startsWith("-") || word.length < 2) continue;
+    for (let i = 1; i < word.length; i++) {
+      const letter = word[i]!;
+      if (letter === "h" || letter === "V") return [];
+      if (letter === "s") { serve = true; continue; }
+      if (!"cpdynaore".includes(letter)) continue;
+      let value = word.slice(i + 1).replace(/^=/, "");
+      if (!value && rest[at + 1] !== undefined && !(rest[at + 1]!.startsWith("-") && rest[at + 1] !== "-")) value = rest[++at]!;
+      if (letter === "d") { named = true; if (value) output = value; }
+      else if (letter === "p" && value) tsconfig = true;
+      else if (letter === "c" && value) config = true;
+      break;
+    }
+  }
+  if (coverage || (serve && !tsconfig && !config) || !(tsconfig || config || named)) return [];
+  return [output ?? "documentation"];
+}
+
+/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and the folder Compodoc generates into, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = command(words);
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    const generated = verb === "compodoc" ? compodocWrites(rest) : [];
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...generated].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
