@@ -1,4 +1,6 @@
 // spec/points/corrections.md, "A historical source retains its original carrier and every successor"; spec/slopbot/workUnits.md, "A claim is one changed path in one commit and belongs to its first accepted carrier"; spec/points/corrections.md, "A recorded source omitted from the historical search is verified through a census supplement"; spec/points/corrections.md, "October replacement PRs credit the verified original contributors by their accepted lines"
+import { millisOf } from "@repo/platform/clock"
+import { compareCodeUnits } from "../../client/snapshot/checks.vibe"
 import { type CensusOutcome, ValueInputs, type ValueInputsRead } from "@repo/ports/points"
 import type { MergedOutcome } from "../../collect/merged/wire.vibe"
 import { mergedCensusOutcome } from "../../collect/run/pipeline.vibe"
@@ -208,6 +210,15 @@ effect function octoberRetained<E, R>(read: SourceRead, owners: ReadonlyMap<stri
   return try boundOrdinary(plain, found.retained, owners, binder.ordinary, found.october)
 }
 
+export function compareClaimedSources(left: CorrectionSource, right: CorrectionSource) {
+  if (left.occurredAt === null || right.occurredAt === null) {
+    if (left.occurredAt === right.occurredAt) return compareCodeUnits(left.sourceId, right.sourceId)
+    return left.occurredAt === null ? -1 : 1
+  }
+  const delta = millisOf(left.occurredAt) - millisOf(right.occurredAt)
+  return Number.isFinite(delta) && delta !== 0 ? delta : compareCodeUnits(left.sourceId, right.sourceId)
+}
+
 effect function octoberCredit<E, R>(group: OctoberGroup<E, R>) {
   const { evidence, candidate, binder, claims, selected, raws } = group
   let sources = group.sources
@@ -215,7 +226,7 @@ effect function octoberCredit<E, R>(group: OctoberGroup<E, R>) {
   let originalContributorParts: ReadonlyArray<OriginalContributorBinding> | undefined = undefined
   let independentClaimIds: ReadonlyArray<string> | undefined = undefined
   const claimedSources = sources.filter((source) => claims.some((claim) => claim.sourceId === source.sourceId))
-    .sort((left, right) => (left.occurredAt ?? "").localeCompare(right.occurredAt ?? "") || left.sourceId.localeCompare(right.sourceId))
+    .sort(compareClaimedSources)
   const [accepted] = claimedSources
   const donors = accepted === undefined ? [] : sources.filter((source) => isMergedOriginalContributor(accepted, source))
   const mergedDonor = donors.length === 1 ? donors[0] : undefined
