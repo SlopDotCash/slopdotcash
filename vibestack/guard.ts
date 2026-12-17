@@ -273,11 +273,40 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
+/** The folder a `drizzle-kit generate` or `pull` run writes its output to, from `--out`. */
+function drizzleKitWrites(words: string[], dir: string): string[] {
+  if (words[0] !== "drizzle-kit" || (words[1] !== "generate" && words[1] !== "pull")) return [];
+  const valueFlags = new Set(["--config", "--schema", "--dialect", "--driver", "--name", "--url", "--host", "--port", "--user", "--password", "--database", "--tablesFilter", "--extensionsFilters", "--schemaFilter"]);
+  let output = "";
+  const args = words.slice(2);
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i]!;
+    if (arg === "--") break;
+    if (arg === "--help" || arg === "-h" || arg === "--version") return [];
+    if (arg === "--out") {
+      const value = args[i + 1];
+      if (value && !value.startsWith("-")) {
+        output = value;
+        i++;
+      }
+      continue;
+    }
+    if (arg.startsWith("--out=")) {
+      const value = arg.slice("--out=".length);
+      if (value && !value.startsWith("-")) output = value;
+      continue;
+    }
+    if (valueFlags.has(arg)) i++;
+  }
+  return output ? [path.resolve(dir, output)] : [];
+}
+
 /** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = words;
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target)).concat(drizzleKitWrites(command(words), dir));
   });
 }
 
