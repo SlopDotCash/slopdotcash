@@ -47,7 +47,7 @@ const Participation = Schema.Union([
   Schema.Struct({ state: Schema.Literal("permission-required") }),
 ]);
 
-const Slopbot = Schema.Struct({ submissionFee: Schema.optional(Schema.Struct({ enabled: Schema.optional(Schema.Boolean), amountMinor: Schema.optional(Schema.String) })) }).check(Schema.makeFilter((slopbot) => { const fee = slopbot.submissionFee; const amountMinor = fee?.amountMinor; return amountMinor === undefined || (/^[1-9][0-9]{0,15}$/u.test(amountMinor) && BigInt(amountMinor) >= 1000000n && BigInt(amountMinor) <= 10000000n); }, { expected: "the project slopbot submission fee amount runs from one million to ten million minor units still still" }));
+const Slopbot = Schema.Struct({ submissionFee: Schema.optional(Schema.Union([Schema.Boolean, Schema.Struct({ enabled: Schema.optional(Schema.Boolean), amountMinor: Schema.optional(Schema.String) })])) }).check(Schema.makeFilter((slopbot) => { const fee = slopbot.submissionFee; const amountMinor = typeof fee === "object" ? fee.amountMinor : undefined; return amountMinor === undefined || (/^[1-9][0-9]{0,15}$/u.test(amountMinor) && BigInt(amountMinor) >= 1000000n && BigInt(amountMinor) <= 10000000n); }, { expected: "the project slopbot submission fee amount runs from one million to ten million minor units still still" }));
 
 export const ProjectRecord = Schema.Struct({
   id: Schema.String,
