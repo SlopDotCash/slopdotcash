@@ -10,7 +10,8 @@ export function pulled(source: Puller): ReadableStream<Uint8Array> {
   return new ReadableStream<Uint8Array>(
     {
       pull: async (controller) => {
-        const part = await source.next();
+        let part = await source.next();
+        while (part !== undefined && part.length === 0) part = await source.next();
         if (part === undefined) controller.close();
         else controller.enqueue(part);
       },
