@@ -40,7 +40,9 @@ const Bounty = Schema.Struct({
   }),
   funding: Schema.Struct({ state: Schema.String }),
   capacity: Schema.optional(Schema.Struct({ closesAt: Schema.NullOr(Schema.String) })),
-});
+  split: Schema.optional(Schema.Struct({ researcherBasisPoints: Schema.Number, slopBasisPoints: Schema.Number })),
+  fundingPolicy: Schema.optional(Schema.String),
+}).check(Schema.makeFilter((bounty) => bounty.split === undefined || !(bounty.split.researcherBasisPoints === 10000 && bounty.split.slopBasisPoints === 0) || bounty.fundingPolicy === "after-approval", { expected: "the full award security bounty is funded after approval still still still still still still still still holds" }));
 
 const Participation = Schema.Union([
   Schema.Struct({ state: Schema.Literal("archived"), successorProjectId: Schema.String }),
