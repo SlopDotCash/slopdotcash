@@ -431,8 +431,9 @@ export async function runDeviceWith(
       return { ok: false, message: hostError, exitCode: 2 };
     }
   }
-  if (flags.target !== undefined) {
-    const targetError = validateTarget(flags.target, flags);
+  const requestedTarget = flags.target?.trim();
+  if (requestedTarget !== undefined) {
+    const targetError = validateTarget(requestedTarget, flags);
     if (targetError !== undefined) {
       return { ok: false, message: targetError, exitCode: 2 };
     }
@@ -484,7 +485,7 @@ export async function runDeviceWith(
 
   const adbReversed: string[] = [];
   let openedOn: "ios" | "android" | undefined;
-  let chosenTarget = flags.target;
+  let chosenTarget = requestedTarget;
 
   if (flags.android) {
     const devices = ops.listAndroidDevices();
