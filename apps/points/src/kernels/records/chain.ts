@@ -79,7 +79,7 @@ function payoutFits(award: Award): boolean {
   if (award.category !== "payout-received") return true;
   if (award.sourceId.length < 14) return false;
   const cycle = award.sourceId.slice(7, 14);
-  return (award.amount === 0 || award.amount === 25) && !award.provisional && cycleValid(cycle)
+  return award.amount === 25 && !award.provisional && cycleValid(cycle)
     && award.sourceId === "payout:" + cycle + ":" + award.actor.id
     && award.workUnitId === award.sourceId
     && award.sourceUrl === "https://slop.cash/cycles/" + award.projectId + "/" + cycle;
