@@ -575,8 +575,11 @@ async function drive(
   } finally { await program.end(); }
 }
 
-function stripScriptComments(source: string): string {
-  return source.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, "");
+export function stripScriptComments(source: string): string {
+  return source.replace(
+    /("(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`)|\/\*[\s\S]*?\*\/|\/\/[^\n]*/g,
+    (_match: string, literal?: string) => literal ?? "",
+  );
 }
 
 const readCargoCrateName = readCargoPackageName;
@@ -593,9 +596,17 @@ function normalizeShellModuleName(raw: string): string | undefined {
   return raw;
 }
 
-function stripSimpleComments(text: string, kind: "c" | "py"): string {
-  if (kind === "py") return text.replace(/#[^\n]*/g, "");
-  return text.replace(/\/\*[\s\S]*?\*\//g, " ").replace(/\/\/[^\n]*/g, "");
+export function stripSimpleComments(text: string, kind: "c" | "py"): string {
+  if (kind === "py") {
+    return text.replace(
+      /("""[\s\S]*?"""|\x27\x27\x27[\s\S]*?\x27\x27\x27|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*')|#[^\n]*/g,
+      (_match: string, literal?: string) => literal ?? "",
+    );
+  }
+  return text.replace(
+    /("(?:\\.|[^"\\\n])*"|(?<![A-Za-z0-9_&])'(?:\\.|[^'\\\n;{}()])+'(?![A-Za-z0-9_]))|\/\*[\s\S]*?\*\/|\/\/[^\n]*/g,
+    (match: string, literal?: string) => literal ?? (match.startsWith("/*") ? match.replace(/[^\n]/g, " ") : ""),
+  );
 }
 
 function collectPythonShellFiles(root: string): string[] {
