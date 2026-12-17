@@ -254,17 +254,36 @@ function isCapacitorPluginDep(name: string): boolean {
 export function capacitorDepsHash(appDir: string): string {
   const pkg = readJsonObject(path.join(path.resolve(appDir), "package.json"));
   const entries = new Map<string, string>();
+  let usesCatalog = false;
   for (const field of ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies"] as const) {
     const section = pkg?.[field];
     if (typeof section !== "object" || section === null || Array.isArray(section)) continue;
     for (const [dep, version] of Object.entries(section as Record<string, unknown>)) {
       if (isCapacitorPluginDep(dep) && typeof version === "string") {
         entries.set(`${field}:${dep}`, version);
+        if (version === "catalog:" || version.startsWith("catalog:")) usesCatalog = true;
       }
     }
   }
   const canonical = [...entries.entries()].sort(([a], [b]) => a.localeCompare(b));
-  return crypto.createHash("sha256").update(JSON.stringify(canonical)).digest("hex");
+  if (!usesCatalog) return crypto.createHash("sha256").update(JSON.stringify(canonical)).digest("hex");
+  let catalogText = "";
+  let dir = path.resolve(appDir);
+  for (;;) {
+    let found = false;
+    for (const name of ["pnpm-workspace.yaml", "pnpm-workspace.yml"]) {
+      try {
+        catalogText = fs.readFileSync(path.join(dir, name), "utf8");
+        found = true;
+        break;
+      } catch { /* keep walking to the workspace root */ }
+    }
+    if (found) break;
+    const parent = path.dirname(dir);
+    if (parent === dir) break;
+    dir = parent;
+  }
+  return crypto.createHash("sha256").update(JSON.stringify([canonical, catalogText])).digest("hex");
 }
 
 function readCachedHash(hashPath: string): string | undefined {
