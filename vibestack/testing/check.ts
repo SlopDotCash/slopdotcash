@@ -720,14 +720,17 @@ function findBraceBlockEnd(lines: readonly string[], startIdx: number): number {
   return lines.length;
 }
 
-function parsePolyglotTestFunctions(lines: readonly string[], ext: string): PolyglotTestFn[] {
+export function parsePolyglotTestFunctions(lines: readonly string[], ext: string): PolyglotTestFn[] {
   const fns: PolyglotTestFn[] = [];
   if (ext === ".rs") {
     let sawTestAttr = false;
     for (let i = 0; i < lines.length; i += 1) {
       const trimmed = lines[i]!.trim();
-      if (/^#\[(?:\s*[A-Za-z0-9_]+::)*(?:test|rstest|proptest)\b/.test(trimmed)) {
-        sawTestAttr = true;
+      const rustAttr = /^#\[(?:\s*[A-Za-z0-9_]+::)*(?:test|rstest|proptest)\b[^\]]*\]\s*(.*)$/.exec(trimmed);
+      if (rustAttr) {
+        const sameLine = /^(?:pub(?:\([^)]*\))?\s+)?(?:async\s+)?fn\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(/.exec(rustAttr[1] ?? "");
+        if (sameLine) fns.push({ name: sameLine[1]!, line: i + 1, endLine: findBraceBlockEnd(lines, i) });
+        else sawTestAttr = true;
         continue;
       }
       if (sawTestAttr) {
@@ -764,7 +767,13 @@ function parsePolyglotTestFunctions(lines: readonly string[], ext: string): Poly
     let sawTestAttr = false;
     for (let i = 0; i < lines.length; i += 1) {
       const trimmed = lines[i]!.trim();
-      if (/^@Test\b/.test(trimmed)) { sawTestAttr = true; continue; }
+      if (/^@Test\b/.test(trimmed)) {
+        const rest = trimmed.replace(/^@Test\b\s*(?:\([^)]*\))?\s*/, "").replace(/^(?:@[A-Za-z_][A-Za-z0-9_.]*(?:\([^)]*\))?\s+)+/, "");
+        const sameLine = annotatedRe.exec(rest);
+        if (sameLine) fns.push({ name: sameLine[1]!, line: i + 1, endLine: findBraceBlockEnd(lines, i) });
+        else sawTestAttr = true;
+        continue;
+      }
       const m = sawTestAttr ? annotatedRe.exec(trimmed) : unannotatedRe?.exec(trimmed);
       if (m) {
         fns.push({ name: m[1]!, line: i + 1, endLine: findBraceBlockEnd(lines, i) });
