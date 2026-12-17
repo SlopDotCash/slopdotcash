@@ -24,7 +24,7 @@ const Reward = Schema.Struct({
   chain: Schema.optional(Schema.NullOr(Schema.String)),
   cycleCaps: Schema.optional(Schema.Array(Schema.Struct({ cycleId: Schema.String, monthlyCapMinor: Schema.String }))),
   reviewBudget: Schema.optional(Budget),
-  externalOpportunity: Schema.optional(Schema.Struct({ name: Schema.optional(Schema.String), advertisedAmountDisplay: Schema.optional(Schema.String), deadlineAt: Schema.optional(Schema.String), founderPledge: Schema.optional(Schema.Struct({ githubId: Schema.String })) })),
+  externalOpportunity: Schema.optional(Schema.Struct({ name: Schema.optional(Schema.String), advertisedAmountDisplay: Schema.optional(Schema.String), deadlineAt: Schema.optional(Schema.String), founderPledge: Schema.optional(Schema.Struct({ githubId: Schema.String })) }).check(Schema.makeFilter((external) => (external.name === undefined || (external.name.length >= 1 && external.name.length <= 160)) && (external.advertisedAmountDisplay === undefined || (external.advertisedAmountDisplay.length >= 1 && external.advertisedAmountDisplay.length <= 80)), { expected: "the external opportunity name and advertised amount stay within their bounds still" }))),
   rewardStartAt: Schema.optional(Schema.String),
   honorSystem: Schema.optional(Schema.Boolean),
 });
