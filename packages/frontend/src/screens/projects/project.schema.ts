@@ -62,8 +62,9 @@ export const ProjectRecord = Schema.Struct({
   reward: Reward,
   rewardAsset: Schema.optional(Asset),
   securityBounty: Schema.optional(Bounty),
+  eyebrow: Schema.optional(Schema.String),
   escrow: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Struct({ network: Schema.String, vault: Schema.String, kind: Schema.optional(Schema.String) })) })),
-});
+}).check(Schema.makeFilter((project) => project.eyebrow === undefined || (project.eyebrow.length >= 3 && project.eyebrow.length <= 80), { expected: "the project eyebrow runs from three to eighty characters" }));
 
 export type ProjectRecord = typeof ProjectRecord.Type;
 
