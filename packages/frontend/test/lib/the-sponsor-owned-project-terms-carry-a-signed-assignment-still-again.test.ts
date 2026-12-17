@@ -16,7 +16,7 @@ const projectOfFields = (fields: Record<string, unknown> = {}) => ({
 });
 
 it(`reads a project where the sponsor owned project terms carry a signed assignment still (spec/frontend/projections.md, "Project visibility, collection and installation have separate predicates")`, () => {
-  expect(projectOf(projectOfFields({ terms: { copyright: { model: "sponsor-owned" }, assignment: { assignee: "Demo Labs" } } }))).toBeDefined();
+  expect(projectOf(projectOfFields({ terms: { copyright: { model: "sponsor-owned", claimedLegalHolder: "Demo Labs" }, assignment: { assignee: "Demo Labs", fileSha256: "a".repeat(64), instrumentUrl: "https://example.com/instrument", signedAt: "2026-12-01T00:00:00.000Z", version: "1" } } }))).toBeDefined();
   expect(projectOf(projectOfFields({ terms: { copyright: { model: "contributor-retained" }, assignment: null } }))).toBeDefined();
   expect(projectOf(projectOfFields({}))).toBeDefined();
   expect(projectOf(projectOfFields({ terms: null }))).toBeDefined();
@@ -27,4 +27,5 @@ it(`refuses a project where the sponsor owned project terms carry a signed assig
   expect(projectOf(projectOfFields({ terms: { copyright: { model: "sponsor-owned" } } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ terms: "sponsor-owned" }))).toBeUndefined();
   expect(projectOf(projectOfFields({ terms: { copyright: { model: "sponsor-owned" }, assignment: {} } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ terms: { copyright: { model: "sponsor-owned", claimedLegalHolder: "Demo Labs" }, assignment: { assignee: "Demo Labs", signedAt: "not-a-date", instrumentUrl: "not a url", fileSha256: "x", version: "" } } }))).toBeUndefined();
 });
