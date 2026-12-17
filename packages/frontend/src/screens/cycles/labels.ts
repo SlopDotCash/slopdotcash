@@ -38,7 +38,8 @@ export function cycleStateLabel(state: CycleState): string {
 
 /** @throws {never} */
 export function awaitingApproval(cycle: Lifecycle, nowMs: number): boolean {
-  return cycle.state === "review" && cycle.approvedAt === null && cycle.reviewEndsAt !== null && Date.parse(cycle.reviewEndsAt) <= nowMs;
+  const approved = cycle.approvedAt !== null && cycle.approvedAt.trim() !== "" && Number.isFinite(Date.parse(cycle.approvedAt));
+  return cycle.state === "review" && !approved && cycle.reviewEndsAt !== null && Date.parse(cycle.reviewEndsAt) <= nowMs;
 }
 
 /** @throws {never} */
