@@ -62,8 +62,9 @@ export const ProjectRecord = Schema.Struct({
   reward: Reward,
   rewardAsset: Schema.optional(Asset),
   securityBounty: Schema.optional(Bounty),
+  funding: Schema.optional(Schema.Struct({ addresses: Schema.Array(Schema.Struct({ network: Schema.String.annotate({ toArbitrary: () => (fc) => fc.constant("bitcoin") }), asset: Schema.optional(Schema.String.annotate({ toArbitrary: () => (fc) => fc.constant("BTC") })), address: Schema.optional(Schema.String.annotate({ toArbitrary: () => (fc) => fc.constant("bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq") })), effectiveAt: Schema.optional(Schema.String.annotate({ toArbitrary: () => (fc) => fc.constant("2026-01-01T00:00:00.000Z") })), replacedAt: Schema.optional(Schema.NullOr(Schema.String).annotate({ toArbitrary: () => (fc) => fc.constant(null) })) })) })),
   escrow: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Struct({ network: Schema.String, vault: Schema.String, kind: Schema.optional(Schema.String) })) })),
-});
+}).check(Schema.makeFilter((project) => project.funding === undefined || project.funding.addresses.every((route) => route.network !== "bitcoin" || route.address === undefined || (route.address === route.address.toLowerCase() && route.address.startsWith("bc1") && route.address.lastIndexOf("1") === 2 && route.address.length >= 14 && route.address.length <= 90 && [...route.address.slice(3)].every((character) => "qpzry9x8gf2tvdw0s3jn54khce6mua7l".includes(character)))), { expected: "the bitcoin funding route address is a lowercase bc1 bech32 string" }));
 
 export type ProjectRecord = typeof ProjectRecord.Type;
 
