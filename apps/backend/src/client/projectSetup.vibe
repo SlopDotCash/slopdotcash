@@ -110,8 +110,11 @@ export schema Cancelled { readonly application: PublicApplication }
 export schema OwnedRepository { readonly repository: string; readonly description: string | null }
 export schema OwnedRepositories { readonly repositories: ReadonlyArray<OwnedRepository> }
 export schema RepositoryOwner { readonly login: string; readonly actorId: string; readonly nodeId: string; readonly kind: "individual" | "organization" }
-export schema VerifiedLicense { readonly state: "verified"; readonly spdx: string; readonly commitSha: string; readonly fileSha256: string }
-export schema UnknownLicense { readonly state: "unknown"; readonly reason: string }
+const RepositoryLicenseNonemptyText = Schema.String.check(Schema.makeFilter((value: string) => value.length > 0))
+const RepositoryLicenseCommitText = Schema.String.check(Schema.makeFilter((value: string) => /^[a-f0-9]{40,64}$/u.test(value)))
+const RepositoryLicenseDigestText = Schema.String.check(Schema.makeFilter((value: string) => /^[a-f0-9]{64}$/u.test(value)))
+export schema VerifiedLicense { readonly state: "verified"; readonly spdx: RepositoryLicenseNonemptyText; readonly commitSha: RepositoryLicenseCommitText; readonly fileSha256: RepositoryLicenseDigestText }
+export schema UnknownLicense { readonly state: "unknown"; readonly reason: RepositoryLicenseNonemptyText }
 export schema RepositoryLicense = VerifiedLicense | UnknownLicense
 export schema RepositoryLookup {
   readonly repository: string

@@ -1,0 +1,13 @@
+// spec/backend/projects.md, "Creation and stored-application publication record a paused revision 1"
+import { assert, describe, it } from "@effect/vitest"
+import { RepositoryLicense } from "../src/client/projectSetup.vibe"
+
+describe("repository license shape", () => {
+  it("names a spdx id, commit and file digest or a reason", () => {
+    const good = { state: "verified", spdx: "MIT", commitSha: "a".repeat(40), fileSha256: "b".repeat(64) }
+    assert.strictEqual(Schema.is(RepositoryLicense)(good), true)
+    assert.strictEqual(Schema.is(RepositoryLicense)({ ...good, spdx: "", commitSha: "x", fileSha256: "y" }), false)
+    assert.strictEqual(Schema.is(RepositoryLicense)({ state: "unknown", reason: "no license file" }), true)
+    assert.strictEqual(Schema.is(RepositoryLicense)({ state: "unknown", reason: "" }), false)
+  })
+})
