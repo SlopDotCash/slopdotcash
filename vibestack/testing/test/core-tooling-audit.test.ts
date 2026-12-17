@@ -144,6 +144,27 @@ describe("redact.ts secret leak and DAG fixes", () => {
     expect(findSecrets({ session_id: value }).length).toBeGreaterThan(0);
     expect(redactPayload({ session_count: 3 })).toEqual({ session_count: 3 });
   });
+
+  it("redacts PayPal and Amazon and eBay and Etsy credentials and flags them in findSecrets", () => {
+    const tokens = [
+      `A21AA${"a1".repeat(25)}`,
+      `A21AA${"b2".repeat(25)}`,
+      `Atza|${"c3".repeat(25)}`,
+      `Atzr|${"d4".repeat(25)}`,
+      `v^1.1#i^1#r^0#I^3#p^3#t^${"e5".repeat(20)}`,
+      `v^1.1#i^1#p^3#f^0#I^3#r^1#t^${"f6".repeat(20)}==`,
+      `12345678.${"g7".repeat(11)}`,
+      `87654321.${"h8".repeat(11)}`,
+    ];
+    for (const token of tokens) {
+      expect(redactStringSecrets(`leak ${token} end`)).toBe("leak [REDACTED] end");
+      expect(findSecrets({ note: token }).length).toBeGreaterThan(0);
+      expect(findSecrets(redactPayload({ note: token }))).toEqual([]);
+    }
+    const benign = "A21AAshort Atza|short Atzr|short v^1.1#short 12345678.short";
+    expect(redactStringSecrets(benign)).toBe(benign);
+    expect(findSecrets({ note: benign })).toEqual([]);
+  });
 });
 
 describe("eslint.ts security, bypass, and false-positive fixes", () => {
