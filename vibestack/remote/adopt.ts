@@ -53,10 +53,10 @@ export const isBoxFacts = (value: unknown): value is BoxFacts => isRecord(value)
   && typeof value.node === "string" && typeof value.specResults === "number" && typeof value.depot === "string";
 
 /** The tool homes of a provision record, without the package database's size and time: an unattended upgrade is not a new provision. */
-function provisionDigest(file: string): string {
+export function provisionDigest(file: string): string {
   const record = readJson(file);
   if (!isRecord(record) || typeof record.commands !== "string") return "";
-  const tools = Array.isArray(record.tools) ? record.tools.filter((tool): tool is string => typeof tool === "string" && !tool.startsWith("dpkg ")) : [];
+  const tools = [...new Set(Array.isArray(record.tools) ? record.tools.filter((tool): tool is string => typeof tool === "string" && !tool.startsWith("dpkg ")) : [])].sort();
   return digest(record.commands, ...tools);
 }
 
