@@ -431,7 +431,10 @@ export async function runMutateCommand(args: string[], cwd = process.cwd()): Pro
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
     if (arg === "--json" || arg === "--no-invariants") continue;
-    if (arg === "--samples" && i + 1 < args.length) { samples = Number(args[++i]); continue; }
+    if (arg === "--samples") {
+      if (i + 1 >= args.length) throw new Error("--samples needs a value\nusage: vibestack mutate <spec> [--samples <n>] [--no-invariants] [--json]");
+      samples = Number(args[++i]); continue;
+    }
     if (arg.startsWith("--samples=")) { samples = Number(arg.slice("--samples=".length)); continue; }
     if (arg.startsWith("-")) throw new Error(`unknown option for mutate: ${arg}`);
     positional.push(arg);
