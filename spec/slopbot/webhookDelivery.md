@@ -258,20 +258,24 @@ it, its status code, its delivery time and whether it is a redelivery.
 
 With the App's own JWT the job reads `GET /app/hook/deliveries`, 100 entries
 a page and newest first, following GitHub's next-page cursor, at most 10
-pages a run. One stored scan row keeps the highest delivery id already
-examined and an unfinished walk: its newest id and the cursor of the page to
-read next. A walk starts at the newest entry that is at least five minutes
+pages a run. GitHub's numeric delivery ids are larger than a JavaScript number holds
+exactly, so the job reads each id as exact text from the raw answer and uses
+it only to name the entry it asks for, and it orders entries by their
+delivery time in milliseconds; an entry with an unreadable id or time is
+skipped. One stored scan row keeps the latest delivery time already
+examined and an unfinished walk: its newest delivery time and the cursor of
+the page to read next. A walk starts at the newest entry that is at least five minutes
 old, so an attempt still in flight is not judged, and ends at the examined
-id, at an entry older than 70 hours (GitHub keeps three days) or at the end
-of the list; it then becomes the examined id. A walk longer than one run
+time, at an entry older than 70 hours (GitHub keeps three days) or at the end
+of the list; its newest time then becomes the examined time. A walk longer than one run
 resumes from its saved cursor, and a cursor GitHub refuses starts a new walk.
 
 An entry is failed when its status code is 0 or at least 500; a 4xx answer
 is a refusal that a resend would repeat. An accepted redelivery (status 2xx)
 marks its GUID accepted. A failed entry is redelivered only when its GUID
 has no accepted redelivery, no later entry of the same GUID in this run was
-accepted, fewer than three redeliveries were asked for that GUID, its id is
-newer than the last entry redelivered for that GUID, and fewer than 100 were
+accepted, fewer than three redeliveries were asked for that GUID, it was
+delivered after the last entry redelivered for that GUID, and fewer than 100 were
 redelivered in this run. The GUID's row is claimed in one statement before
 `POST /app/hook/deliveries/{id}/attempts` is sent, so overlapping runs never
 ask twice for one entry, and a send that fails still counts as an attempt.
