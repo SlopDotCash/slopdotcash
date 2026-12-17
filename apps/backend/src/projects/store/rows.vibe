@@ -72,7 +72,8 @@ export schema Contribution {
 export schema RewardAsset { network: string; address: string; decimals: number }
 export schema PayoutExclusion { actorId: string; relationship: "owner" | "funded-employee" | "related-party"; fromCycle: string; untilCycle: string | null }
 export schema ShareRecord { throughCycle: string; basisPoints: number }
-export schema Reward { kind?: string; chain: string | null; fundingState: string; committedMinor: string; monthlyCapMinor?: string; paymentMode: string; honorSystem?: boolean; maintainerShare?: number; maintainerShareHistory?: ReadonlyArray<ShareRecord>; payoutExclusions?: ReadonlyArray<PayoutExclusion> }
+const RewardNonemptyText = Schema.String.check(Schema.makeFilter((value: string) => value.length > 0))
+export schema Reward { kind?: string; chain: string | null; fundingState: string; committedMinor: RewardNonemptyText; monthlyCapMinor?: string; paymentMode: string; honorSystem?: boolean; maintainerShare?: number; maintainerShareHistory?: ReadonlyArray<ShareRecord>; payoutExclusions?: ReadonlyArray<PayoutExclusion> }
 const Entry = Schema.Struct({})
 const EscrowEntry = Schema.Struct({ kind: Schema.optional(Schema.String) })
 export schema Escrow { deployments?: ReadonlyArray<EscrowEntry> }

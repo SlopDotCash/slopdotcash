@@ -1,0 +1,11 @@
+// spec/backend/projects.md, "A project is one row of immutable revisions and separate application records"
+import { assert, describe, it } from "@effect/vitest"
+import { Reward } from "../src/projects/store/rows.vibe"
+
+describe("reward shape", () => {
+  it("names its shaped fields", () => {
+    const good = { chain: null, fundingState: "funded", committedMinor: "100", paymentMode: "monthly" }
+    assert.strictEqual(Schema.is(Reward)(good), true)
+    assert.strictEqual(Schema.is(Reward)({ chain: null, fundingState: "funded", committedMinor: "", paymentMode: "monthly" }), false)
+  })
+})
