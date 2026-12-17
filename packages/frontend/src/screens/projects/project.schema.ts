@@ -62,6 +62,7 @@ export const ProjectRecord = Schema.Struct({
   reward: Reward,
   rewardAsset: Schema.optional(Asset),
   securityBounty: Schema.optional(Bounty),
+  security: Schema.optional(Schema.Unknown.check(Schema.makeFilter((security) => typeof security === "object" && security !== null && !Array.isArray(security) && Object.keys(security).every((key) => key === "reportDeposit") && (!("reportDeposit" in security) || typeof security.reportDeposit === "boolean"), { expected: "the project security setting carries only its report deposit field still holds once more still holds" }))),
   escrow: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Struct({ network: Schema.String, vault: Schema.String, kind: Schema.optional(Schema.String) })) })),
 });
 
