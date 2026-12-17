@@ -62,8 +62,9 @@ export const ProjectRecord = Schema.Struct({
   reward: Reward,
   rewardAsset: Schema.optional(Asset),
   securityBounty: Schema.optional(Bounty),
+  headline: Schema.optional(Schema.String),
   escrow: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Struct({ network: Schema.String, vault: Schema.String, kind: Schema.optional(Schema.String) })) })),
-});
+}).check(Schema.makeFilter((project) => project.headline === undefined || (project.headline.length >= 8 && project.headline.length <= 120), { expected: "the project headline runs from eight to one hundred twenty characters" }));
 
 export type ProjectRecord = typeof ProjectRecord.Type;
 
