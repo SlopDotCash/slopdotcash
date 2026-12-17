@@ -1,0 +1,46 @@
+import { assert, layer } from "@effect/vitest"
+import { webCrypto } from "@repo/platform/crypto"
+import type { Award, Revision as Row } from "../src/kernels/records/canonical.ts"
+import { batchDigest } from "../src/kernels/records/ids.vibe"
+import { journalOf, storeOf } from "../src/journal/ledger.vibe"
+import { flush } from "../src/journal/rows.vibe"
+
+const recordedAt = "2026-11-17T06:00:00.000Z"
+
+// Award keys are lowercase hex digests. Some runtime collations (da, nb)
+// treat "aa" as the letter å, which sorts after z, so a collation-ordered
+// flush writes these two keys in the opposite order from code units.
+const aaKey = "007aa186e610396e16629d277866749b423e88a71f760dac068d80db52e0fcc5"
+const bKey = "007b75a10565fe9f6d13067d0b747eba032150f5584f8e925f0816b3c9633fed"
+const lowKey = "0".repeat(64)
+const highKey = "f".repeat(64)
+
+function rowOf(key: string): Row {
+  const award: Award = {
+    key,
+    actor: { id: "U_key_order", login: "key-order" },
+    projectId: "eliza",
+    category: "merged-pull-request",
+    amount: 1,
+    occurredAt: "2026-11-01T00:00:00.000Z",
+    sourceId: `source-${key.slice(0, 8)}`,
+    sourceUrl: "https://github.com/elizaOS/eliza/pull/1",
+    workUnitId: `source-${key.slice(0, 8)}`,
+    provisional: false,
+  }
+  return { id: `row-${key.slice(0, 8)}`, previous: null, recordedAt, sourceDigest: "2".repeat(64), sourceRule: "key-order-test", award } satisfies Row
+}
+
+layer(webCrypto, { excludeTestServices: true })((it) => {
+  it.effect('Flushed journal rows order award keys by code units so a rebuilt candidate journal keeps the reviewed digest on any runtime (spec/points/reviewedHistory.md, "A reviewed packet applies only to the baseline it was reviewed on and only as reviewed")', () => effect {
+    const scrambled = [rowOf(highKey), rowOf(bKey), rowOf(lowKey), rowOf(aaKey)]
+    const store = try storeOf(recordedAt, [], [])
+    flush(store, scrambled)
+    assert.deepStrictEqual(store.revisions.map((row) => row.award.key), [lowKey, aaKey, bKey, highKey])
+
+    const reversed = try storeOf(recordedAt, [], [])
+    flush(reversed, [...scrambled].reverse())
+    assert.deepStrictEqual(reversed.revisions.map((row) => row.award.key), [lowKey, aaKey, bKey, highKey])
+    assert.strictEqual(try batchDigest(journalOf(store)), try batchDigest(journalOf(reversed)))
+  })
+})

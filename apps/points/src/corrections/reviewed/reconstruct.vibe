@@ -8,6 +8,7 @@ import type { RepositoryRegistry } from "../../client/snapshot/schema.vibe"
 import { type Opened, type Repositories, type Store, advanceTo, command, finish, openStore, unitNameOf } from "../../journal/ledger.vibe"
 import { appended, commit, flush, rowsOf, sendAll } from "../../journal/rows.vibe"
 import { octoberDuplicateRetirementDecision } from "../../journal/snapshot.vibe"
+import { compareCodeUnits } from "../../client/snapshot/checks.vibe"
 import { isExtension, planCorrections } from "../apply/apply.vibe"
 import type { Collection } from "../apply/manifest.vibe"
 import { type ProjectOfRepository, sameSet } from "../apply/derive.vibe"
@@ -71,7 +72,7 @@ function matchesPredecessors(rows: ReadonlyArray<Row>, expected: ReadonlyArray<{
 effect function appendAwards(journal: Journal, awards: ReadonlyArray<Award>, sourceDigest: string, sourceRule: string, recordedAt: string, decisions: ReadonlyMap<string, DecisionText>) {
   const revisions = [...journal.revisions]
   const latest = latestOf(journal.revisions)
-  for (const award of [...awards].sort((left, right) => left.key.localeCompare(right.key))) {
+  for (const award of [...awards].sort((left, right) => compareCodeUnits(left.key, right.key))) {
     const previous = latest.get(award.key)
     const decision = decisions.get(award.key)
     if (previous !== undefined && JSON.stringify(previous.award) === JSON.stringify(award) && previous.penalty === undefined &&
