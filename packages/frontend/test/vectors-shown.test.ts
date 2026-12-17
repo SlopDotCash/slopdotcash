@@ -31,6 +31,15 @@ describe("shown", () => {
     expect(shown(Object(1n))).not.toBe(shown(Object(2n)));
     expect(shown(() => 1)).not.toBe(shown(Symbol("a")));
     expect(shown(Symbol("a"))).not.toBe(shown(Symbol("b")));
+    const circular: { self?: unknown } = {};
+    circular.self = circular;
+    expect(shown(circular)).toBe('{"$object":{"self":{"$circular":true}}}');
+    expect(shown(circular)).not.toBe(shown({ self: { $circular: true } }));
+    const shared = { x: 1 };
+    expect(shown({ first: shared, second: shared })).toBe(shown({ first: { x: 1 }, second: { x: 1 } }));
+    const circularMap = new Map<string, unknown>();
+    circularMap.set("self", circularMap);
+    expect(shown(circularMap)).toBe('{"$map":[["self",{"$circular":true}]]}');
     expect(shown("plain")).toBe(shown("plain"));
     expect(shown({ a: 1 })).toBe(shown({ a: 1 }));
   });
