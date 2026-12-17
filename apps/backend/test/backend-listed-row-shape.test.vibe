@@ -1,0 +1,11 @@
+// spec/backend/projectRegistry.md, "Each permanent repository id and each path key belongs to at most one project"
+import { assert, describe, it } from "@effect/vitest"
+import { ListedRow } from "../src/projectRegistry/claims.vibe"
+
+describe("listed row shape", () => {
+  it("names its shaped fields", () => {
+    const good = { project_id: "p1" }
+    assert.strictEqual(Schema.is(ListedRow)(good), true)
+    assert.strictEqual(Schema.is(ListedRow)({ project_id: "" }), false)
+  })
+})

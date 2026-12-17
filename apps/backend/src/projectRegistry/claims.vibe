@@ -6,7 +6,8 @@ import { type ActiveRestriction, EnforcementRows } from "@repo/ports/security"
 import { legacyHolder } from "../projects/store/legacy.ts"
 import { manifestOf } from "../projects/store/rows.vibe"
 
-schema ListedRow { project_id: string }
+const ListedRowNonemptyText = Schema.String.check(Schema.makeFilter((value: string) => value.length > 0))
+export schema ListedRow { project_id: ListedRowNonemptyText }
 schema ManifestRow { manifest: string }
 
 export interface Identity {
