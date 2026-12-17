@@ -1,7 +1,7 @@
 // spec/frontend/views.md, "A cycle reminds viewers to check funding from seven days before close only for an unsettled monthly pool with a non-zero cap"; spec/frontend/views.md, "A cycle page publishes the month's pay day, and reads late only when a published record shows the month unsettled after it"; spec/settlement/monthly.md, "The owner may finalize early; the coordinator freezes at the cutoff unless the default is off"; spec/settlement/monthly.md, "A month with no complete ledger in its window is proposed late, with its cutoff 72 hours after the proposal is stored"
 import type { CycleIndexEntry } from "@repo/settlement/client";
 import { parseBaseUnits } from "@repo/settlement/kernels/amounts";
-import { automaticCutoffAt, automaticPayDayAt, type Period } from "@repo/settlement/kernels/calendar";
+import { automaticCutoffAt, automaticPayDayAt, type Period, periodStartSeconds } from "@repo/settlement/kernels/calendar";
 import { fundingReminderVisible, type PaymentSettlement, paymentStage, type ReminderInput, type ReminderLifecycle } from "../../../gen/frontend__views.ts";
 import { formatDateTime } from "../../app/format.ts";
 import type { ProjectCycleView } from "../../projections/projectView.ts";
@@ -93,7 +93,7 @@ export function shownCutoffMs({ period, servedCutoffAt }: Pick<CycleFacts, "peri
   const calendar = ownerCutoffMs(period);
   if (calendar === undefined || servedCutoffAt === undefined || servedCutoffAt === null) return calendar;
   const served = Date.parse(servedCutoffAt);
-  return Number.isFinite(served) ? served : calendar;
+  return Number.isFinite(served) && served >= periodStartSeconds(period) * 1000 ? served : calendar;
 }
 
 /** @throws {RangeError} */
