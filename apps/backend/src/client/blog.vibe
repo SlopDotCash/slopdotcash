@@ -123,9 +123,12 @@ export schema BlogUpload {
   readonly parts: number
 }
 
+const BlogPartNumberValue = Schema.Int.check(Schema.isGreaterThan(0)).check(Schema.isLessThanOrEqualTo(maxVideoParts))
+const BlogStoredPartsValue = Schema.Int.check(Schema.isGreaterThan(0)).check(Schema.isLessThanOrEqualTo(maxVideoParts))
+
 export schema BlogPartStored {
-  readonly partNumber: number
-  readonly storedParts: number
+  readonly partNumber: BlogPartNumberValue
+  readonly storedParts: BlogStoredPartsValue
 }
 
 export schema BlogMediaAnswer {

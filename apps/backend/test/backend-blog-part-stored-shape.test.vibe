@@ -1,0 +1,10 @@
+// spec/backend/blog.md, "An upload is reserved for its size, sent in numbered parts by the holder of its upload address, and completes only with every part"
+import { assert, describe, it } from "@effect/vitest"
+import { BlogPartStored, maxVideoParts } from "../src/client/blog.vibe"
+
+describe("blog part stored shape", () => {
+  it("names a bounded part number and stored count", () => {
+    assert.strictEqual(Schema.is(BlogPartStored)({ partNumber: 1, storedParts: 1 }), true)
+    assert.strictEqual(Schema.is(BlogPartStored)({ partNumber: 0, storedParts: maxVideoParts + 1 }), false)
+  })
+})
