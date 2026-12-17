@@ -53,12 +53,25 @@ function reading(funs: Json[], vals: Json[], variants: ReadonlySet<string>) {
     if (e.kind === "let" && e.opdef.qualifier?.endsWith("val")) return evaluate(e.expr, new Map([...env, [e.opdef.name, value(e.opdef.expr)]]), depth);
     if (e.kind !== "app") throw new Unread();
     const [a, b, c]: Json[] = e.args;
+    const branch = (decisive: boolean): boolean => {
+      let unread = false;
+      for (const arg of e.args) {
+        try {
+          if (truth(evaluate(arg, env, depth)) === decisive) return decisive;
+        } catch (error) {
+          if (!(error instanceof Unread)) throw error;
+          unread = true;
+        }
+      }
+      if (unread) throw new Unread();
+      return !decisive;
+    };
     switch (e.opcode) {
       case "eq": return same(value(a), value(b));
       case "neq": return !same(value(a), value(b));
       case "not": return !truth(value(a));
-      case "and": return e.args.every((x: Json) => truth(value(x)));
-      case "or": return e.args.some((x: Json) => truth(value(x)));
+      case "and": return branch(false);
+      case "or": return branch(true);
       case "implies": return !truth(value(a)) || truth(value(b));
       case "iff": return truth(value(a)) === truth(value(b));
       case "ite": return truth(value(a)) ? value(b) : value(c);
