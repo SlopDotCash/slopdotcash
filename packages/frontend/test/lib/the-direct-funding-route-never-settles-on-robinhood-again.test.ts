@@ -23,4 +23,7 @@ it(`reads a project where the direct funding route never settles on robinhood (s
 
 it(`refuses a project where the direct funding route never settles on robinhood does not hold (spec/frontend/projections.md, "Project visibility, collection and installation have separate predicates")`, () => {
   expect(projectOf(projectOfFields({ funding: { addresses: [{ network: "robinhood", asset: "USDG", address: "0x1111111111111111111111111111111111111111", effectiveAt: "2026-01-01T00:00:00.000Z", replacedAt: null }] } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ funding: { addresses: [{ network: "Robinhood", asset: "USDG", address: "0x1111111111111111111111111111111111111111", effectiveAt: "2026-01-01T00:00:00.000Z", replacedAt: null }] } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ funding: { addresses: [{ network: " robinhood ", asset: "USDG", address: "0x1111111111111111111111111111111111111111", effectiveAt: "2026-01-01T00:00:00.000Z", replacedAt: null }] } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ funding: { addresses: [{ network: "robinhood", asset: "USDG", address: "0x1111111111111111111111111111111111111111", effectiveAt: "2026-01-01T00:00:00.000Z", replacedAt: "2026-02-01T00:00:00.000Z" }] } }))).toBeUndefined();
 });
