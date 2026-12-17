@@ -7,9 +7,10 @@ import { type Loaded as Partition, claimAt, positionOf } from "../wallets/store.
 import type { AttesterPayment } from "./attester.vibe"
 import { type Found, bindingAttempts, nothingOutside } from "./store.vibe"
 
-schema ObligationRow {
+const ObligationRowNonemptyText = Schema.String.check(Schema.makeFilter((value: string) => value.length > 0))
+export schema ObligationRow {
   readonly network: string
-  readonly vault: string
+  readonly vault: ObligationRowNonemptyText
   readonly state: string
 }
 

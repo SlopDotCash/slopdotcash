@@ -1,0 +1,11 @@
+// spec/backend/bindingConsent.md, "A Solana prepare opens the obligation's first attempt for the current claim under a ready outbox"
+import { assert, describe, it } from "@effect/vitest"
+import { ObligationRow } from "../src/bindingConsent/ledger.vibe"
+
+describe("obligation row shape", () => {
+  it("names its shaped fields", () => {
+    const good = { network: "solana", vault: "vault1", state: "ready" }
+    assert.strictEqual(Schema.is(ObligationRow)(good), true)
+    assert.strictEqual(Schema.is(ObligationRow)({ network: "solana", vault: "", state: "ready" }), false)
+  })
+})
