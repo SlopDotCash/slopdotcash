@@ -398,6 +398,7 @@ export function buryJob(runId: string, why: string) {
 
 /** Why the box stopped and forgot the job `runId`; null when it did not. */
 export function epitaph(runId: string): string | null {
+  if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,120}$/.test(runId) || runId.includes("..")) return null;
   try { return fs.readFileSync(path.join(stoppedDir(), runId), "utf8"); } catch { return null; }
 }
 
