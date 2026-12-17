@@ -62,8 +62,9 @@ export const ProjectRecord = Schema.Struct({
   reward: Reward,
   rewardAsset: Schema.optional(Asset),
   securityBounty: Schema.optional(Bounty),
+  terms: Schema.optional(Schema.Struct({ copyright: Schema.optional(Schema.Struct({ notice: Schema.optional(Schema.NullOr(Schema.String)) })) })),
   escrow: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Struct({ network: Schema.String, vault: Schema.String, kind: Schema.optional(Schema.String) })) })),
-});
+}).check(Schema.makeFilter((project) => project.terms?.copyright?.notice === undefined || project.terms.copyright.notice === null || (project.terms.copyright.notice.length >= 1 && project.terms.copyright.notice.length <= 500), { expected: "the copyright notice runs within five hundred characters" }));
 
 export type ProjectRecord = typeof ProjectRecord.Type;
 
