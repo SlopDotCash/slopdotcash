@@ -572,11 +572,10 @@ export function keepLast(output: string, name: string) {
  * scheme quantifies renamed in the order they appear, and no ids, which shift with any edit above them. Undefined when
  * Quint's output lacks the effects, or when the module declares a `const`, which an instance overrides with its own value.
  */
-function signatureOf(output: any, name: string): string | undefined {
+export function signatureOf(output: any, name: string): string | undefined {
   const module = output?.modules?.find((m: any) => m?.name === name);
   if (!Array.isArray(module?.declarations) || !output.types || !output.effects || module.declarations.some((d: any) => d?.kind === "const")) return undefined;
-  const canonical = (value: unknown, bound: string[] = []) => {
-    const renamed = new Map<string, string>();
+  const canonical = (value: unknown, bound: string[] = [], renamed = new Map<string, string>()) => {
     const walk = (v: unknown): unknown => {
       if (Array.isArray(v)) return v.map(walk);
       if (!v || typeof v !== "object") return v;
@@ -592,10 +591,13 @@ function signatureOf(output: any, name: string): string | undefined {
   return sha(...module.declarations.map((d: any) => {
     const type = output.types[d.id];
     const effect = output.effects[d.id];
+    // One renaming for the type and the effect together, so a variable that
+    // appears in both keeps its identity across the two.
+    const renamed = new Map<string, string>();
     return [
       canonical({ ...d, expr: undefined, assumption: undefined }),
-      canonical(type?.type, [...type?.typeVariables ?? [], ...type?.rowVariables ?? []]),
-      canonical(effect?.effect, [...effect?.effectVariables ?? [], ...effect?.entityVariables ?? []]),
+      canonical(type?.type, [...type?.typeVariables ?? [], ...type?.rowVariables ?? []], renamed),
+      canonical(effect?.effect, [...effect?.effectVariables ?? [], ...effect?.entityVariables ?? []], renamed),
     ].join("\0");
   }).sort());
 }
