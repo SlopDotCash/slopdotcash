@@ -471,11 +471,12 @@ same ranges by truncating its collection time to a whole second,
 `totalCount` of 950 or more, or whose cursor pages deduplicate by node ID to a
 count other than that `totalCount`, is split at its midpoint into two halves,
 each collected the same way; a range of one second (1,000 ms) or less is never
-split and refuses the snapshot. The deduplicated union of the two halves must
-equal the parent's `totalCount`. The first such mismatch, at any depth,
-discards every reference of that attempt and repeats the original range the
-collection asked for once, with the same client (its request accounting,
-cutoff and completeness checks carry over). A mismatch in the repeat refuses
+split, and refuses the snapshot in a `strict` collection. The deduplicated
+union of the two halves must equal the parent's `totalCount`. The first such
+mismatch, at any depth, discards every reference of that attempt and repeats
+the original range the collection asked for once, with the same client (its
+request accounting, cutoff and completeness checks carry over). A mismatch in
+the repeat refuses
 the snapshot (`Split GitHub Search returned <n> unique references but parent
 reported <m> for <range>`). Any other failure is not repeated, and a count
 that changes between the cursor pages of one range refuses the snapshot in
