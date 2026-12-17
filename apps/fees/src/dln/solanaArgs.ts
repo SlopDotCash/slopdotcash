@@ -124,7 +124,7 @@ function budget(instructions: readonly BudgetInstruction[], computeBudget: strin
     if (!reader.done()) return { kind: "Refused", issue: "DLN compute instruction has extra bytes" };
   }
   const limit = units ?? defaultComputeUnits;
-  if (limit > maximumComputeUnits || ((price ?? 0n) * limit + 999_999n) / 1_000_000n > maximumPriorityLamports)
+  if (limit === 0n || limit > maximumComputeUnits || ((price ?? 0n) * limit + 999_999n) / 1_000_000n > maximumPriorityLamports)
     return { kind: "Refused", issue: "DLN order bids above the priority-fee limit" };
   return { kind: "Within" };
 }
