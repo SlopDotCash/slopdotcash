@@ -62,6 +62,14 @@ export const ownerPatternsOnlyAddProtectedPaths = exactly<readonly [string, Read
 
 export const ownerPatternsAnchorOnlyWithASlash = exactly<readonly [string, string], boolean>([
   [["docs", "site/docs/a.md"], true],
+  [["/docs", "docs/a.md"], true],
+  [["/docs", "site/docs/a.md"], false],
+  [["/docs/a", "docs/a"], true],
+  [["/docs/a", "site/docs/a"], false],
+  [["/*.sql", "a.sql"], true],
+  [["/*.sql", "db/a.sql"], false],
+  [["/docs/", "docs/a.md"], true],
+  [["/docs/", "site/docs/a.md"], false],
   [["docs/a", "site/docs/a"], false],
   [["docs/a", "docs/a/b.md"], true],
   [["*.sql", "db/a.sql"], true],
