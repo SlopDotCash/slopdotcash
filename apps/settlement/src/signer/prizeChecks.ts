@@ -99,6 +99,7 @@ function picksTiming(row: PrizeListRow, view: PrizeTimingView): PrizeRefusal | "
 /** @throws {never} */
 export function prizePrecheck(row: PrizeListRow, view: PrizeTimingView): PrizePrecheck {
   if (row.kind !== view.rule) return refused("wrong_kind");
+  if (!Number.isSafeInteger(row.sequence)) return refused(row.kind === "split" ? "wrong_round" : "wrong_batch");
   if (view.finalizedTime < view.windowEnd) return wait;
   const timing = row.kind === "split" ? splitTiming(row, view) : picksTiming(row, view);
   if (timing === "wait") return wait;
