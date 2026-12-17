@@ -31,6 +31,7 @@ export function defineMain(dir: string, options: Omit<Options, "root"> = {}) {
     addons: ["@storybook/addon-a11y", "@storybook/addon-vitest"],
     core: { disableTelemetry: true },
     viteFinal: <Config extends { plugins?: unknown[] }>(config: Config) => {
+      if ((config.plugins ?? []).some((plugin) => Boolean(plugin) && typeof plugin === "object" && (plugin as { name?: unknown }).name === "vibestack-stories")) return config;
       let release: (() => void) | undefined;
       const cleanup = () => {
         release?.();
