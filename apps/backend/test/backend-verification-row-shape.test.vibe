@@ -1,0 +1,11 @@
+// spec/backend/accounts.md, "Email requests, verification and consent changes need a live session of the same account, and the outbox sees each change"
+import { assert, describe, it } from "@effect/vitest"
+import { VerificationRow } from "../src/accounts/store/codec.vibe"
+
+describe("verification row shape", () => {
+  it("names its shaped fields", () => {
+    const good = { id: "v1", github_id: "123", request_key: "r", email: "a@b.c", address_key: "k", token_hash: "t", activity_enabled: 1, security_enabled: 1, state: "queued", created_at: "2026-01-01", expires_at: "2026-01-02", cancelled_at: null, consumed_at: null, destination_version: null }
+    assert.strictEqual(Schema.is(VerificationRow)(good), true)
+    assert.strictEqual(Schema.is(VerificationRow)({ id: "v1", github_id: "123", request_key: "r", email: "a@b.c", address_key: "k", token_hash: "", activity_enabled: 1, security_enabled: 1, state: "queued", created_at: "2026-01-01", expires_at: "2026-01-02", cancelled_at: null, consumed_at: null, destination_version: null }), false)
+  })
+})
