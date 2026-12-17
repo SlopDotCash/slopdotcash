@@ -1,0 +1,11 @@
+// spec/backend/mergeActivity.md, "Outside pull requests come from authors who cannot merge, never bots or drafts"
+import { assert, describe, it } from "@effect/vitest"
+import { Associated } from "../src/projects/mergeActivity/github.vibe"
+
+describe("associated shape", () => {
+  it("names its shaped fields", () => {
+    const good = { authorAssociation: "MEMBER", author: null }
+    assert.strictEqual(Schema.is(Associated)(good), true)
+    assert.strictEqual(Schema.is(Associated)({ authorAssociation: "", author: null }), false)
+  })
+})
