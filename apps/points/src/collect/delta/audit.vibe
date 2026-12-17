@@ -61,8 +61,8 @@ export function readingOnly(memo: ImplementationMemo | undefined, live: Readonly
 }
 
 function canonical(value: unknown): string {
-  if (value instanceof Map) return canonical([...value.entries()])
-  if (value instanceof Set) return canonical([...value.values()])
+  if (value instanceof Map) return `Map{${[...value.entries()].map(([key, item]) => `${canonical(key)}:${canonical(item)}`).sort().join(",")}}`
+  if (value instanceof Set) return `Set[${[...value.values()].map(canonical).sort().join(",")}]`
   if (Array.isArray(value)) return `[${value.map(canonical).join(",")}]`
   if (value === null || typeof value !== "object") return JSON.stringify(value) ?? "undefined"
   const fields = Object.entries(value).filter(([, item]) => item !== undefined).sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0))
