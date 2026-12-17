@@ -28,6 +28,17 @@ export const refusalFile = (model: string) => `${model}.refusal.run.qnt`;
 /** Values the simulator tries for a parameter of each scalar type (the proof covers all values). */
 const TRIED: Record<string, string> = { int: "(-1).to(6)", bool: "Set(true, false)", str: 'Set("", "a", "b")' };
 
+/** The two pick names for a list parameter, avoiding every name already bound beside it. */
+export function listPickNames(name: string, taken: ReadonlySet<string>): [string, string] {
+  const free = (base: string, also: ReadonlySet<string>) => {
+    let candidate = base;
+    while (taken.has(candidate) || also.has(candidate)) candidate += "_";
+    return candidate;
+  };
+  const first = free(`${name}__0`, new Set());
+  return [first, free(`${name}__1`, new Set([first]))];
+}
+
 export function harness(
   module: string, source: string, imports: string[], funs: Json[], sig: (d: Json) => { params: Param[]; result: Json },
   samples: Map<string, { elem: Json; ref: string; line: number | undefined }>, { stateType, transitions, always, sometimes, steps, laws, opaques, output, refines, sender }: Roles,
@@ -75,7 +86,7 @@ export function harness(
     const own = takesVia(of) && p.name === VIA ? viaValues : given(p, of);
     const t = resolve(p.type);
     if (own || t.kind !== "list") return `nondet ${p.name} = ${own ?? tried(p, of)}.oneOf() `;
-    const [x0, x1] = [`${p.name}__0`, `${p.name}__1`];
+    const [x0, x1] = listPickNames(p.name, new Set(ps.map((q) => q.name)));
     const each = byType(p, t.elem);
     return `nondet ${x0} = ${each}.oneOf() nondet ${x1} = ${each}.oneOf() nondet ${p.name} = Set(List(), List(${x0}), List(${x0}, ${x1})).oneOf() `;
   }).join("");
