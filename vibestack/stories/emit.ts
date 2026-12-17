@@ -408,14 +408,14 @@ function stripUndefinedValue(value: unknown): unknown {
     const out: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(value)) {
       const next = stripUndefinedValue(v);
-      if (next !== undefined) out[k] = next;
+      if (next !== undefined) Object.defineProperty(out, k, { value: next, enumerable: true, configurable: true, writable: true });
     }
     return out;
   }
   return value;
 }
 
-const stripUndefined = <T>(value: T): T => stripUndefinedValue(value) as T;
+export const stripUndefined = <T>(value: T): T => stripUndefinedValue(value) as T;
 
 /** A generator for one project. Each call brings the output up to date and says what it changed. */
 export function generator({ root, out = outOf(root), cap = 12 }: Options): (observe?: (file: string) => void) => Result {
