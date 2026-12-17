@@ -12,7 +12,8 @@ export function hintTime(millis: number): number {
 
 /** @throws {never} */
 export function secondsLater(now: number, seconds: number): number {
-  //@ requires seconds >= 0
-  //@ ensures \result === now + seconds * 1000
-  return now + seconds * 1000;
+  //@ ensures seconds >= 0 && seconds <= 9007199254740991 ==> \result === now + seconds * 1000
+  //@ ensures seconds < 0 ==> \result === now
+  const wait = Number.isFinite(seconds) && seconds > 0 ? seconds : 0;
+  return now + wait * 1000;
 }
