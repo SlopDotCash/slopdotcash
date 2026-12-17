@@ -186,11 +186,11 @@ function hasPyrightConfig(ownerDir: string): boolean {
   }
 }
 
-function pyprojectMentions(ownerDir: string, tool: string): boolean {
+export function pyprojectMentions(ownerDir: string, tool: string): boolean {
   const pyproj = path.join(ownerDir, "pyproject.toml");
   if (!fs.existsSync(pyproj)) return false;
   try {
-    return new RegExp(`\\b${tool.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`).test(fs.readFileSync(pyproj, "utf8"));
+    return new RegExp(`(?<![A-Za-z0-9_-])${tool.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![A-Za-z0-9_-])`).test(fs.readFileSync(pyproj, "utf8"));
   } catch {
     return false;
   }
