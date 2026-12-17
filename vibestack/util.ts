@@ -63,14 +63,18 @@ export function filesUnder(root: string, dir: string): string[] {
   const base = path.join(root, dir);
   if (!fs.existsSync(base)) return [];
   const out: string[] = [];
-  const stack = [base];
+  const real = (file: string) => { try { return fs.realpathSync(file); } catch { return file; } };
+  const stack: { dir: string; ancestors: ReadonlySet<string> }[] = [{ dir: base, ancestors: new Set([real(base)]) }];
   while (stack.length > 0) {
-    const current = stack.pop()!;
+    const { dir: current, ancestors } = stack.pop()!;
     for (const e of fs.readdirSync(current, { withFileTypes: true })) {
       const full = path.join(current, e.name);
-      if (e.isDirectory()) {
-        stack.push(full);
-      } else if (e.isFile() || (e.isSymbolicLink() && fs.statSync(full, { throwIfNoEntry: false })?.isFile() === true)) {
+      const target = e.isSymbolicLink() ? fs.statSync(full, { throwIfNoEntry: false }) : undefined;
+      if (e.isDirectory() || target?.isDirectory()) {
+        // Follow a linked directory, but not one that leads back to an ancestor.
+        const resolved = real(full);
+        if (!ancestors.has(resolved)) stack.push({ dir: full, ancestors: new Set([...ancestors, resolved]) });
+      } else if (e.isFile() || target?.isFile()) {
         out.push(path.relative(root, full).split(path.sep).join("/"));
       }
     }
