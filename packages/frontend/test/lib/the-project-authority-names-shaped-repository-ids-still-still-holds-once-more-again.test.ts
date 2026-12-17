@@ -31,4 +31,6 @@ it('refuses a project where the project authority names shaped repository ids st
   expect(projectOf(projectOfFields({ authority: { repositoryId: "123456", repositoryNodeId: "-" } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ authority: { repositoryId: "123456", repositoryNodeId: "AB=C" } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ authority: { repositoryId: 123456, repositoryNodeId: "R_kgDOdemo" } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ authority: { repositoryId: "123456", repositoryNodeId: "__" } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ authority: { repositoryId: "123456", repositoryNodeId: "AB" } }))).toBeUndefined();
 });

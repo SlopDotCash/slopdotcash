@@ -49,7 +49,7 @@ const Participation = Schema.Union([
 
 const AuthorityRepositoryIds = Schema.Struct({
   repositoryId: Schema.String.check(Schema.makeFilter((value) => value.length <= 40 && /^[1-9]\d*$/u.test(value), { expected: "the project authority names shaped repository ids still still holds once more" })),
-  repositoryNodeId: Schema.String.check(Schema.makeFilter((value) => value.length <= 100 && /^[A-Za-z0-9_-]+={0,2}$/u.test(value) && value.replace(/^[A-Z]_/u, "").replace(/=+$/u, "").length >= 2 && value.replace(/^[A-Z]_/u, "").replace(/=+$/u, "").length % 4 !== 1, { expected: "the project authority names shaped repository ids still still holds once more" })),
+  repositoryNodeId: Schema.String.check(Schema.makeFilter((value) => value.length <= 100 && /^[A-Z]_[A-Za-z0-9_-]{4,}={0,2}$/u.test(value) && (!value.includes("=") || value.length % 4 === 0) && value.replace(/^[A-Z]_/u, "").replace(/=+$/u, "").length % 4 !== 1, { expected: "the project authority names shaped repository ids still still holds once more" })),
 });
 
 export const ProjectRecord = Schema.Struct({
