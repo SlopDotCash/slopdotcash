@@ -26,4 +26,5 @@ it(`refuses a project where the project slopbot ready label approvals count is a
   expect(projectOf(projectOfFields({ slopbot: { readyLabel: { approvals: "2" } } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ slopbot: { readyLabel: { approvals: null } } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ slopbot: { readyLabel: { approvals: true } } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ slopbot: { readyLabel: { approvals: -1 } } }))).toBeUndefined();
 });
