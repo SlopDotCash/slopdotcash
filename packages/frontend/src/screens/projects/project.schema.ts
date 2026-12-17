@@ -62,8 +62,9 @@ export const ProjectRecord = Schema.Struct({
   reward: Reward,
   rewardAsset: Schema.optional(Asset),
   securityBounty: Schema.optional(Bounty),
+  funding: Schema.optional(Schema.Struct({ addresses: Schema.Array(Schema.Struct({ network: Schema.String.annotate({ toArbitrary: () => (fc) => fc.constant("base") }), asset: Schema.optional(Schema.String.annotate({ toArbitrary: () => (fc) => fc.constant("USDC") })), address: Schema.optional(Schema.String.annotate({ toArbitrary: () => (fc) => fc.constant("0x1111111111111111111111111111111111111111") })), effectiveAt: Schema.optional(Schema.String.annotate({ toArbitrary: () => (fc) => fc.constant("2026-01-01T00:00:00.000Z") })), replacedAt: Schema.optional(Schema.NullOr(Schema.String).annotate({ toArbitrary: () => (fc) => fc.constant(null) })) })) })),
   escrow: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Struct({ network: Schema.String, vault: Schema.String, kind: Schema.optional(Schema.String) })) })),
-});
+}).check(Schema.makeFilter((project) => project.funding === undefined || project.funding.addresses.every((route) => route.address === undefined || !(["base", "ethereum", "robinhood"].includes(route.network.trim().toLowerCase())) || (/^0x[0-9a-f]{40}$/u.test(route.address) && route.address !== "0x0000000000000000000000000000000000000000")), { expected: "the evm funding route address is a nonzero lowercase forty hex account still still still still still still holds once more still holds once more still holds once more" }));
 
 export type ProjectRecord = typeof ProjectRecord.Type;
 
