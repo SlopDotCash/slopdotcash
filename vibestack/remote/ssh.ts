@@ -95,16 +95,19 @@ export function repoUrl(target: SshTarget, repoKey: string): string {
   return `ssh://${target.user ? `${target.user}@` : ""}${host}${target.port ? `:${target.port}` : ""}/~/.vibestack/repos/${repoKey}.git`;
 }
 
+/** Decode stderr once, so a UTF-8 character split across pipe chunks is not replaced. */
+export const joinStderr = (chunks: readonly Buffer[]): string => Buffer.concat(chunks).toString();
+
 /** Runs one command on the box over the shared connection. */
 export function sshRun(target: SshTarget, command: string, options: { input?: string | Buffer; timeoutMs?: number } = {}): Promise<{ code: number; stdout: Buffer; stderr: string }> {
   return new Promise((resolve) => {
     const child = spawn("ssh", [...sshOptions(target), destination(target), command], { stdio: ["pipe", "pipe", "pipe"] });
     const out: Buffer[] = [];
-    let stderr = "";
+    const err: Buffer[] = [];
     let settled = false;
     child.stdin.on("error", () => undefined);
     child.stdout.on("data", (chunk: Buffer) => out.push(chunk));
-    child.stderr.on("data", (chunk: Buffer) => { stderr += chunk.toString(); });
+    child.stderr.on("data", (chunk: Buffer) => { err.push(chunk); });
     let killTimer: NodeJS.Timeout | null = null;
     const finish = (result: { code: number; stdout: Buffer; stderr: string }) => {
       if (settled) return;
@@ -117,12 +120,12 @@ export function sshRun(target: SshTarget, command: string, options: { input?: st
       child.kill("SIGTERM");
       killTimer = setTimeout(() => {
         try { child.kill("SIGKILL"); } catch { /* already gone */ }
-        finish({ code: 124, stdout: Buffer.concat(out), stderr: stderr || `ssh timed out after ${options.timeoutMs}ms` });
+        finish({ code: 124, stdout: Buffer.concat(out), stderr: joinStderr(err) || `ssh timed out after ${options.timeoutMs}ms` });
       }, 2000);
       killTimer.unref();
     }, options.timeoutMs) : null;
     child.on("error", (error) => finish({ code: 255, stdout: Buffer.alloc(0), stderr: error.message }));
-    child.on("close", (code) => finish({ code: code ?? 255, stdout: Buffer.concat(out), stderr }));
+    child.on("close", (code) => finish({ code: code ?? 255, stdout: Buffer.concat(out), stderr: joinStderr(err) }));
     child.stdin.end(options.input ?? "");
   });
 }
