@@ -16,6 +16,7 @@ export interface PublicationInput {
 
 export type Unavailable =
   | { readonly reason: "commitNotFullSha" }
+  | { readonly reason: "revision" }
   | { readonly reason: "templatePath"; readonly role: Role }
   | { readonly reason: "templateFiles"; readonly role: Role; readonly failure: Exclude<VerifiedFiles, { kind: "verified" }> }
   | { readonly reason: "render"; readonly role: Role; readonly refusal: Exclude<Rendered, { kind: "rendered" }> }
@@ -217,6 +218,7 @@ function publishRole(input: PublicationInput, role: Role, binding: Binding): Rol
 export function buildProjectPublication(input: PublicationInput): Publication {
   if (!publishesGeneratedSkills(input.manifest)) return { kind: "unpublished" };
   if (!commitPattern.test(input.index.commit)) return unavailable({ reason: "commitNotFullSha" });
+  if (!Number.isSafeInteger(input.revision) || input.revision < 1) return unavailable({ reason: "revision" });
   const projectId = fieldOf(input.manifest, "id");
   if (!isProjectId(projectId)) return unavailable({ reason: "render", role: "contributor", refusal: { kind: "refusedManifest" } });
   const binding = { projectId, revision: input.revision, manifestSha256: input.manifestSha256 };
