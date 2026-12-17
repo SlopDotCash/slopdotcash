@@ -73,7 +73,8 @@ export const xVisibility = route({ ...points, method: "POST", path: "/api/v1/poi
 
 export schema WalletAddress { readonly address: string }
 export schema WalletChallengeIssued { readonly challengeId: string; readonly message: string; readonly expiresAt: string }
-export schema WalletSignature { readonly challengeId: string; readonly signature: string }
+const WalletSignatureNonemptyText = Schema.String.check(Schema.makeFilter((value: string) => value.length > 0))
+export schema WalletSignature { readonly challengeId: WalletSignatureNonemptyText; readonly signature: WalletSignatureNonemptyText }
 export schema WalletSignedIn { readonly signedIn: boolean; readonly githubLogin: string }
 export schema WalletSignInState { readonly enabled: boolean; readonly signedInWith: "github" | "wallet" }
 export schema WalletSignInChange { readonly enabled: boolean }
