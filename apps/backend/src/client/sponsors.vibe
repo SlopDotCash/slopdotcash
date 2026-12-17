@@ -104,10 +104,13 @@ export schema CreateSponsorProgrammeAnswer {
   readonly programme: SponsorProgrammeSummary
 }
 
+const SponsorDepositAmountText = Schema.String.check(Schema.makeFilter((value: string) => /^(0|[1-9][0-9]*)$/u.test(value)))
+const SponsorDepositMonthText = Schema.String.check(Schema.makeFilter((value: string) => /^[0-9]{4}-(0[1-9]|1[0-2])$/u.test(value)))
+const SponsorDepositNonemptyText = Schema.String.check(Schema.makeFilter((value: string) => value.length > 0))
 export schema RecordSponsorDepositBody {
-  readonly amountMinor: string
-  readonly month?: string | null
-  readonly txHash?: string | null
+  readonly amountMinor: SponsorDepositAmountText
+  readonly month?: SponsorDepositMonthText | null
+  readonly txHash?: SponsorDepositNonemptyText | null
   readonly note?: string
 }
 
