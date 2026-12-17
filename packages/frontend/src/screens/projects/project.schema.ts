@@ -47,6 +47,15 @@ const Participation = Schema.Union([
   Schema.Struct({ state: Schema.Literal("permission-required") }),
 ]);
 
+const InboundTerms = Schema.Struct({
+  mode: Schema.Literals(["license", "cla", "assignment", "dco", "mixed", "unknown"]),
+  acceptance: Schema.NullOr(Schema.String.check(Schema.makeFilter((value) => value.length >= 1 && value.length <= 240, { expected: "the project inbound terms mode matches its recorded instrument still" }))),
+  commitSha: Schema.NullOr(Schema.String.check(Schema.makeFilter((value) => /^[0-9a-f]{40}$/u.test(value), { expected: "the project inbound terms mode matches its recorded instrument still" }))),
+  fileSha256: Schema.NullOr(Schema.String.check(Schema.makeFilter((value) => /^[0-9a-f]{64}$/u.test(value), { expected: "the project inbound terms mode matches its recorded instrument still" }))),
+  termsUrl: Schema.NullOr(Schema.String),
+  version: Schema.NullOr(Schema.String.check(Schema.makeFilter((value) => value.length >= 1 && value.length <= 80, { expected: "the project inbound terms mode matches its recorded instrument still" }))),
+}).check(Schema.makeFilter((inbound) => { const recorded = [inbound.acceptance, inbound.commitSha, inbound.fileSha256, inbound.termsUrl, inbound.version]; return inbound.mode === "unknown" ? recorded.every((entry) => entry === null) : recorded.every((entry) => entry !== null); }, { expected: "the project inbound terms mode matches its recorded instrument still" }));
+
 export const ProjectRecord = Schema.Struct({
   id: Schema.String,
   slug: Schema.String,
@@ -62,8 +71,9 @@ export const ProjectRecord = Schema.Struct({
   reward: Reward,
   rewardAsset: Schema.optional(Asset),
   securityBounty: Schema.optional(Bounty),
+  terms: Schema.optional(Schema.Struct({ inbound: InboundTerms })),
   escrow: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Struct({ network: Schema.String, vault: Schema.String, kind: Schema.optional(Schema.String) })) })),
-});
+}).check(Schema.makeFilter((project) => { const inbound = project.terms?.inbound; if (inbound === undefined || inbound.mode === "unknown" || inbound.termsUrl === null || inbound.commitSha === null) return true; const primary = project.repositories[0]; const parsed = URL.parse(inbound.termsUrl); if (primary === undefined || parsed === null || parsed.origin !== "https://github.com" || parsed.username !== "" || parsed.password !== "" || parsed.hash !== "") return false; return [primary.id, ...(primary.aliases ?? [])].some((repositoryId) => { const bound = `/${repositoryId}/blob/${inbound.commitSha}/`; return parsed.pathname.startsWith(bound) && parsed.pathname.length > bound.length; }); }, { expected: "the project inbound terms mode matches its recorded instrument still" }));
 
 export type ProjectRecord = typeof ProjectRecord.Type;
 
