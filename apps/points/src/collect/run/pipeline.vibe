@@ -622,7 +622,7 @@ effect function completedGeneration(request: CollectRequest, bounds: WindowBound
     ...(directCommits.records.length === 0 ? {} : { directCommitRecords: directCommits.records }),
     ...(directCommits.actors.length === 0 ? {} : { directCommitActors: directCommits.actors }),
   }
-  if (request.onSaved !== undefined && reuse === undefined) try request.onSaved({ stage: "everything", collection })
+  if (request.onSaved !== undefined) try request.onSaved({ stage: "everything", collection })
   if (request.onPhase !== undefined) try request.onPhase("assembling the snapshot")
   const raw = try (try SnapshotAssembly).assemble(collection)
   const censuses = censusesOf(work)
@@ -687,15 +687,15 @@ export effect function collectRun(given: CollectRequest) {
   const nowMs = request.cutoffMs ?? clockMs
   const bounds = try windowBounds(nowMs)
   const registry = try readRegistry(request.registryPath)
-  const base = mode === "delta" ? request.base : undefined
-  if (mode === "delta" && base === undefined) throw new CollectUsage({ message: "A delta collection needs a base" })
+  const resume = request.resume
+  if (resume?.stage === "evidence" && mode === "delta") throw new CollectUsage({ message: "A delta collection finishes only a saved read with everything in it" })
+  const base = mode === "delta" && resume === undefined ? request.base : undefined
+  if (mode === "delta" && resume === undefined && base === undefined) throw new CollectUsage({ message: "A delta collection needs a base" })
   const unusable = base === undefined ? undefined : deltaBaseProblem(base, request.implementation !== undefined)
   if (unusable !== undefined) throw new CollectUsage({ message: `A delta collection cannot use this base: ${unusable}; read everything instead` })
   const window = try windowRun()
   try startWindow(window, bounds)
   const output = request.output ?? defaultSnapshotPath
-  const resume = request.resume
-  if (resume !== undefined && mode === "delta") throw new CollectUsage({ message: "A delta collection cannot finish a saved read" })
   const refresh = effect {
     if (resume !== undefined) return try recollectedOnce((recollection) => resumedGeneration(request, bounds, registry, recollection, resume))
     if (base === undefined) return try recollectedOnce((recollection) => generation(request, bounds, registry, recollection))
