@@ -740,7 +740,14 @@ one, and the item that owns a changed review or comment. Every item the
 closure reaches through a group, and every changed item, is followed one
 reference step (what its own text and links name, and what names it); an
 item reached only through a reference is not followed further by
-reference. An event-log record that carries a repository node id is matched
+reference. An item the base holds that the closure reaches only through a
+reference the base's own records already hold is carried from the base and
+not read again: its own update time, head and state did not change, or a
+source above would have named it, and a mention that was already in the
+base is already in its record. A mention a changed item's new text adds, and
+a link to an item the base does not hold, are still read (operator decision,
+17 December 2026: of 38,123 ids one delta read, 13,519 were pull requests
+reached only through such a mention). An event-log record that carries a repository node id is matched
 to a registered repository by that id alone; a record without one is
 matched by the registered name or an alias, because a wrong match can only
 cause more reading. When a relation
@@ -788,7 +795,9 @@ merged set, with the base's review counts for carried pull requests and new
 counts for those read again; a carried pull request whose kind of record
 changes is read again, and so is a closed issue a merged pull request newly
 closes. The relation closure is applied again to the merged records, and
-every item it newly reaches is read too, until nothing new is reached. Each
+every item it newly reaches is read too, until nothing new is reached; a
+reference the base's records already held still carries an item the base
+holds. Each
 later round reads only the items newly reached, and those read earlier whose
 kind of record changed, and adds them to what was already read. A delta reads
 at most six rounds and at most 80,000 items again; past either limit it stops
