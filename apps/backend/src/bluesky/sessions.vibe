@@ -4,7 +4,8 @@ import { D1, first, sql } from "@repo/platform/d1"
 import { flowSeconds, refreshClaimSeconds, sessionEnd } from "../../gen/backend__blueskyReply.effect.vibe"
 import type { PrivateJwk } from "./es256.ts"
 
-schema SealedKey { readonly kty: "EC"; readonly crv: "P-256"; readonly x: string; readonly y: string; readonly d: string }
+const SealedKeyNonemptyText = Schema.String.check(Schema.makeFilter((value: string) => value.length > 0))
+export schema SealedKey { readonly kty: "EC"; readonly crv: "P-256"; readonly x: SealedKeyNonemptyText; readonly y: string; readonly d: string }
 schema FlowSecrets { readonly verifier: string; readonly key: SealedKey }
 schema SessionSecrets { readonly accessToken: string; readonly refreshToken: string; readonly key: SealedKey }
 schema FlowRow { readonly sealed: string; readonly did: string; readonly data_server: string; readonly issuer: string; readonly handle: string; readonly token_endpoint: string; readonly auth_nonce: string | null; readonly return_to: string }

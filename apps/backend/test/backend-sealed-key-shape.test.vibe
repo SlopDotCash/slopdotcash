@@ -1,0 +1,11 @@
+// spec/backend/blueskyReply.md, "A session lives at most fourteen days and ends at sign-out or a refused refresh"
+import { assert, describe, it } from "@effect/vitest"
+import { SealedKey } from "../src/bluesky/sessions.vibe"
+
+describe("sealed key shape", () => {
+  it("names its shaped fields", () => {
+    const good = { kty: "EC", crv: "P-256", x: "x1", y: "y1", d: "d1" }
+    assert.strictEqual(Schema.is(SealedKey)(good), true)
+    assert.strictEqual(Schema.is(SealedKey)({ kty: "EC", crv: "P-256", x: "", y: "y1", d: "d1" }), false)
+  })
+})
