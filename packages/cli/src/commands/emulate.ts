@@ -30,9 +30,10 @@ export async function runEmulate(
   ctx: CliContext,
 ): Promise<CommandResult> {
   const { findUnexpectedEmulatePositional, runEmulateCommand } = await import("vibestack/emulate");
+  const service = flags.service?.trim();
   const subcommand = positionals[0];
   if (subcommand !== undefined) {
-    const unexpected = findUnexpectedEmulatePositional(subcommand, positionals.slice(1), flags.service);
+    const unexpected = findUnexpectedEmulatePositional(subcommand, positionals.slice(1), service);
     if (unexpected !== undefined) {
       return { ok: false, message: `Unexpected positional argument "${unexpected}".`, exitCode: 2 };
     }
@@ -76,7 +77,7 @@ export async function runEmulate(
     positionals,
     strings: [
       ["--manifest", flags.manifest],
-      ["--service", flags.service],
+      ["--service", service],
       ["--url", flags.url],
       ["--method", flags.method],
       ["--body", flags.body],
