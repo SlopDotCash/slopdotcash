@@ -1,6 +1,6 @@
 // spec/points/journal.md, "Public totals are views of the latest revisions, with penalties bounded by the month's credit"; spec/frontend/projections.md, "Monthly and lifetime standings sum the same accepted-work history"; spec/frontend/projections.md, "A public ranking leaves out the owner accounts and ranks everyone else among themselves"
 import { describe, expect, it } from "vitest";
-import { type JournalRow, standingHistory, standingRows } from "../src/screens/points/standings.ts";
+import { compareDatedAwards, compareStandingRows, type JournalRow, standingHistory, standingRows, summaryHistory } from "../src/screens/points/standings.ts";
 
 const alice = { id: "U_alice", login: "alice" };
 const bob = { id: "U_bob", login: "bob" };
@@ -116,5 +116,39 @@ describe("slop333 standings counted totals", () => {
       row("k-ev", "evidence", 30, { sourceId: "ev-1", workUnitId: "wu-ev" }),
       row("k-pay", "payout-received", 25, { sourceId: "payout-1", workUnitId: "wu-pay" }),
     ], at)).toEqual([["alice", 10]]);
+  });
+});
+
+describe("standings tie and award order", () => {
+  it("tied contributors order by actor ID code units, so the displayed order and the top-ten boundary do not depend on the viewer's collation (spec/frontend/projections.md, \"Monthly and lifetime standings sum the same accepted-work history\")", () => {
+    const lower = { actor: { id: "U_ix9AAA", login: "lower" }, total: 30 };
+    const upper = { actor: { id: "U_Ix9AAA", login: "upper" }, total: 30 };
+    const higher = { actor: { id: "U_zzz", login: "higher" }, total: 50 };
+    expect(standingRows(summaryHistory([lower, upper, higher]), "lifetime", Date.parse(at)).map((r) => [r.rank, r.actor.id, r.points])).toEqual([[1, "U_zzz", 50], [2, "U_Ix9AAA", 30], [2, "U_ix9AAA", 30]]);
+    expect(compareStandingRows({ points: 30, actor: upper.actor }, { points: 30, actor: lower.actor })).toBeLessThan(0);
+    expect(compareStandingRows({ points: 30, actor: lower.actor }, { points: 30, actor: lower.actor })).toBe(0);
+  });
+
+  it("a member's awards list newest first by instant, so a fractional-second award does not fall behind an earlier plain-second one (spec/points/journal.md, \"Public totals are views of the latest revisions, with penalties bounded by the month's credit\")", () => {
+    const plain = { occurredAt: "2026-11-10T00:00:00Z", amount: 10 };
+    const fractional = { occurredAt: "2026-11-10T00:00:00.500Z", amount: 20 };
+    const laterDay = { occurredAt: "2026-11-11T00:00:00.000Z", amount: 30 };
+    expect([plain, fractional, laterDay].sort(compareDatedAwards).map((a) => a.amount)).toEqual([30, 20, 10]);
+    const history = standingHistory({ generatedAt: at, revisions: [
+      row("k-plain", "merged-pull-request", 10, { occurredAt: plain.occurredAt }),
+      row("k-frac", "merged-pull-request", 20, { occurredAt: fractional.occurredAt }),
+    ] });
+    expect(history.members[0]?.awards.map((a) => a.amount)).toEqual([20, 10]);
+  });
+
+  it("awards whose timestamps do not parse still order newest-first by spelling, never oldest-first (spec/points/journal.md, \"Public totals are views of the latest revisions, with penalties bounded by the month's credit\")", () => {
+    const earlier = { occurredAt: "2026-11-09T00:00:00-not-a-date", amount: 10 };
+    const later = { occurredAt: "2026-11-10T00:00:00-not-a-date", amount: 20 };
+    expect(compareDatedAwards(later, earlier)).toBeLessThan(0);
+    expect(compareDatedAwards(earlier, later)).toBeGreaterThan(0);
+    expect([earlier, later].sort(compareDatedAwards).map((a) => a.amount)).toEqual([20, 10]);
+    const plain = { occurredAt: "2026-11-10T00:00:00Z", amount: 30 };
+    const fractional = { occurredAt: "2026-11-10T00:00:00.000Z", amount: 40 };
+    expect([plain, fractional].sort(compareDatedAwards).map((a) => a.amount)).toEqual([30, 40]);
   });
 });
