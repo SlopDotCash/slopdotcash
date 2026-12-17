@@ -41,7 +41,7 @@ export default {
       const account = await rpc("getAccountInfo", [mint,{commitment:"finalized",encoding:"base64"}]);
       const first = await rpc("getFirstAvailableBlock", []);
       row.mainnet = chain === genesis;
-      row.finalizedSlot = Number.isSafeInteger(slot) ? slot : null;
+      row.finalizedSlot = Number.isSafeInteger(slot) && slot >= 0 ? slot : null;
       row.finalizedBlock = typeof block?.blockhash === "string" && typeof block?.previousBlockhash === "string";
       row.mintVerified = account?.value?.owner === "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA" && account.value.executable === false && Array.isArray(account.value.data) && account.value.data[1] === "base64" && typeof account.value.data[0] === "string" && account.value.data[0].length <= 112 && (() => { try { return atob(account.value.data[0]).length === 82; } catch { return false; } })();
       row.firstAvailableSlot = Number.isSafeInteger(first) && first >= 0 ? first : null;
