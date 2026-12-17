@@ -59,4 +59,15 @@ describe("device reuse commands", () => {
       "pnpm cli device --android --app apps/plain-app --port 5173",
     ]);
   });
+
+  test("uses the equals form for a dash-leading app path so the printed command parses", async () => {
+    expect(await reuseCommands("--ios")).toEqual([
+      "pnpm cli device --ios --app=--ios --port 5173",
+      "pnpm cli device --android --app=--ios --port 5173",
+    ]);
+    expect(await reuseCommands("-x")).toEqual([
+      "pnpm cli device --ios --app=-x --port 5173",
+      "pnpm cli device --android --app=-x --port 5173",
+    ]);
+  });
 });
