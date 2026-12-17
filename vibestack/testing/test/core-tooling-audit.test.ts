@@ -144,6 +144,28 @@ describe("redact.ts secret leak and DAG fixes", () => {
     expect(findSecrets({ session_id: value }).length).toBeGreaterThan(0);
     expect(redactPayload({ session_count: 3 })).toEqual({ session_count: 3 });
   });
+
+  it("redacts Permit, AuthZed SpiceDB, Tesseral and SuperSend credentials", () => {
+    const tokens = [
+      "permit_key_Ab1Cd2Ef3Gh4Ij5Kl6Mn7Op8",
+      "permit_key_Zy9Xw8Vu7Ts6Rq5Po4Nm3Lk2Jh1",
+      "sdbst_h256_Ab1Cd2Ef3Gh4Ij5Kl6Mn7Op8Qr9S",
+      "sdbst_h256_Ab1/Cd2+Ef3Gh4Ij5Kl6Mn7Op8",
+      "tesseral_secret_key_Ab1Cd2Ef3Gh4Ij5Kl6Mn7Op8Qr9S",
+      "tesseral_secret_key_Zy9Xw8Vu7Ts6Rq5Po4Nm3Lk2Jh1G",
+      "ABC1234-DEF5678-GHI9012-JKL345",
+      "XYZ9876-UVW5432-RST1098-QPO765",
+    ];
+    for (const token of tokens) {
+      expect(redactStringSecrets(`leak ${token} end`)).toBe("leak [REDACTED] end");
+      expect(findSecrets({ note: token }).length).toBeGreaterThan(0);
+      expect(findSecrets(redactPayload({ note: token }))).toEqual([]);
+    }
+    const benign =
+      "permit_key_short permit_key_abcdefghijklmnopqrst sdbst_h256_short sdbst_h256_abcdefghijklmnopqrst tesseral_secret_key_short tesseral_secret_key_abcdefghijklmnopqrst ABCDEFG-HIJKLMN-OPQRSTU-VWXYZA abc1234-def5678-ghi9012-jkl345 ABC123-DEF5678-GHI9012-JKL345";
+    expect(redactStringSecrets(benign)).toBe(benign);
+    expect(findSecrets({ note: benign })).toEqual([]);
+  });
 });
 
 describe("eslint.ts security, bypass, and false-positive fixes", () => {
