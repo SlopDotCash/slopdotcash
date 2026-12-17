@@ -1,7 +1,9 @@
 // spec/backend/accounts.md, "A web sign-in consumes one web assertion and opens a public membership"; spec/backend/accounts.md, "Active memberships are public and a hide request is refused"; spec/backend/accounts.md, "Public reads show only public open members and never publish anything"; spec/backend/accounts.md, "Confirmed closure ends every session, hides the membership, disconnects X and withdraws both email consents"; spec/backend/xConnection.md, "A start replaces the member's earlier flows and binds the originating session"
 import { type AnyRoute, route } from "@repo/platform/route"
 
-export schema MemberActor { readonly id: string; readonly login: string }
+const MemberActorIdText = Schema.String.check(Schema.makeFilter((value: string) => /^[1-9][0-9]{0,19}$/u.test(value)))
+const MemberActorLoginText = Schema.String.check(Schema.makeFilter((value: string) => /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$/u.test(value)))
+export schema MemberActor { readonly id: MemberActorIdText; readonly login: MemberActorLoginText }
 
 export schema PublicMember {
   readonly actor: MemberActor
