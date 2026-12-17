@@ -30,4 +30,7 @@ it('refuses a project where the project repository github ids are unique across 
   expect(projectOf(projectOfFields({ repositories: [{ id: "demo/demo" }, { id: "demo/other", githubId: "123" }, { id: "demo/third", githubId: "+0123" }] }))).toBeUndefined();
   expect(projectOf(projectOfFields({ repositories: [{ id: "demo/demo" }, { id: "demo/other", githubId: "0" }, { id: "demo/third", githubId: "+0" }] }))).toBeUndefined();
   expect(projectOf(projectOfFields({ repositories: [{ id: "demo/demo" }, { id: "demo/other", githubId: "0" }, { id: "demo/third", githubId: "000" }] }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ repositories: [{ id: "demo/demo" }, { id: "demo/other", githubId: "" }] }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ repositories: [{ id: "demo/demo" }, { id: "demo/other", githubId: "abc" }] }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ repositories: [{ id: "demo/demo" }, { id: "demo/other", githubId: "0" }] }))).toBeUndefined();
 });
