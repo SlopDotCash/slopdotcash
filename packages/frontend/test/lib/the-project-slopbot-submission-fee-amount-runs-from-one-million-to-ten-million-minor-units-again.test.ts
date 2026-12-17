@@ -19,8 +19,9 @@ it('reads a project where the project slopbot submission fee amount runs from on
   expect(projectOf(projectOfFields({ slopbot: { submissionFee: { enabled: true, amountMinor: "1000000" } } }))).toBeDefined();
   expect(projectOf(projectOfFields({ slopbot: { submissionFee: { enabled: true, amountMinor: "10000000" } } }))).toBeDefined();
   expect(projectOf(projectOfFields({ slopbot: { submissionFee: { enabled: false } } }))).toBeDefined();
-  expect(projectOf(projectOfFields({ slopbot: { submissionFee: { enabled: false, amountMinor: "500000" } } }))).toBeDefined();
   expect(projectOf(projectOfFields({}))).toBeDefined();
+  expect(projectOf(projectOfFields({ slopbot: { submissionFee: { enabled: true } } }))).toBeDefined();
+  expect(projectOf(projectOfFields({ slopbot: { submissionFee: { enabled: false, amountMinor: "2000000" } } }))).toBeDefined();
 });
 
 it('refuses a project where the project slopbot submission fee amount runs from one million to ten million minor units does not hold (spec/frontend/projections.md, "Project visibility, collection and installation have separate predicates")', () => {
@@ -28,4 +29,5 @@ it('refuses a project where the project slopbot submission fee amount runs from 
   expect(projectOf(projectOfFields({ slopbot: { submissionFee: { enabled: true, amountMinor: "10000001" } } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ slopbot: { submissionFee: { enabled: true, amountMinor: "02000000" } } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ slopbot: { submissionFee: { enabled: true, amountMinor: "0" } } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ slopbot: { submissionFee: { enabled: false, amountMinor: "500000" } } }))).toBeUndefined();
 });
