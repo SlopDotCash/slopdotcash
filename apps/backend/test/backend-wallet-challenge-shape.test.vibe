@@ -1,0 +1,11 @@
+// spec/backend/wallets.md, "Story: Replace a payout wallet without losing the current destination"
+import { assert, describe, it } from "@effect/vitest"
+import { WalletChallenge } from "../src/client/wallets.vibe"
+
+describe("wallet challenge shape", () => {
+  it("names its shaped fields", () => {
+    const good = { challengeId: "c1", message: "sign", address: "0xabc", chain: "base", expiresAt: "2026-12-17T00:00:00Z" }
+    assert.strictEqual(Schema.is(WalletChallenge)(good), true)
+    assert.strictEqual(Schema.is(WalletChallenge)({ challengeId: "", message: "", address: "", chain: "", expiresAt: "soon" }), false)
+  })
+})

@@ -49,12 +49,14 @@ export schema PossessionChallengeIssued {
 
 export schema RegisteredWallet { readonly claimId: string }
 
+const WalletChallengeNonemptyText = Schema.String.check(Schema.makeFilter((value: string) => value.length > 0))
+const WalletChallengeInstantText = Schema.String.check(Schema.makeFilter((value: string) => Number.isFinite(Date.parse(value))))
 export schema WalletChallenge {
-  readonly challengeId: string
-  readonly message: string
-  readonly address: string
-  readonly chain: string
-  readonly expiresAt: string
+  readonly challengeId: WalletChallengeNonemptyText
+  readonly message: WalletChallengeNonemptyText
+  readonly address: WalletChallengeNonemptyText
+  readonly chain: WalletChallengeNonemptyText
+  readonly expiresAt: WalletChallengeInstantText
 }
 
 export schema WalletAuthorized { readonly authorized: boolean }
