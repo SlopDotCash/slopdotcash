@@ -15,7 +15,7 @@ const Asset = Schema.Struct({
   decimals: Schema.Number,
 });
 
-const Budget = Schema.Struct({ committedMinor: Schema.String, fundingState: Schema.Literals(["pledged", "committed"]), monthlyCapDisplay: Schema.String });
+const Budget = Schema.Struct({ committedMinor: Schema.String, fundingState: Schema.Literals(["pledged", "committed"]), monthlyCapDisplay: Schema.String, effectiveAt: Schema.optional(Schema.String) }).check(Schema.makeFilter((budget) => budget.effectiveAt === undefined || (/^\d{4}-(?:0[1-9]|1[0-2])-01T00:00:00\.000Z$/u.test(budget.effectiveAt) && Number.isFinite(Date.parse(budget.effectiveAt)) && new Date(budget.effectiveAt).toISOString() === budget.effectiveAt), { expected: "the review budget takes effect at a month start still" }));
 
 const Reward = Schema.Struct({
   kind: Schema.Literals(["monthly-pool", "external-prize-share"]),
