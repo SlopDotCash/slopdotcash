@@ -15,7 +15,7 @@ const Asset = Schema.Struct({
   decimals: Schema.Number,
 });
 
-const Budget = Schema.Struct({ committedMinor: Schema.String, fundingState: Schema.Literals(["pledged", "committed"]), monthlyCapDisplay: Schema.String });
+const Budget = Schema.Struct({ committedMinor: Schema.String, fundingState: Schema.Literals(["pledged", "committed"]), monthlyCapDisplay: Schema.String, unusedFunds: Schema.optional(Schema.String) }).check(Schema.makeFilter((budget) => budget.unusedFunds === undefined || budget.unusedFunds === "rollover-without-cap-increase", { expected: "the review budget unused funds roll over with no cap increase still holds once more still holds" }));
 
 const Reward = Schema.Struct({
   kind: Schema.Literals(["monthly-pool", "external-prize-share"]),
