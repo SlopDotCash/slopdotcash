@@ -45,8 +45,9 @@ export function withinNetworkRange(value: bigint, family: Family): boolean {
 
 /** @throws {never} */
 export function parseBaseUnits(text: string, maximum: bigint = MAX_BASE_UNITS): bigint | undefined {
-  if (text.length > maximum.toString().length || !CANONICAL.test(text)) return undefined;
-  const value = BigInt(text);
+  const trimmed = text.trim();
+  if (trimmed.length > maximum.toString().length || !CANONICAL.test(trimmed)) return undefined;
+  const value = BigInt(trimmed);
   return value <= maximum ? value : undefined;
 }
 
