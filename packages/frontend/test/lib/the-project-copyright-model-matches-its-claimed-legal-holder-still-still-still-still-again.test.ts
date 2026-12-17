@@ -31,4 +31,7 @@ it('refuses a project where the project copyright model matches its claimed lega
   expect(projectOf(projectOfFields({ terms: { copyright: { model: "sponsor-owned", claimedLegalHolder: " " } } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ terms: { copyright: { model: "sponsor-owned", claimedLegalHolder: "\t" } } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ terms: { copyright: { model: "sponsor-owned", claimedLegalHolder: "x".repeat(241) } } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ terms: { copyright: { model: "sponsor-owned", claimedLegalHolder: "\u200B" } } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ terms: { copyright: { model: "sponsor-owned", claimedLegalHolder: "\u2060" } } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ terms: { copyright: { model: "sponsor-owned", claimedLegalHolder: "\u200B \u200B" } } }))).toBeUndefined();
 });
