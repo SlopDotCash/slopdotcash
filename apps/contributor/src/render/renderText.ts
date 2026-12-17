@@ -63,6 +63,7 @@ export function branchCode(value: string): string {
 /** @throws {never} */
 //@ pure
 export function withoutTokenFrom(text: string, token: string, i: number): string {
+  if (token.length === 0) return text.slice(i);
   //@ requires token.length > 0 && 0 <= i && i <= text.length
   //@ decreases text.length - i
   if (i === text.length) {
@@ -139,6 +140,7 @@ export function substitutedFrom(text: string, values: Placeholders, i: number): 
 
 /** @throws {never} */
 export function withoutToken(text: string, token: string): string {
+  if (token.length === 0) return text;
   //@ requires token.length > 0
   //@ ensures \result === withoutTokenFrom(text, token, 0)
   let out = "";
