@@ -133,6 +133,8 @@ describe(`Find what changed since the base (${rule})`, () => {
           { seq: 5, event: "issue_comment", action: "created", repositoryNodeId: "R_elsewhere", repository: repository, itemNumber: world.pulls.paired, nodeIds: ["PR_elsewhere"], receivedAt: after(6) },
         )
         const read = try delta(world, log, base)
+        log.logFailures = 2
+        const retried = try delta(world, log, base)
         const nameless = deltaWorld(world)
         nameless.events.push({ seq: 6, event: "pull_request", action: "edited", repository: "ADA/Widgets", itemNumber: world.pulls.bulk, nodeIds: [], receivedAt: after(7) })
         const byName = try delta(world, nameless, base)
@@ -145,6 +147,7 @@ describe(`Find what changed since the base (${rule})`, () => {
           assert.isFalse(read.changed.nodeIds.has("PR_elsewhere"))
           assert.strictEqual(read.changed.sources.search, 0)
           assert.deepStrictEqual([read.changed.logSeq, read.changed.sources.logRead], [5, true])
+          assert.deepStrictEqual([retried.changed.logSeq, retried.changed.sources.logRead], [5, true])
           assert.deepStrictEqual([...byName.changed.nodeIds], [world.ids.bulk])
           assert.deepStrictEqual([down.changed.logSeq, down.changed.sources.logRead, down.changed.sources.log, down.changed.nodeIds.size], [3, false, 0, 0])
         })

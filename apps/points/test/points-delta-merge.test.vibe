@@ -21,7 +21,7 @@ import { snapshotAssembly } from "../src/score/assemble/assemble.vibe"
 import { windowBounds } from "../src/window/window.vibe"
 import { acceptedReviewHistoryJson, registryOrigin, repositoryRegistry } from "./support/catchup3-e1/world.ts"
 import { scoringInputs } from "./support/catchup3-e1/scoring.vibe"
-import { closeQuietly, deltaWorld, editBody, mergedPull, nodeIdOf, openItems, recordingProbes, touch } from "./support/delta/world.ts"
+import { closeQuietly, commentNodes, deltaWorld, editBody, mergedPull, nodeIdOf, openItems, recordingProbes, touch } from "./support/delta/world.ts"
 import { type Seeded, day, repository, seeded, start } from "./support/u5/github.ts"
 
 error NoCollection { message: string }
@@ -211,6 +211,23 @@ describe(`Merge a delta into the base (${rule})`, () => {
           assert.deepStrictEqual(probes[1], [world.ids.bulk])
           assert.isFalse(probes[0]?.includes(world.ids.bulk))
           assert.deepStrictEqual(scored(delta.raw), scored(full.raw))
+        })
+      })
+    }
+  })
+
+  it.live("a changed comment deleted on GitHub beside one still there leaves the delta reading the rest", () => effect {
+    const world = try Effect.try(() => seeded())
+    provide layers(world) {
+      try scoped(effect {
+        const base = try savedBase((try collected(world, start)).collection)
+        try Effect.try(() => touch(world, world.pulls.stacked, after(10)))
+        const cutoff = start + 60 * minute
+        const full = try collected(world, cutoff)
+        const delta = try collected(world, cutoff, { mode: "delta", base: { ...base, dirty: ["IC_live", "IC_deleted"] } }, (fetcher) => commentNodes(fetcher, "IC_live", "IC_deleted"))
+        try check(() => {
+          assert.deepStrictEqual(scored(delta.raw), scored(full.raw))
+          assert.strictEqual(delta.collection.work.outcomes.find((outcome) => outcome.id === world.ids.stacked)?.updatedAt, after(10))
         })
       })
     }
