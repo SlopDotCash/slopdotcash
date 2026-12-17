@@ -59,9 +59,13 @@ export function monthBounds(projectId: string, publicMonths: ReadonlyArray<strin
   const firstPeriod = formatPeriod(FIRST_PERIOD);
   const earliest = months[0];
   const latest = months.at(-1);
-  const current = parsePeriod(new Date(nowMs).toISOString().slice(0, 7));
+  // An out-of-range nowMs (NaN, an infinity, past the Date range) has no
+  // ISO spelling: toISOString throws RangeError, breaking the never-throws
+  // contract above. Read it as the epoch, the fallback isoOf below uses.
+  const safeNowMs = Number.isNaN(new Date(nowMs).getTime()) ? 0 : nowMs;
+  const current = parsePeriod(new Date(safeNowMs).toISOString().slice(0, 7));
   const lastClosed = current === undefined ? firstPeriod : shiftMonth(formatPeriod(current), -1);
-  const reachable = lastReachableMonth(projectId, Math.floor(nowMs / 1000), parsePeriod(lastClosed) ?? FIRST_PERIOD);
+  const reachable = lastReachableMonth(projectId, Math.floor(safeNowMs / 1000), parsePeriod(lastClosed) ?? FIRST_PERIOD);
   const last = isPeriod(reachable) ? formatPeriod(reachable) : lastClosed;
   const first = earliest !== undefined && earliest < firstPeriod ? earliest : firstPeriod;
   const recordedElizaOctober = projectId === "eliza" && lastClosed >= elizaOctober && cycleCaps?.some(({ cycleId }) => cycleId === elizaOctober) === true;
