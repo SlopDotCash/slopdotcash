@@ -17,4 +17,13 @@ describe("parseTomlStringArray", () => {
     expect(parseTomlStringArray("[workspace]\nmembers = 3\nexclude = ['crates/b']", workspace, "members")).toEqual([]);
     expect(parseTomlStringArray('[workspace]\nexclude = ["crates/b"]\nmembers = ["crates/a"]', workspace, "members")).toEqual(["crates/a"]);
   });
+
+  it("reads the spaced and quoted spellings TOML allows for the same table and key", () => {
+    expect(parseTomlStringArray('[ workspace ]\nmembers = ["crates/a"]', workspace, "members")).toEqual(["crates/a"]);
+    expect(parseTomlStringArray('["workspace"]\nmembers = ["crates/a"]', workspace, "members")).toEqual(["crates/a"]);
+    expect(parseTomlStringArray('[workspace]\n"members" = ["crates/a"]', workspace, "members")).toEqual(["crates/a"]);
+    const wheel = /^\[tool\.hatch\.build\.targets\.wheel\]$/i;
+    expect(parseTomlStringArray("[tool . hatch . build . targets . wheel]\npackages = ['src/pkg']", wheel, "packages")).toEqual(["src/pkg"]);
+    expect(parseTomlStringArray('[other]\nmembers = ["crates/a"]', workspace, "members")).toEqual([]);
+  });
 });

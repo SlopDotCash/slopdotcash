@@ -555,12 +555,12 @@ export function parseTomlStringArray(content: string, sectionHeaderRe: RegExp, k
     if (!line) continue;
     if (line.startsWith("[")) {
       if (collecting) break;
-      inSection = sectionHeaderRe.test(line);
+      inSection = sectionHeaderRe.test(tomlHeader(line));
       continue;
     }
     if (!inSection) continue;
     if (!collecting) {
-      const m = new RegExp(`^${keyName}\\s*=\\s*(.*)$`).exec(line);
+      const m = new RegExp(`^(?:"${keyName}"|'${keyName}'|${keyName})\\s*=\\s*(.*)$`).exec(line);
       if (!m) continue;
       if (m[1]!.trim() && !m[1]!.trimStart().startsWith("[")) continue;
       collecting = true;
@@ -579,6 +579,31 @@ export function parseTomlStringArray(content: string, sectionHeaderRe: RegExp, k
     }
   }
   return results;
+}
+
+/** A section header in the plain `[a.b]` spelling callers' patterns name: TOML also allows spaces around the
+ * brackets and dots and quoted key parts (`[ workspace ]`, `["tool".hatch]`), which name the same table. */
+function tomlHeader(line: string): string {
+  if (!line.endsWith("]")) return line;
+  const inner = line.slice(1, -1);
+  const parts: string[] = [];
+  let part = "";
+  let quote = "";
+  for (let i = 0; i < inner.length; i++) {
+    const ch = inner[i]!;
+    if (quote === "\"" && ch === "\\") { part += ch + (inner[i + 1] ?? ""); i++; }
+    else if (quote && ch === quote) { quote = ""; part += ch; }
+    else if (!quote && (ch === "\"" || ch === "'")) { quote = ch; part += ch; }
+    else if (!quote && ch === ".") { parts.push(part); part = ""; }
+    else part += ch;
+  }
+  parts.push(part);
+  const bare = parts.map((raw) => {
+    const trimmed = raw.trim();
+    const quoted = /^"([^"]*)"$/.exec(trimmed) ?? /^'([^']*)'$/.exec(trimmed);
+    return quoted ? quoted[1]! : trimmed;
+  });
+  return `[${bare.join(".")}]`;
 }
 
 function stripTomlComment(line: string): string {
