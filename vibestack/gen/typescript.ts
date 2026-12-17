@@ -56,6 +56,13 @@ export function typescript({ header, typedefs, vals, funs, sig, typeOf, doc, loc
   };
   // Who sent an event is never part of it: the program passes it to `enabled` and `step` from what it trusts.
   const carried = (t: Transition) => t.params.filter((p) => p.name !== SENDER);
+  if (roles.stateType) {
+    for (const t of transitions) {
+      if (carried(t).some((p) => p.name === "type")) {
+        throw new Error(`transition ${t.name} in ${source} has a parameter named "type", which would overwrite the event tag; rename it`);
+      }
+    }
+  }
   const by = sender ? `, ${SENDER}: ${tsType(sender)}` : "";
   const out: string[] = [...header, ``, ...typedefs.map((d) => doc(d.name) + declaration(d, !print.proof))];
   // Only in the code Node runs: what a predicate on a sum narrows to, for the shell to name.
