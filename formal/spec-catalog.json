@@ -3,7 +3,7 @@
   "specs": [
     {
       "path": "spec/app/index.md",
-      "sha256": "bb17ce8eeb908eff1d782c9123129a7f761da6c8115b44acc0c7759c2fbaa07b",
+      "sha256": "90f9a13d905e3ef4b1114ff336cc498811a7d34642d7cf0f4f7ce2535b609146",
       "module": "app",
       "stories": [
         {
@@ -78,14 +78,14 @@
         },
         {
           "heading": "Story: Open a page by its address / The blog addresses are unknown to the shell",
-          "line": 211,
+          "line": 213,
           "definitions": [
             "lawBlogAddressesAreUnknownToTheShell"
           ]
         },
         {
           "heading": "Story: Open a page by its address / Every kind of page can be reached",
-          "line": 224,
+          "line": 226,
           "definitions": [
             "sometimesHome",
             "sometimesHowItWorks",
@@ -124,7 +124,7 @@
         },
         {
           "target": "../frontend/blog.md",
-          "line": 216
+          "line": 218
         }
       ]
     },
