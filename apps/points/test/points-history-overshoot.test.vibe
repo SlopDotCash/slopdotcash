@@ -1,0 +1,72 @@
+// spec/slopbot/valueHistory.md, "Each page agrees with the first through sequence and total count"; spec/slopbot/publicFeeds.md, "A whole-journal page serves one registered repository's records up to a through bound"
+import { assert, it } from "@effect/vitest"
+import { webCrypto } from "@repo/platform/crypto"
+import { outboundVia } from "@repo/platform/http"
+import { valueJournal, workUnitHistory, workUnitJournal } from "../src/collect/feeds/value.vibe"
+import { historyRow, jointPage, scripted } from "./support/u6/feeds.ts"
+
+const source = { repository: "ada/widgets", pinnedNodeId: "R_widgets" }
+const jointUrl = (pull: number, after: number, through?: number) => `https://slopbot.slop.cash/v1/work-unit-assessments?repositoryNodeId=R_widgets&pull=${pull}&after=${after}${through === undefined ? "" : `&through=${through}`}`
+const valueJournalUrl = (after: number, through?: number) => `https://slopbot.slop.cash/v1/value-assessments?repositoryNodeId=R_widgets&journal=1&after=${after}${through === undefined ? "" : `&through=${through}`}`
+const workUnitJournalUrl = (after: number, through?: number) => `https://slopbot.slop.cash/v1/work-unit-assessments?repositoryNodeId=R_widgets&journal=1&after=${after}${through === undefined ? "" : `&through=${through}`}`
+
+function journalPage(schemaVersion: string, records: ReadonlyArray<unknown>, nextAfter: number | null, throughSequence: number, totalRecords: number) {
+  return { schemaVersion, repository: "ada/widgets", repositoryNodeId: "R_widgets", records, nextAfter, throughSequence, totalRecords }
+}
+
+effect function same(actual: unknown, expected: unknown) {
+  try Effect.try(() => assert.deepStrictEqual(actual, expected))
+}
+
+function described(error: unknown) {
+  const tagged = error as { readonly _tag?: string; readonly reason?: string }
+  return `${tagged._tag ?? "defect"}: ${tagged.reason ?? ""}`
+}
+
+effect function outcome<A, E, R>(read: A!E!R) {
+  const settled: string = Effect.as(read, "ok") catch (error) => described(error)
+  return settled
+}
+
+it.live('A joint history or journal whose rows pass its counted total stops at that page instead of paging on for a coverage check that can no longer pass (spec/slopbot/valueHistory.md, "Each page agrees with the first through sequence and total count")', () => effect {
+  const net = scripted()
+  const first = historyRow(1, { projectId: "eliza", sources: ["PR_a"] })
+  const second = historyRow(2, { projectId: "eliza", sources: ["PR_a", "PR_b"] })
+  const third = historyRow(3, { projectId: "eliza", sources: ["PR_a", "PR_b", "PR_c"] })
+  const fourth = historyRow(4, { projectId: "eliza", sources: ["PR_a", "PR_b", "PR_c", "PR_d"] })
+  net.reply(jointUrl(7, 0), { json: jointPage("R_widgets", 7, [first, second], 2, 9, 2) })
+  net.reply(jointUrl(7, 2, 9), { json: jointPage("R_widgets", 7, [third], 3, 9, 2) })
+  net.reply(jointUrl(7, 3, 9), { json: jointPage("R_widgets", 7, [fourth], null, 9, 2) })
+  net.reply(workUnitJournalUrl(0), { json: journalPage("slop-work-unit-journal:v1", [first, second], 2, 9, 2) })
+  net.reply(workUnitJournalUrl(2, 9), { json: journalPage("slop-work-unit-journal:v1", [third], 3, 9, 2) })
+  net.reply(workUnitJournalUrl(3, 9), { json: journalPage("slop-work-unit-journal:v1", [fourth], null, 9, 2) })
+  net.reply(jointUrl(8, 0), { json: jointPage("R_widgets", 8, [first], 1, 9, 2) })
+  net.reply(jointUrl(8, 1, 9), { json: jointPage("R_widgets", 8, [second], null, 9, 2) })
+  net.reply(valueJournalUrl(0), { json: journalPage("slop-value-journal:v1", [first], 1, 9, 2) })
+  net.reply(valueJournalUrl(1, 9), { json: journalPage("slop-value-journal:v1", [second], null, 9, 2) })
+  provide outboundVia(net.fetcher), webCrypto {
+    const jointOvershoot = try outcome(workUnitHistory(source, 7, "R_widgets"))
+    const jointRequests = net.seen.length
+    const journalOvershoot = try outcome(workUnitJournal(source, null, "R_widgets"))
+    const journalRequests = net.seen.length - jointRequests
+    const exact = try workUnitHistory(source, 8, "R_widgets")
+    const journal = try valueJournal(source, null, "R_widgets")
+    try same({
+      jointOvershoot,
+      jointRequests,
+      journalOvershoot,
+      journalRequests,
+      exact: [exact.rows.map((row) => row.sequence), exact.totalRecords],
+      journal: [journal.rows.map((row) => row.sequence), journal.totalRecords, journal.requests],
+      unexpected: net.unexpected,
+    }, {
+      jointOvershoot: "FeedRefused: Joint history coverage is incomplete",
+      jointRequests: 2,
+      journalOvershoot: "FeedRefused: Value journal coverage is incomplete",
+      journalRequests: 2,
+      exact: [[1, 2], 2],
+      journal: [[1, 2], 2, 2],
+      unexpected: [],
+    })
+  }
+})
