@@ -326,6 +326,30 @@ describe(`Reuse an unchanged item's value inputs (${rule})`, () => {
     }
   }, 90_000)
 
+  it.live("a check of a sample carries the first pass's attribution of every other pull request and computes only the sample's", () => effect {
+    provide webCrypto {
+      const world = try seeded()
+      const pull = try Effect.try(() => world.fake.world.pull(repository, 1))
+      const outcome = { id: pull.nodeId, url: `https://github.com/${repository}/pull/1`, number: 1, headRefOid: world.head, updatedAt: pull.updatedAt, mergedAt, closedAt: null, commits: [{ oid: world.head, author: null, parentCount: 1 }] } satisfies CensusOutcome
+      const census = { value: [], attribution: [outcome] } satisfies ValueCensus
+      const feed: Feed = { joint: new Map(), single: new Map() }
+      const firstAsked: string[] = []
+      const first = try inputsOf(try collected(world, feed, census, firstAsked))
+      const hold = { sourceId: outcome.id, limitations: ["first pass"] }
+      const saved = { ...first, retainedCommitCredits: [], attributionHolds: [hold] }
+      const otherAsked: string[] = []
+      const other = try inputsOf(try collected(world, feed, { ...census, prior: { read: saved, unchanged: (id) => id !== "PR_sampled" }, live: new Set(["PR_sampled"]) }, otherAsked))
+      const sampledAsked: string[] = []
+      const sampled = try inputsOf(try collected(world, feed, { ...census, prior: { read: saved, unchanged: (id) => id !== outcome.id }, live: new Set([outcome.id]) }, sampledAsked))
+      try same({
+        carried: other.attributionHolds,
+        carriedReads: otherAsked.length < firstAsked.length,
+        computed: comparable(sampled),
+        computedReads: sampledAsked.length > otherAsked.length,
+      }, { carried: [hold], carriedReads: true, computed: comparable(first), computedReads: true })
+    }
+  }, 90_000)
+
   it.live("an assessed joint decision is reused from a decoded base with its actors read live and no read of its member", () => effect {
     provide webCrypto {
       const world = try seeded()

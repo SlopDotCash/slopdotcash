@@ -791,10 +791,11 @@ closes. The relation closure is applied again to the merged records, and
 every item it newly reaches is read too, until nothing new is reached. Each
 later round reads only the items newly reached, and those read earlier whose
 kind of record changed, and adds them to what was already read. A delta reads
-at most six rounds and at most 40,000 items again; past either limit it stops
+at most six rounds and at most 80,000 items again; past either limit it stops
 and the run reads everything instead (operator decision, 16 December 2026: the
 limit was 5,000, and one six-hour delta now meets about 18,000 identifiers,
-4,490 of them new pull requests). Which pull requests get full detail is
+4,490 of them new pull requests; 17 December 2026: it was
+40,000, and a delta ten hours after its base met 32,731). Which pull requests get full detail is
 decided from the review counts known at that point, as a full read decides it
 before hydration; the two can differ only when a review count changes while
 the delta reads it, and the pull request whose kind then changes is read
@@ -815,16 +816,16 @@ pure def lawUntouchedInWindowIsCarried(baseHas: bool): bool = presentAfterMerge(
 pure def lawLeftTheWindowIsDropped(baseHas: bool, reread: bool, freshHas: bool): bool =
   not(presentAfterMerge(baseHas, reread, freshHas, false))
 pure val deltaMaxRounds = 6
-pure val deltaMaxItems = 40000
+pure val deltaMaxItems = 80000
 type DeltaRound = DeltaReadOn | DeltaTooManyRounds | DeltaTooManyItems
 pure def deltaRound(deltaRoundNumber: int, rereadCount: int, maxRounds: int, maxItems: int): DeltaRound =
   if (rereadCount > maxItems) DeltaTooManyItems else if (deltaRoundNumber > maxRounds) DeltaTooManyRounds else DeltaReadOn
 pure def lawDeltaReadsAtMostSixRounds(deltaRoundNumber: int, rereadCount: int): bool =
   deltaRound(deltaRoundNumber, rereadCount, deltaMaxRounds, deltaMaxItems) == DeltaReadOn implies deltaRoundNumber <= deltaMaxRounds
-pure def lawDeltaReadsAtMostFortyThousandItems(deltaRoundNumber: int, rereadCount: int): bool =
+pure def lawDeltaReadsAtMostEightyThousandItems(deltaRoundNumber: int, rereadCount: int): bool =
   deltaRound(deltaRoundNumber, rereadCount, deltaMaxRounds, deltaMaxItems) == DeltaReadOn implies rereadCount <= deltaMaxItems
 pure val deltaRoundNumberValues = Set(1, 6, 7)
-pure val rereadCountValues = Set(0, 40000, 40001)
+pure val rereadCountValues = Set(0, 80000, 80001)
 pure def lawMergeIsIdempotent(baseHas: bool, reread: bool, freshHas: bool, inWindow: bool): bool =
   presentAfterMerge(presentAfterMerge(baseHas, reread, freshHas, inWindow), reread, freshHas, inWindow) ==
     presentAfterMerge(baseHas, reread, freshHas, inWindow)
@@ -908,7 +909,7 @@ the base is not usable (older than 8 days, a
 last full read in the future, or another rules or registry digest),
 when the base lacks a section the delta needs (its saved acceptance answers,
 or a saved decision in an older shape, which is then simply not reused), and
-when the delta stops itself (more than six rounds or 40,000 items read again,
+when the delta stops itself (more than six rounds or 80,000 items read again,
 or a repository whose node id on GitHub is not the one the registry records,
 which a full read does not compare unless the repository was renamed).
 A delta or verify run that read everything records `full` everywhere it
@@ -973,7 +974,13 @@ three days old and not from the future, was read under the run's own rules and
 registry digests, and, when the run is asked to be `strict`, was itself
 `strict`; otherwise the run says why in one line and reads as asked. A
 `strict` run saves no first savepoint, because its value histories must be
-read against the census of the same run. A delta saves none: it reads little.
+read against the census of the same run. Operator decision, 17 December 2026:
+a delta saves the second savepoint too, before it assembles and before its
+audit, because a delta of 30,000 items reads for hours. A run that finishes a
+delta publishes it as a `delta`, runs no audit, since the first pass's reuse is
+not in the file, and therefore saves no base and writes no marker: the old base
+stays and the next delta looks back to it. A delta saves no first savepoint,
+and the delta half of a `verify` run saves none.
 
 ```quint
 pure val savedReadMaxAgeMs = 259200000
@@ -1044,7 +1051,9 @@ reuses a saved answer: the saved acceptance answer, the attribution memo
 entry, the single and joint value decisions and the saved line proof. It
 assembles both and compares each sampled item's scored result. A difference
 on an item GitHub reports updated since the time the delta looked back to is
-excused; any other difference is an audit mismatch: the run logs the node id
+excused, and so is a difference on an item whose value history has other rows
+in the second pass, because Slopbot recorded a value between the two passes
+(operator decision, 17 December 2026); any other difference is an audit mismatch: the run logs the node id
 and the paths whose answers differ, publishes the first pass as usual, saves
 no base and writes a discard marker beside the base it read, holding the node
 ids, the paths and the time, so the next run refuses that base and reads
