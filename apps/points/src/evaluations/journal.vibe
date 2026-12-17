@@ -1,4 +1,5 @@
 // spec/points/journal.md, "An evaluated award comes only from an admitted reviewed manifest"; spec/points/journal.md, "An evaluated award changes only by a reviewed manifest decision, an omission zero or the incident recovery"; spec/points/evaluations.md, "Awards retained before retirement survive the erroneous zeroing batch"
+import { compareCodeUnits } from "../client/snapshot/checks.vibe"
 import type { Award, Revision as Row } from "../kernels/records/canonical.ts"
 import { instantOf } from "../kernels/records/instants.ts"
 import { type Names, type Opened, type Repositories, type Store, advanceTo, command, heldMachine, hold } from "../journal/ledger.vibe"
@@ -117,17 +118,21 @@ effect function decided(store: Store, supplied: Supplied, prior: Row, retired: R
   return try written(store, opened, award, { recordedAt, sourceDigest: digest, decisionSourceId: item.manifest.id, effectiveAt: item.manifest.review.reviewedAt, confirmation })
 }
 
+export function compareEvaluationKeys(left: { readonly award: { readonly key: string } }, right: { readonly award: { readonly key: string } }) {
+  return compareCodeUnits(left.award.key, right.award.key)
+}
+
 export effect function applyEvaluations(store: Store, repositories: Repositories, admitted: ReadonlyArray<Admitted>, digest: string, recordedAt: string) {
   try advanceTo(store, recordedAt)
   const awards = try retainedAwards(repositories, admitted.map((item) => item.event))
   const supplied: Supplied[] = awards.flatMap((credited, position) => {
     const item = admitted[position]
     return item === undefined ? [] : [{ award: credited.award, item }]
-  }).sort((left, right) => left.award.key.localeCompare(right.award.key))
+  }).sort(compareEvaluationKeys)
   const keys = new Set(supplied.map(({ award }) => award.key))
   const retired = try retiredAwards(store.revisions)
   const recoveries: Row[] = []
-  for (const [key, found] of [...retired].sort(([left], [right]) => left.localeCompare(right))) {
+  for (const [key, found] of [...retired].sort(([left], [right]) => compareCodeUnits(left, right))) {
     if (found.phase !== "IncidentZeroed" || keys.has(key)) continue
     try commit(store, recoveries, try recovered(store, key, found, recordedAt))
   }
