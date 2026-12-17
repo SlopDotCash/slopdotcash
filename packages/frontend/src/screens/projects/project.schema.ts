@@ -26,7 +26,7 @@ const Reward = Schema.Struct({
   reviewBudget: Schema.optional(Budget),
   externalOpportunity: Schema.optional(Schema.Struct({ name: Schema.optional(Schema.String), advertisedAmountDisplay: Schema.optional(Schema.String), deadlineAt: Schema.optional(Schema.String), founderPledge: Schema.optional(Schema.Struct({ githubId: Schema.String })) })),
   rewardStartAt: Schema.optional(Schema.String),
-  honorSystem: Schema.optional(Schema.Boolean),
+  honorSystem: Schema.optional(Schema.Unknown.check(Schema.makeFilter((honor) => honor === true, { expected: "the honor system setting is true when present still" }))),
 });
 
 const Bounty = Schema.Struct({
