@@ -419,8 +419,9 @@ export function SimStateBar({
   );
 }
 
-function hasInteractiveControl(prop: Prop): boolean {
-  return prop.kind === "boolean" || prop.kind === "number" || prop.kind === "string" || Boolean(prop.options?.every(isArg));
+export function hasInteractiveControl(prop: Prop): boolean {
+  return prop.kind === "boolean" || prop.kind === "number" || prop.kind === "string"
+    || Boolean(prop.options?.length && prop.options.every(isArg));
 }
 
 function PropControl({
@@ -446,7 +447,7 @@ function PropControl({
       </label>
     );
   }
-  if (prop.options?.every(isArg)) {
+  if (prop.options?.length && prop.options.every(isArg)) {
     return (
       <div role="group" aria-label={prop.name} className="flex flex-wrap items-center gap-1">
         {prop.options.map((o) => (
