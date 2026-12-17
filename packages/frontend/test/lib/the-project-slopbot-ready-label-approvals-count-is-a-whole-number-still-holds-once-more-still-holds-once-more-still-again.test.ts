@@ -19,6 +19,10 @@ it(`reads a project where the project slopbot ready label approvals count is a w
   expect(projectOf(projectOfFields({ slopbot: { readyLabel: { approvals: 1 } } }))).toBeDefined();
   expect(projectOf(projectOfFields({ slopbot: { readyLabel: { approvals: 20 } } }))).toBeDefined();
   expect(projectOf(projectOfFields({}))).toBeDefined();
+  expect(projectOf(projectOfFields({ slopbot: { readyLabel: { approvals: 0 } } }))).toBeDefined();
+  expect(projectOf(projectOfFields({ slopbot: {} }))).toBeDefined();
+  expect(projectOf(projectOfFields({ slopbot: { readyLabel: {} } }))).toBeDefined();
+  expect(projectOf(projectOfFields({ slopbot: { readyLabel: { enabled: true, approvals: 0 } } }))).toBeDefined();
 });
 
 it(`refuses a project where the project slopbot ready label approvals count is a whole number still holds once more still holds once more still does not hold (spec/frontend/projections.md, "Project visibility, collection and installation have separate predicates")`, () => {
