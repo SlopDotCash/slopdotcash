@@ -14,8 +14,9 @@ const baseUnits = /^[0-9]+$/u;
 
 /** @throws {never} */
 export function limbsOf(base: string): number[] {
-  if (!baseUnits.test(base)) return [];
-  const digits = base.replace(/^0+(?=.)/u, "");
+  const trimmed = base.trim();
+  if (!baseUnits.test(trimmed)) return [];
+  const digits = trimmed.replace(/^0+(?=.)/u, "");
   const parts: number[] = [];
   for (let end = digits.length; end > 0; end -= 3) parts.push(Number(digits.slice(Math.max(0, end - 3), end)));
   return parts;
