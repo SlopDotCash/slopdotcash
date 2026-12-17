@@ -36,7 +36,7 @@ const Bounty = Schema.Struct({
   amount: Schema.Struct({
     decimals: Schema.Number,
     grossMinor: Schema.String,
-    asset: Schema.optional(Schema.Struct({ kind: Schema.Literals(["native", "stablecoin", "token"]), symbol: Schema.String })),
+    asset: Schema.optional(Schema.Struct({ kind: Schema.Literals(["native", "stablecoin", "token"]), symbol: Schema.String, verifiedAt: Schema.optional(Schema.String) }).check(Schema.makeFilter((asset) => asset.verifiedAt === undefined || (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/u.test(asset.verifiedAt) && Number.isFinite(Date.parse(asset.verifiedAt)) && new Date(asset.verifiedAt).toISOString() === asset.verifiedAt), { expected: "the security bounty asset verification time is an exact utc time" }))),
   }),
   funding: Schema.Struct({ state: Schema.String }),
   capacity: Schema.optional(Schema.Struct({ closesAt: Schema.NullOr(Schema.String) })),
