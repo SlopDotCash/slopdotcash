@@ -1,0 +1,11 @@
+// spec/backend/identity.md, "At most one poll receives the flow's identity"
+import { assert, describe, it } from "@effect/vitest"
+import { FlowRow } from "../src/identity/projection.vibe"
+
+describe("flow row shape", () => {
+  it("names its shaped fields", () => {
+    const good = { id: "f1", state_hash: "s", poll_capability_hash: "p", encrypted_pkce_verifier: null, pkce_iv: null, audience: "slop-points-web", status: "pending", github_actor_id: null, github_login: null, github_node_id: null, created_at: "2026-01-01", expires_at: "2026-01-01" }
+    assert.strictEqual(Schema.is(FlowRow)(good), true)
+    assert.strictEqual(Schema.is(FlowRow)({ id: "f1", state_hash: "s", poll_capability_hash: "", encrypted_pkce_verifier: null, pkce_iv: null, audience: "slop-points-web", status: "pending", github_actor_id: null, github_login: null, github_node_id: null, created_at: "2026-01-01", expires_at: "2026-01-01" }), false)
+  })
+})

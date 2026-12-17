@@ -7,10 +7,11 @@ import type { Counted } from "./rateWindow.vibe"
 
 export schema WireStatus = "pending" | "callback_processing" | "callback_complete" | "assertion_issued" | "callback_failed"
 
+const FlowRowNonemptyText = Schema.String.check(Schema.makeFilter((value: string) => value.length > 0))
 export schema FlowRow {
   readonly id: string
   readonly state_hash: string
-  readonly poll_capability_hash: string
+  readonly poll_capability_hash: FlowRowNonemptyText
   readonly encrypted_pkce_verifier: string | null
   readonly pkce_iv: string | null
   readonly audience: "private-trace-api" | "slop-points-web"
