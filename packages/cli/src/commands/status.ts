@@ -122,6 +122,7 @@ export const statusCommand = defineCommand({
       return {
         ok: false,
         message: `Unknown workspace package "${requested}". Available: ${available}.`,
+        exitCode: 2,
       };
     }
 
