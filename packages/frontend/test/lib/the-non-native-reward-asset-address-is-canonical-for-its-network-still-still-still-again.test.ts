@@ -34,4 +34,5 @@ it(`refuses a project where the non native reward asset address is canonical for
   expect(projectOf(projectOfFields({ rewardAsset: { kind: "token", network: "base", address: "0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee", symbol: "DEMO", decimals: 6 } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ rewardAsset: { kind: "native", network: "solana", address: "not-an-address", symbol: "SOL", decimals: 9 } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ rewardAsset: { kind: "native", network: "base", address: "0x1111111111111111111111111111111111111111", symbol: "ETH", decimals: 18 } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ rewardAsset: { kind: "token", network: "solana", address: "11111111111111111111111111111111", symbol: "DEMO", decimals: 6 } }))).toBeUndefined();
 });
