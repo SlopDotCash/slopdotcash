@@ -2,6 +2,7 @@
 import { sha256Hex, utf8 } from "@repo/platform/crypto"
 import { RegistryRepository, collectedTargets, maxRegistryBytes, registeredProjects } from "../census/projects.vibe"
 import type { RegisteredRepository, RepositoryRegistry } from "../client/snapshot/schema.vibe"
+import { compareCodeUnits } from "../client/snapshot/checks.vibe"
 import { atomicWrite, boundedFile } from "../snapshot/files.vibe"
 
 export error RegistryRefused { message: string }
@@ -74,7 +75,7 @@ export effect function checkedSnapshot(path: string, binding?: { readonly projec
   if (!utc(snapshot.syncedAt)) throw refused("Project registry sync time is not a UTC timestamp")
   for (const [index, project] of snapshot.projects.entries()) {
     const previous = snapshot.projects[index - 1]
-    if (previous !== undefined && previous.id.localeCompare(project.id) >= 0) throw refused("The registry snapshot projects are not unique and sorted by id")
+    if (previous !== undefined && compareCodeUnits(previous.id, project.id) >= 0) throw refused("The registry snapshot projects are not unique and sorted by id")
     if (project.status === "active" && raw.projects[index]?.contribution === undefined) throw refused(`Active project ${project.id} has no generated-skill content`)
   }
   if (snapshot.revisions.length > maxRevisions) throw refused("project revisions must be a bounded array")
