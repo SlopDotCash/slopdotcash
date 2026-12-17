@@ -62,6 +62,7 @@ export const ProjectRecord = Schema.Struct({
   reward: Reward,
   rewardAsset: Schema.optional(Asset),
   securityBounty: Schema.optional(Bounty),
+  contribution: Schema.optional(Schema.Unknown.check(Schema.makeFilter((contribution) => contribution === null || (typeof contribution === "object" && !Array.isArray(contribution) && Object.values(contribution).every((entry) => typeof entry === "string" && !/\p{Surrogate}/u.test(entry) && [...entry].length <= 2000)), { expected: "the project contribution fields run at most two thousand code points still holds once more still" }))),
   escrow: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Struct({ network: Schema.String, vault: Schema.String, kind: Schema.optional(Schema.String) })) })),
 });
 
