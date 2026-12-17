@@ -40,7 +40,8 @@ const Bounty = Schema.Struct({
   }),
   funding: Schema.Struct({ state: Schema.String }),
   capacity: Schema.optional(Schema.Struct({ closesAt: Schema.NullOr(Schema.String) })),
-});
+  split: Schema.optional(Schema.Struct({ researcherBasisPoints: Schema.Number.annotate({ toArbitrary: () => (fc) => fc.constant(7500) }), slopBasisPoints: Schema.Number.annotate({ toArbitrary: () => (fc) => fc.constant(2500) }) })),
+}).check(Schema.makeFilter((bounty) => bounty.split === undefined || !(bounty.split.researcherBasisPoints === 7500 && bounty.split.slopBasisPoints === 2500) || !/^[0-9]+$/u.test(bounty.amount.grossMinor) || BigInt(bounty.amount.grossMinor) % 4n === 0n, { expected: "the standard split security bounty gross is divisible by four" }));
 
 const Participation = Schema.Union([
   Schema.Struct({ state: Schema.Literal("archived"), successorProjectId: Schema.String }),
