@@ -144,6 +144,18 @@ describe("redact.ts secret leak and DAG fixes", () => {
     expect(findSecrets({ session_id: value }).length).toBeGreaterThan(0);
     expect(redactPayload({ session_count: 3 })).toEqual({ session_count: 3 });
   });
+
+  it("redacts Botpress, Instatus, Opsgenie and ilert credentials", () => {
+    const tokens = ["bp_pat_A1b2C3d4E5f6G7h8I9j0K1L2", "bp_pat_Z9y8X7w6V5u4T3s2R1q0P9O8N7", "inst_sk_A1b2C3d4E5f6G7h8I9j0K1L2", "inst_sk_Z9y8X7w6V5u4T3s2R1q0P9O8N7", "GenieKey a1b2c3d4-e5f6-4789-a012-b3c4d5e6f708", "GenieKey 01234567-89ab-4cde-f012-3456789abcde", "il1api0123456789abcdef0123456789abcdef", "il1apifedcba9876543210fedcba9876543210"];
+    for (const token of tokens) {
+      expect(redactStringSecrets(`leak ${token} end`)).toBe("leak [REDACTED] end");
+      expect(findSecrets({ note: token }).length).toBeGreaterThan(0);
+      expect(findSecrets(redactPayload({ note: token }))).toEqual([]);
+    }
+    const benign = "bp_pat_short inst_sk_short bp_pat_abcdefghijklmnopqrst inst_sk_12345678901234567890 GenieKey short GenieKey abcdefgh-ijkl-mnop-qrst-uvwxyz012345 il1api0123 il1api01234567890123456789012345678901 il1apiabcdefabcdefabcdefabcdefabcd";
+    expect(redactStringSecrets(benign)).toBe(benign);
+    expect(findSecrets({ note: benign })).toEqual([]);
+  });
 });
 
 describe("eslint.ts security, bypass, and false-positive fixes", () => {
