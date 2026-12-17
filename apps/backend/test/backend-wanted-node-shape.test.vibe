@@ -1,0 +1,11 @@
+// spec/backend/mergeActivity.md, "A bounded daily run reads due repositories of active projects"
+import { assert, describe, it } from "@effect/vitest"
+import { WantedNode } from "../src/projects/mergeActivity/github.vibe"
+
+describe("wanted node shape", () => {
+  it("names its shaped fields", () => {
+    const good = { closedByPullRequestsReferences: { totalCount: 2 } }
+    assert.strictEqual(Schema.is(WantedNode)(good), true)
+    assert.strictEqual(Schema.is(WantedNode)({ closedByPullRequestsReferences: { totalCount: -1 } }), false)
+  })
+})

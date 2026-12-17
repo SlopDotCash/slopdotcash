@@ -85,11 +85,12 @@ schema CountConnection { pageInfo: PageInfo; nodes: ReadonlyArray<CountNode> }
 schema CountRepository { pullRequests: CountConnection }
 schema CountData { repository: CountRepository | null }
 
-const WantedNode = Schema.Struct({
+const WantedNodeNonnegative = Schema.Number.check(Schema.makeFilter((value: number) => value >= 0))
+export const WantedNode = Schema.Struct({
   number: Schema.optionalKey(Schema.Unknown),
   title: Schema.optionalKey(Schema.Unknown),
   url: Schema.optionalKey(Schema.Unknown),
-  closedByPullRequestsReferences: Schema.optionalKey(Schema.NullOr(Schema.Struct({ totalCount: Schema.Number }))),
+  closedByPullRequestsReferences: Schema.optionalKey(Schema.NullOr(Schema.Struct({ totalCount: WantedNodeNonnegative }))),
 })
 const WantedData = Schema.Struct({ repository: Schema.NullOr(Schema.Struct({ issues: Schema.Struct({ nodes: Schema.Array(WantedNode) }) })) })
 
