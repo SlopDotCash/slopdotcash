@@ -26,7 +26,7 @@ export function pathsOf(text: string): ReadonlyArray<string> {
 /** @throws {never} */
 export function draftOf(value: ReadyDraft): ReadyLabelConfig {
   return {
-    enabled: value.readyLabel === "true",
+    enabled: value.readyLabel.trim().toLowerCase() === "true",
     approvals: countOf(value.readyApprovals),
     maxChangedLines: countOf(value.readyMaxLines),
     maxChangedFiles: countOf(value.readyMaxFiles),
