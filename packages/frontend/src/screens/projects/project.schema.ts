@@ -36,8 +36,8 @@ const Bounty = Schema.Struct({
   amount: Schema.Struct({
     decimals: Schema.Number,
     grossMinor: Schema.String,
-    asset: Schema.optional(Schema.Struct({ kind: Schema.Literals(["native", "stablecoin", "token"]), symbol: Schema.String })),
-  }),
+    asset: Schema.optional(Schema.Struct({ kind: Schema.Literals(["native", "stablecoin", "token"]), symbol: Schema.String, network: Schema.optional(Schema.Literals(["base", "ethereum", "robinhood", "solana"]).annotate({ toArbitrary: () => (fc) => fc.constant("base") })) })),
+  }).check(Schema.makeFilter((amount) => amount.asset?.network === undefined || !/^[0-9]+$/u.test(amount.grossMinor) || BigInt(amount.grossMinor) <= (amount.asset.network === "solana" ? (1n << 64n) - 1n : (1n << 128n) - 1n), { expected: "a security bounty gross stays within its network asset limit" })),
   funding: Schema.Struct({ state: Schema.String }),
   capacity: Schema.optional(Schema.Struct({ closesAt: Schema.NullOr(Schema.String) })),
 });
