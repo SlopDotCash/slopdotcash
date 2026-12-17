@@ -41,7 +41,8 @@ export schema SignedOut { readonly signedOut: boolean }
 export schema Revoked { readonly revoked: boolean }
 export schema ListedSession { readonly id: string; readonly expiresAt: string; readonly current: boolean }
 export schema SessionList { readonly sessions: ReadonlyArray<ListedSession> }
-export schema Closed { readonly closed: boolean; readonly closedAt: string }
+const ClosedInstantText = Schema.String.check(Schema.makeFilter((value: string) => Number.isFinite(Date.parse(value))))
+export schema Closed { readonly closed: true; readonly closedAt: ClosedInstantText }
 
 export schema XAccount { readonly id: string; readonly username: string; readonly verifiedAt: string; readonly public: number }
 export schema XStatus { readonly configured: boolean; readonly account: XAccount | null }

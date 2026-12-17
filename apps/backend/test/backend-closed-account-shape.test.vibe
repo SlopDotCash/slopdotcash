@@ -1,0 +1,10 @@
+// spec/backend/accounts.md, "Confirmed closure ends every session, hides the membership, disconnects X and withdraws both email consents"
+import { assert, describe, it } from "@effect/vitest"
+import { Closed } from "../src/client/accounts.vibe"
+
+describe("closed account shape", () => {
+  it("names a closed account and its closure instant", () => {
+    assert.strictEqual(Schema.is(Closed)({ closed: true, closedAt: "2026-12-17T00:00:00.000Z" }), true)
+    assert.strictEqual(Schema.is(Closed)({ closed: false, closedAt: "soon" }), false)
+  })
+})
