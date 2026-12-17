@@ -184,7 +184,13 @@ export function decodeTemplateIndex(text: string): DecodedIndex {
     if (!boundedTree(index[role].files.map((file) => file.path))) return { kind: "unboundedTree", role };
   }
   const sourcePaths = index.renderer.sources.map((source) => source.path);
-  if (sourcePaths.length !== rendererSourcePaths.length || sourcePaths.some((path, n) => path !== rendererSourcePaths[n]))
+  const rendererPaths = index.renderer.paths;
+  if (
+    sourcePaths.length !== rendererSourcePaths.length ||
+    sourcePaths.some((path, n) => path !== rendererSourcePaths[n]) ||
+    rendererPaths.length !== rendererSourcePaths.length ||
+    rendererPaths.some((path, n) => path !== rendererSourcePaths[n])
+  )
     return { kind: "wrongRendererSources" };
   const recomputed = templateSha256({
     contributor: index.contributor,
@@ -213,3 +219,4 @@ export function verifyTemplateFiles(group: TemplateGroup, fetched: ReadonlyMap<s
   }
   return { kind: "verified", files };
 }
+
