@@ -17,7 +17,9 @@ export function zipEntries(bytes: Uint8Array): ReadonlyArray<ZipEntry> {
   if (end === -1) throw new Error("archive has no end of central directory");
   const directory = directoryRecords(bytes, end);
   if (directory.error !== 0) throw new Error("archive central directory is invalid");
-  return directory.records.map((record) => ({ ...record, name: decoder.decode(bytes.subarray(record.nameStart, record.nameEnd)) }));
+  const entries = directory.records.map((record) => ({ ...record, name: decoder.decode(bytes.subarray(record.nameStart, record.nameEnd)) }));
+  if (new Set(entries.map((entry) => entry.name)).size !== entries.length) throw new Error("archive entry name is duplicated");
+  return entries;
 }
 
 /** @throws {Error} */
