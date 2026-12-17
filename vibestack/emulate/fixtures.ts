@@ -299,6 +299,8 @@ export function createCannedMatcher<TReq, TRes>(options: CannedMatcherOptions<TR
       }
 
       if (strict) {
+        totalCalls = nextCall;
+        callHistory.push({ callCount: nextCall, turn, ruleId: "<unmatched>", req });
         const available = options.rules.map((rule, idx) => describeRule(rule, idx));
         throw new UnmatchedCannedRequestError(matcherName, summarizeRequest(req, nextCall, turn), available);
       }
