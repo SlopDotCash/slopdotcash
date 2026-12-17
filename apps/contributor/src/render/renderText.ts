@@ -147,11 +147,13 @@ export function withoutToken(text: string, token: string): string {
     //@ invariant 0 <= i && i <= text.length
     //@ invariant out + withoutTokenFrom(text, token, i) === withoutTokenFrom(text, token, 0)
     //@ decreases text.length - i
-    if (text.slice(i).startsWith(token)) {
-      i = i + token.length;
+    const found = text.indexOf(token, i);
+    if (found === -1) {
+      out = out + text.slice(i);
+      i = text.length;
     } else {
-      out = out + text.slice(i, i + 1);
-      i = i + 1;
+      out = out + text.slice(i, found);
+      i = found + token.length;
     }
   }
   return out;
@@ -179,27 +181,29 @@ export function substitute(text: string, values: Placeholders): Substituted {
     //@ invariant out + substitutedFrom(text, values, i) === substitutedFrom(text, values, 0)
     //@ invariant unknownPlaceholderFrom(text, i) === unknownPlaceholderFrom(text, 0)
     //@ decreases text.length - i
-    const rest = text.slice(i);
-    if (rest.startsWith(fencedBranchToken)) {
-      out = out + branchCode(values.integrationBranch);
-      i = i + fencedBranchToken.length;
-    } else if (rest.startsWith(skillToken)) {
-      out = out + values.skillName;
-      i = i + skillToken.length;
-    } else if (rest.startsWith(projectToken)) {
-      out = out + values.projectId;
-      i = i + projectToken.length;
-    } else if (rest.startsWith(repositoryToken)) {
-      out = out + values.repository;
-      i = i + repositoryToken.length;
-    } else if (rest.startsWith(branchToken)) {
-      out = out + values.integrationBranch;
-      i = i + branchToken.length;
-    } else if (rest.startsWith(opening)) {
-      return { kind: "refusedPlaceholder" };
+    const found = text.indexOf(opening, i);
+    if (found === -1) {
+      out = out + text.slice(i);
+      i = text.length;
+    } else if (text.startsWith(skillToken, found)) {
+      out = out + text.slice(i, found) + values.skillName;
+      i = found + skillToken.length;
+    } else if (text.startsWith(projectToken, found)) {
+      out = out + text.slice(i, found) + values.projectId;
+      i = found + projectToken.length;
+    } else if (text.startsWith(repositoryToken, found)) {
+      out = out + text.slice(i, found) + values.repository;
+      i = found + repositoryToken.length;
+    } else if (text.startsWith(branchToken, found)) {
+      if (found > i && text.charCodeAt(found - 1) === 96 && text.charCodeAt(found + branchToken.length) === 96) {
+        out = out + text.slice(i, found - 1) + branchCode(values.integrationBranch);
+        i = found + branchToken.length + 1;
+      } else {
+        out = out + text.slice(i, found) + values.integrationBranch;
+        i = found + branchToken.length;
+      }
     } else {
-      out = out + text.slice(i, i + 1);
-      i = i + 1;
+      return { kind: "refusedPlaceholder" };
     }
   }
   return { kind: "substituted", text: out };
