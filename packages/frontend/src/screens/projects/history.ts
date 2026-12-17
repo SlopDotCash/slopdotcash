@@ -64,9 +64,14 @@ export function rowsValid(rows: readonly CycleRow[], generatedMs: number): boole
 //@ pure
 export function sumOf(amounts: readonly bigint[], count: number): bigint {
   //@ requires 0 <= count && count <= amounts.length
-  //@ decreases count
-  if (count === 0) return 0n;
-  return sumOf(amounts, count - 1) + amounts[count - 1];
+  const whole = Number.isFinite(count) ? Math.max(0, Math.min(amounts.length, Math.floor(count))) : 0;
+  let total = 0n;
+  let i = 0;
+  while (i < whole) {
+    total = total + amounts[i];
+    i += 1;
+  }
+  return total;
 }
 
 /** @throws {never} */
