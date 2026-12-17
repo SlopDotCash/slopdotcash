@@ -21,6 +21,8 @@ it(`reads a project where the cycle caps sit on a monthly pool (spec/frontend/pr
   expect(projectOf(projectOfFields({ reward: { kind: "external-prize-share", monthlyCapMinor: "0", monthlyCapDisplay: "$0 platform pool", chain: null } }))).toBeDefined();
   expect(projectOf(projectOfFields({}))).toBeDefined();
   expect(fundingProjectOf({ id: "demo", slug: "demo", reward: { kind: "monthly-pool", monthlyCapMinor: "500000000", cycleCaps: [{ cycleId: "2026-12", monthlyCapMinor: "400000000" }] } })).toBeDefined();
+  expect(projectOf(projectOfFields({ reward: { kind: "external-prize-share", monthlyCapMinor: "0", monthlyCapDisplay: "$0 platform pool", chain: null, cycleCaps: [] } }))).toBeDefined();
+  expect(fundingProjectOf({ id: "demo", slug: "demo", reward: { kind: "external-prize-share", monthlyCapMinor: "0", cycleCaps: [] } })).toBeDefined();
 });
 
 it(`refuses a project where the cycle caps sit on a monthly pool does not hold (spec/frontend/projections.md, "Project visibility, collection and installation have separate predicates")`, () => {
