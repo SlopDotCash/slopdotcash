@@ -605,18 +605,23 @@ async function bombadil(root: string, bombadilExe: string, origin: string, how: 
   return r.stopped ? { kind: "failed", why: r.stopped, output: `${r.stdout}${r.stderr}`.trim().split("\n").slice(-40).join("\n") } : explored(r.status, r.stdout, r.stderr, "reproduce" in how);
 }
 
-function newestMtimeIn(dir: string, limitMs: number): boolean {
+export function newestMtimeIn(dir: string, limitMs: number, ancestors: ReadonlySet<string> = new Set()): boolean {
   const dirStat = fs.statSync(dir, { throwIfNoEntry: false });
   if (dirStat && dirStat.mtimeMs > limitMs) return false;
+  let real: string;
+  try { real = fs.realpathSync(dir); } catch { return true; }
+  if (ancestors.has(real)) return true;
+  const nextAncestors = new Set([...ancestors, real]);
   let entries: fs.Dirent[];
   try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return true; }
   for (const entry of entries) {
     if (entry.name === "node_modules" || entry.name === "dist" || entry.name === ".cache" || entry.name === ".spec-cache" || entry.name === ".turbo") continue;
     const full = path.join(dir, entry.name);
-    if (entry.isDirectory()) {
-      if (!newestMtimeIn(full, limitMs)) return false;
-    } else if (entry.isFile()) {
-      const stat = fs.statSync(full, { throwIfNoEntry: false });
+    const target = entry.isSymbolicLink() ? fs.statSync(full, { throwIfNoEntry: false }) : undefined;
+    if (entry.isDirectory() || target?.isDirectory()) {
+      if (!newestMtimeIn(full, limitMs, nextAncestors)) return false;
+    } else if (entry.isFile() || target?.isFile()) {
+      const stat = target ?? fs.statSync(full, { throwIfNoEntry: false });
       if (stat && stat.mtimeMs > limitMs) return false;
     }
   }
