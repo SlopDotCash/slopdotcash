@@ -24,4 +24,6 @@ it(`reads a project where the receipt policy bindings are strictly activation or
 it(`refuses a project where the receipt policy bindings are strictly activation ordered does not hold (spec/frontend/projections.md, "Project visibility, collection and installation have separate predicates")`, () => {
   expect(projectOf(projectOfFields({ terms: { receiptPolicy: { bindings: [{ activatedAt: "2026-02-01T00:00:00.000Z" }, { activatedAt: "2026-01-01T00:00:00.000Z" }] } } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ terms: { receiptPolicy: { bindings: [{ activatedAt: "2026-01-01T00:00:00.000Z" }, { activatedAt: "2026-01-01T00:00:00.000Z" }] } } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ terms: { receiptPolicy: { bindings: [{}] } } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ terms: { receiptPolicy: { bindings: [{ activatedAt: "not-a-time" }] } } }))).toBeUndefined();
 });

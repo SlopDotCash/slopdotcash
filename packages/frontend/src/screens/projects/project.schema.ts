@@ -64,7 +64,7 @@ export const ProjectRecord = Schema.Struct({
   securityBounty: Schema.optional(Bounty),
   terms: Schema.optional(Schema.Struct({ receiptPolicy: Schema.optional(Schema.Struct({ bindings: Schema.optional(Schema.Array(Schema.Struct({ activatedAt: Schema.optional(Schema.String) }))) })) })),
   escrow: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Struct({ network: Schema.String, vault: Schema.String, kind: Schema.optional(Schema.String) })) })),
-}).check(Schema.makeFilter((project) => project.terms?.receiptPolicy?.bindings === undefined || project.terms.receiptPolicy.bindings.every((binding, index, bindings) => index === 0 || (typeof binding.activatedAt === "string" && typeof bindings[index - 1].activatedAt === "string" && Date.parse(binding.activatedAt) > Date.parse(bindings[index - 1].activatedAt))), { expected: "the receipt policy bindings are strictly activation ordered" }));
+}).check(Schema.makeFilter((project) => project.terms?.receiptPolicy?.bindings === undefined || project.terms.receiptPolicy.bindings.every((binding, index, bindings) => typeof binding.activatedAt === "string" && Number.isFinite(Date.parse(binding.activatedAt)) && (index === 0 || Date.parse(binding.activatedAt) > Date.parse(bindings[index - 1].activatedAt))), { expected: "the receipt policy bindings are strictly activation ordered" }));
 
 export type ProjectRecord = typeof ProjectRecord.Type;
 
