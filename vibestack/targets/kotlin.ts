@@ -772,10 +772,11 @@ async function testKotlinOwner(req: TestRequest): Promise<StageOutcome | undefin
     const stubFile = ensureKotlinSerializableStub(req.root);
     const workDir = path.join(cacheDirectory(req.root), `kotlin-selftests-${digest(req.ownerDir).slice(0, 8)}`);
     fs.mkdirSync(workDir, { recursive: true });
+    const missingBridges: string[] = [];
     for (const testFile of genTests) {
       const base = testFile.replace(/Test\.kt$/, "");
       const bridgeFile = path.join(req.ownerDir, "gen", `${base}Bridge.kt`);
-      if (!fs.existsSync(bridgeFile)) continue;
+      if (!fs.existsSync(bridgeFile)) { missingBridges.push(testFile); continue; }
       const runnerFile = path.join(workDir, `Run_${base}.kt`);
       const jarFile = path.join(workDir, `run_${base}.jar`);
       writeWhole(runnerFile, `package vibestack.gen\nfun main() { ${base}Test().runAll() }\n`);
@@ -797,6 +798,14 @@ async function testKotlinOwner(req: TestRequest): Promise<StageOutcome | undefin
         signal: req.memory.actionSignal,
       });
       if (!run.ok) return run;
+    }
+    if (missingBridges.length) {
+      return {
+        ok: false,
+        summary: `Kotlin self-tests missing bridge for ${missingBridges.join(", ")}`,
+        detail: "Every generated Kotlin self-test needs its gen/<Name>Bridge.kt beside gen/test/<Name>Test.kt; none of the missing-bridge tests ran.",
+        cacheable: false,
+      };
     }
     if (kept) store(req.memory, kept, true);
     return { ok: true, summary: "Kotlin self-tests pass", detail: "", cacheable: true };
