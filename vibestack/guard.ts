@@ -273,11 +273,37 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+/** The path JSDoc writes: the folder `-d`/`--destination` names, the last one winning, or the default `out` beside the sources; nothing for a run that only prints (`--help`, `--version`, `--explain`, `--test`), and no default when a configuration file may name the folder instead. */
+function jsdocWrites(args: string[], dir: string): string[] {
+  let output: string | undefined, template: string | undefined, configured = false, sources = 0;
+  for (let at = 0; at < args.length; at++) {
+    const word = args[at]!;
+    if (word === "--") { sources += args.length - at - 1; break; }
+    if (/^--(?:help|version|explain|test)$/.test(word) || /^-[pr]*[hvXT]/.test(word)) return [];
+    const attached = /^--destination=(.+)$/.exec(word) ?? /^-[pr]*d=(.+)$/.exec(word) ?? /^-[pr]*d([^=].*)$/.exec(word);
+    if (attached) { output = attached[1]; continue; }
+    if (/^(?:-d|--destination|-[pr]*d)$/.test(word)) { if (args[at + 1] && !args[at + 1]!.startsWith("-")) output = args[++at]; continue; }
+    const named = /^--(configure|template)=(.+)$/.exec(word);
+    if (named) { if (named[1] === "configure") configured = true; else template = named[2]; continue; }
+    if (/^-[pr]*c(?:=.*|[^=].*)$/.test(word)) { configured = true; continue; }
+    if (/^(?:-c|--configure|-[pr]*c)$/.test(word)) { configured = true; if (args[at + 1] && !args[at + 1]!.startsWith("-")) at++; continue; }
+    const templated = /^-[pr]*t=(.+)$/.exec(word) ?? /^-[pr]*t([^=].*)$/.exec(word);
+    if (templated) { template = templated[1]; continue; }
+    if (/^(?:-t|--template|-[pr]*t)$/.test(word)) { if (args[at + 1] && !args[at + 1]!.startsWith("-")) template = args[++at]; continue; }
+    if (/^(?:-[acePqRu]|--(?:access|encoding|match|package|query|readme|tutorials)|-[pr]*[acePqRu])$/.test(word)) { if (args[at + 1] && !args[at + 1]!.startsWith("-")) at++; continue; }
+    if (!word.startsWith("-")) sources++;
+  }
+  if (output) return output === "console" && template?.includes("haruki") ? [] : [path.resolve(dir, output)];
+  return sources && !configured ? [path.resolve(dir, "out")] : [];
+}
+
+/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and the path JSDoc writes, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = command(words);
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    const targets = [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return verb === "jsdoc" ? [...targets, ...jsdocWrites(rest, dir)] : targets;
   });
 }
 
