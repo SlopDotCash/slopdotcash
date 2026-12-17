@@ -64,7 +64,7 @@ export const ProjectRecord = Schema.Struct({
   securityBounty: Schema.optional(Bounty),
   terms: Schema.optional(Schema.Struct({ assignment: Schema.optional(Schema.NullOr(Schema.Struct({ assignee: Schema.optional(Schema.String), version: Schema.optional(Schema.String) }))) })),
   escrow: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Struct({ network: Schema.String, vault: Schema.String, kind: Schema.optional(Schema.String) })) })),
-}).check(Schema.makeFilter((project) => project.terms?.assignment === undefined || project.terms.assignment === null || (typeof project.terms.assignment.assignee === "string" && project.terms.assignment.assignee.length >= 1 && project.terms.assignment.assignee.length <= 240 && typeof project.terms.assignment.version === "string" && project.terms.assignment.version.length >= 1 && project.terms.assignment.version.length <= 80), { expected: "the assignment names a bounded assignee and version" }));
+}).check(Schema.makeFilter((project) => project.terms?.assignment === undefined || project.terms.assignment === null || (typeof project.terms.assignment.assignee === "string" && project.terms.assignment.assignee.trim().length >= 1 && project.terms.assignment.assignee.length <= 240 && typeof project.terms.assignment.version === "string" && project.terms.assignment.version.trim().length >= 1 && project.terms.assignment.version.length <= 80), { expected: "the assignment names a bounded assignee and version" }));
 
 export type ProjectRecord = typeof ProjectRecord.Type;
 

@@ -27,4 +27,6 @@ it(`refuses a project where the assignment names a bounded assignee and version 
   expect(projectOf(projectOfFields({ terms: { assignment: { assignee: "D".repeat(241), version: "1" } } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ terms: { assignment: { assignee: "Demo Labs", version: "" } } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ terms: { assignment: { assignee: "Demo Labs", version: "D".repeat(81) } } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ terms: { assignment: { assignee: "   ", version: "1" } } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ terms: { assignment: { assignee: "Demo Labs", version: "   " } } }))).toBeUndefined();
 });
