@@ -63,6 +63,17 @@ function usesVibe(root: string): boolean {
   return false;
 }
 
+/** Whether `root` is the spec-checked directory or inside it; a child literally named `..foo` is inside, not a parent escape. */
+export function isUnderSpecCheck(root: string, checked: string | undefined = process.env.SPEC_TESTS): boolean {
+  if (!checked) return false;
+  try {
+    const rel = path.relative(fs.realpathSync(checked), fs.realpathSync(root));
+    return rel === "" || (rel !== ".." && !rel.startsWith(".." + path.sep) && !path.isAbsolute(rel));
+  } catch {
+    return false;
+  }
+}
+
 export const project = ({ root, tests = TESTS, plugins = [] }: Project): ReturnType<typeof defineConfig> =>
   defineConfig(async ({ mode }) => {
     const browser = wantsBrowserProject(process.argv) && fs.globSync(BROWSER, { cwd: root }).length > 0;
@@ -72,16 +83,7 @@ export const project = ({ root, tests = TESTS, plugins = [] }: Project): ReturnT
     let fingerprint: string | undefined, complete = false;
     let vitestCtx: { filenamePattern?: readonly string[] } | undefined;
     const scheduled = new Set<string>();
-    const underSpecCheck = (() => {
-      const checked = process.env.SPEC_TESTS;
-      if (!checked) return false;
-      try {
-        const rel = path.relative(fs.realpathSync(checked), fs.realpathSync(root));
-        return rel === "" || (!rel.startsWith("..") && !path.isAbsolute(rel));
-      } catch {
-        return false;
-      }
-    })();
+    const underSpecCheck = isUnderSpecCheck(root);
     const record: Reporter = {
       onInit(ctx) {
         const config = ctx.config as typeof ctx.config & { _cliFilters?: readonly string[]; standalone?: boolean };
