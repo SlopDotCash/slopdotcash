@@ -39,7 +39,7 @@ export function penaltyDeductions(registry: Registry, events: ReadonlyArray<Scor
     return buckets.size - 1
   }
   const credits: BucketAmount[] = events.map((event) => ({ bucket: bucketOf(event.actor.id, event.repository, event.occurredAt), amount: amountOf(pointsOf(eventThirds(event))) }))
-  const ordered = [...penalties].sort((left, right) => left.occurredAt.localeCompare(right.occurredAt) || left.id.localeCompare(right.id))
+  const ordered = [...penalties].sort((left, right) => compareCodeUnits(left.occurredAt, right.occurredAt) || compareCodeUnits(left.id, right.id))
   const requests: BucketAmount[] = ordered.map((penalty) => ({ bucket: bucketOf(penalty.actor.id, penalty.repository, penalty.occurredAt), amount: penalty.debitThirds > 0 ? amountOf(pointsOf(penalty.debitThirds)) : 0n }))
   const consumed: BucketConsumption = consumeBuckets(sumBuckets(buckets.size, credits), requests)
   const actors = new Map<string, number>()

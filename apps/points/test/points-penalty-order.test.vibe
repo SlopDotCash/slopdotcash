@@ -1,0 +1,30 @@
+import { assert, layer } from "@effect/vitest"
+import { registryOf } from "../src/client/snapshot/checks.vibe"
+import { penaltyDeductions } from "../src/client/snapshot/shares.vibe"
+
+const actor = { id: "U_kgDOAA", login: "ada", avatarUrl: "", url: "https://github.com/ada", kind: "User" }
+const repository = {
+  id: "acme/widgets", owner: "acme", name: "widgets", displayName: "Widgets",
+  githubUrl: "https://github.com/acme/widgets", description: "", integrationBranch: "main",
+  projectId: "event", nodeId: "R_1", aliases: [],
+}
+const registry = registryOf({ registered: [repository], targets: [], projects: [{ id: "event", skillSourcePath: "" }] })
+const source = (id: string) => ({ id, kind: "pull-request", number: 1, title: "t", url: "https://github.com/acme/widgets/pull/1" })
+
+layer(Layer.empty, { excludeTestServices: true })((it) => {
+  it.effect('Penalty debits apply in order of occurrence and then work unit (spec/points/journal.md, "A penalty revision records the debit applied against the month\'s credit")', () => effect {
+    const credit = [{
+      id: "e1", actor, category: "merged-pull-request", points: 45, scoreThirds: 45,
+      occurredAt: "2026-12-02T00:00:00.000Z", repository: repository.id, source: source("PR_1"), reason: "merged",
+    }]
+    const penalties = [
+      { id: "PR_ax:penalty", actor, repository: repository.id, occurredAt: "2026-12-05T10:00:00.000Z", category: "spam", tableVersion: "1", debitThirds: 30, source: source("PR_ax") },
+      { id: "PR_Bx:penalty", actor, repository: repository.id, occurredAt: "2026-12-05T10:00:00.000Z", category: "spam", tableVersion: "1", debitThirds: 30, source: source("PR_Bx") },
+    ]
+    const deductions = penaltyDeductions(registry, credit, penalties)
+    // Equal occurrence: the work-unit order (code units of the
+    // penalty id, which is its workUnitId) applies PR_Bx first.
+    assert.deepStrictEqual(Object.fromEntries(deductions.byPenalty), { "PR_Bx:penalty": 30, "PR_ax:penalty": 15 })
+    assert.deepStrictEqual(Object.fromEntries(deductions.byActor), { U_kgDOAA: 45 })
+  })
+})

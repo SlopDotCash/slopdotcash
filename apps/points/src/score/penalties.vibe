@@ -3,6 +3,7 @@ import { type Bucket, type Event, Machine, type Penalties, type PenaltyRow, init
 import { periodOf } from "../../gen/points__periods.effect.vibe"
 import { type Actor, FactsRefused, type Penalty, instantAtIso } from "./facts.vibe"
 import { consume } from "./standing.ts"
+import { compareCodeUnits } from "../client/snapshot/checks.vibe"
 
 export interface Credited {
   readonly actor: Actor
@@ -44,7 +45,7 @@ export effect function deductions(events: ReadonlyArray<Credited>, penalties: Re
   }
   const buckets = new Map<string, Penalties>()
   const bucketOf = new Map<string, Bucket>()
-  const ordered = [...penalties].sort((left, right) => left.occurredAt.localeCompare(right.occurredAt) || left.id.localeCompare(right.id))
+  const ordered = [...penalties].sort((left, right) => compareCodeUnits(left.occurredAt, right.occurredAt) || compareCodeUnits(left.id, right.id))
   for (const penalty of ordered) {
     const { key, bucket } = try keyed(penalty.actor, penalty.repository, penalty.occurredAt, penalty.id)
     const recordedAt = try instantAtIso(penalty.occurredAt, penalty.id)
