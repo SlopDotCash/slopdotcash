@@ -72,23 +72,24 @@ export async function runEmulate(
       };
     }
   }
+  const trimmed = (value: string | undefined) => value?.trim();
   const args = buildDelegatedArgs({
     positionals,
     strings: [
-      ["--manifest", flags.manifest],
-      ["--service", flags.service],
-      ["--url", flags.url],
-      ["--method", flags.method],
-      ["--body", flags.body],
-      ["--out", flags.out],
-      ["--capture", flags.capture],
-      ["--emulator-url", flags["emulator-url"]],
-      ["--path", flags.path],
+      ["--manifest", trimmed(flags.manifest)],
+      ["--service", trimmed(flags.service)],
+      ["--url", trimmed(flags.url)],
+      ["--method", trimmed(flags.method)],
+      ["--body", trimmed(flags.body)],
+      ["--out", trimmed(flags.out)],
+      ["--capture", trimmed(flags.capture)],
+      ["--emulator-url", trimmed(flags["emulator-url"])],
+      ["--path", trimmed(flags.path)],
       ["--timeout", normalizedTimeout],
     ],
     multiStrings: [
-      ["--header", flags.header],
-      ["--ignore-key", flags["ignore-key"]],
+      ["--header", flags.header.map((value) => value.trim())],
+      ["--ignore-key", flags["ignore-key"].map((value) => value.trim())],
     ],
     booleans: [
       ["--strict-verified", flags["strict-verified"]],
