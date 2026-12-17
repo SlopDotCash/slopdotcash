@@ -24,4 +24,5 @@ it(`reads a project where an external prize monthly cap display spells the zero 
 it(`refuses a project where an external prize monthly cap display spells the zero platform pool does not hold (spec/frontend/projections.md, "Project visibility, collection and installation have separate predicates")`, () => {
   expect(projectOf(projectOfFields({ reward: { kind: "external-prize-share", monthlyCapMinor: "0", monthlyCapDisplay: "$500", chain: null } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ reward: { kind: "external-prize-share", monthlyCapMinor: "0", monthlyCapDisplay: "$0", chain: null } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ reward: { kind: "external-prize-share", monthlyCapMinor: "500000000", monthlyCapDisplay: "$0 platform pool", chain: null } }))).toBeUndefined();
 });
