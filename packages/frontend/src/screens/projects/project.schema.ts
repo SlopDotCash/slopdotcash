@@ -57,7 +57,7 @@ const ExternalPrizeTerms = Schema.Struct({
   version: Schema.String.check(Schema.makeFilter((value) => value.trim().length >= 1 && value.length <= 240, { expected: "the project external prize terms match its reward kind and rules state still" })),
   rulesSha256: Schema.NullOr(Schema.String.check(Schema.makeFilter((value) => /^[0-9a-f]{64}$/u.test(value), { expected: "the project external prize terms match its reward kind and rules state still" }))),
   rulesCapturedAt: Schema.NullOr(Schema.String.check(Schema.makeFilter((value) => /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/u.test(value) && Number.isFinite(Date.parse(value)) && new Date(value).toISOString() === value, { expected: "the project external prize terms match its reward kind and rules state still" }))),
-}).check(Schema.makeFilter((prize) => (prize.rulesSha256 === null || prize.rulesCapturedAt === null) ? prize.rulesSha256 === null && prize.rulesCapturedAt === null && prize.version === "unknown" : prize.version !== "unknown", { expected: "the project external prize terms match its reward kind and rules state still" }));
+}).check(Schema.makeFilter((prize) => (prize.rulesSha256 === null || prize.rulesCapturedAt === null) ? prize.rulesSha256 === null && prize.rulesCapturedAt === null && prize.version === "unknown" : prize.version.trim() !== "unknown", { expected: "the project external prize terms match its reward kind and rules state still" }));
 
 export const ProjectRecord = Schema.Struct({
   id: Schema.String,
