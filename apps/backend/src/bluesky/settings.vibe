@@ -24,11 +24,13 @@ export service BlueskySettings {
   readonly tangledLink: ReplyClient | undefined
 }
 
+export const blueskyStoreKeyShape = /^[A-Za-z0-9_-]{43}$/u
+
 export function blueskySettings(vars: BlueskyVars) {
   return Layer.effect(BlueskySettings, effect {
     const storeKey = vars.BLUESKY_STORE_KEY ?? ""
     const key = try promise(() => usablePrivateJwk(vars.BLUESKY_CLIENT_KEY ?? ""))
-    const storeKeyUsable = fromBase64url(storeKey)?.length === 32
+    const storeKeyUsable = blueskyStoreKeyShape.test(storeKey) && fromBase64url(storeKey)?.length === 32
     const replyIsOn = replyOn(vars.BLUESKY_REPLY ?? "", key !== undefined, storeKeyUsable)
     const linkIsOn = linkOn(vars.TANGLED_LINK ?? "", key !== undefined, storeKeyUsable)
     if (key === undefined || !(replyIsOn || linkIsOn)) return { reply: undefined, tangledLink: undefined } satisfies BlueskySettings.Shape

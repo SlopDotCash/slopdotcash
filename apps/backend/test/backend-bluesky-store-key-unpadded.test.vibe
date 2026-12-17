@@ -1,0 +1,11 @@
+// spec/backend/blueskyReply.md, "The feature is on only when its setting says on and both secrets are present"
+import { assert, describe, it } from "@effect/vitest"
+import { blueskyStoreKeyShape } from "../src/bluesky/settings.vibe"
+
+describe("bluesky store key shape", () => {
+  it("names only unpadded base64url for 32 bytes", () => {
+    assert.strictEqual(blueskyStoreKeyShape.test("A".repeat(43)), true)
+    assert.strictEqual(blueskyStoreKeyShape.test(`${"A".repeat(43)}=`), false)
+    assert.strictEqual(blueskyStoreKeyShape.test("A".repeat(42)), false)
+  })
+})
