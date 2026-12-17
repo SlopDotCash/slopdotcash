@@ -81,7 +81,7 @@ export async function runEmulate(
       ["--method", flags.method],
       ["--body", flags.body],
       ["--out", flags.out],
-      ["--capture", flags.capture],
+      ["--capture", flags.capture?.trim()],
       ["--emulator-url", flags["emulator-url"]],
       ["--path", flags.path],
       ["--timeout", normalizedTimeout],
