@@ -131,6 +131,8 @@ interface SavedValue {
   readonly joint: ReadonlyMap<string, unknown>
   readonly legacy: ReadonlyMap<string, { readonly members: ReadonlyMap<string, string | null>; readonly dependsOn: ReadonlyArray<string> }>
   readonly sources: ReadonlyMap<string, ReadonlyArray<string>>
+  readonly credits: ReadonlyMap<string, ReadonlyArray<RetainedCommitCredit>>
+  readonly holds: ReadonlyMap<string, AttributionHold>
 }
 
 function evidenceDependencies(evidence: WorkUnitSource["evidence"]): ReadonlyArray<string> | undefined {
@@ -581,8 +583,25 @@ effect function timedAttribution<A, E, R>(pull: string, log: AttributionLog | un
   })
 }
 
-effect function attributions(run: Run, outcomes: ReadonlyArray<CensusOutcome>, owners: ReadonlyMap<string, string>) {
+effect function carriedAttribution(run: Run, id: string) {
+  const hold = run.prior?.holds.get(id)
+  if (hold !== undefined) return { credits: [], holds: [hold] } satisfies Attribution
+  const credits = run.prior?.credits.get(id) ?? []
+  if (!(try hydrateActors(run, credits.map((credit) => credit.actor.id)))) return undefined
+  return { credits: [...credits], holds: [] } satisfies Attribution
+}
+
+effect function attributions(run: Run, all: ReadonlyArray<CensusOutcome>, owners: ReadonlyMap<string, string>) {
   const found: Attribution = { credits: [], holds: [] }
+  const outcomes: CensusOutcome[] = []
+  for (const outcome of all) {
+    const carried = run.prior === undefined || run.live.size === 0 || run.live.has(outcome.id) ? undefined : try carriedAttribution(run, outcome.id)
+    if (carried === undefined) outcomes.push(outcome)
+    else {
+      found.credits.push(...carried.credits)
+      found.holds.push(...carried.holds)
+    }
+  }
   const memo = run.options.memo
   const log = memo?.log ?? run.options.attributionLog
   const eligible = new Map<string, ReadonlySet<string>>(outcomes.map((outcome) => [outcome.id, eligibleCommitShas(outcome, owners)] as const))
@@ -754,8 +773,12 @@ function savedValueOf(prior: ValuePrior | undefined): SavedValue | undefined {
   for (const entry of prior.read.jointLegacy ?? []) {
     if (Array.isArray(entry.members) && Array.isArray(entry.dependsOn)) legacy.set(entry.recordDigest, { members: new Map(entry.members.map((member) => [member.sourceId, member.legacyDigest] as const)), dependsOn: entry.dependsOn })
   }
+  const credits = new Map<string, RetainedCommitCredit[]>()
+  for (const credit of prior.read.retainedCommitCredits) credits.set(credit.pullRequestId, [...(credits.get(credit.pullRequestId) ?? []), credit])
   return {
     unchanged: prior.unchanged,
+    credits,
+    holds: new Map(prior.read.attributionHolds.map((hold) => [hold.sourceId, hold] as const)),
     decisions: new Map(prior.read.valueDecisions.map((row) => [row.sourceId, row.decision] as const)),
     joint: new Map(prior.read.jointValueDecisions.map((row) => [row.sourceId, row.decision] as const)),
     legacy,

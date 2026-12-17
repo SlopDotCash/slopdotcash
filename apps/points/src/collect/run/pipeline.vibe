@@ -38,7 +38,7 @@ import { type ChangedSet, type ChangedSources, changedSince } from "../delta/cha
 import { type DeltaAudit, auditSampleOf, auditVerdicts, implementationVerdicts, readingOnly } from "../delta/audit.vibe"
 import { type DirtyList, type Rereads, churnList, dirtyList, rereadsOf } from "../delta/dirty.vibe"
 import { deltaWindowOf, deltaWork } from "../delta/merge.vibe"
-import { type DeltaReuse, baseItemIds, deltaReuse } from "../delta/unchanged.vibe"
+import { type DeltaReuse, deltaReuse } from "../delta/unchanged.vibe"
 import { ActorNode, type MergedOutcome, actorFragment, actorOf, arrayAt, chunks, decoded, dedupedById } from "../merged/wire.vibe"
 import { valueContextPullRequests } from "./contexts.vibe"
 import { type OpenRecords, openHydration, openRecords } from "./openFacts.vibe"
@@ -622,7 +622,7 @@ effect function completedGeneration(request: CollectRequest, bounds: WindowBound
     ...(directCommits.records.length === 0 ? {} : { directCommitRecords: directCommits.records }),
     ...(directCommits.actors.length === 0 ? {} : { directCommitActors: directCommits.actors }),
   }
-  if (request.onSaved !== undefined && reuse === undefined) try request.onSaved({ stage: "everything", collection })
+  if (request.onSaved !== undefined) try request.onSaved({ stage: "everything", collection })
   if (request.onPhase !== undefined) try request.onPhase("assembling the snapshot")
   const raw = try (try SnapshotAssembly).assemble(collection)
   const censuses = censusesOf(work)
@@ -640,8 +640,7 @@ effect function auditPass(request: CollectRequest, implementationRequest: Implem
   const sample = try auditSampleOf(first, reuse.unchanged, bounds.to)
   if (sample.size === 0) return { sampled: 0, mismatches: [], excused: 0 } satisfies DeltaAudit
   if (request.onPhase !== undefined) try request.onPhase(`reading ${sample.size} sampled unchanged pull requests live`)
-  const known = baseItemIds(first)
-  const unchanged = (id: string) => known.has(id) && !sample.has(id)
+  const unchanged = (id: string) => !sample.has(id)
   const liveRequest = implementationRequest === undefined ? undefined : { ...implementationRequest, memo: readingOnly(implementationRequest.memo, sample), onAuditMismatch: () => Effect.void } satisfies ImplementationRequest
   const acceptance = first.implementation?.acceptanceNodes
   const implementation = liveRequest === undefined ? undefined : try implementationFacts({ repositories: collected.collections, windowFrom: bounds.from, recordedThrough: bounds.to, request: liveRequest, reuseLineProofs: true, ...(acceptance === undefined ? {} : { saved: { nodes: acceptance, unchanged } }) })
@@ -688,15 +687,15 @@ export effect function collectRun(given: CollectRequest) {
   const nowMs = request.cutoffMs ?? clockMs
   const bounds = try windowBounds(nowMs)
   const registry = try readRegistry(request.registryPath)
-  const base = mode === "delta" ? request.base : undefined
-  if (mode === "delta" && base === undefined) throw new CollectUsage({ message: "A delta collection needs a base" })
+  const resume = request.resume
+  if (resume?.stage === "evidence" && mode === "delta") throw new CollectUsage({ message: "A delta collection finishes only a saved read with everything in it" })
+  const base = mode === "delta" && resume === undefined ? request.base : undefined
+  if (mode === "delta" && resume === undefined && base === undefined) throw new CollectUsage({ message: "A delta collection needs a base" })
   const unusable = base === undefined ? undefined : deltaBaseProblem(base, request.implementation !== undefined)
   if (unusable !== undefined) throw new CollectUsage({ message: `A delta collection cannot use this base: ${unusable}; read everything instead` })
   const window = try windowRun()
   try startWindow(window, bounds)
   const output = request.output ?? defaultSnapshotPath
-  const resume = request.resume
-  if (resume !== undefined && mode === "delta") throw new CollectUsage({ message: "A delta collection cannot finish a saved read" })
   const refresh = effect {
     if (resume !== undefined) return try recollectedOnce((recollection) => resumedGeneration(request, bounds, registry, recollection, resume))
     if (base === undefined) return try recollectedOnce((recollection) => generation(request, bounds, registry, recollection))
