@@ -15,6 +15,9 @@ import {
 import { Code, Dot, Icon, IconButton, Markdown, Quint, Tooltip } from "./text.tsx";
 
 const elapsed = (job: JobView, now: number) => { const s = Math.round(((job.finished ?? now) - job.started) / 1000); return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${s % 60}s`; };
+/** Whether a palette keydown picks the highlighted item: Enter, but not the Enter that confirms an IME composition. */
+export const isPalettePickKey = (key: string, isComposing: boolean): boolean => key === "Enter" && !isComposing;
+
 /** A running job's time, ticking. */
 function Elapsed({ job }: { job: JobView }) {
   const [now, setNow] = useState(() => Date.now());
@@ -384,7 +387,7 @@ export function CommandPalette() {
             onKeyDown={(e) => {
               if (e.key === "ArrowDown") { e.preventDefault(); setCursor((c) => Math.min(c + 1, Math.max(0, items.length - 1))); }
               else if (e.key === "ArrowUp") { e.preventDefault(); setCursor((c) => Math.max(0, c - 1)); }
-              else if (e.key === "Enter") { e.preventDefault(); pick(items[active]); }
+              else if (isPalettePickKey(e.key, e.nativeEvent.isComposing)) { e.preventDefault(); pick(items[active]); }
             }} />
         </div>
         <ul id={listboxId} role="listbox" aria-label="Matches" className="m-0 max-h-80 list-none overflow-auto p-1.5">
