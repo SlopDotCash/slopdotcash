@@ -137,7 +137,7 @@ function makeWorkspaceLookup(realPath: (target: string) => string) {
 }
 
 /** The files a workspace package offers: what it exports, its entry points and its executables, or all it ships where it declares none. */
-function offered(dir: string): string[] {
+export function offered(dir: string): string[] {
   const pkg = manifest(dir);
   const leaves = (value: unknown): string[] => typeof value === "string" ? [value] : value && typeof value === "object" ? Object.values(value).flatMap(leaves) : [];
   const entries = leaves([pkg.exports, pkg.main, pkg.module, pkg.browser, pkg.bin]);
@@ -147,7 +147,12 @@ function offered(dir: string): string[] {
     if (wildcard === -1) return [path.resolve(dir, entry)];
     const under = path.resolve(dir, path.dirname(entry.slice(0, wildcard + 1)));
     if (!fs.statSync(under, { throwIfNoEntry: false })?.isDirectory()) return [];
-    return packageFiles(under, () => true).map((file) => path.join(under, file));
+    const prefix = entry.slice(0, wildcard).replace(/^\.\//, "");
+    const suffix = entry.slice(wildcard + 1);
+    return packageFiles(under, () => true).map((file) => path.join(under, file)).filter((file) => {
+      const rel = path.relative(dir, file).split(path.sep).join("/");
+      return rel.startsWith(prefix) && rel.endsWith(suffix) && rel.length >= prefix.length + suffix.length;
+    });
   }).filter(isFile);
 }
 
