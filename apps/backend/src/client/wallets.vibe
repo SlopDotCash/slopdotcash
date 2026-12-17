@@ -41,10 +41,11 @@ export schema PossessionChallengeView {
   readonly expiresAt: string
 }
 
+const PossessionChallengeIssuedMessageText = Schema.String.check(Schema.makeFilter((value: string) => value.length > 0))
 export schema PossessionChallengeIssued {
-  readonly schemaVersion: number
+  readonly schemaVersion: 1
   readonly challenge: PossessionChallengeView
-  readonly message: string
+  readonly message: PossessionChallengeIssuedMessageText
 }
 
 export schema RegisteredWallet { readonly claimId: string }
