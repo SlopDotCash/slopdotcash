@@ -19,10 +19,12 @@ export schema RecruitingOptInState {
   readonly updatedAt: string | null
 }
 
+const RecruitingOptInNonemptyText = Schema.String.check(Schema.makeFilter((value: string) => value.length > 0))
+const RecruitingOptInItems = Schema.Array(RecruitingOptInNonemptyText)
 export schema UpdateRecruitingOptInBody {
   readonly optedIn: boolean
-  readonly languages?: ReadonlyArray<string>
-  readonly projects?: ReadonlyArray<string>
+  readonly languages?: RecruitingOptInItems
+  readonly projects?: RecruitingOptInItems
   readonly note?: string
 }
 

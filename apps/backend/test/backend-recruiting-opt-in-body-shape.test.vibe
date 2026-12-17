@@ -1,0 +1,11 @@
+// spec/backend/recruitingOptIn.md, "Recruiting opt-in starts off by default and never exposes a member's email"
+import { assert, describe, it } from "@effect/vitest"
+import { UpdateRecruitingOptInBody } from "../src/client/recruiting.vibe"
+
+describe("recruiting opt-in body shape", () => {
+  it("names its shaped fields", () => {
+    const good = { optedIn: true, languages: ["TypeScript"], projects: ["slop"], note: "" }
+    assert.strictEqual(Schema.is(UpdateRecruitingOptInBody)(good), true)
+    assert.strictEqual(Schema.is(UpdateRecruitingOptInBody)({ optedIn: true, languages: [""], projects: [""] }), false)
+  })
+})
