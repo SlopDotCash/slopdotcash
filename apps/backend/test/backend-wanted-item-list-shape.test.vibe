@@ -1,0 +1,11 @@
+// spec/backend/wantedItems.md, "The public list serves a project's open items, newest first, at most 50"
+import { assert, describe, it } from "@effect/vitest"
+import { WantedItemList } from "../src/client/wantedItems.vibe"
+
+describe("wanted item list shape", () => {
+  it("names its shaped fields", () => {
+    const good = { projectId: "proj", items: [] }
+    assert.strictEqual(Schema.is(WantedItemList)(good), true)
+    assert.strictEqual(Schema.is(WantedItemList)({ projectId: "", items: [] }), false)
+  })
+})

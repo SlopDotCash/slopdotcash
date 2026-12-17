@@ -53,8 +53,9 @@ export schema WantedItem {
 
 const BoundedItems = Schema.Array(WantedItem).check(Schema.isMaxLength(servedLimit))
 
+const WantedItemListNonemptyText = Schema.String.check(Schema.makeFilter((value: string) => value.length > 0))
 export schema WantedItemList {
-  readonly projectId: string
+  readonly projectId: WantedItemListNonemptyText
   readonly items: BoundedItems
 }
 
