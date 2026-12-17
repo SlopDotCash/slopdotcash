@@ -1,0 +1,11 @@
+// spec/backend/projectComposition.md, "The setup status names one next state from the same checks"
+import { assert, describe, it } from "@effect/vitest"
+import { SetupCheckState } from "../src/client/projectSetup.vibe"
+
+describe("setup check state shape", () => {
+  it("names its shaped fields", () => {
+    const good = { state: "ready", message: "ok" }
+    assert.strictEqual(Schema.is(SetupCheckState)(good), true)
+    assert.strictEqual(Schema.is(SetupCheckState)({ state: "", message: "" }), false)
+  })
+})
