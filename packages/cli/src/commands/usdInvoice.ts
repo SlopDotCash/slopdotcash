@@ -26,6 +26,18 @@ const ACTIONS: readonly InvoiceAction[] = [
   "void",
 ];
 
+const APPLICABLE_FLAGS: Readonly<Record<InvoiceAction, readonly string[]>> = {
+  list: ["url", "cookie", "project", "status"],
+  inspect: ["url", "cookie", "id"],
+  attributions: ["url", "project"],
+  issue: ["url", "cookie", "id", "invoice-number", "project", "programme", "funder-name", "funder-url", "amount-cents", "gap-limit-seconds"],
+  "record-payment": ["url", "cookie", "id", "payment-ref"],
+  "link-funding": ["url", "cookie", "id", "network", "vault", "tx-id", "event-index"],
+  "request-refund": ["url", "cookie", "id"],
+  "complete-refund": ["url", "cookie", "id", "refund-ref"],
+  void: ["url", "cookie", "id"],
+};
+
 const STATUS_VALUES = [
   "issued",
   "voided",
@@ -396,6 +408,12 @@ export const usdInvoiceCommand = defineCommand({
         message: `Pass a subcommand: ${ACTIONS.join(", ")}.`,
         exitCode: 2,
       };
+    }
+
+    for (const [name, value] of Object.entries(flags)) {
+      if (value !== undefined && !APPLICABLE_FLAGS[action].includes(name)) {
+        return { ok: false, message: `--${name} does not apply to ${action}.`, exitCode: 2 };
+      }
     }
 
     const rawUrl = flags.url ?? "https://slop.cash";
