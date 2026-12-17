@@ -28,4 +28,6 @@ it(`refuses a project where the assignment instrument url is an allowed https ur
   expect(projectOf(projectOfFields({ terms: { assignment: { instrumentUrl: "https://.example.com/assignment.pdf" } } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ terms: { assignment: { instrumentUrl: "" } } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ terms: { assignment: {} } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ terms: { assignment: { instrumentUrl: "https://exa_mple.com/assignment.pdf" } } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ terms: { assignment: { instrumentUrl: "https://-example.com/assignment.pdf" } } }))).toBeUndefined();
 });
