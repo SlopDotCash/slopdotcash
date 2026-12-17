@@ -1,0 +1,11 @@
+// spec/backend/mergeActivity.md, "A bounded daily run reads due repositories of active projects"
+import { assert, describe, it } from "@effect/vitest"
+import { BacklogActivityRow } from "../src/projects/backlogNotices.vibe"
+
+describe("backlog activity row shape", () => {
+  it("names its shaped fields", () => {
+    const good = { project_id: "p1", observed_at: "2026-01-01", waiting_outside: 1, last_merged_at: null }
+    assert.strictEqual(Schema.is(BacklogActivityRow)(good), true)
+    assert.strictEqual(Schema.is(BacklogActivityRow)({ project_id: "", observed_at: "2026-01-01", waiting_outside: 1, last_merged_at: null }), false)
+  })
+})

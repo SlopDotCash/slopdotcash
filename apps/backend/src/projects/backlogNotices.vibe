@@ -3,8 +3,9 @@ import { isoAt } from "@repo/platform/clock"
 import { D1, rows, sql } from "@repo/platform/d1"
 import { type BacklogCountRow, type BacklogProjectManifest, backlogOutDetail, backlogPreviewDetail, backlogState, backlogWarningDetail, dormancyNear } from "./backlogRule.ts"
 
-schema BacklogActivityRow {
-  readonly project_id: string
+const BacklogActivityRowNonemptyText = Schema.String.check(Schema.makeFilter((value: string) => value.length > 0))
+export schema BacklogActivityRow {
+  readonly project_id: BacklogActivityRowNonemptyText
   readonly observed_at: string
   readonly waiting_outside: number | null
   readonly last_merged_at: string | null
