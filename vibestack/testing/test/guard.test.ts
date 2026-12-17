@@ -48,6 +48,47 @@ describe("shell comments", () => {
     expect(shellWrites("echo ok # > gen/f", "/repo")).toEqual([]);
     expect(shellWrites("echo a#b > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
     expect(shellWrites("echo '# > gen/f'", "/repo")).toEqual([]);
-    expect(shellWrites("echo ok # note\necho x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
+    expect(shellWrites("echo ok # note
+echo x > gen/f", "/repo")).toEqual(["/repo/gen/f"]);
+    });
   });
-});
+
+  describe("shellWrites openapi-typescript", () => {
+    it("counts the types file an openapi-typescript run writes", () => {
+      expect(shellWrites("openapi-typescript schema.yaml -o gen/schema.d.ts", "/repo")).toEqual(["/repo/gen/schema.d.ts"]);
+      expect(shellWrites("openapi-typescript schema.yaml --output spec/lock.json", "/repo")).toEqual(["/repo/spec/lock.json"]);
+      expect(shellWrites("openapi-typescript schema.yaml --output=test/traces/schema.d.ts", "/repo")).toEqual(["/repo/test/traces/schema.d.ts"]);
+      expect(shellWrites("openapi-typescript schema.yaml -o=gen/schema.d.ts", "/repo")).toEqual(["/repo/gen/schema.d.ts"]);
+      expect(shellWrites("openapi-typescript schema.yaml -ogen/schema.d.ts", "/repo")).toEqual(["/repo/gen/schema.d.ts"]);
+      expect(shellWrites("openapi-typescript schema.yaml -t -o gen/schema.d.ts", "/repo")).toEqual(["/repo/gen/schema.d.ts"]);
+      expect(shellWrites("openapi-typescript schema.yaml -to gen/schema.d.ts", "/repo")).toEqual(["/repo/gen/schema.d.ts"]);
+      expect(shellWrites("npx openapi-typescript schema.yaml -o gen/schema.d.ts", "/repo")).toEqual(["/repo/gen/schema.d.ts"]);
+      expect(shellWrites("pnpm exec openapi-typescript schema.yaml --output gen/schema.d.ts", "/repo")).toEqual(["/repo/gen/schema.d.ts"]);
+      expect(shellWrites("pnpm dlx openapi-typescript schema.yaml -o gen/schema.d.ts", "/repo")).toEqual(["/repo/gen/schema.d.ts"]);
+      expect(shellWrites("cd apps/app && openapi-typescript ../../schema.yaml -o ../../gen/schema.d.ts", "/repo")).toEqual(["/repo/gen/schema.d.ts"]);
+      expect(shellWrites("openapi-typescript schema.yaml -o build/schema.d.ts -o gen/schema.d.ts", "/repo")).toEqual(["/repo/gen/schema.d.ts"]);
+      expect(shellWrites("openapi-typescript --redocly redocly.yaml schema.yaml -o gen/schema.d.ts", "/repo")).toEqual(["/repo/gen/schema.d.ts"]);
+      expect(shellWrites("openapi-typescript --redocly=redocly.yaml schema.yaml -o gen/schema.d.ts", "/repo")).toEqual(["/repo/gen/schema.d.ts"]);
+      expect(shellWrites("openapi-typescript schema.yaml --check=false -o gen/schema.d.ts", "/repo")).toEqual(["/repo/gen/schema.d.ts"]);
+      expect(shellWrites("openapi-typescript schema.yaml --check --no-check -o gen/schema.d.ts", "/repo")).toEqual(["/repo/gen/schema.d.ts"]);
+      expect(shellWrites("openapi-typescript schema.yaml -o /repo/gen/schema.d.ts", "/elsewhere")).toEqual(["/repo/gen/schema.d.ts"]);
+      expect(shellWrites("openapi-typescript https://example.com/openapi.yaml -o gen/schema.d.ts", "/repo")).toEqual(["/repo/gen/schema.d.ts"]);
+    });
+
+    it("does not count an openapi-typescript run that writes no types file", () => {
+      expect(shellWrites("openapi-typescript schema.yaml", "/repo")).toEqual([]);
+      expect(shellWrites("openapi-typescript schema.yaml --check -o gen/schema.d.ts", "/repo")).toEqual([]);
+      expect(shellWrites("openapi-typescript schema.yaml -o gen/schema.d.ts --check", "/repo")).toEqual([]);
+      expect(shellWrites("openapi-typescript schema.yaml --check=true -o gen/schema.d.ts", "/repo")).toEqual([]);
+      expect(shellWrites("openapi-typescript --help -o gen/schema.d.ts", "/repo")).toEqual([]);
+      expect(shellWrites("openapi-typescript --version -o gen/schema.d.ts", "/repo")).toEqual([]);
+      expect(shellWrites("openapi-typescript schema.yaml -- -o gen/schema.d.ts", "/repo")).toEqual([]);
+      expect(shellWrites("openapi-typescript schema.yaml -o", "/repo")).toEqual([]);
+      expect(shellWrites("openapi-typescript schema.yaml -o --immutable", "/repo")).toEqual([]);
+      expect(shellWrites("openapi-typescript schema.yaml --output=", "/repo")).toEqual([]);
+      expect(shellWrites("openapi-typescript --redocly=--output schema.yaml", "/repo")).toEqual([]);
+      expect(shellWrites("openapi-typescript --redocly redocly.yaml", "/repo")).toEqual([]);
+      expect(shellWrites("echo schema.yaml -o gen/schema.d.ts", "/repo")).toEqual([]);
+    });
+  });
+
