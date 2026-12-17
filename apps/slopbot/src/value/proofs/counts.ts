@@ -23,6 +23,9 @@ export function linesWithTerminators(text: string): string[] {
     if (text.charCodeAt(i) === 10) {
       lines.push(text.slice(start, i + 1));
       start = i + 1;
+    } else if (text.charCodeAt(i) === 13 && text.charCodeAt(i + 1) !== 10) {
+      lines.push(text.slice(start, i + 1));
+      start = i + 1;
     }
     i = i + 1;
   }
