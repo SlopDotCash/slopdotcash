@@ -62,8 +62,9 @@ export const ProjectRecord = Schema.Struct({
   reward: Reward,
   rewardAsset: Schema.optional(Asset),
   securityBounty: Schema.optional(Bounty),
+  authority: Schema.optional(Schema.Struct({ proof: Schema.optional(Schema.NullOr(Schema.Struct({ fileSha256: Schema.optional(Schema.String) }))) })),
   escrow: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Struct({ network: Schema.String, vault: Schema.String, kind: Schema.optional(Schema.String) })) })),
-});
+}).check(Schema.makeFilter((project) => project.authority?.proof === undefined || project.authority.proof === null || (typeof project.authority.proof.fileSha256 === "string" && /^[0-9a-f]{64}$/u.test(project.authority.proof.fileSha256)), { expected: "the authority proof file digest is a lowercase sixty four hex digest or null" }));
 
 export type ProjectRecord = typeof ProjectRecord.Type;
 
