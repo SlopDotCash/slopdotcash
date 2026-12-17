@@ -12,7 +12,8 @@ export function widen(value: number): bigint {
 
 /** @throws {never} */
 export function decimal(text: string): bigint | undefined {
-  return DECIMAL.test(text) ? BigInt(text) : undefined;
+  const trimmed = text.trim();
+  return DECIMAL.test(trimmed) ? BigInt(trimmed) : undefined;
 }
 
 /** @throws {never} */
