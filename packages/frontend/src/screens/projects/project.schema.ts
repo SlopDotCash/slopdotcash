@@ -30,6 +30,7 @@ const Reward = Schema.Struct({
 });
 
 const Bounty = Schema.Struct({
+  version: Schema.optional(Schema.Literal("1")),
   rewardMode: Schema.Literals(["separate", "bounty-only"]),
   status: Schema.Literals(["draft", "pending-approval", "open", "paused", "closed"]),
   eligibility: Schema.Literals(["critical-loss-of-funds", "in-scope-security"]),
