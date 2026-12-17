@@ -17,6 +17,8 @@ export const aSiteMonthBecomesItsChainMonthAndBack = vectors<string, number | st
   ["2026-13", "Invalid month"],
   ["2026-1", "Invalid month"],
   ["202612", "Invalid month"],
+  ["0099-01", "Invalid month"],
+  ["0000-01", "Invalid month"],
 ], chainOf);
 
 export const aChainMonthReadsAsItsSiteMonth = vectors<number, string>([
