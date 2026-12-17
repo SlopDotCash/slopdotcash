@@ -26,4 +26,5 @@ it(`refuses a project where the governance resolution version runs within eighty
   expect(projectOf(projectOfFields({ terms: { copyright: { governanceResolution: { version: "" } } } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ terms: { copyright: { governanceResolution: { version: "D".repeat(81) } } } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ terms: { copyright: { governanceResolution: {} } } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ terms: { copyright: { governanceResolution: { version: "   " } } } }))).toBeUndefined();
 });

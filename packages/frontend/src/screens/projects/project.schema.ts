@@ -64,7 +64,7 @@ export const ProjectRecord = Schema.Struct({
   securityBounty: Schema.optional(Bounty),
   terms: Schema.optional(Schema.Struct({ copyright: Schema.optional(Schema.Struct({ governanceResolution: Schema.optional(Schema.NullOr(Schema.Struct({ version: Schema.optional(Schema.String) }))) })) })),
   escrow: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Struct({ network: Schema.String, vault: Schema.String, kind: Schema.optional(Schema.String) })) })),
-}).check(Schema.makeFilter((project) => project.terms?.copyright?.governanceResolution === undefined || project.terms.copyright.governanceResolution === null || (typeof project.terms.copyright.governanceResolution.version === "string" && project.terms.copyright.governanceResolution.version.length >= 1 && project.terms.copyright.governanceResolution.version.length <= 80), { expected: "the governance resolution version runs within eighty characters" }));
+}).check(Schema.makeFilter((project) => project.terms?.copyright?.governanceResolution === undefined || project.terms.copyright.governanceResolution === null || (typeof project.terms.copyright.governanceResolution.version === "string" && project.terms.copyright.governanceResolution.version.trim().length >= 1 && project.terms.copyright.governanceResolution.version.length <= 80), { expected: "the governance resolution version runs within eighty characters" }));
 
 export type ProjectRecord = typeof ProjectRecord.Type;
 
