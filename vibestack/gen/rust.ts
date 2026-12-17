@@ -21,6 +21,13 @@ const NON_RAW_KEYWORDS = new Set(["self", "Self", "super", "crate"]);
 
 const I64_MIN_BIG = -(1n << 63n);
 const I128_MIN_BIG = -(1n << 127n);
+const I64_MAX_BIG = (1n << 63n) - 1n;
+const U64_MAX_BIG = (1n << 64n) - 1n;
+const I128_MAX_BIG = (1n << 127n) - 1n;
+const U128_MAX_BIG = (1n << 128n) - 1n;
+const I256_MIN_BIG = -(1n << 255n);
+const I256_MAX_BIG = (1n << 255n) - 1n;
+const U256_MAX_BIG = (1n << 256n) - 1n;
 const SAFE_INT_MIN_BIG = -9007199254740991n;
 const SAFE_INT_MAX_BIG = 9007199254740991n;
 
@@ -157,7 +164,7 @@ function dominantNumeric(a: NumericKind, b: NumericKind): NumericKind {
   return NUM_RANK[a] >= NUM_RANK[b] ? a : b;
 }
 
-function intLiteral(value: number | bigint, kind: NumericKind): string {
+export function intLiteral(value: number | bigint, kind: NumericKind): string {
   const v = BigInt(value);
   switch (kind) {
     case "int":
@@ -168,19 +175,25 @@ function intLiteral(value: number | bigint, kind: NumericKind): string {
       return `${v}_i64`;
     }
     case "I64":
+      if (v < I64_MIN_BIG || v > I64_MAX_BIG) return fail(`integer literal ${v} is outside I64 bounds`);
       return v === I64_MIN_BIG ? "i64::MIN" : `${v}_i64`;
     case "U64":
       if (v < 0n) return fail(`negative integer literal ${v} cannot have type U64`);
+      if (v > U64_MAX_BIG) return fail(`integer literal ${v} is outside U64 bounds`);
       return `${v}_u64`;
     case "I128":
+      if (v < I128_MIN_BIG || v > I128_MAX_BIG) return fail(`integer literal ${v} is outside I128 bounds`);
       return v === I128_MIN_BIG ? "i128::MIN" : `${v}_i128`;
     case "U128":
       if (v < 0n) return fail(`negative integer literal ${v} cannot have type U128`);
+      if (v > U128_MAX_BIG) return fail(`integer literal ${v} is outside U128 bounds`);
       return `${v}_u128`;
     case "I256":
+      if (v < I256_MIN_BIG || v > I256_MAX_BIG) return fail(`integer literal ${v} is outside I256 bounds`);
       return `crate::_machine::parse_i256_lit(${escapeRustStr(v.toString())})`;
     case "U256":
       if (v < 0n) return fail(`negative integer literal ${v} cannot have type U256`);
+      if (v > U256_MAX_BIG) return fail(`integer literal ${v} is outside U256 bounds`);
       return `crate::_machine::parse_u256_lit(${escapeRustStr(v.toString())})`;
     case "BigInt":
       return fail("BigInt literal is not supported in no_std Rust without the bigint feature");
