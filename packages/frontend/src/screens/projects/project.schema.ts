@@ -27,7 +27,7 @@ const Reward = Schema.Struct({
   externalOpportunity: Schema.optional(Schema.Struct({ name: Schema.optional(Schema.String), advertisedAmountDisplay: Schema.optional(Schema.String), deadlineAt: Schema.optional(Schema.String), founderPledge: Schema.optional(Schema.Struct({ githubId: Schema.String })) })),
   rewardStartAt: Schema.optional(Schema.String),
   honorSystem: Schema.optional(Schema.Boolean),
-});
+}).check(Schema.makeFilter((reward) => (reward.kind === "monthly-pool" ? (reward.externalOpportunity === undefined || (reward.externalOpportunity.name === undefined && reward.externalOpportunity.advertisedAmountDisplay === undefined && reward.externalOpportunity.deadlineAt === undefined && reward.externalOpportunity.founderPledge === undefined)) : reward.reviewBudget === undefined && (reward.cycleCaps === undefined || reward.cycleCaps.length === 0)), { expected: "the review budget sits on a monthly pool still" }));
 
 const Bounty = Schema.Struct({
   rewardMode: Schema.Literals(["separate", "bounty-only"]),
