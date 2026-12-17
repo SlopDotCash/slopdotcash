@@ -24,4 +24,6 @@ it(`refuses a project where the project contribution approved scope runs at leas
   expect(projectOf(projectOfFields({ contribution: { approvedScope: "bugs", contributionGuide: "", supportedTasks: "", requiredTests: "", reviewExpectations: "", securityContact: "", closurePolicy: "", maintainerNotes: "" } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ contribution: { approvedScope: 42 } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ contribution: {} }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ contribution: { approvedScope: "      " } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ contribution: { approvedScope: "\uD800scope text" } }))).toBeUndefined();
 });
