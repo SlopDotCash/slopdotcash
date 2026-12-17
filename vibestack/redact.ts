@@ -450,13 +450,9 @@ export function redactHeaders(
     const key = rawKey.toLowerCase();
     if (FORBIDDEN_KEYS.has(key)) continue;
     const joined = typeof rawValue === "string" ? rawValue : rawValue.join(", ");
-    if (isSecretHeaderName(key)) {
-      out[key] = joined === "" ? "" : REDACTED;
-    } else if (isUrlHeaderName(key)) {
-      out[key] = redactUrl(joined);
-    } else {
-      out[key] = redactStringSecrets(joined);
-    }
+    const value = isSecretHeaderName(key) ? (joined === "" ? "" : REDACTED)
+      : isUrlHeaderName(key) ? redactUrl(joined) : redactStringSecrets(joined);
+    out[key] = key in out && out[key] !== value ? `${out[key]}, ${value}` : value;
   }
   return out;
 }
