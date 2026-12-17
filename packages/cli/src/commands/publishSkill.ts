@@ -490,9 +490,30 @@ function resolveRegistry(
   };
 }
 
+function refuseSymlinkedPackagePath(outDir: string, target: string): void {
+  let stat: fs.Stats;
+  try {
+    stat = fs.lstatSync(target);
+  } catch {
+    return;
+  }
+  if (stat.isSymbolicLink()) {
+    const relative = path.relative(outDir, target).split(path.sep).join("/");
+    throw new Error(`Refusing to write packaged skill files through a symbolic link: ${relative}. Remove the link or choose another --out directory.`);
+  }
+}
+
 function writePackages(outDir: string, skills: readonly ValidatedSkill[]): readonly string[] {
   const written: string[] = [];
   fs.mkdirSync(outDir, { recursive: true });
+  for (const skill of skills) {
+    const skillDir = path.join(outDir, skill.name);
+    refuseSymlinkedPackagePath(outDir, skillDir);
+    refuseSymlinkedPackagePath(outDir, path.join(skillDir, "SKILL.md"));
+    refuseSymlinkedPackagePath(outDir, path.join(skillDir, "PROVENANCE.json"));
+    refuseSymlinkedPackagePath(outDir, path.join(outDir, `${skill.name}.skill.json`));
+  }
+  refuseSymlinkedPackagePath(outDir, path.join(outDir, "index.json"));
   for (const skill of skills) {
     const skillDir = path.join(outDir, skill.name);
     fs.mkdirSync(skillDir, { recursive: true });
