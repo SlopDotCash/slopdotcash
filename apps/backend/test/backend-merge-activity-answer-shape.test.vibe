@@ -1,0 +1,11 @@
+// spec/backend/mergeActivity.md, "Wanted issues are read with the activity and their label is created once"
+import { assert, describe, it } from "@effect/vitest"
+import { MergeActivityAnswer } from "../src/client/projects.vibe"
+
+describe("merge activity answer shape", () => {
+  it("names positive day windows and shaped projects", () => {
+    const good = { schema: "slop-merge-activity-v1", waitingDays: 7, medianWindowDays: 30, projects: [{ projectId: "p1", repositories: [] }] }
+    assert.strictEqual(Schema.is(MergeActivityAnswer)(good), true)
+    assert.strictEqual(Schema.is(MergeActivityAnswer)({ ...good, waitingDays: 0, medianWindowDays: 1.5, projects: [{ projectId: "", repositories: [] }] }), false)
+  })
+})

@@ -74,15 +74,18 @@ export schema MergeRepository {
   readonly wantedIssues?: ReadonlyArray<WantedIssue>
 }
 
+const MergeActivityNonemptyText = Schema.String.check(Schema.makeFilter((value: string) => value.length > 0))
+const MergeActivityDaysValue = Schema.Int.check(Schema.isGreaterThan(0))
+
 export schema MergeProject {
-  readonly projectId: string
+  readonly projectId: MergeActivityNonemptyText
   readonly repositories: ReadonlyArray<MergeRepository>
 }
 
 export schema MergeActivityAnswer {
   readonly schema: "slop-merge-activity-v1"
-  readonly waitingDays: number
-  readonly medianWindowDays: number
+  readonly waitingDays: MergeActivityDaysValue
+  readonly medianWindowDays: MergeActivityDaysValue
   readonly projects: ReadonlyArray<MergeProject>
 }
 
