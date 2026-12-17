@@ -273,11 +273,72 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+/** git-cliff's options that take a value: the config, repository, template and remote inputs it reads, and `-o`/`--output` and `-p`/`--prepend`, the changelog files it writes. */
+const GIT_CLIFF_VALUES = new Set(["init", "templates-dir", "bump", "config", "config-url", "workdir", "repository", "include-path", "exclude-path", "tag-pattern", "with-commit", "with-tag-message", "skip-tags", "ignore-tags", "count-tags", "limit-tags", "skip-commit", "prepend", "output", "tag", "body", "body-file", "from-context", "strip", "sort", "github-token", "github-repo", "gitlab-token", "gitlab-repo", "gitea-token", "gitea-repo", "bitbucket-token", "bitbucket-repo", "azure-devops-token", "azure-devops-repo", "http-timeout"]);
+
+/**
+ * The files git-cliff writes: the `-o`/`--output` changelog, the `-p`/`--prepend` changelog it prepends to, each
+ * `CHANGELOG.md` by default when the option names no file, or with `-i`/`--init` the configuration file it creates,
+ * `cliff.toml` unless `-c`/`--config` names it, the `--init` value itself being a template name. Without those
+ * options the changelog, the `--context` JSON and the `--bumped-version` only print, as `--help`, `--version` and
+ * `--list-templates` do.
+ */
+function gitCliffWrites(rest: string[], base = ""): string[] {
+  let output: string | undefined, prepend: string | undefined, config: string | undefined, init = false;
+  for (let at = 0; at < rest.length; at++) {
+    const word = rest[at]!;
+    if (word === "--") break;
+    if (word.startsWith("--") && word.length > 2) {
+      const [name, ...tail] = word.slice(2).split("=");
+      if (name === "help" || name === "version" || name === "list-templates" || name === "bumped-version") return [];
+      if (!GIT_CLIFF_VALUES.has(name!)) continue;
+      let value: string | undefined = tail.length ? tail.join("=") : undefined;
+      if (value === undefined && rest[at + 1] !== undefined && !(rest[at + 1]!.startsWith("-") && rest[at + 1] !== "-")) value = rest[++at]!;
+      if (name === "output") output = value ?? "CHANGELOG.md";
+      else if (name === "prepend") prepend = value ?? "CHANGELOG.md";
+      else if (name === "init") init = true;
+      else if (name === "config" && value) config = value;
+      continue;
+    }
+    if (!word.startsWith("-") || word.length < 2) continue;
+    for (let i = 1; i < word.length; i++) {
+      const letter = word[i]!;
+      if (letter === "h" || letter === "V") return [];
+      if (!"iopcwrtbs".includes(letter)) continue;
+      let value: string | undefined = word.slice(i + 1).replace(/^=/, "") || (word[i + 1] === "=" ? "" : undefined);
+      if (value === undefined && rest[at + 1] !== undefined && !(rest[at + 1]!.startsWith("-") && rest[at + 1] !== "-")) value = rest[++at]!;
+      if (letter === "o") output = value ?? "CHANGELOG.md";
+      else if (letter === "p") prepend = value ?? "CHANGELOG.md";
+      else if (letter === "i") init = true;
+      else if (letter === "c" && value) config = value;
+      break;
+    }
+  }
+  const targets = init ? [config ?? "cliff.toml"] : [output, prepend].filter((target): target is string => Boolean(target));
+  return targets.map((target) => (base && !path.isAbsolute(target) ? path.join(base, target) : target));
+}
+
+
+/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and the changelog or configuration file git-cliff writes, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = command(words);
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    let generated: string[] = [];
+    if (verb === "git-cliff") generated = gitCliffWrites(rest);
+    else if (verb === "git") {
+      let at = 0, base = "";
+      for (; at < rest.length; at++) {
+        const word = rest[at]!;
+        if (word === "-C" && rest[at + 1]) base = path.join(base, rest[++at]!);
+        else if (/^-C./.test(word)) base = path.join(base, word.slice(2));
+        else if (word === "-c" || word === "--git-dir" || word === "--work-tree" || word === "--namespace" || word === "--exec-path") at++;
+        else if (/^--(?:git-dir|work-tree|namespace|exec-path)=/.test(word) || ["-p", "--paginate", "--no-pager", "--bare", "--literal-pathspecs", "--glob-pathspecs", "--noglob-pathspecs", "--icase-pathspecs", "--no-optional-locks"].includes(word)) continue;
+        else break;
+      }
+      if (rest[at] === "cliff") generated = gitCliffWrites(rest.slice(at + 1), base);
+    }
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : []), ...generated].filter(Boolean).map((target) => path.resolve(dir, target));
   });
 }
 
