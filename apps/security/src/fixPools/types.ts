@@ -144,7 +144,7 @@ export function validSha256Hex(value: string): boolean {
 
 /** @throws {never} */
 export function validGithubId(value: string): boolean {
-  return positiveIdPattern.test(value);
+  return positiveIdPattern.test(value) && value.length <= 20 && BigInt(value) <= 18446744073709551615n;
 }
 
 /** @throws {never} */
