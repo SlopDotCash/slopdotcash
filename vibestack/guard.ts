@@ -273,11 +273,36 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
+function thriftWrites(words: string[], dir: string): string[] {
+  if (words[0] !== "thrift" || words.length < 2) return [];
+  const last = words.at(-1)!;
+  if (!last || last === "-help" || last === "--help" || last === "-version" || last === "--version") return [];
+  const generators = new Set(["c_glib", "cl", "cpp", "d", "dart", "delphi", "erl", "go", "gv", "haxe", "html", "java", "javame", "js", "json", "kotlin", "lua", "markdown", "mmd", "netstd", "ocaml", "perl", "php", "py", "rb", "rs", "st", "xml", "xsd"]);
+  const flags = new Set(["-debug", "-nowarn", "-strict", "-v", "-verbose", "-r", "-recurse", "-allow-neg-keys", "-allow-64bit-consts", "-audit-allow-optional-field-removal", "-audit-allow-required-field-to-default"]);
+  const values = new Set(["-gen", "-I", "-o", "-out", "-Iold", "-Inew"]);
+  let output: string | undefined;
+  let generates = false;
+  for (let at = 1; at < words.length - 1; at++) {
+    const raw = words[at]!;
+    const word = raw.startsWith("--") ? raw.slice(1) : raw;
+    if (word === "-help" || word === "-version" || word === "-audit") return [];
+    if (flags.has(word)) continue;
+    if (!values.has(word) || at + 1 >= words.length - 1) return [];
+    const value = words[++at]!;
+    if (word === "-gen" && generators.has(value.split(":")[0]!)) generates = true;
+    if (word === "-o" || word === "-out") output = value;
+  }
+  if (!generates || output === "" || output === "/dev/null" || output === "/dev/stdout") return [];
+  return [path.resolve(dir, output ?? ".")];
+}
+
 /** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = words;
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target))
+      .concat(thriftWrites(command(words), dir));
   });
 }
 
