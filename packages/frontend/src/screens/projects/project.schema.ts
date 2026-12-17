@@ -39,6 +39,7 @@ const Bounty = Schema.Struct({
     asset: Schema.optional(Schema.Struct({ kind: Schema.Literals(["native", "stablecoin", "token"]), symbol: Schema.String })),
   }),
   funding: Schema.Struct({ state: Schema.String }),
+  sponsor: Schema.optional(Schema.Struct({ githubId: Schema.optional(Schema.NullOr(Schema.String)), name: Schema.optional(Schema.String.check(Schema.makeFilter((value) => value.length >= 2 && value.length <= 120 && value.trim() === value && !/[\p{Cc}\p{Default_Ignorable_Code_Point}]/u.test(value) && [...value.replace(/[\p{Cc}\p{Default_Ignorable_Code_Point}]/gu, "")].length >= 2, { expected: "the security bounty sponsor name is unpadded text within its bound still holds" }))) })),
   capacity: Schema.optional(Schema.Struct({ closesAt: Schema.NullOr(Schema.String) })),
 });
 
