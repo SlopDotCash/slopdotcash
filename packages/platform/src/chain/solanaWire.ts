@@ -731,8 +731,12 @@ export function programAccountsFromRpc(reply: typeof RpcProgramAccounts.Type): D
   return readable(() => reply.map((entry) => ({ address: must(address(entry.pubkey), "program account key is not an address"), account: account(entry.account) })));
 }
 
-/** @throws {never} */
+/** @throws {RangeError} */
 export function filterParams(filters: ReadonlyArray<AccountFilter>): ReadonlyArray<unknown> {
+  for (const filter of filters) {
+    const bound = filter.kind === "dataSize" ? filter.size : filter.offset;
+    if (!Number.isSafeInteger(bound) || bound < 0) throw new RangeError("account filter size and offset must be whole and non-negative");
+  }
   return filters.map((filter) => filter.kind === "dataSize"
     ? { dataSize: filter.size }
     : { memcmp: { offset: filter.offset, bytes: base64Encode(filter.bytes), encoding: "base64" } });
