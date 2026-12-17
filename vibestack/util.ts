@@ -6,7 +6,7 @@ import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import type * as TS from "typescript";
-import { cargoWorkspaceMemberDirs, isExcludedSpecPath, loadConfig, OWNER_MANIFEST_FILES, parsePnpmWorkspacePackages, workspaceGlobs, workspaceMemberDirs, type ResolvedVibestackConfig, type WorkspaceGlobs } from "./config.ts";
+import { cargoWorkspaceMemberDirs, parseTomlStringArray, isExcludedSpecPath, loadConfig, OWNER_MANIFEST_FILES, parsePnpmWorkspacePackages, workspaceGlobs, workspaceMemberDirs, type ResolvedVibestackConfig, type WorkspaceGlobs } from "./config.ts";
 import { escapeRegex, formatStamp, writeWhole } from "./run.ts";
 import { currentCheckMemo, evaluatorIdentity, invalidateCheckInputs, lasting } from "./installed.ts";
 import { heading, type Spec } from "./parse.ts";
@@ -14,7 +14,7 @@ import type { Result } from "./pipeline.ts";
 import { REGISTRY, shellQuote } from "./skill-links.ts";
 import { profile, type TestProfile } from "./testing/profile.ts";
 
-export { invalidateCheckInputs, parsePnpmWorkspacePackages, shellQuote, workspaceGlobs, workspaceMemberDirs, writeWhole, type WorkspaceGlobs };
+export { invalidateCheckInputs, parseTomlStringArray, parsePnpmWorkspacePackages, shellQuote, workspaceGlobs, workspaceMemberDirs, writeWhole, type WorkspaceGlobs };
 
 /** Quote an executable path for a shell command on the current platform; undefined on Windows when it holds shell metacharacters. */
 export function quoteCommandBin(binPath: string): string | undefined {
@@ -542,109 +542,6 @@ export const codeDirs = (root: string): string[] => {
     .filter((dir) => dir !== "" && isOwnerDir(root, dir, specConfig.dir, true, fs.existsSync));
   return ["", ...[...new Set([...discovered, ...declared])].sort().map((dir) => `${dir}/`)];
 };
-/** Parse a TOML string array value (e.g. `members = [...]`) under a matching `[section]`. */
-export function parseTomlStringArray(content: string, sectionHeaderRe: RegExp, keyName: string): string[] {
-  const lines = content.split(/\r?\n/);
-  let inSection = false;
-  let collecting = false;
-  let buffer = "";
-  const results: string[] = [];
-
-  for (const rawLine of lines) {
-    const line = stripTomlComment(rawLine).trim();
-    if (!line) continue;
-    if (line.startsWith("[")) {
-      if (collecting) break;
-      inSection = sectionHeaderRe.test(tomlHeader(line));
-      continue;
-    }
-    if (!inSection) continue;
-    if (!collecting) {
-      const m = new RegExp(`^(?:"${keyName}"|'${keyName}'|${keyName})\\s*=\\s*(.*)$`).exec(line);
-      if (!m) continue;
-      if (m[1]!.trim() && !m[1]!.trimStart().startsWith("[")) continue;
-      collecting = true;
-      buffer = m[1]!;
-    } else {
-      buffer += ` ${line}`;
-    }
-    const end = tomlArrayEnd(buffer);
-    if (collecting && end >= 0) {
-      for (const value of tomlStrings(buffer.slice(0, end + 1))) {
-        const val = value.trim().replaceAll("\\", "/").replace(/^\.\//, "").replace(/\/+$/, "");
-        if (val) results.push(val);
-      }
-      collecting = false;
-      buffer = "";
-    }
-  }
-  return results;
-}
-
-/** A section header in the plain `[a.b]` spelling callers' patterns name: TOML also allows spaces around the
- * brackets and dots and quoted key parts (`[ workspace ]`, `["tool".hatch]`), which name the same table. */
-function tomlHeader(line: string): string {
-  if (!line.endsWith("]")) return line;
-  const inner = line.slice(1, -1);
-  const parts: string[] = [];
-  let part = "";
-  let quote = "";
-  for (let i = 0; i < inner.length; i++) {
-    const ch = inner[i]!;
-    if (quote === "\"" && ch === "\\") { part += ch + (inner[i + 1] ?? ""); i++; }
-    else if (quote && ch === quote) { quote = ""; part += ch; }
-    else if (!quote && (ch === "\"" || ch === "'")) { quote = ch; part += ch; }
-    else if (!quote && ch === ".") { parts.push(part); part = ""; }
-    else part += ch;
-  }
-  parts.push(part);
-  const bare = parts.map((raw) => {
-    const trimmed = raw.trim();
-    const quoted = /^"([^"]*)"$/.exec(trimmed) ?? /^'([^']*)'$/.exec(trimmed);
-    return quoted ? quoted[1]! : trimmed;
-  });
-  return `[${bare.join(".")}]`;
-}
-
-function stripTomlComment(line: string): string {
-  let quote = "";
-  for (let i = 0; i < line.length; i++) {
-    const ch = line[i]!;
-    if (quote === "\"" && ch === "\\") i++;
-    else if (quote && ch === quote) quote = "";
-    else if (!quote && (ch === "\"" || ch === "'")) quote = ch;
-    else if (!quote && ch === "#") return line.slice(0, i);
-  }
-  return line;
-}
-
-function tomlArrayEnd(buffer: string): number {
-  let quote = "";
-  for (let i = 0; i < buffer.length; i++) {
-    const ch = buffer[i]!;
-    if (quote === "\"" && ch === "\\") i++;
-    else if (quote && ch === quote) quote = "";
-    else if (!quote && (ch === "\"" || ch === "'")) quote = ch;
-    else if (!quote && ch === "]") return i;
-  }
-  return -1;
-}
-
-function tomlStrings(slice: string): string[] {
-  const values: string[] = [];
-  for (let i = 0; i < slice.length; i++) {
-    const quote = slice[i]!;
-    if (quote !== "\"" && quote !== "'") continue;
-    let value = "";
-    for (i++; i < slice.length && slice[i] !== quote; i++) {
-      if (quote === "\"" && slice[i] === "\\" && i + 1 < slice.length) value += slice[++i];
-      else value += slice[i];
-    }
-    if (value) values.push(value);
-  }
-  return values;
-}
-
 /** Which of `codeDirs` a path from the root is in. */
 export function codeDirOf(file: string, rootOrDirs?: string | readonly string[]): string {
   const normalized = file.replaceAll("\\", "/").replace(/^\.\//, "");

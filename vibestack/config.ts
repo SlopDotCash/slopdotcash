@@ -1106,39 +1106,112 @@ export function workspaceMemberDirs(root: string): string[] {
   return [...new Set(found)].sort((a, b) => a.localeCompare(b));
 }
 
-function parseTomlSectionStringArray(text: string, sectionRe: RegExp, key: string): string[] {
-  const lines = text.split(/\r?\n/);
+/** Parse a TOML string array value (e.g. `members = [...]`) under a matching `[section]`. */
+export function parseTomlStringArray(content: string, sectionHeaderRe: RegExp, keyName: string): string[] {
+  const lines = content.split(/\r?\n/);
   let inSection = false;
   let collecting = false;
-  let buf = "";
-  const keyRe = new RegExp(`^\\s*${key}\\s*=\\s*(.*)$`);
+  let buffer = "";
+  const results: string[] = [];
+
   for (const rawLine of lines) {
-    const line = rawLine.replace(/#.*$/, "");
-    const trimmed = line.trim();
-    if (!collecting && /^\[[^\]]+\]$/.test(trimmed)) {
-      inSection = sectionRe.test(trimmed);
+    const line = stripTomlComment(rawLine).trim();
+    if (!line) continue;
+    if (line.startsWith("[")) {
+      if (collecting) break;
+      inSection = sectionHeaderRe.test(tomlHeader(line));
       continue;
     }
     if (!inSection) continue;
     if (!collecting) {
-      const m = keyRe.exec(line);
+      const m = new RegExp(`^(?:"${keyName}"|'${keyName}'|${keyName})\\s*=\\s*(.*)$`).exec(line);
       if (!m) continue;
-      buf = m[1];
+      if (m[1]!.trim() && !m[1]!.trimStart().startsWith("[")) continue;
       collecting = true;
+      buffer = m[1]!;
     } else {
-      buf += ` ${line}`;
+      buffer += ` ${line}`;
     }
-    if (collecting && buf.includes("]")) {
-      const closeIdx = buf.indexOf("]");
-      const slice = buf.slice(0, closeIdx + 1);
-      const out: string[] = [];
-      for (const match of slice.matchAll(/["']([^"']+)["']/g)) {
-        if (match[1]) out.push(match[1]);
+    const end = tomlArrayEnd(buffer);
+    if (collecting && end >= 0) {
+      for (const value of tomlStrings(buffer.slice(0, end + 1))) {
+        const val = value.trim().replaceAll("\\", "/").replace(/^\.\//, "").replace(/\/+$/, "");
+        if (val) results.push(val);
       }
-      return out;
+      collecting = false;
+      buffer = "";
     }
   }
-  return [];
+  return results;
+}
+
+/** A section header in the plain `[a.b]` spelling callers' patterns name: TOML also allows spaces around the
+ * brackets and dots and quoted key parts (`[ workspace ]`, `["tool".hatch]`), which name the same table.
+ * A quoted part containing a literal dot stays quoted: it is one key, not the dotted path it spells. */
+function tomlHeader(line: string): string {
+  if (!line.endsWith("]")) return line;
+  const inner = line.slice(1, -1);
+  const parts: string[] = [];
+  let part = "";
+  let quote = "";
+  for (let i = 0; i < inner.length; i++) {
+    const ch = inner[i]!;
+    if (quote === "\"" && ch === "\\") { part += ch + (inner[i + 1] ?? ""); i++; }
+    else if (quote && ch === quote) { quote = ""; part += ch; }
+    else if (!quote && (ch === "\"" || ch === "'")) { quote = ch; part += ch; }
+    else if (!quote && ch === ".") { parts.push(part); part = ""; }
+    else part += ch;
+  }
+  parts.push(part);
+  const bare = parts.map((raw) => {
+    const trimmed = raw.trim();
+    const quoted = /^"([^"]*)"$/.exec(trimmed) ?? /^'([^']*)'$/.exec(trimmed);
+    const segment = quoted ? quoted[1]! : trimmed;
+    // A quoted segment containing a literal dot (or other non-bare characters) is
+    // one key, not several: keep it quoted so ["tool.hatch"] and
+    // [tool."hatch.build".targets] do not read as the dotted table they spell.
+    return /^[A-Za-z0-9_-]+$/.test(segment) ? segment : `"${segment.replaceAll("\\", "\\\\").replaceAll('"', '\\"')}"`;
+  });
+  return `[${bare.join(".")}]`;
+}
+
+function stripTomlComment(line: string): string {
+  let quote = "";
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i]!;
+    if (quote === "\"" && ch === "\\") i++;
+    else if (quote && ch === quote) quote = "";
+    else if (!quote && (ch === "\"" || ch === "'")) quote = ch;
+    else if (!quote && ch === "#") return line.slice(0, i);
+  }
+  return line;
+}
+
+function tomlArrayEnd(buffer: string): number {
+  let quote = "";
+  for (let i = 0; i < buffer.length; i++) {
+    const ch = buffer[i]!;
+    if (quote === "\"" && ch === "\\") i++;
+    else if (quote && ch === quote) quote = "";
+    else if (!quote && (ch === "\"" || ch === "'")) quote = ch;
+    else if (!quote && ch === "]") return i;
+  }
+  return -1;
+}
+
+function tomlStrings(slice: string): string[] {
+  const values: string[] = [];
+  for (let i = 0; i < slice.length; i++) {
+    const quote = slice[i]!;
+    if (quote !== "\"" && quote !== "'") continue;
+    let value = "";
+    for (i++; i < slice.length && slice[i] !== quote; i++) {
+      if (quote === "\"" && slice[i] === "\\" && i + 1 < slice.length) value += slice[++i];
+      else value += slice[i];
+    }
+    if (value) values.push(value);
+  }
+  return values;
 }
 
 function expandWorkspacePattern(root: string, pattern: string): string[] {
@@ -1175,9 +1248,9 @@ export function cargoWorkspaceMemberDirs(dir: string): Set<string> {
   if (!fs.existsSync(manifestPath)) return new Set();
   let text: string;
   try { text = fs.readFileSync(manifestPath, "utf8"); } catch { return new Set(); }
-  const memberPatterns = parseTomlSectionStringArray(text, /^\[workspace\]$/i, "members");
+  const memberPatterns = parseTomlStringArray(text, /^\[workspace\]$/i, "members");
   if (!memberPatterns.length) return new Set();
-  const excludePatterns = parseTomlSectionStringArray(text, /^\[workspace\]$/i, "exclude");
+  const excludePatterns = parseTomlStringArray(text, /^\[workspace\]$/i, "exclude");
   const excluded = new Set<string>(["gen"]);
   for (const pat of excludePatterns) {
     for (const hit of expandWorkspacePattern(dir, pat)) excluded.add(hit);
