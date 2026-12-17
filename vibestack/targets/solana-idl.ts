@@ -635,19 +635,19 @@ function checkTypeParity(
   }
 }
 
-function readRecordedSdkHash(sdkDir: string): string | undefined {
+export function readRecordedSdkHash(sdkDir: string): string | undefined {
   for (const name of [".vibestack-idl-hash", "codama.hash", ".idl-hash"]) {
     const file = path.join(sdkDir, name);
     if (fs.existsSync(file)) {
       const text = fs.readFileSync(file, "utf8").trim();
-      if (text) return text;
+      if (text) return text.toLowerCase();
     }
   }
   for (const name of ["index.ts", "index.js"]) {
     const file = path.join(sdkDir, name);
     if (!fs.existsSync(file)) continue;
     const match = fs.readFileSync(file, "utf8").match(/vibestack-idl-hash:\s*([0-9a-f]{64})/i);
-    if (match?.[1]) return match[1];
+    if (match?.[1]) return match[1].toLowerCase();
   }
   return undefined;
 }
@@ -897,7 +897,7 @@ export function validateCodamaParity(
 
   if (options.sdkHash !== undefined || options.sdkDir !== undefined) {
     const expectedHash = computeIdlHash(root);
-    const actualHash = options.sdkHash ?? (options.sdkDir ? readRecordedSdkHash(options.sdkDir) : undefined);
+    const actualHash = (options.sdkHash ?? (options.sdkDir ? readRecordedSdkHash(options.sdkDir) : undefined))?.toLowerCase();
     if (!actualHash || actualHash !== expectedHash) {
       issues.push({
         code: "sdk-stale",
