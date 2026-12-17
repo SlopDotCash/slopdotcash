@@ -2,6 +2,7 @@
 import { boundedBytes } from "@repo/platform/browser"
 import { ProjectContribution } from "@repo/ports/backend"
 import { type ProjectView, collected } from "../../gen/points__census.effect.vibe"
+import { compareCodeUnits } from "../client/snapshot/checks.vibe"
 import type { Reward } from "./ranking.ts"
 
 module verified {
@@ -97,8 +98,8 @@ function rewardOf(project: RegistryProject): Reward {
   return { committedMinor: project.reward.committedMinor, monthlyCapMinor: project.reward.monthlyCapMinor, publishAtRoot: project.skill.publishAtRoot === true }
 }
 
-function ranked(left: RegistryProject, right: RegistryProject) {
-  return rewardOrder(rewardOf(left), rewardOf(right)) || left.id.localeCompare(right.id)
+export function compareRankedProjects(left: RegistryProject, right: RegistryProject) {
+  return rewardOrder(rewardOf(left), rewardOf(right)) || compareCodeUnits(left.id, right.id)
 }
 
 export effect function registryAnswer(value: unknown) {
@@ -124,7 +125,7 @@ export effect function registeredProjects(answer: RegistryAnswer) {
     }
     restricted.add(restriction.projectId)
   }
-  return [...answer.projects].sort(ranked).map((project) => ({
+  return [...answer.projects].sort(compareRankedProjects).map((project) => ({
     projectId: project.id,
     project,
     view: {
