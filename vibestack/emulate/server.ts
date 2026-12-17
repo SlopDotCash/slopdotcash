@@ -1011,6 +1011,10 @@ function compilePathGlob(pattern: string): (pathname: string) => boolean {
   if (pattern === "*" || pattern === "**") return () => true;
   if (!pattern.includes("*") && !pattern.includes("?")) return (pathname) => pathname === pattern;
   const compiled = globToRegExp(pattern);
+  if (pattern.endsWith("/**")) {
+    const base = pattern.slice(0, -3);
+    return (pathname) => pathname === base || compiled.test(pathname);
+  }
   return (pathname) => compiled.test(pathname);
 }
 
