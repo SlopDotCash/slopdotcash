@@ -1,0 +1,11 @@
+// spec/backend/bindingConsent.md, "EVM consent names one registered deployment, the authorized claim and an expected version"
+import { assert, describe, it } from "@effect/vitest"
+import { PrizeDeploymentRow } from "../src/bindingConsent/deployments.vibe"
+
+describe("prize deployment row shape", () => {
+  it("names its shaped fields", () => {
+    const good = { deployment: "d1" }
+    assert.strictEqual(Schema.is(PrizeDeploymentRow)(good), true)
+    assert.strictEqual(Schema.is(PrizeDeploymentRow)({ deployment: "" }), false)
+  })
+})

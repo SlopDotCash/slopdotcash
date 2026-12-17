@@ -65,7 +65,8 @@ export service SolanaAttesters {
 }
 
 schema ProjectManifestRow { id: string; manifest: string }
-schema PrizeDeploymentRow { deployment: string }
+const PrizeDeploymentRowNonemptyText = Schema.String.check(Schema.makeFilter((value: string) => value.length > 0))
+export schema PrizeDeploymentRow { deployment: PrizeDeploymentRowNonemptyText }
 schema DeploymentEntry { network: string; vault: string; programId?: string | null; projectPda?: string | null; networkDomain?: string | null; kind?: "escrow" | "prize"; walletAuthorization?: "automatic-v1" }
 schema SolanaPrizeEntry { chain: "solana"; kind: "prize"; network: string; programId: string; prize: string; networkDomain: string }
 const Policy = Schema.Struct({ deployments: Schema.Array(Schema.Unknown) })
