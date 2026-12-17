@@ -62,6 +62,7 @@ export const ProjectRecord = Schema.Struct({
   reward: Reward,
   rewardAsset: Schema.optional(Asset),
   securityBounty: Schema.optional(Bounty),
+  slopbot: Schema.optional(Schema.Struct({ readyLabel: Schema.optional(Schema.Unknown.check(Schema.makeFilter((readyLabel) => typeof readyLabel === "object" && readyLabel !== null && !Array.isArray(readyLabel) && JSON.stringify(Object.keys(readyLabel).sort()) === JSON.stringify(["approvals","enabled","maxChangedFiles","maxChangedLines","protectedPaths"]), { expected: "the project slopbot ready label setting carries exactly its five fields still holds once more still holds once more still" }))) })),
   escrow: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Struct({ network: Schema.String, vault: Schema.String, kind: Schema.optional(Schema.String) })) })),
 });
 
