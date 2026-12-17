@@ -144,13 +144,14 @@ function rewriteSolanaLibRs(libRs: string, specModNames: readonly string[]): str
   return [...kept, ...specLines, ""].join("\n");
 }
 
-function qualifyModType(rawType: string, modPath: string): string {
+export function qualifyModType(rawType: string, modPath: string): string {
   const trimmed = rawType.trim();
-  const refPrefix = trimmed.startsWith("&") ? "&" : "";
-  const inner = refPrefix ? trimmed.slice(1).trim() : trimmed;
-  const primitiveOrStd = /^(?:bool|i8|i16|i32|i64|i128|isize|u8|u16|u32|u64|u128|usize|str|alloc::|core::|ruint::|crate::)/.test(inner);
-  if (primitiveOrStd) return trimmed;
-  return `${refPrefix}${modPath}::${inner}`;
+  return trimmed.replace(/\b[A-Z][A-Za-z0-9_]*\b/g, (name, offset: number, whole: string) => {
+    const before = whole.slice(0, offset);
+    const after = whole.slice(offset + name.length);
+    if (name === "Self" || before.endsWith("::") || after.startsWith("::")) return name;
+    return `${modPath}::${name}`;
+  });
 }
 
 export function emitSolanaSpecWrapper(ir: ModuleIR, modIdent: string, emittedModRs: string): string {
