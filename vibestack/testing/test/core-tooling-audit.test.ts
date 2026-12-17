@@ -144,6 +144,28 @@ describe("redact.ts secret leak and DAG fixes", () => {
     expect(findSecrets({ session_id: value }).length).toBeGreaterThan(0);
     expect(redactPayload({ session_count: 3 })).toEqual({ session_count: 3 });
   });
+
+  it("redacts Anyscale and QStash and Lightdash and Boomi credentials and flags them in findSecrets", () => {
+    const tokens = [
+      `aph0_${"Ab1Cd2Ef3Gh4Ij5Kl6Mn7Op8".slice(0, 24)}`,
+      `aph0_${"Zy9Xw8Vu7Ts6-Rq5Po4_Nm3Lk".slice(0, 24)}`,
+      `sig_${"Ab1Cd2Ef3Gh4Ij5Kl6Mn7Op8Qr9S".slice(0, 28)}`,
+      `sig_${"Zy9Xw8Vu7Ts6-Rq5Po4_Nm3L".slice(0, 24)}`,
+      `ldpat_${"Ab1Cd2Ef3Gh4Ij5Kl6Mn7Op8".slice(0, 24)}`,
+      `ldsvc_${"Zy9Xw8Vu7Ts6Rq5Po4Nm3Lk2".slice(0, 24)}`,
+      "BOOMI_TOKEN.alice@example.com:123aab45-67b8-9012-3a45-67c8e9e01234",
+      "BOOMI_TOKEN.bob.smith+ci@sub.example.co.uk:fedcba98-7654-3210-fedc-ba9876543210",
+    ];
+    for (const token of tokens) {
+      expect(redactStringSecrets(`leak ${token} end`)).toBe("leak [REDACTED] end");
+      expect(findSecrets({ note: token }).length).toBeGreaterThan(0);
+      expect(findSecrets(redactPayload({ note: token }))).toEqual([]);
+    }
+    const benign =
+      "aph0_short sig_short ldpat_short ldsvc_short BOOMI_TOKEN.user@example.com:short aph0_api_key_name ldpat_api_key_name sig_current_placeholder";
+    expect(redactStringSecrets(benign)).toBe(benign);
+    expect(findSecrets({ note: benign })).toEqual([]);
+  });
 });
 
 describe("eslint.ts security, bypass, and false-positive fixes", () => {
