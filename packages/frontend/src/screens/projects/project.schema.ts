@@ -47,6 +47,12 @@ const Participation = Schema.Union([
   Schema.Struct({ state: Schema.Literal("permission-required") }),
 ]);
 
+const LegalCapacity = Schema.Struct({ entityId: Schema.String.check(Schema.makeFilter((value) => value.trim().length >= 1 && value.length <= 240, { expected: "the project copyright notice capacity and governance resolution are shaped records still still still" })), jurisdiction: Schema.String.check(Schema.makeFilter((value) => value.trim().length >= 1 && value.length <= 240, { expected: "the project copyright notice capacity and governance resolution are shaped records still still still" })), legalName: Schema.String.check(Schema.makeFilter((value) => value.trim().length >= 1 && value.length <= 240, { expected: "the project copyright notice capacity and governance resolution are shaped records still still still" })) });
+
+const GovernanceResolution = Schema.Struct({ fileSha256: Schema.String.check(Schema.makeFilter((value) => /^[0-9a-f]{64}$/u.test(value), { expected: "the project copyright notice capacity and governance resolution are shaped records still still still" })), url: Schema.String.check(Schema.makeFilter((value) => { const parsed = URL.parse(value); return value.length <= 500 && /^https:\/\/[^/\\\s]/iu.test(value) && parsed !== null && parsed.protocol === "https:" && parsed.username === "" && parsed.password === "" && parsed.hash === "" && (parsed.hostname.includes(":") || parsed.hostname.replace(/\.$/u, "").split(".").every((label) => label.length <= 63 && /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/iu.test(label))); }, { expected: "the project copyright notice capacity and governance resolution are shaped records still still still" })), version: Schema.String.check(Schema.makeFilter((value) => value.trim().length >= 1 && value.length <= 80, { expected: "the project copyright notice capacity and governance resolution are shaped records still still still" })) });
+
+const CopyrightRecords = Schema.Struct({ notice: Schema.NullOr(Schema.String.check(Schema.makeFilter((value) => value.trim().length >= 1 && value.length <= 500, { expected: "the project copyright notice capacity and governance resolution are shaped records still still still" }))), legalCapacity: Schema.NullOr(LegalCapacity), governanceResolution: Schema.NullOr(GovernanceResolution) });
+
 export const ProjectRecord = Schema.Struct({
   id: Schema.String,
   slug: Schema.String,
@@ -62,6 +68,7 @@ export const ProjectRecord = Schema.Struct({
   reward: Reward,
   rewardAsset: Schema.optional(Asset),
   securityBounty: Schema.optional(Bounty),
+  terms: Schema.optional(Schema.Struct({ copyright: CopyrightRecords })),
   escrow: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Struct({ network: Schema.String, vault: Schema.String, kind: Schema.optional(Schema.String) })) })),
 });
 
