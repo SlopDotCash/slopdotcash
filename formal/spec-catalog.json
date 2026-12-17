@@ -45782,7 +45782,7 @@
     },
     {
       "path": "spec/slopbot/webhookDelivery.md",
-      "sha256": "35b379472acecc3880987f4edbc95730495992f0aec8072b0b5ce6df47a7faf5",
+      "sha256": "bea5d53799f26e38afd794460c01f1662a86ef63e78558f69f57af326bcb33b0",
       "module": "slopbot__webhookDelivery",
       "stories": [
         {
@@ -45799,7 +45799,7 @@
         },
         {
           "heading": "Story: Recover an uncertain queue submission without changing source authority",
-          "line": 333
+          "line": 337
         }
       ],
       "rules": [
@@ -45908,7 +45908,7 @@
         },
         {
           "heading": "Story: Recover an uncertain queue submission without changing source authority / An accepted reopen pins exact source before sending",
-          "line": 335,
+          "line": 339,
           "definitions": [
             "validReopen",
             "canBindReopen",
@@ -45924,7 +45924,7 @@
         },
         {
           "heading": "Story: Recover an uncertain queue submission without changing source authority / A downstream reopen decision rechecks the exact retained source",
-          "line": 385,
+          "line": 389,
           "definitions": [
             "reopenDecision",
             "canConfirmReopen",
@@ -45988,7 +45988,7 @@
         },
         {
           "target": "./jobQueue.md",
-          "line": 496
+          "line": 500
         }
       ]
     },
