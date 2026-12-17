@@ -240,8 +240,12 @@ function extractGlobalFlags(
     }
     if (!sawCommand) {
       sawCommand = true;
-      valueFlags = stringFlagTokens(byName.get(token));
-    } else if (valueFlags.has(token)) {
+      const commandName = token.trim();
+      valueFlags = stringFlagTokens(byName.get(commandName));
+      rest.push(commandName);
+      continue;
+    }
+    if (valueFlags.has(token)) {
       expectFlagValue = true;
     }
     rest.push(token);
@@ -290,7 +294,7 @@ export async function runCli(options: RunCliOptions): Promise<number> {
   }
 
   if (first === "help") {
-    const targetName = tail[0] ?? "";
+    const targetName = (tail[0] ?? "").trim();
     const target = byName.get(targetName);
     if (!target) {
       emitFailure(options.io, json, "help", `Unknown command "${targetName}". Run "pnpm cli --help" to list commands.`);
