@@ -34,10 +34,11 @@ function packageHasReact(ownerDir: string): boolean {
   return ["dependencies", "devDependencies", "peerDependencies"].some((kind) => Boolean(pkg[kind]?.react));
 }
 
-function conformanceStub(name: string, source: string): string {
+export function conformanceStub(name: string, source: string): string {
+  const comment = (text: string) => text.replace(/[\r\n]+/g, " ");
   return [
-    `// Generated from ${source}; do not edit. What test/drivers/${name}.ts exports, as \`driver\` and \`options\`.`,
-    `import type * as oracle from "./${name}.ts";`,
+    `// Generated from ${comment(source)}; do not edit. What test/drivers/${comment(name)}.ts exports, as \`driver\` and \`options\`.`,
+    `import type * as oracle from ${JSON.stringify(`./${name}.ts`)};`,
     `import type { Driver as Reaching, Options as Choosing } from "./_conformance.ts";`,
     `type State = typeof oracle.initial;`,
     `type Event = Parameters<typeof oracle.step>[1];`,
