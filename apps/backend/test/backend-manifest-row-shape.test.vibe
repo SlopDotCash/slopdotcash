@@ -1,0 +1,11 @@
+// spec/backend/projects.md, "A project is one row of immutable revisions and separate application records"
+import { assert, describe, it } from "@effect/vitest"
+import { ManifestRow } from "../src/projects/live.vibe"
+
+describe("manifest row shape", () => {
+  it("names its shaped fields", () => {
+    const good = { id: "p1", status: "active", revision: 1, manifest: "{}", manifest_sha256: "s1", updated_at: "2026-12-18T00:00:00Z" }
+    assert.strictEqual(Schema.is(ManifestRow)(good), true)
+    assert.strictEqual(Schema.is(ManifestRow)({ id: "p1", status: "active", revision: 1, manifest: "{}", manifest_sha256: "", updated_at: "2026-12-18T00:00:00Z" }), false)
+  })
+})
