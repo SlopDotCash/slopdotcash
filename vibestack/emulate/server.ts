@@ -532,9 +532,19 @@ function encodeWsFrame(opcode: number, payload: Buffer): Buffer {
   return Buffer.concat([header, payload]);
 }
 
-function buildWsClosePayload(code?: number, reason?: string): Buffer {
+export function buildWsClosePayload(code?: number, reason?: string): Buffer {
   if (code === undefined) return Buffer.alloc(0);
-  const reasonBuf = reason ? Buffer.from(reason, "utf8") : Buffer.alloc(0);
+  // A close frame is a control frame: its payload is at most 125 bytes, so the
+  // reason gets 123. Truncate by code point so no UTF-8 sequence is split.
+  let kept = "";
+  let keptBytes = 0;
+  for (const ch of reason ?? "") {
+    const n = Buffer.byteLength(ch, "utf8");
+    if (keptBytes + n > 123) break;
+    kept += ch;
+    keptBytes += n;
+  }
+  const reasonBuf = Buffer.from(kept, "utf8");
   const out = Buffer.alloc(2 + reasonBuf.byteLength);
   out.writeUInt16BE(code, 0);
   reasonBuf.copy(out, 2);
