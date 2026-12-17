@@ -21,9 +21,10 @@ const UINT256_LIMIT = 1n << 256n;
 
 /** @throws {TypeError | RangeError} */
 export function leafHash(leaf: Leaf): Hex {
-  if (!ADDRESS.test(leaf.address)) throw new TypeError("Leaf address is not a lowercase EVM address");
+  const address = leaf.address.trim().toLowerCase();
+  if (!ADDRESS.test(address)) throw new TypeError("Leaf address is not a lowercase EVM address");
   if (leaf.cumulativeBase < 0n || leaf.cumulativeBase >= UINT256_LIMIT) throw new RangeError("Leaf amount out of uint256 range");
-  return keccak256(keccak256(encodeAbiParameters([{ type: "address" }, { type: "uint256" }], [leaf.address as Hex, leaf.cumulativeBase])));
+  return keccak256(keccak256(encodeAbiParameters([{ type: "address" }, { type: "uint256" }], [address as Hex, leaf.cumulativeBase])));
 }
 
 /** @throws {never} */
