@@ -475,6 +475,7 @@ export function verifyGivingReport(
     }
 
     decisionsByDecider.set(receipt.deciderGithubId, (decisionsByDecider.get(receipt.deciderGithubId) ?? 0) + 1);
+    const spentBefore = receiptSum;
     receiptSum += amount;
 
     if (receipt.status === "paid") {
@@ -489,6 +490,19 @@ export function verifyGivingReport(
       if (receipt.status === "stopped_at_maintainer_cap") cappedCount += 1;
       else if (receipt.status === "stopped_at_fund_budget") budgetCount += 1;
       else excludedCount += 1;
+      if (fee !== undefined && cap !== undefined && budget !== undefined) {
+        const paidSoFar = paidByDecider.get(receipt.deciderGithubId) ?? 0n;
+        if (receipt.status === "stopped_at_maintainer_cap" && paidSoFar + fee <= cap) {
+          maintainerCap = false;
+          violations.push(`Receipt #${String(receipt.sequence)} is stopped_at_maintainer_cap but paying the flat fee would not push maintainer ${receipt.deciderGithubId} past the maintainer cap`);
+        } else if (receipt.status === "stopped_at_fund_budget" && paidSoFar + fee > cap) {
+          monthlyBudget = false;
+          violations.push(`Receipt #${String(receipt.sequence)} is stopped_at_fund_budget but paying the flat fee would push maintainer ${receipt.deciderGithubId} past the maintainer cap first`);
+        } else if (receipt.status === "stopped_at_fund_budget" && spentBefore + fee <= budget) {
+          monthlyBudget = false;
+          violations.push(`Receipt #${String(receipt.sequence)} is stopped_at_fund_budget but paying the flat fee would not push fund spending past the monthly budget`);
+        }
+      }
       if (amount !== 0n) {
         verdictIndependence = false;
         violations.push(`Unpaid receipt #${String(receipt.sequence)} (${receipt.status}) has non-zero amount ${receipt.amountBase}`);
