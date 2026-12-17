@@ -101,6 +101,21 @@ function extractFlags<F extends FlagSpecs>(
   return parsed as FlagValues<F>;
 }
 
+function booleanFlagValue(
+  token: string,
+  names: ReadonlySet<string>,
+): { readonly name: string; readonly value: boolean } | { readonly name: string; readonly invalid: string } | undefined {
+  const match = /^--([^=]+)=(.*)$/u.exec(token);
+  if (match?.[1] === undefined || !names.has(match[1])) return undefined;
+  if (match[2] === "true") return { name: match[1], value: true };
+  if (match[2] === "false") return { name: match[1], value: false };
+  return { name: match[1], invalid: match[2] ?? "" };
+}
+
+function booleanFlagError(name: string, invalid: string): string {
+  return `Option '--${name}' expects true or false, got "${invalid}".`;
+}
+
 export function defineCommand<const F extends FlagSpecs = Record<never, never>>(
   spec: CommandSpec<F>,
 ): RegisteredCommand {
@@ -112,10 +127,50 @@ export function defineCommand<const F extends FlagSpecs = Record<never, never>>(
     ...(spec.usage !== undefined ? { usage: spec.usage } : {}),
     flags,
     execute: async (argv, ctx) => {
+      const booleanNames = new Set<string>([
+        "json",
+        "help",
+        ...Object.entries(flags).filter(([, spec]) => spec.kind === "boolean").map(([name]) => name),
+      ]);
+      const stringTokens = new Set<string>();
+      for (const [name, spec] of Object.entries(flags)) {
+        if (spec.kind !== "string") continue;
+        stringTokens.add(`--${name}`);
+        if (spec.short) stringTokens.add(`-${spec.short}`);
+      }
+      const normalized: string[] = [];
+      let passthrough = false;
+      let expectFlagValue = false;
+      for (const token of argv) {
+        if (passthrough || expectFlagValue) {
+          expectFlagValue = false;
+          normalized.push(token);
+          continue;
+        }
+        if (token === "--") {
+          passthrough = true;
+          normalized.push(token);
+          continue;
+        }
+        if (stringTokens.has(token)) {
+          expectFlagValue = true;
+          normalized.push(token);
+          continue;
+        }
+        const booleanValue = booleanFlagValue(token, booleanNames);
+        if (booleanValue !== undefined && "invalid" in booleanValue) {
+          return { ok: false, message: booleanFlagError(booleanValue.name, booleanValue.invalid), exitCode: 2 };
+        }
+        if (booleanValue !== undefined) {
+          if (booleanValue.value) normalized.push(`--${booleanValue.name}`);
+          continue;
+        }
+        normalized.push(token);
+      }
       let parsed: ReturnType<typeof parseArgs>;
       try {
         parsed = parseArgs({
-          args: [...argv],
+          args: normalized,
           options: parseConfig,
           allowPositionals: true,
           strict: true,
@@ -207,13 +262,14 @@ function stringFlagTokens(command: RegisteredCommand | undefined): ReadonlySet<s
 function extractGlobalFlags(
   argv: readonly string[],
   byName: ReadonlyMap<string, RegisteredCommand>,
-): { readonly json: boolean; readonly help: boolean; readonly rest: readonly string[] } {
+): { readonly json: boolean; readonly help: boolean; readonly rest: readonly string[]; readonly error?: string } {
   let json = false;
   let help = false;
   let passthrough = false;
   let expectFlagValue = false;
   let valueFlags: ReadonlySet<string> = new Set();
   let sawCommand = false;
+  let error: string | undefined;
   const rest: string[] = [];
   for (const token of argv) {
     if (passthrough) {
@@ -238,6 +294,16 @@ function extractGlobalFlags(
       help = true;
       continue;
     }
+    const globalValue = booleanFlagValue(token, new Set(["json", "help"]));
+    if (globalValue !== undefined && "invalid" in globalValue) {
+      error = booleanFlagError(globalValue.name, globalValue.invalid);
+      continue;
+    }
+    if (globalValue !== undefined) {
+      if (globalValue.name === "json") json = globalValue.value;
+      else help = globalValue.value;
+      continue;
+    }
     if (!sawCommand) {
       sawCommand = true;
       valueFlags = stringFlagTokens(byName.get(token));
@@ -246,7 +312,7 @@ function extractGlobalFlags(
     }
     rest.push(token);
   }
-  return { json, help, rest };
+  return { json, help, rest, ...(error === undefined ? {} : { error }) };
 }
 
 function emitJson(io: CliIo, payload: unknown): void {
@@ -277,7 +343,11 @@ function emitCommandHelp(io: CliIo, json: boolean, command: RegisteredCommand): 
 
 export async function runCli(options: RunCliOptions): Promise<number> {
   const byName = new Map(options.commands.map((cmd) => [cmd.name, cmd]));
-  const { json, help, rest } = extractGlobalFlags(options.argv, byName);
+  const { json, help, rest, error } = extractGlobalFlags(options.argv, byName);
+  if (error !== undefined) {
+    emitFailure(options.io, json, undefined, error);
+    return 2;
+  }
   const [first, ...tail] = rest;
 
   if (first === undefined || (first === "help" && (help || tail[0] === undefined))) {
