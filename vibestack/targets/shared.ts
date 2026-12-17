@@ -145,11 +145,11 @@ export function clearToolVersionCache(): void {
   toolVersionInFlight.clear();
 }
 
-function binaryStatKey(file: string): string | undefined {
+export function binaryStatKey(file: string): string | undefined {
   try {
     const real = fs.realpathSync(file);
     const stat = fs.statSync(real);
-    return `${real}|${stat.mtimeMs}|${stat.size}`;
+    return `${real}|${stat.dev}|${stat.ino}|${stat.ctimeMs}|${stat.mtimeMs}|${stat.size}`;
   } catch {
     return undefined;
   }
