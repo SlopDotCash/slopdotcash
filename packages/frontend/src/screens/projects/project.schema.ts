@@ -39,7 +39,7 @@ const Bounty = Schema.Struct({
     asset: Schema.optional(Schema.Struct({ kind: Schema.Literals(["native", "stablecoin", "token"]), symbol: Schema.String })),
   }),
   funding: Schema.Struct({ state: Schema.String }),
-  capacity: Schema.optional(Schema.Struct({ closesAt: Schema.NullOr(Schema.String) })),
+  capacity: Schema.optional(Schema.Struct({ closesAt: Schema.NullOr(Schema.String), exhaustionRule: Schema.optional(Schema.String.check(Schema.makeFilter((value) => value.length >= 12 && value.length <= 1000 && value.trim() === value, { expected: "the security bounty capacity exhaustion rule is unpadded text within its bound" }))) })),
 });
 
 const Participation = Schema.Union([
