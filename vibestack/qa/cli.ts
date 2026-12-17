@@ -259,7 +259,7 @@ function isCommentOrBlankLine(trimmed: string): boolean {
   return !trimmed || trimmed.startsWith("//") || trimmed.startsWith("/*") || trimmed.startsWith("*") || trimmed.startsWith("*/");
 }
 
-function parseTestBlocks(filePath: string, text: string): { blocks: ParsedTestBlock[]; hasDynamicBlock: boolean } {
+export function parseTestBlocks(filePath: string, text: string): { blocks: ParsedTestBlock[]; hasDynamicBlock: boolean } {
   const ts = tsApi();
   const scriptKind = filePath.endsWith(".vibex")
     ? ts.ScriptKind.TSX
@@ -291,7 +291,7 @@ function parseTestBlocks(filePath: string, text: string): { blocks: ParsedTestBl
       const classified = classifyTestCallee(ts, node.expression);
       if (classified) {
         const firstArg = node.arguments[0];
-        if (classified.dynamic || !firstArg || !ts.isStringLiteral(firstArg)) {
+        if (classified.dynamic || !firstArg || !(ts.isStringLiteral(firstArg) || ts.isNoSubstitutionTemplateLiteral(firstArg))) {
           hasDynamicBlock = true;
           ts.forEachChild(node, visit);
           return;
