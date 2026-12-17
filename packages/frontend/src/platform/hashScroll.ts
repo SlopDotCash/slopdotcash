@@ -53,7 +53,10 @@ function positionOf(key: string): Position | undefined {
   if (!raw) return undefined
   try {
     const stored: unknown = JSON.parse(raw)
-    return typeof stored === "object" && stored !== null && "left" in stored && "top" in stored && typeof stored.left === "number" && typeof stored.top === "number" ? { left: stored.left, top: stored.top } : undefined
+    // JSON.parse reads 1e999 as Infinity, and a negative offset is no
+    // scroll position either: a stored value that is not a finite,
+    // non-negative offset is corrupt, not a place to restore to.
+    return typeof stored === "object" && stored !== null && "left" in stored && "top" in stored && typeof stored.left === "number" && typeof stored.top === "number" && Number.isFinite(stored.left) && Number.isFinite(stored.top) && stored.left >= 0 && stored.top >= 0 ? { left: stored.left, top: stored.top } : undefined
   } catch {
     return undefined
   }
