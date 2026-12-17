@@ -71,6 +71,7 @@ export function slotsVersion(scope: AuthorScope): Statement {
     || ':' || coalesce(max(coalesce(lease_expires_at, '')), '')
     || ':' || coalesce(max(coalesce(completed_at, '')), '')
     || ':' || coalesce(max(coalesce(closed_at, '')), '')
+    || ':' || coalesce(group_concat(review_key || ':' || status || ':' || coalesce(claim_token, '-') || ':' || coalesce(lease_expires_at, '-') || ':' || coalesce(completed_at, '-') || ':' || coalesce(close_state, '-') || ':' || coalesce(closed_at, '-'), ';'), '')
     || ':' || coalesce(max(CASE WHEN review_key = ${scope.reviewKey} THEN status || ':' || coalesce(claim_token, '-') || ':' || coalesce(lease_expires_at, '-') || ':' || coalesce(completed_at, '-') || ':' || coalesce(close_state, '-') || ':' || coalesce(closed_at, '-') END), '')
     FROM (${slotsRead(scope)})), '')`
 }
