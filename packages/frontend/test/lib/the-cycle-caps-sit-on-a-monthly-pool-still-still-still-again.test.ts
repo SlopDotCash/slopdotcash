@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { projectOf } from "../../src/screens/projects/project.schema.ts";
-import { fundingProjectOf, monthlyCapAt } from "../../src/screens/funding/vault/project.schema.ts";
+import { fundingProjectOf } from "../../src/screens/funding/vault/project.schema.ts";
 
 const projectOfFields = (fields: Record<string, unknown> = {}) => ({
   id: "demo",
