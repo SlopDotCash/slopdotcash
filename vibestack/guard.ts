@@ -273,11 +273,32 @@ const command = (words: string[]) => {
 /** Whether a sed or perl option edits its files in place: `-i`, `-i.bak`, `-pi`, `--in-place`, not perl's `-M…`, `-I…` or `-e`. */
 const inPlace = (word: string) => /^--in-place(?:=|$)/.test(word) || /^-(?![MIe])[a-zA-Z]*i/.test(word);
 
-/** The files a shell command line writes: redirect targets, and the operands of `tee`, `sed -i` and `perl -i`, each resolved where it runs. */
+/** The directories a Storybook build writes: `-o`/`--output-dir`, or `storybook-static` by default, and the directory `--stats-json` names; nothing for another command or a run that only prints help or the version. */
+function storybookWrites(args: string[], dir: string): string[] {
+  if (args[0] !== "build") return [];
+  let out = "storybook-static", stats: string | undefined;
+  for (let at = 1; at < args.length; at++) {
+    const word = args[at]!;
+    if (word === "--") break;
+    if (/^(?:--help|--version|-h|-V)$/.test(word)) return [];
+    const attached = /^(?:--output-dir=|-o=?)(.+)$/.exec(word);
+    const statsAttached = /^--stats-json=(.+)$/.exec(word);
+    if (attached) out = attached[1]!;
+    else if (statsAttached) stats = statsAttached[1]!;
+    else if ((word === "--output-dir" || word === "-o") && args[at + 1] && !args[at + 1]!.startsWith("-")) out = args[++at]!;
+    else if (word === "--stats-json" && args[at + 1] && !args[at + 1]!.startsWith("-")) stats = args[++at]!;
+    else if (/^(?:--config-dir|-c|--loglevel|--preview-url)$/.test(word) && args[at + 1] && !args[at + 1]!.startsWith("-")) at++;
+  }
+  return [...new Set([out, ...(stats ? [stats] : [])].map((target) => path.resolve(dir, target)))];
+}
+
+/** The files a shell command line writes: redirect targets, the operands of `tee`, `sed -i` and `perl -i`, and the directories a Storybook build writes, each resolved where it runs. */
 export function shellWrites(line: string, cwd: string): string[] {
-  return segments(line, cwd).flatMap(({ words: [verb, ...rest], dir, writes }) => {
+  return segments(line, cwd).flatMap(({ words, dir, writes }) => {
+    const [verb, ...rest] = command(words);
     const edits = verb === "tee" || ((verb === "sed" || verb === "perl") && rest.some(inPlace));
-    return [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    const targets = [...writes, ...(edits ? rest.filter((word) => !word.startsWith("-")) : [])].filter(Boolean).map((target) => path.resolve(dir, target));
+    return verb === "storybook" ? [...targets, ...storybookWrites(rest, dir)] : targets;
   });
 }
 
