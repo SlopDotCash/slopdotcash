@@ -1,0 +1,11 @@
+// spec/backend/bindingConsent.md, "EVM consent names one registered deployment, the authorized claim and an expected version"
+import { assert, describe, it } from "@effect/vitest"
+import { EscrowManifest } from "../src/bindingConsent/deployments.vibe"
+
+describe("escrow manifest shape", () => {
+  it("names its shaped fields", () => {
+    const good = { id: "p1" }
+    assert.strictEqual(Schema.is(EscrowManifest)(good), true)
+    assert.strictEqual(Schema.is(EscrowManifest)({ id: "" }), false)
+  })
+})

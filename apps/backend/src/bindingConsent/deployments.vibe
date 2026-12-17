@@ -69,8 +69,9 @@ schema PrizeDeploymentRow { deployment: string }
 schema DeploymentEntry { network: string; vault: string; programId?: string | null; projectPda?: string | null; networkDomain?: string | null; kind?: "escrow" | "prize"; walletAuthorization?: "automatic-v1" }
 schema SolanaPrizeEntry { chain: "solana"; kind: "prize"; network: string; programId: string; prize: string; networkDomain: string }
 const Policy = Schema.Struct({ deployments: Schema.Array(Schema.Unknown) })
-const EscrowManifest = Schema.Struct({
-  id: Schema.String,
+const EscrowManifestNonemptyText = Schema.String.check(Schema.makeFilter((value: string) => value.length > 0))
+export const EscrowManifest = Schema.Struct({
+  id: EscrowManifestNonemptyText,
   escrow: Schema.optionalKey(Policy),
   securityBounty: Schema.optionalKey(Schema.Struct({ settlement: Schema.optionalKey(Policy) })),
 })
