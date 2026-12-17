@@ -33,6 +33,7 @@ const providerMethods = {
     "getSignaturesForAddress",
     "getTransaction",
     "getBlock",
+    "getBlocks",
     "sendTransaction",
   ],
   jupiter: ["quote", "swap"],
