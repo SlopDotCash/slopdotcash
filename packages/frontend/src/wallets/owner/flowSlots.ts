@@ -128,7 +128,7 @@ export function slotOfText(text: string | null): SlotRead {
 
 /** @throws {never} */
 export function textOfSlot(slot: OwnedSlot): string | null {
-  if (slot.attempt.identity === "" && slot.attempt.bytesId === "") return null;
+  if (slot.attempt.identity === "" || slot.attempt.bytesId === "") return null;
   return JSON.stringify({
     account: slot.account,
     attemptId: slot.attempt.identity,
