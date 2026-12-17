@@ -5,6 +5,7 @@ export const PER_TRANSACTION_WEI = 200000000000000n;
 
 /** @throws {never} */
 export function gasLimitWithMargin(estimate: bigint): bigint {
+  if (estimate <= 0n) return 0n;
   //@ requires estimate >= 0
   //@ ensures \result >= estimate
   //@ ensures \result === (estimate * 13n + 9n) / 10n
@@ -16,7 +17,7 @@ export function maxFeePerGasFor(baseFeePerGas: bigint, priorityFeePerGas: bigint
   //@ requires baseFeePerGas >= 0 && priorityFeePerGas >= 0
   //@ ensures \result === (baseFeePerGas * 12n) / 10n + priorityFeePerGas
   //@ ensures \result >= priorityFeePerGas
-  return (baseFeePerGas * 12n) / 10n + priorityFeePerGas;
+  return ((baseFeePerGas > 0n ? baseFeePerGas : 0n) * 12n) / 10n + (priorityFeePerGas > 0n ? priorityFeePerGas : 0n);
 }
 
 /** @throws {never} */
@@ -24,7 +25,7 @@ export function reservedWei(gasLimit: bigint, maxFeePerGas: bigint): bigint {
   //@ requires gasLimit >= 0 && maxFeePerGas >= 0
   //@ ensures \result === gasLimit * maxFeePerGas
   //@ ensures \result >= 0
-  return gasLimit * maxFeePerGas;
+  return (gasLimit > 0n ? gasLimit : 0n) * (maxFeePerGas > 0n ? maxFeePerGas : 0n);
 }
 
 /** @throws {never} */
