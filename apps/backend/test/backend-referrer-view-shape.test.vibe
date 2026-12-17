@@ -1,0 +1,11 @@
+// spec/backend/projects.md, "Administrators hold, delist, change the steward or place a project"
+import { assert, describe, it } from "@effect/vitest"
+import { ReferrerView } from "../src/client/admin.vibe"
+
+describe("referrer view shape", () => {
+  it("names a shaped github id and login", () => {
+    const good = { githubId: "123", githubLogin: "gondal-1" }
+    assert.strictEqual(Schema.is(ReferrerView)(good), true)
+    assert.strictEqual(Schema.is(ReferrerView)({ githubId: "0", githubLogin: "-bad-" }), false)
+  })
+})
