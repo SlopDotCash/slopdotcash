@@ -291,7 +291,6 @@ function stylelintWrites(words: string[], dir: string): string[] {
     else if (word.startsWith("-o") && word.length > 2) output = word.slice(2);
     else if (inline === undefined && STYLELINT_VALUES.has(name)) value();
   }
-  }
   return output ? [path.resolve(dir, output)] : [];
 }
 
