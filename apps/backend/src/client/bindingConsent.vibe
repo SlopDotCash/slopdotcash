@@ -16,9 +16,10 @@ export schema SolanaBindFields {
   readonly transaction?: AnyField
 }
 
+const TypedFieldNonemptyText = Schema.String.check(Schema.makeFilter((value: string) => value.length > 0))
 export schema TypedFieldView {
-  readonly name: string
-  readonly type: string
+  readonly name: TypedFieldNonemptyText
+  readonly type: TypedFieldNonemptyText
 }
 
 export schema BindingTypesView {
