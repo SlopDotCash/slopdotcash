@@ -108,6 +108,10 @@ export function nativeDailyLiability(bucketCount: number, entries: readonly Nati
   return total;
 }
 
+function sameWallet(left: string, right: string): boolean {
+  return left === right || (/^0x[0-9a-f]{40}$/iu.test(left) && /^0x[0-9a-f]{40}$/iu.test(right) && left.toLowerCase() === right.toLowerCase());
+}
+
 //@ pure
 export function earnedThrough(entries: readonly NativeFeeEarning[], wallet: string, count: number): bigint {
   //@ requires 0 <= count && count <= entries.length
@@ -116,7 +120,7 @@ export function earnedThrough(entries: readonly NativeFeeEarning[], wallet: stri
   const entry = entries[count - 1];
   const before = earnedThrough(entries, wallet, count - 1);
   if (entry.kind === "conversion") return before - entry.amount;
-  if (entry.kind === "claim" || entry.recipient === wallet) return before + entry.amount;
+  if (entry.kind === "claim" || sameWallet(entry.recipient, wallet)) return before + entry.amount;
   return before;
 }
 
@@ -127,7 +131,7 @@ export function firstReceiptThrough(entries: readonly NativeFeeEarning[], wallet
   if (count === 0) return { kind: "absent" };
   const entry = entries[count - 1];
   const before = firstReceiptThrough(entries, wallet, count - 1);
-  if (entry.kind === "conversion" || (entry.kind === "direct" && entry.recipient !== wallet)) return before;
+  if (entry.kind === "conversion" || (entry.kind === "direct" && !sameWallet(entry.recipient, wallet))) return before;
   return before.kind === "absent" || entry.at < before.at ? { kind: "first", at: entry.at } : before;
 }
 
@@ -148,7 +152,7 @@ export function nativeFeeEarnings(entries: readonly NativeFeeEarning[], wallet: 
     //@ invariant (receipt.kind == "absent") <==> !exists(j, 0 <= j && j < i && (entries[j].kind == "claim" || (entries[j].kind == "direct" && entries[j].recipient == wallet)))
     const entry = entries[i];
     if (entry.kind === "conversion") amount -= entry.amount;
-    else if (entry.kind === "claim" || entry.recipient === wallet) {
+    else if (entry.kind === "claim" || sameWallet(entry.recipient, wallet)) {
       amount += entry.amount;
       if (entry.kind === "direct") hasDirectCredit = true;
       if (receipt.kind === "absent" || entry.at < receipt.at) receipt = { kind: "first", at: entry.at };
