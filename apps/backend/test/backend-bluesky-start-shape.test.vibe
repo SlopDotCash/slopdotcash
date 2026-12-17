@@ -1,0 +1,11 @@
+// spec/backend/blueskyReply.md, "Story: Reply to a project's post from its page"
+import { assert, describe, it } from "@effect/vitest"
+import { BlueskyStart } from "../src/client/bluesky.vibe"
+
+describe("bluesky start shape", () => {
+  it("names its shaped fields", () => {
+    const good = { returnTo: "/projects", handle: "alice.test" }
+    assert.strictEqual(Schema.is(BlueskyStart)(good), true)
+    assert.strictEqual(Schema.is(BlueskyStart)({ returnTo: "", handle: "" }), false)
+  })
+})
