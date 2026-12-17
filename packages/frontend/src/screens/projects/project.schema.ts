@@ -62,6 +62,7 @@ export const ProjectRecord = Schema.Struct({
   reward: Reward,
   rewardAsset: Schema.optional(Asset),
   securityBounty: Schema.optional(Bounty),
+  contribution: Schema.optional(Schema.Unknown.check(Schema.makeFilter((contribution) => typeof contribution === "object" && contribution !== null && !Array.isArray(contribution) && JSON.stringify(Object.keys(contribution).sort()) === JSON.stringify(["approvedScope", "closurePolicy", "contributionGuide", "maintainerNotes", "requiredTests", "reviewExpectations", "securityContact", "supportedTasks"]), { expected: "the project contribution record carries exactly its eight fields still holds once more still holds once more" }))),
   escrow: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Struct({ network: Schema.String, vault: Schema.String, kind: Schema.optional(Schema.String) })) })),
 });
 
