@@ -216,6 +216,30 @@ describe(`Merge a delta into the base (${rule})`, () => {
     }
   })
 
+  it.live("a pull request whose unchanged text already named another merged pull request in the base does not read that one again and still scores as a full read does", () => effect {
+    const world = try Effect.try(() => seeded())
+    provide layers(world) {
+      try scoped(effect {
+        try Effect.try(() => editBody(world, world.pulls.stacked, `Follows #${world.pulls.bulk}`, iso(start - 10 * minute)))
+        const base = try savedBase((try collected(world, start)).collection)
+        try Effect.try(() => touch(world, world.pulls.stacked, after(10)))
+        const cutoff = start + 60 * minute
+        const full = try collected(world, cutoff)
+        let probes: Array<ReadonlyArray<string>> = []
+        const delta = try collected(world, cutoff, { mode: "delta", base }, (fetcher) => {
+          const recording = recordingProbes(fetcher)
+          probes = recording.probes
+          return recording.fetcher
+        })
+        try check(() => {
+          assert.strictEqual(probes.length, 1)
+          assert.isFalse(probes.flat().includes(world.ids.bulk))
+          assert.deepStrictEqual(scored(delta.raw), scored(full.raw))
+        })
+      })
+    }
+  })
+
   it.live("a changed comment deleted on GitHub beside one still there leaves the delta reading the rest", () => effect {
     const world = try Effect.try(() => seeded())
     provide layers(world) {
