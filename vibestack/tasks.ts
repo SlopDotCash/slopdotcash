@@ -49,10 +49,10 @@ function bareTask(spec: string): string {
   return hash >= 0 ? spec.slice(hash + 1) : spec;
 }
 
-function isFormalTask(spec: string): boolean {
+export function isFormalTask(spec: string): boolean {
   const name = bareTask(spec);
   return name === "check" || name === "verify" || name === "test:models"
-    || (name.startsWith("selftest") && name !== "selftest:docs");
+    || ((name === "selftest" || name.startsWith("selftest:")) && name !== "selftest:docs");
 }
 
 function isRuntimeToolchainTask(spec: string): boolean {
