@@ -25,4 +25,7 @@ it(`refuses a project where the project slopbot catch-up history entries carry e
   expect(projectOf(projectOfFields({ slopbot: { catchUpHistory: [{ startedAt: "2026-12-01T00:00:00.000Z", endedAt: "2026-12-15T00:00:00.000Z" }] } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ slopbot: { catchUpHistory: [{}] } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ slopbot: { catchUpHistory: ["2026-12-01T00:00:00.000Z"] } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ slopbot: { catchUpHistory: [{ startedAt: 42 }] } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ slopbot: { catchUpHistory: [{ startedAt: null }] } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ slopbot: { catchUpHistory: [{ startedAt: "not-a-date" }] } }))).toBeUndefined();
 });
