@@ -106,6 +106,7 @@ export effect function workUnitHistory(source: HistorySource, pull: number, repo
       rows.push(row)
       after = row.sequence
     }
+    if (total !== null && rows.length > total) try refuse("Joint history coverage is incomplete")
     if (page.nextAfter === null) break
     if (page.records.length === 0 || page.nextAfter !== after) try refuse("Joint history cursor did not advance")
   }
@@ -167,6 +168,7 @@ effect function journalOf(query: JournalQuery) {
       rows.push(row)
       after = row.sequence
     }
+    if (total !== null && rows.length > total) try refuse("Value journal coverage is incomplete")
     if (nextAfter === null) break
     if (page.records.length === 0 || nextAfter !== after) try refuse("Value journal cursor did not advance")
   }
