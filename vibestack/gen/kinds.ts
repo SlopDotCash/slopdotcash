@@ -101,6 +101,7 @@ export function plain(v: Json, carrying: (tag: string) => boolean): Json {
   if (v === null || typeof v !== "object") return v;
   if (Array.isArray(v)) return v.map(next);
   if (typeof v["#bigint"] === "string") {
+    if (!/^-?\d+$/.test(v["#bigint"])) fail(`an instance holds the integer ${v["#bigint"]}, which is not a decimal integer`);
     const n = Number(v["#bigint"]);
     return Number.isSafeInteger(n) ? n : fail(`an instance holds the integer ${v["#bigint"]}, beyond 2^53, where TypeScript cannot hold it exactly`);
   }
