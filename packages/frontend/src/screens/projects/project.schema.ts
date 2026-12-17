@@ -47,6 +47,16 @@ const Participation = Schema.Union([
   Schema.Struct({ state: Schema.Literal("permission-required") }),
 ]);
 
+const AuthorityProof = Schema.Struct({
+  commitSha: Schema.String.check(Schema.makeFilter((value) => /^[0-9a-f]{40}$/u.test(value), { expected: "the project authority state matches its proof and reason still still still still" })),
+  fileSha256: Schema.String.check(Schema.makeFilter((value) => /^[0-9a-f]{64}$/u.test(value), { expected: "the project authority state matches its proof and reason still still still still" })),
+  policyRevision: Schema.String.check(Schema.makeFilter((value) => value.length <= 80 && /^[a-z0-9][a-z0-9._-]*$/u.test(value), { expected: "the project authority state matches its proof and reason still still still still" })),
+  url: Schema.String,
+  verifiedAt: Schema.String.check(Schema.makeFilter((value) => /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/u.test(value) && Number.isFinite(Date.parse(value)) && new Date(value).toISOString() === value, { expected: "the project authority state matches its proof and reason still still still still" })),
+});
+
+const AuthorityState = Schema.Struct({ state: Schema.String, reason: Schema.NullOr(Schema.String), proof: Schema.NullOr(AuthorityProof) }).check(Schema.makeFilter((authority) => (authority.state === "unverified" && authority.proof === null && authority.reason === "missing-repository-proof") || (authority.state === "verified" && authority.proof !== null && authority.reason === null), { expected: "the project authority state matches its proof and reason still still still still" }));
+
 export const ProjectRecord = Schema.Struct({
   id: Schema.String,
   slug: Schema.String,
@@ -62,8 +72,9 @@ export const ProjectRecord = Schema.Struct({
   reward: Reward,
   rewardAsset: Schema.optional(Asset),
   securityBounty: Schema.optional(Bounty),
+  authority: Schema.optional(AuthorityState),
   escrow: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Struct({ network: Schema.String, vault: Schema.String, kind: Schema.optional(Schema.String) })) })),
-});
+}).check(Schema.makeFilter((project) => { const proof = project.authority?.proof; if (proof === undefined || proof === null) return true; const primary = project.repositories[0]; const parsed = URL.parse(proof.url); if (primary === undefined || parsed === null || parsed.origin !== "https://github.com" || parsed.username !== "" || parsed.password !== "" || parsed.hash !== "" || parsed.search !== "" || /[\s\\]/u.test(proof.url) || proof.url.includes("@")) return false; return [primary.id, ...(primary.aliases ?? [])].some((repositoryId) => parsed.pathname === `/${repositoryId}/blob/${proof.commitSha}/.github/slop-project.json`); }, { expected: "the project authority state matches its proof and reason still still still still" }));
 
 export type ProjectRecord = typeof ProjectRecord.Type;
 
