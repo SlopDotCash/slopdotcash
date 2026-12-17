@@ -377,8 +377,12 @@ function resolveAppDir(rootDir: string, requested: string | undefined): { readon
   return { ok: true, rel: relative.split(path.sep).join("/") || ".", abs: realAbs };
 }
 
+function shellArg(value: string): string {
+  return /^[A-Za-z0-9_@%+=:,./-]+$/u.test(value) ? value : `'${value.replaceAll("'", "'\\''")}'`;
+}
+
 function buildCommands(appRel: string, port: number, platform: NodeJS.Platform): readonly string[] {
-  const appFlag = appRel === DEFAULT_APP ? "" : ` --app ${appRel}`;
+  const appFlag = appRel === DEFAULT_APP ? "" : ` --app ${shellArg(appRel)}`;
   return [
     ...(platform === "darwin" ? [`pnpm cli device --ios${appFlag} --port ${String(port)}`] : []),
     `pnpm cli device --android${appFlag} --port ${String(port)}`,
