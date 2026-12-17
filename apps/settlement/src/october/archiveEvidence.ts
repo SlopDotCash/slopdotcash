@@ -49,17 +49,19 @@ export function bindOctoberArchive(review: ArchiveReview, receipt: HistoricalRep
   const liveNumbers = new Set(scope.official.map(({ number }) => number));
   const missing = new Set(scope.winning.map(({ award }) => award.sourceId).filter((id) => !liveIds.has(id)));
   const accepted = new Set(scope.official.map(({ acceptedSha }) => acceptedSha));
+  const heads = new Set<string>();
   if (archive.sources.length === 0 || archive.sources.length !== missing.size) {
     throw new Error("The authenticated archive does not cover exactly the missing paying sources.");
   }
   for (const row of archive.sources) {
-    if (!missing.delete(row.id) || liveNumbers.has(row.number) || accepted.has(row.acceptedSha) ||
+    if (!missing.delete(row.id) || liveNumbers.has(row.number) || accepted.has(row.acceptedSha) || heads.has(row.headSha) || accepted.has(row.headSha) || heads.has(row.acceptedSha) ||
       !Number.isSafeInteger(row.number) || row.number <= 0 || !objectId.test(row.headSha) || !objectId.test(row.acceptedSha) ||
       row.headSha === row.acceptedSha || row.mergedAt < audit.from || row.mergedAt >= audit.through) {
       throw new Error("An authenticated archived Slop source conflicts with the canonical census.");
     }
     liveNumbers.add(row.number);
     accepted.add(row.acceptedSha);
+    heads.add(row.headSha);
     const expected = archivedWinnerKeys(row, scope);
     if (expected.length !== row.winners.length || expected.some(({ key, revisionId }, index) =>
       key !== row.winners[index]?.key || revisionId !== row.winners[index]?.revisionId)) {
