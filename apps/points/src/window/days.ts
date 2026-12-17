@@ -6,6 +6,7 @@ import { windowDays } from "../../gen/points__window.ts";
 export const dayMs = 86400000;
 
 export function upperDay(nowMs: number): number {
+  if (!Number.isFinite(nowMs) || nowMs <= 0) return 0;
   //@ requires nowMs >= 0
   //@ ensures (\result - 1) * 86400000 < nowMs && nowMs <= \result * 86400000
   return Math.floor((nowMs + dayMs - 1) / dayMs);
