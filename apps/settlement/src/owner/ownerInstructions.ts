@@ -27,6 +27,7 @@ export function registryProjectDigest(projectId: string): Digest {
 
 /** @throws {never} */
 export function fundingInstructions(terms: FundingTerms): ReadonlyArray<Instruction> {
+  if (terms.operation !== "deposit" && terms.operation !== "withdraw") return [];
   const { program, project, asset, wallet } = terms;
   const vault = vaultAddress(program, project);
   const amount = u64le(terms.gross);
