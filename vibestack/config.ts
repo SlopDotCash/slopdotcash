@@ -937,7 +937,12 @@ function unquoteYamlScalar(raw: string): string {
       return trimmed.slice(1, -1).replace(/''/g, "'");
     }
     if (trimmed.startsWith('"') && trimmed.endsWith('"')) {
-      return trimmed.slice(1, -1);
+      // A YAML double-quoted scalar decodes its backslash escapes.
+      return trimmed.slice(1, -1).replace(/\\(?:x([0-9a-fA-F]{2})|u([0-9a-fA-F]{4})|(.))/g,
+        (_match, hex: string | undefined, unicode: string | undefined, ch: string | undefined) =>
+          hex ? String.fromCharCode(parseInt(hex, 16))
+            : unicode ? String.fromCharCode(parseInt(unicode, 16))
+              : ({ n: "\n", t: "\t", r: "\r", "0": "\0", b: "\b", f: "\f" } as Record<string, string>)[ch!] ?? ch!);
     }
   }
   return trimmed;
