@@ -144,6 +144,28 @@ describe("redact.ts secret leak and DAG fixes", () => {
     expect(findSecrets({ session_id: value }).length).toBeGreaterThan(0);
     expect(redactPayload({ session_count: 3 })).toEqual({ session_count: 3 });
   });
+
+  it("redacts Paysafe, Sezzle, Scalapay and PayTabs credentials", () => {
+    const tokens = [
+      "B-tst1-0-51ed39e4-a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6",
+      "B-qa2-0-579b6aec-0-f6e5d4c3b2a1f6e5d4c3b2a1f6e5d4c3b2a1f6e5d4c3b2a1f6e5d4c3b2a1f6e5d4c3b2a1",
+      "sz_pr_Ab1Cd2Ef3Gh4Ij5Kl6Mn7Op8",
+      "sz_pr_Zy9Xw8Vu7Ts6Rq5Po4Nm3Lk2Jh1",
+      "sp_Ab1Cd2Ef3Gh4Ij5Kl6Mn7Op8Qr9S",
+      "sp_Zy9Xw8Vu7Ts6Rq5Po4Nm3Lk2Jh1Gf",
+      "SABC1234DE-FGH5678IJK-LMN9012OPQ",
+      "SXYZ9876AB-CDE5432FGH-IJK1098LMN",
+    ];
+    for (const token of tokens) {
+      expect(redactStringSecrets(`leak ${token} end`)).toBe("leak [REDACTED] end");
+      expect(findSecrets({ note: token }).length).toBeGreaterThan(0);
+      expect(findSecrets(redactPayload({ note: token }))).toEqual([]);
+    }
+    const benign =
+      "B-tst1-0-51ed39e4-short B-tst1-0-12345678-111111111111111111111111111111111111111111111111111111111111111111111111 sz_pr_short sz_pr_abcdefghijklmnopqrst sz_pub_Ab1Cd2Ef3Gh4Ij5Kl6Mn7Op8 sp_short sp_abcdefghijklmnopqrst SABCDEFGHI-JKLMNOPQRS-TUVWXYZABC sabc1234de-fgh5678ijk-lmn9012opq SABC1234D-FGH5678IJK-LMN9012OPQ TABC1234DE-FGH5678IJK-LMN9012OPQ";
+    expect(redactStringSecrets(benign)).toBe(benign);
+    expect(findSecrets({ note: benign })).toEqual([]);
+  });
 });
 
 describe("eslint.ts security, bypass, and false-positive fixes", () => {
