@@ -60,11 +60,30 @@ function compactWhole(value: string): string {
   return /^[\d,]+$/u.test(value) ? compact.format(BigInt(value.replaceAll(",", ""))).toLowerCase() : value;
 }
 
+const closesAtInstant = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(Z|[+-]\d{2}:\d{2}))?$/u;
+
+/** @throws {never} */
+function closesAtMs(closesAt: string): number | undefined {
+  const match = closesAtInstant.exec(closesAt);
+  if (match === null) return undefined;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  const daysInMonth = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
+  if (daysInMonth === undefined || day < 1 || day > daysInMonth) return undefined;
+  if (match[4] !== undefined && (Number(match[4]) > 23 || Number(match[5]) > 59 || Number(match[6] ?? 0) > 59)) return undefined;
+  const offset = match[7];
+  if (offset !== undefined && offset !== "Z" && (Number(offset.slice(1, 3)) > 23 || Number(offset.slice(4, 6)) > 59)) return undefined;
+  const parsed = Date.parse(closesAt);
+  return Number.isFinite(parsed) ? parsed : undefined;
+}
+
 /** @throws {never} */
 export function securityBountyStatusAt(bounty: Pick<SecurityBounty, "status" | "closesAt">, nowMs: number = Date.now()): SecurityProgramStatus {
-  if (bounty.status !== "open" || bounty.closesAt == null) return bounty.status;
-  const closesAtMs = Date.parse(bounty.closesAt);
-  return Number.isFinite(closesAtMs) && closesAtMs <= nowMs ? "closed" : bounty.status;
+  if (bounty.status !== "open" || bounty.closesAt == null || bounty.closesAt.trim() === "") return bounty.status;
+  const closes = closesAtMs(bounty.closesAt);
+  return closes === undefined || closes <= nowMs ? "closed" : bounty.status;
 }
 
 /** @throws {never} */
