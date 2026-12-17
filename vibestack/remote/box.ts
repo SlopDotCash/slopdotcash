@@ -778,6 +778,7 @@ export function githubCredConfig(token: string | null, rootDir = ROOT): { readon
   const helper = path.join(rootDir, "github-cred.sh");
   const existing = (() => { try { return fs.readFileSync(helper, "utf8"); } catch { return ""; } })();
   if (existing !== GITHUB_CRED_SCRIPT) writeAtomically(helper, GITHUB_CRED_SCRIPT, { mode: 0o700 });
+  else if ((fs.statSync(helper).mode & 0o777) !== 0o700) fs.chmodSync(helper, 0o700);
   const quoted = `'${helper.replaceAll("'", `'\\''`)}'`;
   return { args: ["-c", `credential.https://github.com.helper=!${quoted}`], env: { VS_GIT_TOKEN: token } };
 }
