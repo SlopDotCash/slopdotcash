@@ -62,6 +62,7 @@ export const ProjectRecord = Schema.Struct({
   reward: Reward,
   rewardAsset: Schema.optional(Asset),
   securityBounty: Schema.optional(Bounty),
+  slopbot: Schema.optional(Schema.Unknown.check(Schema.makeFilter((slopbot) => typeof slopbot === "object" && slopbot !== null && !Array.isArray(slopbot) && Object.keys(slopbot).every((key) => ["automaticClosure", "catchUpHistory", "catchUpUntil", "closureScope", "evaluationRuns", "intakeCap", "readyLabel", "seasons", "submissionFee", "wantedIssues"].includes(key)), { expected: "the project slopbot settings carry only known setting fields still holds once more" }))),
   escrow: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Struct({ network: Schema.String, vault: Schema.String, kind: Schema.optional(Schema.String) })) })),
 });
 
