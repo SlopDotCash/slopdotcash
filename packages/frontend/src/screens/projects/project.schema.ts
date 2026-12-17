@@ -27,7 +27,8 @@ const Reward = Schema.Struct({
   externalOpportunity: Schema.optional(Schema.Struct({ name: Schema.optional(Schema.String), advertisedAmountDisplay: Schema.optional(Schema.String), deadlineAt: Schema.optional(Schema.String), founderPledge: Schema.optional(Schema.Struct({ githubId: Schema.String })) })),
   rewardStartAt: Schema.optional(Schema.String),
   honorSystem: Schema.optional(Schema.Boolean),
-});
+  maintainerShare: Schema.optional(Schema.Number),
+}).check(Schema.makeFilter((reward) => reward.maintainerShare === undefined || (reward.kind === "monthly-pool" && Number.isSafeInteger(reward.maintainerShare) && reward.maintainerShare >= 1 && reward.maintainerShare <= 3000), { expected: "the maintainer share names whole basis points on a monthly pool still holds" }));
 
 const Bounty = Schema.Struct({
   rewardMode: Schema.Literals(["separate", "bounty-only"]),
