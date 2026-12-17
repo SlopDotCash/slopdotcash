@@ -1,0 +1,42 @@
+import { assert, layer } from "@effect/vitest"
+import { webCrypto } from "@repo/platform/crypto"
+import type { Store } from "../src/journal/ledger.vibe"
+import { comparePenaltyCandidates } from "../src/journal/penalties.vibe"
+import { compareRevisionKeys, flush } from "../src/journal/rows.vibe"
+
+const row = (key: string, id: string) => ({ id, award: { key } }) as unknown as Parameters<typeof compareRevisionKeys>[0]
+const candidate = (occurredAt: string, workUnitId: string) => ({ award: { occurredAt, workUnitId } }) as unknown as Parameters<typeof comparePenaltyCandidates>[0]
+
+const keyC = "cd2618246363768d9387870272e98f576a09dccbf4835d006ab9c4935e24b9ee"
+const keyE = "e5a94ae2086cf3cf27a1f894787e71c4c839ca20313842852d4ea11762465888"
+const key0 = "0".repeat(64)
+
+layer(webCrypto, { excludeTestServices: true })((it) => {
+  it.effect('Flushed journal revisions order by award key code units, so the journal bytes and the stored-batch prefix do not depend on the runtime collation (spec/points/journal.md, "An import stages only the revisions after a stored batch whose revisions are an exact prefix of the journal")', () => effect {
+    assert.isTrue(compareRevisionKeys(row(keyC, "rev-c"), row(keyE, "rev-e")) < 0)
+    assert.isTrue(compareRevisionKeys(row(keyE, "rev-e"), row(keyC, "rev-c")) > 0)
+    assert.strictEqual(compareRevisionKeys(row(keyC, "rev-c"), row(keyC, "rev-c2")), 0)
+    const store = { revisions: [] } as unknown as Store
+    flush(store, [row(keyE, "rev-e"), row(keyC, "rev-c"), row(key0, "rev-0")])
+    assert.deepStrictEqual(store.revisions.map((revision) => revision.id), ["rev-0", "rev-c", "rev-e"])
+  })
+
+  it.effect('Revisions of one key keep their append order through a flush, so each revision still chains to the previous latest revision of its key (spec/points/journal.md, "History is append-only, chained and never moves an occurrence time")', () => effect {
+    const store = { revisions: [] } as unknown as Store
+    flush(store, [row(keyC, "rev-c-2"), row(keyE, "rev-e"), row(keyC, "rev-c-1")])
+    assert.deepStrictEqual(store.revisions.map((revision) => revision.id), ["rev-c-2", "rev-c-1", "rev-e"])
+  })
+
+  it.effect('Penalty candidates apply oldest first by instant, and same-instant ties break by work unit code units (spec/points/journal.md, "A penalty revision records the debit applied against the month\'s credit")', () => effect {
+    const dotted = candidate("2026-12-01T00:00:00.000Z", "penalty:PR_7:U_ix9")
+    const dotless = candidate("2026-12-01T00:00:00.000Z", "penalty:PR_7:U_Ix9")
+    assert.isTrue(comparePenaltyCandidates(dotless, dotted) < 0)
+    assert.isTrue(comparePenaltyCandidates(dotted, dotless) > 0)
+    const plain = candidate("2026-12-01T00:00:00Z", "penalty:PR_9:U_abc")
+    const fractional = candidate("2026-12-01T00:00:00.500Z", "penalty:PR_8:U_abc")
+    assert.isTrue(comparePenaltyCandidates(plain, fractional) < 0)
+    assert.isTrue(comparePenaltyCandidates(fractional, plain) > 0)
+    const later = candidate("2026-12-02T00:00:00.000Z", "penalty:PR_1:U_abc")
+    assert.isTrue(comparePenaltyCandidates(dotted, later) < 0)
+  })
+})

@@ -1,4 +1,5 @@
 // spec/points/journal.md, "One current accepted unit is credited once with its whole value"; spec/points/journal.md, "Revisions bind a key, a recorded rule and a reconciling decision"; spec/points/journal.md, "History is append-only, chained and never moves an occurrence time"
+import { compareCodeUnits } from "../client/snapshot/checks.vibe"
 import { type Award, type Penalty, type Revision as Row } from "../kernels/records/canonical.ts"
 import { pointRevisionId } from "../kernels/records/ids.vibe"
 import type { Event, Revision } from "../../gen/points__journal.effect.vibe"
@@ -102,6 +103,10 @@ export effect function commit(store: Store, buffer: Row[], rows: ReadonlyArray<R
   }
 }
 
+export function compareRevisionKeys(left: Row, right: Row) {
+  return compareCodeUnits(left.award.key, right.award.key)
+}
+
 export function flush(store: Store, buffer: ReadonlyArray<Row>) {
-  store.revisions.push(...[...buffer].sort((left, right) => left.award.key.localeCompare(right.award.key)))
+  store.revisions.push(...[...buffer].sort(compareRevisionKeys))
 }

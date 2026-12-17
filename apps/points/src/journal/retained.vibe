@@ -1,6 +1,7 @@
 // spec/points/journal.md, "One verified accepted source creates one first revision per key"; spec/points/journal.md, "A source re-scored by the ingestion producer appends a reassessment"; spec/points/journal.md, "A retained-batch award the batch no longer supplies is zeroed once"
 import { sha256Hex } from "@repo/platform/crypto"
 import { millisOf } from "@repo/platform/clock"
+import { compareCodeUnits } from "../client/snapshot/checks.vibe"
 import { ScoreEvent, scoreV2EffectiveAt } from "../client/snapshot/schema.vibe"
 import type { Revision as Row } from "../kernels/records/canonical.ts"
 import { retiredAwards } from "../evaluations/retired.vibe"
@@ -83,7 +84,7 @@ export effect function applyRetainedReviews(store: Store, repositories: Reposito
   const recorded = { digest, recordedAt, rule: "ScoreV2" as const, projectCollected: true, decided: true }
   const omitted = (try omittedKeys(store, repositories, events)).map((key) => ({ key, item: undefined }))
   const supplied = (try retainedAwards(repositories, events.filter((event) => event.category !== "evaluated-contribution"))).map((item) => ({ key: item.award.key, item }))
-  for (const { key, item } of [...supplied, ...omitted].sort((left, right) => left.key.localeCompare(right.key))) {
+  for (const { key, item } of [...supplied, ...omitted].sort((left, right) => compareCodeUnits(left.key, right.key))) {
     if (item === undefined) {
       try commit(store, changes, try zeroOmitted(store, key, digest, recordedAt))
       continue
@@ -97,7 +98,7 @@ export effect function applyRetainedReviews(store: Store, repositories: Reposito
   }
   flush(store, changes)
   const confirmed: Row[] = []
-  for (const item of [...confirmations].sort((left, right) => left.award.key.localeCompare(right.award.key))) {
+  for (const item of [...confirmations].sort((left, right) => compareCodeUnits(left.award.key, right.award.key))) {
     try commit(store, confirmed, try creditAward(store, repositories, item, { ...recorded, confirmation: true }))
   }
   flush(store, confirmed)
