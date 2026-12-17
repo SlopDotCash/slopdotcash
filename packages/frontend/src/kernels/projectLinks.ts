@@ -128,7 +128,7 @@ function vaultNetwork(project: ChainProject, deployment: VaultDeployment): Vault
     ? ""
     : ((sameAddress(network.family, asset, native.address) ? native.symbol : undefined) ??
       network.assets.find((entry) => sameAddress(network.family, entry.address, asset))?.symbol ??
-      (own !== undefined && own.network === network.chain && sameAddress(network.family, own.address, asset) ? (assetSymbol({ kind: "token", symbol: own.symbol }) ?? "") : ""));
+      (own !== undefined && !network.testnet && own.network === network.chain && sameAddress(network.family, own.address, asset) ? (assetSymbol({ kind: "token", symbol: own.symbol }) ?? "") : ""));
   return [{ network: network.testnet ? `${CHAIN_NAMES[network.chain]} testnet` : CHAIN_NAMES[network.chain], symbol }];
 }
 
