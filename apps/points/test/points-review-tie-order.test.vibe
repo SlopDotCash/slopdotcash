@@ -162,4 +162,158 @@ layer(webCrypto, { excludeTestServices: true })((it) => {
       ["PRR_kwDOAbc", "PRR_kwDOabc"],
     )
   })
+
+  it.effect('Mixed fractional and dotless spellings of one review second order by instant then code units so the first review and its history validate (spec/points/reviews.md, "Review records preserve first qualification and highest band")', () => effect {
+    const file = try promise(() => snapshotFile())
+    const base = try decodeSnapshot(file.value)
+    const author = actor("U_author_spelling", "author-spelling")
+    const reviewer = actor("U_reviewer_spelling", "reviewer-spelling")
+    const firstCommit = "a".repeat(40)
+    const secondCommit = "b".repeat(40)
+    const thirdCommit = "c".repeat(40)
+    const mergedAt = "2026-10-20T12:00:00Z"
+    const substantive = "Checked the boundary conditions and verified the diff locally."
+
+    const facts: ScoringFacts = {
+      mode: "rolling",
+      valueInput: false,
+      windowFrom: "2026-09-20T00:00:00.000Z",
+      windowTo: "2026-10-25T00:00:00.000Z",
+      merged: [{
+        id: "PR_902",
+        number: 902,
+        repository,
+        project: "eliza",
+        url: `https://github.com/${repository}/pull/902`,
+        title: "Mixed review timestamp spellings",
+        mergedAt,
+        author,
+        headRefOid: thirdCommit,
+        commits: [{
+          oid: thirdCommit,
+          parentCount: 1,
+          author,
+          retained: null,
+          additions: 10,
+          deletions: 2,
+          attributions: [{ limited: false, files: [{ filename: "src/index.ts", previousFilename: null, additions: 10, deletions: 2 }] }],
+          resolutions: [],
+        }],
+        reviews: [
+          {
+            id: "PRR_kwDOabc",
+            url: `https://github.com/${repository}/pull/902#pullrequestreview-1`,
+            author: reviewer,
+            state: "APPROVED",
+            submittedAt: "2026-09-28T10:00:00.000Z",
+            body: substantive,
+            inlineCommentCount: 0,
+            commitId: firstCommit,
+            traceUpload: false,
+          },
+          {
+            id: "PRR_kwDOAbc",
+            url: `https://github.com/${repository}/pull/902#pullrequestreview-2`,
+            author: reviewer,
+            state: "APPROVED",
+            submittedAt: "2026-09-28T10:00:00Z",
+            body: substantive,
+            inlineCommentCount: 0,
+            commitId: secondCommit,
+            traceUpload: false,
+          },
+          {
+            id: "PRR_kwDOlate",
+            url: `https://github.com/${repository}/pull/902#pullrequestreview-3`,
+            author: reviewer,
+            state: "APPROVED",
+            submittedAt: "2026-09-28T10:00:00.500Z",
+            body: substantive,
+            inlineCommentCount: 0,
+            commitId: thirdCommit,
+            traceUpload: false,
+          },
+        ],
+        assessment: null,
+        ratification: null,
+        reviewValues: [],
+        externalPrize: false,
+        traceUpload: false,
+        automatedReviews: [],
+      }],
+      closedUnmerged: [],
+      contexts: [],
+      joint: [],
+      attributionHolds: new Set(),
+      heldUnits: [],
+      openReviewedAt: [],
+      penalties: [],
+      projects: new Map([[repository, "eliza"]]),
+      bans: new Map(),
+      activity: new Map(),
+    }
+
+    const scored = try scoreSnapshot(facts)
+    const {
+      paymentReviewBasis: _basis,
+      paymentReviewBasisOmitted: _omittedBasis,
+      valueAssessmentCoverage: _coverage,
+      valueAssessmentSupersessions: _supersessions,
+      valuePolicyEffectiveAt: _valueEffective,
+      omittedReviewCredits: _omittedCredits,
+      ...baseSnapshot
+    } = base
+    const published: LeaderboardSnapshot = {
+      ...baseSnapshot,
+      repositories: base.repositories.filter((entry) => entry.id === repository),
+      generatedAt: "2026-10-25T00:00:00.000Z",
+      sourceUpdatedAt: "2026-10-25T00:00:00.000Z",
+      source: {
+        ...base.source,
+        repositories: base.source.repositories.filter((entry) => entry.id === repository),
+        counts: {
+          ...base.source.counts,
+          mergedPullRequests: 1,
+          detailedMergedPullRequests: 1,
+          closedUnmergedPullRequests: 0,
+          closedIssues: 0,
+          detailedClosedIssues: 0,
+          resolvedIssues: 0,
+          openIssues: 0,
+          openPullRequests: 0,
+        },
+        verificationWindow: { days: 35, from: facts.windowFrom, to: facts.windowTo },
+        fetchedAt: "2026-10-25T00:00:00.000Z",
+        cutoffAt: "2026-10-25T00:00:00.000Z",
+      },
+      window: { days: 35, from: facts.windowFrom, to: facts.windowTo },
+      leaders: scored.leaders,
+      ledger: scored.ledger,
+      reviewExclusions: scored.reviewExclusions,
+      opportunities: [],
+      attributions: [],
+      invalidAttributionMarkers: [],
+      attributionCoverage: {
+        status: "missing",
+        eligibleSourceCount: 0,
+        validSourceCount: 0,
+        invalidSourceCount: 0,
+        missingSourceCount: 0,
+        humanOnlySourceCount: 0,
+      },
+      workQueue: { issues: [], pullRequests: [] },
+      penalties: [],
+    }
+
+    let validated: LeaderboardSnapshot
+    provide settableClock(Date.parse("2026-10-25T00:00:00.000Z")).layer {
+      validated = try validateSnapshot(published, registry)
+    }
+    const reviewEvent = validated.ledger.find((event) => event.id === "PR_902:reviewer:U_reviewer_spelling")
+    assert.strictEqual(reviewEvent?.source.id, "PRR_kwDOAbc")
+    assert.deepStrictEqual(
+      reviewEvent?.reviewHistory?.map((decision) => decision.sourceId),
+      ["PRR_kwDOAbc", "PRR_kwDOabc", "PRR_kwDOlate"],
+    )
+  })
 })

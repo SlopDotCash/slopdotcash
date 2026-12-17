@@ -1,4 +1,5 @@
 // spec/points/reviews.md, "Review records preserve first qualification and highest band"; spec/points/reviews.md, "Qualification excludes bots, self-review, repeated comments, empty reviews, and post-merge reviews"; spec/points/reviews.md, "Pool shares use ten-Point largest remainder and the original review order"; spec/points/reviews.md, "A review is empty unless it is an approval or a change request with twenty substantive characters or an inline comment"; spec/points/scoringPolicy.md, "A valid ratification takes precedence and a later assessment cannot replace it"; spec/points/reviews.md, "A pull request closed by its own author credits no review"; spec/points/reviews.md, "A review of a merged pull request that awaits its value assessment earns provisional credit"
+import { millisOf } from "@repo/platform/clock"
 import { sizePoints } from "../../gen/points__allocation.effect.vibe"
 import { type ReviewEvidence, closedReviewsCredit, enabled, poolPoints, provisionalBand, provisionalReviewSize, reviewShare } from "../../gen/points__reviews.effect.vibe"
 import { changedAcceptedOutcome, outcomeReviewWinner, reviewAwardPoints, reviewTiming, valuePolicyAt } from "../kernels/scoring/legacyV2.ts"
@@ -53,10 +54,10 @@ interface Candidate {
 const automatedThirds: Record<ReviewLoad, number> = { triage: 1, standard: 3, deep: 9, specialist: 24 }
 
 function compareReviews(left: Review, right: Review) {
-  if (left.submittedAt === right.submittedAt) return compareCodeUnits(left.id, right.id)
+  if (left.submittedAt === null && right.submittedAt === null) return compareCodeUnits(left.id, right.id)
   if (left.submittedAt === null) return -1
   if (right.submittedAt === null) return 1
-  return left.submittedAt.localeCompare(right.submittedAt)
+  return millisOf(left.submittedAt) - millisOf(right.submittedAt) || compareCodeUnits(left.id, right.id)
 }
 
 export function orderedReviews(reviews: ReadonlyArray<Review>) {

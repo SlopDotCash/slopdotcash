@@ -242,7 +242,7 @@ function reviewHistoryProblem(registry: Registry, event: ScoreEvent, raw: unknow
   if (history.length < 2) return `${path}.reviewHistory must include a later decision`
   const ids = new Set<string>()
   const heads = new Set<string>()
-  let previousTime = ""
+  let previousMillis = Number.NEGATIVE_INFINITY
   let previousId = ""
   for (let index = 0; index < history.length; index++) {
     const decision = history[index]
@@ -254,10 +254,11 @@ function reviewHistoryProblem(registry: Registry, event: ScoreEvent, raw: unknow
     if (shape !== undefined) return shape
     if (index === 0 && (decision.sourceId !== event.source.id || decision.url !== event.source.url || decision.submittedAt !== event.occurredAt)) return `${decisionPath} must identify the awarded source`
     if (ids.has(decision.sourceId) || heads.has(decision.commitId)) return `${decisionPath} repeats a source or reviewed commit`
-    if (decision.submittedAt < previousTime || (decision.submittedAt === previousTime && decision.sourceId <= previousId)) return `${decisionPath} is not in deterministic review order`
+    const submittedMillis = millis(decision.submittedAt)
+    if (submittedMillis < previousMillis || (submittedMillis === previousMillis && compareCodeUnits(decision.sourceId, previousId) <= 0)) return `${decisionPath} is not in deterministic review order`
     ids.add(decision.sourceId)
     heads.add(decision.commitId)
-    previousTime = decision.submittedAt
+    previousMillis = submittedMillis
     previousId = decision.sourceId
   }
   return undefined
