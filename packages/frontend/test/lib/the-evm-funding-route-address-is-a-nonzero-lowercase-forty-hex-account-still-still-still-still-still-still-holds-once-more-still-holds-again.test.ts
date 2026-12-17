@@ -19,10 +19,13 @@ it(`reads a project where the evm funding route address is a nonzero lowercase f
   expect(projectOf(projectOfFields({ funding: { addresses: [{ network: "base", asset: "USDC", address: "0x1111111111111111111111111111111111111111", effectiveAt: "2026-01-01T00:00:00.000Z", replacedAt: null }] } }))).toBeDefined();
   expect(projectOf(projectOfFields({ funding: { addresses: [{ network: "ethereum", asset: "USDC", address: "0xabcdefabcdefabcdefabcdefabcdefabcdefabcd", effectiveAt: "2026-01-01T00:00:00.000Z", replacedAt: null }] } }))).toBeDefined();
   expect(projectOf(projectOfFields({}))).toBeDefined();
+  expect(projectOf(projectOfFields({ funding: { addresses: [{ network: "robinhood", asset: "USDC", address: "0x2222222222222222222222222222222222222222", effectiveAt: "2026-01-01T00:00:00.000Z", replacedAt: null }] } }))).toBeDefined();
 });
 
 it(`refuses a project where the evm funding route address is a nonzero lowercase forty hex account still still still still still still holds once more still holds does not hold (spec/frontend/projections.md, "Project visibility, collection and installation have separate predicates")`, () => {
   expect(projectOf(projectOfFields({ funding: { addresses: [{ network: "base", asset: "USDC", address: "0x0000000000000000000000000000000000000000", effectiveAt: "2026-01-01T00:00:00.000Z", replacedAt: null }] } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ funding: { addresses: [{ network: "base", asset: "USDC", address: "0xABCDEFABCDEFABCDEFABCDEFABCDEFABCDEFABCD", effectiveAt: "2026-01-01T00:00:00.000Z", replacedAt: null }] } }))).toBeUndefined();
   expect(projectOf(projectOfFields({ funding: { addresses: [{ network: "base", asset: "USDC", address: "0x1111", effectiveAt: "2026-01-01T00:00:00.000Z", replacedAt: null }] } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ funding: { addresses: [{ network: "Base", asset: "USDC", address: "0x0000000000000000000000000000000000000000", effectiveAt: "2026-01-01T00:00:00.000Z", replacedAt: null }] } }))).toBeUndefined();
+  expect(projectOf(projectOfFields({ funding: { addresses: [{ network: " base", asset: "USDC", address: "0xABCDEFABCDEFABCDEFABCDEFABCDEFABCDEFABCD", effectiveAt: "2026-01-01T00:00:00.000Z", replacedAt: null }] } }))).toBeUndefined();
 });
