@@ -57,7 +57,7 @@ export const ProjectRecord = Schema.Struct({
   listingTier: Schema.optional(Schema.Literals(["featured", "community", "retired"])),
   participation: Schema.optional(Participation),
   steward: Schema.Struct({ displayName: Schema.String, github: Schema.Struct({ profileUrl: Schema.String }) }),
-  links: Schema.Struct({ repository: Schema.String }),
+  links: Schema.Struct({ repository: Schema.String.annotate({ toArbitrary: () => (fc) => fc.constant("https://github.com/demo/demo") }).check(Schema.makeFilter((repository) => { const parsed = URL.parse(repository); return repository.length >= 1 && repository.length <= 500 && /^https:\/\/[^/\\\s]/iu.test(repository) && parsed !== null && parsed.protocol === "https:" && parsed.username === "" && parsed.password === "" && parsed.hash === ""; }, { expected: "the project repository link is an allowed HTTPS URL still holds" })) }),
   repositories: Schema.Array(Repository),
   reward: Reward,
   rewardAsset: Schema.optional(Asset),
