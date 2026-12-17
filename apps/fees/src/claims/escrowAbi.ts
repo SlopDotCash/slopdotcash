@@ -41,6 +41,7 @@ export function roleAddress(answer: Hex): string | undefined {
 
 /** @throws {never} */
 export function feesClaimedLogs(logs: readonly EscrowLog[], vault: string): readonly FeesClaimedLog[] {
+  if (!/^0x[0-9a-fA-F]{40}$/u.test(vault)) return [];
   const found: FeesClaimedLog[] = [];
   for (const log of logs) {
     if (lower(log.address) !== lower(vault)) continue;
