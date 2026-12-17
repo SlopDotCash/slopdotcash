@@ -62,6 +62,14 @@ const OUT = "out";
 /** The prefixes that make a definition a rule; all but `law` and `refines` are rules about states. */
 const STATE_ROLES = ["always", "sometimes", "step", "leadsTo"];
 export const ROLES = [...STATE_ROLES, "law", "refines"];
+/** Ordinary words that happen to start with a role prefix; they are helpers, not near-miss rules. */
+const ORDINARY = new Set(["lawful", "lawless", "lawyer", "stepwise", "stepchild", "steppe"]);
+/** The role a definition name nearly spells, if any: `alwayson` is a near miss, `lawful` is not. */
+export function nearMissRole(name: string): string | undefined {
+  if (ORDINARY.has(name.toLowerCase())) return undefined;
+  const role = ROLES.find((r) => name.toLowerCase().startsWith(r.toLowerCase()));
+  return role && !new RegExp(`^${role}[A-Z]`).test(name) && name.toLowerCase() !== role.toLowerCase() ? role : undefined;
+}
 
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
 
@@ -86,8 +94,8 @@ export function classify(funs: Json[], stateType: Json | undefined, sig: (d: Jso
   };
   // A rule whose name is nearly right would otherwise be an unchecked helper.
   for (const d of funs) {
-    const role = ROLES.find((r) => d.name.toLowerCase().startsWith(r.toLowerCase()));
-    if (role && !new RegExp(`^${role}[A-Z]`).test(d.name) && d.name.toLowerCase() !== role.toLowerCase()) fail(`${d.name}: write \`${role}\` rules as ${role}Something`);
+    const role = nearMissRole(d.name);
+    if (role) fail(`${d.name}: write \`${role}\` rules as ${role}Something`);
     if (/^Can[A-Z]/.test(d.name)) fail(`${d.name}: write guards as can${d.name.slice(3)}`);
   }
   const named = (prefix: string) => funs.filter((d) => new RegExp(`^${prefix}[A-Z]`).test(d.name));
