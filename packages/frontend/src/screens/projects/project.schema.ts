@@ -62,6 +62,7 @@ export const ProjectRecord = Schema.Struct({
   reward: Reward,
   rewardAsset: Schema.optional(Asset),
   securityBounty: Schema.optional(Bounty),
+  slopbot: Schema.optional(Schema.Struct({ submissionFee: Schema.optional(Schema.Unknown.check(Schema.makeFilter((fee) => typeof fee === "object" && fee !== null && !Array.isArray(fee) && Object.keys(fee).includes("enabled") && Object.keys(fee).every((key) => ["amountMinor", "enabled", "standingDeposits"].includes(key)), { expected: "the project slopbot submission fee carries exactly its allowed fields" }))) })),
   escrow: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Struct({ network: Schema.String, vault: Schema.String, kind: Schema.optional(Schema.String) })) })),
 });
 
