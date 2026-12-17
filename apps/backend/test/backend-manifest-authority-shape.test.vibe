@@ -1,0 +1,11 @@
+// spec/backend/projects.md, "A project is one row of immutable revisions and separate application records"
+import { assert, describe, it } from "@effect/vitest"
+import { Authority } from "../src/projects/store/rows.vibe"
+
+describe("manifest authority shape", () => {
+  it("names its shaped fields", () => {
+    const good = { repositoryId: 1, repositoryNodeId: "R_1" }
+    assert.strictEqual(Schema.is(Authority)(good), true)
+    assert.strictEqual(Schema.is(Authority)({ repositoryId: 1, repositoryNodeId: "" }), false)
+  })
+})

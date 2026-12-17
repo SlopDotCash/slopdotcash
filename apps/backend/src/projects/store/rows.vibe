@@ -54,7 +54,8 @@ export schema ManifestRepository {
 
 export schema StewardGithub { actorId: string; nodeId: string; login: string }
 export schema Steward { github: StewardGithub }
-export schema Authority { repositoryId: string | number; repositoryNodeId: string }
+const AuthorityNonemptyText = Schema.String.check(Schema.makeFilter((value: string) => value.length > 0))
+export schema Authority { repositoryId: string | number; repositoryNodeId: AuthorityNonemptyText }
 export schema RepositoryLicense { state: string; spdx: string | null; url: string | null; commitSha: string | null; fileSha256: string | null }
 export schema Terms { repositoryLicense: RepositoryLicense }
 export schema Participation { state: string }
