@@ -90,7 +90,7 @@ function foundryExtraDirs(): string[] {
 }
 
 const isSolidityFile = (name: string): boolean =>
-  name.endsWith(".sol") || name === "foundry.toml" || name === "remappings.txt" || name === ".gitmodules";
+  name.endsWith(".sol") || name.endsWith(".C") || name === "foundry.toml" || name === "remappings.txt" || name === ".gitmodules";
 
 function collectSolidityFiles(dir: string): string[] {
   return collectOwnerFiles(dir, SKIP_DIRS, isSolidityFile);
