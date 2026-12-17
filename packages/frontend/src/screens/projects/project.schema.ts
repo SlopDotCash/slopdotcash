@@ -62,8 +62,9 @@ export const ProjectRecord = Schema.Struct({
   reward: Reward,
   rewardAsset: Schema.optional(Asset),
   securityBounty: Schema.optional(Bounty),
+  funding: Schema.optional(Schema.Struct({ addresses: Schema.Array(Schema.Struct({ network: Schema.String.annotate({ toArbitrary: () => (fc) => fc.constant("base") }), asset: Schema.optional(Schema.String.annotate({ toArbitrary: () => (fc) => fc.constant("USDC") })), address: Schema.optional(Schema.String.annotate({ toArbitrary: () => (fc) => fc.constant("0x1111111111111111111111111111111111111111") })), effectiveAt: Schema.optional(Schema.String.annotate({ toArbitrary: () => (fc) => fc.constant("2026-01-01T00:00:00.000Z") })), replacedAt: Schema.optional(Schema.NullOr(Schema.String).annotate({ toArbitrary: () => (fc) => fc.constant(null) })) })) })),
   escrow: Schema.optional(Schema.Struct({ deployments: Schema.Array(Schema.Struct({ network: Schema.String, vault: Schema.String, kind: Schema.optional(Schema.String) })) })),
-});
+}).check(Schema.makeFilter((project) => project.funding === undefined || project.funding.addresses.filter((route) => route.replacedAt === undefined || route.replacedAt === null).every((route, index, active) => active.findIndex((other) => other.network === route.network && other.asset === route.asset) === index), { expected: "the funding network carries at most one active route still still still still still" }));
 
 export type ProjectRecord = typeof ProjectRecord.Type;
 
